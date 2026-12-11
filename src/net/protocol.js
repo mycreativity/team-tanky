@@ -3,7 +3,12 @@
 // and the tests share it.
 //
 // Client -> server (parseClientMessage checks them; anything else is null and is ignored):
-//   {type: 'hello', token?, level?, v?} first message on every connection; `v` the page's PROTOCOL_VERSION (absent: a page from
+//   {type: 'hello', token?, level?, v?, profile?, resume?} first message on every connection; `resume` (issue #114) {match, log, count}: the
+//                                  track stamps this page still holds from before a reconnect: the `match` and `stamps.log` of
+//                                  its last full state and how many stamps it has. The server then sends only the stamps after
+//                                  them, when they are of the running match and of the log it would send now and not more than
+//                                  it has; anything else (also a malformed `resume`, which is dropped from the hello) gets all; `profile` {name, avatar} the player's
+//                                  name and avatar (src/net/profile.js; an invalid one is dropped, the hello stands); `v` the page's PROTOCOL_VERSION (absent: a page from
 //                                  before issue #32, version 1); `token` (8-64 letters,
 //                                  digits, '_' or '-') is the player's own from localStorage,
 //                                  absent on a first visit (the server then makes one); `level`
@@ -38,6 +43,7 @@
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
+//   {type: 'profile', profile}     the player changed its name or avatar (issue #109; invalid: the message is ignored)
 //   {type: 'leave'}                Leave match (polish task 13): the sender gives up its seat
 //                                  (server/lobby.js leave: against a person the computer takes the
 //                                  side over; otherwise the lobby is cleared)
@@ -45,7 +51,9 @@
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
 // Server -> client:
-//   {type: 'welcome', token, side, state, level, protocol, rematch?, nextLevel?, rules?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
+//   {type: 'welcome', token, side, state, level, protocol, rematch?, nextLevel?, rules?, players?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
+//       `players` [side 0, side 1]: each seat's {name, avatar} (src/net/profile.js; a player who sent none gets a random one, as
+//       the computer does) or null for an empty seat; absent while both seats are empty (issue #109)
 //       `protocol` the server's PROTOCOL_VERSION: a page whose own differs reloads for the new files (client.js onOutdated). A hello
 //       with another `v` is never seated (server/lobby.js): it gets state 'full' and no match, so an old page never reads new money.
 //       The client's standing, sent after hello and again whenever it changes. `token` is the
@@ -60,13 +68,23 @@
 //                    ask for the rematch chose (null until somebody asked); the welcome and
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
-//   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
+//   {type: 'full', side, state, level, match, mode, t, time, tanks, routes, wrecks, shells, craters,
 //    money, rate, hq, structures, felled, result, stats, stamps}
-//       The whole match, for a player: when the match starts, after a reconnect, and on a
-//       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
-//   {type: 'snap', t, tanks, routes, shells, money, rate, hq, structures, time, events, stamps}
+//       The whole match, for a player: when the match starts, after a reconnect, on a rematch, and
+//       in place of a snap after the connection was backed up. `match` names the match (a random id
+//       per match, server/lobby.js). Its `stamps` hold every track stamp so far (from 0), or (issue #114)
+//       only those from `stamps.from` on, for a page that still holds the ones before (its hello's
+//       `resume`, or the stamps this connection was sent before it backed up): the page then keeps
+//       its log and adds them. Everything else is always whole. `level` as in the welcome.
+//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, hq, structures?, build?, buildWs?, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
+//       Since protocol 5 (issue #114) routes, `structures`, `build` and `buildWs` are sent only when
+//       they changed for that connection since its last full or snap: `routesChanged` holds the routes
+//       (as in `routes`) of only the tanks whose route changed (the page keeps the others, and drops a
+//       tank's when it is no longer among the snap's `tanks`), the other three are whole when present
+//       and unchanged when absent. A snap with `routes` (every own route, as a full's; encodeSnap
+//       without `known`) is still read: it replaces them all.
 //   {type: 'refused', reason, x, z}
 //       A move order nobody could carry out ('blocked' or 'unreachable') at the ordered point.
 //       A salvage order refused 'blocked' or 'unreachable' is answered the same way at the wreck.
@@ -136,7 +154,8 @@
 //   events   the match's events (match.js, combat.js) as they are, numbers rounded
 //   stamps   {from, stride, data}: track stamps number `from` onwards, `stride` numbers each
 //            (STAMP_FLOATS of src/sim/drive.js, so a stamp that grows a field needs no change
-//            here), flattened into `data`
+//            here), flattened into `data`; in a full also `log`, which log they number: 's0' | 's1' a side's own (fog
+//            memory, below), 'all' the match's (a spectator's, and everyone's once the match has a result)
 // Positions are rounded to the centimetre and angles and other fractions to 1/1000 to keep
 // the text short (a full state can carry tens of thousands of stamps).
 // Fog memory (story 14, src/sim/fog_memory.js; the server keeps one per side and passes it as `memory`): for a
@@ -151,6 +170,7 @@ import { STAMP_FLOATS } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
 import { isKind } from '../sim/kinds.js';
 import { isLevel } from './levels.js';
+import { cleanProfile } from './profile.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js';
 
@@ -160,15 +180,18 @@ import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js
  * orders) and the tank tuple's serial (Task 9, the number on the plates). Bump it whenever a page from before the change would
  * misread a message; the server seats only a hello with the same `v`, and a page welcomed by another reloads. 4 (story 01, owner
  * decision of 9 December 2026): a fire order at fogged ground is refused 'fog' and a pending one dropped with the event 'fireLost';
- * a page of 3 would aim anywhere and not say why, so it reloads.
+ * a page of 3 would aim anywhere and not say why, so it reloads. 5 (issue #114): a snap carries routes, structures and build queues
+ * only when they changed, and a full may hold only the stamps from `stamps.from` on (after a backed-up connection); a page of 4
+ * would show no buildings after the first snap without them and an empty track log after such a full.
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
 export const ROUTE_POINTS = 32; // points of a route sent at most
 
 const TOKEN = /^[A-Za-z0-9_-]{8,64}$/;
+const STAMP_LOGS = ['s0', 's1', 'all'];
 const LIMIT = 1e6; // metres; order points beyond this are malformed
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -191,7 +214,18 @@ export function parseClientMessage(text) {
       else if (typeof m.token === 'string' && TOKEN.test(m.token)) token = m.token;
       else return null;
       const v = Number.isSafeInteger(m.v) && m.v > 0 ? m.v : 1; // no v: a page from before protocol 2
-      return isLevel(m.level) ? { type: 'hello', token, level: m.level, v } : { type: 'hello', token, v };
+      const hello = isLevel(m.level) ? { type: 'hello', token, level: m.level, v } : { type: 'hello', token, v };
+      const r = m.resume; // a malformed one is dropped, never the hello: that page gets every stamp
+      if (r !== null && typeof r === 'object' && typeof r.match === 'string' && TOKEN.test(r.match) && STAMP_LOGS.includes(r.log) && Number.isSafeInteger(r.count) && r.count >= 0) {
+        hello.resume = { match: r.match, log: r.log, count: r.count };
+      }
+      const profile = cleanProfile(m.profile);
+      if (profile) hello.profile = profile;
+      return hello;
+    }
+    case 'profile': {
+      const profile = cleanProfile(m.profile);
+      return profile ? { type: 'profile', profile } : null;
     }
     case 'play':
     case 'playBot':
@@ -284,6 +318,44 @@ function stampsFrom(tracks, from) {
   return { from: start, stride: STAMP_FLOATS, data: out };
 }
 
+/**
+ * Which stamp log a full state for `side` holds now (its `stamps.log`): 's0' | 's1' the side's own (its fog memory's), 'all' the
+ * match's (no side, no memory, or the match has a result). The two number their stamps differently.
+ */
+export function stampLog(match, side, memory = null) {
+  return (side === 0 || side === 1) && memory && !match.result ? `s${side}` : 'all';
+}
+
+/**
+ * What one connection has of the fields a snap sends only on a change (issue #114): pass the same object to that connection's
+ * encodeFull and encodeSnap calls. A new one (nothing known) makes the next snap carry them all, so start again with one
+ * whenever a message made with it was not sent.
+ */
+export function createKnown() {
+  return { routes: new Map(), structures: null, build: null, buildWs: null };
+}
+
+/** `routes` as sent to a connection that knows `known`: only the changed ones (null: none); `known` then holds them all. */
+function changedRoutes(routes, known) {
+  let out = null;
+  for (const id of Object.keys(routes)) {
+    const text = JSON.stringify(routes[id]);
+    if (known.routes.get(id) === text) continue;
+    known.routes.set(id, text);
+    (out ??= {})[id] = routes[id];
+  }
+  if (known.routes.size > Object.keys(routes).length) for (const id of known.routes.keys()) if (!Object.hasOwn(routes, id)) known.routes.delete(id);
+  return out;
+}
+
+/** Whether `value` differs from what `known` holds under `key`; `known` then holds it. */
+function changed(known, key, value) {
+  const text = JSON.stringify(value);
+  if (known[key] === text) return false;
+  known[key] = text;
+  return true;
+}
+
 function clock(match) {
   return match.mode === 'duel' ? r3(Math.max(0, RULES.matchTime - match.time)) : null;
 }
@@ -367,58 +439,65 @@ function roundDeep(v) {
 /**
  * The whole match for the player of `side` (0 | 1; null for no routes). `state` is the
  * receiver's lobby state, sent along for convenience; `level` the match's level folder.
+ * `from`: the first track stamp to send (the receiver holds the ones before, of the log stampLog names; 0: all).
+ * `known` (createKnown): filled with what this full tells, for the connection's next snaps.
  */
-export function encodeFull(match, side = null, state = null, level = null, memory = null) {
+export function encodeFull(match, side = null, state = null, level = null, memory = null, { from = 0, known = null } = {}) {
   const mem = (side === 0 || side === 1) && !match.result ? memory : null; // after the result all is live (the end screen)
+  const routes = routesOf(match, side), build = buildOf(match, side), buildWs = buildWsOf(match, side), structures = structuresFor(match, side, mem);
+  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); changed(known, 'build', build); changed(known, 'buildWs', buildWs); }
   return {
     type: 'full',
     side, state, level, mode: match.mode,
     t: r3(match.time), time: clock(match),
     tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
-    routes: routesOf(match, side),
+    routes,
     wrecks: (mem ? mem.wrecks : match.wrecks).map(wreckTuple),
     shells: shellsFor(match, side).map(shellTuple),
     craters: (mem ? mem.craters : match.craters).map(markTuple),
     soot: (mem ? mem.soot : match.soot).map(markTuple),
     money: moneyOf(match, side),
     rate: rateOf(match, side),
-    build: buildOf(match, side),
-    buildWs: buildWsOf(match, side),
+    build,
+    buildWs,
     hq: hqOf(match, mem),
-    structures: structuresFor(match, side, mem),
+    structures,
     felled: (mem ? mem.felled : match.felled ?? []).map(felledTuple),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match, side),
-    stamps: stampsFrom(mem ? mem.tracks : match.tracks, 0),
+    stamps: { ...stampsFrom(mem ? mem.tracks : match.tracks, from), log: stampLog(match, side, mem) },
   };
 }
 
 /**
  * A snapshot for the player of `side` (null: no routes): `events` since the last snap and the
- * track stamps from number `fromStamp` on (the first the client has not had).
+ * track stamps from number `fromStamp` on (the first the client has not had). With `known` (createKnown, the
+ * connection's): routes, structures and build queues only where they differ from it (it is updated); without: all of them.
  */
-export function encodeSnap(match, events, fromStamp, side = null, memory = null) {
+export function encodeSnap(match, events, fromStamp, side = null, memory = null, known = null) {
   const seat = (side === 0 || side === 1) && memory ? memory : null; // its stamp log numbers this connection's stamps, also in the snap that ends the match
   const mem = seat && !match.result ? seat : null;
   const wrecks = seat && match.result ? match.wrecks : mem?.wrecksChanged ? mem.wrecks : null; // the result: all live
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
     (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
+  const all = routesOf(match, side), build = buildOf(match, side), buildWs = buildWsOf(match, side), structures = structuresFor(match, side, mem);
+  const routesChanged = known ? changedRoutes(all, known) : null;
   return {
     type: 'snap',
     t: r3(match.time), time: clock(match),
     tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
     ...(wrecks && { wrecks: wrecks.map(wreckTuple) }),
-    routes: routesOf(match, side),
+    ...(known ? routesChanged && { routesChanged } : { routes: all }),
     shells: shellsFor(match, side).map(shellTuple),
     money: moneyOf(match, side),
     rate: rateOf(match, side),
-    build: buildOf(match, side),
-    buildWs: buildWsOf(match, side),
+    ...((!known || changed(known, 'build', build)) && { build }),
+    ...((!known || changed(known, 'buildWs', buildWs)) && { buildWs }),
     hq: hqOf(match, mem),
-    structures: structuresFor(match, side, mem),
+    ...((!known || changed(known, 'structures', structures)) && { structures }),
     events: told,
     stamps: stampsFrom(seat ? seat.tracks : match.tracks, fromStamp),
   };
@@ -438,9 +517,9 @@ const decodeWreck = (a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4]
 /** Remembered enemy units (story 14): tank objects marked `memory`. */
 const decodeGhosts = (list) => (list ?? []).map((a) => ({ ...decodeTank(a), memory: true }));
 
-/** A received snap with its tanks and shells as objects (ghosts always a list; wrecks only when sent). */
+/** A received snap with its tanks and shells as objects (ghosts always a list; wrecks and structures only when sent). */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: msg.tanks.map(decodeTank), ghosts: decodeGhosts(msg.ghosts), shells: msg.shells.map(decodeShell), structures: (msg.structures ?? []).map(decodeStructure), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
+  return { ...msg, tanks: msg.tanks.map(decodeTank), ghosts: decodeGhosts(msg.ghosts), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
 }
 
 /** A received full state with its tanks, shells, wrecks and craters as objects. */

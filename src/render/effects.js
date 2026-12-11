@@ -397,5 +397,7 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     show(n) { compositeMaterial.uniforms.uShow.value = n | 0; },
     /** The colour guard (runs once by itself with ?debug); returns {ok, maxDiff}. */
     checkColour,
+    /** The target the scene is drawn into (prewarm.js compiles under it, #117). */
+    get sceneTarget() { return sceneTarget; },
   };
 }

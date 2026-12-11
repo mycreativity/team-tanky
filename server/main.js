@@ -31,7 +31,13 @@
 // send callback, when the frame has been written to the socket). A full in flight is counted
 // apart: snaps queue behind it (ws keeps the order) however big it is, and only a backlog of
 // other messages over BACKLOG_BYTES, or a second full while one is in flight, is refused, so
-// that the lobby sends that connection a full state again once it can. (ws's bufferedAmount
+// that the lobby sends that connection a full state again once it can: with only the stamps
+// after the last snap it took (server/lobby.js, issue #114), so the message to the slowest
+// link is small. BACKLOG_BYTES (128 KiB, issue #114; it was 1 MiB, about 44 s of snaps) is
+// some seconds of snaps and over three times the largest snap measured (39.6 kB, a fog reveal
+// burst on island_03); the limit is compared with what is already waiting, before the new
+// message is added, so one snap of any size to a connection that keeps up is never refused.
+// (ws's bufferedAmount
 // would count the full itself, uncompressed while it is being compressed: a full over the
 // limit, a reconnect late in a busy match, would then refuse every snap after it, and the
 // connection would get nothing but fulls.)
@@ -63,7 +69,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const HEARTBEAT_MS = 10000; // ping interval; a connection silent for one interval is closed
 export const RATE = 20; // messages per second a client may send ...
 export const BURST = 40; // ... and at once
-const BACKLOG_BYTES = 1 << 20; // unsent bytes (besides a full) above which snaps to a socket are refused
+export const BACKLOG_BYTES = 128 * 1024; // unsent bytes (besides a full) above which snaps and fulls to a socket are refused (see the header)
 export const BOT_WAIT = 15; // seconds a lone player waits before the computer takes the other side
 export const IDLE_WAKE_MS = 250; // loop wake-up while no match runs (only the leaving check)
 const CLOSE_GRACE_MS = 500; // on shutdown, how long clients get to answer the close frame
@@ -118,6 +124,46 @@ export async function loadLevels(root = ROOT, names = LEVELS.map((l) => l.name))
 }
 
 /**
+ * The lobby's `send(conn, message)` over a WebSocket: false when the message was not sent (the socket is not open, or the
+ * connection is backed up, see the header). conn = {ws, unsent: bytes of messages other than fulls not yet written, fulls: fulls in flight}.
+ */
+export function createSend(log = () => {}) {
+  return (conn, msg) => {
+    const ws = conn.ws;
+    if (ws.readyState !== WebSocket.OPEN) return false;
+    // Backed up (a phone not reading): no snap or full now; the lobby sends a full later.
+    const isFull = msg.type === 'full';
+    if ((msg.type === 'snap' || isFull) && conn.unsent > BACKLOG_BYTES) return false;
+    if (isFull && conn.fulls > 0) return false;
+    let text;
+    try {
+      text = JSON.stringify(msg);
+    } catch (err) {
+      log(`send failed: ${err.message}`);
+      return false;
+    }
+    const bytes = isFull ? 0 : Buffer.byteLength(text);
+    if (isFull) conn.fulls++;
+    else conn.unsent += bytes;
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      if (isFull) conn.fulls--;
+      else conn.unsent -= bytes;
+    };
+    try {
+      ws.send(text, done); // called once the frame is written, or with an error
+      return true;
+    } catch (err) {
+      done();
+      log(`send failed: ${err.message}`);
+      return false;
+    }
+  };
+}
+
+/**
  * Starts the server. Options: `port` (0 for a free one), `host`, `root` (the repository, for
  * the files and the levels), `levels` (a Map name -> Level; else every level of LEVELS is
  * loaded from disk), `level` (one loaded Level instead, under the name `levelName`; for the
@@ -162,40 +208,7 @@ export async function startServer({
     return match;
   };
 
-  // conn = {ws, unsent: bytes of messages other than fulls not yet written, fulls: fulls in flight}
-  const send = (conn, msg) => {
-    const ws = conn.ws;
-    if (ws.readyState !== WebSocket.OPEN) return false;
-    // Backed up (a phone not reading): no snap or full now; the lobby sends a full later.
-    const isFull = msg.type === 'full';
-    if ((msg.type === 'snap' || isFull) && conn.unsent > BACKLOG_BYTES) return false;
-    if (isFull && conn.fulls > 0) return false;
-    let text;
-    try {
-      text = JSON.stringify(msg);
-    } catch (err) {
-      log(`send failed: ${err.message}`);
-      return false;
-    }
-    const bytes = isFull ? 0 : Buffer.byteLength(text);
-    if (isFull) conn.fulls++;
-    else conn.unsent += bytes;
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      if (isFull) conn.fulls--;
-      else conn.unsent -= bytes;
-    };
-    try {
-      ws.send(text, done); // called once the frame is written, or with an error
-      return true;
-    } catch (err) {
-      done();
-      log(`send failed: ${err.message}`);
-      return false;
-    }
-  };
+  const send = createSend(log);
   const lobby = createLobby({
     createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog: createGameLog(gameLogFile, log), random, defaultLevel: levelName, hasLevel: (name) => all.has(name), rulesInfo,
     closeConn: (conn) => { try { conn.ws.close(1001, 'new version'); } catch { conn.ws.terminate(); } }, // an old page reloads (lobby.js, issue #32)

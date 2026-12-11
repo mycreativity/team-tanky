@@ -7,7 +7,8 @@
 // the turret's geometry: two meshes (two draw calls, and two in the shadow pass) per tank. A
 // three.js LOD per tank shows the near model within LOD_DISTANCE (300 m, the props' distance) of
 // the camera and the far model beyond; their boxes match (tanks_kit.test.js), so the switch does
-// not jump. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
+// not jump. The switch can be set (setLodDistance, #117: main.js sets props_layout.js tankLodDistanceFor, 300 m
+// unless ?tanklod=screen); the hidden-unit outline (story 13) is on both levels. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
 // tracks, turret, gun) in the same neutral paint and parts, so they take the side colours too.
 //
 // Paint (src/ui/sides.js paintOf, issue #111): a unit's paint belongs to its kind, not its side. The models carry
@@ -107,7 +108,7 @@ import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
 import { spreadAt } from '../sim/artillery.js';
 import { shownNumber } from '../sim/unit_numbers.js';
-import { rectGrid, rectLoop } from './mark_shapes.js';
+import { rectGrid, rectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
 import { EMBLEM_GRID, resolveLogo } from '../ui/logos.js';
 import { levelCamoTones } from './camo_tones.js';
@@ -144,16 +145,16 @@ const WRECK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055
 const MARK = SELECT_COLOR; // story 19: one yellow for every selection and route mark
 const REFUSED = '#d9483b';
 const TARGET = TARGET_COLOR; // an attack tap's ring on the enemy (orange: apart from the yellow selection and the refused red)
-const SELECT_RING = { margin: 0.5, minPx: 11, halfPx: 1.4, alpha: 0.95, fill: 0.5 }; // fill: the hatch's strength // radius = body radius + margin
+export const SELECT_FILL = 0.1; // #122: a selection's fill, a flat tint of the yellow at this opacity (no hatch)
+const SELECT_RING = { margin: 0.5, minPx: 11, halfPx: 1.4, alpha: 0.95, fill: SELECT_FILL }; // radius = body radius + margin
 const DEST_RING = { radius: 1.6, minPx: 6, halfPx: 1.1, alpha: 0.85 };
-const ROUTE = { halfPx: 1.1, alpha: 0.75, step: 1.5 }; // resampled every `step` metres to follow the ground
+const ROUTE = { halfPx: 1.1, alpha: 0.75, step: 1.5, cut: 3 }; // resampled every `step` metres to follow the ground; corners rounded up to `cut` metres (#123)
 const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1.6 };
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
 const AIM_RING = { minPx: 20, halfPx: 1.6, alpha: 0.8, dashes: 48, gap: 0.4 }; // story 01: the min-range ring round a Scorpion being aimed (minRange: 100 m)
 const RING_SEGMENTS = 40;
-const HATCH_METRES = 1.1; // the spacing of a selection fill's diagonal lines
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
@@ -545,10 +546,12 @@ const TANK_LIGHT = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, burnt, uChar);
   }
   if (uMemory > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.8, ${MEMORY_LOOK} * uMemory);
-  float liveShadow = 1.0;
-  ${LIVE_SHADOW_GLSL}
-  float sunVis = min(vTankLit, liveShadow);
   float sunAmount = max((dot(tankN, uSunDir) + uFamily.x) / (1.0 + uFamily.x), 0.0);
+  float liveShadow = 1.0;
+  if (sunAmount > 0.0 && vTankLit > 0.0) { // else the sun term is 0 whatever the shadow maps say (#116)
+  ${LIVE_SHADOW_GLSL}
+  }
+  float sunVis = min(vTankLit, liveShadow);
   vec3 sunTerm = uSunColor * sunAmount * sunVis;
   vec3 skyTerm = mix(uCoolShadow, uSky, tankN.y * 0.5 + 0.5) * vTankSky;
   skyTerm = mix(vec3(dot(skyTerm, vec3(0.2126, 0.7152, 0.0722))), skyTerm, uFamily.y) * uFamily.z;
@@ -700,11 +703,8 @@ varying vec4 vColor;
 varying float vEdge;
 varying vec2 vWorld;
 void main() {
-  if (vEdge > 1.5) { // a fill (side 2): diagonal hatch lines in world space, a faint tint between (blurred to their average far away)
-    float s = (vWorld.x + vWorld.y) / ${HATCH_METRES.toFixed(2)};
-    float w = fwidth(s);
-    float line = mix(smoothstep(0.7 - w, 0.7 + w, abs(fract(s) - 0.5) * 2.0), 0.3, clamp(w * 1.5, 0.0, 1.0));
-    gl_FragColor = vec4(vColor.rgb, vColor.a * (0.12 + 0.88 * line));
+  if (vEdge > 1.5) { // a fill (side 2): a flat tint (#122: no hatch)
+    gl_FragColor = vColor;
     return;
   }
   gl_FragColor = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(0.4, 1.0, abs(vEdge))));
@@ -833,7 +833,7 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       }
     },
     /**
-     * A hatched disc: `rings` concentric rings of RING_SEGMENTS/2 points from the centre out, each
+     * A filled disc (a flat tint): `rings` concentric rings of RING_SEGMENTS/2 points from the centre out, each
      * its share of the radius (and of minPx), so the fill follows the ground between centre and edge.
      */
     fillDisc(x, z, radius, minPx, hex, alpha, rings = 3) {
@@ -854,7 +854,7 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       for (let k = 1; k <= n; k++) path.push({ x: x + Math.cos((k / n) * Math.PI * 2) * radius, z: z + Math.sin((k / n) * Math.PI * 2) * radius });
       builder.line(x + radius, z, path, halfPx, hex, alpha);
     },
-    /** A hatched rectangle: footprint `f` grown by `grow` metres, as a grid of vertices FILL_STEP apart (mark_shapes.js). */
+    /** A filled rectangle (a flat tint): footprint `f` grown by `grow` metres, as a grid of vertices FILL_STEP apart (mark_shapes.js). */
     fillRect(f, grow, hex, alpha) {
       const { nu, nv, points } = rectGrid(f, grow, FILL_STEP), per = nv + 1;
       if (verts + points.length > capacity) return;
@@ -1063,6 +1063,8 @@ export function createTankView(stage, level, models, opts = {}) {
   const blobs = opts.terrain ? createBlobs(opts.terrain.uniforms, 64) : null;
   if (blobs) group.add(blobs.mesh);
 
+  let warmRoot = null; // prewarmRoot
+  let lodDistance = LOD_DISTANCE; // the near-to-far switch (setLodDistance; props_layout.js tankLodDistanceFor)
   const tanks = new Map(); // id -> tank object (below)
   const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
   const towed = new Map(); // wreck id -> a burnt wreck mesh hanging behind a salvage tank (update), reposed every frame
@@ -1093,7 +1095,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const jibs = [], hooks = [], pods = [], legs = [];
     let silhouette = null;
     const sils = [];
-    for (const [parts, distance] of [[kit.near, 0], [kit.far, LOD_DISTANCE]]) {
+    for (const [parts, distance] of [[kit.near, 0], [kit.far, lodDistance]]) {
       const hull = new THREE.Mesh(parts.hull, material);
       const parts3 = [hull];
       let top = null; // scrap has no turret
@@ -1125,7 +1127,7 @@ export function createTankView(stage, level, models, opts = {}) {
         legs.push(leg); parts3.push(leg);
       }
       for (const m of parts3) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
-      if (outline && !burnt && distance === 0) {
+      if (outline && !burnt) { // on both levels: a far tank behind trees keeps its outline (#117: the far switch is near on a phone)
         hull.onBeforeRender = (r, sc, camera) => { camPos.copy(camera.position); hasCam = true; }; // the camera for occluderOf (the outline meshes themselves are hidden until needed)
         silhouette ??= createOutlineMaterial();
         for (const m of parts3) { // the unit's own parts again, drawn only where something nearer is in front (and not over its own visible pixels)
@@ -1432,7 +1434,7 @@ export function createTankView(stage, level, models, opts = {}) {
     for (let i = 0; i < routeCount; i++) {
       const r = routes[i], t = tanks.get(r.id);
       if (!t || !selection.has(r.id)) continue;
-      m.line(t.drawn.x, t.drawn.z, r.path, ROUTE.halfPx, MARK, ROUTE.alpha);
+      m.line(t.drawn.x, t.drawn.z, smoothRoute(t.drawn.x, t.drawn.z, r.path, ROUTE.cut), ROUTE.halfPx, MARK, ROUTE.alpha); // #123: bends drawn as curves
       if (r.dest) m.ring(r.dest.x, r.dest.z, DEST_RING.radius, DEST_RING.minPx, DEST_RING.halfPx, MARK, DEST_RING.alpha);
     }
     for (const id of selection) {
@@ -1491,6 +1493,34 @@ export function createTankView(stage, level, models, opts = {}) {
     setWrecks,
     /** The fog's fade source: fn(id) -> alpha 0..1, or null (every tank fully shown). */
     setFade(fn) { fadeOf = fn; },
+    /**
+     * The near-to-far switch in metres (#117: by size on screen, props_layout.js tankLodDistanceFor; main.js sets it at
+     * every resize), for every tank and wreck now and later. Debug: 0 far models only, Infinity near models only.
+     */
+    setLodDistance(d) {
+      lodDistance = d;
+      for (const map of both) for (const t of map.values()) if (t.lod.levels[1]) t.lod.levels[1].distance = d;
+    },
+    get lodDistance() { return lodDistance; },
+    /**
+     * Stand-ins for prewarm.js (#117): a live tank of every kind for both sides and a wreck, with the outline, made
+     * once and kept out of the scene (and never disposed, so their programs stay), so a page that starts without
+     * tanks (the sandbox, the online start screen) has their programs compiled before the first one appears.
+     */
+    prewarmRoot() {
+      if (warmRoot) return warmRoot;
+      warmRoot = new THREE.Group();
+      let id = -1;
+      for (const kind of KINDS) {
+        for (const [side, burnt] of [[0, false], [1, false], [0, true]]) {
+          const t = buildTank({ id: id--, side, kind, serial: 1 }, burnt);
+          group.remove(t.lod);
+          warmRoot.add(t.lod);
+          for (const o of t.sils ?? []) o.visible = true;
+        }
+      }
+      return warmRoot;
+    },
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);

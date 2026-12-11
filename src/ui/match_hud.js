@@ -1,24 +1,26 @@
 // The match HUD over the canvas (style.css #match-hud, #match-end), driven by plain data so
 // the sandbox and the online game (which reads the server's snapshots) use it alike:
-//   - top centre: the clock (a small stopwatch drawn as SVG, never the emoji, then "m:ss")
-//     counting down from RULES.matchTime (15:00), with the two HQ health meters beside it (yours
-//     on the left, the enemy's on the right, RULES.hq.hp full; the filling shrinks as damage
-//     comes; update's `hq` is [hp0, hp1]; story 11: with a side's HQ down and a Workshop still standing the meter shows that
-//     Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy Workshop"): update's `ws` [share | null per
-//     side], from workshopLeftInto); and the side row under it: your label on the
-//     left in your side's colour, the enemy's on the right. Each label always carries a line in
-//     its side's colour, so you can tell which colour is yours (fixed widths: nothing shifts).
-//     The top corners stay free (debug gear left, frame-rate line right).
-//   - the force count (ui/force_count.js) between each label and the middle: a pip per tank,
-//     dimmed when lost; fed by update's `units` (the live tanks), skipped without them.
+//   - the top dock (issue #106, brand B): one steel plate flush with the top right corner of the screen, HUD_H high. Left to
+//     right: your side (`.match-player`: the avatar and name of issue #109 online, from update's `players`; in the sandbox the
+//     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
+//     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.hq.hp full; update's `hq` is
+//     [hp0, hp1]; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
+//     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy
+//     Workshop"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
+//     (ui/buy_panel.js #money) and the menu button (#menu-button, the settings sheet's): those keep their own modules and are
+//     pinned by CSS over the plate's reserved right end, so this element's box (an edge-marker keep-out) never changes width.
+//   - the force count (ui/force_count.js) under each side's label: a pip per tank, dimmed when lost; fed by update's `units`
+//     (the live tanks), skipped without them.
 //   - the match's moments (ui/moments.js, task 08) in their own layer (#match-moments, so the
-//     HUD's box, an edge-marker keep-out, never changes): the opening banner in the upper
-//     middle (your team and side in your colour, the goal under it) and the turn line under
-//     the HUD (also "Your base is under attack", update's `hqHit`), which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
+//     HUD's box never changes): the opening banner in the upper
+//     middle (your team and side in your colour, the goal under it) and the alert line centred under the dock, no panel:
+//     the display face between two alert marks for a loss or an attack (also "Your base is under attack", update's `hqHit`),
+//     which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
 //     Neither catches a tap. syncMatchHud (play_overlay.js) hides the layer with the HUD.
-//   - the end screen once there is a result: "A winner!" / "Knocked out" / "Nobody wins tonight", the reason in
-//     plain words, the statistics (you against the enemy: tanks destroyed, tanks bought,
-//     hit rate, salvage earned; left out without them), and [Rematch] (calls onRematch). The card appears
+//   - the end screen once there is a result (brand B, #108): "Match result · m:ss", "Victory" / "Defeat" /
+//     "Stalemate", the reason in plain words, the statistics (a row per figure, you then the enemy: tanks
+//     destroyed, tanks bought, hit rate, salvage earned; left out without them), and [Fight again] (calls
+//     onRematch); behind it the victory or the defeat picture (style.css #match-end[data-outcome]). The card appears
 //     END_DELAY_MS after the result when this page saw the match run, at once on a reconnect into an ended match (a timer, since frames stop once the smoke is gone), so it
 //     follows the last blast instead of covering it; [Rematch] is armed REMATCH_ARM_MS after
 //     the card appears (it fades in meanwhile), so a thumb still tapping orders when the
@@ -34,12 +36,12 @@ import { SIDE_COLOR } from './sides.js';
 import { createForceCount } from './force_count.js';
 import { createMoments, openingText, endStats, TEXTS } from './moments.js';
 import { icon } from './icons.js';
+import { cleanProfile, avatarUrl } from '../net/profile.js';
 
 const TIME_SLACK = 1e-6; // as result.js: the float sum of the steps may fall this short of matchTime
 const LAST_MINUTE = 60; // seconds left from which the clock is drawn warm
 export const REMATCH_ARM_MS = 700; // [Rematch] ignores taps this long after the end card appears
 export const END_DELAY_MS = 1200; // the end card appears this long after the result (a destroyed tank's fireball lasts up to 0.8 s)
-const CLOCK_ICON = icon('clock', 16);
 
 export const LIVE_GAP_MS = 1500; // a longer gap since the last live frame is a reconnect or a frozen tab, not a match seen running
 
@@ -48,6 +50,19 @@ export const LIVE_GAP_MS = 1500; // a longer gap since the last live frame is a 
  * (no result) at most LIVE_GAP_MS before `now`, else 0: a result there on arrival, after a dropped
  * connection or after a tab that was frozen has no blast to wait for. `lastLiveAt` null: never seen live.
  */
+/**
+ * The two slots' {name, avatar} (avatar a picture's URL or null) for the welcome's `players` ([side 0, side 1] {name, avatar}, issue
+ * #109) seen by `side`: "You" and "Enemy" without them (the sandbox, before a welcome) or for a seat without a valid profile.
+ */
+export function playerLabels(players, side) {
+  const mine = side === 1 ? 1 : 0;
+  const slot = (p, fallback) => {
+    const clean = cleanProfile(p);
+    return clean ? { name: clean.name, avatar: avatarUrl(clean.avatar) } : { name: fallback, avatar: null };
+  };
+  return { you: slot(players?.[mine], TEXTS.stats.you), enemy: slot(players?.[1 - mine], TEXTS.stats.enemy) };
+}
+
 export function endCardDelay(lastLiveAt, now) {
   return lastLiveAt !== null && Number.isFinite(lastLiveAt) && now - lastLiveAt < LIVE_GAP_MS ? END_DELAY_MS : 0;
 }
@@ -99,11 +114,16 @@ export function formatClock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** The end card's title for match.result {winner, reason} seen by `side`, in the Host's words (wiki Art-Brand): "A winner!", "Knocked out" or "Nobody wins tonight". */
+/** The end card's title for match.result {winner, reason} seen by `side`, in brand B's voice: "Victory", "Defeat" or "Stalemate". */
 export function resultTitle(result, side) {
   if (!result) return '';
-  if (result.winner !== 0 && result.winner !== 1) return 'Nobody wins tonight';
-  return result.winner === side ? 'A winner!' : 'Knocked out';
+  if (result.winner !== 0 && result.winner !== 1) return 'Stalemate';
+  return result.winner === side ? 'Victory' : 'Defeat';
+}
+
+/** "Match result · 14:59": the end card's kicker, with the match time played at `time` (s). */
+export function resultKicker(time, matchTime = RULES.matchTime) {
+  return `Match result · ${formatClock(Math.min(matchTime, Math.max(0, Number.isFinite(time) ? time : 0)))}`;
 }
 
 /** The reason of a result in plain words, from `side`'s view (the reason tells the two draws apart: 'draw' the wipe, 'damage' with no winner the clock; `time` is unused since story 11). */
@@ -131,19 +151,18 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
  *   update({time, side, result, units, stats, hq, hqHit}): void}}
  */
 export function createMatchHud({ onRematch } = {}) {
+  // the end card's two pictures (style.css --art-victory, --art-defeat), fetched a little after the HUD is made, so a win or a
+  // loss never shows its card on bare steel first and the picture after (#108 review)
+  setTimeout(() => { for (const f of ['victory', 'defeat']) { const img = new Image(); img.decoding = 'async'; img.src = `./assets/ui/end/${f}.jpg`; } }, 8000);
   const element = document.createElement('div');
   element.id = 'match-hud';
   element.setAttribute('aria-live', 'off');
   element.innerHTML = `
-    <div class="match-top">
-      <div class="hq-meter hq-you" role="meter" aria-label="Your base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
-      <div class="match-clock" role="timer" aria-label="Time left">${CLOCK_ICON}<span class="match-time">15:00</span></div>
-      <div class="hq-meter hq-enemy" role="meter" aria-label="Enemy base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
-    </div>
-    <div class="match-sides" aria-label="Sides">
-      <span class="side-label side-you">You</span>
-      <span class="side-label side-enemy">Enemy</span>
-    </div>`;
+    <div class="match-player player-you" data-player="you"><img class="player-face" alt="" hidden><span class="side-label side-you">You</span></div>
+    <div class="hq-meter hq-you" role="meter" aria-label="Your base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
+    <div class="match-clock" role="timer" aria-label="Time left"><span class="match-time">15:00</span></div>
+    <div class="hq-meter hq-enemy" role="meter" aria-label="Enemy base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
+    <div class="match-player player-enemy" data-player="enemy"><img class="player-face" alt="" hidden><span class="side-label side-enemy">Enemy</span></div>`;
   const end = document.createElement('div');
   end.id = 'match-end';
   end.hidden = true;
@@ -151,20 +170,22 @@ export function createMatchHud({ onRematch } = {}) {
   end.setAttribute('aria-label', 'Match result');
   end.innerHTML = `
     <div class="match-end-card">
+      <p class="match-end-kicker"></p>
       <h2 class="match-end-title"></h2>
       <p class="match-end-reason"></p>
       <table class="match-end-stats" hidden>
-        <thead><tr><th class="stats-you" scope="col"></th><th></th><th class="stats-enemy" scope="col"></th></tr></thead>
+        <thead><tr><th></th><th class="stats-you" scope="col"></th><th class="stats-enemy" scope="col"></th></tr></thead>
         <tbody></tbody>
       </table>
-      <button type="button" class="match-end-rematch">Rematch</button>
+      <button type="button" class="match-end-rematch">Fight again</button>
     </div>`;
   const $ = (root, c) => root.querySelector(c);
   const clock = $(element, '.match-clock'), clockText = $(element, '.match-time');
   const meterYou = $(element, '.hq-you'), meterEnemy = $(element, '.hq-enemy');
   const fillYou = $(meterYou, '.hq-fill'), fillEnemy = $(meterEnemy, '.hq-fill');
   const labelYou = $(element, '.side-you'), labelEnemy = $(element, '.side-enemy');
-  const title = $(end, '.match-end-title'), reason = $(end, '.match-end-reason');
+  const faceYou = $(element, '.player-you .player-face'), faceEnemy = $(element, '.player-enemy .player-face');
+  const title = $(end, '.match-end-title'), reason = $(end, '.match-end-reason'), kicker = $(end, '.match-end-kicker');
   const table = $(end, '.match-end-stats'), tableBody = $(table, 'tbody');
   $(table, '.stats-you').textContent = TEXTS.stats.you;
   $(table, '.stats-enemy').textContent = TEXTS.stats.enemy;
@@ -172,14 +193,14 @@ export function createMatchHud({ onRematch } = {}) {
   moments.id = 'match-moments';
   moments.innerHTML = `
     <div class="match-banner" role="status"><div class="match-banner-name"></div><div class="match-banner-goal"></div></div>
-    <div class="match-line" role="status">${icon('alert', 16)}<span class="match-line-text"></span></div>`;
+    <div class="match-line" role="status">${icon('alert', 22)}<span class="match-line-text"></span>${icon('alert', 22)}</div>`;
   const banner = $(moments, '.match-banner'), bannerName = $(moments, '.match-banner-name'), bannerGoal = $(moments, '.match-banner-goal');
   const line = $(moments, '.match-line'), lineText = $(moments, '.match-line-text');
   const model = createMoments();
   let endTimer = 0; // the pending appearance of the end card
   const force = createForceCount();
-  labelYou.after(force.you);
-  labelEnemy.before(force.enemy);
+  labelYou.after(force.you); // beside the name, on its line (style.css .match-player)
+  labelEnemy.after(force.enemy);
   let shownAt = null; // performance.now() when the end card last appeared
   let lastLiveAt = null; // performance.now() of the last frame drawn with a side and no result (see endCardDelay)
   $(end, '.match-end-rematch').addEventListener('click', () => {
@@ -190,6 +211,15 @@ export function createMatchHud({ onRematch } = {}) {
   document.body.appendChild(moments);
   document.body.appendChild(end);
 
+  /** A side's slot: its name (also the end card's stats column), its avatar when it has one. */
+  function showPlayer(label, face, column, p) {
+    label.textContent = p.name;
+    column.textContent = p.name;
+    face.hidden = !p.avatar;
+    if (p.avatar) face.src = p.avatar;
+    else face.removeAttribute('src');
+  }
+
   const shown = { hasResult: false, winner: null, reason: null, resultSide: -1, stats: null, lineSeq: 0 }; // the values on screen, so only changes touch the DOM
     const set = (key, value, write) => { if (shown[key] !== value) { shown[key] = value; write(value); } };
 
@@ -199,8 +229,11 @@ export function createMatchHud({ onRematch } = {}) {
     momentsElement: moments,
     /** The moments model's last state (for checks: tanky.moments). */
     get moments() { return model.state; },
-    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, ws = null } = {}) {
+    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, ws = null, players = null } = {}) {
       if (units) force.update(units, side);
+      const who = playerLabels(players, side); // issue #109: names and avatars online, "You" / "Enemy" in the sandbox
+      set('playerYou', `${who.you.name}|${who.you.avatar}`, () => showPlayer(labelYou, faceYou, $(table, '.stats-you'), who.you));
+      set('playerEnemy', `${who.enemy.name}|${who.enemy.avatar}`, () => showPlayer(labelEnemy, faceEnemy, $(table, '.stats-enemy'), who.enemy));
       const mine = side === 1 ? 1 : 0; // the meters, in whole percent so nothing is written for a smaller change
       const wYou = ws?.[mine] ?? null, wEnemy = ws?.[1 - mine] ?? null; // story 11: the Workshop left once the HQ fell
       const pYou = wYou !== null ? Math.round(100 * wYou) : hqPercent(hq?.[mine]), pEnemy = wEnemy !== null ? Math.round(100 * wEnemy) : hqPercent(hq?.[1 - mine]);
@@ -251,6 +284,7 @@ export function createMatchHud({ onRematch } = {}) {
           else endTimer = setTimeout(() => { endTimer = 0; end.hidden = false; shownAt = performance.now(); }, delay);
         }
         if (result) {
+          kicker.textContent = resultKicker(time);
           title.textContent = resultTitle(result, side);
           reason.textContent = reasonText(result, side, time);
           end.dataset.outcome = result.winner === side ? 'win' : result.winner === 0 || result.winner === 1 ? 'lose' : 'draw';
@@ -258,7 +292,7 @@ export function createMatchHud({ onRematch } = {}) {
           table.hidden = !rows;
           tableBody.replaceChildren(...(rows ?? []).map((r) => {
             const tr = document.createElement('tr');
-            for (const [cls, text] of [['stats-you', r.you], ['stats-label', r.label], ['stats-enemy', r.enemy]]) {
+            for (const [cls, text] of [['stats-label', r.label], ['stats-you', r.you], ['stats-enemy', r.enemy]]) {
               const td = document.createElement('td');
               td.className = cls;
               td.textContent = text;

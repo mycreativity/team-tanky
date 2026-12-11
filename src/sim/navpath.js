@@ -98,7 +98,7 @@ function fellCount(nav, points) {
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 
-// Search buffers per navigation grid, reused between calls (about 2.3 MB on a 550 x 326 grid;
+// Search buffers per navigation grid, reused between calls (about 4.6 MB on a 550 x 326 grid, 0.8 MB on island_03;
 // allocating them per route would churn the garbage collector on phones). A cell's g and
 // prev are valid only when seen[cell] equals the current search number, so nothing needs
 // clearing between searches.
@@ -108,49 +108,63 @@ function searchBuffers(nav) {
   const n = nav.nx * nav.nz;
   let b = buffers.get(nav);
   if (!b || b.g.length !== n) {
-    b = { g: new Float64Array(n), prev: new Int32Array(n), seen: new Uint32Array(n), done: new Uint32Array(n), run: 0, heap: new CellHeap() };
+    b = { g: new Float64Array(n), prev: new Int32Array(n), seen: new Uint32Array(n), done: new Uint32Array(n), run: 0, heap: new CellHeap(n) };
     buffers.set(nav, b);
   }
   if (++b.run === 0xffffffff) { b.seen.fill(0); b.done.fill(0); b.run = 1; }
-  b.heap.size = 0;
+  b.heap.size = 0; b.heap.count = 0;
   return b;
 }
+
+// The two searches below are written for speed (issue #115: a group order runs one per tank at once): the cell speed,
+// uphill factor and estimate are inlined and a cell found cheaper again moves up in the heap (CellHeap.lower) instead
+// of being pushed once more, but every number is computed with the same operations in the same order as the plain
+// version (tests/helpers/navpath_old.js), and the cells come out of the heap in the same order, so the cells, the
+// route and its cost stay the same to the last bit (tests/navpath_reference.test.js). Keep it that way: no reciprocal
+// multiplies, no Math.hypot replaced by a square root.
 
 /** A* over cells. Returns the cell indices from start to goal inclusive, or null. */
 function searchCells(nav, start, goal, k) {
   if (k.fell && nav.fellTree) return searchFelling(nav, start, goal, k);
   const { nx, nz, cell, speed, gx: sx, gz: sz } = nav;
-  const slopes = !!sx && k.uphillK > 0, wf = k.waterFactor;
+  const slopes = !!sx && k.uphillK > 0, uk = k.uphillK, umin = RULES.uphillMin;
+  const wf = k.waterFactor === undefined ? 1 : k.waterFactor, dry = nav.dry, water = wf !== 1 && !!dry; // cellSpeed
   const { g, prev, seen, done, run, heap } = searchBuffers(nav);
   const gx = goal % nx, gz = Math.floor(goal / nx);
-  const estimate = (ix, iz) => (Math.hypot(ix - gx, iz - gz) * cell) / MAX_SPEED;
   g[start] = 0; prev[start] = -1; seen[start] = run;
-  heap.push(estimate(start % nx, Math.floor(start / nx)), start);
+  heap.push((Math.hypot(start % nx - gx, Math.floor(start / nx) - gz) * cell) / MAX_SPEED, start);
   while (heap.size) {
     const o = heap.pop();
-    if (done[o] === run) continue;
     done[o] = run;
     if (o === goal) break;
-    const ix = o % nx, iz = (o - ix) / nx, so = cellSpeed(nav, o, wf), go = g[o];
+    const ix = o % nx, iz = (o - ix) / nx, go = g[o];
+    let so = speed[o];
+    if (water && dry[o] > 0 && so > 0) so = Math.min(dry[o], so * wf);
     for (let n = 0; n < 8; n++) {
-      const jx = ix + DX[n], jz = iz + DZ[n];
+      const dx = DX[n], dz = DZ[n], jx = ix + dx, jz = iz + dz;
       if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
-      const p = jz * nx + jx, sp = cellSpeed(nav, p, wf);
+      const p = jz * nx + jx;
+      let sp = speed[p];
+      if (water && dry[p] > 0 && sp > 0) sp = Math.min(dry[p], sp * wf);
       if (sp === 0 || done[p] === run) continue;
       // diagonal: both orthogonal cells beside the step must be drivable
       if (n >= 4 && (speed[iz * nx + jx] === 0 || speed[jz * nx + ix] === 0)) continue;
       let s = (so + sp) / 2;
       if (slopes) {
-        // The grade along the step: the mean slope of the two cells along its direction.
-        const grade = ((sx[o] + sx[p]) * DX[n] + (sz[o] + sz[p]) * DZ[n]) / (n >= 4 ? 2 * SQRT2 : 2);
-        s *= uphillFactor(grade, k.uphillK);
+        // The grade along the step: the mean slope of the two cells along its direction (uphillFactor, inlined).
+        const grade = ((sx[o] + sx[p]) * dx + (sz[o] + sz[p]) * dz) / (n >= 4 ? 2 * SQRT2 : 2);
+        s *= grade > 0 ? Math.max(umin, 1 - uk * grade) : 1;
       }
       const cost = go + ((n >= 4 ? SQRT2 : 1) * cell) / s;
-      if (seen[p] !== run || cost < g[p]) {
+      if (seen[p] !== run) {
         g[p] = cost;
         prev[p] = o;
         seen[p] = run;
-        heap.push(cost + estimate(jx, jz), p);
+        heap.push(cost + (Math.hypot(jx - gx, jz - gz) * cell) / MAX_SPEED, p);
+      } else if (cost < g[p]) { // still in the heap (not done)
+        g[p] = cost;
+        prev[p] = o;
+        heap.lower(cost + (Math.hypot(jx - gx, jz - gz) * cell) / MAX_SPEED, p);
       }
     }
   }
@@ -167,44 +181,52 @@ function searchCells(nav, start, goal, k) {
  */
 function searchFelling(nav, start, goal, k) {
   const { nx, nz, cell, speed, gx: sx, gz: sz, fellTree: fell, bare } = nav;
-  const slopes = !!sx && k.uphillK > 0, wf = k.waterFactor, penalty = fellPenalty();
+  const slopes = !!sx && k.uphillK > 0, uk = k.uphillK, umin = RULES.uphillMin, penalty = fellPenalty();
+  const wf = k.waterFactor === undefined ? 1 : k.waterFactor, dry = nav.dry, water = wf !== 1 && !!dry; // cellSpeed
   const { g, prev, seen, done, run, heap } = searchBuffers(nav);
   const gx = goal % nx, gz = Math.floor(goal / nx);
-  const estimate = (ix, iz) => (Math.hypot(ix - gx, iz - gz) * cell) / MAX_SPEED;
-  const tree = (o) => (speed[o] === 0 ? fell[o] : 0); // the pine to fell in cell o, 0 for none
-  const speedOf = (o) => (speed[o] === 0 ? (fell[o] > 0 ? bare[o] : 0) : cellSpeed(nav, o, wf));
   g[start] = 0; prev[start] = -1; seen[start] = run;
-  heap.push(estimate(start % nx, Math.floor(start / nx)), start);
+  heap.push((Math.hypot(start % nx - gx, Math.floor(start / nx) - gz) * cell) / MAX_SPEED, start);
   while (heap.size) {
     const o = heap.pop();
-    if (done[o] === run) continue;
     done[o] = run;
     if (o === goal) break;
-    const ix = o % nx, iz = (o - ix) / nx, so = speedOf(o), go = g[o], to = tree(o);
+    const ix = o % nx, iz = (o - ix) / nx, go = g[o];
+    // speedOf(o) and tree(o): a pine's cell is blocked in nav.speed and drivable at nav.bare's speed
+    let so = speed[o], to = 0;
+    if (so === 0) { to = fell[o]; so = to > 0 ? bare[o] : 0; } else if (water && dry[o] > 0) so = Math.min(dry[o], so * wf);
     for (let n = 0; n < 8; n++) {
-      const jx = ix + DX[n], jz = iz + DZ[n];
+      const dx = DX[n], dz = DZ[n], jx = ix + dx, jz = iz + dz;
       if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
-      const p = jz * nx + jx, sp = speedOf(p);
+      const p = jz * nx + jx;
+      let sp = speed[p], tp = 0;
+      if (sp === 0) { tp = fell[p]; sp = tp > 0 ? bare[p] : 0; } else if (water && dry[p] > 0) sp = Math.min(dry[p], sp * wf);
       if (sp === 0 || done[p] === run) continue;
-      const tp = tree(p);
       // diagonal: both orthogonal cells beside the step must be passable; a pine's cell beside it only when the step
       // fells that pine anyway (it is in o or p), so a corner cut never knocks over a pine the route did not pay for
       if (n >= 4) {
-        const sa = iz * nx + jx, sb = jz * nx + ix, ta = tree(sa), tb = tree(sb);
-        if (speedOf(sa) === 0 || speedOf(sb) === 0) continue;
+        const sa = iz * nx + jx, sb = jz * nx + ix;
+        let ssa = speed[sa], ta = 0, ssb = speed[sb], tb = 0; // speedOf and tree of the two cells beside the step
+        if (ssa === 0) { ta = fell[sa]; ssa = ta > 0 ? bare[sa] : 0; } else if (water && dry[sa] > 0) ssa = Math.min(dry[sa], ssa * wf);
+        if (ssb === 0) { tb = fell[sb]; ssb = tb > 0 ? bare[sb] : 0; } else if (water && dry[sb] > 0) ssb = Math.min(dry[sb], ssb * wf);
+        if (ssa === 0 || ssb === 0) continue;
         if ((ta > 0 && ta !== to && ta !== tp) || (tb > 0 && tb !== to && tb !== tp)) continue;
       }
       let s = (so + sp) / 2;
       if (slopes) {
-        const grade = ((sx[o] + sx[p]) * DX[n] + (sz[o] + sz[p]) * DZ[n]) / (n >= 4 ? 2 * SQRT2 : 2);
-        s *= uphillFactor(grade, k.uphillK);
+        const grade = ((sx[o] + sx[p]) * dx + (sz[o] + sz[p]) * dz) / (n >= 4 ? 2 * SQRT2 : 2);
+        s *= grade > 0 ? Math.max(umin, 1 - uk * grade) : 1;
       }
       const cost = go + ((n >= 4 ? SQRT2 : 1) * cell) / s + (tp > 0 && tp !== to ? penalty : 0);
-      if (seen[p] !== run || cost < g[p]) {
+      if (seen[p] !== run) {
         g[p] = cost;
         prev[p] = o;
         seen[p] = run;
-        heap.push(cost + estimate(jx, jz), p);
+        heap.push(cost + (Math.hypot(jx - gx, jz - gz) * cell) / MAX_SPEED, p);
+      } else if (cost < g[p]) { // still in the heap (not done)
+        g[p] = cost;
+        prev[p] = o;
+        heap.lower(cost + (Math.hypot(jx - gx, jz - gz) * cell) / MAX_SPEED, p);
       }
     }
   }
@@ -257,52 +279,63 @@ function smooth(nav, points, k) {
   }
 }
 
-/** Binary min-heap of cell indices by priority, in typed arrays; equal priorities pop first-in first. */
-class CellHeap {
-  constructor() {
-    this.pri = new Float64Array(1024);
-    this.ord = new Float64Array(1024);
-    this.id = new Int32Array(1024);
+/**
+ * Binary min-heap of the cells of one search by priority, equal priorities first-in first: the order the plain heap
+ * (tests/helpers/navpath_old.js: a cell pushed again each time it gets cheaper, stale entries skipped when they pop)
+ * takes the cells out in. Here a cell is in the heap once, under the least (priority, push number) of all the pushes
+ * the plain heap would hold for it: lower() gives it a new number only when its priority really drops, and keeps the
+ * old one when the sum rounds to the same priority (the plain heap's older entry pops first then). The key and the
+ * position in the heap live per cell, so a cell moves up without a search for it.
+ */
+export class CellHeap {
+  constructor(n) {
+    this.pri = new Float64Array(n); // per cell: its key, priority then push number
+    this.ord = new Float64Array(n);
+    this.pos = new Int32Array(n); // per cell in the heap: its slot
+    this.id = new Int32Array(n); // per slot: the cell
     this.size = 0;
     this.count = 0;
   }
-  less(i, j) {
-    return this.pri[i] < this.pri[j] || (this.pri[i] === this.pri[j] && this.ord[i] < this.ord[j]);
+  /** A cell not in the heap. */
+  push(priority, cell) {
+    this.pri[cell] = priority; this.ord[cell] = this.count++;
+    this.up(this.size++, cell);
   }
-  swap(i, j) {
-    const p = this.pri[i], q = this.ord[i], d = this.id[i];
-    this.pri[i] = this.pri[j]; this.ord[i] = this.ord[j]; this.id[i] = this.id[j];
-    this.pri[j] = p; this.ord[j] = q; this.id[j] = d;
+  /** A cell in the heap found at `priority`, never above its own. */
+  lower(priority, cell) {
+    if (!(priority < this.pri[cell])) { this.count++; return; } // the same priority: the older push stays first
+    this.pri[cell] = priority; this.ord[cell] = this.count++;
+    this.up(this.pos[cell], cell);
   }
-  push(priority, id) {
-    if (this.size === this.pri.length) {
-      const grow = (arr) => { const b = new arr.constructor(arr.length * 2); b.set(arr); return b; };
-      this.pri = grow(this.pri); this.ord = grow(this.ord); this.id = grow(this.id);
-    }
-    let i = this.size++;
-    this.pri[i] = priority; this.ord[i] = this.count++; this.id[i] = id;
+  up(i, cell) {
+    const pri = this.pri, ord = this.ord, pos = this.pos, ids = this.id;
+    const xp = pri[cell], xo = ord[cell];
     while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (!this.less(i, p)) break;
-      this.swap(i, p);
+      const p = (i - 1) >> 1, c = ids[p], cp = pri[c];
+      if (!(xp < cp || (xp === cp && xo < ord[c]))) break;
+      ids[i] = c; pos[c] = i;
       i = p;
     }
+    ids[i] = cell; pos[cell] = i;
   }
   pop() {
-    const top = this.id[0];
+    const pri = this.pri, ord = this.ord, pos = this.pos, ids = this.id;
+    const top = ids[0];
     const last = --this.size;
     if (last > 0) {
-      this.pri[0] = this.pri[last]; this.ord[0] = this.ord[last]; this.id[0] = this.id[last];
+      const x = ids[last], xp = pri[x], xo = ord[x];
       let i = 0;
       for (;;) {
-        const l = 2 * i + 1, r = l + 1;
-        let m = i;
-        if (l < last && this.less(l, m)) m = l;
-        if (r < last && this.less(r, m)) m = r;
-        if (m === i) break;
-        this.swap(i, m);
-        i = m;
+        const l = 2 * i + 1;
+        if (l >= last) break;
+        let m = ids[l], mp = pri[m], mi = l;
+        const r = l + 1;
+        if (r < last) { const c = ids[r], cp = pri[c]; if (cp < mp || (cp === mp && ord[c] < ord[m])) { m = c; mp = cp; mi = r; } }
+        if (!(mp < xp || (mp === xp && ord[m] < xo))) break;
+        ids[i] = m; pos[m] = i;
+        i = mi;
       }
+      ids[i] = x; pos[x] = i;
     }
     return top;
   }

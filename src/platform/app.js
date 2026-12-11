@@ -9,6 +9,11 @@ export function isApp(g = globalThis) {
   return g.Capacitor?.isNativePlatform?.() === true;
 }
 
+/** The iOS app (Capacitor's getPlatform() is 'ios'); false in a browser and in the Android app. */
+export function isIOSApp(g = globalThis) {
+  return isApp(g) && g.Capacitor?.getPlatform?.() === 'ios';
+}
+
 export function plugin(name, g = globalThis) {
   return g.Capacitor?.Plugins?.[name] ?? null;
 }

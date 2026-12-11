@@ -62,6 +62,14 @@ const RAMP = 0.03; // seconds: level changes, a loop's start and stop, a voice t
  * @param {{phone?: boolean, settings: {getSetting(key): any, onSettingChange(f): () => void},
  *   manifestUrl?: string, fetch?: typeof fetch}} opts
  */
+// The iOS app (Capacitor's capacitor:// scheme handler) answers media files such as .m4a with a
+// plain, non-HTTP response: the bytes are there, but status is 0 and ok is false. A browser never
+// gives a same-origin ('basic') response with status 0 (a network error rejects), so that counts
+// as arrived.
+function fileArrived(res) {
+  return res.ok || (res.status === 0 && res.type === 'basic');
+}
+
 export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_URL, fetch: get = globalThis.fetch?.bind(globalThis) }) {
   const voices = createVoices(phone ? VOICE_BUDGET.phone : VOICE_BUDGET.other);
   let ctx = null, master = null;
@@ -148,7 +156,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       try {
         const list = await Promise.all(s.files.map(async (f) => {
           const res = await get(new URL(f, base));
-          if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
+          if (!fileArrived(res)) throw new Error(`${f}: HTTP ${res.status}`);
           return res.arrayBuffer();
         }));
         bytes.set(s.name, list);

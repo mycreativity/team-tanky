@@ -35,3 +35,14 @@ app/android/app/build/
 app/android/local.properties
 *.jks
 *.keystore
+
+# iOS app (app/ios/): Capacitor's copy of www, its generated config, the build outputs and Xcode's per-user state
+app/ios/App/App/public/
+app/ios/App/App/capacitor.config.json
+app/ios/App/App/config.xml
+app/ios/App/build/
+app/ios/App/output/
+app/ios/App/Pods/
+app/ios/capacitor-cordova-ios-plugins/
+DerivedData/
+xcuserdata/

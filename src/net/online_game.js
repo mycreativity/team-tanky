@@ -65,7 +65,7 @@
 //   same); a new match empties them first (wreck ids repeat across matches). A wreck from
 //   before a reconnect does not smoke (its 'destroyed' event was not seen).
 // - Match HUD: main.js sets play.hud (createMatchHud) and play.bars (createHealthBars).
-//   hud.update({time: t, side, result, hq, hqHit}) with `time` the elapsed match time, `hq` the
+//   hud.update({time: t, side, players, result, hq, hqHit}) with `time` the elapsed match time, `hq` the
 //   picture's HQ hit points (also written into the HQ footprints for taps and bars). Shown only
 //   to a seated player while playing or at the end; otherwise play_overlay.js syncMatchHud
 //   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
@@ -113,6 +113,7 @@ import { doorWanted, newDoorFlags } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { optionButtons, structureStatus } from '../ui/options_bar.js';
 import { isLocked, ownedOf } from '../ui/buy_panel.js';
+import { createProfileStore } from '../ui/profile_store.js';
 import { AIM_NOTES, AIM_NOTE_S, aimRefusal, aimRings, createAimHexes } from '../ui/aim.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
@@ -182,6 +183,22 @@ export function createOnline(level, stage, terrain, models, wear, {
   let gridKey = null, hexesAt = -Infinity, pristine = null;
   const placeMatch = { level, nav: null, hqs: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
   const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
+  // Issue #118: the buildings with their shape, rebuilt only when the view hands out a new object for one (a message brought it);
+  // between messages the same object stays and only `built` and `hp` (the view's easing, online_view.js) are copied. One array, reused.
+  const shaped = new Map(), shapedOut = [], routeUnits = []; // id -> {src, o}
+  const NO_STRUCTURES = [];
+  function shapedStructures(list) {
+    shapedOut.length = 0;
+    for (const s of list) {
+      let e = shaped.get(s.id);
+      if (!e) { e = { src: null, o: null }; shaped.set(s.id, e); }
+      if (e.src !== s) { e.src = s; e.o = withShape(s); }
+      else { e.o.built = s.built; e.o.hp = s.hp; }
+      shapedOut.push(e.o);
+    }
+    if (shaped.size > list.length) { const live = new Set(list.map((s) => s.id)); for (const id of shaped.keys()) if (!live.has(id)) shaped.delete(id); }
+    return shapedOut;
+  }
 
   let side = null;
   let state = null; // the lobby state of the last welcome
@@ -260,6 +277,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     return 'sent';
   }
   const lobbyListeners = []; // main.js: the settings sheet's Leave row follows the lobby (seated or not)
+  const profileStore = createProfileStore(); // issue #109: this player's name and avatar, sent in every hello
+  let players = null; // the welcome's [side 0, side 1] {name, avatar} | null (issue #109), null before one
 
   function askRematch() {
     if (playHeld) return;
@@ -280,7 +299,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     const shownEnd = endLocked ? nextLevel : endChoice;
     overlay.set({
       connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading,
-      endChoice: shownEnd, endLocked, held: playHeld,
+      endChoice: shownEnd, endLocked, held: playHeld, profile: profileStore.get(),
     });
     syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
     for (const fn of lobbyListeners) fn();
@@ -318,6 +337,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     url,
     level: levelName,
     token: arrived.token,
+    resume: () => view.cursor, // a reconnect into the same match gets only the track stamps made while away (issue #114)
+    profile: () => profileStore.get(),
     onLevel(name, { token, stored } = {}) { // the match is on another island: open the page there (see the header)
       if (!isLevel(name)) { console.warn(`the server's level ${name} is not one this page knows`); return false; }
       loading = true;
@@ -349,6 +370,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     onWelcome(msg) {
       syncRules(msg);
       side = msg.side ?? null;
+      players = Array.isArray(msg.players) ? msg.players : null;
       if (msg.state === 'ended' && state !== 'ended') endChoice = isLevel(msg.level) ? msg.level : levelName; // the current level pressed
       state = msg.state ?? null;
       if (state !== 'playing') aim = null; // story 01: the match over, a move to another island, a lobby: no aim mode
@@ -367,7 +389,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onFull(msg) {
       syncRules(msg);
-      const { newMatch } = view.applyFull(msg, nowS());
+      const { newMatch, lost } = view.applyFull(msg, nowS());
+      if (lost) { client.reconnect(); return; } // stamps that do not follow on from the kept log: ask again, without a cursor
       settleUntil = nowS() + SETTLE_S;
       if (newMatch) {
         selection.clear();
@@ -541,6 +564,16 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The options bar's Repair: sends {type: 'repair', ids}. */
     repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
     get side() { return side; },
+    /** issue #109: [side 0, side 1] each seat's {name, avatar} or null (the latest welcome's), null before one. */
+    get players() { return players; },
+    /** issue #109: this player's own {name, avatar} (stored on the device). */
+    get profile() { return profileStore.get(); },
+    /** issue #109: a new name or avatar: stored, and sent when connected; null when invalid. */
+    setProfile(p) {
+      const clean = profileStore.set(p);
+      if (clean) { client.send({ type: 'profile', profile: clean }); showLobby(); }
+      return clean;
+    },
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
     get engineUnits() { return state === 'playing' && !result && seated() ? units : null; },
@@ -597,7 +630,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** `fn` runs after every lobby change (a welcome, the connection, a tap). */
     onLobbyChange(fn) { lobbyListeners.push(fn); },
     /** Debug hook (?debug: tanky.lobby): the overlay set to any state, for screenshots of states that do not hold still. */
-    showState(over) { overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading, ...over }); },
+    showState(over) { overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading, profile: profileStore.get(), ...over }); },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
@@ -617,10 +650,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       hqs[0].hp = f.hq[0]; hqs[1].hp = f.hq[1];
       events = f.events; newMatch = f.newMatch;
       for (const u of units) kinds.set(u.id, u.kind);
-      const ids = new Set(selection.ids());
-      tanks.showRoutes(units.filter((u) => ids.has(u.id)));
+      routeUnits.length = 0;
+      for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
+      tanks.showRoutes(routeUnits);
       if (f.newMatch) { fade.reset(); structView.reset(); leavePlacement(); selStructure = null; gridKey = null; }
-      structures = (f.structures ?? []).map(withShape);
+      structures = shapedStructures(f.structures ?? NO_STRUCTURES);
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && (selStructure === -1 - side ? !(hqs[side].hp > 0) : !structures.some((k) => k.id === selStructure && !k.ruin))) selStructure = null; // the HQ (story 15) or the building fell
       doorWanted(units, doorFlags, wsDoors);
@@ -645,7 +679,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(drawn, 1, viewRect);
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, f.hq, structures);
+        hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, f.hq, structures);
         hud.update(hudArgs);
       }
       money = f.money; build = f.build; buildWs = f.buildWs ?? null;
@@ -778,6 +812,6 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (res) { selStructure = null; showSelection(); cues?.select(res.select); hintSelect(res.select); } // a box closes the building menu (story 15)
     },
   };
-  overlay.set({ connected, state, joining, side, rematch, result, endHud: false, levels: LEVELS, choice, locked: false, matchLevel, loading }); // no frame request yet: main.js is still setting up
+  overlay.set({ connected, state, joining, side, rematch, result, endHud: false, levels: LEVELS, choice, locked: false, matchLevel, loading, profile: profileStore.get() }); // no frame request yet: main.js is still setting up
   return play;
 }

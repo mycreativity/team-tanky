@@ -526,6 +526,23 @@ test('loading: a sound file URL that does not parse skips that sound only', asyn
   assert.ok(warnings.some((w) => /odd not loaded/.test(w)), warnings.join('\n'));
 });
 
+test('loading: a sound file answered with status 0 and type basic (the iOS app\'s media files) loads; an opaque or HTTP error one does not', async () => {
+  const base = fakeFetch();
+  const fetch = async (url) => {
+    const name = String(url).split('/').pop();
+    const res = await base(url);
+    if (name === 'manifest.json') return res;
+    if (name === 'click.m4a') return { ...res, ok: false, status: 0, type: 'opaque' };
+    if (name === 'sea.m4a') return { ...res, ok: false, status: 404, type: 'basic' };
+    return { ...res, ok: false, status: 0, type: 'basic' };
+  };
+  const audio = await ready({ fetch });
+  assert.equal(audio.has('boom'), true);
+  assert.equal(audio.has('click'), false);
+  assert.equal(audio.has('sea'), false);
+  assert.ok(warnings.some((w) => /sea not loaded: sea.m4a: HTTP 404/.test(w)), warnings.join('\n'));
+});
+
 test('play: nothing before the tap, nothing while hidden; no context and no error before a tap', async () => {
   const audio = createAudio({ settings, manifestUrl: 'http://test/assets/audio/manifest.json', fetch: fakeFetch() });
   audio.load();

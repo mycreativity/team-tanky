@@ -80,11 +80,19 @@
 //                           the trees' mid models and coarser contact blobs where they are small on screen;
 //                           geometry:full is the laptop's); they win over the preset for their layer; also
 //                           buttons in the debug panel
+//   ?tanklod=screen         the tanks switch to their far models by size on screen (props_layout.js tankLodDistanceFor,
+//                           #117); off by default (the far kit shows less), the switch stays at 300 m
+//   ?prewarm=off            no shader prewarm at load (render/prewarm.js, #117), for measuring what it costs
+//   ?frames=full|<n>        the frame cap (render/frame_cap.js, #117): by default, while the game draws continuously on a
+//                           screen faster than 60 Hz, only every n-th display frame is drawn (120 Hz: 60 fps; 90 Hz: all);
+//                           full draws every display frame, a whole number 1-8 forces that divisor (a test hook)
 //
 // Readout at the top right, hidden unless ?debug or the sheet's "Show frame rate" is on: the frame
 // rate, frame time, pixel ratio and preset, for example "58 fps 17.2 ms · 1.5x · medium". The frame rate is measured only while the game draws
 // continuously (a finger or mouse button down, the wheel, the debug panel open); idle, it keeps
 // the last measured value, or shows a dash before the first.
+//
+// Both count drawn frames only: with the frame cap (?frames=) a skipped display frame is no frame.
 //
 // Adaptive resolution (render/adaptive_resolution.js): from the same continuous frames, the
 // pixel ratio drops in steps from the preset's cap (`resolution` layer, and never above the
@@ -108,7 +116,7 @@ import { eventVisibleTo, seesTank, visibleTo } from './sim/vision.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
-import { screenDistanceFor, kitModelNames } from './render/props_layout.js';
+import { screenDistanceFor, kitModelNames, tankLodDistanceFor } from './render/props_layout.js';
 import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
@@ -118,13 +126,18 @@ import {
   parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, isWeakGpu, zoomLimits,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
+import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { getSetting, setSetting, onSettingChange } from './ui/settings.js';
 import { createSettingsSheet } from './ui/settings_sheet.js';
+import { createAndroidGuide } from './ui/android_guide.js';
+import { isApp } from './platform/app.js';
+import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from './platform/android_guide.js';
 import { createLeaveRow } from './ui/leave_match.js';
 import { createEffects } from './render/effects.js';
+import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
@@ -204,6 +217,16 @@ document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safa
 let botMod = null; // sim/bot.js, loaded for ?vsbot only
 const loading = createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
 
+// Android browsers: the install guide (#119) opens at once, before any loading step (it sits over the loading
+// screen and takes every tap), until [Play in the browser] is pressed (kept on the device). The settings sheet
+// gets a row that opens it again (in main). Never inside the app, in the sandbox or on the kit page.
+let androidGuide = null;
+if (!params.has('sandbox') && !params.has('kit') && !isApp() && isAndroidBrowser(navigator.userAgent)) {
+  const store = (() => { try { return localStorage; } catch { return undefined; } })();
+  androidGuide = createAndroidGuide({ onBrowser: () => rememberBrowserChoice(store) });
+  if (shouldShowAndroidGuide({ userAgent: navigator.userAgent, isApp: false, storage: store })) androidGuide.open();
+}
+
 main().catch((err) => {
   if (!loading.fail(err.message || String(err))) showMessage(err.message || String(err));
   document.documentElement.dataset.state = 'error'; // tools/screenshot.sh waits for a state
@@ -265,7 +288,7 @@ async function main() {
     samplesAt: quality.effects === 'on' ? msaaSamples : undefined,
   });
   const stage = createStage(canvas, {
-    sun: level.sun, shadows: quality.shadows, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
+    sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
   // The wear map (permanent tracks and scorch, read by the ground and the decals) at the
   // `tracks` layer's resolution, for the sandbox and the online match alike.
@@ -431,6 +454,7 @@ async function main() {
   const setScreenDistance = () => {
     props.setScreenDistance(screenDistanceFor(quality.geometry, size.height * resolution.max));
     props.setImpostorDistance(impostorDistanceFor(quality.trees, size.height * resolution.max));
+    play?.tanks?.setLodDistance?.(tankLodDistanceFor(params.get('tanklod'), size.height * resolution.max)); // #117: 300 m unless ?tanklod=screen
   };
   setScreenDistance();
   const zoom = zoomLimits(phone);
@@ -462,6 +486,7 @@ async function main() {
   let panelOpen = false;
   const setGrid = (on) => { grid = on; terrain.setGrid(on); if (panel) panel.setGrid(on); requestRender(); };
   const meter = createFpsMeter();
+  const frameCap = createFrameCap({ force: parseFramesParam(params.get('frames')) }); // #117: render/frame_cap.js
   const hud = createFpsReadout();
   // The readout is for phone performance reports: on with the "Show frame rate" setting or ?debug.
   const readoutOn = () => debug || getSetting('showFps');
@@ -525,6 +550,9 @@ async function main() {
   let driftAt = 0; // rAF time of the last drift frame (0: none yet)
   const driftPose = { x: 0, z: 0, w: 0 };
   const stopDrift = () => { if (play?.startScreen) driftTouched = true; drift.stop(); };
+  // The start screen's key art (ui/play_overlay.js START_BACKDROP, #108) covers the whole island: while it is up
+  // (<html data-start="art">) the camera does not drift and the sea asks for no frames; a frame on request still draws.
+  const artCovers = () => document.documentElement.dataset.start === 'art';
   const continuous = () => panelOpen || drift.on || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
@@ -586,10 +614,24 @@ async function main() {
     requestAnimationFrame(render);
   }
 
+  // Frame cap (render/frame_cap.js, #117): while drawing continuously on a screen faster than 60 Hz, only every
+  // divisor-th display frame is drawn (120 Hz: 60 fps); the callbacks between skip all work. Every callback that
+  // follows the previous one directly (drawn or skipped) feeds the display-rate estimate. Gestures are capped too:
+  // their events move the camera at once, and the next drawn frame shows it (at most one refresh later).
+  // On-demand and ANIM_FPS frames are never held back.
+  let chainAt = 0; // rAF time of the previous callback when it asked for the next frame at once; else 0
   function render(time) {
     pending = false;
-    if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     const drawnContinuously = continuous();
+    if (drawnContinuously && chainAt) frameCap.interval(time - chainAt);
+    if (drawnContinuously && lastFrameAt && !frameCap.draw(time, lastFrameAt)) {
+      chainAt = time;
+      pending = true;
+      requestAnimationFrame(render);
+      return;
+    }
+    chainAt = 0; // set again below when this frame asks for the next at once
+    if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
     if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
     lastFrameAt = drawnContinuously ? time : 0;
@@ -604,7 +646,7 @@ async function main() {
     }
     endAimReturn(); // story 01: before rig.update() clamps the width
     if (driftAllowed) {
-      const wanted = !!play?.startScreen && !driftTouched && !glide.on;
+      const wanted = !!play?.startScreen && !artCovers() && !driftTouched && !glide.on;
       if (!play?.startScreen) driftTouched = false; // a later start screen drifts again
       if (wanted && !drift.on) { drift.start({ x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth }); driftAt = 0; }
       else if (!wanted && drift.on) drift.stop();
@@ -631,6 +673,7 @@ async function main() {
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
+    if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
@@ -642,11 +685,13 @@ async function main() {
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
         tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep,
+        display: frameCap.hz ? `${Math.round(frameCap.hz)} Hz, drawing ${frameCap.divisor === 1 ? 'every frame' : `1 of ${frameCap.divisor} frames`}${frameCap.forced ? ' (?frames)' : ''}` : null, // #117
       });
     }
     if (drawnContinuously) {
-      requestRender(); // keep drawing every frame while rendering continuously
-    } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
+      chainAt = time;
+      requestRender(); // keep drawing every frame while rendering continuously (the frame cap above may skip some)
+    } else if (!seaTimer && !artCovers() && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
       // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
       // (not continuous(): these frames feed no adaptive-resolution samples).
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
@@ -816,7 +861,7 @@ async function main() {
     if (on && !panel) {
       panel = createDebugPanel({
         quality, preset: preset.name, presetSource: preset.source, grid,
-        onGrid: setGrid, onQuality: reloadWithQuality, onPreset: reloadWithPreset,
+        onGrid: setGrid, onQuality: reloadWithQuality, onPreset: reloadWithPreset, onClose: () => setPanel(false),
       });
     }
     panelOpen = on;
@@ -831,9 +876,20 @@ async function main() {
   // Online: [Leave match] (task 13) while this page holds a seat, with a confirmation; back to the start screen.
   if (!sandbox && play?.leave) {
     const leaveRow = createLeaveRow({ seated: () => play.seated, leave: () => play.leave(), closeSheet: () => sheet.close() });
-    sheet.addRow(leaveRow.element, { wide: true });
+    sheet.addRow(leaveRow.element, { wide: true, last: true }); // the Game tab's last row, under Developer
     sheet.onOpen(leaveRow.refresh);
     play.onLobbyChange?.(leaveRow.sync); // a seat lost while the sheet is open hides the row at once
+  }
+  if (androidGuide) { // the guide itself is made early (top of the file); this is its way back in
+    const getApp = document.createElement('button');
+    getApp.type = 'button';
+    getApp.className = 'sheet-action';
+    const getAppLabel = document.createElement('span');
+    getAppLabel.className = 'sheet-label';
+    getAppLabel.textContent = 'Get the Android app';
+    getApp.append(getAppLabel);
+    getApp.addEventListener('click', () => { sheet.close(); androidGuide.open(); });
+    sheet.addRow(getApp);
   }
   const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close() });
   for (const row of hintRows.rows) sheet.addRow(row);
@@ -878,6 +934,7 @@ async function main() {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, bases, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
+      frameCap, // #117: frameCap.hz (the measured display rate, 0 until known), frameCap.divisor (draws every n-th display frame)
       cues, // cues.fire(name): any interface cue (sound and haptic)
       hints, howToPlay, // hints.event('select' | 'move' | 'attack' | 'refused' | 'selectMany'), hints.reset(); howToPlay.open()
       awareness: { // edge markers (ui/awareness.js): a source at a world point for screenshots, and the camera glide
@@ -896,6 +953,25 @@ async function main() {
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
   }
+  // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled now behind the loading
+  // screen (nothing is drawn): the hidden effects, the terrain's aim and placement variants, and the lit programs with
+  // the movers' shadow on as in a match (the online start screen has no tanks yet, so it is off until the first).
+  rig.update();
+  const mover = stage.mover;
+  let prewarm = null;
+  if (params.get('prewarm') !== 'off') {
+    try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
+      prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
+        target: effects ? effects.sceneTarget : null,
+        variants: terrain.prewarmVariants,
+        roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.()].filter(Boolean), // stand-ins: tanks, wrecks, outline; a felled pine
+        lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
+      });
+    } catch (err) {
+      console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+    }
+  }
+  if (debug) window.tanky.prewarm = prewarm; // {ms, programs}
   // The start screen's island pictures are decoded before the first frame (the loading screen fades out
   // at it): no card that fills in afterwards. A slow or missing picture waits at most PICTURES_WAIT_MS.
   // The start screen's late face (the match length in Chivo Mono) too:
