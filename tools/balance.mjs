@@ -29,7 +29,7 @@
 //
 // --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
-// bought by kind (light / heavy / salvage / Scorpion), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many
+// bought by kind (light / heavy / salvage / Beetle / Scorpion), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many
 // HQs fell (both sides, all duels); also the win share per side, the base-kill share (duels won by destroying the base, reason 'base') and the median length.
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
 // RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
@@ -144,7 +144,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const level = await loadLevelFromDisk(ROOT, name);
-    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, artillery: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, artillery: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0;
     const lengths = [];
     for (let seed = 1; seed <= seeds; seed++) {
@@ -174,9 +174,9 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.artillery}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.artillery}`;
   return [
-    '| level | wins 0 / 1 | win share 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Scorpion, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
+    '| level | wins 0 / 1 | win share 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Scorpion, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
     '|---|---|---|---|---|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
   ].join('\n');

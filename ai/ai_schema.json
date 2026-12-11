@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "macroEvery": 1.5,
   "model": {
     "file": "rts_bot.onnx",
@@ -326,68 +326,88 @@
     },
     {
       "index": 62,
+      "name": "own_mortar",
+      "doc": "own Beetles, live (also in a door) or queued / MORTAR_SCALE"
+    },
+    {
+      "index": 63,
+      "name": "enemy_mortar",
+      "doc": "enemy Beetles in sight or seen lately / MORTAR_SCALE"
+    },
+    {
+      "index": 64,
+      "name": "afford_mortar",
+      "doc": "1 when money minus repair owed pays a Beetle"
+    },
+    {
+      "index": 65,
       "name": "valid_buy_light",
       "doc": "1 when buy_light is valid now (the mask)"
     },
     {
-      "index": 63,
+      "index": 66,
       "name": "valid_buy_heavy",
       "doc": "1 when buy_heavy is valid now (the mask)"
     },
     {
-      "index": 64,
+      "index": 67,
       "name": "valid_buy_salvage",
       "doc": "1 when buy_salvage is valid now (the mask)"
     },
     {
-      "index": 65,
+      "index": 68,
       "name": "valid_buy_buggy",
       "doc": "1 when buy_buggy is valid now (the mask)"
     },
     {
-      "index": 66,
+      "index": 69,
       "name": "valid_place_workshop",
       "doc": "1 when place_workshop is valid now (the mask)"
     },
     {
-      "index": 67,
+      "index": 70,
       "name": "valid_upgrade_workshop",
       "doc": "1 when upgrade_workshop is valid now (the mask)"
     },
     {
-      "index": 68,
+      "index": 71,
       "name": "valid_place_gun_turret",
       "doc": "1 when place_gun_turret is valid now (the mask)"
     },
     {
-      "index": 69,
+      "index": 72,
       "name": "valid_place_rocket_turret",
       "doc": "1 when place_rocket_turret is valid now (the mask)"
     },
     {
-      "index": 70,
+      "index": 73,
       "name": "valid_defend_base",
       "doc": "1 when defend_base is valid now (the mask)"
     },
     {
-      "index": 71,
+      "index": 74,
       "name": "valid_attack_enemy",
       "doc": "1 when attack_enemy is valid now (the mask)"
     },
     {
-      "index": 72,
+      "index": 75,
       "name": "valid_scout",
       "doc": "1 when scout is valid now (the mask)"
     },
     {
-      "index": 73,
+      "index": 76,
       "name": "valid_buy_scorpion",
       "doc": "1 when buy_scorpion is valid now (the mask)"
     },
     {
-      "index": 74,
+      "index": 77,
       "name": "valid_fire_volley",
       "doc": "1 when fire_volley is valid now (the mask)"
+    },
+    {
+      "index": 78,
+      "name": "valid_buy_mortar",
+      "doc": "1 when buy_mortar is valid now (the mask)"
     }
   ],
   "actions": [
@@ -446,6 +466,10 @@
     {
       "index": 13,
       "name": "fire_volley"
+    },
+    {
+      "index": 14,
+      "name": "buy_mortar"
     }
   ]
 }

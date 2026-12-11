@@ -737,3 +737,42 @@ test('repair money: what the tank in the repair bay still costs stays out of the
   assert.equal(think(false)?.kind, 'light', 'control: it buys with 160');
   assert.equal(think(true), undefined, 'the repair is owed first');
 });
+
+// Issue #139 (the Beetle, schema version 3): the teacher buys it to guard its Mules, and bot.js drives it (the model has no driving).
+test('Beetle: a teacher run on the fixture with a Mule out buys a Beetle within 3 minutes', () => {
+  // The fixture has no neutral scrap: a scrapyard in the middle, so the Mule has something to fetch ("scrap left on the island").
+  const yard = { ...fixture, scrap: [['heap', 240, 130], ['car', 236, 152], ['bars', 246, 141]].map(([kind, x, z]) => ({ kind, x, z, heading: 0 })) };
+  for (const seed of [1, 2]) {
+    const muleAt = [Infinity, Infinity];
+    const { logs } = duel(yard, seed, { maxTime: 180, botOpts: TEACH, onStep: (m) => {
+      for (const t of m.tanks) if (t.kind === 'salvage' && t.hp > 0 && !(t.exit && !t.exit.arrived)) muleAt[t.side] = Math.min(muleAt[t.side], m.time);
+    } });
+    for (const s of [0, 1]) {
+      const buy = logs[s].find((l) => l.order.type === 'buy' && l.order.kind === 'mortar');
+      assert.ok(muleAt[s] < 180, `seed ${seed} side ${s}: a Mule is out`);
+      assert.ok(buy && buy.time > muleAt[s] && buy.time <= 180, `seed ${seed} side ${s}: a Beetle bought after its Mule came out (${muleAt[s].toFixed(0)} s), by 180 s: ${buy?.time}`);
+    }
+  }
+});
+
+test('Beetle: a bot Beetle near an enemy Hare at 10 m drives away (never holds inside its minRange)', () => {
+  for (let seed = 1; seed <= 3; seed++) {
+    const m = staged([{ side: 0, kind: 'mortar', x: 200, z: 141 }, { side: 1, kind: 'buggy', x: 210, z: 141 }], seed);
+    const [beetle, hare] = m.tanks;
+    const from = { x: hare.x, z: hare.z };
+    const d = runBot(m, createBot(0, { seed }), 8);
+    assert.ok(d.stats.why['beetle-flee'] >= 1, `seed ${seed}: a flee order (${JSON.stringify(d.stats.why)})`);
+    const away = Math.hypot(beetle.x - from.x, beetle.z - from.z);
+    assert.ok(beetle.hp <= 0 || away > 10 + 8, `seed ${seed}: the Beetle drove away from the Hare (${away.toFixed(1)} m from where it was)`);
+  }
+});
+
+test('Beetle: with a Mule out it escorts it, holding 15 to 25 m behind it', () => {
+  const m = staged([{ side: 0, kind: 'mortar', x: 120, z: 141 }, { side: 0, kind: 'salvage', x: 200, z: 141 }, { side: 1, kind: 'light', x: 380, z: 100 }]);
+  const [beetle, mule] = m.tanks;
+  const d = runBot(m, createBot(0, { seed: 2 }), 25, (mm) => { mule.path = null; mule.auto = false; }); // the Mule stands still
+  const gap = Math.hypot(beetle.x - mule.x, beetle.z - mule.z);
+  assert.ok(d.stats.why['beetle-escort'] >= 1, JSON.stringify(d.stats.why));
+  assert.ok(gap >= 15 - 3 && gap <= 25 + 3, `the Beetle holds ${gap.toFixed(1)} m from the Mule`);
+  assert.ok(beetle.x < mule.x, 'on the Mule\'s home side (behind it)');
+});

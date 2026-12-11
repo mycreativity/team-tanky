@@ -83,6 +83,12 @@
 // `artillery: false` (createBot option; tools/balance.mjs --bots --no-artillery) masks buy_scorpion and fire_volley and the level-2
 // upgrade (nothing else needs level 2) and leaves artyGuard and the spotter out. Not the bot of before story 01: the retrained model
 // never saw this mode (island_03, 48 seeds: 3 base kills and 155 gun turrets, against the version-1 model's 8 base kills).
+// The Beetle (issue #139, schema version 3; kinds.js `indirect`): the model buys it (buy_mortar); bot.js drives it (beetleStep), and it
+// is no combat tank here (no muster slot, strike, focus or defence order, not in the `combat` / `fighting` / `foeGuns` facts): it fires
+// by itself at what its side sees. Each think, in this order: an enemy unit or building within RULES.mortar.minRange + BEETLE_FLEE m (it
+// never fires that close) sends it away to BEETLE_CLEAR m from it; else, with a Mule out, it escorts the nearest one, holding
+// BEETLE_ESCORT m behind it (on the Mule's home side); else, with an enemy turret seen, it holds BEETLE_SIEGE m from it behind its own
+// unit nearest the turret (the spotter: its side must see the turret for it to fire); else it holds BEHIND_MUSTER m behind the muster.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -92,7 +98,7 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, liveCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy } from './match.js';
+import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { pickSite } from './bot_build.js';
@@ -152,6 +158,14 @@ const ARTY_SPARE = 5; // metres inside minRange and range a fire point keeps (ne
 const ARTY_FLEE = 45; // metres: an enemy gun unit this close sends the Scorpion home
 const ARTY_HUNT = 2; // own units sent after a seen enemy Scorpion
 const ARTY_HUNT_R = 150; // metres from it within which they are sent
+const BEETLE_FLEE = 10; // metres past RULES.mortar.minRange within which an enemy sends a Beetle away (issue #139)
+const BEETLE_CLEAR = 30; // metres from that enemy a fleeing Beetle drives to
+const BEETLE_ESCORT = [15, 25]; // metres behind its Mule an escorting Beetle holds
+const BEETLE_SIEGE = [50, 58]; // metres from a seen enemy turret a Beetle holds
+const BEHIND_MUSTER = 12; // metres behind the muster (towards the own HQ) a Beetle with nothing to do holds
+const BEETLE_SPREAD = 6; // metres between the hold points of two Beetles
+const BEETLE_SLACK = 8; // metres a Beetle may be off its hold point before it is sent again
+const BEETLE_RESEND = 2; // seconds between two hold orders to the same Beetle
 
 /**
  * A computer player for `side`. `seed` seeds its randomness. Returns {side, think(match) ->
@@ -171,6 +185,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   const toured = new Set(); // scouts sent on their tour (scout)
   let placingAt = null; // match time of a placement ordered and not yet carried out (no second one meanwhile)
   const foe = 1 - side;
+  const beetle = new Map(); // Beetle id -> {at: match time of its last order, goal}
   const scout = new Map(); // scout id -> {i: watch point (-1: the retreat point), going, sentAt, holdUntil, hp, cool}
   let scoutsSeen = 0, buggyAt = -Infinity; // scouts alive at the previous think; the match time from which a dead one is replaced
   const mem = new Map(); // combat tank id -> {role: 'hold' | 'strike' | 'retreat', goal, kind: goal kind, slot, orderedAt, fails, lastX, lastZ, lastAt}
@@ -273,7 +288,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     bad = bad.filter((b) => b.until > now);
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !t.repair && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet; one on its way to the repair door is left alone
-    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy');
+    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar'); // the Beetle: beetleStep
     const scouts = mine.filter((t) => t.kind === 'buggy');
     const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out or in the repair bay
     if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
@@ -298,7 +313,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (seenNow.some((e) => distTo(e, match.hqs[side]) <= THREAT_R)) threatAt = now;
     const ws = (match.structures ?? []).find((k) => k.side === side && k.kind === 'workshop' && !k.ruin) ?? null; // finished or rising
     if (ws) wsHadAt = now; // a Workshop stands (or rises): a later loss starts the capped hold
-    const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy').length;
+    const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar').length; // as `combat`: no scouts, no Beetles
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
     // Hits on its HQ or Workshop since the last think (facts for the policy; defend_base answers them).
@@ -314,6 +329,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     // The spotter (story 01): with a Scorpion of its own, its first scout watches where the volleys land.
     const spotter = artillery && mine.some((t) => t.kind === 'artillery') ? scouts[0] ?? null : null;
     for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (toured.has(t.id) || t === spotter) scoutStep(match, t, seenNow, now, t === spotter); }
+    beetleStep(match, mine, seenNow, now); // issue #139
 
     const used = new Set(); // tanks with an order this think
     const fighting = combat.filter((t) => mem.get(t.id).role !== 'retreat');
@@ -546,7 +562,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     for (const e of known) foeKinds[e.kind] = (foeKinds[e.kind] ?? 0) + 1;
     let hp = 0, foeHp = 0, turrets = 0, foeBuildingsSeen = 0, foeWsSeen = false;
     for (const t of combat) hp += t.hp;
-    for (const e of known) if (e.kind !== 'buggy') foeHp += e.hp; // scouts are no fighting force
+    for (const e of known) if (e.kind !== 'buggy' && e.kind !== 'mortar') foeHp += e.hp; // scouts are no fighting force; Beetles as `combat`
     for (const k of match.structures ?? []) {
       if (k.ruin) continue;
       if (k.side === side && STRUCTURES[k.kind]?.group === 'turret') turrets++;
@@ -564,6 +580,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       placing: placingAt !== null && now - placingAt < PLACE_DROPPED, // an unsent order is dropped at the next think (createBotDriver)
       needsLevel2: Object.values(BUY_KIND).some((k) => KINDS[k].needLevel >= 2 && (artillery || k !== 'artillery')), // the upgrade unlocks something the model buys (story 01: the Scorpion)
       noArtillery: !artillery, artyReady: ready.length, artyGroup: ready.some((r) => r.group),
+      mortars: ownedCount(match, side, 'mortar'), // issue #139: own Beetles live or queued (own_mortar)
     };
   }
 
@@ -588,6 +605,73 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (a === 'attack_enemy') { striking = true; strikeTarget = pickStrikeTarget(match, foeHq); }
     if (a === 'scout') for (const t of scouts) toured.add(t.id);
     return null;
+  }
+
+  /** The Beetles' driving (issue #139, see the header): flee, escort a Mule, besiege a seen turret, or hold behind the muster. */
+  function beetleStep(match, mine, seenNow, now) {
+    const beetles = mine.filter((t) => t.kind === 'mortar');
+    for (const [id] of beetle) if (!beetles.some((t) => t.id === id)) beetle.delete(id);
+    if (!beetles.length) return;
+    const near = RULES.mortar.minRange + BEETLE_FLEE, home = match.hqs[side], foeHq = match.hqs[foe];
+    const foeBuildings = (match.structures ?? []).filter((k) => k.side === foe && !k.ruin && k.seen?.[side]);
+    const threats = [...seenNow, ...foeBuildings, ...(foeHq.hp > 0 ? [foeHq] : [])];
+    const mules = mine.filter((t) => t.kind === 'salvage');
+    const turrets = foeBuildings.filter((k) => STRUCTURES[k.kind]?.group === 'turret');
+    const helpers = mine.filter((t) => t.kind !== 'mortar' && t.kind !== 'salvage');
+    beetles.forEach((t, i) => {
+      if (orders.length >= MAX_ORDERS) return;
+      const b = beetle.get(t.id) ?? beetle.set(t.id, { at: -Infinity, goal: null }).get(t.id);
+      const off = BEETLE_SPREAD * (i % 2 ? Math.ceil(i / 2) : -i / 2); // 0, +6, -6, +12, ... metres across
+      const send = (p, why) => {
+        const q = usable(match, t, p, 14);
+        if (!q) return;
+        b.at = now; b.goal = q;
+        orders.push({ type: 'move', ids: [t.id], x: round(q.x), z: round(q.z), why, kind: 'beetle' });
+      };
+      // Flight: an enemy it would never fire at (inside minRange) is too close. Not skipped on the move: unless already heading clear of it.
+      let foeNear = null, fd = near;
+      for (const e of threats) { const d = distTo(e, t); if (d < fd) { foeNear = e; fd = d; } }
+      if (foeNear) {
+        if (t.path && t.dest && distTo(t.dest, foeNear) >= near && now - b.at < BEETLE_RESEND * 2) return;
+        const away = unit(t.x - foeNear.x, t.z - foeNear.z, t.x - home.x, t.z - home.z, -1);
+        const p = { x: foeNear.x + away.x * BEETLE_CLEAR, z: foeNear.z + away.z * BEETLE_CLEAR };
+        const q = usable(match, t, p, 14) ?? usable(match, t, retreatPoint(), 14);
+        if (q) { b.at = now; b.goal = q; orders.push({ type: 'move', ids: [t.id], x: round(q.x), z: round(q.z), why: 'beetle-flee', kind: 'beetle' }); }
+        return;
+      }
+      let goal = null, why = null, inBand = false;
+      const mule = nearestOf(mules, t);
+      if (mule) {
+        // Escort: behind the Mule, on its home side, a few metres apart per Beetle.
+        const back = unit(home.x - mule.x, home.z - mule.z, 1, 0);
+        const mid = (BEETLE_ESCORT[0] + BEETLE_ESCORT[1]) / 2;
+        goal = { x: mule.x + back.x * mid - back.z * off, z: mule.z + back.z * mid + back.x * off };
+        const d = distTo(t, mule), behind = (t.x - mule.x) * back.x + (t.z - mule.z) * back.z;
+        inBand = d >= BEETLE_ESCORT[0] && d <= BEETLE_ESCORT[1] && behind > 0.5 * d;
+        why = 'beetle-escort';
+      } else if (turrets.length) {
+        // Siege: out of a Badger's reach, behind its own unit nearest the turret (the spotter), so its side sees what it shells.
+        const k = nearestOf(turrets, t), spot = nearestOf(helpers, k);
+        const dir = spot && distTo(spot, k) > 1 ? unit(spot.x - k.x, spot.z - k.z, 1, 0) : unit(home.x - k.x, home.z - k.z, 1, 0);
+        const mid = (BEETLE_SIEGE[0] + BEETLE_SIEGE[1]) / 2;
+        goal = { x: k.x + dir.x * mid - dir.z * off, z: k.z + dir.z * mid + dir.x * off };
+        const d = distTo(t, k);
+        inBand = d >= BEETLE_SIEGE[0] && d <= BEETLE_SIEGE[1];
+        why = 'beetle-siege';
+      } else {
+        // Nothing to guard or shell: behind the muster, out of the first clash.
+        const { site, ux, uz } = geo;
+        goal = { x: site.x - ux * BEHIND_MUSTER - uz * off, z: site.z - uz * BEHIND_MUSTER + ux * off };
+        inBand = distTo(t, goal) <= BEETLE_SLACK;
+        why = 'beetle-hold';
+      }
+      if (inBand && !t.path) return; // holding
+      if (threats.some((e) => distTo(e, goal) < near + BEETLE_SLACK)) return; // the goal is too near an enemy: it stays clear (the flight's point)
+      if (now - b.at < BEETLE_RESEND) return;
+      if (t.path && b.goal && distTo(b.goal, goal) <= BEETLE_SLACK) return; // on its way there
+      if (!t.path && distTo(t, goal) <= BEETLE_SLACK) return;
+      send(goal, why);
+    });
   }
 
   /** The scout's watch points: the scrapyard edge (when the level has neutral scrap), the middle of the road, in front of the enemy HQ. */
@@ -747,6 +831,19 @@ function segDist(p, a, b) {
   return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k);
 }
 function round(v) { return Math.round(v * 100) / 100; }
+/** The unit vector (dx, dz), or (fx, fz) scaled by `sign` when it has no length. */
+function unit(dx, dz, fx, fz, sign = 1) {
+  const l = Math.hypot(dx, dz);
+  if (l > 1e-6) return { x: dx / l, z: dz / l };
+  const m = Math.hypot(fx, fz) || 1;
+  return { x: sign * fx / m, z: sign * fz / m };
+}
+/** The item of `list` nearest to `p`, or null. */
+function nearestOf(list, p) {
+  let best = null, bd = Infinity;
+  for (const o of list) { const d = distTo(o, p); if (d < bd) { best = o; bd = d; } }
+  return best;
+}
 function nearXZ(match, t) {
   const p = nearestDrivable(match.nav, t.x, t.z, 8);
   return p ? [p.x, p.z] : [t.x, t.z];
