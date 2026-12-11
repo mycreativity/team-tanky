@@ -8,3 +8,6 @@ Prediction: a 3x2 sheet of a short, chunky 4-road-wheel tank that clearly reads 
 
 ## minibison-sheet-b (16:9, 1K, same ref)
 Result of minibison-sheet: almost a copy of the Bison (5 road wheels, same long hull); only the barrel shortened. Retry states hard proportions (hull 1.6x its width, turret covering most of the roof, barrel barely past the hull, 4 large wheels). Prediction: a stubby tank that still reads as Bison kin. Risk: the reference still dominates; if so, the next try drops the reference and describes the style in words.
+
+## minibison-sheet-c (16:9, 1K, same ref)
+Owner on -b: "mag wat lichter voelen/eruitzien". Retry asks for a light tank: thin flat plates, slim hull, high ground clearance, narrow tracks, visible suspension, small low turret with the Bison's wedge face, slim barrel. Prediction: a quick-looking light tank in the same paint. Risk: it drifts away from the Bison family; the wedge turret face is kept as the link.
