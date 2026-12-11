@@ -9,7 +9,7 @@ import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 import {
   decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId,
-  STORE_TEXT, BROKEN_TEXT, UPDATING_TEXT,
+  STORE_TEXT, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT,
 } from '../src/platform/live_update.js';
 import { showUpdateNotice, UPDATE_NOTICE_ID } from '../src/platform/update_notice.js';
 import { buildManifest } from '../server/app_bundle.js';
@@ -36,11 +36,11 @@ function fakeLiveUpdate({ current = null, blocked = [], versionCode = '1', downl
 }
 
 /** A fake globalThis of the app with that plugin, and a fetch that serves `latest` (or fails). */
-function fakeApp(LiveUpdate, { latest = LATEST, manifest = null } = {}) {
+function fakeApp(LiveUpdate, { latest = LATEST, manifest = null, platform = 'android' } = {}) {
   const reloads = [];
   return {
     reloads,
-    Capacitor: { isNativePlatform: () => true, Plugins: { LiveUpdate } },
+    Capacitor: { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { LiveUpdate } },
     location: { reload: () => reloads.push('location') },
     crypto: webcrypto,
     async fetch(url) {
@@ -322,4 +322,74 @@ test('startLiveUpdates: store with the same protocol does not hold Play', async 
   let held = 0;
   await startLiveUpdates({ g: fakeApp(LiveUpdate, { latest: { ...LATEST, minShell: 2 } }), getLobbyState: () => null, notice: () => {}, holdPlay: () => held++ });
   assert.equal(held, 0);
+});
+
+test('iOS: startLiveUpdates downloads and sets the next bundle, then shows the restart notice; no reload, socket left open', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const g = fakeApp(LiveUpdate, { platform: 'ios' });
+  const notices = [];
+  let closed = 0;
+  await startLiveUpdates({ g, getLobbyState: () => 'idle', notice: (t) => notices.push(t), closeSocket: () => closed++ });
+  assert.deepEqual(LiveUpdate.names().slice(-2), ['downloadBundle', 'setNextBundle']);
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  assert.deepEqual(notices, [RESTART_TEXT]);
+  assert.equal(RESTART_TEXT, 'Update ready: close and reopen the app');
+  assert.equal(closed, 0);
+  assert.deepEqual(g.reloads, []);
+});
+
+test('iOS: startLiveUpdates during a match sets the next bundle quietly, as on Android', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const notices = [];
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => 'playing', notice: (t) => notices.push(t) });
+  assert.ok(LiveUpdate.names().includes('setNextBundle'));
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  assert.deepEqual(notices, []);
+});
+
+test('iOS: appReload (protocol mismatch) with a new bundle → the restart notice and Play held; no LiveUpdate.reload(), no location.reload()', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const g = fakeApp(LiveUpdate, { platform: 'ios', latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } });
+  const notices = [];
+  let held = 0, closed = 0;
+  await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, closeSocket: () => closed++, outdated: true });
+  assert.ok(LiveUpdate.names().includes('setNextBundle'));
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  assert.deepEqual(notices, [RESTART_TEXT]);
+  assert.equal(held, 1);
+  assert.equal(closed, 0);
+  assert.deepEqual(g.reloads, []);
+});
+
+test('iOS: appReload (redeploy, same protocol) with a new bundle → the restart notice, Play not held, no reload', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const g = fakeApp(LiveUpdate, { platform: 'ios' });
+  const notices = [];
+  let held = 0;
+  await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++ });
+  assert.ok(LiveUpdate.names().includes('setNextBundle'));
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  assert.deepEqual(notices, [RESTART_TEXT]);
+  assert.equal(held, 0);
+  assert.deepEqual(g.reloads, []);
+});
+
+test('iOS: appReload (redeploy) with no new bundle still reloads the page', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: LATEST.bundleId });
+  const g = fakeApp(LiveUpdate, { platform: 'ios' });
+  await appReload({ g, notice: () => {} });
+  assert.deepEqual(g.reloads, ['location']);
+});
+
+test('Android (getPlatform android): startLiveUpdates and appReload still switch in-process', async () => {
+  const L1 = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const notices = [];
+  await startLiveUpdates({ g: fakeApp(L1, { platform: 'android' }), getLobbyState: () => 'idle', notice: (t) => notices.push(t) });
+  assert.equal(L1.names().at(-1), 'reload');
+  const L2 = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const g = fakeApp(L2, { platform: 'android' });
+  await appReload({ g, notice: (t) => notices.push(t) });
+  assert.equal(L2.names().at(-1), 'reload');
+  assert.deepEqual(g.reloads, []);
+  assert.deepEqual(notices, []);
 });

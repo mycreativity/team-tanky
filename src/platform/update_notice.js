@@ -1,5 +1,6 @@
 // The app's live-update line (platform/live_update.js): "Update the app in the Play Store", "The server
-// has a broken update; try again later" or "Updating…". One line in the style of net/outdated.js's
+// has a broken update; try again later", "Updating…" or, in the iOS app, "Update ready: close and
+// reopen the app". One line in the style of net/outdated.js's
 // "New version" (style.css #update-notice), with no button: there is nothing to tap. A second
 // call replaces the text of the line that is there.
 
