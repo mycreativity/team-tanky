@@ -14,6 +14,11 @@
 # The secret COOLIFY_WEBHOOK_SECRET (a Forgejo Actions secret of this repository) is the
 # application's "manual webhook secret (Gitea)" in Coolify. It can deploy this one app and
 # do nothing else.
+#
+# Forgejo 13 cancels a running push run when a newer push lands on the same ref and has no
+# `concurrency:` (that arrived in Forgejo 14), so on a busy day this deploy job is often never
+# reached. deploy.yml is the safety net: every 10 minutes it deploys the newest main commit whose
+# `test` job succeeded, using the same webhook. It skips a commit whose deploy job below already ran.
 name: ci
 
 on:

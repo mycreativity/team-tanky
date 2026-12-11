@@ -1,5 +1,5 @@
 // Entry point: loads a level folder (levels/<name>/, built by tools/blender) and shows it with
-// a camera you can pan (drag) and zoom (pinch or wheel).
+// a camera you can pan (drag) and zoom (the zoom slider on the right edge, or the wheel; two fingers draw a selection box).
 //
 // Without ?sandbox the page is the online duel (net/online_game.js): the island loads behind a
 // [Play] card, the game server (server/main.js, WebSocket /ws on the page's own host) seats the
@@ -112,7 +112,7 @@ import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
-import { eventVisibleTo, seesTank, visibleTo } from './sim/vision.js';
+import { eventVisibleTo, maskEvent, seesTank, visibleTo } from './sim/vision.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
@@ -150,6 +150,7 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
+import { createZoomSlider } from './ui/zoom_slider.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, workshopLeftInto } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
@@ -168,6 +169,7 @@ import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
 import { createHintsView } from './ui/hints_view.js';
+import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
@@ -212,7 +214,7 @@ const autoPinned = pinsTextures(params.get('q'));
 const autoTextures = preset.source === 'auto' && !autoPinned ? readAutoTextures() : null;
 if (autoTextures) quality.textures = autoTextures;
 
-document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false }); // no Safari page zoom (two fingers draw a box)
 
 let botMod = null; // sim/bot.js, loaded for ?vsbot only
 const loading = createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
@@ -378,7 +380,7 @@ async function main() {
   // unlocks the audio), so the first click plays once the sounds are decoded (cues.js has).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
-    if (b && !b.disabled && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
+    if (b && !b.disabled && !('ownCue' in b.dataset)) cues.fire('button');
   });
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
@@ -406,6 +408,7 @@ async function main() {
   // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
   let marks = null;
+  let zoomSlider = null; // ui/zoom_slider.js, with the game's buttons
   const viewProj = new THREE.Matrix4();
   const markIn = {
     now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id),
@@ -425,6 +428,21 @@ async function main() {
       markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
     }
     marks.update(awareness.markers, awareness.update(markIn), side);
+  }
+  // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
+  const NO_STRUCTURES = Object.freeze([]);
+  const battleLog = createBattleLog({ open: () => getSetting('battleLog'), setOpen: (v) => setSetting('battleLog', v) });
+  const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id) };
+  const logEnd = []; // the deciding step's events after the result: only an HQ's fall is public (the sandbox stops the fog filter there)
+  function logFrame() {
+    if (play.newMatch) battleLog.reset();
+    const side = play.logSide; // the side in a match, also after its result (the lines stay for the end card); null outside one
+    logCtx.side = side; logCtx.ended = side !== null && play.markSide === null;
+    logCtx.now = performance.now() / 1000; logCtx.time = play.matchTime;
+    logCtx.structures = play.structures ?? NO_STRUCTURES;
+    let events = play.events;
+    if (logCtx.ended && events.length) { logEnd.length = 0; for (const e of events) if (e.type === 'destroyed' && e.kind === 'hq') logEnd.push(e); events = logEnd; }
+    battleLog.update(events, logCtx, size);
   }
   function soundFrame(time) {
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth;
@@ -532,7 +550,7 @@ async function main() {
   }
   // Story 01 (owner, 10 December 2026): when [Fire] starts aiming the camera zooms out to the whole island (a phone's 350 m zoom limit
   // is lifted while it aims), and when aiming ends (fired, cancelled, the Scorpion deselected or lost, the match over) it
-  // glides back to the view it left. Pinch and pan work as ever while aiming (they stop the glide).
+  // glides back to the view it left. Zoom and pan work as ever while aiming (they stop the glide).
   // The width limit comes back only once the glide home ends (endAimReturn), so a phone's view narrows smoothly; aiming again
   // during that glide (a refused fire point re-enters aim mode) keeps the view saved first, not the half-way pose.
   const aimView = { on: false, returning: false, x: 0, z: 0, w: 0 };
@@ -549,7 +567,7 @@ async function main() {
       glideTo(aimView.x, aimView.z, aimView.w, AIM_GLIDE_S);
     }
   }
-  function endAimReturn() { // each frame after the glide step: the glide home finished (or a pan or pinch stopped it)
+  function endAimReturn() { // each frame after the glide step: the glide home finished (or a pan or zoom stopped it)
     if (!aimView.returning || glide.on) return;
     aimView.returning = false;
     rig.liftWidthCap(false);
@@ -690,6 +708,8 @@ async function main() {
     if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); aimCamera(!!play.aiming); } // after the units moved: the island's materials read it when drawn; story 01: aiming zooms out
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
+    zoomSlider?.sync(); // after rig.update(): the wheel, a glide or the aim zoom moved it
+    if (play) logFrame();
     soundFrame(time); // after the tanks have moved
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
@@ -770,7 +790,9 @@ async function main() {
     onHover() {},
     onBox(r, done) {
       if (!play) return;
-      boxEl.hidden = !r || done;
+      const playing = play.markSide === 0 || play.markSide === 1; // a box only in a running match (not the lobby, the start screen or the end card)
+      boxEl.hidden = !playing || !r || done;
+      if (!playing) return;
       if (r) {
         boxEl.style.cssText = `left:${Math.min(r.x0, r.x1)}px;top:${Math.min(r.y0, r.y1)}px;width:${Math.abs(r.x1 - r.x0)}px;height:${Math.abs(r.y1 - r.y0)}px`;
         boxEl.style.setProperty('--box-color', play.side === 1 ? 'var(--enemy)' : 'var(--you)');
@@ -783,12 +805,10 @@ async function main() {
   const boxEl = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'box-select', hidden: true }));
   bindPointerEvents(canvas, gestures);
 
-  // [Box] at the bottom left; ?sandbox adds the West / East switch beside it (online
-  // the server gives the side). Switching side clears the selection and moves the camera to
-  // that side's tanks (same zoom).
+  // ?sandbox adds the West / East switch at the bottom left (online the server gives the side). Switching side clears the
+  // selection and moves the camera to that side's tanks (same zoom).
   if (play) {
     const controls = createHud({
-      onBox(held) { gestures.setBoxHeld(held); },
       onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);
@@ -798,6 +818,13 @@ async function main() {
       } : undefined,
     });
     if (sandbox) controls.setSide(play.side);
+    // The zoom slider on the right edge (issue #141): around the screen centre, like a pan it stops a glide and the drift.
+    const zoomRange = { min: zoom.min, max: 0 }; // reused: asked every frame
+    zoomSlider = createZoomSlider(controls.element, {
+      limits: () => { zoomRange.max = rig.maxViewWidth; return zoomRange; },
+      width: () => rig.viewWidth,
+      setWidth(w) { glide.on = false; stopDrift(); rig.viewWidth = w; rig.update(); requestRender(); },
+    });
     // Money top left and the building menu bottom right (ui/buy_panel.js, story 15: open while the own HQ or Workshop is selected).
     installHelp(); // story 15: the long-press tooltip of the menu and options buttons
     play.buyPanel = createBuyPanel(controls.element, {
@@ -842,6 +869,7 @@ async function main() {
     play.hud = createMatchHud({
       onRematch() {
         awareness.reset(); // tank ids repeat in the next match
+        battleLog.reset();
         audio.unlock(); // a user gesture (online, play.rematch unlocks too)
         cues.fadePhrases(); // the end phrase fades out, it is not cut
         play.rematch();
@@ -1309,6 +1337,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
+    get logSide() { return side; },
+    /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined once it is gone). */
+    get matchTime() { return match.time; },
+    unitKind(id) { return match.tanks.find((t) => t.id === id)?.kind; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
       const ts = live(s);
@@ -1345,7 +1377,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       play.events = drainEvents(match);
       if (!match.result) { // what the fog hides does not show (an in-place filter)
         let k = 0;
-        for (const e of play.events) if (eventVisibleTo(match, side, e)) play.events[k++] = e;
+        for (const e of play.events) if (eventVisibleTo(match, side, e)) play.events[k++] = maskEvent(match, side, e); // masked as the server does: a hidden killer's id goes (the battle log would name it)
         play.events.length = k;
         memory.update(match);
         for (const e of memory.fresh) play.events.push(e); // craters and soot made in the fog, seen now
@@ -1689,6 +1721,10 @@ function bindPointerEvents(el, gestures) {
   el.addEventListener('pointermove', (e) => gestures.pointerMove(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointerup', (e) => gestures.pointerUp(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointercancel', (e) => gestures.pointerCancel(e.pointerId));
+  el.addEventListener('lostpointercapture', (e) => gestures.pointerCancel(e.pointerId)); // after a pointerup a no-op; else a missed release
+  // A missed pointerup (focus lost, the page hidden, a native sheet took the touch) leaves no pointer or box behind.
+  window.addEventListener('blur', () => gestures.reset());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) gestures.reset(); });
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
     const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1; // lines or pages to pixels

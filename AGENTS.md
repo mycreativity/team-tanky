@@ -27,7 +27,8 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
 7. **Every push to `main` deploys.** Run `npm test` first; after the push, check that `https://team-tanky.home.mycreativity.nl/version.txt` shows the new hash.
 8. **Docs go in the wiki**, not in this repository. Specs, plans, task files, research, reviews and measurements are wiki pages. Name a page by its kind: `Spec-`, `Plan-`, `Stories-<group>-`, `Polish-`, `Art-`, `Research-`, `Review-`. A page that is no longer true gets a banner at the top that says what replaced it.
 9. **Language:** the owner talks with Claude in Dutch. Everything written down is in English: code, names, commits, issues, wiki pages.
-10. **Standing decisions** (detail in Way of working):
+10. **Stop only your own processes.** Kill a process you started by its PID (`node server/main.js & pid=$!` … `kill $pid`) or by its port (`lsof -ti:8142 | xargs kill`). Never use `pkill`/`killall` with a broad pattern, and never put an option after the pattern: on macOS `pkill -f "node server/main.js" -n` reads `-n` as a second pattern and killed every VS Code window (#153).
+11. **Standing decisions** (detail in Way of working):
     - build at high detail on the laptop first, then optimise for phones without visible loss;
     - never rebuild levels (`levels/*/build.py`) or overwrite exported level files;
     - no build step and no new dependencies;

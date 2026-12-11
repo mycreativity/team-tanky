@@ -65,7 +65,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Many tanks',
-    text: 'Double tap a tank to select its kind in view. Hold [Box] and drag to select a few. Double tap the ground to let go.',
+    text: 'Double tap a tank to select its kind in view. Drag two fingers (or shift-drag the mouse) to box a few. Double tap the ground to let go.',
     art: svg(`${RING('htp-pale', 22, 28, 19)}${TANK('htp-you', 22, 26)}${RING('htp-pale', 60, 46, 19)}${TANK('htp-you', 60, 44)}${RING('htp-pale', 98, 28, 19)}${TANK('htp-you', 98, 26)}`
       + `<g class="htp-tap"><circle cx="76" cy="44" r="6"/><circle cx="76" cy="44" r="10"/></g>`),
   },
@@ -78,6 +78,11 @@ export const HOW_TO_PLAY = [
     title: 'The base',
     text: 'Tap the enemy base to attack it. You must see it to hit it.',
     art: svg(`${TANK('htp-you', 20, 44)}${BASE_ART(92, 36, 'htp-enemy')}<path class="htp-hp" d="M74 18H110"/><path class="htp-hp htp-hp-left" d="M74 18H96"/>${TAP(98, 42)}`),
+  },
+  {
+    title: 'Battle log',
+    text: 'The log at the bottom left tells what happens: units and buildings lost or built, your base under attack. Swipe it left to hide it; tap the small tab at the edge to bring it back.',
+    art: svg(`<path class="htp-route" d="M12 30H70M12 40H84M12 50H56"/><path class="htp-route" d="M96 40H64"/>${TAP(96, 40)}`),
   },
   {
     title: 'Salvage',
