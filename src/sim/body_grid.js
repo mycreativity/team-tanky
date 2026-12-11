@@ -33,7 +33,7 @@ export function createBodyGrid() {
     rad: new Float64Array(64), wreck: new Uint8Array(64),
     minX: 0, minZ: 0, cell: BODY_CELL, nx: 1, nz: 1,
     head: new Int32Array(1), next: new Int32Array(64), prev: new Int32Array(64), at: new Int32Array(64),
-    out: new Int32Array(64),
+    out: new Int32Array(64), mark: new Uint8Array(64),
     /** The view of the first `tanks` bodies only (the live tanks): what a salvage tank avoids. */
     tankView: null,
     move(i) { moveBody(this, i); },
@@ -51,7 +51,7 @@ export function fillBodyGrid(g, bodies, tanks = bodies.length) {
   if (g.rad.length < n) {
     const cap = Math.max(n, g.rad.length * 2);
     g.rad = new Float64Array(cap); g.wreck = new Uint8Array(cap);
-    g.next = new Int32Array(cap); g.prev = new Int32Array(cap); g.at = new Int32Array(cap); g.out = new Int32Array(cap);
+    g.next = new Int32Array(cap); g.prev = new Int32Array(cap); g.at = new Int32Array(cap); g.out = new Int32Array(cap); g.mark = new Uint8Array(cap);
   }
   g.bodies = bodies; g.length = n; g.tanks = tanks; g.grid = g; // the grid is its own view of all its bodies
   g.tankView = { grid: g, length: tanks };
@@ -121,12 +121,21 @@ function queryBodies(g, x, z, radius, limit) {
   }
   const ix0 = clamp(Math.floor((x - radius - g.minX) / g.cell), g.nx - 1), ix1 = clamp(Math.floor((x + radius - g.minX) / g.cell), g.nx - 1);
   const iz0 = clamp(Math.floor((z - radius - g.minZ) / g.cell), g.nz - 1), iz1 = clamp(Math.floor((z + radius - g.minZ) / g.cell), g.nz - 1);
+  if (ix0 === 0 && iz0 === 0 && ix1 === g.nx - 1 && iz1 === g.nz - 1) { // every cell: the whole list
+    for (let i = 0; i < limit; i++) out[k++] = i;
+    return k;
+  }
   for (let iz = iz0; iz <= iz1; iz++) {
     for (let ix = ix0; ix <= ix1; ix++) {
       for (let i = g.head[iz * g.nx + ix]; i >= 0; i = g.next[i]) if (i < limit) out[k++] = i;
     }
   }
-  if (k > 1) sortInts(out, k);
+  if (k > 24 && k * 8 > limit) { // many: mark them and read them back in order, cheaper than a sort
+    const mark = g.mark;
+    for (let j = 0; j < k; j++) mark[out[j]] = 1;
+    k = 0;
+    for (let i = 0; i < limit; i++) if (mark[i]) { mark[i] = 0; out[k++] = i; }
+  } else if (k > 1) sortInts(out, k);
   return k;
 }
 

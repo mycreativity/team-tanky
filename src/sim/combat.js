@@ -144,7 +144,8 @@ import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
-import { seesTank } from './vision.js';
+import { seesTank, visibleTo } from './vision.js';
+import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, hurtShare } from './rules.js';
 import { KINDS } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
@@ -408,6 +409,9 @@ function seesNow(match, t, o) {
   return kept ? kept.clear : canLook(match, t, o);
 }
 
+const combatGrid = createBodyGrid(); // stepCombat's grid of the live tanks, filled again every step
+const GRID_SLACK = 1; // metres added to a grid query's radius (rounding)
+
 /** After the tanks drove: shells land, tanks aim and fire, the destroyed become wrecks. */
 export function stepCombat(match) {
   const { level, events } = match;
@@ -428,17 +432,31 @@ export function stepCombat(match) {
   const live = match.tanks.filter((t) => t.hp > 0);
   const buildings = [...(match.hqs ?? []), ...(match.structures ?? [])];
   const ground = live.map((t) => sampleHeight(level, t.x, t.z));
+  // The live tanks in a grid (body_grid.js, issue #132): a tank looks only at those within its reach, in the order of `live`.
+  // Nothing in this loop moves a tank or changes what a side sees, so visibleTo of a live tank is worked out once per side.
+  const grid = fillBodyGrid(combatGrid, live), ids = grid.out;
+  const index = new Map();
+  for (let j = 0; j < live.length; j++) index.set(live[j].id, j);
+  const inView = [new Int8Array(live.length), new Int8Array(live.length)]; // per side: 0 not asked yet, 1 seen, -1 not
+  const seesLive = (side, j) => {
+    const o = live[j];
+    if ((side !== 0 && side !== 1) || o.side === side || o.revealUntil > match.time) return true; // seesTank's own rules (a Scorpion's reveal can start in this loop)
+    if (inView[side][j] === 0) inView[side][j] = visibleTo(match, side, o.x, o.z) ? 1 : -1;
+    return inView[side][j] === 1;
+  };
   for (let i = 0; i < live.length; i++) {
     const t = live[i], rule = RULES[t.kind];
     if (isManual(t.kind)) { stepArtillery(match, t); continue; } // the Scorpion: its pod and its volley at an ordered point (artillery.js)
     if (!hasGun(t.kind)) { turnTurret(t, (t.tow ?? t.back) ? Math.atan2((t.tow ?? t.back).z - t.z, (t.tow ?? t.back).x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
     t.reload = Math.max(0, t.reload - SIM_DT);
     let aim = null, ordered = null, best = Infinity;
-    for (let j = 0; j < live.length; j++) {
-      const o = live[j];
+    const to = t.target === null ? undefined : index.get(t.target);
+    if (to !== undefined && live[to].side !== t.side && !(live[to].exit && !live[to].exit.arrived)) ordered = live[to]; // at any distance
+    const n = grid.query(t.x, t.z, rule.range * (1 + RULES.heightBonusMax) + GRID_SLACK);
+    for (let k = 0; k < n; k++) {
+      const j = ids[k], o = live[j];
       if (o.side === t.side || (o.exit && !o.exit.arrived)) continue; // nobody shoots a unit inside the bay
       const d = Math.hypot(o.x - t.x, o.z - t.z);
-      if (o.id === t.target) ordered = o;
       if (d > rule.range * (1 + RULES.heightBonusMax)) continue;
       if (d > rangeOver(rule.range, ground[i] - ground[j])) continue;
       if (!sees(match, t, o)) continue;
@@ -465,15 +483,23 @@ export function stepCombat(match) {
     if (!aim && t.target === null && !t.pick && !t.path && !t.repair && !t.tow && !t.fetch && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0) {
       const reach = rule.range + RULES.chaseLeash;
       let pick = null, pd = Infinity;
-      for (const pass of [0, 1]) {
-        for (const o of pass === 0 ? live : buildings) {
+      const n = grid.query(t.x, t.z, reach + GRID_SLACK); // the live tanks that may be within the leash
+      for (let k = 0; k < n; k++) {
+        const j = ids[k], o = live[j];
+        if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (t.skipPick[o.id] > match.time)) continue;
+        if (!seesLive(t.side, j)) continue; // the side's fog, no peeking
+        const d = gap(o, t);
+        if (d >= pd || d > reach || !sees(match, t, o)) continue;
+        pick = o; pd = d;
+      }
+      if (!pick) {
+        for (const o of buildings) {
           if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (t.skipPick[o.id] > match.time)) continue;
-          if (pass === 1 ? o.id > 0 && !o.seen?.[t.side] : !seesTank(match, t.side, o)) continue; // the side's fog, no peeking
+          if (o.id > 0 && !o.seen?.[t.side]) continue; // the side's fog, no peeking
           const d = gap(o, t);
           if (d >= pd || d > reach || !sees(match, t, o)) continue;
           pick = o; pd = d;
         }
-        if (pick) break;
       }
       if (pick) { t.pick = { id: pick.id, time: -Infinity }; t.home ??= { x: t.x, z: t.z }; }
     }
