@@ -7,7 +7,8 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
-import { STRUCTURE_ID } from '../src/sim/structures.js';
+import { STRUCTURE_ID, footprint } from '../src/sim/structures.js';
+import { hqGap } from '../src/sim/hq.js';
 
 test('the Lynx is an HQ kind with the spec values', () => {
   assert.equal(KINDS.lynx.code, 7);
@@ -64,10 +65,36 @@ test('a Lynx loses to two Jackals', () => {
   }
 });
 
-test('a Lynx at 47 m destroys a Badger and takes no damage', () => {
-  const badger = { id: STRUCTURE_ID, side: 1, kind: 'gunTurret', x: 147, z: 140, heading: 0, length: 4, width: 4, height: 4, hp: RULES.structure.gunTurret.hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
-  const m = setup({ tanks: [{ id: 1, side: 0, kind: 'lynx', x: 100, z: 140 }], structures: [badger] });
-  for (let i = 0; i < Math.round(60 / SIM_DT) && m.structures.includes(badger) && !badger.ruin && badger.hp > 0; i++) { stepMatch(m); drainEvents(m); }
-  assert.ok(badger.ruin || badger.hp <= 0 || !m.structures.includes(badger), 'the Badger is destroyed');
-  assert.equal(m.tanks[0].hp, RULES.lynx.hp, 'the Lynx took no damage');
+/** A built, firing enemy Badger as orderPlace makes one (structures.js: the hex footprint, and turret, reload and lock), finished, at full health. */
+function builtBadger(x, z) {
+  const fp = footprint(level, 'gunTurret', x, z);
+  return { id: STRUCTURE_ID, side: 1, kind: 'gunTurret', ...fp, hp: RULES.structure.gunTurret.hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null, turret: fp.heading, reload: 0, lock: null };
+}
+/** The point `gap` metres from `b`'s footprint edge (hqGap, the measure both guns use), due west of it. */
+function westOf(b, gap) {
+  let r = gap + b.length / 2;
+  for (let i = 0; i < 20; i++) r += gap - hqGap(b, b.x - r, b.z);
+  return { x: b.x - r, z: b.z };
+}
+/** A Lynx `gap` m from a firing Badger's edge, stepped until one is gone (60 s at most). */
+function lynxBadger(gap, seed = 1) {
+  const badger = builtBadger(147, 140);
+  badger.turret = Math.PI; // facing the Lynx: it fires as soon as the Lynx is in its reach
+  const p = westOf(badger, gap);
+  const m = setup({ seed, tanks: [{ id: 1, side: 0, kind: 'lynx', x: p.x, z: p.z }], structures: [badger] });
+  const lynx = m.tanks[0];
+  for (let i = 0; i < Math.round(60 / SIM_DT) && !badger.ruin && badger.hp > 0 && lynx.hp > 0; i++) { stepMatch(m); drainEvents(m); }
+  return { badger, lynx, gap: hqGap(badger, lynx.x, lynx.z) };
+}
+
+test('the Lynx outranges a firing Badger: 46 to 47 m from its footprint edge it destroys it and takes no damage', () => {
+  for (const [gap, seed] of [[46, 1], [46.5, 2], [47, 3]]) {
+    const { badger, lynx, gap: g } = lynxBadger(gap, seed);
+    assert.ok(Math.abs(g - gap) < 0.5, `seed ${seed}: it stood ${g.toFixed(2)} m from the edge`);
+    assert.ok(badger.ruin || badger.hp <= 0, `seed ${seed}, ${gap} m: the Badger is destroyed (${badger.hp} hp left)`);
+    assert.equal(lynx.hp, RULES.lynx.hp, `seed ${seed}, ${gap} m: the Lynx took no damage`);
+  }
+  // The control: the same Badger fires; 44 m from its edge (inside its 45 m) it hits the Lynx.
+  const { lynx } = lynxBadger(44);
+  assert.ok(lynx.hp < RULES.lynx.hp, `inside the Badger's reach the Lynx is hit (${lynx.hp} hp)`);
 });

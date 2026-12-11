@@ -154,7 +154,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // Issue #140 (#152, schema version 4, the Lynx: the teacher buys it as the Mule's escort and against a seen Badger with no Beetle at
   // hand, bot.js holds it 46-47 m from a seen Badger): the teacher 18 / 30 with 2 base wins on the arm64 laptop (18 / 29 with 1 in the x86
   // CI image; before the Lynx it measured 20 / 28 with 2 here, the stored 1 was stale), seeds 49-96 28 / 20 with 2.
-  const TEACHER_BASE = 2; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion, the Beetle and the Lynx): 2 by destruction (arm64)
+  const TEACHER_BASE = 2; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion, the Beetle and the Lynx): 2 by destruction, measured on arm64; x86 measures 1 (checked only under BOT_TEACHER=1, a local run)
   // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
   // runner (22 / 26), so the bar is 9 for now; #93 retrains for margin on both platforms and restores 13 - SLACK.
   // Issue #138 (unitCap 20): the model, trained at a cap of 8 (it reads unit_room), now gets 8 base wins on the arm64 laptop (10 before); x86 CI reads about one lower, so the bar is 7 until #93 retrains it at the new cap.
@@ -836,7 +836,6 @@ test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still 
       const buys = logs[s].filter((l) => l.order.type === 'buy');
       const lynx = buys.find((l) => l.order.kind === 'lynx'), beetle = buys.find((l) => l.order.kind === 'mortar');
       const ws = events.find((e) => e.type === 'placed' && e.side === s && e.kind === 'workshop');
-      console.log(`# seed ${seed} side ${s}: Workshop placed ${ws?.time.toFixed(0)} s, first Beetle ${beetle?.time.toFixed(0)} s, first Lynx ${lynx?.time.toFixed(0)} s`);
       assert.ok(beetle, `seed ${seed} side ${s}: a Beetle bought (${buys.map((l) => l.order.kind).join(' ')})`);
       assert.ok(lynx, `seed ${seed} side ${s}: a Lynx bought (${buys.map((l) => l.order.kind).join(' ')})`);
       assert.ok(ws && lynx.time > ws.time && lynx.time <= ws.time + 150, `seed ${seed} side ${s}: the first Lynx after the Workshop saving, within 150 s of it`);
