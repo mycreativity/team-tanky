@@ -1,0 +1,87 @@
+// The .tktx container of the ASTC textures (issue #135): src/render/astc_container.js reads what
+// tools/textures/encode_astc.py writes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseTktx, astcLevelBytes, ASTC_BLOCKS } from '../src/render/astc_container.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** A container as the encoder writes it; `levels` [{width, height}] with filler bytes of the right length. */
+function build({ magic = 'TKTX', version = 1, bx = 4, by = 4, width = 8, height = 8, layers = 2, levels = null, flags = 1, cut = 0, lengths = null } = {}) {
+  const lv = levels ?? (() => { const out = []; for (let w = width, h = height; ; w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) { out.push({ width: w, height: h }); if (w === 1 && h === 1) break; } return out; })();
+  const sizes = lengths ?? lv.map((l) => astcLevelBytes(l.width, l.height, bx, by, layers));
+  const head = 36 + 8 * lv.length;
+  const total = head + sizes.reduce((a, b) => a + b, 0);
+  const buf = new ArrayBuffer(total);
+  const v = new DataView(buf);
+  for (let i = 0; i < 4; i++) v.setUint8(i, magic.charCodeAt(i));
+  [version, bx, by, width, height, layers, lv.length, flags].forEach((x, i) => v.setUint32(4 + i * 4, x, true));
+  let offset = head;
+  sizes.forEach((n, i) => {
+    v.setUint32(36 + i * 8, offset, true);
+    v.setUint32(40 + i * 8, n, true);
+    new Uint8Array(buf, offset, n).fill(i + 1);
+    offset += n;
+  });
+  return cut ? buf.slice(0, total - cut) : buf;
+}
+
+test('astcLevelBytes: 16 bytes per started block, per layer', () => {
+  assert.equal(astcLevelBytes(512, 512, 4, 4, 1), 128 * 128 * 16);
+  assert.equal(astcLevelBytes(512, 512, 6, 6, 15), 86 * 86 * 16 * 15); // 512 / 6 = 85.3: a started block counts
+  assert.equal(astcLevelBytes(1, 1, 8, 8, 3), 16 * 3);
+});
+
+test('parseTktx reads the header and every mip level, halving down to 1 x 1', () => {
+  const t = parseTktx(build({ width: 8, height: 8, layers: 2 }));
+  assert.deepEqual([t.blockX, t.blockY, t.width, t.height, t.layers, t.srgb], [4, 4, 8, 8, 2, true]);
+  assert.deepEqual(t.mipmaps.map((m) => [m.width, m.height, m.data.length]), [[8, 8, 4 * 16 * 2], [4, 4, 32], [2, 2, 32], [1, 1, 32]]);
+  assert.equal(t.mipmaps[1].data[0], 2); // each level's own bytes, not a copy of the first
+  assert.equal(parseTktx(build({ flags: 0 })).srgb, false);
+});
+
+test('parseTktx accepts a Uint8Array view at an offset', () => {
+  const buf = build();
+  const padded = new Uint8Array(buf.byteLength + 3);
+  padded.set(new Uint8Array(buf), 3);
+  assert.equal(parseTktx(padded.subarray(3)).mipmaps.length, 4);
+});
+
+test('parseTktx refuses what it cannot upload', () => {
+  assert.throws(() => parseTktx(build({ magic: 'KTX2' })), /not a \.tktx/);
+  assert.throws(() => parseTktx(build({ version: 2 })), /version 2/);
+  assert.throws(() => parseTktx(build({ bx: 7, by: 7 })), /block size 7x7/);
+  assert.throws(() => parseTktx(build({ cut: 5 })), /truncated|past the end/);
+  assert.throws(() => parseTktx(new ArrayBuffer(10)), /truncated/);
+  assert.throws(() => parseTktx(build({ lengths: [128, 32, 32, 31] })), /level 3/);
+  assert.doesNotThrow(() => parseTktx(build({ levels: [{ width: 8, height: 8 }, { width: 4, height: 4 }], lengths: [128, 32] }))); // a partial chain is fine
+  assert.throws(() => parseTktx(build({ width: 0 })), /size/);
+});
+
+test('ASTC_BLOCKS lists the WebGL block sizes', () => {
+  assert.ok(ASTC_BLOCKS.some(([x, y]) => x === 4 && y === 4));
+  assert.ok(ASTC_BLOCKS.some(([x, y]) => x === 12 && y === 12));
+  assert.ok(!ASTC_BLOCKS.some(([x, y]) => x === 7));
+});
+
+test('the committed ground and atlas parse with the sizes ground.json and textures.js expect', async () => {
+  const { register } = await import('node:module');
+  register('./helpers/three_loader.mjs', import.meta.url);
+  const { TEXTURE_SIZES, ATLAS_SIZES } = await import('../src/render/textures.js');
+  const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/compressed/ground.json'), 'utf8'));
+  const ground = parseTktx(fs.readFileSync(path.join(ROOT, 'assets/compressed/ground.tktx')));
+  assert.equal(ground.width, TEXTURE_SIZES.medium);
+  assert.equal(ground.width, meta.size);
+  assert.equal(ground.layers, meta.layers);
+  assert.equal(meta.means.length, meta.layers);
+  assert.deepEqual([ground.blockX, ground.blockY], meta.block);
+  assert.equal(ground.mipmaps.length, Math.log2(ground.width) + 1);
+  assert.ok(ground.srgb);
+  const atlas = parseTktx(fs.readFileSync(path.join(ROOT, 'assets/compressed/atlas.tktx')));
+  assert.equal(atlas.width, ATLAS_SIZES.medium);
+  assert.equal(atlas.layers, 1);
+  assert.equal(atlas.mipmaps.length, Math.log2(atlas.width) + 1);
+});
