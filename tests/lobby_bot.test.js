@@ -195,7 +195,9 @@ test('takeover during play: a second player\'s Play takes the bot\'s side at onc
   env.lobby.message(b, { type: 'move', ids: [ids[0]], x: 300, z: 141 });
   env.lobby.step();
   assert.ok(m.tanks.find((t) => t.id === ids[0]).dest, 'the newcomer orders side 1');
-  assert.equal(env.route(b, ids[0]) !== undefined, true, 'and gets its routes');
+  for (let i = 0; i < 4; i++) env.lobby.step();
+  assert.ok(env.sent.get(b).filter((x) => x.type === 'snap').some((x) => x.routesChanged?.[ids[0]]?.dest), 'and gets its routes: the ordered one in a snap');
+  assert.equal(env.route(b, ids[0]) !== undefined, true);
   // A third visitor now: both seats are players.
   const v = env.join();
   assert.equal(env.last(v).state, 'full');

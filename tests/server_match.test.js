@@ -903,7 +903,9 @@ test('buying online: the unit is queued and built; each page sees only its own m
       const sb = await b.snap(() => true, 'a snap on b');
       assert.deepEqual(sa.build.queue, ['salvage']);
       assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
-      assert.deepEqual((sb.build ?? fb.build).queue, [], 'the enemy sees nothing of the queue'); // b's own did not change: not sent again (issue #114)
+      assert.deepEqual(fb.build.queue, []);
+      assert.ok(b.msgs.every((x) => !x.build || x.build.queue.length === 0), 'the enemy sees nothing of the queue'); // b's own (empty) queue did not change: no snap sends it again (issue #114)
+      assert.equal(sb.build, undefined);
       assert.ok(sa.money[0] < 200000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
       assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
       // Refused: not enough money left for a second one.

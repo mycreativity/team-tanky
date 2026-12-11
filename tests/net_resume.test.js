@@ -301,6 +301,31 @@ test('a backed-up connection is sent the stamps after its last snap, and ends up
   assert.equal(next.structures, undefined);
 });
 
+test('a connection backed up when the match ends gets the match\'s own log from 0, and its page takes it', () => {
+  const env = setup();
+  const page = createPage();
+  const { a, m } = env.match([page]);
+  env.run(200);
+  const held = page.view.cursor;
+  assert.ok(held.log === 's0' && held.count > 20);
+  env.refuse = (conn, msg) => conn === a && (msg.type === 'snap' || msg.type === 'full');
+  env.run(30);
+  m.result = { winner: 1, reason: 'eliminated' };
+  env.run(1);
+  assert.equal(env.lobby.state, 'ended');
+  env.refuse = () => false;
+  env.lobby.tick();
+  const f = env.sent.get(a).at(-1);
+  assert.equal(f.type, 'full');
+  assert.ok(m.tracks.count > held.count);
+  assert.deepEqual([f.stamps.from, f.stamps.log, stampCount(f), f.result.winner], [0, 'all', m.tracks.count, 1], 'the side\'s cursor counts for nothing in the match\'s log');
+  assert.equal(page.lost, 0);
+  assert.equal(page.view.log.count, m.tracks.count);
+  const r = page.restamps;
+  assert.equal(page.draw(env.wall).result.winner, 1);
+  assert.equal(page.restamps, r + 1, 'another log: the wear map is drawn again');
+});
+
 test('a connection stale across a rematch gets every stamp of the new match', () => {
   const env = setup();
   const { a, b, m } = env.match();
