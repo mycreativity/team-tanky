@@ -287,7 +287,7 @@ function smooth(nav, points, k) {
  * old one when the sum rounds to the same priority (the plain heap's older entry pops first then). The key and the
  * position in the heap live per cell, so a cell moves up without a search for it.
  */
-class CellHeap {
+export class CellHeap {
   constructor(n) {
     this.pri = new Float64Array(n); // per cell: its key, priority then push number
     this.ord = new Float64Array(n);

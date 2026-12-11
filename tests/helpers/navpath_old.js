@@ -1,6 +1,6 @@
 // Frozen copy of src/sim/navpath.js findNavPath as it was before issue #115 (commit bda5648), the reference that
 // tests/navpath_reference.test.js compares the faster search with: the same points, cost and fells, bit for bit.
-// Do not change it to follow navpath.js: it is the old behaviour on purpose.
+// Do not change it to follow navpath.js: it is the old behaviour on purpose (only `export` added, to findNavPathOld and CellHeap).
 
 import { cellIndex, cellSpeed, fellRegions, forEachCellOnSegment, segmentClear, speedAt } from '../../src/world/navgrid.js';
 import { RULES } from '../../src/sim/rules.js';
@@ -239,7 +239,7 @@ function smooth(nav, points, k) {
 }
 
 /** Binary min-heap of cell indices by priority, in typed arrays; equal priorities pop first-in first. */
-class CellHeap {
+export class CellHeap {
   constructor() {
     this.pri = new Float64Array(1024);
     this.ord = new Float64Array(1024);

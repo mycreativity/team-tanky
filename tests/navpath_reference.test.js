@@ -1,18 +1,19 @@
 // Issue #115: the faster route search (src/sim/navpath.js searchCells, searchFelling, CellHeap) gives the same routes as
 // before, bit for bit: the same points, the same cost (Object.is) and the same fells as the frozen old version
 // (tests/helpers/navpath_old.js), for every route profile of the kinds, on island_03 (also after wrecks block cells),
-// and with the Bison's felling search on a fixture level with sparse pines.
+// and with the Bison's felling search on a fixture level with sparse pines; and the heap pops in the old lazy heap's
+// order where priorities tie (on real ground ties almost never happen, so the routes alone would not catch a wrong tie order).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid, blockCircle, relabelRegions, speedAt } from '../src/world/navgrid.js';
-import { findNavPath } from '../src/sim/navpath.js';
+import { CellHeap, findNavPath } from '../src/sim/navpath.js';
 import { routeProfile } from '../src/sim/drive.js';
 import { createMatch } from '../src/sim/match.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
-import { findNavPathOld } from './helpers/navpath_old.js';
+import { CellHeap as CellHeapOld, findNavPathOld } from './helpers/navpath_old.js';
 
 /** Every distinct route profile of the kinds (light, heavy with felling, the buggy's water factor, ...). */
 function profiles() {
@@ -50,16 +51,22 @@ function compare(nav, list, ks) {
   return found;
 }
 
-test('island_03: every route profile finds the same routes as the old search, to the last bit', async () => {
+/** island_03's nav as a match has it: with its fellable pines (nav.fellTree), so the heavy profile runs the felling search. */
+async function island03() {
   const { level } = await loadLevelFolder('island_03');
-  const nav = buildNavGrid(level);
+  const nav = createMatch(level, buildNavGrid(level), { opening: false, combat: false }).nav;
+  assert.ok(nav.fellTree && nav.fellTree.some((v) => v > 0), 'island_03 has fellable pines');
+  return nav;
+}
+
+test('island_03: every route profile finds the same routes as the old search, to the last bit', async () => {
+  const nav = await island03();
   const found = compare(nav, pairs(nav, 120, 115), profiles());
   assert.ok(found > 200, `only ${found} routes found`);
 });
 
 test('island_03 with wrecks blocking cells: the same routes as the old search', async () => {
-  const { level } = await loadLevelFolder('island_03');
-  const nav = buildNavGrid(level);
+  const nav = await island03();
   const rnd = mulberry32(7), w = (nav.nx - 1) * nav.cell, h = (nav.nz - 1) * nav.cell;
   for (let i = 0; i < 60; i++) blockCircle(nav, nav.minX + rnd() * w, nav.minZ + rnd() * h, 3 + rnd() * 4);
   relabelRegions(nav);
@@ -82,4 +89,39 @@ test('felling search (the Bison among sparse pines): the same routes, fells and 
   let fells = 0;
   for (const [a, b] of list) fells += findNavPath(nav, a, b, heavy)?.fells ?? 0;
   assert.ok(fells > 0, 'some routes fell pines');
+});
+
+test('flat ground without slopes (exact ties between equal-cost cell paths): the same routes as the old search', () => {
+  const level = fixtureLevel({ cliffs: [{ x0: 200, x1: 210, z0: 60, z1: 200 }] });
+  const nav = buildNavGrid(level);
+  const flat = { uphillK: 0, waterFactor: 1 }, list = [];
+  const c = (ix, iz) => ({ x: nav.minX + ix * nav.cell, z: nav.minZ + iz * nav.cell });
+  const mx = Math.floor(nav.nx / 2), mz = Math.floor(nav.nz / 2);
+  for (const d of [5, 12, 25, 40]) for (const [ux, uz] of [[1, 0], [0, 1], [1, 1], [1, -1], [2, 1], [-1, 2]]) list.push([c(mx, mz), c(mx + ux * d, mz + uz * d)]);
+  list.push(...pairs(nav, 60, 118));
+  const found = compare(nav, list, [flat, routeProfile('light')]);
+  assert.ok(found > 60, `only ${found} routes found`);
+});
+
+test('the heap takes cells out in the old lazy heap\'s order, also when priorities tie (small whole numbers)', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const rnd = mulberry32(seed), n = 300, now = new CellHeap(n), old = new CellHeapOld();
+    const state = new Uint8Array(n), pri = new Float64Array(n); // 0 unseen, 1 in the heap, 2 out
+    const outNow = [], outOld = [];
+    for (let step = 0; step < 3000; step++) {
+      if (rnd() < 0.3 && now.size) {
+        const a = now.pop(); outNow.push(a); state[a] = 2;
+        let b; do b = old.pop(); while (outOld.includes(b)); // stale entries of the lazy heap are skipped, as the old search did
+        outOld.push(b);
+        continue;
+      }
+      const c = Math.floor(rnd() * n);
+      if (state[c] === 2) continue;
+      if (state[c] === 0) { pri[c] = Math.floor(rnd() * 12); state[c] = 1; now.push(pri[c], c); old.push(pri[c], c); continue; }
+      const p = pri[c] - Math.floor(rnd() * 2); // a search only ever finds a cell at the same or a lower priority
+      pri[c] = p; now.lower(p, c); old.push(p, c);
+    }
+    assert.deepStrictEqual(outNow, outOld, `seed ${seed}`);
+    assert.ok(outNow.length > 200, `only ${outNow.length} pops`);
+  }
 });
