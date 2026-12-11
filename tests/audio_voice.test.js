@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { takeNumbers, takesToMake, buildRequest, parseStream, wav, voiceSounds } from '../tools/audio/voice.mjs';
+
+const files = ['vo_a_t01.wav', 'vo_a_t01.json', 'vo_a_t03.wav', 'vo_ab_t01.wav', 'vo_b_t01.json'];
+
+test('take numbers are per line, from the .wav files only', () => {
+  assert.deepEqual(takeNumbers(files, 'vo_a'), [1, 3]);
+  assert.deepEqual(takeNumbers(files, 'vo_b'), []);
+});
+
+test('new takes go above the highest number and a complete line makes none', () => {
+  assert.deepEqual(takesToMake(files, 'vo_a', 4), [4, 5]);
+  assert.deepEqual(takesToMake(files, 'vo_a', 2), []);
+  assert.deepEqual(takesToMake(files, 'vo_b', 3), [1, 2, 3]);
+});
+
+test('the request asks for streamed audio and speaks exactly the line', () => {
+  const r = buildRequest({ model: 'm', voice: 'v', format: 'pcm16', instruction: 'Be gruff.' }, { text: 'Unit down.' });
+  assert.equal(r.stream, true);
+  assert.deepEqual(r.modalities, ['text', 'audio']);
+  assert.deepEqual(r.audio, { voice: 'v', format: 'pcm16' });
+  assert.equal(r.messages.at(-1).content, 'Unit down.');
+  assert.match(r.messages[0].content, /Be gruff\./);
+});
+
+test('a stream is assembled: audio chunks, transcript, id, usage', () => {
+  const sse = ['data: {"id":"g1","choices":[{"delta":{"audio":{"data":"AAA=","transcript":"Hi"}}}]}',
+    'data: {"choices":[{"delta":{"audio":{"data":"BBB="}}}],"usage":{"cost":0.01}}', 'data: [DONE]'].join('\n');
+  assert.deepEqual(parseStream(sse), { audio: ['AAA=', 'BBB='], transcript: 'Hi', id: 'g1', usage: { cost: 0.01 } });
+  assert.throws(() => parseStream('data: {"error":{"message":"x"}}'));
+  assert.equal(wav(Buffer.alloc(10)).length, 54);
+});
+
+test('a line with takes becomes a sound with a candidate per take, kept out of the manifest', () => {
+  const recipe = { category: 'voice', bus: 'interface', gain: 1, lead: 0.07, voiceAf: 'x', af: 'y', squelchStart: {}, squelchEnd: {}, tail: 0.01, fade: 0.05 };
+  const s = voiceSounds(recipe, [{ id: 'vo_a', text: 'A.', when: 'w' }, { id: 'vo_b', text: 'B.', when: 'w' }], files, () => ({ audio: { sha256: 'h' } }));
+  assert.equal(s.length, 1);
+  assert.deepEqual(Object.keys(s[0].candidates), ['t01', 't03']);
+  assert.equal(s[0].pick, 't01');
+  assert.equal(s[0].manifest, false);
+  assert.equal(s[0].candidates.t03.variants[0].layers[1].file, 'art/voice/raw/vo_a_t03.wav');
+});
