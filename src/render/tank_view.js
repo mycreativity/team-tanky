@@ -1140,7 +1140,7 @@ export function createTankView(stage, level, models, opts = {}) {
   // Culling and LOD: the pools are packed at the start of every render (stage.onRender) with that render's camera, so
   // the LOD level is the one for this frame and a pool holds only the tanks whose bounding sphere is in the camera's
   // frustum (as three.js culled every tank mesh before #131). Without the hook (tests) they are packed in update.
-  // Shadows: each pool has a caster beside it, holding the movers (the tanks in view of the focus, on screen or not:
+  // Shadows: each part geometry has a caster (shared by the sides and looks), holding the movers (the tanks in view of the focus, on screen or not:
   // a tank just off screen still casts into view, as before); it draws only into the movers' map, never in the main
   // pass, and onBeforeShadow keeps the sun's cached map empty of tanks (a tank that casts without being a mover must
   // never end up there). Soot (t36) lives in one float texture, a row of SOOT_MAX marks per live tank
@@ -1181,7 +1181,8 @@ export function createTankView(stage, level, models, opts = {}) {
   const pack = createPack();
   const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sphere = new THREE.Sphere();
   let cull = false; // a camera of this render is known: pack only what is in its frustum
-  const pools = []; // every pool, live and wreck, and the outline pools
+  const pools = []; // every pool, live and wreck, the casters and the outline pools
+  const casters = new Map(); // model geometry -> its caster pool
   const lookOf = new Map(); // `${kit}|${side}|${burnt}` -> {material, levels: [[pool per part], [...]]}
 
   /** A geometry of its own over the model's attributes (shared, uploaded once), with this pool's instance attributes. */
@@ -1220,7 +1221,11 @@ export function createTankView(stage, level, models, opts = {}) {
     } else {
       mesh.castShadow = false;
       mesh.receiveShadow = true;
-      if (shadows) pool.caster = makePool(base, material, `${name} caster`, 'caster');
+      if (shadows) { // one caster per geometry: the depth pass does not care for side or look, so the sides and the wrecks of a kind share it
+        let c = casters.get(base);
+        if (!c) { c = makePool(base, material, `${name.replace(/^\S+ (\S+) \S+/, 'tank $1')} caster`, 'caster'); casters.set(base, c); }
+        pool.caster = c;
+      }
       if (outlined) pool.outline = makePool(base, silhouette, `${name} outline`, 'outline');
     }
     group.add(mesh);
