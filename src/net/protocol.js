@@ -182,7 +182,8 @@ import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js
  * decision of 9 December 2026): a fire order at fogged ground is refused 'fog' and a pending one dropped with the event 'fireLost';
  * a page of 3 would aim anywhere and not say why, so it reloads. 5 (issue #114): a snap carries routes, structures and build queues
  * only when they changed, and a full may hold only the stamps from `stamps.from` on (after a backed-up connection); a page of 4
- * would show no buildings after the first snap without them and an empty track log after such a full.
+ * would show no buildings after the first snap without them and an empty track log after such a full. 6 (issue #139): the shell
+ * tuple ends with the `lob` flag (a Beetle's mortar round); a page of 5 would draw it as a rocket.
  */
 export const PROTOCOL_VERSION = 6;
 
