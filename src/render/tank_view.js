@@ -490,10 +490,12 @@ const TANK_LIGHT = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, burnt, uChar);
   }
   if (uMemory > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.8, ${MEMORY_LOOK} * uMemory);
-  float liveShadow = 1.0;
-  ${LIVE_SHADOW_GLSL}
-  float sunVis = min(vTankLit, liveShadow);
   float sunAmount = max((dot(tankN, uSunDir) + uFamily.x) / (1.0 + uFamily.x), 0.0);
+  float liveShadow = 1.0;
+  if (sunAmount > 0.0 && vTankLit > 0.0) { // else the sun term is 0 whatever the shadow maps say (#116)
+  ${LIVE_SHADOW_GLSL}
+  }
+  float sunVis = min(vTankLit, liveShadow);
   vec3 sunTerm = uSunColor * sunAmount * sunVis;
   vec3 skyTerm = mix(uCoolShadow, uSky, tankN.y * 0.5 + 0.5) * vTankSky;
   skyTerm = mix(vec3(dot(skyTerm, vec3(0.2126, 0.7152, 0.0722))), skyTerm, uFamily.y) * uFamily.z;

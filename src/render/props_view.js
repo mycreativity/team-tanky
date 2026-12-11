@@ -321,10 +321,14 @@ const PROP_LIGHT = /* glsl */ `
     c = mix(c, mix(vec3(dot(c, lw)), c, 0.55) * vec3(1.0, 0.9, 0.7) * 0.8, grassy);
     diffuseColor.rgb = c * uAlbedo * (1.0 - vFootDark);
   }
-  float liveShadow = 1.0;
-  ${LIVE_SHADOW_GLSL}
-  float sunVis = min(vPropLit, liveShadow);
+  // The shadow maps are not looked up where the sun term is 0 anyway (#116): a face turned
+  // away from the sun (beyond the wrap) or a vertex the bake has fully dark.
   float sunAmount = max((dot(propN, uSunDir) + uFamily.x) / (1.0 + uFamily.x), 0.0);
+  float liveShadow = 1.0;
+  if (sunAmount > 0.0 && vPropLit > 0.0) {
+  ${LIVE_SHADOW_GLSL}
+  }
+  float sunVis = min(vPropLit, liveShadow);
   vec3 sunTerm = uSunColor * sunAmount * sunVis;
   vec3 skyTerm = mix(uCoolShadow, uSky, propN.y * 0.5 + 0.5) * vPropSky;
   skyTerm = mix(vec3(dot(skyTerm, vec3(0.2126, 0.7152, 0.0722))), skyTerm, uFamily.y) * uFamily.z;

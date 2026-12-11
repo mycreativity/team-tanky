@@ -414,6 +414,8 @@ const ALBEDO_PAINTED = /* glsl */ `
 // the decals, so they are lit exactly like the ground under them.
 const LIGHT = /* glsl */ `
   // The sun's cached map and the movers' map (the tanks), faded out with the zoom (stage.js).
+  // No skip here where the bake is already dark (#116 tried one): it would save 3.7 % of island_03's texels and
+  // add a dynamic branch to the shader the Adreno compiler is fragile on (#89).
   float liveShadow = 1.0;
   ${LIVE_SHADOW_GLSL}
   vec4 baked = texture2D(uBake, tuv);
