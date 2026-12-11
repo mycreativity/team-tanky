@@ -132,3 +132,27 @@ test('lob shells splash and are deterministic', () => {
   assert.ok(direct, 'a direct hit on the nearer Hare');
   assert.ok(a.some((e) => e.type === 'hit' && e.id === 3 && e.splash && e.time === direct.time && e.damage > 0), 'the other Hare takes splash');
 });
+
+// Task 3 (issue #139): the lob flag on the wire.
+import { PROTOCOL_VERSION, encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
+
+test('the lob flag travels: full state, snap, shot event; an 11-field tuple is not a lob; protocol 6', () => {
+  assert.equal(PROTOCOL_VERSION, 6);
+  const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'salvage', x: 150, z: 140 }, { id: 9, side: 0, kind: 'buggy', x: 160, z: 150 }] });
+  const events = run(m, 6);
+  const shot = shotsOf(events, 1)[0];
+  assert.ok(shot && shot.lob === true, 'the sim made a lob shot');
+  m.shells.push({ id: 777, from: { x: 100, y: 1, z: 140 }, to: { x: 150, y: 0, z: 140 }, t0: m.time, flight: 2, arc: 0.6, splash: 3, lob: true });
+  m.shells.push({ id: 778, from: { x: 100, y: 1, z: 140 }, to: { x: 150, y: 0, z: 140 }, t0: m.time, flight: 2, arc: 0, splash: 0 });
+  const lobOf = (shells, id) => shells.find((s) => s.id === id).lob;
+  const full = decodeFull(JSON.parse(JSON.stringify(encodeFull(m, 0, null, level))));
+  assert.equal(lobOf(full.shells, 777), true);
+  assert.equal(lobOf(full.shells, 778), false);
+  const snap = decodeSnap(JSON.parse(JSON.stringify(encodeSnap(m, [shot], 0, 0))));
+  assert.equal(lobOf(snap.shells, 777), true);
+  assert.equal(lobOf(snap.shells, 778), false);
+  assert.equal(snap.events.find((e) => e.type === 'shot').lob, true, 'the shot event keeps lob');
+  const raw = JSON.parse(JSON.stringify(encodeSnap(m, [], 0, 0))).shells;
+  const old = decodeSnap({ type: 'snap', tanks: [], shells: [raw.find((a) => a[0] === 777).slice(0, 11)] });
+  assert.equal(old.shells[0].lob, false);
+});

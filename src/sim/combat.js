@@ -805,7 +805,7 @@ export function matchBusy(match) {
 /** matchBusy: whether `a` would fire at `b`, `d` metres off, where both stand (an indirect shooter: beyond minRange, the side's vision now). */
 function reaches(match, a, b, d) {
   if (d > effectiveRange(match, a, b)) return false;
-  return isIndirect(a.kind) ? d >= RULES[a.kind].minRange && sideSees(match, a, b) : seesNow(match, a, b);
+  return isIndirect(a.kind) ? d >= (RULES[a.kind].minRange ?? 0) && sideSees(match, a, b) : seesNow(match, a, b);
 }
 
 /**
