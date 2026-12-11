@@ -12,14 +12,18 @@
 // Prints per scenario: ms per stepMatch (mean, p95, max) and the share of the 33.3 ms of one
 // SIM_DT step (30 Hz), the tanks still alive at the end, and the size of a snapshot
 // (encodeSnap for side 0 as server/lobby.js sends it 15 times a second: fog memory, stamp
-// cursor, only changed routes) in bytes, raw JSON and deflated, and per second. server/main.js
-// deflates only messages over 16 KB, so below that the raw size is what goes over the wire.
+// cursor, only changed routes) in bytes, as raw JSON, deflated one by one (no context, what the
+// server sent before issue #134) and as it goes over the wire now: through ws's own
+// PerMessageDeflate with server/ws_deflate.js's settings (context takeover), one stream
+// for all the snaps of the run as one connection has. Averages over every snap of the run (15 a
+// second); KB/s is the wire size times 15.
 // --profile: also a CPU profile of the 100-tank (or largest) fight and march, self time per
 // function, top 15 (node:inspector, no packages).
 
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { PerMessageDeflate } from 'ws';
 import { Session } from 'node:inspector/promises';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid, regionAt } from '../src/world/navgrid.js';
@@ -27,6 +31,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { createKnown, encodeSnap } from '../src/net/protocol.js';
+import { WS_DEFLATE } from '../server/ws_deflate.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -89,11 +94,24 @@ const SCENARIOS = {
   },
 };
 
-function run(name, n) {
+/** The bytes `jsons` take over one connection: ws's permessage-deflate as the server negotiates it with a browser. */
+async function wireBytes(jsons) {
+  const pmd = new PerMessageDeflate({ ...WS_DEFLATE, isServer: true });
+  pmd.accept([{ client_max_window_bits: [true] }]);
+  let total = 0;
+  for (const json of jsons) {
+    const data = Buffer.from(json);
+    total += await new Promise((resolve, reject) => pmd.compress(data, true, (err, out) => (err ? reject(err) : resolve(out.length))));
+  }
+  pmd.cleanup();
+  return total / jsons.length;
+}
+
+async function run(name, n) {
   const m = SCENARIOS[name](n);
   const steps = Math.round(seconds / SIM_DT);
   const ms = [];
-  const snaps = [];
+  const jsons = [];
   let events = [];
   // As server/lobby.js snaps() for the player of side 0: its fog memory, its stamp cursor and what it already knows.
   const mem = createFogMemory(0);
@@ -110,27 +128,28 @@ function run(name, n) {
       stamps = mem.tracks.count;
       mem.settle();
       events = [];
-      if (i % 30 === 1) snaps.push({ raw: Buffer.byteLength(json), deflated: zlib.deflateRawSync(json).length });
+      jsons.push(json);
     }
   }
   const sorted = ms.slice().sort((a, b) => a - b);
   const mean = ms.reduce((a, b) => a + b, 0) / ms.length;
-  const avg = (k) => snaps.reduce((a, s) => a + s[k], 0) / snaps.length;
+  const raw = jsons.reduce((a, j) => a + Buffer.byteLength(j), 0) / jsons.length;
+  const deflated = jsons.reduce((a, j) => a + zlib.deflateRawSync(j).length, 0) / jsons.length;
   return {
     scenario: name, tanks: n, alive: m.tanks.filter((t) => t.hp > 0).length, steps: ms.length,
     meanMs: mean, p95Ms: sorted[Math.floor(sorted.length * 0.95)], maxMs: sorted.at(-1), budget: mean / (SIM_DT * 1000),
-    snapRaw: avg('raw'), snapDeflated: avg('deflated'),
+    snapRaw: raw, snapDeflated: deflated, snapWire: await wireBytes(jsons),
   };
 }
 
 const f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
 console.log(`island_03, ${seconds} s of match time per run, Node ${process.version}\n`);
-console.log('scenario tanks alive  mean ms  p95 ms   max ms  of 33 ms   snap B  defl B   KB/s raw  KB/s defl');
+console.log('scenario tanks alive  mean ms  p95 ms   max ms  of 33 ms   snap B  defl B  wire B   KB/s raw  KB/s wire');
 for (const name of Object.keys(SCENARIOS)) {
   for (const n of counts) {
-    run(name, Math.min(n, 10)); // warm the JIT
-    const r = run(name, n);
-    console.log(`${name.padEnd(8)} ${String(r.tanks).padStart(5)} ${String(r.alive).padStart(5)} ${f2(r.meanMs).padStart(8)} ${f2(r.p95Ms).padStart(7)} ${f2(r.maxMs).padStart(8)} ${(f1(r.budget * 100) + ' %').padStart(9)} ${String(Math.round(r.snapRaw)).padStart(8)} ${String(Math.round(r.snapDeflated)).padStart(7)} ${f1(r.snapRaw * 15 / 1024).padStart(10)} ${f1(r.snapDeflated * 15 / 1024).padStart(10)}`);
+    await run(name, Math.min(n, 10)); // warm the JIT
+    const r = await run(name, n);
+    console.log(`${name.padEnd(8)} ${String(r.tanks).padStart(5)} ${String(r.alive).padStart(5)} ${f2(r.meanMs).padStart(8)} ${f2(r.p95Ms).padStart(7)} ${f2(r.maxMs).padStart(8)} ${(f1(r.budget * 100) + ' %').padStart(9)} ${String(Math.round(r.snapRaw)).padStart(8)} ${String(Math.round(r.snapDeflated)).padStart(7)} ${String(Math.round(r.snapWire)).padStart(7)} ${f1(r.snapRaw * 15 / 1024).padStart(10)} ${f1(r.snapWire * 15 / 1024).padStart(10)}`);
   }
 }
 
@@ -142,7 +161,7 @@ if (profile) {
   await session.post('Profiler.setSamplingInterval', { interval: 100 });
   for (const name of Object.keys(SCENARIOS)) {
     await session.post('Profiler.start');
-    run(name, n);
+    await run(name, n);
     const { profile: p } = await session.post('Profiler.stop');
     const self = new Map();
     const dt = new Map();
