@@ -43,8 +43,8 @@ export function createRulesStore({ dir = null, log = () => {} } = {}) {
             lastId = Math.max(lastId, v.id);
             if (!isObj(v.diff)) { log(`rules history: version ${v.id} dropped (its diff is not an object)`); continue; }
             const scale = v.moneyScale ?? 1;
-            const raw = scale === MONEY_SCALE ? v.diff : migrateDiff(v.diff, scale);
-            if (raw !== v.diff && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in v.diff ? ' (its income override dropped: the default applies)' : ''}`);
+            const raw = migrateDiff(v.diff, scale); // also renames old leaves (rules_diff.js)
+            if (scale !== MONEY_SCALE && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in v.diff ? ' (its income override dropped: the default applies)' : ''}`);
             const { diff, problems } = checkDiff(raw, DEFAULTS);
             if (problems.length) log(`rules history: version ${v.id}: stripped ${problems.join('; ')}`);
             versions.push({ ...v, moneyScale: MONEY_SCALE, diff });

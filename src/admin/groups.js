@@ -46,6 +46,8 @@ const TANK = {
   accuracyFalloff: 'How much of that chance is lost at the very end of its range (0.5: 50 points). Higher: it misses far targets more, a sniper wants a low number; 0: as accurate far as near.',
   moveFire: 'Share of its hit chance it keeps while driving at full speed (1 = no loss, 0.5 = half). Scales with its own current speed against its top speed. Lower: it must stop to shoot well.',
   size: 'Factor on the hit chance of every shot at this unit (1 = as today, 0.8 = 20 % fewer hits, 1.2 = 20 % more). Lower: a small, hard target; higher: a big, easy one. Never below 0.1 in the end.',
+  salvo: 'Shots in one burst (1 = one shot per reload, as before). Each shot rolls its own hit; the burst stops early when the target dies or gets out of range. Higher: a burst can kill a light unit before it turns away.',
+  salvoGap: 'Seconds between the shots of a burst (at least one 0.02 s step). A shot also waits until the turret points at the target, so the gap can be longer. Higher: a slower rattle; only matters with salvo above 1.',
   repairRate: 'Hit points this tank gets back every second inside the repair door (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
 };
 const SALVAGE = {
@@ -71,14 +73,14 @@ const SALVAGE = {
 const ARTILLERY = {
   accuracy: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
   accuracyFalloff: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
+  salvo: `Rockets in one volley (the ${U.artillery}'s burst). Owner: 2. Higher: each fire order does more.`,
+  salvoGap: 'Seconds between two rockets of a volley. Higher: a slower ripple; 0: all at once.',
   moveFire: `Not used: the ${U.artillery} fires only deployed, standing still.`,
   hp: `Health of the ${U.artillery}. Weaker than a ${U.light}: it must stay behind the line, escorted.`,
   range: `How far the ${U.artillery} can fire, in metres (1000: the whole island, owner). Deployed, it fires by itself at the best seen target in range, or at the one the player taps.`,
   minRange: `Metres round the ${U.artillery} inside which it cannot fire (a safety distance). Higher: easier to rush; 0: it may fire at its own feet.`,
   damage: `Health one rocket takes off a unit right where it lands (splashShare 1); it falls to 0 at the edge of the splash. Higher: deadlier volleys.`,
-  volley: `Rockets in one volley. Owner: 2. Higher: each fire order does more.`,
   rackVolley: `Rockets in one volley once the side's Workshop has the Rocket rack (level 3). Owner: 3.`,
-  volleyGap: 'Seconds between two rockets of a volley. Higher: a slower ripple; 0: all at once.',
   reload: `Seconds after a volley before the ${U.artillery} can fire again (owner: long). Higher: fewer volleys; lower: a rocket rain.`,
   shellSpeed: 'Speed of the rockets in m/s along their high curve. Higher: shorter flights, harder to dodge; lower: time to drive out of the way.',
   arc: 'How high the rockets arc, as a share of the distance (the apex above the straight line). Higher: steeper, longer flights. Looks and flight time.',

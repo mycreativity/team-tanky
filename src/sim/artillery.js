@@ -40,7 +40,7 @@
 // turretRate to its aim point (the manual target while deploying or deployed; the auto pick once deployed and loaded; a volley's
 // point while it runs), else holds, and back to rest (heading + PI: the pod lies facing back over the bed) while packed or folding.
 // Deployed, loaded, with an aim point and the pod aimed within AIM_TOLERANCE: a volley starts at that point, volleySize rockets
-// (RULES.artillery.volley; rackVolley with the side's Workshop at level 3, the Rocket rack), volleyGap s apart, the first at once.
+// (RULES.artillery.salvo; rackVolley with the side's Workshop at level 3, the Rocket rack), salvoGap s apart, the first at once.
 // The enemy sees the launcher for revealTime s from the start of each volley (`revealUntil`, vision.js seesTank). After the last
 // rocket (or a volley cut short by a fold) the reload starts: reload x (1 + damageReload x hurt) x (1 +- reloadJitter).
 // A rocket (fireRocket): a shell from the muzzle (muzzleForward along the pod, muzzleHeight up) to a point drawn within
@@ -53,7 +53,7 @@
 // The target choice draws nothing.
 // Stats: `volleys` per side when one starts; `artyDamage` (combat.js land(): what its rockets' blasts took off units and buildings).
 
-import { RULES, damageFactor, damageReloadOf, hurtShare, splashFriendlyOf } from './rules.js';
+import { RULES, damageFactor, damageReloadOf, hurtShare, salvoGapOf, salvoOf, splashFriendlyOf } from './rules.js';
 import { armourOf, isManual, weaponOf } from './kinds.js';
 import { SIM_DT, stopSoon, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
@@ -68,10 +68,10 @@ export const AIM_TOLERANCE = 0.05; // rad; the pod points this close to the fire
 export const AUTO_EVERY = 0.25; // s between two auto-fire picks (as combat.js SIGHT_EVERY): the line-of-sight tests are dear
 const EPS = 1e-6;
 
-/** The rockets in a volley of `side`'s Scorpions now: RULES.artillery.volley, rackVolley once its Workshop has the Rocket rack (level 3). */
+/** The rockets in a volley of `side`'s Scorpions now: RULES.artillery.salvo, rackVolley once its Workshop has the Rocket rack (level 3). */
 export function volleySize(match, side) {
   const rule = RULES.artillery;
-  return workshopLevel(match, side) >= 3 ? rule.rackVolley : rule.volley;
+  return workshopLevel(match, side) >= 3 ? rule.rackVolley : salvoOf('artillery');
 }
 
 /** The fire order's spread in metres at distance `d` from the launcher. */
@@ -346,7 +346,7 @@ function stepVolley(match, t, rule, tick = true) {
   while (v.left > 0 && v.next <= EPS) {
     fireRocket(match, t, v, rule);
     v.left--;
-    v.next += rule.volleyGap;
+    v.next += salvoGapOf('artillery');
   }
   if (v.left <= 0) endVolley(match, t);
 }

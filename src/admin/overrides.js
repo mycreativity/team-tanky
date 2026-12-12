@@ -39,7 +39,7 @@ export function loadDiff(storage) {
   try {
     const v = JSON.parse(storage?.getItem(OVERRIDES_KEY) ?? 'null');
     if (!isObj(v)) return {};
-    if (typeof v.moneyScale === 'number' && isObj(v.diff)) return v.moneyScale === MONEY_SCALE ? v.diff : migrateDiff(v.diff, v.moneyScale);
+    if (typeof v.moneyScale === 'number' && isObj(v.diff)) return migrateDiff(v.diff, v.moneyScale); // also renames old leaves (rules_diff.js)
     return migrateDiff(v, 1); // a bare diff: saved on the old scale
   } catch {
     return {};
