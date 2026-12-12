@@ -1,4 +1,5 @@
-// Health bars over the tanks (style.css .health-bar): only above a tank that is damaged, thin, centred a little above the turret. They are DOM elements over the canvas,
+// Health bars over the tanks (style.css .health-bar): only above a tank that is damaged, thin,
+// centred a little above the turret. They are DOM elements over the canvas,
 // not part of the 3D scene, so they stay sharp at any pixel ratio (the adaptive resolution
 // can drop the canvas to 1x on a 3x phone) and the tilt-shift never blurs them.
 //
@@ -8,7 +9,8 @@
 // under the match HUD (opts.avoid, its rect read once per resize, and again while the HUD is
 // hidden) is hidden, so it never crosses the HUD's meters and labels; the bars stay under the HUD.
 // The two HQ bars (salvage task 7) are two more slots of the same pool, 2.5 times as wide, 7 m
-// above the HQ's ground: hqBarInto decides (shown when the HQ is damaged, never at 0 hp); the callers hand them in as update's third argument.
+// above the HQ's ground: hqBarInto decides (shown when the HQ is damaged, never at 0 hp); the callers hand them in
+// as update's third argument.
 
 import { RULES } from '../sim/rules.js';
 

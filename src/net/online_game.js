@@ -70,7 +70,7 @@
 //   to a seated player while playing or at the end; otherwise play_overlay.js syncMatchHud
 //   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
-// - Health bars: healthBarInto(unit, selected) decides which tanks get one, as in the sandbox;
+// - Health bars: healthBarInto(unit, out) decides which tanks get one, as in the sandbox;
 //   hqBarInto the two HQ bars (damaged).
 // Spray is not drawn online: it needs the navigation grid's mud on the client.
 // - The Workshop (story 06): the buy panel gets the own Workshop's queue (buildWs) and level; a tap on a locked buy button flashes

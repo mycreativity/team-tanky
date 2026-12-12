@@ -4,18 +4,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch, stepMatch } from '../src/sim/match.js';
-import { candidateHexes, canPlace } from '../src/sim/structures.js';
+import { candidateHexes, canPlace, structureMaxHp, orderPlace } from '../src/sim/structures.js';
 import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
 
-function setup() {
+function setup(remembered = null) {
   const level = fixtureLevel();
   const match = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
   const fired = [], views = [];
   const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, reset() {} };
   const selection = { count: () => 0, clear() {} };
-  const b = createSandboxBuild({ level, terrain: null, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {} });
+  const b = createSandboxBuild({ level, terrain: null, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {}, remembered });
   return { match, b, fired, views };
 }
 
@@ -106,4 +106,49 @@ test('sandbox: a bar only over a damaged known building, never for a full one, s
   b.barsInto(place);
   assert.equal(slots.length, 1);
   assert.equal(slots[0].fill, 0.5);
+});
+
+test('sandbox: a damaged gun and rocket turret each get a bar (#173)', () => {
+  const { match, b } = setup();
+  match.money[0] = 1e6;
+  const turrets = ['gunTurret', 'rocketTurret'].map((kind, i) => {
+    const r = orderPlace(match, 0, kind, 112, 150 + i * 14);
+    assert.ok(r.ok, r.reason);
+    const k = match.structures.find((x) => x.id === r.id);
+    k.built = 1; k.hp = structureMaxHp(k);
+    return k;
+  });
+  b.frame(0.1, null);
+  const got = [];
+  b.barsInto((k) => { const it = {}; got.push([k.kind, it]); return it; });
+  assert.equal(got.length, 0, 'full health: none');
+  for (const k of turrets) k.hp = structureMaxHp(k) / 2;
+  b.barsInto((k) => { const it = {}; got.push([k.kind, it]); return it; });
+  assert.deepEqual(got.map((g) => g[0]), ['gunTurret', 'rocketTurret']);
+  assert.ok(got.every((g) => g[1].fill === 0.5));
+});
+
+test('sandbox: an enemy building shows its last-seen hp, not the live one (#173, story 14)', () => {
+  const live = { id: 950, side: 1, kind: 'workshop', x: 60, z: 60, heading: 0, hp: 100, built: 1, level: 1, length: 14, width: 12, height: 6 };
+  const seen = { ...live, hp: 0, memory: true };
+  const { match, b } = setup(() => [seen]);
+  seen.hp = structureMaxHp(live) * 0.8;
+  match.structures.push(live);
+  b.frame(0.1, null);
+  const got = [];
+  b.barsInto((k) => { const it = {}; got.push(it); return it; });
+  assert.equal(got.length, 1, 'only the remembered copy');
+  assert.equal(got[0].fill, 0.8, 'the last-seen hp');
+});
+
+test('sandbox: an own full-health building that is upgrading shows its progress bar, deliberately (#173)', () => {
+  const { match, b } = setup();
+  const ws = giveWorkshop(match, 0);
+  ws.upgrade = 0.4;
+  b.frame(0.1, null);
+  const got = [];
+  b.barsInto((k) => { const it = {}; got.push(it); return it; });
+  assert.equal(got.length, 1);
+  assert.equal(got[0].progress, 0.4);
+  assert.equal(got[0].fill, 1);
 });
