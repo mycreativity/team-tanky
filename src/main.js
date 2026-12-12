@@ -438,7 +438,7 @@ async function main() {
   const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id) };
   const logEnd = []; // the deciding step's events after the result: only an HQ's fall is public (the sandbox stops the fog filter there)
   function logFrame() {
-    if (play.newMatch) battleLog.reset();
+    if (play.newMatch) { battleLog.reset(); voice.reset(); }
     const side = play.logSide; // the side in a match, also after its result (the lines stay for the end card); null outside one
     logCtx.side = side; logCtx.ended = side !== null && play.markSide === null;
     logCtx.now = performance.now() / 1000; logCtx.time = play.matchTime;
@@ -1451,6 +1451,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      * wrecks, no selection; the same side keeps the orders.
      */
     rematch() {
+      cues.voice?.reset();
       nav = buildNavGrid(level);
       match = createMatch(level, nav, { mode: 'duel' });
       memory = createFogMemory(side);
@@ -1578,7 +1579,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (s === side && build.lockedBuy(kind)) return { ok: false, reason: 'locked' }; // story 06: the way to the unlock
       const result = orderBuy(match, s, kind);
       cues.fire(result.ok ? 'buy' : 'refused');
-      if (!result.ok && result.reason === 'money') voice.say('funds_low'); // only the money reason: a locked button explains itself
+      if (!result.ok && result.reason === 'money' && s === side) cues.voice?.say('funds_low'); // only the money reason: a locked button explains itself
       if (result.ok) wake();
       return result;
     },

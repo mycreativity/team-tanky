@@ -167,3 +167,31 @@ test('a sound that is not decoded yet (play says no) speaks nothing and costs no
   ok = true;
   assert.equal(voice.say('funds_low'), true);
 });
+
+test('review: a lost building is not "unit down"; a lost vehicle is', () => {
+  const { voice, played } = rig();
+  voice.onEvents([{ type: 'destroyed', side: ME, kind: 'gunTurret', id: 9001 }], ME);
+  assert.equal(played.length, 0);
+  voice.onEvents([{ type: 'destroyed', side: ME, kind: 'light', id: 3 }], ME);
+  assert.match(played[0], /^vo_unit_lost_/);
+});
+
+test('review: a waiting warning gives way to the end of the match, which is never lost', () => {
+  const { voice, played, advance } = rig({ len: 2 });
+  voice.say('build_started');
+  voice.say('base_attack'); // waits
+  voice.say('win'); // weightier: takes the place
+  advance(3000);
+  assert.equal(played.length, 2);
+  assert.match(played[1], /^vo_win_/);
+});
+
+test('review: reset drops the old match\'s waiting warning, cooldowns and busy line', () => {
+  const { voice, played, advance } = rig({ len: 2 });
+  voice.say('build_started');
+  voice.say('lose'); // waits
+  voice.reset();
+  assert.equal(voice.say('build_started'), true, 'no cooldown or busy line from the old match');
+  advance(10000);
+  assert.ok(!played.some((n) => n.startsWith('vo_lose_')), 'the old warning never speaks');
+});

@@ -12,10 +12,13 @@
 // No voice on order taps (select, move, attack): the owner's rule.
 
 import { MOMENTS } from './voice_lines.js';
+import { KINDS } from '../sim/kinds.js';
 
 export { MOMENTS };
 const PAUSE_MS = 400; // silence after a line before the next
 // the order of a batch: what matters most speaks first, the rest is dropped while it plays
+// a waiting warning gives way to a weightier one (the end of the match is said once and must not be lost)
+const RANK = { last_minute: 1, base_attack: 2, win: 3, lose: 3 };
 const ORDER = ['base_attack', 'unit_lost', 'structure_done', 'unit_ready', 'building_placed', 'build_started'];
 
 /**
@@ -24,7 +27,7 @@ const ORDER = ['base_attack', 'unit_lost', 'structure_done', 'unit_ready', 'buil
  */
 export function createVoice({ play, length = () => 2, enabled = () => true, now = () => performance.now(), rand = Math.random, later = (fn, ms) => setTimeout(fn, ms) }) {
   const lastAt = new Map(), lastLine = new Map();
-  let busyUntil = -Infinity, waiting = false;
+  let busyUntil = -Infinity, pending = null, gen = 0; // pending: the one warning that waits; gen: a rematch drops old timers
 
   function speak(moment, t) {
     const { lines } = MOMENTS[moment];
@@ -44,9 +47,10 @@ export function createVoice({ play, length = () => 2, enabled = () => true, now 
     const t = now();
     if (t - (lastAt.get(moment) ?? -Infinity) < m.gap) return false;
     if (t < busyUntil) {
-      if (m.warn && !waiting) { // a warning waits for the line that is playing: one place in the queue
-        waiting = true;
-        later(() => { waiting = false; say(moment); }, busyUntil - t + 20);
+      if (m.warn && (!pending || RANK[moment] > RANK[pending])) { // a warning waits for the line that is playing: one place in the queue
+        const first = !pending;
+        pending = moment;
+        if (first) { const g = gen; later(() => { if (g !== gen) return; const w = pending; pending = null; say(w); }, busyUntil - t + 20); }
       }
       return false;
     }
@@ -55,6 +59,8 @@ export function createVoice({ play, length = () => 2, enabled = () => true, now 
 
   return {
     say,
+    /** A new match (rematch, online newMatch): no old warning, cooldown or last line carries over. */
+    reset() { gen++; pending = null; busyUntil = -Infinity; lastAt.clear(); lastLine.clear(); },
 
     onEvents(events, side) {
       const got = new Set();
@@ -67,7 +73,7 @@ export function createVoice({ play, length = () => 2, enabled = () => true, now 
         else if (e.type === 'built') got.add('unit_ready');
         else if (e.type === 'placed') got.add('building_placed');
         else if (e.type === 'finished' || e.type === 'upgraded') got.add('structure_done');
-        else if (e.type === 'destroyed' && e.kind !== 'hq') got.add('unit_lost');
+        else if (e.type === 'destroyed' && KINDS[e.kind]) got.add('unit_lost'); // a vehicle: a lost building is not "unit down"
       }
       for (const moment of ORDER) if (got.has(moment)) say(moment);
     },
