@@ -1,13 +1,14 @@
 // The game's buttons over the canvas (landscape, thumb-sized, inside the safe area; style.css
-// #controls): [Box] at the bottom left, held while another finger (or shift and the mouse) drags a rectangle, selects the
-// tanks inside it (story 15: the [All] button is gone). The sandbox adds a West / East
-// switch right of it (which side you order; the pressed one has a line in its side's colour).
+// #controls): [Box] (an icon, issue #161) on the left edge under the menu button, above the battle log, held while another finger
+// (or shift and the mouse) drags a rectangle, selects the tanks inside it (story 15: the [All] button is gone). The sandbox adds a
+// West / East switch at the bottom left (which side you order; the pressed one has a line in its side's colour).
 // The money (ui/buy_panel.js, task 17, story 15) lives in this layer too, pinned over the top dock's reserved end (issue #106),
 // and so does the context row at the bottom right: the selection's line (no panel) left of one dock that holds either the
 // building menu (ui/buy_panel.js #build-menu) or the action tiles (ui/options_bar.js #options), never both. The fps readout
 // (main.js), the match HUD's top dock (match_hud.js) and the health bars (health_bars.js) are not part of it.
 
 import { SIDE_COLOR } from './sides.js';
+import { icon } from './icons.js';
 
 const SIDES = [{ side: 0, label: 'West' }, { side: 1, label: 'East' }];
 
@@ -21,8 +22,9 @@ export function createHud({ onSide, onBox = () => {} }) {
   element.id = 'controls';
 
   // Held: pointer capture keeps the release coming here wherever the finger is.
-  const box = button('Box', 'Hold, then drag with another finger to select tanks in a rectangle');
+  const box = button('', 'Hold, then drag with another finger to select tanks in a rectangle');
   box.id = 'select-box';
+  box.innerHTML = icon('select');
   box.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; box.setPointerCapture(e.pointerId); box.dataset.held = ''; onBox(true); });
   for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, () => { delete box.dataset.held; onBox(false); });
   element.appendChild(box);

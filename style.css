@@ -128,7 +128,7 @@
   --tap: 44px;                    /* the smallest thumb target */
   --control: 48px;                /* a button over the island ([Box], the options) */
   --control-l: 52px;              /* the primary button */
-  --box-w: 64px;                  /* [Box]'s least width: the side switch starts right of it */
+  --box-w: 64px;                  /* a control's least width; the side switch and the context row keep this gap at the left */
   --tile-w: 86px;                 /* a buy tile */
   --tile-h: 66px;
   --hud-h: 32px;                  /* every dock of the match HUD is this high (issue #106): the lines under it are placed from this */
@@ -640,8 +640,8 @@ button, input { font-family: inherit; }
   pointer-events: none;
 }
 
-/* ---- The game's buttons (ui/hud.js): [Box] at the bottom left, the sandbox's West / East switch beside
-   it, the context row at the bottom right (the building menu or the action tiles) and the money in the top dock (ui/buy_panel.js).
+/* ---- The game's buttons (ui/hud.js): [Box] on the left edge under the menu button, the sandbox's West / East switch at the
+   bottom left, the context row at the bottom right (the building menu or the action tiles) and the money in the top dock (ui/buy_panel.js).
    Thumb-sized (44 px and more), inside the safe area; the layer itself catches no taps, only its
    buttons do. ---- */
 #controls {
@@ -650,10 +650,17 @@ button, input { font-family: inherit; }
   z-index: 18;
   pointer-events: none;
 }
+/* [Box] (issue #161): an icon-only square on the left edge, under the menu button's dock and above the battle log. */
 #select-box {
   position: absolute;
   left: max(var(--edge), env(safe-area-inset-left));
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  top: calc(var(--safe-t) + var(--hud-h) + var(--space-3));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control);
+  min-width: 0;
+  padding: 0;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -707,7 +714,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #battle-log .battle-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #battle-log .battle-log-line b { font-weight: 700; }
 #battle-log .battle-log-time { color: var(--on-glass-dim); }
-/* The sandbox's side switch sits at the bottom left: the lines stand on top of it ([Box] is gone, #141). */
+/* The sandbox's side switch sits at the bottom left: the lines stand on top of it ([Box] is under the menu button, #161). */
 html:has(#side-switch) #battle-log .battle-log-lines { padding-bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 44px + var(--space-2)); }
 #battle-log .battle-log-tab { display: none; }
 #battle-log[data-state="closed"] .battle-log-tab {
