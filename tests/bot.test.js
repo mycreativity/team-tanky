@@ -19,7 +19,7 @@ import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; //
 // a raised unitCap) play the teacher as the bot's policy: they test the rules, the mask and act(); bot_brain.test.js checks the model follows it.
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 import { orderAttack } from '../src/sim/match.js';
-import { damageHq, hqId } from '../src/sim/hq.js';
+import { damageHq, hqGap, hqId } from '../src/sim/hq.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -113,8 +113,8 @@ function botMatches(level, n, name, botOpts = {}) {
     assert.ok(events.some((e) => e.type === 'destroyed'), `${name} seed ${seed}: tanks are destroyed`);
     for (const d of drivers) {
       assert.equal(d.stats.invalid, 0, `${name}: no order is ignored as invalid`);
-      // Issue #138 (unitCap 20): bigger fights leave a belt of wrecks at the base mouth, and on seed 9 (side 0, 710 s) a light tank stands walled in by them (region 0), so one repair order is refused as unreachable; more than one still fails.
-      assert.ok(d.stats.refused <= 1, `${name}: at most one move is refused (every goal the bot picks can be reached): ${d.stats.refused}`);
+      // Issue #147: a tank walled in by wrecks (seed 9 since #138's unitCap 20) drives over them (salvage.js walled), so no order is refused.
+      assert.equal(d.stats.refused, 0, `${name}: no move is refused (every goal the bot picks can be reached)`);
       assert.ok(d.stats.orders >= 5, `${name}: the bot gives orders`);
     }
     for (const s of [0, 1]) assert.ok(match.stats[s].bought > 0, `${name} seed ${seed}: side ${s} buys tanks`);
@@ -151,15 +151,20 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // and the Mules' escorts, so strikes rarely end a base.
   // Fix round 1 (F2 the first Beetle after the Workshop saving, F3 siege only Badgers): the teacher still 1, the model 1; even one Beetle a
   // side (KINDS.mortar.max 1) leaves the teacher at 2 / 1 base wins on seeds 1-48 / 49-96 (without Beetles 8 / 10).
-  const TEACHER_BASE = 1; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion and the Beetle): 1 by destruction
+  // Issue #140 (#152, schema version 4, the Lynx: the teacher buys it as the Mule's escort and against a seen Badger with no Beetle at
+  // hand, bot.js holds it 46-47 m from a seen Badger): the teacher 18 / 30 with 2 base wins on the arm64 laptop (18 / 29 with 1 in the x86
+  // CI image; before the Lynx it measured 20 / 28 with 2 here, the stored 1 was stale), seeds 49-96 28 / 20 with 2.
+  const TEACHER_BASE = 2; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion, the Beetle and the Lynx): 2 by destruction, measured on arm64; x86 measures 1 (checked only under BOT_TEACHER=1, a local run)
   // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
   // runner (22 / 26), so the bar is 9 for now; #93 retrains for margin on both platforms and restores 13 - SLACK.
   // Issue #138 (unitCap 20): the model, trained at a cap of 8 (it reads unit_room), now gets 8 base wins on the arm64 laptop (10 before); x86 CI reads about one lower, so the bar is 7 until #93 retrains it at the new cap.
   // Before #145: MODEL_BASE_BAR = 13 - SLACK - 3: #90's teacher (13 base wins, without the Scorpion) minus SLACK, minus 3 until #93
   // Owner decision (11 December 2026, option 1 on #145): with the Beetle the game is more defensive, so the bar is re-baselined to what
   // the shipped schema-3 model measures: 1 base kill of 48 on the arm64 laptop (19 / 29) and 1 in the x86 CI image (20 / 28). The old
-  // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays. The Lynx retrain (schema 4, #152) measures it again.
-  const MODEL_BASE_BAR = 1;
+  // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays.
+  // Issue #140 (#152, schema version 4, the Lynx; same ruling: the measured minimum of both platforms, at least 1): the retrained
+  // schema-4 model gets 2 base kills of 48 on the arm64 laptop (22 / 26) and 2 in the x86 CI image (24 / 24).
+  const MODEL_BASE_BAR = 2;
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
@@ -185,6 +190,8 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
     assert.ok(heavyBuys.length > 0, `side ${side} buys a Bison (or, after the upgrade, a Scorpion) after it`);
     for (const up of logs[side].filter((l) => l.order.type === 'upgrade')) assert.ok(up.time >= 240, `side ${side} upgrades only from minute 4 (${up.time})`);
   }
+  // Issue #140 (schema version 4): the model still buys the Beetle, and the Lynx.
+  for (const kind of ['mortar', 'lynx']) assert.ok(logs.flat().some((l) => l.order.type === 'buy' && l.order.kind === kind), `the model buys a ${kind}`);
   // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200K would buy nothing).
   const { logs: plain } = duel(level, 4, { maxTime: 800, botOpts: { artillery: false } });
   assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'without the Scorpion it never upgrades');
@@ -818,4 +825,58 @@ test('Beetle (F3): it besieges a seen Badger from 50 to 58 m, but never holds wh
   const d2 = runBot(m2, createBot(0, { seed: 4 }), 30, (mm) => { mm.tanks[1].path = null; closest = Math.min(closest, Math.hypot(b2.x - hornet.x, b2.z - hornet.z)); });
   assert.ok(!(d2.stats.why['beetle-siege'] > 0), `no siege inside a Hornet's reach: ${JSON.stringify(d2.stats.why)}`);
   assert.ok(closest > reach, `${JSON.stringify(d2.stats.why)} ${JSON.stringify(m2.structures.map((k) => [k.kind, Math.round(k.x), Math.round(k.z)]))} the Beetle kept ${closest.toFixed(1)} m from the Hornet (reach ${reach.toFixed(1)} m)`);
+});
+
+// Issue #140 (the Lynx, schema version 4): the teacher buys it as the Mule's escort and against a seen Badger; bot.js holds it outside a Badger's reach.
+test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still a Beetle), the first only after its Workshop is placed, within 150 s of it', () => {
+  const yard = { ...fixture, scrap: [['heap', 240, 130], ['car', 236, 152], ['bars', 246, 141]].map(([kind, x, z]) => ({ kind, x, z, heading: 0 })) };
+  for (const seed of [1, 2]) {
+    const { logs, events } = duel(yard, seed, { maxTime: 400, botOpts: TEACH });
+    for (const s of [0, 1]) {
+      const buys = logs[s].filter((l) => l.order.type === 'buy');
+      const lynx = buys.find((l) => l.order.kind === 'lynx'), beetle = buys.find((l) => l.order.kind === 'mortar');
+      const ws = events.find((e) => e.type === 'placed' && e.side === s && e.kind === 'workshop');
+      assert.ok(beetle, `seed ${seed} side ${s}: a Beetle bought (${buys.map((l) => l.order.kind).join(' ')})`);
+      assert.ok(lynx, `seed ${seed} side ${s}: a Lynx bought (${buys.map((l) => l.order.kind).join(' ')})`);
+      assert.ok(ws && lynx.time > ws.time && lynx.time <= ws.time + 150, `seed ${seed} side ${s}: the first Lynx after the Workshop saving, within 150 s of it`);
+    }
+  }
+});
+
+test('Lynx: against a seen enemy Badger it holds 46 to 47 m from its footprint (outside its 45 m), kills it and takes no hit there', () => {
+  for (const [x, seed] of [[185, 1], [205, 2], [225, 3]]) { // 53 m out, 33 m in, 13 m in
+    const m = staged([{ side: 0, kind: 'lynx', x, z: 141 }], seed);
+    const badger = { id: 200050, side: 1, kind: 'gunTurret', x: 240, z: 141, heading: 0, length: 4, width: 4, height: 3, hp: RULES.structure.gunTurret.hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null, turret: Math.PI, reload: 0, lock: null };
+    m.structures.push(badger);
+    const lynx = m.tanks[0];
+    let held = null, killedAt = null; // the Lynx's hp when it first stood in the band; its gap when the Badger fell
+    const d = runBot(m, createBot(0, { seed }), 60, () => {
+      const g = hqGap(badger, lynx.x, lynx.z);
+      if (held === null && !lynx.path && g >= 46 && g <= 47) held = lynx.hp;
+      if (killedAt === null && (badger.hp <= 0 || badger.ruin)) killedAt = g;
+    });
+    assert.ok(d.stats.why['lynx-hold'] >= 1, `seed ${seed}: a hold order (${JSON.stringify(d.stats.why)})`);
+    assert.ok(held !== null, `seed ${seed}: the Lynx stood 46 to 47 m from the Badger`);
+    assert.ok(badger.hp <= 0 || badger.ruin, `seed ${seed}: the Badger is destroyed (${badger.hp} hp left)`);
+    assert.equal(lynx.hp, held, `seed ${seed}: no hit taken once it held (${held} -> ${lynx.hp})`);
+    assert.ok(killedAt >= 46 && killedAt <= 47, `seed ${seed}: it fired from the band to the end (${killedAt?.toFixed(2)} m)`);
+  }
+});
+
+test('Lynx: sent at a Badger again (an attack order: a chase to 0.8 of its range) after a hold, it turns back to the band before the Badger reaches it', () => {
+  for (const seed of [1, 2, 3]) {
+    const m = staged([{ side: 0, kind: 'lynx', x: 185, z: 141 }], seed);
+    const badger = { id: 200050, side: 1, kind: 'gunTurret', x: 240, z: 141, heading: 0, length: 4, width: 4, height: 3, hp: 1e6, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null, turret: Math.PI, reload: 0, lock: null };
+    m.structures.push(badger);
+    const lynx = m.tanks[0], bot = createBot(0, { seed });
+    runBot(m, bot, 15);
+    const g = hqGap(badger, lynx.x, lynx.z);
+    assert.ok(g >= 46 && g <= 47, `seed ${seed}: it holds (${g.toFixed(2)} m)`);
+    Object.assign(lynx, { x: 185, z: 141, path: null, dest: null, speed: 0, target: null, hp: RULES.lynx.hp }); // back out, the same bearing
+    assert.ok(orderAttack(m, 0, [lynx.id], badger.id).ok);
+    let min = Infinity;
+    runBot(m, bot, 25, () => { min = Math.min(min, hqGap(badger, lynx.x, lynx.z)); });
+    assert.ok(min > RULES.structure.gunTurret.range, `seed ${seed}: never within the Badger's reach (${min.toFixed(2)} m)`);
+    assert.equal(lynx.hp, RULES.lynx.hp, `seed ${seed}: no hit`);
+  }
 });

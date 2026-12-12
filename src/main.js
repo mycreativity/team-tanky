@@ -725,7 +725,7 @@ async function main() {
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
-        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep, textures: textureLine,
+        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep, textures: textureLine, audio: audio.status(),
         display: frameCap.hz ? `${Math.round(frameCap.hz)} Hz, drawing ${frameCap.divisor === 1 ? 'every frame' : `1 of ${frameCap.divisor} frames`}${frameCap.forced ? ' (?frames)' : ''}` : null, // #117
       });
     }

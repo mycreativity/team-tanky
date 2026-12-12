@@ -45,7 +45,7 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
 });
 
 test('BUY_KINDS is cheap to expensive (story 15): buggy, mortar, light, salvage, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['buggy', 'mortar', 'light', 'salvage', 'heavy', 'artillery']);
+  assert.deepEqual(BUY_KINDS, ['buggy', 'mortar', 'lynx', 'light', 'salvage', 'heavy', 'artillery']);
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);
     assert.ok(BUY_IMAGE[k] && (KINDS[k].model === false || existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url))), `${k} image ${BUY_IMAGE[k]} exists`);

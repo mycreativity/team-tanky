@@ -35,7 +35,12 @@ export function pickDeployCommit({ commits, statuses, live, now = Date.now() }) 
     if (find(statuses[sha], TEST_CONTEXT)?.status !== 'success') continue;
     const short = sha.slice(0, 7);
     const deploy = find(statuses[sha], DEPLOY_CONTEXT);
-    if (deploy?.status === 'success' || (deploy?.status === 'pending' && age(deploy, now) < PENDING_DEPLOY_MS)) {
+    // Forgejo reports a deploy job skipped by a cancelled run as state "success", description
+    // "Has been skipped": that job never asked Coolify. A real success is trusted for the cooldown
+    // only; if live is still older after it, Coolify's build did not land and we ask again.
+    const asked = deploy?.status === 'success' && !/skipped|cancelled/i.test(deploy.description ?? '')
+      && !(age(deploy, now) >= CATCHUP_COOLDOWN_MS);
+    if (asked || (deploy?.status === 'pending' && age(deploy, now) < PENDING_DEPLOY_MS)) {
       return { sha: null, reason: `${short} is green, its ci deploy job already asked Coolify (${deploy.status})` };
     }
     const catchUp = find(statuses[sha], CATCHUP_CONTEXT);
