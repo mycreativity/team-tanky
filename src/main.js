@@ -158,7 +158,8 @@ import { createOptionsBar } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
-import { orderFire, orderDeploy } from './sim/artillery.js';
+import { orderFire, orderDeploy, orderAutoFire } from './sim/artillery.js';
+import { isManual } from './sim/kinds.js';
 import { AIM_NOTES, AIM_NOTE_S, aimRings, createAimHexes } from './ui/aim.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
@@ -548,11 +549,11 @@ async function main() {
     });
     requestRender();
   }
-  // Story 01 (owner, 10 December 2026): when [Fire] starts aiming the camera zooms out to the whole island (a phone's 350 m zoom limit
-  // is lifted while it aims), and when aiming ends (fired, cancelled, the Scorpion deselected or lost, the match over) it
-  // glides back to the view it left. Zoom and pan work as ever while aiming (they stop the glide).
+  // Story 01 (owner, 10 December 2026): when aiming starts (issue #160: a deploying or deployed Scorpion selected, play.aiming) the camera
+  // zooms out to the whole island (a phone's 350 m zoom limit is lifted while it aims), and when aiming ends (the Scorpion deselected,
+  // folded or lost, the match over) it glides back to the view it left. Zoom and pan work as ever while aiming (they stop the glide).
   // The width limit comes back only once the glide home ends (endAimReturn), so a phone's view narrows smoothly; aiming again
-  // during that glide (a refused fire point re-enters aim mode) keeps the view saved first, not the half-way pose.
+  // during that glide keeps the view saved first, not the half-way pose.
   const aimView = { on: false, returning: false, x: 0, z: 0, w: 0 };
   function aimCamera(on) {
     if (on === aimView.on) return;
@@ -837,7 +838,7 @@ async function main() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
       const k = e.key.toLowerCase();
       if (k === 'h' || k === 'w') { audio.unlock(); play.openMenu(k === 'h' ? 'hq' : 'workshop'); }
-      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); play.aimCancel?.(); }
+      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
       else return;
       requestRender();
     });
@@ -856,7 +857,7 @@ async function main() {
         else if (id === 'repair') play.repair(ids);
         else if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
         else if (id === 'deploy' && play.deploy) play.deploy(ids, on);
-        else if (id === 'fire' && play.fire) play.fire(ids, on);
+        else if (id === 'autoFire' && play.autoFire) play.autoFire(ids);
         else return;
         requestRender();
       },
@@ -1238,7 +1239,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
-  let aim = null; // story 01: the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
   const optCtx = { aiming: false, aimNote: '' }; // the options bar's context, reused every frame (aimNote: why the last aimed tap was refused, ui/aim.js)
   let aimNoteUntil = 0; // performance.now() ms until which optCtx.aimNote shows
   const rings = [], aimed = [], noRings = []; // story 01: the min-range rings while aiming (ui/aim.js aimRings), the aimed Scorpions
@@ -1426,13 +1426,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.optionsBar) {
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
-        if (aim && (match.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
-        optCtx.aiming = !!aim;
-        if (optCtx.aimNote && (!aim || performance.now() > aimNoteUntil)) optCtx.aimNote = '';
-        aimed.length = 0;
-        if (aim) for (const t of match.tanks) if (t.hp > 0 && aim.includes(t.id)) aimed.push(t);
-        tanks.setAimRings(aim ? aimRings(aimed, rings) : noRings);
-        if (aim) {
+        aimed.length = 0; // issue #160: aiming while a deploying or deployed Scorpion is selected (a tap on an enemy or the ground is its target)
+        if (!match.result) for (const t of selUnits) if (t.side === side && t.hp > 0 && isManual(t.kind) && (t.deploy === 1 || t.deploy === 2)) aimed.push(t);
+        optCtx.aiming = aimed.length > 0;
+        if (optCtx.aimNote && performance.now() > aimNoteUntil) optCtx.aimNote = '';
+        tanks.setAimRings(optCtx.aiming ? aimRings(aimed, rings) : noRings);
+        if (optCtx.aiming) {
           if (aimHexes.fill(match, side, aimed, performance.now() / 1000)) { if (aimHexesShown) terrain.refreshAimHexes(); else { terrain.setAimHexes(aimHexes); aimHexesShown = true; } }
         } else if (aimHexesShown) { terrain.setAimHexes(null); aimHexes.clear(); aimHexesShown = false; }
         const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
@@ -1484,19 +1483,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     tap(x, y, now, project, ground) {
       if (build.tapPlace(ground)) return; // placement mode: a tap picks the hex, nothing else
-      if (aim) { // story 01: aim mode, the tap on the ground is the fire point (only ground the side sees now, minRange out); refused: aim again, the line says why
-        if (!ground) return;
-        let result = orderFire(match, side, aim, ground.x, ground.z);
-        if (result.reason === 'fog' && aimHexes.snap(ground.x, ground.z, snapAt)) { // the fogged rim of a lit hex: its centre (ui/aim.js)
-          ground = snapAt;
-          result = orderFire(match, side, aim, ground.x, ground.z);
-        }
-        cues.fire(result.ok ? 'attack' : 'refused');
-        tanks.showOrder({ x: ground.x, z: ground.z, ok: result.ok });
-        if (result.ok) { aim = null; optCtx.aimNote = ''; wake(); }
-        else if (AIM_NOTES[result.reason]) { optCtx.aimNote = AIM_NOTES[result.reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; }
-        return;
-      }
       const foes = match.result ? [] : build.foes(); // enemy buildings: attack targets, as the HQ
       const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(match.hqs.filter((h) => h.hp > 0), foes); // a tank in the fog cannot be tapped
       const screen = new Map(), wreckScreen = new Map();
@@ -1532,6 +1518,16 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (w) tanks.showOrder({ x: w.x, z: w.z, ok: result.ok });
         if (result.ok) wake();
       }
+      if (r.fire) { // issue #160: a deploying or deployed Scorpion's manual target: the enemy tapped, or the ground (only what the side sees now, minRange out)
+        const f = r.fire, at = f.target === undefined ? { x: f.x, z: f.z } : null;
+        let result = orderFire(match, side, f.ids, at?.x, at?.z, f.target ?? null);
+        if (at && result.reason === 'fog' && aimHexes.snap(at.x, at.z, snapAt)) { at.x = snapAt.x; at.z = snapAt.z; result = orderFire(match, side, f.ids, at.x, at.z); } // the fogged rim of a lit hex: its centre (ui/aim.js)
+        cues.fire(result.ok ? 'attack' : 'refused');
+        const b = at ?? match.hqs.find((h) => h.id === f.target) ?? foes.find((h) => h.id === f.target);
+        if (b) tanks.showOrder({ x: b.x, z: b.z, ok: result.ok }); else if (result.ok) tanks.showTarget(f.target);
+        if (result.ok) { optCtx.aimNote = ''; wake(); }
+        else if (AIM_NOTES[result.reason]) { optCtx.aimNote = AIM_NOTES[result.reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; }
+      }
       if (r.attack) {
         // An accepted attack: the amber ring on the target; refused (the match has ended):
         // the red ring under it.
@@ -1555,12 +1551,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake();
       return result;
     },
-    /** The options bar's [Fire] (story 01): aim mode on for the Scorpions `ids` (the next ground tap fires) or off. */
-    fire(ids, on) { aim = on && !match.result ? ids.slice() : null; cues.fire(aim || !on ? 'button' : 'refused'); },
-    /** Leaves aim mode (Escape). */
-    aimCancel() { aim = null; },
-    /** True while [Fire] waits for the fire point (the hint line hides). */
-    get aiming() { return aim !== null; },
+    /** The options bar's [Auto] (issue #160): the Scorpions `ids` drop their manual target and pick their own (sim/artillery.js orderAutoFire). */
+    autoFire(ids) {
+      const result = orderAutoFire(match, side, ids);
+      cues.fire(result.ok ? 'button' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** True while a deploying or deployed Scorpion is selected: a tap is its target (the hint line hides, the view zooms out). */
+    get aiming() { return optCtx.aiming; },
     /** The options bar's [Deploy] (story 01): the Scorpions `ids` deploy (on) or fold (sim/artillery.js orderDeploy). */
     deploy(ids, on) {
       const result = orderDeploy(match, side, ids, on);

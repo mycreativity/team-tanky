@@ -1819,7 +1819,7 @@ export function createTankView(stage, level, models, opts = {}) {
     showRoutes(units) {
       routeCount = 0; attackCount = 0; fireCount = 0;
       for (const u of units) {
-        if (u.fire) { // a Scorpion's pending fire order: a dashed amber ring as wide as its scatter there
+        if (u.fire && u.fire.x !== undefined) { // a Scorpion's ground target (issue #160; a unit or building target has no ring): a dashed amber ring as wide as its scatter there
           const f = fires[fireCount] ?? (fires[fireCount] = { id: 0, x: 0, z: 0, r: 0 });
           f.id = u.id; f.x = u.fire.x; f.z = u.fire.z; f.r = spreadAt(Math.hypot(u.fire.x - u.x, u.fire.z - u.z));
           fireCount++;

@@ -49,7 +49,7 @@ export const TEXTS = {
     workshopReady: 'Workshop ready',
     workshopUpgraded: 'Workshop upgraded: Scorpion ready',
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
-    fireLost: 'Scorpion target lost in the fog: scout it again', // story 01: a pending fire point fell into the fog (artillery.js 'fireLost')
+    fireLost: 'Scorpion target lost from sight: back on Auto', // story 01, issue #160: its manual target fell into the fog (artillery.js 'fireLost')
     hqLostFoe: 'Enemy HQ destroyed: destroy the Workshop to win', // story 11: the match goes on while a Workshop stands
     hqLostOwn: 'Your HQ is destroyed: defend the Workshop',
   },
@@ -75,7 +75,7 @@ export function ownBuildingHit(events, side, structures) {
   return null;
 }
 
-/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else 'fireLost' (story 01: its Scorpion's fire point fell into the fog), else null. */
+/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else 'fireLost' (story 01: its Scorpion's manual target fell into the fog), else null. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
