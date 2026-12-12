@@ -769,7 +769,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (r.fire) { // issue #160: a deploying or deployed Scorpion's manual target: only what its side sees now, minRange out (checked here from what the page knows, again by the server)
         const f = r.fire, t = f.target === undefined ? null : all.find((u) => u.id === f.target), at = t ? { x: t.x, z: t.z } : { x: f.x, z: f.z };
         const source = { level, tanks: units, hqs, structures }, own = units.filter((u) => u.side === side && f.ids.includes(u.id));
-        let why = aimRefusal(source, side, own, at.x, at.z);
+        let why = aimRefusal(source, side, own, at.x, at.z, !!t && !t.building && t.kind !== 'hq'); // a unit on the page is one the server says its side sees
         if (!t && why === 'fog' && aimHexes.snap(at.x, at.z, snapAt)) { at.x = snapAt.x; at.z = snapAt.z; why = aimRefusal(source, side, own, at.x, at.z); } // the fogged rim of a lit hex: its centre
         const sent = !why && client.send(t ? { type: 'fire', ids: f.ids, target: t.id } : { type: 'fire', ids: f.ids, x: at.x, z: at.z });
         cues?.fire(sent ? 'attack' : 'refused');

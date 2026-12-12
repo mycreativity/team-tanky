@@ -53,7 +53,7 @@ import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
 import { workshopLevel } from './structures.js';
 import { arcLength } from './combat.js';
-import { seesTank, visibleTo } from './vision.js';
+import { nearSight, seesTank, visibleTo } from './vision.js';
 import { targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
 
@@ -151,7 +151,9 @@ function valueOf(o) {
 export function autoAim(match, t) {
   const rule = RULES[t.kind], side = t.side, foe = 1 - side, splash = rule.splash;
   const lo = Math.max(0, rule.minRange - splash), hi = rule.range + splash; // only these can be an aim point or lie in a blast round one
-  const near = (o) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi; }; // before the line-of-sight test: it is dear
+  // Cheap tests before the line-of-sight raycasts (this runs every step while it is deployed and loaded): the distance band, then
+  // whether any own viewer has it within its radius (vision.js nearSight; a Scorpion revealed by its volley is seen without one).
+  const near = (o) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi && (o.revealUntil > match.time || nearSight(match, side, o.x, o.z, 0)); };
   const seenNow = [];
   for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && near(o) && seesTank(match, side, o)) seenNow.push(o);
   for (const b of match.hqs ?? []) if (b.side === foe && b.hp > 0 && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
