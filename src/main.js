@@ -1,5 +1,5 @@
 // Entry point: loads a level folder (levels/<name>/, built by tools/blender) and shows it with
-// a camera you can pan (drag) and zoom (the zoom slider on the right edge, or the wheel; two fingers draw a selection box).
+// a camera you can pan (drag) and zoom (pinch or wheel).
 //
 // Without ?sandbox the page is the online duel (net/online_game.js): the island loads behind a
 // [Play] card, the game server (server/main.js, WebSocket /ws on the page's own host) seats the
@@ -150,7 +150,6 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
-import { createZoomSlider } from './ui/zoom_slider.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, workshopLeftInto } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
@@ -214,7 +213,7 @@ const autoPinned = pinsTextures(params.get('q'));
 const autoTextures = preset.source === 'auto' && !autoPinned ? readAutoTextures() : null;
 if (autoTextures) quality.textures = autoTextures;
 
-for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false }); // no Safari page zoom (two fingers draw a box)
+document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 
 let botMod = null; // sim/bot.js, loaded for ?vsbot only
 const loading = createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
@@ -380,7 +379,7 @@ async function main() {
   // unlocks the audio), so the first click plays once the sounds are decoded (cues.js has).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
-    if (b && !b.disabled && !('ownCue' in b.dataset)) cues.fire('button');
+    if (b && !b.disabled && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
   });
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
@@ -408,7 +407,6 @@ async function main() {
   // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
   let marks = null;
-  let zoomSlider = null; // ui/zoom_slider.js, with the game's buttons
   const viewProj = new THREE.Matrix4();
   const markIn = {
     now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id),
@@ -550,7 +548,7 @@ async function main() {
   }
   // Story 01 (owner, 10 December 2026): when [Fire] starts aiming the camera zooms out to the whole island (a phone's 350 m zoom limit
   // is lifted while it aims), and when aiming ends (fired, cancelled, the Scorpion deselected or lost, the match over) it
-  // glides back to the view it left. Zoom and pan work as ever while aiming (they stop the glide).
+  // glides back to the view it left. Pinch and pan work as ever while aiming (they stop the glide).
   // The width limit comes back only once the glide home ends (endAimReturn), so a phone's view narrows smoothly; aiming again
   // during that glide (a refused fire point re-enters aim mode) keeps the view saved first, not the half-way pose.
   const aimView = { on: false, returning: false, x: 0, z: 0, w: 0 };
@@ -567,7 +565,7 @@ async function main() {
       glideTo(aimView.x, aimView.z, aimView.w, AIM_GLIDE_S);
     }
   }
-  function endAimReturn() { // each frame after the glide step: the glide home finished (or a pan or zoom stopped it)
+  function endAimReturn() { // each frame after the glide step: the glide home finished (or a pan or pinch stopped it)
     if (!aimView.returning || glide.on) return;
     aimView.returning = false;
     rig.liftWidthCap(false);
@@ -708,7 +706,6 @@ async function main() {
     if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); aimCamera(!!play.aiming); } // after the units moved: the island's materials read it when drawn; story 01: aiming zooms out
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
-    zoomSlider?.sync(); // after rig.update(): the wheel, a glide or the aim zoom moved it
     if (play) logFrame();
     soundFrame(time); // after the tanks have moved
     stage.updateMovers(); // after the tanks have moved
@@ -803,10 +800,12 @@ async function main() {
   const boxEl = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'box-select', hidden: true }));
   bindPointerEvents(canvas, gestures);
 
-  // ?sandbox adds the West / East switch at the bottom left (online the server gives the side). Switching side clears the
-  // selection and moves the camera to that side's tanks (same zoom).
+  // [Box] at the bottom left; ?sandbox adds the West / East switch beside it (online
+  // the server gives the side). Switching side clears the selection and moves the camera to
+  // that side's tanks (same zoom).
   if (play) {
     const controls = createHud({
+      onBox(held) { gestures.setBoxHeld(held); },
       onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);
@@ -816,12 +815,6 @@ async function main() {
       } : undefined,
     });
     if (sandbox) controls.setSide(play.side);
-    // The zoom slider on the right edge (issue #141): around the screen centre, like a pan it stops a glide and the drift.
-    zoomSlider = createZoomSlider(controls.element, {
-      limits: () => ({ min: zoom.min, max: rig.maxViewWidth }),
-      width: () => rig.viewWidth,
-      setWidth(w) { glide.on = false; stopDrift(); rig.viewWidth = w; rig.update(); requestRender(); },
-    });
     // Money top left and the building menu bottom right (ui/buy_panel.js, story 15: open while the own HQ or Workshop is selected).
     installHelp(); // story 15: the long-press tooltip of the menu and options buttons
     play.buyPanel = createBuyPanel(controls.element, {

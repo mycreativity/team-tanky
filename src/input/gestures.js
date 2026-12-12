@@ -1,4 +1,4 @@
-// Turns raw pointer events into taps, pans, selection boxes and wheel zooms. Knows nothing about the DOM: the
+// Turns raw pointer events into taps, pans and zooms. Knows nothing about the DOM: the
 // page feeds it pointer positions in CSS pixels and timestamps in milliseconds.
 //
 // Rules:
@@ -7,17 +7,13 @@
 //   that touch. The tap is reported at the release position.
 // - One pointer down and moving pans by the movement since the last event. Once it has
 //   moved TAP_SLOP away it can no longer become a tap.
-// - Two pointers draw a selection box (issue #141; two fingers never zoom): the rectangle between
-//   the two fingers. It starts once either finger moved TAP_SLOP from where it was when the second
-//   one came down (a late second finger after a pan starts from where both are then), and from
-//   then on onBox({x0, y0, x1, y1}, false) on every move. The first finger to lift finishes it:
-//   onBox(rect, true). Both lifting before it started (a two-finger tap) gives nothing: no box,
-//   no tap. A third pointer, or a cancel of either finger (iOS takes the touch), drops it:
-//   onBox(null, true) if it had started. After two fingers every pointer still down is ignored
-//   (no pan, no tap) until all are up.
+// - Two pointers pinch: the zoom factor is the new finger distance over the old one
+//   (spreading gives a factor above 1, which means zoom in), around their midpoint. The
+//   midpoint moving also pans.
 // - A pointer that moves without being down (a mouse) is a hover.
-// - Shift on the pointer's down (a mouse): that pointer drags a rectangle instead of panning,
-//   onBox as above, finished when it lifts (null rectangle when cancelled). No tap.
+// - Box mode (setBoxHeld(true), or shift on the pointer's down): a pointer that goes down then
+//   drags a rectangle instead of panning: onBox({x0, y0, x1, y1}, done) on every move and once
+//   more with done = true when it lifts or box mode ends (null rectangle when cancelled). No tap.
 // - The wheel zooms around the cursor: scrolling up (deltaY < 0) zooms in.
 
 const TAP_SLOP = 10; // pixels
@@ -25,37 +21,39 @@ const TAP_MAX_MS = 500;
 const WHEEL_SCALE = 0.0015; // zoom factor per wheel delta unit, as an exponent
 
 export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {} }) {
-  const pointers = new Map(); // id -> {x, y, startX, startY, startT, baseX, baseY}
-  let multi = false; // a second pointer has been down since the last time all were up: the touch is spent (no pan, no tap)
+  const pointers = new Map(); // id -> {x, y, startX, startY, startT}
+  let multi = false; // a second pointer has been down since the last time all were up
   let moved = false; // the single pointer went beyond the tap slop
-  let box = null; // {id, x0, y0, x1, y1} while a shift rectangle is dragged
-  let two = null; // [idA, idB] while two fingers are down and nothing else; armed: the box is shown
-  let armed = false;
+  let boxHeld = false;
+  let box = null; // {id, x0, y0, x1, y1} while a rectangle is dragged
+  let pinchDist = 0, pinchMidX = 0, pinchMidY = 0;
 
-  const rect = () => {
-    const a = pointers.get(two[0]), b = pointers.get(two[1]);
-    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
-  };
-  /** Ends the two-finger box: finished with its rectangle (`keep`) or dropped. */
-  function endTwo(keep) {
-    if (two && armed) onBox(keep ? rect() : null, true);
-    two = null; armed = false;
+  function startPinch() {
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(b.x - a.x, b.y - a.y);
+    pinchMidX = (a.x + b.x) / 2;
+    pinchMidY = (a.y + b.y) / 2;
   }
+
   function release(id) {
     pointers.delete(id);
     if (pointers.size === 0) { multi = false; moved = false; }
+    else if (pointers.size >= 2) startPinch();
+    // With one pointer left, its last position is kept, so the next move pans from
+    // there instead of jumping by the distance to the lifted finger.
   }
 
   return {
+    setBoxHeld(on) {
+      boxHeld = on;
+      if (!on && box) { const b = box; box = null; onBox(b, true); }
+    },
+
     pointerDown(id, x, y, timeMs, shift = false) {
       if (box) return; // one rectangle at a time
-      if (shift && !pointers.size) { box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
-      pointers.set(id, { x, y, startX: x, startY: y, startT: timeMs, baseX: x, baseY: y });
-      if (pointers.size === 2 && !multi) {
-        multi = true;
-        two = [...pointers.keys()];
-        for (const p of pointers.values()) { p.baseX = p.x; p.baseY = p.y; } // the box arms on movement from here
-      } else if (pointers.size > 2) { multi = true; endTwo(false); } // three fingers or a palm: no box
+      if (boxHeld || shift) { pointers.clear(); multi = false; moved = false; box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
+      pointers.set(id, { x, y, startX: x, startY: y, startT: timeMs });
+      if (pointers.size >= 2) { multi = true; startPinch(); }
     },
 
     pointerMove(id, x, y, timeMs) {
@@ -68,19 +66,28 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
       const dx = x - p.x, dy = y - p.y;
       p.x = x;
       p.y = y;
-      if (two) {
-        if (!armed && Math.hypot(x - p.baseX, y - p.baseY) >= TAP_SLOP) armed = true;
-        if (armed && (dx !== 0 || dy !== 0)) onBox(rect(), false);
+      if (pointers.size === 1) {
+        if (!moved) {
+          // After a pinch the touch can no longer be a tap, so the remaining finger pans
+          // at once. Otherwise the first pan includes the movement inside the tap slop.
+          if (multi) moved = true;
+          else if (Math.hypot(x - p.startX, y - p.startY) >= TAP_SLOP) {
+            moved = true;
+            onPan(x - p.startX, y - p.startY);
+            return;
+          }
+        }
+        if (moved && (dx !== 0 || dy !== 0)) onPan(dx, dy);
         return;
       }
-      if (multi) return; // a finger left over after two: spent until all are up
-      if (!moved) {
-        if (Math.hypot(x - p.startX, y - p.startY) < TAP_SLOP) return;
-        moved = true; // the first pan includes the movement inside the tap slop
-        onPan(x - p.startX, y - p.startY);
-        return;
-      }
-      if (dx !== 0 || dy !== 0) onPan(dx, dy);
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+      if (midX !== pinchMidX || midY !== pinchMidY) onPan(midX - pinchMidX, midY - pinchMidY);
+      if (pinchDist > 0 && dist > 0 && dist !== pinchDist) onZoom(dist / pinchDist, midX, midY);
+      pinchDist = dist;
+      pinchMidX = midX;
+      pinchMidY = midY;
     },
 
     pointerUp(id, x, y, timeMs) {
@@ -90,7 +97,6 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
       }
       const p = pointers.get(id);
       if (!p) return;
-      if (two) { p.x = x; p.y = y; endTwo(true); release(id); return; }
       const isTap = pointers.size === 1 && !multi && !moved &&
         Math.hypot(x - p.startX, y - p.startY) < TAP_SLOP && timeMs - p.startT < TAP_MAX_MS;
       release(id);
@@ -102,9 +108,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
         if (id === box.id) { box = null; onBox(null, true); }
         return;
       }
-      if (!pointers.has(id)) return;
-      if (two) endTwo(false);
-      release(id);
+      if (pointers.has(id)) release(id);
     },
 
     wheel(deltaY, x, y) {
