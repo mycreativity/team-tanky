@@ -17,6 +17,24 @@ export function rectLoop(f, grow = 0) {
   return { start, path: [at(f, hu, hv), at(f, hu, -hv), at(f, -hu, -hv), at(f, -hu, hv), start] };
 }
 
+/**
+ * #172: the closed outline of the points exactly `r` metres from footprint `f` (the sim's baseDistance): straight sides at
+ * length/2 + r and width/2 + r, quarter circles of radius r at the corners, points at most about `step` metres apart.
+ * Starts mid-edge and ends there. r = 0 is the footprint's own outline.
+ */
+export function roundedRectLoop(f, r, step = 2) {
+  const hu = f.length / 2, hv = f.width / 2, n = Math.max(2, Math.ceil((Math.PI / 2) * r / step));
+  const pts = [at(f, 0, hv + r)];
+  const side = (u0, v0, u1, v1) => { const k = Math.max(1, Math.ceil(Math.hypot(u1 - u0, v1 - v0) / step)); for (let i = 1; i <= k; i++) pts.push(at(f, u0 + (u1 - u0) * i / k, v0 + (v1 - v0) * i / k)); };
+  const corner = (cu, cv, a0) => { for (let i = 1; i <= n; i++) { const a = a0 - (i / n) * (Math.PI / 2); pts.push(at(f, cu + r * Math.cos(a), cv + r * Math.sin(a))); } };
+  side(0, hv + r, hu, hv + r); corner(hu, hv, Math.PI / 2);
+  side(hu + r, hv, hu + r, -hv); corner(hu, -hv, 0);
+  side(hu, -hv - r, -hu, -hv - r); corner(-hu, -hv, -Math.PI / 2);
+  side(-hu - r, -hv, -hu - r, hv); corner(-hu, hv, Math.PI);
+  side(-hu, hv + r, 0, hv + r);
+  return pts;
+}
+
 /** A (nu + 1) x (nv + 1) grid of points over `f` grown by `grow`, at most `step` metres apart, row by row (nv + 1 per row). */
 export function rectGrid(f, grow, step) {
   const L = f.length + 2 * grow, W = f.width + 2 * grow;

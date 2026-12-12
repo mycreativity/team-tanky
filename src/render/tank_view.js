@@ -106,10 +106,11 @@ import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
+import { rangeRings } from './range_rings.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
 import { spreadAt } from '../sim/artillery.js';
 import { shownNumber } from '../sim/unit_numbers.js';
-import { rectGrid, rectLoop, smoothRoute } from './mark_shapes.js';
+import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
 import { EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, resolveLogo } from '../ui/logos.js';
 import { levelCamoTones } from './camo_tones.js';
@@ -147,6 +148,7 @@ const WRECK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055
 // Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
 const MARK = SELECT_COLOR; // story 19: one yellow for every selection and route mark
 const REFUSED = '#d9483b';
+const _rr = { max: 0, min: 0, foot: false }; // #172: scratch for rangeRings (no allocation per redraw)
 const TARGET = TARGET_COLOR; // an attack tap's ring on the enemy (orange: apart from the yellow selection and the refused red)
 export const SELECT_FILL = 0.1; // #122: a selection's fill, a flat tint of the yellow at this opacity (no hatch)
 const SELECT_RING = { margin: 0.5, minPx: 11, halfPx: 1.4, alpha: 0.95, fill: SELECT_FILL }; // radius = body radius + margin
@@ -157,6 +159,7 @@ const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
 const AIM_RING = { minPx: 20, halfPx: 1.6, alpha: 0.8, dashes: 48, gap: 0.4 }; // story 01: the min-range ring round a Scorpion being aimed (minRange: 100 m)
+const RANGE_RING = { minPx: 0, halfPx: 1.1, alpha: 0.6, minHalfPx: 1.2, minAlpha: 0.85, dashes: 36, gap: 0.45, seg: 20, maxSeg: 160, dashPts: 3, gapPts: 2 }; // #172: a selected shooter's max ring (yellow, solid) and min ring (red, dashed); `seg`: metres per ring segment on a big ring, at most `maxSeg` round a circle
 const RING_SEGMENTS = 40;
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
@@ -830,7 +833,8 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
      * of RING_SEGMENTS (at least one).
      */
     arc(x, z, radius, minPx, halfPx, hex, alpha, a0, a1) {
-      const n = Math.max(1, Math.ceil((RING_SEGMENTS * Math.abs(a1 - a0)) / (Math.PI * 2)));
+      const frac = Math.abs(a1 - a0) / (Math.PI * 2);
+      const n = Math.max(1, Math.ceil(RING_SEGMENTS * frac), Math.min(Math.ceil((radius * Math.abs(a1 - a0)) / RANGE_RING.seg), Math.ceil(RANGE_RING.maxSeg * frac))); // a big ring (a Scorpion's 1000 m) needs more segments to follow the ground, up to maxSeg a circle
       if (verts + 2 * (n + 1) > capacity) return;
       const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace); // the hex's own components: written as they are
       let prev = -1;
@@ -892,6 +896,22 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
         }
       }
       for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
+    /** #172: a selected shooter's range rings round (x, z): `max` metres solid in the selection yellow, `min` metres (when > 0) dashed red. No allocation. */
+    rangeRings(x, z, max, min) {
+      if (max > 0) builder.ring(x, z, max, RANGE_RING.minPx, RANGE_RING.halfPx, MARK, RANGE_RING.alpha);
+      if (min > 0) {
+        const step = (Math.PI * 2) / RANGE_RING.dashes;
+        for (let k = 0; k < RANGE_RING.dashes; k++) builder.arc(x, z, min, RANGE_RING.minPx, RANGE_RING.minHalfPx, REFUSED, RANGE_RING.minAlpha, k * step, (k + 1 - RANGE_RING.gap) * step);
+      }
+    },
+    /** #172: the same rings for a turret or the HQ (footprint `f`): the footprint's outline offset by `max` / `min` metres, as the sim measures (baseDistance). Allocates; call on a selection change only. */
+    footprintRings(f, max, min) {
+      if (max > 0) { const pts = roundedRectLoop(f, max); builder.line(pts[0].x, pts[0].z, pts.slice(1), RANGE_RING.halfPx, MARK, RANGE_RING.alpha); }
+      if (min > 0) {
+        const pts = roundedRectLoop(f, min), run = RANGE_RING.dashPts;
+        for (let i = 0; i + run < pts.length; i += run + RANGE_RING.gapPts) builder.line(pts[i].x, pts[i].z, pts.slice(i + 1, i + 1 + run), RANGE_RING.minHalfPx, REFUSED, RANGE_RING.minAlpha);
+      }
     },
     /** A circle as a line of `radius` metres, with a point about every 3 m (the line resamples to 1.5 m, so it follows the ground at any radius). */
     circleLine(x, z, radius, halfPx, hex, alpha) {
@@ -1760,6 +1780,12 @@ export function createTankView(stage, level, models, opts = {}) {
         const pulse = 0.55 + 0.45 * Math.cos(k * Math.PI * 4);
         m.ring(o.x, o.z, spec.radius, spec.minPx, spec.halfPx, REFUSED, (1 - k * k) * pulse);
       }
+    }
+    for (const id of selection) { // #172: last, so a full vertex budget drops range rings and never the marks above
+      const t = tanks.get(id);
+      if (!t) continue;
+      rangeRings(t.kind, _rr); // how far it fires, and how near it can not
+      m.rangeRings(t.drawn.x, t.drawn.z, _rr.max, _rr.min);
     }
     m.end();
   }
