@@ -1,5 +1,5 @@
-// Health bars over the tanks (style.css .health-bar): only above a tank that is damaged or
-// selected, thin, centred a little above the turret. They are DOM elements over the canvas,
+// Health bars over the tanks (style.css .health-bar): only above a tank that is damaged, thin,
+// centred a little above the turret. They are DOM elements over the canvas,
 // not part of the 3D scene, so they stay sharp at any pixel ratio (the adaptive resolution
 // can drop the canvas to 1x on a 3x phone) and the tilt-shift never blurs them.
 //
@@ -9,13 +9,21 @@
 // under the match HUD (opts.avoid, its rect read once per resize, and again while the HUD is
 // hidden) is hidden, so it never crosses the HUD's meters and labels; the bars stay under the HUD.
 // The two HQ bars (salvage task 7) are two more slots of the same pool, 2.5 times as wide, 7 m
-// above the HQ's ground: hqBarInto decides (shown when the HQ is damaged or one of the selected
-// tanks targets it, never at 0 hp); the callers hand them in as update's third argument.
+// above the HQ's ground: hqBarInto decides (shown when the HQ is damaged, never at 0 hp); the callers hand them in
+// as update's third argument.
 
 import { RULES } from '../sim/rules.js';
 
-export const BAR_MAX = 48;
-const LOW = 0.5, CRITICAL = 0.25; // fill below which the bar turns amber, red
+export const BAR_MAX = 64; // tanks and damaged buildings
+const LOW = 0.5, CRITICAL = 0.25; // fill below which the tone says 'low', 'critical'
+// The fill's colour (#173): white at 100 %, dark yellow at 50 %, red at 0 %, linear in between (RGB).
+const WHITE = [255, 255, 255], YELLOW = [201, 160, 0], RED = [229, 57, 43];
+const COLOURS = Array.from({ length: 101 }, (_, i) => {
+  const f = i / 100, [a, b, t] = f >= 0.5 ? [YELLOW, WHITE, (f - 0.5) * 2] : [RED, YELLOW, f * 2];
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * t)).join(',')})`;
+});
+/** The bar's CSS colour for a fill 0..1 (a shared string, nothing allocated per call). */
+export function barColour(fill) { return COLOURS[Math.round(Math.max(0, Math.min(1, fill)) * 100)]; }
 // The bar's box around its point (style.css .health-bar: left -15px, top -8px, 30 x 4 px).
 export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };
 export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
@@ -25,43 +33,37 @@ export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2 };
 
 /**
- * Whether a tank {kind, hp} shows a bar, and how: null (at full health and not selected), or
+ * Whether a tank {kind, hp} shows a bar, and how: null (at full health), or
  * {fill: 0..1, tone: 'ok' | 'low' | 'critical'}. `maxHp` defaults to RULES[kind].hp.
  */
-export function healthBar(unit, selected, maxHp = RULES[unit?.kind]?.hp) {
+export function healthBar(unit, maxHp = RULES[unit?.kind]?.hp) {
   const out = { fill: 0, tone: 'ok' };
-  return healthBarInto(unit, selected, out, maxHp) ? out : null;
+  return healthBarInto(unit, out, maxHp) ? out : null;
 }
 
 /**
  * As healthBar, without allocating (the duel draws every frame): writes fill and tone into
  * `out` and returns true, or returns false when the tank shows no bar.
  */
-export function healthBarInto(unit, selected, out, maxHp = RULES[unit?.kind]?.hp) {
+export function healthBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
   if (!unit || !(unit.hp > 0) || !(maxHp > 0)) return false;
   const fill = Math.min(1, unit.hp / maxHp);
-  if (fill >= 1 && !selected) return false;
+  if (fill >= 1) return false;
   out.fill = fill;
   out.tone = unit.repair && unit.repair.phase !== 'go' ? 'repair' : fill <= CRITICAL ? 'critical' : fill <= LOW ? 'low' : 'ok'; // in the repair door: the bar is its progress
   return true;
 }
 
 /**
- * An HQ's bar, without allocating: writes `visible` (damaged or `targeted`, and alive), `share`
+ * An HQ's bar, without allocating: writes `visible` (damaged and alive), `share`
  * (hp over RULES.hq.hp) and `low` (a quarter or less) into `out`; returns out.
  */
-export function hqBarInto(hq, targeted, out) {
+export function hqBarInto(hq, out) {
   const hp = hq.hp > 0 ? hq.hp : 0;
   out.share = Math.min(1, hp / RULES.hq.hp);
-  out.visible = hp > 0 && (hp < RULES.hq.hp || targeted);
+  out.visible = hp > 0 && hp < RULES.hq.hp;
   out.low = out.share <= CRITICAL;
   return out;
-}
-
-/** Whether a selected tank of `units` has `hq` as its target (nothing allocated). */
-export function hqTargeted(units, isSelected, hq) {
-  for (const u of units) if (u.target === hq.id && isSelected(u.id)) return true;
-  return false;
 }
 
 /** True when a bar at (x, y) would touch `rect` {left, top, right, bottom} grown by `margin` px. */
@@ -94,7 +96,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     prog.hidden = true;
     bar.appendChild(fill); bar.appendChild(prog);
     element.appendChild(bar);
-    bars.push({ bar, fill, prog, x: NaN, y: NaN, f: -1, p: -1, tone: '', shown: false });
+    bars.push({ bar, fill, prog, x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false });
   }
   parent.appendChild(element);
   // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
@@ -122,6 +124,8 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         const p = it.progress == null ? -1 : Math.round(it.progress * 100);
         if (p !== b.p) { b.p = p; b.prog.hidden = p < 0; if (p >= 0) b.prog.style.transform = `scaleX(${p / 100})`; }
         if (it.tone !== b.tone) { b.tone = it.tone; b.bar.dataset.tone = it.tone; }
+        const col = it.tone === 'repair' ? '' : barColour(it.fill); // the repair tone keeps its CSS colour
+        if (col !== b.col) { b.col = col; b.fill.style.background = col; }
       }
     },
   };
