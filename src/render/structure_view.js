@@ -372,7 +372,7 @@ export function createStructureView(level, stage = null, terrain = null) {
   if (marks) group.add(marks.mesh);
   /** The selected turret's range ring and every selection mark of `s` (a footprint {x, z, heading, length, width}, `kind` for the turret ring); null clears them. */
   let selKey = '';
-  const _rr = { max: 0, min: 0 };
+  const _rr = { max: 0, min: 0, foot: false };
   function drawSelection(s) {
     if (!marks) return;
     const key = s ? `${s.id}|${s.x}|${s.z}|${s.heading}|${s.kind}|${s.ruin ? 1 : 0}` : '';
@@ -384,8 +384,8 @@ export function createStructureView(level, stage = null, terrain = null) {
       m.fillRect(s, SEL_GROW, SELECT_COLOR, 0.1); // #122: the same flat 10 % tint as a tank's ring
       m.outlineRect(s, SEL_GROW, 1.4, SELECT_COLOR, 0.95);
       if (!s.ruin) { // #172: the turret's or HQ's rings, measured to the footprint's edge as the sim does
-        rangeRings(s.kind, s.length, s.width, _rr);
-        m.rangeRings(s.x, s.z, _rr.max, _rr.min);
+        rangeRings(s.kind, _rr);
+        m.footprintRings(s, _rr.max, _rr.min);
       }
     }
     m.end();
