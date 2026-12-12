@@ -22,7 +22,7 @@ const SHARE = { min: 0, max: 1 };
 const SIZE = { min: 0, max: 10, exclusiveMin: true }; // a factor on the hit chance against a unit: above 0, so a unit can always be hit
 const COUNT = { min: 1, integer: true };
 
-const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, splash: NONNEG, splashShare: SHARE, splashFriendly: SHARE, accuracy: SHARE, accuracyFalloff: SHARE, moveFire: SHARE, size: SIZE };
+const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, splash: NONNEG, splashShare: SHARE, splashFriendly: SHARE, accuracy: SHARE, accuracyFalloff: SHARE, moveFire: SHARE, size: SIZE, salvo: COUNT, salvoGap: NONNEG };
 const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buildingShare', 'revealTime']);
 const NO_GUN = { min: 0, max: 0 }; // the salvage tank has no gun: its gun numbers stay exactly 0
 

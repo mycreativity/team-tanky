@@ -21,6 +21,12 @@
 //
 // Aiming and firing, every step, for every live tank (match.tanks order):
 //   - Its gun reloads: `reload` counts down to 0 (loaded).
+//   - A burst (issue #166, RULES[kind].salvo shots, salvoGap s apart; 1 = single shots as before): the first shot of a burst
+//     starts `burst` {left, target} on the tank; the next shots fire when `reload` (set to salvoGap) runs out and the turret still
+//     aims at the same target, each with its own hit draw. Rng per shot: the hit draw (one; a miss two more), as always; the
+//     reload jitter draw (one) only after the LAST shot of the burst, or when the burst is cut off (target dead, out of range
+//     or sight, or another target aimed at). So a kind with salvo 1 draws exactly as before. Only a kind's own gun bursts:
+//     the turrets and the HQ launcher fire single shots; the Scorpion keeps its volley (artillery.js).
 //   - What it aims at: its ordered target when that is in range and in sight; else the
 //     nearest enemy in range and in sight; else (an ordered target out of range or out of
 //     sight) it keeps its turret on the ordered target, without firing; else the turret turns
@@ -158,7 +164,7 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, sizeOf, splashFriendlyOf, topSpeedOf } from './rules.js';
+import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, topSpeedOf } from './rules.js';
 import { KINDS, armourOf, isIndirect, isManual, weaponOf } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
@@ -530,6 +536,7 @@ export function stepCombat(match) {
     }
     const at = aim ?? ordered;
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
+    if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the target died or left range or sight, or another is aimed at
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE) fireShell(match, t, aim);
   }
 
@@ -689,9 +696,27 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
   if (lob) shooter.revealUntil = match.time + SIM_DT + rule.revealTime; // the enemy sees where it fires from (vision.js seesTank)
+  const own = rule === RULES[shooter.kind]; // a tank's own gun, not the HQ launcher's or a turret's (their rule is a copy)
+  const salvo = own ? salvoOf(shooter.kind) : 1;
+  if (salvo > 1) {
+    const left = (shooter.burst ? shooter.burst.left : salvo) - 1; // shots still to come after this one
+    if (left > 0) { shooter.burst = { left, target: target.id }; shooter.reload = salvoGapOf(shooter.kind); return shell; } // no jitter draw between the shots
+    shooter.burst = null;
+  }
+  setReload(match, shooter, rule);
+  return shell;
+}
+
+/** The full reload after a burst (or a single shot): with the damage effect and the jitter (one match.rng draw). */
+function setReload(match, shooter, rule) {
   const hurt = rule === RULES[shooter.kind] ? 1 + damageReloadOf(shooter.kind) * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
   shooter.reload = rule.reload * hurt * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
-  return shell;
+}
+
+/** A burst cut off before its last shot: the full reload starts now. */
+function endBurst(match, t, rule) {
+  t.burst = null;
+  setReload(match, t, rule);
 }
 
 /** The point of a shell's path at share k (0..1) of its flight: the straight line plus a parabola of height `arc` at k = 0.5. */

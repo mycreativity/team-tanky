@@ -41,24 +41,28 @@
 //               share of that chance kept at the shooter's top speed (1: driving costs nothing; accuracy x (1 - (1 - moveFire) x min(1, speed / topSpeed)),
 //               speed the shooter's own current speed, topSpeed its open-ground speed, topSpeedOf); size a factor on the hit chance against this kind (1: as today;
 //               below 1 a harder target, above 1 an easier one; the salvage tank has no gun, so only `size`). Every kind starts with today's 0.95, 0.5, 1, 1.
+//   salvo, salvoGap  (issue #166, part of #159; combat.js fireShell) shots per burst (1: one shot per reload, as today) and the seconds between the shots of
+//               a burst (0.25; rounded up to whole sim steps, one shot per step at most). After the last shot of the burst the full `reload` runs (with the damage
+//               effect and the jitter). Each shot rolls its own hit and fires its own 'shot' event; a burst ends early when its target dies, leaves range or sight,
+//               or another target is aimed at, and then the full reload starts at once. The Scorpion keeps its own volley / volleyGap / rackVolley (artillery.js).
 //   Every hit and every splash takes damage x damageTable[weapon][armour] (below; kinds.js armour and weapon, issue #164).
 
 import { GROUND_SPEED } from '../world/level.js';
 
 // The light tank, "Jackal", named here so RULES.dodgeSpeed can be derived from its speed below.
-const light = { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1 };
+const light = { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25 };
 
 export const RULES = {
   light,
-  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1 },
+  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25 },
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
-  buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1 },
+  buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25 },
   // The mortar truck, "Beetle" (issue #139): indirect fire (arc, minRange), splash. Measured on tank_mortar (tools/blender/kit/tanks.py): the
   // turntable stands on the unit's centre, so muzzleForward and muzzleHeight are the tube's mouth at any turret heading; bodyRadius covers the bumper.
-  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1 },
+  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25 },
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. Measured on tank_lynx (tools/blender/kit/tanks.py): the turret ring
   // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
-  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1 },
+  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25 },
   // The Scorpion (story 01; src/sim/artillery.js): rocket artillery. Deployed, it fires by itself at the most valuable seen group in range
   // (issue #160: units at their price, buildings at theirs, the HQ at `hqValue`), or at the unit, building or ground point the player
   // taps, only where its side sees right now (owner, 9 December 2026: "alleen ... op plekken waar geen fog of war is"; no fog memory: scout it first), from `minRange`
@@ -69,7 +73,7 @@ export const RULES = {
   // `volleyGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, volley: 2, rackVolley: 3, volleyGap: 0.4, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 1000000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, volley: 2, rackVolley: 3, volleyGap: 0.4, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 1000000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, deliverRadius
   // metres round the own HQ centre where a load is paid, ownShare / enemyShare of the wreck kind's
@@ -188,6 +192,9 @@ export const accuracyOf = (kind) => RULES[kind]?.accuracy ?? 0.95;
 export const accuracyFalloffOf = (kind) => RULES[kind]?.accuracyFalloff ?? 0.5;
 export const moveFireOf = (kind) => RULES[kind]?.moveFire ?? 1;
 export const sizeOf = (kind) => RULES[kind]?.size ?? 1;
+/** Shots per burst and the gap between them (issue #166); a turret or the HQ launcher has no kind rule and fires single shots. */
+export const salvoOf = (kind) => RULES[kind]?.salvo ?? 1;
+export const salvoGapOf = (kind) => RULES[kind]?.salvoGap ?? 0.25;
 /** The open-ground top speed of a tank kind, m/s: the ground speed of grass times its speedFactor (what dodgeSpeed is for the Jackal). A rough top speed, as dodgeSpeed is for a target: on mud, damaged or uphill the moveFire penalty is smaller, on a road (9 m/s) the share clamps at 1. */
 export const topSpeedOf = (kind) => GROUND_SPEED.grass * RULES[kind].speedFactor;
 

@@ -46,6 +46,8 @@ const TANK = {
   accuracyFalloff: 'How much of that chance is lost at the very end of its range (0.5: 50 points). Higher: it misses far targets more, a sniper wants a low number; 0: as accurate far as near.',
   moveFire: 'Share of its hit chance it keeps while driving at full speed (1 = no loss, 0.5 = half). Scales with its own current speed against its top speed. Lower: it must stop to shoot well.',
   size: 'Factor on the hit chance of every shot at this unit (1 = as today, 0.8 = 20 % fewer hits, 1.2 = 20 % more). Lower: a small, hard target; higher: a big, easy one. Never below 0.1 in the end.',
+  salvo: 'Shots in one burst (1 = one shot per reload, as before). Each shot rolls its own hit; the burst stops early when the target dies or gets out of range. Higher: a burst can kill a light unit before it turns away.',
+  salvoGap: 'Seconds between the shots of a burst (0.25; at least one sim step of 0.02 s). Higher: a slower rattle, easier to dodge; the full reload only starts after the last shot. Only matters with salvo above 1.',
   repairRate: 'Hit points this tank gets back every second inside the repair door (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
 };
 const SALVAGE = {
@@ -71,6 +73,8 @@ const SALVAGE = {
 const ARTILLERY = {
   accuracy: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
   accuracyFalloff: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
+  salvo: `Not used: the ${U.artillery} fires volleys (volley, rackVolley, volleyGap).`,
+  salvoGap: `Not used: the ${U.artillery} fires volleys (volley, rackVolley, volleyGap).`,
   moveFire: `Not used: the ${U.artillery} fires only deployed, standing still.`,
   hp: `Health of the ${U.artillery}. Weaker than a ${U.light}: it must stay behind the line, escorted.`,
   range: `How far the ${U.artillery} can fire, in metres (1000: the whole island, owner). Deployed, it fires by itself at the best seen target in range, or at the one the player taps.`,
