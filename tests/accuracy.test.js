@@ -95,3 +95,17 @@ test('the new numbers are in a published rules diff: valid values apply, bad one
   assert.equal(rules.salvage.size, 1.3);
   for (const bad of [{ accuracy: 1.2 }, { accuracyFalloff: -0.1 }, { moveFire: 2 }, { size: 0 }, { size: 11 }]) assert.ok(validateDiff({ light: bad }, defaults).error, JSON.stringify(bad));
 });
+
+test('with defaults hitChance equals the old expression exactly', () => {
+  for (const trees of [false, true]) for (const d of [0, 1, 7.5, 20, 33, 54.9, 120]) for (const range of [25, 30, 55, 71.5]) for (const v of [0, 1.3, -4, RULES.dodgeSpeed / 3, RULES.dodgeSpeed, 20]) {
+    const { m, a, b } = duel(d, trees);
+    b.speed = v; a.speed = 7;
+    if (trees) { b.x = 240; b.z = 141; a.x = 240 - d; } // the target stays among the pines
+    const dist = Math.hypot(b.x - a.x, b.z - a.z);
+    let old = Math.min(0.95, Math.max(0.1, 0.95 - 0.5 * dist / range));
+    if (trees) old *= 1 - RULES.treeCover;
+    old *= 1 - RULES.movingDodge * Math.min(1, Math.abs(v) / RULES.dodgeSpeed);
+    old = Math.max(0.1, old);
+    assert.equal(hitChance(m, a, b, range), old, `${trees} ${d} ${range} ${v}`);
+  }
+});

@@ -188,7 +188,7 @@ export const accuracyOf = (kind) => RULES[kind]?.accuracy ?? 0.95;
 export const accuracyFalloffOf = (kind) => RULES[kind]?.accuracyFalloff ?? 0.5;
 export const moveFireOf = (kind) => RULES[kind]?.moveFire ?? 1;
 export const sizeOf = (kind) => RULES[kind]?.size ?? 1;
-/** The open-ground top speed of a tank kind, m/s: the ground speed of grass times its speedFactor (what dodgeSpeed is for the Jackal). */
+/** The open-ground top speed of a tank kind, m/s: the ground speed of grass times its speedFactor (what dodgeSpeed is for the Jackal). A rough top speed, as dodgeSpeed is for a target: on mud, damaged or uphill the moveFire penalty is smaller, on a road (9 m/s) the share clamps at 1. */
 export const topSpeedOf = (kind) => GROUND_SPEED.grass * RULES[kind].speedFactor;
 
 /** How hurt a tank of `kind` with `hp` is: 0 unhurt, 1 on its last hit point (clamped). */
