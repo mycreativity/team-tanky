@@ -114,7 +114,7 @@ import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, s
 import { attackInRange, dropPick, isSoft, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
-import { navOf, salvageNav, stepSalvage, lifted, isLifting, reblockWrecks } from './salvage.js';
+import { driveNav, navOf, planOut, salvageNav, stepSalvage, lifted, isLifting, reblockWrecks } from './salvage.js';
 import { createHqs } from './hq.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
@@ -237,9 +237,11 @@ export function orderMove(match, side, ids, x, z) {
   }
   if (!tanks.length) return { ok: false, reason: ids.some((id) => isLifting(match, side, id)) ? 'busy' : 'no tanks' };
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'blocked' };
-  const nav = tanks.every((t) => navOf(match, t) !== match.nav) ? salvageNav(match) : match.nav; // wrecks do not stop a salvage tank (nor one they wall in, #147)
+  // Wrecks do not stop a salvage tank, nor one they wall in (#147): each tank plans on its own grid (navOf); the slots lie on the shared one.
+  const navs = new Map(tanks.map((t) => [t, navOf(match, t)]));
+  const nav = tanks.every((t) => navs.get(t) !== match.nav) ? salvageNav(match) : match.nav;
   if (tanks.length === 1) {
-    const r = planRoute(nav, tanks[0], x, z);
+    const r = planOut(match, tanks[0], x, z, nav);
     if (r.ok) { endOrders(match, tanks[0]); tanks[0].groupSlot = null; }
     return r.ok ? { ok: true, dests: { [tanks[0].id]: r.dest } } : { ok: false, reason: r.reason };
   }
@@ -247,6 +249,7 @@ export function orderMove(match, side, ids, x, z) {
   // The tanks' region: that of the first tank with drivable ground near it.
   let region = 0;
   for (const t of tanks) {
+    if (navs.get(t) !== nav) continue; // a walled tank's region is not the group's
     const from = planStart(nav, t);
     if (from && (region = regionAt(nav, from.x, from.z))) break;
   }
@@ -286,7 +289,7 @@ export function orderMove(match, side, ids, x, z) {
   match.nextGroup = group + 1;
   for (const t of tanks) {
     const p = slotOf.get(t);
-    const r = planRoute(nav, t, p.x, p.z);
+    const r = planOut(match, t, p.x, p.z, navs.get(t));
     if (r.ok) {
       dests[t.id] = r.dest; any = true; endOrders(match, t);
       t.groupSlot = { group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null, swapTry: null };
@@ -494,7 +497,7 @@ export function stepMatch(match) {
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (isManual(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
-    const nav = navOf(match, t);
+    const nav = driveNav(match, t);
     const halted = stepDrive(nav, t, speedFactor, nav !== match.nav ? grid.tankView : grid, match.tracks, mayPlan, fell);
     grid.move(bi); // into its new cell, for the tanks after it
     if (halted) {

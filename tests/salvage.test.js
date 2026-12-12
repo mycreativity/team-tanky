@@ -460,19 +460,65 @@ test('a shoved wreck is never moved closer to a tank', () => {
   assert.ok(min >= d0 - 1e-9, `closest ${min} vs start ${d0}`);
 });
 
-test('issue #147: a tank walled in by wrecks alone drives out over them, shoving them, and is not walled once out', () => {
-  const p = near(0, 40);
-  const ring = Array.from({ length: 10 }, (_, i) => ({ id: 900 + i, side: 0, kind: 'light', x: p.x + 7 * Math.cos(i * Math.PI / 5), z: p.z + 7 * Math.sin(i * Math.PI / 5) }));
-  const m = setup([{ side: 0, kind: 'light', x: p.x, z: p.z, heading: Math.PI }], ring);
-  const t = m.tanks[0];
-  assert.equal(walled(m, t), true, 'walled in by the ring');
-  const to = home(0);
-  assert.equal(orderMove(m, 0, [t.id], to.x + 10, to.z).ok, true, 'a move home is not refused');
+const ringOf = (p, r, n, id0 = 900, side = 0) => Array.from({ length: n }, (_, i) => ({ id: id0 + i, side, kind: 'light', x: p.x + r * Math.cos(i * 2 * Math.PI / n), z: p.z + r * Math.sin(i * 2 * Math.PI / n) }));
+
+/** Steps until `done` or `seconds` pass; returns whether any of `tanks` pushed. */
+function stepUntil(m, done, seconds, tanks) {
   let pushed = false;
-  for (let i = 0; i < 30 * 30 && walled(m, t); i++) { stepMatch(m); drainEvents(m); pushed ||= t.pushing; }
-  assert.equal(walled(m, t), false, 'out within 30 s');
-  assert.ok(pushed, 'it shoved a wreck on its way');
+  for (let i = 0; i < seconds * 30 && !done(); i++) { stepMatch(m); drainEvents(m); pushed ||= tanks.some((t) => t.pushing); }
+  return pushed;
+}
+
+test('issue #147: a tank walled in by wrecks alone drives out over them, shoving them, and drives normally once its route ends', () => {
+  for (const side of [0, 1]) {
+    const p = near(side, 40);
+    const m = setup([{ side, kind: 'light', x: p.x, z: p.z, heading: side === 0 ? Math.PI : 0 }], ringOf(p, 7, 10, 900, side));
+    const t = m.tanks[0];
+    assert.equal(walled(m, t), true, `side ${side}: walled in by the ring`);
+    const to = home(side);
+    assert.equal(orderMove(m, side, [t.id], to.x + (side === 0 ? 10 : -10), to.z).ok, true, `side ${side}: a move home is not refused`);
+    assert.equal(t.overWrecks, true, 'the route runs over the wrecks');
+    assert.ok(stepUntil(m, () => !walled(m, t), 30, [t]), `side ${side}: it shoved a wreck on its way`);
+    assert.equal(walled(m, t), false, `side ${side}: out within 30 s`);
+    stepUntil(m, () => !t.path, 60, []);
+    assert.equal(t.path, null, `side ${side}: arrived`);
+    stepMatch(m);
+    assert.equal(t.pushing, false, `side ${side}: no longer pushing (and so not slowed) once the route is over`);
+  }
   // A tank next to a single wreck is not walled.
+  const p = near(0, 40);
   const m2 = setup([{ side: 0, kind: 'light', x: p.x, z: p.z }], [{ id: 950, side: 0, kind: 'light', x: p.x + 5, z: p.z }]);
   assert.equal(walled(m2, m2.tanks[0]), false);
+});
+
+test('issue #147: a tank buried deeper than SNAP in wreck footprints is walled and its order out is not refused', () => {
+  const p = near(0, 40), wrecks = [];
+  for (let dx = -12; dx <= 12; dx += 4) for (let dz = -12; dz <= 12; dz += 4) if (dx * dx + dz * dz <= 144) wrecks.push({ id: 900 + wrecks.length, side: 0, kind: 'light', x: p.x + dx, z: p.z + dz });
+  const m = setup([{ side: 0, kind: 'light', x: p.x, z: p.z }], wrecks);
+  assert.equal(speedAt(m.nav, p.x, p.z), 0);
+  assert.equal(walled(m, m.tanks[0]), true);
+  assert.equal(orderMove(m, 0, [m.tanks[0].id], home(0).x + 10, home(0).z).ok, true);
+});
+
+test('issue #147: a group order with one walled tank gives every tank a route, the walled one over the wrecks', () => {
+  const p = near(0, 40), q = near(0, 40, 25);
+  const m = setup([{ side: 0, kind: 'light', x: q.x, z: q.z }, { side: 0, kind: 'light', x: p.x, z: p.z }], ringOf(p, 7, 10));
+  const [free, boxed] = m.tanks;
+  assert.equal(walled(m, boxed), true);
+  const r = orderMove(m, 0, [free.id, boxed.id], home(0).x + 15, home(0).z);
+  assert.equal(r.ok, true);
+  assert.deepEqual(Object.keys(r.dests).map(Number).sort(), [free.id, boxed.id].sort());
+  assert.equal(boxed.overWrecks, true);
+  assert.equal(free.overWrecks, false);
+});
+
+test('issue #147: in its own yard a tank may plan over wrecks to a goal only they cut off; away from the base it may not', () => {
+  const goal = near(0, 30, 0);
+  const inYard = { x: home(0).x, z: home(0).z + 14 }, away = near(0, 90, 0);
+  for (const [at, ok] of [[inYard, true], [away, false]]) {
+    const m = setup([{ side: 0, kind: 'light', x: at.x, z: at.z }], ringOf(goal, 14, 16));
+    const r = orderMove(m, 0, [m.tanks[0].id], goal.x, goal.z);
+    assert.equal(r.ok, ok, ok ? 'yard: planned over the wrecks' : `away: refused (${r.reason})`);
+    if (ok) assert.equal(m.tanks[0].overWrecks, true);
+  }
 });

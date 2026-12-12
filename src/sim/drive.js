@@ -172,6 +172,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     haltedAt: null, // match time of the last order given up (set by the match)
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
+    overWrecks: false, // its route was planned on the grid without wrecks (salvage.js walled, #147): it drives over them until the route ends
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, chase: null, pick: null, home: null, skipPick: {}, sight: null, // combat (combat.js)
     tow: null, back: null, backT: 0, backTried: false, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
@@ -244,6 +245,7 @@ export function planRoute(nav, tank, x, z) {
   if (!route) return { ok: false, reason: 'unreachable' };
   tank.path = start.x === tank.x && start.z === tank.z ? route.points.slice(1) : route.points;
   tank.pathFells = route.fells > 0;
+  tank.overWrecks = nav.wreckFree === true; // a route on the grid without wrecks (salvage.js walled, #147)
   tank.dest = { x: dest.x, z: dest.z };
   tank.held = 0;
   return { ok: true, dest };
@@ -445,6 +447,7 @@ export function leaveBlocked(nav, tank) {
   tank.dest = { x: p.x, z: p.z };
   tank.path = [{ x: p.x, z: p.z }];
   tank.pathFells = false;
+  tank.overWrecks = nav.wreckFree === true;
   tank.held = 0;
 }
 
