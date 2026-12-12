@@ -14,7 +14,8 @@
     "ui_quiet": {
       "peak": -12
     },
-    "phrase": -21
+    "phrase": -21,
+    "voice": -21
   },
   "sources": {
     "fs151076": {
@@ -177,6 +178,19 @@
       "url": "https://cdn.freesound.org/previews/739/739197_13230621-hq.mp3",
       "sha256": "9f7991310460dd0b270597df6a7d790a7443c4da9c1ea02be6ed4b9374da3d2d"
     }
+  },
+  "voice": {
+    "note": "The radio treatment of the commander's voice (#156). tools/audio/voice.mjs voiceSounds() turns every line of voice.json with takes in art/voice/raw/ into a sound (name = the line id, one candidate per take, t01 ...) with these layers; not in manifest.json until a story wires it (#157), only in candidates.json for ?sounds.",
+    "category": "voice",
+    "bus": "interface",
+    "gain": 0.9,
+    "lead": 0.07,
+    "voiceAf": "volume=3,asoftclip=type=tanh",
+    "af": "highpass=f=300,lowpass=f=3400",
+    "squelchStart": {"len": 0.12, "parts": [{"kind": "noise", "seed": 7, "amp": 0.3, "attack": 0.002, "decay": 0.05}, {"kind": "tone", "freq": 1700, "amp": 0.15, "attack": 0.001, "decay": 0.02}]},
+    "squelchEnd": {"len": 0.18, "parts": [{"kind": "noise", "seed": 11, "amp": 0.25, "attack": 0.002, "decay": 0.09}, {"kind": "tone", "freq": 1100, "amp": 0.12, "attack": 0.001, "decay": 0.02}]},
+    "tail": 0.01,
+    "fade": 0.05
   },
   "sounds": [
     {

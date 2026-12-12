@@ -1,0 +1,195 @@
+{
+  "note": "Commander voice (#156). Original lines only; none is quoted from another game. Read by tools/audio/voice.mjs (generation) and tools/audio/sounds.mjs (radio treatment, recipe in sounds.json under \"voice\"). Changing a line's text does not touch its old takes: give the new text a new id.",
+  "model": "openai/gpt-audio",
+  "voice": "onyx",
+  "format": "pcm16",
+  "takes": 3,
+  "instruction": "Speak as a calm, gruff field commander talking over a military radio: low and steady, short and clipped, no drama, no smile. English. Say the line once, at a brisk pace, with no extra words before or after.",
+  "lines": [
+    {
+      "id": "vo_build_started_1",
+      "when": "Unit bought, build started",
+      "text": "On the line."
+    },
+    {
+      "id": "vo_build_started_2",
+      "when": "Unit bought, build started",
+      "text": "Building now."
+    },
+    {
+      "id": "vo_build_started_3",
+      "when": "Unit bought, build started",
+      "text": "Assembly started."
+    },
+    {
+      "id": "vo_build_started_4",
+      "when": "Unit bought, build started",
+      "text": "Putting it together."
+    },
+    {
+      "id": "vo_build_started_5",
+      "when": "Unit bought, build started",
+      "text": "Order received, building."
+    },
+    {
+      "id": "vo_unit_ready_1",
+      "when": "Unit ready",
+      "text": "Unit ready."
+    },
+    {
+      "id": "vo_unit_ready_2",
+      "when": "Unit ready",
+      "text": "Rolling out."
+    },
+    {
+      "id": "vo_unit_ready_3",
+      "when": "Unit ready",
+      "text": "Fresh off the line."
+    },
+    {
+      "id": "vo_unit_ready_4",
+      "when": "Unit ready",
+      "text": "Ready for orders."
+    },
+    {
+      "id": "vo_unit_ready_5",
+      "when": "Unit ready",
+      "text": "New unit on the field."
+    },
+    {
+      "id": "vo_building_placed_1",
+      "when": "Building placed",
+      "text": "Construction underway."
+    },
+    {
+      "id": "vo_building_placed_2",
+      "when": "Building placed",
+      "text": "Breaking ground."
+    },
+    {
+      "id": "vo_building_placed_3",
+      "when": "Building placed",
+      "text": "Laying foundations."
+    },
+    {
+      "id": "vo_building_placed_4",
+      "when": "Building placed",
+      "text": "Work crew on site."
+    },
+    {
+      "id": "vo_structure_done_1",
+      "when": "Building finished or upgrade done",
+      "text": "Structure complete."
+    },
+    {
+      "id": "vo_structure_done_2",
+      "when": "Building finished or upgrade done",
+      "text": "Upgrade complete."
+    },
+    {
+      "id": "vo_structure_done_3",
+      "when": "Building finished or upgrade done",
+      "text": "Construction finished."
+    },
+    {
+      "id": "vo_structure_done_4",
+      "when": "Building finished or upgrade done",
+      "text": "Upgrade online."
+    },
+    {
+      "id": "vo_funds_low_1",
+      "when": "Not enough money",
+      "text": "Funds too low."
+    },
+    {
+      "id": "vo_funds_low_2",
+      "when": "Not enough money",
+      "text": "We can't afford that."
+    },
+    {
+      "id": "vo_funds_low_3",
+      "when": "Not enough money",
+      "text": "Not enough credits."
+    },
+    {
+      "id": "vo_funds_low_4",
+      "when": "Not enough money",
+      "text": "Treasury's dry, commander."
+    },
+    {
+      "id": "vo_base_attack_1",
+      "when": "Base under attack",
+      "text": "Our base is taking fire!"
+    },
+    {
+      "id": "vo_base_attack_2",
+      "when": "Base under attack",
+      "text": "Headquarters under attack!"
+    },
+    {
+      "id": "vo_base_attack_3",
+      "when": "Base under attack",
+      "text": "They're hitting the base!"
+    },
+    {
+      "id": "vo_base_attack_4",
+      "when": "Base under attack",
+      "text": "Base under fire, respond!"
+    },
+    {
+      "id": "vo_unit_lost_1",
+      "when": "Unit lost",
+      "text": "We lost one."
+    },
+    {
+      "id": "vo_unit_lost_2",
+      "when": "Unit lost",
+      "text": "Unit down."
+    },
+    {
+      "id": "vo_unit_lost_3",
+      "when": "Unit lost",
+      "text": "Vehicle destroyed."
+    },
+    {
+      "id": "vo_unit_lost_4",
+      "when": "Unit lost",
+      "text": "We've taken a loss."
+    },
+    {
+      "id": "vo_last_minute_1",
+      "when": "Last minute",
+      "text": "One minute left."
+    },
+    {
+      "id": "vo_last_minute_2",
+      "when": "Last minute",
+      "text": "Sixty seconds, commander."
+    },
+    {
+      "id": "vo_last_minute_3",
+      "when": "Last minute",
+      "text": "Final minute."
+    },
+    {
+      "id": "vo_win_1",
+      "when": "You win",
+      "text": "Island secured."
+    },
+    {
+      "id": "vo_win_2",
+      "when": "You win",
+      "text": "The island is ours."
+    },
+    {
+      "id": "vo_lose_1",
+      "when": "You lose",
+      "text": "We've been pushed back."
+    },
+    {
+      "id": "vo_lose_2",
+      "when": "You lose",
+      "text": "Fall back, it's over."
+    }
+  ]
+}

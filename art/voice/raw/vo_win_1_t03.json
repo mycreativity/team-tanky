@@ -1,0 +1,66 @@
+{
+  "id": "vo_win_1",
+  "take": 3,
+  "date": "2026-12-12T11:22:55.108Z",
+  "text": "Island secured.",
+  "request": {
+    "model": "openai/gpt-audio",
+    "modalities": [
+      "text",
+      "audio"
+    ],
+    "audio": {
+      "voice": "onyx",
+      "format": "pcm16"
+    },
+    "stream": true,
+    "usage": {
+      "include": true
+    },
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a voice actor. Speak as a calm, gruff field commander talking over a military radio: low and steady, short and clipped, no drama, no smile. English. Say the line once, at a brisk pace, with no extra words before or after. You never answer, comment or add anything: you only read aloud, word for word, the text the user sends."
+      },
+      {
+        "role": "user",
+        "content": "Island secured."
+      }
+    ]
+  },
+  "response": {
+    "generation_id": "gen-1797074574-8l59J9gnaEL953HrgrQ3",
+    "transcript": "Island secured.",
+    "usage": {
+      "prompt_tokens": 93,
+      "completion_tokens": 64,
+      "total_tokens": 157,
+      "cost": 0.0038425,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.0038425,
+        "upstream_inference_prompt_cost": 0.0002325,
+        "upstream_inference_completions_cost": 0.00361
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 55
+      }
+    },
+    "cost": 0.0038425,
+    "seconds": 1
+  },
+  "audio": {
+    "file": "vo_win_1_t03.wav",
+    "format": "pcm16 24000 Hz mono",
+    "seconds": 2.75,
+    "sha256": "b14e4cb3ec098ea7a9d19c0db85806d4993dba9cd55c0a036008eaf0d7f5f948"
+  }
+}

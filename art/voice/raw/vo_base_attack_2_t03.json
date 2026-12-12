@@ -1,0 +1,66 @@
+{
+  "id": "vo_base_attack_2",
+  "take": 3,
+  "date": "2026-12-12T11:22:20.288Z",
+  "text": "Headquarters under attack!",
+  "request": {
+    "model": "openai/gpt-audio",
+    "modalities": [
+      "text",
+      "audio"
+    ],
+    "audio": {
+      "voice": "onyx",
+      "format": "pcm16"
+    },
+    "stream": true,
+    "usage": {
+      "include": true
+    },
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a voice actor. Speak as a calm, gruff field commander talking over a military radio: low and steady, short and clipped, no drama, no smile. English. Say the line once, at a brisk pace, with no extra words before or after. You never answer, comment or add anything: you only read aloud, word for word, the text the user sends."
+      },
+      {
+        "role": "user",
+        "content": "Headquarters under attack!"
+      }
+    ]
+  },
+  "response": {
+    "generation_id": "gen-1797074539-jW9T81tOZkaRuJY7OYk9",
+    "transcript": "Headquarters under attack!",
+    "usage": {
+      "prompt_tokens": 95,
+      "completion_tokens": 51,
+      "total_tokens": 146,
+      "cost": 0.0027995,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.0027995,
+        "upstream_inference_prompt_cost": 0.0002375,
+        "upstream_inference_completions_cost": 0.002562
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 38
+      }
+    },
+    "cost": 0.0027995,
+    "seconds": 1
+  },
+  "audio": {
+    "file": "vo_base_attack_2_t03.wav",
+    "format": "pcm16 24000 Hz mono",
+    "seconds": 1.9,
+    "sha256": "d1d77d8d52b504902716596e5a3583362618f80fc290bcf8aade7dc60c61f2d2"
+  }
+}

@@ -48,6 +48,9 @@
 // whose first note is quieter than its last). A category target of {"peak": dBFS} instead of LUFS is
 // for sounds shorter than EBU R128's 400 ms window (a click has no integrated loudness): the file's
 // true peak is brought to that level, and the table's LUFS column is the (meaningless) R128 reading.
+// A layer with `file` (a local file, with its `sha256`) instead of `src` is a voice take (tools/audio/voice.mjs; the recipe is
+// "voice" in sounds.json); a layer with `after: true` starts where the layers before it end. A sound with `manifest: false`
+// is only in candidates.json (the board), not in manifest.json (what the game loads).
 // Then: assets/audio/manifest.json (each sound's picked candidate: what the game loads),
 // assets/audio/candidates.json (every candidate, for the sound board under ?sounds, with the
 // manifest line each would become and its measurements), a note on any .m4a no recipe makes (kept), and a
@@ -62,6 +65,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { synthesize } from './synth.mjs';
+import { voiceSoundsOnDisk } from './voice.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SPEC = path.join(ROOT, 'tools', 'audio', 'sounds.json');
@@ -72,11 +76,13 @@ const BITRATE = '80k';
 const HIGHPASS = 38; // Hz
 const START_DB = -24, END_DB = -60, LENGTH_DB = -40; // relative to the peak (10 ms RMS blocks for the end and the length)
 const FADE_IN = 0.002, FADE_OUT = 0.12; // seconds
+const RUN_TIMEOUT = 120000; // ms, one ffmpeg call
 const SEAM_MAX = 4; // loops: the jump at the seam, in typical sample steps
 const TOLERANCE = 1, AIM = 0.2, MAX_TP = -1, LIMIT = -3.5; // dB
 
 const check = process.argv.includes('--check');
 const spec = JSON.parse(fs.readFileSync(SPEC, 'utf8'));
+spec.sounds.push(...voiceSoundsOnDisk(spec.voice)); // the commander's takes, radio-treated (tools/audio/voice.mjs)
 const out = check ? fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-audio-')) : ASSETS;
 
 // ---- Sources
@@ -129,7 +135,7 @@ function build(dir) {
       });
       const line = { name: sound.name, files, bus: sound.bus, gain: sound.gain };
       if (sound.loop) line.loop = true;
-      if (key === sound.pick) manifest.push(line);
+      if (key === sound.pick && sound.manifest !== false) manifest.push(line);
       candidateSounds.push({ ...line, name: `${sound.name}/${key}` });
       entry.candidates.push({ key, label: cand.label, line, measured });
     }
@@ -194,12 +200,23 @@ function render(variant, cand, target, file, bitrate, loop) {
  * sum is made here: ffmpeg's amix is not deterministic with inputs of different lengths.
  */
 function mix(layers, af) {
+  let end = 0; // where the layers so far end: a layer with `after` starts there (plus its delay)
   const parts = layers.map((l) => {
-    if (l.synth) return { x: filterRaw(synthesize(l.synth, SR), l.af), g: 10 ** ((l.gain ?? 0) / 20), at: Math.round((l.delay ?? 0) * SR) };
-    if (!spec.sources[l.src]) throw new Error(`unknown source ${l.src}`);
-    const x = decode(['-ss', String(l.at), '-t', String(l.len), '-i', path.join(CACHE, `${l.src}.mp3`),
-      '-af', `aformat=sample_fmts=fltp:channel_layouts=mono,aresample=${SR},${l.af ?? 'anull'}`]);
-    return { x, g: 10 ** ((l.gain ?? 0) / 20), at: Math.round((l.delay ?? 0) * SR) };
+    const g = 10 ** ((l.gain ?? 0) / 20);
+    let x;
+    if (l.synth) x = filterRaw(synthesize(l.synth, SR), l.af);
+    else if (l.file) { // a local file (a voice take): its sha256 must match
+      const file = path.join(ROOT, l.file);
+      if (sha256(fs.readFileSync(file)) !== l.sha256) throw new Error(`${l.file}: sha256 differs from its json; takes are never changed`);
+      x = decode(['-i', file, '-af', `aformat=sample_fmts=fltp:channel_layouts=mono,aresample=${SR},${l.af ?? 'anull'}`]);
+    } else {
+      if (!spec.sources[l.src]) throw new Error(`unknown source ${l.src}`);
+      x = decode(['-ss', String(l.at), '-t', String(l.len), '-i', path.join(CACHE, `${l.src}.mp3`),
+        '-af', `aformat=sample_fmts=fltp:channel_layouts=mono,aresample=${SR},${l.af ?? 'anull'}`]);
+    }
+    const at = (l.after ? end : 0) + Math.round((l.delay ?? 0) * SR);
+    end = Math.max(end, at + x.length);
+    return { x, g, at };
   });
   const sum = new Float32Array(Math.max(...parts.map((p) => p.at + p.x.length)));
   for (const p of parts) for (let i = 0; i < p.x.length; i++) sum[p.at + i] += p.x[i] * p.g;
@@ -327,7 +344,9 @@ const decode = (args) => toFloats(run('ffmpeg', ['-v', 'error', ...args, '-ac', 
 const toFloats = (buf) => new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength - (buf.byteLength % 4)));
 
 function run(cmd, args, input) {
-  const r = spawnSync(cmd, args, { input, maxBuffer: 1 << 28 });
+  // ffmpeg reading from a stdin pipe once hung for good mid-run (#156, 0 % CPU): a call that takes over RUN_TIMEOUT is killed and tried once more
+  let r = spawnSync(cmd, args, { input, maxBuffer: 1 << 28, timeout: RUN_TIMEOUT });
+  if (r.error?.code === 'ETIMEDOUT') { console.warn(`${cmd} timed out, trying again`); r = spawnSync(cmd, args, { input, maxBuffer: 1 << 28, timeout: RUN_TIMEOUT }); }
   if (r.error) throw new Error(`${cmd}: ${r.error.message} (is ffmpeg installed?)`);
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')}\n${r.stderr}`);
   return r;
