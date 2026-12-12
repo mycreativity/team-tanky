@@ -1,5 +1,5 @@
 // Repair (t40): a damaged tank that can still drive goes home and through the base's repair door (doors.js, the third door),
-// is mended there at RULES.repair.rate hp a second until it is full, and drives out again. Every hp costs money (repairCostPerHp), paid in step
+// is mended there at the kind's repairRate (default RULES.repair.rate) hp a second until it is full, and drives out again. Every hp costs money (repairCostPerHp), paid in step
 // with the hp; out of money the tank waits in the bay (the page derives 'paused' from the money) and goes on when income comes. Pure JavaScript, no randomness;
 // part of the match's step (build.js stepBuild calls stepRepair), so the page, the server and the bot run the same rules.
 //
@@ -23,7 +23,7 @@
 import { regionAt, nearestDrivable, speedAt } from '../world/navgrid.js';
 import { SIM_DT, bodyRadius, planRoute, planStart } from './drive.js';
 import { askPlan } from './plans.js';
-import { RULES } from './rules.js';
+import { RULES, repairRateOf } from './rules.js';
 import { DOORS, doorIndex, doorPlane } from './doors.js';
 import { KINDS } from './kinds.js';
 import { LANE_CLEAR } from './build.js';
@@ -126,7 +126,7 @@ export function orderRepair(match, side, ids) {
   if (!free.length) return { ok: false, reason: 'busy' };
   const hurt = free.filter((t) => t.hp < maxHp(t));
   if (!hurt.length) return { ok: false, reason: 'full' };
-  const perSec = RULES.repair.rate * Math.max(...hurt.map((t) => repairCostPerHp(t.kind)));
+  const perSec = Math.max(...hurt.map((t) => repairRateOf(t.kind) * repairCostPerHp(t.kind)));
   if (match.money[side] < perSec) return { ok: false, reason: 'money' };
   let refused = null, any = false;
   for (const t of hurt.sort((a, b) => a.hp / maxHp(a) - b.hp / maxHp(b) || a.id - b.id)) { // the most hurt first in the queue
@@ -150,7 +150,7 @@ export const repairCharge = (kind, from, to) => Math.round(to * repairCostPerHp(
 export const repairCost = (t) => repairCharge(t.kind, t.hp, maxHp(t));
 
 /** What the next step of mending tank `t` costs (stepFix's own test: below it, the tank waits for money). */
-export const repairStepCost = (t) => repairCharge(t.kind, t.hp, Math.min(maxHp(t), t.hp + RULES.repair.rate * SIM_DT));
+export const repairStepCost = (t) => repairCharge(t.kind, t.hp, Math.min(maxHp(t), t.hp + repairRateOf(t.kind) * SIM_DT));
 
 /** One step for every live tank: the queue, the way back. */
 export function stepRepair(match) {
@@ -195,7 +195,7 @@ export function beginFix(t) {
 export function stepFix(match, t) {
   const e = t.exit;
   if (e.building ? !(match.structures ?? []).some((s) => s.id === e.building && !s.ruin) : match.hqs[t.side].hp <= 0) { driveOut(t); return; }
-  const max = maxHp(t), dHp = Math.min(RULES.repair.rate * SIM_DT, max - t.hp), cost = repairCharge(t.kind, t.hp, t.hp + dHp);
+  const max = maxHp(t), dHp = Math.min(repairRateOf(t.kind) * SIM_DT, max - t.hp), cost = repairCharge(t.kind, t.hp, t.hp + dHp);
   if (match.money[t.side] < cost) return; // no money: it holds its place in the bay
   match.money[t.side] -= cost;
   if (match.stats) match.stats[t.side].repairSpent += cost;

@@ -35,6 +35,11 @@ const TANK = {
   crater: 'Radius in metres of the crater a missed shell digs in the ground. Higher: bigger holes; lower: smaller. Looks only.',
   waterFactor: 'Times the water speed cap (standing water 2 m/s, deep fords 1.2 m/s); 1 = as the ground allows. Higher: wades through ponds fast, and the router prefers crossing them; lower: ponds slow it more.',
   uphillK: 'How strongly an uphill slope slows this tank: speed is multiplied by 1 minus this number times the steepness. Higher: crawls uphill; lower: climbs easily.',
+  accel: 'How fast the tank speeds up and brakes, in m/s per second. Higher: it gets going and stops quickly (and brakes later in front of others); lower: slow to start and a long way to stop.',
+  turnRate: 'How fast the hull turns towards where it drives, in radians per second (about 6.3 is one full turn). Higher: it swings round quickly; lower: wide, slow turns, and a long pivot before it sets off.',
+  damageSlow: 'Share of its speed this tank loses at 0 hp, in step with the hp lost (0.2: 20 % slower near death). Each kind has its own value; the global "Damage" number is only the default for a kind without one. 0: damage never slows it.',
+  damageReload: 'Extra reload time of this tank at 0 hp as a share of its reload, in step with the hp lost (0.25: a quarter slower near death). Each kind has its own value; the global "Damage" number is only the default for a kind without one. 0: no effect.',
+  repairRate: 'Hit points this tank gets back every second inside the repair door (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
 };
 const SALVAGE = {
   hp: `Health of the ${U.salvage}, in hit points. Higher: it survives enemy fire longer on its trips to wrecks.`,
@@ -97,8 +102,8 @@ const MORTAR = {
 };
 
 const E = {
-  damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.2: 20 % slower near death). Higher: hurt tanks crawl; 0: damage never slows.',
-  damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.25: a quarter slower near death). Higher: hurt tanks fire much less; 0: no effect.',
+  damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.2: 20 % slower near death). Higher: hurt tanks crawl; 0: damage never slows. Only the default: each kind has its own damageSlow, which wins.',
+  damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.25: a quarter slower near death). Higher: hurt tanks fire much less; 0: no effect. Only the default: each kind has its own damageReload, which wins.',
   'damageSmoke.wisp': 'Share of its hp below which a tank trails light grey smoke (picture only). Higher: smokes sooner.',
   'damageSmoke.thick': 'Share of its hp below which a tank pours thick dark smoke (picture only). Higher: smokes heavily sooner.',
   reloadJitter: 'Each reload is randomly longer or shorter by up to this share (0.08 = 8 %), so guns do not fire in unison. Higher: more random firing rhythm; 0: every gun fires on a fixed beat.',
@@ -209,7 +214,7 @@ const E = {
   buildQueueMax: 'Units a building (the HQ, the Workshop) may have in its build queue (the one being built plus those waiting). Higher: more can be queued ahead; lower: buying must be paced.',
   doorTime: 'Seconds the garage door takes to open, and again to close. Higher: a longer wait before each unit rolls out; lower: quicker exits.',
   exitSpeed: 'Speed in m/s at which a finished unit rolls out of the bay across the apron. Higher: units clear the door sooner; lower: a longer traffic jam.',
-  'repair.rate': 'Hit points a tank gets back every second inside the repair door (paid per hp, see repair.costShare). Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
+  'repair.rate': 'Hit points a tank gets back every second inside the repair door (paid per hp, see repair.costShare). Only the default: each kind has its own repairRate, which wins. Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
   'repair.costShare': 'Share of a unit\'s price that a repair from nothing to full costs, paid per hp (0.65: a full Bison repair costs 162K of 250K). Higher: repairs cost more; 0: free. Max 0.95.',
   'bot.easy': 'Sampling temperature of the easy computer player (its learned choices, ai/rts_bot.onnx). Higher: more random, weaker play; lower: closer to the model\'s best choice.',
   'bot.normal': 'Sampling temperature of the normal computer player (the default). Higher: more random; lower: more like its best choice.',

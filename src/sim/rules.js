@@ -26,23 +26,29 @@
 //   uphillK     uphill slows a tank: its speed is multiplied by max(uphillMin, 1 - uphillK * grade),
 //               grade the rise per metre along its heading over its hull's length (drive.js);
 //               flat ground and downhill: 1. The heavy feels it 1.25 times as much (2 = 1.6 x 1.25).
+//   accel       m/s^2, how fast it speeds up and brakes (drive.js stepDrive; the braking distance is speed^2 / (2 accel)). Every kind 4.
+//   turnRate    rad/s the hull turns towards its next point (drive.js stepDrive; the turret turns with it). Every kind 1.6.
+//   damageSlow, damageReload, repairRate  this kind's own values of the global RULES.damageSlow, RULES.damageReload and
+//               RULES.repair.rate (below); a kind without the field uses the global value (damageSlowOf, damageReloadOf, repairRateOf).
+//               Every kind starts with today's value (0.2, 0.25, 5), so editing the global number changes nothing while
+//               the kinds carry their own: change the kind's field (issue #163, part of #159).
 
 import { GROUND_SPEED } from '../world/level.js';
 
 // The light tank, "Jackal", named here so RULES.dodgeSpeed can be derived from its speed below.
-const light = { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1 };
+const light = { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5 };
 
 export const RULES = {
   light,
-  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1 },
+  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5 },
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
-  buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2 },
+  buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5 },
   // The mortar truck, "Beetle" (issue #139): indirect fire (arc, minRange), splash. Measured on tank_mortar (tools/blender/kit/tanks.py): the
   // turntable stands on the unit's centre, so muzzleForward and muzzleHeight are the tube's mouth at any turret heading; bodyRadius covers the bumper.
-  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1 },
+  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5 },
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. Measured on tank_lynx (tools/blender/kit/tanks.py): the turret ring
   // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
-  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1 },
+  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5 },
   // The Scorpion (story 01; src/sim/artillery.js): rocket artillery. Deployed, it fires by itself at the most valuable seen group in range
   // (issue #160: units at their price, buildings at theirs, the HQ at `hqValue`), or at the unit, building or ground point the player
   // taps, only where its side sees right now (owner, 9 December 2026: "alleen ... op plekken waar geen fog of war is"; no fog memory: scout it first), from `minRange`
@@ -53,20 +59,21 @@ export const RULES = {
   // `volleyGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, volley: 2, rackVolley: 3, volleyGap: 0.4, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 1000000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, volley: 2, rackVolley: 3, volleyGap: 0.4, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 1000000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, deliverRadius
   // metres round the own HQ centre where a load is paid, ownShare / enemyShare of the wreck kind's
   // price paid for an own / enemy wreck, dangerRange metres from a wreck an enemy tank makes auto
   // mode skip, hookReach metres past the hull's rear edge where the crane's hook hangs over the load's front (the jib's reach in tools/blender/kit/tanks.py, turned backwards: ring 1.25 m behind the hull centre, hook 3.5 m from it), pickupSlack metres beyond touching at which a fetched wreck is picked up, skipTime seconds auto leaves a wreck it found no route to alone, pushSpeed m/s at which it shoves a wreck its body overlaps aside (wrecks never stop it), pushSlow its speed share while pushing, liftTime seconds the crane takes to lift a picked-up wreck and swing it behind the tank (the tank stands still; src/sim/salvage.js). A level with a base building is delivered through the base's salvage door (src/sim/doors.js); deliverRadius then only applies to a level without one.
-  salvage: { hp: 110, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.1, turretRate: 1.2, crater: 0, uphillK: 1.8, waterFactor: 1, towSpeedFactor: 0.6, deliverRadius: 12, ownShare: 0.35, enemyShare: 0.25, dangerRange: 60, pickupSlack: 2, skipTime: 10, hookReach: 1.7, pushSpeed: 1.5, pushSlow: 0.5, liftTime: 3 },
+  salvage: { hp: 110, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.1, turretRate: 1.2, crater: 0, uphillK: 1.8, waterFactor: 1, towSpeedFactor: 0.6, deliverRadius: 12, ownShare: 0.35, enemyShare: 0.25, dangerRange: 60, pickupSlack: 2, skipTime: 10, hookReach: 1.7, pushSpeed: 1.5, pushSlow: 0.5, liftTime: 3, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5 },
   // Neutral scrap (t38; levels/<name>/scrap.json, src/sim/match.js createMatch): wrecks with side null that lie on the island from the start.
   // `scrap` is the money a delivery pays whichever side tows it (a fixed value, not a share), `scrapRadius` metres the body radius of the kind (blocks the grid and sets the pick-up distance like a hull's bodyRadius).
   scrap: { heap: 30000, car: 20000, bars: 15000 },
   scrapRadius: { heap: 2.4, car: 2.2, bars: 1.7 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
-  // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only.
+  // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
+  // damageReload (see the header) win where the kind has them, and every kind has them (#163).
   damageSlow: 0.2,
   damageReload: 0.25,
   damageSmoke: { wisp: 0.5, thick: 0.25 },
@@ -129,7 +136,7 @@ export const RULES = {
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: the HQ's and the Workshop's each
   // Repair (t40; src/sim/repair.js): only on the player's order (the Repair button): a damaged tank drives through the base's repair
   // door, one at a time, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the tank's price spread
-  // over its hp (0.65: a full repair is 65 % of a new tank). Out of money the repair pauses.
+  // over its hp (0.65: a full repair is 65 % of a new tank). Out of money the repair pauses. `rate` is the default: a kind's own repairRate wins (#163).
   repair: { rate: 5, costShare: 0.65 },
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
@@ -148,6 +155,11 @@ export const MONEY_SCALE = 1000;
 
 /** The body radius of a tank kind or a scrap kind (heap, car, bars), metres: what a wreck of that kind blocks and is picked up by. */
 export const bodyRadiusOf = (kind) => RULES.scrapRadius[kind] ?? RULES[kind].bodyRadius;
+
+/** The damage slow-down, reload penalty and repair rate of a tank kind: its own field, else the global rule (issue #163). */
+export const damageSlowOf = (kind) => RULES[kind].damageSlow ?? RULES.damageSlow;
+export const damageReloadOf = (kind) => RULES[kind].damageReload ?? RULES.damageReload;
+export const repairRateOf = (kind) => RULES[kind].repairRate ?? RULES.repair.rate;
 
 /** How hurt a tank of `kind` with `hp` is: 0 unhurt, 1 on its last hit point (clamped). */
 export function hurtShare(kind, hp) {

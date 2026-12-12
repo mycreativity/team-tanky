@@ -135,8 +135,10 @@ test('the rate is RULES.repair.rate: 10 s of mending give 50 hp', () => {
   const h = t.hp;
   run(m, 10);
   assert.ok(Math.abs(t.hp - h - 50) < 0.5, `got ${t.hp - h}`);
-  RULES.repair.rate = 10; // a changed rule is used at once
-  try { const g = t.hp; run(m, 2); assert.ok(Math.abs(t.hp - g - 20) < 0.5); } finally { RULES.repair.rate = 5; }
+  // The global rate is the default of a kind without its own repairRate (issue #163); a changed rule is used at once.
+  const own = RULES.light.repairRate;
+  delete RULES.light.repairRate; RULES.repair.rate = 10;
+  try { const g = t.hp; run(m, 2); assert.ok(Math.abs(t.hp - g - 20) < 0.5); } finally { RULES.repair.rate = 5; RULES.light.repairRate = own; }
 });
 
 test('one tank at a time: the second waits outside until the first has cleared the door, then goes in', () => {
