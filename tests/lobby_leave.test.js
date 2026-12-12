@@ -253,6 +253,7 @@ test('leave edge cases: before hello, twice, from a second connection of the sam
   e3.leave(a3);
   for (let i = 0; i < 5; i++) e3.lobby.step();
   assert.equal(e3.lobby.state, 'ended', 'a leave in the hold ends the new match as a loss, too');
+  assert.equal(e3.lobby.held, false, 'and ends the hold');
 });
 
 test('stress: random plays, leaves and rematches never seat one token twice or seat a leaver in its match', () => {

@@ -919,9 +919,9 @@ async function main() {
   });
   // [Leave match] (task 13, #176) in the sheet's footer, in every mode, with a confirmation; back to the start screen.
   // Online: while this page holds a seat. Sandbox (also ?vsbot): always (the match runs in this page); leaving
-  // loads the normal start page, the same path without ?sandbox / ?vsbot / ?level.
+  // loads the normal start page, the same path without ?sandbox / ?vsbot / ?level (replace: Back does not return to the match).
   const leaveSource = sandbox
-    ? { seated: () => true, leave: () => { location.assign(new URL('.', location.href).pathname); return 'sent'; } }
+    ? { seated: () => true, leave: () => { location.replace(new URL('.', location.href).pathname); return 'sent'; } }
     : play?.leave ? { seated: () => play.seated, leave: () => play.leave() } : null;
   if (leaveSource) {
     const leaveRow = createLeaveRow({ ...leaveSource, closeSheet: () => sheet.close() });

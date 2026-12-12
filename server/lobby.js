@@ -522,6 +522,7 @@ export function createLobby({
       snaps(); // the opponent gets the 'ended' event (the leaver's connections are seatless already)
       logMatch();
       state = 'ended';
+      holdUntil = null; // a leave in the level-change hold ends the hold too
       for (const k of conns.values()) k.queue.length = 0;
     }
     left.add(c.token);
