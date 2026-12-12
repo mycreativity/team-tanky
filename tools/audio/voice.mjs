@@ -31,10 +31,14 @@ export function takeNumbers(files, id) {
 }
 
 /** The numbers of the takes still to make so that the line has `want` takes: always above the highest existing number. */
-export function takesToMake(files, id, want) {
+// A take counts only when the model spoke the line itself (its transcript, punctuation and case aside): a line such as
+// "Ready for orders." can be taken as an order and answered. A take that missed is kept on disk, never used.
+const words = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').trim().split(/\s+/).join(' ');
+export const spoken = (text, transcript) => words(text) === words(transcript);
+export function takesToMake(files, id, want, good = () => true) {
   const have = takeNumbers(files, id);
-  const first = (have.at(-1) ?? 0) + 1;
-  return Array.from({ length: Math.max(0, want - have.length) }, (_, i) => first + i);
+  const first = (have.at(-1) ?? 0) + 1; // a new take never reuses a number
+  return Array.from({ length: Math.max(0, want - have.filter(good).length) }, (_, i) => first + i);
 }
 
 /** The exact chat completions body for one line (streamed: audio output needs it). */
@@ -47,7 +51,7 @@ export function buildRequest(cfg, line) {
     usage: { include: true },
     messages: [
       { role: 'system', content: `You are a voice actor. ${cfg.instruction} You never answer, comment or add anything: you only read aloud, word for word, the text the user sends.` },
-      { role: 'user', content: line.text },
+      { role: 'user', content: `Read aloud: "${line.text}"` }, // in quotes: a bare "Ready for orders." was answered, not read
     ],
   };
 }
@@ -89,7 +93,7 @@ export function wav(pcm, rate = PCM_RATE) {
 export function voiceSounds(recipe, lines, files, meta) {
   const out = [];
   for (const line of lines) {
-    const nums = takeNumbers(files, line.id);
+    const nums = takeNumbers(files, line.id).filter((n) => spoken(line.text, meta(takeName(line.id, n)).response?.transcript));
     if (!nums.length) continue;
     const candidates = {};
     for (const n of nums) {
@@ -125,6 +129,10 @@ async function callOnce(key, body) {
 async function main() {
   const args = process.argv.slice(2);
   const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  // every call costs money: an unknown or mistyped flag (e.g. --help) stops before any call
+  const known = new Set(['--dry-run', '--line', '--takes', opt('--line'), opt('--takes')]);
+  const unknown = args.filter((a) => !known.has(a));
+  if (unknown.length) { console.error(`unknown argument ${unknown.join(' ')}; use --dry-run, --line <id>, --takes <n>`); process.exit(2); }
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'audio', 'voice.json'), 'utf8'));
   const want = Number(opt('--takes') ?? cfg.takes);
   const only = opt('--line');
@@ -135,7 +143,8 @@ async function main() {
   const key = dry ? null : fs.readFileSync(path.join(os.homedir(), '.config', 'openrouter', 'key'), 'utf8').trim();
   let made = 0, cost = 0;
   for (const line of lines) {
-    for (const n of takesToMake(fs.readdirSync(RAW), line.id, want)) {
+    const good = (n) => spoken(line.text, JSON.parse(fs.readFileSync(path.join(RAW, `${takeName(line.id, n)}.json`), 'utf8')).response?.transcript);
+    for (const n of takesToMake(fs.readdirSync(RAW), line.id, want, good)) {
       const name = takeName(line.id, n);
       const body = buildRequest(cfg, line);
       if (dry) { console.log(`would call ${cfg.model} for ${name}: "${line.text}"`); continue; }

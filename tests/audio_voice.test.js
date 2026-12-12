@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { takeNumbers, takesToMake, buildRequest, parseStream, wav, voiceSounds } from '../tools/audio/voice.mjs';
+import { takeNumbers, takesToMake, buildRequest, parseStream, wav, voiceSounds, spoken } from '../tools/audio/voice.mjs';
 
 const files = ['vo_a_t01.wav', 'vo_a_t01.json', 'vo_a_t03.wav', 'vo_ab_t01.wav', 'vo_b_t01.json'];
 
@@ -20,7 +20,7 @@ test('the request asks for streamed audio and speaks exactly the line', () => {
   assert.equal(r.stream, true);
   assert.deepEqual(r.modalities, ['text', 'audio']);
   assert.deepEqual(r.audio, { voice: 'v', format: 'pcm16' });
-  assert.equal(r.messages.at(-1).content, 'Unit down.');
+  assert.equal(r.messages.at(-1).content, 'Read aloud: "Unit down."');
   assert.match(r.messages[0].content, /Be gruff\./);
 });
 
@@ -34,10 +34,21 @@ test('a stream is assembled: audio chunks, transcript, id, usage', () => {
 
 test('a line with takes becomes a sound with a candidate per take, kept out of the manifest', () => {
   const recipe = { category: 'voice', bus: 'interface', gain: 1, lead: 0.07, voiceAf: 'x', af: 'y', squelchStart: {}, squelchEnd: {}, tail: 0.01, fade: 0.05 };
-  const s = voiceSounds(recipe, [{ id: 'vo_a', text: 'A.', when: 'w' }, { id: 'vo_b', text: 'B.', when: 'w' }], files, () => ({ audio: { sha256: 'h' } }));
+  const s = voiceSounds(recipe, [{ id: 'vo_a', text: 'A.', when: 'w' }, { id: 'vo_b', text: 'B.', when: 'w' }], files, () => ({ audio: { sha256: 'h' }, response: { transcript: 'A.' } }));
   assert.equal(s.length, 1);
   assert.deepEqual(Object.keys(s[0].candidates), ['t01', 't03']);
   assert.equal(s[0].pick, 't01');
   assert.equal(s[0].manifest, false);
   assert.equal(s[0].candidates.t03.variants[0].layers[1].file, 'art/voice/raw/vo_a_t03.wav');
+});
+
+test('spoken: a take counts only when the transcript is the line; misses are not made into sounds and are made again', () => {
+  assert.equal(spoken('Ready for orders.', 'Ready for orders'), true);
+  assert.equal(spoken("We can't afford that.", 'we can\'t afford that!'), true);
+  assert.equal(spoken('Ready for orders.', 'Roger. Stand by for incoming coordinates.'), false);
+  const files = ['vo_a_t01.wav', 'vo_a_t01.json', 'vo_a_t02.wav', 'vo_a_t02.json'];
+  assert.deepEqual(takesToMake(files, 'vo_a', 2, (n) => n !== 1), [3], 'take 1 missed: one new take, numbered after the last');
+  const meta = (name) => ({ audio: { sha256: 'h' }, response: { transcript: name.endsWith('t01') ? 'Something else.' : 'A.' } });
+  const s = voiceSounds({ af: '', voiceAf: '' }, [{ id: 'vo_a', text: 'A.', when: 'w' }], files, meta);
+  assert.deepEqual(Object.keys(s[0].candidates), ['t02']);
 });

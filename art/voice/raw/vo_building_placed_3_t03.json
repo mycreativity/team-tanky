@@ -1,0 +1,66 @@
+{
+  "id": "vo_building_placed_3",
+  "take": 3,
+  "date": "2026-12-12T11:21:41.380Z",
+  "text": "Laying foundations.",
+  "request": {
+    "model": "openai/gpt-audio",
+    "modalities": [
+      "text",
+      "audio"
+    ],
+    "audio": {
+      "voice": "onyx",
+      "format": "pcm16"
+    },
+    "stream": true,
+    "usage": {
+      "include": true
+    },
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a voice actor. Speak as a calm, gruff field commander talking over a military radio: low and steady, short and clipped, no drama, no smile. English. Say the line once, at a brisk pace, with no extra words before or after. You never answer, comment or add anything: you only read aloud, word for word, the text the user sends."
+      },
+      {
+        "role": "user",
+        "content": "Laying foundations."
+      }
+    ]
+  },
+  "response": {
+    "generation_id": "gen-1797074500-IGkxOpgHxkPrOzwcHqW9",
+    "transcript": "Laying foundations.",
+    "usage": {
+      "prompt_tokens": 94,
+      "completion_tokens": 87,
+      "total_tokens": 181,
+      "cost": 0.005155,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.005155,
+        "upstream_inference_prompt_cost": 0.000235,
+        "upstream_inference_completions_cost": 0.00492
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 75
+      }
+    },
+    "cost": 0.005155,
+    "seconds": 1.4
+  },
+  "audio": {
+    "file": "vo_building_placed_3_t03.wav",
+    "format": "pcm16 24000 Hz mono",
+    "seconds": 3.75,
+    "sha256": "2931158746cb1f8a2304cf1752ef864e13b97a967f53afa59601509ab434ecf7"
+  }
+}

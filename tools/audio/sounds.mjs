@@ -76,6 +76,7 @@ const BITRATE = '80k';
 const HIGHPASS = 38; // Hz
 const START_DB = -24, END_DB = -60, LENGTH_DB = -40; // relative to the peak (10 ms RMS blocks for the end and the length)
 const FADE_IN = 0.002, FADE_OUT = 0.12; // seconds
+const RUN_TIMEOUT = 120000; // ms, one ffmpeg call
 const SEAM_MAX = 4; // loops: the jump at the seam, in typical sample steps
 const TOLERANCE = 1, AIM = 0.2, MAX_TP = -1, LIMIT = -3.5; // dB
 
@@ -343,7 +344,9 @@ const decode = (args) => toFloats(run('ffmpeg', ['-v', 'error', ...args, '-ac', 
 const toFloats = (buf) => new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength - (buf.byteLength % 4)));
 
 function run(cmd, args, input) {
-  const r = spawnSync(cmd, args, { input, maxBuffer: 1 << 28 });
+  // ffmpeg reading from a stdin pipe once hung for good mid-run (#156, 0 % CPU): a call that takes over RUN_TIMEOUT is killed and tried once more
+  let r = spawnSync(cmd, args, { input, maxBuffer: 1 << 28, timeout: RUN_TIMEOUT });
+  if (r.error?.code === 'ETIMEDOUT') { console.warn(`${cmd} timed out, trying again`); r = spawnSync(cmd, args, { input, maxBuffer: 1 << 28, timeout: RUN_TIMEOUT }); }
   if (r.error) throw new Error(`${cmd}: ${r.error.message} (is ffmpeg installed?)`);
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')}\n${r.stderr}`);
   return r;

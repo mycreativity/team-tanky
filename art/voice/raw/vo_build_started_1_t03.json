@@ -1,0 +1,66 @@
+{
+  "id": "vo_build_started_1",
+  "take": 3,
+  "date": "2026-12-12T11:20:38.383Z",
+  "text": "On the line.",
+  "request": {
+    "model": "openai/gpt-audio",
+    "modalities": [
+      "text",
+      "audio"
+    ],
+    "audio": {
+      "voice": "onyx",
+      "format": "pcm16"
+    },
+    "stream": true,
+    "usage": {
+      "include": true
+    },
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a voice actor. Speak as a calm, gruff field commander talking over a military radio: low and steady, short and clipped, no drama, no smile. English. Say the line once, at a brisk pace, with no extra words before or after. You never answer, comment or add anything: you only read aloud, word for word, the text the user sends."
+      },
+      {
+        "role": "user",
+        "content": "On the line."
+      }
+    ]
+  },
+  "response": {
+    "generation_id": "gen-1797074437-KQAg5cYe5yrY8AvGCj49",
+    "transcript": "On the line.",
+    "usage": {
+      "prompt_tokens": 94,
+      "completion_tokens": 44,
+      "total_tokens": 138,
+      "cost": 0.002511,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.002511,
+        "upstream_inference_prompt_cost": 0.000235,
+        "upstream_inference_completions_cost": 0.002276
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 34
+      }
+    },
+    "cost": 0.002511,
+    "seconds": 1.2
+  },
+  "audio": {
+    "file": "vo_build_started_1_t03.wav",
+    "format": "pcm16 24000 Hz mono",
+    "seconds": 1.7,
+    "sha256": "1902d460015eb47a48c31b7a51bee947ab4b0f7b6c25819b233f4d67fc1b84e1"
+  }
+}
