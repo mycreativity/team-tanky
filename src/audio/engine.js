@@ -257,7 +257,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       ctx.resume().catch(() => {});
       // iOS interrupts the context (call, Siri, notification, another app's audio): count it and
       // resume at once; iOS often allows that without a gesture. The taps below are the fallback.
-      ctx.addEventListener?.('statechange', () => { if (ctx.state === 'interrupted') info.interrupted++; resume(); });
+      let was = ctx.state; // count each move into 'interrupted' once, however the events bunch up
+      ctx.addEventListener?.('statechange', () => { if (ctx.state === 'interrupted' && was !== 'interrupted') info.interrupted++; was = ctx.state; resume(); });
       for (const type of ['focus', 'pageshow']) globalThis.addEventListener?.(type, resume);
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) ctx.suspend().catch(() => {});
