@@ -8,15 +8,15 @@
 //     it can reach in a straight line over drivable cells (segmentClear). When it has lost
 //     sight of its path (for example after the ground changed), or it is within LOOKAHEAD of
 //     its next waypoint while the leg after that waypoint is no longer clear (a wreck on it),
-//     it plans again from where it stands. The nose turns at most TURN_RATE rad/s.
+//     it plans again from where it stands. The nose turns at most RULES[kind].turnRate rad/s (1.6 for every kind).
 //   - The wanted speed is the ground speed under the tank times its speed factor (the tank
 //     kind's, see rules.js) times its uphill factor (uphillAt: the grade along its heading,
 //     from sampleHeight at the nose and the tail of its hull, 2 x bodyRadius apart, through
 //     navpath.js uphillFactor with the kind's uphillK: uphill slower, flat and downhill 1),
 //     scaled down linearly as the heading error grows and zero above STOP_ERROR rad: the tank
 //     then turns on the spot.
-//   - Speed changes by at most ACCEL m/s^2 either way, and never exceeds
-//     sqrt(2 * ACCEL * remaining), so it brakes in time for its destination.
+//   - Speed changes by at most the kind's accel (RULES[kind].accel, 4) m/s^2 either way, and never exceeds
+//     sqrt(2 * accel * remaining), so it brakes in time for its destination.
 //   - It has arrived within ARRIVE metres of its destination: speed 0, path null.
 //   - A step that would put the centre of the tank in a blocked cell is not taken: the tank
 //     stops (speed 0) and only turns that step. So a tank on drivable ground never enters
@@ -59,7 +59,7 @@
 //      destination itself (the route may run through a tank parked beside it), and a circle
 //      nearest that end only needs the two radii, not the clearance: the tank stops there.
 //      Not while stranded.
-//   2. Speed: the speed is capped at sqrt(2 * ACCEL * free), where `free` is how far the
+//   2. Speed: the speed is capped at sqrt(2 * accel * free), where `free` is how far the
 //      tank can drive along its nose before touching a circle, less GAP. A tank behind
 //      another follows it at its pace, and a tank brakes for anything in its way.
 //   3. Never overlap: a step that would bring the tank closer to a circle than the sum of the
@@ -118,9 +118,7 @@ export const MAX_CATCHUP_STEPS = 5; // steps per frame at most
 export const SNAP = 8; // metres; a tap on blocked ground goes to the nearest drivable point this close
 
 const LOOKAHEAD = 3; // metres
-const TURN_RATE = 1.6; // rad/s
 const STOP_ERROR = 0.8; // rad; above this heading error the tank turns on the spot
-const ACCEL = 4; // m/s^2, speeding up and braking
 export const ARRIVE = 0.3; // metres; a tank has arrived this close to its destination
 const SAME_SPOT = 0.5; // metres; an order this close to a standing tank changes nothing
 const MUD_RATE = 0.15; // per second
@@ -324,7 +322,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   // Turn towards the target.
   const want = Math.atan2(target.z - tank.z, target.x - tank.x);
   const diff = wrapAngle(want - tank.heading);
-  const maxTurn = TURN_RATE * SIM_DT;
+  const accel = RULES[tank.kind].accel, maxTurn = RULES[tank.kind].turnRate * SIM_DT;
   const turn = Math.max(-maxTurn, Math.min(maxTurn, diff));
   tank.heading = wrapAngle(tank.heading + turn);
   tank.turret = wrapAngle(tank.turret + turn);
@@ -335,18 +333,18 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   // Speed: ground speed, less when facing away, braking in time, limited acceleration.
   const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z, RULES[tank.kind].waterFactor) * speedFactor * uphillAt(nav, tank);
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
-  if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * ACCEL * left));
+  if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * accel * left));
   if (waiting) wanted = 0;
   // ... and braking in time for others ahead along the nose.
   let heldBy = false;
   if (others.length) {
     // A body farther than this cannot bring the cap below `wanted` (its hit is at least its distance less two reaches).
-    const matters = (wanted * wanted) / (2 * ACCEL) + GAP + 2 * maxReach + NEAR_SLACK;
+    const matters = (wanted * wanted) / (2 * accel) + GAP + 2 * maxReach + NEAR_SLACK;
     if (others.grid && matters > nearRadius) gatherNear(tank, r, others, matters);
-    const cap = Math.sqrt(2 * ACCEL * Math.max(0, freeAhead(tank) - GAP));
+    const cap = Math.sqrt(2 * accel * Math.max(0, freeAhead(tank) - GAP));
     if (cap < wanted) { wanted = cap; heldBy = true; holder = aheadBody; }
   }
-  const dv = ACCEL * SIM_DT;
+  const dv = accel * SIM_DT;
   tank.speed = Math.max(0, tank.speed + Math.max(-dv, Math.min(dv, wanted - tank.speed)));
 
   // Move, unless that puts the centre in a blocked cell or the body into another.
@@ -423,12 +421,12 @@ export function turnTurret(tank, want, rate) {
 /**
  * Ends the tank's order smoothly: a standing (or nearly standing) tank just loses its path; a
  * moving one gets a new destination along its nose at its braking distance, so it brakes at
- * ACCEL as on arriving. Without a route there it stops at once.
+ * the kind's accel as on arriving. Without a route there it stops at once.
  */
 export function stopSoon(nav, tank) {
   if (!tank.path) return;
   if (tank.speed < HELD_SPEED) { stop(tank); tank.dest = null; return; }
-  const brake = brakeDistance(tank.speed) + ARRIVE;
+  const brake = brakeDistance(tank.speed, tank.kind) + ARRIVE;
   const x = tank.x + Math.cos(tank.heading) * brake, z = tank.z + Math.sin(tank.heading) * brake;
   if (!planRoute(nav, tank, x, z).ok) { stop(tank); tank.dest = null; }
 }
@@ -451,9 +449,9 @@ export function leaveBlocked(nav, tank) {
   tank.held = 0;
 }
 
-/** Metres a tank at `speed` m/s rolls while braking to a stop at ACCEL. */
-export function brakeDistance(speed) {
-  return (speed * speed) / (2 * ACCEL);
+/** Metres a tank of `kind` at `speed` m/s rolls while braking to a stop at its accel. */
+export function brakeDistance(speed, kind) {
+  return (speed * speed) / (2 * RULES[kind].accel);
 }
 
 /** Arrived, or the order is over: no path, standing still. */

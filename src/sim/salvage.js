@@ -46,7 +46,7 @@ import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, sp
 import { baseOf } from './match.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
 import { askPlan } from './plans.js';
-import { RULES, bodyRadiusOf, hurtShare } from './rules.js';
+import { RULES, bodyRadiusOf, damageSlowOf, hurtShare } from './rules.js';
 import { LANE_CLEAR } from './build.js';
 import { doorPlane } from './doors.js';
 
@@ -329,7 +329,7 @@ function backUp(match, t, w, dTow) {
   const turn = Math.max(-BACK_TURN * SIM_DT, Math.min(BACK_TURN * SIM_DT, diff));
   t.heading = angDiff(t.heading + turn, 0); t.turret = angDiff(t.turret + turn, 0);
   if (Math.abs(diff - turn) > BACK_ALIGNED) return true;
-  const nav = salvageNav(match), ground = speedAt(nav, t.x, t.z, RULES.salvage.waterFactor) * RULES.salvage.speedFactor * Math.max(0, 1 - RULES.damageSlow * hurtShare('salvage', t.hp)) * (t.pushing ? RULES.salvage.pushSlow : 1);
+  const nav = salvageNav(match), ground = speedAt(nav, t.x, t.z, RULES.salvage.waterFactor) * RULES.salvage.speedFactor * Math.max(0, 1 - damageSlowOf('salvage') * hurtShare('salvage', t.hp)) * (t.pushing ? RULES.salvage.pushSlow : 1);
   const step = Math.min(BACK_SHARE * ground * SIM_DT, Math.hypot(w.x - t.x, w.z - t.z) - dTow);
   const nx = t.x - Math.cos(t.heading) * step, nz = t.z - Math.sin(t.heading) * step;
   if (ground <= 0 || speedAt(nav, nx, nz) <= 0) return false;

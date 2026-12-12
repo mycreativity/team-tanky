@@ -153,7 +153,7 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, hurtShare } from './rules.js';
+import { RULES, damageReloadOf, hurtShare } from './rules.js';
 import { KINDS, isIndirect, isManual } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
@@ -288,7 +288,7 @@ function softSteer(match, t) {
   const home = t.home ?? (t.home = { x: t.x, z: t.z });
   if (t.pick) {
     const o = targetOf(match, t.pick.id);
-    const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed) >= RULES.chaseLeash;
+    const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed, t.kind) >= RULES.chaseLeash;
     const d = o ? gap(o, t) : Infinity, range = o ? effectiveRange(match, t, o) : 0;
     if (o && d <= range && looks(match, t, o)) { if (t.path && !t.pick.braked) { stopSoon(match.nav, t); t.pick.braked = true; } return; } // in range: brake once, stand and fire
     if (!o || out || !(isIndirect(t.kind) ? sideSees(match, t, o) : isBuildingId(o.id) || seesTank(match, t.side, o))) { dropPick(t, now); stopSoon(match.nav, t); }
@@ -325,7 +325,7 @@ function follow(match, t) {
     if (since >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d)) && askPlan(match, t)) {
       chase(match, t, target);
     }
-  } else if (t.chase && d - brakeDistance(t.speed) <= range * CHASE_STOP) {
+  } else if (t.chase && d - brakeDistance(t.speed, t.kind) <= range * CHASE_STOP) {
     t.chase = null;
     stopSoon(match.nav, t);
   }
@@ -682,7 +682,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
   if (lob) shooter.revealUntil = match.time + SIM_DT + rule.revealTime; // the enemy sees where it fires from (vision.js seesTank)
-  const hurt = rule === RULES[shooter.kind] ? 1 + RULES.damageReload * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
+  const hurt = rule === RULES[shooter.kind] ? 1 + damageReloadOf(shooter.kind) * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
   shooter.reload = rule.reload * hurt * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
   return shell;
 }
