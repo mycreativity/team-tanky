@@ -45,8 +45,9 @@
 // t0 the match time after the step that fired, flight in seconds, so a view draws a shell at
 // from + (to - from) * (time - t0) / flight (plus the arc: shellAt; `arc` is the apex height in metres, 0 for a straight flight). The shell lands in the first step that ends at
 // or after t0 + flight:
-//   - a hit takes RULES[kind].damage (the shooter's kind) off the target's hp, wherever the
-//     target is by then; the 'hit' event is at the shell's end, where it was drawn landing.
+//   - a hit takes RULES[kind].damage (the shooter's kind) times RULES.damageTable[weapon][armour] (issue #164: the shell carries the
+//     shooter's kinds.js weapon, the target's armour class or 'building') off the target's hp, wherever the
+//     target is by then; a shell with splash > 0 then blasts round where it landed, hit or miss (blast, the same factor per victim); the 'hit' event is at the shell's end, where it was drawn landing.
 //     A target already destroyed (by another shell) takes nothing: the shell strikes its
 //     wreck (a 'hit' with damage 0 at the wreck);
 //   - a miss on land adds a crater {x, z, r} to match.craters, r the shooter's RULES[kind].crater
@@ -153,8 +154,8 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, damageReloadOf, hurtShare } from './rules.js';
-import { KINDS, isIndirect, isManual } from './kinds.js';
+import { RULES, damageFactor, damageReloadOf, hurtShare, splashFriendlyOf } from './rules.js';
+import { KINDS, armourOf, isIndirect, isManual, weaponOf } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
@@ -559,28 +560,29 @@ export function stepCombat(match) {
 function land(match, s, dead) {
   landOne(match, s, dead);
   if (!(s.splash > 0)) return;
-  const done = blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead, s.buildingShare ?? 1);
+  const done = blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead, s.buildingShare ?? 1, s.weapon, s.friendly);
   if (s.arty && match.stats && (s.side === 0 || s.side === 1)) match.stats[s.side].artyDamage = (match.stats[s.side].artyDamage ?? 0) + done; // story 01: a Scorpion rocket's damage
 }
 
 /**
  * Damage round (x, z): every live unit, HQ and live placed building of the side opposite `side` within `r` metres takes
  * dmg * share * (1 - d / r), d the distance to its body edge (bodyRadius) or footprint; own units take
- * RULES.splashFriendly of that (own buildings nothing). `skip` is the id that took the direct hit. Units inside a
+ * `friendly` of that (the shooter kind's splashFriendlyOf; own buildings nothing). `skip` is the id that took the direct hit. Units inside a
  * door take nothing; a unit with RULES[kind].coverShare among trees takes that share of it. Destroyed units go on
  * `dead` with `by`. Buildings (HQs and placed) take `buildingShare` of their amount (the Scorpion's rockets: half, story 01).
+ * Every amount is times damageFactor(weapon, the victim's armour) (issue #164; no weapon: 1).
  * Order: match.tanks, then match.hqs, then match.structures. No rng. Returns the damage done in all.
  */
-export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1) {
+export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1, weapon = null, friendly = RULES.splashFriendly) {
   const { level, events } = match;
   let done = 0;
   const hurt = (b, f) => {
     const d = isBuildingId(b.id) ? hqGap(b, x, z) : Math.max(0, Math.hypot(b.x - x, b.z - z) - bodyRadius(b));
-    return d >= r ? 0 : dmg * share * (1 - d / r) * f;
+    return d >= r ? 0 : dmg * share * (1 - d / r) * f * damageFactor(weapon, isBuildingId(b.id) ? 'building' : armourOf(b.kind));
   };
   for (const t of match.tanks) {
     if (t.hp <= 0 || t.id === skip || (t.exit && !t.exit.arrived)) continue;
-    let f = t.side === side ? RULES.splashFriendly : 1;
+    let f = t.side === side ? friendly : 1;
     if (f <= 0) continue;
     const cover = RULES[t.kind]?.coverShare; // story 02's marines: among trees a squad takes only this share
     if (cover != null && amongTrees(level, t.x, t.z, match.fallen, match.nav?.felled)) f *= cover;
@@ -615,9 +617,9 @@ function landOne(match, s, dead) {
   const { level, events } = match;
   if (s.hit && isBuildingId(s.target)) {
     const b = s.target < 0 ? match.hqs[-1 - s.target] : match.structures.find((k) => k.id === s.target);
-    const damage = b.hp > 0 ? s.damage : 0; // a shell landing after the building fell strikes the ruin
-    if (s.target < 0) damageHq(match, b, s.damage, s.shooter);
-    else damageStructure(match, b, s.damage, s.shooter);
+    const dmg = s.damage * damageFactor(s.weapon, 'building'), damage = b.hp > 0 ? dmg : 0; // a shell landing after the building fell strikes the ruin
+    if (s.target < 0) damageHq(match, b, dmg, s.shooter);
+    else damageStructure(match, b, dmg, s.shooter);
     events.push({ type: 'hit', id: b.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: b.hp, ...(s.splash > 0 && { blast: s.splash }) });
     return;
   }
@@ -625,9 +627,10 @@ function landOne(match, s, dead) {
   if (s.hit && !inBay) {
     const t = liveTank(match, s.target);
     if (t) {
-      t.hp -= s.damage;
+      const damage = s.damage * damageFactor(s.weapon, armourOf(t.kind));
+      t.hp -= damage;
       const dl = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z) || 1; // the shell's way, for the soot mark on the tank (view)
-      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage: s.damage, hp: Math.max(0, t.hp), ...(s.splash > 0 && { blast: s.splash }) });
+      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage, hp: Math.max(0, t.hp), ...(s.splash > 0 && { blast: s.splash }) });
       if (t.hp <= 0) dead.push({ tank: t, by: s.shooter });
     } else {
       // Destroyed meanwhile: the shell strikes the wreck (or the tank dying in this step).
@@ -677,7 +680,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   const arc = (rule.arc ?? 0) * Math.hypot(to.x - from.x, to.z - from.z); // metres the flight peaks above the straight line (Hornet rockets)
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
   const lob = isIndirect(shooter.kind) && rule === RULES[shooter.kind]; // a Beetle's shell (not the HQ launcher's, whose rule is its own)
-  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, buildingShare: rule.buildingShare ?? 1, side: shooter.side, fells: KINDS[shooter.kind]?.fells === true && rule === RULES[shooter.kind] }; // fells: a Bison's shell (trees.js; the shooter may be gone when it lands)
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, buildingShare: rule.buildingShare ?? 1, weapon: weaponOf(shooter.kind), friendly: splashFriendlyOf(shooter.kind), side: shooter.side, fells: KINDS[shooter.kind]?.fells === true && rule === RULES[shooter.kind] }; // fells: a Bison's shell (trees.js; the shooter may be gone when it lands)
   if (lob) shell.lob = true;
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });

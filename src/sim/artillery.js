@@ -8,7 +8,10 @@
 //   units and buildings (HQ, Workshop, turrets) its side sees now (vision.js seesTank / visibleTo: no fog memory), on the island and
 //   between minRange and range from it. A point's score is the sum, over the seen enemies within `splash` m of it, of their price
 //   (RULES.cost[kind], a building's RULES.structure[kind].cost, the HQ RULES.artillery.hqValue) times the blast falloff (1 - d /
-//   splash, centre to centre). The highest score wins; on a tie the nearest, then the lowest id. No match.rng draw: pure. While it
+//   splash, centre to centre) times the damage table's factor of its weapon on their armour (issue #164). With the kind's friendly
+//   splash share above 0 (splashFriendlyOf) the own units near the point count against it the same way, times that share, and a point
+//   that scores 0 or less is never picked: it does not shell its own line for less than it hurts the enemy.
+//   The highest score wins; on a tie the nearest, then the lowest id. No match.rng draw: pure. While it
 //   reloads the pod pre-aims at the current best; once loaded the pick made then is kept until the volley starts unless it dies,
 //   leaves the band or sight (picked again before every volley, without swinging between near-tied targets).
 // - A manual target (orderFire): `t.fire` {x, z} a ground point, or {id, kind} an enemy unit or building (each volley aims at its
@@ -49,8 +52,8 @@
 // The target choice draws nothing.
 // Stats: `volleys` per side when one starts; `artyDamage` (combat.js land(): what its rockets' blasts took off units and buildings).
 
-import { RULES, damageReloadOf, hurtShare } from './rules.js';
-import { isManual } from './kinds.js';
+import { RULES, damageFactor, damageReloadOf, hurtShare, splashFriendlyOf } from './rules.js';
+import { armourOf, isManual, weaponOf } from './kinds.js';
 import { SIM_DT, stopSoon, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
@@ -162,14 +165,23 @@ export function autoAim(match, t) {
   for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && near(o) && seesTank(match, side, o)) seenNow.push(o);
   for (const b of match.hqs ?? []) if (b.side === foe && b.hp > 0 && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
   for (const b of match.structures ?? []) if (b.side === foe && b.hp > 0 && !b.ruin && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
+  const weapon = weaponOf(t.kind), friendly = splashFriendlyOf(t.kind);
+  const hurt = (o, d) => valueOf(o) * (1 - d / splash) * damageFactor(weapon, isBuildingId(o.id) ? 'building' : armourOf(o.kind));
+  const own = []; // own units a blast may reach (own buildings take no splash: combat.js blast)
+  if (friendly > 0) for (const o of match.tanks) if (o.side === side && o.hp > 0 && !(o.exit && !o.exit.arrived)) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d >= lo && d <= hi) own.push(o); }
   let best = null, bestScore = 0, bestD = 0;
   for (const p of seenNow) {
     if (!inBand(t, p.x, p.z) || !onIsland(match.level, p.x, p.z)) continue;
     let score = 0;
     for (const o of seenNow) {
       const d = Math.hypot(o.x - p.x, o.z - p.z);
-      if (d < splash) score += valueOf(o) * (1 - d / splash);
+      if (d < splash) score += hurt(o, d);
     }
+    for (const o of own) {
+      const d = Math.hypot(o.x - p.x, o.z - p.z);
+      if (d < splash) score -= friendly * hurt(o, d);
+    }
+    if (friendly > 0 && score <= 0) continue;
     const d = Math.hypot(p.x - t.x, p.z - t.z);
     if (!best || score > bestScore || (score === bestScore && (d < bestD || (d === bestD && p.id < best.id)))) { best = p; bestScore = score; bestD = d; }
   }
@@ -332,7 +344,7 @@ export function fireRocket(match, t, p, rule = RULES[t.kind]) {
   };
   const arc = rule.arc * Math.hypot(to.x - from.x, to.z - from.z);
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
-  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit: false, shooter: t.id, target: null, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash, splashShare: rule.splashShare, buildingShare: rule.buildingShare, side: t.side, arty: true };
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit: false, shooter: t.id, target: null, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash, splashShare: rule.splashShare, buildingShare: rule.buildingShare, weapon: weaponOf(t.kind), friendly: splashFriendlyOf(t.kind), side: t.side, arty: true };
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: t.id, shell: shell.id, target: null, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc });
   return shell;

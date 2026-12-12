@@ -2,8 +2,8 @@
 // GROUPS / BY_KEY decide the group of a top-level key; EXPLAIN has a plain-English line for every number,
 // keyed by its dotted path ('light.hp'); tests/admin_explain.test.js checks that no number lacks one.
 import { RULES } from '../sim/rules.js';
-import { UNIT_KINDS } from '../sim/kinds.js';
-import { UNIT_NAMES as U, DEFENCE_NAME as H } from '../ui/names.js';
+import { ARMOURS, KINDS, STRUCTURE_WEAPON, UNIT_KINDS, WEAPONS } from '../sim/kinds.js';
+import { UNIT_NAMES as U, DEFENCE_NAME as H, structureName } from '../ui/names.js';
 
 export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])), hq: 'Base' };
 export const BY_KEY = {
@@ -12,7 +12,7 @@ export const BY_KEY = {
   scrap: 'Scrap', scrapRadius: 'Scrap',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover', chaseLeash: 'Dodge and cover',
-  damageSlow: 'Damage', splashFriendly: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
+  damageSlow: 'Damage', splashFriendly: 'Damage', damageTable: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
   trees: 'Trees', build: 'Buildings', structure: 'Workshop', turretCap: 'Turrets',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player',
@@ -39,6 +39,9 @@ const TANK = {
   turnRate: 'How fast the hull turns towards where it drives, in radians per second (about 6.3 is one full turn). Higher: it swings round quickly; lower: wide, slow turns, and a long pivot before it sets off.',
   damageSlow: 'Share of its speed this tank loses at 0 hp, in step with the hp lost (0.2: 20 % slower near death). Each kind has its own value; the global "Damage" number is only the default for a kind without one. 0: damage never slows it.',
   damageReload: 'Extra reload time of this tank at 0 hp as a share of its reload, in step with the hp lost (0.25: a quarter slower near death). Each kind has its own value; the global "Damage" number is only the default for a kind without one. 0: no effect.',
+  splash: 'Radius in metres round where its shell lands, hit or miss, within which enemy units and buildings take damage (falling to 0 at the edge). 0: no splash, a miss hurts nothing. Higher: a near miss still hurts.',
+  splashShare: 'Share of its damage the splash does at the very centre (it falls to 0 at the edge of splash). Higher: a stronger splash.',
+  splashFriendly: 'Share of its splash that own units take (0 = none, 1 = as much as enemies). The global "Damage" number is only the default. Above 0 the Scorpion\'s auto-fire avoids points where it hurts more own than enemy value.',
   repairRate: 'Hit points this tank gets back every second inside the repair door (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
 };
 const SALVAGE = {
@@ -111,7 +114,7 @@ const E = {
   heightBonusPerMetre: 'Extra gun range, as a share, for every metre the shooter stands above its target (0.01 = 1 % per metre). Higher: high ground matters more.',
   chaseLeash: 'Metres an idle tank drives from where it stood to go after an enemy it sees outside its gun range; it drives back afterwards. 0: tanks stay put. Higher: units pursue further and spread out.',
   heightBonusMax: 'The most extra range height can ever give, as a share (0.3 = 30 %). Higher: hills are worth more; lower: caps the high-ground advantage.',
-  splashFriendly: 'Share of splash damage (rockets, mines) that your own units take (0 = none, 1 = as much as enemies). Higher: friendly fire; 0: splash only hurts the enemy.',
+  splashFriendly: 'Share of splash damage that your own units take (0 = none, 1 = as much as enemies). Only the default: each unit kind has its own splashFriendly, which wins; the turrets and the HQ use this one.',
   treeCover: 'How much lower the chance to hit is when the target stands among trees (0.4 = 40 % lower). Higher: forests protect more; 0: trees give no cover.',
   movingDodge: 'How much harder a moving target is to hit, at full speed (0.35 = 35 % lower hit chance). Higher: moving is a stronger defence; 0: standing still costs nothing.',
   dodgeSpeed: 'Target speed in m/s at which the moving-dodge bonus is full. Higher: tanks must go faster to dodge well; lower: even slow tanks dodge fully.',
@@ -172,6 +175,10 @@ const E = {
   'structure.rocketTurret.cost': 'Price to place a Hornet rocket turret. Higher: fewer turrets early.',
   'structure.rocketTurret.buildTime': 'Seconds a Hornet turret takes to rise after it is placed. Higher: a longer window to raid the scaffold.',
   'structure.rocketTurret.range': 'Metres a Hornet turret fires. 60 outranges a Bison (55) but not a Scorpion (110). Higher: covers more ground.',
+  'structure.gunTurret.splash': 'Splash radius in metres round where a Badger shell lands, hit or miss; 0 turns splash off. Higher: a near miss still hurts.',
+  'structure.gunTurret.splashShare': 'Share of a Badger shell\'s damage the splash does at its centre (it falls to 0 at the edge). Higher: stronger splash.',
+  'hq.defence.splash': `Splash radius in metres round where a ${H} rocket of the base lands, hit or miss; 0 turns splash off. Higher: it also hurts units next to the target.`,
+  'hq.defence.splashShare': `Share of a base ${H} rocket's damage the splash does at its centre (it falls to 0 at the edge). Higher: stronger splash.`,
   'structure.rocketTurret.minRange': 'Metres from its footprint inside which a Hornet turret cannot hit (rockets need room to arc). Higher: a bigger blind spot to dive into.',
   'structure.rocketTurret.damage': 'Hit points one Hornet rocket takes off a tank. Higher: hits harder but slower.',
   'structure.rocketTurret.reload': 'Seconds between two Hornet rockets. 30 damage every 3 s is about 10 a second. Higher: a slower launcher.',
@@ -222,6 +229,13 @@ const E = {
   abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',
 };
 
+// The damage table (issue #164): weapon type x armour class.
+const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket' };
+const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
+const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
+const ARMOUR_TEXT = { light: 'light armour', medium: 'medium armour', heavy: 'heavy armour', building: 'buildings' };
+const victims = (a) => (a === 'building' ? 'the HQ, the Workshop, the turrets' : who((k) => KINDS[k].armour === a));
+for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit and by splash. Above 1: strong against it; below 1: weak (shown in the tooltips and How to play).`;
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
 const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY }; // per-kind overrides of the tank lines

@@ -33,6 +33,15 @@ import { helpText } from './help.js';
 import { HINTS } from './hints.js';
 import { RULES } from '../sim/rules.js';
 
+// A made-up damage table (the values proposed in the wiki's Research-2026-12-12-unit-balance), so the kit shows the strong / weak
+// lines (issue #164): the game's own table is 1.0 everywhere until #170, which makes every unit "Same damage against every armour".
+const SAMPLE_TABLE = {
+  mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 },
+  auto: { light: 1.5, medium: 1, heavy: 0.5, building: 0.5 },
+  ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 },
+  he: { light: 1, medium: 1, heavy: 1.5, building: 1.5 },
+};
+
 const el = (tag, className = '', html = '') => {
   const e = document.createElement(tag);
   if (className) e.className = className;
@@ -285,12 +294,12 @@ function menus(root) {
   const tip = (box, key, x, y, extra = '') => {
     const t = el('div');
     t.id = 'tooltip';
-    t.textContent = [helpText(key), extra].filter(Boolean).join(' ');
+    t.textContent = [helpText(key, SAMPLE_TABLE), extra].filter(Boolean).join(' ');
     t.style.left = `${x}px`; t.style.top = `${y}px`;
     box.append(t);
   };
 
-  let box = stage(grid, 'HQ menu: ready, short of money, a queue count and build bar; buildings ready, short, locked; the tooltip', 'light');
+  let box = stage(grid, 'HQ menu: ready, short of money, a queue count and build bar; buildings ready, short, locked; the tooltip with strong / weak against (sample table)', 'light');
   menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: 'Building: Jackal 40 % · Queue: 2', build: { queue: ['light', 'light'], left: RULES.buildTime.light * 0.6, ready: [] } },
     { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'rocketTurret' ? 'workshop' : null) });
   tip(box, 'unit:buggy', 470, 96);
@@ -422,8 +431,8 @@ function sheets(root) {
 
   // How to play, both tabs.
   for (const tab of ['Controls', 'Tanks']) {
-    const box = stage(grid, `How to play: ${tab}`, 'dark');
-    const how = createHowToPlay();
+    const box = stage(grid, `How to play: ${tab}${tab === 'Tanks' ? ' (strong / weak against by a sample table)' : ''}`, 'dark');
+    const how = createHowToPlay({ table: SAMPLE_TABLE });
     how.open();
     how.tabs.select(tab);
     into(box, how.element);
