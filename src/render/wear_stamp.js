@@ -89,10 +89,10 @@ const MESSY_CELL = 3; // texels between the lattice points of a turning stamp's 
 export const KIND_NAMES = []; // by the stamp's flags & 15 (drive.js KIND_CODE): names[code] = kind, 0 stays unknown
 KIND_NAMES[0] = 'unknown';
 for (const [k, v] of Object.entries(KINDS)) KIND_NAMES[v.code] = k;
-export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39, salvage: 1.2, buggy: 0.75, mortar: 1.02, artillery: 1.25 }; // metres, stamp to band centre (the Beetle: its tyres' centre line, tanks.py MORT_WHEEL_Y)
-export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71, salvage: 0.6, buggy: 0.25, mortar: 0.45, artillery: 0.45 }; // metres, band width (the Scorpion: six tyres a side, story 01; the Beetle: its 0.46 m tyres)
+export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39, salvage: 1.2, buggy: 0.75, mortar: 1.02, lynx: 1.07, artillery: 1.25 }; // metres, stamp to band centre (the Beetle: its tyres' centre line, tanks.py MORT_WHEEL_Y; the Lynx: LYNX_TRACK_Y)
+export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71, salvage: 0.6, buggy: 0.25, mortar: 0.45, lynx: 0.45, artillery: 0.45 }; // metres, band width (the Scorpion: six tyres a side, story 01; the Beetle: its 0.46 m tyres; the Lynx: its 0.42 m tracks)
 export const WEAR_AMOUNT = { buggy: 0.6, artillery: 0.8 }; // a light car presses mud less: its wet share (default 1)
-export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0, salvage: 5.8, buggy: 3.0, mortar: 4.6, artillery: 5.6 }; // metres, a track's length on the ground (the wheeled kinds: wheelbase plus a tyre's diameter)
+export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0, salvage: 5.8, buggy: 3.0, mortar: 4.6, lynx: 4.7, artillery: 5.6 }; // metres, a track's length on the ground (the wheeled kinds: wheelbase plus a tyre's diameter; the Lynx: its belt, sprocket to idler)
 
 // G = 255 inside `core` radii, falling linearly to 0 at `outer` (past the rim the apron of
 // thrown earth and its clods, which the shader fades out before `outer`).

@@ -19,6 +19,7 @@ export const ROLE = {
   salvage: 'Salvage tank: tows wrecks and scrap home for money. Starts in Automatic.',
   buggy: 'Scout: very fast, sees far ahead, light gun.',
   mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
+  lynx: 'Light tracked tank from the HQ: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
   artillery: 'Rocket artillery, long range only: fires only where you tell it, at ground you see now. Scout first (a Hare), deploy, tap [Fire], tap the ground. Sees little; the enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
 };
 export const STRUCTURE_ROLE = {

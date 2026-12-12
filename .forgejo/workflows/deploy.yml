@@ -34,7 +34,11 @@ jobs:
   catch-up:
     runs-on: docker
     steps:
+      # Forgejo pins a schedule to the commit that last registered it (github.sha stays there until
+      # this file changes), so check out main itself: the picker in tools/ci/ is then always current.
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Deploy the newest green commit of main when live differs
         env:
           API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
