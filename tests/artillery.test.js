@@ -54,7 +54,7 @@ test('the kind: manual, bought at a level-2 Workshop, one per side, named Scorpi
   assert.equal(isManual('heavy'), false);
   assert.equal(KINDS.artillery.buyAt, 'workshop');
   assert.equal(KINDS.artillery.needLevel, 2);
-  assert.deepEqual([R.volley, R.rackVolley, R.reload, R.damage, R.splash, R.minRange, R.deployTime, R.foldTime, R.revealTime, R.buildingShare],
+  assert.deepEqual([R.salvo, R.rackVolley, R.reload, R.damage, R.splash, R.minRange, R.deployTime, R.foldTime, R.revealTime, R.buildingShare],
     [2, 3, 30, 60, 5, 100, 4, 3, 6, 0.5]);
   assert.equal(KINDS.artillery.max, 1);
   const longest = Math.max(...['light', 'heavy', 'buggy'].map((k) => RULES[k].range), RULES.structure.gunTurret.range, RULES.structure.rocketTurret.range, RULES.hq.defence.range);
@@ -109,7 +109,7 @@ test('orderFire (owner, 9 December 2026): only at a point its side sees right no
   assert.equal(t.wantDeploy, true);
   const events = run(m, R.deployTime + 2);
   assert.ok(events.some((e) => e.type === 'deploy' && e.on), 'deployed on its own for the order');
-  assert.equal(events.filter((e) => e.type === 'shot' && e.id === 1).length, R.volley);
+  assert.equal(events.filter((e) => e.type === 'shot' && e.id === 1).length, R.salvo);
   m.result = { winner: 0, reason: 'test' };
   assert.deepEqual(orderFire(m, 0, [1], 300, 140), { ok: false, reason: 'ended' });
 });
@@ -134,7 +134,7 @@ test('a pending fire point that falls back into the fog before the volley is dro
   until(m, () => !!t.volley, 10);
   spotter.hp = 0;
   const ev2 = run(m, 2);
-  assert.equal(ev2.filter((e) => e.type === 'shot' && e.id === 1).length, R.volley - 1, 'the rest of the volley');
+  assert.equal(ev2.filter((e) => e.type === 'shot' && e.id === 1).length, R.salvo - 1, 'the rest of the volley');
 });
 
 test('a volley: 2 rockets 0.4 s apart, one per order, then 30 s reload; 3 with the Rocket rack (Workshop level 3)', () => {
@@ -146,7 +146,7 @@ test('a volley: 2 rockets 0.4 s apart, one per order, then 30 s reload; 3 with t
   const events = run(m, 3);
   const shots = events.filter((e) => e.type === 'shot' && e.id === 1);
   assert.equal(shots.length, 2);
-  assert.ok(Math.abs(shots[1].time - shots[0].time - R.volleyGap) < SIM_DT + 1e-9);
+  assert.ok(Math.abs(shots[1].time - shots[0].time - R.salvoGap) < SIM_DT + 1e-9);
   assert.equal(m.stats[0].volleys, 1);
   assert.ok(t.reload > R.reload * (1 - RULES.reloadJitter) - 3 - 1e-9, `reloading ${t.reload}`);
   assert.ok(orderFire(m, 0, [1], 300, 140).ok, 'a new order waits for the reload');
@@ -207,7 +207,7 @@ test('splash: units round the landing point take damage falling to 0 at 5 m; bui
   assert.ok(orderFire(m2, 0, [1], ws.x, ws.z).ok);
   run(m2, 8);
   const took = hp0 - ws.hp;
-  assert.ok(took > 0 && took <= R.volley * R.damage * R.buildingShare + 1e-9, `the Workshop took ${took}`);
+  assert.ok(took > 0 && took <= R.salvo * R.damage * R.buildingShare + 1e-9, `the Workshop took ${took}`);
   assert.ok(m2.stats[0].artyDamage >= took);
   assert.equal(t.deploy, 2);
 });

@@ -21,6 +21,15 @@
 //
 // Aiming and firing, every step, for every live tank (match.tanks order):
 //   - Its gun reloads: `reload` counts down to 0 (loaded).
+//   - A burst (issue #166, RULES[kind].salvo shots, salvoGap s apart; 1 = single shots as before): the first shot of a burst
+//     starts `burst` {left, target} on the tank; the next shots fire when `reload` (set to salvoGap) runs out and the turret still
+//     aims at the same target, each with its own hit draw. Rng per shot: the hit draw (one; a miss two more), as always; the
+//     reload jitter draw (one) only after the LAST shot of the burst, or when the burst is cut off (target dead, out of range
+//     or sight). So a kind with salvo 1 draws exactly as before. Only a kind's own gun bursts:
+//     the turrets and the HQ launcher fire single shots; the Scorpion's volley is its salvo, fired by artillery.js.
+//     A burst shot also waits for the turret to point within AIM_TOLERANCE of the target, so the real gap can be longer than salvoGap.
+//     The burst keeps firing at its own target while that is alive, in range and in sight, even when the auto-pick would now choose a
+//     nearer enemy; a tank with an open burst is busy (matchBusy), so the sandbox does not sleep mid-burst.
 //   - What it aims at: its ordered target when that is in range and in sight; else the
 //     nearest enemy in range and in sight; else (an ordered target out of range or out of
 //     sight) it keeps its turret on the ordered target, without firing; else the turret turns
@@ -158,7 +167,7 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, sizeOf, splashFriendlyOf, topSpeedOf } from './rules.js';
+import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, topSpeedOf } from './rules.js';
 import { KINDS, armourOf, isIndirect, isManual, weaponOf } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
@@ -528,8 +537,14 @@ export function stepCombat(match) {
       }
       if (pick) { t.pick = { id: pick.id, time: -Infinity }; t.home ??= { x: t.x, z: t.z }; }
     }
+    if (t.burst && aim?.id !== t.burst.target) { // a burst keeps its own target while that stays valid (alive, in range and sight); a nearer pick does not cut it
+      const j = index.get(t.burst.target), b = j !== undefined ? live[j] : isBuildingId(t.burst.target) ? targetOf(match, t.burst.target) : null;
+      const d = b ? gap(b, t) : Infinity;
+      if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && looks(match, t, b)) aim = b;
+    }
     const at = aim ?? ordered;
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
+    if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE) fireShell(match, t, aim);
   }
 
@@ -689,9 +704,27 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
   if (lob) shooter.revealUntil = match.time + SIM_DT + rule.revealTime; // the enemy sees where it fires from (vision.js seesTank)
+  const own = rule === RULES[shooter.kind]; // a tank's own gun, not the HQ launcher's or a turret's (their rule is a copy)
+  const salvo = own ? salvoOf(shooter.kind) : 1;
+  if (salvo > 1) {
+    const left = (shooter.burst ? shooter.burst.left : salvo) - 1; // shots still to come after this one
+    if (left > 0) { shooter.burst = { left, target: target.id }; shooter.reload = salvoGapOf(shooter.kind); return shell; } // no jitter draw between the shots
+    shooter.burst = null;
+  }
+  setReload(match, shooter, rule);
+  return shell;
+}
+
+/** The full reload after a burst (or a single shot): with the damage effect and the jitter (one match.rng draw). */
+function setReload(match, shooter, rule) {
   const hurt = rule === RULES[shooter.kind] ? 1 + damageReloadOf(shooter.kind) * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
   shooter.reload = rule.reload * hurt * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
-  return shell;
+}
+
+/** A burst cut off before its last shot: the full reload starts now. */
+function endBurst(match, t, rule) {
+  t.burst = null;
+  setReload(match, t, rule);
 }
 
 /** The point of a shell's path at share k (0..1) of its flight: the straight line plus a parabola of height `arc` at k = 0.5. */
@@ -799,7 +832,7 @@ export function matchBusy(match) {
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || (isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading)) return true;
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading)) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's
