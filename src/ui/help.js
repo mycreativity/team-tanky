@@ -48,14 +48,14 @@ export function counterOf(kind, table = RULES.damageTable) {
 }
 
 /**
- * "Strong against light armour (Hare, Beetle, Scorpion). Weak against buildings." for a unit or turret kind, from `table`; "Same damage
- * against every armour." with a flat row; '' for a kind without a weapon (the salvage tank, the Workshop). `names` false: the armour
+ * "Strong against light armour (Hare, Beetle, Scorpion). Weak against buildings." for a unit or turret kind, from `table`; '' with a flat
+ * row (the same factor against every armour: nothing to tell, today's 1.0 table) and for a kind without a weapon (the salvage tank, the Workshop). `names` false: the armour
  * classes without their units, "Strong against medium, heavy armour. Weak against light armour, buildings." (How to play's narrow cards).
  */
 export function counterText(kind, table = RULES.damageTable, names = true) {
-  if (!weaponOf(kind)) return '';
+  const row = table?.[weaponOf(kind)];
+  if (!row || new Set(ARMOURS.map((a) => row[a] ?? 1)).size === 1) return ''; // no weapon, or the same factor against every armour
   const { strong, weak } = counterOf(kind, table);
-  if (!strong.length && !weak.length) return 'Same damage against every armour.';
   const line = (word, list) => (list.length ? `${word} against ${list.map((a) => armourText(a, names)).join(', ')}.` : '');
   return [line('Strong', strong), line('Weak', weak)].filter(Boolean).join(' ');
 }

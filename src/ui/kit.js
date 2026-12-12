@@ -34,7 +34,7 @@ import { HINTS } from './hints.js';
 import { RULES } from '../sim/rules.js';
 
 // A made-up damage table (the values proposed in the wiki's Research-2026-12-12-unit-balance), so the kit shows the strong / weak
-// lines (issue #164): the game's own table is 1.0 everywhere until #170, which makes every unit "Same damage against every armour".
+// lines (issue #164): the game's own table is 1.0 everywhere until #170, which shows no strong / weak line at all.
 const SAMPLE_TABLE = {
   mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 },
   auto: { light: 1.5, medium: 1, heavy: 0.5, building: 0.5 },

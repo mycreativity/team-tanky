@@ -10,7 +10,8 @@
 //   (RULES.cost[kind], a building's RULES.structure[kind].cost, the HQ RULES.artillery.hqValue) times the blast falloff (1 - d /
 //   splash, centre to centre) times the damage table's factor of its weapon on their armour (issue #164). With the kind's friendly
 //   splash share above 0 (splashFriendlyOf) the own units near the point count against it the same way, times that share, and a point
-//   that scores 0 or less is never picked: it does not shell its own line for less than it hurts the enemy.
+//   that scores 0 or less is never picked (nor one a damage factor of 0 makes worthless): it does not shell its own line for less than
+//   it hurts the enemy. A kept pick is scored again every step while that share is above 0, and dropped (picked again) at 0 or less.
 //   The highest score wins; on a tie the nearest, then the lowest id. No match.rng draw: pure. While it
 //   reloads the pod pre-aims at the current best; once loaded the pick made then is kept until the volley starts unless it dies,
 //   leaves the band or sight (picked again before every volley, without swinging between near-tied targets).
@@ -152,10 +153,11 @@ function valueOf(o) {
 }
 
 /**
- * Auto-fire's aim point for Scorpion `t` now (see the header): {x, z, id} of the seen enemy unit or building whose position scores
- * highest, or null with none in its range. Pure and deterministic (no rng): the server and the sandbox pick the same.
+ * What auto-fire weighs for Scorpion `t` now: `seenNow` the seen enemy units and buildings that can be an aim point or lie in a blast
+ * round one, and `score(p)` of a point: their value x falloff x damage factor within `splash`, minus `friendly` x the same for its own
+ * units there (only with its friendly share above 0, see the header). No rng.
  */
-export function autoAim(match, t) {
+function aimScene(match, t) {
   const rule = RULES[t.kind], side = t.side, foe = 1 - side, splash = rule.splash;
   const lo = Math.max(0, rule.minRange - splash), hi = rule.range + splash; // only these can be an aim point or lie in a blast round one
   // Cheap tests before the line-of-sight raycasts (this runs every step while it is deployed and loaded): the distance band, then
@@ -169,23 +171,42 @@ export function autoAim(match, t) {
   const hurt = (o, d) => valueOf(o) * (1 - d / splash) * damageFactor(weapon, isBuildingId(o.id) ? 'building' : armourOf(o.kind));
   const own = []; // own units a blast may reach (own buildings take no splash: combat.js blast)
   if (friendly > 0) for (const o of match.tanks) if (o.side === side && o.hp > 0 && !(o.exit && !o.exit.arrived)) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d >= lo && d <= hi) own.push(o); }
-  let best = null, bestScore = 0, bestD = 0;
-  for (const p of seenNow) {
-    if (!inBand(t, p.x, p.z) || !onIsland(match.level, p.x, p.z)) continue;
-    let score = 0;
+  const score = (p) => {
+    let sum = 0;
     for (const o of seenNow) {
       const d = Math.hypot(o.x - p.x, o.z - p.z);
-      if (d < splash) score += hurt(o, d);
+      if (d < splash) sum += hurt(o, d);
     }
     for (const o of own) {
       const d = Math.hypot(o.x - p.x, o.z - p.z);
-      if (d < splash) score -= friendly * hurt(o, d);
+      if (d < splash) sum -= friendly * hurt(o, d);
     }
-    if (friendly > 0 && score <= 0) continue;
+    return sum;
+  };
+  return { seenNow, friendly, score };
+}
+
+/**
+ * Auto-fire's aim point for Scorpion `t` now (see the header): {x, z, id} of the seen enemy unit or building whose position scores
+ * highest (above 0), or null with none in its range. Pure and deterministic (no rng): the server and the sandbox pick the same.
+ */
+export function autoAim(match, t) {
+  const { seenNow, score: scoreAt } = aimScene(match, t);
+  let best = null, bestScore = 0, bestD = 0;
+  for (const p of seenNow) {
+    if (!inBand(t, p.x, p.z) || !onIsland(match.level, p.x, p.z)) continue;
+    const score = scoreAt(p);
+    if (score <= 0) continue; // nothing to gain there (a table factor of 0, or more own value than enemy value in the blast)
     const d = Math.hypot(p.x - t.x, p.z - t.z);
     if (!best || score > bestScore || (score === bestScore && (d < bestD || (d === bestD && p.id < best.id)))) { best = p; bestScore = score; bestD = d; }
   }
   return best ? { x: best.x, z: best.z, id: best.id } : null;
+}
+
+/** False when a kept auto pick `o` would now hurt more own value than enemy value (own units walked into its blast); true with friendly share 0. */
+function stillWorth(match, t, o) {
+  if (!(splashFriendlyOf(t.kind) > 0)) return true; // nothing changes without friendly splash (and no extra sight tests)
+  return aimScene(match, t).score(o) > 0;
 }
 
 /**
@@ -223,6 +244,7 @@ function autoPoint(match, t) {
   const c = t.autoPick, loaded = t.reload <= EPS;
   let o = c && c.id !== null ? targetOf(match, c.id) : null;
   if (o && !inBand(t, o.x, o.z)) o = null;
+  if (o && !stillWorth(match, t, o)) o = null; // friendly splash: own units came into the blast since the pick, so pick again (issue #164)
   if (c && match.time < c.next && (o || c.id === null)) return o; // between picks
   if (o && c.loaded && seen(match, t.side, o)) { c.next = match.time + AUTO_EVERY; return o; } // loaded: keep a valid pick
   const p = autoAim(match, t);
