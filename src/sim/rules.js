@@ -157,9 +157,9 @@ export const MONEY_SCALE = 1000;
 export const bodyRadiusOf = (kind) => RULES.scrapRadius[kind] ?? RULES[kind].bodyRadius;
 
 /** The damage slow-down, reload penalty and repair rate of a tank kind: its own field, else the global rule (issue #163). */
-export const damageSlowOf = (kind) => RULES[kind]?.damageSlow ?? RULES.damageSlow;
-export const damageReloadOf = (kind) => RULES[kind]?.damageReload ?? RULES.damageReload;
-export const repairRateOf = (kind) => RULES[kind]?.repairRate ?? RULES.repair.rate;
+export const damageSlowOf = (kind) => RULES[kind].damageSlow ?? RULES.damageSlow;
+export const damageReloadOf = (kind) => RULES[kind].damageReload ?? RULES.damageReload;
+export const repairRateOf = (kind) => RULES[kind].repairRate ?? RULES.repair.rate;
 
 /** How hurt a tank of `kind` with `hp` is: 0 unhurt, 1 on its last hit point (clamped). */
 export function hurtShare(kind, hp) {
