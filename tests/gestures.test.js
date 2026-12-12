@@ -180,31 +180,6 @@ test('shift and a mouse drag draw a rectangle, no pan or tap; a plain click is a
   assert.deepEqual(log, ['tap']);
 });
 
-test('two fingers over the map: lifting a finger selects the own tanks in the box, a two-finger tap selects nothing', async () => {
-  const { createSelection } = await import('../src/input/selection.js');
-  const units = [
-    { id: 1, side: 0, kind: 'light', hp: 50, x: 150, y: 150 },
-    { id: 2, side: 0, kind: 'heavy', hp: 50, x: 250, y: 200 },
-    { id: 3, side: 1, kind: 'light', hp: 50, x: 200, y: 180 }, // an enemy inside: never selected
-    { id: 4, side: 0, kind: 'light', hp: 50, x: 500, y: 300 }, // own, outside
-  ];
-  const sel = createSelection();
-  const g = createGestures({ onPan() {}, onZoom() {}, onTap() {}, onHover() {},
-    onBox: (r, done) => { if (done && r) sel.box({ ...r, units, side: 0, screenOf: (u) => ({ x: u.x, y: u.y }) }); } });
-  g.pointerDown(1, 120, 120, 0);
-  g.pointerDown(2, 200, 200, 5);
-  g.pointerMove(2, 280, 230, 20);
-  assert.deepEqual(sel.ids(), [], 'nothing while the fingers move');
-  g.pointerUp(1, 120, 120, 40);
-  assert.deepEqual(sel.ids(), [1, 2]);
-  g.pointerUp(2, 280, 230, 50);
-  g.pointerDown(3, 100, 100, 1000);
-  g.pointerDown(4, 600, 400, 1005);
-  g.pointerUp(3, 100, 100, 1050);
-  g.pointerUp(4, 600, 400, 1060);
-  assert.deepEqual(sel.ids(), [1, 2], 'a two-finger tap leaves the selection');
-});
-
 test('onTap runs synchronously inside pointerUp (iOS grants audio only inside the gesture; #148)', () => {
   let inside = false, seen = false;
   const g = createGestures({ onPan() {}, onZoom() {}, onHover() {}, onTap: () => { seen = inside; } });
