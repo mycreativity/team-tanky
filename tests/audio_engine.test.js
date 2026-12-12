@@ -97,6 +97,7 @@ class FakeContext {
   }
   param(v) { return new FakeParam(this, v, this.hold); }
   resume() { this.state = 'running'; return Promise.resolve(); }
+  addEventListener(type, fn) { (this.listeners ||= []).push(fn); }
   suspend() { this.state = 'suspended'; return Promise.resolve(); }
   createGain() { const n = new FakeNode(this, 'gain'); n.gain = this.param(1); return n; }
   createBufferSource() {
@@ -546,7 +547,7 @@ test('loading: the status of a response is ignored (status 0, 404, opaque); deco
 
 test('status: not started before the tap; then the context state and the decoded, total and failed counts', async () => {
   const audio = createAudio({ phone: true, settings, manifestUrl: 'http://test/assets/audio/manifest.json', fetch: fakeFetch() });
-  assert.deepEqual({ ...audio.status() }, { state: 'not started', decoded: 0, total: 0, failed: 0, manifest: true });
+  assert.deepEqual({ ...audio.status() }, { state: 'not started', decoded: 0, total: 0, failed: 0, manifest: true, interrupted: 0, dropped: 0 });
   audio.unlock();
   audio.load();
   await flush(); await flush();
@@ -571,4 +572,31 @@ test('play: nothing before the tap, nothing while hidden; no context and no erro
   last.currentTime += 0.1;
   globalThis.document.hidden = true;
   assert.equal(audio.play('boom'), false);
+});
+
+test('an interruption while visible is counted and resumed at once; hidden is not resumed', async () => {
+  const audio = await ready();
+  const ctx = last;
+  let resumed = 0;
+  ctx.resume = () => { resumed++; return Promise.resolve(); };
+  ctx.state = 'interrupted';
+  for (const fn of ctx.listeners) fn();
+  assert.equal(resumed, 1);
+  assert.equal(audio.status().interrupted, 1);
+  globalThis.document.hidden = true;
+  ctx.state = 'suspended';
+  for (const fn of ctx.listeners) fn();
+  assert.equal(resumed, 1, 'hidden: stays suspended');
+  assert.equal(audio.status().interrupted, 1);
+});
+
+test('an interface sound plays with the budget full of effects; dropped effects are counted', async () => {
+  const audio = await ready();
+  for (let i = 0; i < 16; i++) { assert.equal(audio.play('boom', null, { gain: 1, rate: 1 }), true); last.currentTime += 0.05; }
+  assert.equal(audio.status().dropped, 0);
+  assert.equal(audio.play('boom', null, { gain: 0.1, rate: 1 }), false, 'quieter than all: refused');
+  assert.equal(audio.status().dropped, 1);
+  assert.equal(audio.play('click'), true, 'an interface cue never waits for a free slot');
+  assert.equal(audio.play('phrase'), true);
+  assert.equal(audio.status().dropped, 1);
 });
