@@ -12,6 +12,7 @@
 //                                    within each viewer's radius x stealth), or while it is revealed: RULES[kind].revealTime s after it fires
 //                                    (`revealUntil`: each shot, combat.js fireShell; each Scorpion volley, artillery.js), wherever it is.
 //                                    Every place that asks whether a side sees a unit (snapshots, events, fog memory, bot, auto-fire) asks this
+// muzzleSeen(match, side, id, x, z)  a shot's muzzle (event or shell) at the shooter's stealth: a stealthy unit's flash shows only where it is seen
 // eventVisibleTo / maskEvent         which events a side is told of, and what a told event still hides
 // buildVisionGrid(match, side, out)  fills `out` ({cell, nx, nz, minX, minZ, data: Uint8Array})
 //                                    with 255 inside the union and 0 outside, one value per cell
@@ -93,6 +94,12 @@ export function visibleTo(match, side, x, z, scale = 1) {
   return false;
 }
 
+/** Whether `side` sees the muzzle (x, z) of a shot by `id`: at the shooter's stealth when it is an enemy unit (#167), else plain visibleTo. */
+export function muzzleSeen(match, side, id, x, z) {
+  const t = id >= 0 && id < STRUCTURE_ID ? match.tanks.find((k) => k.id === id) : null;
+  return visibleTo(match, side, x, z, t && t.side !== side ? stealthOf(t.kind) : 1);
+}
+
 export function seesTank(match, side, tank) {
   return side !== 0 && side !== 1 || tank.side === side || tank.revealUntil > match.time || visibleTo(match, side, tank.x, tank.z, stealthOf(tank.kind));
 }
@@ -163,7 +170,7 @@ export function buildVisionGrid(match, side, out, edge = 0) {
 export function eventVisibleTo(match, side, e) {
   if (side !== 0 && side !== 1) return true;
   switch (e.type) {
-    case 'shot': return visibleTo(match, side, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
+    case 'shot': return muzzleSeen(match, side, e.id, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
     case 'hit': {
       if (e.id < 0 && -1 - e.id === side) return true; // its HQ's owner always knows
       if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
@@ -216,10 +223,7 @@ export function maskEvent(match, side, e) {
     if (match.structures?.find((k) => k.id === e.id)?.seen[side]) return e;
     const { id, ...rest } = e; return rest;
   }
-  if (e.type === 'shot' && e.id >= 0) { // the muzzle is seen at the shooter's stealth (#167), so a stealthy shooter's id stays hidden
-    const t = match.tanks.find((k) => k.id === e.id);
-    if (!visibleTo(match, side, e.x, e.z, t ? stealthOf(t.kind) : 1) && hiddenTank(match, side, e.id)) { const { id, ...rest } = e; return rest; }
-  }
+  if (e.type === 'shot' && e.id >= 0 && !muzzleSeen(match, side, e.id, e.x, e.z) && hiddenTank(match, side, e.id)) { const { id, ...rest } = e; return rest; } // the muzzle at the shooter's stealth (#167)
   if (e.type === 'destroyed' && e.by >= STRUCTURE_ID) { // a turret's kill: its id only once seen
     if (match.structures?.find((k) => k.id === e.by)?.seen[side]) return e;
     const { by, ...rest } = e; return rest;

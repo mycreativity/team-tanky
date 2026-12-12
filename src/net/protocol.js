@@ -177,7 +177,7 @@ import { isKind } from '../sim/kinds.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
 import { STRUCTURES } from '../sim/structures.js';
-import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js';
+import { eventVisibleTo, maskEvent, muzzleSeen, seesTank, visibleTo } from '../sim/vision.js';
 
 /**
  * The version of these messages. 2 (issue #32): money is x1000 (a Jackal 100000, shown as 100K). 3 (feat/smooth-units, merged
@@ -312,9 +312,9 @@ function shellTuple(s) {
   return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0), s.lob ? 1 : 0];
 }
 
-/** The shells in flight the `side` may see: either end in its vision (src/sim/vision.js). */
+/** The shells in flight the `side` may see: either end in its vision (src/sim/vision.js; the muzzle at the shooter's stealth, #167). */
 function shellsFor(match, side) {
-  return match.shells.filter((s) => visibleTo(match, side, s.from.x, s.from.z) || visibleTo(match, side, s.to.x, s.to.z));
+  return match.shells.filter((s) => muzzleSeen(match, side, s.shooter, s.from.x, s.from.z) || visibleTo(match, side, s.to.x, s.to.z));
 }
 
 /** Track stamps number `from` to the end, flattened, rounded. */

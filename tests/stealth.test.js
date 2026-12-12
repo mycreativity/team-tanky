@@ -52,8 +52,8 @@ test('a stealth 0.8 unit at 0.9 x vision radius is not seen, at 0.7 x it is (ste
     assert.equal(seesTank(far.m, 1, far.b), true, 'its own side always sees it');
     assert.equal(seesTank(far.m, null, far.b), true, 'a spectator sees all');
   });
-  with_('light', { stealth: 1.2 }, () => assert.equal(seesTank(duel(1.1 * R).m, 0, duel(1.1 * R).m.tanks[1]), true, 'above 1: seen from further'));
-  with_('light', { stealth: 0 }, () => assert.equal(seesTank(duel(1).m, 0, duel(1).m.tanks[1]), false, '0: never seen unless revealed'));
+  with_('light', { stealth: 1.2 }, () => { const { m, b } = duel(1.1 * R); assert.equal(seesTank(m, 0, b), true, 'above 1: seen from further'); });
+  with_('light', { stealth: 0 }, () => { const { m, b } = duel(1); assert.equal(seesTank(m, 0, b), false, '0: never seen unless revealed'); });
 });
 
 test('the wire: snapshots and full states to the enemy carry no unit hidden by stealth, nor its events or shooter id', () => {
@@ -71,6 +71,15 @@ test('the wire: snapshots and full states to the enemy carry no unit hidden by s
     assert.equal(eventVisibleTo(m, 1, { type: 'hit', id: b.id, x: b.x, z: b.z }), true, 'its own side is told of a hit on it');
     const sent = wire(encodeSnap(m, [shot, { type: 'halted', id: b.id, side: 1 }], 0, 0)).events;
     assert.ok(sent.every((e) => e.id !== b.id), 'no event on the wire names it');
+    // its muzzle flash and shell at something the enemy does not see: neither is sent (the muzzle counts at its stealth)
+    const away = { x: b.x + 200, y: 1, z: b.z };
+    const blind = { type: 'shot', id: b.id, x: b.x, y: 2, z: b.z, to: away };
+    m.shells.push({ id: 900, from: { x: b.x, y: 2, z: b.z }, to: away, t0: 0, flight: 2, shooter: b.id, side: 1 });
+    const out = wire(encodeSnap(m, [blind], 0, 0));
+    assert.equal(out.events.length, 0, 'no shot event from a hidden stealthy shooter');
+    assert.equal(wire(encodeFull(m, 0)).shells.length, 0, 'no shell from it either');
+    assert.equal(wire(encodeFull(m, 1)).shells.length, 1, 'its own side gets the shell');
+    m.shells.length = 0;
     const close = duel(0.7 * R);
     assert.deepEqual(ids(wire(encodeSnap(close.m, [], 0, 0))).sort(), [close.a.id, close.b.id].sort(), 'at 0.7 x: sent');
   });
