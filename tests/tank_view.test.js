@@ -196,7 +196,9 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   // a far logo never takes a neighbouring cell's ink: the sample stays inside the cell's empty margin and the
   // footprint at 2 texels (mip level 1 at most)
   assert.ok(at(`float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};`) < emblem, 'the sample inside the margin');
-  assert.match(f, /clamp\(vTankPlate - vec2\(4\.0, 0\.0\), inset, 1\.0 - inset\)/);
+  // #174: the plate spans the cell inside its margin (the keyline's edge on the plate's edge, the logo as large as the
+  // plate allows), so the sample's centre is never nearer the cell's edge than the margin
+  assert.match(f, /\(cell \+ inset \+ clamp\(vTankPlate - vec2\(4\.0, 0\.0\), 0\.0, 1\.0\) \* \(1\.0 - 2\.0 \* inset\)\) \/ uEmblemGrid/);
   assert.match(f, /min\(1\.0, 2\.0 \/ max\(max\(length\(emblemDx\), length\(emblemDy\)\) \* 64\.0, 1e-6\)\)/, 'the footprint held to 2 texels');
   assert.ok(at('emblemSqueeze') < at('if (uHasMask > 0.5)'), 'the derivatives outside the branches');
   assert.ok(emblem < at('if (logo.g < 0.5) discard;'), 'a decal: nothing round the keyline');
