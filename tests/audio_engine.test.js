@@ -516,6 +516,7 @@ test('loading: a manifest URL that does not parse is a warning, never a thrown e
   process.off('unhandledRejection', onRej);
   assert.equal(unhandled.length, 0);
   assert.ok(warnings.some((w) => /no manifest/.test(w)), warnings.join('\n'));
+  assert.equal(audio.status().manifest, false, 'the debug panel shows no manifest, not a healthy 0/0');
 });
 
 test('loading: a sound file URL that does not parse skips that sound only', async () => {
@@ -545,7 +546,7 @@ test('loading: the status of a response is ignored (status 0, 404, opaque); deco
 
 test('status: not started before the tap; then the context state and the decoded, total and failed counts', async () => {
   const audio = createAudio({ phone: true, settings, manifestUrl: 'http://test/assets/audio/manifest.json', fetch: fakeFetch() });
-  assert.deepEqual({ ...audio.status() }, { state: 'not started', decoded: 0, total: 0, failed: 0 });
+  assert.deepEqual({ ...audio.status() }, { state: 'not started', decoded: 0, total: 0, failed: 0, manifest: true });
   audio.unlock();
   audio.load();
   await flush(); await flush();
@@ -554,6 +555,7 @@ test('status: not started before the tap; then the context state and the decoded
   assert.equal(st.total, MANIFEST.sounds.length);
   assert.equal(st.failed, 1, 'broken.m4a does not decode');
   assert.equal(st.decoded, st.total - 1);
+  assert.equal(st.manifest, true);
   assert.equal(audio.status(), st, 'one object: no allocation per frame');
 });
 

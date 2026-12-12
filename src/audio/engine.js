@@ -80,7 +80,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const bytes = new Map(); // name -> [ArrayBuffer] (fetched, not decoded yet)
   const buffers = new Map(); // name -> [AudioBuffer] (every variant decoded)
   let loading = false;
-  const info = { state: 'not started', decoded: 0, total: 0, failed: 0 }; // audio.status()
+  const info = { state: 'not started', decoded: 0, total: 0, failed: 0, manifest: true }; // audio.status(); manifest false: it did not load or parse
   const failed = new Set(); // names of sounds that did not load or decode
   const waiting = new Set(); // loops asked for before their buffer and the context existed
   let endedAt = -Infinity; // performance.now() of the last 'ended' event; the effects bus is faded out since
@@ -150,6 +150,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       json = await res.json(); // whatever the status: a body that parses is the manifest
     } catch (err) {
       console.warn(`audio: no manifest (${err?.message || err}); the game is silent`);
+      info.manifest = false;
       return;
     }
     const parsed = parseManifest(json);

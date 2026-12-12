@@ -136,7 +136,7 @@ export function createDebugPanel({
         ...(textures ? [['ground', textures]] : []), // #135: ASTC or JPG/PNG, and their GPU memory
         ...(samplers ? [['samplers', `${samplers.max} of ${samplers.limit} (${samplers.worst})${samplers.max > samplers.limit ? ' OVER' : ''}`, samplers.max > samplers.limit]] : []),
         ...(display ? [['display', display]] : []),
-        ...(audio ? [['audio', `${audio.state}, ${audio.decoded}/${audio.total} sounds, ${audio.failed} failed`, audio.failed > 0]] : []), // #148
+        ...(audio ? [['audio', `${audio.state}, ${audio.manifest ? `${audio.decoded}/${audio.total} sounds, ${audio.failed} failed` : 'no manifest'}`, audio.failed > 0 || !audio.manifest]] : []), // #148
         ...(tank ? [['tank', tank]] : []),
       ]);
     },
