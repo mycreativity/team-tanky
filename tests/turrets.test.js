@@ -309,6 +309,9 @@ test('the rocket turret\'s minRange must stay below its range, whichever of the 
   assert.equal(checkDiff({ structure: { rocketTurret: { minRange: 70 } } }, d).problems.length, 1);
   assert.equal(checkDiff({ structure: { rocketTurret: { range: 5 } } }, d).problems.length, 1);
   assert.equal(checkDiff({ structure: { rocketTurret: { minRange: 20, range: 70 } } }, d).problems.length, 0);
+  assert.equal(checkDiff({ hq: { defence: { minRange: 40 } } }, d).problems.length, 1, '#171: the HQ launcher too');
+  assert.equal(checkDiff({ hq: { defence: { range: 10 } } }, d).problems.length, 1);
+  assert.equal(checkDiff({ hq: { defence: { minRange: 10, range: 40 } } }, d).problems.length, 0);
 });
 
 test('#171: the Hornet turret holds fire inside 20 m, fires from 20 m to 60 m, and drops a lock that comes inside', () => {

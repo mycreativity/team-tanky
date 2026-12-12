@@ -77,9 +77,13 @@ export function checkDiff(diff, defaults) {
     return out;
   };
   const out = walk(diff, defaults, []);
-  // Cross-field: a rocket turret's minRange stays below its range (the merged values, a diff may change one of them).
-  const pick = (k, n) => out.structure?.rocketTurret?.[n] ?? defaults.structure?.rocketTurret?.[n];
-  if ((out.structure?.rocketTurret?.minRange !== undefined || out.structure?.rocketTurret?.range !== undefined) && pick(0, 'minRange') >= pick(0, 'range')) problems.push('structure.rocketTurret.minRange must be less than structure.rocketTurret.range');
+  // Cross-field: a rocket launcher's minRange stays below its range (the merged values, a diff may change one of them).
+  for (const path of [['structure', 'rocketTurret'], ['hq', 'defence']]) {
+    const get = (o) => path.reduce((a, k) => a?.[k], o);
+    const changed = get(out), pick = (n) => changed?.[n] ?? get(defaults)?.[n];
+    const name = path.join('.');
+    if ((changed?.minRange !== undefined || changed?.range !== undefined) && pick('minRange') >= pick('range')) problems.push(`${name}.minRange must be less than ${name}.range`);
+  }
   return { diff: out, problems };
 }
 
