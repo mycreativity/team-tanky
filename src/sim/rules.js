@@ -131,15 +131,15 @@ export const RULES = {
   structure: {
     workshop: { hp: 900, cost: 300000, buildTime: 30, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20 },
     gunTurret: { hp: 350, cost: 150000, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8 },
-    rocketTurret: { hp: 300, cost: 200000, buildTime: 18, range: 60, minRange: 8, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8 },
+    rocketTurret: { hp: 300, cost: 200000, buildTime: 18, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8 },
   },
   turretCap: 4, // turrets per side in all (owner, 7 December 2026: max 4)
   hq: {
     hp: 1500, // hit points of each side's HQ; destroying it and every Workshop of that side wins the duel (src/sim/hq.js, result.js)
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
-    // enemy tank within `range` metres of the footprint and in sight from the launcher, `muzzleHeight` metres
+    // enemy tank within `range` and beyond `minRange` metres of the footprint (issue #171) and in sight from the launcher, `muzzleHeight` metres
     // above the floor; `damage` per hit (splash 0: none yet; issue #164), `reload` seconds, rockets fly an arc `arc` * the distance high at its apex, at `shellSpeed` m/s along it, and leave `crater` m craters.
-    defence: { range: 35, damage: 20, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8, arc: 0.3, splash: 0, splashShare: 0 },
+    defence: { range: 35, minRange: 12, damage: 20, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8, arc: 0.3, splash: 0, splashShare: 0 },
   },
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js). Every money amount is a whole number (issue #32:
   // all amounts x1000 of the old scale, shown with K: src/ui/money_format.js; MONEY_SCALE below marks the scale for stored diffs and the game log):
