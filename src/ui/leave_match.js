@@ -1,4 +1,4 @@
-// The settings sheet's [Leave match] row (polish task 13), online only. It shows while this page
+// The settings sheet's [Leave match] row (polish task 13; #176: in the sheet's footer, every mode, the sandbox too). It shows while this page
 // holds a seat (waiting, playing or on the end screen). A tap asks first: the row turns into
 // "Leave this match?" with [Stay] and [Leave]; [Leave] sends {type: 'leave'}
 // (online_game.js leave; what the server then does is in server/lobby.js `leave`), closes the

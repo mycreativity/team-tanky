@@ -14,9 +14,9 @@
 //     end screen: when both players have asked, a new match starts (createMatch gives it a
 //     navigation grid of its own).
 //   - Leave match ({type: 'leave'}, polish task 13; `leave` below): a seated player gives up its
-//     seat at once. Against a person (playing or on the end screen) the computer takes that side
-//     over, as an open bot match (the other player is told nothing and plays on; on the end
-//     screen the computer is ready for the rematch); otherwise (waiting, against the computer)
+//     seat at once. Against a person, while playing, that is a loss (owner, #176): the match ends
+//     with the other side as winner, reason 'left', and that player gets the end screen. Then
+//     (and on the end screen) the computer takes that side over and is ready for the rematch; otherwise (waiting, against the computer)
 //     the lobby is cleared as below. The leaver cannot return to that match: it watches ('full')
 //     until the match ends, and its Play never takes the seat back; another visitor may.
 //   - Both seated players gone (no open connection) for RULES.abandonTime seconds by `now()`:
@@ -497,10 +497,11 @@ export function createLobby({
 
   /**
    * Leave match (the settings sheet, polish task 13; owner decision on issue #13): the player of
-   * `c` gives up its seat now, on every connection of its token. Against a person, while playing
-   * or on the end screen, the computer takes that side over (an open bot match: the other player
-   * is told nothing and plays on; on the end screen the bot is ready for the rematch at once, and
-   * the other player's own ask names the rematch's level). The leaver cannot return to that
+   * `c` gives up its seat now, on every connection of its token. Against a person, while playing,
+   * the match ends at once with the other side as winner (result reason 'left', logged like any
+   * result, the leaver's `leftAt` set) and that player gets the end screen; then, as on the end
+   * screen, the computer takes the leaver's side and is ready for the rematch at once (the other
+   * player's own ask names the rematch's level). The leaver cannot return to that
    * match: its token is kept in `left` until the match ends, a new one starts or the lobby
    * clears; until then it is told 'full' (it watches) and its Play, playBot or rematch never
    * takes the seat back. Another visitor may still take the seat over (the takeover rule).
@@ -514,15 +515,22 @@ export function createLobby({
     for (const k of conns.values()) if (k.token === c.token) { k.side = null; k.queue.length = 0; k.known = null; forget(k); } // its page drops the match
     if (match) leftAt[side] = Math.round(match.time * 10) / 10;
     if (!human(1 - side) || (state !== 'playing' && state !== 'ended')) { clearLobby('left'); return; }
+    if (state === 'playing' && !match.result) { // owner decision (#176): leaving a running match against a person is a loss
+      match.result = { winner: 1 - side, reason: 'left' };
+      match.events.push({ type: 'ended', winner: 1 - side, reason: 'left' });
+      events.push(...drainEvents(match));
+      snaps(); // the opponent gets the 'ended' event (the leaver's connections are seatless already)
+      logMatch();
+      state = 'ended';
+      holdUntil = null; // a leave in the level-change hold ends the hold too
+      for (const k of conns.values()) k.queue.length = 0;
+    }
     left.add(c.token);
     seats[side] = { token: null, bot: true, goneSince: null };
     botSide = side;
     closed = false;
-    if (state === 'playing') driver = createBotDriver(createBot(side), { every: ORDER_EVERY, burst: ORDER_BURST });
-    else {
-      rematch[side] = true; // the bot is always ready
-      if (rematch[0] && rematch[1]) { startMatch(); return; }
-    }
+    rematch[side] = true; // the bot is always ready
+    if (rematch[0] && rematch[1]) { startMatch(); return; }
     broadcast();
   }
 

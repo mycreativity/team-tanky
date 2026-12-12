@@ -20,7 +20,7 @@ test('no player-facing copy names the computer opponent', () => {
     ...OPTION_DEFS.map((d) => d.label),
     ...Object.values(LABEL),
   ];
-  for (const reason of ['base', 'damage', 'draw', 'ended', 'other']) {
+  for (const reason of ['base', 'damage', 'draw', 'left', 'ended', 'other']) {
     for (const side of [0, 1]) for (const winner of [0, 1, null]) for (const time of [100, 900]) {
       strings.push(reasonText({ winner, reason }, side, time));
     }
