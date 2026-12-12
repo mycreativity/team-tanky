@@ -13,6 +13,7 @@ Instructions for every agent working on Team Tanky. The full version is the wiki
 | What the game is now | Wiki page `Game-Overview` |
 | Run, test, deploy | `README.md` in this repository |
 | API | `https://git.home.mycreativity.nl/api/v1/repos/mycreativity/team-tanky`, token in `~/.config/forgejo/claude-token` (never print it) |
+| Forgejo MCP | The `forgejo` MCP server (user scope, every project): repo, issue, label, PR, branch and file tools for this instance (no wiki, board or job-log tools). Setup and re-install: wiki.home.mycreativity.nl, page `agents` (Access). `tools/forgejo/issue.sh` still works |
 
 GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues are turned off.
 
