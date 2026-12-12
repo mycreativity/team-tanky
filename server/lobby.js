@@ -61,9 +61,10 @@
 // story 09) the same, by orderPlace (which runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
 // The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
 // `place`: the page would take that for a refused placement and reopen placement mode).
-// Story 01, the Scorpion: {type: 'fire', ids, x, z} by orderFire (the point on the island, in the side's own vision right now, between
-// minRange and range: the refusal tells only what the player knows), refused 'island' | 'fog' | 'range' as {type: 'refused', reason, fire: true, x, z}; {type: 'deploy', ids, on}
-// by orderDeploy, never answered. The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
+// Story 01, the Scorpion: {type: 'fire', ids, x, z} or {type: 'fire', ids, target} (issue #160: a manual target) by orderFire (the point
+// on the island, in the side's own vision right now, between minRange and range: the refusal tells only what the player knows), refused
+// 'island' | 'fog' | 'range' as {type: 'refused', reason, fire: true, x, z} (a target: {..., target} in place of x, z); {type: 'deploy', ids, on} by orderDeploy, never answered;
+// {type: 'auto', ids, on: true} also puts its Scorpions back on auto-fire (orderAutoFire, [Auto]). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
@@ -128,7 +129,7 @@
 
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy, orderAutoFire, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
@@ -450,14 +451,17 @@ export function createLobby({
       const r = orderSalvage(match, c.side, o.ids, o.wreck);
       const w = match.wrecks.find((k) => k.id === o.wreck);
       if (!r.ok && w && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: w.x, z: w.z });
-    } else if (o.type === 'auto') orderAuto(match, c.side, o.ids, o.on);
+    } else if (o.type === 'auto') {
+      orderAuto(match, c.side, o.ids, o.on);
+      if (o.on) orderAutoFire(match, c.side, o.ids); // issue #160: [Auto] for a Scorpion
+    }
     else if (o.type === 'repair') orderRepair(match, c.side, o.ids);
     else if (o.type === 'upgrade') {
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
     } else if (o.type === 'fire') { // story 01: a Scorpion volley at a ground point its side sees now (artillery.js checks island, fog and range)
-      const r = orderFire(match, c.side, o.ids, o.x, o.z);
-      if (!r.ok && (r.reason === 'island' || r.reason === 'fog' || r.reason === 'range')) send(conn, { type: 'refused', reason: r.reason, fire: true, x: o.x, z: o.z });
+      const r = orderFire(match, c.side, o.ids, o.x, o.z, o.target ?? null);
+      if (!r.ok && (r.reason === 'island' || r.reason === 'fog' || r.reason === 'range')) send(conn, { type: 'refused', reason: r.reason, fire: true, ...(o.target === undefined ? { x: o.x, z: o.z } : { target: o.target }) });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
     else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
       const r = orderPlace(match, c.side, o.kind, o.x, o.z);
