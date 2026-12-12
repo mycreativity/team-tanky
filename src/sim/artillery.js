@@ -49,7 +49,7 @@
 // The target choice draws nothing.
 // Stats: `volleys` per side when one starts; `artyDamage` (combat.js land(): what its rockets' blasts took off units and buildings).
 
-import { RULES, hurtShare } from './rules.js';
+import { RULES, damageReloadOf, hurtShare } from './rules.js';
 import { isManual } from './kinds.js';
 import { SIM_DT, stopSoon, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
@@ -253,7 +253,7 @@ function startFold(match, t) {
 function endVolley(match, t) {
   const rule = RULES[t.kind];
   t.volley = null;
-  t.reload = rule.reload * (1 + RULES.damageReload * hurtShare(t.kind, t.hp)) * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter);
+  t.reload = rule.reload * (1 + damageReloadOf(t.kind) * hurtShare(t.kind, t.hp)) * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter);
 }
 
 /**

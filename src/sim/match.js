@@ -107,7 +107,7 @@ import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgr
 import { baseDistance } from '../world/level.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { nextSerial } from './unit_numbers.js';
-import { RULES, hurtShare } from './rules.js';
+import { RULES, damageSlowOf, hurtShare } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
@@ -496,7 +496,7 @@ export function stepMatch(match) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (isManual(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
-    const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
+    const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
     const nav = driveNav(match, t);
     const halted = stepDrive(nav, t, speedFactor, nav !== match.nav ? grid.tankView : grid, match.tracks, mayPlan, fell);
     grid.move(bi); // into its new cell, for the tanks after it

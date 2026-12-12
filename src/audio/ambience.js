@@ -15,6 +15,8 @@
 //   smoothed state: it fades in when it is given to a tank, follows the tank's speed, and fades
 //   out before it is given to another tank, so switching is never heard as a cut.
 
+import { RULES } from '../sim/rules.js';
+
 export const SEA_LEVEL = 0; // y of the water (src/world/level.js raycastLevel, the water plane)
 const SEA_SOFT = 0.5; // m: a point counts fully as sea this far below the sea level and not at all this far above
 const RING_RADII = [0.2, 0.5]; // of the view width (at least MIN_RADIUS metres)
@@ -71,8 +73,7 @@ export const ENGINE_TOP = { light: 9, heavy: 6, salvage: 7, buggy: 12, mortar: 7
 const IDLE_TO_DRIVE = 1.5; // m/s over which the idle loop gives way to the driving loop
 const ENGINE_PITCH = { buggy: 1.25 }; // the Hare reuses the light engine loops, a higher version of them
 const IDLE_RATE = [0.95, 1.05], DRIVE_RATE = [0.8, 1.3]; // playback rate at standstill and at ENGINE_TOP
-const REV = 0.06; // playback rate added while accelerating at ACCEL (and taken off while braking): the engine revs and settles
-const ACCEL = 4; // m/s^2 (src/sim/drive.js)
+const REV = 0.06; // playback rate added while accelerating at the kind's RULES[kind].accel (and taken off while braking): the engine revs and settles
 const CUTOFF = [9000, 2200]; // Hz at dry and at full mud ("tracks on mud sound duller")
 const MIN_LEVEL = 0.02; // an engine quieter than this (after distance) is not worth a voice
 const KEEP = 0.75; // a tank with a voice counts as this much nearer than it is (no flip-flop between two at the same distance)
@@ -176,12 +177,12 @@ export function createEngineSlots(max = ENGINE_SLOTS) {
           s.cutoffSpot = spot.cutoff;
         }
         const before = s.idle + s.drive + s.rateIdle + s.rateDrive + s.level + s.pan * 0.1;
-        const acc = (speed - s.prevSpeed) / dt;
+        const acc = (speed - s.prevSpeed) / dt, accel = RULES[s.kind].accel;
         s.prevSpeed = speed;
-        s.accel += (Math.max(-ACCEL, Math.min(ACCEL, acc)) - s.accel) * smoothing(dt, TAU.mix);
+        s.accel += (Math.max(-accel, Math.min(accel, acc)) - s.accel) * smoothing(dt, TAU.mix);
         engineLevels(speed, s.kind, u ? u.mud || 0 : 0, s.mix);
         const km = smoothing(dt, TAU.mix), kr = smoothing(dt, TAU.rate);
-        const rev = REV * s.accel / ACCEL;
+        const rev = REV * s.accel / accel;
         s.idle += (s.mix.idle - s.idle) * km;
         s.drive += (s.mix.drive - s.drive) * km;
         s.rateIdle += (s.mix.rateIdle + rev - s.rateIdle) * kr;
