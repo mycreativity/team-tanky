@@ -71,7 +71,7 @@
 //   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
 // - Health bars: healthBarInto(unit, selected) decides which tanks get one, as in the sandbox;
-//   hqBarInto the two HQ bars (damaged or targeted).
+//   hqBarInto the two HQ bars (damaged).
 // Spray is not drawn online: it needs the navigation grid's mud on the client.
 // - The Workshop (story 06): the buy panel gets the own Workshop's queue (buildWs) and level; a tap on a locked buy button flashes
 //   [Build] (no Workshop) or selects the Workshop (one of too low a level), so [Upgrade · 200] shows in the options bar. A selected
@@ -81,7 +81,7 @@
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
-import { healthBarInto, smokePoints, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from '../ui/health_bars.js';
+import { healthBarInto, smokePoints, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent, haveSalvage } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
@@ -488,13 +488,13 @@ export function createOnline(level, stage, terrain, models, wear, {
   const liveOfKind = (kind) => capCount(structures, side, kind); // counts the whole cap group (both turret kinds)
   const _card = { state: 'ready', note: '' };
 
-  /** The health bars over damaged and selected tanks (main.js gives play.bars), as the sandbox's. */
+  /** The health bars over damaged tanks (main.js gives play.bars), as the sandbox's. */
   function drawBars(camera, size) {
     if (!play.bars || !camera || !size) return;
     let n = 0;
-    for (const s of structures) { // placed buildings: damaged, building up, or selected
+    for (const s of structures) { // placed buildings: damaged, building up or upgrading
       const max = structureMaxHp(s) || s.hp;
-      if (n >= BAR_MAX || s.ruin || !(max > 0) || (s.hp >= max && s.id !== selStructure && !(s.upgrade > 0 && s.side === side))) continue;
+      if (n >= BAR_MAX || s.ruin || !(max > 0) || (s.hp >= max && !(s.upgrade > 0 && s.side === side))) continue;
       _v.set(s.x, sampleHeight(level, s.x, s.z) + s.height + 2, s.z).project(camera);
       if (_v.z > 1 || _v.z < -1) continue;
       const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
@@ -507,7 +507,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
       it.progress = null; // the slot may have held a building's
-      if (!healthBarInto(u, selection.has(u.id), it)) continue; // fill and tone straight into the slot
+      if (!healthBarInto(u, it)) continue; // fill and tone straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
       _v.set(c.x, c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light), c.z).project(camera);
@@ -519,7 +519,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     }
     let h = 0;
     for (const hq of hqs) {
-      hqBarInto(hq, hqTargeted(units, selection.has, hq), _hq);
+      hqBarInto(hq, _hq);
       if (!_hq.visible) continue;
       _v.set(hq.x, sampleHeight(level, hq.x, hq.z) + HQ_BAR_ABOVE, hq.z).project(camera);
       if (_v.z > 1 || _v.z < -1) continue;

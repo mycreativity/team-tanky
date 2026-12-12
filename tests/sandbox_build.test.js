@@ -92,3 +92,18 @@ test('sandbox: a damaged known building smokes from its roof, a full or unseen o
   assert.equal(pts.length, 1 + 3, 'the list kept, 3 roof points for the 14 x 12 m Workshop');
   assert.equal(pts[1].maxHp, 900);
 });
+
+test('sandbox: a bar only over a damaged known building, never for a full one, selected or not (#173)', () => {
+  const { match, b } = setup();
+  const ws = giveWorkshop(match, 0);
+  b.frame(0.1, null);
+  const slots = [];
+  const place = (k) => { const it = { id: k.id }; slots.push(it); return it; };
+  b.tapOwn((k) => k.id === ws.id, false); // selects the full-health Workshop
+  b.barsInto(place);
+  assert.equal(slots.length, 0, 'full health, selected: no bar');
+  ws.hp = 450;
+  b.barsInto(place);
+  assert.equal(slots.length, 1);
+  assert.equal(slots[0].fill, 0.5);
+});

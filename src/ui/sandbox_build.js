@@ -139,11 +139,11 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
         buildMode.setConfirmAt(placing && ghost ? ghostAt?.(ghost) ?? null : null);
       }
     },
-    /** Health bar slots for the known buildings (damaged, building up, upgrading, selected) via `place(s) -> slot | null`. */
+    /** Health bar slots for the known buildings (damaged, building up, upgrading) via `place(s) -> slot | null`. */
     barsInto(place) {
       for (const k of known) {
         const max = structureMaxHp(k) || k.hp;
-        if (k.ruin || !(max > 0) || (k.hp >= max && k.id !== selStructure && !(k.upgrade > 0 && k.side === side()))) continue;
+        if (k.ruin || !(max > 0) || (k.hp >= max && !(k.upgrade > 0 && k.side === side()))) continue;
         const it = place(k);
         if (!it) continue;
         it.fill = Math.max(0, Math.min(1, k.hp / max)); it.tone = k.hp / max < 0.3 ? 'critical' : 'ok';
