@@ -1,7 +1,7 @@
 // The level's camo tones (src/render/camo_tones.js, issue #111): the camo kinds (Bison, Jackal, Scorpion) wear their
-// side's "green tank" scheme, leaning a little towards the colours of the level's own ground, with a contrast floor so
+// side's camo scheme, leaning a little towards the colours of the level's own ground, with a contrast floor so
 // a unit never vanishes into the ground (judged on the area-weighted colour against the ground's mean, OKLab). The
-// sides are told apart by their logos, not by the hull, so there are no blue / red rules any more.
+// sides stay apart on the level too (#174: west cool and dark, east warm and lighter).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { SIDES } from '../src/ui/sides.js';
 import { GROUND } from '../src/world/level.js';
 import { WATER_LEVEL } from '../src/world/navgrid.js';
-import { groundTones, camoTones, levelCamoTones, contrastOf, oklab, linearOf, hexOf, CAMO_LEAN, CONTRAST_FLOOR } from '../src/render/camo_tones.js';
+import { groundTones, camoTones, levelCamoTones, contrastOf, oklab, linearOf, hexOf, AREA, CAMO_LEAN, CONTRAST_FLOOR } from '../src/render/camo_tones.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
@@ -37,7 +37,7 @@ const only = (name) => { const w = new Array(8).fill(0); w[GROUND.indexOf(name)]
 const close = (a, b, eps = 1e-6) => a.every((v, k) => Math.abs(v - b[k]) < eps);
 
 /** The rules for one set of schemes against the environment `env` (groundTones), issue #111. */
-function assertSchemes(tones, env, where) {
+function assertSchemes(tones, env, where, minLight = 0.05, minApart = 0.07) {
   const g = oklab(env.mean);
   for (const side of [0, 1]) {
     assert.equal(tones[side].length, 3, `${where}: side ${side} has three tones`);
@@ -56,9 +56,18 @@ function assertSchemes(tones, env, where) {
     const c = contrastOf(tones[side], env.mean);
     assert.ok(c >= CONTRAST_FLOOR - 1e-3, `${where}: side ${side} contrast ${c.toFixed(3)} below the floor ${CONTRAST_FLOOR}`);
   }
-  // the two schemes stay two: east's sand stripes stay much lighter than west's earth brown
+  // the two schemes stay two (#174): east's sand stripes much lighter than west's blue-grey, and the area-weighted
+  // colours apart after the lean and the floor: east the lighter and the warmer (OKLab hue), and apart in OKLab
   assert.ok(luminance(tones[1][1]) > 1.8 * luminance(tones[0][1]), `${where}: east's second tone ${tones[1][1]} against west's ${tones[0][1]}`);
+  const [w, e] = tones.map((t) => oklab(mixOf(t)));
+  const hue = (t) => (Math.atan2(t[2], t[1]) * 180) / Math.PI;
+  assert.ok(e[0] - w[0] >= minLight, `${where}: east ${(e[0]).toFixed(3)} not lighter than west ${(w[0]).toFixed(3)} by ${minLight}`);
+  assert.ok(hue(w) - hue(e) >= 40, `${where}: west's hue ${hue(w).toFixed(0)} not cooler than east's ${hue(e).toFixed(0)}`);
+  const d = Math.hypot(e[0] - w[0], e[1] - w[1], e[2] - w[2]);
+  assert.ok(d >= minApart, `${where}: the sides ${d.toFixed(3)} apart, under ${minApart}`);
 }
+/** Linear area-weighted colour of three tones (AREA). */
+const mixOf = (tones) => { const m = [0, 0, 0]; tones.forEach((hex, k) => linearOf(hex).forEach((v, c) => { m[c] += AREA[k] * v; })); return m; };
 
 test('camo tones: colour helpers round-trip (sRGB hex, linear, OKLab)', () => {
   for (const hex of ['#375a66', '#b85c3c', '#000000', '#ffffff', '#85827c']) assert.equal(hexOf(linearOf(hex)), hex);
@@ -149,7 +158,7 @@ for (const name of PLAYABLE) {
     const ms = performance.now() - t0;
     const tones = camoTones(env);
     assert.deepEqual(levelCamoTones(level, GROUND_COLORS), tones);
-    assertSchemes(tones, env, name);
+    assertSchemes(tones, env, name, 0.08, 0.1);
     // the tones really moved off the scheme (the lean)
     for (const side of [0, 1]) for (const k of [0, 1, 2]) assert.notEqual(tones[side][k], SIDES[side].camo[k]);
     // no wall-clock assertion (a loaded CI runner flakes); the time is logged below

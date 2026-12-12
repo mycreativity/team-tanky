@@ -526,7 +526,7 @@ def _heavy_marks(p, n, part, texel):
                 return SIGN_G
     if part == 2 and n.z > 0.7:  # the turret roof: rims round the two hatches
         for hy in (0.4, -0.38):
-            d = math.hypot(x - (-0.7), y - hy)
+            d = math.hypot(x - (-0.45), y - hy)  # tanks.heavy_turret's hatches (#174: moved 25 cm forward)
             if 0.305 < d < 0.34:
                 return RIM_G
     if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.8:  # the skirts' outer faces

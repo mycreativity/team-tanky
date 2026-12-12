@@ -818,7 +818,7 @@ def heavy_turret(s, far, ring_p):
         whip(g, tx - 1.55, side * 0.95, z1, s["antenna"])
     # #111 (the owner): the side's logo big on the turret: on the roof behind the hatches (kept on the far model) and on
     # both sides between the side boxes and the cheeks; the number is on the glacis (heavy_hull)
-    logo_plate(g, (tx - 1.22, 0.0, z1), UP, 1.1, P_TURRET, pt, right=(0.0, -1.0, 0.0))
+    logo_plate(g, (tx - 1.1, 0.0, z1), UP, 1.35, P_TURRET, pt, right=(0.0, -1.0, 0.0))  # #174: 1.1 m before
     wedge_side_logos(g, tx, outline, z0, z1, b, 0.18, z0 + 0.4, 0.58, pt)
     if far:
         return g
@@ -827,8 +827,8 @@ def heavy_turret(s, far, ring_p):
     box_at(g, (tx + 0.665, 0.72, z1 + 0.27), (0.02, 0.26, 0.14), P_METAL, glow(GLASS))
     shapes.bevel_box(g, (tx + 0.7, -0.75, z1 + 0.06), (0.4, 0.3, 0.16), P_TURRET, pt, bevel=0.04)
     box_at(g, (tx + 0.905, -0.75, z1 + 0.08), (0.02, 0.22, 0.08), P_METAL, glow(GLASS))
-    for y in (0.4, -0.38):
-        shapes.wheel(g, (tx - 0.35, y, z1 + 0.04), UP, 0.3, 0.08, 12, P_TURRET, pt, rim=0.82, hub=0.45)
+    for y in (0.4, -0.38):  # #174: 25 cm further forward than before, for the bigger logo behind them
+        shapes.wheel(g, (tx - 0.1, y, z1 + 0.04), UP, 0.3, 0.08, 12, P_TURRET, pt, rim=0.82, hub=0.45)
     return g  # the roof's vent grille is painted in the mask (paint_mask.HEAVY_GRILLES)
 
 
@@ -973,7 +973,7 @@ def light_hull(s, far):
     # #111: the side's logo big on the rear deck (the weapon station is too small for a big one; it carries its own,
     # light_turret), the tactical number on the "bonnet", the glacis ahead of the turret, facing up and read from the
     # rear (the owner); both kept on the far model
-    logo_plate(g, (-1.95, 0.0, deck), UP, 1.0, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    logo_plate(g, (-1.8, 0.0, deck), UP, 1.3, P_HULL, pt, right=(0.0, -1.0, 0.0))  # #174: 1.0 m before
     number_plate(g, (1.7, 0.0, 1.805), (0.322, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0, 0.0))
     if far:
         return g
@@ -1637,8 +1637,8 @@ def arty_pod(s, far, gun_p):
     # #111: the side's logo big on the pod (the Scorpion's turret): on its top for the camera and on both sides between
     # the ribs
     for side in (1, -1):
-        logo_plate(g, (x0 + 1.33, side * w / 2, gun_p.z + 0.2), (0.0, side, 0.0), 0.66, P_GUN, pt)
-    logo_plate(g, (x0 + 1.33, 0.0, gun_p.z + h1), UP, 1.2, P_GUN, pt, right=(0.0, -1.0, 0.0))
+        logo_plate(g, (x0 + 1.33, side * w / 2, gun_p.z + 0.2), (0.0, side, 0.0), 0.84, P_GUN, pt)  # #174: 0.66 m before
+    logo_plate(g, (x0 + 1.33, 0.0, gun_p.z + h1), UP, 1.3, P_GUN, pt, right=(0.0, -1.0, 0.0))  # #174: 1.2 m before
     if far:  # the tube face, a dark plate reaching the mouths' rims (the muzzle is at it)
         box_at(g, (tip.x - 0.05, 0.0, gun_p.z + s["rise"]), (0.1, 1.3, 0.7), P_METAL, glow(GRILLE))
         return g
@@ -1836,7 +1836,7 @@ def mort_hull(s, far):
     # #111: the tactical number big on the cab's roof (read from the rear) beside the side's logo, the number on the bed walls'
     # sides and the tailgate, the logo on the doors
     number_plate(g, (1.46, -0.38, 2.5), UP, 0.5, P_HULL, pt, right=(0.0, -1.0, 0.0))
-    logo_plate(g, (1.46, 0.48, 2.5), UP, 0.5, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    logo_plate(g, (1.46, 0.52, 2.5), UP, 0.58, P_HULL, pt, right=(0.0, -1.0, 0.0))  # #174: 0.5 m before
     for side in (1, -1):
         number_plate(g, (-1.25, side * MORT_W, deck + wh / 2), (0.0, side, 0.0), 0.3, P_HULL, pt)
         logo_plate(g, (1.47, side * MORT_W, 1.51), (0.0, side, 0.0), 0.42, P_HULL, pt)
@@ -2083,7 +2083,7 @@ def lynx_turret(s, far, ring_p):
     # one whip antenna at the back left corner (kept on the far model: it sets its height)
     whip(g, tx - 0.86, 0.56, z1, s["antenna"])
     # #111: the side's logo on the roof behind the hatches (kept far) and on both sides; the number is on the glacis
-    logo_plate(g, (tx - 0.76, -0.06, z1), UP, 0.5, P_TURRET, pt, right=(0.0, -1.0, 0.0))
+    logo_plate(g, (tx - 0.76, -0.06, z1), UP, 0.6, P_TURRET, pt, right=(0.0, -1.0, 0.0))  # #174: 0.5 m before
     wedge_side_logos(g, tx, outline, z0, z1, b, -0.12, z0 + 0.3, 0.34, pt)
     if far:
         return g
@@ -2343,7 +2343,7 @@ def salvage_crane(s, far, ring_p):
     for side in (1, -1):
         number_plate(g, (tx - 0.88, side * 0.75, (lo + hi) / 2), (0.0, side, 0.0), 0.34, P_TURRET, pt)
     # #111: the side's logo on the housing's roof behind the jib's cheeks (the Mule's turret), for the camera (kept far)
-    logo_plate(g, (tx - 0.27, 0.0, top), UP, 0.6, P_TURRET, pt, right=(0.0, -1.0, 0.0))
+    logo_plate(g, (tx - 0.29, 0.0, top), UP, 0.64, P_TURRET, pt, right=(0.0, -1.0, 0.0))  # #174: 0.6 m before
     if far:
         return g
     # cheek plates either side of the jib's root, on the roof's front
@@ -2678,12 +2678,12 @@ def render_checks(cam, kinds):
 # check tints for the mask (not the game's sides): (paint, second tone, third tone)
 def kind_tones(kind, side=0):
     """The three tones (sRGB, as hexc) R picks for `kind` on side `side`, read from src/ui/sides.js (#111): a camo kind the
-    side's scheme (SIDES camo), the Mule and the Hare their KIND_PAINT, anything else (a building) BUILDING_PAINT."""
+    side's scheme (SIDES camo), the Mule and the Hare their side's KIND_PAINT, anything else (a building) BUILDING_PAINT."""
     text = open(os.path.join(kit.ROOT, "src", "ui", "sides.js"), encoding="utf-8").read()
     short = kind.replace("tank_", "")
-    m = re.search(r"\s%s: \['(#[0-9a-f]{6})', '(#[0-9a-f]{6})', '(#[0-9a-f]{6})'\]" % short, text)
+    m = re.search(r"\s%s: \[(\[[^\]]*\]), (\[[^\]]*\])\]" % short, text)  # per side (#174): [[west], [east]]
     if m and short not in ("heavy", "light", "artillery", "mortar", "lynx"):
-        return tuple(hexc(h) for h in m.groups())
+        return tuple(hexc(h) for h in re.findall(r"'(#[0-9a-f]{6})'", m.group(side + 1)))
     if kind in CAMO_KINDS:
         rows = re.findall(r"\['(#[0-9a-f]{6})', '(#[0-9a-f]{6})', '(#[0-9a-f]{6})'\]", text.split("const CAMO = ")[1].split(";")[0])
         return tuple(hexc(h) for h in rows[side])

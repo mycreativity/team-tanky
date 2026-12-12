@@ -511,8 +511,8 @@ const TANK_LIGHT = /* glsl */ `
   // margin, a far logo never reaches a neighbouring cell's ink (it aliases a little instead of bleeding).
   vec2 emblemDx = dFdx(vTankPlate), emblemDy = dFdy(vTankPlate);
   float emblemSqueeze = min(1.0, 2.0 / max(max(length(emblemDx), length(emblemDy)) * ${EMBLEM_CELL.toFixed(1)}, 1e-6));
-  emblemDx *= emblemSqueeze / uEmblemGrid;
-  emblemDy *= emblemSqueeze / uEmblemGrid;
+  emblemDx *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid; // the plate spans the cell inside its margin
+  emblemDy *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid;
   float markedG = 1.0, markedWear = 0.0; // marked metal (_part 7): G's factor (1 at G 128) and B's share
   if (uHasMask > 0.5) {
     // The mask (before mud, soot, char and memory, which go on top): the camo tone by R (linear
@@ -542,8 +542,10 @@ const TANK_LIGHT = /* glsl */ `
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
       if (tankLogoOn < 0.5) discard;
       vec2 cell = vec2(mod(uEmblem, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(uEmblem / uEmblemGrid.x));
+      // #174: the plate shows the cell inside its empty margin, so the keyline's outer edge meets the plate's edge (the
+      // logo as large as the plate allows)
       float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)}; // the cell's empty margin
-      vec2 logoUv = (cell + clamp(vTankPlate - vec2(4.0, 0.0), inset, 1.0 - inset)) / uEmblemGrid;
+      vec2 logoUv = (cell + inset + clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0) * (1.0 - 2.0 * inset)) / uEmblemGrid;
       vec3 logo = textureGrad(uEmblems, logoUv, emblemDx, emblemDy).rgb;
       if (logo.g < 0.5) discard;
       tankPaint = mix(uKeyline, uLogo, smoothstep(${LOGO_EDGE[0]}, ${LOGO_EDGE[1]}, logo.r));

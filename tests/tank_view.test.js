@@ -30,7 +30,7 @@ test('without a mask: uHasMask 0; no kind (a building, base_view.js and structur
   assert.equal(createTankMaterial(shared).userData.own.uHasMask.value, 0);
 });
 
-test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mule and the Hare their own paint on both sides, the accent per side', () => {
+test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mule and the Hare their own paint per side, the accent per side', () => {
   const tex = new THREE.Texture();
   for (const side of [0, 1]) {
     for (const kind of ['heavy', 'light', 'artillery']) {
@@ -45,9 +45,9 @@ test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mu
     }
     for (const kind of ['salvage', 'buggy']) {
       const own = createTankMaterial(shared, side, tex, null, { kind }).userData.own;
-      close(own.uPaint.value, KIND_PAINT[kind][0]);
-      close(own.uCamo1.value, KIND_PAINT[kind][1]);
-      close(own.uCamo2.value, KIND_PAINT[kind][2]);
+      close(own.uPaint.value, KIND_PAINT[kind][side][0]);
+      close(own.uCamo1.value, KIND_PAINT[kind][side][1]);
+      close(own.uCamo2.value, KIND_PAINT[kind][side][2]);
       close(own.uFlag.value, SIDES[side].accent);
     }
   }
@@ -71,7 +71,7 @@ test("setCamoTones: the level's schemes reach the camo materials already made an
       close(own.uCamo1.value, tones[side][1]);
       close(own.uCamo2.value, tones[side][2]);
     }
-    close(mule.uPaint.value, KIND_PAINT.salvage[0]);
+    close(mule.uPaint.value, KIND_PAINT.salvage[0][0]);
   } finally {
     setCamoTones(null);
   }
@@ -196,7 +196,9 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   // a far logo never takes a neighbouring cell's ink: the sample stays inside the cell's empty margin and the
   // footprint at 2 texels (mip level 1 at most)
   assert.ok(at(`float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};`) < emblem, 'the sample inside the margin');
-  assert.match(f, /clamp\(vTankPlate - vec2\(4\.0, 0\.0\), inset, 1\.0 - inset\)/);
+  // #174: the plate spans the cell inside its margin (the keyline's edge on the plate's edge, the logo as large as the
+  // plate allows), so the sample's centre is never nearer the cell's edge than the margin
+  assert.match(f, /\(cell \+ inset \+ clamp\(vTankPlate - vec2\(4\.0, 0\.0\), 0\.0, 1\.0\) \* \(1\.0 - 2\.0 \* inset\)\) \/ uEmblemGrid/);
   assert.match(f, /min\(1\.0, 2\.0 \/ max\(max\(length\(emblemDx\), length\(emblemDy\)\) \* 64\.0, 1e-6\)\)/, 'the footprint held to 2 texels');
   assert.ok(at('emblemSqueeze') < at('if (uHasMask > 0.5)'), 'the derivatives outside the branches');
   assert.ok(emblem < at('if (logo.g < 0.5) discard;'), 'a decal: nothing round the keyline');
