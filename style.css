@@ -128,7 +128,7 @@
   --tap: 44px;                    /* the smallest thumb target */
   --control: 48px;                /* a button over the island ([Box], the options) */
   --control-l: 52px;              /* the primary button */
-  --box-w: 64px;                  /* a control's least width; the side switch and the context row keep this gap at the left */
+  --box-w: 64px;                  /* a control's least width; the context row keeps this gap at the left */
   --tile-w: 86px;                 /* a buy tile */
   --tile-h: 66px;
   --hud-h: 32px;                  /* every dock of the match HUD is this high (issue #106): the lines under it are placed from this */
@@ -683,7 +683,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #side-switch {
   --side-switch-w: 88px; /* each half; fixed, so the options bar can start right of it (below) */
   position: absolute;
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3)); /* right of [Box] */
+  left: max(var(--edge), env(safe-area-inset-left)); /* the bottom-left corner: [Box] is under the menu button (#161) */
   bottom: max(var(--edge), env(safe-area-inset-bottom));
   display: flex;
   gap: 2px;
@@ -785,7 +785,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   pointer-events: none;
 }
 /* The sandbox: right of the West / East switch (two halves of 88 px and the 2 px between them). */
-#controls:has(#side-switch) .context-row { left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3) + 2 * 88px + 2px + var(--space-4)); }
+#controls:has(#side-switch) .context-row { left: calc(max(var(--edge), env(safe-area-inset-left)) + 2 * 88px + 2px + var(--space-4)); }
 #controls .context-status {
   order: 1; /* left of the dock: the row runs from the right */
   flex: 0 1 auto;
