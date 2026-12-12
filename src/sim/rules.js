@@ -119,9 +119,10 @@ export const RULES = {
   // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
   // extra seconds a tree (plus `fallTime`), so it only fells for a real shortcut; it pushes the tree over along its heading and waits
   // `fallTime` seconds until it is down. A falling pine knocks over at most `chainMax` more fellable pines in its fall line within
-  // `chainLength` metres. A missed shell landing within `shellFell` metres of a fellable pine fells it (`heavyOnly` 1: only the Bison's
-  // shells, 0: every shell). A fallen pine gives no cover and blocks nothing: its cells reopen once it is down.
-  trees: { denseCount: 4, denseRadius: 6, fellCost: 6, fallTime: 1.5, chainLength: 6, chainMax: 2, shellFell: 1.5, heavyOnly: 1 },
+  // `chainLength` metres. A missed shell landing within `shellFell` metres of a fellable pine fells it when a unit's own gun fired
+  // it: a cannon (Jackal, Bison, Lynx) while `cannonShells` is 1, the Beetle's mortar while `mortarShells` is 1 (owner, #175); never the
+  // Buggy's machine gun, the Scorpion's rockets, the turrets or the HQ's launcher. A fallen pine gives no cover and blocks nothing: its cells reopen once it is down.
+  trees: { denseCount: 4, denseRadius: 6, fellCost: 6, fallTime: 1.5, chainLength: 6, chainMax: 2, shellFell: 1.5, cannonShells: 1, mortarShells: 1 },
   // The Workshop (story 06): the extra tank building. Level 1 unlocks the Bison (built and repaired there); a paid upgrade (upgradeCost,
   // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
   // A second upgrade at level 2, the Rocket rack (rackCost, rackTime seconds; story 01), makes it level 3: Scorpion volleys of artillery.rackVolley.

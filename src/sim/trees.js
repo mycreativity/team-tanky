@@ -36,10 +36,13 @@
 //
 // Shells (fellNear, from combat.js on a miss on land): every fellable standing pine whose trunk edge lies within
 // RULES.trees.shellFell metres of where the shell lands falls, away from the impact (along the shell's flight when it
-// lands on the trunk's centre), nearest first, each with its chain. With RULES.trees.heavyOnly 1 only the shells of a
-// kind with `fells` (the Bison's) do this.
+// lands on the trunk's centre), nearest first, each with its chain. Only a shell a unit's own gun fired does this
+// (shellFells, owner on #175): a cannon (kinds.js gun 'cannon': Jackal, Bison, Lynx) while RULES.trees.cannonShells is 1,
+// the Beetle's mortar while RULES.trees.mortarShells is 1; never the Buggy's machine gun, the Scorpion's rockets, a turret or
+// the HQ's launcher.
 
 import { RULES } from './rules.js';
+import { KINDS } from './kinds.js';
 import { TANK_RADIUS, forEachCellInCircle } from '../world/navgrid.js';
 import { baseDistance } from '../world/level.js';
 import { circlesNear, fellTrees } from './structures.js';
@@ -198,13 +201,19 @@ export function fellAt(match, tank, o) {
   return true;
 }
 
+/** Whether a missed shell of unit kind `kind`'s own gun may fell pines (see the header); combat.js puts it on the shell as `fells`. */
+export function shellFells(kind) {
+  const gun = KINDS[kind]?.gun, { cannonShells, mortarShells } = RULES.trees;
+  return (gun === 'cannon' && cannonShells > 0) || (gun === 'mortar' && mortarShells > 0);
+}
+
 /**
- * A shell missed and landed on land at (x, z), flying along (fx, fz) (see the header); `fells`: it came from a kind
- * that fells (kinds.js). Returns the number of pines it knocked over (not counting their chains).
+ * A shell missed and landed on land at (x, z), flying along (fx, fz) (see the header); `fells`: its shooter's gun may
+ * fell pines (shellFells). Returns the number of pines it knocked over (not counting their chains).
  */
 export function fellNear(match, x, z, fx, fz, fells) {
-  const { shellFell, heavyOnly } = RULES.trees;
-  if (!match.fallen || shellFell <= 0 || (heavyOnly && !fells)) return 0;
+  const { shellFell } = RULES.trees;
+  if (!match.fallen || shellFell <= 0 || !fells) return 0;
   const hit = [];
   for (const c of circlesNear(match.level, x, z, shellFell + 1)) {
     const p = c.p;

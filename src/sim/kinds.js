@@ -7,7 +7,7 @@
 // engine / shot: which engine loop pair / shot sound the kind uses (salvage has no loop: see soundscape.js)
 // manual: true = the Scorpion: no gun in combat.js's sense; deployed it fires by itself or at a tapped target (artillery.js, issue #160)
 // max: at most this many per side, alive or queued (match.js orderBuy refuses 'max'); none: only RULES.unitCap
-// fells: true = it knocks over fellable pines on its route and its missed shells fell them (issue #33, src/sim/trees.js); only the Bison
+// fells: true = it knocks over fellable pines on its route (issue #33, src/sim/trees.js); only the Bison. Missed shells: trees.js shellFells (gun 'cannon' or 'mortar', #175)
 // indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
