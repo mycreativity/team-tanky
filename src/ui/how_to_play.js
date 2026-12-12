@@ -141,7 +141,7 @@ export function createHowToPlay({ onOpen = () => {}, table = undefined } = {}) {
   const tanks = document.createElement('div');
   tanks.className = 'htp-tanks';
   const counters = []; // [kind, <p>]: the strong / weak lines, written again on open (a rules diff may come after the sheet is made)
-  const writeCounters = () => { for (const [kind, p] of counters) { p.textContent = counterText(kind, table); p.hidden = !p.textContent; } };
+  const writeCounters = () => { for (const [kind, p] of counters) { p.textContent = counterText(kind, table, false); p.hidden = !p.textContent; } };
   for (const t of TANK_CARDS) {
     const cell = document.createElement('section');
     cell.className = 'htp-cell htp-tank-card';

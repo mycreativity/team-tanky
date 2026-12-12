@@ -38,7 +38,7 @@ const OPTION = {
 
 // Strong / weak against (issue #164): derived from RULES.damageTable, never typed. An armour class reads as its units (Hare, Beetle, ...).
 const ARMOUR_WORD = { light: 'light', medium: 'medium', heavy: 'heavy' };
-const armourText = (a) => (a === 'building' ? 'buildings' : `${ARMOUR_WORD[a]} armour (${UNIT_KINDS.filter((k) => KINDS[k].armour === a).map((k) => UNIT_NAMES[k]).join(', ')})`);
+const armourText = (a, names) => (a === 'building' ? 'buildings' : `${ARMOUR_WORD[a]} armour${names ? ` (${UNIT_KINDS.filter((k) => KINDS[k].armour === a).map((k) => UNIT_NAMES[k]).join(', ')})` : ''}`);
 
 /** The armour classes `kind`'s weapon does more (strong) and less (weak) than its plain damage to, by `table`: {strong, weak}. */
 export function counterOf(kind, table = RULES.damageTable) {
@@ -49,13 +49,14 @@ export function counterOf(kind, table = RULES.damageTable) {
 
 /**
  * "Strong against light armour (Hare, Beetle, Scorpion). Weak against buildings." for a unit or turret kind, from `table`; "Same damage
- * against every armour." with a flat row; '' for a kind without a weapon (the salvage tank, the Workshop).
+ * against every armour." with a flat row; '' for a kind without a weapon (the salvage tank, the Workshop). `names` false: the armour
+ * classes without their units, "Strong against medium, heavy armour. Weak against light armour, buildings." (How to play's narrow cards).
  */
-export function counterText(kind, table = RULES.damageTable) {
+export function counterText(kind, table = RULES.damageTable, names = true) {
   if (!weaponOf(kind)) return '';
   const { strong, weak } = counterOf(kind, table);
   if (!strong.length && !weak.length) return 'Same damage against every armour.';
-  const line = (word, list) => (list.length ? `${word} against ${list.map(armourText).join(', ')}.` : '');
+  const line = (word, list) => (list.length ? `${word} against ${list.map((a) => armourText(a, names)).join(', ')}.` : '');
   return [line('Strong', strong), line('Weak', weak)].filter(Boolean).join(' ');
 }
 
