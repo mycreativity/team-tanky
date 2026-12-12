@@ -254,12 +254,12 @@ test('the HQ does not fire at a tank out of range, out of sight, own side, or af
 });
 
 test('HQ shots are deterministic per seed and deal RULES.hq.defence.damage per hit', () => {
-  const a = run(underFire(8), 600), b = run(underFire(8), 600);
+  const a = run(underFire(15), 600), b = run(underFire(15), 600);
   assert.deepEqual(a, b);
   const hits = a.filter((e) => e.type === 'hit' && e.id > 0 && e.damage > 0);
   assert.ok(hits.length >= 1);
   for (const h of hits) assert.equal(h.damage, RULES.hq.defence.damage);
-  assert.notDeepEqual(run(underFire(8, { seed: 7 }), 600), a);
+  assert.notDeepEqual(run(underFire(15, { seed: 7 }), 600), a);
 });
 
 test('Hornet rockets fly an arc: apex scales with distance, flight time is the arc length over the speed, damage 20', () => {
@@ -276,4 +276,28 @@ test('Hornet rockets fly an arc: apex scales with distance, flight time is the a
   assert.ok(Math.abs(arcLength({ x: e.x, y: e.y, z: e.z }, e.to, e.arc) / d.shellSpeed - e.flight) < 1e-9);
   const mid = shellAt({ x: e.x, y: e.y, z: e.z }, e.to, e.arc, 0.5);
   assert.ok(Math.abs(mid.y - ((e.y + e.to.y) / 2 + e.arc)) < 1e-9);
+});
+
+test('#171: the HQ launcher never fires inside minRange 12, fires between minRange and range, and drops a lock that drives inside', () => {
+  const d = RULES.hq.defence;
+  assert.equal(d.minRange, 12);
+  assert.equal(hqShots(run(underFire(d.minRange - 2), 400)).length, 0, 'inside minRange');
+  assert.ok(hqShots(run(underFire(d.minRange + 3), 400)).length >= 1, 'just outside it');
+  assert.ok(hqShots(run(underFire(d.range - 3), 400)).length >= 1, 'near the range');
+  const m = underFire(25, { extra: [{ side: 0, kind: 'heavy', x: 0, z: 0 }] }); // a second tank, far away (out of range)
+  const hq = m.hqs[1], t = m.tanks[0], far = m.tanks[1];
+  far.x = hq.x + 500; far.z = hq.z;
+  run(m, 5);
+  assert.equal(hq.lock, t.id, 'locked');
+  t.x = hq.x - hq.length / 2 - (d.minRange - 4); // drives inside
+  run(m, 1);
+  assert.equal(hq.lock, null, 'released: nothing else valid, it holds fire');
+  const other = underFire(25, { extra: [{ side: 0, kind: 'heavy', x: 0, z: 0 }] });
+  const h2 = other.hqs[1], a = other.tanks[0], b = other.tanks[1];
+  b.x = h2.x - h2.length / 2 - 30; b.z = h2.z + 3;
+  run(other, 60);
+  a.x = h2.x - h2.length / 2 - 2; a.z = h2.z;
+  h2.lock = a.id;
+  run(other, 60);
+  assert.equal(h2.lock, b.id, 'picks another valid target');
 });

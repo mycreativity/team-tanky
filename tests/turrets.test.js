@@ -283,13 +283,13 @@ test('the turrets are deterministic: the same match twice gives the same events'
 
 test('the HQ\'s Hornet fires exactly as before story 05 (a seeded comparison, hash of the events of four duels recorded on the previous code)', () => {
   const h = createHash('sha1');
-  for (const [gap, seed] of [[8, 1], [20, 3], [30, 5], [33, 9]]) {
+  for (const [gap, seed] of [[15, 1], [20, 3], [30, 5], [33, 9]]) {
     const l = sited(), hq = createHqs(l)[1];
     const m = createMatch(l, buildNavGrid(l), { mode: 'sandbox', opening: false, seed });
     m.tanks = [mk({ id: m.nextId++, side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - gap, z: hq.z }), mk({ id: m.nextId++, side: 0, kind: 'light', x: hq.x - hq.length / 2 - gap - 6, z: hq.z + 5 })];
     for (let i = 0; i < 800; i++) { stepMatch(m); h.update(JSON.stringify(drainEvents(m))); }
   }
-  assert.equal(h.digest('hex'), '57ac537aa5b0054089b88582fd73824142ae7476');
+  assert.equal(h.digest('hex'), 'e1ff0d0dc3f506d147ac426c75ae3686885ad941');
 });
 
 test('the build cards: both turret cards say "Max 4" when the group is full, the selected line shows name and health', () => {
@@ -309,4 +309,28 @@ test('the rocket turret\'s minRange must stay below its range, whichever of the 
   assert.equal(checkDiff({ structure: { rocketTurret: { minRange: 70 } } }, d).problems.length, 1);
   assert.equal(checkDiff({ structure: { rocketTurret: { range: 5 } } }, d).problems.length, 1);
   assert.equal(checkDiff({ structure: { rocketTurret: { minRange: 20, range: 70 } } }, d).problems.length, 0);
+  assert.equal(checkDiff({ hq: { defence: { minRange: 40 } } }, d).problems.length, 1, '#171: the HQ launcher too');
+  assert.equal(checkDiff({ hq: { defence: { range: 10 } } }, d).problems.length, 1);
+  assert.equal(checkDiff({ hq: { defence: { minRange: 10, range: 40 } } }, d).problems.length, 0);
+});
+
+test('#171: the Hornet turret holds fire inside 20 m, fires from 20 m to 60 m, and drops a lock that comes inside', () => {
+  const rule = RULES.structure.rocketTurret;
+  assert.equal(rule.minRange, 20);
+  for (const d of [rule.minRange - 3, 10]) { const c = matchWith(sited()); const sc = turret(c, 'rocketTurret'); target(c, sc, d); assert.equal(shotsOf(run(c, 200), sc.id).length, 0, `${d} m`); }
+  const mid = matchWith(sited()); const sm = turret(mid, 'rocketTurret'); target(mid, sm, rule.minRange + 3);
+  assert.ok(shotsOf(run(mid, 200), sm.id).length >= 1, 'just outside minRange');
+  const far = matchWith(sited()); const sf = turret(far, 'rocketTurret'); target(far, sf, rule.range - 5);
+  assert.ok(shotsOf(run(far, 200), sf.id).length >= 1, 'near the range');
+  const m = matchWith(sited()); const s = turret(m, 'rocketTurret'); const t = target(m, s, 40);
+  run(m, 5);
+  assert.equal(s.lock, t.id);
+  t.x = s.x + 8; t.z = s.z;
+  run(m, 1);
+  assert.equal(s.lock, null, 'released');
+  const keep = matchWith(sited()); const sk = turret(keep, 'rocketTurret'); const a = target(keep, sk, 40, 0), b = target(keep, sk, 50, 5);
+  sk.lock = a.id; run(keep, 5);
+  a.x = sk.x + 8; a.z = sk.z;
+  run(keep, 2);
+  assert.equal(sk.lock, b.id, 'another valid target');
 });

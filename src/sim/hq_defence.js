@@ -1,6 +1,6 @@
 // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; 7 December: 20 damage, rockets fly an arc, see RULES.hq.defence.arc and combat.js shellAt).
 // Pure JavaScript. Each live HQ fires at the nearest live enemy tank (any kind) whose distance to
-// its footprint (hqGap) is at most RULES.hq.defence.range and that the launcher sees: the line of
+// its footprint (hqGap) is at most RULES.hq.defence.range and at least its minRange (issue #171), and that the launcher sees: the line of
 // sight runs from the footprint's edge towards the target (baseAimPoint, so its own box does not
 // block it) at the launcher's height, RULES.hq.defence.muzzleHeight above the floor (the highest ground
 // under the footprint, as the base view stands it), to SIGHT_HEIGHT above the target's ground

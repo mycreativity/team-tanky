@@ -200,6 +200,7 @@ const E = {
   'vision.rocketTurret': `Metres round a finished ${H} turret that its side sees. Higher: a turret doubles as a watch post.`,
   turretCap: 'Most turrets (both kinds together) a side may have standing. Owner: 4. Higher: a base can bristle with guns; 0: no turrets at all.',
   'hq.hp': 'Hit points of each side\'s base (HQ). Destroying it and every enemy Workshop wins the duel. Higher: bases last longer and fights run longer; lower: quicker rushes win.',
+  'hq.defence.minRange': `Metres from the base footprint inside which its ${H} rocket launcher cannot hit (rockets need room to arc). Higher: a bigger blind spot to dive into; 0: it may fire at its own wall.`,
   'hq.defence.range': `Metres from the base footprint within which its ${H} rocket launcher shoots enemy tanks it can see. Higher: bases are harder to approach; lower: tanks can come closer.`,
   'hq.defence.damage': `Hit points a ${H} rocket takes off a tank per hit. Higher: bases punish raiders harder; lower: they only annoy.`,
   'hq.defence.reload': `Seconds between two ${H} rockets. Higher: fires less often; lower: a stream of rockets.`,
