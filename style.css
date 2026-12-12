@@ -651,7 +651,7 @@ button, input { font-family: inherit; }
   pointer-events: none;
 }
 /* [Box] (issue #161): an icon-only square on the left edge, under the menu button's dock and above the battle log. */
-#select-box {
+#controls #select-box { /* #controls: outranks the control pill's min-width and padding */
   position: absolute;
   left: max(var(--edge), env(safe-area-inset-left));
   top: calc(var(--safe-t) + var(--hud-h) + var(--space-3));
