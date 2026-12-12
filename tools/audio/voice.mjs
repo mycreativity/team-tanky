@@ -116,7 +116,13 @@ export function voiceSounds(recipe, lines, files, meta) {
 export function voiceSoundsOnDisk(recipe) {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'audio', 'voice.json'), 'utf8'));
   const files = fs.existsSync(RAW) ? fs.readdirSync(RAW) : [];
-  return voiceSounds(recipe, cfg.lines, files, (name) => JSON.parse(fs.readFileSync(path.join(RAW, `${name}.json`), 'utf8')));
+  return voiceSounds(recipe, cfg.lines, files, metaOf);
+}
+
+/** A take's request/response JSON, or {} when it is missing (a run that died between the .wav and the .json): such a take never counts. */
+function metaOf(name) {
+  const file = path.join(RAW, `${name}.json`);
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 }
 
 async function callOnce(key, body) {
@@ -132,6 +138,8 @@ async function main() {
   // every call costs money: an unknown or mistyped flag (e.g. --help) stops before any call
   const known = new Set(['--dry-run', '--line', '--takes', opt('--line'), opt('--takes')]);
   const unknown = args.filter((a) => !known.has(a));
+  const valueMissing = ['--line', '--takes'].filter((f) => args.includes(f) && (opt(f) === undefined || opt(f).startsWith('--')));
+  if (valueMissing.length) { console.error(`${valueMissing.join(' ')} needs a value`); process.exit(2); } // a bare --line would run every line
   if (unknown.length) { console.error(`unknown argument ${unknown.join(' ')}; use --dry-run, --line <id>, --takes <n>`); process.exit(2); }
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'audio', 'voice.json'), 'utf8'));
   const want = Number(opt('--takes') ?? cfg.takes);
@@ -143,26 +151,27 @@ async function main() {
   const key = dry ? null : fs.readFileSync(path.join(os.homedir(), '.config', 'openrouter', 'key'), 'utf8').trim();
   let made = 0, cost = 0;
   for (const line of lines) {
-    const good = (n) => spoken(line.text, JSON.parse(fs.readFileSync(path.join(RAW, `${takeName(line.id, n)}.json`), 'utf8')).response?.transcript);
-    for (const n of takesToMake(fs.readdirSync(RAW), line.id, want, good)) {
-      const name = takeName(line.id, n);
+    const good = (n) => spoken(line.text, metaOf(takeName(line.id, n)).response?.transcript);
+    for (let n of takesToMake(fs.readdirSync(RAW), line.id, want, good)) {
+      let name = takeName(line.id, n);
       const body = buildRequest(cfg, line);
       if (dry) { console.log(`would call ${cfg.model} for ${name}: "${line.text}"`); continue; }
       const t0 = Date.now();
       const r = await callOnce(key, body);
       if (!r.audio.length) throw new Error(`${name}: the response has no audio`);
       const pcm = Buffer.concat(r.audio.map((c) => Buffer.from(c, 'base64')));
+      // the call is paid: a number another run took meanwhile moves this take to the next free one ('wx' never overwrites)
+      while (fs.existsSync(path.join(RAW, `${name}.wav`)) || fs.existsSync(path.join(RAW, `${name}.json`))) name = takeName(line.id, ++n);
       const file = path.join(RAW, `${name}.wav`), meta = path.join(RAW, `${name}.json`);
-      if (fs.existsSync(file) || fs.existsSync(meta)) throw new Error(`${name} exists: takes are never overwritten`);
       const audio = wav(pcm);
-      fs.writeFileSync(file, audio);
+      fs.writeFileSync(file, audio, { flag: 'wx' });
       const usd = r.usage?.cost ?? null;
       fs.writeFileSync(meta, `${JSON.stringify({
         id: line.id, take: n, date: new Date().toISOString(), text: line.text,
         request: { ...body, messages: body.messages },
         response: { generation_id: r.id, transcript: r.transcript, usage: r.usage, cost: usd, seconds: Math.round((Date.now() - t0) / 100) / 10 },
         audio: { file: `${name}.wav`, format: `pcm16 ${PCM_RATE} Hz mono`, seconds: Math.round(pcm.length / 2 / PCM_RATE * 100) / 100, sha256: crypto.createHash('sha256').update(audio).digest('hex') },
-      }, null, 2)}\n`);
+      }, null, 2)}\n`, { flag: 'wx' });
       fs.appendFileSync(LOG, `${JSON.stringify({ name, model: cfg.model, voice: cfg.voice, cost: usd, generation_id: r.id, date: new Date().toISOString() })}\n`);
       made++; cost += usd ?? 0;
       console.log(`${name}: ${pcm.length / 2 / PCM_RATE} s, cost ${usd}`);

@@ -51,4 +51,6 @@ test('spoken: a take counts only when the transcript is the line; misses are not
   const meta = (name) => ({ audio: { sha256: 'h' }, response: { transcript: name.endsWith('t01') ? 'Something else.' : 'A.' } });
   const s = voiceSounds({ af: '', voiceAf: '' }, [{ id: 'vo_a', text: 'A.', when: 'w' }], files, meta);
   assert.deepEqual(Object.keys(s[0].candidates), ['t02']);
+  const noJson = (name) => (name.endsWith('t01') ? {} : meta(name)); // a run that died between the .wav and the .json
+  assert.deepEqual(Object.keys(voiceSounds({ af: '', voiceAf: '' }, [{ id: 'vo_a', text: 'A.', when: 'w' }], files, noJson)[0].candidates), ['t02']);
 });
