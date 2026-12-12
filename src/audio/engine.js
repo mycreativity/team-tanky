@@ -45,6 +45,7 @@
 // Manifest sounds with late: true (the commander's voice, #157) are fetched after all the others.
 // Sounds on the interface bus are outside the voice budget and its repeat guard (cues.js has its own):
 // an interface cue is never refused or evicted for combat noise, and a click never takes a combat slot.
+// status().dropped counts the effect sounds the budget or the repeat guard refused or evicted.
 // Buses (mix.js BUSES): effects, ambience, interface, music. The master follows the `sound`
 // setting and the ambience bus the `ambience` setting, live (squared: a slider is heard as
 // even steps). Hidden page: the context is suspended; play() starts nothing unless the
@@ -82,7 +83,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const bytes = new Map(); // name -> [ArrayBuffer] (fetched, not decoded yet)
   const buffers = new Map(); // name -> [AudioBuffer] (every variant decoded)
   let loading = false;
-  const info = { state: 'not started', decoded: 0, total: 0, failed: 0, manifest: true }; // audio.status(); manifest false: it did not load or parse
+  const info = { state: 'not started', decoded: 0, total: 0, failed: 0, manifest: true, interrupted: 0, dropped: 0 }; // audio.status(); manifest false: it did not load or parse
   const turn = new Map(); // name -> the variant an interface sound played last
   const failed = new Set(); // names of sounds that did not load or decode
   const waiting = new Set(); // loops asked for before their buffer and the context existed
@@ -261,12 +262,17 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       kick.connect(ctx.destination);
       kick.start();
       ctx.resume().catch(() => {});
+      // iOS interrupts the context (call, Siri, notification, another app's audio): count it and
+      // resume at once; iOS often allows that without a gesture. The taps below are the fallback.
+      let was = ctx.state; // count each move into 'interrupted' once, however the events bunch up
+      ctx.addEventListener?.('statechange', () => { if (ctx.state === 'interrupted' && was !== 'interrupted') info.interrupted++; was = ctx.state; resume(); });
+      for (const type of ['focus', 'pageshow']) globalThis.addEventListener?.(type, resume);
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) ctx.suspend().catch(() => {});
         else { quietUntil = performance.now() + BACK_QUIET_MS; resume(); }
       });
-      // pointerup too: iOS counts the end of a touch as the gesture
-      for (const type of ['pointerdown', 'pointerup']) document.addEventListener(type, resume, { capture: true, passive: true });
+      // pointerup too: iOS counts the end of a touch as the gesture; touchend and click are its real activation events
+      for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) document.addEventListener(type, resume, { capture: true, passive: true });
       decodeAll();
     },
 
@@ -307,8 +313,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       // handle the budget holds (and evicts or releases), so its nodes are filled in after.
       const voice = { source: null, gain: null };
       if (!ui) {
-        if (!voices.start(name, gain, now, now + buffer.duration / rate, voice)) return false;
-        if (voices.evicted) stopVoice(voices.evicted);
+        if (!voices.start(name, gain, now, now + buffer.duration / rate, voice)) { info.dropped++; return false; }
+        if (voices.evicted) { info.dropped++; stopVoice(voices.evicted); }
       }
       const source = voice.source = ctx.createBufferSource();
       const out = voice.gain = ctx.createGain();
