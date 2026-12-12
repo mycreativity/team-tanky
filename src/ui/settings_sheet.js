@@ -3,7 +3,7 @@
 // Sound: Sound and Ambience sliders and a Haptics switch (only where navigator.vibrate exists).
 // Display: Quality (Auto, High, Medium, Low), a "Show frame rate" switch and a Full screen row
 // (where the browser has it). Game: the rows later tasks add with sheet.addRow(element) (How to
-// play, Hints, Show hints again: above the Developer row; Leave match with {last: true}: under it)
+// play, Hints, Show hints again: above the Developer row; Leave match with {footer: true}: under every tab)
 // and the Developer row that opens the debug panel. The values live in settings.js; the sheet only
 // shows them. The head (title, tabs, close) stays; the body scrolls when a tab does not fit. The
 // sheet closes with [x], a tap outside it and Escape. It is DOM only and never asks for a canvas
@@ -52,7 +52,8 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   const body = el('div', 'sheet-body');
   const tabs = createTabs({ names: SETTINGS_TABS, key: 'tanky.tab.settings', label: 'Settings', body });
   head.append(tabs.list);
-  panel.append(head, body);
+  const foot = el('div', 'sheet-foot'); // under every tab: what must be one tap away, whichever tab is open (Leave match)
+  panel.append(head, body, foot);
   root.append(panel);
   const pane = (name) => {
     const rows = el('div', 'sheet-rows');
@@ -174,11 +175,12 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
     tabs,
     /**
      * A row for a later task: `.sheet-row` styled, in `tab` (Game by default), above Developer, or under
-     * it with `last` (Leave match).
+     * it with `last`; with `footer` under the tabs, always visible (Leave match).
      */
-    addRow(row, { wide = false, tab = 'Game', last = false } = {}) {
+    addRow(row, { wide = false, tab = 'Game', last = false, footer = false } = {}) {
       row.classList.add('sheet-row');
       if (wide) row.classList.add('sheet-wide');
+      if (footer) { foot.append(row); return row; }
       const into = tabs.panes[tab]?.firstChild ?? game;
       if (into === game && !last) game.insertBefore(row, developer); else into.append(row);
       return row;

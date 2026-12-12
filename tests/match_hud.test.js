@@ -148,3 +148,8 @@ test('playerLabels (issue #109): the welcome\'s names and avatars from this side
   assert.deepEqual(playerLabels(null, 0), { you: { name: 'You', avatar: null }, enemy: { name: 'Enemy', avatar: null } });
   assert.deepEqual(playerLabels([{ name: '<b>', avatar: 99 }, null], 0).you, { name: 'You', avatar: null }, 'an invalid profile is never shown');
 });
+
+test('reasonText: a left match reads from both sides (#176)', () => {
+  assert.match(reasonText({ winner: 0, reason: 'left' }, 0, 10), /opponent left/);
+  assert.match(reasonText({ winner: 0, reason: 'left' }, 1, 10), /You left/);
+});

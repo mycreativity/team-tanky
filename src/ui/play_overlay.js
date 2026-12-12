@@ -78,6 +78,7 @@ export const REASONS = {
   base: 'A side lost its HQ and Workshop.',
   damage: 'Time is up: the side whose buildings took less damage wins.',
   draw: 'Nobody came out ahead.',
+  left: 'Your opponent left the match.',
   ended: 'The show was stopped.',
 };
 

@@ -1567,7 +1567,9 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 }
 #settings-sheet .sheet-choices button[aria-pressed="true"] { background: var(--accent); box-shadow: none; color: var(--glass-solid); cursor: default; }
 
-/* Leave match (ui/leave_match.js, task 13): the Game tab's last row, a red-edged button that asks first. */
+/* Leave match (ui/leave_match.js, task 13; #176): the sheet's footer under every tab, a red-edged button that asks first. */
+#settings-sheet .sheet-foot { flex: 0 0 auto; padding: 0 var(--space-5) max(var(--space-4), env(safe-area-inset-bottom)); border-top: 1px solid var(--panel-border); }
+#settings-sheet .sheet-foot:empty { display: none; }
 #settings-sheet .sheet-leave { cursor: default; flex-wrap: wrap; border-bottom: 0; padding-top: var(--space-3); }
 #settings-sheet .sheet-leave[hidden] { display: none; }
 #settings-sheet .sheet-leave-buttons { display: flex; gap: var(--space-2); }

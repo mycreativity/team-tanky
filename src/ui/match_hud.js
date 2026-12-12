@@ -138,6 +138,8 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
       return won
         ? 'Time ran out; the enemy buildings had taken more damage.'
         : 'Time ran out; your buildings had taken more damage.';
+    case 'left': // #176: the other player left the running match
+      return won ? 'Your opponent left the match.' : 'You left the match.';
     case 'draw':
       return 'Both sides lost their HQ and Workshop at the same moment. What a finish.';
     default:

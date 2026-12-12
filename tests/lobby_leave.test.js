@@ -68,7 +68,7 @@ test('against the computer (Play the computer): the match is cleared and logged 
   assert.equal(env.last(watcher).state, 'idle', 'the arena is free for anyone');
 });
 
-test('against a person while playing: the computer takes the side over, the other plays on and is told nothing', () => {
+test('against a person while playing: a loss for the leaver, the other side wins with reason left and gets the end screen (#176)', () => {
   const env = setup();
   const a = env.join(), b = env.join();
   env.lobby.message(a, { type: 'play' });
@@ -76,21 +76,26 @@ test('against a person while playing: the computer takes the side over, the othe
   assert.equal(env.lobby.state, 'playing');
   const sideA = env.last(a).side, sideB = env.last(b).side;
   const tokenA = env.last(a).token;
+  for (let i = 0; i < 30; i++) env.lobby.step();
   const before = env.sent.get(b).length;
   env.leave(a);
-  assert.equal(env.lobby.state, 'playing', 'the match goes on');
-  assert.equal(env.lobby.botSide, sideA);
-  assert.ok(env.lobby.bot, 'the computer plays that side');
+  assert.equal(env.lobby.state, 'ended', 'the match is over at once');
+  assert.deepEqual(env.lobby.match.result, { winner: sideB, reason: 'left' });
   const toB = env.sent.get(b).slice(before);
-  assert.deepEqual(toB.map((m) => m.type), ['welcome'], 'only its standing again');
-  assert.deepEqual(standing(toB[0]), { type: 'welcome', token: env.last(b).token, side: sideB, state: 'playing', level: 'fixture', protocol: PROTOCOL_VERSION }, 'the same welcome as before: nothing about a computer');
+  const snap = toB.find((m) => m.type === 'snap');
+  assert.ok(snap, 'the other player is sent the result');
+  assert.ok(snap.events.some((e) => e.type === 'ended' && e.winner === sideB && e.reason === 'left'));
+  assert.equal(env.last(b).state, 'ended');
+  assert.equal(env.last(b).side, sideB);
+  assert.equal(env.lobby.botSide, sideA, 'the computer takes the empty seat, ready for the rematch');
   assert.equal(env.last(a).side, null);
-  assert.equal(env.last(a).state, 'full', 'the leaver watches this match: no Play that would take it back');
-  // the leaver's token is not seated again by a new connection
+  assert.equal(env.last(a).state, 'full', 'the leaver watches the end screen, never its seat back');
   const again = env.join(tokenA);
   assert.equal(env.last(again).side, null);
-  for (let i = 0; i < 30 * 5; i++) env.lobby.step();
-  assert.ok(env.lobby.match.tanks.some((t) => t.side === sideA && (t.dest || t.target !== null)), 'the computer gives orders');
+  env.lobby.message(a, { type: 'rematch' });
+  assert.equal(env.lobby.state, 'ended', 'the leaver cannot start a rematch');
+  env.lobby.message(b, { type: 'rematch' });
+  assert.equal(env.lobby.state, 'playing', 'the other player\'s ask starts it against the computer');
 });
 
 test('against a person on the end screen: the computer is ready for the rematch; one that was asked starts', () => {
@@ -144,8 +149,16 @@ function duel() {
   return { env, a, b, sideA: env.last(a).side, tokenA: env.last(a).token };
 }
 
+/** A duel on its end screen (result set by the rules), for the leave cases that need a match that goes on. */
+function endedDuel() {
+  const d = duel();
+  d.env.lobby.match.result = { winner: 0, reason: 'base' };
+  d.env.lobby.step();
+  return d;
+}
+
 test('the leaver cannot return to that match: Play, Play the computer, Rematch and a reconnect keep it out', () => {
-  const { env, a, b, sideA, tokenA } = duel();
+  const { env, a, b, sideA, tokenA } = endedDuel();
   const m = env.lobby.match;
   env.leave(a);
   for (const type of ['play', 'playBot', 'rematch']) {
@@ -163,30 +176,18 @@ test('the leaver cannot return to that match: Play, Play the computer, Rematch a
   env.lobby.message(again, { type: 'playBot' });
   assert.equal(env.last(again).side, null);
   assert.equal(env.lobby.botSide, sideA);
-  assert.equal(env.last(b).state, 'playing', 'the other player plays on');
+  assert.equal(env.last(b).state, 'ended', 'the other player keeps the end screen');
 });
 
-test('another visitor may still take the computer\'s side over; the leaver may not', () => {
-  const { env, a, sideA } = duel();
+test('another visitor may still take the computer\'s side over from the end screen; the leaver may not', () => {
+  const { env, a, sideA } = endedDuel();
   const v = env.join();
   env.leave(a);
-  assert.equal(env.last(v).state, 'idle', 'the open bot seat, as after the wait');
-  env.lobby.message(a, { type: 'play' });
+  env.lobby.message(a, { type: 'rematch' });
   assert.equal(env.lobby.botSide, sideA);
-  env.lobby.message(v, { type: 'play' });
+  env.lobby.message(v, { type: 'rematch' });
   assert.equal(env.last(v).side, sideA, 'the visitor took it');
   assert.equal(env.lobby.botSide, null);
-});
-
-test('once the match ends the leaver gets the normal start screen again', () => {
-  const { env, a, b } = duel();
-  env.leave(a);
-  assert.equal(env.last(a).state, 'full');
-  env.lobby.match.result = { winner: 0, reason: 'base' };
-  env.lobby.step();
-  assert.equal(env.lobby.state, 'ended');
-  assert.equal(env.last(a).state, 'idle', 'the match is over: the takeover rule holds for it again');
-  assert.equal(env.last(b).state, 'ended');
 });
 
 test('a new match clears the leavers: a leave on the end screen, then the rematch', () => {
@@ -210,26 +211,25 @@ test('a leave on the end screen leaves the rematch island to the other player\'s
   assert.equal(env.lobby.level, 'other', 'the person\'s ask named it, not the computer\'s ready flag');
 });
 
-test('the game log says how the match started and who left when', () => {
-  const { env, a, b, sideA } = duel();
+test('the game log says how the match started and who left when, and that the leaver lost', () => {
+  const { env, a, sideA } = duel();
   for (let i = 0; i < 30; i++) env.lobby.step();
   env.leave(a);
-  env.lobby.match.result = { winner: 1 - sideA, reason: 'base' };
-  env.lobby.step();
   const row = env.games.at(-1);
   assert.equal(row.mode, 'online', 'it started as a match of two people');
+  assert.equal(row.reason, 'left');
+  assert.equal(row.winner, 1 - sideA);
   assert.equal(row.sides[sideA].leftAt, 1);
-  assert.equal(row.sides[sideA].player, 'bot', 'the computer finished it');
   assert.equal(row.sides[1 - sideA].leftAt, null);
-  // both leave: cleared, one line, reason left
+  assert.equal(row.sides[sideA].player, 'human', 'a person played it to the end of the log line');
+  assert.equal(env.games.length, 1, 'one line, not again when the rematch or the end follows');
+  // both leave: the first ends it, the second (end screen) clears the lobby with no second line
   const d = duel();
-  const n = d.env.games.length;
   d.env.leave(d.a); d.env.leave(d.b);
   assert.equal(d.env.lobby.state, 'idle');
-  assert.equal(d.env.games.length, n + 1);
+  assert.equal(d.env.games.length, 1);
   assert.equal(d.env.games.at(-1).reason, 'left');
   assert.equal(d.env.games.at(-1).mode, 'online');
-  assert.ok(d.env.games.at(-1).sides.every((x) => x.leftAt !== null));
 });
 
 test('leave edge cases: before hello, twice, from a second connection of the same token, in the level-change hold', () => {
@@ -243,7 +243,7 @@ test('leave edge cases: before hello, twice, from a second connection of the sam
   const a2 = e2.join(tokenA);
   assert.equal(e2.last(a2).side, e2.last(a).side);
   e2.leave(a); e2.leave(a); e2.leave(a2);
-  assert.equal(e2.lobby.state, 'playing');
+  assert.equal(e2.lobby.state, 'ended');
   assert.equal(e2.last(a2).side, null);
   assert.equal(e2.last(a2).state, 'full');
   const { env: e3, a: a3, b: b3 } = duel();
@@ -252,7 +252,7 @@ test('leave edge cases: before hello, twice, from a second connection of the sam
   e3.lobby.message(a3, { type: 'rematch' }); e3.lobby.message(b3, { type: 'rematch' });
   e3.leave(a3);
   for (let i = 0; i < 5; i++) e3.lobby.step();
-  assert.equal(e3.lobby.state, 'playing');
+  assert.equal(e3.lobby.state, 'ended', 'a leave in the hold ends the new match as a loss, too');
 });
 
 test('stress: random plays, leaves and rematches never seat one token twice or seat a leaver in its match', () => {

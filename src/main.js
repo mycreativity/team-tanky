@@ -917,12 +917,17 @@ async function main() {
     settings: { getSetting, setSetting, onSettingChange }, preset,
     onPreset: reloadWithPreset, onDeveloper: () => setPanel(!panelOpen), developerOpen: () => panelOpen,
   });
-  // Online: [Leave match] (task 13) while this page holds a seat, with a confirmation; back to the start screen.
-  if (!sandbox && play?.leave) {
-    const leaveRow = createLeaveRow({ seated: () => play.seated, leave: () => play.leave(), closeSheet: () => sheet.close() });
-    sheet.addRow(leaveRow.element, { wide: true, last: true }); // the Game tab's last row, under Developer
+  // [Leave match] (task 13, #176) in the sheet's footer, in every mode, with a confirmation; back to the start screen.
+  // Online: while this page holds a seat. Sandbox (also ?vsbot): always (the match runs in this page); leaving
+  // loads the normal start page, the same path without ?sandbox / ?vsbot / ?level.
+  const leaveSource = sandbox
+    ? { seated: () => true, leave: () => { location.assign(new URL('.', location.href).pathname); return 'sent'; } }
+    : play?.leave ? { seated: () => play.seated, leave: () => play.leave() } : null;
+  if (leaveSource) {
+    const leaveRow = createLeaveRow({ ...leaveSource, closeSheet: () => sheet.close() });
+    sheet.addRow(leaveRow.element, { wide: true, footer: true });
     sheet.onOpen(leaveRow.refresh);
-    play.onLobbyChange?.(leaveRow.sync); // a seat lost while the sheet is open hides the row at once
+    if (!sandbox) play.onLobbyChange?.(leaveRow.sync); // a seat lost while the sheet is open hides the row at once
   }
   if (androidGuide) { // the guide itself is made early (top of the file); this is its way back in
     const getApp = document.createElement('button');
