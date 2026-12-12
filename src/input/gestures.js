@@ -13,10 +13,8 @@
 //   then on onBox({x0, y0, x1, y1}, false) on every move. The first finger to lift finishes it:
 //   onBox(rect, true). Both lifting before it started (a two-finger tap) gives nothing: no box,
 //   no tap. A third pointer, or a cancel of either finger (iOS takes the touch), drops it:
-//   onBox(null, true) if it had started. After two fingers a finger left down is ignored (no pan,
-//   no tap) until all are up, but a new finger beside it makes a pair again: a new box.
-// - reset() forgets every pointer (a missed pointerup: the window lost focus, the page was hidden,
-//   a native sheet took the touch); a box being dragged is dropped with onBox(null, true).
+//   onBox(null, true) if it had started. After two fingers every pointer still down is ignored
+//   (no pan, no tap) until all are up.
 // - A pointer that moves without being down (a mouse) is a hover.
 // - Shift on the pointer's down (a mouse): that pointer drags a rectangle instead of panning,
 //   onBox as above, finished when it lifts (null rectangle when cancelled). No tap.
@@ -53,7 +51,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
       if (box) return; // one rectangle at a time
       if (shift && !pointers.size) { box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
       pointers.set(id, { x, y, startX: x, startY: y, startT: timeMs, baseX: x, baseY: y });
-      if (pointers.size === 2) { // a new pair (also a finger beside one left over from a box): a new box
+      if (pointers.size === 2 && !multi) {
         multi = true;
         two = [...pointers.keys()];
         for (const p of pointers.values()) { p.baseX = p.x; p.baseY = p.y; } // the box arms on movement from here
@@ -97,13 +95,6 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
         Math.hypot(x - p.startX, y - p.startY) < TAP_SLOP && timeMs - p.startT < TAP_MAX_MS;
       release(id);
       if (isTap) onTap(x, y);
-    },
-
-    reset() {
-      if (box || (two && armed)) onBox(null, true);
-      box = null; two = null; armed = false;
-      pointers.clear();
-      multi = false; moved = false;
     },
 
     pointerCancel(id) {
