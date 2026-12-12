@@ -44,7 +44,7 @@
 //   salvo, salvoGap  (issue #166, part of #159; combat.js fireShell) shots per burst (1: one shot per reload, as today) and the seconds between the shots of
 //               a burst (0.25; rounded up to whole sim steps, one shot per step at most). After the last shot of the burst the full `reload` runs (with the damage
 //               effect and the jitter). Each shot rolls its own hit and fires its own 'shot' event; a burst ends early when its target dies, leaves range or sight,
-//               or another target is aimed at, and then the full reload starts at once. The Scorpion keeps its own volley / volleyGap / rackVolley (artillery.js).
+//               or another target is aimed at, and then the full reload starts at once. The Scorpion's volley is its salvo (2, 0.4 s apart; artillery.js), with rackVolley instead once the Workshop has the Rocket rack.
 //   Every hit and every splash takes damage x damageTable[weapon][armour] (below; kinds.js armour and weapon, issue #164).
 
 import { GROUND_SPEED } from '../world/level.js';
@@ -69,11 +69,11 @@ export const RULES = {
   // (long range only: beyond every vision radius, the Hare's 85 m, and every direct-fire range, the Bison's 55 m) out to `range` 1000 m,
   // which reaches every island. At most KINDS.artillery.max (1) per side, alive or in a build queue.
   // Before it can fire it stands still and unfolds: legs out, then the pod up, `deployTime` s; a move folds it back first (`foldTime` s)
-  // and drops its manual target. A volley is `volley` rockets (`rackVolley` once the side's Workshop has the Rocket rack, level 3),
-  // `volleyGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
+  // and drops its manual target. A volley is `salvo` rockets (`rackVolley` once the side's Workshop has the Rocket rack, level 3),
+  // `salvoGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, volley: 2, rackVolley: 3, volleyGap: 0.4, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 1000000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, rackVolley: 3, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 1000000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, deliverRadius
   // metres round the own HQ centre where a load is paid, ownShare / enemyShare of the wreck kind's

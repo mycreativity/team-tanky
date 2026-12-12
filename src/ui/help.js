@@ -31,7 +31,7 @@ const OPTION = {
   auto: 'Automatic: the salvage tank finds wrecks and tows them home by itself. Tap again to give orders yourself.',
   repair: () => `Repair: the tank drives to its repair door and is mended there, then stays by the door. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp).`,
   upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
-  rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.volley}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
+  rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.salvo}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
   deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). Deployed, it fires by itself at the most valuable target it sees; a move order folds it first (${RULES.artillery.foldTime} s).`,
   autoFire: () => `Auto: the Scorpion picks its own target again (lit while it does). To choose one yourself, tap an enemy or a lit hex: what you see now, at least ${RULES.artillery.minRange} m away (the red ring). It fires at it every ${RULES.artillery.reload} s until the target is gone or out of sight. Rockets scatter more the further they fly.`,
 };

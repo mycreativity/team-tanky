@@ -30,7 +30,7 @@ function with_(kind, over, fn) {
 }
 
 test('every kind starts at salvo 1', () => {
-  for (const k of UNIT_KINDS) if (RULES[k].accuracy !== undefined) assert.equal(RULES[k].salvo, 1, k);
+  for (const k of UNIT_KINDS) if (RULES[k].accuracy !== undefined) assert.equal(RULES[k].salvo, k === 'artillery' ? 2 : 1, k);
 });
 
 test('salvo 3: three shots salvoGap apart, then the full reload', () => {
