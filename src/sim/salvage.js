@@ -29,6 +29,7 @@
 // wreck (not the one it fetches) shoves it away at RULES.salvage.pushSpeed and slows to pushSlow of
 // its speed (`pushing`); a wreck never goes onto blocked ground or a base, and is re-blocked on the
 // grid and announced every PUSH_EVERY s: {type: 'wreckMoved', wreck, x, z}.
+// Issue #147: a tank that wrecks alone cut off from its own base (walled) drives and shoves like a salvage tank until it is out.
 // Events: {type: 'towed', id, wreck, side, kind} (id: the salvage tank, side its side, kind the
 // wreck's), {type: 'salvaged', id, side, wreck, kind, value}, {type: 'dropped', id, wreck, x, z, wreckSide, kind, heading, turret}
 // (the page puts the wreck back on the ground from it).
@@ -74,14 +75,62 @@ const LIFT_LAG = 0.15, LIFT_SWING = 0.75; // the lift's shares: the hook goes do
 export function salvageNav(match) {
   if (!match.navS) {
     const { nav } = match;
-    match.navS = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length) };
+    match.navS = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length), wreckFree: true };
     relabelRegions(match.navS);
   }
   return match.navS;
 }
 
-/** The grid tank `t` plans and drives on. */
-export const navOf = (match, t) => (t.kind === 'salvage' ? salvageNav(match) : match.nav);
+/**
+ * Issue #147: true for a tank (not a salvage tank) that wrecks alone cut off from its own base: where it plans from and its
+ * base lie in different regions of the grid (or it stands so deep in wreck footprints that it has no start at all), but in
+ * the same region of the grid without wrecks (salvageNav). Decided on demand for every order (navOf). A route planned on
+ * the grid without wrecks marks the tank `overWrecks` (drive.js planRoute): until that route ends it drives like a salvage
+ * tank (driveNav, the body view without wrecks, push), so it does not switch grids halfway when one gap opens.
+ */
+export function walled(match, t) {
+  if (t.kind === 'salvage' || !match.level.bases?.length) return false;
+  const bs = baseStarts(match, t.side);
+  if (!bs) return false;
+  const reg = (nav, p) => (p ? regionAt(nav, p.x, p.z) : 0);
+  const a = reg(match.nav, planStart(match.nav, t));
+  if (!bs.b || a === bs.b) return false;
+  const s = salvageNav(match), as = reg(s, planStart(s, t));
+  return as !== 0 && as === bs.bs;
+}
+
+/** The regions of side's base start on both grids, {b, bs}, once per match step (match.wallBase: not state, never sent), or null without a base. */
+function baseStarts(match, side) {
+  if (match.wallBase?.time !== match.time) match.wallBase = { time: match.time, sides: {} };
+  const c = match.wallBase.sides;
+  if (!(side in c)) {
+    const base = baseOf(match.level, side), s = salvageNav(match);
+    const reg = (nav) => { const p = base && planStart(nav, base); return p ? regionAt(nav, p.x, p.z) : 0; };
+    c[side] = base ? { b: reg(match.nav), bs: reg(s) } : null;
+  }
+  return c[side];
+}
+
+const YARD_R = 40; // metres round its own base within which a tank whose way out only wrecks block may plan over them (#147)
+
+/**
+ * Plans tank t to (x, z) on `nav` (navOf); a tank in its own yard whose goal only wrecks cut off (the base mouth sealed,
+ * the tank and the base on the same side of it, so not walled) plans over the wrecks instead (#147). planRoute's result.
+ */
+export function planOut(match, t, x, z, nav = navOf(match, t)) {
+  const r = planRoute(nav, t, x, z);
+  if (r.ok || r.reason !== 'unreachable' || nav !== match.nav || t.kind === 'salvage') return r;
+  const base = match.level.bases?.length ? baseOf(match.level, t.side) : null;
+  if (!base || Math.hypot(t.x - base.x, t.z - base.z) > YARD_R) return r;
+  const o = planRoute(salvageNav(match), t, x, z);
+  return o.ok ? o : r;
+}
+
+/** The grid tank `t` plans on (an order, a chase): the grid without wrecks for a salvage tank and a walled one. */
+export const navOf = (match, t) => (t.kind === 'salvage' || walled(match, t) ? salvageNav(match) : match.nav);
+
+/** The grid tank `t` drives on this step: that of its route (overWrecks, see walled). */
+export const driveNav = (match, t) => (t.kind === 'salvage' || (t.overWrecks && t.path) ? salvageNav(match) : match.nav);
 
 /** True for a wreck a salvage tank may claim: a tank's wreck or neutral scrap (side null), never an HQ ruin (negative id, kind 'hq'). */
 export function salvageable(w) {
@@ -198,11 +247,15 @@ export function stepSalvage(match) {
     else if (t.auto && t.fetch === null && !t.repair) automatic(match, t);
     push(match, t);
   }
+  for (const t of match.tanks) { // issue #147: a tank on a route over wrecks shoves them; any other loses `pushing`
+    if (t.kind === 'salvage') continue;
+    if (t.hp > 0 && !(t.exit && !t.exit.arrived) && t.overWrecks && t.path) push(match, t); else t.pushing = false;
+  }
   const moved = match.wreckMoved;
   if (moved?.size && match.time >= (match.pushAt ?? 0)) {
     match.pushAt = match.time + PUSH_EVERY;
     reblockWrecks(match);
-    for (const k of match.tanks) if (k.hp > 0 && k.kind !== 'salvage') leaveBlocked(match.nav, k); // a footprint may have grown under it
+    for (const k of match.tanks) if (k.hp > 0 && k.kind !== 'salvage') leaveBlocked(navOf(match, k), k); // a footprint may have grown under it
     for (const w of moved) if (match.wrecks.includes(w)) match.events.push({ type: 'wreckMoved', wreck: w.id, x: w.x, z: w.z });
     moved.clear();
   }
@@ -216,17 +269,17 @@ function push(match, t) {
     const dx = w.x - t.x, dz = w.z - t.z, d = Math.hypot(dx, dz);
     if (w.id === t.fetch || d >= bodyRadius(t) + bodyRadius(w)) continue;
     t.pushing = true;
-    shove(match, w, d > 1e-6 ? Math.atan2(dz, dx) : t.heading);
+    shove(match, w, d > 1e-6 ? Math.atan2(dz, dx) : t.heading, t);
   }
 }
 
 const SHOVE_TURNS = [0, 0.9, -0.9, Math.PI / 2, -Math.PI / 2]; // radians off straight away from the tank, tried in order
 
 /** Moves wreck w one step along `away` (or round it): onto drivable ground, preferably clear of the other wrecks. */
-function shove(match, w, away) {
+function shove(match, w, away, pusher) {
   const nav = salvageNav(match), step = RULES.salvage.pushSpeed * SIM_DT, r = bodyRadius(w);
   const free = (x, z) => match.wrecks.every((o) => o === w || Math.hypot(x - o.x, z - o.z) >= (r + bodyRadius(o)) * 0.8);
-  const onTank = (x, z) => match.tanks.some((k) => k.hp > 0 && k.kind !== 'salvage' && Math.hypot(x - k.x, z - k.z) < r + bodyRadius(k));
+  const onTank = (x, z) => match.tanks.some((k) => k !== pusher && k.hp > 0 && k.kind !== 'salvage' && Math.hypot(x - k.x, z - k.z) < r + bodyRadius(k));
   const wet = (x, z) => nav.mud[cellIndex(nav, x, z)] === 255; // ponds and standing water
   let fallback = null;
   for (const a of SHOVE_TURNS) {
