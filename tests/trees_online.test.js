@@ -1,4 +1,5 @@
-// Felled pines online, end to end (issue #175): a Bison shell fells a pine in the sim, the server's loop (server/lobby.js
+// Felled pines online, end to end (issue #175): the transport of a fall. A missed shell flagged `fells` (as a cannon's, trees.js
+// shellFells; who may fell is tests/trees_fell.test.js's) fells a pine in the sim, the server's loop (server/lobby.js
 // snaps: fog memory update, encodeSnap, the wire) carries the 'felled' event, and the page's online view (online_view.js)
 // lists it in frame().felled, the list online_game.js hands to the props view (setTreeFalls). A pine felled in the fog
 // arrives once its spot is seen, with its real start time.
@@ -16,7 +17,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 const wire = (m) => JSON.parse(JSON.stringify(m));
 const PINE = 'pine_dense_a';
 
-test('a pine a Bison shell fells reaches the page: seen at once, one in the fog once its spot is seen', () => {
+test('transport: a pine a missed shell fells reaches the page: seen at once, one in the fog once its spot is seen', () => {
   const lv = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5), props: [{ kind: PINE, x: 112, z: 100 }, { kind: PINE, x: 400, z: 100 }] });
   const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', opening: false, seed: 3, scrap: false });
   m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)];
@@ -44,7 +45,7 @@ test('a pine a Bison shell fells reaches the page: seen at once, one in the fog 
     return view.frame(100 + m.time + 1).felled; // the view's time past every snap: all are due
   };
 
-  // A Bison shell lands 1 m short of each pine (as tests/trees_fell.test.js); side 0 sees only the near one.
+  // A shell that may fell (`fells` set by hand: this checks the transport, not who fells) lands 1 m short of each pine; side 0 sees only the near one.
   const shell = (x, z) => m.shells.push({ id: m.nextId++, from: { x: x - 30, y: 3, z }, to: { x, y: 1.5, z }, t0: m.time, flight: 0.1, hit: false, shooter: 999, target: 998, damage: 50, crater: 1, arc: 0, splash: 0, splashShare: 0.5, side: 1, fells: true });
   shell(near.x - 1, near.z);
   shell(far.x - 1, far.z);

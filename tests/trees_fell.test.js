@@ -1,11 +1,13 @@
 // Destructible trees (issue #33, src/sim/trees.js): the Bison fells sparse pines for a real shortcut and waits until
-// they are down, a falling pine takes the next in its fall line, a missed Bison shell fells a pine, a fallen pine
+// they are down, a falling pine takes the next in its fall line, a missed cannon or mortar shell fells a pine (#175), a fallen pine
 // gives no cover and blocks nothing, the other kinds never fell, woods stay blocked, and all of it is deterministic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid, cellIndex, fellRegions, regionAt, relabelRegions } from '../src/world/navgrid.js';
-import { createMatch, stepMatch, drainEvents, orderMove } from '../src/sim/match.js';
+import { baseOf, createMatch, stepMatch, drainEvents, orderMove } from '../src/sim/match.js';
+import { orderPlace, structureMaxHp } from '../src/sim/structures.js';
+import { BASE_HQ } from '../src/world/level.js';
 import { createTank, planRoute, SIM_DT } from '../src/sim/drive.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { amongTrees, fireShell, matchBusy } from '../src/sim/combat.js';
@@ -232,7 +234,6 @@ test('who fells with a missed shell (#175): cannon (Jackal, Bison, Lynx) and mor
   assert.equal(shellFells('artillery'), false, 'the Scorpion: rockets (its shells are artillery.js\'s, without fells)');
   assert.equal(shellFells('salvage'), false);
   assert.equal(fells('light', { ...RULES.light }), false, 'a shell fired with a rule of its own (a turret, the HQ launcher) never fells');
-  for (const k of ['gunTurret', 'rocketTurret', 'hq']) assert.equal(shellFells(k), false, k);
   const keep = { ...RULES.trees };
   try {
     RULES.trees.cannonShells = 0;
@@ -240,6 +241,65 @@ test('who fells with a missed shell (#175): cannon (Jackal, Bison, Lynx) and mor
     RULES.trees.cannonShells = 1; RULES.trees.mortarShells = 0;
     assert.deepEqual(['light', 'heavy', 'lynx', 'mortar'].map((k) => fells(k)), [true, true, true, false], 'mortarShells 0');
   } finally { Object.assign(RULES.trees, keep); }
+});
+
+// Through stepMatch: the shooter fires its own shell by the rules of the step; once it is in flight it is made a miss that
+// lands 1 m west of a lone pine (the hit roll forced, everything else as fired), then the steps land it (combat.js).
+const LONE = { kind: PINE, x: 240, z: 60 };
+function missBeside(match, shooterId) {
+  let s = null;
+  for (let i = 0; i < 20 / SIM_DT && !s; i++) { stepMatch(match); drainEvents(match); s = match.shells.find((k) => k.shooter === shooterId); }
+  assert.ok(s, `shooter ${shooterId} fired`);
+  s.hit = false;
+  s.to = { x: LONE.x - 1, y: 1.5, z: LONE.z };
+  const out = run(match, s.flight + 1, () => !match.shells.includes(s));
+  return out.filter((e) => e.type === 'felled').length;
+}
+/** A fixture with bases a little apart (as tests/turrets.test.js) and the lone pine; no units but the given ones. */
+function shootingMatch() {
+  const level = fixtureLevel({ props: [LONE] });
+  level.baseSites = [
+    { side: 0, x: baseOf(level, 0).x - 30, z: baseOf(level, 0).z, heading: 0, ...BASE_HQ },
+    { side: 1, x: baseOf(level, 1).x + 30, z: baseOf(level, 1).z, heading: Math.PI, ...BASE_HQ },
+  ];
+  const match = createMatch(level, buildNavGrid(level), { opening: false, seed: 1, scrap: false });
+  match.tanks = [];
+  match.money = [1e8, 1e8];
+  return match;
+}
+/** A gunless enemy that never dies, at (x, z). */
+function dummy(match, x, z) {
+  const t = addTank(match, 'salvage', x, z, 0, 1);
+  t.hp = 1e6;
+  return t;
+}
+
+test('a real miss in the step (#175): a Jackal, Bison, Lynx or Beetle shell next to a lone pine fells it, a Buggy\'s does not', () => {
+  const felledBy = (kind) => {
+    const match = shootingMatch();
+    const gap = kind === 'mortar' ? 30 : 20; // the Beetle never fires inside RULES.mortar.minRange
+    const t = addTank(match, kind, 240, 140, 0, 0);
+    dummy(match, 240 + gap, 140);
+    return missBeside(match, t.id);
+  };
+  assert.deepEqual(['light', 'heavy', 'lynx', 'mortar', 'buggy'].map(felledBy), [1, 1, 1, 1, 0]);
+});
+
+test('a real miss in the step (#175): a gun turret, a rocket turret or the HQ launcher next to a lone pine leaves it standing', () => {
+  for (const kind of ['gunTurret', 'rocketTurret']) {
+    const match = shootingMatch();
+    const r = orderPlace(match, 0, kind, 112, 150);
+    assert.ok(r.ok, `${kind} placed (${r.reason})`);
+    const s = match.structures.find((k) => k.id === r.id);
+    s.built = 1; s.hp = structureMaxHp(s);
+    dummy(match, s.x + s.length / 2 + (RULES.structure[kind].minRange ?? 0) + 10, s.z); // outside the Hornet's minRange
+    assert.equal(missBeside(match, s.id), 0, kind);
+  }
+  const match = shootingMatch();
+  const hq = match.hqs[0];
+  dummy(match, hq.x + RULES.hq.defence.minRange + 12, hq.z);
+  assert.equal(missBeside(match, -1), 0, 'the HQ launcher'); // HQ 0's shots carry id -1 (combat.js)
+  assert.equal(shellFells('artillery'), false, 'the Scorpion: rockets (artillery.js\'s shells carry no fells)');
 });
 
 test('a felled pine gives no cover from the moment it begins to fall', () => {
