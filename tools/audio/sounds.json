@@ -180,7 +180,7 @@
     }
   },
   "voice": {
-    "note": "The radio treatment of the commander's voice (#156). tools/audio/voice.mjs voiceSounds() turns every line of voice.json with takes in art/voice/raw/ into a sound (name = the line id, one candidate per take, t01 ...) with these layers; not in manifest.json until a story wires it (#157), only in candidates.json for ?sounds.",
+    "note": "The radio treatment of the commander's voice (#156). tools/audio/voice.mjs voiceSounds() turns every line of voice.json with takes in art/voice/raw/ into a sound (name = the line id, one candidate \"all\" with a variant per take) with these layers; in manifest.json (#157) with late: true.",
     "category": "voice",
     "bus": "interface",
     "gain": 0.9,
@@ -190,6 +190,7 @@
     "squelchStart": {"len": 0.12, "parts": [{"kind": "noise", "seed": 7, "amp": 0.3, "attack": 0.002, "decay": 0.05}, {"kind": "tone", "freq": 1700, "amp": 0.15, "attack": 0.001, "decay": 0.02}]},
     "squelchEnd": {"len": 0.18, "parts": [{"kind": "noise", "seed": 11, "amp": 0.25, "attack": 0.002, "decay": 0.09}, {"kind": "tone", "freq": 1100, "amp": 0.12, "attack": 0.001, "decay": 0.02}]},
     "tail": 0.01,
+    "bitrate": "40k",
     "fade": 0.05
   },
   "sounds": [

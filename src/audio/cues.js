@@ -16,6 +16,8 @@
 //                                 with 'ended' gives none of these: the end phrase has it.
 //   cues.clock(time, result, side) every frame (or any time): the clock passing 1:00 left gives
 //                                 'last_minute' once; the first frame with a result gives win / lose / draw.
+//   voice (optional env, voice.js): the commander. onEvents and clock feed it (build, warnings, last minute, win / lose);
+//                                 the beeps above stay. cues.voice is it, for the pages.
 //   cues.fadePhrases()            the end phrase fades out (a quick [Rematch] or a move to another island); it is not
 //                                 cut. A second call within the fade does nothing. Returns true when an end phrase
 //                                 started in the last PHRASE_MS: a page that is about to unload waits FADE_S for it.
@@ -53,9 +55,9 @@ export const CUES = {
 /**
  * @param {{play(name: string): boolean, buzz?(name: string): boolean, soundOn?: () => boolean,
  *   now?: () => number, fadePhrases?: (seconds: number) => void, has?: (sound: string) => boolean,
- *   later?: (fn: () => void, ms: number) => void}} env
+ *   later?: (fn: () => void, ms: number) => void, voice?: ReturnType<typeof import('./voice.js').createVoice>}} env
  */
-export function createCues({ play, buzz = () => false, soundOn = () => true, now = () => performance.now(), fadePhrases = () => {}, has = null, later = (fn, ms) => setTimeout(fn, ms) }) {
+export function createCues({ play, buzz = () => false, soundOn = () => true, now = () => performance.now(), fadePhrases = () => {}, has = null, later = (fn, ms) => setTimeout(fn, ms), voice = null }) {
   const last = new Map(); // cue -> now() of its last firing
   let lastSelect = { ids: [], at: -Infinity };
   let prevLeft = NaN, ended = false, lastHqAlert = -Infinity, lastFade = -Infinity, phraseAt = -Infinity, fadingUntil = -Infinity;
@@ -99,6 +101,7 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
 
   return {
     fire,
+    voice, // the commander (voice.js), or null: onEvents and clock feed it, the pages call voice.say for a refused buy
 
     select(ids) {
       const t = now();
@@ -111,6 +114,7 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
     },
 
     onEvents(events, side) {
+      voice?.onEvents(events, side); // the commander's own rules; the beeps below stay
       let tank = false, hq = false, done = false;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
@@ -129,12 +133,14 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
         prevLeft = NaN;
         if (ended) return;
         ended = true;
-        fire(result.winner === 0 || result.winner === 1 ? (result.winner === side ? 'win' : 'lose') : 'draw');
+        const end = result.winner === 0 || result.winner === 1 ? (result.winner === side ? 'win' : 'lose') : 'draw';
+        fire(end);
+        voice?.say(end); // no line for a draw
         return;
       }
       ended = false;
       const left = RULES.matchTime - time;
-      if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE) fire('last_minute');
+      if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE) { fire('last_minute'); voice?.say('last_minute'); }
       prevLeft = left;
     },
 

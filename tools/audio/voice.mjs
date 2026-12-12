@@ -85,8 +85,9 @@ export function wav(pcm, rate = PCM_RATE) {
 }
 
 /**
- * The commander's sounds for sounds.mjs and catalogue.mjs: one sound per line that has takes, one candidate per take
- * (key t01 ...), each the take between two squelch clicks, radio-filtered (`recipe` is "voice" in sounds.json).
+ * The commander's sounds for sounds.mjs and catalogue.mjs (#157): one sound per line that has takes, in the manifest, with
+ * ONE candidate "all" whose variants are the line's good takes (the engine rotates them), each take between two squelch
+ * clicks, radio-filtered (`recipe` is "voice" in sounds.json). `late`: the game loads it after the other sounds.
  * keep: the start is not trimmed (the click starts the file, a soft first syllable must stay).
  * `sha256` is the take's, from its json: sounds.mjs refuses a changed file.
  */
@@ -95,19 +96,18 @@ export function voiceSounds(recipe, lines, files, meta) {
   for (const line of lines) {
     const nums = takeNumbers(files, line.id).filter((n) => spoken(line.text, meta(takeName(line.id, n)).response?.transcript));
     if (!nums.length) continue;
-    const candidates = {};
-    for (const n of nums) {
+    const variants = nums.map((n) => {
       const name = takeName(line.id, n);
-      candidates[`t${pad(n)}`] = {
-        label: `Take ${n}`, af: recipe.af, keep: true, max: 6, fade: recipe.fade,
-        variants: [{ layers: [
-          { synth: recipe.squelchStart },
-          { file: `art/voice/raw/${name}.wav`, sha256: meta(name).audio.sha256, af: recipe.voiceAf, delay: recipe.lead },
-          { synth: recipe.squelchEnd, after: true, delay: recipe.tail },
-        ] }],
-      };
-    }
-    out.push({ name: line.id, when: `Commander: "${line.text}" (${line.when})`, category: recipe.category, bus: recipe.bus, gain: recipe.gain, pick: Object.keys(candidates)[0], manifest: false, candidates });
+      return { layers: [
+        { synth: recipe.squelchStart },
+        { file: `art/voice/raw/${name}.wav`, sha256: meta(name).audio.sha256, af: recipe.voiceAf, delay: recipe.lead },
+        { synth: recipe.squelchEnd, after: true, delay: recipe.tail },
+      ] };
+    });
+    const sound = { name: line.id, when: `Commander: "${line.text}" (${line.when})`, category: recipe.category, bus: recipe.bus, gain: recipe.gain, pick: 'all', manifest: true, late: true,
+      candidates: { all: { label: `All ${nums.length} takes`, af: recipe.af, keep: true, max: 6, fade: recipe.fade, variants } } };
+    if (recipe.bitrate) sound.bitrate = recipe.bitrate;
+    out.push(sound);
   }
   return out;
 }

@@ -800,8 +800,10 @@ export function createOnline(level, stage, terrain, models, wear, {
       const lv = wsLevel();
       if (isLocked(kind, lv, hqs[side].hp > 0, ownedOf(kind, units, side, build, buildWs))) { cues?.fire('refused'); return; } // story 06, 01 (one Scorpion): the reason is on the button
       const queued = (isWs(kind) ? buildWs : build)?.queue.length ?? 0;
-      const ok = buyStateInto(money[side], liveOf(units, side) + pendingOf(build, buildWs), kind, _buy, queued, lv, hqs[side].hp > 0).state === 'ready' && client.send({ type: 'buy', kind });
+      const bought = buyStateInto(money[side], liveOf(units, side) + pendingOf(build, buildWs), kind, _buy, queued, lv, hqs[side].hp > 0).state;
+      const ok = bought === 'ready' && client.send({ type: 'buy', kind });
       cues?.fire(ok ? 'buy' : 'refused');
+      if (bought === 'short') cues?.voice?.say('funds_low'); // not enough money (the other refusals explain themselves on the button)
     },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it (local only). */
     box(r, project) {

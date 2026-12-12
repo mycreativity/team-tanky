@@ -36,11 +36,13 @@
 //                                   each event to its sound (shot_light, shot_heavy, hit_armour,
 //                                   hit_wreck, miss_land sized by its crater, miss_water, destroyed).
 //   audio.has(name)                 true once the sound is decoded (the sound board's status)
+//   audio.length(name)              the longest variant's seconds, 0 when not decoded (voice.js)
 //   audio.voices                    one-shot voices playing now (?debug: tanky.audio.voices)
 //
 // Graph: source -> [low-pass -> panner, world sounds] -> gain -> bus -> master -> limiter -> out.
 // A world sound far outside the view is quieter, duller (the low-pass) and a little lower
 // (playback rate): mix.js place.
+// Manifest sounds with late: true (the commander's voice, #157) are fetched after all the others.
 // Sounds on the interface bus are outside the voice budget and its repeat guard (cues.js has its own):
 // an interface cue is never refused or evicted for combat noise, and a click never takes a combat slot.
 // Buses (mix.js BUSES): effects, ambience, interface, music. The master follows the `sound`
@@ -81,6 +83,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const buffers = new Map(); // name -> [AudioBuffer] (every variant decoded)
   let loading = false;
   const info = { state: 'not started', decoded: 0, total: 0, failed: 0, manifest: true }; // audio.status(); manifest false: it did not load or parse
+  const turn = new Map(); // name -> the variant an interface sound played last
   const failed = new Set(); // names of sounds that did not load or decode
   const waiting = new Set(); // loops asked for before their buffer and the context existed
   let endedAt = -Infinity; // performance.now() of the last 'ended' event; the effects bus is faded out since
@@ -156,7 +159,9 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     const parsed = parseManifest(json);
     for (const p of parsed.problems) console.warn(`audio: manifest: ${p}`);
     sounds = parsed.sounds;
-    await Promise.all([...sounds.values()].map(async (s) => {
+    // The commander's voice (late: true) is fetched after everything else: it must not delay the first sounds on a phone.
+    const all = [...sounds.values()];
+    const fetchSound = async (s) => {
       try {
         const list = await Promise.all(s.files.map(async (f) => {
           const res = await get(new URL(f, base));
@@ -168,7 +173,9 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
         failed.add(s.name);
         console.warn(`audio: ${s.name} not loaded: ${err?.message || err}`);
       }
-    }));
+    };
+    await Promise.all(all.filter((s) => !s.late).map(fetchSound));
+    await Promise.all(all.filter((s) => s.late).map(fetchSound));
   }
 
   /** Starts a loop record's source once the context and its buffer exist; true when it plays. */
@@ -289,7 +296,12 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
         gain *= variation.gain;
         rate *= variation.rate;
       }
-      const buffer = list[ui ? 0 : variation.index];
+      let pick = variation.index;
+      if (ui) { // an interface sound with several variants (the commander's takes) rotates them; a cue has one
+        pick = ((turn.get(name) ?? -1) + 1) % list.length;
+        turn.set(name, pick);
+      }
+      const buffer = list[pick];
       const now = ctx.currentTime;
       // the budget and the repeat guard first: a refused sound makes no node. The voice is the
       // handle the budget holds (and evicts or releases), so its nodes are filled in after.
@@ -383,6 +395,9 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     },
 
     has(name) { return buffers.has(name); },
+
+    /** The longest variant of a decoded sound in seconds, 0 when it is not decoded (the voice's one-at-a-time rule). */
+    length(name) { let m = 0; for (const b of buffers.get(name) ?? []) m = Math.max(m, b.duration); return m; },
 
     /** What the debug panel shows: the context's state ('not started' before the first tap) and the sound counts. */
     status() {

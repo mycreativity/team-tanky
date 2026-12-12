@@ -168,6 +168,7 @@ import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
+import { createVoice } from './audio/voice.js';
 import { createHintsView } from './ui/hints_view.js';
 import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
@@ -365,7 +366,10 @@ async function main() {
   // The interface cues (audio/cues.js): a sound and a haptic for taps, orders, point and tank events, the
   // last minute and the end card. Haptics follow the Haptics setting and do nothing without navigator.vibrate.
   const haptics = createHaptics({ vibrate: navigator.vibrate ? (pattern) => navigator.vibrate(pattern) : undefined, getSetting });
+  // The commander (audio/voice.js): lines for building and warnings, on the interface bus; the Voice setting and the Sound level silence it.
+  const voice = createVoice({ play: (name) => audio.play(name), length: (name) => audio.length(name), enabled: () => getSetting('voice') && getSetting('sound') > 0 });
   const cues = createCues({
+    voice,
     play: (name) => audio.play(name),
     buzz: (name) => !document.hidden && haptics.buzz(name),
     soundOn: () => getSetting('sound') > 0,
@@ -1574,6 +1578,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (s === side && build.lockedBuy(kind)) return { ok: false, reason: 'locked' }; // story 06: the way to the unlock
       const result = orderBuy(match, s, kind);
       cues.fire(result.ok ? 'buy' : 'refused');
+      if (!result.ok && result.reason === 'money') voice.say('funds_low'); // only the money reason: a locked button explains itself
       if (result.ok) wake();
       return result;
     },

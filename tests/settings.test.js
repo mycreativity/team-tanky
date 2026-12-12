@@ -10,7 +10,7 @@ const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new
 
 test('defaults on a first visit, and the contract keys', () => {
   const s = createSettings(memory());
-  assert.deepEqual(SETTING_DEFAULTS, { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true });
+  assert.deepEqual(SETTING_DEFAULTS, { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, voice: true });
   for (const [k, v] of Object.entries(SETTING_DEFAULTS)) assert.equal(s.getSetting(k), v);
   assert.equal(SETTINGS_KEY, 'tanky.settings');
 });

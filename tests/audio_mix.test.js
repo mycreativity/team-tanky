@@ -124,14 +124,16 @@ test('manifest: valid entries kept with defaults, bad ones skipped with a reason
     sounds: [
       { name: 'shot', files: ['a.m4a', 'b.m4a'], bus: 'effects', gain: 0.7 },
       { name: 'wind', files: ['w.m4a'], bus: 'ambience', loop: true },
+      { name: 'voice', files: ['v.m4a'], bus: 'interface', late: true },
       { name: 'bad-bus', files: ['x.m4a'], bus: 'nope' },
       { name: 'no-files', files: [], bus: 'effects' },
       { files: ['y.m4a'], bus: 'effects' },
     ],
   });
-  assert.deepEqual([...sounds.keys()], ['shot', 'wind']);
-  assert.deepEqual(sounds.get('shot'), { name: 'shot', files: ['a.m4a', 'b.m4a'], bus: 'effects', gain: 0.7, loop: false });
-  assert.deepEqual(sounds.get('wind'), { name: 'wind', files: ['w.m4a'], bus: 'ambience', gain: 1, loop: true });
+  assert.deepEqual([...sounds.keys()], ['shot', 'wind', 'voice']);
+  assert.equal(sounds.get('voice').late, true);
+  assert.deepEqual(sounds.get('shot'), { name: 'shot', files: ['a.m4a', 'b.m4a'], bus: 'effects', gain: 0.7, loop: false, late: false });
+  assert.deepEqual(sounds.get('wind'), { name: 'wind', files: ['w.m4a'], bus: 'ambience', gain: 1, loop: true, late: false });
   assert.equal(problems.length, 3);
   assert.deepEqual(BUSES, ['effects', 'ambience', 'interface', 'music']);
   assert.equal(parseManifest(null).sounds.size, 0);

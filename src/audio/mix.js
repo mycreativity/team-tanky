@@ -145,7 +145,7 @@ export function parseManifest(json) {
     if (!Array.isArray(s.files) || !s.files.length || !s.files.every((f) => typeof f === 'string' && f)) { problems.push(`${name}: no files`); continue; }
     if (!BUSES.includes(s.bus)) { problems.push(`${name}: unknown bus "${s.bus}"`); continue; }
     const gain = Number.isFinite(s.gain) && s.gain >= 0 ? s.gain : 1;
-    sounds.set(name, { name, files: [...s.files], bus: s.bus, gain, loop: s.loop === true });
+    sounds.set(name, { name, files: [...s.files], bus: s.bus, gain, loop: s.loop === true, late: s.late === true });
   }
   return { sounds, problems };
 }

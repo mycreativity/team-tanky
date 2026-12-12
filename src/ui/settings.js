@@ -7,7 +7,7 @@
 export const SETTINGS_KEY = 'tanky.settings';
 
 /** Every key with its default; the default's type is the key's type. Sliders are 0 to 1. */
-export const SETTING_DEFAULTS = Object.freeze({ sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true });
+export const SETTING_DEFAULTS = Object.freeze({ sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, voice: true });
 
 /** The value a key accepts for `value` (sliders clamped), or undefined. */
 function accept(key, value) {

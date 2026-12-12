@@ -106,6 +106,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
 
   slider('Sound', 'sound');
   slider('Ambience', 'ambience');
+  toggle('Voice', 'voice'); // the commander's lines (#157), apart from the Sound level
   if (typeof navigator !== 'undefined' && navigator.vibrate) toggle('Haptics', 'haptics');
 
   rows = display;

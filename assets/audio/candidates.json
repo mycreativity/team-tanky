@@ -348,892 +348,411 @@
       "gain": 0.8
     },
     {
-      "name": "vo_build_started_1/t01",
+      "name": "vo_build_started_1/all",
       "files": [
-        "vo_build_started_1_t011.m4a"
+        "vo_build_started_1_all1.m4a",
+        "vo_build_started_1_all2.m4a",
+        "vo_build_started_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_1/t02",
+      "name": "vo_build_started_2/all",
       "files": [
-        "vo_build_started_1_t021.m4a"
+        "vo_build_started_2_all1.m4a",
+        "vo_build_started_2_all2.m4a",
+        "vo_build_started_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_1/t03",
+      "name": "vo_build_started_3/all",
       "files": [
-        "vo_build_started_1_t031.m4a"
+        "vo_build_started_3_all1.m4a",
+        "vo_build_started_3_all2.m4a",
+        "vo_build_started_3_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_2/t01",
+      "name": "vo_build_started_4/all",
       "files": [
-        "vo_build_started_2_t011.m4a"
+        "vo_build_started_4_all1.m4a",
+        "vo_build_started_4_all2.m4a",
+        "vo_build_started_4_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_2/t02",
+      "name": "vo_build_started_5/all",
       "files": [
-        "vo_build_started_2_t021.m4a"
+        "vo_build_started_5_all1.m4a",
+        "vo_build_started_5_all2.m4a",
+        "vo_build_started_5_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_2/t03",
+      "name": "vo_unit_ready_1/all",
       "files": [
-        "vo_build_started_2_t031.m4a"
+        "vo_unit_ready_1_all1.m4a",
+        "vo_unit_ready_1_all2.m4a",
+        "vo_unit_ready_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_3/t01",
+      "name": "vo_unit_ready_2/all",
       "files": [
-        "vo_build_started_3_t011.m4a"
+        "vo_unit_ready_2_all1.m4a",
+        "vo_unit_ready_2_all2.m4a",
+        "vo_unit_ready_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_3/t02",
+      "name": "vo_unit_ready_3/all",
       "files": [
-        "vo_build_started_3_t021.m4a"
+        "vo_unit_ready_3_all1.m4a",
+        "vo_unit_ready_3_all2.m4a",
+        "vo_unit_ready_3_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_3/t03",
+      "name": "vo_unit_ready_4/all",
       "files": [
-        "vo_build_started_3_t031.m4a"
+        "vo_unit_ready_4_all1.m4a",
+        "vo_unit_ready_4_all2.m4a",
+        "vo_unit_ready_4_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_4/t01",
+      "name": "vo_unit_ready_5/all",
       "files": [
-        "vo_build_started_4_t011.m4a"
+        "vo_unit_ready_5_all1.m4a",
+        "vo_unit_ready_5_all2.m4a",
+        "vo_unit_ready_5_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_4/t02",
+      "name": "vo_building_placed_1/all",
       "files": [
-        "vo_build_started_4_t021.m4a"
+        "vo_building_placed_1_all1.m4a",
+        "vo_building_placed_1_all2.m4a",
+        "vo_building_placed_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_4/t03",
+      "name": "vo_building_placed_2/all",
       "files": [
-        "vo_build_started_4_t031.m4a"
+        "vo_building_placed_2_all1.m4a",
+        "vo_building_placed_2_all2.m4a",
+        "vo_building_placed_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_5/t01",
+      "name": "vo_building_placed_3/all",
       "files": [
-        "vo_build_started_5_t011.m4a"
+        "vo_building_placed_3_all1.m4a",
+        "vo_building_placed_3_all2.m4a",
+        "vo_building_placed_3_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_5/t02",
+      "name": "vo_building_placed_4/all",
       "files": [
-        "vo_build_started_5_t021.m4a"
+        "vo_building_placed_4_all1.m4a",
+        "vo_building_placed_4_all2.m4a",
+        "vo_building_placed_4_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_build_started_5/t03",
+      "name": "vo_structure_done_1/all",
       "files": [
-        "vo_build_started_5_t031.m4a"
+        "vo_structure_done_1_all1.m4a",
+        "vo_structure_done_1_all2.m4a",
+        "vo_structure_done_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_1/t01",
+      "name": "vo_structure_done_2/all",
       "files": [
-        "vo_unit_ready_1_t011.m4a"
+        "vo_structure_done_2_all1.m4a",
+        "vo_structure_done_2_all2.m4a",
+        "vo_structure_done_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_1/t02",
+      "name": "vo_structure_done_3/all",
       "files": [
-        "vo_unit_ready_1_t021.m4a"
+        "vo_structure_done_3_all1.m4a",
+        "vo_structure_done_3_all2.m4a",
+        "vo_structure_done_3_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_1/t03",
+      "name": "vo_structure_done_4/all",
       "files": [
-        "vo_unit_ready_1_t031.m4a"
+        "vo_structure_done_4_all1.m4a",
+        "vo_structure_done_4_all2.m4a",
+        "vo_structure_done_4_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_2/t01",
+      "name": "vo_funds_low_1/all",
       "files": [
-        "vo_unit_ready_2_t011.m4a"
+        "vo_funds_low_1_all1.m4a",
+        "vo_funds_low_1_all2.m4a",
+        "vo_funds_low_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_2/t02",
+      "name": "vo_funds_low_2/all",
       "files": [
-        "vo_unit_ready_2_t021.m4a"
+        "vo_funds_low_2_all1.m4a",
+        "vo_funds_low_2_all2.m4a",
+        "vo_funds_low_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_2/t03",
+      "name": "vo_funds_low_3/all",
       "files": [
-        "vo_unit_ready_2_t031.m4a"
+        "vo_funds_low_3_all1.m4a",
+        "vo_funds_low_3_all2.m4a",
+        "vo_funds_low_3_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_3/t01",
+      "name": "vo_funds_low_4/all",
       "files": [
-        "vo_unit_ready_3_t011.m4a"
+        "vo_funds_low_4_all1.m4a",
+        "vo_funds_low_4_all2.m4a",
+        "vo_funds_low_4_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_3/t02",
+      "name": "vo_base_attack_1/all",
       "files": [
-        "vo_unit_ready_3_t021.m4a"
+        "vo_base_attack_1_all1.m4a",
+        "vo_base_attack_1_all2.m4a",
+        "vo_base_attack_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_3/t03",
+      "name": "vo_base_attack_2/all",
       "files": [
-        "vo_unit_ready_3_t031.m4a"
+        "vo_base_attack_2_all1.m4a",
+        "vo_base_attack_2_all2.m4a",
+        "vo_base_attack_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_4/t04",
+      "name": "vo_base_attack_3/all",
       "files": [
-        "vo_unit_ready_4_t041.m4a"
+        "vo_base_attack_3_all1.m4a",
+        "vo_base_attack_3_all2.m4a",
+        "vo_base_attack_3_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_4/t05",
+      "name": "vo_base_attack_4/all",
       "files": [
-        "vo_unit_ready_4_t051.m4a"
+        "vo_base_attack_4_all1.m4a",
+        "vo_base_attack_4_all2.m4a",
+        "vo_base_attack_4_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_4/t06",
+      "name": "vo_unit_lost_1/all",
       "files": [
-        "vo_unit_ready_4_t061.m4a"
+        "vo_unit_lost_1_all1.m4a",
+        "vo_unit_lost_1_all2.m4a",
+        "vo_unit_lost_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_5/t01",
+      "name": "vo_unit_lost_2/all",
       "files": [
-        "vo_unit_ready_5_t011.m4a"
+        "vo_unit_lost_2_all1.m4a",
+        "vo_unit_lost_2_all2.m4a",
+        "vo_unit_lost_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_5/t02",
+      "name": "vo_unit_lost_3/all",
       "files": [
-        "vo_unit_ready_5_t021.m4a"
+        "vo_unit_lost_3_all1.m4a",
+        "vo_unit_lost_3_all2.m4a",
+        "vo_unit_lost_3_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_unit_ready_5/t03",
+      "name": "vo_unit_lost_4/all",
       "files": [
-        "vo_unit_ready_5_t031.m4a"
+        "vo_unit_lost_4_all1.m4a",
+        "vo_unit_lost_4_all2.m4a",
+        "vo_unit_lost_4_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_building_placed_1/t01",
+      "name": "vo_last_minute_1/all",
       "files": [
-        "vo_building_placed_1_t011.m4a"
+        "vo_last_minute_1_all1.m4a",
+        "vo_last_minute_1_all2.m4a",
+        "vo_last_minute_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_building_placed_1/t02",
+      "name": "vo_last_minute_2/all",
       "files": [
-        "vo_building_placed_1_t021.m4a"
+        "vo_last_minute_2_all1.m4a",
+        "vo_last_minute_2_all2.m4a",
+        "vo_last_minute_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_building_placed_1/t03",
+      "name": "vo_last_minute_3/all",
       "files": [
-        "vo_building_placed_1_t031.m4a"
+        "vo_last_minute_3_all1.m4a",
+        "vo_last_minute_3_all2.m4a",
+        "vo_last_minute_3_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_building_placed_2/t01",
+      "name": "vo_win_1/all",
       "files": [
-        "vo_building_placed_2_t011.m4a"
+        "vo_win_1_all1.m4a",
+        "vo_win_1_all2.m4a",
+        "vo_win_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_building_placed_2/t02",
+      "name": "vo_win_2/all",
       "files": [
-        "vo_building_placed_2_t021.m4a"
+        "vo_win_2_all1.m4a",
+        "vo_win_2_all2.m4a",
+        "vo_win_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_building_placed_2/t03",
+      "name": "vo_lose_1/all",
       "files": [
-        "vo_building_placed_2_t031.m4a"
+        "vo_lose_1_all1.m4a",
+        "vo_lose_1_all2.m4a",
+        "vo_lose_1_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     },
     {
-      "name": "vo_building_placed_3/t01",
+      "name": "vo_lose_2/all",
       "files": [
-        "vo_building_placed_3_t011.m4a"
+        "vo_lose_2_all1.m4a",
+        "vo_lose_2_all2.m4a",
+        "vo_lose_2_all3.m4a"
       ],
       "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_building_placed_3/t02",
-      "files": [
-        "vo_building_placed_3_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_building_placed_3/t03",
-      "files": [
-        "vo_building_placed_3_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_building_placed_4/t01",
-      "files": [
-        "vo_building_placed_4_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_building_placed_4/t02",
-      "files": [
-        "vo_building_placed_4_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_building_placed_4/t03",
-      "files": [
-        "vo_building_placed_4_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_1/t01",
-      "files": [
-        "vo_structure_done_1_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_1/t02",
-      "files": [
-        "vo_structure_done_1_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_1/t03",
-      "files": [
-        "vo_structure_done_1_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_2/t01",
-      "files": [
-        "vo_structure_done_2_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_2/t02",
-      "files": [
-        "vo_structure_done_2_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_2/t03",
-      "files": [
-        "vo_structure_done_2_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_3/t01",
-      "files": [
-        "vo_structure_done_3_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_3/t02",
-      "files": [
-        "vo_structure_done_3_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_3/t03",
-      "files": [
-        "vo_structure_done_3_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_4/t01",
-      "files": [
-        "vo_structure_done_4_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_4/t02",
-      "files": [
-        "vo_structure_done_4_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_structure_done_4/t03",
-      "files": [
-        "vo_structure_done_4_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_1/t01",
-      "files": [
-        "vo_funds_low_1_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_1/t02",
-      "files": [
-        "vo_funds_low_1_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_1/t03",
-      "files": [
-        "vo_funds_low_1_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_2/t01",
-      "files": [
-        "vo_funds_low_2_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_2/t02",
-      "files": [
-        "vo_funds_low_2_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_2/t03",
-      "files": [
-        "vo_funds_low_2_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_3/t01",
-      "files": [
-        "vo_funds_low_3_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_3/t02",
-      "files": [
-        "vo_funds_low_3_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_3/t03",
-      "files": [
-        "vo_funds_low_3_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_4/t01",
-      "files": [
-        "vo_funds_low_4_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_4/t02",
-      "files": [
-        "vo_funds_low_4_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_funds_low_4/t03",
-      "files": [
-        "vo_funds_low_4_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_1/t01",
-      "files": [
-        "vo_base_attack_1_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_1/t02",
-      "files": [
-        "vo_base_attack_1_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_1/t03",
-      "files": [
-        "vo_base_attack_1_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_2/t01",
-      "files": [
-        "vo_base_attack_2_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_2/t02",
-      "files": [
-        "vo_base_attack_2_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_2/t03",
-      "files": [
-        "vo_base_attack_2_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_3/t01",
-      "files": [
-        "vo_base_attack_3_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_3/t02",
-      "files": [
-        "vo_base_attack_3_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_3/t03",
-      "files": [
-        "vo_base_attack_3_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_4/t01",
-      "files": [
-        "vo_base_attack_4_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_4/t02",
-      "files": [
-        "vo_base_attack_4_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_base_attack_4/t03",
-      "files": [
-        "vo_base_attack_4_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_1/t01",
-      "files": [
-        "vo_unit_lost_1_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_1/t02",
-      "files": [
-        "vo_unit_lost_1_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_1/t03",
-      "files": [
-        "vo_unit_lost_1_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_2/t01",
-      "files": [
-        "vo_unit_lost_2_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_2/t02",
-      "files": [
-        "vo_unit_lost_2_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_2/t03",
-      "files": [
-        "vo_unit_lost_2_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_3/t01",
-      "files": [
-        "vo_unit_lost_3_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_3/t02",
-      "files": [
-        "vo_unit_lost_3_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_3/t03",
-      "files": [
-        "vo_unit_lost_3_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_4/t01",
-      "files": [
-        "vo_unit_lost_4_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_4/t02",
-      "files": [
-        "vo_unit_lost_4_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_unit_lost_4/t03",
-      "files": [
-        "vo_unit_lost_4_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_1/t01",
-      "files": [
-        "vo_last_minute_1_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_1/t02",
-      "files": [
-        "vo_last_minute_1_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_1/t03",
-      "files": [
-        "vo_last_minute_1_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_2/t01",
-      "files": [
-        "vo_last_minute_2_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_2/t02",
-      "files": [
-        "vo_last_minute_2_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_2/t03",
-      "files": [
-        "vo_last_minute_2_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_3/t01",
-      "files": [
-        "vo_last_minute_3_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_3/t02",
-      "files": [
-        "vo_last_minute_3_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_last_minute_3/t03",
-      "files": [
-        "vo_last_minute_3_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_win_1/t01",
-      "files": [
-        "vo_win_1_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_win_1/t02",
-      "files": [
-        "vo_win_1_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_win_1/t03",
-      "files": [
-        "vo_win_1_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_win_2/t01",
-      "files": [
-        "vo_win_2_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_win_2/t02",
-      "files": [
-        "vo_win_2_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_win_2/t03",
-      "files": [
-        "vo_win_2_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_lose_1/t01",
-      "files": [
-        "vo_lose_1_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_lose_1/t02",
-      "files": [
-        "vo_lose_1_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_lose_1/t03",
-      "files": [
-        "vo_lose_1_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_lose_2/t01",
-      "files": [
-        "vo_lose_2_t011.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_lose_2/t02",
-      "files": [
-        "vo_lose_2_t021.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "vo_lose_2/t03",
-      "files": [
-        "vo_lose_2_t031.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
+      "gain": 0.9,
+      "late": true
     }
   ],
   "board": [
@@ -2465,71 +1984,46 @@
     {
       "sound": "vo_build_started_1",
       "when": "Commander: \"On the line.\" (Unit bought, build started)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_build_started_1",
             "files": [
-              "vo_build_started_1_t011.m4a"
+              "vo_build_started_1_all1.m4a",
+              "vo_build_started_1_all2.m4a",
+              "vo_build_started_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.1,
-              "tp": -5.7,
-              "limited": 0,
-              "len": 1.96,
-              "centroid": 927,
-              "kb": 21
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_build_started_1",
-            "files": [
-              "vo_build_started_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
+              "lufs": -21,
               "tp": -5.3,
               "limited": 0,
-              "len": 2.57,
-              "centroid": 829,
-              "kb": 27
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_build_started_1",
-            "files": [
-              "vo_build_started_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 1.97,
+              "centroid": 944,
+              "kb": 11.5
+            },
             {
-              "lufs": -21.1,
-              "tp": -3.6,
+              "lufs": -20.8,
+              "tp": -3.9,
               "limited": 0,
-              "len": 1.81,
-              "centroid": 897,
-              "kb": 19.9
+              "len": 2.57,
+              "centroid": 856,
+              "kb": 14.5
+            },
+            {
+              "lufs": -21,
+              "tp": -3.4,
+              "limited": 0,
+              "len": 1.82,
+              "centroid": 940,
+              "kb": 10.9
             }
           ]
         }
@@ -2538,71 +2032,46 @@
     {
       "sound": "vo_build_started_2",
       "when": "Commander: \"Building now.\" (Unit bought, build started)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_build_started_2",
             "files": [
-              "vo_build_started_2_t011.m4a"
+              "vo_build_started_2_all1.m4a",
+              "vo_build_started_2_all2.m4a",
+              "vo_build_started_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -5,
+              "lufs": -21.4,
+              "tp": -5.5,
               "limited": 0,
               "len": 1.97,
-              "centroid": 826,
-              "kb": 21.2
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_build_started_2",
-            "files": [
-              "vo_build_started_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 845,
+              "kb": 11.7
+            },
             {
               "lufs": -21,
-              "tp": -4.6,
+              "tp": -4.9,
               "limited": 0,
               "len": 3.36,
-              "centroid": 909,
-              "kb": 35
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_build_started_2",
-            "files": [
-              "vo_build_started_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 923,
+              "kb": 18.6
+            },
             {
-              "lufs": -21,
-              "tp": -6.2,
+              "lufs": -20.9,
+              "tp": -5.9,
               "limited": 0,
-              "len": 1.21,
-              "centroid": 898,
-              "kb": 13.7
+              "len": 1.22,
+              "centroid": 928,
+              "kb": 7.7
             }
           ]
         }
@@ -2611,71 +2080,46 @@
     {
       "sound": "vo_build_started_3",
       "when": "Commander: \"Assembly started.\" (Unit bought, build started)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_build_started_3",
             "files": [
-              "vo_build_started_3_t011.m4a"
+              "vo_build_started_3_all1.m4a",
+              "vo_build_started_3_all2.m4a",
+              "vo_build_started_3_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -20.9,
-              "tp": -6.2,
+              "lufs": -21,
+              "tp": -5.3,
               "limited": 0,
               "len": 3.36,
-              "centroid": 1076,
-              "kb": 34.9
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_build_started_3",
-            "files": [
-              "vo_build_started_3_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1088,
+              "kb": 18.3
+            },
+            {
+              "lufs": -20.9,
+              "tp": -2.7,
+              "limited": 0.3,
+              "len": 2.32,
+              "centroid": 1115,
+              "kb": 12.9
+            },
             {
               "lufs": -21.1,
-              "tp": -3.5,
-              "limited": 0.8,
-              "len": 2.31,
-              "centroid": 1119,
-              "kb": 24.6
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_build_started_3",
-            "files": [
-              "vo_build_started_3_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
-              "tp": -5.6,
+              "tp": -5.4,
               "limited": 0,
-              "len": 2.21,
-              "centroid": 1028,
-              "kb": 23.6
+              "len": 2.22,
+              "centroid": 1052,
+              "kb": 12.5
             }
           ]
         }
@@ -2684,71 +2128,46 @@
     {
       "sound": "vo_build_started_4",
       "when": "Commander: \"Putting it together.\" (Unit bought, build started)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_build_started_4",
             "files": [
-              "vo_build_started_4_t011.m4a"
+              "vo_build_started_4_all1.m4a",
+              "vo_build_started_4_all2.m4a",
+              "vo_build_started_4_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -4.5,
+              "lufs": -20.8,
+              "tp": -3.9,
               "limited": 0,
               "len": 2.41,
-              "centroid": 1021,
-              "kb": 25.9
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_build_started_4",
-            "files": [
-              "vo_build_started_4_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1024,
+              "kb": 13.4
+            },
             {
-              "lufs": -20.9,
-              "tp": -3.8,
+              "lufs": -20.8,
+              "tp": -3.7,
               "limited": 0,
               "len": 1.22,
-              "centroid": 971,
-              "kb": 13.7
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_build_started_4",
-            "files": [
-              "vo_build_started_4_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 993,
+              "kb": 7.5
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.2,
+              "lufs": -20.8,
+              "tp": -4.1,
               "limited": 0,
               "len": 2.36,
-              "centroid": 983,
-              "kb": 25.1
+              "centroid": 977,
+              "kb": 12.9
             }
           ]
         }
@@ -2757,71 +2176,46 @@
     {
       "sound": "vo_build_started_5",
       "when": "Commander: \"Order received, building.\" (Unit bought, build started)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_build_started_5",
             "files": [
-              "vo_build_started_5_t011.m4a"
+              "vo_build_started_5_all1.m4a",
+              "vo_build_started_5_all2.m4a",
+              "vo_build_started_5_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -3.6,
+              "lufs": -20.9,
+              "tp": -2.9,
               "limited": 0,
-              "len": 1.96,
-              "centroid": 827,
-              "kb": 21.1
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_build_started_5",
-            "files": [
-              "vo_build_started_5_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 1.97,
+              "centroid": 834,
+              "kb": 11.1
+            },
             {
-              "lufs": -21,
-              "tp": -5.2,
+              "lufs": -21.1,
+              "tp": -4.9,
               "limited": 0,
               "len": 2.41,
-              "centroid": 1024,
-              "kb": 25.5
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_build_started_5",
-            "files": [
-              "vo_build_started_5_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1028,
+              "kb": 13.6
+            },
             {
               "lufs": -21,
-              "tp": -5.2,
+              "tp": -3.2,
               "limited": 0,
               "len": 3.01,
-              "centroid": 883,
-              "kb": 31.9
+              "centroid": 896,
+              "kb": 16.5
             }
           ]
         }
@@ -2830,71 +2224,46 @@
     {
       "sound": "vo_unit_ready_1",
       "when": "Commander: \"Unit ready.\" (Unit ready)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_ready_1",
             "files": [
-              "vo_unit_ready_1_t011.m4a"
+              "vo_unit_ready_1_all1.m4a",
+              "vo_unit_ready_1_all2.m4a",
+              "vo_unit_ready_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -20.9,
-              "tp": -4.3,
-              "limited": 0,
-              "len": 1.21,
-              "centroid": 975,
-              "kb": 13.5
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_unit_ready_1",
-            "files": [
-              "vo_unit_ready_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -20.9,
-              "tp": -4.2,
-              "limited": 0,
-              "len": 2.36,
-              "centroid": 1069,
-              "kb": 24.9
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_unit_ready_1",
-            "files": [
-              "vo_unit_ready_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21,
+              "tp": -4.6,
+              "limited": 0,
+              "len": 1.21,
+              "centroid": 990,
+              "kb": 7.3
+            },
+            {
+              "lufs": -21,
               "tp": -3.8,
               "limited": 0,
+              "len": 2.36,
+              "centroid": 1099,
+              "kb": 13.4
+            },
+            {
+              "lufs": -21,
+              "tp": -2.9,
+              "limited": 0,
               "len": 1.27,
-              "centroid": 922,
-              "kb": 14.1
+              "centroid": 942,
+              "kb": 7.7
             }
           ]
         }
@@ -2903,71 +2272,46 @@
     {
       "sound": "vo_unit_ready_2",
       "when": "Commander: \"Rolling out.\" (Unit ready)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_ready_2",
             "files": [
-              "vo_unit_ready_2_t011.m4a"
+              "vo_unit_ready_2_all1.m4a",
+              "vo_unit_ready_2_all2.m4a",
+              "vo_unit_ready_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21,
-              "tp": -5.3,
+              "tp": -4.4,
               "limited": 0,
-              "len": 2.26,
-              "centroid": 861,
-              "kb": 24.1
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_unit_ready_2",
-            "files": [
-              "vo_unit_ready_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.27,
+              "centroid": 889,
+              "kb": 12.9
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.1,
+              "lufs": -21,
+              "tp": -3.6,
               "limited": 0,
               "len": 0.87,
-              "centroid": 836,
-              "kb": 10.2
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_unit_ready_2",
-            "files": [
-              "vo_unit_ready_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 847,
+              "kb": 5.8
+            },
             {
-              "lufs": -21.4,
-              "tp": -6.5,
+              "lufs": -20.9,
+              "tp": -6,
               "limited": 0,
-              "len": 2.96,
-              "centroid": 909,
-              "kb": 31
+              "len": 2.97,
+              "centroid": 911,
+              "kb": 16.5
             }
           ]
         }
@@ -2976,71 +2320,46 @@
     {
       "sound": "vo_unit_ready_3",
       "when": "Commander: \"Fresh off the line.\" (Unit ready)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_ready_3",
             "files": [
-              "vo_unit_ready_3_t011.m4a"
+              "vo_unit_ready_3_all1.m4a",
+              "vo_unit_ready_3_all2.m4a",
+              "vo_unit_ready_3_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -20.9,
-              "tp": -4.5,
+              "lufs": -21.2,
+              "tp": -3.7,
               "limited": 0,
-              "len": 1.96,
-              "centroid": 1233,
-              "kb": 21.1
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_unit_ready_3",
-            "files": [
-              "vo_unit_ready_3_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 1.97,
+              "centroid": 1240,
+              "kb": 11.4
+            },
             {
-              "lufs": -21.1,
-              "tp": -3.9,
+              "lufs": -21,
+              "tp": -2.9,
               "limited": 0,
-              "len": 1.96,
-              "centroid": 1144,
-              "kb": 21.4
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_unit_ready_3",
-            "files": [
-              "vo_unit_ready_3_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 1.97,
+              "centroid": 1150,
+              "kb": 11.4
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.6,
+              "lufs": -20.8,
+              "tp": -3.6,
               "limited": 0,
               "len": 3.01,
-              "centroid": 1061,
-              "kb": 31.8
+              "centroid": 1084,
+              "kb": 17
             }
           ]
         }
@@ -3049,71 +2368,46 @@
     {
       "sound": "vo_unit_ready_4",
       "when": "Commander: \"Ready for orders.\" (Unit ready)",
-      "pick": "t04",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t04",
-          "label": "Take 4",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_ready_4",
             "files": [
-              "vo_unit_ready_4_t041.m4a"
+              "vo_unit_ready_4_all1.m4a",
+              "vo_unit_ready_4_all2.m4a",
+              "vo_unit_ready_4_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -4.5,
+              "lufs": -21.2,
+              "tp": -4.7,
               "limited": 0,
               "len": 1.76,
-              "centroid": 860,
-              "kb": 19
-            }
-          ]
-        },
-        {
-          "key": "t05",
-          "label": "Take 5",
-          "line": {
-            "name": "vo_unit_ready_4",
-            "files": [
-              "vo_unit_ready_4_t051.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 879,
+              "kb": 10.2
+            },
             {
-              "lufs": -20.9,
-              "tp": -4.6,
+              "lufs": -21.1,
+              "tp": -4.9,
               "limited": 0,
               "len": 1.41,
-              "centroid": 868,
-              "kb": 15.5
-            }
-          ]
-        },
-        {
-          "key": "t06",
-          "label": "Take 6",
-          "line": {
-            "name": "vo_unit_ready_4",
-            "files": [
-              "vo_unit_ready_4_t061.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 882,
+              "kb": 8.2
+            },
             {
-              "lufs": -20.9,
-              "tp": -6.1,
+              "lufs": -21,
+              "tp": -5.2,
               "limited": 0,
               "len": 1.1,
-              "centroid": 816,
-              "kb": 60.7
+              "centroid": 834,
+              "kb": 31.9
             }
           ]
         }
@@ -3122,71 +2416,46 @@
     {
       "sound": "vo_unit_ready_5",
       "when": "Commander: \"New unit on the field.\" (Unit ready)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_ready_5",
             "files": [
-              "vo_unit_ready_5_t011.m4a"
+              "vo_unit_ready_5_all1.m4a",
+              "vo_unit_ready_5_all2.m4a",
+              "vo_unit_ready_5_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.1,
-              "tp": -4,
+              "lufs": -20.9,
+              "tp": -3.6,
               "limited": 0,
               "len": 3.62,
-              "centroid": 898,
-              "kb": 37.9
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_unit_ready_5",
-            "files": [
-              "vo_unit_ready_5_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 915,
+              "kb": 19.9
+            },
             {
               "lufs": -21.1,
-              "tp": -5.5,
+              "tp": -5.6,
               "limited": 0,
               "len": 1.82,
-              "centroid": 875,
-              "kb": 19.7
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_unit_ready_5",
-            "files": [
-              "vo_unit_ready_5_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 881,
+              "kb": 10.6
+            },
             {
-              "lufs": -21,
-              "tp": -4.7,
+              "lufs": -21.1,
+              "tp": -4.2,
               "limited": 0,
-              "len": 2.42,
-              "centroid": 820,
-              "kb": 25.6
+              "len": 2.43,
+              "centroid": 829,
+              "kb": 13.7
             }
           ]
         }
@@ -3195,71 +2464,46 @@
     {
       "sound": "vo_building_placed_1",
       "when": "Commander: \"Construction underway.\" (Building placed)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_building_placed_1",
             "files": [
-              "vo_building_placed_1_t011.m4a"
+              "vo_building_placed_1_all1.m4a",
+              "vo_building_placed_1_all2.m4a",
+              "vo_building_placed_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -3.5,
+              "lufs": -21.2,
+              "tp": -4.6,
               "limited": 0,
               "len": 4.36,
-              "centroid": 1021,
-              "kb": 44.9
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_building_placed_1",
-            "files": [
-              "vo_building_placed_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1031,
+              "kb": 23.4
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.3,
+              "lufs": -20.9,
+              "tp": -3,
               "limited": 0,
               "len": 2.51,
-              "centroid": 1075,
-              "kb": 26.6
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_building_placed_1",
-            "files": [
-              "vo_building_placed_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1088,
+              "kb": 14.4
+            },
             {
-              "lufs": -21,
-              "tp": -3.5,
-              "limited": 3,
+              "lufs": -21.1,
+              "tp": -3.3,
+              "limited": 2.8,
               "len": 2.41,
-              "centroid": 1001,
-              "kb": 25.7
+              "centroid": 1035,
+              "kb": 13.8
             }
           ]
         }
@@ -3268,71 +2512,46 @@
     {
       "sound": "vo_building_placed_2",
       "when": "Commander: \"Breaking ground.\" (Building placed)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_building_placed_2",
             "files": [
-              "vo_building_placed_2_t011.m4a"
+              "vo_building_placed_2_all1.m4a",
+              "vo_building_placed_2_all2.m4a",
+              "vo_building_placed_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.2,
-              "tp": -3.5,
+              "lufs": -20.9,
+              "tp": -3,
               "limited": 0,
               "len": 1.46,
-              "centroid": 1066,
-              "kb": 16.2
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_building_placed_2",
-            "files": [
-              "vo_building_placed_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1083,
+              "kb": 8.8
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.7,
+              "lufs": -21.2,
+              "tp": -4.9,
               "limited": 0,
-              "len": 3.61,
-              "centroid": 988,
-              "kb": 37.5
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_building_placed_2",
-            "files": [
-              "vo_building_placed_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 3.62,
+              "centroid": 1013,
+              "kb": 19.9
+            },
             {
-              "lufs": -21,
-              "tp": -3.7,
-              "limited": 0.6,
+              "lufs": -20.9,
+              "tp": -2.8,
+              "limited": 0.5,
               "len": 3.31,
-              "centroid": 1072,
-              "kb": 34.5
+              "centroid": 1088,
+              "kb": 18.2
             }
           ]
         }
@@ -3341,71 +2560,46 @@
     {
       "sound": "vo_building_placed_3",
       "when": "Commander: \"Laying foundations.\" (Building placed)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_building_placed_3",
             "files": [
-              "vo_building_placed_3_t011.m4a"
+              "vo_building_placed_3_all1.m4a",
+              "vo_building_placed_3_all2.m4a",
+              "vo_building_placed_3_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -4,
+              "lufs": -20.8,
+              "tp": -2.7,
               "limited": 0,
-              "len": 3.46,
-              "centroid": 992,
-              "kb": 36
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_building_placed_3",
-            "files": [
-              "vo_building_placed_3_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 3.47,
+              "centroid": 1014,
+              "kb": 19.2
+            },
             {
               "lufs": -21.1,
-              "tp": -3.4,
+              "tp": -2.4,
               "limited": 0.6,
               "len": 1.76,
               "centroid": 1119,
-              "kb": 19
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_building_placed_3",
-            "files": [
-              "vo_building_placed_3_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "kb": 10.1
+            },
             {
-              "lufs": -21.1,
-              "tp": -3.6,
+              "lufs": -21,
+              "tp": -2,
               "limited": 0.6,
               "len": 3.87,
-              "centroid": 944,
-              "kb": 40
+              "centroid": 960,
+              "kb": 20.9
             }
           ]
         }
@@ -3414,71 +2608,46 @@
     {
       "sound": "vo_building_placed_4",
       "when": "Commander: \"Work crew on site.\" (Building placed)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_building_placed_4",
             "files": [
-              "vo_building_placed_4_t011.m4a"
+              "vo_building_placed_4_all1.m4a",
+              "vo_building_placed_4_all2.m4a",
+              "vo_building_placed_4_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -4.3,
+              "lufs": -20.9,
+              "tp": -4.4,
               "limited": 0,
-              "len": 2.01,
-              "centroid": 850,
-              "kb": 21.7
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_building_placed_4",
-            "files": [
-              "vo_building_placed_4_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.02,
+              "centroid": 857,
+              "kb": 11.4
+            },
             {
               "lufs": -20.8,
-              "tp": -1.5,
+              "tp": -3.1,
               "limited": 0,
               "len": 2.16,
-              "centroid": 863,
-              "kb": 23.1
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_building_placed_4",
-            "files": [
-              "vo_building_placed_4_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 878,
+              "kb": 12.4
+            },
             {
-              "lufs": -21,
-              "tp": -3.8,
+              "lufs": -20.9,
+              "tp": -3.5,
               "limited": 0,
-              "len": 2.81,
-              "centroid": 877,
-              "kb": 29.6
+              "len": 2.82,
+              "centroid": 892,
+              "kb": 15.6
             }
           ]
         }
@@ -3487,71 +2656,46 @@
     {
       "sound": "vo_structure_done_1",
       "when": "Commander: \"Structure complete.\" (Building finished or upgrade done)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_structure_done_1",
             "files": [
-              "vo_structure_done_1_t011.m4a"
+              "vo_structure_done_1_all1.m4a",
+              "vo_structure_done_1_all2.m4a",
+              "vo_structure_done_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.1,
-              "tp": -3.5,
-              "limited": 1.3,
+              "lufs": -21,
+              "tp": -2.7,
+              "limited": 1.6,
               "len": 1.41,
-              "centroid": 1254,
-              "kb": 15.5
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_structure_done_1",
-            "files": [
-              "vo_structure_done_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1216,
+              "kb": 8.6
+            },
             {
-              "lufs": -20.9,
-              "tp": -3.1,
+              "lufs": -21.2,
+              "tp": -2,
               "limited": 3.3,
-              "len": 1.51,
-              "centroid": 1001,
-              "kb": 16.7
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_structure_done_1",
-            "files": [
-              "vo_structure_done_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 1.52,
+              "centroid": 1025,
+              "kb": 8.9
+            },
             {
-              "lufs": -21.1,
-              "tp": -3.4,
-              "limited": 3.2,
-              "len": 1.91,
-              "centroid": 1300,
-              "kb": 20.9
+              "lufs": -21,
+              "tp": -1.9,
+              "limited": 3,
+              "len": 1.92,
+              "centroid": 1287,
+              "kb": 10.8
             }
           ]
         }
@@ -3560,71 +2704,46 @@
     {
       "sound": "vo_structure_done_2",
       "when": "Commander: \"Upgrade complete.\" (Building finished or upgrade done)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_structure_done_2",
             "files": [
-              "vo_structure_done_2_t011.m4a"
+              "vo_structure_done_2_all1.m4a",
+              "vo_structure_done_2_all2.m4a",
+              "vo_structure_done_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21.1,
-              "tp": -3.7,
+              "tp": -2.4,
               "limited": 0,
-              "len": 2.01,
-              "centroid": 1030,
-              "kb": 21.6
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_structure_done_2",
-            "files": [
-              "vo_structure_done_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
-              "tp": -4.5,
-              "limited": 0,
-              "len": 1.82,
-              "centroid": 929,
-              "kb": 19.8
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_structure_done_2",
-            "files": [
-              "vo_structure_done_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.02,
+              "centroid": 1055,
+              "kb": 11.7
+            },
             {
               "lufs": -20.9,
-              "tp": -5.4,
+              "tp": -3.9,
+              "limited": 0,
+              "len": 1.82,
+              "centroid": 980,
+              "kb": 10.6
+            },
+            {
+              "lufs": -21,
+              "tp": -5.2,
               "limited": 0,
               "len": 2.87,
-              "centroid": 865,
-              "kb": 30
+              "centroid": 871,
+              "kb": 15.7
             }
           ]
         }
@@ -3633,71 +2752,46 @@
     {
       "sound": "vo_structure_done_3",
       "when": "Commander: \"Construction finished.\" (Building finished or upgrade done)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_structure_done_3",
             "files": [
-              "vo_structure_done_3_t011.m4a"
+              "vo_structure_done_3_all1.m4a",
+              "vo_structure_done_3_all2.m4a",
+              "vo_structure_done_3_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
+            {
+              "lufs": -21.2,
+              "tp": -2.5,
+              "limited": 1.2,
+              "len": 2.47,
+              "centroid": 1307,
+              "kb": 14
+            },
+            {
+              "lufs": -21.2,
+              "tp": -3.4,
+              "limited": 4.3,
+              "len": 3.12,
+              "centroid": 1307,
+              "kb": 17.2
+            },
             {
               "lufs": -21,
-              "tp": -3.4,
-              "limited": 1.5,
-              "len": 2.46,
-              "centroid": 1259,
-              "kb": 25.9
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_structure_done_3",
-            "files": [
-              "vo_structure_done_3_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
-              "tp": -3.4,
-              "limited": 4.2,
-              "len": 3.11,
-              "centroid": 1261,
-              "kb": 32.5
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_structure_done_3",
-            "files": [
-              "vo_structure_done_3_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21,
-              "tp": -3.3,
-              "limited": 0.5,
+              "tp": -1.1,
+              "limited": 1.3,
               "len": 5.99,
-              "centroid": 1361,
-              "kb": 61
+              "centroid": 1402,
+              "kb": 31.5
             }
           ]
         }
@@ -3706,71 +2800,46 @@
     {
       "sound": "vo_structure_done_4",
       "when": "Commander: \"Upgrade online.\" (Building finished or upgrade done)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_structure_done_4",
             "files": [
-              "vo_structure_done_4_t011.m4a"
+              "vo_structure_done_4_all1.m4a",
+              "vo_structure_done_4_all2.m4a",
+              "vo_structure_done_4_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -3.8,
+              "lufs": -20.9,
+              "tp": -2.4,
               "limited": 0,
               "len": 3.47,
-              "centroid": 850,
-              "kb": 36.2
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_structure_done_4",
-            "files": [
-              "vo_structure_done_4_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 874,
+              "kb": 19.4
+            },
             {
-              "lufs": -21.1,
-              "tp": -6.3,
+              "lufs": -21,
+              "tp": -5.9,
               "limited": 0,
               "len": 3.66,
-              "centroid": 936,
-              "kb": 38.3
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_structure_done_4",
-            "files": [
-              "vo_structure_done_4_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 954,
+              "kb": 20.3
+            },
             {
-              "lufs": -20.8,
-              "tp": -4.6,
+              "lufs": -21.1,
+              "tp": -6.1,
               "limited": 0,
-              "len": 1.81,
-              "centroid": 861,
-              "kb": 19.9
+              "len": 1.83,
+              "centroid": 880,
+              "kb": 11.2
             }
           ]
         }
@@ -3779,71 +2848,46 @@
     {
       "sound": "vo_funds_low_1",
       "when": "Commander: \"Funds too low.\" (Not enough money)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_funds_low_1",
             "files": [
-              "vo_funds_low_1_t011.m4a"
+              "vo_funds_low_1_all1.m4a",
+              "vo_funds_low_1_all2.m4a",
+              "vo_funds_low_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21,
-              "tp": -4.1,
-              "limited": 0,
-              "len": 2.71,
-              "centroid": 838,
-              "kb": 28.6
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_funds_low_1",
-            "files": [
-              "vo_funds_low_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
-              "tp": -4,
-              "limited": 0,
-              "len": 1.71,
-              "centroid": 850,
-              "kb": 18.6
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_funds_low_1",
-            "files": [
-              "vo_funds_low_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -20.8,
-              "tp": -3.1,
+              "tp": -3.6,
               "limited": 0,
-              "len": 1.51,
-              "centroid": 835,
-              "kb": 17
+              "len": 2.71,
+              "centroid": 854,
+              "kb": 15.1
+            },
+            {
+              "lufs": -20.9,
+              "tp": -2.9,
+              "limited": 0,
+              "len": 1.71,
+              "centroid": 871,
+              "kb": 10
+            },
+            {
+              "lufs": -21,
+              "tp": -3.3,
+              "limited": 0,
+              "len": 1.52,
+              "centroid": 861,
+              "kb": 8.9
             }
           ]
         }
@@ -3852,71 +2896,46 @@
     {
       "sound": "vo_funds_low_2",
       "when": "Commander: \"We can't afford that.\" (Not enough money)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_funds_low_2",
             "files": [
-              "vo_funds_low_2_t011.m4a"
+              "vo_funds_low_2_all1.m4a",
+              "vo_funds_low_2_all2.m4a",
+              "vo_funds_low_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21.1,
-              "tp": -3.8,
+              "tp": -3.4,
               "limited": 0,
-              "len": 1.91,
-              "centroid": 899,
-              "kb": 20.5
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_funds_low_2",
-            "files": [
-              "vo_funds_low_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 1.92,
+              "centroid": 937,
+              "kb": 10.8
+            },
             {
-              "lufs": -20.9,
-              "tp": -3.3,
+              "lufs": -21.1,
+              "tp": -3.8,
               "limited": 0.6,
               "len": 1.87,
-              "centroid": 814,
-              "kb": 20.1
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_funds_low_2",
-            "files": [
-              "vo_funds_low_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 859,
+              "kb": 10.8
+            },
             {
               "lufs": -21,
-              "tp": -4.3,
+              "tp": -4.6,
               "limited": 0,
-              "len": 3.06,
-              "centroid": 846,
-              "kb": 32.4
+              "len": 3.07,
+              "centroid": 863,
+              "kb": 17.1
             }
           ]
         }
@@ -3925,71 +2944,46 @@
     {
       "sound": "vo_funds_low_3",
       "when": "Commander: \"Not enough credits.\" (Not enough money)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_funds_low_3",
             "files": [
-              "vo_funds_low_3_t011.m4a"
+              "vo_funds_low_3_all1.m4a",
+              "vo_funds_low_3_all2.m4a",
+              "vo_funds_low_3_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.1,
-              "tp": -3.2,
-              "limited": 0.3,
-              "len": 2.21,
-              "centroid": 1109,
-              "kb": 23.8
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_funds_low_3",
-            "files": [
-              "vo_funds_low_3_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "lufs": -20.9,
+              "tp": -2.7,
+              "limited": 0,
+              "len": 2.22,
+              "centroid": 1118,
+              "kb": 12.6
+            },
             {
-              "lufs": -21.1,
-              "tp": -3.7,
+              "lufs": -20.8,
+              "tp": -2.8,
               "limited": 0.5,
               "len": 1.71,
-              "centroid": 998,
-              "kb": 18.7
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_funds_low_3",
-            "files": [
-              "vo_funds_low_3_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1001,
+              "kb": 10
+            },
             {
-              "lufs": -21.1,
-              "tp": -3.2,
+              "lufs": -20.9,
+              "tp": -2.5,
               "limited": 0.9,
               "len": 1.71,
-              "centroid": 1061,
-              "kb": 18.7
+              "centroid": 1072,
+              "kb": 9.9
             }
           ]
         }
@@ -3998,71 +2992,46 @@
     {
       "sound": "vo_funds_low_4",
       "when": "Commander: \"Treasury's dry, commander.\" (Not enough money)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_funds_low_4",
             "files": [
-              "vo_funds_low_4_t011.m4a"
+              "vo_funds_low_4_all1.m4a",
+              "vo_funds_low_4_all2.m4a",
+              "vo_funds_low_4_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21,
-              "tp": -3.1,
-              "limited": 1.1,
-              "len": 2.81,
-              "centroid": 1129,
-              "kb": 29.6
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_funds_low_4",
-            "files": [
-              "vo_funds_low_4_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.2,
-              "tp": -3.5,
+              "tp": -2.3,
               "limited": 0.6,
-              "len": 2.81,
-              "centroid": 1098,
-              "kb": 29.5
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_funds_low_4",
-            "files": [
-              "vo_funds_low_4_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.82,
+              "centroid": 1170,
+              "kb": 15.7
+            },
             {
-              "lufs": -20.9,
-              "tp": -2.9,
+              "lufs": -21,
+              "tp": -2.1,
+              "limited": 0.6,
+              "len": 2.82,
+              "centroid": 1113,
+              "kb": 15.7
+            },
+            {
+              "lufs": -20.8,
+              "tp": -2.7,
               "limited": 0.7,
-              "len": 2.76,
-              "centroid": 1107,
-              "kb": 29.2
+              "len": 2.77,
+              "centroid": 1133,
+              "kb": 15.4
             }
           ]
         }
@@ -4071,71 +3040,46 @@
     {
       "sound": "vo_base_attack_1",
       "when": "Commander: \"Our base is taking fire!\" (Base under attack)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_base_attack_1",
             "files": [
-              "vo_base_attack_1_t011.m4a"
+              "vo_base_attack_1_all1.m4a",
+              "vo_base_attack_1_all2.m4a",
+              "vo_base_attack_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -2.2,
+              "lufs": -20.8,
+              "tp": -3.1,
               "limited": 0.9,
-              "len": 4.11,
-              "centroid": 1105,
-              "kb": 42.8
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_base_attack_1",
-            "files": [
-              "vo_base_attack_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -20.9,
-              "tp": -1.8,
-              "limited": 0.6,
-              "len": 2.51,
-              "centroid": 1182,
-              "kb": 26.6
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_base_attack_1",
-            "files": [
-              "vo_base_attack_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 4.12,
+              "centroid": 1108,
+              "kb": 22.3
+            },
             {
               "lufs": -21.1,
-              "tp": -4,
+              "tp": -2.5,
+              "limited": 0.6,
+              "len": 2.52,
+              "centroid": 1215,
+              "kb": 13.9
+            },
+            {
+              "lufs": -21.1,
+              "tp": -2.7,
               "limited": 0,
-              "len": 4.11,
-              "centroid": 1108,
-              "kb": 42.8
+              "len": 4.12,
+              "centroid": 1120,
+              "kb": 22.6
             }
           ]
         }
@@ -4144,71 +3088,46 @@
     {
       "sound": "vo_base_attack_2",
       "when": "Commander: \"Headquarters under attack!\" (Base under attack)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_base_attack_2",
             "files": [
-              "vo_base_attack_2_t011.m4a"
+              "vo_base_attack_2_all1.m4a",
+              "vo_base_attack_2_all2.m4a",
+              "vo_base_attack_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.1,
-              "tp": -5.3,
-              "limited": 0,
-              "len": 1.81,
-              "centroid": 980,
-              "kb": 19.9
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_base_attack_2",
-            "files": [
-              "vo_base_attack_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21,
+              "lufs": -20.9,
               "tp": -4.7,
               "limited": 0,
-              "len": 2.21,
-              "centroid": 976,
-              "kb": 23.9
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_base_attack_2",
-            "files": [
-              "vo_base_attack_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 1.81,
+              "centroid": 1001,
+              "kb": 10.9
+            },
             {
-              "lufs": -21,
-              "tp": -4.6,
+              "lufs": -20.9,
+              "tp": -4.5,
+              "limited": 0,
+              "len": 2.22,
+              "centroid": 1004,
+              "kb": 12.7
+            },
+            {
+              "lufs": -20.8,
+              "tp": -4,
               "limited": 0,
               "len": 2.01,
-              "centroid": 854,
-              "kb": 21.7
+              "centroid": 882,
+              "kb": 11.3
             }
           ]
         }
@@ -4217,71 +3136,46 @@
     {
       "sound": "vo_base_attack_3",
       "when": "Commander: \"They're hitting the base!\" (Base under attack)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_base_attack_3",
             "files": [
-              "vo_base_attack_3_t011.m4a"
+              "vo_base_attack_3_all1.m4a",
+              "vo_base_attack_3_all2.m4a",
+              "vo_base_attack_3_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -20.9,
-              "tp": -1.9,
-              "limited": 0,
-              "len": 1.96,
-              "centroid": 1110,
-              "kb": 21.1
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_base_attack_3",
-            "files": [
-              "vo_base_attack_3_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21,
-              "tp": -5.1,
-              "limited": 0,
-              "len": 2.96,
-              "centroid": 1140,
-              "kb": 31
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_base_attack_3",
-            "files": [
-              "vo_base_attack_3_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21.1,
-              "tp": -5.7,
+              "tp": -4.6,
+              "limited": 0,
+              "len": 1.96,
+              "centroid": 1148,
+              "kb": 11.2
+            },
+            {
+              "lufs": -20.9,
+              "tp": -4.3,
+              "limited": 0,
+              "len": 2.97,
+              "centroid": 1172,
+              "kb": 16.5
+            },
+            {
+              "lufs": -21.1,
+              "tp": -5.3,
               "limited": 0,
               "len": 1.66,
-              "centroid": 1088,
-              "kb": 18.4
+              "centroid": 1109,
+              "kb": 9.9
             }
           ]
         }
@@ -4290,71 +3184,46 @@
     {
       "sound": "vo_base_attack_4",
       "when": "Commander: \"Base under fire, respond!\" (Base under attack)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_base_attack_4",
             "files": [
-              "vo_base_attack_4_t011.m4a"
+              "vo_base_attack_4_all1.m4a",
+              "vo_base_attack_4_all2.m4a",
+              "vo_base_attack_4_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -20.9,
-              "tp": -1.7,
+              "lufs": -21,
+              "tp": -1.9,
               "limited": 0.2,
-              "len": 2.56,
-              "centroid": 1119,
-              "kb": 27.6
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_base_attack_4",
-            "files": [
-              "vo_base_attack_4_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.57,
+              "centroid": 1146,
+              "kb": 14.6
+            },
             {
               "lufs": -21.1,
-              "tp": -3.4,
-              "limited": 1.9,
-              "len": 2.66,
-              "centroid": 1074,
-              "kb": 28.5
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_base_attack_4",
-            "files": [
-              "vo_base_attack_4_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "tp": -2.2,
+              "limited": 1.6,
+              "len": 2.67,
+              "centroid": 1094,
+              "kb": 15.1
+            },
             {
-              "lufs": -21.1,
-              "tp": -3.4,
-              "limited": 2.8,
+              "lufs": -21,
+              "tp": -1.7,
+              "limited": 2.3,
               "len": 2.92,
-              "centroid": 1130,
-              "kb": 30.7
+              "centroid": 1135,
+              "kb": 16.6
             }
           ]
         }
@@ -4363,71 +3232,46 @@
     {
       "sound": "vo_unit_lost_1",
       "when": "Commander: \"We lost one.\" (Unit lost)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_lost_1",
             "files": [
-              "vo_unit_lost_1_t011.m4a"
+              "vo_unit_lost_1_all1.m4a",
+              "vo_unit_lost_1_all2.m4a",
+              "vo_unit_lost_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21.1,
-              "tp": -3.5,
-              "limited": 0.2,
-              "len": 2.61,
-              "centroid": 1001,
-              "kb": 27.5
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_unit_lost_1",
-            "files": [
-              "vo_unit_lost_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "tp": -2.4,
+              "limited": 0,
+              "len": 2.62,
+              "centroid": 1034,
+              "kb": 14.8
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.5,
+              "lufs": -20.8,
+              "tp": -3.4,
               "limited": 0,
               "len": 2.36,
-              "centroid": 970,
-              "kb": 25
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_unit_lost_1",
-            "files": [
-              "vo_unit_lost_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 992,
+              "kb": 13.5
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.3,
+              "lufs": -20.8,
+              "tp": -3.9,
               "limited": 0,
               "len": 1.46,
-              "centroid": 913,
-              "kb": 16.1
+              "centroid": 917,
+              "kb": 8.8
             }
           ]
         }
@@ -4436,71 +3280,46 @@
     {
       "sound": "vo_unit_lost_2",
       "when": "Commander: \"Unit down.\" (Unit lost)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_lost_2",
             "files": [
-              "vo_unit_lost_2_t011.m4a"
+              "vo_unit_lost_2_all1.m4a",
+              "vo_unit_lost_2_all2.m4a",
+              "vo_unit_lost_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.1,
+              "lufs": -20.9,
+              "tp": -3.6,
+              "limited": 0,
+              "len": 3.62,
+              "centroid": 1035,
+              "kb": 19.9
+            },
+            {
+              "lufs": -20.9,
               "tp": -4.1,
               "limited": 0,
-              "len": 3.61,
-              "centroid": 1048,
-              "kb": 37.4
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_unit_lost_2",
-            "files": [
-              "vo_unit_lost_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.32,
+              "centroid": 1005,
+              "kb": 13.2
+            },
             {
-              "lufs": -21.1,
-              "tp": -3.8,
-              "limited": 0,
-              "len": 2.31,
-              "centroid": 986,
-              "kb": 24.6
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_unit_lost_2",
-            "files": [
-              "vo_unit_lost_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
-              "tp": -4.5,
+              "lufs": -21,
+              "tp": -4.6,
               "limited": 0,
               "len": 2.12,
-              "centroid": 988,
-              "kb": 22.6
+              "centroid": 998,
+              "kb": 12.3
             }
           ]
         }
@@ -4509,71 +3328,46 @@
     {
       "sound": "vo_unit_lost_3",
       "when": "Commander: \"Vehicle destroyed.\" (Unit lost)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_lost_3",
             "files": [
-              "vo_unit_lost_3_t011.m4a"
+              "vo_unit_lost_3_all1.m4a",
+              "vo_unit_lost_3_all2.m4a",
+              "vo_unit_lost_3_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21,
-              "tp": -6.6,
+              "lufs": -20.9,
+              "tp": -4.6,
               "limited": 0,
-              "len": 1.56,
-              "centroid": 950,
-              "kb": 17
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_unit_lost_3",
-            "files": [
-              "vo_unit_lost_3_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 1.57,
+              "centroid": 944,
+              "kb": 9.1
+            },
             {
-              "lufs": -21,
-              "tp": -5.4,
+              "lufs": -20.8,
+              "tp": -4.1,
               "limited": 0,
               "len": 2.36,
-              "centroid": 977,
-              "kb": 25.1
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_unit_lost_3",
-            "files": [
-              "vo_unit_lost_3_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 969,
+              "kb": 13.3
+            },
             {
-              "lufs": -21,
-              "tp": -6.1,
+              "lufs": -20.9,
+              "tp": -5.3,
               "limited": 0,
               "len": 3.01,
-              "centroid": 960,
-              "kb": 31.4
+              "centroid": 967,
+              "kb": 16.5
             }
           ]
         }
@@ -4582,71 +3376,46 @@
     {
       "sound": "vo_unit_lost_4",
       "when": "Commander: \"We've taken a loss.\" (Unit lost)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_unit_lost_4",
             "files": [
-              "vo_unit_lost_4_t011.m4a"
+              "vo_unit_lost_4_all1.m4a",
+              "vo_unit_lost_4_all2.m4a",
+              "vo_unit_lost_4_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21,
-              "tp": -3.9,
+              "tp": -4,
               "limited": 0,
-              "len": 2.91,
-              "centroid": 1003,
-              "kb": 30.6
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_unit_lost_4",
-            "files": [
-              "vo_unit_lost_4_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.92,
+              "centroid": 1031,
+              "kb": 16.4
+            },
             {
-              "lufs": -21,
-              "tp": -3.9,
+              "lufs": -21.1,
+              "tp": -4.2,
               "limited": 0,
-              "len": 2.36,
-              "centroid": 1061,
-              "kb": 25
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_unit_lost_4",
-            "files": [
-              "vo_unit_lost_4_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.37,
+              "centroid": 1076,
+              "kb": 13.3
+            },
             {
               "lufs": -21,
-              "tp": -5.5,
+              "tp": -5,
               "limited": 0,
               "len": 3.56,
-              "centroid": 1068,
-              "kb": 37.1
+              "centroid": 1089,
+              "kb": 19.3
             }
           ]
         }
@@ -4655,71 +3424,46 @@
     {
       "sound": "vo_last_minute_1",
       "when": "Commander: \"One minute left.\" (Last minute)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_last_minute_1",
             "files": [
-              "vo_last_minute_1_t011.m4a"
+              "vo_last_minute_1_all1.m4a",
+              "vo_last_minute_1_all2.m4a",
+              "vo_last_minute_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
-              "tp": -5.1,
-              "limited": 0,
-              "len": 4.36,
-              "centroid": 894,
-              "kb": 44.8
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_last_minute_1",
-            "files": [
-              "vo_last_minute_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
-              "tp": -3.6,
-              "limited": 0,
-              "len": 3.46,
-              "centroid": 857,
-              "kb": 36.1
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_last_minute_1",
-            "files": [
-              "vo_last_minute_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -20.8,
-              "tp": -3.8,
+              "tp": -3.9,
+              "limited": 0,
+              "len": 4.36,
+              "centroid": 914,
+              "kb": 23.6
+            },
+            {
+              "lufs": -20.8,
+              "tp": -2.7,
+              "limited": 0,
+              "len": 3.47,
+              "centroid": 870,
+              "kb": 19.1
+            },
+            {
+              "lufs": -21.3,
+              "tp": -2.9,
               "limited": 0,
               "len": 4.01,
-              "centroid": 817,
-              "kb": 41.4
+              "centroid": 823,
+              "kb": 21.8
             }
           ]
         }
@@ -4728,71 +3472,46 @@
     {
       "sound": "vo_last_minute_2",
       "when": "Commander: \"Sixty seconds, commander.\" (Last minute)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_last_minute_2",
             "files": [
-              "vo_last_minute_2_t011.m4a"
+              "vo_last_minute_2_all1.m4a",
+              "vo_last_minute_2_all2.m4a",
+              "vo_last_minute_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.2,
-              "tp": -3.3,
-              "limited": 1.1,
-              "len": 2.51,
-              "centroid": 1517,
-              "kb": 26.6
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_last_minute_2",
-            "files": [
-              "vo_last_minute_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.2,
-              "tp": -3.5,
-              "limited": 2.7,
-              "len": 2.91,
-              "centroid": 1349,
-              "kb": 30.7
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_last_minute_2",
-            "files": [
-              "vo_last_minute_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21.1,
-              "tp": -3.4,
+              "tp": -3.3,
+              "limited": 1.1,
+              "len": 2.52,
+              "centroid": 1571,
+              "kb": 13.9
+            },
+            {
+              "lufs": -21.2,
+              "tp": -3.2,
+              "limited": 2.1,
+              "len": 2.92,
+              "centroid": 1397,
+              "kb": 16.4
+            },
+            {
+              "lufs": -21,
+              "tp": -1.6,
               "limited": 1.7,
-              "len": 3.91,
-              "centroid": 1539,
-              "kb": 40.6
+              "len": 3.92,
+              "centroid": 1576,
+              "kb": 21.4
             }
           ]
         }
@@ -4801,71 +3520,46 @@
     {
       "sound": "vo_last_minute_3",
       "when": "Commander: \"Final minute.\" (Last minute)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_last_minute_3",
             "files": [
-              "vo_last_minute_3_t011.m4a"
+              "vo_last_minute_3_all1.m4a",
+              "vo_last_minute_3_all2.m4a",
+              "vo_last_minute_3_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
+            {
+              "lufs": -21.1,
+              "tp": -3.2,
+              "limited": 0,
+              "len": 2.51,
+              "centroid": 1069,
+              "kb": 14.3
+            },
             {
               "lufs": -21.2,
-              "tp": -3.5,
-              "limited": 0.5,
-              "len": 2.51,
-              "centroid": 1030,
-              "kb": 26.6
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_last_minute_3",
-            "files": [
-              "vo_last_minute_3_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21.1,
               "tp": -3.6,
-              "limited": 0.4,
+              "limited": 0,
               "len": 2.72,
-              "centroid": 952,
-              "kb": 28.6
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_last_minute_3",
-            "files": [
-              "vo_last_minute_3_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 969,
+              "kb": 15.2
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.1,
+              "lufs": -21.2,
+              "tp": -3.2,
               "limited": 0,
               "len": 3.66,
-              "centroid": 933,
-              "kb": 38
+              "centroid": 944,
+              "kb": 20
             }
           ]
         }
@@ -4874,71 +3568,46 @@
     {
       "sound": "vo_win_1",
       "when": "Commander: \"Island secured.\" (You win)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_win_1",
             "files": [
-              "vo_win_1_t011.m4a"
+              "vo_win_1_all1.m4a",
+              "vo_win_1_all2.m4a",
+              "vo_win_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.1,
-              "tp": -3.8,
+              "lufs": -21.2,
+              "tp": -2.8,
               "limited": 0,
               "len": 2.31,
-              "centroid": 1097,
-              "kb": 24.8
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_win_1",
-            "files": [
-              "vo_win_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1122,
+              "kb": 12.9
+            },
             {
-              "lufs": -21,
-              "tp": -4.1,
+              "lufs": -20.8,
+              "tp": -2.1,
               "limited": 0,
               "len": 3.71,
-              "centroid": 1064,
-              "kb": 38.8
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_win_1",
-            "files": [
-              "vo_win_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1094,
+              "kb": 20.3
+            },
             {
-              "lufs": -21,
-              "tp": -3.4,
-              "limited": 1.5,
-              "len": 2.86,
-              "centroid": 1139,
-              "kb": 30.1
+              "lufs": -20.9,
+              "tp": -1.8,
+              "limited": 1.2,
+              "len": 2.87,
+              "centroid": 1172,
+              "kb": 15.9
             }
           ]
         }
@@ -4947,18 +3616,21 @@
     {
       "sound": "vo_win_2",
       "when": "Commander: \"The island is ours.\" (You win)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_win_2",
             "files": [
-              "vo_win_2_t011.m4a"
+              "vo_win_2_all1.m4a",
+              "vo_win_2_all2.m4a",
+              "vo_win_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
@@ -4966,52 +3638,24 @@
               "tp": -4.4,
               "limited": 0,
               "len": 2.01,
-              "centroid": 1092,
-              "kb": 21.6
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_win_2",
-            "files": [
-              "vo_win_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1108,
+              "kb": 12
+            },
             {
-              "lufs": -21.1,
-              "tp": -4.7,
+              "lufs": -20.9,
+              "tp": -3.3,
               "limited": 0,
-              "len": 3.46,
-              "centroid": 987,
-              "kb": 36
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_win_2",
-            "files": [
-              "vo_win_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 3.47,
+              "centroid": 1000,
+              "kb": 19.5
+            },
             {
               "lufs": -21,
-              "tp": -4.3,
+              "tp": -4.1,
               "limited": 0,
-              "len": 2.16,
-              "centroid": 996,
-              "kb": 23.1
+              "len": 2.17,
+              "centroid": 997,
+              "kb": 12.6
             }
           ]
         }
@@ -5020,71 +3664,46 @@
     {
       "sound": "vo_lose_1",
       "when": "Commander: \"We've been pushed back.\" (You lose)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_lose_1",
             "files": [
-              "vo_lose_1_t011.m4a"
+              "vo_lose_1_all1.m4a",
+              "vo_lose_1_all2.m4a",
+              "vo_lose_1_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
               "lufs": -21.2,
-              "tp": -3.5,
+              "tp": -3.6,
               "limited": 0.6,
               "len": 2.36,
-              "centroid": 1032,
-              "kb": 25.5
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_lose_1",
-            "files": [
-              "vo_lose_1_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "centroid": 1027,
+              "kb": 13.3
+            },
+            {
+              "lufs": -21,
+              "tp": -2.7,
+              "limited": 0.4,
+              "len": 2.92,
+              "centroid": 1014,
+              "kb": 16.4
+            },
             {
               "lufs": -21.2,
-              "tp": -3.5,
-              "limited": 0.4,
-              "len": 2.91,
-              "centroid": 984,
-              "kb": 30.9
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_lose_1",
-            "files": [
-              "vo_lose_1_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -20.9,
-              "tp": -4.1,
+              "tp": -3.8,
               "limited": 0,
-              "len": 2.01,
-              "centroid": 1046,
-              "kb": 21.4
+              "len": 2.02,
+              "centroid": 1084,
+              "kb": 11.6
             }
           ]
         }
@@ -5093,71 +3712,46 @@
     {
       "sound": "vo_lose_2",
       "when": "Commander: \"Fall back, it's over.\" (You lose)",
-      "pick": "t01",
+      "pick": "all",
       "candidates": [
         {
-          "key": "t01",
-          "label": "Take 1",
+          "key": "all",
+          "label": "All 3 takes",
           "line": {
             "name": "vo_lose_2",
             "files": [
-              "vo_lose_2_t011.m4a"
+              "vo_lose_2_all1.m4a",
+              "vo_lose_2_all2.m4a",
+              "vo_lose_2_all3.m4a"
             ],
             "bus": "interface",
-            "gain": 0.9
+            "gain": 0.9,
+            "late": true
           },
           "measured": [
             {
-              "lufs": -21.1,
-              "tp": -4.6,
+              "lufs": -20.8,
+              "tp": -4.7,
               "limited": 0,
-              "len": 2.56,
-              "centroid": 1020,
-              "kb": 27.4
-            }
-          ]
-        },
-        {
-          "key": "t02",
-          "label": "Take 2",
-          "line": {
-            "name": "vo_lose_2",
-            "files": [
-              "vo_lose_2_t021.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
+              "len": 2.57,
+              "centroid": 1039,
+              "kb": 14.4
+            },
+            {
+              "lufs": -20.9,
+              "tp": -3.5,
+              "limited": 0,
+              "len": 3.17,
+              "centroid": 991,
+              "kb": 17.1
+            },
             {
               "lufs": -21,
-              "tp": -3.8,
-              "limited": 0,
-              "len": 3.16,
-              "centroid": 1004,
-              "kb": 33.1
-            }
-          ]
-        },
-        {
-          "key": "t03",
-          "label": "Take 3",
-          "line": {
-            "name": "vo_lose_2",
-            "files": [
-              "vo_lose_2_t031.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -21,
-              "tp": -3.2,
-              "limited": 2.2,
+              "tp": -2.4,
+              "limited": 1.9,
               "len": 2.76,
-              "centroid": 894,
-              "kb": 29.4
+              "centroid": 908,
+              "kb": 15
             }
           ]
         }

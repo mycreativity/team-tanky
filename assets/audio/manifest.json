@@ -249,6 +249,413 @@
       ],
       "bus": "interface",
       "gain": 0.8
+    },
+    {
+      "name": "vo_build_started_1",
+      "files": [
+        "vo_build_started_1_all1.m4a",
+        "vo_build_started_1_all2.m4a",
+        "vo_build_started_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_build_started_2",
+      "files": [
+        "vo_build_started_2_all1.m4a",
+        "vo_build_started_2_all2.m4a",
+        "vo_build_started_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_build_started_3",
+      "files": [
+        "vo_build_started_3_all1.m4a",
+        "vo_build_started_3_all2.m4a",
+        "vo_build_started_3_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_build_started_4",
+      "files": [
+        "vo_build_started_4_all1.m4a",
+        "vo_build_started_4_all2.m4a",
+        "vo_build_started_4_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_build_started_5",
+      "files": [
+        "vo_build_started_5_all1.m4a",
+        "vo_build_started_5_all2.m4a",
+        "vo_build_started_5_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_ready_1",
+      "files": [
+        "vo_unit_ready_1_all1.m4a",
+        "vo_unit_ready_1_all2.m4a",
+        "vo_unit_ready_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_ready_2",
+      "files": [
+        "vo_unit_ready_2_all1.m4a",
+        "vo_unit_ready_2_all2.m4a",
+        "vo_unit_ready_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_ready_3",
+      "files": [
+        "vo_unit_ready_3_all1.m4a",
+        "vo_unit_ready_3_all2.m4a",
+        "vo_unit_ready_3_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_ready_4",
+      "files": [
+        "vo_unit_ready_4_all1.m4a",
+        "vo_unit_ready_4_all2.m4a",
+        "vo_unit_ready_4_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_ready_5",
+      "files": [
+        "vo_unit_ready_5_all1.m4a",
+        "vo_unit_ready_5_all2.m4a",
+        "vo_unit_ready_5_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_building_placed_1",
+      "files": [
+        "vo_building_placed_1_all1.m4a",
+        "vo_building_placed_1_all2.m4a",
+        "vo_building_placed_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_building_placed_2",
+      "files": [
+        "vo_building_placed_2_all1.m4a",
+        "vo_building_placed_2_all2.m4a",
+        "vo_building_placed_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_building_placed_3",
+      "files": [
+        "vo_building_placed_3_all1.m4a",
+        "vo_building_placed_3_all2.m4a",
+        "vo_building_placed_3_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_building_placed_4",
+      "files": [
+        "vo_building_placed_4_all1.m4a",
+        "vo_building_placed_4_all2.m4a",
+        "vo_building_placed_4_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_structure_done_1",
+      "files": [
+        "vo_structure_done_1_all1.m4a",
+        "vo_structure_done_1_all2.m4a",
+        "vo_structure_done_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_structure_done_2",
+      "files": [
+        "vo_structure_done_2_all1.m4a",
+        "vo_structure_done_2_all2.m4a",
+        "vo_structure_done_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_structure_done_3",
+      "files": [
+        "vo_structure_done_3_all1.m4a",
+        "vo_structure_done_3_all2.m4a",
+        "vo_structure_done_3_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_structure_done_4",
+      "files": [
+        "vo_structure_done_4_all1.m4a",
+        "vo_structure_done_4_all2.m4a",
+        "vo_structure_done_4_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_funds_low_1",
+      "files": [
+        "vo_funds_low_1_all1.m4a",
+        "vo_funds_low_1_all2.m4a",
+        "vo_funds_low_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_funds_low_2",
+      "files": [
+        "vo_funds_low_2_all1.m4a",
+        "vo_funds_low_2_all2.m4a",
+        "vo_funds_low_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_funds_low_3",
+      "files": [
+        "vo_funds_low_3_all1.m4a",
+        "vo_funds_low_3_all2.m4a",
+        "vo_funds_low_3_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_funds_low_4",
+      "files": [
+        "vo_funds_low_4_all1.m4a",
+        "vo_funds_low_4_all2.m4a",
+        "vo_funds_low_4_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_base_attack_1",
+      "files": [
+        "vo_base_attack_1_all1.m4a",
+        "vo_base_attack_1_all2.m4a",
+        "vo_base_attack_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_base_attack_2",
+      "files": [
+        "vo_base_attack_2_all1.m4a",
+        "vo_base_attack_2_all2.m4a",
+        "vo_base_attack_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_base_attack_3",
+      "files": [
+        "vo_base_attack_3_all1.m4a",
+        "vo_base_attack_3_all2.m4a",
+        "vo_base_attack_3_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_base_attack_4",
+      "files": [
+        "vo_base_attack_4_all1.m4a",
+        "vo_base_attack_4_all2.m4a",
+        "vo_base_attack_4_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_lost_1",
+      "files": [
+        "vo_unit_lost_1_all1.m4a",
+        "vo_unit_lost_1_all2.m4a",
+        "vo_unit_lost_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_lost_2",
+      "files": [
+        "vo_unit_lost_2_all1.m4a",
+        "vo_unit_lost_2_all2.m4a",
+        "vo_unit_lost_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_lost_3",
+      "files": [
+        "vo_unit_lost_3_all1.m4a",
+        "vo_unit_lost_3_all2.m4a",
+        "vo_unit_lost_3_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_unit_lost_4",
+      "files": [
+        "vo_unit_lost_4_all1.m4a",
+        "vo_unit_lost_4_all2.m4a",
+        "vo_unit_lost_4_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_last_minute_1",
+      "files": [
+        "vo_last_minute_1_all1.m4a",
+        "vo_last_minute_1_all2.m4a",
+        "vo_last_minute_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_last_minute_2",
+      "files": [
+        "vo_last_minute_2_all1.m4a",
+        "vo_last_minute_2_all2.m4a",
+        "vo_last_minute_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_last_minute_3",
+      "files": [
+        "vo_last_minute_3_all1.m4a",
+        "vo_last_minute_3_all2.m4a",
+        "vo_last_minute_3_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_win_1",
+      "files": [
+        "vo_win_1_all1.m4a",
+        "vo_win_1_all2.m4a",
+        "vo_win_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_win_2",
+      "files": [
+        "vo_win_2_all1.m4a",
+        "vo_win_2_all2.m4a",
+        "vo_win_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_lose_1",
+      "files": [
+        "vo_lose_1_all1.m4a",
+        "vo_lose_1_all2.m4a",
+        "vo_lose_1_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
+    },
+    {
+      "name": "vo_lose_2",
+      "files": [
+        "vo_lose_2_all1.m4a",
+        "vo_lose_2_all2.m4a",
+        "vo_lose_2_all3.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9,
+      "late": true
     }
   ]
 }

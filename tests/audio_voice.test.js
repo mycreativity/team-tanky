@@ -32,14 +32,15 @@ test('a stream is assembled: audio chunks, transcript, id, usage', () => {
   assert.equal(wav(Buffer.alloc(10)).length, 54);
 });
 
-test('a line with takes becomes a sound with a candidate per take, kept out of the manifest', () => {
+test('a line with takes becomes a late manifest sound with one candidate, all its good takes as variants', () => {
   const recipe = { category: 'voice', bus: 'interface', gain: 1, lead: 0.07, voiceAf: 'x', af: 'y', squelchStart: {}, squelchEnd: {}, tail: 0.01, fade: 0.05 };
   const s = voiceSounds(recipe, [{ id: 'vo_a', text: 'A.', when: 'w' }, { id: 'vo_b', text: 'B.', when: 'w' }], files, () => ({ audio: { sha256: 'h' }, response: { transcript: 'A.' } }));
   assert.equal(s.length, 1);
-  assert.deepEqual(Object.keys(s[0].candidates), ['t01', 't03']);
-  assert.equal(s[0].pick, 't01');
-  assert.equal(s[0].manifest, false);
-  assert.equal(s[0].candidates.t03.variants[0].layers[1].file, 'art/voice/raw/vo_a_t03.wav');
+  assert.deepEqual(Object.keys(s[0].candidates), ['all']);
+  assert.equal(s[0].pick, 'all');
+  assert.equal(s[0].manifest, true);
+  assert.equal(s[0].late, true);
+  assert.deepEqual(s[0].candidates.all.variants.map((v) => v.layers[1].file), ['art/voice/raw/vo_a_t01.wav', 'art/voice/raw/vo_a_t03.wav']);
 });
 
 test('spoken: a take counts only when the transcript is the line; misses are not made into sounds and are made again', () => {
@@ -50,7 +51,7 @@ test('spoken: a take counts only when the transcript is the line; misses are not
   assert.deepEqual(takesToMake(files, 'vo_a', 2, (n) => n !== 1), [3], 'take 1 missed: one new take, numbered after the last');
   const meta = (name) => ({ audio: { sha256: 'h' }, response: { transcript: name.endsWith('t01') ? 'Something else.' : 'A.' } });
   const s = voiceSounds({ af: '', voiceAf: '' }, [{ id: 'vo_a', text: 'A.', when: 'w' }], files, meta);
-  assert.deepEqual(Object.keys(s[0].candidates), ['t02']);
+  assert.deepEqual(s[0].candidates.all.variants.map((v) => v.layers[1].file), ['art/voice/raw/vo_a_t02.wav']);
   const noJson = (name) => (name.endsWith('t01') ? {} : meta(name)); // a run that died between the .wav and the .json
-  assert.deepEqual(Object.keys(voiceSounds({ af: '', voiceAf: '' }, [{ id: 'vo_a', text: 'A.', when: 'w' }], files, noJson)[0].candidates), ['t02']);
+  assert.equal(voiceSounds({ af: '', voiceAf: '' }, [{ id: 'vo_a', text: 'A.', when: 'w' }], files, noJson)[0].candidates.all.variants.length, 1);
 });

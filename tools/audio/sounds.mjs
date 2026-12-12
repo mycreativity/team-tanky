@@ -135,6 +135,7 @@ function build(dir) {
       });
       const line = { name: sound.name, files, bus: sound.bus, gain: sound.gain };
       if (sound.loop) line.loop = true;
+      if (sound.late) line.late = true; // the game loads it after the other sounds (engine.js)
       if (key === sound.pick && sound.manifest !== false) manifest.push(line);
       candidateSounds.push({ ...line, name: `${sound.name}/${key}` });
       entry.candidates.push({ key, label: cand.label, line, measured });
