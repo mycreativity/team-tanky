@@ -128,7 +128,7 @@ import { relabelRegions } from '../world/navgrid.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 export { orderPlace, orderUpgrade } from './structures.js';
-export { orderFire, orderDeploy } from './artillery.js';
+export { orderFire, orderDeploy, orderAutoFire } from './artillery.js';
 
 const START_AHEAD = 16; // metres from the base towards the centre to the middle of the start block
 const SLOT_SPACING = 8; // metres between neighbouring slots of a group

@@ -160,7 +160,7 @@ import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
-import { stepArtillery } from './artillery.js';
+import { autoAim, stepArtillery } from './artillery.js';
 import { fellNear, treesFalling } from './trees.js';
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
@@ -184,7 +184,7 @@ const SIGHT_EVERY = 0.25; // seconds a tank pair's line of sight is kept before 
 
 /**
  * Whether tanks of `kind` have a gun that aims by itself and takes attack orders (the salvage tank has none: range 0). The Scorpion
- * (kinds.js `manual`, story 01) counts as none here: it fires only on a fire order at a ground point (artillery.js stepArtillery).
+ * (kinds.js `manual`, story 01) counts as none here: it picks and fires by its own rules (artillery.js stepArtillery, autoAim).
  */
 export function hasGun(kind) {
   return RULES[kind].range > 0 && !isManual(kind);
@@ -789,10 +789,10 @@ export function matchBusy(match) {
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || (isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading)) return true;
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || (isManual(t.kind) ? manualBusy(match, t) : t.turret !== t.heading)) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
-  const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion never fires by itself: an enemy in its range changes nothing
+  const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (a.side === b.side || !fires(a.kind) && !fires(b.kind)) continue;
@@ -809,13 +809,13 @@ function reaches(match, a, b, d) {
 }
 
 /**
- * Whether a Scorpion (story 01, artillery.js) still changes by itself: a fire order or a volley, an unfold or fold under way (or one
- * wanted), a reload counting down, or its pod not yet at rest (heading + PI while packed or folding; deployed it holds where it is).
- * At rest, loaded and deployed or packed, it is still.
+ * Whether a Scorpion (story 01, artillery.js) still changes by itself: a manual target or a volley, an unfold or fold under way (or one
+ * wanted), a reload counting down, an auto-fire target in range (issue #160), or its pod not yet at rest (heading + PI while packed or
+ * folding; deployed it holds where it is). At rest, loaded and deployed with nothing to fire at, or packed, it is still.
  */
-function manualBusy(t) {
+function manualBusy(match, t) {
   if (t.fire || t.volley || t.deploy === 1 || t.deploy === 3 || t.wantDeploy || t.reload > 0) return true;
-  if (t.deploy !== 0) return false;
+  if (t.deploy === 2) return !!autoAim(match, t);
   const off = t.turret - (t.heading + Math.PI);
   return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > 1e-6;
 }

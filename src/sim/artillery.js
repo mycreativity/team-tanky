@@ -1,33 +1,41 @@
-// The Scorpion (story 01; owner, 8 December 2026): manual rocket artillery. Pure JavaScript (no DOM, no Three.js), part of the
-// match's step (match.js, combat.js), so the server and the page run the same rules. The numbers are RULES.artillery (rules.js).
+// The Scorpion (story 01; owner, 8 December 2026; auto-fire, issue #160: owner, 12 December 2026): rocket artillery. Pure JavaScript
+// (no DOM, no Three.js), part of the match's step (match.js, combat.js), so the server and the page run the same rules. The numbers
+// are RULES.artillery (rules.js).
 //
-// Manual fire only. It never picks a target, never chases and takes no attack order (combat.js hasGun is false for a kinds.js
-// `manual` kind, so every auto-aim, soft pick, attack and the bot's combat lists skip it). The player orders a volley at a ground
-// point (orderFire): on the island (inside the level's rectangle), at least minRange and at most range metres away, and only where its
-// side sees right now (vision.js visibleTo: its own units' and buildings' vision this step, not the fog memory; owner, 9 December 2026:
-// scout it first, with a Hare for instance). Refused 'fog' otherwise. What decides an order is only what the player already knows (the
-// level's bounds, its own vision, its unit's place): a refusal tells nothing about what stands there.
-// A pending order (not yet a volley) whose point falls back into the fog, while it deploys or turns, is dropped at that step: no
-// firing blind. The event {type: 'fireLost', id, side, x, z} tells its side (vision.js: its side only). A volley already started
-// fires all its rockets at its point.
+// It takes no attack order (combat.js hasGun is false for a kinds.js `manual` kind, so every gun's auto-aim, soft pick, attack and the
+// bot's combat lists skip it). It fires only deployed, by itself or at its manual target:
+// - Auto-fire (t.fire null): deployed and loaded, before every volley it picks the aim point (autoAim): the positions of the enemy
+//   units and buildings (HQ, Workshop, turrets) its side sees now (vision.js seesTank / visibleTo: no fog memory), on the island and
+//   between minRange and range from it. A point's score is the sum, over the seen enemies within `splash` m of it, of their price
+//   (RULES.cost[kind], a building's RULES.structure[kind].cost, the HQ RULES.artillery.hqValue) times the blast falloff (1 - d /
+//   splash, centre to centre). The highest score wins; on a tie the nearest, then the lowest id. No match.rng draw: pure.
+// - A manual target (orderFire): `t.fire` {x, z} a ground point, or {id, kind} an enemy unit or building (each volley aims at its
+//   position at launch, no lead). It holds across volleys until the target is destroyed, is no longer seen (a ground point: fogged),
+//   leaves minRange..range, the player taps [Auto] (orderAutoFire), it folds or gets a move order. Then it goes back to auto-fire.
+//   The order is checked as before: the point (or the target's position) on the island (inside the level's rectangle), at least
+//   minRange and at most range metres away, and only where its side sees right now (owner, 9 December 2026: scout it first, with a
+//   Hare for instance). Refused 'fog' otherwise, also for a target id that is unknown, dead, own or unseen: a refusal tells nothing
+//   the player does not already know (the level's bounds, its own vision, its unit's place).
+//   A manual target lost to the fog (its ground point or its unit no longer seen) is dropped with the event {type: 'fireLost', id,
+//   side, x, z} to its side (vision.js: its side only). A volley already started fires all its rockets at its point.
 //
 // Deploy (fields on the tank, createTank in drive.js for a manual kind): `deploy` 0 packed, 1 deploying, 2 deployed, 3 folding, and
 // `unfold` 0..1 (0 packed, 1 deployed; the view swings the legs out over the first part, then raises the pod). It fires only when
 // deployed. A fire order (or [Deploy], orderDeploy) on a packed unit stops it (stopSoon) and, once it stands (no route, speed 0), it
 // unfolds over deployTime s. A route while deploying or deployed (a move order, a repair trip, a yield, leaving blocked ground)
-// folds it first over foldTime s (a half-done unfold folds back from where it got to) and cancels a pending fire order and the rest
+// folds it first over foldTime s (a half-done unfold folds back from where it got to) and drops the manual target and the rest
 // of a volley; it drives once packed. [Fold] (orderDeploy off) folds it where it stands. While not packed it does not drive
-// (stepDeploy: the step skips stepDrive and keeps its prev pose current). A move order (match.js endOrders) also drops the fire order.
+// (stepDeploy: the step skips stepDrive and keeps its prev pose current). A move order (match.js endOrders) also drops the target.
 // Events: {type: 'deploy', id, side, x, z, on} when it starts to unfold (on true) or to fold (false) (vision.js: own side, or where
 // the enemy sees it).
 //
 // Firing (stepArtillery, from combat.js stepCombat in match.tanks order): the reload counts down; the pod (the turret) turns at
-// turretRate to the fire point while an order is pending or a volley runs, back to rest (heading + PI: the pod lies facing back over
-// the bed) while packed or folding. Deployed, loaded, with a fire order and the pod aimed within AIM_TOLERANCE: a volley starts,
-// volleySize rockets (RULES.artillery.volley; rackVolley with the side's Workshop at level 3, the Rocket rack), volleyGap s apart,
-// the first at once. The order is used up by the volley (one order, one volley). The enemy sees the launcher for revealTime s from
-// the start of each volley (`revealUntil`, vision.js seesTank). After the last rocket (or a volley cut short by a fold) the reload
-// starts: reload x (1 + damageReload x hurt) x (1 +- reloadJitter).
+// turretRate to its aim point (the manual target while deploying or deployed; the auto pick once deployed and loaded; a volley's
+// point while it runs), else holds, and back to rest (heading + PI: the pod lies facing back over the bed) while packed or folding.
+// Deployed, loaded, with an aim point and the pod aimed within AIM_TOLERANCE: a volley starts at that point, volleySize rockets
+// (RULES.artillery.volley; rackVolley with the side's Workshop at level 3, the Rocket rack), volleyGap s apart, the first at once.
+// The enemy sees the launcher for revealTime s from the start of each volley (`revealUntil`, vision.js seesTank). After the last
+// rocket (or a volley cut short by a fold) the reload starts: reload x (1 + damageReload x hurt) x (1 +- reloadJitter).
 // A rocket (fireRocket): a shell from the muzzle (muzzleForward along the pod, muzzleHeight up) to a point drawn within
 // spreadBase + spreadPerM x d metres of the aim point (d from the launcher), uniform over that disc; on the water surface where the
 // ground there is below WATER_LEVEL. It flies an arc `arc` x its length high at shellSpeed along the curve. It is never aimed at a
@@ -35,6 +43,7 @@
 // centre, 0 at the edge, buildings buildingShare of it), so the scatter is its hit draw, also against buildings.
 // Rng (match.rng, in match.tanks order inside stepCombat): exactly two draws per rocket (the angle, then the distance), and one at
 // the end of every volley (the reload jitter, also for a volley cut short; that one is drawn in stepDeploy, before the combat step).
+// The target choice draws nothing.
 // Stats: `volleys` per side when one starts; `artyDamage` (combat.js land(): what its rockets' blasts took off units and buildings).
 
 import { RULES, hurtShare } from './rules.js';
@@ -44,7 +53,9 @@ import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
 import { workshopLevel } from './structures.js';
 import { arcLength } from './combat.js';
-import { visibleTo } from './vision.js';
+import { seesTank, visibleTo } from './vision.js';
+import { targetOf } from './hq.js';
+import { isBuildingId } from './structures.js';
 
 export const AIM_TOLERANCE = 0.05; // rad; the pod points this close to the fire point to launch (as combat.js)
 const EPS = 1e-6;
@@ -77,23 +88,31 @@ export function onIsland(level, x, z) {
 }
 
 /**
- * The side's Scorpions `ids` fire one volley at (x, z) (see the header). {ok: true, ids} for those that took it, or {ok: false, reason}:
- * 'ended' once there is a result, 'invalid' with no live own Scorpion among the ids, 'island' for a point off the island, 'fog' for a
- * point its side does not see right now, 'range'
- * when the point is inside minRange (or beyond range) of every one of them. A packed one stops and unfolds first; a new order replaces
- * a pending one (not a volley already flying). Nothing changes on a refusal.
+ * The side's Scorpions `ids` take a manual target (see the header): the ground point (x, z), or with `target` (an id) that enemy unit or
+ * building (x and z are then ignored). {ok: true, ids} for those that took it, or {ok: false, reason}: 'ended' once there is a result,
+ * 'invalid' with no live own Scorpion among the ids, 'island' for a point off the island, 'fog' for a point its side does not see right
+ * now (and for a target id that is not a live, seen enemy), 'range' when the point is inside minRange (or beyond range) of every one of
+ * them. A packed one stops and unfolds first; a new target replaces the old one (not a volley already flying). Nothing changes on a
+ * refusal.
  */
-export function orderFire(match, side, ids, x, z) {
+export function orderFire(match, side, ids, x, z, target = null) {
   if (match.result) return { ok: false, reason: 'ended' };
   const units = ownManual(match, side, ids);
   if (!units.length) return { ok: false, reason: 'invalid' };
-  if (!onIsland(match.level, x, z)) return { ok: false, reason: 'island' };
-  if (!visibleTo(match, side, x, z)) return { ok: false, reason: 'fog' }; // owner, 9 December 2026: only where there is no fog of war
+  let fire;
+  if (target !== null && target !== undefined) {
+    const o = targetOf(match, target);
+    if (!o || o.side !== 1 - side || !seen(match, side, o)) return { ok: false, reason: 'fog' };
+    x = o.x; z = o.z; fire = { id: o.id, kind: o.kind };
+  } else {
+    if (!onIsland(match.level, x, z)) return { ok: false, reason: 'island' };
+    if (!visibleTo(match, side, x, z)) return { ok: false, reason: 'fog' }; // owner, 9 December 2026: only where there is no fog of war
+    fire = { x, z };
+  }
   const took = [];
   for (const t of units) {
-    const rule = RULES[t.kind], d = Math.hypot(x - t.x, z - t.z);
-    if (d < rule.minRange || d > rule.range) continue;
-    t.fire = { x, z };
+    if (!inBand(t, x, z)) continue;
+    t.fire = { ...fire };
     if (t.repair) t.repair = null; // a fire order ends a trip to the repair door, as an attack order does
     if (t.deploy === 0 || t.deploy === 3) { t.wantDeploy = true; stopSoon(match.nav, t); }
     took.push(t.id);
@@ -101,9 +120,73 @@ export function orderFire(match, side, ids, x, z) {
   return took.length ? { ok: true, ids: took } : { ok: false, reason: 'range' };
 }
 
+/** [Auto] (issue #160): the side's Scorpions `ids` drop their manual target and pick by themselves again. {ok} as orderDeploy. */
+export function orderAutoFire(match, side, ids) {
+  if (match.result) return { ok: false, reason: 'ended' };
+  const units = ownManual(match, side, ids);
+  if (!units.length) return { ok: false, reason: 'invalid' };
+  for (const t of units) t.fire = null;
+  return { ok: true };
+}
+
+/** Whether `side` sees the unit or building `o` now (no fog memory). */
+const seen = (match, side, o) => (isBuildingId(o.id) ? visibleTo(match, side, o.x, o.z) : seesTank(match, side, o));
+
+/** Whether (x, z) lies between minRange and range from Scorpion `t`. */
+function inBand(t, x, z) {
+  const rule = RULES[t.kind], d = Math.hypot(x - t.x, z - t.z);
+  return d >= rule.minRange && d <= rule.range;
+}
+
+/** What a hit on `o` is worth to autoAim: a unit's price, a building's, the HQ's RULES.artillery.hqValue. */
+function valueOf(o) {
+  if (o.id < 0) return RULES.artillery.hqValue;
+  return (isBuildingId(o.id) ? RULES.structure[o.kind]?.cost : RULES.cost[o.kind]) ?? 0;
+}
+
+/**
+ * Auto-fire's aim point for Scorpion `t` now (see the header): {x, z, id} of the seen enemy unit or building whose position scores
+ * highest, or null with none in its range. Pure and deterministic (no rng): the server and the sandbox pick the same.
+ */
+export function autoAim(match, t) {
+  const rule = RULES[t.kind], side = t.side, foe = 1 - side, splash = rule.splash;
+  const lo = Math.max(0, rule.minRange - splash), hi = rule.range + splash; // only these can be an aim point or lie in a blast round one
+  const near = (o) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi; }; // before the line-of-sight test: it is dear
+  const seenNow = [];
+  for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && near(o) && seesTank(match, side, o)) seenNow.push(o);
+  for (const b of match.hqs ?? []) if (b.side === foe && b.hp > 0 && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
+  for (const b of match.structures ?? []) if (b.side === foe && b.hp > 0 && !b.ruin && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
+  let best = null, bestScore = 0, bestD = 0;
+  for (const p of seenNow) {
+    if (!inBand(t, p.x, p.z) || !onIsland(match.level, p.x, p.z)) continue;
+    let score = 0;
+    for (const o of seenNow) {
+      const d = Math.hypot(o.x - p.x, o.z - p.z);
+      if (d < splash) score += valueOf(o) * (1 - d / splash);
+    }
+    const d = Math.hypot(p.x - t.x, p.z - t.z);
+    if (!best || score > bestScore || (score === bestScore && (d < bestD || (d === bestD && p.id < best.id)))) { best = p; bestScore = score; bestD = d; }
+  }
+  return best ? { x: best.x, z: best.z, id: best.id } : null;
+}
+
+/** The position of `t`'s manual target now, or null: a target destroyed, out of sight (the event 'fireLost') or out of range is dropped. */
+function manualPoint(match, t) {
+  const f = t.fire;
+  const o = f.id === undefined ? f : targetOf(match, f.id);
+  if (!o) { t.fire = null; return null; } // destroyed (or driving into a door)
+  if (f.id === undefined ? !visibleTo(match, t.side, o.x, o.z) : !seen(match, t.side, o)) { // no firing blind
+    match.events.push({ type: 'fireLost', id: t.id, side: t.side, x: o.x, z: o.z });
+    t.fire = null;
+    return null;
+  }
+  if (!inBand(t, o.x, o.z)) { t.fire = null; return null; }
+  return o;
+}
+
 /**
  * [Deploy] (`on` true) or [Fold] (false) for the side's Scorpions `ids`: {ok: true} or {ok: false, reason: 'ended' | 'invalid'}.
- * Deploy stops a moving one and unfolds it once it stands; Fold folds it where it stands and drops a pending fire order.
+ * Deploy stops a moving one and unfolds it once it stands; Fold folds it where it stands and drops its manual target.
  */
 export function orderDeploy(match, side, ids, on) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -117,7 +200,7 @@ export function orderDeploy(match, side, ids, on) {
   return { ok: true };
 }
 
-/** A move order (match.js endOrders): the pending fire order and the wish to deploy are dropped (the route folds it in the step). */
+/** A move order (match.js endOrders): the manual target and the wish to deploy are dropped (the route folds it in the step). */
 export function dropFireOrder(t) {
   if (t.fire !== undefined) { t.fire = null; t.wantDeploy = false; }
 }
@@ -144,7 +227,7 @@ function endVolley(match, t) {
  */
 export function stepDeploy(match, t) {
   const rule = RULES[t.kind];
-  if (t.path && t.deploy !== 0) { // a route while unfolding or unfolded: fold first; the order and the rest of a volley are dropped
+  if (t.path && t.deploy !== 0) { // a route while unfolding or unfolded: fold first; the manual target and the rest of a volley are dropped
     t.fire = null; t.wantDeploy = false;
     if (t.volley) endVolley(match, t);
     if (t.deploy !== 3) startFold(match, t);
@@ -170,16 +253,15 @@ export function stepArtillery(match, t) {
   const rule = RULES[t.kind];
   t.reload = Math.max(0, t.reload - SIM_DT);
   if (t.volley) stepVolley(match, t, rule);
-  if (t.fire && !visibleTo(match, t.side, t.fire.x, t.fire.z)) { // the point fell back into the fog before the volley: no firing blind
-    match.events.push({ type: 'fireLost', id: t.id, side: t.side, x: t.fire.x, z: t.fire.z });
-    t.fire = null;
+  let at = t.volley;
+  if (!at && (t.deploy === 1 || t.deploy === 2)) {
+    if (t.fire) at = manualPoint(match, t);
+    if (!at && !t.fire && t.deploy === 2 && t.reload <= EPS) at = autoAim(match, t); // picked again before every volley
   }
-  const at = t.volley ?? ((t.deploy === 1 || t.deploy === 2) && t.fire ? t.fire : null);
   const want = at ? Math.atan2(at.z - t.z, at.x - t.x) : t.deploy === 0 || t.deploy === 3 ? t.heading + Math.PI : t.turret;
   const left = turnTurret(t, Math.atan2(Math.sin(want), Math.cos(want)), rule.turretRate);
-  if (!t.volley && t.fire && t.deploy === 2 && t.reload <= EPS && left <= AIM_TOLERANCE) {
-    t.volley = { left: volleySize(match, t.side), next: 0, x: t.fire.x, z: t.fire.z };
-    t.fire = null;
+  if (!t.volley && at && t.deploy === 2 && t.reload <= EPS && left <= AIM_TOLERANCE) {
+    t.volley = { left: volleySize(match, t.side), next: 0, x: at.x, z: at.z };
     t.revealUntil = match.time + SIM_DT + rule.revealTime;
     if (match.stats) match.stats[t.side].volleys = (match.stats[t.side].volleys ?? 0) + 1;
     stepVolley(match, t, rule, false);
