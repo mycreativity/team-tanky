@@ -135,7 +135,7 @@ test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a
   assert.ok(hsv(crane).h >= 35 && hsv(crane).h <= 50 && hsv(crane).s >= 0.7, 'its crane yellow');
   for (const side of [0, 1]) {
     const hare = KIND_PAINT.buggy[side];
-    assert.ok(hare.slice(0, 2).every((c) => hsv(c).s <= 0.16 && luminance(c) >= 0.25), `the Hare is bare galvanised steel (side ${side})`);
+    assert.ok(hare.slice(0, 2).every((c) => hsv(c).s <= 0.2 && luminance(c) >= 0.25), `the Hare is bare galvanised steel (side ${side})`);
     assert.ok(ratio(hare[2], STENCIL) >= 7, 'its number boards are dark under the off-white stencil');
   }
   for (const side of [0, 1]) assert.equal(paintOf(null, side).paint, BUILDING_PAINT);

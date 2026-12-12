@@ -24,22 +24,23 @@ import { closestOnTriangle, cross, mix, nodeTriangles, readMask, sampleMask } fr
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 // `plates`: per node and face (top, left +z, right -z, back -x in glTF axes) the smallest height in metres of its
 // biggest number plate there (#111: a big tactical number on the roof, smaller ones on the sides and the back);
-// `logos`: per node and face the smallest side in metres of its biggest logo plate (the side's logo, a decal)
+// `logos`: per node and face the smallest side in metres of its biggest logo plate (the side's logo, a decal; #174 made
+// the roofs' and the Scorpion's pod's bigger)
 const KINDS = {
   light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800, rebuilt: 1840, mask: true,
-    plates: { 'hull top': 0.55, 'hull left': 0.4, 'hull right': 0.4, 'hull back': 0.33 }, logos: { 'hull top': 0.95, 'turret top': 0.34, 'turret left': 0.38, 'turret right': 0.38 } },
+    plates: { 'hull top': 0.55, 'hull left': 0.4, 'hull right': 0.4, 'hull back': 0.33 }, logos: { 'hull top': 1.25, 'turret top': 0.34, 'turret left': 0.38, 'turret right': 0.38 } },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000, mask: true,
-    plates: { 'hull top': 0.55, 'hull back': 0.3 }, logos: { 'turret top': 1.05, 'turret left': 0.55, 'turret right': 0.55 } },
+    plates: { 'hull top': 0.55, 'hull back': 0.3 }, logos: { 'turret top': 1.3, 'turret left': 0.55, 'turret right': 0.55 } },
   salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 2000, mask: true,
-    plates: { 'hull top': 0.5, 'turret left': 0.32, 'turret right': 0.32, 'hull back': 0.28 }, logos: { 'turret top': 0.55, 'hull left': 0.6, 'hull right': 0.6 } },
+    plates: { 'hull top': 0.5, 'turret left': 0.32, 'turret right': 0.32, 'hull back': 0.28 }, logos: { 'turret top': 0.6, 'hull left': 0.6, 'hull right': 0.6 } },
   buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500, rebuilt: 1100, mask: true,
     plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.44, 'hull left': 0.26, 'hull right': 0.26 } },
   mortar: { length: [5.3, 5.7], maxWidth: 2.7, near: 3500, far: 700, mask: true, // the Beetle (issue #139): a four-wheeled truck, the tube fixed at 60 degrees
-    plates: { 'hull top': 0.5, 'hull left': 0.3, 'hull right': 0.3, 'hull back': 0.3 }, logos: { 'hull top': 0.5, 'hull left': 0.42, 'hull right': 0.42 } },
+    plates: { 'hull top': 0.5, 'hull left': 0.3, 'hull right': 0.3, 'hull back': 0.3 }, logos: { 'hull top': 0.55, 'hull left': 0.42, 'hull right': 0.42 } },
   lynx: { length: [4.8, 5.2], maxWidth: 2.7, near: 4000, far: 800, mask: true, // the Lynx (issue #140): the Bison's lighter cousin, narrow tracks, the turret ring on the origin
-    plates: { 'hull top': 0.42, 'hull back': 0.26 }, logos: { 'turret top': 0.5, 'turret left': 0.34, 'turret right': 0.34 } },
+    plates: { 'hull top': 0.42, 'hull back': 0.26 }, logos: { 'turret top': 0.58, 'turret left': 0.34, 'turret right': 0.34 } },
   artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 3000, mask: true, // the Scorpion (story 01): a six-wheeled truck, legs folded
-    plates: { 'hull top': 0.5, 'hull left': 0.38, 'hull right': 0.38, 'hull back': 0.32 }, logos: { 'gun top': 1.1, 'gun left': 0.6, 'gun right': 0.6 } },
+    plates: { 'hull top': 0.5, 'hull left': 0.38, 'hull right': 0.38, 'hull back': 0.32 }, logos: { 'gun top': 1.25, 'gun left': 0.8, 'gun right': 0.8 } },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 // the plate cover check: barycentric points across a plate's triangle (inset from its edges), how far in front of it
