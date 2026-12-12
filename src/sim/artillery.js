@@ -4,11 +4,13 @@
 //
 // It takes no attack order (combat.js hasGun is false for a kinds.js `manual` kind, so every gun's auto-aim, soft pick, attack and the
 // bot's combat lists skip it). It fires only deployed, by itself or at its manual target:
-// - Auto-fire (t.fire null): deployed and loaded, before every volley it picks the aim point (autoAim): the positions of the enemy
+// - Auto-fire (t.fire null): deployed, it picks the aim point (autoAim, at most every AUTO_EVERY s: autoPoint) among the positions of the enemy
 //   units and buildings (HQ, Workshop, turrets) its side sees now (vision.js seesTank / visibleTo: no fog memory), on the island and
 //   between minRange and range from it. A point's score is the sum, over the seen enemies within `splash` m of it, of their price
 //   (RULES.cost[kind], a building's RULES.structure[kind].cost, the HQ RULES.artillery.hqValue) times the blast falloff (1 - d /
-//   splash, centre to centre). The highest score wins; on a tie the nearest, then the lowest id. No match.rng draw: pure.
+//   splash, centre to centre). The highest score wins; on a tie the nearest, then the lowest id. No match.rng draw: pure. While it
+//   reloads the pod pre-aims at the current best; once loaded the pick made then is kept until the volley starts unless it dies,
+//   leaves the band or sight (picked again before every volley, without swinging between near-tied targets).
 // - A manual target (orderFire): `t.fire` {x, z} a ground point, or {id, kind} an enemy unit or building (each volley aims at its
 //   position at launch, no lead). It holds across volleys until the target is destroyed, is no longer seen (a ground point: fogged),
 //   leaves minRange..range, the player taps [Auto] (orderAutoFire), it folds or gets a move order. Then it goes back to auto-fire.
@@ -17,7 +19,8 @@
 //   Hare for instance). Refused 'fog' otherwise, also for a target id that is unknown, dead, own or unseen: a refusal tells nothing
 //   the player does not already know (the level's bounds, its own vision, its unit's place).
 //   A manual target lost to the fog (its ground point or its unit no longer seen) is dropped with the event {type: 'fireLost', id,
-//   side, x, z} to its side (vision.js: its side only). A volley already started fires all its rockets at its point.
+//   side, x, z} (a unit's: where its side last saw it) and one destroyed or out of range with {type: 'fireEnded', id, side, reason}
+//   (no position), both to its side only (vision.js). A volley already started fires all its rockets at its point.
 //
 // Deploy (fields on the tank, createTank in drive.js for a manual kind): `deploy` 0 packed, 1 deploying, 2 deployed, 3 folding, and
 // `unfold` 0..1 (0 packed, 1 deployed; the view swings the legs out over the first part, then raises the pod). It fires only when
@@ -58,6 +61,7 @@ import { targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
 
 export const AIM_TOLERANCE = 0.05; // rad; the pod points this close to the fire point to launch (as combat.js)
+export const AUTO_EVERY = 0.25; // s between two auto-fire picks (as combat.js SIGHT_EVERY): the line-of-sight tests are dear
 const EPS = 1e-6;
 
 /** The rockets in a volley of `side`'s Scorpions now: RULES.artillery.volley, rackVolley once its Workshop has the Rocket rack (level 3). */
@@ -103,7 +107,7 @@ export function orderFire(match, side, ids, x, z, target = null) {
   if (target !== null && target !== undefined) {
     const o = targetOf(match, target);
     if (!o || o.side !== 1 - side || !seen(match, side, o)) return { ok: false, reason: 'fog' };
-    x = o.x; z = o.z; fire = { id: o.id, kind: o.kind };
+    x = o.x; z = o.z; fire = { id: o.id, kind: o.kind, seen: { x, z } }; // seen: where its side last saw it (the 'fireLost' point)
   } else {
     if (!onIsland(match.level, x, z)) return { ok: false, reason: 'island' };
     if (!visibleTo(match, side, x, z)) return { ok: false, reason: 'fog' }; // owner, 9 December 2026: only where there is no fog of war
@@ -125,7 +129,7 @@ export function orderAutoFire(match, side, ids) {
   if (match.result) return { ok: false, reason: 'ended' };
   const units = ownManual(match, side, ids);
   if (!units.length) return { ok: false, reason: 'invalid' };
-  for (const t of units) t.fire = null;
+  for (const t of units) { t.fire = null; t.autoPick = undefined; } // the auto pick starts afresh
   return { ok: true };
 }
 
@@ -172,18 +176,46 @@ export function autoAim(match, t) {
   return best ? { x: best.x, z: best.z, id: best.id } : null;
 }
 
-/** The position of `t`'s manual target now, or null: a target destroyed, out of sight (the event 'fireLost') or out of range is dropped. */
+/**
+ * The position of `t`'s manual target now, or null: a target out of sight is dropped with the event 'fireLost' at the point (a unit:
+ * where its side last saw it, never where it is now in the fog); one destroyed or out of range with 'fireEnded' (no position). Both
+ * go to its side only (vision.js).
+ */
 function manualPoint(match, t) {
   const f = t.fire;
   const o = f.id === undefined ? f : targetOf(match, f.id);
-  if (!o) { t.fire = null; return null; } // destroyed (or driving into a door)
+  if (!o) return dropFire(match, t, { type: 'fireEnded', id: t.id, side: t.side, reason: 'destroyed' }); // (or driving into a door)
   if (f.id === undefined ? !visibleTo(match, t.side, o.x, o.z) : !seen(match, t.side, o)) { // no firing blind
-    match.events.push({ type: 'fireLost', id: t.id, side: t.side, x: o.x, z: o.z });
-    t.fire = null;
-    return null;
+    const at = f.seen ?? f;
+    return dropFire(match, t, { type: 'fireLost', id: t.id, side: t.side, x: at.x, z: at.z });
   }
-  if (!inBand(t, o.x, o.z)) { t.fire = null; return null; }
+  if (f.seen) { f.seen.x = o.x; f.seen.z = o.z; }
+  if (!inBand(t, o.x, o.z)) return dropFire(match, t, { type: 'fireEnded', id: t.id, side: t.side, reason: 'range' });
   return o;
+}
+
+function dropFire(match, t, event) {
+  match.events.push(event);
+  t.fire = null;
+  return null;
+}
+
+/**
+ * Auto-fire's point for `t` now (see the header), or null. The pick (autoAim, line-of-sight tests) runs at most every AUTO_EVERY s;
+ * between picks the chosen target's live position is used while it stands in the band. While it reloads the pod pre-aims at the
+ * current best; once loaded the pick is kept until the volley starts unless it is no longer valid (dead, out of the band, unseen), so
+ * the pod does not swing between near-tied targets. `t.autoPick` {id (null: nothing in range), next (match time of the next pick),
+ * loaded}: undefined when none was made yet (combat.js manualBusy reads it). No rng: pure and deterministic.
+ */
+function autoPoint(match, t) {
+  const c = t.autoPick, loaded = t.reload <= EPS;
+  let o = c && c.id !== null ? targetOf(match, c.id) : null;
+  if (o && !inBand(t, o.x, o.z)) o = null;
+  if (c && match.time < c.next && (o || c.id === null)) return o; // between picks
+  if (o && c.loaded && seen(match, t.side, o)) { c.next = match.time + AUTO_EVERY; return o; } // loaded: keep a valid pick
+  const p = autoAim(match, t);
+  t.autoPick = { id: p?.id ?? null, next: match.time + AUTO_EVERY, loaded };
+  return p ? targetOf(match, p.id) : null;
 }
 
 /**
@@ -213,6 +245,7 @@ function deployEvent(match, t, on) {
 
 function startFold(match, t) {
   t.deploy = 3;
+  t.autoPick = undefined;
   deployEvent(match, t, false);
 }
 
@@ -258,11 +291,13 @@ export function stepArtillery(match, t) {
   let at = t.volley;
   if (!at && (t.deploy === 1 || t.deploy === 2)) {
     if (t.fire) at = manualPoint(match, t);
-    if (!at && !t.fire && t.deploy === 2 && t.reload <= EPS) at = autoAim(match, t); // picked again before every volley
+    if (!at && !t.fire && t.deploy === 2) at = autoPoint(match, t); // also while it reloads: the pod pre-aims
   }
   const want = at ? Math.atan2(at.z - t.z, at.x - t.x) : t.deploy === 0 || t.deploy === 3 ? t.heading + Math.PI : t.turret;
   const left = turnTurret(t, Math.atan2(Math.sin(want), Math.cos(want)), rule.turretRate);
   if (!t.volley && at && t.deploy === 2 && t.reload <= EPS && left <= AIM_TOLERANCE) {
+    if (!t.fire && !seen(match, t.side, at)) { t.autoPick.next = 0; return; } // the kept auto pick went into the fog since the last pick: pick again
+    t.autoPick = undefined; // the next volley gets a fresh pick
     t.volley = { left: volleySize(match, t.side), next: 0, x: at.x, z: at.z };
     t.revealUntil = match.time + SIM_DT + rule.revealTime;
     if (match.stats) match.stats[t.side].volleys = (match.stats[t.side].volleys ?? 0) + 1;

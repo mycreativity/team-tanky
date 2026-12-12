@@ -160,7 +160,7 @@ import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
-import { autoAim, stepArtillery } from './artillery.js';
+import { stepArtillery } from './artillery.js';
 import { fellNear, treesFalling } from './trees.js';
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
@@ -789,7 +789,7 @@ export function matchBusy(match) {
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || (isManual(t.kind) ? manualBusy(match, t) : t.turret !== t.heading)) return true;
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || (isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading)) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's
@@ -813,9 +813,9 @@ function reaches(match, a, b, d) {
  * wanted), a reload counting down, an auto-fire target in range (issue #160), or its pod not yet at rest (heading + PI while packed or
  * folding; deployed it holds where it is). At rest, loaded and deployed with nothing to fire at, or packed, it is still.
  */
-function manualBusy(match, t) {
+function manualBusy(t) {
   if (t.fire || t.volley || t.deploy === 1 || t.deploy === 3 || t.wantDeploy || t.reload > 0) return true;
-  if (t.deploy === 2) return !!autoAim(match, t);
+  if (t.deploy === 2) return t.autoPick === undefined || t.autoPick.id !== null; // artillery.js autoPoint's cached pick: none made yet, or a target
   const off = t.turret - (t.heading + Math.PI);
   return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > 1e-6;
 }

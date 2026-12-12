@@ -10,11 +10,12 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS, isManual } from '../src/sim/kinds.js';
 import { createMatch, drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
-import { autoAim, orderAutoFire, orderDeploy, orderFire, spreadAt, volleySize } from '../src/sim/artillery.js';
+import { AUTO_EVERY, autoAim, orderAutoFire, orderDeploy, orderFire, spreadAt, volleySize } from '../src/sim/artillery.js';
 import { orderUpgrade, structureMaxHp } from '../src/sim/structures.js';
 import { eventVisibleTo, seesTank, visibleTo } from '../src/sim/vision.js';
 import { decodeFull, encodeFull, encodeSnap, parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createSelection } from '../src/input/selection.js';
+import { TEXTS, workshopNews } from '../src/ui/moments.js';
 import { createBot } from '../src/sim/bot.js';
 import { matchBusy } from '../src/sim/combat.js';
 import { teacher } from '../tools/ai/teacher.mjs';
@@ -272,9 +273,14 @@ test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is
   assert.ok(orderAutoFire(m, 0, [1]).ok); // [Auto]: nothing in sight to fire at
   assert.equal(matchBusy(m), true, 'reloading');
   assert.ok(until(m, () => !matchBusy(m), R.reload * 2) < R.reload * 2, 'still again once the shells landed and it reloaded');
-  m.tanks.push(createTank({ id: 2, side: 1, kind: 'heavy', x: 220, z: 150 })); // an enemy it sees in range: auto-fire wakes the page
-  assert.equal(matchBusy(m), true, 'an auto-fire target');
+  m.tanks.push(createTank({ id: 2, side: 1, kind: 'heavy', x: 220, z: 150 })); // an enemy it sees in range (it drove in: the page steps)
+  t.reload = 5; run(m, AUTO_EVERY + SIM_DT); // the cached auto pick (artillery.js autoPoint) sees it; reloading, no volley
+  assert.equal(t.autoPick?.id, 2);
+  t.reload = 0;
+  assert.equal(matchBusy(m), true, 'an auto-fire target keeps the page awake');
   m.tanks.pop();
+  run(m, AUTO_EVERY + SIM_DT);
+  assert.equal(matchBusy(m), false, 'gone: still again');
   assert.equal(t.reload, 0);
   orderDeploy(m, 0, [1], false);
   stepMatch(m);
@@ -509,26 +515,44 @@ test('the target choice draws nothing from match.rng; two runs with the same see
 test('a tapped enemy unit is the manual target: each volley at its position at launch; dead or out of sight, back to auto (issue #160)', () => {
   const { m, t, unit } = deployedScene(GROUPS);
   assert.deepEqual(orderFire(m, 0, [1], 0, 0, 2), { ok: true, ids: [1] });
-  assert.deepEqual(t.fire, { id: 2, kind: 'light' });
+  assert.deepEqual([t.fire.id, t.fire.kind], [2, 'light']);
   const jackal = unit(2);
   jackal.x = 255; jackal.z = 118; jackal.prevX = 255; jackal.prevZ = 118; // it moved after the tap
   until(m, () => !!t.volley, 5);
   assert.deepEqual({ x: t.volley.x, z: t.volley.z }, { x: jackal.x, z: jackal.z }, 'at the Jackal where it is at launch, not the Bison');
   until(m, () => !t.volley, 5);
-  assert.deepEqual(t.fire, { id: 2, kind: 'light' }, 'it holds across volleys');
-  // out of sight: dropped ('fireLost' to its side), back to auto
+  assert.equal(t.fire?.id, 2, 'it holds across volleys');
+  // out of sight: dropped ('fireLost' to its side, at the point where its side last saw it: no fog leak), back to auto
+  const last = { x: jackal.x, z: jackal.z };
   jackal.x = 260; jackal.z = 260; jackal.prevX = 260; jackal.prevZ = 260;
   const ev = run(m, SIM_DT);
   assert.equal(t.fire, null);
-  assert.ok(ev.some((e) => e.type === 'fireLost' && e.id === 1));
+  const lost = ev.find((e) => e.type === 'fireLost' && e.id === 1);
+  assert.ok(lost);
+  assert.deepEqual({ x: lost.x, z: lost.z }, last, 'where it was last seen');
+  assert.notDeepEqual({ x: lost.x, z: lost.z }, { x: jackal.x, z: jackal.z }, 'not where the hidden Jackal is now');
+  assert.equal(eventVisibleTo(m, 1, lost), false, 'and not told to the enemy');
   assert.equal(autoAim(m, t).id, 4, 'auto-fire picks again');
-  // destroyed: dropped too
+  // destroyed: dropped too, with 'fireEnded' (no position) to its side
   assert.ok(orderFire(m, 0, [1], 0, 0, 3).ok);
   unit(3).hp = 0;
-  run(m, SIM_DT);
+  const ev2 = run(m, SIM_DT);
   assert.equal(t.fire, null, 'the target died: back to auto');
+  const ended = ev2.find((e) => e.type === 'fireEnded');
+  assert.deepEqual(ended && { ...ended, time: 0 }, { time: 0, type: 'fireEnded', id: 1, side: 0, reason: 'destroyed' });
+  assert.equal(eventVisibleTo(m, 0, ended), true);
+  assert.equal(eventVisibleTo(m, 1, ended), false);
+  // out of range: dropped with 'fireEnded' too
+  assert.ok(orderFire(m, 0, [1], 0, 0, 5).ok);
+  unit(5).x = 150; unit(5).z = 160; unit(5).prevX = 150; unit(5).prevZ = 160; // inside minRange, still seen
+  assert.ok(visibleTo(m, 0, 150, 160));
+  const ev3 = run(m, SIM_DT);
+  assert.equal(t.fire, null);
+  assert.equal(ev3.find((e) => e.type === 'fireEnded')?.reason, 'range');
+  assert.equal(TEXTS.lines.fireEnded, 'Scorpion target gone: back on Auto');
+  assert.equal(workshopNews([ended], 0), 'fireEnded');
   // a tapped target must be a live enemy its side sees now; else 'fog' (no tell whether the id exists)
-  for (const id of [2, 9, 1, 12345]) assert.deepEqual(orderFire(m, 0, [1], 0, 0, id), { ok: false, reason: 'fog' }, `target ${id}`);
+  for (const id of [2, 9, 1, 3, 12345]) assert.deepEqual(orderFire(m, 0, [1], 0, 0, id), { ok: false, reason: 'fog' }, `target ${id}`);
   unit(4).x = 150; unit(4).z = 150;
   assert.deepEqual(orderFire(m, 0, [1], 0, 0, 4), { ok: false, reason: 'range' });
 });
@@ -588,4 +612,29 @@ test('the wire (issue #160): the own routes carry the manual target, the enemy\'
   assert.equal(encodeFull(m, 0).routes[1].fire, null, 'auto: null');
   t.fire = { x: 300.123, z: 140.456 };
   assert.deepEqual(encodeFull(m, 0).routes[1].fire, { x: 300.12, z: 140.46 });
+});
+
+test('the auto pick (issue #160): at most every AUTO_EVERY s, the pod pre-aims while it reloads, and once loaded the pick holds until the volley', () => {
+  const { m, t, unit } = deployedScene([{ id: 2, side: 1, kind: 'light', x: 260, z: 120 }]);
+  t.reload = 6;
+  run(m, 0.1);
+  const pick = t.autoPick;
+  assert.equal(pick.id, 2);
+  assert.ok(pick.next > m.time && pick.next - m.time <= AUTO_EVERY + 1e-9, 'the next pick within AUTO_EVERY s');
+  run(m, 0.1);
+  assert.equal(t.autoPick, pick, 'not picked again before AUTO_EVERY');
+  run(m, 3);
+  const want = Math.atan2(unit(2).z - t.z, unit(2).x - t.x), off = Math.atan2(Math.sin(t.turret - want), Math.cos(t.turret - want));
+  assert.ok(t.reload > 0 && Math.abs(off) <= 0.05, 'the pod pre-aimed while reloading');
+  // loaded: the pick made then is kept while it turns, though a richer target shows up
+  t.reload = 0; t.turret = want + Math.PI; // the pod has to swing round: about 2.6 s
+  run(m, SIM_DT);
+  assert.equal(t.autoPick.id, 2);
+  m.tanks.push(createTank({ id: 4, side: 1, kind: 'heavy', x: 200, z: 230 }));
+  assert.equal(autoAim(m, t).id, 4, 'the Bison is worth more now');
+  until(m, () => !!t.volley, 5);
+  assert.deepEqual({ x: t.volley.x, z: t.volley.z }, { x: unit(2).x, z: unit(2).z }, 'the volley at the pick kept since it was loaded');
+  until(m, () => !t.volley, 5);
+  run(m, AUTO_EVERY + SIM_DT);
+  assert.equal(t.autoPick.id, 4, 'the next volley picks again');
 });

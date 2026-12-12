@@ -104,7 +104,7 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy } from './match.js';
+import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { pickSite } from './bot_build.js';
@@ -841,7 +841,6 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'auto' ? orderAuto(match, bot.side, o.ids, o.on)
       : o.type === 'place' ? orderPlace(match, bot.side, o.kind, o.x, o.z) // a site from bot_build.js pickSite
       : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
-      : o.type === 'fire' ? orderFire(match, bot.side, o.ids, o.x, o.z) // story 01: the Scorpion
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
