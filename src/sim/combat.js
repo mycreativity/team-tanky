@@ -68,7 +68,7 @@
 //     lands; CRATER_RADIUS for a shell without one). A crater is a mark on the ground only: it
 //     does not change the navigation grid. A miss in the water (ground below WATER_LEVEL)
 //     leaves no crater. A miss on land may fell a fellable pine next to it (issue #33, trees.js fellNear:
-//     within RULES.trees.shellFell; with RULES.trees.heavyOnly only a Bison's shell, `fells` on the shell).
+//     within RULES.trees.shellFell; only a unit's own cannon or mortar shell, trees.js shellFells, `fells` on the shell).
 //
 // Among trees (builder's definition): at least COVER_TREES blocking pines (`blocks` set, kind
 // starting with 'pine_') stand within COVER_RADIUS metres of the target's centre. The pines are
@@ -175,7 +175,7 @@ import { STRUCTURES, damageStructure, isBuildingId, isStructureId, sightBoxes } 
 import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
-import { fellNear, treesFalling } from './trees.js';
+import { fellNear, shellFells, treesFalling } from './trees.js';
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -699,7 +699,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   const arc = (rule.arc ?? 0) * Math.hypot(to.x - from.x, to.z - from.z); // metres the flight peaks above the straight line (Hornet rockets)
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
   const lob = isIndirect(shooter.kind) && rule === RULES[shooter.kind]; // a Beetle's shell (not the HQ launcher's, whose rule is its own)
-  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, buildingShare: rule.buildingShare ?? 1, weapon: weaponOf(shooter.kind), friendly: splashFriendlyOf(shooter.kind), side: shooter.side, fells: KINDS[shooter.kind]?.fells === true && rule === RULES[shooter.kind] }; // fells: a Bison's shell (trees.js; the shooter may be gone when it lands)
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, buildingShare: rule.buildingShare ?? 1, weapon: weaponOf(shooter.kind), friendly: splashFriendlyOf(shooter.kind), side: shooter.side, fells: rule === RULES[shooter.kind] && shellFells(shooter.kind) }; // fells: its miss may fell a pine (trees.js; decided at the shot: the shooter may be gone when it lands)
   if (lob) shell.lob = true;
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
