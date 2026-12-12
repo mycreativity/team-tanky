@@ -26,6 +26,7 @@
 // and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
 
 import { nearSight, seesTank, visibleTo } from './vision.js';
+import { stealthOf } from './rules.js';
 import { footprintSeen } from './structures.js';
 import { STAMP_FLOATS } from './drive.js';
 
@@ -113,7 +114,7 @@ export function createFogMemory(side) {
     ghosts.length = 0;
     for (const [id, g] of tanks) {
       if (seenNow.has(id)) continue;
-      if (visibleTo(match, side, g.x, g.z)) { tanks.delete(id); continue; } // its spot is seen and it is not there
+      if (visibleTo(match, side, g.x, g.z, stealthOf(g.kind))) { tanks.delete(id); continue; } // its spot is seen (as close as its kind's stealth lets a viewer see it, #167) and it is not there
       ghosts.push(g);
     }
     // Buildings.

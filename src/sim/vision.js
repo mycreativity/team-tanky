@@ -6,9 +6,12 @@
 // above the terrain at every VISION_CELL step (sampleHeight, as sight.js does for shots). shortcut: terrain only,
 // props and wrecks do not hide anything, and a ridge narrower than VISION_CELL can slip between two samples.
 //
-// visibleTo(match, side, x, z)       is the point in the side's vision? side null: always (spectator)
-// seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo, or while it is revealed: a Scorpion for
-//                                    RULES.artillery.revealTime s after each volley (`revealUntil`, artillery.js), wherever it is
+// visibleTo(match, side, x, z, scale)  is the point in the side's vision? side null: always (spectator). `scale` (default 1) multiplies
+//                                    every viewer's radius: a unit's stealth (issue #167)
+// seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo at its kind's stealth (RULES[kind].stealth, stealthOf:
+//                                    within each viewer's radius x stealth), or while it is revealed: RULES[kind].revealTime s after it fires
+//                                    (`revealUntil`: each shot, combat.js fireShell; each Scorpion volley, artillery.js), wherever it is.
+//                                    Every place that asks whether a side sees a unit (snapshots, events, fog memory, bot, auto-fire) asks this
 // eventVisibleTo / maskEvent         which events a side is told of, and what a told event still hides
 // buildVisionGrid(match, side, out)  fills `out` ({cell, nx, nz, minX, minZ, data: Uint8Array})
 //                                    with 255 inside the union and 0 outside, one value per cell
@@ -24,7 +27,7 @@
 // 'destroyed', 'towed', 'dropped', 'crater' or 'soot' in the fog is not told (an own loss is); 'salvaged' stays
 // hidden; 'wreckMoved' follows the wreck's own spot.
 
-import { RULES } from './rules.js';
+import { RULES, stealthOf } from './rules.js';
 import { sampleHeight } from '../world/level.js';
 import { STRUCTURES, STRUCTURE_ID, footprintSeen } from './structures.js';
 
@@ -57,14 +60,14 @@ function eachSource(match, side, f) {
   for (const s of match.structures ?? []) { const r = structureEye(s, side); if (r > 0) f(s.x, s.z, r, EYE_BASE); }
 }
 
-/** True when some viewer of `side` has (x, z) within its radius plus `pad` metres (no hill test): a cheap pre-check before visibleTo. */
-export function nearSight(match, side, x, z, pad) {
+/** True when some viewer of `side` has (x, z) within its radius x `scale` plus `pad` metres (no hill test): a cheap pre-check before visibleTo. */
+export function nearSight(match, side, x, z, pad, scale = 1) {
   let near = false;
-  eachSource(match, side, (sx, sz, r) => { if (!near && (sx - x) ** 2 + (sz - z) ** 2 <= (r + pad) ** 2) near = true; });
+  eachSource(match, side, (sx, sz, r) => { if (!near && (sx - x) ** 2 + (sz - z) ** 2 <= (r * scale + pad) ** 2) near = true; });
   return near;
 }
 
-export function visibleTo(match, side, x, z) {
+export function visibleTo(match, side, x, z, scale = 1) {
   if (side !== 0 && side !== 1) return true;
   const level = match.level;
   const ty = level ? sampleHeight(level, x, z) + TARGET_H : 0;
@@ -77,12 +80,13 @@ export function visibleTo(match, side, x, z) {
       if (t.side !== side || t.hp <= 0) continue;
       sx = t.x; sz = t.z; r = radiusOf(t); eye = EYE_TANK;
     }
+    r *= scale;
     if ((sx - x) ** 2 + (sz - z) ** 2 > r * r) continue;
     if (!level || clearLine(level, sx, sampleHeight(level, sx, sz) + eye, sz, x, ty, z)) return true;
   }
   const list = match.structures;
   if (list) for (let k = 0; k < list.length; k++) {
-    const s = list[k], r = structureEye(s, side);
+    const s = list[k], r = structureEye(s, side) * scale;
     if (r <= 0 || (s.x - x) ** 2 + (s.z - z) ** 2 > r * r) continue;
     if (!level || clearLine(level, s.x, sampleHeight(level, s.x, s.z) + EYE_BASE, s.z, x, ty, z)) return true;
   }
@@ -90,7 +94,7 @@ export function visibleTo(match, side, x, z) {
 }
 
 export function seesTank(match, side, tank) {
-  return side !== 0 && side !== 1 || tank.side === side || tank.revealUntil > match.time || visibleTo(match, side, tank.x, tank.z);
+  return side !== 0 && side !== 1 || tank.side === side || tank.revealUntil > match.time || visibleTo(match, side, tank.x, tank.z, stealthOf(tank.kind));
 }
 
 /** A grid for the level of `match`, ready for buildVisionGrid. */
@@ -163,7 +167,8 @@ export function eventVisibleTo(match, side, e) {
     case 'hit': {
       if (e.id < 0 && -1 - e.id === side) return true; // its HQ's owner always knows
       if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
-      return visibleTo(match, side, e.x, e.z);
+      const t = e.id >= 0 && e.id < STRUCTURE_ID ? match.tanks.find((k) => k.id === e.id) : null; // a hit on a stealthy unit shows only where it would be seen (#167)
+      return visibleTo(match, side, e.x, e.z, t && t.side !== side ? stealthOf(t.kind) : 1);
     }
     case 'miss': case 'wreckMoved': return visibleTo(match, side, e.x, e.z);
     case 'deploy': { // the Scorpion unfolds or folds (artillery.js): its side, or where the side sees it (a revealed one too)
@@ -175,7 +180,7 @@ export function eventVisibleTo(match, side, e) {
     case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);
-      return t ? visibleTo(match, side, t.x, t.z) : e.side === undefined; // a tank gone since: unknown, hide it unless sideless
+      return t ? visibleTo(match, side, t.x, t.z, stealthOf(t.kind)) : e.side === undefined; // a tank gone since: unknown, hide it unless sideless
     }
     case 'placed': case 'finished': case 'upgrading': case 'upgraded': { // a placed building: its side, or a side that sees it now (story 14: no news from the fog)
       if (e.side === side) return true;
@@ -190,7 +195,7 @@ export function eventVisibleTo(match, side, e) {
     case 'towed': { // its salvage tank's spot (the fog memory keeps the pile until then)
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);
-      return !!t && visibleTo(match, side, t.x, t.z);
+      return !!t && visibleTo(match, side, t.x, t.z, stealthOf(t.kind));
     }
     case 'dropped': case 'crater': case 'soot': return visibleTo(match, side, e.x, e.z); // made in the fog: the fog memory tells of it once seen
     case 'felled': return visibleTo(match, side, e.x, e.z); // a pine felled in the fog (issue #33) would show where a Bison or its shell is: told once its spot is seen (fog memory)
@@ -211,7 +216,10 @@ export function maskEvent(match, side, e) {
     if (match.structures?.find((k) => k.id === e.id)?.seen[side]) return e;
     const { id, ...rest } = e; return rest;
   }
-  if (e.type === 'shot' && e.id >= 0 && !visibleTo(match, side, e.x, e.z) && hiddenTank(match, side, e.id)) { const { id, ...rest } = e; return rest; }
+  if (e.type === 'shot' && e.id >= 0) { // the muzzle is seen at the shooter's stealth (#167), so a stealthy shooter's id stays hidden
+    const t = match.tanks.find((k) => k.id === e.id);
+    if (!visibleTo(match, side, e.x, e.z, t ? stealthOf(t.kind) : 1) && hiddenTank(match, side, e.id)) { const { id, ...rest } = e; return rest; }
+  }
   if (e.type === 'destroyed' && e.by >= STRUCTURE_ID) { // a turret's kill: its id only once seen
     if (match.structures?.find((k) => k.id === e.by)?.seen[side]) return e;
     const { by, ...rest } = e; return rest;
