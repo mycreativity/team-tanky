@@ -43,16 +43,17 @@ export const RULES = {
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. Measured on tank_lynx (tools/blender/kit/tanks.py): the turret ring
   // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
   lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1 },
-  // The Scorpion (story 01; src/sim/artillery.js): manual rocket artillery. It fires only on a fire order at a ground point its side sees
-  // right now (owner, 9 December 2026: "alleen ... op plekken waar geen fog of war is"; no fog memory: scout it first), from `minRange`
+  // The Scorpion (story 01; src/sim/artillery.js): rocket artillery. Deployed, it fires by itself at the most valuable seen group in range
+  // (issue #160: units at their price, buildings at theirs, the HQ at `hqValue`), or at the unit, building or ground point the player
+  // taps, only where its side sees right now (owner, 9 December 2026: "alleen ... op plekken waar geen fog of war is"; no fog memory: scout it first), from `minRange`
   // (long range only: beyond every vision radius, the Hare's 85 m, and every direct-fire range, the Bison's 55 m) out to `range` 1000 m,
   // which reaches every island. At most KINDS.artillery.max (1) per side, alive or in a build queue.
   // Before it can fire it stands still and unfolds: legs out, then the pod up, `deployTime` s; a move folds it back first (`foldTime` s)
-  // and cancels a pending fire order. A volley is `volley` rockets (`rackVolley` once the side's Workshop has the Rocket rack, level 3),
+  // and drops its manual target. A volley is `volley` rockets (`rackVolley` once the side's Workshop has the Rocket rack, level 3),
   // `volleyGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, volley: 2, rackVolley: 3, volleyGap: 0.4, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, volley: 2, rackVolley: 3, volleyGap: 0.4, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 1000000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, deliverRadius
   // metres round the own HQ centre where a load is paid, ownShare / enemyShare of the wreck kind's

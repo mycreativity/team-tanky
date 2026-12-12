@@ -5,7 +5,7 @@
 // needLevel: Workshop level that unlocks a kind bought there (1 or 2, story 06); 1 for 'hq' kinds (nothing needed)
 // code:  track stamp code (1..15), never reused
 // engine / shot: which engine loop pair / shot sound the kind uses (salvage has no loop: see soundscape.js)
-// manual: true = fires only on a fire order at a ground point (the Scorpion), never on its own
+// manual: true = the Scorpion: no gun in combat.js's sense; deployed it fires by itself or at a tapped target (artillery.js, issue #160)
 // max: at most this many per side, alive or queued (match.js orderBuy refuses 'max'); none: only RULES.unitCap
 // fells: true = it knocks over fellable pines on its route and its missed shells fell them (issue #33, src/sim/trees.js); only the Bison
 // indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139)
@@ -15,8 +15,8 @@ export const KINDS = {
   heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'workshop', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy', fells: true },
   salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null },
   buggy:   { class: 'vehicle', gun: 'mg', buyAt: 'hq', needLevel: 1, code: 4, engine: 'light', shot: 'mg' },
-  // The Scorpion (story 01, src/sim/artillery.js): manual rocket artillery. `manual`: it never aims or fires by itself and takes no
-  // attack order (combat.js hasGun is false for it); it fires a volley only at a ground point the player orders (orderFire).
+  // The Scorpion (story 01, src/sim/artillery.js): rocket artillery. `manual`: combat.js's aiming skips it and it takes no attack
+  // order (hasGun is false for it); deployed, it fires by itself (autoAim) or at the unit, building or ground point the player taps (issue #160).
   // The Beetle (issue #139): a mortar truck. `indirect`: it lobs shells over cover at a target it sees, never inside RULES.mortar.minRange (src/sim/combat.js).
   mortar:  { class: 'vehicle', gun: 'mortar', buyAt: 'hq', needLevel: 1, code: 6, engine: 'light', shot: 'mortar', indirect: true },
   // The Lynx (issue #150): a cheap tracked light tank from the HQ, the mini Bison. It does not fell pines.
@@ -31,7 +31,7 @@ export const UNIT_KINDS = Object.keys(KINDS); // the buy-button order and the ad
 export const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(KINDS, kind);
 export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
 export const isInfantry = (kind) => KINDS[kind]?.class === 'infantry';
-/** True for a kind that fires only on a fire order at a ground point (the Scorpion, story 01). */
+/** True for the Scorpion (story 01): it fires by its own rules (artillery.js: auto-fire or a tapped target, issue #160), not combat.js's. */
 export const isManual = (kind) => KINDS[kind]?.manual === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;

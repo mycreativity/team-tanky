@@ -171,7 +171,7 @@ export function eventVisibleTo(match, side, e) {
       const t = match.tanks.find((k) => k.id === e.id);
       return !!t && seesTank(match, side, t);
     }
-    case 'fireLost': return e.side === side; // story 01: a Scorpion's pending fire point fell into the fog (artillery.js): its side only
+    case 'fireLost': case 'fireEnded': return e.side === side; // story 01, issue #160: a Scorpion's manual target lost or gone (artillery.js): its side only
     case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);
@@ -194,7 +194,7 @@ export function eventVisibleTo(match, side, e) {
     }
     case 'dropped': case 'crater': case 'soot': return visibleTo(match, side, e.x, e.z); // made in the fog: the fog memory tells of it once seen
     case 'felled': return visibleTo(match, side, e.x, e.z); // a pine felled in the fog (issue #33) would show where a Bison or its shell is: told once its spot is seen (fog memory)
-    default: return true; // queued, ended. A new event type must get its own case above (story 01's 'deploy' and 'fireLost' have one)
+    default: return true; // queued, ended. A new event type must get its own case above (story 01's 'deploy', 'fireLost' and 'fireEnded' have one)
   }
 }
 

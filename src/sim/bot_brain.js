@@ -5,7 +5,7 @@
 //
 // The data contract (ai/ai_schema.json, the same for Unity): OBSERVATION and ACTIONS below, in this order. A test keeps the JSON equal
 // to these lists. Schema version 2 (story 01): the Scorpion ('artillery') was added at the end, so the version-1 inputs and actions keep
-// their places: the actions buy_scorpion and fire_volley (bot.js fires its loaded Scorpions at their target), the inputs own_artillery
+// their places: the actions buy_scorpion and fire_volley (bot.js deploys its ready Scorpion, which then fires by itself: issue #160), the inputs own_artillery
 // and the rest of the Scorpion block after the version-1 features; upgrade_workshop also covers the Rocket rack (level 2 to 3, only with
 // a Scorpion). Schema version 3 (issue #139): the Beetle ('mortar'), appended the same way: the action buy_mortar after fire_volley, the
 // inputs own_mortar, enemy_mortar, afford_mortar and enemy_badger_seen after the version-2 features (bot.js drives it: escort, siege, flight). Schema version 4 (issue #140): the Lynx ('lynx'), appended after

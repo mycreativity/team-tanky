@@ -21,7 +21,7 @@
 // (inside the safe area). The clip x and y are used undivided: for a point in front of the
 // camera that is the same direction as on screen, and behind it (w < 0) the division would
 // mirror it while the undivided pair keeps pointing the right way.
-// Keep-outs (the HUD, the menu button, the zoom slider, the side switch) block stretches of the ring; a
+// Keep-outs (the HUD, the menu button, [Box], the side switch) block stretches of the ring; a
 // marker that would sit on one slides along the ring to the nearest free spot.
 // Then markers closer than MERGE_PX merge into one (any kinds: the most urgent kind shows, with
 // the count of all the merged tanks), and at most MARKER_MAX show, the most urgent first.

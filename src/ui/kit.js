@@ -24,7 +24,6 @@ import { createLeaveRow } from './leave_match.js';
 import { createDebugPanel } from './debug_panel.js';
 import { PRESETS } from '../render/quality.js';
 import { createHud } from './hud.js';
-import { createZoomSlider } from './zoom_slider.js';
 import { createBuyPanel } from './buy_panel.js';
 import { createBuildMode } from './build_mode.js';
 import { createOptionsBar } from './options_bar.js';
@@ -158,7 +157,7 @@ function buttons(root) {
   pair(s, 'Secondary (the arena choice, the quality choice)', (row) => {
     for (const [st, name] of STATES) specimen(row, button('kit-secondary', 'Small', st), name);
   }, true);
-  pair(s, 'A control over the island (the side switch, an option)', (row) => {
+  pair(s, 'A control over the island ([Box], the side switch, an option)', (row) => {
     for (const [st, name] of STATES) specimen(row, button('kit-control', 'Repair · 228', st), name);
   });
   pair(s, 'Icon tile (the menu button, close)', (row) => {
@@ -193,12 +192,11 @@ function hudIn(box, args) {
   return hud;
 }
 
-/** The zoom slider, the side switch (`sandbox`), the money and the menu button in `box`; returns the #controls layer. Call after hudIn:
+/** [Box], the side switch (`sandbox`), the money and the menu button in `box`; returns the #controls layer. Call after hudIn:
  *  the menu button joins the top dock when it follows a shown #match-hud. */
 function controlsIn(box, side = 0, money = { money: 340000, rate: 2500, units: units(5, 0) }, sandbox = true) {
   const controls = createHud(sandbox ? { onSide() {} } : {});
   controls.setSide(side);
-  createZoomSlider(controls.element, { limits: () => ({ min: 30, max: 350 }), width: () => 100, setWidth() {} }).sync(); // a third of the way down
   into(box, controls.element);
   const menu = button('', icon('menu'), ''); // the settings sheet makes the real one
   menu.id = 'menu-button';
@@ -222,7 +220,7 @@ function match(root) {
   s.append(grid);
 
   for (const ground of ['light', 'dark']) {
-    const box = stage(grid, `HUD, money, zoom slider, side switch, hint, edge markers, health bars (${ground} ground${ground === 'dark' ? '; you are side 1' : ''})`, ground);
+    const box = stage(grid, `HUD, money, [Box], side switch, hint, edge markers, health bars (${ground} ground${ground === 'dark' ? '; you are side 1' : ''})`, ground);
     const side = ground === 'dark' ? 1 : 0;
     hudIn(box, { side });
     controlsIn(box, side);
@@ -234,7 +232,7 @@ function match(root) {
     const o = box.getBoundingClientRect();
     const at = (x, y, kind, count) => ({ x: o.left + x, y: o.top + y, wx: 0, wz: 0, kind, count, pulse: false });
     edge.layout();
-    edge.update([at(26, 110, 'hit', 3), at(26, 160, 'lost', 1), at(26, 210, 'hq', 1), at(26, 260, 'selected', 4)], 4, side); // the left edge: the zoom slider holds the right
+    edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
   }
 
   let box = stage(grid, 'The opening banner (3 s), your side’s stripe', 'light');
@@ -258,11 +256,17 @@ function match(root) {
     return { box: b, layer };
   };
   const hurt = (id, kind, extra = {}) => ({ id, side: 0, kind, hp: RULES[kind].hp * 0.4, ...extra });
-  actionsIn('Three Bisons selected, hurt: [Repair] with its price; no side switch (online)', 'dark', [hurt(1, 'heavy'), hurt(2, 'heavy'), hurt(3, 'heavy')], 500000);
+  ({ box } = actionsIn('Three Bisons selected, hurt: [Repair] with its price; [Box] held; no side switch (online)', 'dark', [hurt(1, 'heavy'), hurt(2, 'heavy'), hurt(3, 'heavy')], 500000));
+  box.querySelector('#select-box').dataset.held = '';
   actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; the sandbox\'s side switch', 'light',
     [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true);
-  actionsIn('A Scorpion deploying: [Fold] on, [Fire]; its line', 'dark', [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, deploy: 1, unfold: 0.4 }], 500000);
-  actionsIn('A Scorpion aiming: [Fire] on; a refused tap\'s reason', 'light', [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, deploy: 2 }], 500000, '', { aiming: true, aimNote: 'Too close: 100 m at least' });
+  const scorpion = (extra) => [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, reload: 0, fire: null, ...extra }];
+  actionsIn('A Scorpion packed: [Deploy] only (a tap on the ground drives it)', 'dark', scorpion({ deploy: 0 }), 500000);
+  actionsIn('A Scorpion deploying: [Fold] on, [Auto] lit; its line', 'dark', scorpion({ deploy: 1, unfold: 0.4 }), 500000);
+  actionsIn('A Scorpion deployed on auto-fire: [Auto] lit; "Auto"', 'light', scorpion({ deploy: 2 }), 500000);
+  actionsIn('A Scorpion with a tapped target: [Auto] off (a tap clears it); "Target: Bison", reloading', 'dark', scorpion({ deploy: 2, reload: 11.2, fire: { id: 7, kind: 'heavy' } }), 500000);
+  actionsIn('A Scorpion with a ground target: "Target: ground"', 'light', scorpion({ deploy: 2, fire: { x: 300, z: 140 } }), 500000);
+  actionsIn('A Scorpion: a refused tap\'s reason', 'light', scorpion({ deploy: 2 }), 500000, '', { aimNote: 'Too close: 100 m at least' });
   actionsIn('A repair paused for want of money: the line in alert', 'dark', [hurt(1, 'light', { repair: { phase: 'in', k: 0 } })], 0);
 }
 
@@ -351,7 +355,7 @@ function lobby(root) {
     { ...base, state: 'ended', side: 0, result: { winner: 0, reason: 'base' }, endChoice: 'b' });
   overlayIn(stage(grid, 'ended, rematch asked: the button greyed, the choice locked', 'dark'),
     { ...base, state: 'ended', side: 0, rematch: [true, false], result: { winner: 1, reason: 'damage' }, endChoice: 'c', endLocked: true });
-  delete document.documentElement.dataset.lobby; // the overlay's page-wide mark: style.css hides the zoom slider and the menus by it
+  delete document.documentElement.dataset.lobby; // the overlay's page-wide mark: style.css hides [Box] and the menus by it
 }
 
 function endCards(root) {

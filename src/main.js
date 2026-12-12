@@ -1,5 +1,5 @@
 // Entry point: loads a level folder (levels/<name>/, built by tools/blender) and shows it with
-// a camera you can pan (drag) and zoom (the zoom slider on the right edge, or the wheel; two fingers draw a selection box).
+// a camera you can pan (drag) and zoom (pinch or wheel).
 //
 // Without ?sandbox the page is the online duel (net/online_game.js): the island loads behind a
 // [Play] card, the game server (server/main.js, WebSocket /ws on the page's own host) seats the
@@ -150,7 +150,6 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
-import { createZoomSlider } from './ui/zoom_slider.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, workshopLeftInto } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
@@ -158,7 +157,8 @@ import { createOptionsBar } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
-import { orderFire, orderDeploy } from './sim/artillery.js';
+import { orderFire, orderDeploy, orderAutoFire } from './sim/artillery.js';
+import { isManual } from './sim/kinds.js';
 import { AIM_NOTES, AIM_NOTE_S, aimRings, createAimHexes } from './ui/aim.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
@@ -214,7 +214,7 @@ const autoPinned = pinsTextures(params.get('q'));
 const autoTextures = preset.source === 'auto' && !autoPinned ? readAutoTextures() : null;
 if (autoTextures) quality.textures = autoTextures;
 
-for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false }); // no Safari page zoom (two fingers draw a box)
+document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 
 let botMod = null; // sim/bot.js, loaded for ?vsbot only
 const loading = createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
@@ -380,7 +380,7 @@ async function main() {
   // unlocks the audio), so the first click plays once the sounds are decoded (cues.js has).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
-    if (b && !b.disabled && !('ownCue' in b.dataset)) cues.fire('button');
+    if (b && !b.disabled && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
   });
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
@@ -408,7 +408,6 @@ async function main() {
   // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
   let marks = null;
-  let zoomSlider = null; // ui/zoom_slider.js, with the game's buttons
   const viewProj = new THREE.Matrix4();
   const markIn = {
     now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id),
@@ -548,11 +547,11 @@ async function main() {
     });
     requestRender();
   }
-  // Story 01 (owner, 10 December 2026): when [Fire] starts aiming the camera zooms out to the whole island (a phone's 350 m zoom limit
-  // is lifted while it aims), and when aiming ends (fired, cancelled, the Scorpion deselected or lost, the match over) it
-  // glides back to the view it left. Zoom and pan work as ever while aiming (they stop the glide).
+  // Story 01 (owner, 10 December 2026): when aiming starts (issue #160: a deploying or deployed Scorpion selected, play.aiming) the camera
+  // zooms out to the whole island (a phone's 350 m zoom limit is lifted while it aims), and when aiming ends (the Scorpion deselected,
+  // folded or lost, the match over) it glides back to the view it left. Pinch and pan work as ever while aiming (they stop the glide).
   // The width limit comes back only once the glide home ends (endAimReturn), so a phone's view narrows smoothly; aiming again
-  // during that glide (a refused fire point re-enters aim mode) keeps the view saved first, not the half-way pose.
+  // during that glide keeps the view saved first, not the half-way pose.
   const aimView = { on: false, returning: false, x: 0, z: 0, w: 0 };
   function aimCamera(on) {
     if (on === aimView.on) return;
@@ -567,7 +566,7 @@ async function main() {
       glideTo(aimView.x, aimView.z, aimView.w, AIM_GLIDE_S);
     }
   }
-  function endAimReturn() { // each frame after the glide step: the glide home finished (or a pan or zoom stopped it)
+  function endAimReturn() { // each frame after the glide step: the glide home finished (or a pan or pinch stopped it)
     if (!aimView.returning || glide.on) return;
     aimView.returning = false;
     rig.liftWidthCap(false);
@@ -708,7 +707,6 @@ async function main() {
     if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); aimCamera(!!play.aiming); } // after the units moved: the island's materials read it when drawn; story 01: aiming zooms out
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
-    zoomSlider?.sync(); // after rig.update(): the wheel, a glide or the aim zoom moved it
     if (play) logFrame();
     soundFrame(time); // after the tanks have moved
     stage.updateMovers(); // after the tanks have moved
@@ -790,9 +788,7 @@ async function main() {
     onHover() {},
     onBox(r, done) {
       if (!play) return;
-      const playing = play.markSide === 0 || play.markSide === 1; // a box only in a running match (not the lobby, the start screen or the end card)
-      boxEl.hidden = !playing || !r || done;
-      if (!playing) return;
+      boxEl.hidden = !r || done;
       if (r) {
         boxEl.style.cssText = `left:${Math.min(r.x0, r.x1)}px;top:${Math.min(r.y0, r.y1)}px;width:${Math.abs(r.x1 - r.x0)}px;height:${Math.abs(r.y1 - r.y0)}px`;
         boxEl.style.setProperty('--box-color', play.side === 1 ? 'var(--enemy)' : 'var(--you)');
@@ -805,10 +801,12 @@ async function main() {
   const boxEl = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'box-select', hidden: true }));
   bindPointerEvents(canvas, gestures);
 
-  // ?sandbox adds the West / East switch at the bottom left (online the server gives the side). Switching side clears the
-  // selection and moves the camera to that side's tanks (same zoom).
+  // [Box] at the bottom left; ?sandbox adds the West / East switch beside it (online
+  // the server gives the side). Switching side clears the selection and moves the camera to
+  // that side's tanks (same zoom).
   if (play) {
     const controls = createHud({
+      onBox(held) { gestures.setBoxHeld(held); },
       onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);
@@ -818,13 +816,6 @@ async function main() {
       } : undefined,
     });
     if (sandbox) controls.setSide(play.side);
-    // The zoom slider on the right edge (issue #141): around the screen centre, like a pan it stops a glide and the drift.
-    const zoomRange = { min: zoom.min, max: 0 }; // reused: asked every frame
-    zoomSlider = createZoomSlider(controls.element, {
-      limits: () => { zoomRange.max = rig.maxViewWidth; return zoomRange; },
-      width: () => rig.viewWidth,
-      setWidth(w) { glide.on = false; stopDrift(); rig.viewWidth = w; rig.update(); requestRender(); },
-    });
     // Money top left and the building menu bottom right (ui/buy_panel.js, story 15: open while the own HQ or Workshop is selected).
     installHelp(); // story 15: the long-press tooltip of the menu and options buttons
     play.buyPanel = createBuyPanel(controls.element, {
@@ -837,7 +828,7 @@ async function main() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
       const k = e.key.toLowerCase();
       if (k === 'h' || k === 'w') { audio.unlock(); play.openMenu(k === 'h' ? 'hq' : 'workshop'); }
-      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); play.aimCancel?.(); }
+      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
       else return;
       requestRender();
     });
@@ -856,7 +847,7 @@ async function main() {
         else if (id === 'repair') play.repair(ids);
         else if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
         else if (id === 'deploy' && play.deploy) play.deploy(ids, on);
-        else if (id === 'fire' && play.fire) play.fire(ids, on);
+        else if (id === 'autoFire' && play.autoFire) play.autoFire(ids);
         else return;
         requestRender();
       },
@@ -1238,7 +1229,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
-  let aim = null; // story 01: the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
   const optCtx = { aiming: false, aimNote: '' }; // the options bar's context, reused every frame (aimNote: why the last aimed tap was refused, ui/aim.js)
   let aimNoteUntil = 0; // performance.now() ms until which optCtx.aimNote shows
   const rings = [], aimed = [], noRings = []; // story 01: the min-range rings while aiming (ui/aim.js aimRings), the aimed Scorpions
@@ -1426,13 +1416,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.optionsBar) {
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
-        if (aim && (match.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
-        optCtx.aiming = !!aim;
-        if (optCtx.aimNote && (!aim || performance.now() > aimNoteUntil)) optCtx.aimNote = '';
-        aimed.length = 0;
-        if (aim) for (const t of match.tanks) if (t.hp > 0 && aim.includes(t.id)) aimed.push(t);
-        tanks.setAimRings(aim ? aimRings(aimed, rings) : noRings);
-        if (aim) {
+        aimed.length = 0; // issue #160: aiming while a deploying or deployed Scorpion is selected (a tap on an enemy or the ground is its target)
+        if (!match.result) for (const t of selUnits) if (t.side === side && t.hp > 0 && isManual(t.kind) && (t.deploy === 1 || t.deploy === 2)) aimed.push(t);
+        optCtx.aiming = aimed.length > 0;
+        if (optCtx.aimNote && performance.now() > aimNoteUntil) optCtx.aimNote = '';
+        tanks.setAimRings(optCtx.aiming ? aimRings(aimed, rings) : noRings);
+        if (optCtx.aiming) {
           if (aimHexes.fill(match, side, aimed, performance.now() / 1000)) { if (aimHexesShown) terrain.refreshAimHexes(); else { terrain.setAimHexes(aimHexes); aimHexesShown = true; } }
         } else if (aimHexesShown) { terrain.setAimHexes(null); aimHexes.clear(); aimHexesShown = false; }
         const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
@@ -1484,19 +1473,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     tap(x, y, now, project, ground) {
       if (build.tapPlace(ground)) return; // placement mode: a tap picks the hex, nothing else
-      if (aim) { // story 01: aim mode, the tap on the ground is the fire point (only ground the side sees now, minRange out); refused: aim again, the line says why
-        if (!ground) return;
-        let result = orderFire(match, side, aim, ground.x, ground.z);
-        if (result.reason === 'fog' && aimHexes.snap(ground.x, ground.z, snapAt)) { // the fogged rim of a lit hex: its centre (ui/aim.js)
-          ground = snapAt;
-          result = orderFire(match, side, aim, ground.x, ground.z);
-        }
-        cues.fire(result.ok ? 'attack' : 'refused');
-        tanks.showOrder({ x: ground.x, z: ground.z, ok: result.ok });
-        if (result.ok) { aim = null; optCtx.aimNote = ''; wake(); }
-        else if (AIM_NOTES[result.reason]) { optCtx.aimNote = AIM_NOTES[result.reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; }
-        return;
-      }
       const foes = match.result ? [] : build.foes(); // enemy buildings: attack targets, as the HQ
       const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(match.hqs.filter((h) => h.hp > 0), foes); // a tank in the fog cannot be tapped
       const screen = new Map(), wreckScreen = new Map();
@@ -1532,6 +1508,16 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (w) tanks.showOrder({ x: w.x, z: w.z, ok: result.ok });
         if (result.ok) wake();
       }
+      if (r.fire) { // issue #160: a deploying or deployed Scorpion's manual target: the enemy tapped, or the ground (only what the side sees now, minRange out)
+        const f = r.fire, at = f.target === undefined ? { x: f.x, z: f.z } : null;
+        let result = orderFire(match, side, f.ids, at?.x, at?.z, f.target ?? null);
+        if (at && result.reason === 'fog' && aimHexes.snap(at.x, at.z, snapAt)) { at.x = snapAt.x; at.z = snapAt.z; result = orderFire(match, side, f.ids, at.x, at.z); } // the fogged rim of a lit hex: its centre (ui/aim.js)
+        cues.fire(result.ok ? 'attack' : 'refused');
+        const b = at ?? match.hqs.find((h) => h.id === f.target) ?? foes.find((h) => h.id === f.target);
+        if (b) tanks.showOrder({ x: b.x, z: b.z, ok: result.ok }); else if (result.ok) tanks.showTarget(f.target);
+        if (result.ok) { optCtx.aimNote = ''; wake(); }
+        else if (AIM_NOTES[result.reason]) { optCtx.aimNote = AIM_NOTES[result.reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; }
+      }
       if (r.attack) {
         // An accepted attack: the amber ring on the target; refused (the match has ended):
         // the red ring under it.
@@ -1555,12 +1541,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake();
       return result;
     },
-    /** The options bar's [Fire] (story 01): aim mode on for the Scorpions `ids` (the next ground tap fires) or off. */
-    fire(ids, on) { aim = on && !match.result ? ids.slice() : null; cues.fire(aim || !on ? 'button' : 'refused'); },
-    /** Leaves aim mode (Escape). */
-    aimCancel() { aim = null; },
-    /** True while [Fire] waits for the fire point (the hint line hides). */
-    get aiming() { return aim !== null; },
+    /** The options bar's [Auto] (issue #160): the Scorpions `ids` drop their manual target and pick their own (sim/artillery.js orderAutoFire). */
+    autoFire(ids) {
+      const result = orderAutoFire(match, side, ids);
+      cues.fire(result.ok ? 'button' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** True while a deploying or deployed Scorpion is selected: a tap is its target (the hint line hides, the view zooms out). */
+    get aiming() { return optCtx.aiming; },
     /** The options bar's [Deploy] (story 01): the Scorpions `ids` deploy (on) or fold (sim/artillery.js orderDeploy). */
     deploy(ids, on) {
       const result = orderDeploy(match, side, ids, on);
@@ -1721,10 +1710,6 @@ function bindPointerEvents(el, gestures) {
   el.addEventListener('pointermove', (e) => gestures.pointerMove(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointerup', (e) => gestures.pointerUp(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointercancel', (e) => gestures.pointerCancel(e.pointerId));
-  el.addEventListener('lostpointercapture', (e) => gestures.pointerCancel(e.pointerId)); // after a pointerup a no-op; else a missed release
-  // A missed pointerup (focus lost, the page hidden, a native sheet took the touch) leaves no pointer or box behind.
-  window.addEventListener('blur', () => gestures.reset());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) gestures.reset(); });
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
     const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1; // lines or pages to pixels
