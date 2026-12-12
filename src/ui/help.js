@@ -6,7 +6,7 @@
 
 import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
-import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
+import { ARMOURS, KINDS, UNIT_KINDS, weaponOf } from '../sim/kinds.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { repairCostPerHp } from '../sim/repair.js';
@@ -36,24 +36,50 @@ const OPTION = {
   autoFire: () => `Auto: the Scorpion picks its own target again (lit while it does). To choose one yourself, tap an enemy or a lit hex: what you see now, at least ${RULES.artillery.minRange} m away (the red ring). It fires at it every ${RULES.artillery.reload} s until the target is gone or out of sight. Rockets scatter more the further they fly.`,
 };
 
+// Strong / weak against (issue #164): derived from RULES.damageTable, never typed. An armour class reads as its units (Hare, Beetle, ...).
+const ARMOUR_WORD = { light: 'light', medium: 'medium', heavy: 'heavy' };
+const armourText = (a, names) => (a === 'building' ? 'buildings' : `${ARMOUR_WORD[a]} armour${names ? ` (${UNIT_KINDS.filter((k) => KINDS[k].armour === a).map((k) => UNIT_NAMES[k]).join(', ')})` : ''}`);
+
+/** The armour classes `kind`'s weapon does more (strong) and less (weak) than its plain damage to, by `table`: {strong, weak}. */
+export function counterOf(kind, table = RULES.damageTable) {
+  const row = table?.[weaponOf(kind)];
+  const pick = (keep) => (row ? ARMOURS.filter((a) => keep(row[a] ?? 1)) : []);
+  return { strong: pick((f) => f > 1), weak: pick((f) => f < 1) };
+}
+
+/**
+ * "Strong against light armour (Hare, Beetle, Scorpion). Weak against buildings." for a unit or turret kind, from `table`; '' with a flat
+ * row (the same factor against every armour: nothing to tell, today's 1.0 table) and for a kind without a weapon (the salvage tank, the Workshop). `names` false: the armour
+ * classes without their units, "Strong against medium, heavy armour. Weak against light armour, buildings." (How to play's narrow cards).
+ */
+export function counterText(kind, table = RULES.damageTable, names = true) {
+  const row = table?.[weaponOf(kind)];
+  if (!row || new Set(ARMOURS.map((a) => row[a] ?? 1)).size === 1) return ''; // no weapon, or the same factor against every armour
+  const { strong, weak } = counterOf(kind, table);
+  const line = (word, list) => (list.length ? `${word} against ${list.map((a) => armourText(a, names)).join(', ')}.` : '');
+  return [line('Strong', strong), line('Weak', weak)].filter(Boolean).join(' ');
+}
+
 /** Every key a button may have (for the test that each one has a text). */
 export const HELP_KEYS = [...UNIT_KINDS.map((k) => `unit:${k}`), ...Object.keys(STRUCTURES).map((k) => `structure:${k}`), ...Object.keys(OPTION).map((k) => `option:${k}`), 'close'];
 
-/** The tooltip's text for `key` ('' for an unknown one). */
-export function helpText(key) {
+/** The tooltip's text for `key` ('' for an unknown one); a unit's or turret's ends with its strong / weak line by `table` (counterText). */
+export function helpText(key, table = RULES.damageTable) {
   const [type, id] = String(key).split(':');
   if (type === 'unit' && KINDS[id]) {
     const r = RULES[id], gun = r.damage > 0 ? `, range ${r.range} m, damage ${r.damage}` : '';
-    return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}.`;
+    return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}.${tail(counterText(id, table))}`;
   }
   if (type === 'structure' && STRUCTURES[id]) {
     const r = RULES.structure?.[id] ?? {}, gun = r.range ? `, range ${r.range} m, damage ${r.damage}` : '';
-    return `${structureName(id)}. ${STRUCTURE_ROLE[id] ?? ''} Cost ${formatPrice(r.cost)}, hp ${r.hp}${gun}, builds in ${r.buildTime} s. Buildings cannot be repaired.`;
+    return `${structureName(id)}. ${STRUCTURE_ROLE[id] ?? ''} Cost ${formatPrice(r.cost)}, hp ${r.hp}${gun}, builds in ${r.buildTime} s.${tail(counterText(id, table))} Buildings cannot be repaired.`;
   }
   if (type === 'option' && OPTION[id]) return typeof OPTION[id] === 'function' ? OPTION[id]() : OPTION[id];
   if (type === 'close') return 'Close this menu (Esc). A tap on the ground closes it too.';
   return '';
 }
+
+const tail = (text) => (text ? ` ${text}` : '');
 
 let texts = null; // the hidden holder of the aria-describedby texts
 

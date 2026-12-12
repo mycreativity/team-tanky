@@ -1685,6 +1685,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
 #how-to-play .htp-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
 #how-to-play .htp-tank-card h3 { margin-bottom: 2px; color: var(--on-glass); font: var(--weight-display) var(--text-banner)/1 var(--font-display); letter-spacing: var(--track-display); }
 #how-to-play .htp-at { margin: 0 var(--space-4) var(--space-2); color: var(--accent); font: var(--weight-label) var(--text-xs)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#how-to-play .htp-cell p.htp-counter { color: var(--accent); font-weight: var(--weight-label); } /* strong / weak against (issue #164) */
 #how-to-play .htp-roles { margin: var(--space-3) 0 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
 #how-to-play .htp-art svg { display: block; overflow: visible; fill: none; stroke: var(--on-glass); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #how-to-play .htp-you { stroke: var(--you); }

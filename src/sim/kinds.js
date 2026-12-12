@@ -10,22 +10,32 @@
 // fells: true = it knocks over fellable pines on its route and its missed shells fell them (issue #33, src/sim/trees.js); only the Bison
 // indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
+// armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
+//        'he' (explosive) | null (salvage). A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
 export const KINDS = {
-  light:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
-  heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'workshop', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy', fells: true },
-  salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null },
-  buggy:   { class: 'vehicle', gun: 'mg', buyAt: 'hq', needLevel: 1, code: 4, engine: 'light', shot: 'mg' },
+  light:   { class: 'vehicle', armour: 'medium', weapon: 'ap', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
+  heavy:   { class: 'vehicle', armour: 'heavy', weapon: 'ap', gun: 'cannon', buyAt: 'workshop', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy', fells: true },
+  salvage: { class: 'vehicle', armour: 'medium', weapon: null, gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null },
+  buggy:   { class: 'vehicle', armour: 'light', weapon: 'mg', gun: 'mg', buyAt: 'hq', needLevel: 1, code: 4, engine: 'light', shot: 'mg' },
   // The Scorpion (story 01, src/sim/artillery.js): rocket artillery. `manual`: combat.js's aiming skips it and it takes no attack
   // order (hasGun is false for it); deployed, it fires by itself (autoAim) or at the unit, building or ground point the player taps (issue #160).
   // The Beetle (issue #139): a mortar truck. `indirect`: it lobs shells over cover at a target it sees, never inside RULES.mortar.minRange (src/sim/combat.js).
-  mortar:  { class: 'vehicle', gun: 'mortar', buyAt: 'hq', needLevel: 1, code: 6, engine: 'light', shot: 'mortar', indirect: true },
+  mortar:  { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'mortar', buyAt: 'hq', needLevel: 1, code: 6, engine: 'light', shot: 'mortar', indirect: true },
   // The Lynx (issue #150): a cheap tracked light tank from the HQ, the mini Bison. It does not fell pines.
-  lynx:    { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 7, engine: 'heavy', shot: 'light' },
-  artillery: { class: 'vehicle', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
+  lynx:    { class: 'vehicle', armour: 'medium', weapon: 'auto', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 7, engine: 'heavy', shot: 'light' },
+  artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
 };
 // The shot sound of the structure kinds that fire (story 05): the gun turret the heavy shot a little higher (`rate`), the rocket turret its own `shot_rocket`.
 export const STRUCTURE_SHOTS = { gunTurret: { shot: 'heavy', rate: 1.1 }, rocketTurret: { shot: 'rocket', rate: 1 } };
 /** The shot sound of a unit or structure kind ('light', 'heavy', 'mg'), undefined when it has none. */
+// The weapon type of the structure kinds that fire (issue #164): the gun turret "Badger" AP, the rocket turret "Hornet" and the HQ's launcher HE.
+export const STRUCTURE_WEAPON = { gunTurret: 'ap', rocketTurret: 'he', hq: 'he' };
+export const ARMOURS = ['light', 'medium', 'heavy', 'building']; // the columns of RULES.damageTable
+export const WEAPONS = ['mg', 'auto', 'ap', 'he']; // its rows
+/** The weapon type of a unit or structure kind (null: none, the salvage tank and the Workshop). */
+export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;
+/** The armour class of a unit kind; every other kind (the HQ 'hq', the Workshop, the turrets) is a building. */
+export const armourOf = (kind) => KINDS[kind]?.armour ?? 'building';
 export const shotOf = (kind) => KINDS[kind]?.shot ?? STRUCTURE_SHOTS[kind]?.shot;
 export const UNIT_KINDS = Object.keys(KINDS); // the buy-button order and the admin group order
 export const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(KINDS, kind);

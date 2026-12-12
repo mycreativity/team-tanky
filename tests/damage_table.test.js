@@ -1,0 +1,252 @@
+// Issue #164 (part of #159): armour classes, weapon types, the damage table on every hit and splash, splash for every weapon
+// (a near miss hurts), friendly splash per kind (the Scorpion's auto-fire weighs its own units), the strong / weak lines, the rules diff.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fixtureLevel } from '../tools/level_fixture.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { SIM_DT, createTank } from '../src/sim/drive.js';
+import { RULES, damageFactor, splashFriendlyOf } from '../src/sim/rules.js';
+import { ARMOURS, KINDS, UNIT_KINDS, WEAPONS, armourOf, weaponOf } from '../src/sim/kinds.js';
+import { createMatch, stepMatch } from '../src/sim/match.js';
+import { blast, fireShell } from '../src/sim/combat.js';
+import { autoAim } from '../src/sim/artillery.js';
+import { STRUCTURE_ID } from '../src/sim/structures.js';
+import { applyDiff, setRules, validateDiff } from '../src/sim/rules_diff.js';
+import { DEFAULTS } from '../server/rules_store.js';
+import { counterOf, counterText, helpText } from '../src/ui/help.js';
+
+const level = fixtureLevel();
+const nav = buildNavGrid(level);
+const SHOOTER = { mg: 'buggy', auto: 'lynx', ap: 'light', he: 'mortar' }; // a unit kind of each weapon type
+const TARGET = { light: 'buggy', medium: 'light', heavy: 'heavy' }; // a unit kind of each armour class
+const TABLE = Object.fromEntries(WEAPONS.map((w, i) => [w, Object.fromEntries(ARMOURS.map((a, j) => [a, 0.4 + 0.15 * (i * ARMOURS.length + j)]))])); // 16 different factors
+
+function matchWith(specs) {
+  const m = createMatch(level, nav, { mode: 'sandbox', opening: false, seed: 1 });
+  m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
+  return m;
+}
+/** Runs `fn` with RULES.damageTable set to `table`, then puts the 1.0 table back. */
+function withTable(table, fn) {
+  const keep = RULES.damageTable;
+  RULES.damageTable = structuredClone(table);
+  try { return fn(); } finally { RULES.damageTable = keep; }
+}
+/** Lands every shell in flight (nobody fires meanwhile). */
+function landAll(m) {
+  for (let i = 0; i < 400 && m.shells.length; i++) { for (const t of m.tanks) t.reload = 1000; for (const h of m.hqs) h.reload = 1000; stepMatch(m); }
+  assert.equal(m.shells.length, 0);
+}
+
+test('every unit kind has an armour class; every gun kind, turret and the HQ launcher a weapon type; buildings are armour "building"', () => {
+  for (const k of UNIT_KINDS) {
+    assert.ok(['light', 'medium', 'heavy'].includes(KINDS[k].armour), k);
+    if (k === 'salvage') assert.equal(weaponOf(k), null);
+    else assert.ok(WEAPONS.includes(weaponOf(k)), k);
+  }
+  assert.deepEqual([weaponOf('gunTurret'), weaponOf('rocketTurret'), weaponOf('hq'), weaponOf('workshop')], ['ap', 'he', 'he', null]);
+  for (const b of ['hq', 'workshop', 'gunTurret', 'rocketTurret']) assert.equal(armourOf(b), 'building');
+  for (const w of WEAPONS) for (const a of ARMOURS) assert.equal(RULES.damageTable[w][a], 1, `${w}.${a} starts at 1 (no balance change, #170 sets them)`);
+});
+
+test('a direct hit takes damage x damageTable[weapon][armour], for every weapon and armour pair (units and an HQ)', () => withTable(TABLE, () => {
+  for (const w of WEAPONS) {
+    const kind = SHOOTER[w];
+    for (const a of ['light', 'medium', 'heavy']) {
+      const m = matchWith([{ side: 0, kind, x: 100, z: 141 }, { side: 1, kind: TARGET[a], x: 125, z: 141 }]);
+      m.rng = () => 0; // a hit
+      const [s, t] = m.tanks, hp0 = t.hp;
+      const shell = fireShell(m, s, t);
+      assert.equal(shell.weapon, w);
+      landAll(m);
+      assert.ok(Math.abs(hp0 - t.hp - RULES[kind].damage * TABLE[w][a]) < 1e-9, `${w} on ${a}: ${hp0 - t.hp}`);
+    }
+    const m = matchWith([{ side: 0, kind, x: 100, z: 141 }]);
+    const hq = m.hqs[1], hp0 = hq.hp;
+    fireShell(m, m.tanks[0], hq);
+    landAll(m);
+    assert.ok(Math.abs(hp0 - hq.hp - RULES[kind].damage * TABLE[w].building) < 1e-9, `${w} on building: ${hp0 - hq.hp}`);
+  }
+}));
+
+test('the turrets and the HQ launcher fire their weapon type: the Badger AP, the Hornets HE', () => withTable(TABLE, () => {
+  const m = matchWith([{ side: 1, kind: 'heavy', x: 125, z: 141 }]);
+  m.rng = () => 0;
+  const t = m.tanks[0], hp0 = t.hp;
+  assert.equal(fireShell(m, m.hqs[0], t, { ...RULES.hq.defence, muzzleForward: 0 }, { x: 100, y: 6, z: 141 }).weapon, 'he');
+  landAll(m);
+  assert.ok(Math.abs(hp0 - t.hp - RULES.hq.defence.damage * TABLE.he.heavy) < 1e-9);
+  const badger = { id: STRUCTURE_ID, side: 0, kind: 'gunTurret', x: 100, z: 141 };
+  assert.equal(fireShell(m, badger, t, { ...RULES.structure.gunTurret, muzzleForward: 0 }, { x: 100, y: 2, z: 141 }).weapon, 'ap');
+  assert.equal(fireShell(m, { ...badger, kind: 'rocketTurret' }, t, { ...RULES.structure.rocketTurret, muzzleForward: 0 }, { x: 100, y: 2, z: 141 }).weapon, 'he');
+}));
+
+test('splash takes damage x damageTable[weapon][armour] too, for every pair (units and a placed building)', () => withTable(TABLE, () => {
+  for (const w of WEAPONS) {
+    for (const a of ['light', 'medium', 'heavy']) {
+      const m = matchWith([{ side: 1, kind: TARGET[a], x: 200, z: 141 }]);
+      const t = m.tanks[0], hp0 = t.hp, d = 1; // the blast 1 m off the body edge
+      blast(m, 200 + RULES[TARGET[a]].bodyRadius + d, 141, 4, 40, 0.5, 0, 99, null, [], 1, w);
+      assert.ok(Math.abs(hp0 - t.hp - 40 * 0.5 * (1 - d / 4) * TABLE[w][a]) < 1e-9, `${w} splash on ${a}`);
+    }
+    const m = matchWith([]);
+    const b = { id: STRUCTURE_ID, side: 1, kind: 'workshop', x: 200, z: 141, heading: 0, length: 10, width: 10, hp: 500, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
+    m.structures.push(b);
+    blast(m, 190, 141, 8, 40, 0.5, 0, 77, null, [], 0.5, w); // 5 m from the footprint edge, buildingShare 0.5
+    assert.ok(Math.abs(500 - b.hp - 40 * 0.5 * (1 - 5 / 8) * 0.5 * TABLE[w].building) < 1e-9, `${w} splash on a building`);
+  }
+}));
+
+test('with the table at 1.0 a hit and a splash do exactly the plain damage (no balance change)', () => {
+  for (const w of [...WEAPONS, null, undefined]) for (const a of ARMOURS) assert.equal(damageFactor(w, a), 1);
+  const m = matchWith([{ side: 1, kind: 'light', x: 200, z: 141 }]);
+  blast(m, 200, 141, 4, 40, 0.5, 0, 99, null, [], 1, 'ap');
+  assert.equal(RULES.light.hp - m.tanks[0].hp, 20);
+});
+
+test('every gun weapon has splash and splashShare (0 for the cannons and the MG today), turrets and the HQ launcher included; friendly splash per kind', () => {
+  for (const k of UNIT_KINDS.filter((x) => weaponOf(x))) {
+    assert.equal(typeof RULES[k].splash, 'number', k);
+    assert.equal(typeof RULES[k].splashShare, 'number', k);
+    assert.equal(RULES[k].splashFriendly, 0, k);
+  }
+  for (const k of ['light', 'heavy', 'buggy', 'lynx']) assert.equal(RULES[k].splash, 0, `${k}: no splash yet (#170)`);
+  for (const r of [RULES.structure.gunTurret, RULES.structure.rocketTurret, RULES.hq.defence]) assert.equal(typeof r.splash, 'number');
+  RULES.splashFriendly = 0.3;
+  try {
+    assert.equal(splashFriendlyOf('mortar'), 0, 'the kind\'s own value wins');
+    assert.equal(splashFriendlyOf('gunTurret'), 0.3, 'turrets and the HQ: the global');
+    assert.equal(splashFriendlyOf('hq'), 0.3);
+  } finally { RULES.splashFriendly = 0; }
+});
+
+test('a cannon miss within its splash radius damages the unit beside it (and nothing with splash 0)', () => {
+  const miss = (splash) => {
+    const keep = { splash: RULES.light.splash, splashShare: RULES.light.splashShare };
+    Object.assign(RULES.light, { splash, splashShare: 0.5 });
+    try {
+      const m = matchWith([{ side: 0, kind: 'light', x: 100, z: 141 }, { side: 1, kind: 'heavy', x: 125, z: 141 }]);
+      m.rng = () => 0.99; // a miss (the hit chance is at most 0.95), landing R + 1 + 4.95 m from the target's centre
+      const t = m.tanks[1];
+      const shell = fireShell(m, m.tanks[0], t);
+      assert.equal(shell.hit, false);
+      const edge = Math.hypot(shell.to.x - t.x, shell.to.z - t.z) - RULES.heavy.bodyRadius;
+      landAll(m);
+      return { lost: RULES.heavy.hp - t.hp, edge };
+    } finally { Object.assign(RULES.light, keep); }
+  };
+  assert.equal(miss(0).lost, 0, 'splash 0: a miss hurts nothing');
+  const { lost, edge } = miss(8);
+  assert.ok(edge > 0 && edge < 8, `landed ${edge} m off the hull`);
+  assert.ok(Math.abs(lost - RULES.light.damage * 0.5 * (1 - edge / 8)) < 1e-6, `the near miss took ${lost}`);
+});
+
+test('friendly splash: own units take friendly x the splash; auto-fire never picks a point where it hurts more own value than enemy value', () => {
+  const m = matchWith([{ side: 0, kind: 'light', x: 200, z: 141 }]);
+  blast(m, 200, 141, 4, 40, 0.5, 0, 99, null, [], 1, 'he', 0.5);
+  assert.equal(RULES.light.hp - m.tanks[0].hp, 10);
+
+  const scene = (own) => {
+    const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
+    k.tanks = [
+      createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), // the Scorpion and its spotter
+      createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 }), // the nearer enemy, with ...
+      createTank({ id: 3, side: 1, kind: 'light', x: 262, z: 120 }), // ... the same price as this one
+      ...(own ? [createTank({ id: 4, side: 0, kind: 'heavy', x: 200.5, z: 230 })] : []), // an own Bison right beside the nearer one
+    ];
+    k.nextId = 1000;
+    const t = k.tanks[0];
+    t.deploy = 2; t.unfold = 1;
+    return { k, t };
+  };
+  const a = scene(true);
+  assert.equal(autoAim(a.k, a.t).id, 2, 'friendly share 0: own units do not count (as before)');
+  const R = RULES.artillery, keep = R.splashFriendly;
+  R.splashFriendly = 0.5;
+  try {
+    // At (200, 230): the enemy Jackal 100K x 1 against the own Bison 250K x (1 - 0.5 / 5) x 0.5 = 112.5K: it hurts more own than enemy.
+    assert.equal(autoAim(a.k, a.t).id, 3, 'it shells the other Jackal instead');
+    const alone = scene(true);
+    alone.k.tanks = alone.k.tanks.filter((x) => x.id !== 3);
+    assert.equal(autoAim(alone.k, alone.t), null, 'no point is worth it: no pick');
+    const clear = scene(false);
+    assert.equal(autoAim(clear.k, clear.t).id, 2, 'with no own unit near, the nearer one as before');
+    // and the volley it fires goes there
+    const shot = scene(true);
+    let at = null;
+    for (let i = 0; i < Math.round(3 / SIM_DT) && !at; i++) { stepMatch(shot.k); if (shot.t.volley) at = { x: shot.t.volley.x, z: shot.t.volley.z }; }
+    assert.deepEqual(at, { x: 262, z: 120 }, 'the volley is aimed at the lone Jackal, not beside its own Bison');
+  } finally { R.splashFriendly = keep; }
+});
+
+test('a kept auto pick is scored again: own units that walk into its blast while the pod turns make it pick again, not fire (friendly share > 0)', () => {
+  const run = (share) => {
+    const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
+    k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }),
+      createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 }), createTank({ id: 4, side: 0, kind: 'heavy', x: 120, z: 180 })];
+    k.nextId = 1000;
+    const t = k.tanks[0];
+    t.deploy = 2; t.unfold = 1; t.reload = 0;
+    t.turret = Math.atan2(230 - 140, 200 - 100) + Math.PI; // loaded, the pod facing away: the pick is kept while it turns (about 2.6 s)
+    const R = RULES.artillery, keep = R.splashFriendly;
+    R.splashFriendly = share;
+    try {
+      for (let i = 0; i < Math.round(0.5 / SIM_DT); i++) stepMatch(k);
+      assert.equal(t.autoPick?.id, 2, 'it picked the Jackal, loaded');
+      assert.equal(t.autoPick.loaded, true);
+      assert.ok(!t.volley, 'still turning');
+      const bison = k.tanks.find((x) => x.id === 4), jackal = k.tanks.find((x) => x.id === 2);
+      for (const o of [bison]) { o.x = o.prevX = jackal.x + 0.5; o.z = o.prevZ = jackal.z; } // the own Bison drives up to it
+      let volley = null;
+      for (let i = 0; i < Math.round(4 / SIM_DT) && !volley; i++) { stepMatch(k); if (t.volley) volley = { x: t.volley.x, z: t.volley.z }; }
+      return { volley, pick: t.autoPick?.id ?? null };
+    } finally { R.splashFriendly = keep; }
+  };
+  assert.ok(run(0).volley, 'share 0: own units do not count, it fires at the Jackal');
+  const r = run(0.5);
+  assert.equal(r.volley, null, 'share 0.5: no volley at a point that hurts its own Bison more');
+  assert.equal(r.pick, null, 'and the pick is dropped');
+});
+
+test('auto-fire never picks a point that scores 0, whatever the friendly share (a damage factor of 0 against every target)', () => {
+  const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
+  k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 })];
+  const t = k.tanks[0];
+  t.deploy = 2; t.unfold = 1;
+  assert.equal(autoAim(k, t).id, 2);
+  withTable({ ...RULES.damageTable, he: { light: 0, medium: 0, heavy: 0, building: 0 } }, () => {
+    assert.equal(RULES.artillery.splashFriendly, 0);
+    assert.equal(autoAim(k, t), null, 'nothing to gain: no pick, no useless volley');
+  });
+});
+
+test('a published rules diff sets a damage table value, a kind\'s splash and friendly share; a hit then uses it', () => {
+  const diff = { damageTable: { ap: { heavy: 1.5 }, mg: { building: 0.25 } }, light: { splash: 0.5, splashShare: 0.2 }, artillery: { splashFriendly: 0.5 }, structure: { gunTurret: { splash: 1 } }, hq: { defence: { splashShare: 0.3 } } };
+  const checked = validateDiff(diff, DEFAULTS);
+  assert.equal(checked.error, undefined);
+  assert.deepEqual(checked.diff, diff);
+  assert.ok(validateDiff({ damageTable: { ap: { heavy: -1 } } }, DEFAULTS).error, 'a negative factor is refused');
+  assert.ok(validateDiff({ damageTable: { ap: { nope: 1 } } }, DEFAULTS).error, 'an unknown armour is refused');
+  try {
+    assert.equal(applyDiff(RULES, DEFAULTS, diff), 7);
+    const m = matchWith([{ side: 0, kind: 'heavy', x: 100, z: 141 }, { side: 1, kind: 'heavy', x: 125, z: 141 }]);
+    m.rng = () => 0;
+    fireShell(m, m.tanks[0], m.tanks[1]);
+    landAll(m);
+    assert.equal(RULES.heavy.hp - m.tanks[1].hp, RULES.heavy.damage * 1.5);
+  } finally { setRules(RULES, DEFAULTS, {}); }
+  assert.equal(RULES.damageTable.ap.heavy, 1);
+});
+
+test('strong / weak against comes from the table: a flat row and the salvage tank say nothing; the tooltip carries it', () => {
+  for (const k of UNIT_KINDS) assert.equal(counterText(k), '', `${k}: the 1.0 table has nothing to tell`);
+  for (const k of UNIT_KINDS) assert.doesNotMatch(helpText(`unit:${k}`), /(Strong|Weak) against|every armour/);
+  assert.equal(counterText('heavy', { ap: { light: 2, medium: 2, heavy: 2, building: 2 } }), '', 'any flat row');
+  const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 } };
+  assert.deepEqual(counterOf('buggy', sample), { strong: ['light'], weak: ['medium', 'heavy', 'building'] });
+  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Mule, Lynx), heavy armour (Bison). Weak against light armour (Hare, Beetle, Scorpion), buildings.');
+  assert.equal(counterText('heavy', sample, false), 'Strong against medium armour, heavy armour. Weak against light armour, buildings.');
+  assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion\)\. Weak against/);
+  assert.match(helpText('structure:gunTurret', sample), /Strong against medium armour/);
+  assert.doesNotMatch(helpText('structure:workshop', sample), /against/);
+});

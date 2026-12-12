@@ -2,7 +2,7 @@
 // sheet_tabs.js remembers the last one for the session). Controls: a card per control with a small
 // line drawing (inline SVG, drawn in the interface's tokens by the .htp-* rules) and the ring
 // legend as the last card. Tanks: a card per unit kind (its picture, name, where it is built and
-// its role, help.js ROLE) and the repair line under them. The head (title, tabs, close, the goal)
+// its role, help.js ROLE, and what it is strong and weak against, help.js counterText from RULES.damageTable, issue #164) and the repair line under them. The head (title, tabs, close, the goal)
 // stays; the cards scroll under it when they do not fit (a small phone). Opened from the settings
 // sheet's "How to play" row and from the Play card; closes with [x], a tap outside the cards and
 // Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
@@ -10,7 +10,7 @@
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U } from './names.js';
 import { icon } from './icons.js';
-import { ROLE } from './help.js';
+import { ROLE, counterText } from './help.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { createTabs } from './sheet_tabs.js';
 
@@ -95,7 +95,7 @@ export const HOW_TO_PLAY = [
  * @param {{onOpen?: () => void}} [opts]
  * @returns {{element: HTMLElement, tabs: object, open(): void, close(): void, isOpen(): boolean}}
  */
-export function createHowToPlay({ onOpen = () => {} } = {}) {
+export function createHowToPlay({ onOpen = () => {}, table = undefined } = {}) { // table: a damage table to show (the kit's sample); the game's RULES.damageTable by default
   const root = document.createElement('div');
   root.id = 'how-to-play';
   root.hidden = true;
@@ -140,6 +140,8 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
 
   const tanks = document.createElement('div');
   tanks.className = 'htp-tanks';
+  const counters = []; // [kind, <p>]: the strong / weak lines, written again on open (a rules diff may come after the sheet is made)
+  const writeCounters = () => { for (const [kind, p] of counters) { p.textContent = counterText(kind, table, false); p.hidden = !p.textContent; } };
   for (const t of TANK_CARDS) {
     const cell = document.createElement('section');
     cell.className = 'htp-cell htp-tank-card';
@@ -158,9 +160,13 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
     at.textContent = t.at;
     const p = document.createElement('p');
     p.textContent = t.role;
-    cell.append(pic, h, at, p);
+    const counter = document.createElement('p');
+    counter.className = 'htp-counter';
+    counters.push([t.kind, counter]);
+    cell.append(pic, h, at, p, counter);
     tanks.append(cell);
   }
+  writeCounters();
   const repair = document.createElement('p');
   repair.className = 'htp-roles';
   repair.textContent = REPAIR_NOTE;
@@ -177,6 +183,7 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
     open() {
       if (!root.hidden) return;
       onOpen();
+      writeCounters();
       returnTo = document.activeElement;
       root.hidden = false;
       tabs.refresh();

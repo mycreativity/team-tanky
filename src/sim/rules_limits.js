@@ -3,7 +3,7 @@
 // {min, max, integer, exclusiveMin}: exclusiveMin makes min itself invalid (a divisor must stay > 0).
 // tests/rules_publish.test.js checks that every RULES number has an entry. Pure data: no DOM.
 
-import { KINDS, UNIT_KINDS } from './kinds.js';
+import { ARMOURS, KINDS, UNIT_KINDS, WEAPONS } from './kinds.js';
 
 export const MAX_VALUE = 1e6; // a published number may not exceed this (a typo, not a rule)
 export const MAX_MONEY = 1e9; // the same for a money amount (issue #32: money is x1000, a Workshop costs 300K)
@@ -21,7 +21,7 @@ const NONNEG = { min: 0 };
 const SHARE = { min: 0, max: 1 };
 const COUNT = { min: 1, integer: true };
 
-const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS };
+const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, splash: NONNEG, splashShare: SHARE, splashFriendly: SHARE };
 const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buildingShare', 'revealTime']);
 const NO_GUN = { min: 0, max: 0 }; // the salvage tank has no gun: its gun numbers stay exactly 0
 
@@ -40,6 +40,8 @@ export const LIMITS = {
   'structure.workshop.hp': POS, 'structure.workshop.cost': POS, 'structure.workshop.buildTime': { min: 0.5 },
   'structure.workshop.upgradeCost': POS, 'structure.workshop.upgradeTime': { min: 0.5 }, 'structure.workshop.upgradeHp': NONNEG, 'structure.workshop.rackCost': POS, 'structure.workshop.rackTime': { min: 0.5 },
   ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),
+  'structure.gunTurret.splash': NONNEG, 'structure.gunTurret.splashShare': SHARE, 'hq.defence.splash': NONNEG, 'hq.defence.splashShare': SHARE,
+  ...Object.fromEntries(WEAPONS.flatMap((w) => ARMOURS.map((a) => [`damageTable.${w}.${a}`, { min: 0, max: 10 }]))), // issue #164
   'structure.rocketTurret.minRange': NONNEG, 'structure.rocketTurret.arc': { min: 0, max: 1 }, 'structure.rocketTurret.splash': NONNEG, 'structure.rocketTurret.splashShare': SHARE,
   turretCap: { min: 0, integer: true }, 'vision.gunTurret': NONNEG, 'vision.rocketTurret': NONNEG,
   'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.salvage': NONNEG, 'vision.buggy': NONNEG, 'vision.mortar': NONNEG, 'vision.lynx': NONNEG, 'vision.artillery': NONNEG, 'vision.base': NONNEG, 'vision.workshop': NONNEG,
