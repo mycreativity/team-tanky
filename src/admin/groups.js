@@ -58,7 +58,7 @@ const SALVAGE = {
 // The Scorpion (story 01): manual rocket artillery; its own lines where the tank line does not fit.
 const ARTILLERY = {
   hp: `Health of the ${U.artillery}. Weaker than a ${U.light}: it must stay behind the line, escorted.`,
-  range: `How far the ${U.artillery} can fire, in metres (1000: the whole island, owner). It fires only at a ground point the player orders, never by itself.`,
+  range: `How far the ${U.artillery} can fire, in metres (1000: the whole island, owner). Deployed, it fires by itself at the best seen target in range, or at the one the player taps.`,
   minRange: `Metres round the ${U.artillery} inside which it cannot fire (a safety distance). Higher: easier to rush; 0: it may fire at its own feet.`,
   damage: `Health one rocket takes off a unit right where it lands (splashShare 1); it falls to 0 at the edge of the splash. Higher: deadlier volleys.`,
   volley: `Rockets in one volley. Owner: 2. Higher: each fire order does more.`,
@@ -76,6 +76,7 @@ const ARTILLERY = {
   foldTime: `Seconds it takes to fold back (pod down, legs in) before it can drive. Higher: harder to get away after a volley.`,
   revealTime: `Seconds the enemy sees the ${U.artillery} after each volley, wherever it stands (a launch is hard to hide). 0: it stays hidden in the fog.`,
   crater: 'Radius in metres of the crater a rocket digs. Looks only.',
+  hqValue: `What a hit on the enemy HQ is worth when the ${U.artillery} picks its own target (units and buildings count their price). Higher: it prefers the HQ over groups of units.`,
 };
 
 // The Beetle (issue #139): indirect-fire mortar truck.

@@ -136,8 +136,8 @@ test('lob shells splash and are deterministic', () => {
 // Task 3 (issue #139): the lob flag on the wire.
 import { PROTOCOL_VERSION, encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 
-test('the lob flag travels: full state, snap, shot event; an 11-field tuple is not a lob; protocol 6', () => {
-  assert.equal(PROTOCOL_VERSION, 6);
+test('the lob flag travels: full state, snap, shot event; an 11-field tuple is not a lob; protocol 6 or later', () => {
+  assert.ok(PROTOCOL_VERSION >= 6); // 6 brought the lob flag
   const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'salvage', x: 150, z: 140 }, { id: 9, side: 0, kind: 'buggy', x: 160, z: 150 }] });
   const events = run(m, 6);
   const shot = shotsOf(events, 1)[0];

@@ -260,8 +260,13 @@ function match(root) {
   box.querySelector('#select-box').dataset.held = '';
   actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; the sandbox\'s side switch', 'light',
     [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true);
-  actionsIn('A Scorpion deploying: [Fold] on, [Fire]; its line', 'dark', [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, deploy: 1, unfold: 0.4 }], 500000);
-  actionsIn('A Scorpion aiming: [Fire] on; a refused tap\'s reason', 'light', [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, deploy: 2 }], 500000, '', { aiming: true, aimNote: 'Too close: 100 m at least' });
+  const scorpion = (extra) => [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, reload: 0, fire: null, ...extra }];
+  actionsIn('A Scorpion packed: [Deploy] only (a tap on the ground drives it)', 'dark', scorpion({ deploy: 0 }), 500000);
+  actionsIn('A Scorpion deploying: [Fold] on, [Auto] lit; its line', 'dark', scorpion({ deploy: 1, unfold: 0.4 }), 500000);
+  actionsIn('A Scorpion deployed on auto-fire: [Auto] lit; "Auto"', 'light', scorpion({ deploy: 2 }), 500000);
+  actionsIn('A Scorpion with a tapped target: [Auto] off (a tap clears it); "Target: Bison", reloading', 'dark', scorpion({ deploy: 2, reload: 11.2, fire: { id: 7, kind: 'heavy' } }), 500000);
+  actionsIn('A Scorpion with a ground target: "Target: ground"', 'light', scorpion({ deploy: 2, fire: { x: 300, z: 140 } }), 500000);
+  actionsIn('A Scorpion: a refused tap\'s reason', 'light', scorpion({ deploy: 2 }), 500000, '', { aimNote: 'Too close: 100 m at least' });
   actionsIn('A repair paused for want of money: the line in alert', 'dark', [hurt(1, 'light', { repair: { phase: 'in', k: 0 } })], 0);
 }
 

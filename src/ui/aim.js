@@ -26,11 +26,12 @@ export const AIM_NOTES = {
 
 /**
  * Why a fire order at (x, z) for the Scorpions `aimed` ({x, z, kind}) would be refused, or null. `source` is match-like for vision.js
- * ({level, tanks, hqs, structures}: what the page knows; only `side`'s own viewers count).
+ * ({level, tanks, hqs, structures}: what the page knows; only `side`'s own viewers count). `seen`: the point is an enemy unit the server
+ * sent (issue #160: it sees it now, also a Scorpion revealed by its volley in the fog), so only the range is checked.
  */
-export function aimRefusal(source, side, aimed, x, z) {
-  if (!onIsland(source.level, x, z)) return 'island';
-  if (!visibleTo(source, side, x, z)) return 'fog';
+export function aimRefusal(source, side, aimed, x, z, seen = false) {
+  if (!seen && !onIsland(source.level, x, z)) return 'island';
+  if (!seen && !visibleTo(source, side, x, z)) return 'fog';
   const ok = aimed.some((t) => { const d = Math.hypot(x - t.x, z - t.z), r = RULES[t.kind] ?? RULES.artillery; return d >= r.minRange && d <= r.range; });
   return ok ? null : 'range';
 }

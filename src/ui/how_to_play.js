@@ -22,7 +22,7 @@ const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hi
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
 export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair to send it through your base\'s repair door.';
-export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; scout with a Hare, deploy it, tap Fire, then tap ground you see, far away. ${U.mortar}: a cheap mortar truck from the HQ that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank from the HQ with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${REPAIR_NOTE}`;
+export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; scout with a Hare and deploy it: it fires by itself at the best target it sees far away. Tap an enemy or ground to choose one; Auto lets it choose again. ${U.mortar}: a cheap mortar truck from the HQ that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank from the HQ with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${REPAIR_NOTE}`;
 
 /** The goal line under the title. */
 export const GOAL = 'Destroy the enemy HQ and its Workshop. If 15 minutes run out first, the side whose buildings took more damage loses.';

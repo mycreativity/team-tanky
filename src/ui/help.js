@@ -20,7 +20,7 @@ export const ROLE = {
   buggy: 'Scout: very fast, sees far ahead, light gun.',
   mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
   lynx: 'Light tracked tank from the HQ: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
-  artillery: 'Rocket artillery, long range only: fires only where you tell it, at ground you see now. Scout first (a Hare), deploy, tap [Fire], tap the ground. Sees little; the enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
+  artillery: 'Rocket artillery, long range only, at what you see now. Scout first (a Hare), deploy, and it fires by itself at the most valuable group in range. Tap an enemy or the ground to choose its target; [Auto] lets it choose again. Sees little; the enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
 };
 export const STRUCTURE_ROLE = {
   workshop: 'Builds the Bison and repairs it; upgrade it for stronger tanks.',
@@ -32,8 +32,8 @@ const OPTION = {
   repair: () => `Repair: the tank drives to its repair door and is mended there, then stays by the door. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp).`,
   upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
   rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.volley}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
-  deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). It fires only deployed; a move order folds it first (${RULES.artillery.foldTime} s).`,
-  fire: () => `Fire: the view zooms out; then tap a lit hex: ground you see now (not in the fog: scout it first), at least ${RULES.artillery.minRange} m away (the red ring), as far as the whole island. One volley, then ${RULES.artillery.reload} s to reload. Rockets scatter more the further they fly.`,
+  deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). Deployed, it fires by itself at the most valuable target it sees; a move order folds it first (${RULES.artillery.foldTime} s).`,
+  autoFire: () => `Auto: the Scorpion picks its own target again (lit while it does). To choose one yourself, tap an enemy or a lit hex: what you see now, at least ${RULES.artillery.minRange} m away (the red ring). It fires at it every ${RULES.artillery.reload} s until the target is gone or out of sight. Rockets scatter more the further they fly.`,
 };
 
 /** Every key a button may have (for the test that each one has a text). */

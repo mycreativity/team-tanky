@@ -67,13 +67,13 @@
 // Repair (t40): a retreated tank below REPAIR_BELOW of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen), and only when the money pays a full repair plus REPAIR_RESERVE, gets
 // {type: 'repair'} (the player's Repair button); it is then left alone until it is back, and is not asked again for REPAIR_RETRY s.
 // The Scorpion (story 01; kinds.js `manual`): the macro model plays it (schema version 2, bot_brain.js): upgrade_workshop (level 2
-// unlocks it; at level 2 with a Scorpion the Rocket rack), buy_scorpion, and fire_volley, which orders every own Scorpion that is ready
-// (artyReady: loaded, no order pending, no volley flying, not on the move, no enemy gun within ARTY_FLEE) to fire ({type: 'fire'}, manual
-// only, as a player) at the best of what its side has seen (artyTarget): the middle of the largest group of enemy units in sight now (at
-// least ARTY_GROUP within ARTY_GROUP_R of one another; seen by any unit, the scouts too), else the enemy's last seen vital building: its HQ
-// while it stands, else its seen standing Workshop (lastBuilding), with a little aim noise (artyRng, its own stream). Only points its side
-// sees right now (vision.js visibleTo, the same rule as a player's: owner, 9 December 2026) between minRange + ARTY_SPARE and range -
-// ARTY_SPARE from it, so the order is never refused. A packed one unfolds first (artillery.js).
+// unlocks it; at level 2 with a Scorpion the Rocket rack), buy_scorpion, and fire_volley, which deploys ({type: 'deploy', on: true}) the
+// own Scorpion that is ready (artyReady: packed and not about to unfold, loaded, no volley flying, not on the move, no enemy gun within
+// ARTY_FLEE) and has something worth firing at (artyTarget): the middle of the largest group of enemy units in sight now (at least
+// ARTY_GROUP within ARTY_GROUP_R of one another; seen by any unit, the scouts too), else the enemy's last seen vital building: its HQ while
+// it stands, else its seen standing Workshop (lastBuilding); only points its side sees right now (vision.js visibleTo, the same rule as
+// a player's: owner, 9 December 2026) between minRange + ARTY_SPARE and range - ARTY_SPARE from it. Deployed, it fires by itself (issue
+// #160: artillery.js autoAim, the player's auto-fire; the bot gives it no manual target) until artyGuard moves it away.
 // Its spotter (story 04 scout): while it has a Scorpion, its first scout leaves the tour and holds SCOUT_FRONT m in front of the enemy HQ,
 // over the enemy's muster where a volley lands (falling back as a scout does when hit or threatened); the other scouts tour.
 // Rules the model has no action for (artyGuard, each think):
@@ -104,7 +104,7 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy } from './match.js';
+import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { pickSite } from './bot_build.js';
@@ -190,7 +190,6 @@ const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half 
  */
 export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true } = {}) {
   const rng = mulberry32(seed);
-  const artyRng = mulberry32((seed ^ 0x5c0f1e5d) >>> 0); // the Scorpion's aim noise (story 01, fire_volley): its own stream
   const macroRng = mulberry32((seed ^ 0x9e3779b9) >>> 0); // the macro draws: their own stream, so micro draws never shift them
   let macroAt = null, lastMacroAt = -Infinity, wsHurtAt = -Infinity; // the next macro tick, the previous one, the last hit on its Workshop
   const toured = new Set(); // scouts sent on their tour (scout)
@@ -526,11 +525,11 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   /** An enemy gun unit (or Scorpion) seen within ARTY_FLEE m of Scorpion `t`. */
   const artyThreat = (t, seenNow) => seenNow.some((e) => (hasGun(e.kind) || e.kind === 'artillery') && distTo(e, t) <= ARTY_FLEE);
 
-  /** The own Scorpions fire_volley would order now (see the header), each with its target (no aim noise yet) and whether that is a group. */
+  /** The own Scorpions fire_volley would deploy now (see the header), each with its target and whether that is a group. */
   function readyScorpions(match, mine, seenNow, foeHq) {
     const out = [];
     for (const t of mine) {
-      if (t.kind !== 'artillery' || t.reload > 0 || t.fire || t.volley || t.path || t.deploy === 3 || artyThreat(t, seenNow)) continue;
+      if (t.kind !== 'artillery' || t.deploy !== 0 || t.wantDeploy || t.reload > 0 || t.fire || t.volley || t.path || artyThreat(t, seenNow)) continue;
       const aim = artyTarget(match, t, seenNow, foeHq);
       if (aim) out.push({ t, ...aim });
     }
@@ -605,12 +604,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   /** Carries out macro action `a` (ACTIONS): returns its order, or null (a posture or a scout send needs none; no site found). */
   function act(match, a, now, scouts, foeHq, ready, ws) {
     if (BUY_KIND[a]) return { type: 'buy', kind: BUY_KIND[a], why: 'buy' };
-    if (a === 'fire_volley') { // the first ready Scorpion (ARTY_MAX: one), a little aim noise as a player's tap
-      const { t, p, ok } = ready[0];
-      const q = { x: p.x + (artyRng() * 2 - 1) * 2, z: p.z + (artyRng() * 2 - 1) * 2 };
-      const at = ok(q) ? q : p;
-      return { type: 'fire', ids: [t.id], x: round(at.x), z: round(at.z), why: 'volley' };
-    }
+    if (a === 'fire_volley') return { type: 'deploy', ids: [ready[0].t.id], on: true, why: 'volley' }; // the first ready Scorpion (ARTY_MAX: one): deployed, it fires by itself (issue #160)
     if (a === 'place_workshop' || TURRET_OF[a]) {
       placeAt = now + PLACE_RETRY;
       const o = pickSite(match, side, TURRET_OF[a] ?? 'workshop', TURRET_OF[a] ? 'front' : 'behind'); // the Workshop away from the enemy, turrets towards it
@@ -847,7 +841,6 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'auto' ? orderAuto(match, bot.side, o.ids, o.on)
       : o.type === 'place' ? orderPlace(match, bot.side, o.kind, o.x, o.z) // a site from bot_build.js pickSite
       : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
-      : o.type === 'fire' ? orderFire(match, bot.side, o.ids, o.x, o.z) // story 01: the Scorpion
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
