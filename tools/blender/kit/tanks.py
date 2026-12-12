@@ -2678,12 +2678,12 @@ def render_checks(cam, kinds):
 # check tints for the mask (not the game's sides): (paint, second tone, third tone)
 def kind_tones(kind, side=0):
     """The three tones (sRGB, as hexc) R picks for `kind` on side `side`, read from src/ui/sides.js (#111): a camo kind the
-    side's scheme (SIDES camo), the Mule and the Hare their KIND_PAINT, anything else (a building) BUILDING_PAINT."""
+    side's scheme (SIDES camo), the Mule and the Hare their side's KIND_PAINT, anything else (a building) BUILDING_PAINT."""
     text = open(os.path.join(kit.ROOT, "src", "ui", "sides.js"), encoding="utf-8").read()
     short = kind.replace("tank_", "")
-    m = re.search(r"\s%s: \['(#[0-9a-f]{6})', '(#[0-9a-f]{6})', '(#[0-9a-f]{6})'\]" % short, text)
+    m = re.search(r"\s%s: \[(\[[^\]]*\]), (\[[^\]]*\])\]" % short, text)  # per side (#174): [[west], [east]]
     if m and short not in ("heavy", "light", "artillery", "mortar", "lynx"):
-        return tuple(hexc(h) for h in m.groups())
+        return tuple(hexc(h) for h in re.findall(r"'(#[0-9a-f]{6})'", m.group(side + 1)))
     if kind in CAMO_KINDS:
         rows = re.findall(r"\['(#[0-9a-f]{6})', '(#[0-9a-f]{6})', '(#[0-9a-f]{6})'\]", text.split("const CAMO = ")[1].split(";")[0])
         return tuple(hexc(h) for h in rows[side])

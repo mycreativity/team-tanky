@@ -30,7 +30,7 @@ test('without a mask: uHasMask 0; no kind (a building, base_view.js and structur
   assert.equal(createTankMaterial(shared).userData.own.uHasMask.value, 0);
 });
 
-test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mule and the Hare their own paint on both sides, the accent per side', () => {
+test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mule and the Hare their own paint per side, the accent per side', () => {
   const tex = new THREE.Texture();
   for (const side of [0, 1]) {
     for (const kind of ['heavy', 'light', 'artillery']) {
@@ -45,9 +45,9 @@ test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mu
     }
     for (const kind of ['salvage', 'buggy']) {
       const own = createTankMaterial(shared, side, tex, null, { kind }).userData.own;
-      close(own.uPaint.value, KIND_PAINT[kind][0]);
-      close(own.uCamo1.value, KIND_PAINT[kind][1]);
-      close(own.uCamo2.value, KIND_PAINT[kind][2]);
+      close(own.uPaint.value, KIND_PAINT[kind][side][0]);
+      close(own.uCamo1.value, KIND_PAINT[kind][side][1]);
+      close(own.uCamo2.value, KIND_PAINT[kind][side][2]);
       close(own.uFlag.value, SIDES[side].accent);
     }
   }
@@ -71,7 +71,7 @@ test("setCamoTones: the level's schemes reach the camo materials already made an
       close(own.uCamo1.value, tones[side][1]);
       close(own.uCamo2.value, tones[side][2]);
     }
-    close(mule.uPaint.value, KIND_PAINT.salvage[0]);
+    close(mule.uPaint.value, KIND_PAINT.salvage[0][0]);
   } finally {
     setCamoTones(null);
   }
