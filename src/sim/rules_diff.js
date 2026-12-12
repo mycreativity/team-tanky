@@ -100,6 +100,16 @@ export function validateDiff(diff, defaults) {
   return problems.length ? { error: problems[0] } : { diff: clean };
 }
 
+/** Leaves renamed since a diff may have been stored (issue #166): the Scorpion's volley and volleyGap are its salvo and salvoGap. */
+const RENAMED = { 'artillery.volley': 'salvo', 'artillery.volleyGap': 'salvoGap' };
+function renameLeaves(diff) {
+  const a = diff?.artillery;
+  if (!isObj(a) || !('volley' in a || 'volleyGap' in a)) return diff;
+  const art = {};
+  for (const [k, v] of Object.entries(a)) { const to = RENAMED[`artillery.${k}`]; if (!to) art[k] = v; else if (!(to in a)) art[to] = v; }
+  return { ...diff, artillery: art };
+}
+
 /** Money paths an old-scale diff loses instead of being scaled (D2: the new income default applies). */
 export const MIGRATE_DROPS = new Set(['income']);
 
@@ -108,9 +118,10 @@ export const MIGRATE_DROPS = new Set(['income']);
  * MONEY_SCALE / fromScale, rounded to a whole number; everything else as it was. A diff stored before the money went x1000 has no
  * scale marker: its scale is 1, so a published 150 for a Jackal becomes 150000 (not a Jackal 1000 times cheaper).
  * The one exception is `income` (owner's decision D2 on #32): an old income override is DROPPED, so the new default (2500/s, not
- * 1000 times the old value) applies. Returns a new object; a diff already at MONEY_SCALE comes back unchanged.
+ * 1000 times the old value) applies. Returns a new object; a diff already at MONEY_SCALE comes back unchanged (bar the renamed leaves, renameLeaves).
  */
 export function migrateDiff(diff, fromScale = 1) {
+  diff = renameLeaves(diff);
   const scale = Number.isFinite(fromScale) && fromScale > 0 ? fromScale : 1;
   if (scale === MONEY_SCALE) return diff;
   const factor = MONEY_SCALE / scale;

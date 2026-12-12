@@ -43,8 +43,8 @@
 //               below 1 a harder target, above 1 an easier one; the salvage tank has no gun, so only `size`). Every kind starts with today's 0.95, 0.5, 1, 1.
 //   salvo, salvoGap  (issue #166, part of #159; combat.js fireShell) shots per burst (1: one shot per reload, as today) and the seconds between the shots of
 //               a burst (0.25; rounded up to whole sim steps, one shot per step at most). After the last shot of the burst the full `reload` runs (with the damage
-//               effect and the jitter). Each shot rolls its own hit and fires its own 'shot' event; a burst ends early when its target dies, leaves range or sight,
-//               or another target is aimed at, and then the full reload starts at once. The Scorpion's volley is its salvo (2, 0.4 s apart; artillery.js), with rackVolley instead once the Workshop has the Rocket rack.
+//               effect and the jitter). Each shot rolls its own hit and fires its own 'shot' event; a burst ends early when its target dies, leaves range or sight
+//               (not when a nearer enemy appears), and then the full reload starts at once. The Scorpion's volley is its salvo (2, 0.4 s apart; artillery.js), with rackVolley instead once the Workshop has the Rocket rack.
 //   Every hit and every splash takes damage x damageTable[weapon][armour] (below; kinds.js armour and weapon, issue #164).
 
 import { GROUND_SPEED } from '../world/level.js';

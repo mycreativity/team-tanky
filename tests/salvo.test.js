@@ -7,7 +7,9 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
-import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
+import { matchBusy } from '../src/sim/combat.js';
+import { MONEY_SCALE } from '../src/sim/rules.js';
+import { applyDiff, validateDiff, migrateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
 /** A light shooter at x = 220 facing a heavy at 220 + d, turret aimed already. */
@@ -91,4 +93,39 @@ test('salvo and salvoGap are in a published rules diff', () => {
   assert.equal(applyDiff(rules, defaults, diff), 2);
   assert.equal(rules.lynx.salvo, 3);
   for (const bad of [{ salvo: 0 }, { salvo: 1.5 }, { salvoGap: -1 }]) assert.ok(validateDiff({ light: bad }, defaults).error, JSON.stringify(bad));
+});
+
+test('createTank starts with no burst; a tank mid-burst keeps the match busy', () => {
+  const { m, a } = duel(20, 1e6);
+  assert.equal(a.burst, null);
+  with_('light', { salvo: 3, salvoGap: 0.3, reload: 2 }, () => {
+    for (let i = 0; i < 100 && !a.burst; i++) stepMatch(m);
+    assert.ok(a.burst, 'a burst is open');
+    m.shells.length = 0; a.speed = 0; m.tanks[1].speed = 0;
+    assert.equal(matchBusy(m), true);
+  });
+});
+
+test('a burst keeps its target when a nearer enemy appears', () => {
+  with_('light', { salvo: 3, salvoGap: 0.3, reload: 2 }, () => {
+    const { m, a, b } = duel(20, 1e6);
+    let first = null, targets = [];
+    for (let i = 0; i < 80; i++) {
+      stepMatch(m);
+      for (const e of drainEvents(m)) if (e.type === 'shot' && e.id === a.id) {
+        targets.push(e.target);
+        if (targets.length === 1) m.tanks.push(createTank({ id: m.nextId++, heading: 0, side: 1, kind: 'heavy', x: 225, z: 141, hp: 1e6 })); // nearer
+      }
+    }
+    assert.deepEqual(targets.slice(0, 3), [b.id, b.id, b.id], 'the burst stays on its target');
+  });
+});
+
+test('migrateDiff maps the old volley leaves to salvo, whatever the money scale', () => {
+  const old = { artillery: { volley: 3, volleyGap: 0.2, reload: 20 }, light: { hp: 100 } };
+  assert.deepEqual(migrateDiff(old, MONEY_SCALE), { artillery: { salvo: 3, salvoGap: 0.2, reload: 20 }, light: { hp: 100 } });
+  assert.deepEqual(migrateDiff(old, 1).artillery, { salvo: 3, salvoGap: 0.2, reload: 20 });
+  assert.deepEqual(migrateDiff({ artillery: { volley: 3, salvo: 4 } }, MONEY_SCALE), { artillery: { salvo: 4 } });
+  const diff = migrateDiff(old, MONEY_SCALE), defaults = JSON.parse(JSON.stringify(RULES));
+  assert.ok(!validateDiff(diff, defaults).error);
 });
