@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatClock, hqShares, timeLeft, resultTitle, resultKicker, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
-import { healthBar, healthBarInto, hqBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
+import { healthBar, healthBarInto, hqBarInto, barColour, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
 test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
@@ -35,23 +35,22 @@ test('the end screen\'s title and reason', () => {
   assert.equal(reasonText({ winner: 0, reason: 'something new' }, 0, 1), 'That\'s the show.');
 });
 
-test('health bars: only damaged or selected tanks, tone by what is left', () => {
+test('health bars: only damaged tanks (never for selected), tone by what is left', () => {
   const full = { kind: 'light', hp: RULES.light.hp };
-  assert.equal(healthBar(full, false), null);
-  assert.deepEqual(healthBar(full, true), { fill: 1, tone: 'ok' });
-  assert.deepEqual(healthBar({ kind: 'heavy', hp: 0.75 * RULES.heavy.hp }, false), { fill: 0.75, tone: 'ok' });
-  assert.equal(healthBar({ kind: 'heavy', hp: 0.5 * RULES.heavy.hp }, false).tone, 'low');
-  assert.equal(healthBar({ kind: 'light', hp: 25 }, false).tone, 'critical');
-  assert.equal(healthBar({ kind: 'light', hp: 0 }, true), null, 'a destroyed tank has none');
-  assert.equal(healthBar({ kind: 'mystery', hp: 5 }, true), null);
+  assert.equal(healthBar(full), null, 'full health: no bar, selected or not');
+  assert.deepEqual(healthBar({ kind: 'heavy', hp: 0.75 * RULES.heavy.hp }), { fill: 0.75, tone: 'ok' });
+  assert.equal(healthBar({ kind: 'heavy', hp: 0.5 * RULES.heavy.hp }).tone, 'low');
+  assert.equal(healthBar({ kind: 'light', hp: 25 }).tone, 'critical');
+  assert.equal(healthBar({ kind: 'light', hp: 0 }), null, 'a destroyed tank has none');
+  assert.equal(healthBar({ kind: 'mystery', hp: 5 }), null);
 });
 
 test('healthBarInto writes into the slot it is given and says whether a bar shows', () => {
   const slot = { x: 7, y: 8, fill: 0, tone: '' };
-  assert.equal(healthBarInto({ kind: 'heavy', hp: 0.5 * RULES.heavy.hp }, false, slot), true);
+  assert.equal(healthBarInto({ kind: 'heavy', hp: 0.5 * RULES.heavy.hp }, slot), true);
   assert.deepEqual(slot, { x: 7, y: 8, fill: 0.5, tone: 'low' });
-  assert.equal(healthBarInto({ kind: 'light', hp: RULES.light.hp }, false, slot), false, 'full and not selected');
-  assert.equal(healthBarInto({ kind: 'light', hp: 0 }, true, slot), false);
+  assert.equal(healthBarInto({ kind: 'light', hp: RULES.light.hp }, slot), false, 'full health');
+  assert.equal(healthBarInto({ kind: 'light', hp: 0 }, slot), false);
 });
 
 test('a health bar under the match HUD is hidden (it would cross the HUD labels)', () => {
@@ -102,19 +101,27 @@ test('health bars avoid a HUD that was hidden when they were first drawn (the on
   }
 });
 
-test('hqBarInto is hidden at full hp and not targeted, visible when damaged or targeted, share and low', () => {
+test('hqBarInto is hidden at full hp, visible when damaged, share and low', () => {
   const out = { visible: true, share: 0, low: true };
-  const full = { hp: RULES.hq.hp };
-  hqBarInto(full, false, out);
-  assert.equal(out.visible, false);
-  hqBarInto(full, true, out);
-  assert.deepEqual(out, { visible: true, share: 1, low: false });
-  hqBarInto({ hp: 0.6 * RULES.hq.hp }, false, out);
+  hqBarInto({ hp: RULES.hq.hp }, out);
+  assert.deepEqual(out, { visible: false, share: 1, low: false });
+  hqBarInto({ hp: 0.6 * RULES.hq.hp }, out);
   assert.deepEqual([out.visible, out.share, out.low], [true, 0.6, false]);
-  hqBarInto({ hp: 0.25 * RULES.hq.hp }, false, out);
+  hqBarInto({ hp: 0.25 * RULES.hq.hp }, out);
   assert.equal(out.low, true);
-  hqBarInto({ hp: 0 }, true, out);
-  assert.equal(out.visible, false, 'hidden at 0 hp, even targeted');
+  hqBarInto({ hp: 0 }, out);
+  assert.equal(out.visible, false, 'hidden at 0 hp');
+});
+
+test('barColour: white at 100 %, dark yellow at 50 %, red at 0 %, smooth between (#173)', () => {
+  const rgb = (f) => barColour(f).match(/\d+/g).map(Number);
+  assert.deepEqual(rgb(1), [255, 255, 255]);
+  assert.deepEqual(rgb(0.5), [201, 160, 0]);
+  assert.deepEqual(rgb(0), [229, 57, 43]);
+  assert.deepEqual(rgb(0.75), [228, 208, 128]); // halfway white - yellow
+  assert.deepEqual(rgb(0.25), [215, 109, 22]); // halfway yellow - red
+  assert.equal(barColour(2), barColour(1)); assert.equal(barColour(-1), barColour(0));
+  for (let i = 0; i < 100; i++) assert.notEqual(barColour(i / 100), barColour((i + 1) / 100), 'every step differs');
 });
 
 test('the meters show hp shares per side from the viewer\'s side', () => {

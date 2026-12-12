@@ -42,6 +42,10 @@ const TANK = {
   splash: 'Radius in metres round where its shell lands, hit or miss, within which enemy units and buildings take damage (falling to 0 at the edge). 0: no splash, a miss hurts nothing. Higher: a near miss still hurts.',
   splashShare: 'Share of its damage the splash does at the very centre (it falls to 0 at the edge of splash). Higher: a stronger splash.',
   splashFriendly: 'Share of its splash that own units take (0 = none, 1 = as much as enemies). The global "Damage" number is only the default. Above 0 the Scorpion\'s auto-fire avoids points where it hurts more own than enemy value.',
+  accuracy: 'Chance that its shell hits at the muzzle, right next to the target (0.95 = 95 %). Higher: a surer shot; the chance is never below 0.1 in the end.',
+  accuracyFalloff: 'How much of that chance is lost at the very end of its range (0.5: 50 points). Higher: it misses far targets more, a sniper wants a low number; 0: as accurate far as near.',
+  moveFire: 'Share of its hit chance it keeps while driving at full speed (1 = no loss, 0.5 = half). Scales with its own current speed against its top speed. Lower: it must stop to shoot well.',
+  size: 'Factor on the hit chance of every shot at this unit (1 = as today, 0.8 = 20 % fewer hits, 1.2 = 20 % more). Lower: a small, hard target; higher: a big, easy one. Never below 0.1 in the end.',
   repairRate: 'Hit points this tank gets back every second inside the repair door (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
 };
 const SALVAGE = {
@@ -65,6 +69,9 @@ const SALVAGE = {
 };
 // The Scorpion (story 01): manual rocket artillery; its own lines where the tank line does not fit.
 const ARTILLERY = {
+  accuracy: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
+  accuracyFalloff: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
+  moveFire: `Not used: the ${U.artillery} fires only deployed, standing still.`,
   hp: `Health of the ${U.artillery}. Weaker than a ${U.light}: it must stay behind the line, escorted.`,
   range: `How far the ${U.artillery} can fire, in metres (1000: the whole island, owner). Deployed, it fires by itself at the best seen target in range, or at the one the player taps.`,
   minRange: `Metres round the ${U.artillery} inside which it cannot fire (a safety distance). Higher: easier to rush; 0: it may fire at its own feet.`,

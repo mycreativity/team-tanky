@@ -19,15 +19,16 @@ export const isMoneyPath = (path) => path === 'income' || path === 'incomeEnd' |
 const POS = { min: 0, exclusiveMin: true }; // > 0: speeds, sizes, times and hit points that something divides by
 const NONNEG = { min: 0 };
 const SHARE = { min: 0, max: 1 };
+const SIZE = { min: 0, max: 10, exclusiveMin: true }; // a factor on the hit chance against a unit: above 0, so a unit can always be hit
 const COUNT = { min: 1, integer: true };
 
-const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, splash: NONNEG, splashShare: SHARE, splashFriendly: SHARE };
+const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, splash: NONNEG, splashShare: SHARE, splashFriendly: SHARE, accuracy: SHARE, accuracyFalloff: SHARE, moveFire: SHARE, size: SIZE };
 const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buildingShare', 'revealTime']);
 const NO_GUN = { min: 0, max: 0 }; // the salvage tank has no gun: its gun numbers stay exactly 0
 
 export const LIMITS = {
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
-  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, crater: NO_GUN, uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS,
+  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, crater: NO_GUN, uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, size: SIZE,
     towSpeedFactor: POS, deliverRadius: POS, ownShare: SHARE, enemyShare: SHARE, dangerRange: NONNEG, pickupSlack: NONNEG, skipTime: NONNEG, hookReach: NONNEG, pushSpeed: POS, pushSlow: { min: 0, max: 1, exclusiveMin: true }, liftTime: { min: 0.5 } }).map(([f, l]) => [`salvage.${f}`, l])),
   ...Object.fromEntries(Object.entries({ minRange: NONNEG, volley: COUNT, rackVolley: COUNT, volleyGap: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, revealTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,

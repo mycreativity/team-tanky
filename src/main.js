@@ -35,7 +35,7 @@
 //                           render/tank_view.js. The match HUD (ui/match_hud.js) shows the clock,
 //                           the side row and the end screen, whose [Rematch] starts a fresh
 //                           duel (new navigation grid, tracks and craters cleared); health bars
-//                           (ui/health_bars.js) float over damaged and selected tanks.
+//                           (ui/health_bars.js) float over damaged tanks.
 //   /admin (or ?admin)      the balance page (src/admin) in place of the game: edit RULES values, then
 //                           [Test starten] opens ?sandbox&vsbot&level=<name> (random side for the page, the computer the other)
 //                           with them and a "Testwaarden actief" banner; offline only
@@ -160,7 +160,7 @@ import { orderRepair } from './sim/repair.js';
 import { orderFire, orderDeploy, orderAutoFire } from './sim/artillery.js';
 import { isManual } from './sim/kinds.js';
 import { AIM_NOTES, AIM_NOTE_S, aimRings, createAimHexes } from './ui/aim.js';
-import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
+import { createHealthBars, healthBarInto, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
 import { createStructureView } from './render/structure_view.js';
@@ -1271,7 +1271,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
 
   const _p = { x: 0, y: 0, z: 0 }, _s = { x: 0, y: 0, r: 0, onScreen: false }, _hq = { visible: false, share: 1, low: false };
   const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
-  /** The health bars over damaged and selected tanks, at their screen positions. */
+  /** The health bars over damaged tanks and buildings, at their screen positions. */
   function drawBars(camera, size) {
     if (!play.bars) return;
     let n = 0;
@@ -1287,7 +1287,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (n >= BAR_MAX) break;
       const it = barItems[n];
       it.progress = null; // the slot may have held a building's
-      if (!healthBarInto(u, selection.has(u.id), it)) continue; // fill and tone straight into the slot
+      if (!healthBarInto(u, it)) continue; // fill and tone straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
       _p.x = c.x; _p.y = c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light); _p.z = c.z;
@@ -1297,7 +1297,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     }
     let h = 0;
     for (const hq of match.hqs) {
-      hqBarInto(hqHp[hq.side] === hq.hp ? hq : { ...hq, hp: hqHp[hq.side] }, hqTargeted(match.tanks, selection.has, hq), _hq); // the enemy's as last seen (story 14)
+      hqBarInto(hqHp[hq.side] === hq.hp ? hq : { ...hq, hp: hqHp[hq.side] }, _hq); // the enemy's as last seen (story 14)
       if (!_hq.visible) continue;
       _p.x = hq.x; _p.y = sampleHeight(level, hq.x, hq.z) + HQ_BAR_ABOVE; _p.z = hq.z;
       if (!projectInto(camera, _p, size, _s) || !_s.onScreen) continue;

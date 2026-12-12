@@ -1124,8 +1124,6 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
 #health-bars .health-bar.hq-bar { left: -37.5px; width: 75px; }
 #health-bars .health-bar[hidden] { display: none; }
 #health-bars .health-fill { width: 100%; height: 100%; border-radius: var(--radius-bar); background: var(--on-glass); transform-origin: left center; }
-#health-bars .health-bar[data-tone="low"] .health-fill { background: var(--warn); }
-#health-bars .health-bar[data-tone="critical"] .health-fill { background: var(--alert); }
 #health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--accent); }
 #health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: var(--on-glass-dim); transform-origin: left center; }
 

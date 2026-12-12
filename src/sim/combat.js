@@ -31,9 +31,13 @@
 //
 // A shot (fireShell): the outcome is decided at launch with match.rng: one draw, a hit when
 // below the hit chance
-//     clamp(0.95 - 0.5 * d / range, 0.1, 0.95), times (1 - treeCover) among trees, times
-//     1 - movingDodge * min(1, |target.speed| / dodgeSpeed) (a moving target; polish task 19),
-//     and never below 0.1 in the end,
+//     clamp(accuracy - accuracyFalloff * d / range, 0.1, accuracy), times the target kind's size,
+//     times (1 - treeCover) among trees, times 1 - movingDodge * min(1, |target.speed| / dodgeSpeed)
+//     (a moving target; polish task 19), times 1 - (1 - moveFire) * min(1, |shooter.speed| / topSpeed)
+//     (the shooter driving; issue #165), and never below 0.1 or above 1 in the end,
+// accuracy, accuracyFalloff and moveFire the shooter kind's (0.95, 0.5, 1 today), topSpeed its grass speed (topSpeedOf: grass x speedFactor, like dodgeSpeed for
+// a target; on mud, damaged or uphill the penalty is smaller, on a road the share clamps at 1);
+// a turret or the HQ launcher has no kind rule and keeps 0.95, 0.5 and 1,
 // d the distance and `range` the effective range (with the height bonus). The shell leaves
 // from the muzzle (RULES muzzleForward along the turret, muzzleHeight above the ground) and
 // flies in a straight line at shellSpeed. A hit is aimed HIT_HEIGHT above the ground where the
@@ -154,7 +158,7 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, damageFactor, damageReloadOf, hurtShare, splashFriendlyOf } from './rules.js';
+import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, sizeOf, splashFriendlyOf, topSpeedOf } from './rules.js';
 import { KINDS, armourOf, isIndirect, isManual, weaponOf } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
@@ -713,10 +717,13 @@ export function arcLength(from, to, arc) {
 /** The chance that a shot from `shooter` hits `target` where both stand now (see the header). */
 export function hitChance(match, shooter, target, range = effectiveRange(match, shooter, target)) {
   const d = Math.hypot(target.x - shooter.x, target.z - shooter.z);
-  let p = Math.min(0.95, Math.max(0.1, 0.95 - 0.5 * d / range));
+  const acc = accuracyOf(shooter.kind);
+  let p = Math.min(acc, Math.max(0.1, acc - accuracyFalloffOf(shooter.kind) * d / range)) * sizeOf(target.kind);
   if (amongTrees(match.level, target.x, target.z, match.fallen, match.nav?.felled)) p *= 1 - RULES.treeCover;
   p *= 1 - RULES.movingDodge * Math.min(1, Math.abs(target.speed ?? 0) / RULES.dodgeSpeed);
-  return Math.max(0.1, p);
+  const mf = moveFireOf(shooter.kind);
+  if (mf !== 1) p *= 1 - (1 - mf) * Math.min(1, Math.abs(shooter.speed ?? 0) / topSpeedOf(shooter.kind));
+  return Math.min(1, Math.max(0.1, p)); // a size above 1 may lift it over the muzzle accuracy, never over a sure hit
 }
 
 /** The range of `shooter` at `target`: its level-ground range plus the height bonus. */
