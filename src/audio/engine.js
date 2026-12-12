@@ -62,12 +62,14 @@ const RAMP = 0.03; // seconds: level changes, a loop's start and stop, a voice t
  * @param {{phone?: boolean, settings: {getSetting(key): any, onSettingChange(f): () => void},
  *   manifestUrl?: string, fetch?: typeof fetch}} opts
  */
-// The iOS app (Capacitor's capacitor:// scheme handler) answers media files such as .m4a with a
-// plain, non-HTTP response: the bytes are there, but status is 0 and ok is false. A browser never
-// gives a same-origin ('basic') response with status 0 (a network error rejects), so that counts
-// as arrived.
-function fileArrived(res) {
-  return res.ok || (res.status === 0 && res.type === 'basic');
+// The status of a response is never trusted: the iOS app (Capacitor's capacitor:// scheme handler)
+// answers media files such as .m4a with a plain, non-HTTP response (status 0, ok false), and its
+// status may be anything else. A response that resolved has arrived; only an empty body counts as
+// not loaded here, and bytes that are not audio fail in decodeAudioData (reported, with the reason).
+async function bodyOf(res, what) {
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength === 0) throw new Error(`${what}: empty body (HTTP ${res.status})`);
+  return buf;
 }
 
 export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_URL, fetch: get = globalThis.fetch?.bind(globalThis) }) {
@@ -78,6 +80,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const bytes = new Map(); // name -> [ArrayBuffer] (fetched, not decoded yet)
   const buffers = new Map(); // name -> [AudioBuffer] (every variant decoded)
   let loading = false;
+  const info = { state: 'not started', decoded: 0, total: 0, failed: 0, manifest: true }; // audio.status(); manifest false: it did not load or parse
+  const failed = new Set(); // names of sounds that did not load or decode
   const waiting = new Set(); // loops asked for before their buffer and the context existed
   let endedAt = -Infinity; // performance.now() of the last 'ended' event; the effects bus is faded out since
   let quietUntil = 0; // performance.now() until which onEvents is ignored (back from hidden)
@@ -134,7 +138,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       bytes.delete(name);
       Promise.all(list.map((b) => ctx.decodeAudioData(b)))
         .then((decoded) => { buffers.set(name, decoded); startWaiting(); }, // startWaiting reports its own failures
-          (err) => console.warn(`audio: ${name} could not be decoded: ${err?.message || err}`));
+          (err) => { failed.add(name); console.warn(`audio: ${name} could not be decoded: ${err?.message || err}`); });
     }
   }
 
@@ -143,10 +147,10 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     try {
       base = new URL(manifestUrl, globalThis.location?.href);
       const res = await get(base);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      json = await res.json();
+      json = await res.json(); // whatever the status: a body that parses is the manifest
     } catch (err) {
       console.warn(`audio: no manifest (${err?.message || err}); the game is silent`);
+      info.manifest = false;
       return;
     }
     const parsed = parseManifest(json);
@@ -156,12 +160,12 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       try {
         const list = await Promise.all(s.files.map(async (f) => {
           const res = await get(new URL(f, base));
-          if (!fileArrived(res)) throw new Error(`${f}: HTTP ${res.status}`);
-          return res.arrayBuffer();
+          return bodyOf(res, f);
         }));
         bytes.set(s.name, list);
         if (ctx) decodeAll();
       } catch (err) {
+        failed.add(s.name);
         console.warn(`audio: ${s.name} not loaded: ${err?.message || err}`);
       }
     }));
@@ -379,6 +383,12 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     },
 
     has(name) { return buffers.has(name); },
+
+    /** What the debug panel shows: the context's state ('not started' before the first tap) and the sound counts. */
+    status() {
+      info.state = ctx ? ctx.state : 'not started'; info.decoded = buffers.size; info.total = sounds.size; info.failed = failed.size;
+      return info; // one object, reused: the panel asks every frame
+    },
 
     get voices() { return ctx ? voices.count(ctx.currentTime) : 0; },
   };

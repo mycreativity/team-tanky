@@ -123,7 +123,7 @@ export function createDebugPanel({
     element: el,
     tabs,
     setGrid(on) { gridOn = !!on; showGrid(); },
-    setStats({ drawCalls, triangles, ratio, maxRatio, devicePixelRatio, maxTextureSize, wearCell, wearWanted, tank = null, samplers = null, autoStep = null, display = null, textures = null }) {
+    setStats({ drawCalls, triangles, ratio, maxRatio, devicePixelRatio, maxTextureSize, wearCell, wearWanted, tank = null, samplers = null, autoStep = null, display = null, textures = null, audio = null }) {
       // The GPU's largest texture, and the wear map's cell (?sandbox) with the one asked for
       // when it did not fit (wear_stamp.js wearLayout).
       const wear = wearCell ? `, tracks ${wearCell} m${wearWanted && wearWanted !== wearCell ? ` (wanted ${wearWanted} m)` : ''}` : '';
@@ -136,6 +136,7 @@ export function createDebugPanel({
         ...(textures ? [['ground', textures]] : []), // #135: ASTC or JPG/PNG, and their GPU memory
         ...(samplers ? [['samplers', `${samplers.max} of ${samplers.limit} (${samplers.worst})${samplers.max > samplers.limit ? ' OVER' : ''}`, samplers.max > samplers.limit]] : []),
         ...(display ? [['display', display]] : []),
+        ...(audio ? [['audio', `${audio.state}, ${audio.manifest ? `${audio.decoded}/${audio.total} sounds, ${audio.failed} failed` : 'no manifest'}`, audio.failed > 0 || !audio.manifest]] : []), // #148
         ...(tank ? [['tank', tank]] : []),
       ]);
     },
