@@ -178,6 +178,7 @@ import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
+import { creditKill, rankHit, rankReload } from './rank.js';
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -560,6 +561,7 @@ export function stepCombat(match) {
       events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
       addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
       dropTow(match, t); // a load in tow goes back among the wrecks (salvage.js)
+      creditKill(match, by, t); // the last hit's shooter (rank.js, issue #169)
     }
     relabelRegions(match.nav);
     // Forget the lines of sight of the destroyed (ids are never reused).
@@ -722,7 +724,8 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
 /** The full reload after a burst (or a single shot): with the damage effect and the jitter (one match.rng draw). */
 function setReload(match, shooter, rule) {
   const hurt = rule === RULES[shooter.kind] ? 1 + damageReloadOf(shooter.kind) * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
-  shooter.reload = rule.reload * hurt * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
+  const rank = rule === RULES[shooter.kind] ? rankReload(shooter) : 1; // issue #169: RULES.rank.reload per rank
+  shooter.reload = rule.reload * hurt * rank * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
 }
 
 /** A burst cut off before its last shot: the full reload starts now. */
@@ -760,6 +763,7 @@ export function hitChance(match, shooter, target, range = effectiveRange(match, 
   p *= 1 - RULES.movingDodge * Math.min(1, Math.abs(target.speed ?? 0) / RULES.dodgeSpeed);
   const mf = moveFireOf(shooter.kind);
   if (mf !== 1) p *= 1 - (1 - mf) * Math.min(1, Math.abs(shooter.speed ?? 0) / topSpeedOf(shooter.kind));
+  p *= rankHit(shooter); // issue #169: RULES.rank.hit per rank (1 for a turret or the HQ launcher)
   return Math.min(1, Math.max(0.1, p)); // a size above 1 may lift it over the muzzle accuracy, never over a sure hit
 }
 

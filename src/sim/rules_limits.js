@@ -53,6 +53,7 @@ export const LIMITS = {
   unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, 'buildTime.buggy': { min: 0.5 }, 'buildTime.mortar': { min: 0.5 }, 'buildTime.lynx': { min: 0.5 }, 'buildTime.artillery': { min: 0.5 }, buildQueueMax: COUNT,
   'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
+  'rank.at.1': POS, 'rank.at.2': POS, 'rank.at.3': POS, 'rank.hit': { min: 0.5, max: 2 }, 'rank.reload': { min: 0.25, max: 2 }, // issue #169
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },
 };
 

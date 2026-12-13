@@ -58,6 +58,7 @@
 //   - a Workshop's own two doors keep that apron from the HQ and every building or ruin the side knows of (both directions).
 
 import { RULES, bodyRadiusOf } from './rules.js';
+import { creditKill } from './rank.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planStart } from './drive.js';
 import { baseOf, islandCentre } from './match.js';
 import { navOf, reblockWrecks } from './salvage.js';
@@ -439,6 +440,7 @@ export function damageStructure(match, s, dmg, by) {
   if (s.hp > 0) return;
   s.hp = 0; s.ruin = true; s.seen = [true, true]; // a ruin is static and public, like a wreck
   match.events.push({ type: 'destroyed', id: s.id, side: s.side, kind: s.kind, x: s.x, z: s.z, heading: s.heading, by });
+  creditKill(match, by, s); // rank.js (issue #169)
   addSoot(match, s.x, s.z, RULES.soot.structure);
   if (s.build) workshopLost(match, s);
 }

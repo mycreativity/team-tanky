@@ -109,3 +109,41 @@ test('issue #106: an action tile shows an icon and a short word, or the price of
   assert.deepEqual(optionTile(optionButtons([ws])[0]), { icon: 'upgrade', text: formatPrice(RULES.structure.workshop.upgradeCost) });
   assert.deepEqual(optionTile({ id: 'hold', label: 'Hold', on: false }), { icon: null, text: 'Hold' }, 'an option without a look: its label');
 });
+
+test('issue #169: one selected unit with a rank shows it on the selection line, with its chevrons; several show none', async () => {
+  const { selectionLabel, selectionRank } = await import('../src/ui/options_bar.js');
+  assert.equal(selectionLabel([{ kind: 'heavy', serial: 14, rank: 2 }]), 'Bison #14 · Rank 2');
+  assert.equal(selectionRank([{ kind: 'heavy', serial: 14, rank: 2 }]), 2);
+  assert.equal(selectionRank([{ kind: 'heavy', serial: 14, rank: 0 }]), 0);
+  assert.equal(selectionLabel([{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 25, rank: 1 }]), '#14 #25');
+  assert.equal(selectionRank([{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 25, rank: 1 }]), 0);
+});
+
+test('issue #169: the chevrons show over whichever line the one selected unit has (a Scorpion\'s, a repair trip\'s)', async () => {
+  const { createOptionsBar } = await import('../src/ui/options_bar.js');
+  const el = () => ({ hidden: false, style: {}, dataset: {}, children: [], className: '', classList: { toggle() {} }, setAttribute() {}, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); }, replaceChildren() { this.children = []; }, contains() { return false; }, addEventListener() {}, querySelector() { return null; } });
+  const saved = globalThis.document;
+  globalThis.document = { createElement: el, activeElement: null, body: el(), getElementById: () => null };
+  try {
+    const parent = el();
+    const bar = createOptionsBar(parent, { onToggle() {} });
+    const status = parent.children[0];
+    bar.update([{ id: 1, side: 0, kind: 'artillery', hp: 90, serial: 14, rank: 2, deploy: 2, reload: 0, fire: null }], 1e6);
+    assert.equal(status.dataset.rank, '2');
+    assert.doesNotMatch(status.textContent, /Rank/, 'the Scorpion\'s own line, with the chevrons over it');
+    bar.update([{ id: 1, side: 0, kind: 'artillery', hp: 90, serial: 14, rank: 0, deploy: 2, reload: 0, fire: null }], 1e6);
+    assert.equal(status.dataset.rank, undefined);
+  } finally {
+    globalThis.document = saved;
+  }
+});
+
+test('issue #169: the rank text and the chevrons agree, also for a ranked unit without a plate number', async () => {
+  const { selectionLabel, selectionRank } = await import('../src/ui/options_bar.js');
+  assert.equal(selectionLabel([{ kind: 'light', serial: 0, rank: 1 }]), 'Jackal · Rank 1');
+  assert.equal(selectionRank([{ kind: 'light', serial: 0, rank: 1 }]), 1);
+  assert.equal(selectionLabel([{ kind: 'light', serial: 0, rank: 0 }]), '', 'no number, no rank: no line, as before');
+  const two = [{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 0, rank: 1 }];
+  assert.equal(selectionLabel(two), 'Bison #14', 'two units: no rank text ...');
+  assert.equal(selectionRank(two), 0, '... and no chevrons');
+});

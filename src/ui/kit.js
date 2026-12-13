@@ -224,7 +224,7 @@ function hintIn(box, id, cls = 'hint-on') {
 }
 
 function match(root) {
-  const s = section(root, 'The match', 'The HUD strip, the money, the controls, the hint bubble, the turn line, the edge markers and the health bars, on the brightest and the darkest ground.');
+  const s = section(root, 'The match', 'The HUD strip, the money, the controls, the hint bubble, the turn line, the edge markers and the health bars with rank chevrons, on the brightest and the darkest ground.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
 
@@ -235,8 +235,10 @@ function match(root) {
     controlsIn(box, side);
     hintIn(box, 'move');
     const bars = createHealthBars(box);
-    bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'repair' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 }],
-      5, [{ x: 600, y: 150, fill: 0.7, tone: 'ok' }], 1);
+    bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'repair' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 },
+      // issue #169: ranks 1, 2 and 3 at full health (chevrons only), rank 2 damaged (bar and chevrons)
+      { x: 300, y: 230, fill: 1, tone: 'ok', rank: 1, bar: false }, { x: 350, y: 230, fill: 1, tone: 'ok', rank: 2, bar: false }, { x: 400, y: 230, fill: 1, tone: 'ok', rank: 3, bar: false }, { x: 450, y: 230, fill: 0.4, tone: 'low', rank: 2, bar: true }],
+      9, [{ x: 600, y: 150, fill: 0.7, tone: 'ok' }], 1);
     const edge = createEdgeMarkers({ onTap() {}, parent: box });
     const o = box.getBoundingClientRect();
     const at = (x, y, kind, count) => ({ x: o.left + x, y: o.top + y, wx: 0, wz: 0, kind, count, pulse: false });
@@ -255,6 +257,9 @@ function match(root) {
   hudIn(box, { hq: [0, RULES.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'select', 'hint-on hint-top');
+  box = stage(grid, 'A unit ranked up (issue #169): the turn line names it', 'dark');
+  hudIn(box, { then: { news: { line: 'rankUp', name: 'Jackal #14 reached rank 2' } } });
+  controlsIn(box, 0, undefined, false);
   // The bottom dock with units selected (issue #106): the action tiles, the selection's line left of it.
   const actionsIn = (caption, ground, selected, money, note = '', ctx = null, sandbox = false) => {
     const b = stage(grid, caption, ground);
@@ -276,6 +281,7 @@ function match(root) {
   actionsIn('A Scorpion with a tapped target: [Auto] off (a tap clears it); "Target: Bison", reloading', 'dark', scorpion({ deploy: 2, reload: 11.2, fire: { id: 7, kind: 'heavy' } }), 500000);
   actionsIn('A Scorpion with a ground target: "Target: ground"', 'light', scorpion({ deploy: 2, fire: { x: 300, z: 140 } }), 500000);
   actionsIn('A Scorpion: a refused tap\'s reason', 'light', scorpion({ deploy: 2 }), 500000, '', { aimNote: 'Too close: 100 m at least' });
+  actionsIn('One veteran selected (issue #169): its rank\'s chevrons over "Bison #14 · Rank 3"', 'light', [{ id: 1, side: 0, kind: 'heavy', hp: RULES.heavy.hp, serial: 14, rank: 3 }], 500000);
   actionsIn('A repair paused for want of money: the line in alert', 'dark', [hurt(1, 'light', { repair: { phase: 'in', k: 0 } })], 0);
 }
 

@@ -70,7 +70,7 @@ export function structureStatus(s, buildWs = null) {
  * The selection line (issue #111): the tactical numbers the selected units carry on their plates, so the player can
  * match the unit on screen: one unit "Bison #14", several "#14 #25 #36" (at most SELECTION_SHOWN, then "+2"). '' when
  * no unit with a number is selected (a building, or an older tuple without one). The line yields to the repair and the
- * Scorpion lines.
+ * Scorpion lines. Issue #169: one selected unit with a rank adds " · Rank 2" (selectionRank gives the chevrons above the line).
  */
 export const SELECTION_SHOWN = 5;
 export function selectionLabel(units) {
@@ -82,9 +82,17 @@ export function selectionLabel(units) {
     if (n < SELECTION_SHOWN) text += `${n ? ' ' : ''}#${k}`;
     n++;
   }
-  if (!first) return '';
-  if (n === 1) return `${UNIT_NAMES[first.kind] ?? first.kind} ${text}`;
+  const rank = selectionRank(units), tail = rank ? ` · Rank ${rank}` : ''; // issue #169: the same rank as the chevrons
+  if (!first) { const u = rank ? units.find((k) => !k.building) : null; return u ? `${UNIT_NAMES[u.kind] ?? u.kind}${tail}` : ''; } // a ranked unit without a plate number
+  if (n === 1) return `${UNIT_NAMES[first.kind] ?? first.kind} ${text}${tail}`;
   return n > SELECTION_SHOWN ? `${text} +${n - SELECTION_SHOWN}` : text;
+}
+
+/** The rank (1..3) whose chevrons the selection line shows: the one selected unit's (buildings aside), with or without a plate number; 0 for several (issue #169). */
+export function selectionRank(units) {
+  let rank = 0, n = 0;
+  for (const u of units) if (!u.building) { n++; rank = Math.min(3, u.rank | 0); }
+  return n === 1 ? rank : 0;
 }
 
 /** The buttons for `units` (the selected ones): [{id, label, toggle, on, ids}], none when no def applies. */
@@ -169,7 +177,7 @@ export function createOptionsBar(parent, { onToggle }) {
   status.hidden = true;
   const row = parent.querySelector('.context-row') ?? parent; // ui/hud.js
   row.append(status, element);
-  let statusKey = 0, buttons = 0;
+  let statusKey = 0, statusRank = 0, buttons = 0;
   let sig = []; // per def: [count, on, hash of the ids], to see a change without allocating
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
@@ -194,12 +202,14 @@ export function createOptionsBar(parent, { onToggle }) {
       for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k], ctx?.aimNote ?? ''); // the Scorpion's line (story 01)
       if (!key && !note) note = selectionLabel(selected); // #111: the selected units' tactical numbers
       if (note) key = note;
+      const rank = key ? selectionRank(selected) : 0; // #169: the one selected unit's chevrons over whichever line shows (a Scorpion's, a repair trip's too)
       let wrote = false;
       if (key !== statusKey) {
         statusKey = key; status.textContent = note || repairText(key); status.hidden = !key;
         status.classList.toggle('is-alert', key === 4e6); // "Repair paused: no money"
         wrote = true;
       }
+      if (rank !== statusRank) { statusRank = rank; if (rank) status.dataset.rank = String(rank); else delete status.dataset.rank; wrote = true; } // style.css: the chevrons
       if (!changed) return wrote;
       sig = now.map((n) => n.slice());
       const focused = element.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild

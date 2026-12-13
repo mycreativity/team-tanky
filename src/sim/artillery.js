@@ -63,6 +63,7 @@ import { arcLength } from './combat.js';
 import { nearSight, seesTank, visibleTo } from './vision.js';
 import { targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
+import { rankReload, valueOf } from './rank.js';
 
 export const AIM_TOLERANCE = 0.05; // rad; the pod points this close to the fire point to launch (as combat.js)
 export const AUTO_EVERY = 0.25; // s between two auto-fire picks (as combat.js SIGHT_EVERY): the line-of-sight tests are dear
@@ -144,12 +145,6 @@ const seen = (match, side, o) => (isBuildingId(o.id) ? visibleTo(match, side, o.
 function inBand(t, x, z) {
   const rule = RULES[t.kind], d = Math.hypot(x - t.x, z - t.z);
   return d >= rule.minRange && d <= rule.range;
-}
-
-/** What a hit on `o` is worth to autoAim: a unit's price, a building's, the HQ's RULES.artillery.hqValue. */
-function valueOf(o) {
-  if (o.id < 0) return RULES.artillery.hqValue;
-  return (isBuildingId(o.id) ? RULES.structure[o.kind]?.cost : RULES.cost[o.kind]) ?? 0;
 }
 
 /**
@@ -287,7 +282,7 @@ function startFold(match, t) {
 function endVolley(match, t) {
   const rule = RULES[t.kind];
   t.volley = null;
-  t.reload = rule.reload * (1 + damageReloadOf(t.kind) * hurtShare(t.kind, t.hp)) * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter);
+  t.reload = rule.reload * (1 + damageReloadOf(t.kind) * hurtShare(t.kind, t.hp)) * rankReload(t) * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // rankReload: issue #169
 }
 
 /**

@@ -160,7 +160,7 @@ import { orderRepair } from './sim/repair.js';
 import { orderFire, orderDeploy, orderAutoFire } from './sim/artillery.js';
 import { isManual } from './sim/kinds.js';
 import { AIM_NOTES, AIM_NOTE_S, aimRings, createAimHexes } from './ui/aim.js';
-import { createHealthBars, healthBarInto, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
+import { createHealthBars, unitBarInto, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
 import { createStructureView } from './render/structure_view.js';
@@ -1236,7 +1236,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   let lastAt = 0; // rAF time of the previous ticking frame; 0 while nothing ticks, so waking starts without a jump
   let alpha = 1;
   const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
-  const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
+  const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const optCtx = { aiming: false, aimNote: '' }; // the options bar's context, reused every frame (aimNote: why the last aimed tap was refused, ui/aim.js)
   let aimNoteUntil = 0; // performance.now() ms until which optCtx.aimNote shows
@@ -1280,14 +1280,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       _p.x = k.x; _p.y = sampleHeight(level, k.x, k.z) + k.height + 2; _p.z = k.z;
       if (!projectInto(camera, _p, size, _s) || !_s.onScreen) return null;
       const it = barItems[n++];
-      it.x = _s.x; it.y = _s.y;
+      it.x = _s.x; it.y = _s.y; it.rank = 0; it.bar = true; // the slot may have held a ranked unit's (issue #169)
       return it;
     });
     for (const u of match.tanks) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
       it.progress = null; // the slot may have held a building's
-      if (!healthBarInto(u, it)) continue; // fill and tone straight into the slot
+      if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
+      if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
       const c = tanks.centreOf(u.id);
       if (!c) continue;
       _p.x = c.x; _p.y = c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light); _p.z = c.z;

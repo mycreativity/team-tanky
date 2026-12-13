@@ -289,8 +289,8 @@ test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is
   assert.equal(t.deploy, 0);
 });
 
-test('the wire: protocol 7, the fire (a point or a target) and deploy orders parse; bad ones do not', () => {
-  assert.equal(PROTOCOL_VERSION, 7); // 3: the tank tuple's serial (Task 9); 4: fire only at seen ground (story 01); 5: snaps send routes, structures and build queues only on a change (issue #114); 6: the lob flag (#139); 7: auto-fire and target ids (#160)
+test('the wire: protocol 8, the fire (a point or a target) and deploy orders parse; bad ones do not', () => {
+  assert.equal(PROTOCOL_VERSION, 8); // 3: the tank tuple's serial (Task 9); 4: fire only at seen ground (story 01); 5: snaps send routes, structures and build queues only on a change (issue #114); 6: the lob flag (#139); 7: auto-fire and target ids (#160); 8: the tank tuple's rank (#169)
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1, 2], x: 10.5, z: 20 })), { type: 'fire', ids: [1, 2], x: 10.5, z: 20 });
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], target: 7 })), { type: 'fire', ids: [1], target: 7 });
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], target: -2 })), { type: 'fire', ids: [1], target: -2 }, 'the enemy HQ');

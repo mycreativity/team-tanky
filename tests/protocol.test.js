@@ -233,17 +233,20 @@ test('the removed toggle message is ignored and the tank tuple has repair at ind
   m.tanks = [createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 })];
   m.tanks[0].repair = { phase: 'in', k: 0 };
   const tuple = encodeFull(m, null).tanks[0];
-  assert.equal(tuple.length, 16); // story 01 appended deploy and unfold (0 and 0 for every kind but the Scorpion), Task 9 the serial
+  assert.equal(tuple.length, 17); // story 01 appended deploy and unfold (0 and 0 for every kind but the Scorpion), Task 9 the serial, #169 the rank
   assert.deepEqual(tuple[12], [1, 0]);
-  assert.deepEqual(tuple.slice(13), [0, 0, 0]);
+  assert.deepEqual(tuple.slice(13), [0, 0, 0, 0]);
 });
 
-test('the tank tuple ends with the serial (Task 9); snap and full decode it, the old fields keep their indices', () => {
+test('the tank tuple has the serial (Task 9) at 15 and ends with the rank (#169); snap and full decode them, the old fields keep their indices', () => {
   const level = fixtureLevel();
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false });
   m.tanks = [createTank({ id: 4, side: 1, kind: 'heavy', x: 10, z: 20, heading: 0.5, serial: 12 })];
+  m.tanks[0].rank = 2;
   const tuple = wire(encodeFull(m, null)).tanks[0];
-  assert.equal(tuple.length, 16);
+  assert.equal(tuple.length, 17);
+  assert.equal(tuple[16], 2);
+  assert.equal(decodeSnap(wire(encodeSnap(m, [], 0, null))).tanks[0].rank, 2);
   assert.deepEqual(tuple.slice(0, 3), [4, 1, 'heavy']);
   assert.deepEqual([tuple[3], tuple[4], tuple[5]], [10, 20, 0.5]);
   assert.equal(tuple[15], 12);

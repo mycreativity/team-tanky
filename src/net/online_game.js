@@ -70,7 +70,7 @@
 //   to a seated player while playing or at the end; otherwise play_overlay.js syncMatchHud
 //   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
-// - Health bars: healthBarInto(unit, out) decides which tanks get one, as in the sandbox;
+// - Health bars: unitBarInto(unit, out) decides which tanks get one (damaged, or ranked: issue #169), as in the sandbox;
 //   hqBarInto the two HQ bars (damaged).
 // Spray is not drawn online: it needs the navigation grid's mud on the client.
 // - The Workshop (story 06): the buy panel gets the own Workshop's queue (buildWs) and level; a tap on a locked buy button flashes
@@ -81,7 +81,7 @@
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
-import { healthBarInto, smokePoints, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from '../ui/health_bars.js';
+import { unitBarInto, smokePoints, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent, haveSalvage } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
@@ -432,7 +432,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       hints.frame(now, selection.count(), enemyInView(units, side, viewRect), wrecks.length > 0, haveSalvage(units, side), matchT);
     }
   }
-  const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
+  const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: null, hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
   const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
   const _hq = { visible: false, share: 1, low: false };
@@ -502,12 +502,13 @@ export function createOnline(level, stage, terrain, models, wear, {
       const it = barItems[n++];
       it.x = x; it.y = y; it.fill = Math.max(0, Math.min(1, s.hp / max)); it.tone = s.hp / max < 0.3 ? 'critical' : 'ok';
       it.progress = s.built < 1 ? s.built : s.upgrade > 0 && s.side === side ? s.upgrade : null; // construction, or the upgrade (story 06)
+      it.rank = 0; it.bar = true; // the slot may have held a ranked unit's (issue #169)
     }
     for (const u of units) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
       it.progress = null; // the slot may have held a building's
-      if (!healthBarInto(u, it)) continue; // fill and tone straight into the slot
+      if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
       _v.set(c.x, c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light), c.z).project(camera);
