@@ -61,6 +61,18 @@ test('a direct hit\'s last shot credits its shooter: value counted, rank 1 with 
   assert.equal(m.wrecks.find((w) => w.id === light.id).rank, undefined, 'a wreck carries no rank');
 });
 
+test('a shared kill: only the shooter of the last hit gets the value', () => {
+  const { m, add } = setup();
+  const a = add(0, 'light', 200), b = add(0, 'buggy', 210), foe = add(1, 'light', 200, 150);
+  shell(m, a, { target: foe, to: foe, damage: RULES.light.hp - 1 });
+  stepMatch(m);
+  assert.equal(foe.hp, 1);
+  shell(m, b, { target: foe, to: foe, damage: 4 });
+  stepMatch(m);
+  assert.ok(!m.tanks.includes(foe));
+  assert.deepEqual([a.killValue, b.killValue], [0, RULES.cost.light]);
+});
+
 test('splash kills (a Beetle shell, a Scorpion rocket) credit the shooter; several in one blast add up', () => {
   for (const [kind, arty] of [['mortar', false], ['artillery', true]]) {
     const { m, add } = setup();

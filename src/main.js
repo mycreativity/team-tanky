@@ -1288,6 +1288,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const it = barItems[n];
       it.progress = null; // the slot may have held a building's
       if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
+      if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
       const c = tanks.centreOf(u.id);
       if (!c) continue;
       _p.x = c.x; _p.y = c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light); _p.z = c.z;

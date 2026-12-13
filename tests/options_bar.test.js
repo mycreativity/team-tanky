@@ -118,3 +118,22 @@ test('issue #169: one selected unit with a rank shows it on the selection line, 
   assert.equal(selectionLabel([{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 25, rank: 1 }]), '#14 #25');
   assert.equal(selectionRank([{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 25, rank: 1 }]), 0);
 });
+
+test('issue #169: the chevrons show over whichever line the one selected unit has (a Scorpion\'s, a repair trip\'s)', async () => {
+  const { createOptionsBar } = await import('../src/ui/options_bar.js');
+  const el = () => ({ hidden: false, style: {}, dataset: {}, children: [], className: '', classList: { toggle() {} }, setAttribute() {}, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); }, replaceChildren() { this.children = []; }, contains() { return false; }, addEventListener() {}, querySelector() { return null; } });
+  const saved = globalThis.document;
+  globalThis.document = { createElement: el, activeElement: null, body: el(), getElementById: () => null };
+  try {
+    const parent = el();
+    const bar = createOptionsBar(parent, { onToggle() {} });
+    const status = parent.children[0];
+    bar.update([{ id: 1, side: 0, kind: 'artillery', hp: 90, serial: 14, rank: 2, deploy: 2, reload: 0, fire: null }], 1e6);
+    assert.equal(status.dataset.rank, '2');
+    assert.doesNotMatch(status.textContent, /Rank/, 'the Scorpion\'s own line, with the chevrons over it');
+    bar.update([{ id: 1, side: 0, kind: 'artillery', hp: 90, serial: 14, rank: 0, deploy: 2, reload: 0, fire: null }], 1e6);
+    assert.equal(status.dataset.rank, undefined);
+  } finally {
+    globalThis.document = saved;
+  }
+});

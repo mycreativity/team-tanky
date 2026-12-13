@@ -176,7 +176,7 @@ export function createOptionsBar(parent, { onToggle }) {
   status.hidden = true;
   const row = parent.querySelector('.context-row') ?? parent; // ui/hud.js
   row.append(status, element);
-  let statusKey = 0, buttons = 0;
+  let statusKey = 0, statusRank = 0, buttons = 0;
   let sig = []; // per def: [count, on, hash of the ids], to see a change without allocating
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
@@ -199,16 +199,16 @@ export function createOptionsBar(parent, { onToggle }) {
       let key = 0;
       for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
       for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k], ctx?.aimNote ?? ''); // the Scorpion's line (story 01)
-      let rank = 0;
-      if (!key && !note) { note = selectionLabel(selected); rank = note ? selectionRank(selected) : 0; } // #111: the selected units' tactical numbers; #169: the rank
+      if (!key && !note) note = selectionLabel(selected); // #111: the selected units' tactical numbers
       if (note) key = note;
+      const rank = key ? selectionRank(selected) : 0; // #169: the one selected unit's chevrons over whichever line shows (a Scorpion's, a repair trip's too)
       let wrote = false;
       if (key !== statusKey) {
         statusKey = key; status.textContent = note || repairText(key); status.hidden = !key;
-        if (rank) status.dataset.rank = String(rank); else delete status.dataset.rank; // style.css: the chevrons (the line's text names the rank, so the key follows it)
         status.classList.toggle('is-alert', key === 4e6); // "Repair paused: no money"
         wrote = true;
       }
+      if (rank !== statusRank) { statusRank = rank; if (rank) status.dataset.rank = String(rank); else delete status.dataset.rank; wrote = true; } // style.css: the chevrons
       if (!changed) return wrote;
       sig = now.map((n) => n.slice());
       const focused = element.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild

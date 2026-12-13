@@ -29,6 +29,8 @@ const COLOURS = Array.from({ length: 101 }, (_, i) => {
 export function barColour(fill) { return COLOURS[Math.round(Math.max(0, Math.min(1, fill)) * 100)]; }
 // The bar's box around its point (style.css .health-bar: left -15px, top -8px, 30 x 4 px).
 export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };
+// A ranked unit's box grows up over its chevrons (style.css .health-rank: 6 px a rank, 2 px above the bar), so they never cross the HUD either.
+const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top - 2 - 6 * r, height: BAR_BOX.height + 2 + 6 * r }));
 export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
 export const HQ_BAR_ABOVE = 7; // metres above the HQ's ground
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
@@ -133,7 +135,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         const b = bars[i];
         const wide = i >= BAR_MAX;
         const it = wide ? (i - BAR_MAX < hqCount ? hqItems[i - BAR_MAX] : null) : i < n ? items[i] : null;
-        if (!it || barUnder(it.x, it.y, avoidRect, AVOID_MARGIN, wide ? HQ_BOX : BAR_BOX)) { if (b.shown) { b.bar.hidden = true; b.shown = false; } continue; }
+        if (!it || barUnder(it.x, it.y, avoidRect, AVOID_MARGIN, wide ? HQ_BOX : it.rank > 0 ? RANK_BOXES[Math.min(3, it.rank) - 1] : BAR_BOX)) { if (b.shown) { b.bar.hidden = true; b.shown = false; } continue; }
         if (!b.shown) { b.bar.hidden = false; b.shown = true; }
         const x = Math.round(it.x * 2) / 2, y = Math.round(it.y * 2) / 2;
         if (x !== b.x || y !== b.y) { b.x = x; b.y = y; b.bar.style.transform = `translate(${x}px, ${y}px)`; }
