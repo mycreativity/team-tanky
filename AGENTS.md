@@ -29,7 +29,7 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
    - while working, run only the tests the change touches: `node --test tests/<name>.test.js`;
    - run the full `npm test` once, on the merged result in your worktree, right before you push `main`;
    - merge several finished branches together when you can, so one run covers them;
-   - after the push, check that `https://team-tanky.home.mycreativity.nl/version.txt` shows the new hash (a newer push to `main` cancels the older run; `deploy.yml` catches up within 10 minutes).
+   - after the push, check that `https://team-tanky.home.mycreativity.nl/version.txt` shows the new hash (a newer push to `main` cancels the older run; the newest push's own run deploys it; if that deploy failed, `deploy.yml` catches up every 12 hours, or ask the owner to run it by hand).
 8. **Docs go in the wiki**, not in this repository. Specs, plans, task files, research, reviews and measurements are wiki pages. Name a page by its kind: `Spec-`, `Plan-`, `Stories-<group>-`, `Polish-`, `Art-`, `Research-`, `Review-`. A page that is no longer true gets a banner at the top that says what replaced it.
 9. **Language:** the owner talks with Claude in Dutch. Everything written down is in English: code, names, commits, issues, wiki pages.
 10. **Stop only your own processes.** Kill a process you started by its PID (`node server/main.js & pid=$!` … `kill $pid`) or by its port (`lsof -ti:8142 | xargs kill`). Never use `pkill`/`killall` with a broad pattern, and never put an option after the pattern: on macOS `pkill -f "node server/main.js" -n` reads `-n` as a second pattern and killed every VS Code window (#153).
