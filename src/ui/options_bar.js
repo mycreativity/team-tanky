@@ -82,15 +82,16 @@ export function selectionLabel(units) {
     if (n < SELECTION_SHOWN) text += `${n ? ' ' : ''}#${k}`;
     n++;
   }
-  if (!first) return '';
-  if (n === 1) return `${UNIT_NAMES[first.kind] ?? first.kind} ${text}${first.rank > 0 ? ` · Rank ${first.rank}` : ''}`; // issue #169: and its rank
+  const rank = selectionRank(units), tail = rank ? ` · Rank ${rank}` : ''; // issue #169: the same rank as the chevrons
+  if (!first) { const u = rank ? units.find((k) => !k.building) : null; return u ? `${UNIT_NAMES[u.kind] ?? u.kind}${tail}` : ''; } // a ranked unit without a plate number
+  if (n === 1) return `${UNIT_NAMES[first.kind] ?? first.kind} ${text}${tail}`;
   return n > SELECTION_SHOWN ? `${text} +${n - SELECTION_SHOWN}` : text;
 }
 
-/** The rank (1..3) whose chevrons the selection line shows: the one selected unit's with a plate number, else 0 (issue #169). */
+/** The rank (1..3) whose chevrons the selection line shows: the one selected unit's (buildings aside), with or without a plate number; 0 for several (issue #169). */
 export function selectionRank(units) {
   let rank = 0, n = 0;
-  for (const u of units) if (!u.building && shownNumber(u.serial)) { n++; rank = Math.min(3, u.rank | 0); }
+  for (const u of units) if (!u.building) { n++; rank = Math.min(3, u.rank | 0); }
   return n === 1 ? rank : 0;
 }
 

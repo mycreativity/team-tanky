@@ -2,8 +2,9 @@
 // (RULES.cost), a placed building at its cost (RULES.structure.<kind>.cost), the HQ at RULES.artillery.hqValue (valueOf, the same
 // worth the Scorpion's auto-fire weighs). The shooter of the last hit gets it all: a direct hit, a splash (a Beetle's shell, a
 // Scorpion rocket), whichever shell took the last hit point (combat.js `dead` with `by`, hq.js damageHq, structures.js
-// damageStructure). Only a live unit of the other side is credited: a turret or the HQ launcher has no rank, a shooter that died
-// before its shell landed gets nothing, and an own unit killed by friendly splash counts for nobody.
+// damageStructure). Only a unit of the other side is credited, alive or dying in the same step (a mutual kill counts; it raises
+// no 'rank' event); a turret or the HQ launcher has no rank, a shooter dead before this step gets nothing, and an own unit killed
+// by friendly splash counts for nobody. A building still being built counts at its cost x the share built (`built`).
 // Rank 1 at RULES.rank.at.1 x its own price, rank 2 at at.2 x, rank 3 at at.3 x (rankFor: the thresholds reached, so their order
 // does not matter). Per rank the unit's hit chance is times RULES.rank.hit and its reload times RULES.rank.reload (combat.js
 // hitChance and setReload, artillery.js endVolley). The rank lives on the tank object: a repair keeps it, the wreck has none.
@@ -36,11 +37,11 @@ export const rankReload = (shooter) => RULES.rank.reload ** (shooter.rank ?? 0);
 /** Credits the live unit `by` (an id) with destroying `victim` (a unit, a placed building or an HQ, before or after it left the lists); raises its rank. */
 export function creditKill(match, by, victim) {
   if (!(by >= 0)) return; // an HQ launcher (negative id) or no shooter
-  const t = match.tanks.find((k) => k.id === by);
-  if (!t || !(t.hp > 0) || t.side === victim.side) return; // a turret (not a tank), a dead shooter, a friendly kill
-  t.killValue = (t.killValue ?? 0) + valueOf(victim);
+  const t = match.tanks.find((k) => k.id === by); // a unit that died in this step is still in the list (combat.js removes the dead at its end)
+  if (!t || t.side === victim.side) return; // a turret (not a tank), a shooter dead before this step, a friendly kill
+  t.killValue = (t.killValue ?? 0) + valueOf(victim) * Math.min(1, victim.built ?? 1); // a building still going up: its cost x the share built
   const rank = rankFor(t.kind, t.killValue);
   if (rank <= (t.rank ?? 0)) return;
   t.rank = rank;
-  match.events.push({ type: 'rank', id: t.id, side: t.side, kind: t.kind, serial: t.serial ?? 0, rank });
+  if (t.hp > 0) match.events.push({ type: 'rank', id: t.id, side: t.side, kind: t.kind, serial: t.serial ?? 0, rank });
 }

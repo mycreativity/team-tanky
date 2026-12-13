@@ -168,6 +168,7 @@
   --host: url("./assets/ui/host.svg");
   /* issue #169: one rank chevron (a mask, coloured by --accent), 14 x 6 px, stacked one per rank */
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 6'%3E%3Cpath d='M1.5 5L7 1.5 12.5 5' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --chevron-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 6'%3E%3Cpath d='M1.5 5L7 1.5 12.5 5' fill='none' stroke='%23000' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); /* the same chevron, thicker: its dark edge */
   --still-light: url("./assets/ui/kit-light.jpg");   /* ?kit: the island's brightest sand and its darkest forest */
   --still-dark: url("./assets/ui/kit-dark.jpg");
   --level-still: url("./assets/levels/island_03.jpg");   /* behind the loading screen: the island from above */
@@ -1134,8 +1135,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
 #health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--accent); }
 #health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: var(--on-glass-dim); transform-origin: left center; }
 /* Ranks (issue #169, ui/health_bars.js): 1-3 chevrons over a unit's bar, the same size near and far; a ranked unit at full
-   health shows only them (data-bar="off"). The outer box casts the dark edge, the inner one is the masked yellow. */
-#health-bars .health-rank { display: none; position: absolute; left: 50%; bottom: calc(100% + 2px); width: 14px; transform: translateX(-50%); filter: var(--icon-shadow-hud); }
+   health shows only them (data-bar="off"). The outer box is the dark edge (a thicker chevron mask, no filter: cheap with 64 slots), the inner one the yellow. */
+#health-bars .health-rank { display: none; position: absolute; left: 50%; bottom: calc(100% + 2px); width: 14px; transform: translateX(-50%); background: var(--glass-solid); -webkit-mask: var(--chevron-edge) top / 14px 6px repeat-y; mask: var(--chevron-edge) top / 14px 6px repeat-y; }
 #health-bars .health-bar[data-rank] .health-rank { display: block; }
 #health-bars .health-bar[data-rank="1"] .health-rank { height: 6px; }
 #health-bars .health-bar[data-rank="2"] .health-rank { height: 12px; }

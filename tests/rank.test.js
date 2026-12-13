@@ -73,6 +73,29 @@ test('a shared kill: only the shooter of the last hit gets the value', () => {
   assert.deepEqual([a.killValue, b.killValue], [0, RULES.cost.light]);
 });
 
+test('a mutual kill: a shooter that dies in the same step still gets the credit (no rank event)', () => {
+  const { m, add } = setup();
+  const a = add(0, 'buggy', 200), b = add(1, 'light', 200, 150);
+  a.hp = b.hp = 1;
+  shell(m, a, { target: b, to: b });
+  shell(m, b, { target: a, to: a });
+  stepMatch(m);
+  const ev = drainEvents(m);
+  assert.ok(!m.tanks.includes(a) && !m.tanks.includes(b), 'both died');
+  assert.equal(a.killValue, RULES.cost.light);
+  assert.equal(b.killValue, RULES.cost.buggy);
+  assert.equal(ev.filter((e) => e.type === 'rank').length, 0, 'no rank-up news for a dead unit');
+});
+
+test('a building still being built credits its cost x the share built', () => {
+  const { m, add } = setup();
+  const t = add(0, 'heavy', 200);
+  creditKill(m, t.id, { id: STRUCTURE_ID + 5, side: 1, kind: 'workshop', built: 0.25 });
+  assert.equal(t.killValue, RULES.structure.workshop.cost * 0.25);
+  creditKill(m, t.id, { id: STRUCTURE_ID + 6, side: 1, kind: 'gunTurret', built: 1 });
+  assert.equal(t.killValue, RULES.structure.workshop.cost * 0.25 + RULES.structure.gunTurret.cost);
+});
+
 test('splash kills (a Beetle shell, a Scorpion rocket) credit the shooter; several in one blast add up', () => {
   for (const [kind, arty] of [['mortar', false], ['artillery', true]]) {
     const { m, add } = setup();
@@ -95,9 +118,10 @@ test('no credit for a turret, the HQ launcher, a dead shooter or a friendly kill
   creditKill(m, own.id, { id: STRUCTURE_ID + 3, side: 1, kind: 'gunTurret' });
   assert.equal(own.killValue, RULES.structure.gunTurret.cost);
   assert.equal(own.rank, 1);
-  own.hp = 0;
+  m.tanks = m.tanks.filter((k) => k !== own);
   creditKill(m, own.id, foe);
-  assert.equal(own.killValue, RULES.structure.gunTurret.cost, 'a shooter dead before its shell landed gets nothing');
+  assert.equal(own.killValue, RULES.structure.gunTurret.cost, 'a shooter dead before this step (gone from the list) gets nothing');
+  m.tanks.push(own);
   creditKill(m, foe.id, { id: -1, side: 0, kind: 'hq' });
   assert.equal(foe.rank, 3, 'the HQ at artillery.hqValue');
   const ev = drainEvents(m).filter((e) => e.type === 'rank');

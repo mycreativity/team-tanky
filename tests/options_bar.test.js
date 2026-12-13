@@ -137,3 +137,13 @@ test('issue #169: the chevrons show over whichever line the one selected unit ha
     globalThis.document = saved;
   }
 });
+
+test('issue #169: the rank text and the chevrons agree, also for a ranked unit without a plate number', async () => {
+  const { selectionLabel, selectionRank } = await import('../src/ui/options_bar.js');
+  assert.equal(selectionLabel([{ kind: 'light', serial: 0, rank: 1 }]), 'Jackal · Rank 1');
+  assert.equal(selectionRank([{ kind: 'light', serial: 0, rank: 1 }]), 1);
+  assert.equal(selectionLabel([{ kind: 'light', serial: 0, rank: 0 }]), '', 'no number, no rank: no line, as before');
+  const two = [{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 0, rank: 1 }];
+  assert.equal(selectionLabel(two), 'Bison #14', 'two units: no rank text ...');
+  assert.equal(selectionRank(two), 0, '... and no chevrons');
+});

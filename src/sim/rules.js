@@ -178,7 +178,8 @@ export const RULES = {
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at artillery.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
   // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. Today both are 1, so a rank changes no
-  // fight yet (the ranks are counted and shown); #170 sets the proposed 1.1 and 0.92 (wiki Research-2026-12-12-unit-balance).
+  // fight yet (the ranks are counted and shown); #170 sets the proposed 1.1 and 0.92 (wiki Research-2026-12-12-unit-balance) and gives the
+  // HQ a rank value of its own: today an HQ kill counts artillery.hqValue (1M) and so gives rank 3 at once.
   rank: { at: { 1: 1, 2: 2, 3: 4 }, hit: 1, reload: 1 },
   abandonTime: 120, // seconds with both players gone before a match ends
   // The computer player's macro policy (story 12, src/sim/bot_brain.js): the sampling temperature per difficulty (low: it nearly always takes the model's top choice).
