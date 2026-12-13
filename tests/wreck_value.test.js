@@ -52,6 +52,16 @@ test('a delivered wreck pays price x the share of its kind (own and enemy), neut
   });
 });
 
+test('an own wreck pays wreckOwn end to end (the side flip), not wreckEnemy', () => {
+  with_('heavy', { wreckOwn: 0.6, wreckEnemy: 0.1 }, () => {
+    const p = near(0, 70), m = setup([{ id: 900, side: 0, kind: 'heavy', x: p.x, z: p.z }]);
+    orderSalvage(m, 0, [m.tanks[0].id], 900);
+    const ev = [];
+    for (let i = 0; i < 30 * 90; i++) { stepMatch(m); ev.push(...drainEvents(m)); }
+    assert.equal(ev.find((e) => e.type === 'salvaged')?.value, Math.round(RULES.cost.heavy * 0.6));
+  });
+});
+
 test('salvage auto takes the wreck worth more when two lie equally far, not the lower id', () => {
   const a = near(0, 90, 30), b = near(0, 90, -30); // the tank stands at dz 0: both 30 m to the side, equally far
   const wrecks = [{ id: 900, side: 1, kind: 'light', x: a.x, z: a.z }, { id: 901, side: 1, kind: 'light', x: b.x, z: b.z }];
@@ -61,6 +71,17 @@ test('salvage auto takes the wreck worth more when two lie equally far, not the 
   assert.equal(pick(), 900);
   with_('buggy', { wreckEnemy: 1 }, () => assert.ok(wreckValue(wrecks[1], 0) > wreckValue(wrecks[0], 0))); // ... until its wreck is worth more
   with_('buggy', { wreckEnemy: 1 }, () => assert.equal(pick(), 901, 'the wreck worth more wins the tie'));
+});
+
+test('salvage auto ties on own wrecks follow wreckOwn too', () => {
+  const a = near(0, 90, 30), b = near(0, 90, -30);
+  const m = setup([{ id: 900, side: 0, kind: 'light', x: a.x, z: a.z }, { id: 901, side: 0, kind: 'buggy', x: b.x, z: b.z }]);
+  with_('buggy', { wreckOwn: 1 }, () => {
+    assert.ok(wreckValue(m.wrecks[1], 0) > wreckValue(m.wrecks[0], 0));
+    orderAuto(m, 0, [m.tanks[0].id], true);
+    for (let i = 0; i < 40; i++) stepMatch(m);
+    assert.equal(m.tanks[0].fetch, 901);
+  });
 });
 
 test('the new leaves work in a published rules diff, within their limits', () => {
