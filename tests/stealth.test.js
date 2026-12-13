@@ -202,3 +202,21 @@ test('track stamps of a unit hidden by stealth stay in the fog memory\'s hidden 
     assert.equal(mem.tracks.count, 1, 'an own stamp at the plain radius, whatever its stealth');
   });
 });
+
+test('a hidden shooter\'s shot carries no flight, arc or lob and its hit no dx, dz (bearing x flight would give the muzzle away); a revealed one\'s do', () => {
+  with_('light', { stealth: 0.8 }, () => {
+    const { m, a, b } = duel(0.9 * R);
+    const shot = { type: 'shot', id: b.id, shell: 7, target: a.id, x: b.x, y: 2, z: b.z, to: { x: a.x, y: 1, z: a.z }, flight: 0.4, arc: 3, lob: true };
+    const hit = { type: 'hit', id: a.id, shell: 7, x: a.x, y: 1, z: a.z, dx: -1, dz: 0, damage: 10, hp: 90, shooter: b.id };
+    const hidden = wire(encodeSnap(m, [shot, hit], 0, 0)).events;
+    assert.equal(hidden.length, 2, 'both told: the impact is seen');
+    for (const f of ['id', 'x', 'y', 'z', 'flight', 'arc', 'lob']) assert.equal(f in hidden[0], false, `shot without ${f}`);
+    for (const f of ['dx', 'dz', 'shooter']) assert.equal(f in hidden[1], false, `hit without ${f}`);
+    b.revealUntil = m.time + 1;
+    const shown = wire(encodeSnap(m, [shot, hit], 0, 0)).events;
+    for (const f of ['id', 'x', 'y', 'z', 'flight', 'arc', 'lob']) assert.equal(f in shown[0], true, `revealed: shot keeps ${f}`);
+    for (const f of ['dx', 'dz']) assert.equal(f in shown[1], true, `revealed: hit keeps ${f}`);
+    assert.equal('shooter' in shown[1], false, 'the shooter field never goes to a side');
+    assert.equal(wire(encodeSnap(m, [hit], 0, null)).events[0].dx, -1, 'a spectator gets all');
+  });
+});

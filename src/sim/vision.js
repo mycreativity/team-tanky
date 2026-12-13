@@ -249,7 +249,15 @@ export function maskEvent(match, side, e) {
     if (match.structures?.find((k) => k.id === e.id)?.seen[side]) return e;
     const { id, ...rest } = e; return rest;
   }
-  if (e.type === 'shot' && shooterHidden(match, side, e.id, e.x, e.z)) { const { id, x, y, z, ...rest } = e; return rest; } // no id, no muzzle: only the impact (#167)
+  // A hidden unit shooter (#167): its shot without id, muzzle, flight, arc and lob, its hit without the shell's way (dx, dz): bearing x flight
+  // time x shell speed would give the muzzle away. Only the impact shows.
+  if (e.type === 'shot' && shooterHidden(match, side, e.id, e.x, e.z)) { const { id, x, y, z, flight, arc, lob, ...rest } = e; return rest; }
+  if (e.type === 'hit' && 'shooter' in e) {
+    const { shooter, ...rest } = e; // never sent to a side
+    const t = isTankId(shooter) ? match.tanks.find((k) => k.id === shooter) : null;
+    if (isTankId(shooter) && (!t || !(t.side === side || seesTank(match, side, t)))) { delete rest.dx; delete rest.dz; }
+    return rest;
+  }
   if (e.type === 'destroyed' && e.by >= STRUCTURE_ID) { // a turret's kill: its id only once seen
     if (match.structures?.find((k) => k.id === e.by)?.seen[side]) return e;
     const { by, ...rest } = e; return rest;

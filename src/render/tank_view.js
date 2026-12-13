@@ -1513,7 +1513,8 @@ export function createTankView(stage, level, models, opts = {}) {
    */
   function scorch(id, x, y, z, dx, dz, rand = Math.random) {
     const t = tanks.get(id);
-    if (!t || !(dx || dz)) return;
+    if (!t) return;
+    if (!(dx || dz)) { const a = rand() * 2 * Math.PI; dx = Math.cos(a); dz = Math.sin(a); } // a hidden shooter's hit carries no way (vision.js maskEvent, #167): any side
     t.lod.updateMatrixWorld(true);
     const hull = t.meshes[0], top = t.pivots[0];
     const onTop = rand() < 0.4;
