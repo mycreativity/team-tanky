@@ -1,0 +1,3 @@
+{"name": "commander", "model": "google/gemini-nano-banana-2.1", "aspect": "2:3", "size": "1K", "refs": 1, "cost": 0.038865, "credit_delta": 0.0, "credit_left": 2.579416, "seconds": 9.2, "files": ["img/raw/commander.png"]}
+{"name": "hangar", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 1, "cost": 0.039447, "credit_delta": 0.0, "credit_left": 2.579416, "seconds": 10.3, "files": ["img/raw/hangar.png"]}
+{"name": "tanks-grey", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 3, "cost": 0.0462765, "credit_delta": 0.0, "credit_left": 2.579416, "seconds": 16.3, "files": ["img/raw/tanks-grey.png"]}

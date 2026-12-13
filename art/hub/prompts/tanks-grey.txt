@@ -1,0 +1,7 @@
+A 21:9 sheet of three tank pictures for the home screen of a real-time strategy game, laid out as a grid of 3 columns and 1 row. Each tank sits in its own cell; the cells are separated by wide, flat, pure magenta (#FF00FF) gutters, and a magenta margin runs around the whole sheet. Nothing crosses a gutter. Inside each cell the background is one flat, even, pure chroma green (#00FF00) with no floor, gradient or shadow, so each tank can be cut out cleanly.
+
+Every tank is shown whole, in the same three-quarter front view from slightly above eye height, its nose pointing to the lower left, filling most of its cell with a small green margin. All three wear the same plain flat matte grey factory primer instead of camouflage: a new recruit's tanks, clean but used, with a little dust on the lower hull and tracks. Left to right: the heavy tracked main battle tank in image 1, with its long cannon; the light wheeled tank in image 2; the small fast open buggy with a machine gun in image 3. Each has the exact shape of its reference: take only the shape from images 1, 2 and 3, not their pale studio background, their colour or their camera angle.
+
+Light: cool blue-grey overhead hangar light with a warm rim light from the right. Style: painterly stylised realism with bold simplified shapes, serious and grounded, not toy-like, not playful.
+
+All plates are blank and unmarked. Nothing green or pink on the tanks. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no border inside the cells.
