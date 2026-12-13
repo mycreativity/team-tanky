@@ -310,3 +310,14 @@ test('story 15: units parked by the repair door do not stop a queued unit from l
   assert.ok(m.tanks.length > before && !u.exit, 'the new unit is out');
   for (const o of m.tanks) if (o !== u) assert.ok(Math.hypot(o.x - u.x, o.z - u.z) >= RULES.light.bodyRadius * 2 - 0.3, 'no overlap with a parked tank');
 });
+
+test('issue #169: a repair keeps the unit\'s rank and the value it destroyed', () => {
+  const m = setup([40]);
+  const t = m.tanks[0];
+  t.rank = 2; t.killValue = 250000;
+  assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
+  run(m, 120, () => !t.repair && !t.exit);
+  assert.equal(t.hp, RULES.light.hp, 'mended');
+  assert.ok(m.tanks.includes(t), 'the same unit');
+  assert.deepEqual([t.rank, t.killValue], [2, 250000]);
+});

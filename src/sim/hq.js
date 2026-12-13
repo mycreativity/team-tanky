@@ -18,6 +18,7 @@
 
 import { BASE_HQ, baseDistance } from '../world/level.js';
 import { RULES } from './rules.js';
+import { creditKill } from './rank.js';
 import { baseOf, islandCentre } from './match.js';
 import { STRUCTURES, isStructureId, liveStructure } from './structures.js';
 
@@ -50,6 +51,7 @@ export function damageHq(match, hq, dmg, by) {
   if (hq.hp > 0) return;
   hq.hp = 0;
   match.events.push({ type: 'destroyed', id: hq.id, side: hq.side, kind: 'hq', x: hq.x, z: hq.z, heading: hq.heading, by });
+  creditKill(match, by, hq); // rank.js (issue #169)
   addSoot(match, hq.x, hq.z, RULES.soot.hq);
   hqLost(match, hq.side);
 }

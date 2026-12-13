@@ -205,6 +205,7 @@ export function eventVisibleTo(match, side, e) {
       const t = match.tanks.find((k) => k.id === e.id);
       return !!t && seesTank(match, side, t);
     }
+    case 'rank': return e.side === side; // issue #169: a rank-up is news for its own side; the enemy sees the rank on a seen unit's tuple
     case 'fireLost': case 'fireEnded': return e.side === side; // story 01, issue #160: a Scorpion's manual target lost or gone (artillery.js): its side only
     case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;

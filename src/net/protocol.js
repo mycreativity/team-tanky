@@ -118,7 +118,8 @@
 //            then (story 01, appended) deploy 0 packed | 1 unfolding | 2 unfolded | 3 folding and unfold 0..1 (the Scorpion's legs
 //            and pod, src/sim/artillery.js; 0 and 0 for every other kind), then (Task 9, appended) serial: the unit number on its
 //            plates (tank.serial: the shown tactical number 10..99 since #111, offset per match by unitNumber in
-//            src/sim/unit_numbers.js, wrapping after 90 units of a side; 0 none)
+//            src/sim/unit_numbers.js, wrapping after 90 units of a side; 0 none), then (issue #169, appended) rank 0..3 (src/sim/rank.js: own units
+//            and seen enemy units only, as every field here; a fog-memory ghost carries 0)
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
@@ -190,8 +191,9 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * would show no buildings after the first snap without them and an empty track log after such a full. 6 (issue #139): the shell
  * tuple ends with the `lob` flag (a Beetle's mortar round); a page of 5 would draw it as a rocket. 7 (issue #160): the Scorpion fires by
  * itself; its fire order may name a target id and its route's `fire` may be {id, kind}; a page of 6 would still wait for [Fire].
+ * 8 (issue #169): the tank tuple ends with the unit's rank and the event 'rank' tells its side of a rank-up; a page of 7 would show no chevrons.
  */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -278,7 +280,7 @@ function coord(v) {
 const PHASES = ['go', 'in', 'out'];
 
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -513,10 +515,10 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair, deploy, unfold, serial} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair, deploy, unfold, serial, rank} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
 export function decodeTank(a) {
   const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0, building: a[11][4] || null } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0 } : null, deploy: a[13] ?? 0, unfold: a[14] ?? 0, serial: a[15] ?? 0 };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0, building: a[11][4] || null } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0 } : null, deploy: a[13] ?? 0, unfold: a[14] ?? 0, serial: a[15] ?? 0, rank: a[16] ?? 0 };
 }
 
 function decodeShell(a) {

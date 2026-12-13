@@ -15,7 +15,7 @@ export const BY_KEY = {
   damageSlow: 'Damage', splashFriendly: 'Damage', damageTable: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
   trees: 'Trees', build: 'Buildings', structure: 'Workshop', turretCap: 'Turrets',
-  soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player',
+  soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player', rank: 'Ranks',
 };
 /** The group of a top-level RULES key; `sub` (the second part of the path) puts the turret kinds of `structure` in 'Turrets'. */
 export const groupOf = (key, sub) => (key === 'structure' && /Turret$/.test(sub ?? '') ? 'Turrets' : GROUPS[key] ?? BY_KEY[key] ?? 'Other');
@@ -241,6 +241,11 @@ const E = {
   'bot.easy': 'Sampling temperature of the easy computer player (its learned choices, ai/rts_bot.onnx). Higher: more random, weaker play; lower: closer to the model\'s best choice.',
   'bot.normal': 'Sampling temperature of the normal computer player (the default). Higher: more random; lower: more like its best choice.',
   'bot.hard': 'Sampling temperature of the hard computer player. Lower: nearly always the model\'s best choice; higher: more random.',
+  'rank.at.1': 'Rank 1 comes when a unit has destroyed this many times its own price in value (units at their price, buildings at their cost, the HQ at artillery.hqValue; the last hit counts). Higher: rank 1 takes more kills.',
+  'rank.at.2': 'Rank 2 comes at this many times the unit\'s own price destroyed (2 = twice its price). Higher: rank 2 takes more kills.',
+  'rank.at.3': 'Rank 3 (the highest) comes at this many times the unit\'s own price destroyed (4 = four times). Higher: a veteran is rarer.',
+  'rank.hit': 'Factor on a unit\'s hit chance per rank (1.1: rank 2 hits 1.21 times as often). 1 = ranks change no fight, as now. Higher: a veteran is worth repairing instead of replacing.',
+  'rank.reload': 'Factor on a unit\'s reload per rank (0.92: rank 3 reloads in 0.78 of the time). 1 = ranks change no fight, as now. Lower: a veteran fires faster.',
   abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',
 };
 
