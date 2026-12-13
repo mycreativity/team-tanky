@@ -135,6 +135,7 @@
   --tile: 46px;                   /* a tile in the bottom dock (build or action; #136: 8/9 of 52) */
   --tile-foot-h: 16px;
   --dock-pad: 5px;                /* round the tiles in the bottom dock */
+  --screen-corner: 34px;          /* a phone's rounded screen corner (radius up to ~62 px): the least room right of the bottom dock that keeps its last tile whole with the dock on the bottom edge (#187) */
   --dock-gap: 3.5px;                /* between two tiles */
   --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
   --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
@@ -798,7 +799,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  padding: 0 max(var(--space-2), var(--safe-r)) var(--safe-b) var(--edge-s);
+  padding: 0 max(var(--space-2), var(--safe-r)) 0 var(--edge-s);
   color: var(--on-glass);
   font: var(--weight-strong) var(--text-m)/1.2 var(--font-body);
   text-align: right;
@@ -820,7 +821,8 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   gap: var(--dock-gap);
   box-sizing: content-box;
   height: var(--tile);
-  padding: var(--dock-pad) calc(var(--dock-pad) + var(--safe-r)) calc(var(--dock-pad) + var(--safe-b)) var(--dock-pad);
+  /* On the bottom edge, under the home indicator (#187); at the right only the rounded corner's room, on a screen that has one (a safe area). */
+  padding: var(--dock-pad) calc(var(--dock-pad) + min(max(var(--safe-r), var(--safe-b)), var(--screen-corner))) var(--dock-pad) var(--dock-pad);
   border-top: 1px solid var(--panel-border);
   border-left: 1px solid var(--panel-border);
   border-radius: var(--radius-dock) 0 0 0;
@@ -830,6 +832,9 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   animation: kit-fade var(--enter) both;
 }
 :is(#build-menu, #options)[hidden] { display: none; }
+/* A touch screen (a phone, a tablet): bigger tiles, the unit pictures easier to see (#187). The kit's stages are a phone. */
+@media (pointer: coarse) { #controls { --tile: 56px; } }
+#kit .kit-stage #controls { --tile: 56px; }
 /* Never both: a building's menu wins (opening one drops the unit selection anyway). */
 #controls:has(#build-menu:not([hidden])) :is(#options, .option-status) { display: none; }
 /* While a menu is open the first-match hint moves to the top, clear of it (as .hint-top). */
@@ -867,7 +872,7 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 :is(#controls .buy-button, #controls .build-card, .kit-tile):is(:active, .is-pressed) { background: linear-gradient(var(--steel-light), var(--steel-light)); }
 :is(#controls .buy-button, #controls .build-card, .kit-tile):is(.is-building, .is-selected) { box-shadow: inset 0 0 0 2px var(--accent); }
 #controls :is(.buy-button, .build-card) .tile-picture { position: absolute; inset: 0 0 var(--tile-foot-h) 0; pointer-events: none; }
-#controls :is(.buy-picture, .build-picture) { position: absolute; left: -3px; top: -3px; width: 52px; height: 33px; object-fit: contain; filter: var(--tile-picture); pointer-events: none; }
+#controls :is(.buy-picture, .build-picture) { position: absolute; left: calc(var(--tile) * -0.065); top: calc(var(--tile) * -0.065); width: calc(var(--tile) * 1.13); height: calc(var(--tile) * 0.72); /* 52 × 33 at 46 px */ object-fit: contain; filter: var(--tile-picture); pointer-events: none; }
 #controls .build-card .build-picture[hidden] { display: none; }
 #controls :is(.buy-button, .build-card) .tile-foot {
   position: absolute;
