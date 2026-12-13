@@ -135,7 +135,8 @@
   --tile: 46px;                   /* a tile in the bottom dock (build or action; #136: 8/9 of 52) */
   --tile-foot-h: 16px;
   --dock-pad: 5px;                /* round the tiles in the bottom dock */
-  --screen-corner: 34px;          /* a phone's rounded screen corner (radius up to ~62 px): the least room right of the bottom dock that keeps its last tile whole with the dock on the bottom edge (#187) */
+  --screen-corner: 38px;          /* a phone's rounded screen corner (radius up to ~62 px): room right of the bottom dock that keeps its last tile whole with the dock on the bottom edge (#187) */
+  --dock-h: calc(var(--tile) + 2 * var(--dock-pad) + 1px); /* the bottom dock's height on the bottom edge: what a line at the bottom centre keeps clear of */
   --dock-gap: 3.5px;                /* between two tiles */
   --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
   --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
@@ -832,9 +833,10 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   animation: kit-fade var(--enter) both;
 }
 :is(#build-menu, #options)[hidden] { display: none; }
-/* A touch screen (a phone, a tablet): bigger tiles, the unit pictures easier to see (#187). The kit's stages are a phone. */
-@media (pointer: coarse) { #controls { --tile: 56px; } }
-#kit .kit-stage #controls { --tile: 56px; }
+/* A touch screen (a phone, a tablet): bigger tiles, the unit pictures easier to see (#187); on a narrow screen (under ~800 px) they
+   shrink back towards 46 px, so a full building menu still fits right of the side switch. The kit's stages are an 844 px phone. */
+@media (pointer: coarse) { html[lang] { --tile: min(56px, max(46px, 7vw)); } } /* [lang]: outranks the token block's :root */
+#kit .kit-stage { --tile: 56px; --dock-h: calc(var(--tile) + 2 * var(--dock-pad) + 1px); } /* re-derived: the root's was computed from the root's tile */
 /* Never both: a building's menu wins (opening one drops the unit selection anyway). */
 #controls:has(#build-menu:not([hidden])) :is(#options, .option-status) { display: none; }
 /* While a menu is open the first-match hint moves to the top, clear of it (as .hint-top). */
@@ -923,7 +925,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line
 #build-hint {
   position: absolute;
   left: 50%;
-  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + var(--control) + var(--bubble-h) + 3 * var(--space-3)); /* above the first-match hint line (#hint) */
+  bottom: calc(max(max(var(--edge), env(safe-area-inset-bottom)) + var(--control), var(--dock-h)) + var(--bubble-h) + 3 * var(--space-3)); /* above the first-match hint line (#hint) */
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -1624,7 +1626,7 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 #hint {
   position: fixed;
   left: 50%;
-  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + var(--control) + var(--space-3));
+  bottom: calc(max(max(var(--edge), env(safe-area-inset-bottom)) + var(--control), var(--dock-h)) + var(--space-3)); /* clear of [Box] and of the bottom dock (#187) */
   z-index: 17;
   max-width: 90vw;
   transform: translateX(-50%);
@@ -1965,7 +1967,7 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage #loading-mark { width: 56px; height: 56px; }
 /* Page-wide rules (a banner or an open menu anywhere moves or hides every hint) must not reach across stages. */
 #kit .kit-stage #hint.hint-on { visibility: visible; opacity: 1; }
-#kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(var(--edge) + var(--control) + var(--space-3)); }
+#kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(max(var(--edge) + var(--control), var(--dock-h)) + var(--space-3)); }
 #kit .kit-on-glass { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-5); padding: var(--space-4) var(--space-5); }
 /* The marks the game draws on the terrain in WebGL, redrawn here from their mirrored tokens. */
 #kit .kit-marks { position: absolute; left: 60px; top: 110px; display: flex; align-items: center; gap: var(--space-4); }
