@@ -15,3 +15,4 @@
 {"name": "commander-real-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "3:2", "size": "1K", "refs": 1, "cost": 0.04221, "credit_delta": 0.0, "credit_left": 2.4548275, "seconds": 11.7, "files": ["img/raw/commander-real-sheet.png"]}
 {"name": "commander-final", "model": "google/gemini-nano-banana-2.1", "aspect": "9:16", "size": "1K", "refs": 2, "cost": 0.0412095, "credit_delta": 0.0, "credit_left": 2.4126175, "seconds": 10.3, "files": ["img/raw/commander-final.png"]}
 {"name": "commander-final-b", "model": "google/gemini-nano-banana-2.1", "aspect": "9:16", "size": "1K", "refs": 1, "cost": 0.0396, "credit_delta": 0.04121, "credit_left": 2.3714079999999997, "seconds": 15.5, "files": ["img/raw/commander-final-b.png"]}
+{"name": "stickers-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "5:4", "size": "1K", "refs": 0, "cost": 0.0408255, "credit_delta": 0.0, "credit_left": 2.331808, "seconds": 11.4, "files": ["img/raw/stickers-sheet.png"]}

@@ -55,3 +55,9 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - commander-final came out in the cartoon style of the old commander (outlines, flat colour) and cut off at the thighs: reference 1 (commander-current) pulled the style.
 - Retry: 9:16, 1K, only commander-real-2 as reference; framing (cap to knees, belt, cargo trousers) in words; "no outlines" stated.
 - Prediction: the painted film-still look of #2, full figure to the knees on flat magenta. Risk: legs invented differently from the old figure; magenta tint on the rim light edge.
+
+## stickers-sheet (#190)
+- Owner: ~30 stickers on one image, numbered so they can pick which go in the game; clear, few colours, little detail, simple ones for the start and cooler ones later, readable from a distance, using the space.
+- Call: 5:4, 1K, no references. Numbers are added in FigCraft, not in the image (no text in images).
+- Prediction: 6x5 die-cut stickers with white borders on charcoal, rows getting richer; row 5 most detailed.
+- Risks: thin detail creeping in on row 5; letters on the tank or shield; cells not square (5:4 sheet with 6x5 cells is nearly square); a pink tint in reds.
