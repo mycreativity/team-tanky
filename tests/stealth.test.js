@@ -207,7 +207,7 @@ test('a hidden shooter\'s shot carries no flight, arc or lob and its hit no dx, 
   with_('light', { stealth: 0.8 }, () => {
     const { m, a, b } = duel(0.9 * R);
     const shot = { type: 'shot', id: b.id, shell: 7, target: a.id, x: b.x, y: 2, z: b.z, to: { x: a.x, y: 1, z: a.z }, flight: 0.4, arc: 3, lob: true };
-    const hit = { type: 'hit', id: a.id, shell: 7, x: a.x, y: 1, z: a.z, dx: -1, dz: 0, damage: 10, hp: 90, shooter: b.id };
+    const hit = Object.defineProperty({ type: 'hit', id: a.id, shell: 7, x: a.x, y: 1, z: a.z, dx: -1, dz: 0, damage: 10, hp: 90 }, 'shooter', { value: b.id }); // as combat.js makes it
     const hidden = wire(encodeSnap(m, [shot, hit], 0, 0)).events;
     assert.equal(hidden.length, 2, 'both told: the impact is seen');
     for (const f of ['id', 'x', 'y', 'z', 'flight', 'arc', 'lob']) assert.equal(f in hidden[0], false, `shot without ${f}`);

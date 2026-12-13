@@ -139,8 +139,8 @@
 // Events (match.events, drained by drainEvents), small plain objects:
 //   {type: 'shot', id: shooter, shell, target, x, y, z, to, flight}  x, y, z the muzzle; to
 //                                                    and flight as the shell's, at launch
-//   {type: 'hit', id: target, shell, x, y, z, dx, dz, damage, hp, shooter}  the shell's end (or the wreck); shooter only on a shell's
-//                                                    hit on a unit, for vision.js maskEvent (stripped for a side, #167)
+//   {type: 'hit', id: target, shell, x, y, z, dx, dz, damage, hp, shooter}  the shell's end (or the wreck); shooter (not enumerable: never
+//                                                    serialised) only on a shell's hit on a unit, for vision.js maskEvent (#167)
 //   {type: 'miss', shell, x, y, z, water}                     where it lands
 //   {type: 'crater', x, z, r}                                 right after its miss
 //   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
@@ -651,7 +651,9 @@ function landOne(match, s, dead) {
       const damage = s.damage * damageFactor(s.weapon, armourOf(t.kind));
       t.hp -= damage;
       const dl = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z) || 1; // the shell's way, for the soot mark on the tank (view)
-      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage, hp: Math.max(0, t.hp), shooter: s.shooter, ...(s.splash > 0 && { blast: s.splash }) }); // shooter: for vision.js maskEvent only, never sent to a side (#167)
+      const hit = { type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage, hp: Math.max(0, t.hp), ...(s.splash > 0 && { blast: s.splash }) };
+      Object.defineProperty(hit, 'shooter', { value: s.shooter }); // for vision.js maskEvent only (#167): not enumerable, so never serialised or copied
+      events.push(hit);
       if (t.hp <= 0) dead.push({ tank: t, by: s.shooter });
     } else {
       // Destroyed meanwhile: the shell strikes the wreck (or the tank dying in this step).
