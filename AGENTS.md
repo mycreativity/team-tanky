@@ -32,5 +32,5 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
 11. **Standing decisions** (detail in Way of working):
     - build at high detail on the laptop first, then optimise for phones without visible loss;
     - never rebuild levels (`levels/*/build.py`) or overwrite exported level files;
-    - no build step and no new dependencies;
+    - no build step and no new dependencies; exception: a native Capacitor sign-in plugin in `app/package.json` (#181);
     - use individual agents (builder and reviewer), not workflows.
