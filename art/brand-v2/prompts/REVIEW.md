@@ -39,3 +39,9 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - **end-victory** (21:9; refs heavy_tracked_sheet, b-keyart). Predicted: a lone tank on a hilltop at sunrise, right quarter; wrecks in the valley left. Risk: the tank may land in the middle, under the card (asked for the right quarter and a calm middle).
 - **end-defeat** (21:9; refs img/bg-base.jpg, heavy_tracked_sheet, b-keyart). Predicted: the teal HQ burning at dusk, enemy silhouettes left. Risks: the screenshot's top-down view may pull the camera overhead (asked for its shape and colour only); the building may come out as a generic house.
 - **avatars-sheet-3** (1:1; ref avatars-sheet-2). Predicted: nine new characters on nine new colours, no repeats of sheet 2's grounds. Risks: the cat may come out cartoonish (style from image 1); "fur hat" may turn into a uniform cap with a badge (asked for plain gear, no insignia, no steel helmets).
+
+## commander-real-sheet (#190)
+- Call: 3:2, 1K, 1 reference (img/commander-current.png, the J03a commander exported from FigCraft).
+- Goal: the same commander, a little less "game", more natural/realistic; 6 treatments to choose from, then one final.
+- Prediction: 3x2 grid of the same eye-patched veteran with arms crossed; cells range from photo to painted. Likely drift: face changes between cells, eye patch may switch sides, cap may grow a badge.
+- Guards: identity, clothing and pose fixed by image 1 with a "take only" line; plain dark grey backgrounds for cutout; "plain cap with no badge"; no magenta or pink in cells (dark grey and olive only).
