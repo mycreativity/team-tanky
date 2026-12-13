@@ -45,3 +45,13 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Goal: the same commander, a little less "game", more natural/realistic; 6 treatments to choose from, then one final.
 - Prediction: 3x2 grid of the same eye-patched veteran with arms crossed; cells range from photo to painted. Likely drift: face changes between cells, eye patch may switch sides, cap may grow a badge.
 - Guards: identity, clothing and pose fixed by image 1 with a "take only" line; plain dark grey backgrounds for cutout; "plain cap with no badge"; no magenta or pink in cells (dark grey and olive only).
+
+## commander-final (#190)
+- Owner picked commander-real-2. Call: 9:16, 1K, 2 references (1: img/commander-current.png for framing and pose; 2: img/commander-real-2.jpg for style and light).
+- Prediction: one full figure, cap to below the knees, arms crossed, painted film-still look with warm left light, on flat magenta.
+- Risks guarded: haze and rim glow tinting the background (said "no haze, no glow spilling"); pink in the image (said none on the man); cropping at the top (said "nothing cut off"); a badge on the cap.
+
+## commander-final-b (#190)
+- commander-final came out in the cartoon style of the old commander (outlines, flat colour) and cut off at the thighs: reference 1 (commander-current) pulled the style.
+- Retry: 9:16, 1K, only commander-real-2 as reference; framing (cap to knees, belt, cargo trousers) in words; "no outlines" stated.
+- Prediction: the painted film-still look of #2, full figure to the knees on flat magenta. Risk: legs invented differently from the old figure; magenta tint on the rim light edge.
