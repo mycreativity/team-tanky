@@ -2,7 +2,7 @@ import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { STAMP_FLOATS, createTank } from '../src/sim/drive.js';
+import { STAMP_FLOATS, STAMP_SIDE1, createTank } from '../src/sim/drive.js';
 import { createMatch, orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
 import {
   MAX_MESSAGE_BYTES, MAX_IDS, parseClientMessage, encodeFull, encodeSnap, decodeSnap, decodeFull,
@@ -102,7 +102,8 @@ test('snap round-trips tank tuples', () => {
   assert.equal(snap.stamps.stride, STAMP_FLOATS);
   assert.equal(snap.stamps.data.length, (count - 1) * STAMP_FLOATS);
   for (let i = 0; i < snap.stamps.data.length; i++) {
-    assert.ok(Math.abs(snap.stamps.data[i] - match.tracks.data[STAMP_FLOATS + i]) <= 0.005, `stamp float ${i}`);
+    const want = i % STAMP_FLOATS === 4 ? (match.tracks.data[STAMP_FLOATS + i] | 0) & ~STAMP_SIDE1 : match.tracks.data[STAMP_FLOATS + i]; // the side bit stays off the wire (#167)
+    assert.ok(Math.abs(snap.stamps.data[i] - want) <= 0.005, `stamp float ${i}`);
   }
   assert.equal(decodeSnap(wire(encodeSnap(match, [], count, 0))).stamps.data.length, 0, 'nothing new');
 });

@@ -112,7 +112,7 @@ import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
-import { eventVisibleTo, maskEvent, seesTank, visibleTo } from './sim/vision.js';
+import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from './sim/vision.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
@@ -1410,7 +1410,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       shellsSeen.length = 0;
-      if (!match.result) for (const sh of match.shells) if (visibleTo(match, side, sh.from.x, sh.from.z) || visibleTo(match, side, sh.to.x, sh.to.z)) shellsSeen.push(sh);
+      if (!match.result) { const byId = tanksById(match); for (const sh of match.shells) if (shellVisibleTo(match, side, sh, byId)) shellsSeen.push(sh); } // none of a hidden shooter (#167)
       tanksSeen.length = 0;
       for (const t of match.tanks) if (seesTank(match, side, t)) tanksSeen.push(t); // no smoke from an enemy in the fog
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)

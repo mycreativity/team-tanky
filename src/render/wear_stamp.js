@@ -36,7 +36,7 @@
 // texels that changed, tile by tile; ten tanks far apart touch a few small rectangles, never
 // one rectangle across the island.
 //
-// A track stamp (src/sim/drive.js: x, z, heading, wet, flags = kind code (bits 0-3) + STAMP_PIVOT (16); one
+// A track stamp (src/sim/drive.js: x, z, heading, wet, flags = kind code (bits 0-3) + STAMP_PIVOT (16), and in the sim STAMP_SIDE1 (32, ignored here); one
 // every TRACK_SPACING metres driven, or one per TURN_STAMP rad turned on the spot) is two
 // bands, one under each track, at +-GAUGE[kind] metres from the stamp across the heading,
 // BAND[kind] metres wide and TRACK_SPACING + 2 STAMP_OVERLAP long, so stamps in a row join

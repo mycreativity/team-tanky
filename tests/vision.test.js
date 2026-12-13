@@ -196,13 +196,14 @@ test('fog review: routes hide a hidden target, towed by its salvage tank\'s spot
   assert.equal(encodeFull(m, 0).stats[1].shots, 4, 'the end screen compares both');
 });
 
-test('fog review: a hidden shooter keeps its muzzle flash but not its id; a hidden killer is not named', () => {
+test('fog review (#167 decision): a hidden shooter shows neither its id nor its muzzle, only the impact; a hidden killer is not named', () => {
   const m = duel({ x: 100, z: 100 }, { x: 300, z: 100 });
   const [a, b] = m.tanks;
   const shot = { type: 'shot', id: b.id, shell: 5, target: a.id, x: 300, y: 2, z: 100, to: { x: 105, y: 1, z: 100 }, flight: 1 };
   const [s] = encodeSnap(m, [shot], 0, 0).events;
   assert.equal(s.id, undefined, 'no id');
-  assert.equal(s.x, 300, 'but the position');
+  assert.deepEqual([s.x, s.y, s.z], [undefined, undefined, undefined], 'and no muzzle position');
+  assert.deepEqual(s.to, { x: 105, y: 1, z: 100 }, 'the impact end stays');
   assert.equal(encodeSnap(m, [shot], 0, 1).events[0].id, b.id, 'its own side keeps it');
   const hq = { ...shot, id: -2 };
   assert.equal(encodeSnap(m, [hq], 0, 0).events[0].id, -2, 'an HQ launcher is public');

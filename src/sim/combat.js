@@ -139,7 +139,8 @@
 // Events (match.events, drained by drainEvents), small plain objects:
 //   {type: 'shot', id: shooter, shell, target, x, y, z, to, flight}  x, y, z the muzzle; to
 //                                                    and flight as the shell's, at launch
-//   {type: 'hit', id: target, shell, x, y, z, dx, dz, damage, hp}     the shell's end (or the wreck)
+//   {type: 'hit', id: target, shell, x, y, z, dx, dz, damage, hp, shooter}  the shell's end (or the wreck); shooter (not enumerable: never
+//                                                    serialised) only on a shell's hit on a unit, for vision.js maskEvent (#167)
 //   {type: 'miss', shell, x, y, z, water}                     where it lands
 //   {type: 'crater', x, z, r}                                 right after its miss
 //   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
@@ -150,6 +151,7 @@
 // and never at one nearer than RULES[kind].minRange (a unit's centre distance, a building's gap): it then holds its fire, also on
 // an attack order. Chase, soft pick, orderAttack and matchBusy ask the same. Its shells and 'shot' events carry `lob: true`, and each
 // shot reveals it to the enemy for RULES[kind].revealTime s (`revealUntil`, as the Scorpion's volley). No extra match.rng draw.
+// Issue #167: every gun kind's own shot does the same when its revealTime is above 0 (0, no reveal, for the direct-fire kinds by default).
 //
 // A tank without a gun (hasGun: RULES[kind].range 0, the salvage tank) takes no attack order, never
 // aims or fires (its turret, the crane, follows its hull, or turns to the load in tow), has effectiveRange 0, and is shot at like any tank.
@@ -167,7 +169,7 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, topSpeedOf } from './rules.js';
+import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOf, topSpeedOf } from './rules.js';
 import { KINDS, armourOf, isIndirect, isManual, weaponOf } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
@@ -474,7 +476,7 @@ export function stepCombat(match) {
   const seesLive = (side, j) => {
     const o = live[j];
     if ((side !== 0 && side !== 1) || o.side === side || o.revealUntil > match.time) return true; // seesTank's own rules (a Scorpion's reveal can start in this loop)
-    if (inView[side][j] === 0) inView[side][j] = visibleTo(match, side, o.x, o.z) ? 1 : -1;
+    if (inView[side][j] === 0) inView[side][j] = visibleTo(match, side, o.x, o.z, stealthOf(o.kind)) ? 1 : -1;
     return inView[side][j] === 1;
   };
   for (let i = 0; i < live.length; i++) {
@@ -649,7 +651,9 @@ function landOne(match, s, dead) {
       const damage = s.damage * damageFactor(s.weapon, armourOf(t.kind));
       t.hp -= damage;
       const dl = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z) || 1; // the shell's way, for the soot mark on the tank (view)
-      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage, hp: Math.max(0, t.hp), ...(s.splash > 0 && { blast: s.splash }) });
+      const hit = { type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage, hp: Math.max(0, t.hp), ...(s.splash > 0 && { blast: s.splash }) };
+      Object.defineProperty(hit, 'shooter', { value: s.shooter }); // for vision.js maskEvent only (#167): not enumerable, so never serialised or copied
+      events.push(hit);
       if (t.hp <= 0) dead.push({ tank: t, by: s.shooter });
     } else {
       // Destroyed meanwhile: the shell strikes the wreck (or the tank dying in this step).
@@ -703,8 +707,8 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   if (lob) shell.lob = true;
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
-  if (lob) shooter.revealUntil = match.time + SIM_DT + rule.revealTime; // the enemy sees where it fires from (vision.js seesTank)
   const own = rule === RULES[shooter.kind]; // a tank's own gun, not the HQ launcher's or a turret's (their rule is a copy)
+  if (own && revealTimeOf(shooter.kind) > 0) shooter.revealUntil = match.time + SIM_DT + revealTimeOf(shooter.kind); // the enemy sees where it fires from (vision.js seesTank)
   const salvo = own ? salvoOf(shooter.kind) : 1;
   if (salvo > 1) {
     const left = (shooter.burst ? shooter.burst.left : salvo) - 1; // shots still to come after this one

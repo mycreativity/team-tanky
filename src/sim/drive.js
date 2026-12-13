@@ -37,8 +37,9 @@
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
 //     TURN_STAMP rad. The log has no maximum and never expires. A stamp is STAMP_FLOATS
 //     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (kinds.js code, bits 0-3)
-//     plus STAMP_PIVOT (16) when it was made turning on the spot. The view draws the tracks from
-//     it alone (src/render/wear_stamp.js), so it needs the kind (track gauge) and the pivot.
+//     plus STAMP_PIVOT (16) when it was made turning on the spot, plus STAMP_SIDE1 (32) when a side-1 tank made it (issue #167:
+//     the fog memory tests an enemy stamp at its kind's stealth; protocol.js strips the bit, it never goes on the wire). The view
+//     draws the tracks from it alone (src/render/wear_stamp.js), so it needs the kind (track gauge) and the pivot.
 //
 // Avoidance: other tanks and wrecks (`others`, circles of their body radius) are avoided in
 // three layers, all local, with no change to the navigation grid and no route search. With
@@ -129,6 +130,7 @@ const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one
 export const STAMP_FLOATS = 5; // x, z, heading, wet, flags (see the header)
 export const KIND_CODE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.code])); // a stamp's flags & 15
 export const STAMP_PIVOT = 16; // a stamp's flags bit: made turning on the spot
+export const STAMP_SIDE1 = 32; // a stamp's flags bit: made by a side-1 tank (#167; the fog memory only, stripped from the wire)
 
 // Avoidance (see the header).
 const PROBE = 13; // metres; how far ahead a heading is checked for others
@@ -696,13 +698,13 @@ function leaveTracks(nav, tank, tracks, moved, turn) {
       // The stamp lies where the tank passed the spacing mark, `back` metres behind it.
       const back = tank.odometer;
       const x = tank.x - Math.cos(tank.heading) * back, z = tank.z - Math.sin(tank.heading) * back;
-      addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0, KIND_CODE[tank.kind] ?? 0);
+      addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + (tank.side === 1 ? STAMP_SIDE1 : 0));
     }
   } else if (turn !== 0) {
     tank.turnOdometer += Math.abs(turn);
     while (tank.turnOdometer >= TURN_STAMP) {
       tank.turnOdometer -= TURN_STAMP;
-      addStamp(tracks, tank.x, tank.z, tank.heading, mudAt(nav, tank.x, tank.z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + STAMP_PIVOT);
+      addStamp(tracks, tank.x, tank.z, tank.heading, mudAt(nav, tank.x, tank.z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + STAMP_PIVOT + (tank.side === 1 ? STAMP_SIDE1 : 0));
     }
   }
 }

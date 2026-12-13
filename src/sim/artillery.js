@@ -53,7 +53,7 @@
 // The target choice draws nothing.
 // Stats: `volleys` per side when one starts; `artyDamage` (combat.js land(): what its rockets' blasts took off units and buildings).
 
-import { RULES, damageFactor, damageReloadOf, hurtShare, salvoGapOf, salvoOf, splashFriendlyOf } from './rules.js';
+import { RULES, damageFactor, damageReloadOf, hurtShare, revealTimeOf, salvoGapOf, salvoOf, splashFriendlyOf, stealthOf } from './rules.js';
 import { armourOf, isManual, weaponOf } from './kinds.js';
 import { SIM_DT, stopSoon, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
@@ -162,9 +162,9 @@ function aimScene(match, t) {
   const lo = Math.max(0, rule.minRange - splash), hi = rule.range + splash; // only these can be an aim point or lie in a blast round one
   // Cheap tests before the line-of-sight raycasts (this runs every step while it is deployed and loaded): the distance band, then
   // whether any own viewer has it within its radius (vision.js nearSight; a Scorpion revealed by its volley is seen without one).
-  const near = (o) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi && (o.revealUntil > match.time || nearSight(match, side, o.x, o.z, 0)); };
+  const near = (o, scale = 1) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi && (o.revealUntil > match.time || nearSight(match, side, o.x, o.z, 0, scale)); };
   const seenNow = [];
-  for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && near(o) && seesTank(match, side, o)) seenNow.push(o);
+  for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && near(o, stealthOf(o.kind)) && seesTank(match, side, o)) seenNow.push(o); // a unit at its stealth (#167)
   for (const b of match.hqs ?? []) if (b.side === foe && b.hp > 0 && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
   for (const b of match.structures ?? []) if (b.side === foe && b.hp > 0 && !b.ruin && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
   const weapon = weaponOf(t.kind), friendly = splashFriendlyOf(t.kind);
@@ -333,7 +333,7 @@ export function stepArtillery(match, t) {
     if (!t.fire && !seen(match, t.side, at)) { t.autoPick.next = 0; return; } // the kept auto pick went into the fog since the last pick: pick again
     t.autoPick = undefined; // the next volley gets a fresh pick
     t.volley = { left: volleySize(match, t.side), next: 0, x: at.x, z: at.z };
-    t.revealUntil = match.time + SIM_DT + rule.revealTime;
+    t.revealUntil = match.time + SIM_DT + revealTimeOf(t.kind);
     if (match.stats) match.stats[t.side].volleys = (match.stats[t.side].volleys ?? 0) + 1;
     stepVolley(match, t, rule, false);
   }

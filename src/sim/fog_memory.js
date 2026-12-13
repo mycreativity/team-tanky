@@ -26,14 +26,17 @@
 // and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
 
 import { nearSight, seesTank, visibleTo } from './vision.js';
+import { stealthOf } from './rules.js';
 import { footprintSeen } from './structures.js';
-import { STAMP_FLOATS } from './drive.js';
+import { KIND_CODE, STAMP_FLOATS, STAMP_SIDE1 } from './drive.js';
+import { UNIT_KINDS } from './kinds.js';
 
 export const RECHECK_S = 0.5;
 export const WRECK_MOVE_S = 1; // seconds of match time between two wreck lists sent for moves alone (a shove moves a pile every 0.25 s; the page's own 'wreckMoved' events move the seen ones meanwhile)
 const BUCKET = 32; // metres: hidden stamps are kept in squares this wide, and a square no viewer comes near is skipped whole
 
 const felledEntry = (f) => ({ id: f.id, t: f.t, dx: f.dx, dz: f.dz });
+const KIND_BY_CODE = []; for (const [k, c] of Object.entries(KIND_CODE)) KIND_BY_CODE[c] = k; // a stamp's flags & 15 -> its kind
 
 export function createFogMemory(side) {
   const tanks = new Map(); // enemy id -> its last seen copy
@@ -113,7 +116,7 @@ export function createFogMemory(side) {
     ghosts.length = 0;
     for (const [id, g] of tanks) {
       if (seenNow.has(id)) continue;
-      if (visibleTo(match, side, g.x, g.z)) { tanks.delete(id); continue; } // its spot is seen and it is not there
+      if (visibleTo(match, side, g.x, g.z, stealthOf(g.kind))) { tanks.delete(id); continue; } // its spot is seen (as close as its kind's stealth lets a viewer see it, #167) and it is not there
       ghosts.push(g);
     }
     // Buildings.
@@ -151,9 +154,14 @@ export function createFogMemory(side) {
     craterAt = newMarks(match.craters, craterAt, craters, hiddenCraters, match);
     sootAt = newMarks(match.soot ?? [], sootAt, soot, hiddenSoot, match);
     const src = match.tracks;
+    // Issue #167: an enemy stamp is seen where its maker would have been seen, at its kind's stealth (an own one at the plain radius).
+    const stampSeen = (o) => {
+      const flags = src.data[o + 4] | 0;
+      return visibleTo(match, side, src.data[o], src.data[o + 1], ((flags & STAMP_SIDE1) ? 1 : 0) === side ? 1 : stealthOf(KIND_BY_CODE[flags & 15]));
+    };
     for (; stampAt < src.count; stampAt++) {
       const o = stampAt * STAMP_FLOATS;
-      if (visibleTo(match, side, src.data[o], src.data[o + 1])) addStamp(src.data, stampAt);
+      if (stampSeen(o)) addStamp(src.data, stampAt);
       else {
         const i = Math.floor(src.data[o] / BUCKET), j = Math.floor(src.data[o + 1] / BUCKET), key = i * 65536 + j;
         let b = hiddenStamps.get(key);
@@ -188,11 +196,12 @@ export function createFogMemory(side) {
       }
       revealMarks(hiddenCraters, craters, 'crater', match);
       revealMarks(hiddenSoot, soot, 'soot', match);
+      let reach = 1; for (const k of UNIT_KINDS) reach = Math.max(reach, stealthOf(k)); // the bucket pre-check at the widest stealth (above 1: seen further)
       for (const [key, b] of hiddenStamps) {
-        if (!nearSight(match, side, b.x, b.z, BUCKET * 0.71)) continue;
+        if (!nearSight(match, side, b.x, b.z, BUCKET * 0.71, reach)) continue;
         let k = 0;
         for (const i of b.list) {
-          if (visibleTo(match, side, src.data[i * STAMP_FLOATS], src.data[i * STAMP_FLOATS + 1])) addStamp(src.data, i);
+          if (stampSeen(i * STAMP_FLOATS)) addStamp(src.data, i);
           else b.list[k++] = i;
         }
         b.list.length = k;
