@@ -18,7 +18,7 @@
 //     `tow`: a wreck record that trails the tank like a trailer (towPoint at pick-up, then `trail`: pulled after the crane's hook at a fixed distance, so it lags in turns). The tank then drives to the
 //     delivery point at the front of its HQ by itself, at towSpeedFactor of its speed.
 //   - Delivery: loaded and within deliverRadius of the own HQ centre, the side is paid
-//     wreckValue (ownShare of the wreck kind's price for an own wreck, enemyShare for an enemy's),
+//     wreckValue (the wreck kind's wreckOwn share of its price for an own wreck, wreckEnemy for an enemy's; default ownShare, enemyShare),
 //     match.stats counts it and the tank is free. A free tank at the base waits there. A loaded
 //     tank that stands idle outside the zone (a move order, a give-up) drives home again.
 //   - Killed while loaded: the load drops where it hung (dropTow), a wreck again, nobody is paid.
@@ -46,7 +46,7 @@ import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, sp
 import { baseOf } from './match.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
 import { askPlan } from './plans.js';
-import { RULES, bodyRadiusOf, damageSlowOf, hurtShare } from './rules.js';
+import { RULES, bodyRadiusOf, damageSlowOf, hurtShare, wreckShareOf } from './rules.js';
 import { LANE_CLEAR } from './build.js';
 import { doorPlane } from './doors.js';
 
@@ -146,7 +146,7 @@ export function towPoint(tank, wreckKind) {
 /** The money `side` gets for delivering `wreck`. */
 export function wreckValue(wreck, side) {
   if (wreck.side === null) return RULES.scrap[wreck.kind]; // neutral scrap: a fixed value for either side
-  return Math.round(RULES.cost[wreck.kind] * (wreck.side === side ? RULES.salvage.ownShare : RULES.salvage.enemyShare));
+  return Math.round(RULES.cost[wreck.kind] * wreckShareOf(wreck.kind, wreck.side === side));
 }
 
 /** Where a load is taken to: in front of the side's HQ, on drivable ground of its region, inside deliverRadius. */

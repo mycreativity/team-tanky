@@ -49,6 +49,8 @@ const TANK = {
   salvo: 'Shots in one burst (1 = one shot per reload, as before). Each shot rolls its own hit; the burst stops early when the target dies or gets out of range. Higher: a burst can kill a light unit before it turns away.',
   salvoGap: 'Seconds between the shots of a burst (at least one 0.02 s step). A shot also waits until the turret points at the target, so the gap can be longer. Higher: a slower rattle; only matters with salvo above 1.',
   revealTime: 'Seconds the enemy sees this unit after each shot, wherever it stands (a muzzle flash gives it away). 0 = firing shows nothing, as before for direct-fire units. Higher: it cannot ambush and stay hidden.',
+  wreckOwn: 'Share of this unit\'s price paid when its wreck is delivered by its own side (0.35 = 35 %). Higher: recovering a lost unit of this kind pays more. Salvage.ownShare is only the default.',
+  wreckEnemy: 'Share of this unit\'s price paid when its wreck is delivered by the enemy (0.25 = 25 %). Higher: stealing this wreck pays more, so a fight round it is worth having. Salvage.enemyShare is only the default.',
   stealth: 'Factor on the enemy\'s vision radius at which this unit is seen (1 = as before, 0.8 = only within 80 % of a viewer\'s sight, 1.2 = from 20 % further). Lower: a scout that sees before it is seen, an ambusher; 0: never seen unless revealed by firing.',
   repairRate: 'Hit points this tank gets back every second inside the repair door (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
 };
