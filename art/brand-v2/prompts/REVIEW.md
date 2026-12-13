@@ -73,3 +73,9 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Call: 3:2, 1K, no references. Six cut-outs on magenta: avatar frame (open centre), caged amber lamp, bolt-on chevron, corner bracket, hazard-stripe plate, bullet-hole decal (open centre).
 - Prediction: six pieces in the plates-sheet style. Risks: open centres filled with steel instead of magenta; the lamp glow spilling into the magenta and tinting it orange; the chevron drawn as two strokes; hazard stripes vertical.
 - Guards: "shows the flat magenta background straight through" for both openings; "glow stays tight"; "thick chevron shape"; "wide diagonal".
+
+## rookie-sheet (#193)
+- Owner: a new first rank, Rookie, in the style of the current commander; first 6 explorations, owner picks one, then the final.
+- Call: 3:2, 1K, 1 reference (img/raw/commander-final-b.png, style and light only).
+- Prediction: six waist-up young recruits, painted film-still look, warm left light, dark grey backgrounds. Likely drift: they inherit the commander's age, eye patch or leather jacket; helmets grow badges; a WW2 German-looking steel helmet.
+- Guards: "take only the style and the light, not the man, not his age"; padded tanker helmets or soft caps only; "blank and unmarked"; magenta only in gutters.
