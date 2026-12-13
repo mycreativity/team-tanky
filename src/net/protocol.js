@@ -171,13 +171,13 @@
 // and 'crater' / 'soot' / 'felled' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
 // decodeSnap and decodeFull turn the tuples back into objects for the page.
 
-import { STAMP_FLOATS } from '../sim/drive.js';
+import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
 import { isKind } from '../sim/kinds.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
 import { STRUCTURES } from '../sim/structures.js';
-import { eventVisibleTo, maskEvent, muzzleSeen, seesTank, visibleTo } from '../sim/vision.js';
+import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from '../sim/vision.js';
 
 /**
  * The version of these messages. 2 (issue #32): money is x1000 (a Jackal 100000, shown as 100K). 3 (feat/smooth-units, merged
@@ -312,17 +312,19 @@ function shellTuple(s) {
   return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0), s.lob ? 1 : 0];
 }
 
-/** The shells in flight the `side` may see: either end in its vision (src/sim/vision.js; the muzzle at the shooter's stealth, #167). */
+/** The shells in flight the `side` may see: either end in its vision, none of a hidden unit shooter (src/sim/vision.js shellVisibleTo, #167). */
 function shellsFor(match, side) {
-  return match.shells.filter((s) => muzzleSeen(match, side, s.shooter, s.from.x, s.from.z) || visibleTo(match, side, s.to.x, s.to.z));
+  if (side !== 0 && side !== 1) return match.shells;
+  const byId = tanksById(match);
+  return match.shells.filter((s) => shellVisibleTo(match, side, s, byId));
 }
 
-/** Track stamps number `from` to the end, flattened, rounded. */
+/** Track stamps number `from` to the end, flattened, rounded; the flags without STAMP_SIDE1 (drive.js: the fog memory's, not the page's). */
 function stampsFrom(tracks, from) {
   const { count, data } = tracks;
   const start = Math.max(0, Math.min(count, Number.isInteger(from) ? from : 0));
   const out = new Array((count - start) * STAMP_FLOATS);
-  for (let i = 0, o = start * STAMP_FLOATS; i < out.length; i++) out[i] = r3(data[o + i]);
+  for (let i = 0, o = start * STAMP_FLOATS; i < out.length; i++) out[i] = i % STAMP_FLOATS === 4 ? (data[o + i] | 0) & ~STAMP_SIDE1 : r3(data[o + i]);
   return { from: start, stride: STAMP_FLOATS, data: out };
 }
 

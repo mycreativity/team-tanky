@@ -435,6 +435,7 @@ export function createCombatView(stage, level, opts = {}) {
       switch (e.type) {
         case 'shot': {
           if (e.lob && e.shell !== undefined) markLob(e.shell);
+          if (e.x === undefined && e.id === undefined) break; // a hidden shooter's shot (vision.js maskEvent, #167): no muzzle, no flash; only its impact shows
           if (shotOf(kindOf(e.id)) === 'mg' && e.shell !== undefined && e.to && !burstTail.has(e.shell)) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
             burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });

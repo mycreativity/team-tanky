@@ -7,8 +7,9 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
-import { eventVisibleTo, maskEvent, seesTank } from '../src/sim/vision.js';
+import { eventVisibleTo, maskEvent, muzzleSeen, seesTank, shellVisibleTo, tanksById } from '../src/sim/vision.js';
 import { fireShell } from '../src/sim/combat.js';
+import { SIM_DT, STAMP_FLOATS, createTrackLog } from '../src/sim/drive.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
@@ -65,7 +66,12 @@ test('the wire: snapshots and full states to the enemy carry no unit hidden by s
     assert.deepEqual(ids(wire(encodeSnap(m, [], 0, 1))), [b.id], 'its own side gets it (a, a light at stealth 0.8 too, is hidden from it the same way)');
     assert.deepEqual(ids(wire(encodeSnap(m, [], 0, null))).sort(), [a.id, b.id].sort(), 'spectator: both');
     const shot = { type: 'shot', id: b.id, x: b.x, y: 2, z: b.z, to: { x: a.x, y: 1, z: a.z } };
-    assert.equal(maskEvent(m, 0, shot).id, undefined, 'its shot at a seen tank shows the muzzle, not its id');
+    const masked = maskEvent(m, 0, shot);
+    assert.deepEqual([masked.id, masked.x, masked.y, masked.z], [undefined, undefined, undefined, undefined], 'its shot at a seen tank: no id, no muzzle');
+    assert.deepEqual(masked.to, shot.to, 'only the impact end');
+    m.shells.push({ id: 901, from: { x: b.x, y: 2, z: b.z }, to: { ...shot.to }, t0: 0, flight: 1, shooter: b.id, side: 1 });
+    assert.equal(wire(encodeFull(m, 0)).shells.length, 0, 'its shell at a seen tank is not sent either: only the impact shows');
+    m.shells.length = 0;
     assert.equal(eventVisibleTo(m, 0, { type: 'halted', id: b.id, side: 1 }), false);
     assert.equal(eventVisibleTo(m, 0, { type: 'hit', id: b.id, x: b.x, z: b.z }), false, 'a hit on it shows nothing');
     assert.equal(eventVisibleTo(m, 1, { type: 'hit', id: b.id, x: b.x, z: b.z }), true, 'its own side is told of a hit on it');
@@ -131,4 +137,68 @@ test('stealth and revealTime work in a published rules diff, within their limits
   assert.deepEqual([rules.buggy.stealth, rules.light.revealTime, rules.salvage.stealth], [0.8, 2, 0.9]);
   for (const bad of [{ stealth: -0.1 }, { stealth: 3.5 }, { revealTime: -1 }]) assert.ok(validateDiff({ light: bad }, defaults).error, JSON.stringify(bad));
   assert.ok(validateDiff({ salvage: { revealTime: 2 } }, defaults).error, 'the salvage tank has no gun and so no revealTime');
+});
+
+test('a revealed shooter\'s shots show: muzzleSeen true while revealUntil runs, the shot keeps its id and muzzle, its shell is sent', () => {
+  with_('light', { stealth: 0.8 }, () => {
+    const { m, a, b } = duel(1.5 * R); // far outside a's sight
+    const shot = { type: 'shot', id: b.id, x: b.x, y: 2, z: b.z, to: { x: a.x, y: 1, z: a.z } };
+    const shell = { id: 902, from: { x: b.x, y: 2, z: b.z }, to: { ...shot.to }, t0: 0, flight: 1, shooter: b.id, side: 1 };
+    assert.equal(muzzleSeen(m, 0, b.id, b.x, b.z), false);
+    b.revealUntil = m.time + 1;
+    assert.equal(muzzleSeen(m, 0, b.id, b.x, b.z), true, 'revealed: its muzzle is seen');
+    assert.equal(muzzleSeen(m, 0, b.id, b.x, b.z, tanksById(m)), true, 'the same with the id map');
+    assert.deepEqual(maskEvent(m, 0, shot), shot, 'id and muzzle kept');
+    assert.equal(shellVisibleTo(m, 0, shell, tanksById(m)), true, 'its shell is sent');
+    b.revealUntil = m.time - SIM_DT;
+    assert.equal(shellVisibleTo(m, 0, shell), false, 'the reveal over: hidden again');
+  });
+});
+
+test('a destroyed or a dropped load of a unit hidden by stealth is not told; its own side is', () => {
+  with_('light', { stealth: 0.8 }, () => {
+    const { m, b } = duel(0.9 * R);
+    const kill = { type: 'destroyed', id: b.id, side: 1, kind: 'light', x: b.x, z: b.z, heading: 0, by: -1 };
+    assert.equal(eventVisibleTo(m, 0, kill), false, 'in the band: no destroyed event (its wreck shows through the fog memory)');
+    assert.equal(eventVisibleTo(m, 1, kill), true, 'an own loss always');
+    const near = duel(0.7 * R);
+    assert.equal(eventVisibleTo(near.m, 0, { ...kill, id: near.b.id, x: near.b.x, z: near.b.z }), true, 'within radius x stealth: told');
+  });
+  with_('salvage', { stealth: 0.8 }, () => {
+    const { m, b } = duel(0.9 * R);
+    b.kind = 'salvage';
+    const drop = { type: 'dropped', id: b.id, wreck: 77, x: b.x, z: b.z, wreckSide: 0, kind: 'light', heading: 0, turret: 0 };
+    assert.equal(eventVisibleTo(m, 0, drop), false, 'at the salvage tank\'s stealth');
+    b.kind = 'light'; // stealth 1: the same spot is seen
+    assert.equal(eventVisibleTo(m, 0, drop), true);
+  });
+});
+
+test('track stamps of a unit hidden by stealth stay in the fog memory\'s hidden list, live and on replay; own stamps never do', () => {
+  with_('light', { stealth: 0.8 }, () => {
+    const { m, a, b } = duel(0.9 * R);
+    m.tracks = createTrackLog();
+    const mem = createFogMemory(0);
+    mem.update(m);
+    const stamp = (t, side) => { const o = m.tracks.count * STAMP_FLOATS; m.tracks.data.set([t.x, t.z, 0, 0, 1 + (side === 1 ? 32 : 0)], o); m.tracks.count++; };
+    stamp(b, 1); // the stealthy enemy in the band (R x 0.8, R]
+    stamp(a, 0); // an own one
+    mem.update(m);
+    assert.equal(mem.tracks.count, 1, 'only the own stamp is learnt');
+    assert.equal(mem.tracks.data[0], a.x);
+    const full = wire(encodeFull(m, 0, null, null, mem));
+    assert.ok(full.stamps.data.every((v, i) => i % STAMP_FLOATS !== 0 || v !== b.x), 'the enemy stamp is not on the wire');
+    a.x = b.x - 0.7 * R; m.time += 1; mem.update(m); // close enough to see it at its stealth, at the next recheck
+    assert.equal(mem.tracks.count, 2, 'replayed once seen at its stealth');
+    assert.equal(mem.tracks.data[STAMP_FLOATS], b.x);
+  });
+  with_('light', { stealth: 0 }, () => {
+    const { m } = duel(1.5 * R);
+    m.tracks = createTrackLog();
+    const mem = createFogMemory(1);
+    mem.update(m);
+    m.tracks.data.set([m.tanks[1].x - 0.4, m.tanks[1].z, 0, 0, 1 + 32], 0); m.tracks.count = 1; // own stamp just behind its own stealth-0 tank
+    mem.update(m);
+    assert.equal(mem.tracks.count, 1, 'an own stamp at the plain radius, whatever its stealth');
+  });
 });
