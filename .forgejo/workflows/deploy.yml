@@ -1,8 +1,8 @@
 # Catch-up deploy: makes sure every tested commit of main reaches https://team-tanky.home.mycreativity.nl.
 #
-# Why it exists: Forgejo 13 cancels a running push run when a newer push lands on the same ref, and it
-# has no `concurrency:` (added in Forgejo 14), so on a busy day the `deploy` job of ci.yml is
-# never reached: the test job takes ~6 minutes and agents push every few minutes.
+# Why it exists: Forgejo cancels a running push run when a newer push lands on the same ref (ci.yml
+# keeps that default to spare the runner), so on a busy day the `deploy` job of ci.yml is
+# never reached: the test job takes ~15 minutes and agents push to main every few minutes.
 #
 # Every 10 minutes (and on demand) this job reads the commit statuses of the newest 30 commits of
 # main, takes the newest one whose `ci / test (push)` succeeded, compares it with the live

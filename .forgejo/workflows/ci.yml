@@ -1,6 +1,10 @@
 # CI/CD for Team Tanky on Forgejo (git.home.mycreativity.nl), run by the forgejo-runner on jarvis.
 #
-# test:   `npm ci` (the server's one dependency, ws) and `npm test` on every push and pull request.
+# test:   `npm ci` (the server's one dependency, ws) and `npm test` on every push to main, and on demand
+#         (workflow_dispatch) for any branch. Feature branches start no run when pushed (#185): with several
+#         agents pushing at once, every branch push ran the ~15 minute suite on the one runner (capacity 1)
+#         and the queue grew for hours. Branches are tested locally: the tests the change touches while
+#         working, the full `npm test` once on the merged result before the push to main.
 # deploy: only on a push to main, and only after `test` passed. It asks Coolify to deploy
 #         exactly the tested commit, so a red build never reaches
 #         https://team-tanky.home.mycreativity.nl.
@@ -15,15 +19,17 @@
 # application's "manual webhook secret (Gitea)" in Coolify. It can deploy this one app and
 # do nothing else.
 #
-# Forgejo 13 cancels a running push run when a newer push lands on the same ref and has no
-# `concurrency:` (that arrived in Forgejo 14), so on a busy day this deploy job is often never
-# reached. deploy.yml is the safety net: every 10 minutes it deploys the newest main commit whose
+# Concurrency: Forgejo (15 since #184) cancels a running push run when a newer push lands on the same
+# ref; that default is kept on purpose (no `concurrency:` block), because testing only the newest main
+# commit spares the runner. The price: on a busy day this deploy job is often never reached.
+# deploy.yml is the safety net: every 10 minutes it deploys the newest main commit whose
 # `test` job succeeded, using the same webhook. It skips a commit whose deploy job below already ran.
 name: ci
 
 on:
   push:
-  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   test:

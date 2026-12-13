@@ -25,7 +25,11 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
 4. **Pick up work in this order:** `priority: high` first, then `status: queued` issues whose dependencies are closed, lowest number first.
 5. **Never skip a spec item without asking the owner.**
 6. **Several agents work at the same time.** Work in your own worktree (`.worktrees/tNN`, branch `feat/tNN-<name>`). Never remove another worktree, reset someone else's branch or force-push.
-7. **Every push to `main` deploys.** Run `npm test` first; after the push, check that `https://team-tanky.home.mycreativity.nl/version.txt` shows the new hash.
+7. **Every push to `main` deploys; CI runs only there.** A push to a feature branch starts no CI run, because the one runner on jarvis takes ~15 minutes per run and several agents push at once (#185). So:
+   - while working, run only the tests the change touches: `node --test tests/<name>.test.js`;
+   - run the full `npm test` once, on the merged result in your worktree, right before you push `main`;
+   - merge several finished branches together when you can, so one run covers them;
+   - after the push, check that `https://team-tanky.home.mycreativity.nl/version.txt` shows the new hash (a newer push to `main` cancels the older run; `deploy.yml` catches up within 10 minutes).
 8. **Docs go in the wiki**, not in this repository. Specs, plans, task files, research, reviews and measurements are wiki pages. Name a page by its kind: `Spec-`, `Plan-`, `Stories-<group>-`, `Polish-`, `Art-`, `Research-`, `Review-`. A page that is no longer true gets a banner at the top that says what replaced it.
 9. **Language:** the owner talks with Claude in Dutch. Everything written down is in English: code, names, commits, issues, wiki pages.
 10. **Stop only your own processes.** Kill a process you started by its PID (`node server/main.js & pid=$!` … `kill $pid`) or by its port (`lsof -ti:8142 | xargs kill`). Never use `pkill`/`killall` with a broad pattern, and never put an option after the pattern: on macOS `pkill -f "node server/main.js" -n` reads `-n` as a second pattern and killed every VS Code window (#153).
