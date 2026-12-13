@@ -45,6 +45,7 @@ import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
 import { workshopLook } from './workshop_look.js';
+import { rangeRings } from './range_rings.js';
 import { SIDES, SELECT_COLOR, BUILDING_PAINT } from '../ui/sides.js';
 
 export const GHOST_OPACITY = 0.5;
@@ -371,6 +372,7 @@ export function createStructureView(level, stage = null, terrain = null) {
   if (marks) group.add(marks.mesh);
   /** The selected turret's range ring and every selection mark of `s` (a footprint {x, z, heading, length, width}, `kind` for the turret ring); null clears them. */
   let selKey = '';
+  const _rr = { max: 0, min: 0, foot: false };
   function drawSelection(s) {
     if (!marks) return;
     const key = s ? `${s.id}|${s.x}|${s.z}|${s.heading}|${s.kind}|${s.ruin ? 1 : 0}` : '';
@@ -381,8 +383,10 @@ export function createStructureView(level, stage = null, terrain = null) {
     if (s) {
       m.fillRect(s, SEL_GROW, SELECT_COLOR, 0.1); // #122: the same flat 10 % tint as a tank's ring
       m.outlineRect(s, SEL_GROW, 1.4, SELECT_COLOR, 0.95);
-      const range = !s.ruin && STRUCTURES[s.kind]?.gun ? RULES.structure?.[s.kind]?.range ?? 0 : 0;
-      if (range > 0) m.circleLine(s.x, s.z, range + Math.hypot(s.length, s.width) / 4, 1.1, SELECT_COLOR, 0.6); // the sim measures to the footprint's edge
+      if (!s.ruin) { // #172: the turret's or HQ's rings, measured to the footprint's edge as the sim does
+        rangeRings(s.kind, _rr);
+        m.footprintRings(s, _rr.max, _rr.min);
+      }
     }
     m.end();
   }
