@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { startServer, startLoop, IDLE_WAKE_MS } from '../server/main.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { SIM_DT, STAMP_FLOATS, MAX_CATCHUP_STEPS } from '../src/sim/drive.js';
+import { SIM_DT, STAMP_FLOATS, STAMP_SIDE1, MAX_CATCHUP_STEPS } from '../src/sim/drive.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { buyOut } from './helpers/queue.js';
@@ -238,7 +238,7 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
       assert.ok(got.expected > got.first, `${who} got new stamps (its own tank's)`);
       assert.ok(got.expected <= tracks.count);
       assert.equal(got.stamps.length, got.expected * STAMP_FLOATS);
-      for (let i = 0; i < got.stamps.length; i++) assert.ok(Math.abs(got.stamps[i] - tracks.data[i]) <= 0.005, `${who}: stamp float ${i}`);
+      for (let i = 0; i < got.stamps.length; i++) assert.ok(Math.abs(got.stamps[i] - (i % STAMP_FLOATS === 4 ? (tracks.data[i] | 0) & ~STAMP_SIDE1 : tracks.data[i])) <= 0.005, `${who}: stamp float ${i}`); // the side bit stays off the wire (#167)
     }
     // b's new stamps include its own tank's tracks, by its start.
     let mine = false;
