@@ -22,7 +22,7 @@
 # Concurrency: Forgejo (15 since #184) cancels a running push run when a newer push lands on the same
 # ref; that default is kept on purpose (no `concurrency:` block), because testing only the newest main
 # commit spares the runner. The price: on a busy day this deploy job is often never reached.
-# deploy.yml is the safety net: every 10 minutes it deploys the newest main commit whose
+# deploy.yml is the safety net: every 12 hours, or by hand, it deploys the newest main commit whose
 # `test` job succeeded, using the same webhook. It skips a commit whose deploy job below already ran.
 name: ci
 

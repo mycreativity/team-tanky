@@ -4,14 +4,14 @@
 # keeps that default to spare the runner), so on a busy day the `deploy` job of ci.yml is
 # never reached: the test job takes ~15 minutes and agents push to main every few minutes.
 #
-# Every 10 minutes (and on demand) this job reads the commit statuses of the newest 30 commits of
+# Every 12 hours (00:00 and 12:00 UTC; owner, #191) and on demand this job reads the commit statuses of the newest 30 commits of
 # main, takes the newest one whose `ci / test (push)` succeeded, compares it with the live
 # /version.txt and, when they differ, sends Coolify the same signed push event as ci.yml. Only
 # commits newer than the live one are considered (no rollback), and a commit whose ci `deploy`
 # job already ran is left alone (no double deploy). Only the first-parent line of main counts, so
 # the side commits of a merge (tested on their branch, not as part of main) are never deployed.
 # Before asking Coolify it writes the commit status `deploy / catch-up`; for 30 minutes after that the
-# commit is not asked again, so a slow or failing build is not re-queued every 10 minutes. This needs
+# commit is not asked again, so a slow or failing build is not re-queued by a run by hand soon after. This needs
 # a token that may write commit statuses; if the job token cannot, the job fails without deploying
 # (add a repository secret DEPLOY_STATUS_TOKEN with write access: it is preferred when set). A ci
 # `deploy` stuck at pending counts as in progress for 15 minutes only. A red head keeps the last green commit live.
@@ -23,7 +23,7 @@ name: deploy
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '0 */12 * * *' # in between, the owner runs it by hand (Actions, deploy, Run workflow)
   workflow_dispatch:
     inputs:
       dry_run:
