@@ -61,3 +61,15 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Call: 5:4, 1K, no references. Numbers are added in FigCraft, not in the image (no text in images).
 - Prediction: 6x5 die-cut stickers with white borders on charcoal, rows getting richer; row 5 most detailed.
 - Risks: thin detail creeping in on row 5; letters on the tank or shield; cells not square (5:4 sheet with 6x5 cells is nearly square); a pink tint in reds.
+
+## plates-sheet (#190)
+- Owner: the hangar plates (profile, money, Into battle) may carry detail: plating, rust, bullet holes, weathered; they should feel part of the hangar, yet read as tappable UI.
+- Call: 4:3, 1K, no references. Three wide rows (about 4:1 each): two blue-grey steel plates (profile, money), one yellow (battle).
+- Prediction: three bolted plates with bevelled rims; damage at the ends, calm middles for text. Likely drift: the model fills the middle with damage anyway; stencil numbers or hazard stripes on the yellow plate; slight perspective.
+- Guards: "middle half stays calmer" with the reason; "no stencils, no hazard stripes"; "seen straight on"; no pink in the rust (said none).
+
+## hangar-parts-sheet (#190)
+- Owner: transparent pieces welcome; anything that makes the plates feel part of the hangar and read as tappable.
+- Call: 3:2, 1K, no references. Six cut-outs on magenta: avatar frame (open centre), caged amber lamp, bolt-on chevron, corner bracket, hazard-stripe plate, bullet-hole decal (open centre).
+- Prediction: six pieces in the plates-sheet style. Risks: open centres filled with steel instead of magenta; the lamp glow spilling into the magenta and tinting it orange; the chevron drawn as two strokes; hazard stripes vertical.
+- Guards: "shows the flat magenta background straight through" for both openings; "glow stays tight"; "thick chevron shape"; "wide diagonal".

@@ -1,0 +1,10 @@
+A 3:2 sheet of six separate hardware pieces for a war game's hangar interface, to be cut out and laid over a dark hangar scene. A grid of 3 columns and 2 rows of equal cells; each piece sits centred in its own cell, seen straight on with no perspective, filling most of the cell, on flat pure magenta (#FF00FF). The cells are separated by straight, wide gutters of the same flat magenta, and the outer border is magenta too; nothing crosses a gutter. All pieces share one style: dark blue-grey painted steel, worn and chipped at the edges to bright metal, orange-brown rust streaks from the bolts, soft warm light from the top left. Gritty, realistic, painted-photo look, sharp detail.
+
+Top left: a square portrait frame of heavy bevelled steel with a hex bolt in each corner and one in the middle of each side; the square opening in the middle is empty and shows the flat magenta background straight through.
+Top middle: a small industrial wall lamp in a steel wire cage, its glass glowing warm amber, mounted on a small bolted steel base.
+Top right: a raised steel arrowhead pointing right, a thick chevron shape bolted on with two small bolts, chipped paint on its edges.
+Bottom left: a heavy L-shaped corner bracket of steel angle iron with three hex bolts on each arm, the corner at the top right.
+Bottom middle: a square steel plate painted with wide diagonal yellow and black stripes, the paint scraped and worn through to steel along the edges, a hex bolt in each corner.
+Bottom right: a single bullet hole punched through a small square piece of the same steel plate: a ragged petalled crater with bright torn metal lips and a dark scorch ring; the hole in the middle shows the flat magenta background straight through.
+
+No magenta or pink on the pieces themselves; the lamp's glow stays amber and tight around the glass. No text, no lettering, no numbers, no stencils, no logos, no insignia, no watermark.
