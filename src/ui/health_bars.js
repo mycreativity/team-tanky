@@ -11,6 +11,9 @@
 // The two HQ bars (salvage task 7) are two more slots of the same pool, 2.5 times as wide, 7 m
 // above the HQ's ground: hqBarInto decides (shown when the HQ is damaged, never at 0 hp); the callers hand them in
 // as update's third argument.
+// Ranks (issue #169): a unit of rank 1..3 shows that many chevrons over its bar slot (style.css .health-rank: hazard yellow with
+// a dark edge, 14 px wide, the same size near and far, so they read on a phone); a ranked unit at full health keeps its slot for
+// the chevrons with the bar itself hidden (unitBarInto: `bar` false; data-bar="off"). Units the receiver does not see have no slot at all.
 
 import { RULES } from '../sim/rules.js';
 
@@ -55,6 +58,18 @@ export function healthBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
 }
 
 /**
+ * A unit's slot (issue #169): as healthBarInto, plus `rank` (0..3) and `bar` (false: full health, only the chevrons show).
+ * Returns false when it shows neither a bar nor a rank.
+ */
+export function unitBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
+  const bar = healthBarInto(unit, out, maxHp);
+  out.rank = unit && unit.hp > 0 ? Math.min(3, unit.rank | 0) : 0;
+  out.bar = bar;
+  if (!bar) { out.fill = 1; out.tone = 'ok'; }
+  return bar || out.rank > 0;
+}
+
+/**
  * An HQ's bar, without allocating: writes `visible` (damaged and alive), `share`
  * (hp over RULES.hq.hp) and `low` (a quarter or less) into `out`; returns out.
  */
@@ -94,9 +109,12 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     const prog = document.createElement('div'); // a building's construction progress (story 09): a thin grey line under the bar
     prog.className = 'health-progress';
     prog.hidden = true;
-    bar.appendChild(fill); bar.appendChild(prog);
+    const rank = document.createElement('div'); // issue #169: the unit's chevrons, over the bar
+    rank.className = 'health-rank';
+    rank.appendChild(document.createElement('i'));
+    bar.appendChild(fill); bar.appendChild(prog); bar.appendChild(rank);
     element.appendChild(bar);
-    bars.push({ bar, fill, prog, x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false });
+    bars.push({ bar, fill, prog, rank, x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false });
   }
   parent.appendChild(element);
   // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
@@ -126,6 +144,10 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         if (it.tone !== b.tone) { b.tone = it.tone; b.bar.dataset.tone = it.tone; }
         const col = it.tone === 'repair' ? '' : barColour(it.fill); // the repair tone keeps its CSS colour
         if (col !== b.col) { b.col = col; b.fill.style.background = col; }
+        const r = it.rank > 0 ? String(it.rank) : ''; // issue #169 (unitBarInto); a building's item has none
+        if (r !== b.r) { b.r = r; if (r) b.bar.dataset.rank = r; else delete b.bar.dataset.rank; }
+        const off = it.bar === false; // a ranked unit at full health: only its chevrons
+        if (off !== b.off) { b.off = off; if (off) b.bar.dataset.bar = 'off'; else delete b.bar.dataset.bar; }
       }
     },
   };

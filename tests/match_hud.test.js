@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatClock, hqShares, timeLeft, resultTitle, resultKicker, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
-import { healthBar, healthBarInto, hqBarInto, barColour, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
+import { healthBar, healthBarInto, unitBarInto, hqBarInto, barColour, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
 test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
@@ -159,4 +159,29 @@ test('playerLabels (issue #109): the welcome\'s names and avatars from this side
 test('reasonText: a left match reads from both sides (#176)', () => {
   assert.match(reasonText({ winner: 0, reason: 'left' }, 0, 10), /opponent left/);
   assert.match(reasonText({ winner: 0, reason: 'left' }, 1, 10), /You left/);
+});
+
+test('issue #169: a ranked unit keeps a slot at full health (chevrons only), a damaged one shows bar and chevrons', () => {
+  const out = {};
+  assert.equal(unitBarInto({ kind: 'light', hp: RULES.light.hp }, out), false, 'unranked, unhurt: no slot');
+  assert.equal(unitBarInto({ kind: 'light', hp: RULES.light.hp, rank: 2 }, out), true);
+  assert.deepEqual(out, { fill: 1, tone: 'ok', rank: 2, bar: false });
+  assert.equal(unitBarInto({ kind: 'light', hp: RULES.light.hp / 2, rank: 3 }, out), true);
+  assert.deepEqual([out.rank, out.bar, out.fill], [3, true, 0.5]);
+  assert.equal(unitBarInto({ kind: 'light', hp: 0, rank: 3 }, out), false, 'a dead unit: nothing');
+  const el = () => ({ hidden: false, style: {}, dataset: {}, children: [], className: '', setAttribute() {}, appendChild(c) { this.children.push(c); } });
+  const saved = { document: globalThis.document, addEventListener: globalThis.addEventListener };
+  globalThis.document = { createElement: el };
+  globalThis.addEventListener = () => {};
+  try {
+    const bars = createHealthBars(el());
+    bars.update([{ x: 100, y: 100, fill: 1, tone: 'ok', rank: 2, bar: false }, { x: 200, y: 100, fill: 0.5, tone: 'low', rank: 0, bar: true }], 2);
+    const [a, b] = bars.element.children;
+    assert.deepEqual([a.dataset.rank, a.dataset.bar, b.dataset.rank, b.dataset.bar], ['2', 'off', undefined, undefined]);
+    bars.update([{ x: 100, y: 100, fill: 0.4, tone: 'low', rank: 0, bar: true }], 1); // the slot goes to an unranked, damaged unit
+    assert.deepEqual([a.dataset.rank, a.dataset.bar], [undefined, undefined]);
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.addEventListener = saved.addEventListener;
+  }
 });

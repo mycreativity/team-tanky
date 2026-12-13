@@ -109,3 +109,12 @@ test('issue #106: an action tile shows an icon and a short word, or the price of
   assert.deepEqual(optionTile(optionButtons([ws])[0]), { icon: 'upgrade', text: formatPrice(RULES.structure.workshop.upgradeCost) });
   assert.deepEqual(optionTile({ id: 'hold', label: 'Hold', on: false }), { icon: null, text: 'Hold' }, 'an option without a look: its label');
 });
+
+test('issue #169: one selected unit with a rank shows it on the selection line, with its chevrons; several show none', async () => {
+  const { selectionLabel, selectionRank } = await import('../src/ui/options_bar.js');
+  assert.equal(selectionLabel([{ kind: 'heavy', serial: 14, rank: 2 }]), 'Bison #14 · Rank 2');
+  assert.equal(selectionRank([{ kind: 'heavy', serial: 14, rank: 2 }]), 2);
+  assert.equal(selectionRank([{ kind: 'heavy', serial: 14, rank: 0 }]), 0);
+  assert.equal(selectionLabel([{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 25, rank: 1 }]), '#14 #25');
+  assert.equal(selectionRank([{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 25, rank: 1 }]), 0);
+});

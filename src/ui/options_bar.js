@@ -70,7 +70,7 @@ export function structureStatus(s, buildWs = null) {
  * The selection line (issue #111): the tactical numbers the selected units carry on their plates, so the player can
  * match the unit on screen: one unit "Bison #14", several "#14 #25 #36" (at most SELECTION_SHOWN, then "+2"). '' when
  * no unit with a number is selected (a building, or an older tuple without one). The line yields to the repair and the
- * Scorpion lines.
+ * Scorpion lines. Issue #169: one selected unit with a rank adds " · Rank 2" (selectionRank gives the chevrons above the line).
  */
 export const SELECTION_SHOWN = 5;
 export function selectionLabel(units) {
@@ -83,8 +83,15 @@ export function selectionLabel(units) {
     n++;
   }
   if (!first) return '';
-  if (n === 1) return `${UNIT_NAMES[first.kind] ?? first.kind} ${text}`;
+  if (n === 1) return `${UNIT_NAMES[first.kind] ?? first.kind} ${text}${first.rank > 0 ? ` · Rank ${first.rank}` : ''}`; // issue #169: and its rank
   return n > SELECTION_SHOWN ? `${text} +${n - SELECTION_SHOWN}` : text;
+}
+
+/** The rank (1..3) whose chevrons the selection line shows: the one selected unit's with a plate number, else 0 (issue #169). */
+export function selectionRank(units) {
+  let rank = 0, n = 0;
+  for (const u of units) if (!u.building && shownNumber(u.serial)) { n++; rank = Math.min(3, u.rank | 0); }
+  return n === 1 ? rank : 0;
 }
 
 /** The buttons for `units` (the selected ones): [{id, label, toggle, on, ids}], none when no def applies. */
@@ -192,11 +199,13 @@ export function createOptionsBar(parent, { onToggle }) {
       let key = 0;
       for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
       for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k], ctx?.aimNote ?? ''); // the Scorpion's line (story 01)
-      if (!key && !note) note = selectionLabel(selected); // #111: the selected units' tactical numbers
+      let rank = 0;
+      if (!key && !note) { note = selectionLabel(selected); rank = note ? selectionRank(selected) : 0; } // #111: the selected units' tactical numbers; #169: the rank
       if (note) key = note;
       let wrote = false;
       if (key !== statusKey) {
         statusKey = key; status.textContent = note || repairText(key); status.hidden = !key;
+        if (rank) status.dataset.rank = String(rank); else delete status.dataset.rank; // style.css: the chevrons (the line's text names the rank, so the key follows it)
         status.classList.toggle('is-alert', key === 4e6); // "Repair paused: no money"
         wrote = true;
       }

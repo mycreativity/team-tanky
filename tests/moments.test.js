@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMoments, openingText, endStats, TEXTS, OPENING_S, HQ_ALERT_GAP, ownHqHit } from '../src/ui/moments.js';
+import { createMoments, openingText, endStats, TEXTS, OPENING_S, HQ_ALERT_GAP, ownHqHit, workshopNews } from '../src/ui/moments.js';
 import { RULES } from '../src/sim/rules.js';
 
 const END = { winner: 0, reason: 'base' };
@@ -132,4 +132,20 @@ test('endStats: a margin under one whole unit shows as one decimal, not as equal
   assert.deepEqual(salvage(120390, 120410), { label: 'Salvage earned', you: '120.3K', enemy: '120.4K' });
   assert.deepEqual(rate(504, 496), { label: 'Hit rate', you: '50.4%', enemy: '49.6%' }, 'rounds to 50 and 50 whole; the decimals use the same rounding');
   assert.deepEqual(rate(505, 505), { label: 'Hit rate', you: '51%', enemy: '51%' }, 'equal stays equal');
+});
+
+test('issue #169: an own unit ranking up raises the rank-up line with its name; the enemy\'s does not; attack lines win', () => {
+  const rank = { type: 'rank', id: 7, side: 0, kind: 'light', serial: 14, rank: 2 };
+  assert.deepEqual(workshopNews([rank], 0), { line: 'rankUp', name: 'Jackal #14 reached rank 2' });
+  assert.equal(workshopNews([rank], 1), null);
+  assert.equal(workshopNews([rank, { type: 'finished', side: 0, kind: 'workshop' }], 0), 'workshopReady', 'Workshop news first');
+  const m = createMoments();
+  m.update(10, 0, null);
+  let s = m.update(11, 0, null, false, null, workshopNews([rank], 0));
+  assert.equal(s.line, 'rankUp');
+  assert.equal(TEXTS.lines[s.line].replace('{name}', s.name), 'Jackal #14 reached rank 2');
+  const seq = s.seq;
+  s = m.update(12, 0, null, true, null, workshopNews([rank], 0));
+  assert.equal(s.line, 'hqHit', 'an attack on the base wins');
+  assert.equal(s.seq, seq + 1);
 });

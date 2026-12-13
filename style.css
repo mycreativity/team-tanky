@@ -166,6 +166,8 @@
   /* hand-made touches: the marker circle round the chosen island (a mask, coloured by --accent) and the Host's eye */
   --scribble-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60' preserveAspectRatio='none'%3E%3Cpath d='M58 5C30 3 6 12 5 30c-1 16 22 25 54 25 34 0 57-9 56-26C114 13 90 4 52 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
   --host: url("./assets/ui/host.svg");
+  /* issue #169: one rank chevron (a mask, coloured by --accent), 14 x 6 px, stacked one per rank */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 6'%3E%3Cpath d='M1.5 5L7 1.5 12.5 5' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --still-light: url("./assets/ui/kit-light.jpg");   /* ?kit: the island's brightest sand and its darkest forest */
   --still-dark: url("./assets/ui/kit-dark.jpg");
   --level-still: url("./assets/levels/island_03.jpg");   /* behind the loading screen: the island from above */
@@ -804,6 +806,11 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 }
 #controls .context-status[hidden], #controls .context-status :empty { display: none; }
 #controls .context-status.is-alert, #buy-note { color: var(--alert); }
+/* The unit card's rank (issue #169): the selected unit's chevrons above its name */
+#controls .context-status[data-rank]::before { content: ""; display: block; width: 14px; background: var(--accent); -webkit-mask: var(--chevron) top / 14px 6px repeat-y; mask: var(--chevron) top / 14px 6px repeat-y; }
+#controls .context-status[data-rank="1"]::before { height: 6px; }
+#controls .context-status[data-rank="2"]::before { height: 12px; }
+#controls .context-status[data-rank="3"]::before { height: 18px; }
 /* The dock: #build-menu or #options. */
 :is(#build-menu, #options) {
   flex: none;
@@ -1126,6 +1133,16 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
 #health-bars .health-fill { width: 100%; height: 100%; border-radius: var(--radius-bar); background: var(--on-glass); transform-origin: left center; }
 #health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--accent); }
 #health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: var(--on-glass-dim); transform-origin: left center; }
+/* Ranks (issue #169, ui/health_bars.js): 1-3 chevrons over a unit's bar, the same size near and far; a ranked unit at full
+   health shows only them (data-bar="off"). The outer box casts the dark edge, the inner one is the masked yellow. */
+#health-bars .health-rank { display: none; position: absolute; left: 50%; bottom: calc(100% + 2px); width: 14px; transform: translateX(-50%); filter: var(--icon-shadow-hud); }
+#health-bars .health-bar[data-rank] .health-rank { display: block; }
+#health-bars .health-bar[data-rank="1"] .health-rank { height: 6px; }
+#health-bars .health-bar[data-rank="2"] .health-rank { height: 12px; }
+#health-bars .health-bar[data-rank="3"] .health-rank { height: 18px; }
+#health-bars .health-rank i { display: block; width: 100%; height: 100%; background: var(--accent); -webkit-mask: var(--chevron) top / 14px 6px repeat-y; mask: var(--chevron) top / 14px 6px repeat-y; }
+#health-bars .health-bar[data-bar="off"] { background: none; box-shadow: none; }
+#health-bars .health-bar[data-bar="off"] .health-fill { visibility: hidden; }
 
 /* ---- The online lobby (ui/play_overlay.js): the start screen, the waiting card, the overlay's own end card and a
    small banner under the HUD ("Lost the signal…", "Waiting for the other team…"), so it never covers the clock.
