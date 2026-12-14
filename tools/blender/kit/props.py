@@ -2279,7 +2279,7 @@ def verify_all(names, full=True):
     import base_hq  # noqa: E402  (the base building: base_hq.py builds it; kept here)
     import scrap  # noqa: E402  (the neutral scrap: scrap.py builds it; kept here)
     import buildings  # noqa: E402  (the placed buildings, the Workshop: buildings.py builds them; kept here)
-    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES + scrap.NAMES + buildings.NAMES)
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + scrap.NAMES)  # the units' and buildings' files are in folders (model_files.py): not flat, not listed
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -2715,7 +2715,7 @@ def main():
     import scrap  # noqa: E402  (the neutral scrap, built by scrap.py: kept, not built here)
     import buildings  # noqa: E402  (the placed buildings, built by buildings.py: kept, not built here)
     keep = sorted([job_name(*job) + ".glb" for job in jobs]
-                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES + scrap.NAMES + buildings.NAMES])
+                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + scrap.NAMES])  # the units' and buildings' files are in folders: the clean below lists only flat files
     built_here = [k for k in structures.KINDS if not ONLY or k in ONLY]
     if ONLY:  # just these kinds (near and far); nothing else is written or removed
         jobs = [job for job in jobs if job[0] in ONLY]

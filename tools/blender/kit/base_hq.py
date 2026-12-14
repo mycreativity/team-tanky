@@ -9,15 +9,15 @@ Options after `--` as for props.py: `--no-render` skips the check images; `--sav
 also saves the HQ (near left, far right, side 0 paint) in a .blend with a render next to it
 (<path>.png, turned `--turn <degrees>`, default 212). The helpers come from props.py and tanks.py
 (the shaders, the side paint), shapes.py and buildings.py (rounded blocks, sandbags, lamps),
-imported as modules. props.py keeps these files when it cleans assets/models (it does not build them).
+imported as modules. They live in folders (model_files.py), which props.py's clean of assets/models does not touch.
 
-Output (assets/models/, only these files are written): base_hq.glb and base_hq_far.glb, three mesh
+Output (assets/models/buildings/base_hq/, only these files are written): base_hq_lod1.glb and base_hq_lod2.glb, three mesh
 nodes each, `base`, `launcher` (the HQ's rocket launcher, owner 6 December 2026: the turntable and yoke; its node
 translation is the pivot on the command block's roof, LAUNCHER, = src/sim/hq_defence.js MOUNT; the view turns
 it about the vertical axis; its front is +x) and its child `launcher_head` (the housing and two tubes, level at rest; its
 node translation is the trunnion, TRUNNION above the pivot; the view tips it and kicks it back), in the kit conventions
 (Blender Z-up exported as glTF Y-up, metres, one material, no textures, POSITION, NORMAL, COLOR_0, _PART, TEXCOORD_0 into
-the paint mask and TEXCOORD_1 ((-1, -1): no number plates)); base_hq_mask.png, the paint mask (paint_mask.py, 1024 x 1024:
+the paint mask and TEXCOORD_1 ((-1, -1): no number plates)); base_hq_lod1_mask.png, the paint mask (paint_mask.py, 1024 x 1024:
 no camo (R 0), markings, wear). Check images go to shots/base/.
 
 The building (an original design, in the smooth shape of buildings.py): a low armoured command
@@ -54,6 +54,7 @@ import tanks  # noqa: E402  (the shaders and the side paint)
 import shapes  # noqa: E402  (bevelled boxes, lofts, turned shapes, tubes)
 import buildings as bk  # noqa: E402  (the buildings' shape helpers: rounded blocks, sandbags, lamps; masked renders)
 import paint_mask  # noqa: E402  (UVs and the paint mask PNG)
+import model_files as mf  # noqa: E402  (where the files go: models/buildings/base_hq/base_hq_lod<N>.glb, issue #197)
 
 Geo, add_hull, add_box, box_at, board = kit.Geo, kit.add_hull, kit.add_box, kit.box_at, kit.board
 hexc, lerp, mul3 = kit.hexc, kit.lerp, kit.mul3
@@ -409,7 +410,7 @@ def verify(names):
     print("\n%-16s %6s %6s  %s" % ("file", "tris", "limit", "extent (glTF x, y, z)"))
     boxes = {}
     for name in names:
-        info = kit.inspect_glb(os.path.join(OUT_DIR, name + ".glb"))
+        info = kit.inspect_glb(mf.building_glb(name))
         lim = LIMITS[1 if name.endswith("_far") else 0]
         problems = []
         if info["tris"] > lim:
@@ -495,11 +496,11 @@ def built(far):
 
 
 def mask_path():
-    return os.path.join(OUT_DIR, "base_hq_mask.png")
+    return mf.mask_png(mf.BUILDINGS, "base_hq", 1)  # one mask serves lod1 and lod2
 
 
 def bake_mask():
-    """assets/models/base_hq_mask.png and its channels side by side for a look (shots/base/base_hq_mask_channels.png)."""
+    """assets/models/buildings/base_hq/base_hq_lod1_mask.png and its channels side by side for a look (shots/base/base_hq_mask_channels.png)."""
     img = paint_mask.bake_mask(list(built(False)), list(built(True)), "base_hq", mask_path(), MASK_SIZE)
     os.makedirs(SHOT_DIR, exist_ok=True)
     paint_mask.write_preview(os.path.join(SHOT_DIR, "base_hq_mask_channels.png"), img, MASK_SIZE)
@@ -511,7 +512,7 @@ def run(cam=None, render=None):
     bake_mask()
     for far in (False, True):
         objs = hq_objects(far)
-        kit.export(objs, os.path.join(OUT_DIR, "base_hq%s.glb" % ("_far" if far else "")), texcoords=True)
+        kit.export(objs, mf.building_glb("base_hq_far" if far else "base_hq"), texcoords=True)
         kit.remove_objects(objs)
     ok = verify(NAMES)
     if render:

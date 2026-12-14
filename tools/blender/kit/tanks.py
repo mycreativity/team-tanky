@@ -19,40 +19,41 @@ Build and render ONE kind at a time, for example the salvage tank:
         --python tools/blender/kit/tanks.py -- --only tank_salvage
 
 This is the documented way to get the
-buy pictures (assets/ui/<kind>.png; render_ui renders every kind it is given). A full run (no
+buy pictures (assets/ui/units/<id>.png; render_ui renders every kind it is given). A full run (no
 --only) renders every kind's check images and buy picture in one headless Blender: after that many
 renders the EEVEE state went bad and the salvage check images came out solid magenta and
-assets/ui/tank_light.png was spoiled (issue #59). A full run therefore prints a warning at the
+assets/ui/units/light.png was spoiled (issue #59). A full run therefore prints a warning at the
 buy pictures; look at them before keeping them (git checkout assets/ui to drop a spoiled set).
 
 Options after `--` as for props.py: `--no-render` skips the check images, `--only tank_light`
 (or a comma list) builds just those kinds; `--hub-checks` renders only the hub models' check images (with
 `--no-render`; a full render run already includes them); `--save-blend <path>` also saves the built tanks (near
 and far, side 0 paint, vertex colours shown) to a .blend. The helpers (geometry, shading, export, the GLB
-reader, the check scene) come from props.py, imported as a module. props.py keeps these files
-when it cleans assets/models (it does not build them).
+reader, the check scene) come from props.py, imported as a module. The files live in one folder per unit
+(model_files.py, issue #197; the kit's kind `tank_heavy` is the id `heavy`); props.py cleans only the flat files of assets/models,
+so it never touches them.
 
-Output (assets/models/, only these files are written):
-    near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_mortar (the Beetle, issue #139),
-    tank_lynx (the Lynx, issue #140),
-    tank_artillery (the Scorpion, story 01:
+Output (assets/models/units/<id>/, only these files are written; <id>_lod1.glb is the match model, <id>_lod2.glb the far one):
+    lod1 + lod2: light, heavy, salvage, buggy (the Hare, story 04), mortar (the Beetle, issue #139),
+    lynx (the Lynx, issue #140),
+    artillery (the Scorpion, story 01:
     nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
-    tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (the camo bands of
+    <id>_lod1_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (the camo bands of
     CAMO_KINDS, the Mule's paint by place, the Hare's number boards), G markings, B wear; the number and logo plates come
-    from TEXCOORD_1), next to its GLBs; the kinds in MASKED (every kind)
-    tank_heavy_hub.glb and tank_heavy_hub_mask.png (#196): the Bison's hub level of detail (HUB_KINDS), for the screens
+    from TEXCOORD_1), next to its GLBs, one mask for lod1 and lod2; the kinds in MASKED (every kind)
+    heavy_lod0.glb and heavy_lod0_mask.png (#196): the Bison's hub level of detail (HUB_KINDS), for the screens
     before a match, where the tank is about 800 px wide on a turning camera: the same nodes, pivots, muzzle, plates and
     box as the near model (within 5 %: tow hooks, lamps and exhausts stand a little proud), more detail (see "Hub" below), at most HUB_LIMITS triangles, and its own 1024 x 1024 mask
     (paint_mask.HUB_REGION: the hub model alone; the near model's camo, finer markings, paint_mask.HUB_MARKS). Built,
     baked and exported after every match file, so those stay byte for byte what they were
-    tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
+    units/_shared/digits_lod1.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
     shader draws a unit's two-digit number with it on the number plates, TEXCOORD_1 u 0..2), written with every build.
-    tank_digits_hub.png (#196): the same atlas HUB_DIGITS_SCALE times larger (1024 x 128, the same layout), for the hub
+    units/_shared/digits_lod0.png (#196): the same atlas HUB_DIGITS_SCALE times larger (1024 x 128, the same layout), for the hub
     model's plates on the screens (a 256 px atlas blurs at hub size); written with the hub models
-    The logos' emblem atlas (assets/models/tank_emblems.png, #111) is not built here: tools/images/emblem_atlas.py makes
+    The logos' emblem atlas (assets/models/units/_shared/emblems.png, #111) is not built here: tools/images/emblem_atlas.py makes
     it from the generated emblem art; the shader draws the side's logo with it on the logo plates (u 4..5)
-    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_mortar.png, tank_lynx.png, tank_artillery.png: 160 px wide pictures for
+    assets/ui/units/light.png, heavy.png, salvage.png, buggy.png, mortar.png, lynx.png, artillery.png: 160 px wide pictures for
     the buy buttons (transparent, a three-quarter view, in a neutral steel paint that suits both sides, with the mask's camo,
     markings and wear in steel tones and no number; rendered, so not byte-for-byte the same from run to run)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
@@ -120,7 +121,7 @@ Shape language:
            costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
            8-sided gun, no hatches, sights or lamps; the same number and logo plates.
     hub    (#196) the heavy at the hub level: the near model's hull and turret lofts, skirts, mantlet, boxes and plates, and
-           detail that earns geometry at about 800 px wide, the new parts modelled in Sculta (tools/sculta/bison_hub/,
+           detail that earns geometry at about 800 px wide, the new parts modelled in Sculta (tools/sculta/units/heavy/lod0/,
            imported by hub_part; see "Hub detail parts"): road wheels of 22 sides (tyre, dished disc, hub and six
            bolts), a twelve-toothed sprocket, a five-spoked idler, the track as single links with guide horns all round
            (one each 0.33 m pitch on the near model's belt path); a 24-sided barrel, fume extractor and a muzzle open
@@ -267,6 +268,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as kit  # noqa: E402  (helpers; props.py builds only when run as the main script)
 import shapes  # noqa: E402  (bevelled boxes, lofts, wheels, track runs; `shapes.tube` is not this file's `tube`)
 import paint_mask  # noqa: E402  (UVs and the paint mask PNG of the kinds in MASKED)
+import model_files as mf  # noqa: E402  (where the files go: models/units/<id>/<id>_lod<N>.glb, issue #197)
 
 Geo, add_hull, add_box, box_at, board = kit.Geo, kit.add_hull, kit.add_box, kit.box_at, kit.board
 hexc, lerp, lerp3, mul3, smooth = kit.hexc, kit.lerp, kit.lerp3, kit.mul3, kit.smooth
@@ -274,21 +276,35 @@ TAU, UP = kit.TAU, kit.UP
 
 OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
-UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
+
+
+def lod_of(name):
+    """The level of an exported name: `tank_x_hub` 0, `tank_x` 1, `tank_x_far` 2 (this file's own names; the files are models/units/<id>/<id>_lod<N>)."""
+    return 0 if name.endswith("_hub") else 2 if name.endswith("_far") else 1
+
+
+def kind_of(name):
+    return name[:-4] if name.endswith(("_hub", "_far")) else name
+
+
+def unit_glb(name):
+    """The .glb of an exported name (`tank_heavy`, `tank_heavy_far`, `tank_heavy_hub`)."""
+    return mf.glb(mf.model_name(mf.UNITS, mf.unit_id(kind_of(name)), lod_of(name)))
+
 
 KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"]
-HUB_KINDS = ["tank_heavy"]  # #196: kinds with a third, hub level of detail (<kind>_hub.glb and <kind>_hub_mask.png)
-HUB_DIGITS_SCALE = 4  # #196: tank_digits_hub.png, the digit atlas 4 times larger (1024 x 128), for the hub screens
+HUB_KINDS = ["tank_heavy"]  # #196: kinds with a third, hub level of detail (<id>_lod0.glb and <id>_lod0_mask.png)
+HUB_DIGITS_SCALE = 4  # #196: units/_shared/digits_lod0.png, the digit atlas 4 times larger (1024 x 128), for the hub screens
 HUB_LIMITS = {"tank_heavy": 16000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: 16 000, was 12 000)
 HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
-NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported files, without .glb (props.py keeps them)
+NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
           "tank_lynx": (4000, 800), "tank_artillery": (4000, 800)}
 CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx: the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
 paint_mask.NO_CAMO.update(k for k in KINDS if k not in CAMO_KINDS)
-MASKED = set(KINDS)  # kinds with a paint mask (assets/models/<kind>_mask.png) and TEXCOORD_0/1 in their GLBs
+MASKED = set(KINDS)  # kinds with a paint mask (assets/models/units/<id>/<id>_lod1_mask.png) and TEXCOORD_0/1 in their GLBs
 PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
@@ -509,7 +525,7 @@ def number_plate(geo, centre, normal, h, part, shader, right=None, crown=0.0):
 
 def logo_plate(geo, centre, normal, size, part, shader, right=None, crown=0.0):
     """A logo plate (#111): a square `size` on a face for the side's logo, which the game's shader draws from the emblem
-    atlas (src/ui/logos.js, assets/models/tank_emblems.png) in the side's logo colour with a keyline, and discards
+    atlas (src/ui/logos.js, assets/models/units/_shared/emblems.png) in the side's logo colour with a keyline, and discards
     around it (a decal: the face's own paint shows round the emblem). `part` must be a painted part (0, 2 or 3); the
     mask under it is the face's camo (paint_mask.py). TEXCOORD_1 u 4..5, v 0..1; `right` as for number_plate (on a
     roof: the reading direction, the vehicle's front up)."""
@@ -672,13 +688,13 @@ def loft_bands(geo, sections, part, shader, soft=(), close_ends=True, crease=Non
 # ---------------------------------------------------------------------------
 
 # The hub model's new detail parts (road wheel, sprocket, idler, track link, hatch, ...) are modelled one part each in
-# Sculta-Pipe (tools/sculta/bison_hub/<part>.sculta, re-exported to <part>.glb next to it by tools/sculta/build.sh; Sculta
+# Sculta-Pipe (tools/sculta/units/heavy/lod0/<part>.sculta, re-exported to <part>.glb next to it by tools/sculta/build.sh; Sculta
 # is needed only to edit a part, never to build the tanks). Each part sits at its own origin in metres (Z-up; the GLB is
 # Y-up, turned back here). Its materials' names say what a face is: "p<_PART>_<tone>", e.g. "p1_rubber" (tracks and
 # wheels, the tyre's colour), "p0_paint" (painted hull), "p5_glass". HUB_TONES maps the tone to the kit's direction-free
 # shader; the mask, the baked occlusion and the normals come from the kit as for every other face (each GLB vertex one
 # kit vertex, the faces "smooth": a vertex Sculta split along a sharp edge stays split, so its smoothing groups hold).
-SCULTA_DIR = os.path.join(kit.ROOT, "tools", "sculta", "bison_hub")
+SCULTA_DIR = os.path.join(kit.ROOT, "tools", "sculta", "units", "heavy", "lod0")  # <part>.sculta + <part>.glb of the Bison's LOD0
 HUB_TONES = {
     "paint": paint(), "paintclean": paint(grime=0.0, ao_lo=0.5), "canvas": paint(grime=0.0, ao_lo=0.5),
     "rubber": wheel_shader(TYRE), "hub": wheel_shader(HUB), "track": track_shader, "wheelsteel": wheel_shader(METAL),
@@ -691,7 +707,7 @@ _Y_UP_TO_Z_UP = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))
 
 
 def sculta_part(name):
-    """The triangles of tools/sculta/bison_hub/<name>.glb: [(material name, [Vector corners (Blender axes)], [(a, b, c)])]
+    """The triangles of tools/sculta/units/heavy/lod0/<name>.glb: [(material name, [Vector corners (Blender axes)], [(a, b, c)])]
     per primitive, every node's transform applied (Sculta's inst() copies are nodes sharing a mesh). Read once."""
     if name in _SCULTA:
         return _SCULTA[name]
@@ -872,7 +888,7 @@ def heavy_hull(s, far, hub=False):
     return g
 
 
-HEAVY_LINK_PITCH = 0.33  # the track's pitch (the near model's pads'); the hub's links are tools/sculta/bison_hub/track_link
+HEAVY_LINK_PITCH = 0.33  # the track's pitch (the near model's pads'); the hub's links are tools/sculta/units/heavy/lod0/track_link
 _FACE_BACK = Matrix.Rotation(math.pi, 3, "Z")  # a Sculta part facing +X (or +Y) turned to face -X (-Y)
 
 
@@ -904,7 +920,7 @@ def heavy_hub_running_gear(g):
         y = side * HEAVY_TRACK_Y
         face = None if side > 0 else _FACE_BACK
         inward = (0.0, -side, 0.0)  # the faces turned to the hull: no one sees them
-        for x, z, r in HEAVY_ROAD:  # the tyre from the rim's lip out (0.81-0.82 r: tools/sculta/bison_hub/road_wheel)
+        for x, z, r in HEAVY_ROAD:  # the tyre from the rim's lip out (0.81-0.82 r: tools/sculta/units/heavy/lod0/road_wheel)
             hub_part(g, "road_wheel", (x, y, z), face, tones={"roadwheel": road_wheel_shader(x, z, r, WHEEL_DISC, edge=(0.81, 0.82))},
                      hide=inward)
         x, z, r = HEAVY_IDLER
@@ -2729,11 +2745,11 @@ def built(kind, far=False, hub=False):
 
 
 def mask_path(kind, hub=False):
-    return os.path.join(OUT_DIR, kind + ("_hub_mask.png" if hub else "_mask.png"))
+    return mf.mask_png(mf.UNITS, mf.unit_id(kind), 0 if hub else 1)  # one mask serves lod1 and lod2
 
 
 def bake_hub_mask(kind):
-    """The hub model's paint mask (assets/models/<kind>_hub_mask.png, HUB_MASK_SIZE px, the hub model alone; the camo
+    """The hub model's paint mask (assets/models/units/<id>/<id>_lod0_mask.png, HUB_MASK_SIZE px, the hub model alone; the camo
     of `kind`, so it matches the near model's, and the hub's own finer markings, paint_mask.HUB_MARKS), and its
     channels side by side (shots/tanks/<kind>_hub_mask_channels.png)."""
     geos = [geo for _, geo, _ in built(kind, hub=True)[0]]
@@ -2743,7 +2759,7 @@ def bake_hub_mask(kind):
 
 
 def bake_masks(kinds):
-    """The paint mask of every kind in `kinds` that is in MASKED (assets/models/<kind>_mask.png),
+    """The paint mask of every kind in `kinds` that is in MASKED (assets/models/units/<id>/<id>_lod1_mask.png),
     and its channels side by side for a look (shots/tanks/<kind>_mask_channels.png)."""
     for kind in kinds:
         if kind not in MASKED:
@@ -2793,8 +2809,8 @@ def verify(names):
     ok = True
     for name in names:
         far, hub = name.endswith("_far"), name.endswith("_hub")
-        js, _ = kit.read_glb(os.path.join(OUT_DIR, name + ".glb"))
-        info = kit.inspect_glb(os.path.join(OUT_DIR, name + ".glb"))
+        js, _ = kit.read_glb(unit_glb(name))
+        info = kit.inspect_glb(unit_glb(name))
         problems = []
         lim = HUB_LIMITS[name[:-4]] if hub else LIMITS[name[:-4] if far else name][1 if far else 0]
         if info["tris"] > lim:
@@ -3059,16 +3075,15 @@ def render_hub_checks(cam, kind):
 
 
 def render_ui(cam, kinds=KINDS):
-    """The buy buttons' pictures: assets/ui/<kind>.png, 160 x 100, transparent, the three-quarter
+    """The buy buttons' pictures: assets/ui/units/<id>.png, 160 x 100, transparent, the three-quarter
     view, in the neutral steel paint; a kind in MASKED with its camo, markings and wear from the
     mask in steel tones (MASK_TINTS "steel"), no number."""
     if len(kinds) > 1:
         print("tanks.py: WARNING: rendering %d buy pictures in one run; a long headless EEVEE session has "
-              "spoiled renders (magenta, a wrecked assets/ui/tank_light.png). Prefer --only <kind>, one kind per run, "
+              "spoiled renders (magenta, a wrecked assets/ui/units/light.png). Prefer --only <kind>, one kind per run, "
               "and check assets/ui/ afterwards." % len(kinds))
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
-    os.makedirs(UI_DIR, exist_ok=True)
     sc.render.film_transparent = True
     sc.render.image_settings.color_mode = "RGBA"
     if ground is not None:
@@ -3083,7 +3098,7 @@ def render_ui(cam, kinds=KINDS):
             else:
                 objs = place(kind, (0, 0, 0), math.radians(212), prefix="u_", colours=NEUTRAL_SIDE)
             kit.frame_camera(cam, objs, elevation=30, res=(160, 100), margin=1.04)
-            kit.render(os.path.join(UI_DIR, kind + ".png"))
+            kit.render(mf.buy_picture(mf.UNITS, mf.unit_id(kind)))
             remove_tank(objs)
     finally:
         sc.render.film_transparent = False
@@ -3105,23 +3120,23 @@ def run(kinds, cam=None, render=None):
     if "props" in bpy.data.materials:
         kit._MATS.setdefault("props", bpy.data.materials["props"])
     names = []
-    paint_mask.bake_digits(os.path.join(OUT_DIR, "tank_digits.png"))
+    paint_mask.bake_digits(mf.shared_png("digits_lod1.png"))
     bake_masks(kinds)
     for far in (False, True):
         for kind in kinds:
             name = kind + ("_far" if far else "")
             _, objs = make_tank(kind, far)
-            kit.export(objs, os.path.join(OUT_DIR, name + ".glb"), texcoords=kind in MASKED)
+            kit.export(objs, unit_glb(name), texcoords=kind in MASKED)
             remove_tank(objs)
             names.append(name)
     # #196: the hub models last, after every match file, so nothing they add changes those
     if any(kind in HUB_KINDS for kind in kinds):
-        paint_mask.bake_digits(os.path.join(OUT_DIR, "tank_digits_hub.png"), scale=HUB_DIGITS_SCALE)
+        paint_mask.bake_digits(mf.shared_png("digits_lod0.png"), scale=HUB_DIGITS_SCALE)
     for kind in kinds:
         if kind in HUB_KINDS:
             bake_hub_mask(kind)
             _, objs = make_tank(kind, hub=True)
-            kit.export(objs, os.path.join(OUT_DIR, kind + "_hub.glb"), texcoords=True)
+            kit.export(objs, unit_glb(kind + "_hub"), texcoords=True)
             remove_tank(objs)
             names.append(kind + "_hub")
     ok = verify(names)
