@@ -1,11 +1,11 @@
 ---
 name: model-units
-description: Use when modelling, detailing or changing any 3D model for Team Tanky (a unit or tank, a building, a turret, a detail part, a new level of detail such as a hub LOD0), or when rendering one for the owner. Covers Sculta-first modelling, what the Blender kit adds, the LOD and file names, budgets, the byte-identical rule for match files, progress steps and the realistic and hangar renders.
+description: Use when modelling, detailing or changing any 3D model for Team Tanky (a unit or tank, a building, a turret, a detail part, a new level of detail such as a hub LOD0), or when rendering one for the owner.
 ---
 
 # Model units and buildings
 
-The owner wants modelling in **Sculta** wherever it can be done there, because it is much faster (an eval takes about 60 ms, a Blender run seconds). **Blender is used only where Sculta falls short.** Say which parts Sculta makes in your plan and your first message to the owner.
+The owner wants modelling in **Sculta** wherever it can be done there, because it is much faster (a part evaluates in well under a second; a kit build of a unit takes minutes). **Blender is used only where Sculta falls short.** Say which parts Sculta makes in your plan and your first message to the owner.
 
 ## The split
 
@@ -40,7 +40,7 @@ Sculta is a tool, never a game dependency (GPL-3.0): nothing in `package.json`; 
 
 ## Workflow
 
-1. **Issue first** (AGENTS.md rule 1), own worktree `.worktrees/tNN`. Read the wiki pages `Art-Model-Files` and `Art-Bison-Hub-Model` (the worked example, #196): clone the wiki (URL in AGENTS.md) into your scratchpad. The owner's reference sheets for the units are in `art/references/tanks/`.
+1. **Issue first** (AGENTS.md rule 1), own worktree `.worktrees/tNN`. Read the wiki pages `Art-Model-Files` and `Art-Bison-Hub-Model` (the worked example, #196): clone the wiki (URL in AGENTS.md) into your scratchpad. The owner's reference sheets are in `art/references/tanks/` (the Bison, the Jackal, the Beetle and a mini Bison; the other units have none).
 2. **Learn the language:** `npx -y sculta-3d@0.4.7 spec` (topics: `--topic deform`, `curves`, `uv`, `remesh`, `scene`). Copy the style of an existing part, e.g. `tools/sculta/units/heavy/lod0/tow_hook.sculta`: a header comment with the issue, the origin, the axis it points along, and the materials.
 3. **Model each part in Sculta.** Z up, metres, the part at its own origin. Look at it every time:
    `npx -y sculta-3d@0.4.7 eval --strict --scene --render <scratch>/part.png --view quad <part>.sculta` and Read the PNG.
@@ -57,12 +57,12 @@ Sculta is a tool, never a game dependency (GPL-3.0): nothing in `package.json`; 
 6. **Match files stay byte-identical** unless your issue says to change them. A Blender rebuild on this laptop changes `<id>_lod1.glb` and `_lod2.glb` by ~1e-6 anyway (they were exported with an older Blender). That is drift, not your change: prove it by building once before your edit (or on `origin/main`) and comparing the hashes with the build after it, then restore with `git checkout -- assets/models/units/<id>/<id>_lod1.glb <id>_lod2.glb` and commit only what your issue changes. The same goes for re-rendered buy pictures: never commit them by accident.
 7. **Renders for the owner** with `tools/blender/render/render_unit.py` (Cycles, the game's paint, mask, plates and island_03 camo):
    - `--mode sky`: outdoor shots (hero, side, low, rear, top, game, close-ups);
-   - `--mode hangar`: the unit composited into the hub's hangar photo with matched camera and shadow (the hub view);
+   - `--mode hangar`: the unit composited into the hub's hangar photo with matched camera and shadow (the hub view). The photo is not on `main` yet (it belongs to #182): fetch it with `git show "origin/feat/t182-hub-mockups:art/hub/img/hangar.jpg" > <scratch>/hangar.jpg` and pass `--plate <scratch>/hangar.jpg`. The placement is tuned to the Bison: adjust `--at`, `--tyaw` for a much smaller or larger unit;
    - its docstring has the arguments. Output goes to the scratchpad or `shots/`, never into `assets/`.
 
 ## Owner's standing rules
 
-- **Detail in the mask, geometry for silhouette.** Seams, bolt rows, grilles, hatch outlines, welds go in the mask's G channel (`paint_mask.py`). Model only what changes the outline or casts a shadow you can see, judged at the level's own screen size (lod0: ~800 px wide; check a close-up). At lod0, marks must be big enough to read: about 2 texels for a seam, 3 for a bolt in the 1024 mask.
+- **Detail in the mask, geometry for silhouette.** Seams, bolt rows, grilles, hatch outlines, welds go in the mask's G channel (`paint_mask.py`). Model only what changes the outline or casts a shadow you can see, judged at the level's own screen size (lod0: ~800 px wide; check a close-up). At lod0, marks must be big enough to read: at least 2 texels for a line and 3 across for a bolt head in the 1024 mask (`paint_mask._hub_bolt`).
 - **Build high first, then optimise for phones** without visible loss.
 - **Never rebuild levels** (`levels/*/build.py`) or overwrite exported level files.
 - **Show every step:** a `wip(#NN): ...` commit per step with the rebuilt GLB, a `.blend` per step in `shots/blend/<id>/NN-<step>.blend`, and the step's image shown to the owner (a Sculta quad render or a kit check image). Full Cycles renders at the end.

@@ -83,6 +83,8 @@ def parse():
         else:
             k = float(a.res) / 100.0
             a.res = tuple(max(16, int(v * k)) for v in default_res)
+        if a.mode == "hangar" and abs(a.res[0] / a.res[1] - 2532 / 1074) > 0.01:
+            ap.error("--res in hangar mode must keep the plate's 2532x1074 shape (or use a percent)")
         a.at = [float(v) for v in a.at.split(",")]
         assert len(a.at) == 2
     except (ValueError, AssertionError):
@@ -107,9 +109,11 @@ if os.path.abspath(OUT).startswith(os.path.join(ROOT, "assets") + os.sep):
 
 # ---- the files (convention of model_files.py; its out()-helpers make folders, so only the pure name helpers are used here)
 GLB = os.path.join(MF.MODELS, MF.model_name(ARGS.group, IDENT, LOD) + ".glb")
+if not os.path.isdir(os.path.dirname(GLB)):
+    die("no %s/%s: unknown --unit, or a building without --group buildings" % (ARGS.group, IDENT))
 if not os.path.exists(GLB):
-    have = sorted(int(f.split("_lod")[1][0]) for f in os.listdir(os.path.dirname(GLB)) if f.endswith(".glb")) if os.path.isdir(os.path.dirname(GLB)) else []
-    die("%s does not exist; %s has lod %s so far" % (os.path.relpath(GLB, ROOT), IDENT, ", ".join(map(str, have)) or "none (unknown --unit/--group?)"))
+    have = sorted(int(f.split("_lod")[1][0]) for f in os.listdir(os.path.dirname(GLB)) if f.endswith(".glb"))
+    die("%s does not exist; %s has lod %s so far" % (os.path.relpath(GLB, ROOT), IDENT, ", ".join(map(str, have))))
 MASK = os.path.join(MF.MODELS, MF.mask_name(ARGS.group, IDENT, 1 if LOD == 2 else LOD) + ".png")
 DIGITS = os.path.join(MF.MODELS, MF.SHARED, "digits_lod0.png" if LOD == 0 else "digits_lod1.png")
 EMBLEMS = os.path.join(MF.MODELS, MF.SHARED, "emblems.png")
@@ -446,7 +450,8 @@ def render_sky():
     try:
         sc.view_settings.look = ARGS.look
     except TypeError:
-        print("LOOKS", [i.identifier for i in sc.view_settings.bl_rna.properties["look"].enum_items])
+        looks = [i.identifier for i in sc.view_settings.bl_rna.properties["look"].enum_items]
+        print("WARNING: --look %r is not a look of this Blender; kept the default. Looks: %s" % (ARGS.look, ", ".join(looks)), file=sys.stderr)
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
     cam.data.dof.use_dof = True
     target = bpy.data.objects.new("target", None); sc.collection.objects.link(target)
