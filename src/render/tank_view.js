@@ -28,7 +28,7 @@
 // (Task 12b, camo_tones.js: the side's scheme leaning a little towards the level's ground, with a contrast
 // floor), set by createTankView through setCamoTones into one uniform set per side that every camo material
 // shares; SIDES camo is the fallback (no level, no land). The buildings (structure_view.js, base_view.js; Task 12)
-// have masks too (<model>_mask.png, loaded with loadTankMasks), and _part 7: metal in its own colour (a yellow
+// have masks too (<id>_lod1_mask.png, loaded with loadTankMasks), and _part 7: metal in its own colour (a yellow
 // crane) that takes the mask's G and B (a lattice, chips) but no camo and no paint.
 // Plates (TEXCOORD_1, three's `uv1`, only on the kinds with a mask; (-1, -1) off the plates):
 //   u 0..2, v 0..1  a tactical number plate (issue #111: on the roof and the sides): the unit's two-digit number

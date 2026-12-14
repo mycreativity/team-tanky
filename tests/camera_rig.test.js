@@ -175,7 +175,9 @@ test('solveDistance finds the root of an increasing function, also beyond the fi
 // ---- the ground's two questions ----
 
 test('radialProfile: no point of any kit model (corners and inside its triangles) is higher than its profile at its distance from the axis', () => {
-  const kinds = fs.readdirSync(path.join(ROOT, 'assets', 'models')).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
+  const modelNames = (dir = '') => fs.readdirSync(path.join(ROOT, 'assets', 'models', dir), { withFileTypes: true }) // the flat props and the units' and buildings' folders (#197)
+    .flatMap((e) => (e.isDirectory() ? modelNames(`${dir}${e.name}/`) : e.name.endsWith('.glb') ? [`${dir}${e.name.slice(0, -4)}`] : []));
+  const kinds = modelNames();
   assert.ok(kinds.includes('pine_tall_b'));
   for (const kind of kinds) {
     const parts = modelMeshesFromGlb(kind), profile = radialProfile(parts);

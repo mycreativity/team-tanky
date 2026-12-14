@@ -1,5 +1,5 @@
 #!/bin/sh
-# Re-exports every Sculta part (tools/sculta/**/<part>.sculta) to <part>.glb next to it, strict (watertight, no
+# Re-exports every Sculta part (tools/sculta/**/<part>.sculta; today tools/sculta/units/heavy/lod0/) to <part>.glb next to it, strict (watertight, no
 # approximate booleans), every named part in the scene. Sculta is pinned and fetched by npx: it is needed only to
 # edit a part, never to build or run the game (nothing in package.json). tools/blender/kit/tanks.py reads the GLBs.
 #   sh tools/sculta/build.sh             every part
