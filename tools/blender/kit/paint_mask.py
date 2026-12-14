@@ -598,7 +598,7 @@ def _heavy_marks(p, n, part, texel, fine=False):
     if part == 2 and n.z > 0.7:  # the turret roof: rims round the two hatches
         for hy in (0.4, -0.38):
             d = math.hypot(x - (-0.45), y - hy)  # tanks.heavy_turret's hatches (#174: moved 25 cm forward)
-            if 0.305 < d < 0.34:
+            if 0.305 < d < (0.33 if fine else 0.34):  # the hub's narrower, clear of its bolt ring
                 return rim
     if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.8:  # the skirts' outer faces
         if 1.24 < z < 1.3 and texel < 0.045 and not fine:  # near only  # a bolt row along each panel's top, 15 cm apart
@@ -1026,12 +1026,12 @@ def _heavy_hub_marks(p, n, part, texel):
     if part == 2:
         lx = x - HUB_TX
         if n.z > 0.7 and z > HUB_Z1 - 0.01:  # the roof: a bolt ring round each hatch (tanks.heavy_turret: x -0.1)
-            for hy in (0.4, -0.38):
+            for hy, a0 in ((0.4, 0.0), (-0.38, math.tau / 32)):  # the second ring turned half a pitch: no two bolts meet between them
                 dx, dy = lx + 0.1, y - hy
                 r = math.hypot(dx, dy)
-                if abs(r - 0.36) < 0.03:
+                if abs(r - 0.38) < 0.03:
                     a = math.atan2(dy, dx)
-                    g = _hub_bolt(_along(a, 0.0, math.tau / 16) * 0.36, r - 0.36, texel)
+                    g = _hub_bolt(_along(a, a0, math.tau / 16) * 0.38, r - 0.38, texel)  # lit on the outside
                     if g is not None:
                         return g
         if abs(n.z) < 0.5 and abs(y) > 1.2 and HUB_DECK + 0.12 < z < HUB_Z1 - 0.1:  # the long sides: weld beads at the joins
