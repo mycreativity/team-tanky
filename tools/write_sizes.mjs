@@ -37,9 +37,14 @@ export function levelSizes(name) {
 export function assetSizes() {
   const files = {};
   for (const d of ['models', 'textures', 'decals', 'compressed']) {
-    for (const f of fs.readdirSync(path.join(ROOT, 'assets', d))) {
-      if (/\.(glb|jpg|png|json|tktx)$/.test(f)) files[`assets/${d}/${f}`] = size(`assets/${d}/${f}`);
-    }
+    // models/ has folders (units/<id>/, buildings/<id>/, units/_shared/; src/render/model_files.js): walk them
+    const walk = (rel) => {
+      for (const e of fs.readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
+        if (e.isDirectory()) walk(`${rel}/${e.name}`);
+        else if (/\.(glb|jpg|png|json|tktx)$/.test(e.name)) files[`${rel}/${e.name}`] = size(`${rel}/${e.name}`);
+      }
+    };
+    walk(`assets/${d}`);
   }
   return { files: sorted(files) };
 }

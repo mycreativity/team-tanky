@@ -1,11 +1,12 @@
 // The tank material (src/render/tank_view.js createTankMaterial): the side paint, and with a
-// mask (tools/blender/kit/paint_mask.py, assets/models/tank_<kind>_mask.png) the camo tones,
+// mask (tools/blender/kit/paint_mask.py, assets/models/units/<id>/<id>_lod1_mask.png) the camo tones,
 // markings and wear; without one (the bases, the structures, kinds without a mask) as before.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
 import { SIDES, KIND_PAINT, FITTINGS, BUILDING_PAINT } from '../src/ui/sides.js';
+import { UNITS, maskName } from '../src/render/model_files.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
@@ -100,20 +101,21 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
-  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery']) assert.ok(names.includes(`tank_${k}_mask`), `tank_${k}_mask`);
-  // the hub models' masks (#196: tank_<kind>_hub_mask.png, for the screens before a match) are not the match's
-  const files = fs.readdirSync(new URL('../assets/models/', import.meta.url)).filter((f) => /^tank_.*_mask\.png$/.test(f) && !/_hub_mask\.png$/.test(f)).map((f) => f.slice(0, -4));
+  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
+  // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
+  const dir = new URL('../assets/models/units/', import.meta.url);
+  const files = fs.readdirSync(dir).filter((id) => id !== '_shared').flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `units/${id}/${f.slice(0, -4)}`));
   assert.deepEqual([...names].sort(), files.sort());
 });
 
 test('loadTankMasks: a mask that cannot be loaded is null, the others load', async () => {
   const tex = new THREE.Texture();
-  const masks = await loadTankMasks(['tank_heavy_mask', 'tank_none_mask'], async (url) => {
+  const masks = await loadTankMasks([maskName(UNITS, 'heavy', 1), maskName(UNITS, 'none', 1)], async (url) => {
     if (url.includes('none')) throw new Error('404');
     return tex;
   });
-  assert.equal(masks.get('tank_heavy_mask'), tex);
-  assert.equal(masks.get('tank_none_mask'), null);
+  assert.equal(masks.get(maskName(UNITS, 'heavy', 1)), tex);
+  assert.equal(masks.get(maskName(UNITS, 'none', 1)), null);
   assert.equal(tex.flipY, false);
   assert.equal(tex.premultiplyAlpha, false);
   assert.equal(tex.colorSpace, THREE.NoColorSpace);
@@ -121,8 +123,8 @@ test('loadTankMasks: a mask that cannot be loaded is null, the others load', asy
 });
 
 // Tactical numbers (Task 9, issue #111): the serial on the number plates (TEXCOORD_1, three's uv1, u 0..2), two digits in
-// the off-white stencil, from the digit atlas (assets/models/tank_digits.png); the side's logo on the logo plates
-// (u 4..5), a decal from the emblem atlas (assets/models/tank_emblems.png) in the logo colour with a keyline.
+// the off-white stencil, from the digit atlas (assets/models/units/_shared/digits_lod1.png); the side's logo on the logo plates
+// (u 4..5), a decal from the emblem atlas (assets/models/units/_shared/emblems.png) in the logo colour with a keyline.
 
 test("plateNumber: the serial as the plates' two-digit number 10..99 (an older serial wraps into it); none for no serial or a wreck", () => {
   assert.equal(plateNumber({ serial: 10 }), 10);
@@ -232,7 +234,7 @@ test("loadTankDigits: the atlas, upright (flipped on upload: the plate's v runs 
   const tex = new THREE.Texture();
   let url = null;
   assert.equal(await loadTankDigits(async (u) => { url = u; return tex; }), tex);
-  assert.equal(url, './assets/models/tank_digits.png');
+  assert.equal(url, './assets/models/units/_shared/digits_lod1.png');
   assert.equal(tex.flipY, true);
   assert.equal(tex.colorSpace, THREE.NoColorSpace);
   assert.equal(tex.generateMipmaps, true);
@@ -244,7 +246,7 @@ test('loadTankEmblems: the emblem atlas, upright, linear, mipmapped; null when i
   const tex = new THREE.Texture();
   let url = null;
   assert.equal(await loadTankEmblems(async (u) => { url = u; return tex; }), tex);
-  assert.equal(url, './assets/models/tank_emblems.png');
+  assert.equal(url, './assets/models/units/_shared/emblems.png');
   assert.equal(tex.flipY, true);
   assert.equal(tex.colorSpace, THREE.NoColorSpace);
   assert.equal(tex.generateMipmaps, true);

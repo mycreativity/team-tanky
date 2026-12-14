@@ -10,6 +10,7 @@
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U } from './names.js';
 import { icon } from './icons.js';
+import { UNITS, buyPicture } from '../render/model_files.js';
 import { ROLE, counterText } from './help.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { createTabs } from './sheet_tabs.js';
@@ -148,7 +149,7 @@ export function createHowToPlay({ onOpen = () => {}, table = undefined } = {}) {
     const pic = document.createElement('div');
     pic.className = 'htp-picture';
     const img = document.createElement('img');
-    img.src = `./assets/ui/tank_${t.kind}.png`;
+    img.src = `./${buyPicture(UNITS, t.kind)}`;
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';

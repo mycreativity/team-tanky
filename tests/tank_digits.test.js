@@ -1,5 +1,5 @@
 // The digit atlas of the unit numbers (Task 9; two-digit tactical numbers with 5 px strokes since #111; tools/blender/kit/paint_mask.py bake_digits, written
-// by the tanks.py build): assets/models/tank_digits.png, 256 x 32, 8-bit greyscale (one channel),
+// by the tanks.py build): assets/models/units/_shared/digits_lod1.png, 256 x 32, 8-bit greyscale (one channel),
 // ten stencil digits 0-9 left to right, each in a cell 25.6 px wide (the shader samples at
 // (digit + fract(u)) / 10), white ink on black, upright as an image (the shader's texture is
 // flipped on upload, so the plate's v = 0, its bottom edge, reads the image's bottom row).
@@ -11,8 +11,8 @@ import zlib from 'node:zlib';
 const W = 256, H = 32;
 
 /** The atlas as {width, height, colour, depth, grey (rows from the top)}; filters 0-4 undone. */
-function readGrey(file = 'tank_digits.png') {
-  const b = readFileSync(new URL(`../assets/models/${file}`, import.meta.url));
+function readGrey(file = 'digits_lod1.png') {
+  const b = readFileSync(new URL(`../assets/models/units/_shared/${file}`, import.meta.url));
   assert.deepEqual([...b.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   let o = 8, ihdr = null;
   const idat = [];
@@ -40,7 +40,7 @@ function readGrey(file = 'tank_digits.png') {
 
 const cellOf = (x) => Math.floor(x / (W / 10));
 
-test('digits: tank_digits.png is 256 x 32, 8-bit greyscale', () => {
+test('digits: digits_lod1.png is 256 x 32, 8-bit greyscale', () => {
   const img = readGrey();
   assert.equal(img.width, W);
   assert.equal(img.height, H);
@@ -77,12 +77,12 @@ test('digits: upright: the 7 is inked across its top, not its bottom; the 1 stan
   assert.ok(widest(1, [25, 26, 27, 28]) >= 8, 'the 1 has a foot');
 });
 
-// #196: the hub screens' atlas, assets/models/tank_digits_hub.png (bake_digits with scale 4): the same layout four times
+// #196: the hub screens' atlas, assets/models/units/_shared/digits_lod0.png (bake_digits with scale 4): the same layout four times
 // larger, so the stencil number stays sharp on a tank about 800 px wide. Each 4 x 4 block averages to about the
 // match atlas' texel (the same glyphs, finer), and the margins (3 px, now 12) stay empty.
-test('digits: tank_digits_hub.png is the same atlas at 1024 x 128, 8-bit greyscale', () => {
+test('digits: digits_lod0.png is the same atlas at 1024 x 128, 8-bit greyscale', () => {
   const S = 4;
-  const hub = readGrey('tank_digits_hub.png'), base = readGrey();
+  const hub = readGrey('digits_lod0.png'), base = readGrey();
   assert.equal(hub.width, W * S);
   assert.equal(hub.height, H * S);
   assert.equal(hub.depth, 8);

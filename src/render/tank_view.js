@@ -1,7 +1,7 @@
 // The tanks on the island, their wrecks, and the marks the player's orders leave on the
 // ground: selection rings, route lines, destination rings and the ring at a tapped point.
 //
-// Models (tools/blender/kit/tanks.py): both sides drive tank_<kind> (tank_light, tank_heavy, tank_salvage),
+// Models (tools/blender/kit/tanks.py): both sides drive units/<id>/<id>_lod1 (light, heavy, salvage),
 // each a near and a _far GLB with the nodes hull > turret > gun (the muzzle empty is not kept by
 // loadKitModel; shells will need it). The gun does not move on its own yet, so it is merged into
 // the turret's geometry. Tanks are drawn instanced (issue #131, "Pools" in createTankView): one InstancedMesh per kind,
@@ -19,7 +19,7 @@
 // base's flag) by the side's logo colour (SIDES accent).
 // Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) and the structures use
 // this material too (kind null: the building paint).
-// Mask (tools/blender/kit/paint_mask.py, assets/models/tank_<kind>_mask.png, TEXCOORD_0): on the
+// Mask (tools/blender/kit/paint_mask.py, assets/models/units/<id>/<id>_lod1_mask.png, TEXCOORD_0): on the
 // painted parts R picks the tone (0 the paint, 128 the second, 255 the third tone), G darkens or
 // lightens the markings (seams, grilles, chevrons; below HAZARD_G nearly black: the Mule crane's hazard
 // stripes), B wears the paint towards bare steel; all under the mud, soot, char and memory looks. The
@@ -33,10 +33,10 @@
 // Plates (TEXCOORD_1, three's `uv1`, only on the kinds with a mask; (-1, -1) off the plates):
 //   u 0..2, v 0..1  a tactical number plate (issue #111: on the roof and the sides): the unit's two-digit number
 //                   (plateNumber: 10..99) as a large off-white stencil (STENCIL) over the plain paint, from the digit
-//                   atlas (assets/models/tank_digits.png, paint_mask.py bake_digits; loadTankDigits, once, shared);
+//                   atlas (assets/models/units/_shared/digits_lod1.png, paint_mask.py bake_digits; loadTankDigits, once, shared);
 //                   slot 0 the tens, slot 1 the ones. uNumber -1 (wrecks, no serial, no atlas): none
 //   u 4..5, v 0..1  a logo plate (issue #111: on the roof and the turret's or hull's sides, a painted part): the
-//                   side's logo (src/ui/logos.js), its emblem from the emblem atlas (assets/models/tank_emblems.png,
+//                   side's logo (src/ui/logos.js), its emblem from the emblem atlas (assets/models/units/_shared/emblems.png,
 //                   6 x 4 cells: R the ink, G the keyline area; tools/images/emblem_atlas.py; loadTankEmblems) in
 //                   the logo colour, a keyline round it, and the plate discarded round the keyline: a decal over
 //                   the face's own camo (the mask under a logo plate is the camo of its place). The logo is one
@@ -113,6 +113,7 @@ import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
 import { EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, resolveLogo } from '../ui/logos.js';
+import { UNITS, modelName, maskName, DIGITS_NAME, EMBLEMS_NAME } from './model_files.js';
 import { levelCamoTones } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
 import { createSlots, createPack, lodLevel, createCasterSelect } from './tank_instances.js';
@@ -176,13 +177,13 @@ const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, 
 
 /** The model names a tank view needs: near and far for every kind, and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames() {
-  return [...KINDS.flatMap((k) => [`tank_${k}`, `tank_${k}_far`]), ...SCRAP_KINDS.map((k) => `scrap_${k}`)];
+  return [...KINDS.flatMap((k) => [modelName(UNITS, k, 1), modelName(UNITS, k, 2)]), ...SCRAP_KINDS.map((k) => `scrap_${k}`)];
 }
 
-/** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `tank_<kind>_mask` for the kinds with one. */
+/** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `units/<id>/<id>_lod1_mask` for the kinds with one. */
 const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery'];
 export function tankMaskNames() {
-  return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => `tank_${k}_mask`);
+  return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
 }
 
 const maskLoader = new THREE.TextureLoader();
@@ -191,8 +192,8 @@ const maskLoader = new THREE.TextureLoader();
 export function maskFiles(names) {
   return names.map((n) => `assets/models/${n}.png`);
 }
-export const DIGITS_FILE = 'assets/models/tank_digits.png';
-export const EMBLEMS_FILE = 'assets/models/tank_emblems.png';
+export const DIGITS_FILE = `assets/models/${DIGITS_NAME}.png`;
+export const EMBLEMS_FILE = `assets/models/${EMBLEMS_NAME}.png`;
 
 /**
  * The default texture load: fetched through the loading bar's counter (loading.js track), so the bar
@@ -214,14 +215,14 @@ async function trackedLoad(url) {
 }
 
 /**
- * Loads the digit atlas of the unit numbers (assets/models/tank_digits.png, Task 9): one texture for
+ * Loads the digit atlas of the unit numbers (assets/models/units/_shared/digits_lod1.png, Task 9): one texture for
  * every tank. Upright as an image and flipped on upload (flipY), so the plate's v = 0 (its bottom
  * edge) reads the image's bottom row; linear data, mipmapped. null (warned) when it cannot be
  * loaded: no numbers. `load(url)` is for the tests.
  */
 export async function loadTankDigits(load = trackedLoad) {
   try {
-    const t = await load('./assets/models/tank_digits.png');
+    const t = await load(`./${DIGITS_FILE}`);
     t.flipY = true;
     t.colorSpace = THREE.NoColorSpace;
     t.generateMipmaps = true;
@@ -231,13 +232,13 @@ export async function loadTankDigits(load = trackedLoad) {
     t.needsUpdate = true;
     return t;
   } catch (err) {
-    console.warn(`tanks: tank_digits.png could not be loaded (${err?.message || err}); drawn without unit numbers`);
+    console.warn(`tanks: ${DIGITS_FILE} could not be loaded (${err?.message || err}); drawn without unit numbers`);
     return null;
   }
 }
 
 /**
- * Loads the logos' emblem atlas (assets/models/tank_emblems.png, issue #111): one texture for every tank, the 24
+ * Loads the logos' emblem atlas (assets/models/units/_shared/emblems.png, issue #111): one texture for every tank, the 24
  * emblems in 6 x 4 cells (logos.js EMBLEMS), upright and flipped on upload as the digit atlas; null (warned) when it
  * cannot be loaded: no logos. `load(url)` is for the tests.
  */
@@ -253,7 +254,7 @@ export async function loadTankEmblems(load = trackedLoad) {
     t.needsUpdate = true;
     return t;
   } catch (err) {
-    console.warn(`tanks: tank_emblems.png could not be loaded (${err?.message || err}); drawn without logos`);
+    console.warn(`tanks: ${EMBLEMS_FILE} could not be loaded (${err?.message || err}); drawn without logos`);
     return null;
   }
 }
@@ -466,11 +467,11 @@ uniform sampler2D uMask; // the kind's mask (paint_mask.py, opaque RGB): R camo 
 uniform float uHasMask;  // 0: no mask (bases, structures, kinds without one): the plain paint
 uniform vec3 uCamo1, uCamo2; // the second and third tone by the mask's R (a camo kind: its side's scheme) (linear)
 varying vec2 vTankUv;
-uniform sampler2D uDigits; // the unit numbers' digit atlas (tank_digits.png: 0-9 left to right)
+uniform sampler2D uDigits; // the unit numbers' digit atlas (digits_lod1.png: 0-9 left to right)
 varying vec4 vTankLook;    // char (0 a live tank, 1 a burnt-out wreck), fade (fog of war: 1 shown, below 1 an enemy fading in,
                            // a dither, no blending), memory (story 14: 1 a remembered enemy under the fog), plate number (-1 none)
 varying vec2 vTankPlateOn; // logo on (0: a wreck), soot row (-1: none)
-uniform sampler2D uEmblems; // the emblem atlas (tank_emblems.png: R ink, G keyline area; cells row by row from the top)
+uniform sampler2D uEmblems; // the emblem atlas (emblems.png: R ink, G keyline area; cells row by row from the top)
 uniform float uEmblem;      // the side's emblem cell (logos.js EMBLEMS; resolveLogo always gives one)
 uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded (a wreck: vTankPlateOn.x 0)
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
@@ -1113,19 +1114,19 @@ export function createTankView(stage, level, models, opts = {}) {
   // Per kind: near and far parts (models or boxes) and the hull size.
   const kits = new Map();
   for (const kind of KINDS) {
-    const name = `tank_${kind}`;
+    const name = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2);
     const own = POD_KINDS.has(kind); // the gun pitches on its own: the crane jib, the Scorpion's pod
-    let near = tankParts(models?.get(name), own), far = tankParts(models?.get(`${name}_far`), own);
-    let mask = models?.get(`${name}_mask`) ?? null; // loadTankMasks, in the same map
+    let near = tankParts(models?.get(name), own), far = tankParts(models?.get(farName), own);
+    let mask = models?.get(maskName(UNITS, kind, 1)) ?? null; // loadTankMasks, in the same map
     if (!near || !far) {
-      console.warn(`tanks: model ${!near ? name : `${name}_far`} is not available; ${name} tanks are drawn as boxes`);
+      console.warn(`tanks: model ${!near ? name : farName} is not available; ${kind} tanks are drawn as boxes`);
       near = far = tankParts(placeholderModel(kind), own);
       mask = null; // the boxes have no UVs
     }
     kits.set(kind, { near, far, size: hullSize(near, kind), mask });
   }
-  const digits = models?.get('tank_digits') ?? null; // loadTankDigits, in the same map (one for all)
-  const emblems = models?.get('tank_emblems') ?? null; // loadTankEmblems, likewise
+  const digits = models?.get(DIGITS_NAME) ?? null; // loadTankDigits, in the same map (one for all)
+  const emblems = models?.get(EMBLEMS_NAME) ?? null; // loadTankEmblems, likewise
   for (const kind of SCRAP_KINDS) {
     const parts = scrapParts(models?.get(`scrap_${kind}`), kind);
     kits.set(kind, { near: parts, far: parts, size: hullSize(parts, kind), scrap: true });

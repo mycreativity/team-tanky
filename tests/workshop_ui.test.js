@@ -24,7 +24,7 @@ test('the Bison is locked without a Workshop, "Needs Workshop"; a level-2 kind s
   assert.ok(isLocked('testArty', 1));
   assert.equal(lockNote('testArty', 1), 'Needs Workshop upgrade');
   assert.ok(!isLocked('testArty', 2));
-  assert.ok(existsSync(new URL('../assets/ui/building_workshop.png', import.meta.url)), 'the build card picture');
+  assert.ok(existsSync(new URL('../assets/ui/buildings/workshop.png', import.meta.url)), 'the build card picture');
 });
 
 test('both queues count against the cap and show their own head', () => {

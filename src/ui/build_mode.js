@@ -8,12 +8,13 @@
 //   - Placement: the line "Tap a green hex to place the <name>" above the buttons, and [✓] [✗] beside the ghost
 //     (setConfirmAt, CSS px; null hides them): onConfirm, onCancel.
 
+import { BUILDINGS, STRUCTURE_MODEL, buyPicture } from '../render/model_files.js';
 import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES, capOf } from '../sim/structures.js';
 
 /** A building kind's card picture (rendered with its model by stories 06 and 05; hidden until it exists). */
-export const BUILD_IMAGE = (kind) => `assets/ui/building_${kind}.png`;
+export const BUILD_IMAGE = (kind) => buyPicture(BUILDINGS, STRUCTURE_MODEL[kind]);
 import { structureName } from './names.js';
 import { describe } from './help.js';
 import { icon } from './icons.js';

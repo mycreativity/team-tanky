@@ -41,6 +41,7 @@ import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
 import { createTankMaterial, createGroundMarks, loadTankMasks } from './tank_view.js';
 import { applyHaze } from './stage.js';
+import { BUILDINGS, STRUCTURE_MODEL, modelName, maskName } from './model_files.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
@@ -55,7 +56,7 @@ const SEL_GROW = 0.4; // metres the selection outline stands off the footprint
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
 const RUBBLE = 5; // rubble props round a ruin
-const MODELS = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' }; // kind -> model file `<name>.glb` and `<name>_far.glb`, its paint mask `<name>_mask.png`
+const MODELS = STRUCTURE_MODEL; // kind -> building id: models/buildings/<id>/<id>_lod1.glb and _lod2.glb, its paint mask <id>_lod1_mask.png (model_files.js)
 const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
@@ -65,7 +66,7 @@ const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
 
 /** The paint masks the structures load (tools/blender/kit/buildings.py, paint_mask.py): `<model>_mask` per model kind (camo, markings, wear). */
 export function structureMaskNames() {
-  return Object.values(MODELS).map((file) => `${file}_mask`);
+  return Object.values(MODELS).map((id) => maskName(BUILDINGS, id, 1));
 }
 
 /** The four corners {x, z} of footprint `f` ({x, z, heading, length, width}), grown by `grow` metres. */
@@ -155,8 +156,8 @@ export function createStructureView(level, stage = null, terrain = null) {
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   const models = {}; // kind -> {near, far, mask} once both models have loaded (a mask that cannot be loaded is null: the plain paint)
   for (const [k, file] of Object.entries(MODELS)) {
-    Promise.all([loadKitModel(file), loadKitModel(`${file}_far`), loadTankMasks([`${file}_mask`])])
-      .then(([near, far, masks]) => { if (near && far) models[k] = { near, far, mask: masks.get(`${file}_mask`) ?? null }; }).catch(() => {});
+    Promise.all([loadKitModel(modelName(BUILDINGS, file, 1)), loadKitModel(modelName(BUILDINGS, file, 2)), loadTankMasks([maskName(BUILDINGS, file, 1)])])
+      .then(([near, far, masks]) => { if (near && far) models[k] = { near, far, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {});
   }
   const shared = lightUniforms(level);
   const hidden = createHiddenProps((id, h) => stage?.setPropHidden?.(id, h)); // every prop id hidden through the stage (the items come and go, a drop keeps them hidden)

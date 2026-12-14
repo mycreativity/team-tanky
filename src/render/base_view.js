@@ -5,7 +5,7 @@
 // Material: the tank material (tank_view.js createTankMaterial), which is the props' light model
 // with the paint by _part (sides.js paintOf with no kind): the walls in BUILDING_PAINT (an olive concrete), crates
 // in FITTINGS, the flag in the side's accent, concrete, earth and metal as built; with the HQ's paint mask
-// (assets/models/base_hq_mask.png, baseMaskNames; loaded with the model, a missing one is the plain
+// (assets/models/buildings/base_hq/base_hq_lod1_mask.png, baseMaskNames; loaded with the model, a missing one is the plain
 // paint): camo, markings and wear (Task 12). Its bake is the bake at the building's centre, its mud none.
 //
 // Placement: the floor on the highest ground under the footprint (level.js baseGroundRange; the
@@ -39,6 +39,10 @@ import * as THREE from 'three';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, LOD_DISTANCE } from './props_layout.js';
 import { createTankMaterial } from './tank_view.js';
+import { BUILDINGS, modelName, maskName } from './model_files.js';
+
+const HQ = 'base_hq';
+const HQ_NEAR = modelName(BUILDINGS, HQ, 1), HQ_FAR = modelName(BUILDINGS, HQ, 2), HQ_MASK = maskName(BUILDINGS, HQ, 1);
 import { baseGroundRange, baseDistance } from '../world/level.js';
 import { DOORS, DOOR_COUNT, doorPlane } from '../sim/doors.js';
 import { RULES } from '../sim/rules.js';
@@ -59,12 +63,12 @@ const doorGeometry = (width) => new THREE.BoxGeometry(DOOR_THICK, DOOR_H, width)
 
 /** The models the level's base buildings need: base_hq near and far, or none without base sites. */
 export function baseModelNames(level) {
-  return level.baseSites?.length ? ['base_hq', 'base_hq_far'] : [];
+  return level.baseSites?.length ? [HQ_NEAR, HQ_FAR] : [];
 }
 
 /** Their paint mask (tools/blender/kit/base_hq.py, load with tank_view.js loadTankMasks): base_hq_mask, or none without base sites. */
 export function baseMaskNames(level) {
-  return level.baseSites?.length ? ['base_hq_mask'] : [];
+  return level.baseSites?.length ? [HQ_MASK] : [];
 }
 
 /**
@@ -78,10 +82,10 @@ export function createBaseView(stage, level, models) {
   group.name = 'bases';
   const materials = [];
   const part = (name, node) => models.get(name)?.parts.find((p) => p.name === node) ?? null;
-  const near = part('base_hq', 'base')?.geometry, far = part('base_hq_far', 'base')?.geometry;
+  const near = part(HQ_NEAR, 'base')?.geometry, far = part(HQ_FAR, 'base')?.geometry;
   if (level.baseSites?.length && (!near || !far)) console.warn('bases: model base_hq is not available; the base buildings are not drawn');
   if (!near || !far) return { group, setRuin() {}, aim() {}, update() {}, animating: false, dispose() {} };
-  const mask = models.get('base_hq_mask') ?? null;
+  const mask = models.get(HQ_MASK) ?? null;
   /** The launcher of one LOD level: the yaw part at its pivot, the head at the trunnion relative to it (model frame); null parts are left out. */
   const launcherOf = (name) => {
     const yaw = part(name, 'launcher'), head = part(name, 'launcher_head');
@@ -102,7 +106,7 @@ export function createBaseView(stage, level, models) {
     lod.name = `base ${b.side}`;
     const pivots = [];
     const heads = [];
-    for (const [geometry, distance, name] of [[near, 0, 'base_hq'], [far, LOD_DISTANCE, 'base_hq_far']]) {
+    for (const [geometry, distance, name] of [[near, 0, HQ_NEAR], [far, LOD_DISTANCE, HQ_FAR]]) {
       const l = launcherOf(name);
       const node = new THREE.Group();
       const mesh = new THREE.Mesh(geometry, material);
