@@ -1,4 +1,4 @@
-# The Bison's heavy towing eye for the hub model (#205), the second tow point variant: it goes on the two rear points
+# The Bison's heavy towing eye for the hub model (#206), the second tow point variant: it goes on the two rear points
 # (the nose keeps tow_hook). One part at its own origin: the plate it is bolted to under its middle, Z up, the eye
 # pointing +X (tanks.py turns it to the rear). A thick base plate, two tall lugs, a shackle pin through the lugs with a
 # round head and a nut on the far side, and a heavy eye ring hung on the pin between the lugs.
