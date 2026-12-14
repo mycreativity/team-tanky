@@ -1,0 +1,19 @@
+# The Bison's rear drive sprocket for the hub model (#196), after tanks.py (HEAVY_SPROCKET r 0.31, 0.44 wide). One part
+# at its own origin, the axle along Y, the outer face towards +Y. Two rings 0.08 thick on a drum: the outer one toothed
+# (twelve teeth, tips 0.35 out, roots 0.27; they reach into the track between the links), the inner one, out of sight,
+# a plain disc; a hub cap with six bolts on the outer face.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p1_wheelsteel the rings and the drum, p1_hub the hub and bolts.
+n = 12
+d = 360 / n
+def tooth(k) = [(0.27 * cos((k * d - 10) * pi / 180), 0.27 * sin((k * d - 10) * pi / 180)), (0.35 * cos((k * d - 4) * pi / 180), 0.35 * sin((k * d - 4) * pi / 180)), (0.35 * cos((k * d + 4) * pi / 180), 0.35 * sin((k * d + 4) * pi / 180)), (0.27 * cos((k * d + 10) * pi / 180), 0.27 * sin((k * d + 10) * pi / 180))]
+_star = tooth(0) + tooth(1) + tooth(2) + tooth(3) + tooth(4) + tooth(5) + tooth(6) + tooth(7) + tooth(8) + tooth(9) + tooth(10) + tooth(11)
+p1_ring = extrude2d(_star, 0.14, 0.22) | rot(-90, 0, 0)
+  | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6)
+p1_inner = cyl(0.3, 0.08, segs=12, axis=y, at=(0, -0.18, 0))
+  | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6)
+p1_drum = cyl(0.21, 0.3, segs=12, axis=y)
+  | mat("p1_wheelsteel", color=(0.27, 0.28, 0.29), roughness=0.6) | smooth(40)
+p1_hub = revolve([(0.0, 0.0), (0.13, 0.0), (0.13, 0.04), (0.09, 0.07), (0.0, 0.07)], segs=10) | rot(-90, 0, 0) | move(0, 0.2, 0)
+  | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6) | smooth(40)
+_bolt = cyl(0.018, 0.03, segs=3, axis=y) | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6)
+bolts = inst(_bolt, at=[(0.19 * cos(i * pi / 3 + 0.5), 0.225, 0.19 * sin(i * pi / 3 + 0.5)) for i in range(6)])

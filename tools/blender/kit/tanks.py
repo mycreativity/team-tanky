@@ -355,13 +355,13 @@ def wheel_shader(tone):
     return sh
 
 
-def road_wheel_shader(x, z, r, disc, tyre=TYRE):
-    """A road wheel on an axle along y through (x, z): a rubber tyre round a steel disc, mud
-    caked on the lower half."""
+def road_wheel_shader(x, z, r, disc, tyre=TYRE, edge=(0.8, 0.95)):
+    """A road wheel on an axle along y through (x, z): a rubber tyre round a steel disc (the tyre from `edge`[0] r to
+    `edge`[1] r out), mud caked on the lower half."""
 
     def sh(c):
         d = math.hypot(c.p.x - x, c.p.z - z)
-        col = lerp3(disc, tyre, smooth(0.8 * r, 0.95 * r, d))
+        col = lerp3(disc, tyre, smooth(edge[0] * r, edge[1] * r, d))
         col = lerp3(TRACK_MUD, col, smooth(0.05, 0.4, c.p.z))
         return mul3(col, lerp(0.7, 1.08, smooth(0.08, 0.6, c.ao)))
 
@@ -712,11 +712,13 @@ def sculta_part(name):
     return out
 
 
-def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None):
+def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide=None):
     """Add one copy of the Sculta part `name` to `g`: turned by the 3 x 3 Matrix `rot` (default none), scaled by `scale`
     (a number or (sx, sy, sz)), then moved to `at`. Each material "p<k>_<tone>" gives its faces _PART k and the shader
     HUB_TONES[tone] (`tones` may override a tone's shader for this copy, e.g. a road wheel's own position-bound
-    shader). Returns the triangles added."""
+    shader). `hide`: a direction (model frame); the faces turned straight that way (within 18 degrees) are left out:
+    the sides of wheels and links that face the hull, which no camera sees (a Sculta part is closed, watertight).
+    Returns the triangles added."""
     m = rot if rot is not None else Matrix.Identity(3)
     if scale is not None:
         sc = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
@@ -728,10 +730,15 @@ def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None):
         part_s, _, tone = mat.partition("_")
         part = int(part_s[1:])
         shader = (tones or {}).get(tone) or HUB_TONES[tone]
-        ids = [g.vert(c + m @ p, part) for p in pos]
+        world = [c + m @ p for p in pos]
+        ids = [g.vert(p, part) for p in world]
         for a, b, d in tris:
             if mirror:
                 b, d = d, b
+            if hide is not None:
+                fn = (world[b] - world[a]).cross(world[d] - world[a])
+                if fn.length > 1e-12 and fn.normalized().dot(Vector(hide)) > 0.95:
+                    continue
             g.tri(ids[a], ids[b], ids[d], shader, "smooth")
             count += 1
     return count
@@ -787,26 +794,29 @@ def heavy_hull(s, far, hub=False):
     if far:  # without the chamfer rings at the rear plate's top and the glacis' top
         sections = [sections[k] for k in (1, 2, 3, 5, 6, 7)]
     loft_bands(g, sections, P_HULL, pt, soft=() if far else (0, 3, 4), crease=crease)
-    # the tracks: a belt round the wheels; links on the run that shows under the skirts
-    circles = [HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD
-    if far:
-        drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
-        circles = [(x, z - drop, r) for x, z, r in circles]
-    path = convex_path(circles, TAU / (6 if far else 12))
-    for side in (1, -1):
-        y = side * HEAVY_TRACK_Y
-        shapes.track_run(g, path, HEAVY_TRACK_W, 0.33, P_TRACK, track_shader, links=not far, y=y,
-                         pads_below=HEAVY_SKIRT_LO - 0.15)
-        # far: each wheel just its outer face, an 8-sided disc
-        ax = Vector((0.0, side, 0.0))
-        idler, sprocket, road = circles[0], circles[1], circles[2:]
-        for x, z, r in road:
-            shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else HEAVY_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
-                         hub=0.32, face_only=far)
-        x, z, r = idler
-        shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
-        x, z, r = sprocket
-        shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
+    if hub:  # #196: the hub's running gear: Sculta's wheels and a track of single links all round
+        heavy_hub_running_gear(g)
+    else:
+        # the tracks: a belt round the wheels; links on the run that shows under the skirts
+        circles = [HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD
+        if far:
+            drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
+            circles = [(x, z - drop, r) for x, z, r in circles]
+        path = convex_path(circles, TAU / (6 if far else 12))
+        for side in (1, -1):
+            y = side * HEAVY_TRACK_Y
+            shapes.track_run(g, path, HEAVY_TRACK_W, 0.33, P_TRACK, track_shader, links=not far, y=y,
+                             pads_below=HEAVY_SKIRT_LO - 0.15)
+            # far: each wheel just its outer face, an 8-sided disc
+            ax = Vector((0.0, side, 0.0))
+            idler, sprocket, road = circles[0], circles[1], circles[2:]
+            for x, z, r in road:
+                shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else HEAVY_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
+                             hub=0.32, face_only=far)
+            x, z, r = idler
+            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
+            x, z, r = sprocket
+            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
     # side skirts in panels hung from the sponsons, their tops along the hull's edge; the front
     # panel thicker (add-on armour), its top following the glacis, its bottom raked up over the idler
     lo, hi = HEAVY_SKIRT_LO, HEAVY_SKIRT_HI
@@ -838,6 +848,49 @@ def heavy_hull(s, far, hub=False):
     for side in (1, -1):
         shapes.bevel_box(g, (-3.0, side * 1.5, 1.58), (0.9, 0.42, 0.32), P_FIT, fit, bevel=0.04)
     return g
+
+
+HEAVY_LINK_PITCH = 0.33  # the track's pitch (the near model's pads'); the hub's links are tools/sculta/bison_hub/track_link
+_FACE_BACK = Matrix.Rotation(math.pi, 3, "Z")  # a Sculta part facing +X (or +Y) turned to face -X (-Y)
+
+
+def heavy_hub_running_gear(g):
+    """#196: the hub model's running gear, both sides: seven road wheels (Sculta road_wheel: the tyre and the dished
+    disc coloured by road_wheel_shader, a hub with bolts), the front idler with spokes, the toothed rear sprocket, and
+    the track as single links (Sculta track_link: a shoe and a guide horn) all round the near model's belt path, one every
+    pitch (HEAVY_LINK_PITCH, stretched to fit the path a whole number of times), each square to the run."""
+    path = convex_path([HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD, TAU / 24)
+    pts = [Vector((x, 0.0, z)) for x, z in path]
+    n = len(pts)
+    area = sum(pts[i].x * pts[(i + 1) % n].z - pts[(i + 1) % n].x * pts[i].z for i in range(n))
+    turn = 1.0 if area > 0.0 else -1.0
+    seg = [(pts[(i + 1) % n] - pts[i]).length for i in range(n)]
+    total = sum(seg)
+    links = int(round(total / HEAVY_LINK_PITCH))
+    step = total / links
+    for side in (1, -1):
+        y = side * HEAVY_TRACK_Y
+        face = None if side > 0 else _FACE_BACK
+        inward = (0.0, -side, 0.0)  # the faces turned to the hull: no one sees them
+        for x, z, r in HEAVY_ROAD:  # the tyre from the rim's lip out (0.81-0.82 r: tools/sculta/bison_hub/road_wheel)
+            hub_part(g, "road_wheel", (x, y, z), face, tones={"roadwheel": road_wheel_shader(x, z, r, WHEEL_DISC, edge=(0.81, 0.82))},
+                     hide=inward)
+        x, z, r = HEAVY_IDLER
+        hub_part(g, "idler", (x, y, z), face, hide=inward)
+        x, z, r = HEAVY_SPROCKET
+        hub_part(g, "sprocket", (x, y, z), face, hide=inward)
+        i, start = 0, 0.0
+        for k in range(links):
+            at = (k + 0.5) * step
+            while start + seg[i] < at:
+                start += seg[i]
+                i += 1
+            t = (pts[(i + 1) % n] - pts[i]).normalized()
+            out = Vector((t.z, 0.0, -t.x)) * turn  # the run's outward normal in the side plane
+            p = pts[i] + t * (at - start)
+            # the link's X along the run, Y across, Z outward (Y x Z: always right-handed)
+            m = Matrix(((out.z, 0.0, out.x), (0.0, 1.0, 0.0), (-out.x, 0.0, out.z)))
+            hub_part(g, "track_link", (p.x, y, p.z), m, scale=(step / HEAVY_LINK_PITCH, 1.0, 1.0), hide=inward)
 
 
 def heavy_turret_outline():
