@@ -11,8 +11,8 @@ import zlib from 'node:zlib';
 const W = 256, H = 32;
 
 /** The atlas as {width, height, colour, depth, grey (rows from the top)}; filters 0-4 undone. */
-function readGrey() {
-  const b = readFileSync(new URL('../assets/models/tank_digits.png', import.meta.url));
+function readGrey(file = 'tank_digits.png') {
+  const b = readFileSync(new URL(`../assets/models/${file}`, import.meta.url));
   assert.deepEqual([...b.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   let o = 8, ihdr = null;
   const idat = [];
@@ -75,4 +75,27 @@ test('digits: upright: the 7 is inked across its top, not its bottom; the 1 stan
   assert.ok(widest(7, [3, 4, 5, 6]) >= 10, 'the 7 has its bar on top');
   assert.ok(widest(7, [25, 26, 27, 28]) <= 6, 'and a narrow foot');
   assert.ok(widest(1, [25, 26, 27, 28]) >= 8, 'the 1 has a foot');
+});
+
+// #196: the hub screens' atlas, assets/models/tank_digits_hub.png (bake_digits with scale 4): the same layout four times
+// larger, so the stencil number stays sharp on a tank about 800 px wide. Each 4 x 4 block averages to about the
+// match atlas' texel (the same glyphs, finer), and the margins (3 px, now 12) stay empty.
+test('digits: tank_digits_hub.png is the same atlas at 1024 x 128, 8-bit greyscale', () => {
+  const S = 4;
+  const hub = readGrey('tank_digits_hub.png'), base = readGrey();
+  assert.equal(hub.width, W * S);
+  assert.equal(hub.height, H * S);
+  assert.equal(hub.depth, 8);
+  assert.equal(hub.colour, 0, 'greyscale, one channel');
+  let far = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let sum = 0;
+    for (let dy = 0; dy < S; dy++) for (let dx = 0; dx < S; dx++) sum += hub.grey[(y * S + dy) * W * S + x * S + dx];
+    if (Math.abs(sum / (S * S) - base.grey[y * W + x]) > 64) far++;
+  }
+  assert.ok(far <= 0.02 * W * H, `${far} texels differ from the match atlas by more than a quarter`);
+  for (let y = 0; y < H * S; y++) for (let x = 0; x < W * S; x++) {
+    const cell = Math.floor((x + 0.5) / (W * S / 10)), left = cell * W * S / 10, right = (cell + 1) * W * S / 10;
+    if (x < left + 3 * S || x + 1 > right - 3 * S) assert.equal(hub.grey[y * W * S + x], 0, `margin texel (${x}, ${y}) is empty`);
+  }
 });

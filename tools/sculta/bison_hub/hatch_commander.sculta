@@ -1,0 +1,18 @@
+# The Bison's commander's cupola for the hub model (#196), after tanks.py heavy_turret (a round hatch r 0.3 on the roof,
+# front left). One part at its own origin: the roof under its centre, Z up, the turret's front +X. A low armoured ring (r 0.3)
+# with five periscopes round its front half (steel heads, dark glass facing out), the hatch lid domed a little on top of
+# it, a hinge at its rear edge and a grab handle.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p2_paintclean the ring and lid (turret paint, in the mask),
+# p5_steel hinge, handle and periscope heads, p5_glass the periscopes' glass.
+p2_ring = revolve([(0.0, 0.0), (0.3, 0.0), (0.3, 0.07), (0.27, 0.1), (0.0, 0.1)], segs=20)
+  | mat("p2_paintclean", color=(0.45, 0.48, 0.32), roughness=0.7) | smooth(40)
+p2_lid = revolve([(0.0, 0.09), (0.225, 0.09), (0.225, 0.125), (0.18, 0.15), (0.0, 0.16)], segs=20)
+  | mat("p2_paintclean", color=(0.45, 0.48, 0.32), roughness=0.7) | smooth(40)
+_head = box(0.06, 0.1, 0.06) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+heads = inst(_head, at=[(0.255 * cos((i - 2) * 40 * pi / 180), 0.255 * sin((i - 2) * 40 * pi / 180), 0.12) for i in range(5)], rot=[(0, 0, (i - 2) * 40) for i in range(5)])
+_glass = box(0.012, 0.08, 0.035) | mat("p5_glass", color=(0.15, 0.2, 0.22), roughness=0.1)
+glass = inst(_glass, at=[(0.29 * cos((i - 2) * 40 * pi / 180), 0.29 * sin((i - 2) * 40 * pi / 180), 0.12) for i in range(5)], rot=[(0, 0, (i - 2) * 40) for i in range(5)])
+p5_hinge = [cyl(0.03, 0.22, segs=8, axis=y, at=(-0.24, 0, 0.13)), box(0.08, 0.16, 0.03, at=(-0.19, 0, 0.145))]
+  | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_handle = [box(0.02, 0.02, 0.05, at=(0.12, y, 0.165)) for y in [-0.07, 0.07]] + [box(0.02, 0.16, 0.02, at=(0.12, 0, 0.19))]
+  | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

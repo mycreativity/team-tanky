@@ -590,8 +590,10 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   const where = Object.entries(spec.plates).map(([key, h]) => `${key} ${h} m`).join(', ');
   const logos = Object.entries(spec.logos).map(([key, a]) => `${key} ${a} m`).join(', ');
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
-    const mask = await readMask(`${base}_mask.png`);
-    for (const name of [base, `${base}_far`]) {
+    const shared = await readMask(`${base}_mask.png`);
+    // #196: the hub model (HUB) carries the same plates on its own mask
+    const models = [[base, shared], [`${base}_far`, shared]].concat(HUB[kind] ? [[`${base}_hub`, await readMask(`${base}_hub_mask.png`)]] : []);
+    for (const [name, mask] of models) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres
       const logoSize = {}; // per node and face: the biggest logo plate's side in metres
@@ -684,6 +686,85 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
         const [w, ph] = size[key];
         assert.ok(ph >= h - 1e-3 && w >= 1.5 * ph - 1e-3, `${name}: the ${key} plate is ${w.toFixed(2)} x ${ph.toFixed(2)} m, want ${h} m high and 1.5 times as wide`);
       }
+    }
+  });
+}
+
+// #196: the Bison's hub model (tools/blender/kit/tanks.py HUB_KINDS): a third level of detail for the screens before a
+// match, `tank_<kind>_hub.glb` with its own 1024 x 1024 mask `tank_<kind>_hub_mask.png`. The same nodes, pivots and
+// muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
+// position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
+const HUB = { heavy: { tris: 16000 } }; // the owner raised it from 12 000 (14 December 2026)
+for (const [kind, spec] of Object.entries(HUB)) {
+  const base = `tank_${kind}`, name = `${base}_hub`;
+
+  test(`tanks: ${name} has the near model's nodes, pivots, muzzle and box, the kit's attributes, one material, no textures, at most ${spec.tris} triangles`, () => {
+    const near = model(base), hub = model(name);
+    assert.deepEqual(Object.keys(hub.nodes).sort(), Object.keys(near.nodes).sort(), `${name} nodes`);
+    for (const [n, node] of Object.entries(near.nodes)) {
+      assert.equal(hub.nodes[n].parent, node.parent, `${name}: ${n}'s parent`);
+      assert.ok(close(hub.nodes[n].world, node.world), `${name}: ${n} at ${hub.nodes[n].world}, near ${node.world}`);
+      const h = hub.nodes[n];
+      assert.ok(!h.rotation && !h.scale && !h.matrix, `${name}: node ${n} carries only a translation`);
+      if (!node.mesh) continue;
+      for (const a of h.mesh.attributes) assert.deepEqual(a, ATTRIBUTES_MASKED, `${name} ${n} attributes`);
+    }
+    assert.equal(hub.materials, 1, `${name} materials`);
+    assert.equal(hub.textures, 0, `${name} textures`);
+    assert.ok(hub.tris <= spec.tris, `${name}: ${hub.tris} triangles, limit ${spec.tris}`);
+    assert.ok(hub.tris > near.tris, `${name}: more detail than the near model (${hub.tris} vs ${near.tris} triangles)`);
+    for (let i = 0; i < 3; i++) {
+      const sn = near.max[i] - near.min[i];
+      assert.ok(Math.abs(hub.max[i] - near.max[i]) <= 0.05 * sn && Math.abs(hub.min[i] - near.min[i]) <= 0.05 * sn,
+        `${'xyz'[i]}: hub ${hub.min[i].toFixed(2)}..${hub.max[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}..${near.max[i].toFixed(2)}`);
+    }
+    assert.ok(Math.abs(hub.min[1]) < 1e-3, `${name}: base on y = 0 (${hub.min[1]})`);
+    for (const p of hub.parts) assert.ok([0, 1, 2, 3, 4, 5].includes(p), `${name}: _PART ${p}`);
+  });
+
+  test(`paint: ${name}_mask.png is 1024 x 1024 opaque RGB, the hub model's painted faces fill it with the near model's camo, finer markings and wear`, async () => {
+    const mask = await readMask(`${name}_mask.png`), near = await readMask(`${base}_mask.png`);
+    assert.equal(mask.width, 1024);
+    assert.equal(mask.height, 1024);
+    assert.equal(mask.colourType, 2, 'RGB without alpha');
+    for (let i = 0; i < 1024 * 1024; i++) if (mask.data[4 * i + 3] !== 255) assert.fail(`${name}: A ${mask.data[4 * i + 3]} at texel ${i}`);
+    const texels = paintedTexels(name, 1024);
+    const counts = [0, 0, 0];
+    let gDark = 0, gLight = 0, b = 0;
+    for (const i of texels) {
+      counts[zoneOf(mask.data[4 * i])]++;
+      const gv = mask.data[4 * i + 1];
+      if (gv < 126) gDark++; else if (gv > 130) gLight++;
+      if (mask.data[4 * i + 2] > 0) b++;
+    }
+    const n = texels.size;
+    console.log(`# ${name}: ${n} painted texels, camo zones ${counts.map((c) => (100 * c / n).toFixed(1)).join(' / ')} %, markings dark ${(100 * gDark / n).toFixed(1)} % light ${(100 * gLight / n).toFixed(1)} %, wear ${(100 * b / n).toFixed(1)} %`);
+    assert.ok(n > 4 * 40000, `${name}: ${n} painted texels (the near model has over 40 000 in its 512 x 384 region)`);
+    for (const [z, c] of counts.entries()) assert.ok(c / n >= 0.15, `${name}: zone ${ZONES[z]} on ${(100 * c / n).toFixed(1)} %`);
+    assert.ok(gDark / n > 0.01 && gLight > 0, `${name}: panel lines and a painted marking`);
+    assert.ok(b / n >= 0.02 && b / n <= 0.4, `${name}: wear on ${(100 * b / n).toFixed(1)} %`);
+    // the camo of the near model: R through each model's UVs at 50 points on the hull and the turret
+    for (const node of ['hull', 'turret']) {
+      const nt = nodeTriangles(base, node).filter((t) => PAINTED_PARTS.has(t.part));
+      const ht = nodeTriangles(name, node).filter((t) => PAINTED_PARTS.has(t.part));
+      const area = (t) => Math.hypot(...cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]))) / 2;
+      const big = nt.filter((t) => area(t) > 0.05);
+      let tried = 0, same = 0;
+      for (let i = 0; tried < 50 && i < big.length * 4; i++) {
+        const t = big[(i * 7919) % big.length];
+        const w = [[0.2, 0.3, 0.5], [0.6, 0.2, 0.2], [1 / 3, 1 / 3, 1 / 3], [0.15, 0.7, 0.15]][i % 4];
+        const p = [0, 1, 2].map((k) => w[0] * t.p[0][k] + w[1] * t.p[1][k] + w[2] * t.p[2][k]);
+        let best = null;
+        for (const f of ht) {
+          const c = closestOnTriangle(p, f.p);
+          if (!best || c.dist < best.dist) best = { ...c, f };
+        }
+        if (best.dist > 0.02) continue; // covered by a hub-only part
+        tried++;
+        if (zoneOf(sampleMask(near, ...mix(t.uv0, w))[0]) === zoneOf(sampleMask(mask, ...mix(best.f.uv0, best.bary))[0])) same++;
+      }
+      assert.ok(tried >= 40, `${name} ${node}: ${tried} points with a hub surface within 2 cm`);
+      assert.ok(same >= 0.9 * tried, `${name} ${node}: ${same} of ${tried} points in the near model's camo zone`);
     }
   });
 }

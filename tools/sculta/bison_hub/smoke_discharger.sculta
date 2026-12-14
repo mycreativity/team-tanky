@@ -1,0 +1,9 @@
+# A bank of the Bison's smoke grenade dischargers for the hub model (#196): four tubes (r 0.045, 0.3 long) in a row on a
+# bracket, raised 25 degrees. One part at its own origin: the mounting face under the bracket's middle, Z up, the tubes
+# pointing +X (tanks.py turns the bank to point forward and out on each side of the turret).
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p5_steel bracket and tubes, p5_dark the tubes' mouths.
+p5_bracket = box(0.16, 0.44, 0.05, z0=0.0) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+_tube = cyl(0.045, 0.3, segs=8, axis=x) | rot(0, -25, 0) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+tubes = inst(_tube, at=[(0.05, -0.15 + 0.1 * i, 0.11) for i in range(4)])
+_mouth = cyl(0.033, 0.01, segs=6, axis=x) | rot(0, -25, 0) | mat("p5_dark", color=(0.05, 0.05, 0.05), roughness=0.9)
+mouths = inst(_mouth, at=[(0.05 + 0.15 * cos(25 * pi / 180), -0.15 + 0.1 * i, 0.11 + 0.15 * sin(25 * pi / 180)) for i in range(4)])

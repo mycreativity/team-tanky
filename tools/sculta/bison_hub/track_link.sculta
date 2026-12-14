@@ -1,0 +1,11 @@
+# One link of the Bison's track for the hub model (#196), after tanks.py (HEAVY_TRACK_W 0.6, pitch 0.33; the belt
+# shapes.TRACK_THICK 0.06 with pads TRACK_PAD 0.035 proud). One part at its own origin: the run along X, the width along
+# Y, Z outward from the track's inner face (z = 0, where the wheels run) to the ground pad (z 0.095). A steel shoe 0.324
+# long (6 mm between links) with chamfered ends, and a guide horn standing in from the middle of the inner
+# face (it runs between the halves of the dual road wheels). tanks.py places one every pitch round the run, stretched
+# along X to the run's exact pitch.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p1_track (the track's mud-to-steel shader).
+p1_shoe = extrude2d([(-0.162, 0.0), (0.162, 0.0), (0.162, 0.055), (0.13, 0.095), (-0.13, 0.095), (-0.162, 0.055)], -0.3, 0.3) | rot(90, 0, 0)
+  | mat("p1_track", color=(0.23, 0.22, 0.2), roughness=0.8)
+p1_horn = extrude2d([(-0.07, 0.01), (0.07, 0.01), (0.035, -0.09), (-0.035, -0.09)], -0.035, 0.035) | rot(90, 0, 0)
+  | mat("p1_track", color=(0.23, 0.22, 0.2), roughness=0.8)

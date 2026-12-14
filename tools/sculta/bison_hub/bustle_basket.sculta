@@ -1,0 +1,22 @@
+# The Bison's stowage basket across the turret's bustle for the hub model (#196), after tanks.py heavy_turret (a bevelled
+# box 0.32 x 1.9 x 0.52 behind the turret). One part at its own origin: the bustle's rear face under the basket's front
+# bottom edge's middle (the basket hangs off it towards -X), Z up. An open frame of bars (a floor rail, posts, a middle
+# and a top rail, side frames) and the stowage in it: a rolled tarpaulin, two kit bags and a box (canvas).
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p5_steel the bars, p4_canvas the stowage (fittings).
+d = 0.34
+w = 0.95
+h = 0.52
+def bar_x(y, z) = box(d, 0.03, 0.03, at=(-d / 2, y, z))
+def bar_y(x, z) = box(0.03, 2 * w, 0.03, at=(x, 0, z))
+def post(x, y) = box(0.03, 0.03, h, at=(x, y, h / 2))
+_rails = [bar_y(-d, 0.015), bar_y(-d, h / 2), bar_y(-d, h - 0.015), bar_y(-0.015, 0.015)]
+_posts = [post(-d, y) for y in [-w, -w / 2, 0.0, w / 2, w]]
+_sides = [bar_x(y, z) for (y, z) in [(-w, 0.015), (w, 0.015), (-w, h - 0.015), (w, h - 0.015)]]
+# three groups of bars that do not cross within a group (each a part of its own: no boolean seams where they meet)
+p5_rails = _rails | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_posts = _posts | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_sides = _sides | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p4_tarp = cyl(0.13, 1.1, segs=10, axis=y, at=(-0.17, -0.35, 0.16)) | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9) | smooth(40)
+p4_bags = [box(0.28, 0.5, 0.36, at=(-0.17, 0.62, 0.2)) | bevel(all, 0.06), box(0.26, 0.42, 0.24, at=(-0.17, -0.4, 0.4)) | bevel(all, 0.05)]
+  | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9)
+p4_box = box(0.26, 0.36, 0.22, at=(-0.17, 0.12, 0.13)) | mat("p4_canvas", color=(0.5, 0.46, 0.33), roughness=0.9)

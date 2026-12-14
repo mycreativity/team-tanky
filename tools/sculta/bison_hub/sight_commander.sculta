@@ -1,0 +1,12 @@
+# The Bison's commander's sight for the hub model (#196), after tanks.py heavy_turret (a bevelled box 0.42 x 0.34 x 0.4,
+# its window 0.26 x 0.14 facing forward). One part at its own origin: the roof under its centre, Z up, front +X. A round
+# collar on the roof (it turns), the armoured head on it with a sloped top, the window set in a frame and a hood over it.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p2_paintclean collar and head (turret paint), p5_steel the window
+# frame and hood, p5_glass the window.
+p2_collar = cyl(0.2, 0.08, segs=16, z0=0.0)
+  | mat("p2_paintclean", color=(0.45, 0.48, 0.32), roughness=0.7) | smooth(40)
+p2_head = extrude2d([(-0.21, 0.07), (0.21, 0.07), (0.21, 0.33), (0.12, 0.4), (-0.21, 0.4)], -0.17, 0.17) | rot(90, 0, 0) | bevel(sharp, 0.025)
+  | mat("p2_paintclean", color=(0.45, 0.48, 0.32), roughness=0.7)
+p5_frame = box(0.03, 0.3, 0.18, at=(0.215, 0, 0.2)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_glass = box(0.012, 0.25, 0.13, at=(0.233, 0, 0.2)) | mat("p5_glass", color=(0.15, 0.2, 0.22), roughness=0.1)
+p5_hood = box(0.1, 0.32, 0.025, at=(0.25, 0, 0.3)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
