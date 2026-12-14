@@ -853,6 +853,9 @@ def heavy_hull(s, far, hub=False):
     number_plate(g, (2.4, 0.0, 1.272), (0.29, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0, 0.0))
     if far:
         return g
+    if hub:
+        heavy_hub_hull_fittings(g)
+        return g
     # lamps: front on the nose corners, rear on the rear plate; a towing bar
     for side in (1, -1):
         box_at(g, (3.43, side * 1.38, 1.05), (0.16, 0.22, 0.14), P_METAL, glow(LAMP))
@@ -883,6 +886,16 @@ def heavy_hub_running_gear(g):
     total = sum(seg)
     links = int(round(total / HEAVY_LINK_PITCH))
     step = total / links
+
+    def at_length(d):
+        """The point `d` metres round the path from its first point."""
+        d %= total
+        i = 0
+        while d > seg[i]:
+            d -= seg[i]
+            i += 1
+        return pts[i] + (pts[(i + 1) % n] - pts[i]) * (d / seg[i])
+
     for side in (1, -1):
         y = side * HEAVY_TRACK_Y
         face = None if side > 0 else _FACE_BACK
@@ -894,18 +907,32 @@ def heavy_hub_running_gear(g):
         hub_part(g, "idler", (x, y, z), face, hide=inward)
         x, z, r = HEAVY_SPROCKET
         hub_part(g, "sprocket", (x, y, z), face, hide=inward)
-        i, start = 0, 0.0
         for k in range(links):
-            at = (k + 0.5) * step
-            while start + seg[i] < at:
-                start += seg[i]
-                i += 1
-            t = (pts[(i + 1) % n] - pts[i]).normalized()
+            # the link spans the chord between the path's points half a pitch either side of its middle: on a bend
+            # it cuts the corner, as a real link does, and its ground face never dips below the ground
+            a, b = at_length(k * step), at_length((k + 1) * step)
+            t = (b - a).normalized()
             out = Vector((t.z, 0.0, -t.x)) * turn  # the run's outward normal in the side plane
-            p = pts[i] + t * (at - start)
+            p = (a + b) / 2
             # the link's X along the run, Y across, Z outward (Y x Z: always right-handed)
             m = Matrix(((out.z, 0.0, out.x), (0.0, 1.0, 0.0), (-out.x, 0.0, out.z)))
             hub_part(g, "track_link", (p.x, y, p.z), m, scale=(step / HEAVY_LINK_PITCH, 1.0, 1.0), hide=inward)
+
+
+def heavy_hub_hull_fittings(g):
+    """#196: the hub model's fittings on the hull (Sculta parts), in place of the near model's lamp boxes and towing bar:
+    a headlamp with its guard on each nose corner, two tow hooks on the nose and two on the rear plate, a rear lamp each
+    side and an exhaust silencer either side under the rear grilles; the near model's stowage boxes on the rear deck."""
+    down, fore, aft = (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)  # `hide`: the faces against the hull
+    for side in (1, -1):
+        hub_part(g, "headlamp", (3.36, side * 1.38, 0.99), hide=down)
+        hub_part(g, "tow_hook", (3.56, side * 0.62, 0.86), hide=aft)
+        hub_part(g, "tow_hook", (-3.58, side * 0.42, 0.78), _FACE_BACK, hide=fore)
+        hub_part(g, "rear_lamp", (-3.58, side * 1.48, 1.2), _FACE_BACK, hide=fore)
+        hub_part(g, "exhaust", (-3.58, side * 0.84, 0.79), _FACE_BACK, scale=(1.0, 1.0, 0.8), hide=fore)
+    fit = paint(grime=0.0)
+    for side in (1, -1):
+        shapes.bevel_box(g, (-3.0, side * 1.5, 1.58), (0.9, 0.42, 0.32), P_FIT, fit, bevel=0.04)
 
 
 def heavy_turret_outline():
