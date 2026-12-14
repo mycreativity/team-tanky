@@ -1,7 +1,7 @@
 // The players' logos (src/ui/logos.js, issue #111; the picker is #124): 24 emblems in a 6 x 4 atlas, a palette of logo
 // colours that read on the green camo and on steel and stay off the selection, target and refused colours (also for
 // colour-blind players), the defaults (side 0 the anchor in sky blue, side 1 the mountain peak in off-white), and the
-// atlas itself (assets/models/tank_emblems.png, tools/images/emblem_atlas.py).
+// atlas itself (assets/models/units/_shared/emblems.png, tools/images/emblem_atlas.py).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,7 +85,7 @@ test('resolveLogo: ids to the atlas cell and the palette entry; an unknown id fa
 
 /** The atlas as {width, height, colour, data (RGB rows from the top)}; PNG filters 0-4 undone. */
 function readAtlas() {
-  const b = readFileSync(new URL('../assets/models/tank_emblems.png', import.meta.url));
+  const b = readFileSync(new URL('../assets/models/units/_shared/emblems.png', import.meta.url));
   let o = 8, ihdr = null;
   const idat = [];
   while (o < b.length) {

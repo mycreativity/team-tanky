@@ -9,6 +9,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
+const { BUILDINGS, modelName, maskName } = await import('../src/render/model_files.js');
 const { structureMaskNames } = await import('../src/render/structure_view.js');
 const { createBaseView, baseMaskNames } = await import('../src/render/base_view.js');
 
@@ -16,7 +17,8 @@ test('the building masks the views load (structureMaskNames, baseMaskNames) are 
   const level = fixtureLevel();
   level.baseSites = [{ side: 0, x: 100, z: 140, heading: 0, length: 12, width: 16 }];
   const names = [...structureMaskNames(), ...baseMaskNames(level)].sort();
-  const files = fs.readdirSync(new URL('../assets/models/', import.meta.url)).filter((f) => f.endsWith('_mask.png') && !f.startsWith('tank_')).map((f) => f.slice(0, -4));
+  const dir = new URL('../assets/models/buildings/', import.meta.url);
+  const files = fs.readdirSync(dir).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
   assert.deepEqual(names, files.sort());
   assert.deepEqual(baseMaskNames({ ...level, baseSites: [] }), [], 'no base sites: no HQ mask');
 });
@@ -36,13 +38,13 @@ test('base view: the HQ draws its model\'s launcher (yaw) and launcher_head (pit
   const pivot = new THREE.Vector3(-3.4, 4.36, 0), trunnion = new THREE.Vector3(-3.4, 5.41, 0);
   const at = (v) => new THREE.Matrix4().makeTranslation(v.x, v.y, v.z);
   const lod = (suffix) => ({
-    name: `base_hq${suffix}`,
+    name: `base_hq_lod${suffix}`,
     parts: [{ name: 'base', geometry: box(10), matrix: at(new THREE.Vector3()) }, { name: 'launcher', geometry: box(1), matrix: at(pivot) },
       { name: 'launcher_head', geometry: box(0.5), matrix: at(trunnion) }],
   });
-  const near = lod(''), far = lod('_far');
+  const near = lod(1), far = lod(2);
   const mask = new THREE.Texture();
-  const models = new Map([['base_hq', near], ['base_hq_far', far], ['base_hq_mask', mask]]);
+  const models = new Map([[modelName(BUILDINGS, 'base_hq', 1), near], [modelName(BUILDINGS, 'base_hq', 2), far], [maskName(BUILDINGS, 'base_hq', 1), mask]]);
   const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {} };
   const view = createBaseView(stage, level, models);
   const meshes = [];

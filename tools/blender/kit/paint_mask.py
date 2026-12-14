@@ -35,7 +35,7 @@ not flip Y):
         part; the side's logo from the emblem atlas, src/ui/logos.js) u runs 4..5 across the emblem; v 0..1 from the bottom edge up;
         every other corner is (-1, -1).
 
-A hub model (#196, tanks.HUB_KINDS: the Bison's tank_heavy_hub) has a mask of its own, <kind>_hub_mask.png, 1024 x 1024:
+A hub model (#196, tanks.HUB_KINDS: the Bison's heavy_lod0) has a mask of its own, <id>_lod0_mask.png, 1024 x 1024:
 the hub model alone in HUB_REGION (the whole image), the same channels and rules; R is the kind's camo (a function of 3D
 position, so it matches the near model's), G its own painter (HUB_MARKS: the near model's markings finer, and bolt rows,
 weld beads and access panels the near mask has no room for). The near and far masks do not change.
@@ -1329,7 +1329,7 @@ def write_preview(path, img, size=SIZE):
 # The unit numbers' digit atlas (Task 9)
 # ---------------------------------------------------------------------------
 
-# assets/models/tank_digits.png: 256 x 32, one channel (greyscale), the stencil digits 0-9 left to
+# assets/models/units/_shared/digits_lod1.png: 256 x 32, one channel (greyscale), the stencil digits 0-9 left to
 # right in cells DIGIT_CELL px wide (not whole pixels: the shader samples (digit + fract(u)) / 10);
 # 255 ink, 0 none. Drawn upright as an image: the game uploads it flipped (flipY), so the plate's
 # v = 0 (its bottom edge, TEXCOORD_1) reads the bottom row. Each glyph is strokes of STROKE px
@@ -1413,7 +1413,7 @@ def _inked(px, py, glyph):
 def bake_digits(path, scale=1):
     """Writes the digit atlas (DIGITS_SIZE, greyscale) to `path`; deterministic (no randomness, a
     hand-written PNG). Returns the texels (rows from the top). `scale` (#196): the atlas `scale` times larger each way
-    (the hub screens' tank_digits_hub.png, 4: 1024 x 128), the same layout, glyphs and margins, every length times
+    (the hub screens' digits_lod0.png, 4: 1024 x 128), the same layout, glyphs and margins, every length times
     `scale`; 1 writes the match's atlas exactly as before."""
     width, height = DIGITS_SIZE[0] * scale, DIGITS_SIZE[1] * scale
     cell_w = DIGIT_CELL * scale

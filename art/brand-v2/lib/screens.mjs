@@ -230,11 +230,11 @@ export const HTP = [
   ['Rings', 'Pale: on its way. Amber: attacking (dashed: no sight). Red: no route there.', [['ring', 22, 36, 16, 'pale'], ['ring', 60, 36, 16, 'amber'], ['ring', 98, 36, 16, 'red']]],
 ];
 const TANKS = [
-  ['tank_light.png', 'Jackal', 'HQ', 'Fast tank: strikes up close and from the side.'],
-  ['tank_heavy.png', 'Bison', 'Workshop', 'Heavy tank: long range, holds ground.'],
-  ['tank_salvage.png', 'Mule', 'HQ', 'Tows wrecks and scrap home for money. Starts in Automatic.'],
-  ['tank_buggy.png', 'Hare', 'HQ', 'Scout: very fast, sees far ahead, light gun.'],
-  ['tank_artillery.png', 'Scorpion', 'Workshop level 2', 'Rocket artillery, long range only. Scout first, deploy, tap Fire, tap ground you see. One at a time.'],
+  ['units/light.png', 'Jackal', 'HQ', 'Fast tank: strikes up close and from the side.'],
+  ['units/heavy.png', 'Bison', 'Workshop', 'Heavy tank: long range, holds ground.'],
+  ['units/salvage.png', 'Mule', 'HQ', 'Tows wrecks and scrap home for money. Starts in Automatic.'],
+  ['units/buggy.png', 'Hare', 'HQ', 'Scout: very fast, sees far ahead, light gun.'],
+  ['units/artillery.png', 'Scorpion', 'Workshop level 2', 'Rocket artillery, long range only. Scout first, deploy, tap Fire, tap ground you see. One at a time.'],
 ];
 
 /** A line drawing from how_to_play.js, redrawn in the brand: drawn in its 120 × 68 space, scaled by k. */
@@ -330,12 +330,12 @@ function fightHealth(doc, lib, s) {
   for (const [x, y] of [[552, 139], [604, 134], [478, 228]]) doc.use(lib.health, s, x, y, { props: { Side: 'Enemy' } });
 }
 
-const UNITS = [['tank_light.png', '60K'], ['tank_heavy.png', '120K'], ['tank_salvage.png', '150K'], ['tank_artillery.png', '200K']];
+const UNITS = [['units/light.png', '60K'], ['units/heavy.png', '120K'], ['units/salvage.png', '150K'], ['units/artillery.png', '200K']];
 
 /** The match HUD on screen s. Docks touch the screen edge. context: none | building | units.
  *  build: per unit tile its State (Default, Selected, Short, Locked). */
 export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Selected', 'Default', 'Locked'], money = '201K', income = '+2.5K/s', units = '3/8', capped = false,
-  clock = '14:59', clockAlert = false, you = 0.78, enemy = 0.56, toast = null, kinds = [0, 1, 2, 3], extra = [], selected = '3', pick = 'tank_heavy.png', actions = [['repair', 'Default']], status = '', statusAlert = false } = {}) {
+  clock = '14:59', clockAlert = false, you = 0.78, enemy = 0.56, toast = null, kinds = [0, 1, 2, 3], extra = [], selected = '3', pick = 'units/heavy.png', actions = [['repair', 'Default']], status = '', statusAlert = false } = {}) {
   const c = dir.color, lib = LIB[dir.id];
   // a screen-wide row that pushes the dock against the right edge, whatever its width
   const row = doc.frame({ parent: s, name: 'Top row', x: 0, y: 0, width: SW, height: HUD_H, props: { fill: 'none', layout: 'horizontal', mainAlign: 'max', sizingH: 'fixed', sizingV: 'fixed' } });
@@ -385,12 +385,12 @@ export function hudStatesPage(doc, dir) {
   const states = [
     ['1 · Nothing selected', 'bg-fight.jpg', { context: 'none' }, true],
     ['2 · HQ selected: build', 'bg-base.jpg', { context: 'building' }, false],
-    ['3 · Three Bisons selected, hurt: repair', 'bg-fight.jpg', { context: 'units', selected: '3', pick: 'tank_heavy.png', actions: [['repair', 'Default']] }, true],
+    ['3 · Three Bisons selected, hurt: repair', 'bg-fight.jpg', { context: 'units', selected: '3', pick: 'units/heavy.png', actions: [['repair', 'Default']] }, true],
     ['4 · HQ selected, short of money and at the unit cap', 'bg-base.jpg', { context: 'building', money: '40K', income: '+1.2K/s', units: '8/8', capped: true, build: ['Default', 'Short', 'Short', 'Locked'] }, false],
     ['5 · Under attack', 'bg-base.jpg', { context: 'none', toast: 'Your HQ is under attack', you: 0.34, enemy: 0.62 }, false],
-    ['6 · Last minute, two Mules selected: repair and Automatic', 'bg-fight.jpg', { context: 'units', clock: '0:48', clockAlert: true, you: 0.69, enemy: 0.19, selected: '2', pick: 'tank_salvage.png', actions: [['repair', 'Default'], ['auto', 'Active']] }, true],
-    ['7 · Scorpion selected, deploying', 'bg-fight.jpg', { context: 'units', selected: '1', pick: 'tank_artillery.png', actions: [['deploy', 'Active'], ['fire', 'Default']], status: 'Deploying 40 %' }, true],
-    ['8 · Scorpion aiming: the hexes it may fire at light up (seen now, beyond its minimum range)', 'bg-wide.jpg', { context: 'units', selected: '1', pick: 'tank_artillery.png', actions: [['deploy', 'Active'], ['fire', 'Active']], status: 'Aim: tap ground you see', aim: true }, false],
+    ['6 · Last minute, two Mules selected: repair and Automatic', 'bg-fight.jpg', { context: 'units', clock: '0:48', clockAlert: true, you: 0.69, enemy: 0.19, selected: '2', pick: 'units/salvage.png', actions: [['repair', 'Default'], ['auto', 'Active']] }, true],
+    ['7 · Scorpion selected, deploying', 'bg-fight.jpg', { context: 'units', selected: '1', pick: 'units/artillery.png', actions: [['deploy', 'Active'], ['fire', 'Default']], status: 'Deploying 40 %' }, true],
+    ['8 · Scorpion aiming: the hexes it may fire at light up (seen now, beyond its minimum range)', 'bg-wide.jpg', { context: 'units', selected: '1', pick: 'units/artillery.png', actions: [['deploy', 'Active'], ['fire', 'Active']], status: 'Aim: tap ground you see', aim: true }, false],
     ['9 · Workshop selected: build Bison or Scorpion, or upgrade', 'bg-base.jpg', { context: 'building', kinds: [1, 3], build: ['Selected', 'Default'], extra: [['upgrade', 'Default']], status: 'Building: Bison 60 % · Queue: 2' }, false],
     ['10 · Workshop level 2, short of money: Rocket rack', 'bg-base.jpg', { context: 'building', money: '120K', income: '+3.1K/s', kinds: [1, 3], build: ['Default', 'Short'], extra: [['rack', 'Disabled']] }, false],
   ];

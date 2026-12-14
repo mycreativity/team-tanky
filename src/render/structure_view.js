@@ -1,6 +1,6 @@
 // Placed buildings on the page (story 09): the structures this side knows of, the placement ghost and the selection
 // outline (the placement hexes are drawn by the ground: grid_overlay.js placement mode, terrain_view.js setPlacement).
-// Driven by plain data each frame (online_game.js). A kind with a model (MODELS: the Workshop, story 06, and the turrets,
+// Driven by plain data each frame (online_game.js). A kind with a model (STRUCTURE_MODEL: the Workshop, story 06, and the turrets,
 // story 05, tools/blender/kit/buildings.py) is drawn with it in the tank material (the neutral building paint, issue #111; uChar for the ruin); any other kind,
 // and a model kind until its model has arrived, is a box of its footprint and height in the building paint (the item is
 // made again when the model arrives).
@@ -41,6 +41,7 @@ import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
 import { createTankMaterial, createGroundMarks, loadTankMasks } from './tank_view.js';
 import { applyHaze } from './stage.js';
+import { BUILDINGS, STRUCTURE_MODEL, modelName, maskName } from './model_files.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
@@ -55,7 +56,6 @@ const SEL_GROW = 0.4; // metres the selection outline stands off the footprint
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
 const RUBBLE = 5; // rubble props round a ruin
-const MODELS = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' }; // kind -> model file `<name>.glb` and `<name>_far.glb`, its paint mask `<name>_mask.png`
 const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
@@ -65,7 +65,7 @@ const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
 
 /** The paint masks the structures load (tools/blender/kit/buildings.py, paint_mask.py): `<model>_mask` per model kind (camo, markings, wear). */
 export function structureMaskNames() {
-  return Object.values(MODELS).map((file) => `${file}_mask`);
+  return Object.values(STRUCTURE_MODEL).map((id) => maskName(BUILDINGS, id, 1));
 }
 
 /** The four corners {x, z} of footprint `f` ({x, z, heading, length, width}), grown by `grow` metres. */
@@ -154,9 +154,9 @@ export function createStructureView(level, stage = null, terrain = null) {
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   const models = {}; // kind -> {near, far, mask} once both models have loaded (a mask that cannot be loaded is null: the plain paint)
-  for (const [k, file] of Object.entries(MODELS)) {
-    Promise.all([loadKitModel(file), loadKitModel(`${file}_far`), loadTankMasks([`${file}_mask`])])
-      .then(([near, far, masks]) => { if (near && far) models[k] = { near, far, mask: masks.get(`${file}_mask`) ?? null }; }).catch(() => {});
+  for (const [k, file] of Object.entries(STRUCTURE_MODEL)) {
+    Promise.all([loadKitModel(modelName(BUILDINGS, file, 1)), loadKitModel(modelName(BUILDINGS, file, 2)), loadTankMasks([maskName(BUILDINGS, file, 1)])])
+      .then(([near, far, masks]) => { if (near && far) models[k] = { near, far, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {});
   }
   const shared = lightUniforms(level);
   const hidden = createHiddenProps((id, h) => stage?.setPropHidden?.(id, h)); // every prop id hidden through the stage (the items come and go, a drop keeps them hidden)

@@ -36,6 +36,7 @@
 import { RULES } from '../sim/rules.js';
 import { canAfford } from '../sim/money.js';
 import { formatMoney, formatPrice, formatRate } from './money_format.js';
+import { UNITS, buyPicture } from '../render/model_files.js';
 import { UNIT_NAMES } from './names.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { describe, hideHelp } from './help.js';
@@ -45,7 +46,7 @@ import { fillOptionTile } from './options_bar.js';
 export const BUY_KINDS = UNIT_KINDS.slice().sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive
 const FILL_STEPS = 50; // the bar moves in 2 % steps
 const LABEL = UNIT_NAMES;
-export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, `assets/ui/tank_${k}.png`])); // rendered by tools/blender/kit/tanks.py
+export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, buyPicture(UNITS, k)])); // rendered by tools/blender/kit/tanks.py
 
 /** Money as a whole number, at least 0 (the sim's money is an integer; issue #32). */
 export function wholeMoney(money) {

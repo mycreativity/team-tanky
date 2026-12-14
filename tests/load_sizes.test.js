@@ -22,10 +22,11 @@ test('every model a level names has a file in the asset list', () => {
 test('the paint masks and the digit atlas are in the asset list and registered for the loading bar', async () => {
   const { register } = await import('node:module');
   register('./helpers/three_loader.mjs', import.meta.url);
+  const { BUILDINGS, maskName } = await import('../src/render/model_files.js');
   const { tankMaskNames, maskFiles, DIGITS_FILE } = await import('../src/render/tank_view.js');
   const { expectSizes } = await import('../src/level/loading.js');
   const assets = read('assets/sizes.json').files;
-  const files = [...maskFiles([...tankMaskNames(), 'base_hq_mask', 'workshop_mask', 'turret_gun_mask', 'turret_rocket_mask']), DIGITS_FILE];
+  const files = [...maskFiles([...tankMaskNames(), ...['base_hq', 'workshop', 'turret_gun', 'turret_rocket'].map((id) => maskName(BUILDINGS, id, 1))]), DIGITS_FILE];
   for (const f of files) assert.ok(assets[f] > 0, `${f} in assets/sizes.json`);
   const seen = new Map();
   const fetchFn = async (url) => ({ ok: true, json: async () => read(url) });

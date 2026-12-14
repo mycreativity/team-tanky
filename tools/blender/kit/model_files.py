@@ -1,0 +1,69 @@
+"""Where the unit and building model files are written (issue #197; the Python twin of src/render/model_files.js; the
+convention is the wiki page Art-Model-Files).
+
+One folder per unit and per building under assets/models/, every file named after its detail level:
+    assets/models/units/<id>/<id>_lod<N>.glb         units/_shared/ holds digits_lod1.png, digits_lod0.png, emblems.png
+    assets/models/units/<id>/<id>_lod<N>_mask.png    a mask is named after the level it was baked for (lod2 uses lod1's)
+    assets/models/buildings/<id>/...                 the same for buildings
+    assets/ui/units/<id>.png, assets/ui/buildings/<id>.png   the buy pictures
+lod0 is the most detailed (hub), lod1 the match model, lod2 the far one. A "name" is the path under assets/models/ without
+its extension (`units/heavy/heavy_lod1`), as in the game. The scripts in this folder keep their own kind names (`tank_heavy`,
+`base_hq`, `workshop`); `unit_id` turns `tank_heavy` into the id `heavy`.
+"""
+
+import os
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+MODELS = os.path.join(ROOT, "assets", "models")
+UI = os.path.join(ROOT, "assets", "ui")
+UNITS, BUILDINGS = "units", "buildings"
+SHARED = "units/_shared"
+
+
+# The path helpers below are for the exporters, which write: each makes the file's folder as it returns the path.
+def out(path):
+    """`path`, its folder made."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
+
+
+def unit_id(kind):
+    """`tank_heavy` -> `heavy` (a unit kind of tanks.py KINDS); anything else is returned as it is."""
+    return kind[5:] if kind.startswith("tank_") else kind
+
+
+def model_name(group, ident, lod):
+    """`units/heavy/heavy_lod1`: the path under assets/models/ without its extension."""
+    return "%s/%s/%s_lod%d" % (group, ident, ident, lod)
+
+
+def mask_name(group, ident, lod):
+    """`units/heavy/heavy_lod1_mask`: the mask baked for that level."""
+    return model_name(group, ident, lod) + "_mask"
+
+
+def glb(name):
+    """The absolute .glb path of a name (the folder is made)."""
+    return out(os.path.join(MODELS, name + ".glb"))
+
+
+def mask_png(group, ident, lod):
+    """The absolute .png path of a mask (the folder is made)."""
+    return out(os.path.join(MODELS, mask_name(group, ident, lod) + ".png"))
+
+
+def shared_png(file):
+    """units/_shared/<file>: digits_lod1.png, digits_lod0.png, emblems.png."""
+    return out(os.path.join(MODELS, SHARED, file))
+
+
+def buy_picture(group, ident):
+    """assets/ui/<group>/<id>.png."""
+    return out(os.path.join(UI, group, ident + ".png"))
+
+
+
+def building_glb(name):
+    """The .glb of a building's exported name as base_hq.py and buildings.py write it: `workshop` is lod1, `workshop_far` lod2."""
+    far = name.endswith("_far")
+    return glb(model_name(BUILDINGS, name[:-4] if far else name, 2 if far else 1))

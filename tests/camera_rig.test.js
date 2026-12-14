@@ -38,7 +38,7 @@ const WIDE_PHONE = 2.4; // a tall modern phone in landscape (the widest view: lo
 const LAPTOP = 1600 / 900;
 const SIN_T = Math.sin(50 * Math.PI / 180), COS_T = Math.cos(50 * Math.PI / 180);
 const TAN_HALF_V = Math.tan(15 * Math.PI / 180);
-const TANK_TOP = 4.7; // above the tallest tank model (tank_heavy, 3.9 m with its antennas), metres
+const TANK_TOP = 4.7; // above the tallest tank model (heavy_lod1, 3.9 m with its antennas), metres
 
 const LEVELS = fs.readdirSync(path.join(ROOT, 'levels'))
   .filter((n) => fs.existsSync(path.join(ROOT, 'levels', n, 'level.json')))
@@ -175,7 +175,9 @@ test('solveDistance finds the root of an increasing function, also beyond the fi
 // ---- the ground's two questions ----
 
 test('radialProfile: no point of any kit model (corners and inside its triangles) is higher than its profile at its distance from the axis', () => {
-  const kinds = fs.readdirSync(path.join(ROOT, 'assets', 'models')).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
+  const modelNames = (dir = '') => fs.readdirSync(path.join(ROOT, 'assets', 'models', dir), { withFileTypes: true }) // the flat props and the units' and buildings' folders (#197)
+    .flatMap((e) => (e.isDirectory() ? modelNames(`${dir}${e.name}/`) : e.name.endsWith('.glb') ? [`${dir}${e.name.slice(0, -4)}`] : []));
+  const kinds = modelNames();
   assert.ok(kinds.includes('pine_tall_b'));
   for (const kind of kinds) {
     const parts = modelMeshesFromGlb(kind), profile = radialProfile(parts);

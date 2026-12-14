@@ -13,6 +13,7 @@ import { KIND_NAMES } from '../src/render/wear_stamp.js';
 import { ENGINE_TOP } from '../src/audio/ambience.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { BUY_KINDS } from '../src/ui/buy_panel.js';
+import { UNITS, modelName, buyPicture } from '../src/render/model_files.js';
 
 const has = (p) => fs.existsSync(new URL(`../${p}`, import.meta.url));
 
@@ -37,7 +38,7 @@ test('every kind has all its entries', () => {
     assert.equal(KIND_NAMES[k.code], kind, `${kind}: wear_stamp KIND_NAMES[code]`);
     assert.equal(KIND_NAMES[(k.code + STAMP_PIVOT) & 15], kind, `${kind}: a pivot stamp decodes to the kind`);
     assert.ok(ENGINE_TOP[kind] > 0, `${kind}: ambience ENGINE_TOP`);
-    if (k.model !== false) for (const p of [`assets/models/tank_${kind}.glb`, `assets/models/tank_${kind}_far.glb`, `assets/ui/tank_${kind}.png`]) assert.ok(has(p), `${kind}: ${p}`);
+    if (k.model !== false) for (const p of [`assets/models/${modelName(UNITS, kind, 1)}.glb`, `assets/models/${modelName(UNITS, kind, 2)}.glb`, buyPicture(UNITS, kind)]) assert.ok(has(p), `${kind}: ${p}`);
     for (const s of createStats()) { assert.equal(s.boughtBy[kind], 0, `${kind}: stats.boughtBy`); assert.equal(s.lostBy[kind], 0, `${kind}: stats.lostBy`); }
     assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'buy', kind })), { type: 'buy', kind }, `${kind}: protocol buy`);
     assert.ok(BUY_KINDS.includes(kind), `${kind}: buy panel`);

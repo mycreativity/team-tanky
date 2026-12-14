@@ -15,31 +15,31 @@ The shape (the house style of tanks.py's PLAIN_KINDS): round-cornered walls with
 bevelled frames, plates and boxes, turned drums, vents, drums and lamps, lofted turret heads and pods, smooth barrels and
 tubes, sandbags as rounded bags; no per-face colour jitter. Small surface detail (door ribs, panel seams, the tool board,
 the mast's and jib's lattice, hatch outlines) is painted in the paint mask (G), not modelled.
-props.py keeps these files when it cleans assets/models (it does not build them).
+They live in folders (model_files.py), which props.py's clean of assets/models does not touch.
 
-Output (assets/models/, only these files are written):
-    workshop.glb      mesh nodes `base` (level 1: the hangar, the yard strip, the plinth), `lvl2` (what the
+Output (assets/models/buildings/<id>/, only these files are written):
+    workshop_lod1.glb mesh nodes `base` (level 1: the hangar, the yard strip, the plinth), `lvl2` (what the
                       upgrade adds: the annex bay, the rocket rack, the tall crane mast with its red lamp, the
                       pennant), `crane_arm` (the jib; its node translation is its yaw pivot on the mast top),
                       `door_build` and `door_repair` (the roller doors; each node translation is the middle of the
                       door's top edge, so the view rolls a door up by scaling it along y)
-    workshop_far.glb  `base` and `lvl2` (a lump), for beyond 300 m
+    workshop_lod2.glb `base` and `lvl2` (a lump), for beyond 300 m
     in the kit conventions (Blender Z-up exported as glTF Y-up, metres, one material, no textures,
     POSITION, NORMAL, COLOR_0, _PART, and TEXCOORD_0 into the paint mask and TEXCOORD_1 ((-1, -1): no number plates) on
     every mesh).
-    workshop_mask.png  the paint mask (paint_mask.py; 1024 x 1024 opaque RGB: R 0 (no camo on the buildings), G markings, B wear), the near
+    workshop_lod1_mask.png  the paint mask (paint_mask.py; 1024 x 1024 opaque RGB: R 0 (no camo on the buildings), G markings, B wear), the near
                       model's islands in the top three quarters, the far one's in the bottom quarter; the faces no one sees
                       (undersides overhead, the doors' and the annex wall's backs inside) and the pennant point at its
                       neutral block (plain paint).
-    assets/ui/building_workshop.png: the build card's picture, 160 x 100, the level-1 Workshop in the neutral steel paint
+    assets/ui/buildings/workshop.png: the build card's picture, 160 x 100, the level-1 Workshop in the neutral steel paint
     with the mask's markings and wear.
-    turret_gun.glb / turret_rocket.glb  (story 05; the Badger and the Hornet turret) mesh nodes `base` (the round concrete drum, its
+    turret_gun_lod1.glb / turret_rocket_lod1.glb  (story 05; the Badger and the Hornet turret) mesh nodes `base` (the round concrete drum, its
                       sandbag ring and, for the rocket turret, the Hornet's pedestal) and `head` (what yaws: the gun turret's armoured head
                       with its barrel, the rocket turret's pod of six tubes on its cradle; the node translation is the yaw pivot: for the
                       rocket turret also the trunnion the view tips it about)
-    turret_gun_far.glb / turret_rocket_far.glb  the same two nodes as lumps
-    turret_gun_mask.png / turret_rocket_mask.png  their paint masks (512 x 512, as the tanks')
-    assets/ui/building_gunTurret.png, building_rocketTurret.png: the build cards' pictures (160 x 100), in the neutral steel
+    turret_gun_lod2.glb / turret_rocket_lod2.glb  the same two nodes as lumps
+    turret_gun_lod1_mask.png / turret_rocket_lod1_mask.png  their paint masks (512 x 512, as the tanks')
+    assets/ui/buildings/turret_gun.png, turret_rocket.png: the build cards' pictures (160 x 100), in the neutral steel
     paint with the mask's markings and wear (no camo; as the tanks' buy pictures).
 Check images go to shots/buildings/.
 
@@ -67,6 +67,7 @@ import props as kit  # noqa: E402
 import tanks  # noqa: E402  (the shaders and the side paint)
 import shapes  # noqa: E402  (bevelled boxes, lofts, turned shapes, tubes)
 import paint_mask  # noqa: E402  (UVs and the paint mask PNG of every model)
+import model_files as mf  # noqa: E402  (where the files go: models/buildings/<id>/<id>_lod<N>.glb, issue #197)
 
 Geo, add_hull, box_at, board = kit.Geo, kit.add_hull, kit.box_at, kit.board
 hexc, lerp, mul3 = kit.hexc, kit.lerp, kit.mul3
@@ -77,8 +78,7 @@ P_MARKED = paint_mask.MARKED_PART  # 7: metal in its own colour that takes the m
 
 OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
-UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
-TURRETS = {"turret_gun": "gunTurret", "turret_rocket": "rocketTurret"}  # model -> structure kind (the card picture is building_<kind>.png)
+TURRETS = {"turret_gun": "gunTurret", "turret_rocket": "rocketTurret"}  # model -> structure kind (the card picture is assets/ui/buildings/<model>.png)
 NAMES = ["workshop", "workshop_far"] + [n + sfx for n in TURRETS for sfx in ("", "_far")]
 LIMITS = {"near": 6000, "lvl2": 1800, "far": 1000, "turret": 2700, "turret_far": 400}  # triangles: level 1 near (base, doors, arm), lvl2 near, the whole far
 LENGTH, WIDTH, HEIGHT = 14.0, 12.0, 5.0  # structures.js STRUCTURES.workshop
@@ -842,7 +842,7 @@ def verify(names=None):
     ok = True
     print("\n%-16s %6s  %s" % ("file", "tris", "meshes"))
     for name in NAMES if names is None else names:
-        info = kit.inspect_glb(os.path.join(OUT_DIR, name + ".glb"))
+        info = kit.inspect_glb(mf.building_glb(name))
         far = name.endswith("_far")
         turret = name.startswith("turret_")
         problems = []
@@ -904,11 +904,10 @@ def render_checks(cam):
 
 
 def render_ui(cam):
-    """The build card's picture: assets/ui/building_workshop.png, 160 x 100, transparent, level 1, the neutral steel paint with
+    """The build card's picture: assets/ui/buildings/workshop.png, 160 x 100, transparent, level 1, the neutral steel paint with
     the mask's markings and wear in steel tones (tanks.MASK_TINTS "steel", as the tanks' buy pictures)."""
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
-    os.makedirs(UI_DIR, exist_ok=True)
     sc.render.film_transparent = True
     sc.render.image_settings.color_mode = "RGBA"
     if ground is not None:
@@ -916,7 +915,7 @@ def render_ui(cam):
     try:
         objs = masked(objects(False, unpainted(tanks.NEUTRAL_SIDE), lvl2=False, arm=False), "workshop", "steel")
         kit.frame_camera(cam, objs, elevation=30, res=(160, 100), margin=1.04)
-        kit.render(os.path.join(UI_DIR, "building_workshop.png"))
+        kit.render(mf.buy_picture(mf.BUILDINGS, "workshop"))
         kit.remove_objects(objs)
     finally:
         sc.render.film_transparent = False
@@ -926,20 +925,19 @@ def render_ui(cam):
 
 
 def render_turret_ui(cam):
-    """The build cards' pictures: assets/ui/building_<kind>.png, 160 x 100, transparent, the neutral steel paint with the
+    """The build cards' pictures: assets/ui/buildings/<model>.png, 160 x 100, transparent, the neutral steel paint with the
     mask in steel tones."""
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
-    os.makedirs(UI_DIR, exist_ok=True)
     sc.render.film_transparent = True
     sc.render.image_settings.color_mode = "RGBA"
     if ground is not None:
         ground.hide_render = True
     try:
-        for name, kind in TURRETS.items():
+        for name in TURRETS:
             objs = masked(turret_objects(name, unpainted(tanks.NEUTRAL_SIDE)), name, "steel")
             kit.frame_camera(cam, objs, elevation=28, res=(160, 100), margin=1.06)
-            kit.render(os.path.join(UI_DIR, "building_%s.png" % kind))
+            kit.render(mf.buy_picture(mf.BUILDINGS, name))
             kit.remove_objects(objs)
     finally:
         sc.render.film_transparent = False
@@ -1022,8 +1020,8 @@ def save_blend(path, models, cam=None):
 
 
 def mask_path(model):
-    """assets/models/<model>_mask.png: one paint mask covers a model's near and far (paint_mask.py)."""
-    return os.path.join(OUT_DIR, model + "_mask.png")
+    """assets/models/buildings/<model>/<model>_lod1_mask.png: one paint mask covers a model's near and far (paint_mask.py)."""
+    return mf.mask_png(mf.BUILDINGS, model, 1)
 
 
 def model_geos(model, far):
@@ -1052,12 +1050,12 @@ def run(cam=None, render=None, models=None):
     if "workshop" in models:
         for far in (False, True):
             objs = objects(far)
-            kit.export(objs, os.path.join(OUT_DIR, "workshop%s.glb" % ("_far" if far else "")), texcoords=True)
+            kit.export(objs, mf.building_glb("workshop_far" if far else "workshop"), texcoords=True)
             kit.remove_objects(objs)
     for name in NAMES:
         if name.startswith("turret_") and name.replace("_far", "") in models:
             objs = turret_objects(name)
-            kit.export(objs, os.path.join(OUT_DIR, name + ".glb"), texcoords=True)
+            kit.export(objs, mf.building_glb(name), texcoords=True)
             kit.remove_objects(objs)
     ok = verify([n for n in NAMES if n.replace("_far", "") in models])
     if render:
