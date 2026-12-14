@@ -1,0 +1,11 @@
+# The Bison's heavy towing eye for the hub model (#205), the second tow point variant: it goes on the two rear points
+# (the nose keeps tow_hook). One part at its own origin: the plate it is bolted to under its middle, Z up, the eye
+# pointing +X (tanks.py turns it to the rear). A thick base plate, two tall lugs, a shackle pin through the lugs with a
+# round head and a nut on the far side, and a heavy eye ring hung on the pin between the lugs.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p5_steel plate, lugs and eye, p5_steellight the pin, head and nut.
+p5_base = box(0.04, 0.28, 0.24, at=(0.02, 0, 0)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_lugs = box(0.16, 0.035, 0.15, at=[(0.12, 0.0675, 0), (0.12, -0.0675, 0)]) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_eye = torus(0.06, 0.022, segs=20, rings=10, at=(0.205, 0, 0), rot=(90, 0, 0)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_pin = cyl(0.02, 0.2, segs=12, axis=y, at=(0.15, 0, 0)) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)
+p5_head = cyl(0.034, 0.016, segs=12, axis=y, at=(0.15, 0.108, 0)) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)
+p5_nut = cyl(0.03, 0.02, segs=6, axis=y, at=(0.15, -0.11, 0)) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)
