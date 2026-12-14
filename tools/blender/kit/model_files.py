@@ -20,16 +20,25 @@ UNITS, BUILDINGS = "units", "buildings"
 SHARED = "units/_shared"
 
 
+# The path helpers below are for the exporters, which write: each makes the file's folder as it returns the path.
+def out(path):
+    """`path`, its folder made."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
+
+
 def unit_id(kind):
     """`tank_heavy` -> `heavy` (a unit kind of tanks.py KINDS); anything else is returned as it is."""
     return kind[5:] if kind.startswith("tank_") else kind
 
 
 def model_name(group, ident, lod):
+    """`units/heavy/heavy_lod1`: the path under assets/models/ without its extension."""
     return "%s/%s/%s_lod%d" % (group, ident, ident, lod)
 
 
 def mask_name(group, ident, lod):
+    """`units/heavy/heavy_lod1_mask`: the mask baked for that level."""
     return model_name(group, ident, lod) + "_mask"
 
 
@@ -39,6 +48,7 @@ def glb(name):
 
 
 def mask_png(group, ident, lod):
+    """The absolute .png path of a mask (the folder is made)."""
     return out(os.path.join(MODELS, mask_name(group, ident, lod) + ".png"))
 
 
@@ -51,11 +61,6 @@ def buy_picture(group, ident):
     """assets/ui/<group>/<id>.png."""
     return out(os.path.join(UI, group, ident + ".png"))
 
-
-def out(path):
-    """`path`, its folder made."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    return path
 
 
 def building_glb(name):
