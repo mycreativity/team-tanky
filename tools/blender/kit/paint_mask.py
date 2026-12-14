@@ -224,7 +224,7 @@ def _pack(sizes, width, height):
     return pos
 
 
-def _pack_skyline(sizes, width, height):
+def pack_skyline(sizes, width, height):
     """Skyline packing of (w, h) pixel boxes, tallest first (#196, the hub masks): each box goes where its top edge
     lands highest up the image (y down), leftmost on a tie; [(x, y)] per box, or None when they do not fit. Fills the
     gaps a shelf leaves beside a tall box, so the hub model's many islands get a larger scale than _pack gives them."""
@@ -344,7 +344,7 @@ def unwrap(geos, region, size=SIZE, pack=None):
     row); _PART 1, 4, 5 and 6 (DEAD_PARTS) all on one small block of their own (DEAD_BLOCK pixels). The number
     plates (nmode "plate") also get `geo.uv2`: u 0..3 across, left to right as seen from in front,
     v 0..1 up (glTF's convention, as make_object expects). `pack`: the packer (_pack when None; the hub masks
-    pass _pack_skyline)."""
+    pass pack_skyline)."""
     x0, y0, x1, y1 = region
     islands = _islands(geos)
     for _ in range(12):

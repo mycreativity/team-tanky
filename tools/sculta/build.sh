@@ -12,5 +12,15 @@ for f in $(find . -name '*.sculta' | sort); do
   name=$(basename "$f" .sculta)
   if [ -n "$1" ] && [ "$1" != "$name" ]; then continue; fi
   echo "== $f"
-  $SCULTA eval --strict --scene --out "${f%.sculta}.glb" "$f" | head -1
+  out="${f%.sculta}.glb"
+  tmp="${out}.tmp.glb"
+  log=$(mktemp)
+  # strict: a part that is not watertight or needed an approximate boolean exits non-zero and writes nothing
+  if ! $SCULTA eval --strict --scene --out "$tmp" "$f" >"$log" 2>&1; then
+    cat "$log"; rm -f "$log" "$tmp"
+    echo "build.sh: $f failed; $out left as it was" >&2
+    exit 1
+  fi
+  head -1 "$log"; rm -f "$log"
+  mv "$tmp" "$out"
 done

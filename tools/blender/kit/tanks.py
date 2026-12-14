@@ -26,7 +26,8 @@ assets/ui/tank_light.png was spoiled (issue #59). A full run therefore prints a 
 buy pictures; look at them before keeping them (git checkout assets/ui to drop a spoiled set).
 
 Options after `--` as for props.py: `--no-render` skips the check images, `--only tank_light`
-(or a comma list) builds just those kinds; `--save-blend <path>` also saves the built tanks (near
+(or a comma list) builds just those kinds; `--hub-checks` renders only the hub models' check images (with
+`--no-render`; a full render run already includes them); `--save-blend <path>` also saves the built tanks (near
 and far, side 0 paint, vertex colours shown) to a .blend. The helpers (geometry, shading, export, the GLB
 reader, the check scene) come from props.py, imported as a module. props.py keeps these files
 when it cleans assets/models (it does not build them).
@@ -42,7 +43,7 @@ Output (assets/models/, only these files are written):
     from TEXCOORD_1), next to its GLBs; the kinds in MASKED (every kind)
     tank_heavy_hub.glb and tank_heavy_hub_mask.png (#196): the Bison's hub level of detail (HUB_KINDS), for the screens
     before a match, where the tank is about 800 px wide on a turning camera: the same nodes, pivots, muzzle, plates and
-    box as the near model, more detail (see "Hub" below), at most HUB_LIMITS triangles, and its own 1024 x 1024 mask
+    box as the near model (within 5 %: tow hooks, lamps and exhausts stand a little proud), more detail (see "Hub" below), at most HUB_LIMITS triangles, and its own 1024 x 1024 mask
     (paint_mask.HUB_REGION: the hub model alone; the near model's camo, finer markings, paint_mask.HUB_MARKS). Built,
     baked and exported after every match file, so those stay byte for byte what they were
     tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
@@ -2715,7 +2716,7 @@ def built(kind, far=False, hub=False):
         if (kind, "hub") not in _BUILT:
             _BUILT[(kind, "hub")] = build_kind(kind, False, hub=True)
             paint_mask.unwrap([geo for _, geo, _ in _BUILT[(kind, "hub")][0]], paint_mask.HUB_REGION, HUB_MASK_SIZE,
-                              pack=paint_mask._pack_skyline)
+                              pack=paint_mask.pack_skyline)
         return _BUILT[(kind, "hub")]
     if (kind, far) not in _BUILT:
         if kind in MASKED:
@@ -3177,7 +3178,7 @@ def main():
         raise SystemExit("tanks.py: --only names none of %s" % ", ".join(KINDS))
     cam = kit.setup_scene()
     ok = run(kinds, cam)
-    if "--hub-checks" in kit.ARGS:  # -- --no-render --hub-checks: only the hub's check images (no buy pictures)
+    if "--hub-checks" in kit.ARGS and not kit.RENDER:  # -- --no-render --hub-checks: only the hub's check images (a render run has them)
         for kind in kinds:
             if kind in HUB_KINDS:
                 render_hub_checks(cam, kind)
