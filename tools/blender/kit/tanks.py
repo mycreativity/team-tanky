@@ -967,7 +967,11 @@ def heavy_turret(s, far, ring_p, hub=False):
     # stowage round the back: a basket across the bustle, long boxes on the rear sides
     fit = paint(grime=0.0, ao_lo=0.5)
     bx = tx - 2.1
-    if far:
+    if hub:  # #196: an open basket of bars with the stowage in it, hung off the bustle's rear face (x -1.94 from the ring)
+        hub_part(g, "bustle_basket", (tx - 1.94, 0.0, z0 + 0.06), hide=(1.0, 0.0, 0.0))
+        for side in (1, -1):
+            shapes.bevel_box(g, (tx - 1.1, side * 1.43, z0 + 0.38), (1.0, 0.2, 0.42), P_FIT, fit, bevel=0.03)
+    elif far:
         box_at(g, (bx, 0.0, z0 + 0.32), (0.32, 1.9, 0.52), P_FIT, fit)
     else:
         shapes.bevel_box(g, (bx, 0.0, z0 + 0.32), (0.32, 1.9, 0.52), P_FIT, fit, bevel=0.05)
@@ -975,12 +979,24 @@ def heavy_turret(s, far, ring_p, hub=False):
             box_at(g, (tx - 1.1, side * 1.43, z0 + 0.38), (1.0, 0.2, 0.42), P_FIT, fit)
     # two whip antennas at the back corners (kept on the far model: they set its height)
     for side in (1, -1):
-        whip(g, tx - 1.55, side * 0.95, z1, s["antenna"])
+        if hub:  # #196: a round base with a spring, the mast as tall as the near model's (Sculta antenna)
+            hub_part(g, "antenna", (tx - 1.55, side * 0.95, z1), hide=(0.0, 0.0, -1.0))
+        else:
+            whip(g, tx - 1.55, side * 0.95, z1, s["antenna"])
     # #111 (the owner): the side's logo big on the turret: on the roof behind the hatches (kept on the far model) and on
     # both sides between the side boxes and the cheeks; the number is on the glacis (heavy_hull)
     logo_plate(g, (tx - 1.1, 0.0, z1), UP, 1.35, P_TURRET, pt, right=(0.0, -1.0, 0.0))  # #174: 1.1 m before
     wedge_side_logos(g, tx, outline, z0, z1, b, 0.18, z0 + 0.4, 0.58, pt)
     if far:
+        return g
+    if hub:  # #196: the sights, the hatches and the smoke dischargers as Sculta parts, on the near model's places
+        down = (0.0, 0.0, -1.0)  # `hide`: the faces on the roof
+        hub_part(g, "sight_commander", (tx + 0.45, 0.72, z1), hide=down)
+        hub_part(g, "sight_gunner", (tx + 0.7, -0.75, z1), hide=down)
+        hub_part(g, "hatch_commander", (tx - 0.1, 0.4, z1), hide=down)
+        hub_part(g, "hatch_loader", (tx - 0.1, -0.38, z1), hide=down)
+        for side in (1, -1):  # a bank of four each side of the roof's front, pointing forward and out
+            hub_part(g, "smoke_discharger", (tx + 0.75, side * 1.05, z1), Matrix.Rotation(side * math.radians(50), 3, "Z"), hide=down)
         return g
     # the commander's sight (a tall box, front left), the gunner's sight (right), two hatches
     shapes.bevel_box(g, (tx + 0.45, 0.72, z1 + 0.2), (0.42, 0.34, 0.4), P_TURRET, pt, bevel=0.05)
