@@ -40,6 +40,11 @@ Output (assets/models/, only these files are written):
     tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (the camo bands of
     CAMO_KINDS, the Mule's paint by place, the Hare's number boards), G markings, B wear; the number and logo plates come
     from TEXCOORD_1), next to its GLBs; the kinds in MASKED (every kind)
+    tank_heavy_hub.glb and tank_heavy_hub_mask.png (#196): the Bison's hub level of detail (HUB_KINDS), for the screens
+    before a match, where the tank is about 800 px wide on a turning camera: the same nodes, pivots, muzzle, plates and
+    box as the near model, more detail (see "Hub" below), at most HUB_LIMITS triangles, and its own 1024 x 1024 mask
+    (paint_mask.HUB_REGION: the hub model alone; the near model's camo, finer markings, paint_mask.HUB_MARKS). Built,
+    baked and exported after every match file, so those stay byte for byte what they were
     tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
     shader draws a unit's two-digit number with it on the number plates, TEXCOORD_1 u 0..2), written with every build.
     The logos' emblem atlas (assets/models/tank_emblems.png, #111) is not built here: tools/images/emblem_atlas.py makes
@@ -111,6 +116,16 @@ Shape language:
            plates, a plain belt, every wheel only its outer face (an 8-sided disc: a full wheel
            costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
            8-sided gun, no hatches, sights or lamps; the same number and logo plates.
+    hub    (#196) the heavy at the hub level: the near model's hull and turret lofts, skirts, mantlet, boxes and plates, and
+           detail that earns geometry at about 800 px wide, the new parts modelled in Sculta (tools/sculta/bison_hub/,
+           imported by hub_part; see "Hub detail parts"): road wheels of 22 sides (tyre, dished disc, hub and six
+           bolts), a twelve-toothed sprocket, a five-spoked idler, the track as single links with guide horns all round
+           (one each 0.33 m pitch on the near model's belt path); a 24-sided barrel, fume extractor and a muzzle open
+           round a dark bore; the commander's cupola (periscopes, hinge, handle) and the loader's hatch, both sights with
+           glass and hoods, two banks of four smoke dischargers, an open bar basket with stowage on the bustle,
+           antennas on sprung bases; headlamps with guards, tow hooks front and rear, rear lamps, two exhaust
+           silencers. Faces turned to the hull (a wheel's inner side, a fitting's foot) are left out. Its mask:
+           paint_mask._heavy_hub_marks (half-width seams, twice the grille slats, bolt rows, weld beads, access panels).
     light  tall on eight big tyres (26 sides, rubber round a steel disc), four a side evenly
            spaced. The hull is one loft along x: a V-shaped lower hull (a flat keel, plates rising
            to the V's corners between the wheels), a ledge over the wheels, sides leaning in a
@@ -260,7 +275,7 @@ UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 
 KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"]
 HUB_KINDS = ["tank_heavy"]  # #196: kinds with a third, hub level of detail (<kind>_hub.glb and <kind>_hub_mask.png)
-HUB_LIMITS = {"tank_heavy": 12000}  # triangles of the hub model per kind in HUB_KINDS (tests/tanks_kit.test.js HUB)
+HUB_LIMITS = {"tank_heavy": 16000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: 16 000, was 12 000)
 HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
 NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported files, without .glb (props.py keeps them)
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
@@ -980,7 +995,7 @@ def heavy_turret(s, far, ring_p, hub=False):
 def heavy_gun(s, far, gun_p, hub=False):
     g = Geo()
     pt = paint(grime=0.0, ao_lo=0.55)
-    n = 8 if far else 12
+    n = 8 if far else 24 if hub else 12
     z = gun_p.z
     x0 = gun_p.x - 0.05
     tip = gun_p.x + s["barrel"]
@@ -994,11 +1009,16 @@ def heavy_gun(s, far, gun_p, hub=False):
         shapes.tube(g, (x0 + 0.6, 0.0, z), (tip, 0.0, z), 0.12, n, P_GUN, pt)
         return g
     shapes.loft(g, rings([(x0, 0.19), (x0 + 0.55, 0.17), (x0 + 0.7, 0.125)]), P_GUN, pt, crease=set())
-    shapes.tube(g, (x0 + 0.68, 0.0, z), (tip, 0.0, z), 0.115, n, P_GUN, pt)
+    shapes.tube(g, (x0 + 0.68, 0.0, z), (tip - 0.16 if hub else tip, 0.0, z), 0.115, n, P_GUN, pt)  # hub: short of the bore
     # the fume extractor a little past half way, and a muzzle reference collar at the tip
     fume = x0 + (tip - x0) * 0.5
     shapes.loft(g, rings([(fume - 0.3, 0.118), (fume - 0.18, 0.165), (fume + 0.18, 0.165), (fume + 0.28, 0.118)]), P_GUN, pt,
                 close_ends=False, crease=set())
+    if hub:  # #196: the muzzle collar open at the tip: a rim round a dark bore (the muzzle point is the bore's centre)
+        shapes.loft(g, rings([(tip - 0.22, 0.118), (tip - 0.2, 0.13), (tip, 0.13), (tip, 0.062), (tip - 0.15, 0.062)]),
+                    P_GUN, pt, close_ends=False, crease=set())
+        shapes.revolve(g, (tip - 0.15, 0.0, z), (1.0, 0.0, 0.0), [(0.062, 0.0), (0.0, 0.0)], n, P_METAL, metal(CAGE), cap_top=False)
+        return g
     shapes.loft(g, rings([(tip - 0.22, 0.118), (tip - 0.18, 0.13), (tip, 0.13)]), P_GUN, pt, crease=set())
     return g
 

@@ -694,7 +694,7 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
 // match, `tank_<kind>_hub.glb` with its own 1024 x 1024 mask `tank_<kind>_hub_mask.png`. The same nodes, pivots and
 // muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
 // position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
-const HUB = { heavy: { tris: 12000 } };
+const HUB = { heavy: { tris: 16000 } }; // the owner raised it from 12 000 (14 December 2026)
 for (const [kind, spec] of Object.entries(HUB)) {
   const base = `tank_${kind}`, name = `${base}_hub`;
 
