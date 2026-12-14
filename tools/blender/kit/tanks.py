@@ -47,6 +47,8 @@ Output (assets/models/, only these files are written):
     baked and exported after every match file, so those stay byte for byte what they were
     tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
     shader draws a unit's two-digit number with it on the number plates, TEXCOORD_1 u 0..2), written with every build.
+    tank_digits_hub.png (#196): the same atlas HUB_DIGITS_SCALE times larger (1024 x 128, the same layout), for the hub
+    model's plates on the screens (a 256 px atlas blurs at hub size); written with the hub models
     The logos' emblem atlas (assets/models/tank_emblems.png, #111) is not built here: tools/images/emblem_atlas.py makes
     it from the generated emblem art; the shader draws the side's logo with it on the logo plates (u 4..5)
     assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_mortar.png, tank_lynx.png, tank_artillery.png: 160 px wide pictures for
@@ -275,6 +277,7 @@ UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 
 KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"]
 HUB_KINDS = ["tank_heavy"]  # #196: kinds with a third, hub level of detail (<kind>_hub.glb and <kind>_hub_mask.png)
+HUB_DIGITS_SCALE = 4  # #196: tank_digits_hub.png, the digit atlas 4 times larger (1024 x 128), for the hub screens
 HUB_LIMITS = {"tank_heavy": 16000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: 16 000, was 12 000)
 HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
 NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported files, without .glb (props.py keeps them)
@@ -2711,7 +2714,8 @@ def built(kind, far=False, hub=False):
     if hub:
         if (kind, "hub") not in _BUILT:
             _BUILT[(kind, "hub")] = build_kind(kind, False, hub=True)
-            paint_mask.unwrap([geo for _, geo, _ in _BUILT[(kind, "hub")][0]], paint_mask.HUB_REGION, HUB_MASK_SIZE)
+            paint_mask.unwrap([geo for _, geo, _ in _BUILT[(kind, "hub")][0]], paint_mask.HUB_REGION, HUB_MASK_SIZE,
+                              pack=paint_mask._pack_skyline)
         return _BUILT[(kind, "hub")]
     if (kind, far) not in _BUILT:
         if kind in MASKED:
@@ -3110,6 +3114,8 @@ def run(kinds, cam=None, render=None):
             remove_tank(objs)
             names.append(name)
     # #196: the hub models last, after every match file, so nothing they add changes those
+    if any(kind in HUB_KINDS for kind in kinds):
+        paint_mask.bake_digits(os.path.join(OUT_DIR, "tank_digits_hub.png"), scale=HUB_DIGITS_SCALE)
     for kind in kinds:
         if kind in HUB_KINDS:
             bake_hub_mask(kind)
