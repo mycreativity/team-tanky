@@ -35,6 +35,11 @@ not flip Y):
         part; the side's logo from the emblem atlas, src/ui/logos.js) u runs 4..5 across the emblem; v 0..1 from the bottom edge up;
         every other corner is (-1, -1).
 
+A hub model (#196, tanks.HUB_KINDS: the Bison's tank_heavy_hub) has a mask of its own, <kind>_hub_mask.png, 1024 x 1024:
+the hub model alone in HUB_REGION (the whole image), the same channels and rules; R is the kind's camo (a function of 3D
+position, so it matches the near model's), G its own painter (HUB_MARKS: the near model's markings finer, and bolt rows,
+weld beads and access panels the near mask has no room for). The near and far masks do not change.
+
 The buildings (buildings.py, base_hq.py; Task 12) use the same bake keyed by model name (their NO_CAMO, MARKS and WEAR
 entries are registered there): no camo (NO_CAMO: R 0, as tanks.py's kinds outside CAMO_KINDS), no plates (no TEXCOORD_1 >= 0), a mask of 1024 px for the big ones (`regions`), faces in a geo's
 `mask_skip` (seen by no one) on the neutral block, and MARKED_PART (7), metal in its own colour that takes G and B but no
@@ -489,17 +494,18 @@ HEAVY_GRILLES = ([((-2.75, s * 0.62, 1.42), (1.1, 0.9, 0.04), 0.1, 0, (0.0, 0.0,
                  + [((-1.6, 0.0, 2.22), (0.34, 0.34, 0.04), 0.08, 1, (0.0, 0.0, 1.0))])
 
 
-def _heavy_marks(p, n, part, texel):
+def _heavy_marks(p, n, part, texel, fine=False):
     """The heavy's G: the grilles (HEAVY_GRILLES); panel seams on the deck and glacis; the
     driver's hatch (an outline, a lighter raised edge inside it, the hinge); rims round the turret
     hatches; bolt rows along the skirt panels' tops; a stencil on each front skirt; a chevron (the
-    tactical sign) on the glacis' left."""
+    tactical sign) on the glacis' left. `fine` (the hub model, #196): the seams half as wide (2.2 cm), the grilles' slats
+    twice as many, and no square bolts (the hub draws its own, _heavy_hub_marks)."""
     x, y, z = p.x, p.y, p.z
     for centre, size, pitch, axis, facing in HEAVY_GRILLES:
-        g = grille(p, n, centre, size, pitch, axis, facing, texel)
+        g = grille(p, n, centre, size, pitch / 2 if fine else pitch, axis, facing, texel)
         if g is not None:
             return g
-    w = 0.018  # a panel seam's half width
+    w = 0.011 if fine else 0.018  # a panel seam's half width
     if part == 0 and n.z > 0.5 and 1.9 < x < 2.5:  # the driver's hatch on the glacis top
         lx, ly = (x - 2.2) * 0.96, y + 0.48
         d = max(abs(lx) - 0.25, abs(ly) - 0.275)  # outside the hatch > 0
@@ -531,7 +537,7 @@ def _heavy_marks(p, n, part, texel):
             if 0.305 < d < 0.34:
                 return RIM_G
     if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.8:  # the skirts' outer faces
-        if 1.24 < z < 1.3 and texel < 0.045:  # near only  # a bolt row along each panel's top, 15 cm apart
+        if 1.24 < z < 1.3 and texel < 0.045 and not fine:  # near only  # a bolt row along each panel's top, 15 cm apart
             t = (x + 3.52) / 0.15
             if abs(t - round(t)) * 0.15 < 0.022:
                 return BOLT_G
@@ -858,9 +864,73 @@ def _lynx_marks(p, n, part, texel):
     return NONE_G
 
 
+def _bolt_row(u, v, v0, pitch, r=0.016, u0=0.0):
+    """True on a round bolt head (radius `r`) of a row along u, every `pitch` metres from u0, on the line v = v0."""
+    t = (u - u0) / pitch
+    return math.hypot((t - round(t)) * pitch, v - v0) < r
+
+
+def _weld(d, half=0.012):
+    """G of a weld bead `d` metres off its line: a light bead with dark toes; None off it."""
+    d = abs(d)
+    if d < half * 0.55:
+        return WELD_G
+    if d < half:
+        return LINE_G
+    return None
+
+
+WELD_G = 150  # a weld bead's light top (the painted bead catches the light; EDGE_G's tone)
+HUB_TX, HUB_DECK, HUB_Z1 = -0.35, 1.42, 2.22  # tanks.SPECS tank_heavy: the turret ring's x, the deck, the turret roof
+
+
 def _heavy_hub_marks(p, n, part, texel):
-    """The Bison's hub model's G (#196): the near model's markings (_heavy_marks) on the same places."""
-    return _heavy_marks(p, n, part, texel)
+    """The Bison's hub model's G (#196), at 1024 px and about a centimetre a texel: the near model's markings on the same
+    places, finer (_heavy_marks, fine: half-width seams, twice the grille slats), and what the near mask has no room for:
+    round bolt heads along the skirt panels' tops and down their ends, a weld bead where the glacis meets the nose plate,
+    the engine deck's access panel and the rear plate's access door (seams), bolts down the sponsons' rear edges, a bolt
+    ring round each roof hatch, weld beads down the turret sides' plate joins and two bolt rows on the mantlet's face."""
+    x, y, z = p.x, p.y, p.z
+    if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.8:  # the skirts' outer faces
+        if _bolt_row(x, z, 1.27, 0.12, u0=-3.46):
+            return BOLT_G
+        for xe in (-3.46, -2.21, -2.09, -0.84, -0.72, 0.53, 0.65, 1.9, 2.05):  # down each panel's ends
+            if abs(x - xe) < 0.03 and 0.76 < z < 1.24 and _bolt_row(z, x, xe, 0.12, u0=0.8):
+                return BOLT_G
+    if part == 0 and n.z > 0.5 and n.x > 0.15 and 3.3 < x < 3.45 and abs(y) < 1.65:  # the glacis' front: a weld to the nose
+        g = _weld(x - 3.385)
+        if g is not None:
+            return g
+    if part == 0 and n.z > 0.7 and z > 1.38 and -2.0 < x < -0.9 and abs(y) < 1.2:  # the engine deck's access panel
+        d = max(abs(x + 1.45) - 0.45, abs(y) - 1.05)
+        if abs(d) < 0.011:
+            return LINE_G
+        if -0.06 < d < -0.03 and (_bolt_row(x, abs(y), 1.0, 0.15, u0=-1.85) or _bolt_row(abs(y), x, -1.85, 0.15) or _bolt_row(abs(y), x, -1.05, 0.15)):
+            return BOLT_G
+    if part == 0 and n.x < -0.9 and x < -3.45:  # the rear plate: an access door under the number plate, bolts on the edges
+        d = max(abs(y) - 0.38, abs(z - 0.76) - 0.07)
+        if abs(d) < 0.011:
+            return LINE_G
+        if abs(abs(y) - 1.64) < 0.03 and _bolt_row(z, abs(y), 1.64, 0.1, u0=1.12):
+            return BOLT_G
+    if part == 2:
+        lx = x - HUB_TX
+        if n.z > 0.7 and z > HUB_Z1 - 0.01:  # the roof: a bolt ring round each hatch (tanks.heavy_turret: x -0.1)
+            for hy in (0.4, -0.38):
+                dx, dy = lx + 0.1, y - hy
+                if abs(math.hypot(dx, dy) - 0.355) < 0.02:
+                    a = math.atan2(dy, dx) / (math.tau / 16)
+                    if abs(a - round(a)) * (math.tau / 16) * 0.355 < 0.016:
+                        return BOLT_G
+        if abs(n.z) < 0.5 and abs(y) > 1.2 and HUB_DECK + 0.12 < z < HUB_Z1 - 0.1:  # the long sides: weld beads at the joins
+            for xj in (-1.25, 0.6):
+                g = _weld(lx - xj)
+                if g is not None:
+                    return g
+        if n.x > 0.9 and lx > 1.9:  # the mantlet's face (x 1.95 from the ring): bolts in a row down each side
+            if abs(abs(y) - 0.22) < 0.03 and _bolt_row(z, abs(y), 0.22, 0.09, u0=1.82):
+                return BOLT_G
+    return _heavy_marks(p, n, part, texel, fine=True)
 
 
 HUB_MARKS = {"tank_heavy": _heavy_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
