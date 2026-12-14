@@ -57,6 +57,7 @@ import props as kit
 SIZE = 512
 NEAR_REGION = (0, 0, 512, 384)  # x0, y0, x1, y1 in pixels, y down from the image's top
 FAR_REGION = (0, 384, 512, 512)
+HUB_REGION = (0, 0, 1024, 1024)  # #196: a hub model's own mask (1024 x 1024, tanks.HUB_MASK_SIZE): the hub model alone fills it
 DEAD_PARTS = {1, 4, 5, 6}  # tracks and wheels, fittings, bare metal, the accent: the shader reads the mask on the
 # painted parts (0, 2, 3) only, so these get no texels of their own
 DEAD_BLOCK = 4  # the side of their shared block in pixels
@@ -857,6 +858,12 @@ def _lynx_marks(p, n, part, texel):
     return NONE_G
 
 
+def _heavy_hub_marks(p, n, part, texel):
+    """The Bison's hub model's G (#196): the near model's markings (_heavy_marks) on the same places."""
+    return _heavy_marks(p, n, part, texel)
+
+
+HUB_MARKS = {"tank_heavy": _heavy_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
 MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, "tank_buggy": _buggy_marks,
          "tank_mortar": _mortar_marks, "tank_lynx": _lynx_marks, "tank_artillery": _arty_marks}
 
@@ -1010,12 +1017,14 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     return (r, g, bl), p
 
 
-def _raster(geos, kind, size, img, owner):
+def _raster(geos, kind, size, img, owner, marks=None):
     """Write every texel whose centre lies in a UV triangle of `geos`; then each triangle too
     small to cover a texel centre writes the texel under its centroid if no face holds it yet.
     Returns the number of texels two faces claim at points more than 2 cm apart (an overlap:
     unwrap splits folds, so 0)."""
-    marks = MARKS.get(kind)
+    if not geos:  # a hub mask has no far model
+        return 0
+    marks = MARKS.get(kind) if marks is None else marks
     texel = _texel_size(geos)
     print("paint_mask: %s, %.1f mm a texel" % (kind, 1000.0 * texel))
     clashes = 0
@@ -1064,10 +1073,12 @@ def _dilate(img, owner, size, passes):
             filled[o] = True
 
 
-def bake_mask(near, far, kind, path, size=SIZE):
+def bake_mask(near, far, kind, path, size=SIZE, marks=None):
     """Rasterise every UV triangle of `near` and `far` (lists of Geo, already unwrapped into
     NEAR_REGION and FAR_REGION) and write the mask PNG (RGB, opaque) to `path`. Returns the image
-    as a list of (r, g, b) per texel, rows from the top."""
+    as a list of (r, g, b) per texel, rows from the top. A hub mask (#196): `near` the hub model unwrapped into
+    HUB_REGION, `far` empty, `size` 1024 and `marks` its own G painter (HUB_MARKS); the camo is `kind`'s, so it matches
+    the near model's."""
     img = [EMPTY] * (size * size)
     owner = [None] * (size * size)
     nowhere = Vector((1e6, 1e6, 1e6))
@@ -1081,7 +1092,7 @@ def bake_mask(near, far, kind, path, size=SIZE):
                         for x in range(cx - DEAD_BLOCK // 2, cx + DEAD_BLOCK // 2):
                             owner[y * size + x] = nowhere
                     break
-    clashes = _raster(near, kind, size, img, owner) + _raster(far, kind, size, img, owner)
+    clashes = _raster(near, kind, size, img, owner, marks) + _raster(far, kind, size, img, owner, marks)
     if clashes:
         raise SystemExit("paint_mask: %d texels claimed by two faces (%s): islands overlap" % (clashes, kind))
     _dilate(img, owner, size, DILATE)
