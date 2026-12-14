@@ -941,13 +941,13 @@ def heavy_hub_running_gear(g):
 
 def heavy_hub_hull_fittings(g):
     """#196: the hub model's fittings on the hull (Sculta parts), in place of the near model's lamp boxes and towing bar:
-    a headlamp with its guard on each nose corner, two tow hooks on the nose and two on the rear plate, a rear lamp each
+    a headlamp with its guard on each nose corner, two tow hooks on the nose and two heavy towing eyes (tow_eye, #206) on the rear plate, a rear lamp each
     side and an exhaust silencer either side under the rear grilles; the near model's stowage boxes on the rear deck."""
     down, fore, aft = (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)  # `hide`: the faces against the hull
     for side in (1, -1):
         hub_part(g, "headlamp", (3.36, side * 1.38, 0.99), hide=down)
         hub_part(g, "tow_hook", (3.56, side * 0.62, 0.86), hide=aft)
-        hub_part(g, "tow_hook", (-3.58, side * 0.42, 0.78), _FACE_BACK, hide=fore)
+        hub_part(g, "tow_eye", (-3.58, side * 0.42, 0.78), _FACE_BACK, hide=fore)  # #206: the heavy towing eye on the rear points
         hub_part(g, "rear_lamp", (-3.58, side * 1.48, 1.2), _FACE_BACK, hide=fore)
         hub_part(g, "exhaust", (-3.58, side * 0.84, 0.79), _FACE_BACK, scale=(1.0, 1.0, 0.8), hide=fore)
     fit = paint(grime=0.0)
