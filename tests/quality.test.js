@@ -136,18 +136,24 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
   assert.equal(PRESETS.medium.geometry, 'screen');
   assert.equal(PRESETS.low.geometry, 'screen');
   // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
-  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc' });
+  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc', trees: 'impostors', farProps: 'screen' });
   assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
-    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc' });
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen' });
 });
 
-test('trees layer (issue #87): every preset keeps the far pine models; impostors only through ?q=', () => {
+test('trees and farProps layers (#87, #210): the phone presets draw impostors and switch to far props by screen size; high as designed', () => {
   assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'trees').levels, ['impostors', 'models']);
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'farProps').levels, ['screen', 'fixed']);
   assert.equal(PRESETS.high.trees, 'models');
-  assert.equal(PRESETS.medium.trees, 'models');
-  assert.equal(PRESETS.low.trees, 'models');
+  assert.equal(PRESETS.high.farProps, 'fixed');
+  for (const name of ['medium', 'low']) {
+    assert.equal(PRESETS[name].trees, 'impostors');
+    assert.equal(PRESETS[name].farProps, 'screen');
+  }
   assert.equal(parseQuality('trees:impostors').trees, 'impostors'); // turned on over any preset
   assert.equal(formatQuality({ ...PRESETS.high, trees: 'impostors' }), 'trees:impostors');
+  // the phone look before #210, for comparison
+  assert.deepEqual(parseQuality('farProps:fixed,trees:models', PRESETS.medium), { ...PRESETS.medium, farProps: 'fixed', trees: 'models' });
 });
 
 test('zoom limits follow the device: a phone 30 to 350 m, anything else 40 m to the whole level', () => {

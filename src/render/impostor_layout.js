@@ -43,11 +43,16 @@ export const IMPOSTOR_REFERENCE_DISTANCE = 500; // metres
 export const IMPOSTOR_MIN_DISTANCE = LOD_DISTANCE + LOD_BAND;
 export const IMPOSTOR_BAND = 20; // metres of dithered cross-fade from far model to impostor
 
-/** The impostor switch (m) for the `trees` quality level and a drawing height `heightPx`; Infinity: no impostors. */
-export function impostorDistanceFor(trees, heightPx) {
+/**
+ * The impostor switch (m) for the `trees` quality level and a drawing height `heightPx`; Infinity: no impostors.
+ * `far`: the props' near-to-far switch (props_layout.js farDistanceFor; LOD_DISTANCE unless farProps:screen):
+ * the impostors never start before the far models have faded in (far + LOD_BAND), so with the fixed 300 m the
+ * floor is IMPOSTOR_MIN_DISTANCE as before, and with a phone's earlier far switch (#210) it comes down with it.
+ */
+export function impostorDistanceFor(trees, heightPx, far = LOD_DISTANCE) {
   if (trees !== 'impostors') return Infinity;
   if (!(heightPx > 0)) return IMPOSTOR_REFERENCE_DISTANCE;
-  return Math.max(IMPOSTOR_MIN_DISTANCE, IMPOSTOR_REFERENCE_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT);
+  return Math.max(far + LOD_BAND, IMPOSTOR_REFERENCE_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT);
 }
 
 /** Screen pixels per metre at distance d on a drawing buffer heightPx high (30 degree field of view). */

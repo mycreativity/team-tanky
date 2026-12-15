@@ -116,7 +116,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
-import { screenDistanceFor, kitModelNames, tankLodDistanceFor } from './render/props_layout.js';
+import { screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor } from './render/props_layout.js';
 import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
@@ -494,9 +494,12 @@ async function main() {
   // geometry:screen: the distance where a prop is as small on this canvas (at the preset's
   // largest pixel ratio) as on the laptop at the LOD switch (props_layout.js screenDistanceFor).
   // trees:impostors: where a far pine has no more pixels than its atlas cell (impostor_layout.js impostorDistanceFor).
+  // farProps:screen (#210): the props' near-to-far switch by size on screen too (props_layout.js farDistanceFor).
   const setScreenDistance = () => {
+    const far = farDistanceFor(quality.farProps, size.height * resolution.max);
     props.setScreenDistance(screenDistanceFor(quality.geometry, size.height * resolution.max));
-    props.setImpostorDistance(impostorDistanceFor(quality.trees, size.height * resolution.max));
+    props.setLodDistance(far);
+    props.setImpostorDistance(impostorDistanceFor(quality.trees, size.height * resolution.max, far));
     play?.tanks?.setLodDistance?.(tankLodDistanceFor(params.get('tanklod'), size.height * resolution.max)); // #117: 300 m unless ?tanklod=screen
   };
   setScreenDistance();

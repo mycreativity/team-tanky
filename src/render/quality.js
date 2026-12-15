@@ -12,6 +12,7 @@ export const QUALITY_LAYERS = [
   { name: 'tracks', levels: ['low', 'high'], default: 'high' },
   { name: 'geometry', levels: ['screen', 'full'], default: 'full' },
   { name: 'trees', levels: ['impostors', 'models'], default: 'models' },
+  { name: 'farProps', levels: ['screen', 'fixed'], default: 'fixed' },
   { name: 'ground', levels: ['light', 'full'], default: 'full' },
   { name: 'shadowMap', levels: ['screen', 'fixed'], default: 'fixed' },
   { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
@@ -43,12 +44,16 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   instead of 8 x 8. The near-to-far switch stays at 300 m as on the laptop: earlier far
  *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
  *   keeps geometry:full, the look as designed.
- * - trees:models on every preset (issue #87, owner's decision): ?q=trees:impostors turns on the far
- *   pines' impostors (beyond the impostor distance, where a pine has no more pixels than its atlas
- *   cell: impostor_layout.js impostorDistanceFor; never before 320 m, camera-facing quads from an
- *   atlas of the near models, one draw call per 512 m sector). Phones zoom out to about 350 m, where
- *   they save little, and the atlas costs 3.1 MB to download and about 16 MB of GPU memory; the
- *   switch stays so a low-end phone can be measured. With trees:models the atlas is never loaded.
+ * - trees:impostors and farProps:screen on medium and low (#210, owner's decision of 15 December 2026,
+ *   after the iPhone 16 measurement #209: the main scene pass was 80 % of the GPU frame and the props its
+ *   largest part). farProps:screen moves the props' near-to-far switch from the fixed 300 m to where a prop
+ *   has the pixels it has on the laptop at 450 m (props_layout.js farDistanceFor: about 200 m on an iPhone in
+ *   landscape at medium), and the far pines become impostors where they have no more pixels than their atlas
+ *   cell (impostor_layout.js impostorDistanceFor, about 220 m there; never before the far models have faded
+ *   in). This overrides #87 (impostors off on every preset) for the phone presets. Rocks have no impostors;
+ *   they follow the earlier far switch. ?q=farProps:fixed,trees:models gives the phone the look before #210.
+ *   high keeps trees:models and farProps:fixed, the look as designed; ?q=trees:impostors still turns the
+ *   impostors on there (never before 320 m, where a laptop pine fits its atlas cell).
  * - ground:light on low (#89): the ground shader with only its strongest channel painted (one
  *   fetch, no _2 variant; the second channel blends in as its flat colour) and plain wear (soot,
  *   crater colours, tracks pressed into the ground's colour; no tread painting, relief, crater
@@ -74,9 +79,9 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
   low: Object.freeze({
-    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc',
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen',
   }),
-  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc' }),
+  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc', trees: 'impostors', farProps: 'screen' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
 /**
