@@ -45,6 +45,20 @@ export function screenDistanceFor(geometry, heightPx) {
   if (!(heightPx > 0)) return LOD_DISTANCE;
   return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
 }
+// farProps:screen (#210, phones): the props' near-to-far switch by size on screen, where a prop has the
+// pixels it has on the laptop (a drawing buffer LOD_REFERENCE_HEIGHT high) at FAR_REFERENCE_DISTANCE:
+// about 200 m on an iPhone in landscape at medium. Further out than the mid switch (screenDistanceFor,
+// the laptop's 300 m), so the trees keep their mid models in between; never beyond LOD_DISTANCE and
+// never under FAR_MIN_DISTANCE. 'fixed' (high): LOD_DISTANCE, the look as designed.
+export const FAR_REFERENCE_DISTANCE = 450; // metres on the laptop
+export const FAR_MIN_DISTANCE = 120; // metres; a floor for very small canvases
+
+/** The props' near-to-far switch (m) for the `farProps` quality level and a drawing height `heightPx`. */
+export function farDistanceFor(farProps, heightPx) {
+  if (farProps !== 'screen' || !(heightPx > 0)) return LOD_DISTANCE;
+  return Math.min(LOD_DISTANCE, Math.max(FAR_MIN_DISTANCE, FAR_REFERENCE_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
+}
+
 /**
  * The tanks' near-to-far switch in metres (#117, tank_view.js setLodDistance). 'fixed' (the default): LOD_DISTANCE, as
  * before. 'screen' (?tanklod=screen): by size on screen as the trees' mid switch, where a tank has the pixels it has

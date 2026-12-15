@@ -26,6 +26,11 @@ test('the impostor switch goes by pixels on screen, never before the far models 
   assert.equal(impostorDistanceFor('impostors', 900), IMPOSTOR_MIN_DISTANCE); // 1600 x 900 at DPR 1: 250 m by pixels
   assert.equal(impostorDistanceFor('impostors', 2160), 600); // a 4K laptop screen switches later
   assert.equal(impostorDistanceFor('impostors', 0), IMPOSTOR_REFERENCE_DISTANCE);
+  // #210: with a phone's earlier far switch the floor follows it (never before the far models have faded in)
+  assert.equal(impostorDistanceFor('impostors', 390 * 2, 195), Math.max(195 + LOD_BAND, IMPOSTOR_REFERENCE_DISTANCE * 780 / LOD_REFERENCE_HEIGHT));
+  assert.ok(Math.abs(impostorDistanceFor('impostors', 390 * 2, 195) - 216.7) < 0.1); // a pine fits its atlas cell there
+  assert.equal(impostorDistanceFor('impostors', 300, 120), 140); // a tiny canvas: the far switch plus its band
+  assert.equal(impostorDistanceFor('models', 780, 195), Infinity);
   for (let h = 100; h < 4000; h += 37) assert.ok(impostorDistanceFor('impostors', h) >= IMPOSTOR_MIN_DISTANCE);
 });
 
