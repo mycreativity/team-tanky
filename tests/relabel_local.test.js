@@ -149,6 +149,22 @@ for (const name of ['island_03']) { // the one level in use (the owner, #92)
   });
 }
 
+test('a fellable cell fellAt puts right with no relabel is grown from by the next fellTrees (match.fellDirty)', () => {
+  const level = woods(3);
+  const m = createMatch(level, buildNavGrid(level), { opening: false, combat: false, seed: 3 });
+  salvageNav(m);
+  const nav = m.nav, f = fellRegions(nav);
+  const o = nav.fellTree.findIndex((v, k) => v > 0 && nav.speed[k] <= 0 && f[k] > 0);
+  assert.ok(o >= 0);
+  nav.fellTree[o] = 0; // as fellAt does when a pine over the cell turns out not fellable (trees.js setFell)
+  m.fellDirty = [o];
+  const ox = nav.minX + (o % nav.nx) * nav.cell, oz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
+  const far = standingPines(m).reduce((a, p) => (Math.hypot(p.x - ox, p.z - oz) > Math.hypot(a.x - ox, a.z - oz) ? p : a));
+  fellTrees(m, [far]); // a fall nowhere near it
+  check(m, 'after the fall');
+  assert.equal(m.fellDirty, null);
+});
+
 test('relabelRegionsAfterOpening: a listed cell that closed, and labels never filled, fall back to a full fill', () => {
   const nav = buildNavGrid(woods(9));
   const o = nav.region.findIndex((r) => r > 0);

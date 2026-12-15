@@ -200,7 +200,7 @@ export function fellAt(match, tank, o) {
   const cover = [];
   for (const c of circlesNear(level, cx, cz, TANK_RADIUS)) {
     if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS || nav.felled?.has(c.p.id)) continue;
-    if (!isFellable(level, c.p)) { nav.fellTree[o] = 0; return false; }
+    if (!isFellable(level, c.p)) { setFell(match, o, 0); return false; }
     cover.push(c);
   }
   cover.sort((a, b) => a.i - b.i);
@@ -208,9 +208,19 @@ export function fellAt(match, tank, o) {
   for (const c of cover) if (!match.fallen.has(c.p.id)) fall(match, c.p, match.time, dx, dz);
   let wait = null;
   for (const f of match.falls) if (cover.some((c) => c.p.id === f.id) && (!wait || f.down > wait.down)) wait = f;
-  if (!wait) { nav.fellTree[o] = cellKey(nav, level, o, match.structures); return false; }
+  if (!wait) { setFell(match, o, cellKey(nav, level, o, match.structures)); return false; }
   tank.felling = wait.id;
   return true;
+}
+
+/**
+ * Puts cell `o` of the fellable layer right outside fellTrees, with no relabel: the cell is kept in match.fellDirty, so
+ * the next fellTrees grows the felling kinds' regions from it too (#92), as its full relabel did before.
+ */
+function setFell(match, o, v) {
+  if (match.nav.fellTree[o] === v) return;
+  match.nav.fellTree[o] = v;
+  (match.fellDirty ??= []).push(o);
 }
 
 /** Whether a missed shell of unit kind `kind`'s own gun may fell pines (see the header); combat.js puts it on the shell as `fells`. */

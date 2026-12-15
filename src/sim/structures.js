@@ -424,7 +424,8 @@ export function fellTrees(match, trees) {
   const { nav } = match;
   nav.felled ??= new Set();
   for (const t of trees) { nav.felled.add(t.id); clearTree(match, t); } // a pine still standing in destruction.js was cleared by a building
-  const changed = []; // every cell whose ground or fell layer changes here: the regions are grown from them (#92)
+  const changed = match.fellDirty ?? []; // every cell whose ground or fell layer changed: the regions are grown from them (#92); fellAt's first
+  match.fellDirty = null;
   freeCells(nav, match.level, trees, match.structures, changed);
   refreshFellable(match, trees, changed); // the router's fellable cells (trees.js): a felled tree's cells are no longer a shortcut to cut
   // The regions as relabelRegions gives them, grown from the changed cells instead of flooded. Rebuilding nav.speed
