@@ -212,11 +212,11 @@ export function orderAuto(match, side, ids, on) {
 }
 
 /** The grid as built plus a block for every wreck (see the header: a wreck leaving gives its cells back). */
-export function reblockWrecks(match) {
+export function reblockWrecks(match, relabel = relabelRegions) {
   const { nav } = match;
   nav.speed.set(nav.baseSpeed);
   for (const w of match.wrecks) blockCircle(nav, w.x, w.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
-  relabelRegions(nav);
+  relabel(nav);
 }
 
 /** A destroyed tank's load goes back among the wrecks (see the header). Call relabelRegions after. */

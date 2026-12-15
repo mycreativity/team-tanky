@@ -43,9 +43,9 @@
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
-import { TANK_RADIUS, forEachCellInCircle } from '../world/navgrid.js';
+import { TANK_RADIUS, cellsOnce, forEachCellInCircle } from '../world/navgrid.js';
 import { baseDistance } from '../world/level.js';
-import { circlesNear, fellTrees } from './structures.js';
+import { CIRCLE_BIN, binKey, circleBins, circlesNear, fellTrees } from './structures.js';
 import { initDestruction, recordFall, treeStanding } from './destruction.js'; // it imports this module back: safe, both only use the other inside functions
 
 const TREE_PREFIX = 'pine_';
@@ -85,11 +85,21 @@ function cellKey(nav, level, o, structures) {
   if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0 || nav.baseSpeed[o] > 0) return 0;
   const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
   let key = 0;
-  for (const c of circlesNear(level, cx, cz, TANK_RADIUS)) {
-    if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS) continue;
-    if (nav.felled?.has(c.p.id)) continue; // down: blocks nothing
-    if (!isFellable(level, c.p)) return 0; // a rock, a hut or a pine of a wood: not a way through
-    if (key === 0 || c.i + 1 < key) key = c.i + 1;
+  const { bins } = circleBins(level), r = TANK_RADIUS, felled = nav.felled;
+  // A plain loop over the bins round the cell (no set or callback per cell, #92); a circle seen twice changes nothing.
+  for (let a = Math.floor((cx - r) / CIRCLE_BIN); a <= Math.floor((cx + r) / CIRCLE_BIN); a++) {
+    for (let b = Math.floor((cz - r) / CIRCLE_BIN); b <= Math.floor((cz + r) / CIRCLE_BIN); b++) {
+      const bin = bins.get(binKey(a, b));
+      if (bin) for (let q = 0; q < bin.length; q++) {
+        const c = bin[q];
+        if (!c.p.blocks) continue;
+        const dx = cx - c.x, dz = cz - c.z, rr = c.r + TANK_RADIUS;
+        if (dx * dx + dz * dz > rr * rr) continue; // the test forEachCellInCircle blocks with (navgrid.js), exactly; no Math.hypot cost
+        if (felled?.has(c.p.id)) continue; // down: blocks nothing
+        if (!isFellable(level, c.p)) return 0; // a rock, a hut or a pine of a wood: not a way through
+        if (key === 0 || c.i + 1 < key) key = c.i + 1;
+      }
+    }
   }
   if (key === 0) return 0;
   for (const s of structures ?? []) if (baseDistance(s, cx, cz) <= TANK_RADIUS) return 0;
@@ -107,15 +117,17 @@ export function markFellable(nav, level, structures = []) {
   return nav;
 }
 
-/** nav.fellTree again round the pines `trees` (they went down: structures.js fellTrees). Call relabelRegions after. */
-export function refreshFellable(match, trees) {
+/** nav.fellTree again round the pines `trees` (they went down: structures.js fellTrees). Call relabelRegions after. Pushes each cell that changed to `changed` when given. */
+export function refreshFellable(match, trees, changed = null) {
   const { nav, level } = match;
   if (!nav.fellTree) return;
-  const seen = trees.length > 1 ? new Set() : null; // many trees at once (a blast in a wood): each cell once, not once per tree covering it
+  const once = trees.length > 1 ? cellsOnce(nav) : null; // many trees at once (a blast in a wood): each cell once, not once per tree covering it
   for (const t of trees) {
     forEachCellInCircle(nav, t.x, t.z, (t.radius ?? 0) + TANK_RADIUS, (o) => {
-      if (seen) { if (seen.has(o)) return true; seen.add(o); }
-      nav.fellTree[o] = cellKey(nav, level, o, match.structures);
+      if (once && !once(o)) return true;
+      const v = cellKey(nav, level, o, match.structures);
+      if (changed && nav.fellTree[o] !== v) changed.push(o);
+      nav.fellTree[o] = v;
       return true;
     });
   }
@@ -188,7 +200,7 @@ export function fellAt(match, tank, o) {
   const cover = [];
   for (const c of circlesNear(level, cx, cz, TANK_RADIUS)) {
     if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS || nav.felled?.has(c.p.id)) continue;
-    if (!isFellable(level, c.p)) { nav.fellTree[o] = 0; return false; }
+    if (!isFellable(level, c.p)) { setFell(match, o, 0); return false; }
     cover.push(c);
   }
   cover.sort((a, b) => a.i - b.i);
@@ -196,9 +208,19 @@ export function fellAt(match, tank, o) {
   for (const c of cover) if (!match.fallen.has(c.p.id)) fall(match, c.p, match.time, dx, dz);
   let wait = null;
   for (const f of match.falls) if (cover.some((c) => c.p.id === f.id) && (!wait || f.down > wait.down)) wait = f;
-  if (!wait) { nav.fellTree[o] = cellKey(nav, level, o, match.structures); return false; }
+  if (!wait) { setFell(match, o, cellKey(nav, level, o, match.structures)); return false; }
   tank.felling = wait.id;
   return true;
+}
+
+/**
+ * Puts cell `o` of the fellable layer right outside fellTrees, with no relabel: the cell is kept in match.fellDirty, so
+ * the next fellTrees grows the felling kinds' regions from it too (#92), as its full relabel did before.
+ */
+function setFell(match, o, v) {
+  if (match.nav.fellTree[o] === v) return;
+  match.nav.fellTree[o] = v;
+  (match.fellDirty ??= []).push(o);
 }
 
 /** Whether a missed shell of unit kind `kind`'s own gun may fell pines (see the header); combat.js puts it on the shell as `fells`. */

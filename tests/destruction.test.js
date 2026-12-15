@@ -405,11 +405,13 @@ test('a large blast in a fresh dense wood: the call (detonate) stays under 2 ms 
 // The two tests below are not met reliably on the laptop yet (see the log line above): reported as todos, not loosened.
 // The owner decides whether 2 ms is the laptop's or the phone's budget (issue #77).
 //
-// The call: its p99 is about 1.1 to 1.9 ms when this file runs alone and over 2 ms in some of those runs (pauses on the
-// thread itself, mostly collecting the garbage of the debris it makes); under the full parallel suite it is about 8 to
-// 10 ms.
+// Since #92 (laptop, this file alone): the call's median is about 0.34 ms and its p99 0.5 to 1.6 ms (the debris is a
+// flat list, no object per piece, and the call makes little other garbage); the rule time's median is about 0.65 ms
+// and its p99 1.3 to 2.2 ms, the tail being collector pauses (the step that reopens the ground no longer floods the
+// navigation grid). Under the full parallel suite both are about 6 to 12 ms at p99: the processes share the cores.
+// On island_03, the level in use: rule time median about 0.1 ms, p99 about 0.6 ms.
 test('a large blast in a fresh dense wood: the call (detonate) under 2 ms (p99, and max but for the allowance)', {
-  todo: 'p99 about 1.1-1.9 ms alone, over 2 ms in some runs and about 8-10 ms under the full parallel suite',
+  todo: 'met when this file runs alone (p99 about 0.5-1.6 ms since #92); about 6-11 ms under the full parallel suite',
 }, () => {
   const { fewest, allowed, call, N } = freshWoodBlasts();
   assert.ok(fewest >= 40, `${fewest} trees broken`);
@@ -417,12 +419,8 @@ test('a large blast in a fresh dense wood: the call (detonate) under 2 ms (p99, 
   assert.ok(call.p99 < 2, `the call: p99 ${call.p99} ms`);
 });
 
-// The rule time: over 2 ms in a good share of the blasts (median about 1.7 to 2.1 ms, p99 about 3.5 to 4.5 ms alone):
-// the step that reopens the ground (structures.js fellTrees) costs about 1.3 ms on this fixture level (fixtureLevel,
-// 400 x 200 m of island, about 34,000 navigation cells), most of it one relabel of the whole grid. On island_01
-// (160,000 cells) that relabel alone is about 3 ms.
 test('a large blast in a fresh dense wood: rule time (the call + the steps that bring its trees down) under 2 ms (p99, and max but for the allowance)', {
-  todo: 'over 2 ms on the laptop: the whole-grid relabel in the step that reopens the ground',
+  todo: 'met in about 5 of 6 runs of this file alone since #92 (median 0.65 ms, the tail is GC); about 12 ms under the full parallel suite',
 }, () => {
   const { fewest, allowed, rule, N } = freshWoodBlasts();
   assert.ok(fewest >= 40, `${fewest} trees broken`);
