@@ -200,7 +200,7 @@ export function syncPlacementGrid(nav, pristine, structures, wrecks, level = nul
   return nav;
 }
 
-const BIN = 16; // metres, the prop circle index
+const BIN = 16; // metres, the prop circle index (CIRCLE_BIN)
 const circleIndex = new WeakMap(); // level.props -> {bins: Map}: each circle sits in every bin its own extent touches
 
 /** The circles {x, z, r, p, i} (collider circles of blocking props, a circle for the others) that touch the disc of radius `r` round (x, z) (by bin: a few more may come). */
@@ -227,8 +227,14 @@ export function someCircleNear(level, x, z, r, fn) {
   return false;
 }
 
-/** The prop circle index of the level (see circlesNear), built on first use. */
-function circleBins(level) {
+/**
+ * The prop circle index of the level (see circlesNear), built on first use: {bins} with each bin under the key
+ * binKey(a, b) of its column a and row b, CIRCLE_BIN metres square. For loops run per navigation cell, where a callback
+ * would cost garbage (#92).
+ */
+export const CIRCLE_BIN = 16;
+export const binKey = (a, b) => a * 65536 + b;
+export function circleBins(level) {
   let g = circleIndex.get(level.props);
   if (!g) {
     g = { bins: new Map() };
@@ -270,14 +276,22 @@ export function propsUnder(level, fp) {
 function cellFreed(nav, level, o, felled, structures, wrecks) {
   if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0 || nav.sea?.[o] > 0) return false;
   const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
-  let cut = false;
-  const standing = someCircleNear(level, cx, cz, TANK_RADIUS, (c) => {
-    if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS) return false;
-    if (!felled(c.p.id)) return true;
-    cut = true;
-    return false;
-  });
-  if (standing || !cut) return false;
+  const { bins } = circleBins(level), r = TANK_RADIUS;
+  let cut = false; // a plain loop over the bins round the cell, no callback: this runs per cell of every fall (#92)
+  for (let a = Math.floor((cx - r) / BIN); a <= Math.floor((cx + r) / BIN); a++) {
+    for (let b = Math.floor((cz - r) / BIN); b <= Math.floor((cz + r) / BIN); b++) {
+      const bin = bins.get(a * 65536 + b);
+      if (bin) for (let q = 0; q < bin.length; q++) {
+        const c = bin[q];
+        if (!c.p.blocks) continue;
+        const dx = cx - c.x, dz = cz - c.z, rr = c.r + TANK_RADIUS;
+        if (dx * dx + dz * dz > rr * rr) continue; // the test forEachCellInCircle blocks with (navgrid.js), exactly; no Math.hypot cost
+        if (!felled(c.p.id)) return false; // still standing over the cell
+        cut = true;
+      }
+    }
+  }
+  if (!cut) return false;
   for (const s of structures ?? []) if (baseDistance(s, cx, cz) <= TANK_RADIUS) return false;
   for (const w of wrecks ?? []) if (Math.hypot(cx - w.x, cz - w.z) <= bodyRadiusOf(w.kind) + TANK_RADIUS) return false;
   return true;

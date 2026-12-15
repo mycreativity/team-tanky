@@ -132,19 +132,18 @@ test('incremental labels equal a full relabel after random blasts, fellings, cle
   for (const k of ['blasts', 'fellings', 'clears', 'wrecks', 'shoves', 'tows']) assert.ok(did[k] >= 3, `${k}: ${did[k]}`);
 });
 
-for (const name of ['island_01', 'island_02', 'island_03']) {
-  test(`incremental labels equal a full relabel on ${name}, buildings through orderPlace, salvage grid included (2 seeds)`, async () => {
+for (const name of ['island_03']) { // the one level in use (the owner, #92)
+  test(`incremental labels equal a full relabel on ${name}, buildings through orderPlace, salvage grid included (3 seeds)`, async () => {
     const { loadLevelFolder } = await import('./helpers/level_folder.js');
     const { level } = await loadLevelFolder(name);
     const runs = [];
-    for (let seed = 1; seed <= 2; seed++) {
+    for (let seed = 1; seed <= 3; seed++) {
       const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, combat: false, seed });
       salvageNav(m); // the salvage grid, as the first Mule makes it
       check(m, `seed ${seed} at the start`);
       runs.push(randomRun(m, mulberry32(200 + seed), 30, { buildings: true }));
     }
     const did = total(runs);
-    console.log(name, JSON.stringify(did));
     for (const k of ['blasts', 'wrecks', 'shoves']) assert.ok(did[k] >= 2, `${k}: ${did[k]}`);
     assert.ok(did.fellings + did.clears >= 1, `fellings ${did.fellings}, clears ${did.clears}`);
   });

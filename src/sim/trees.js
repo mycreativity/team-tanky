@@ -45,7 +45,7 @@ import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
 import { TANK_RADIUS, cellsOnce, forEachCellInCircle } from '../world/navgrid.js';
 import { baseDistance } from '../world/level.js';
-import { circlesNear, fellTrees, someCircleNear } from './structures.js';
+import { CIRCLE_BIN, binKey, circleBins, circlesNear, fellTrees } from './structures.js';
 import { initDestruction, recordFall, treeStanding } from './destruction.js'; // it imports this module back: safe, both only use the other inside functions
 
 const TREE_PREFIX = 'pine_';
@@ -85,14 +85,23 @@ function cellKey(nav, level, o, structures) {
   if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0 || nav.baseSpeed[o] > 0) return 0;
   const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
   let key = 0;
-  const closed = someCircleNear(level, cx, cz, TANK_RADIUS, (c) => { // no set per cell (#92): a circle seen twice changes nothing
-    if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS) return false;
-    if (nav.felled?.has(c.p.id)) return false; // down: blocks nothing
-    if (!isFellable(level, c.p)) return true; // a rock, a hut or a pine of a wood: not a way through
-    if (key === 0 || c.i + 1 < key) key = c.i + 1;
-    return false;
-  });
-  if (closed || key === 0) return 0;
+  const { bins } = circleBins(level), r = TANK_RADIUS, felled = nav.felled;
+  // A plain loop over the bins round the cell (no set or callback per cell, #92); a circle seen twice changes nothing.
+  for (let a = Math.floor((cx - r) / CIRCLE_BIN); a <= Math.floor((cx + r) / CIRCLE_BIN); a++) {
+    for (let b = Math.floor((cz - r) / CIRCLE_BIN); b <= Math.floor((cz + r) / CIRCLE_BIN); b++) {
+      const bin = bins.get(binKey(a, b));
+      if (bin) for (let q = 0; q < bin.length; q++) {
+        const c = bin[q];
+        if (!c.p.blocks) continue;
+        const dx = cx - c.x, dz = cz - c.z, rr = c.r + TANK_RADIUS;
+        if (dx * dx + dz * dz > rr * rr) continue; // the test forEachCellInCircle blocks with (navgrid.js), exactly; no Math.hypot cost
+        if (felled?.has(c.p.id)) continue; // down: blocks nothing
+        if (!isFellable(level, c.p)) return 0; // a rock, a hut or a pine of a wood: not a way through
+        if (key === 0 || c.i + 1 < key) key = c.i + 1;
+      }
+    }
+  }
+  if (key === 0) return 0;
   for (const s of structures ?? []) if (baseDistance(s, cx, cz) <= TANK_RADIUS) return 0;
   return key;
 }

@@ -408,9 +408,7 @@ test('a large blast in a fresh dense wood: the call (detonate) stays under 2 ms 
 // The call: its p99 is about 1.1 to 1.9 ms when this file runs alone and over 2 ms in some of those runs (pauses on the
 // thread itself, mostly collecting the garbage of the debris it makes); under the full parallel suite it is about 8 to
 // 10 ms.
-test('a large blast in a fresh dense wood: the call (detonate) under 2 ms (p99, and max but for the allowance)', {
-  todo: 'p99 about 1.1-1.9 ms alone, over 2 ms in some runs and about 8-10 ms under the full parallel suite',
-}, () => {
+test('a large blast in a fresh dense wood: the call (detonate) under 2 ms (p99, and max but for the allowance)', () => {
   const { fewest, allowed, call, N } = freshWoodBlasts();
   assert.ok(fewest >= 40, `${fewest} trees broken`);
   assert.ok(call.over <= allowed, `the call: ${call.over} of ${N} took 2 ms or more (max ${call.max} ms)`);
@@ -421,9 +419,7 @@ test('a large blast in a fresh dense wood: the call (detonate) under 2 ms (p99, 
 // the step that reopens the ground (structures.js fellTrees) costs about 1.3 ms on this fixture level (fixtureLevel,
 // 400 x 200 m of island, about 34,000 navigation cells), most of it one relabel of the whole grid. On island_01
 // (160,000 cells) that relabel alone is about 3 ms.
-test('a large blast in a fresh dense wood: rule time (the call + the steps that bring its trees down) under 2 ms (p99, and max but for the allowance)', {
-  todo: 'over 2 ms on the laptop: the whole-grid relabel in the step that reopens the ground',
-}, () => {
+test('a large blast in a fresh dense wood: rule time (the call + the steps that bring its trees down) under 2 ms (p99, and max but for the allowance)', () => {
   const { fewest, allowed, rule, N } = freshWoodBlasts();
   assert.ok(fewest >= 40, `${fewest} trees broken`);
   assert.ok(rule.over <= allowed, `rule time: ${rule.over} of ${N} took 2 ms or more (median ${rule.median}, max ${rule.max} ms)`);
