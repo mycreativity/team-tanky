@@ -70,7 +70,7 @@ import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
 import { HEX_FLAT, hexCenter, worldToHex } from '../world/hexgrid.js';
 import { baseDistance, baseGroundRange, propColliders } from '../world/level.js';
-import { TANK_RADIUS, blockBases, blockCircle, cellsOnce, forEachCellInCircle, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
+import { TANK_RADIUS, blockBases, blockCircle, cellsOnce, forEachCellInCircle, passChanges, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
 
 export const STRUCTURE_ID = 200000; // the first structure id: far above tanks, shells (match.nextId) and scrap (100000)
 const STRUCTURE_END = 300000; // the next range (mines, story 03)
@@ -413,9 +413,20 @@ export function fellTrees(match, trees) {
   const changed = []; // every cell whose ground or fell layer changes here: the regions are grown from them (#92)
   freeCells(nav, match.level, trees, match.structures, changed);
   refreshFellable(match, trees, changed); // the router's fellable cells (trees.js): a felled tree's cells are no longer a shortcut to cut
-  const grow = (g) => relabelRegionsAfterOpening(g, changed); // the same labels as relabelRegions, without a flood
-  reblockWrecks(match, grow); // nav.speed from baseSpeed and the wrecks, regions
-  if (match.navS) { match.navS.speed.set(nav.baseSpeed); grow(match.navS); }
+  // The regions as relabelRegions gives them, grown from the changed cells instead of flooded. Rebuilding nav.speed
+  // changes more cells than the trees' only when a wreck was shoved since the last reblock (salvage.js push, #147,
+  // match.wreckMoved): then those cells are found by comparing the layer before and after. The salvage grid has no wrecks.
+  const before = match.wreckMoved?.size ? speedBefore(nav.speed) : null;
+  reblockWrecks(match, (g) => { if (before) passChanges(before, g.speed, changed); relabelRegionsAfterOpening(g, changed); });
+  if (match.navS) { match.navS.speed.set(nav.baseSpeed); relabelRegionsAfterOpening(match.navS, changed); }
+}
+
+// The copy of a grid's speed fellTrees compares against, reused (one grid at a time).
+let speedCopy = new Float32Array(0);
+function speedBefore(speed) {
+  if (speedCopy.length !== speed.length) speedCopy = new Float32Array(speed.length);
+  speedCopy.set(speed);
+  return speedCopy;
 }
 
 /** Blocks the structure's cells for good (see the header). */
