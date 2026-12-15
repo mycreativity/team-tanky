@@ -70,6 +70,16 @@ export function tankLodDistanceFor(mode, heightPx) {
   if (mode !== 'screen' || !(heightPx > 0)) return LOD_DISTANCE;
   return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
 }
+/**
+ * The level of detail at camera distance `d` (m), for the frame-rate readout (#211): {trees: 'near'|'mid'|'far'|'imp',
+ * rocks: 'near'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor, only the
+ * pines have mid models), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank`
+ * (tankLodDistanceFor). It says what a prop or unit at that distance shows; further ones can already be one level on.
+ */
+export function lodLevelsAt(d, { mid = Infinity, far = LOD_DISTANCE, imp = Infinity, tank = LOD_DISTANCE } = {}) {
+  const trees = d >= imp ? 'imp' : d >= far ? 'far' : d >= Math.min(mid, far) ? 'mid' : 'near';
+  return { trees, rocks: d >= far ? 'far' : 'near', units: d >= tank ? 'far' : 'near' };
+}
 export const CLEAR_SOFT = 0.75; // metres either side of the sun-clear height
 export const DETAIL_CELL = 32; // metres; detail props are gathered in cells of this size
 export const PART_MASK_ALL = 65535; // _part 0..15 all visible

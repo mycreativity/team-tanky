@@ -284,3 +284,16 @@ test('farDistanceFor (#210): fixed keeps 300 m; screen by drawing height, past t
   assert.ok(phone > screenDistanceFor('screen', 786)); // the mid models keep a band before the far ones
   assert.equal(farDistanceFor('screen', 100), FAR_MIN_DISTANCE);
 });
+
+test('lodLevelsAt: the level of detail a tree, rock and unit shows at a camera distance (#211)', async () => {
+  const { lodLevelsAt } = await import('../src/render/props_layout.js');
+  // laptop (high): fixed far switch at LOD_DISTANCE, no mid models, no impostors
+  assert.deepEqual(lodLevelsAt(100), { trees: 'near', rocks: 'near', units: 'near' });
+  assert.deepEqual(lodLevelsAt(LOD_DISTANCE), { trees: 'far', rocks: 'far', units: 'far' });
+  // phone (medium, #210): mid 131 m, far 196 m, impostors 217 m, tanks at 300 m
+  const phone = { mid: 131, far: 196, imp: 217, tank: LOD_DISTANCE };
+  assert.deepEqual(lodLevelsAt(100, phone), { trees: 'near', rocks: 'near', units: 'near' });
+  assert.deepEqual(lodLevelsAt(150, phone), { trees: 'mid', rocks: 'near', units: 'near' });
+  assert.deepEqual(lodLevelsAt(200, phone), { trees: 'far', rocks: 'far', units: 'near' });
+  assert.deepEqual(lodLevelsAt(350, phone), { trees: 'imp', rocks: 'far', units: 'far' });
+});

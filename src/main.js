@@ -116,7 +116,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
-import { screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor } from './render/props_layout.js';
+import { screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lodLevelsAt } from './render/props_layout.js';
 import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
@@ -495,12 +495,17 @@ async function main() {
   // largest pixel ratio) as on the laptop at the LOD switch (props_layout.js screenDistanceFor).
   // trees:impostors: where a far pine has no more pixels than its atlas cell (impostor_layout.js impostorDistanceFor).
   // farProps:screen (#210): the props' near-to-far switch by size on screen too (props_layout.js farDistanceFor).
+  const lodSwitch = { mid: Infinity, far: 0, imp: Infinity, tank: 0 }; // the switches below, for the frame-rate readout (#211)
   const setScreenDistance = () => {
-    const far = farDistanceFor(quality.farProps, size.height * resolution.max);
-    props.setScreenDistance(screenDistanceFor(quality.geometry, size.height * resolution.max));
-    props.setLodDistance(far);
-    props.setImpostorDistance(impostorDistanceFor(quality.trees, size.height * resolution.max, far));
-    play?.tanks?.setLodDistance?.(tankLodDistanceFor(params.get('tanklod'), size.height * resolution.max)); // #117: 300 m unless ?tanklod=screen
+    const h = size.height * resolution.max;
+    lodSwitch.far = farDistanceFor(quality.farProps, h);
+    lodSwitch.mid = screenDistanceFor(quality.geometry, h);
+    lodSwitch.imp = impostorDistanceFor(quality.trees, h, lodSwitch.far);
+    lodSwitch.tank = tankLodDistanceFor(params.get('tanklod'), h); // #117: 300 m unless ?tanklod=screen
+    props.setScreenDistance(lodSwitch.mid);
+    props.setLodDistance(lodSwitch.far);
+    props.setImpostorDistance(lodSwitch.imp);
+    play?.tanks?.setLodDistance?.(lodSwitch.tank);
   };
   setScreenDistance();
   const zoom = zoomLimits(phone);
@@ -647,7 +652,8 @@ async function main() {
     if (hud.element.hidden || now - hudTime < HUD_INTERVAL_MS) return;
     hudTime = now;
     const len = hud.element.textContent.length;
-    hud.set({ fps: meter.fps, ms: meter.ms, ratio: stage.renderer.getPixelRatio(), preset: preset.name });
+    const d = rig.distance();
+    hud.set({ fps: meter.fps, ms: meter.ms, ratio: stage.renderer.getPixelRatio(), preset: preset.name, distance: d, lod: lodLevelsAt(d, lodSwitch) });
     if (hud.element.textContent.length !== len) marks?.measure(); // its width changed: it is an edge-marker keep-out
   }
 
@@ -1100,7 +1106,11 @@ function storePreset(name) {
 }
 
 /**
- * The small readout at the top right: "58 fps 17.2 ms · 1.5x · medium". It catches no taps.
+ * The small readout at the top right, two lines:
+ *   "58 fps 17.2 ms · 1.5x · medium": frame rate, time per frame, the pixel ratio the game draws at (drawing-buffer
+ *     pixels per CSS pixel; adaptive resolution lowers it when frames are slow) and the quality preset;
+ *   "350 m · trees imp · rocks far · units far" (#211): the camera's distance to the focus and the level of detail a
+ *     tree, rock or unit at that distance shows (props_layout.js lodLevelsAt). It catches no taps.
  * Hidden unless the "Show frame rate" setting is on or the address has ?debug.
  * Before the first continuously drawn frames the frame rate is a dash.
  */
@@ -1112,9 +1122,10 @@ function createFpsReadout() {
   document.body.appendChild(el);
   return {
     element: el,
-    set({ fps, ms, ratio, preset }) {
+    set({ fps, ms, ratio, preset, distance, lod }) {
       const rate = ms > 0 ? `${fps.toFixed(0)} fps ${ms.toFixed(1)} ms` : '\u2013 fps';
-      el.textContent = `${rate} \u00b7 ${+ratio.toFixed(2)}x \u00b7 ${preset}`;
+      const view = lod ? `\n${distance.toFixed(0)} m \u00b7 trees ${lod.trees} \u00b7 rocks ${lod.rocks} \u00b7 units ${lod.units}` : '';
+      el.textContent = `${rate} \u00b7 ${+ratio.toFixed(2)}x \u00b7 ${preset}${view}`;
     },
   };
 }

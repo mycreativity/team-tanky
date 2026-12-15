@@ -641,7 +641,7 @@ button, input { font-family: inherit; }
   background: rgba(var(--glass-rgb), 0.78);
   color: var(--on-glass);
   font: 400 var(--text-xs)/1.3 var(--font-dev);
-  white-space: nowrap;
+  white-space: pre; /* two lines, never wrapped (main.js createFpsReadout, #211) */
   pointer-events: none;
 }
 
