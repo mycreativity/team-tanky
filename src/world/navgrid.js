@@ -280,6 +280,22 @@ export function forEachCellInCircle(nav, x, z, radius, fn) {
   return true;
 }
 
+// Per grid (keyed by its cell count's `bare` layer, shared by copies of the grid): a stamp per cell for cellsOnce.
+const onceMarks = new WeakMap();
+
+/**
+ * A fresh "each cell once" test for `nav`: `once(o)` is true the first time it is asked for cell o, false after.
+ * One stamp array per grid, reused, instead of a Set per call (#92: a blast in a wood must leave no garbage).
+ */
+export function cellsOnce(nav) {
+  const key = nav.bare ?? nav.speed;
+  let m = onceMarks.get(key);
+  if (!m || m.stamp.length !== nav.nx * nav.nz) { m = { stamp: new Int32Array(nav.nx * nav.nz), round: 0 }; onceMarks.set(key, m); }
+  if (++m.round === 0x7fffffff) { m.stamp.fill(0); m.round = 1; }
+  const { stamp } = m, round = m.round;
+  return (o) => (stamp[o] === round ? false : ((stamp[o] = round), true));
+}
+
 /** Blocks every cell whose centre lies within `radius` of (x, z). Call relabelRegions after. */
 export function blockCircle(nav, x, z, radius) {
   const speed = nav.speed;
@@ -323,6 +339,74 @@ export function relabelRegions(nav) {
 // The felling kinds' regions per grid, keyed by its `region` array (a copy of a grid, { ...nav, region: new }, has its own).
 const fellRegionMaps = new WeakMap();
 
+// How many regions each label array holds (fill and grow keep it), so growing needs no scan to find the highest id.
+const regionCounts = new WeakMap();
+
+/**
+ * relabelRegions after cells opened (#92), without flooding the grid: the same `region` and fell-layer regions as a full
+ * relabel, cell for cell. `cells` lists every cell whose passability may have changed since the labels were last
+ * right (a cell may be listed twice); every other cell must be as it was. Opened cells merge their neighbours'
+ * regions (union-find) and the regions are renumbered in scan order, as the fill numbers them: one plain pass over
+ * the labels instead of a flood. A listed cell that closed may split a region: that layer is flooded in full, as are
+ * labels this grid never had.
+ */
+export function relabelRegionsAfterOpening(nav, cells) {
+  const { nx, nz, speed, region } = nav;
+  if (!grow(nx, region, cells, speed, null)) fill(nx, nz, region, new Int32Array(nx * nz), (o) => speed[o] > 0);
+  if (!nav.fellTree) return;
+  const fell = nav.fellTree;
+  let f = fellRegionMaps.get(region);
+  if (!f || f.length !== region.length) { f = new Int32Array(region.length); fellRegionMaps.set(region, f); }
+  else if (grow(nx, f, cells, speed, fell)) return;
+  fill(nx, nz, f, new Int32Array(nx * nz), (o) => speed[o] > 0 || fell[o] > 0);
+}
+
+// Scratch for grow, grown as needed and kept: a blast must not leave garbage behind (GC pauses show in its p99).
+let opened = new Int32Array(256), parent = new Int32Array(256), newId = new Int32Array(256), idOf = new Int32Array(256);
+
+/**
+ * The labels `region` (four-connected regions of the passable cells: speed > 0, or fell > 0 when `fell` is given)
+ * brought up to date after the cells `cells` changed, when none of them closed: true. False, labels untouched, when
+ * one closed or the labels' region count is unknown.
+ */
+function grow(nx, region, cells, speed, fell) {
+  const regions = regionCounts.get(region);
+  if (regions === undefined) return false;
+  let count = 0;
+  for (const o of cells) {
+    const pass = speed[o] > 0 || (fell !== null && fell[o] > 0);
+    if (region[o] !== 0) { if (region[o] > 0 && !pass) return false; continue; } // (-1: listed before; a false return is followed by a fill)
+    if (!pass) continue;
+    if (count === opened.length) { const g = new Int32Array(count * 2); g.set(opened); opened = g; }
+    opened[count++] = o;
+    region[o] = -1; // listed twice: counted once
+  }
+  if (!count) return true;
+  const ids = regions + count + 1, n = region.length;
+  if (parent.length < ids) { parent = new Int32Array(ids * 2); newId = new Int32Array(ids * 2); idOf = new Int32Array(ids * 2); }
+  for (let i = 1; i < ids; i++) { parent[i] = i; newId[i] = 0; idOf[i] = 0; }
+  const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+  const union = (a, b) => { a = find(a); b = find(b); if (a < b) parent[b] = a; else if (b < a) parent[a] = b; };
+  for (let i = 0; i < count; i++) region[opened[i]] = regions + 1 + i; // each opened cell its own region first
+  for (let i = 0; i < count; i++) {
+    const o = opened[i], ix = o % nx, id = region[o];
+    if (ix > 0 && region[o - 1] > 0) union(id, region[o - 1]);
+    if (ix < nx - 1 && region[o + 1] > 0) union(id, region[o + 1]);
+    if (o >= nx && region[o - nx] > 0) union(id, region[o - nx]);
+    if (o + nx < n && region[o + nx] > 0) union(id, region[o + nx]);
+  }
+  let next = 0;
+  for (let o = 0; o < n; o++) { // renumber in scan order: a region's number is the order of its first cell, as in fill
+    const r = region[o];
+    if (!r) continue;
+    let v = idOf[r]; // each old id resolved once, not once per cell
+    if (!v) { const root = find(r); v = newId[root] || (newId[root] = ++next); idOf[r] = v; }
+    region[o] = v;
+  }
+  regionCounts.set(region, next);
+  return true;
+}
+
 /** The regions of a kind that fells pines (see relabelRegions): fellable cells count as drivable. `region` itself without the layer. */
 export function fellRegions(nav) {
   return fellRegionMaps.get(nav.region) ?? nav.region;
@@ -347,6 +431,7 @@ function fill(nx, nz, region, stack, pass) {
       if (o < nx * (nz - 1) && !region[o + nx] && pass(o + nx)) { region[o + nx] = id; stack[top++] = o + nx; }
     }
   }
+  regionCounts.set(region, next);
   return next;
 }
 

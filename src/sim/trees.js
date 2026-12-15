@@ -43,9 +43,9 @@
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
-import { TANK_RADIUS, forEachCellInCircle } from '../world/navgrid.js';
+import { TANK_RADIUS, cellsOnce, forEachCellInCircle } from '../world/navgrid.js';
 import { baseDistance } from '../world/level.js';
-import { circlesNear, fellTrees } from './structures.js';
+import { circlesNear, fellTrees, someCircleNear } from './structures.js';
 import { initDestruction, recordFall, treeStanding } from './destruction.js'; // it imports this module back: safe, both only use the other inside functions
 
 const TREE_PREFIX = 'pine_';
@@ -85,13 +85,14 @@ function cellKey(nav, level, o, structures) {
   if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0 || nav.baseSpeed[o] > 0) return 0;
   const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
   let key = 0;
-  for (const c of circlesNear(level, cx, cz, TANK_RADIUS)) {
-    if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS) continue;
-    if (nav.felled?.has(c.p.id)) continue; // down: blocks nothing
-    if (!isFellable(level, c.p)) return 0; // a rock, a hut or a pine of a wood: not a way through
+  const closed = someCircleNear(level, cx, cz, TANK_RADIUS, (c) => { // no set per cell (#92): a circle seen twice changes nothing
+    if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS) return false;
+    if (nav.felled?.has(c.p.id)) return false; // down: blocks nothing
+    if (!isFellable(level, c.p)) return true; // a rock, a hut or a pine of a wood: not a way through
     if (key === 0 || c.i + 1 < key) key = c.i + 1;
-  }
-  if (key === 0) return 0;
+    return false;
+  });
+  if (closed || key === 0) return 0;
   for (const s of structures ?? []) if (baseDistance(s, cx, cz) <= TANK_RADIUS) return 0;
   return key;
 }
@@ -107,15 +108,17 @@ export function markFellable(nav, level, structures = []) {
   return nav;
 }
 
-/** nav.fellTree again round the pines `trees` (they went down: structures.js fellTrees). Call relabelRegions after. */
-export function refreshFellable(match, trees) {
+/** nav.fellTree again round the pines `trees` (they went down: structures.js fellTrees). Call relabelRegions after. Pushes each cell that changed to `changed` when given. */
+export function refreshFellable(match, trees, changed = null) {
   const { nav, level } = match;
   if (!nav.fellTree) return;
-  const seen = trees.length > 1 ? new Set() : null; // many trees at once (a blast in a wood): each cell once, not once per tree covering it
+  const once = trees.length > 1 ? cellsOnce(nav) : null; // many trees at once (a blast in a wood): each cell once, not once per tree covering it
   for (const t of trees) {
     forEachCellInCircle(nav, t.x, t.z, (t.radius ?? 0) + TANK_RADIUS, (o) => {
-      if (seen) { if (seen.has(o)) return true; seen.add(o); }
-      nav.fellTree[o] = cellKey(nav, level, o, match.structures);
+      if (once && !once(o)) return true;
+      const v = cellKey(nav, level, o, match.structures);
+      if (changed && nav.fellTree[o] !== v) changed.push(o);
+      nav.fellTree[o] = v;
       return true;
     });
   }

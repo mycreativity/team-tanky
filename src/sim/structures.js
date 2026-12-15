@@ -70,7 +70,7 @@ import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
 import { HEX_FLAT, hexCenter, worldToHex } from '../world/hexgrid.js';
 import { baseDistance, baseGroundRange, propColliders } from '../world/level.js';
-import { TANK_RADIUS, blockBases, blockCircle, forEachCellInCircle, regionAt, relabelRegions } from '../world/navgrid.js';
+import { TANK_RADIUS, blockBases, blockCircle, cellsOnce, forEachCellInCircle, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
 
 export const STRUCTURE_ID = 200000; // the first structure id: far above tanks, shells (match.nextId) and scrap (100000)
 const STRUCTURE_END = 300000; // the next range (mines, story 03)
@@ -216,7 +216,7 @@ export function circlesNear(level, x, z, r) {
  * As circlesNear, without building a set: `fn(circle)` for each circle of the bins round (x, z), a circle in two bins
  * twice, until `fn` returns true (then true). For checks that a repeat does not change, run per navigation cell.
  */
-function someCircleNear(level, x, z, r, fn) {
+export function someCircleNear(level, x, z, r, fn) {
   const g = circleBins(level);
   for (let a = Math.floor((x - r) / BIN); a <= Math.floor((x + r) / BIN); a++) {
     for (let b = Math.floor((z - r) / BIN); b <= Math.floor((z + r) / BIN); b++) {
@@ -283,14 +283,14 @@ function cellFreed(nav, level, o, felled, structures, wrecks) {
   return true;
 }
 
-/** Gives back, in nav.baseSpeed, the cells the felled `trees` (already in nav.felled) blocked alone; `structures` are the ones standing. */
-function freeCells(nav, level, trees, structures) {
+/** Gives back, in nav.baseSpeed, the cells the felled `trees` (already in nav.felled) blocked alone; `structures` are the ones standing. Pushes each cell given back to `changed`. */
+function freeCells(nav, level, trees, structures, changed = null) {
   const felled = (id) => nav.felled.has(id);
-  const seen = trees.length > 1 ? new Set() : null; // many trees at once (a blast in a wood): each cell once, not once per tree covering it
+  const once = trees.length > 1 ? cellsOnce(nav) : null; // many trees at once (a blast in a wood): each cell once, not once per tree covering it
   for (const t of trees) for (const c of propColliders(t)) {
     forEachCellInCircle(nav, c.x, c.z, c.r + TANK_RADIUS, (o) => {
-      if (seen) { if (seen.has(o)) return true; seen.add(o); }
-      if (nav.baseSpeed[o] <= 0 && cellFreed(nav, level, o, felled, structures, null)) nav.baseSpeed[o] = nav.bare[o];
+      if (once && !once(o)) return true;
+      if (nav.baseSpeed[o] <= 0 && cellFreed(nav, level, o, felled, structures, null)) { nav.baseSpeed[o] = nav.bare[o]; changed?.push(o); }
       return true;
     });
   }
@@ -410,10 +410,12 @@ export function fellTrees(match, trees) {
   const { nav } = match;
   nav.felled ??= new Set();
   for (const t of trees) { nav.felled.add(t.id); clearTree(match, t); } // a pine still standing in destruction.js was cleared by a building
-  freeCells(nav, match.level, trees, match.structures);
-  refreshFellable(match, trees); // the router's fellable cells (trees.js): a felled tree's cells are no longer a shortcut to cut
-  reblockWrecks(match); // nav.speed from baseSpeed and the wrecks, regions
-  if (match.navS) { match.navS.speed.set(nav.baseSpeed); relabelRegions(match.navS); }
+  const changed = []; // every cell whose ground or fell layer changes here: the regions are grown from them (#92)
+  freeCells(nav, match.level, trees, match.structures, changed);
+  refreshFellable(match, trees, changed); // the router's fellable cells (trees.js): a felled tree's cells are no longer a shortcut to cut
+  const grow = (g) => relabelRegionsAfterOpening(g, changed); // the same labels as relabelRegions, without a flood
+  reblockWrecks(match, grow); // nav.speed from baseSpeed and the wrecks, regions
+  if (match.navS) { match.navS.speed.set(nav.baseSpeed); grow(match.navS); }
 }
 
 /** Blocks the structure's cells for good (see the header). */
