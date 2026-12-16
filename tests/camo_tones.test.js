@@ -16,7 +16,7 @@ import { groundTones, camoTones, levelCamoTones, contrastOf, oklab, linearOf, he
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
-const { GROUND_COLORS } = await import('../src/render/terrain_view.js');
+const { GROUND_COLORS, groundColorsOf } = await import('../src/render/terrain_view.js');
 
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const rgb8 = (hex) => [16, 8, 0].map((k) => (parseInt(hex.slice(1), 16) >> k) & 255);
@@ -150,14 +150,29 @@ test('camo tones: the level list covers the playable islands', () => {
   assert.ok(PLAYABLE.includes('island_03'), PLAYABLE.join(', '));
 });
 
+test('ground colours: a level without "groundColors" has exactly the shared ones; one with them changes only the channels it names', () => {
+  assert.equal(groundColorsOf({ groundColors: null }), GROUND_COLORS);
+  assert.equal(groundColorsOf(undefined), GROUND_COLORS);
+  assert.deepEqual(groundColorsOf({ groundColors: { sand: '#cfa566' } }), { ...GROUND_COLORS, sand: '#cfa566' });
+});
+
+test('ground colours: of the levels only island_04 has its own', async () => {
+  for (const name of PLAYABLE) {
+    const { level } = await loadLevelFolder(name);
+    if (name === 'island_04') assert.deepEqual(Object.keys(level.groundColors).sort(), ['sand', 'sand_wet']);
+    else assert.equal(groundColorsOf(level), GROUND_COLORS, name);
+  }
+});
+
 for (const name of PLAYABLE) {
   test(`camo tones: ${name}'s own ground: the schemes lean a little towards it and keep the contrast floor`, async () => {
     const { level } = await loadLevelFolder(name);
+    const colors = groundColorsOf(level); // as the page reads them: island_04 has its own sand
     const t0 = performance.now();
-    const env = groundTones(level, GROUND_COLORS);
+    const env = groundTones(level, colors);
     const ms = performance.now() - t0;
     const tones = camoTones(env);
-    assert.deepEqual(levelCamoTones(level, GROUND_COLORS), tones);
+    assert.deepEqual(levelCamoTones(level, colors), tones);
     assertSchemes(tones, env, name, 0.08, 0.1);
     // the tones really moved off the scheme (the lean)
     for (const side of [0, 1]) for (const k of [0, 1, 2]) assert.notEqual(tones[side][k], SIDES[side].camo[k]);

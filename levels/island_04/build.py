@@ -22,7 +22,7 @@ Where things are (x, z; the camera looks north, along -z):
     Oasis               (392, 92): a pond in a hollow with a green rim
     Salt flat           (384, 236): a pale level pan
     Lighthouse, pier    (70, 150), (62, 206)
-    Watchtower, wreck   (412, 60), (450, 262)
+    Watchtower, wreck   (412, 59), (441, 276)
 
 Ground paint is also speed (navgrid.js: path 9, earth 8, grass 7, sand 5 m/s), so the desert is
 a mix of earth and sand whose mean is close to the grassland's (DESERT_SAND): sand on the dunes'
@@ -42,7 +42,7 @@ Review views:
     village, riverbed       &view=271,160,130 and &view=285,215,130
     Old Bridge              &view=276,78,130
     oasis, salt flat        &view=392,92,130 and &view=384,236,130
-    wreck, lighthouse       &view=450,258,130 and &view=74,152,130
+    wreck, lighthouse       &view=445,268,130 and &view=74,152,130
 """
 
 import math
@@ -156,7 +156,7 @@ WORN = [[(152, 147), (164, 128), (180, 112), (204, 92), (232, 68)], [(134, 200),
         [(120, 118), (106, 108), (98, 94)], [(258, 162), (256, 184), (250, 212), (244, 258)], [(76, 206), (84, 226), (96, 250)]]
 # Pines in small groups: (x, z, spread, count, family).
 PINES = [(80, 93, 6.5, 5, "tall"), (206, 104, 7.0, 4, "dense"), (86, 246, 7.0, 5, "tall"), (184, 188, 4.5, 3, "dense"),
-         (226, 285, 5.5, 3, "dense"), (150, 55, 5.0, 3, "tall"), (236, 203, 4.5, 3, "dense")]
+         (224, 276, 5.0, 3, "dense"), (150, 55, 5.0, 3, "tall"), (236, 203, 4.5, 3, "dense")]
 # The village: (kind, metres east and south of the crossroads, the way its door looks: degrees, 0 = south).
 HOUSES = [("house_adobe_a", -15.5, -14.5, 16.0), ("house_adobe_b", 4.5, -24.0, -14.0), ("house_adobe_a", 12.5, -11.5, -32.0),
           ("house_adobe_ruin", 11.5, 14.0, -20.0), ("house_adobe_b", -14.5, 14.0, 158.0), ("house_adobe_ruin", -32.0, -9.5, 24.0)]
