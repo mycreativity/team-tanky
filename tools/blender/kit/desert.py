@@ -624,7 +624,7 @@ def far_bricks(geo, at, box, seed, part, openings, z_lo, z_hi, limit=9):
                 w0, w1 = lerp(z_lo, z_hi, j / k), lerp(z_lo, z_hi, (j + 1) / k)
                 if any(o[0] == side and v0 < o[2] and v1 > o[1] and w0 < o[4] and w1 > o[3] for o in openings):
                     continue
-                pt = (lambda v, z: at(v, fix, z)) if side in ("front", "back") else (lambda v, z: at(fix, v, z))
+                pt = (lambda v, z, fix=fix: at(v, fix, z)) if side in ("front", "back") else (lambda v, z, fix=fix: at(fix, v, z))
                 found.append((bare(pt((v0 + v1) / 2, (w0 + w1) / 2), seed), pt, v0, v1, w0, w1, Vector(out)))
     found.sort(key=lambda f: -f[0])
     for gone, pt, v0, v1, w0, w1, out in found[:limit]:
