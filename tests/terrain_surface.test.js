@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevel } from '../src/level/load_level.js';
 import { sampleHeight } from '../src/world/level.js';
+import { register } from 'node:module';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, halfFloatValue, TERRAIN_DETAIL } from '../src/render/terrain_grid.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -126,4 +127,37 @@ test('sampleHeight is linear in the two triangles of a cell, split along (1, 0)-
   assert.equal(sampleHeight(level, 0.1, 0.1), 0); // the (0, 0) triangle is flat
   assert.ok(Math.abs(sampleHeight(level, 0.4, 0.4) - 0.6) < 1e-6); // (1, 1) triangle: 1 - 0.2 - 0.2
   assert.ok(Math.abs(sampleHeight(level, 0.5, 0.5) - 1) < 1e-6);
+});
+
+// ---- a turned view (#226): the painted ground's projection, worked out here as the shader does ----
+
+register('./helpers/three_loader.mjs', import.meta.url);
+const { GROUND_ALBEDO_SOURCE, createAlbedoBakeMaterial } = await import('../src/render/terrain_view.js');
+const { viewAxes } = await import('../src/render/view_yaw.js');
+const glsl = (s) => s.replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
+
+test('turned ground: the projection reads the ground along screen right and towards the camera, and is the plain one at yaw 0', () => {
+  const src = glsl(GROUND_ALBEDO_SOURCE.turnedFragment);
+  assert.ok(src.includes('vec2 viewTurn(vec2 v) { return vec2(v.x * uViewTurn.x - v.y * uViewTurn.y, v.x * uViewTurn.y + v.y * uViewTurn.x); }'));
+  const turn = (yaw, x, z) => { // viewTurn with the uniform terrain.setViewYaw sets
+    const a = viewAxes(yaw), c = a.rx, s = -a.rz;
+    return [x * c - z * s, x * s + z * c].map((v) => v + 0);
+  };
+  assert.deepEqual(turn(0, 3, 7), [3, 7]);
+  assert.deepEqual(turn(-Math.PI / 2, 3, 7), [7, -3]); // looking along +X: right is +Z, towards the camera -X
+  assert.deepEqual(turn(Math.PI / 2, 3, 7), [-7, 3]);
+  // A path's world direction at angle a lies at a + yaw in the turned ground (pathTurns + yaw).
+  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
+    const [u, v] = turn(yaw, Math.cos(0.7), Math.sin(0.7));
+    assert.ok(Math.abs(u - Math.cos(0.7 + yaw)) < 1e-12 && Math.abs(v - Math.sin(0.7 + yaw)) < 1e-12);
+  }
+});
+
+test('turned ground: nothing laid out for the screen is left on the world axes, and the plain source has no turn in it', () => {
+  const { fragment, turnedFragment } = GROUND_ALBEDO_SOURCE;
+  assert.ok(!fragment.includes('viewTurn') && !fragment.includes('uViewTurn'));
+  const plain = ['vec2(vTerrain.x, vTerrain.z -', 'vec2(vTerrain.z, -vTerrain.y)', 'abs(terrainN.x)', 'bakeGradients(terrainN,', 'vTerrain.x + 0.7', 'pathTurns(wxz) :'];
+  for (const p of plain) { assert.ok(fragment.includes(p), p); assert.ok(!turnedFragment.includes(p), `left as it was: ${p}`); }
+  assert.equal(createAlbedoBakeMaterial({}).fragmentShader, fragment);
+  assert.equal(createAlbedoBakeMaterial({ uViewTurn: { value: null } }).fragmentShader, turnedFragment);
 });

@@ -14,12 +14,12 @@ import { loadLevelFolder } from './helpers/level_folder.js';
 import { modelMeshesFromGlb, modelProfileFromGlb } from './helpers/model_sizes.js';
 import { raycastLevel, sampleHeight } from '../src/world/level.js';
 import { WATER_LEVEL } from '../src/world/navgrid.js';
-import { ZOOM_LIMITS } from '../src/render/quality.js';
+import { ZOOM_LIMITS, zoomLimits } from '../src/render/quality.js';
 import {
   createCameraGround, propShapes, shapeHeightAt, radialProfile, MOVER_HEIGHT, PROFILE_STEP,
 } from '../src/render/camera_ground.js';
 import {
-  focusBlend, cameraClearance, clearanceDisc, solveDistance, FOLLOW_FULL, FOLLOW_NONE,
+  focusBlend, focusRange, cameraClearance, clearanceDisc, solveDistance, FOLLOW_FULL, FOLLOW_NONE, FIELD_OVERHANG,
 } from '../src/render/camera_math.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -510,4 +510,70 @@ test('setYaw turns the view about its focus and measures the widest zoom again',
   }
   rig.setYaw(0);
   assert.equal(rig.maxViewWidth, wide);
+});
+
+// ---- a level closed in by slopes (level.json `field`): a wide view stays filled with the field ----
+
+const VALLEY = { minX: 0, minZ: 0, maxX: 460, maxZ: 295 }, FIELD = { minX: 25, maxX: 435, minZ: 25, maxZ: 270 };
+const valleyRig = (aspect, yaw) => {
+  const zoom = zoomLimits(true, { field: FIELD });
+  return createCameraRig(aspect, VALLEY, { focusY: 3, focusBounds: FIELD, overhang: FIELD_OVERHANG, minViewWidth: zoom.min, maxViewWidth: zoom.max, yaw });
+};
+
+test('focusRange: the whole field close in, less of it as the view widens, its middle when the view is wider than that', () => {
+  assert.deepEqual(focusRange(25, 270, 60, 60), [25, 270]);
+  assert.deepEqual(focusRange(25, 270, 120, 60), [25, 270]);
+  assert.deepEqual(focusRange(25, 270, 130, 60), [30, 265]);
+  assert.deepEqual(focusRange(25, 270, 280, 60), [105, 190]);
+  assert.deepEqual(focusRange(25, 270, 800, 60), [147.5, 147.5]);
+});
+
+test('the focus range on a field at 60, 130 and 280 m, from both sides: at most 60 m beside the field on the centre line', () => {
+  assert.equal(FIELD_OVERHANG, 60);
+  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
+    for (const [width, z0, z1] of [[60, 25, 270], [130, 30, 265], [280, 105, 190]]) {
+      const rig = valleyRig(PHONE, yaw);
+      place(rig, -1000, -1000, width);
+      assert.deepEqual([rig.focus.x, rig.focus.z], [25, z0], `${width} m at yaw ${yaw}`);
+      place(rig, 1000, 1000, width);
+      assert.deepEqual([rig.focus.x, rig.focus.z], [435, z1], `${width} m at yaw ${yaw}`);
+    }
+  }
+});
+
+test('a tall phone (2.4 : 1) at the widest zoom beside the border: the centre line ends at most 60 m outside the field', () => {
+  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
+    const rig = valleyRig(WIDE_PHONE, yaw);
+    rig.zoomAt(1e-3, null);
+    assert.equal(rig.viewWidth, 280);
+    for (const way of [-1, 1]) {
+      for (let i = 0; i < 60; i++) rig.panByPixels(40 * way, 0, 936, 390);
+      for (const px of [0, 936]) {
+        const p = rig.focusPlanePoint(px, 195, 936, 390);
+        assert.ok(p.z >= FIELD.minZ - 60 - 1e-6 && p.z <= FIELD.maxZ + 60 + 1e-6, `yaw ${yaw}, pan ${way}: the centre line reaches z ${p.z}`);
+      }
+    }
+  }
+});
+
+test('zooming in beside the border of a field keeps the ground under the fingers within a pixel', () => {
+  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
+    for (const [fx, fz] of [[25, 25], [435, 270], [230, 25], [230, 270]]) {
+      for (const [px, py] of [[422, 195], [600, 120], [200, 300]]) {
+        const rig = valleyRig(PHONE, yaw);
+        place(rig, fx, fz, 240);
+        const p = rig.focusPlanePoint(px, py, SIZE.w, SIZE.h);
+        if (p.x < FIELD.minX || p.x > FIELD.maxX || p.z < FIELD.minZ || p.z > FIELD.maxZ) continue;
+        rig.zoomAt(1.5, p);
+        const s = onScreen(rig, p.x, p.y, p.z);
+        assert.ok(Math.hypot(s.x - px, s.y - py) < 1, `yaw ${yaw} focus ${fx},${fz} at ${px},${py}: ${JSON.stringify(s)}`);
+      }
+    }
+  }
+});
+
+test('zoomLimits: a phone sees at most 280 m on a level with a field, 350 m on any other', () => {
+  assert.deepEqual(zoomLimits(true, { field: FIELD }), { min: 30, max: 280 });
+  assert.equal(zoomLimits(true, { field: null }), ZOOM_LIMITS.phone);
+  assert.equal(zoomLimits(false, { field: FIELD }), ZOOM_LIMITS.desktop);
 });

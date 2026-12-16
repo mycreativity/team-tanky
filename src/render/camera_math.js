@@ -27,6 +27,18 @@ export function cameraClearance(d) {
   return nearPlane(d) + CLEARANCE_MARGIN;
 }
 
+export const FIELD_OVERHANG = 60; // metres beside the field at most, at either end of the screen's horizontal centre line (camera_rig.js)
+
+/**
+ * The range [from, to] of the focus across the screen on a field from `lo` to `hi`, for a view `width` metres wide: at most
+ * `overhang` metres beside the field show at either end of the screen's horizontal centre line, and the focus stays on
+ * the field. A view too wide for that stays on the field's middle.
+ */
+export function focusRange(lo, hi, width, overhang) {
+  const from = Math.max(lo, lo + width / 2 - overhang), to = Math.min(hi, hi - width / 2 + overhang);
+  return from <= to ? [from, to] : [(lo + hi) / 2, (lo + hi) / 2];
+}
+
 /**
  * The part of the view that comes within one metre below the camera, seen from above: every
  * ray of the view has gone down a metre before it leaves the disc `ahead` metres in front of

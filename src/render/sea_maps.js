@@ -111,7 +111,8 @@ export function smoothShore(shore, unit = 0.5) {
 
 /**
  * Which SHORE_BLOCK-metre blocks of the level hold sea (shore map below the waterline).
- * Returns {minX, minZ, maxX, maxZ, block, bx, bz, data: Uint8Array (1 = sea in the block)}.
+ * Returns {minX, minZ, maxX, maxZ, block, bx, bz, data: Uint8Array (1 = sea in the block), outside: sea beside the level
+ * (not on one with a `field`)}.
  */
 export function buildSeaBlocks(level, block = SHORE_BLOCK) {
   const s = level.shore;
@@ -130,16 +131,16 @@ export function buildSeaBlocks(level, block = SHORE_BLOCK) {
       }
     }
   }
-  return { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth, block, bx, bz, data };
+  return { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth, block, bx, bz, data, outside: !level.field };
 }
 
 /**
  * True when the world rectangle {minX, minZ, maxX, maxZ} shows any sea: it reaches outside
- * the level (all sea there) or covers a block with sea.
+ * the level (all sea there, unless blocks.outside is false) or covers a block with sea.
  */
 export function rectHasSea(blocks, rect) {
   if (!(rect.minX <= rect.maxX && rect.minZ <= rect.maxZ)) return true; // not a rectangle: assume yes
-  if (rect.minX < blocks.minX || rect.minZ < blocks.minZ || rect.maxX > blocks.maxX || rect.maxZ > blocks.maxZ) return true;
+  if (blocks.outside !== false && (rect.minX < blocks.minX || rect.minZ < blocks.minZ || rect.maxX > blocks.maxX || rect.maxZ > blocks.maxZ)) return true;
   const i0 = Math.max(0, Math.floor((rect.minX - blocks.minX) / blocks.block));
   const i1 = Math.min(blocks.bx - 1, Math.floor((rect.maxX - blocks.minX) / blocks.block));
   const j0 = Math.max(0, Math.floor((rect.minZ - blocks.minZ) / blocks.block));

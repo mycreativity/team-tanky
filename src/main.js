@@ -8,7 +8,8 @@
 // "On air" and can look around the island.
 //
 // Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
-// the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest;
+// the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest
+// (280 m on a level with a "field", #226);
 // on anything else 40 m to the whole level. They follow the device, not the preset, and
 // ?view=overview on a phone starts at the 350 m limit.
 //
@@ -62,6 +63,8 @@
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//   ?camera=behind          with ?debug: the level as if its level.json said "camera": "behind" (#226), and
+//   ?field=<minX>,<maxX>,<minZ>,<maxZ>   its "field": a view from behind the own start on any level
 //   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every
 //                           state over a light and a dark still of the island, for review and regressions
 //   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
@@ -109,6 +112,7 @@ import { createCameraRig } from './render/camera_rig.js';
 import { createDrift, driftPath, driftStops } from './render/drift.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { viewYaw } from './render/view_yaw.js';
+import { FIELD_OVERHANG } from './render/camera_math.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
@@ -268,6 +272,11 @@ async function main() {
   const sizesKnown = expectSizes(levelName, { textures: painted, compressed: astc }); // never rejects
   const art = painted ? loadArt(quality.textures, astc) : Promise.resolve({ ground: null, atlas: null, line: 'flat colours' });
   const level = await loadLevel(levelName);
+  if (params.has('debug')) { // ?camera=behind and ?field: see the header
+    if (params.get('camera') === 'behind') level.camera = 'behind';
+    const f = (params.get('field') ?? '').split(',').map(Number);
+    if (f.length === 4 && f.every(Number.isFinite) && f[0] < f[1] && f[2] < f[3]) level.field = { minX: f[0], maxX: f[1], minZ: f[2], maxZ: f[3] };
+  }
   // The Android app (platform/live_update.js): the island loaded, so this bundle works: ready() now
   // (well inside the plugin's 15 s readyTimeout, not after the models), then the check for a new
   // bundle. It runs alongside the loading; the online game may not exist yet, hence `online`.
@@ -434,7 +443,12 @@ async function main() {
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
   // timer until they have settled (no canvas frame is asked for).
-  const soundscape = createSoundscape({ audio, heightAt: (x, z) => sampleHeight(level, x, z) });
+  const soundscape = createSoundscape({
+    audio,
+    heightAt: level.field // beside a level closed in by slopes the ground goes on as at its edge: no surf out there
+      ? (x, z) => sampleHeight(level, Math.min(Math.max(x, bounds.minX), bounds.maxX), Math.min(Math.max(z, bounds.minZ), bounds.maxZ))
+      : (x, z) => sampleHeight(level, x, z),
+  });
   const soundFocus = { x: 0, z: 0, width: 1, yaw: 0 }, NO_UNITS = [];
   let soundTimer = 0;
   // The hint line moves to the top while a selected tank would be under it (ui/hints_view.js).
@@ -553,7 +567,7 @@ async function main() {
     play?.tanks?.setLodDistance?.(lodSwitch.tank);
   };
   setScreenDistance();
-  const zoom = zoomLimits(phone);
+  const zoom = zoomLimits(phone, level);
   // At close zoom the camera focuses on the ground under it and stays clear of the terrain
   // and the props (camera_rig.js), from the shapes of their real models.
   const profiles = new Map();
@@ -563,7 +577,8 @@ async function main() {
   };
   const rig = createCameraRig(size.width / size.height, bounds, {
     focusY: meanLandHeight(level),
-    focusBounds: bounds, // the focus stays on the level
+    focusBounds: level.field ?? bounds, // the focus stays on the level, or on its field
+    overhang: level.field ? FIELD_OVERHANG : undefined, // and a wide view is filled with the field
     minViewWidth: zoom.min, maxViewWidth: zoom.max,
     yaw: viewYaw(level, sandbox ? play.side : null), // online the seat is not known yet (turnView)
     ground: createCameraGround(level, propShapes(level.props, profileOf)),
@@ -573,8 +588,10 @@ async function main() {
     const yaw = viewYaw(level, side);
     if (yaw === rig.yaw) return;
     rig.setYaw(yaw);
+    terrain.setViewYaw(yaw);
     requestRender();
   }
+  terrain.setViewYaw(rig.yaw);
   applyViewParam(rig, level, params.get('view'), play ? play.startView() : null);
   // Screen effects (tilt-shift, contact shadows, veil, sun glow); effects:off draws the plain path.
   const effects = quality.effects === 'on'

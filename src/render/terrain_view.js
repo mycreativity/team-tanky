@@ -13,7 +13,11 @@
 // finest spacing: the height cell (0.5 m) at the default view, doubled whenever the rings
 // would not reach (zoomed out). The grid moves in steps of its coarsest spacing, so every
 // vertex always sits on a height node of its own ring and nothing swims while panning.
-// Outside the level the ground lies at the level's lowest height (as sampleHeight).
+// Outside the level the ground lies at the level's lowest height (as sampleHeight). On a level
+// with a `field` (closed in by slopes, #226) it goes on at the height of the level's edge and
+// fades to the haze colour within FIELD_FADE metres (FIELD_PARS).
+// On a level with `camera` the view is turned (view_yaw.js): setViewYaw() turns the painted
+// ground's projection with it (the TURNED_* sources below).
 //
 // Shading (research section 2), in linear colour:
 //   albedo * (sun * max(dot(N, L), 0) * min(bakedSun, liveShadow)
@@ -43,6 +47,7 @@ import * as THREE from 'three';
 import { applyHaze, GROUND_LIGHT, LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL, GROUND_SHADOW_PARS } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
+import { viewAxes } from './view_yaw.js';
 import { buildWaterField } from './water_field.js';
 import { PATH_BINS } from '../world/path_dir.js';
 import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
@@ -102,6 +107,9 @@ float terrainNode(vec2 node) {
   if (all(greaterThanEqual(node, vec2(0.0))) && all(lessThanEqual(node, uGridSize - 1.0))) {
     return texelFetch(uHeight, ivec2(node), 0).r + uHeightOffset;
   }
+#ifdef TERRAIN_FIELD
+  return texelFetch(uHeight, ivec2(clamp(node, vec2(0.0), uGridSize - 1.0)), 0).r + uHeightOffset;
+#endif
   return uGrid.w;
 }
 float terrainNodeAt(vec2 wxz) { return terrainNode(floor((wxz - uGrid.xy) / uGrid.z + 0.5)); }
@@ -478,27 +486,59 @@ ${ALBEDO_PAINTED}
 }
 `;
 
+// A turned view (#226). Everything above that is laid out for the screen (the view projection pw, rock's side projection
+// and its patches, the bake's gradients) is written for a camera along -Z. On a level whose camera has a yaw (level.json
+// "camera") the same sources run with their ground coordinates turned first: x the distance along screen right, z along the
+// ground towards the camera. They are made from the sources above by replacement, not by a branch in them: the levels
+// without a yaw keep their exact program, and their far bakes their hash (GROUND_ALBEDO_SOURCE). The path texture's turns
+// are world directions, so they get the yaw added.
+const TURN_PARS = /* glsl */ `
+uniform vec2 uViewTurn; // cos and sin of the view's yaw (view_yaw.js)
+vec2 viewTurn(vec2 v) { return vec2(v.x * uViewTurn.x - v.y * uViewTurn.y, v.x * uViewTurn.y + v.y * uViewTurn.x); }
+`;
+/** `source` with every [from, to] replaced; each must be there exactly once, so an edit above cannot leave a part unturned. */
+function swapped(source, pairs) {
+  for (const [from, to] of pairs) {
+    if (source.split(from).length !== 2) throw new Error(`terrain_view: not once in the source: ${from}`);
+    source = source.replace(from, () => to);
+  }
+  return source;
+}
+const PROJECTION = `vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);`;
+const TURNED_PROJECTION = `vec2 vt = viewTurn(vTerrain.xz);\n    vec2 pw = vec2(vt.x, vt.y - ${TAN_40.toFixed(4)} * vTerrain.y);`;
+const TURNED_PAINTED = swapped(ALBEDO_PAINTED, [
+  [PROJECTION, TURNED_PROJECTION],
+  ['vec2 ps = vec2(vTerrain.z, -vTerrain.y);', 'vec2 ps = vec2(vt.y, -vTerrain.y);'],
+  ['bakeGradients(terrainN,', 'bakeGradients(vec3(viewTurn(terrainN.xz), terrainN.y).xzy,'],
+  ['abs(terrainN.x)', 'abs(viewTurn(terrainN.xz).x)'],
+  ['vec2 q = vec2(vTerrain.x + 0.7 * vTerrain.y, vTerrain.z - 0.7 * vTerrain.y);', 'vec2 q = vec2(vt.x + 0.7 * vTerrain.y, vt.y - 0.7 * vTerrain.y);'],
+  ['pathTurns(wxz) :', 'pathTurns(wxz) + vec3(vec2(atan(uViewTurn.y, uViewTurn.x)), 0.0) :'],
+]);
+const TURNED_BAKE_FRAGMENT = swapped(BAKE_FRAGMENT, [[ALBEDO_PAINTED, TURNED_PAINTED], ['void main() {', `${TURN_PARS}void main() {`]]);
+
 /**
  * Everything the far bake's albedo depends on in code: the GLSL the bake runs and the constants that become
  * its uniforms. Hashed without comments (tools/textures/ground_far_inputs.mjs) into levels/<name>/ground_far.json
- * (inputs.albedoShader), so tests/ground_far.test.js fails when the albedo changes without a new bake.
+ * (inputs.albedoShader), so tests/ground_far.test.js fails when the albedo changes without a new bake. `turnedFragment` is
+ * hashed in place of `fragment` for a level with a turned camera.
  */
 export const GROUND_ALBEDO_SOURCE = Object.freeze({
-  vertex: BAKE_VERTEX, fragment: BAKE_FRAGMENT,
+  vertex: BAKE_VERTEX, fragment: BAKE_FRAGMENT, turnedFragment: TURNED_BAKE_FRAGMENT,
   constants: { colours: GROUND_COLORS, channels: GROUND, tints: [GRASS_DRY_TINT, GRASS_LUSH_TINT, MOSS_COLOR], metres: TEXTURE_METRES, contrast: TEXTURE_CONTRAST, saturation: TEXTURE_SATURATION },
 });
 
 /**
  * The bake's material (tools/textures/bake_ground_far.html): draws the painted albedo of the rectangle uBakeRect
  * over a full-screen quad (a 2 x 2 PlaneGeometry), linear, for a game-camera pixel of uBakeStep metres.
- * `uniforms`: a painted terrain view's (createTerrainView with ground layers).
+ * `uniforms`: a painted terrain view's (createTerrainView with ground layers), on a level with a turned camera after its
+ * setViewYaw: the bake then stands for that one yaw.
  */
 export function createAlbedoBakeMaterial(uniforms) {
   return new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uBakeStep: { value: 0.125 }, uBakeRect: { value: new THREE.Vector4() } },
     defines: { GROUND_BAKE: '' },
     vertexShader: BAKE_VERTEX,
-    fragmentShader: BAKE_FRAGMENT,
+    fragmentShader: uniforms.uViewTurn ? TURNED_BAKE_FRAGMENT : BAKE_FRAGMENT,
     depthTest: false,
     depthWrite: false,
   });
@@ -524,6 +564,7 @@ ${WATER_MASK}
     gMpp = max(length(dFdx(pw)), length(dFdy(pw)));
   }
 `;
+const TURNED_FAR = swapped(ALBEDO_FAR, [[PROJECTION, TURNED_PROJECTION]]);
 
 // Lighting (research section 2) from diffuseColor, terrainN and the bake at tuv. Shared with
 // the decals, so they are lit exactly like the ground under them.
@@ -569,6 +610,30 @@ const WATER = /* glsl */ `
     reflectedLight.directDiffuse *= 1.0 - waterMask;
     reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, water, waterMask);
   }
+`;
+
+const TURNED_WATER = swapped(WATER, [['tNoise(vTerrain.xz * vec2(0.35, 1.4))', 'tNoise(viewTurn(vTerrain.xz) * vec2(0.35, 1.4))']]);
+
+// The ground outside a level with a `field` (#226): it goes on at the height of the level's edge (VERTEX_PARS,
+// TERRAIN_FIELD) and fades within FIELD_FADE metres to the colour of the horizon (the haze's, stage.js createSky), after the
+// fog of war, which knows nothing out there. Where the fade is full nothing is read (FIELD_SKIP, at the start of main).
+const FIELD_FADE = 30;
+const FIELD_PARS = /* glsl */ `
+uniform vec4 uLevelRect; // minX, minZ, maxX, maxZ
+float fieldOutside() { // 0 on the level, 1 from FIELD_FADE metres outside it
+  return min(length(max(max(uLevelRect.xy - vTerrain.xz, vTerrain.xz - uLevelRect.zw), 0.0)) / ${FIELD_FADE.toFixed(1)}, 1.0);
+}
+vec3 fieldHaze() {
+  float s = max(dot(normalize(vTerrain.xz - cameraPosition.xz + 1e-4), uHazeSunDir), 0.0);
+  return mix(uHazeAway, uHazeSun, s * s * s);
+}
+`;
+const FIELD_SKIP = /* glsl */ `
+  float outside = fieldOutside();
+  if (outside >= 1.0) { gl_FragColor = vec4(fieldHaze(), 1.0); return; }
+`;
+const FIELD_END = /* glsl */ `
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fieldHaze(), smoothstep(0.0, 1.0, outside));
 `;
 
 /**
@@ -1178,26 +1243,31 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     uniforms.uFarGrid = { value: new THREE.Vector4(0, 0, 1, 1) };
   }
 
+  const turned = !!level.camera, field = !!level.field; // a turned view, and ground beside the level (above)
+  if (turned) uniforms.uViewTurn = { value: new THREE.Vector2(1, 0) };
+  if (field) uniforms.uLevelRect = { value: new THREE.Vector4(level.minX, level.minZ, level.minX + level.width, level.minZ + level.depth) };
+
   const light = quality.ground === 'light';
   /** The ground's material: the full painted (or flat) albedo, or with `farAlbedo` the far bake's (#213). Light, water, wear, grid and haze alike. */
   function makeMaterial(farAlbedo) {
     const m = new THREE.MeshLambertMaterial();
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = VERTEX_PARS + shader.vertexShader
+      shader.vertexShader = (field ? '#define TERRAIN_FIELD\n' : '') + VERTEX_PARS + shader.vertexShader
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', VERTEX_MAIN);
       const pars = farAlbedo ? FAR_PARS
         : (ground && (quality.textures === 'lite' || light) ? '#define GROUND_LITE\n' : '') + (ground && light ? '#define GROUND_LIGHT\n' : '') + (ground ? TEXTURE_PARS : '');
-      const albedo = farAlbedo ? ALBEDO_FAR : ground ? ALBEDO_PAINTED : ALBEDO_FLAT;
-      shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + (groundShadow ? GROUND_SHADOW_PARS : '') + FLAT_PARS + pars + (wear ? WEAR_PARS : '') + shader.fragmentShader
+      const albedo = farAlbedo ? (turned ? TURNED_FAR : ALBEDO_FAR) : ground ? (turned ? TURNED_PAINTED : ALBEDO_PAINTED) : ALBEDO_FLAT;
+      shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + (groundShadow ? GROUND_SHADOW_PARS : '') + FLAT_PARS + (turned ? TURN_PARS : '') + pars + (field ? FIELD_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
         .replace('#include <color_fragment>', ALBEDO_BEGIN + albedo + (wear ? (light ? WEAR_ALBEDO_LIGHT : wearAlbedo(!!ground)) : ''))
-        .replace('#include <lights_fragment_begin>', (groundShadow ? TERRAIN_GLSL.lightMask : LIGHT) + (ground ? WATER : '') + (wear && !light ? WEAR_LIGHT : ''))
+        .replace('#include <lights_fragment_begin>', (groundShadow ? TERRAIN_GLSL.lightMask : LIGHT) + (ground ? (turned ? TURNED_WATER : WATER) : '') + (wear && !light ? WEAR_LIGHT : ''))
         .replace('#include <lights_fragment_maps>', '')
         .replace('#include <lights_fragment_end>', '')
         .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
+      if (field) shader.fragmentShader = swapped(shader.fragmentShader, [['#include <clipping_planes_fragment>', FIELD_SKIP], ['#include <fog_fragment>', '#include <fog_fragment>' + FIELD_END]]); // applyHaze fills the fog chunk in after this
     };
-    m.customProgramCacheKey = () => (farAlbedo ? 'terrain grid far' : ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' && !farAlbedo ? ' lite' : '') + (light ? ' light' : '') + (wear ? ' wear' : '') + (groundShadow ? ' mask' : '');
+    m.customProgramCacheKey = () => (farAlbedo ? 'terrain grid far' : ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' && !farAlbedo ? ' lite' : '') + (light ? ' light' : '') + (wear ? ' wear' : '') + (groundShadow ? ' mask' : '') + (turned ? ' turned' : '') + (field ? ' field' : '');
     applyHaze(m);
     return m;
   }
@@ -1257,7 +1327,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   /**
    * The narrow side, in metres, of the finest ground pixel in view (groundFar, #213): the drawing buffer's pixel at
    * the nearest view depth of the ground under the screen's bottom edge (the perspective's closest ground; nine
-   * points of it, each met with the level's real height: within 7 % of a scan of the whole screen on island_03, which FAR_SWITCH.full allows for). The camera does not turn about y, so a pixel's
+   * points of it, each met with the level's real height: within 7 % of a scan of the whole screen on island_03, which FAR_SWITCH.full allows for). The camera does not roll, so a pixel's
    * width on the ground is its view depth times the pixel's angle, on any slope; its other side is longer,
    * except on steep faces turned to the camera (over about 30 degrees), where the bake is a little soft (#213: rock faces).
    * No allocations: scalars and the module's vectors.
@@ -1292,9 +1362,10 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     return b;
   }
 
-  /** The level's height at a world point, bilinear on the height grid (range.min outside it). */
+  /** The level's height at a world point, bilinear on the height grid (outside it range.min, on a level with a field the edge's). */
   function groundAt(x, z) {
-    const u = (x - level.minX) / h.cell, v = (z - level.minZ) / h.cell;
+    let u = (x - level.minX) / h.cell, v = (z - level.minZ) / h.cell;
+    if (field) { u = Math.min(Math.max(u, 0), h.nx - 1); v = Math.min(Math.max(v, 0), h.nz - 1); }
     if (!(u >= 0 && v >= 0 && u <= h.nx - 1 && v <= h.nz - 1)) return range.min;
     const i = Math.min(Math.floor(u), h.nx - 2), j = Math.min(Math.floor(v), h.nz - 2);
     const fu = u - i, fv = v - j, d = h.data, n = h.nx;
@@ -1357,6 +1428,13 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     }
   }
 
+  /** The way the camera looks (view_yaw.js), for the ground's projection; nothing on a level without `camera`. */
+  function setViewYaw(yaw) {
+    if (!turned) return;
+    const a = viewAxes(yaw);
+    uniforms.uViewTurn.value.set(a.rx, -a.rz); // cos and sin
+  }
+
   /** Switches the debug grid overlay (grid_overlay.js) on or off; one shader recompile each way. */
   function setGrid(on) {
     on = !!on;
@@ -1403,5 +1481,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, groundShadow, prewarmVariants, setFar, farSwitch, farInfo };
+  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setViewYaw, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, groundShadow, prewarmVariants, setFar, farSwitch, farInfo };
 }

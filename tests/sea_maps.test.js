@@ -64,3 +64,14 @@ test('sea blocks: a view over land only has no sea; one over the coast or off th
   assert.equal(rectHasSea(blocks, { minX: 30, minZ: -5, maxX: 60, maxZ: 20 }), true); // off the level: sea
   assert.equal(rectHasSea(blocks, { minX: NaN, minZ: 0, maxX: 1, maxZ: 1 }), true);
 });
+
+test('sea blocks: beside a level closed in by slopes (a `field`) there is no sea', () => {
+  const nx = 33, nz = 33;
+  const level = { minX: 0, minZ: 0, width: 32, depth: 32, shore: { cell: 1, nx, nz, data: new Uint8Array(nx * nz).fill(255) } };
+  const beside = { minX: -10, minZ: 4, maxX: 10, maxZ: 12 };
+  assert.equal(rectHasSea(buildSeaBlocks(level), beside), true);
+  const field = { ...level, field: { minX: 4, maxX: 28, minZ: 4, maxZ: 28 } };
+  assert.equal(rectHasSea(buildSeaBlocks(field), beside), false);
+  field.shore = { ...level.shore, data: level.shore.data.slice().fill(0, 10 * nx, 12 * nx) }; // a pool
+  assert.equal(rectHasSea(buildSeaBlocks(field), beside), true, 'a pool in view still moves');
+});
