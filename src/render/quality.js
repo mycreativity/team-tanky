@@ -17,7 +17,7 @@ export const QUALITY_LAYERS = [
   { name: 'shadowMap', levels: ['screen', 'fixed'], default: 'fixed' },
   { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
   { name: 'compression', levels: ['astc', 'off'], default: 'off' },
-  { name: 'propDiscard', levels: ['always', 'band'], default: 'always' },
+  { name: 'propDiscard', levels: ['band', 'always'], default: 'always' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
