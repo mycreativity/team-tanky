@@ -562,6 +562,7 @@ class World:
         self.yard_stones()
         self.field_rows()
         level.props = [p for p in level.props if not (p["kind"].startswith(("bush_", "tuft_")) and level.sample_height(p["x"], p["z"]) < 0.25)]
+        self.thin_pebbles()
         level.detail_rule = self.detail_rule
 
     def put(self, kind, x, z, rot=0.0, scale=1.0, tint=None, lift=0.0):
@@ -846,11 +847,33 @@ class World:
             if p["kind"].startswith(("stone_", "boulder_", "pebbles_", "rock_coast_")) and p["tint"][0] < 1.4 * p["tint"][2] and self.warm(p["x"], p["z"]) > 0.4:
                 p["tint"] = self.vary(r, DESERT_TINT)
 
+    def thin_pebbles(self):
+        """Pebbles have no far model (about 100 triangles at any zoom): one in five stays, half become small
+        stones (14 triangles from afar)."""
+        kept = []
+        for p in self.level.props:
+            if p["kind"].startswith("pebbles_"):
+                u = dice(p["x"], p["z"])
+                if u > 0.7:
+                    continue
+                if u > 0.2:
+                    p["kind"], p["scale"] = lf.STONES[int(u * 1000) % len(lf.STONES)], round(0.45 * p["scale"], 4)
+            kept.append(p)
+        self.level.props = kept
+
     def detail_rule(self, kind, x, z, scale, tint):
         """What fill_detail puts in the desert takes the desert's colours; the salt stays bare but
         for a few pebbles."""
         if kind.startswith(("bush_", "tuft_")) and self.level.sample_height(x, z) < 0.25:
             return None  # in the surf
+        if kind.startswith("stone_") and dice(x, z) > 0.5:
+            return None  # enough stones lie here already (props_view.js draws detail in full at every zoom)
+        if kind.startswith("pebbles_") and self.salt_q[int(round(z / HEIGHT_CELL)), int(round(x / HEIGHT_CELL))] > 1.0:
+            u = dice(x, z)  # as thin_pebbles: few pebbles, some dry tufts instead
+            if u > 0.45:
+                return None
+            if u > 0.25:
+                kind, scale, tint = lf.TUFTS[int(u * 1000) % len(lf.TUFTS)], 1.1 * scale, (1.0, 1.0, 1.0)
         j, i = int(round(z / HEIGHT_CELL)), int(round(x / HEIGHT_CELL))
         d = float(self.des[j, i]) * float(smoothstep(0.85, 1.2, self.oasis_rho[j, i]))
         if kind.startswith(("stone_", "pebbles_", "boulder_")):
@@ -1038,6 +1061,11 @@ def same_speed(gb, delta, pale, gravel):
     wet = np.where(pale > 0.5, np.minimum(wet, slow - share), np.maximum(wet, share))
     new = np.stack([np.zeros_like(g), g, e, p, out[..., 4], slow - wet, wet, out[..., 7]], axis=2)
     return np.where(m[..., None], new, out).astype(np.uint8)
+
+
+def dice(x, z):
+    """0..1, the same for the same spot."""
+    return ((int(round(x * 100)) * 73856093) ^ (int(round(z * 100)) * 19349663)) % 1009 / 1009.0
 
 
 def thread_line(t):
