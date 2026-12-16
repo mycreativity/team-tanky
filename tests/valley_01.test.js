@@ -1,5 +1,5 @@
 // valley_01, the closed valley (levels/valley_01/build.py; the design in wiki Spec-2026-12-16-mule-builder-design, "The
-// field"): it loads, its slopes alone close it with room to spare, units can reach 9 to 10 hectares and nothing beyond, there
+// field"): it loads, its slopes alone close it with room to spare, units can reach 9.3 hectares and nothing beyond, there
 // is no sea, both sides are equally far from everything within 5 %, and both can build about as much.
 
 import { test } from 'node:test';
@@ -7,10 +7,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { propColliders, baseDistance, sampleHeight, sampleNormal } from '../src/world/level.js';
-import { MAX_SLOPE_TAN, TANK_RADIUS, buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
+import { MAX_SLOPE_TAN, TANK_RADIUS, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createTank, createTrackLog, leaveBlocked, planRoute, stepDrive } from '../src/sim/drive.js';
 import { baseOf, createMatch, orderMove, spawnSpot, stepMatch } from '../src/sim/match.js';
+import { dropTow, towPoint } from '../src/sim/salvage.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { canPlace, candidateHexes } from '../src/sim/structures.js';
@@ -24,6 +25,8 @@ const NAME = 'valley_01', ROOT = new URL('..', import.meta.url).pathname;
 const VILLAGE = { x: 231, z: 144 }, BRIDGE = { x: 236, z: 58 }, OASIS = { x: 352, z: 76 };
 const POOLS = [{ x: 128, z: 76 }, { x: 166, z: 210 }, { x: 100, z: 208 }];
 const FAIR = 0.05, SPOTS = 0.1;
+const HA = 9.35, HA_BARE = 9.72; // hectares reachable: as built, and without props and buildings
+const TOP = 8.1; // metres: nothing that can be reached lies higher
 const EDGE = 6; // metres from the level's edge no unit comes
 // A gate across the valley at x 160 and one at x 310, where the three roads pass.
 const GATES = [{ x: 160, north: 45, middle: 144, south: 243 }, { x: 310, north: 59, middle: 149, south: 245 }];
@@ -50,19 +53,26 @@ function reach(n) {
   return { ha: cells * n.cell ** 2 / 1e4, edge, both: r > 0 && regionAt(n, bases[1].x, bases[1].z) === r };
 }
 
-/** The last reachable spot from (x, z) in direction `a`, at the foot of the slope: {x, z, a}. */
-function foot(x, z, a) {
-  let last = null;
-  for (let d = 0; d < 400; d += 0.5) {
-    const px = x + d * Math.cos(a), pz = z + d * Math.sin(a);
-    if (px < level.minX || pz < level.minZ || px > level.minX + level.width || pz > level.minZ + level.depth) break;
-    if (regionAt(nav, px, pz) === home) last = { x: px, z: pz, a };
-  }
-  return last;
+/**
+ * Spots at the foot of the slopes all round the field, at least `step` metres apart: {x, z, a: the way up}. They are the
+ * reachable cells beside ground too steep to drive; `a` points at the steep cells within 5 m.
+ */
+function feet(step) {
+  const out = [];
+  forEachCell(nav, (o, x, z) => {
+    if (nav.region[o] !== home || inBox({ x0: 60, x1: 400, z0: 50, z1: 245 }, x, z)) return;
+    let ux = 0, uz = 0, beside = false;
+    for (let iz = -2; iz <= 2; iz++) for (let ix = -2; ix <= 2; ix++) {
+      const q = o + iz * nav.nx + ix;
+      if (nav.speed[q] > 0 || Math.hypot(nav.gx[q], nav.gz[q]) <= MAX_SLOPE_TAN) continue;
+      ux += ix; uz += iz;
+      beside ||= Math.abs(ix) + Math.abs(iz) === 1;
+    }
+    if (beside && Math.hypot(ux, uz) > 0.5 && out.every((p) => Math.hypot(p.x - x, p.z - z) >= step)) out.push({ x, z, a: Math.atan2(uz, ux) });
+  });
+  return out;
 }
-// Eight points round the valley: two on each long side, one behind each start, the two gullies.
-const FEET = [[72, 136, Math.PI], [390, 156, 0], [140, 130, -Math.PI / 2], [320, 130, -Math.PI / 2], [110, 235, Math.PI / 2], [330, 240, Math.PI / 2],
-  [221, 40, -Math.PI / 2], [240, 250, Math.PI / 2]].map((p) => foot(...p));
+const GULLIES = [{ x: 221, z: 0 }, { x: 239, z: 294 }]; // the level's edge beyond the riverbed's two ends
 
 test('valley_01: the level folder: 460 x 295 m, seen from behind the starts, a field of about 410 x 245 m', () => {
   assert.equal(level.name, NAME);
@@ -78,10 +88,14 @@ test('valley_01: breaks no rule of the level check, and its base sites pass tool
   assert.deepEqual(checkSites(level, level.baseSites), []);
 });
 
-test('valley_01: units reach 9 to 10 hectares, both starts among them, and never the level\'s edge', () => {
+test('valley_01: units reach 9.3 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
   const r = reach(nav);
   console.log(`# reachable ${r.ha.toFixed(2)} ha, at least ${r.edge} m from the level's edge`);
-  assert.ok(r.ha >= 9 && r.ha <= 10, `${r.ha} ha`);
+  assert.ok(r.ha >= 9 && r.ha <= HA + 0.3, `${r.ha} ha`);
+  let top = { h: 0 }; // a notch through the slope adds little ground, but a tank in it stands higher than anywhere in the field
+  forEachCell(nav, (o, x, z) => { const h = sampleHeight(level, x, z); if (nav.region[o] === home && h > top.h) top = { h, x, z }; });
+  console.log(`# the highest reachable ground: ${top.h.toFixed(1)} m at (${top.x}, ${top.z})`);
+  assert.ok(top.h <= TOP, `${top.h.toFixed(1)} m at (${top.x}, ${top.z})`);
   assert.ok(r.both && r.edge > EDGE, `${r.edge} m`);
 });
 
@@ -96,7 +110,7 @@ test('valley_01: the slopes alone close the field, without props or buildings, a
   for (const tan of [MAX_SLOPE_TAN, 1.1, 1.3, 1.4]) {
     const r = limit(tan);
     console.log(`# slopes up to ${tan}: ${r.ha.toFixed(2)} ha, ${r.edge} m from the edge`);
-    assert.ok(r.ha <= 10 && r.edge > EDGE, `at ${tan}: ${r.ha} ha, ${r.edge} m from the edge`);
+    assert.ok(r.ha <= HA_BARE + 0.3 && r.edge > EDGE, `at ${tan}: ${r.ha} ha, ${r.edge} m from the edge`);
   }
   assert.ok(reach(bare).edge > EDGE);
 });
@@ -116,10 +130,11 @@ test('valley_01: nothing of a coast, and the places of the old island that stay'
   assert.ok(count(/^palm_/) >= 10 && count(/^pine_/) >= 20);
 });
 
-test('valley_01: props stand on the ground (a boulder on the slopes sunk a little, the bridge on its strip)', () => {
+test('valley_01: props stand on the ground (boulders and rocks on the slopes sunk a little, the bridge on its strip)', () => {
   for (const p of level.props) {
     const d = p.y - sampleHeight(level, p.x, p.z);
-    assert.ok(Math.abs(d) < 0.02 || (p.kind === 'bridge_old' && Math.abs(d - 0.05) < 0.02) || (p.kind.startsWith('boulder_') && Math.abs(d + 0.3) < 0.02), `${p.kind} at (${p.x}, ${p.z}): ${d.toFixed(2)} m`);
+    assert.ok(Math.abs(d) < 0.02 || (p.kind === 'bridge_old' && Math.abs(d - 0.05) < 0.02) || (p.kind.startsWith('boulder_') && Math.abs(d + 0.3) < 0.02)
+      || (p.kind.startsWith('rock_') && Math.abs(d + 0.4) < 0.02 && regionAt(nav, p.x, p.z) !== home), `${p.kind} at (${p.x}, ${p.z}): ${d.toFixed(2)} m`);
   }
 });
 
@@ -152,7 +167,11 @@ test('valley_01: the riverbed is dry, drivable from gully to gully, crossed anyw
     assert.ok(free, `the bed at (${x.toFixed(0)}, ${z.toFixed(0)}) is closed`);
   }
   assert.ok(lowest > 0.4, `the bed holds water: ${lowest.toFixed(2)} m`);
-  for (const g of [FEET[6], FEET[7]]) assert.ok(sampleHeight(level, g.x, g.z + 12 * Math.sign(g.z - 147)) - sampleHeight(level, g.x, g.z) > 5, `the gully at (${g.x}, ${g.z}) ends in a slope`);
+  for (const g of GULLIES) {
+    let z = g.z;
+    while (regionAt(nav, g.x, z) !== home) z += g.z ? -0.5 : 0.5;
+    assert.ok(sampleHeight(level, g.x, z + (g.z ? 10 : -10)) - sampleHeight(level, g.x, z) > 5, `the gully at (${g.x}, ${z}) ends in a slope`);
+  }
   assert.ok(joined(variant(nav, (n) => { for (const p of [BRIDGE, { x: 260, z: 141 }, { x: 244, z: 231 }]) closeBox(n, box(p, 14)); }), level));
 });
 
@@ -182,37 +201,54 @@ test('valley_01: a tank drives from start to start and back over each road alone
   }
 });
 
-test('valley_01: at eight points along the foot of the slopes a pushed wreck and a unit stay on reachable ground', () => {
-  for (const f of FEET) {
-    const at = `(${f.x.toFixed(0)}, ${f.z.toFixed(0)})`, ux = Math.cos(f.a), uz = Math.sin(f.a);
+test('valley_01: all along the foot of the slopes a pushed wreck, a dropped load and a unit stay on reachable ground', () => {
+  const spots = feet(18), near = (f, d) => nearestDrivable(nav, f.x - d * Math.cos(f.a), f.z - d * Math.sin(f.a), 12, home);
+  assert.ok(spots.length >= 50, `${spots.length} spots`);
+  for (const p of [{ x: 0, z: 147 }, { x: 460, z: 147 }, { x: 140, z: 0 }, { x: 330, z: 0 }, { x: 110, z: 294 }, { x: 330, z: 294 }, ...GULLIES]) {
+    assert.ok(spots.some((f) => Math.hypot(f.x - p.x, f.z - p.z) < 50), `no spot near (${p.x}, ${p.z})`);
+  }
+  let moved = 0, spawned = 0;
+  for (const f of spots) {
+    const at = `(${f.x}, ${f.z})`, ux = Math.cos(f.a), uz = Math.sin(f.a);
     const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1, scrap: false });
-    const mule = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: f.x - 14 * ux, z: f.z - 14 * uz, heading: f.a });
+    const from = near(f, 14), lies = near(f, 5);
+    const mule = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: from.x, z: from.z, heading: Math.atan2(lies.z - from.z, lies.x - from.x) });
     m.tanks = [mule];
-    const w = { id: m.nextId++, side: 1, kind: 'light', x: f.x - 5 * ux, z: f.z - 5 * uz, heading: 0, turret: 0 };
+    const w = { id: m.nextId++, side: 1, kind: 'light', x: lies.x, z: lies.z, heading: 0, turret: 0 };
     m.wrecks.push(w);
-    const start = { x: w.x, z: w.z };
-    for (let k = 0; k < 3; k++) { // three runs into the slope, the last order up on its shoulder
-      orderMove(m, 0, [mule.id], f.x + (k === 2 ? 14 * ux : 0), f.z + (k === 2 ? 14 * uz : 0));
-      for (let n = 0; n < 30 * 8; n++) {
+    for (let k = 0; k < 2; k++) { // two runs into the slope, the second order up on its shoulder
+      orderMove(m, 0, [mule.id], f.x + (k ? 14 * ux : 0), f.z + (k ? 14 * uz : 0));
+      for (let n = 0; n < 30 * 6; n++) {
         stepMatch(m);
         assert.equal(regionAt(nav, w.x, w.z), home, `the wreck at ${at} left the field: (${w.x.toFixed(1)}, ${w.z.toFixed(1)})`);
         assert.equal(regionAt(nav, mule.x, mule.z), home, `the Mule at ${at} left the field: (${mule.x.toFixed(1)}, ${mule.z.toFixed(1)})`);
       }
-      orderMove(m, 0, [mule.id], f.x - 14 * ux, f.z - 14 * uz);
-      for (let n = 0; n < 30 * 4; n++) stepMatch(m);
+      orderMove(m, 0, [mule.id], from.x, from.z);
+      for (let n = 0; n < 30 * 3; n++) stepMatch(m);
     }
-    f.moved = Math.hypot(w.x - start.x, w.z - start.z);
+    if (Math.hypot(w.x - lies.x, w.z - lies.z) > 0.5) moved++;
+    // a Mule killed at the foot with its load hanging up the slope
+    for (const turn of [0, Math.PI / 4, -Math.PI / 4]) {
+      const t = createTank({ id: 98, side: 0, kind: 'salvage', x: f.x, z: f.z, heading: f.a + Math.PI + turn });
+      t.tow = { id: 97, side: 1, kind: 'light', ...towPoint(t, 'light'), heading: t.heading, turret: t.heading };
+      dropTow(m, t);
+      const d = m.wrecks.pop();
+      assert.equal(regionAt(nav, d.x, d.z), home, `the load of a Mule killed at ${at} lies at (${d.x}, ${d.z})`);
+    }
     // a unit that leaves a building whose door looks at the slope
     const spot = spawnSpot(m, 0, 'light', { x: f.x - 12 * ux, z: f.z - 12 * uz, heading: f.a, length: 12, width: 14 });
-    assert.ok(spot && regionAt(nav, spot.x, spot.z) === home, `a unit spawned at ${at} stands outside the field`);
+    if (spot) { // none where rocks fill the place
+      spawned++;
+      assert.equal(regionAt(nav, spot.x, spot.z), home, `a unit spawned at ${at} stands outside the field`);
+    }
     // a unit that stands on the slope itself drives back down, not up
     const t = createTank({ id: 99, side: 0, kind: 'light', x: f.x + 2 * ux, z: f.z + 2 * uz, heading: f.a });
     leaveBlocked(nav, t);
     const p = t.path ? t.path.at(-1) : t;
     assert.equal(regionAt(nav, p.x, p.z), home, `a unit on the slope at ${at} drives out of the field`);
   }
-  console.log(`# wrecks pushed ${FEET.map((f) => f.moved.toFixed(1)).join(', ')} m`);
-  assert.ok(FEET.filter((f) => f.moved > 0.5).length >= 4, 'the wrecks were really pushed');
+  console.log(`# ${spots.length} spots along the foot, the wreck pushed at ${moved}`);
+  assert.ok(moved >= 0.8 * spots.length && spawned >= 0.8 * spots.length, `pushed at ${moved}, spawned at ${spawned}`);
 });
 
 test('valley_01: as many spots to build on for both sides, within 10 %', () => {
