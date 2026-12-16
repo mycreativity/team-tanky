@@ -117,10 +117,11 @@ const FAMILY = {
 const SKY_FADE_HEIGHT = 6; // metres above the foot where the bake's sky visibility stops mattering
 
 // Who casts into the cached shadow map, per `shadows` level.
+const CASTERS_DESERT = ['palm_', 'house_', 'lighthouse', 'watchtower_', 'shipwreck', 'pier_', 'rock_desert_']; // island_04's (#217)
 const CASTERS = {
   off: [],
-  low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_'],
-  high: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_', 'bush_', 'boulder_', 'rubble_', 'stone_'],
+  low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_', ...CASTERS_DESERT],
+  high: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_', 'bush_', 'boulder_', 'rubble_', 'stone_', ...CASTERS_DESERT],
 };
 
 // Contact blobs (L5) per kind prefix: radius at scale 1 in metres and darkness 0..1. Rock
@@ -134,6 +135,12 @@ const BLOBS = [
   ['cliff_', { circle: 1.1, strength: 0.45 }],
   ['massif_', { circle: 1.1, strength: 0.5 }],
   ['hut_', { circle: 1.15, strength: 0.45 }],
+  ['palm_', { radius: 1.6, strength: 0.35 }],
+  ['house_', { circle: 1.15, strength: 0.45 }],
+  ['lighthouse', { circle: 1.25, strength: 0.5 }],
+  ['watchtower_', { circle: 1.2, strength: 0.5 }],
+  ['shipwreck', { circle: 1.15, strength: 0.45 }],
+  ['rock_desert_', { circle: 1.2, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
 const BLOB_GRID_FAR = 4; // ... beyond the screen distance with geometry:screen (createBlobs opts.split)

@@ -1,0 +1,28 @@
+{
+  "blocks": true,
+  "colliders": [
+    [
+      -3.1,
+      0,
+      2.6
+    ],
+    [
+      0,
+      0,
+      3.4
+    ],
+    [
+      3.1,
+      0,
+      2.6
+    ]
+  ],
+  "footprint": [
+    11,
+    7
+  ],
+  "frame": "glTF local frame, metres, Y up; collider circles [dx, dz, r] at scale 1",
+  "front": "long side along x",
+  "height": 4.6,
+  "kind": "rock_desert_b"
+}

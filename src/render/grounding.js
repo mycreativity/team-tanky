@@ -24,6 +24,7 @@ import { bakeAt } from './props_layout.js';
 // blob: [radius in metres at scale 1 (or `fit`: times the model's half-width), darkness].
 export const GROUNDING = [
   ['pine_', { sink: [0.35, 0.5], tilt: 0, band: 0.35, dark: 0.4 }],
+  ['palm_', { sink: [0.15, 0.3], tilt: 0, band: 0.35, dark: 0.35 }],
   ['bush_', { share: [0.15, 0.25], tilt: 0, band: 0.2, dark: 0.45, blob: { fit: 1.3, dark: 0.55 } }],
   ['boulder_', { share: [0.15, 0.28], tilt: 0.6, band: 0.18, dark: 0.35, blob: { fit: 1.35, dark: 0.45 } }],
   ['stone_', { share: [0.2, 0.4], tilt: 0.8, band: 0.08, dark: 0.35, blob: { fit: 1.4, dark: 0.4 } }],
