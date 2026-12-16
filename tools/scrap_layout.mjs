@@ -19,7 +19,7 @@
 // A layout passes (checkLayout) when every item:
 //   - is a known kind, on the level, on dry open drivable ground (every cell within its radius + a tank's + OPEN
 //     is drivable, no water or mud), in the region of both salvage doors, and reachable from both;
-//   - keeps clear of the Tableland, the central plateau (PLATEAU: high ground over both routes), the
+//   - keeps clear of the Tableland, the central plateau (PLATEAU: high ground over both routes; island_03 only), the
 //     base footprints (BASE_CLEAR), the salvage door approach points (DOOR_CLEAR), bridges (BRIDGE_CLEAR) and
 //     the other items;
 //   and the layout as a whole:
@@ -127,7 +127,7 @@ export function context(level) {
 export function spotProblem(c, kind, x, z) {
   const { level, nav } = c, r = bodyRadiusOf(kind);
   if (!(x >= level.minX && x <= level.minX + level.width && z >= level.minZ && z <= level.minZ + level.depth)) return 'off the level';
-  if (inPlateau(x, z, r)) return 'on the plateau';
+  if (level.name === 'island_03' && inPlateau(x, z, r)) return 'on the plateau';
   const o = cellIndex(nav, x, z);
   if (o < 0 || nav.speed[o] === 0) return 'on blocked ground';
   if (nav.mud[o] > 64 || sampleHeight(level, x, z) < WATER_LEVEL + 0.3) return 'in water or mud';
