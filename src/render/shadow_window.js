@@ -174,5 +174,24 @@ export function groundMaskRect(w, level, size, out) {
   return changed;
 }
 
+/**
+ * Tells when the mask has to be drawn again: after every redraw of the sun's map, and also when only the
+ * filter's radius or the mask's rectangle (`rect`, kept up to date here) changed: a pinch while the window
+ * is the whole level.
+ * @returns {(window: object, radius: number) => boolean} call it with every new nextShadowWindow
+ */
+export function createMaskTracker(level, size, rect) {
+  let last = 0; // the filter's radius of the mask's latest drawing
+  let half = 0, x = 0, z = 0; // the window the rectangle was made for: groundMaskRect allocates, so not every frame
+  return (window, radius) => {
+    const h = window.wide ?? window.radius, fx = window.fx ?? window.x, fz = window.fz ?? window.z;
+    const moved = (h !== half || fx !== x || fz !== z) && groundMaskRect(window, level, size, rect);
+    half = h; x = fx; z = fz;
+    if (!moved && !window.redraw && radius === last) return false;
+    last = radius;
+    return true;
+  };
+}
+
 // The 9 taps sit at this share of the radius: the same spread (variance) as the 17, so an edge is as wide.
 export const FEW_TAPS_SPREAD = 0.81;

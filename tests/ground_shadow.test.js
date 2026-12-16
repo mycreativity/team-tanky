@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { groundMaskRect, nextShadowWindow, shadowLimit, WINDOW_SCALE, MOVE_FRACTION, ZOOM_TOLERANCE, GROUND_MASK_MARGIN } from '../src/render/shadow_window.js';
+import { createMaskTracker, groundMaskRect, nextShadowWindow, shadowLimit, WINDOW_SCALE, MOVE_FRACTION, ZOOM_TOLERANCE, GROUND_MASK_MARGIN } from '../src/render/shadow_window.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
@@ -50,6 +50,32 @@ test('groundMaskRect tells whether the rectangle changed', () => {
   const out = {}, w = nextShadowWindow(null, { x: 200, z: 130 }, 24, false, limit);
   assert.equal(groundMaskRect(w, level, SIZE, out), true);
   assert.equal(groundMaskRect(w, level, SIZE, out), false);
+});
+
+test('the mask is drawn again with every redraw of the sun map and every change of the filter, and not otherwise', () => {
+  const BASE = 1.5, rect = {}, stale = createMaskTracker(level, SIZE, rect);
+  let w = null;
+  const step = (x, z, r, dirty = false) => { // as stage.js setShadowFocus
+    w = nextShadowWindow(w, { x, z }, r, dirty, limit);
+    return { redraw: w.redraw, mask: stale(w, BASE * (w.wide ?? w.radius) / w.radius) };
+  };
+  assert.deepEqual(step(200, 130, 24), { redraw: true, mask: true }, 'the first frame');
+  assert.deepEqual(step(200, 130, 24), { redraw: false, mask: false }, 'a still camera');
+  assert.deepEqual(step(203, 131, 24), { redraw: false, mask: false }, 'a small pan inside the window');
+  assert.deepEqual(step(203, 131, 24, true), { redraw: true, mask: true }, 'a felled pine or a new building');
+  assert.deepEqual(step(280, 150, 24), { redraw: true, mask: true }, 'a pan out of the window');
+  // a pinch while the window is the whole level: the sun map stays, the filter widens
+  let redraws = 0, masks = 0, frames = 0, width = null;
+  step(225, 138, 200);
+  for (let r = 200; r <= 320; r += 1) {
+    const s = step(225, 138, r), now = w.wide ?? w.radius;
+    if (s.redraw) redraws++;
+    if (s.mask) masks++;
+    if (width !== null && now !== width) assert.ok(s.mask, `a wider filter at radius ${r}`);
+    width = now; frames++;
+  }
+  assert.equal(redraws, 0, 'the sun map is not drawn again');
+  assert.ok(masks >= 1 && masks < frames / 10, `${masks} masks in ${frames} frames`);
 });
 
 test('the ground shader: one fetch for the sun, the loop only over the movers; taps and the far bake untouched', () => {

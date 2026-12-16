@@ -136,9 +136,9 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
   assert.equal(PRESETS.medium.geometry, 'screen');
   assert.equal(PRESETS.low.geometry, 'screen');
   // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
-  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked', groundShadow: 'mask' });
+  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' });
   assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
-    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked', groundShadow: 'mask' });
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' });
 });
 
 test('trees and farProps layers (#87, #210): the phone presets draw impostors and switch to far props by screen size; high as designed', () => {
@@ -260,12 +260,12 @@ test('groundFar layer (#213): the far bake on medium and low, high keeps the sha
   assert.equal(formatQuality({ ...PRESETS.low, groundFar: 'shader' }, PRESETS.low), 'groundFar:shader');
 });
 
-test('groundShadow layer (#214): the ground shadow mask on medium and low, high keeps the taps', () => {
+test('groundShadow layer (#214): taps on every preset (no gain measured), the mask as an opt-in', () => {
   assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'groundShadow'), { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' });
   assert.equal(PRESETS.high.groundShadow, 'taps');
-  assert.equal(PRESETS.medium.groundShadow, 'mask');
-  assert.equal(PRESETS.low.groundShadow, 'mask');
+  assert.equal(PRESETS.medium.groundShadow, 'taps');
+  assert.equal(PRESETS.low.groundShadow, 'taps');
   // the phone's shadows before #214, for comparison
-  assert.equal(parseQuality('groundShadow:taps', PRESETS.medium).groundShadow, 'taps');
-  assert.equal(formatQuality({ ...PRESETS.low, groundShadow: 'taps' }, PRESETS.low), 'groundShadow:taps');
+  assert.equal(parseQuality('groundShadow:mask', PRESETS.medium).groundShadow, 'mask');
+  assert.equal(formatQuality({ ...PRESETS.low, groundShadow: 'mask' }, PRESETS.low), 'groundShadow:mask');
 });

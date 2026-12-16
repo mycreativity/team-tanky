@@ -30,7 +30,7 @@
 // or it would never show in the default view (target L4).
 
 import * as THREE from 'three';
-import { nextShadowWindow, liveShadowFade, shadowLimit, shadowMapSizeFor, shadowTapsFor, groundMaskRect, FEW_TAPS_SPREAD, GROUND_MASK_SHARE } from './shadow_window.js';
+import { nextShadowWindow, liveShadowFade, shadowLimit, shadowMapSizeFor, shadowTapsFor, createMaskTracker, FEW_TAPS_SPREAD, GROUND_MASK_SHARE } from './shadow_window.js';
 import { createGroundShadow } from './ground_shadow.js';
 
 // Towards the sun (target L1). The level's level.json defines the sun; createStage copies
@@ -395,7 +395,7 @@ export function createStage(canvas, opts = {}) {
   }
   let dirty = true;
   let shadowRedraws = 0;
-  let maskRadius = 0; // the filter's radius of the mask's latest request
+  const maskStale = groundShadow && createMaskTracker(opts.shadowLevel, groundShadow.size, groundShadow.rect);
 
   /** Points a shadow-casting directional light at a square window of half-size r around (x, z). */
   function aimLight(light, x, y, z, r, size) {
@@ -439,17 +439,12 @@ export function createStage(canvas, opts = {}) {
       dirty = true;
     }
     const next = nextShadowWindow(window_, center, radius, dirty, limit);
-    const remade = !window_ || next.viewRadius !== window_.viewRadius || next.fx !== window_.fx || next.fz !== window_.fz;
     window_ = next;
     dirty = false;
     // A window held smaller by the limit has smaller texels: the filter is widened by as
     // much, so a shadow's edge is as wide in metres as without the limit.
     sun.shadow.radius = baseRadius * (next.wide ?? next.radius) / next.radius;
-    // The mask also when only the filter's width or its rectangle changed: a pinch while the window is the whole level.
-    if (groundShadow && ((remade && groundMaskRect(next, opts.shadowLevel, groundShadow.size, groundShadow.rect)) || next.redraw || sun.shadow.radius !== maskRadius)) {
-      maskRadius = sun.shadow.radius;
-      groundShadow.request();
-    }
+    if (groundShadow && maskStale(next, sun.shadow.radius)) groundShadow.request();
     if (!next.redraw) return;
     aimLight(sun, next.x, 0, next.z, next.radius, mapSize);
     sun.shadow.needsUpdate = true;
