@@ -16,7 +16,8 @@ import { groundTones, camoTones, levelCamoTones, contrastOf, oklab, linearOf, he
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
-const { GROUND_COLORS, groundColorsOf } = await import('../src/render/terrain_view.js');
+const { GROUND_COLORS, groundColorsOf, groundContrastOf } = await import('../src/render/terrain_view.js');
+const { TEXTURE_CONTRAST } = await import('../src/render/textures.js');
 
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const rgb8 = (hex) => [16, 8, 0].map((k) => (parseInt(hex.slice(1), 16) >> k) & 255);
@@ -156,11 +157,18 @@ test('ground colours: a level without "groundColors" has exactly the shared ones
   assert.deepEqual(groundColorsOf({ groundColors: { sand: '#cfa566' } }), { ...GROUND_COLORS, sand: '#cfa566' });
 });
 
-test('ground colours: of the levels only island_04 has its own', async () => {
+test('ground contrast: a level without "groundContrast" has exactly the shared one; one with it changes only the channels it names', () => {
+  assert.equal(groundContrastOf({ groundContrast: null }), TEXTURE_CONTRAST);
+  assert.equal(groundContrastOf(undefined), TEXTURE_CONTRAST);
+  assert.deepEqual(groundContrastOf({ groundContrast: { sand_wet: 0.06 } }), { ...TEXTURE_CONTRAST, sand_wet: 0.06 });
+});
+
+test('ground colours and contrast: of the levels only island_04 has its own', async () => {
   for (const name of PLAYABLE) {
     const { level } = await loadLevelFolder(name);
-    if (name === 'island_04') assert.deepEqual(Object.keys(level.groundColors).sort(), ['sand', 'sand_wet']);
+    if (name === 'island_04') assert.deepEqual(Object.keys(level.groundColors).sort(), ['rock', 'sand', 'sand_wet']);
     else assert.equal(groundColorsOf(level), GROUND_COLORS, name);
+    if (name !== 'island_04') assert.equal(groundContrastOf(level), TEXTURE_CONTRAST, name);
   }
 });
 
