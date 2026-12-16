@@ -1,6 +1,6 @@
 // The levels a match can be played on, shared by the server (server/main.js loads them all at
 // start), the protocol (a Play's `level` must be one of them) and the Play overlay (a choice
-// row only when there are two or more). The game always plays island_03 (Tiny); island_01 and
+// row only when there are two or more). The default is island_03 (Tiny), with island_04 beside it as a test (#222); island_01 and
 // island_02 left the game (their folders stay in levels/), so any other level a Play, a hello
 // or a stored 'tanky.level' names is not one of them and falls back to DEFAULT_LEVEL. The
 // first player to tap Play starts the match; the other player, the computer opponent and a
@@ -17,6 +17,9 @@
 
 export const LEVELS = [
   { name: 'island_03', label: 'Tiny', title: 'Tableland', blurb: 'Short drives. Three roads meet at the plateau.' },
+  // Temporary (#222): the owner plays it on the live game before approving it. #221 gives it its name, text and far
+  // ground bake, or it goes out again.
+  { name: 'island_04', label: 'Test', title: 'Island 04', blurb: 'Work in progress. Open ground, green in the west, desert in the east.' },
 ];
 export const DEFAULT_LEVEL = 'island_03'; // Tiny
 export const LEVEL_KEY = 'tanky.level';

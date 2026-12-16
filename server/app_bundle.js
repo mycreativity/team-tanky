@@ -6,7 +6,7 @@
 //                               href=capawesome-live-update-manifest.json is the manifest itself:
 //                               a JSON array of { href, checksum, sizeInBytes }.
 //
-// The bundle is island_03 only: index.html, style.css, src/, vendor/, assets/ and levels/island_03/.
+// The bundle: index.html, style.css, src/, vendor/, assets/ and levels/<name>/ of every level of src/net/levels.js LEVELS.
 // Not version.txt (it changes on every commit, so every bundle would), not ai/, not other levels.
 // bundleId is the first 16 hex characters of the SHA-256 of the manifest text, so an unchanged set
 // of files keeps its id across deploys. The manifest is built once, lazily, on the first /app/*
@@ -19,9 +19,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream';
 import { allowedPath } from './static.js';
+import { LEVELS } from '../src/net/levels.js';
 
 export const BUNDLE_FILES = ['index.html', 'style.css'];
-export const BUNDLE_DIRS = ['src', 'vendor', 'assets', 'levels/island_03'];
+export const BUNDLE_DIRS = ['src', 'vendor', 'assets', ...LEVELS.map((l) => `levels/${l.name}`)];
 export const MANIFEST_FILE = 'capawesome-live-update-manifest.json';
 export const APP_MIN_SHELL = 1;
 

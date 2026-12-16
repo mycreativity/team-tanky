@@ -23,7 +23,7 @@ function makeRoot() {
   const files = {
     'index.html': '<html></html>', 'style.css': 'body{}', 'version.txt': 'abc',
     'src/main.js': 'export {};', 'src/.hidden.js': 'x', 'vendor/three.js': 'three', 'assets/a.png': 'png',
-    'levels/island_03/level.json': '{}', 'levels/island_01/level.json': '{}', 'ai/rts_bot.onnx': 'onnx', 'server/main.js': 'srv',
+    'levels/island_03/level.json': '{}', 'levels/island_04/level.json': '{}', 'levels/island_01/level.json': '{}', 'ai/rts_bot.onnx': 'onnx', 'server/main.js': 'srv',
   };
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -32,12 +32,12 @@ function makeRoot() {
   return root;
 }
 
-test('listBundleFiles: the island_03 browser files, sorted, without version.txt, ai/, other levels or dotfiles', async () => {
+test('listBundleFiles: the browser files with every level of the level choice, sorted, without version.txt, ai/, other levels or dotfiles', async () => {
   const root = makeRoot();
   const list = await listBundleFiles(root);
-  assert.deepEqual(list, ['assets/a.png', 'index.html', 'levels/island_03/level.json', 'src/main.js', 'style.css', 'vendor/three.js']);
+  assert.deepEqual(list, ['assets/a.png', 'index.html', 'levels/island_03/level.json', 'levels/island_04/level.json', 'src/main.js', 'style.css', 'vendor/three.js']);
   const real = await listBundleFiles(ROOT);
-  for (const f of ['index.html', 'style.css', 'src/main.js', 'levels/island_03/level.json']) assert.ok(real.includes(f), f);
+  for (const f of ['index.html', 'style.css', 'src/main.js', 'levels/island_03/level.json', 'levels/island_04/level.json']) assert.ok(real.includes(f), f);
   for (const f of ['src/platform/app.js', 'src/platform/live_update.js', 'src/platform/update_notice.js']) assert.ok(real.includes(f), `the app's live update ships in the bundle: ${f}`);
   assert.ok(!real.includes('version.txt'));
   assert.ok(!real.some((f) => f.startsWith('levels/island_01/') || f.startsWith('ai/') || f.split('/').some((p) => p.startsWith('.'))));

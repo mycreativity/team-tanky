@@ -2,7 +2,7 @@
 
 A Capacitor 8 shell around the game, one project for both platforms (`android/`, `ios/`). The APK
 (and the iOS app) carries a copy of the game's browser files (the
-live-update bundle: `index.html`, `style.css`, `src/`, `vendor/`, `assets/`, `levels/island_03/`,
+live-update bundle: `index.html`, `style.css`, `src/`, `vendor/`, `assets/`, `levels/<name>/` of every level in `src/net/levels.js`,
 see `server/app_bundle.js`). After that, it updates them from the server with
 `@capawesome/capacitor-live-update` in manifest mode. Only changed files are downloaded. The game
 checks once at start, after the level has loaded. If that check finishes outside a match (start

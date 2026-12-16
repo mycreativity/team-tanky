@@ -31,7 +31,7 @@ const WAIT = 15;
 const TRIO = ['island_01', 'island_02', 'island_03']; // the lobby tests choose among three; the game lists one
 
 test('the level list: only Tiny, also the default; a stored or other level is not one; the choice remembered in try/catch', () => {
-  assert.deepEqual(LEVELS.map((l) => [l.name, l.label]), [['island_03', 'Tiny']]);
+  assert.deepEqual(LEVELS.map((l) => [l.name, l.label]), [['island_03', 'Tiny'], ['island_04', 'Test']]);
   assert.equal(DEFAULT_LEVEL, 'island_03');
   assert.ok(!isLevel('island_01') && !isLevel('island_02'), 'Large and Small left the game');
   assert.ok(isLevel('island_03') && !isLevel('test_patch') && !isLevel(null) && !isLevel('__proto__'));
@@ -455,9 +455,9 @@ async function until(cond, what, ms = 5000) {
   }
 }
 
-test('server: only Tiny is at hand; a page on another island is moved to it; a Play naming Large plays Tiny', async () => {
+test('server: Tiny and the test island (#222) are at hand; a page on another island is moved to it; a Play naming Large plays Tiny', async () => {
   await withServer({}, async (server) => {
-    assert.deepEqual([...server.levels.keys()], ['island_03']);
+    assert.deepEqual([...server.levels.keys()], ['island_03', 'island_04']);
     const b = page(server.port, 'island_03'), c = page(server.port, 'island_03');
     await until(() => b.welcome() && c.welcome(), 'both welcomed');
     b.client.send({ type: 'play', level: 'island_01' }); // a remembered choice of Large: dropped

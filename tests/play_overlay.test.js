@@ -2,15 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { endChoices, islandCards, matchLength, overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
-import { LEVELS as GAME_LEVELS, levelPicture } from '../src/net/levels.js';
+import { DEFAULT_LEVEL, LEVELS as GAME_LEVELS, levelPicture } from '../src/net/levels.js';
 import { afterLeave, leaveRowModel, LEAVE_TEXT } from '../src/ui/leave_match.js';
 
 // The overlay's choice row is generic: it shows for two or more levels. The game lists one (Tiny).
 const LEVELS = [{ name: 'island_01', label: 'Large' }, { name: 'island_02', label: 'Small' }, { name: 'island_03', label: 'Tiny' }];
 const NAMED = [{ name: 'island_03', label: 'Tiny', title: 'Tableland', blurb: 'Short drives.' }];
 
-test('the game\'s one level (Tableland, Tiny): one island card, presented, no choice; none on the end screen', () => {
-  const start = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03' }).start;
+const ONE = GAME_LEVELS.slice(0, 1);
+
+test('a game with one level (Tableland, Tiny): one island card, presented, no choice; none on the end screen', () => {
+  const start = overlayModel({ connected: true, state: 'idle', levels: ONE, choice: 'island_03' }).start;
   assert.equal(start.pick, false, 'one island is not a choice');
   assert.equal(start.cards.length, 1);
   assert.deepEqual(start.cards[0], {
@@ -18,8 +20,14 @@ test('the game\'s one level (Tableland, Tiny): one island card, presented, no ch
     picture: 'assets/levels/island_03.jpg', selected: false, disabled: false,
   });
   assert.equal(start.note, null, 'nobody has chosen yet: no "This match is on…"');
-  assert.equal(endChoices({ levels: GAME_LEVELS, endChoice: 'island_03', connected: true }), null);
-  assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: { winner: 0, reason: 'base' }, levels: GAME_LEVELS, endChoice: 'island_03' }).card.choices, null);
+  assert.equal(endChoices({ levels: ONE, endChoice: 'island_03', connected: true }), null);
+  assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: { winner: 0, reason: 'base' }, levels: ONE, endChoice: 'island_03' }).card.choices, null);
+});
+
+test('the live start screen: a choice of Tableland and the temporary test island (#222), Tableland pressed', () => {
+  const start = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: DEFAULT_LEVEL }).start;
+  assert.equal(start.pick, true);
+  assert.deepEqual(start.cards.map((c) => [c.name, c.title, c.size, c.selected]), [['island_03', 'Tableland', 'Tiny', true], ['island_04', 'Island 04', 'Test', false]]);
 });
 
 test('every live level has a proper name, its size as a note, a line about the match and a picture', () => {
