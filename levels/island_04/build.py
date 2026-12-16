@@ -872,7 +872,7 @@ class World:
             u = dice(x, z)  # as thin_pebbles: few pebbles, some dry tufts instead
             if u > 0.45:
                 return None
-            if u > 0.25:
+            if u > 0.12:
                 kind, scale, tint = lf.TUFTS[int(u * 1000) % len(lf.TUFTS)], 1.1 * scale, (1.0, 1.0, 1.0)
         j, i = int(round(z / HEIGHT_CELL)), int(round(x / HEIGHT_CELL))
         d = float(self.des[j, i]) * float(smoothstep(0.85, 1.2, self.oasis_rho[j, i]))

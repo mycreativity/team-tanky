@@ -216,6 +216,12 @@ test('island_04: every prop stands on the ground within 0.02 m (the bridge 5 cm 
   }
 });
 
+test('island_04: no bush or tuft stands in the sea', async () => {
+  const { level } = await loadLevelFolder(NAME);
+  const wet = level.props.filter((p) => /^(bush|tuft)_/.test(p.kind) && sampleHeight(level, p.x, p.z) < 0.2);
+  assert.deepEqual(wet.map((p) => `${p.kind} at (${p.x}, ${p.z})`), []);
+});
+
 test('island_04: no 20 x 20 m window of open land is empty', async () => {
   const { level } = await island();
   const { windows, empty } = emptyWindows(level);

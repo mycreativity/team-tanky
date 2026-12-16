@@ -202,6 +202,10 @@ test('broken level files give a clear error', () => {
     'ground colours no object': bad((m) => { m.groundColors = '#cfa566'; }),
     'ground colour of no channel': bad((m) => { m.groundColors = { snow: '#ffffff' }; }),
     'ground colour no #rrggbb': bad((m) => { m.groundColors = { sand: 'ochre' }; }),
+    'ground contrast no object': bad((m) => { m.groundContrast = 0.5; }),
+    'ground contrast of no channel': bad((m) => { m.groundContrast = { snow: 0.5 }; }),
+    'ground contrast no number': bad((m) => { m.groundContrast = { sand: '0.5' }; }),
+    'ground contrast above 2': bad((m) => { m.groundContrast = { sand: 2.5 }; }),
   };
   for (const [what, text] of Object.entries(texts)) assert.throws(() => parseLevelJson(text), /^Error: Invalid level: /, what);
   // The brief's own list.
