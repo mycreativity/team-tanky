@@ -19,6 +19,7 @@ export const QUALITY_LAYERS = [
   { name: 'compression', levels: ['astc', 'off'], default: 'off' },
   { name: 'groundFar', levels: ['baked', 'shader'], default: 'shader' },
   { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' },
+  { name: 'propDiscard', levels: ['band', 'always'], default: 'always' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -74,10 +75,11 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   the OnePlus 7's bottleneck), and a smaller download. It only applies to the medium size
  *   (textures:medium and lite); textures:high always loads the JPG/PNG, so high stays as designed.
  * - groundFar:baked on medium and low (#213): zoomed out, where the finest ground pixel in view is coarser than the
- *   texels of the level's far bake (12.5 cm; the painted albedo of the whole island composited offline,
- *   levels/<name>/ground_far.tktx, tools/textures/bake_ground_far.mjs), the ground reads its albedo in one fetch
- *   instead of blending two channels over the 15-layer array (#89: the texture fetches were the OnePlus 7's
- *   bottleneck). Light, the visibility bake, live shadows, wear, standing water, grid and haze are as close in.
+ *   12.5 cm texels of the level's far bake (on low a little sooner: ground_far.js FAR_SWITCH), the ground reads its
+ *   albedo in one fetch instead of blending two channels over the 15-layer array (#89: the texture fetches were the
+ *   OnePlus 7's bottleneck). The bake is the painted albedo of the whole island composited offline
+ *   (levels/<name>/ground_far.tktx, tools/textures/bake_ground_far.mjs) and loads after the first frame. Light, the
+ *   visibility bake, live shadows, wear, standing water, grid and haze are as close in.
  *   On low it replaces ground:light there, so weak GPUs get the full painted look back zoomed out. A level without a
  *   bake, a GPU without ASTC or a failed load keeps the shader at every zoom (a console note). high keeps
  *   groundFar:shader, the look as designed; ?q=groundFar:shader gives the phone the ground before #213.
@@ -86,6 +88,13 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   ground or decal pixel reads them with one fetch instead of 17 depth comparisons. The tanks' shadows and the
  *   shadows on props and tanks are filtered per pixel as before. high keeps groundShadow:taps, the look as
  *   designed; ?q=groundShadow:taps gives a phone the shadows before #214.
+ * - propDiscard:always on every preset (#212): the props as before. The opt-in ?q=propDiscard:band draws a tree
+ *   or rock fully inside one level of detail with a fragment shader without `discard` (props_view.js: a second
+ *   material without the LOD_DITHER define), so a phone GPU could reject its hidden pixels early; only the
+ *   instances inside a cross-fade band (and the refill margin round it) keep the dithering shader, from a second
+ *   small mesh per model part. The picture is the same. Measured on an M3 Pro it is no faster (130 and 350 m view
+ *   width) to 4-5 % slower (180 m: a third more prop draw calls), so it stays off until a phone shows a gain.
+ *   The impostors keep their shader either way (it discards for the quad's alpha anyway).
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay

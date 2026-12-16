@@ -12,7 +12,10 @@
 //   water_field      src/render/water_field.js, the code that turns mud and puddles into water and wetness
 //   textures         every assets/textures/*.jpg (the 15 ground layers, at the medium size)
 //   albedoShader     terrain_view.js GROUND_ALBEDO_SOURCE: the bake's GLSL and the constants behind its uniforms
-// Not hashed: the bake page and tool themselves, and GROUND_LITE / GROUND_LIGHT variants (the bake is the full path).
+//   encoding         what code outside the GLSL does to the shader's inputs, by its results on fixed values, so that only a
+//                    changed result counts: the size the ground layers are baked at (textures.js TEXTURE_SIZES.medium), the
+//                    layers' colour scale (textures.js balance), the height texture (terrain_view.js heightOffsetOf, encodeHeights)
+// Not hashed: how textures.js decodes and resizes the JPGs; the bake page and tool themselves, and GROUND_LITE / GROUND_LIGHT variants (the bake is the full path).
 //
 // Node only. The caller registers tests/helpers/three_loader.mjs first (terrain_view.js imports three).
 
@@ -24,9 +27,24 @@ const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 /** Source text without comments and blank lines: an edited comment does not make the bake stale. */
 const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
 
-/** {name: sha256} of the far bake's inputs for levels/<name>/ under `root`. */
-export async function groundFarInputs(root, name) {
-  const { GROUND_ALBEDO_SOURCE } = await import('../../src/render/terrain_view.js');
+/** The `encoding` input (header): the results as text, 9 digits. */
+export function encodingText({ TEXTURE_SIZES, balance, heightOffsetOf, encodeHeights }) {
+  const range = { min: -6, max: 33.3 };
+  const offset = heightOffsetOf(range);
+  return JSON.stringify({
+    size: TEXTURE_SIZES.medium,
+    balance: balance([0.2, 0.4, 0.05], { r: 0.3, g: 0.1, b: 0.7 }).toArray().map((v) => v.toPrecision(9)),
+    offset,
+    heights: [...encodeHeights([range.min, -0.01, 0, 0.01, 1.23, 13.5, 26.07, range.max], offset)],
+  });
+}
+
+/**
+ * {name: sha256} of the far bake's inputs for levels/<name>/ under `root`. `modules`: the modules' values the hashes are
+ * taken from, for the test (default: the game's own).
+ */
+export async function groundFarInputs(root, name, modules = null) {
+  const { GROUND_ALBEDO_SOURCE, ...used } = modules ?? { ...await import('../../src/render/terrain_view.js'), ...await import('../../src/render/textures.js') };
   const dir = path.join(root, 'levels', name);
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'level.json'), 'utf8'));
   const file = (f) => sha(fs.readFileSync(path.join(dir, f)));
@@ -38,6 +56,7 @@ export async function groundFarInputs(root, name) {
     decals: file(meta.decals),
     frame: sha(JSON.stringify({ origin: meta.origin, size: meta.size, height: pick(meta.height), ground: pick(meta.ground), pathDir: meta.pathDir ? pick(meta.pathDir) : null })),
     water_field: sha(code(fs.readFileSync(path.join(root, 'src', 'render', 'water_field.js'), 'utf8'))),
+    encoding: sha(encodingText(used)),
     albedoShader: sha([code(GROUND_ALBEDO_SOURCE.vertex), code(GROUND_ALBEDO_SOURCE.fragment), JSON.stringify(GROUND_ALBEDO_SOURCE.constants)].join('\n')),
   };
   if (meta.pathDir) out.path_dir = file(meta.pathDir.file);

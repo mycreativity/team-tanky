@@ -32,11 +32,10 @@ export function track(response, path) {
  * Registers what the page will fetch, with the sizes from the size lists (levels/<name>/sizes.json,
  * assets/sizes.json; tools/write_sizes.mjs), before the first byte. `textures`: whether the painted
  * ground loads (not with textures:low); `compressed`: as ASTC (#135: assets/compressed/ and the
- * atlas.json, not the JPG/PNG); `groundFar`: whether the level's far bake loads (#213, ground_far.*, when the
- * level has one). A missing or broken list registers nothing for that part:
+ * atlas.json, not the JPG/PNG). A missing or broken list registers nothing for that part:
  * the files then count as they start (an equal weight each), and the page loads all the same.
  */
-export async function expectSizes(levelName, { textures = true, compressed = false, groundFar = false, fetchFn = globalThis.fetch.bind(globalThis), into = progress } = {}) {
+export async function expectSizes(levelName, { textures = true, compressed = false, fetchFn = globalThis.fetch.bind(globalThis), into = progress } = {}) {
   const list = async (url) => {
     try {
       const r = await fetchFn(url);
@@ -46,7 +45,7 @@ export async function expectSizes(levelName, { textures = true, compressed = fal
     }
   };
   const [level, assets] = await Promise.all([list(`levels/${levelName}/sizes.json`), list('assets/sizes.json')]);
-  if (level?.files) for (const [path, n] of Object.entries(level.files)) if (groundFar || !/\/ground_far\.\w+$/.test(path)) into.expect(path, n);
+  if (level?.files) for (const [path, n] of Object.entries(level.files)) into.expect(path, n);
   if (assets?.files) {
     for (const [path, n] of Object.entries(assets.files)) {
       const ground = compressed

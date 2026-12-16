@@ -383,29 +383,7 @@ export function makeAtlasTexture(atlas) {
   return t;
 }
 
-/** The far bake's files in a level's folder (#213): `${GROUND_FAR_FILE}.tktx` and its sidecar `.json`. */
-export const GROUND_FAR_FILE = 'ground_far';
-
-/**
- * The level's far bake (#213, groundFar:baked; tools/textures/bake_ground_far.mjs): levels/<name>/ground_far.json
- * ({width, height, minX, minZ, texel, block, inputs}) and ground_far.tktx, the island's painted albedo top-down,
- * sRGB ASTC with every mip level. Resolves {compressed: parseTktx's result, meta}; null when the level has no bake
- * (the sidecar answers 404); throws on anything else (a network error, a file that does not match its sidecar).
- */
-export async function loadGroundFar(levelName, base = 'levels/') {
-  const dir = `${base}${levelName}/`;
-  const head = await fetch(dir + GROUND_FAR_FILE + '.json', { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-  if (head.status === 404) return null;
-  if (!head.ok) throw new Error(`Could not load ${dir}${GROUND_FAR_FILE}.json: HTTP ${head.status}`);
-  const meta = await track(head, dir + GROUND_FAR_FILE + '.json').json();
-  const compressed = parseTktx(await (await fetchBlob(dir + GROUND_FAR_FILE + '.tktx')).arrayBuffer());
-  if (compressed.width !== meta.width || compressed.height !== meta.height || compressed.layers !== 1 || !(meta.texel > 0)) {
-    throw new Error(`${dir}${GROUND_FAR_FILE}.tktx does not match its sidecar`);
-  }
-  return { compressed, meta };
-}
-
-/** The GPU texture of a far bake (loadGroundFar's result): sRGB ASTC, every mip level from the file, clamped at the level's edge. */
+/** The GPU texture of a far bake (ground_far.js loadGroundFar's result): sRGB ASTC, every mip level from the file, clamped at the level's edge. */
 export function makeGroundFarTexture(far) {
   const c = far.compressed;
   const t = new THREE.CompressedTexture(c.mipmaps, c.width, c.height, astcFormat(c));
