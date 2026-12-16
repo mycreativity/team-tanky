@@ -55,7 +55,7 @@ const SKY_FLOOR = 0.45; // sky light kept at the bake's sky visibility 0
 const NORMAL_REACH = 1.0; // metres either side for the normal
 // groundFar:baked (#213): the far material draws once the finest ground pixel in view is FAR_ON bake texels wide
 // (its narrow side), and the full one again below FAR_OFF (hysteresis: no flicker at the switch).
-export const FAR_ON = 1.1, FAR_OFF = 1.0;
+export const FAR_ON = 1.15, FAR_OFF = 1.07;
 
 // Flat albedo per ground channel (sRGB), from the visual targets; GROUND order. Also the ground's colours
 // the camo tones lean towards (camo_tones.js, via tank_view.js).
@@ -500,20 +500,20 @@ export function createAlbedoBakeMaterial(uniforms) {
   });
 }
 
-// The far material's albedo: one fetch from the bake (uFarBias: a LOD bias, 0), and what else the
+// The far material's albedo: one fetch from the bake (FAR_BIAS levels sharper), and what else the
 // painted albedo leaves for the light, wear and water: the standing-water mask and wetness
 // (WATER_MASK, live: they are not albedo) and the metres per pixel (gMpp, for the water's glints).
+const FAR_BIAS = -0.25; // mip levels: the smallest difference from the full shader (#213: it gives back the sharpness the bake's 2 x 2 average and bilinear fetch take)
 const FAR_PARS = /* glsl */ `
 uniform sampler2D uGroundFar;
 uniform vec4 uFarGrid; // minX, minZ, 1 / width, 1 / depth of the bake (rows from minZ)
-uniform float uFarBias;
 uniform sampler2D uWater;
 uniform vec3 uSkyZenith, uSkyGrazing;
 `;
 const ALBEDO_FAR = /* glsl */ `
   {
     vec2 wxz = vTerrain.xz;
-    diffuseColor.rgb = texture(uGroundFar, (wxz - uFarGrid.xy) * uFarGrid.zw, uFarBias).rgb;
+    diffuseColor.rgb = texture(uGroundFar, (wxz - uFarGrid.xy) * uFarGrid.zw, ${FAR_BIAS.toFixed(2)}).rgb;
     float slope = length(terrainN.xz) / max(terrainN.y, 1e-3);
 ${WATER_MASK}
     vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
@@ -1153,7 +1153,6 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     Object.assign(uniforms, {
       uGroundFar: { value: makeGroundFarTexture(far) },
       uFarGrid: { value: new THREE.Vector4(m.minX, m.minZ, 1 / (m.width * m.texel), 1 / (m.height * m.texel)) },
-      uFarBias: { value: 0 },
     });
   }
 
@@ -1240,8 +1239,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
 
   /**
    * The narrow side, in metres, of the finest ground pixel in view (groundFar, #213): the drawing buffer's pixel at
-   * the nearest view depth of the ground under the screen's bottom edge (the perspective's closest ground; three
-   * points of it, each met with the level's real height). The camera does not turn about y, so a pixel's
+   * the nearest view depth of the ground under the screen's bottom edge (the perspective's closest ground; nine
+   * points of it, each met with the level's real height: within 7 % of a scan of the whole screen on island_03, which FAR_OFF allows for). The camera does not turn about y, so a pixel's
    * width on the ground is its view depth times the pixel's angle, on any slope; its other side is longer.
    * No allocations: scalars and the module's vectors.
    */
@@ -1250,8 +1249,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     const pxAngle = 2 * Math.tan((camera.fov * Math.PI) / 360) / (camera.zoom * Math.max(1, buffer.y));
     camera.getWorldDirection(forward);
     let depth = Infinity;
-    for (let i = -1; i <= 1; i++) {
-      ray.set(i, -1, 0.5).unproject(camera).sub(camera.position).normalize();
+    for (let i = -4; i <= 4; i++) {
+      ray.set(i / 4, -1, 0.5).unproject(camera).sub(camera.position).normalize();
       const t = groundHit(camera.position, ray);
       if (t < Infinity) depth = Math.min(depth, t * ray.dot(forward));
     }
