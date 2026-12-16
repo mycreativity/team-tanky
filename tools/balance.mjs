@@ -12,6 +12,9 @@
 //                                            baseline, change RULES, run again with the same file and seed count.
 //   node tools/balance.mjs --bots [seeds] [--no-artillery]    bot against bot duels on the three islands, default 8;
 //                                            --no-artillery: bots without the Scorpion (createBot `artillery: false`, story 01)
+//                                            --level <name[,name]>: these levels instead (also one that is not in the choice yet)
+//                                            --swap: side 0 takes the massif base (swapBases), to tell the base's share from the side index's
+//                                            --from <seed>: the first seed (default 1), to spread a long run over processes
 //
 // Cases (CASES): the three equal-money set-ups of the brief (5 light against 2 heavy, 500K
 // against 500K, 50 m, 25 m and 70 m apart, the heavies holding at 70 m), 1-on-1 for each pair
@@ -139,15 +142,27 @@ export function measure(arena, c, seeds) {
   return { win: win.map(pct), draw: pct(draw), value: value.map((v) => Math.round(v / seeds)), time: time / seeds, firstDeath };
 }
 
-/** `seeds` bot-against-bot duels on each of `names`: one row per level {name, wins, reasons, bought, salvaged, time}. */
-export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artillery = true } = {}) {
+/** `level` with the two sides' bases changed over: side 0 starts at the massif base, side 1 at the bay base; the ground, props and scrap stay. */
+export function swapBases(level) {
+  return {
+    ...level,
+    bases: level.bases.map((b) => ({ ...b, kind: b.kind === 'bay' ? 'massif' : 'bay' })), // match.js baseOf: side 0's is the 'bay'
+    baseSites: level.baseSites.map((s) => ({ ...s, side: 1 - s.side })).sort((a, b) => a.side - b.side), // level.js: [side 0's, side 1's]
+  };
+}
+
+/**
+ * `seeds` bot-against-bot duels (seeds `from` and on) on each of `names`, with `swap` on swapped bases (swapBases): one row
+ * per level {name, seeds, swap, wins (by side index), draws, reasons, bought, salvaged, time, median, hqsDown}.
+ */
+export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artillery = true, swap = false, from = 1 } = {}) {
   const rows = [];
   for (const name of names) {
-    const level = await loadLevelFromDisk(ROOT, name);
+    const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
     const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 })), volleys = [0, 0];
-    let time = 0, hqsDown = 0;
+    let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
-    for (let seed = 1; seed <= seeds; seed++) {
+    for (let seed = from; seed < from + seeds; seed++) {
       const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
       const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, artillery })));
       while (!m.result && m.time < RULES.matchTime + 1) {
@@ -159,6 +174,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
         }
       }
       if (m.result?.winner === 0 || m.result?.winner === 1) wins[m.result.winner]++;
+      else draws++;
       reasons[m.result?.reason ?? 'none'] = (reasons[m.result?.reason ?? 'none'] ?? 0) + 1;
       time += m.time;
       lengths.push(m.time);
@@ -167,7 +183,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
     }
     lengths.sort((a, b) => a - b);
     const median = seeds % 2 ? lengths[(seeds - 1) / 2] : (lengths[seeds / 2 - 1] + lengths[seeds / 2]) / 2;
-    rows.push({ name, seeds, wins, reasons, bought, volleys, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, median, hqsDown });
+    rows.push({ name, seeds, swap, wins, draws, reasons, bought, volleys, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, median, hqsDown });
   }
   return rows;
 }
@@ -176,9 +192,9 @@ export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
   const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery}`;
   return [
-    '| level | wins 0 / 1 | win share 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
-    '|---|---|---|---|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
+    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.name}${r.swap ? ' (bases swapped)' : ''} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${r.draws} | ${r.wins.map((w) => `${((100 * w) / Math.max(1, r.wins[0] + r.wins[1])).toFixed(1)} %`).join(' / ')} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
   ].join('\n');
 }
 
@@ -194,7 +210,10 @@ function delta(now, was, digits = 0) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  if (argv[0] === '--bots') return console.log(botTable(await botDuels(Number(argv[1]) || 8, undefined, { artillery: !argv.includes('--no-artillery') })));
+  if (argv[0] === '--bots') {
+    const names = argAfter(argv, '--level')?.split(',');
+    return console.log(botTable(await botDuels(Number(argv[1]) || 8, names, { artillery: !argv.includes('--no-artillery'), swap: argv.includes('--swap'), from: Number(argAfter(argv, '--from')) || 1 })));
+  }
   if (argv.includes('--baseline') && !argAfter(argv, '--baseline')) throw new Error('--baseline needs a file: node tools/balance.mjs [seeds] --baseline <file.json>');
   const baselineFile = argAfter(argv, '--baseline');
   const seeds = Number(argv.find((a, i) => /^\d+$/.test(a) && argv[i - 1] !== '--baseline')) || 40;

@@ -61,6 +61,23 @@ test('balance table has reasons from {base, damage, draw} only and a salvaged co
   assert.match(botTable(rows), /salvaged/);
 });
 
+test('bot duels on swapped bases and from a later seed: swapBases changes only who starts where', async () => {
+  const { botDuels, botTable, swapBases } = await import('../tools/balance.mjs');
+  const { loadLevelFromDisk } = await import('../server/level_fs.js');
+  const { baseOf } = await import('../src/sim/match.js');
+  const level = await loadLevelFromDisk(new URL('..', import.meta.url).pathname, 'island_03'), other = swapBases(level);
+  for (const s of [0, 1]) {
+    const a = baseOf(level, 1 - s), b = baseOf(other, s);
+    assert.deepEqual([b.x, b.z], [a.x, a.z]);
+    assert.deepEqual(other.baseSites[s], { ...level.baseSites[1 - s], side: s });
+  }
+  assert.equal(swapBases(other).bases[0].kind, level.bases[0].kind);
+  assert.equal(other.props, level.props);
+  const [row] = await botDuels(1, ['island_03'], { swap: true, from: 7 });
+  assert.equal(row.wins[0] + row.wins[1] + row.draws, 1);
+  assert.match(botTable([row]), /island_03 \(bases swapped\)/);
+});
+
 test('the Hare (buggy) against the Jackal: the light tank wins most 1-on-1 fights, and one light beats two buggies', () => {
   const one = measure(arena, byName('1B v 1L'), SEEDS), two = measure(arena, byName('2B v 1L'), SEEDS);
   console.log(`# light wins ${one.win[1]} % against one buggy, ${two.win[1]} % against two`);
