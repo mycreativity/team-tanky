@@ -64,7 +64,7 @@
 
 import { someCircleNear } from './structures.js';
 import { hash2, DEFAULT_SEED } from './rng.js';
-import { sampleHeight } from '../world/level.js';
+import { isTreeKind, sampleHeight } from '../world/level.js';
 import { shatterDown, startFall } from './trees.js';
 import { RULES } from './rules.js';
 
@@ -85,7 +85,7 @@ export const DESTRUCTION = {
 };
 
 const ALL = (1 << CLUMPS) - 1;
-const isTree = (p) => p.blocks && p.kind.startsWith('pine_'); // as trees.js isPine
+const isTree = (p) => p.blocks && isTreeKind(p.kind); // as trees.js isPine
 const popcount = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
 const TAU = Math.PI * 2;
 

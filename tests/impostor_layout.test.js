@@ -7,15 +7,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import {
-  ATLAS_FILES, atlasSize, CELL_H, CELL_W, cellOrigin, frameBlend, frameDirection, frameFor, hasImpostor, IMPOSTOR_AZIMUTHS,
-  IMPOSTOR_ELEVATIONS, IMPOSTOR_KINDS, IMPOSTOR_MIN_DISTANCE, IMPOSTOR_REFERENCE_DISTANCE, impostorDistanceFor, linearToSrgbByte,
+  ATLASES, atlasFilesFor, atlasNamesFor, atlasSize, CELL_H, CELL_W, cellOrigin, frameBlend, frameDirection, frameFor, hasImpostor, IMPOSTOR_AZIMUTHS,
+  IMPOSTOR_ELEVATIONS, IMPOSTOR_MIN_DISTANCE, IMPOSTOR_REFERENCE_DISTANCE, impostorDistanceFor, linearToSrgbByte,
   octDecode, octEncode, pixelsPerMetre,
 } from '../src/render/impostor_layout.js';
-import { LOD_BAND, LOD_DISTANCE, LOD_REFERENCE_HEIGHT, MID_KINDS } from '../src/render/props_layout.js';
+import { LOD_BAND, LOD_DISTANCE, LOD_REFERENCE_HEIGHT } from '../src/render/props_layout.js';
 import { crc32, dilateView, downsampleView, encodePng, writeView } from '../tools/impostor_lib.mjs';
 
 const MODELS = new URL('../assets/models/', import.meta.url);
-const meta = JSON.parse(fs.readFileSync(new URL(ATLAS_FILES.meta, MODELS), 'utf8'));
+const metas = Object.entries(ATLASES).map(([name, a]) => ({ name, ...a, meta: JSON.parse(fs.readFileSync(new URL(a.files.meta, MODELS), 'utf8')) }));
+const meta = { kinds: metas.flatMap((m) => m.meta.kinds) };
 const close = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 
 test('the impostor switch goes by pixels on screen, never before the far models are in', () => {
@@ -44,26 +45,37 @@ test('an impostor is never magnified: at the switch a pine has no more pixels th
   }
 });
 
-test('the atlas files match the layout: every pine kind, every view, its size', () => {
-  assert.deepEqual(IMPOSTOR_KINDS, MID_KINDS);
-  assert.ok(hasImpostor('pine_tall_a') && !hasImpostor('bush_a') && !hasImpostor('rock_tor_a'));
-  assert.equal(meta.azimuths, IMPOSTOR_AZIMUTHS);
-  assert.deepEqual(meta.elevations, [...IMPOSTOR_ELEVATIONS]);
-  assert.deepEqual(meta.cell, [CELL_W, CELL_H]);
-  const { width, height } = atlasSize();
-  assert.deepEqual(meta.size, [width, height]);
-  assert.deepEqual(meta.kinds.map((k) => k.kind), IMPOSTOR_KINDS);
-  meta.kinds.forEach((k, i) => {
-    assert.equal(k.row, i * IMPOSTOR_ELEVATIONS.length);
-    assert.ok(close(k.halfW / k.halfH, CELL_W / CELL_H, 1e-3), `${k.kind}: the frame keeps the cell's shape`);
-    assert.ok(k.halfH * 2 >= k.height * 0.9 && k.radius >= k.height / 2, `${k.kind}: the frame holds the tree`);
+for (const { name, kinds, files, meta } of metas) {
+  test(`the ${name} atlas matches the layout: every kind, every view, its size`, () => {
+    assert.equal(meta.azimuths, IMPOSTOR_AZIMUTHS);
+    assert.deepEqual(meta.elevations, [...IMPOSTOR_ELEVATIONS]);
+    assert.deepEqual(meta.cell, [CELL_W, CELL_H]);
+    const { width, height } = atlasSize(kinds.length);
+    assert.deepEqual(meta.size, [width, height]);
+    assert.deepEqual(meta.kinds.map((k) => k.kind), [...kinds]);
+    meta.kinds.forEach((k, i) => {
+      assert.equal(k.row, i * IMPOSTOR_ELEVATIONS.length);
+      assert.ok(close(k.halfW / k.halfH, CELL_W / CELL_H, 1e-3), `${k.kind}: the frame keeps the cell's shape`);
+      assert.ok(k.halfH * 2 >= k.height * 0.9 && k.radius >= k.height / 2, `${k.kind}: the frame holds the tree`);
+    });
+    for (const f of [files.color, files.normal]) {
+      const png = fs.readFileSync(new URL(f, MODELS));
+      assert.equal(png.readUInt32BE(16), width, `${f} width`);
+      assert.equal(png.readUInt32BE(20), height, `${f} height`);
+      assert.deepEqual([...png.subarray(24, 26)], [8, 6], `${f}: 8-bit RGBA`);
+    }
   });
-  for (const f of [ATLAS_FILES.color, ATLAS_FILES.normal]) {
-    const png = fs.readFileSync(new URL(f, MODELS));
-    assert.equal(png.readUInt32BE(16), width, `${f} width`);
-    assert.equal(png.readUInt32BE(20), height, `${f} height`);
-    assert.deepEqual([...png.subarray(24, 26)], [8, 6], `${f}: 8-bit RGBA`);
-  }
+}
+
+test('a level loads only the atlases of the trees it has; island_03 only the pines', () => {
+  assert.ok(hasImpostor('pine_tall_a') && hasImpostor('palm_b') && !hasImpostor('bush_a') && !hasImpostor('rock_tor_a'));
+  assert.deepEqual(atlasNamesFor(['rock_tor_a', 'palm_c']), ['palms']);
+  assert.deepEqual(atlasNamesFor(['bush_a']), []);
+  const props = JSON.parse(fs.readFileSync(new URL('../levels/island_03/props.json', import.meta.url), 'utf8'));
+  assert.deepEqual(atlasFilesFor({ props: props.props ?? props }), ['pines_impostor_color.png', 'pines_impostor_normal.png', 'pines_impostor.json']);
+});
+
+test('cellOrigin: a kind has a row per elevation', () => {
   assert.deepEqual(cellOrigin(1, 2, 1), { x: 2 * CELL_W, y: (IMPOSTOR_ELEVATIONS.length + 1) * CELL_H });
 });
 

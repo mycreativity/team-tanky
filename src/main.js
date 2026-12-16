@@ -117,7 +117,7 @@ import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
 import { screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lodLevelsAt } from './render/props_layout.js';
-import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
+import { atlasFilesFor, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
@@ -283,7 +283,7 @@ async function main() {
   progress.only('models', [
     ...[...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`),
     ...maskFiles([...tankMaskNames(), ...baseMaskNames(level)]), DIGITS_FILE, EMBLEMS_FILE, // the paint masks, the digit atlas and the emblem atlas load with the models (below)
-    ...(quality.trees === 'impostors' ? Object.values(ATLAS_FILES).map((f) => `assets/models/${f}`) : []), // the far pines' atlas (createPropsView)
+    ...(quality.trees === 'impostors' ? atlasFilesFor(level).map((f) => `assets/models/${f}`) : []), // the far trees' atlases (createPropsView)
   ]);
   const models = loadKitModels(level, kitOpts);
   let { ground, atlas, line: textureLine } = await art;

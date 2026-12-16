@@ -74,7 +74,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyHaze, GROUND_LIGHT, hazeUniforms, LIVE_SHADOW_GLSL } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { createRockFoam } from './water_view.js';
-import { propColliders, sampleHeight } from '../world/level.js';
+import { isTreeKind, propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
 import { CROWN_AT, fallAngle, fallSettled, restAngle } from './tree_fall.js';
 import { RULES } from '../sim/rules.js';
@@ -88,7 +88,7 @@ import {
   BLOB_NOT_DRAWN, buildCells, CASTER_MARGINS, casterFar, lodKeepRange, lodRangeOut, partition, refillMargin, refillStep,
   reorderInPlace, selectBlobs, sphereInFrustum,
 } from './props_cull.js';
-import { ATLAS_FILES, hasImpostor, IMPOSTOR_AZIMUTHS, IMPOSTOR_BAND, IMPOSTOR_ELEVATIONS } from './impostor_layout.js';
+import { ATLASES, atlasNamesFor, IMPOSTOR_AZIMUTHS, IMPOSTOR_BAND, IMPOSTOR_ELEVATIONS } from './impostor_layout.js';
 
 const MODEL_DIR = './assets/models/';
 // Metres of cross-fade from a tree's near to its mid model (geometry:screen). Short: the two
@@ -117,7 +117,7 @@ const FAMILY = {
 const SKY_FADE_HEIGHT = 6; // metres above the foot where the bake's sky visibility stops mattering
 
 // Who casts into the cached shadow map, per `shadows` level.
-const CASTERS_DESERT = ['palm_', 'house_', 'lighthouse', 'watchtower_', 'shipwreck', 'pier_', 'rock_desert_']; // island_04's (#217)
+const CASTERS_DESERT = ['palm_', 'house_', 'lighthouse', 'watchtower_', 'shipwreck', 'pier_']; // island_04's (#217)
 const CASTERS = {
   off: [],
   low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_', ...CASTERS_DESERT],
@@ -140,7 +140,6 @@ const BLOBS = [
   ['lighthouse', { circle: 1.25, strength: 0.5 }],
   ['watchtower_', { circle: 1.2, strength: 0.5 }],
   ['shipwreck', { circle: 1.15, strength: 0.45 }],
-  ['rock_desert_', { circle: 1.2, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
 const BLOB_GRID_FAR = 4; // ... beyond the screen distance with geometry:screen (createBlobs opts.split)
@@ -528,15 +527,16 @@ export function buildInstances(part, props, data, material, { foam = false } = {
 // A tree with any part hidden (aPartMask not all: felled, cleared, broken) never shows an
 // impostor; one with some parts left (broken, #81) stays its far model at any distance.
 
-/** Loads the atlas: {meta, color, normal} (THREE textures), or null with one console.warn. */
-export async function loadImpostorAtlas() {
+/** Loads atlas `name` (impostor_layout.js ATLASES): {name, meta, color, normal} (THREE textures), or null with one console.warn. */
+export async function loadImpostorAtlas(name = 'pines') {
+  const { files } = ATLASES[name];
   const url = (f) => `${MODEL_DIR}${f}`;
   try {
     const bitmap = async (f) => {
       const blob = await new Response(await fetchModel(url(f))).blob();
       return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     };
-    const [metaBytes, color, normal] = await Promise.all([fetchModel(url(ATLAS_FILES.meta)), bitmap(ATLAS_FILES.color), bitmap(ATLAS_FILES.normal)]);
+    const [metaBytes, color, normal] = await Promise.all([fetchModel(url(files.meta)), bitmap(files.color), bitmap(files.normal)]);
     const meta = JSON.parse(new TextDecoder().decode(metaBytes));
     const texture = (image, srgb) => {
       const t = new THREE.Texture(image);
@@ -549,10 +549,10 @@ export async function loadImpostorAtlas() {
       t.needsUpdate = true;
       return t;
     };
-    return { meta, color: texture(color, true), normal: texture(normal, false) };
+    return { name, meta, color: texture(color, true), normal: texture(normal, false) };
   } catch (err) {
-    for (const f of Object.values(ATLAS_FILES)) progress.done(`assets/models/${f}`);
-    console.warn(`props: the impostor atlas could not be loaded (${err.message || err}); far pines stay models`);
+    for (const f of Object.values(files)) progress.done(`assets/models/${f}`);
+    console.warn(`props: the impostor atlas of the ${name} could not be loaded (${err.message || err}); they stay models when far`);
     return null;
   }
 }
@@ -964,10 +964,11 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const screen = quality.geometry === 'screen';
   const sectorSize = SECTOR_SIZES[quality.geometry] ?? SECTOR_SIZES.full;
   const depthMaterial = createPropDepthMaterial();
-  // trees:impostors (issue #87): the far pines hand over to impostors (loaded here when left out;
-  // without the atlas they stay models)
-  const atlas = quality.trees === 'impostors' ? opts.impostorAtlas ?? await loadImpostorAtlas() : null;
-  const impostorKind = (kind) => !!atlas && hasImpostor(kind) && atlas.meta.kinds.some((k) => k.kind === kind);
+  // trees:impostors (issue #87): the far trees hand over to impostors, one atlas per family the level has
+  // (the pines, the palms); without its atlas a tree stays a model
+  const atlases = quality.trees === 'impostors'
+    ? (await Promise.all(atlasNamesFor(level.props.map((p) => p.kind)).map((name) => loadImpostorAtlas(name)))).filter(Boolean) : [];
+  const impostorKind = (kind) => atlases.some((a) => a.meta.kinds.some((k) => k.kind === kind));
   // Levels of detail by role: near (to the far switch), nearS (a tree's near model with a mid
   // model: to the screen distance), mid, far, farT (a pine's far model up to its impostor),
   // impostor, always (a kind without a far model).
@@ -1102,14 +1103,14 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     sectors.push(sector);
   }
 
-  // Impostors: per 512 m sector one quad mesh for every pine kind of the atlas (whatever the
+  // Impostors: per atlas and 512 m sector one quad mesh for every kind of that atlas (whatever the
   // geometry level: the instances are culled one by one, the sector only sets the draw calls),
   // as a sector of its own with one batch and one level of detail, so the culling, setHidden and
   // the falls treat them as any other level of detail.
-  if (atlas) {
+  for (const atlas of atlases) {
     const impMaterial = createImpostorMaterial(shared, atlas);
-    materials['foliage|impostor'] = impMaterial;
-    const pines = props.filter((p) => impostorKind(p.kind) && models.get(p.kind) && models.get(`${p.kind}_far`));
+    materials[`foliage|impostor|${atlas.name}`] = impMaterial;
+    const pines = props.filter((p) => atlas.meta.kinds.some((k) => k.kind === p.kind) && models.get(p.kind) && models.get(`${p.kind}_far`));
     const frames = new Map(atlas.meta.kinds.map((k) => [k.kind, k]));
     for (const s of groupBySector(level, pines, SECTOR_SIZES.screen)) {
       const list = [...s.kinds.values()].flat();
@@ -1127,7 +1128,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       });
       batch.cells = buildCells(batch.foot, batch.sphere, n, s.minX, s.minZ, SECTOR_SIZE);
       const mesh = buildImpostors(list, data, atlas, impMaterial);
-      mesh.name = `pine impostors ${s.key}`;
+      mesh.name = `${atlas.name} impostors ${s.key}`;
       group.add(mesh);
       stats.meshes++;
       stats.instances += n;
@@ -1538,18 +1539,18 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     get lodDistance() { return lodDistance; },
     /** geometry:screen: where a prop is as small as on the laptop at LOD_DISTANCE (props_layout.js screenDistanceFor). */
     setScreenDistance(d) { screenDistance = d; applyLod(); },
-    /** prewarm.js (#117): a felled pine's meshes (made at the first fall otherwise), out of the scene; null without pines. */
+    /** prewarm.js (#117): a felled pine's meshes (made at the first fall otherwise), out of the scene; null without trees. */
     prewarmRoot() {
-      const p = props.find((q) => q.kind.startsWith('pine_') && models.get(q.kind));
+      const p = props.find((q) => isTreeKind(q.kind) && models.get(q.kind));
       return p ? fallMeshesOf(p)?.group ?? null : null;
     },
     get screenDistance() { return screenDistance; },
     /** trees:impostors: where far pines become impostors (impostor_layout.js impostorDistanceFor; Infinity: none). */
     setImpostorDistance(d) { impostorDistance = d; applyLod(); },
-    get impostorDistance() { return atlas ? impSwitch() : Infinity; },
+    get impostorDistance() { return atlases.length ? impSwitch() : Infinity; },
     /** Parts of a prop drawn (bit per `_part`); a pine with some parts left stays a model (see setPartMask). */
     setPartMask(id, mask) { setPartMask(id, mask); opts.onChange?.(); },
-    impostors: !!atlas,
+    impostors: atlases.length > 0,
     blobCount: blobs.count ?? 0,
   };
 }

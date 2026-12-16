@@ -94,7 +94,6 @@ const FAMILIES = [
   ['ruin_', 'rock'], ['bridge_', 'rock'],
   // island_04's props (#217): adobe, whitewash, rust and weathered planks take the planks' light
   ['palm_', 'foliage'], ['house_', 'wood'], ['lighthouse', 'wood'], ['watchtower_', 'wood'], ['shipwreck', 'wood'], ['pier_', 'wood'],
-  ['rock_desert_', 'wood'],
 ];
 // Kinds with a `<kind>_far.glb` (Task 6): everything except tufts, pebbles and rubble.
 const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];

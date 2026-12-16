@@ -2,8 +2,9 @@
 // where a far pine hands over to its impostor. No Three.js here, so Node tests and the atlas
 // tool (tools/impostor_atlas.mjs) import it.
 //
-// The atlas (assets/models/pines_impostor_color.png, _normal.png, .json; made by the tool from
-// the near models): every pine kind (props_layout.js MID_KINDS) seen from IMPOSTOR_AZIMUTHS
+// An atlas (assets/models/<name>_impostor_color.png, _normal.png, .json; made by the tool from
+// the near models): every kind of its list (ATLASES: the pines in one, island_04's palms in
+// another, so a level downloads only the trees it has: atlasNamesFor) seen from IMPOSTOR_AZIMUTHS
 // directions round it at each of IMPOSTOR_ELEVATIONS, one CELL_W x CELL_H cell per view. The
 // camera never turns (camera_rig.js: always along -Z, tilted 50 degrees down, 30 degrees field
 // of view), so a tree is seen from 35 to 65 degrees above the horizon; its own rotation gives
@@ -20,17 +21,22 @@
 // views round the actual direction (two azimuths, two elevations) are blended (frameBlend),
 // so panning and zooming never switch a view at once.
 
-import { LOD_BAND, LOD_DISTANCE, LOD_REFERENCE_HEIGHT, MID_KINDS } from './props_layout.js';
+import { LOD_BAND, LOD_DISTANCE, LOD_REFERENCE_HEIGHT } from './props_layout.js';
 
-export const IMPOSTOR_KINDS = MID_KINDS; // the pines; the same list, so the tests see every tree kind of every level
+const atlasEntry = (name, kinds) => Object.freeze({
+  kinds: Object.freeze(kinds),
+  files: Object.freeze({ color: `${name}_impostor_color.png`, normal: `${name}_impostor_normal.png`, meta: `${name}_impostor.json` }),
+});
+/** The atlases: name -> {kinds (atlas rows, in this order), files}. A new kind in a list changes that atlas's bytes: rerun the tool. */
+export const ATLASES = Object.freeze({
+  pines: atlasEntry('pines', ['pine_tall_a', 'pine_tall_b', 'pine_tall_c', 'pine_dense_a', 'pine_dense_b', 'pine_dense_c']),
+  palms: atlasEntry('palms', ['palm_a', 'palm_b', 'palm_c']),
+});
 export const IMPOSTOR_AZIMUTHS = 8; // views round the tree, every 45 degrees from its +Z
 export const IMPOSTOR_ELEVATIONS = Object.freeze([35, 50, 65]); // degrees above the horizon
 export const CELL_W = 80; // pixels of a view in the atlas
 export const CELL_H = 128;
 export const SUPERSAMPLE = 4; // the tool renders each view at 4 x 4 samples per atlas pixel
-export const ATLAS_FILES = Object.freeze({
-  color: 'pines_impostor_color.png', normal: 'pines_impostor_normal.png', meta: 'pines_impostor.json',
-});
 
 // The distance where far pines hand over to their impostors, by pixels on screen (as
 // props_layout.js screenDistanceFor): on the laptop (a drawing buffer LOD_REFERENCE_HEIGHT
@@ -61,11 +67,22 @@ export function pixelsPerMetre(heightPx, d) {
 }
 
 export function hasImpostor(kind) {
-  return IMPOSTOR_KINDS.includes(kind);
+  return Object.values(ATLASES).some((a) => a.kinds.includes(kind));
 }
 
-/** The atlas size in pixels for `kinds` kinds. */
-export function atlasSize(kinds = IMPOSTOR_KINDS.length) {
+/** The names of the atlases the prop kinds `kinds` (any iterable) need. */
+export function atlasNamesFor(kinds) {
+  const set = new Set(kinds);
+  return Object.keys(ATLASES).filter((name) => ATLASES[name].kinds.some((k) => set.has(k)));
+}
+
+/** The files (under assets/models/) of the atlases a level needs: level.props' kinds. */
+export function atlasFilesFor(level) {
+  return atlasNamesFor(level.props.map((p) => p.kind)).flatMap((name) => Object.values(ATLASES[name].files));
+}
+
+/** The size in pixels of an atlas of `kinds` kinds. */
+export function atlasSize(kinds) {
   return { width: IMPOSTOR_AZIMUTHS * CELL_W, height: kinds * IMPOSTOR_ELEVATIONS.length * CELL_H };
 }
 

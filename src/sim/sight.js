@@ -37,7 +37,7 @@
 // costs one sampleHeight per metre. Combat asks at most a few times a second per tank pair
 // (combat.js SIGHT_EVERY).
 
-import { baseGroundRange, propColliders, sampleHeight } from '../world/level.js';
+import { baseGroundRange, isTreeKind, propColliders, sampleHeight } from '../world/level.js';
 import { RULES, bodyRadiusOf } from './rules.js';
 
 export const TREES_BLOCK = false; // the ruling: trees give cover, they do not block the line
@@ -47,7 +47,6 @@ export const WRECK_TOP = 1.8; // metres above the ground: a wreck's hull top
 export const WRECK_R = 0.6; // a wreck blocks a circle of this share of its kind's body radius
 export const DEFAULT_TOP = 4; // metres, a blocking prop kind missing from PROP_TOP
 const BIN = 16; // metres, the blockers' grid
-const TREE_PREFIX = 'pine_';
 
 /**
  * Metres from a model's origin up to its highest point, at scale 1 (assets/models/<kind>.glb,
@@ -59,7 +58,7 @@ export const PROP_TOP = {
   massif_a: 11.65, massif_b: 10.1, massif_small: 7.75,
   rock_coast_a: 4.58, rock_coast_b: 3.83, rock_tor_a: 8.85, rock_tor_b: 6.46, rock_tor_c: 6.3,
   house_adobe_a: 4, house_adobe_b: 6, house_adobe_ruin: 3, lighthouse: 18, watchtower_ruin: 10, shipwreck: 8, pier_old: 1.9,
-  rock_desert_a: 2.6, rock_desert_b: 4.6, palm_a: 9.25, palm_b: 10.75, palm_c: 6.75, // island_04's (#217)
+  palm_a: 9.25, palm_b: 10.75, palm_c: 6.75, // island_04's (#217)
   pine_dense_a: 15, pine_dense_b: 13, pine_dense_c: 16.5, pine_tall_a: 17, pine_tall_b: 18, pine_tall_c: 15.5,
 };
 
@@ -74,7 +73,7 @@ export function blockerShapes(level) {
     out.push({ x: b.x, z: b.z, hw: b.length / 2, hd: b.width / 2, rot: -b.heading, top: baseGroundRange(level, b)[1] + b.height });
   }
   for (const p of level.props) {
-    if (!p.blocks || (!TREES_BLOCK && p.kind.startsWith(TREE_PREFIX))) continue;
+    if (!p.blocks || (!TREES_BLOCK && isTreeKind(p.kind))) continue;
     const top = (p.y ?? 0) + (PROP_TOP[p.kind] ?? DEFAULT_TOP) * (p.scale ?? 1);
     for (const c of propColliders(p)) out.push({ x: c.x, z: c.z, r: c.r, top });
   }

@@ -1,5 +1,6 @@
 """Kit props of island_04 (issue #217): palms, adobe village houses, lighthouse, watchtower ruin,
-shipwreck, old pier and desert rocks.
+shipwreck and old pier.
+The desert's rocks are the granite kinds with a sandstone tint (rock_coast_b, rock_tor_b: no models of their own).
 
 Run headless from the repository root:
 
@@ -29,8 +30,7 @@ hexc, lerp, mul3, box_at = kit.hexc, kit.lerp, kit.mul3, kit.box_at
 OUT_DIR = kit.OUT_DIR
 
 PALMS = ["palm_a", "palm_b", "palm_c"]
-KINDS = PALMS + ["house_adobe_a", "house_adobe_b", "house_adobe_ruin", "lighthouse", "watchtower_ruin", "shipwreck",
-                 "pier_old", "rock_desert_a", "rock_desert_b"]
+KINDS = PALMS + ["house_adobe_a", "house_adobe_b", "house_adobe_ruin", "lighthouse", "watchtower_ruin", "shipwreck", "pier_old"]
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 
 _HOUSE_A = [[-1.2, 0, 3.3], [1.2, 0, 3.3], [-3.4, -2.4, 1.2], [3.4, -2.4, 1.2], [-3.4, 2.4, 1.2], [3.4, 2.4, 1.2]]
@@ -50,8 +50,6 @@ SPEC = {
                                  [10.5, 0, 2.8], [13.3, 0, 1.6]]),
     "pier_old": dict(footprint=[18, 3], height=2.2, front="land end at local x = -9, sea end at +9; y = 0 is the SEA LEVEL "
                      "(world y 0), the deck at 1.2, the posts reach down to -5", colliders=[[-7.5 + 2.5 * i, 0, 1.6] for i in range(7)]),
-    "rock_desert_a": dict(footprint=[6, 4], height=2.6, colliders=[[-1.3, 0, 1.8], [1.3, 0, 1.8]], front="long side along x"),
-    "rock_desert_b": dict(footprint=[11, 7], height=4.6, colliders=[[-3.1, 0, 2.6], [0, 0, 3.4], [3.1, 0, 2.6]], front="long side along x"),
 }
 
 
@@ -77,8 +75,7 @@ def placeholder(kind):
                 kit.board(upper, top, top + out * 2.4 + Vector((0, 0, 0.5 - 0.9 * (k % 2))), 0.7, 0.1, (0, 0, 1), 1 + 2 * k, leaf)
         return [("stump", stump, Vector((0, 0, 0))), ("upper", upper, Vector((0, 0, 1.5)))]
     geo = Geo()
-    col = flat(hexc({"house": "#b9966a", "light": "#ded8c8", "watch": "#b08a5a", "ship": "#7a4a32", "pier": "#6e6252",
-                     "rock": "#b5854f"}[next(p for p in ("house", "light", "watch", "ship", "pier", "rock") if kind.startswith(p))]))
+    col = flat(hexc({"house": "#b9966a", "light": "#ded8c8", "watch": "#b08a5a", "ship": "#7a4a32", "pier": "#6e6252"}[next(p for p in ("house", "light", "watch", "ship", "pier") if kind.startswith(p))]))
     if kind == "house_adobe_b":
         box_at(geo, (0, 0, 1.75), (w - 0.4, d - 0.4, 4.1), 1, col)
         box_at(geo, (0, 1.3, 4.9), (4.5, 4.0, 2.2), 2, col)
