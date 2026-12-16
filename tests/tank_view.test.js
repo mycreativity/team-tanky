@@ -253,7 +253,7 @@ test('loadTankEmblems: the emblem atlas, upright, linear, mipmapped; null when i
   assert.equal(await loadTankEmblems(async () => { throw new Error('404'); }), null);
 });
 
-test('a leaning palm hides what stands behind its crown, not behind its bare trunk; the crown turns with the palm (#217)', async () => {
+test('a palm hides what stands behind its crown, not behind its bare trunk; the crown turns with the palm (#217)', async () => {
   const { createOccluders } = await import('../src/render/tank_view.js');
   const at = (props, x, z) => createOccluders({ props }, () => []).between(x, 1.5, z, x, 1.5 + 60, z + 50); // the camera to the south, 50 degrees up
   // palm_a's crown hangs 2.7 m to the model's +x, about 7.4 m up: the line from a unit reaches that height 5 m nearer the camera
@@ -263,10 +263,21 @@ test('a leaning palm hides what stands behind its crown, not behind its bare tru
   assert.equal(at([palm], 0, -1.5), 0, 'right behind the bare trunk');
   assert.equal(at([{ ...palm, rot: Math.PI }], -2.7, -5), 1, 'turned: the crown is on the other side');
   assert.equal(at([{ ...palm, rot: Math.PI }], 2.7, -5), 0);
-  // palm_c: one crown on each side
+  // palm_b: upright, the crown from 5.6 m up, the trunk below it bare (a pine's circle starts at 2.5 m)
+  const tall = { kind: 'palm_b', x: 0, z: 0, y: 0, rot: 0, scale: 1 };
+  assert.equal(at([tall], 0, -5), 1, 'behind the crown');
+  assert.equal(at([tall], 2.5, -6), 1, 'behind the edge of the crown');
+  assert.equal(at([tall], 0, -0.5), 0, 'at the bare trunk');
+  assert.equal(at([{ ...tall, kind: 'pine_tall_a' }], 0, -0.5), 1, 'a pine there hides it');
+  assert.equal(at([tall], 4, -5), 0, 'beside the crown');
+  // palm_c: one crown on each side, the left one up to 7 m, the right one up to 5.2 m
   const twin = { kind: 'palm_c', x: 0, z: 0, y: 0, rot: 0, scale: 1 };
   assert.equal(at([twin], -1.35, -3), 1);
+  assert.equal(at([twin], -1.35, -6), 1, 'behind the top of the left crown');
   assert.equal(at([twin], 1.75, -1.5), 1);
+  assert.equal(at([twin], 1.75, -4.1), 1, 'behind the top of the right crown');
+  assert.equal(at([twin], 1.75, -6), 0, 'the line passes over the right crown');
+  assert.equal(at([twin], 4.2, -2), 0, 'beside it');
   // a pine keeps the one circle over its foot
   assert.equal(at([{ ...palm, kind: 'pine_tall_a' }], 0, -4), 1);
 });
