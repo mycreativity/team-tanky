@@ -358,7 +358,7 @@ async function main() {
     if (!f) return wantsFar ? `; far bake none (${farWhy})` : '';
     return `; far bake ASTC ${f.block} ${f.width} x ${f.height} ${(f.bytes / 1048576).toFixed(1)} MB, ${f.inUse ? 'in use' : 'not in use'} (finest pixel ${f.ratio.toFixed(2)} texels)`;
   };
-  /** The debug panel's shadow line: the sun's map (three.js's RGBA8 plus its depth buffer) and the ground shadow mask (#214). */
+  /** The debug panel's shadow line: the sun's map, and the ground shadow mask's size, memory and passes (#214). */
   const shadowLine = () => {
     if (stage.shadows === 'off') return 'off';
     const { mapSize, taps } = stage.shadowInfo, m = stage.groundShadow;
