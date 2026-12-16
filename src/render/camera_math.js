@@ -30,7 +30,7 @@ export function cameraClearance(d) {
 /**
  * The part of the view that comes within one metre below the camera, seen from above: every
  * ray of the view has gone down a metre before it leaves the disc `ahead` metres in front of
- * the camera (along -Z, its view direction) with radius `radius`. Times the clearance, it is
+ * the camera (along its view direction on the ground) with radius `radius`. Times the clearance, it is
  * where something could come closer to the camera than the clearance; whatever lies outside
  * it is more than the clearance below the camera wherever the camera sees it. The rays go
  * down one metre at the furthest out at the view's top corners; the disc is the smallest one

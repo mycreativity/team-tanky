@@ -30,7 +30,7 @@
 //                                   not touched. onEvents does it itself: an 'ended' event fades the effects
 //                                   over 3 s (the end screen: ambience goes on, combat fades), and unlock()
 //                                   (the tap on [Rematch]) or the first shot after 5 s brings them back.
-//   audio.setListener(x, z, width)  the camera's focus and view width (camera_rig.js), every frame
+//   audio.setListener(x, z, width, yaw?)  the camera's focus, view width and yaw (camera_rig.js), every frame
 //   audio.onEvents(events, kindOf)  the match events, the same lists the combat view gets; kindOf(id)
 //                                   is a shooter's kind ('light' / 'heavy'). mix.js eventSound maps
 //                                   each event to its sound (shot_light, shot_heavy, hit_armour,
@@ -89,7 +89,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const waiting = new Set(); // loops asked for before their buffer and the context existed
   let endedAt = -Infinity; // performance.now() of the last 'ended' event; the effects bus is faded out since
   let quietUntil = 0; // performance.now() until which onEvents is ignored (back from hidden)
-  let lx = 0, lz = 0, lw = 1; // the listener: focus and view width
+  let lx = 0, lz = 0, lw = 1, lyaw = 0; // the listener: focus, view width and yaw
   let seed = 1;
   const phrases = new Set(); // interface sounds longer than a second, playing: {source, gain}
   const spot = { gain: 0, pan: 0, cutoff: 0, rate: 1 }, variation = { index: 0, rate: 1, gain: 1 };
@@ -282,7 +282,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       fetchAll().catch((err) => console.warn(`audio: loading failed: ${err?.message || err}`)); // never an unhandled rejection
     },
 
-    setListener(x, z, width) { lx = x; lz = z; lw = width; },
+    setListener(x, z, width, yaw = 0) { lx = x; lz = z; lw = width; lyaw = yaw; },
 
     play(name, pos, scale) {
       if (!running()) return false; // never queued: a suspended context would play it on return
@@ -291,7 +291,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       let gain = sound.gain, rate = 1;
       if (scale) { gain *= scale.gain; rate *= scale.rate; }
       if (pos) {
-        place(pos.x, pos.z, lx, lz, lw, spot);
+        place(pos.x, pos.z, lx, lz, lw, spot, lyaw);
         if (spot.gain <= 0) return false;
         gain *= spot.gain;
         rate *= spot.rate;
