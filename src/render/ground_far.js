@@ -1,0 +1,71 @@
+// The far bake of the ground (groundFar:baked, issue #213) apart from the GPU: whether a page wants it, its
+// download, and when the terrain draws from it. No Three.js here, so Node tests can import it; the texture is
+// textures.js makeGroundFarTexture, the material terrain_view.js (ALBEDO_FAR).
+
+import { parseTktx } from './astc_container.js';
+
+/** The far bake's files in a level's folder: `${GROUND_FAR_FILE}.tktx` and its sidecar `.json`. */
+export const GROUND_FAR_FILE = 'ground_far';
+/** The whole download gets this long, once: it is an extra, and the shader draws every zoom without it. */
+export const GROUND_FAR_TIMEOUT_MS = 60000;
+
+/** Whether these quality layers use the far bake: it stands in for the painted ground, so not with textures:low. */
+export function wantsGroundFar(quality) {
+  return quality.groundFar === 'baked' && quality.textures !== 'low';
+}
+
+/**
+ * When the far bake is drawn, in bake texels per finest ground pixel in view (terrain_view.js finestPixel): from `on`
+ * up, until it drops below `off`. Per `ground` level:
+ * - full (medium): only where the bake holds all the screen can show (`off` leaves room for finestPixel's 7 %).
+ * - light (low): sooner, magnified up to 1.35 times. There it still looks like the full shader (rock a little soft), which
+ *   ground:light, with one paint channel and visibly repeating tiles, does not. Not sooner still: at 0.65 the bake's
+ *   rock faces are clearly softer than ground:light's and the switch shows more (judged on screenshots, #213).
+ */
+export const FAR_SWITCH = Object.freeze({
+  full: Object.freeze({ on: 1.15, off: 1.07 }),
+  light: Object.freeze({ on: 0.8, off: 0.74 }),
+});
+
+/** The switch with its hysteresis, {on, off} of FAR_SWITCH: update(texels) every frame, then `inUse`. */
+export function createFarSwitch({ on, off }) {
+  const s = {
+    inUse: false,
+    texels: 0,
+    update(texels) {
+      s.texels = texels;
+      s.inUse = s.inUse ? texels > off : texels >= on;
+      return s.inUse;
+    },
+    /**
+     * False when drawing `scale` times as many pixels a side would end (or nearly end) the bake's use. The adaptive
+     * resolution asks before it raises the pixel ratio (mayRaise): the bake is the faster side, so a raise that brought
+     * the shader back would be undone at once, and the two would take turns.
+     */
+    keepsAt(scale) { return !s.inUse || s.texels / scale >= on; },
+  };
+  return s;
+}
+
+/**
+ * The level's far bake (tools/textures/bake_ground_far.mjs): ground_far.json ({width, height, minX, minZ, texel,
+ * block, inputs}) and ground_far.tktx, the island's painted albedo top-down, sRGB ASTC with every mip level.
+ * Resolves {compressed: parseTktx's result, meta}; null when the level has none (the sidecar answers 404); throws on
+ * anything else. One attempt, `timeoutMs` for both files together, outside the art's fetch slots (textures.js) and the
+ * loading bar: main.js starts it after the first frame and nothing waits for it.
+ */
+export async function loadGroundFar(levelName, { base = 'levels/', fetchFn = globalThis.fetch.bind(globalThis), timeoutMs = GROUND_FAR_TIMEOUT_MS } = {}) {
+  const path = `${base}${levelName}/${GROUND_FAR_FILE}`;
+  const opts = { signal: AbortSignal.timeout(timeoutMs), priority: 'low' };
+  const head = await fetchFn(`${path}.json`, opts);
+  if (head.status === 404) return null;
+  if (!head.ok) throw new Error(`${path}.json: HTTP ${head.status}`);
+  const meta = await head.json();
+  const file = await fetchFn(`${path}.tktx`, opts);
+  if (!file.ok) throw new Error(`${path}.tktx: HTTP ${file.status}`);
+  const compressed = parseTktx(await file.arrayBuffer());
+  if (compressed.width !== meta.width || compressed.height !== meta.height || compressed.layers !== 1 || !(meta.texel > 0)) {
+    throw new Error(`${path}.tktx does not match its sidecar`);
+  }
+  return { compressed, meta };
+}

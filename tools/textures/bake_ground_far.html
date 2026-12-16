@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- The page side of tools/textures/bake_ground_far.mjs (issue #213): draws a level's painted ground albedo
+     top-down with the game's own shader (terrain_view.js createAlbedoBakeMaterial) and hands the pixels to the
+     Node side over the DevTools protocol. Not part of the game. -->
+<html>
+<head>
+<meta charset="utf-8">
+<script type="importmap">
+{ "imports": { "three": "../../vendor/three.module.js", "three/addons/": "../../vendor/addons/" } }
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { loadLevel } from '../../src/level/load_level.js';
+import { loadGroundTextures, TEXTURE_SIZES } from '../../src/render/textures.js';
+import { createTerrainView, createAlbedoBakeMaterial } from '../../src/render/terrain_view.js';
+
+const name = new URLSearchParams(location.search).get('level');
+const SS = 2; // samples a side per texel: the level's paint and noise are averaged over the texel
+
+window.bake = (async () => {
+  const level = await loadLevel(name, { base: '../../levels/' });
+  // The JPG textures at the medium size, the phone presets' ground (as ASTC there, the same pixels to within its error).
+  const ground = await loadGroundTextures('../../assets/textures/', TEXTURE_SIZES.medium);
+  const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' });
+  if (!renderer.extensions.get('EXT_color_buffer_float')) throw new Error('this browser cannot render to a float target');
+  const terrain = createTerrainView(level, renderer, {}, ground);
+  const material = createAlbedoBakeMaterial(terrain.uniforms);
+  const scene = new THREE.Scene();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  quad.frustumCulled = false;
+  scene.add(quad);
+  const camera = new THREE.Camera();
+  const targets = new Map();
+  const target = (w, h) => {
+    const key = `${w}x${h}`;
+    if (!targets.has(key)) targets.set(key, new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }));
+    return targets.get(key);
+  };
+  const b64 = (f32) => {
+    const bytes = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  return {
+    frame: { minX: level.minX, minZ: level.minZ, width: level.width, depth: level.depth },
+    maxTexture: renderer.capabilities.maxTextureSize,
+    /**
+     * The albedo of texels [x, x + w) x [y, y + h) of a mip level with `texelX` x `texelZ` metres a texel, for a
+     * game-camera pixel of `step` metres, as base64 of Float32 RGB (linear), row 0 the smallest z.
+     */
+    tile({ x, y, w, h, texelX, texelZ, step }) {
+      const rt = target(w * SS, h * SS);
+      const u = material.uniforms;
+      u.uBakeStep.value = step;
+      u.uBakeRect.value.set(level.minX + x * texelX, level.minZ + y * texelZ, level.minX + (x + w) * texelX, level.minZ + (y + h) * texelZ);
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, camera);
+      const px = new Float32Array(w * SS * h * SS * 4);
+      renderer.readRenderTargetPixels(rt, 0, 0, w * SS, h * SS, px);
+      const out = new Float32Array(w * h * 3), row = w * SS * 4;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        for (let k = 0; k < 3; k++) {
+          let sum = 0;
+          for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) sum += px[(j * SS + sy) * row + (i * SS + sx) * 4 + k];
+          out[(j * w + i) * 3 + k] = sum / (SS * SS);
+        }
+      }
+      return b64(out);
+    },
+    glError: () => renderer.getContext().getError(),
+  };
+})();
+</script>
+</body>
+</html>

@@ -136,9 +136,9 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
   assert.equal(PRESETS.medium.geometry, 'screen');
   assert.equal(PRESETS.low.geometry, 'screen');
   // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
-  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc', trees: 'impostors', farProps: 'screen' });
+  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' });
   assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
-    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen' });
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' });
 });
 
 test('trees and farProps layers (#87, #210): the phone presets draw impostors and switch to far props by screen size; high as designed', () => {
@@ -248,4 +248,14 @@ test('compression layer (#135): ASTC ground and atlas on medium and low, high ke
   assert.equal(PRESETS.medium.compression, 'astc');
   assert.equal(PRESETS.low.compression, 'astc');
   assert.equal(parseQuality('compression:off', PRESETS.medium).compression, 'off');
+});
+
+test('groundFar layer (#213): the far bake on medium and low, high keeps the shader at every zoom', () => {
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'groundFar'), { name: 'groundFar', levels: ['baked', 'shader'], default: 'shader' });
+  assert.equal(PRESETS.high.groundFar, 'shader');
+  assert.equal(PRESETS.medium.groundFar, 'baked');
+  assert.equal(PRESETS.low.groundFar, 'baked');
+  // the phone's ground before #213, for comparison
+  assert.equal(parseQuality('groundFar:shader', PRESETS.medium).groundFar, 'shader');
+  assert.equal(formatQuality({ ...PRESETS.low, groundFar: 'shader' }, PRESETS.low), 'groundFar:shader');
 });
