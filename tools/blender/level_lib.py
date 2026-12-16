@@ -870,6 +870,8 @@ class Level:
         Distances come from an exact Euclidean distance on the 0.5 m height grid between land
         and sea nodes, less half a cell (the waterline lies between the two)."""
         land = ~open_sea(metres < SEA_LEVEL)  # inland water (streams, a gorge's stream) reads as land
+        if self.field:
+            land[...] = True  # a level closed in by slopes has no sea: open_sea would take its widest pond for one
         cap = 130 * SHORE_UNIT  # beyond the 0..255 range
         to_sea = distance_to(~land, HEIGHT_CELL, cap)
         to_land = distance_to(land, HEIGHT_CELL, cap)
