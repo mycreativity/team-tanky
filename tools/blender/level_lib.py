@@ -381,6 +381,8 @@ class Level:
         # fn(kind, x, z, scale, tint) -> (kind, scale, tint), or None to refuse the spot: lets a level
         # dress fill_detail's props to the ground they land on (island_04's desert); None = as the rules say.
         self.detail_rule = None
+        self.camera = None  # "behind": each side looks from behind its own start, level.json "camera" (optional)
+        self.field = None  # (min_x, max_x, min_z, max_z): the drivable rectangle, level.json "field" (optional)
         self.ground_contrast = None  # {channel: 0..2}: the texture's contrast on this level, level.json "groundContrast" (optional)
         self.ground_rule = None  # fn(ground bytes (nz, nx, 8)) -> the bytes to export: a last repaint (optional)
         self.ground_colors = None  # {channel: "#rrggbb"}: this level's own flat colours, level.json "groundColors" (optional)
@@ -940,6 +942,10 @@ class Level:
         if self.ground_colors:
             assert all(k in GROUND for k in self.ground_colors), self.ground_colors
             meta["groundColors"] = {k: self.ground_colors[k] for k in GROUND if k in self.ground_colors}
+        if self.camera:
+            meta["camera"] = self.camera
+        if self.field:
+            meta["field"] = dict(zip(("minX", "maxX", "minZ", "maxZ"), self.field))
         if self.ground_contrast:
             assert all(k in GROUND for k in self.ground_contrast), self.ground_contrast
             meta["groundContrast"] = {k: self.ground_contrast[k] for k in GROUND if k in self.ground_contrast}

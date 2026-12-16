@@ -23,6 +23,11 @@
 //     "bases": [{"kind": "bay" | "massif", "x", "z", "startRadius"}, ...]   exactly one of each
 //     "view": [x, z, width]                                  optional: the opening view (focus
 //                                                            on the level, width > 0 metres)
+//     "camera": "behind"                                     optional: each side looks from behind its own
+//                                                            start towards the other one
+//     "field": {"minX", "maxX", "minZ", "maxZ"}              optional: the drivable rectangle of a level closed
+//                                                            in by slopes; such a level needs no bay and no
+//                                                            massif (level_check.js)
 //     "groundColors": {"sand": "#rrggbb", ...}               optional: ground channels whose flat colour
 //                                                            this level sets itself (terrain_view.js
 //                                                            groundColorsOf); the textures stay the same
@@ -235,6 +240,14 @@ export function parseLevelJson(text) {
       invalid(`view focus (${meta.view[0]}, ${meta.view[1]}) lies outside the level`);
     }
   }
+  if (meta.camera !== undefined && meta.camera !== 'behind') invalid(`camera must be "behind", not ${JSON.stringify(meta.camera)}`);
+  if (meta.field !== undefined) {
+    const f = meta.field;
+    if (!isObject(f)) invalid('field must be an object');
+    for (const k of ['minX', 'maxX', 'minZ', 'maxZ']) num(f[k], `field.${k}`);
+    if (!(f.minX < f.maxX && f.minZ < f.maxZ)) invalid('field must have a width and a depth above 0');
+    if (f.minX < minX || f.maxX > minX + w || f.minZ < minZ || f.maxZ > minZ + d) invalid('field lies outside the level');
+  }
   if (meta.groundColors !== undefined) {
     if (!isObject(meta.groundColors)) invalid('groundColors must be an object');
     for (const [k, v] of Object.entries(meta.groundColors)) {
@@ -380,6 +393,8 @@ export function buildLevel(meta, files) {
     pathDir,
     props, decals,
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
+    camera: meta.camera ?? null,
+    field: meta.field ? { minX: meta.field.minX, maxX: meta.field.maxX, minZ: meta.field.minZ, maxZ: meta.field.maxZ } : null,
     groundColors: meta.groundColors ?? null,
     groundContrast: meta.groundContrast ?? null,
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,

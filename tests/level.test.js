@@ -248,6 +248,25 @@ function withSites(sites) {
   return JSON.stringify(m);
 }
 
+test('camera and field: absent gives null, valid ones load as given, broken ones are refused', () => {
+  const load = (change) => {
+    const m = structuredClone(goodMeta);
+    change(m);
+    return buildLevel(parseLevelJson(JSON.stringify(m)), goodBuffers);
+  };
+  const [x, z] = goodMeta.origin, [w, d] = goodMeta.size;
+  const field = { minX: x + 5, maxX: x + w - 5, minZ: z + 5, maxZ: z + d - 5 };
+  const set = load((m) => { m.camera = 'behind'; m.field = field; }), plain = load(() => {});
+  assert.equal(set.camera, 'behind');
+  assert.deepEqual(set.field, field);
+  assert.equal(plain.camera, null);
+  assert.equal(plain.field, null);
+  assert.throws(() => load((m) => { m.camera = 'above'; }), /camera/);
+  assert.throws(() => load((m) => { m.field = { ...field, maxX: field.minX }; }), /field/);
+  assert.throws(() => load((m) => { m.field = { ...field, maxZ: z + d + 1 }; }), /field/);
+  assert.throws(() => load((m) => { m.field = { minX: 1 }; }), /field/);
+});
+
 test('sites: absent field gives an empty list', () => {
   const level = buildLevel(parseLevelJson(withSites(undefined)), goodBuffers);
   assert.deepEqual(level.sites, []);
