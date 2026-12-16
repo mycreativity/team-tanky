@@ -18,6 +18,7 @@ export const QUALITY_LAYERS = [
   { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
   { name: 'compression', levels: ['astc', 'off'], default: 'off' },
   { name: 'groundFar', levels: ['baked', 'shader'], default: 'shader' },
+  { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -80,6 +81,11 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   On low it replaces ground:light there, so weak GPUs get the full painted look back zoomed out. A level without a
  *   bake, a GPU without ASTC or a failed load keeps the shader at every zoom (a console note). high keeps
  *   groundFar:shader, the look as designed; ?q=groundFar:shader gives the phone the ground before #213.
+ * - groundShadow:mask on medium and low (#214): the shadows that trees, rocks and buildings throw on the ground are
+ *   filtered once, when the sun's cached map is drawn, into one texture over the level (ground_shadow.js), and a
+ *   ground or decal pixel reads them with one fetch instead of 17 depth comparisons. The tanks' shadows and the
+ *   shadows on props and tanks are filtered per pixel as before. high keeps groundShadow:taps, the look as
+ *   designed; ?q=groundShadow:taps gives a phone the shadows before #214.
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
@@ -88,9 +94,9 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
   low: Object.freeze({
-    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked',
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked', groundShadow: 'mask',
   }),
-  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' }),
+  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked', groundShadow: 'mask' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
 /**

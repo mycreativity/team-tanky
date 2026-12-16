@@ -21,7 +21,8 @@
 // N from the height texture in the fragment shader, by central differences NORMAL_REACH
 // metres either side (wide enough to hide the 0.01 m steps of height.u16); bakedSun and
 // bakedSky from bake.png; liveShadow from the shadow maps (the props' in the sun's cached map,
-// the tanks' in the movers' map: stage.js LIVE_SHADOW_GLSL). The terrain does
+// the tanks' in the movers' map: stage.js LIVE_SHADOW_GLSL; with groundShadow:mask the props' from the
+// ground shadow mask, ground_shadow.js). The terrain does
 // not cast into the shadow map: its own shadows are in the bake. The colours of the light
 // are GROUND_LIGHT in stage.js.
 //
@@ -39,7 +40,7 @@
 // which runs on webglcontextrestored: the Level is the authority, the GPU only a copy.
 
 import * as THREE from 'three';
-import { applyHaze, GROUND_LIGHT, LIVE_SHADOW_GLSL } from './stage.js';
+import { applyHaze, GROUND_LIGHT, LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL, GROUND_SHADOW_PARS } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 import { buildWaterField } from './water_field.js';
@@ -567,8 +568,15 @@ const WATER = /* glsl */ `
   }
 `;
 
-/** GLSL the decals share with the ground: vertex pars (terrainSurface), fragment pars, lighting. */
-export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PARS, light: LIGHT };
+/**
+ * GLSL the decals share with the ground: vertex pars (terrainSurface), fragment pars, lighting. With the ground shadow
+ * mask (#214) `lightMask` in place of `light`, and `maskPars` before main() (not in FRAGMENT_PARS: that is part of the
+ * far bake's hashed source, GROUND_ALBEDO_SOURCE).
+ */
+export const TERRAIN_GLSL = {
+  vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PARS, light: LIGHT,
+  lightMask: LIGHT.replace(LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL), maskPars: GROUND_SHADOW_PARS,
+};
 
 // Tracks and scorch from the wear map (wear_map.js, wear_stamp.js; ?sandbox only), after the
 // albedo and before the light. The owner's brief: real caterpillar tracks, two bands of short
@@ -1087,11 +1095,12 @@ function makeTextures(level, heightOffset) {
  *   null for flat colours per channel (textures:low)
  * @param {{wear?: object|null, far?: object|null}} options `wear`: the wear map (wear_map.js createWearMap) whose
  *   tracks and scorch the ground draws (WEAR_GLSL), or none; `far`: the level's far bake (textures.js loadGroundFar,
- *   groundFar:baked, #213), drawn by a second material when zoomed out (painted ground only), or none
+ *   groundFar:baked, #213), drawn by a second material when zoomed out (painted ground only), or none; `groundShadow`:
+ *   the stage's ground shadow mask (groundShadow:mask, #214), read by the ground and the decals, or none
  * @returns {{group: THREE.Group, uniforms: object, update(camera, focus?): void,
  *   rebuildTextures(): void, heightRange: {min, max}, wear: object|null}}
  */
-export function createTerrainView(level, renderer, quality = {}, ground = null, { wear = null, far = null } = {}) {
+export function createTerrainView(level, renderer, quality = {}, ground = null, { wear = null, far = null, groundShadow = null } = {}) {
   if (!renderer.capabilities.isWebGL2) throw new Error('This browser has no WebGL 2, which the game needs.');
   const range = heightRange(level);
   // Half floats keep about 3 significant digits: store the height around the middle of the
@@ -1146,6 +1155,10 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     });
   }
 
+  if (groundShadow) {
+    Object.assign(uniforms, groundShadow.uniforms);
+    groundShadow.setGround(uniforms);
+  }
   if (wear) Object.assign(uniforms, wearUniforms(wear));
   const farOn = !!(far && ground); // the bake is the painted ground's albedo: nothing to stand in for with flat colours
   if (farOn) {
@@ -1168,14 +1181,14 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
       const pars = farAlbedo ? FAR_PARS
         : (ground && (quality.textures === 'lite' || light) ? '#define GROUND_LITE\n' : '') + (ground && light ? '#define GROUND_LIGHT\n' : '') + (ground ? TEXTURE_PARS : '');
       const albedo = farAlbedo ? ALBEDO_FAR : ground ? ALBEDO_PAINTED : ALBEDO_FLAT;
-      shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + FLAT_PARS + pars + (wear ? WEAR_PARS : '') + shader.fragmentShader
+      shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + (groundShadow ? GROUND_SHADOW_PARS : '') + FLAT_PARS + pars + (wear ? WEAR_PARS : '') + shader.fragmentShader
         .replace('#include <color_fragment>', ALBEDO_BEGIN + albedo + (wear ? (light ? WEAR_ALBEDO_LIGHT : wearAlbedo(!!ground)) : ''))
-        .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : '') + (wear && !light ? WEAR_LIGHT : ''))
+        .replace('#include <lights_fragment_begin>', (groundShadow ? TERRAIN_GLSL.lightMask : LIGHT) + (ground ? WATER : '') + (wear && !light ? WEAR_LIGHT : ''))
         .replace('#include <lights_fragment_maps>', '')
         .replace('#include <lights_fragment_end>', '')
         .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
     };
-    m.customProgramCacheKey = () => (farAlbedo ? 'terrain grid far' : ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' && !farAlbedo ? ' lite' : '') + (light ? ' light' : '') + (wear ? ' wear' : '');
+    m.customProgramCacheKey = () => (farAlbedo ? 'terrain grid far' : ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' && !farAlbedo ? ' lite' : '') + (light ? ' light' : '') + (wear ? ' wear' : '') + (groundShadow ? ' mask' : '');
     applyHaze(m);
     return m;
   }
@@ -1373,5 +1386,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, prewarmVariants, farInfo };
+  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, groundShadow, prewarmVariants, farInfo };
 }

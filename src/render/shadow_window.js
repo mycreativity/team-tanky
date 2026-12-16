@@ -144,5 +144,35 @@ export function shadowMapSizeFor(fixedSize, bufferWidth) {
 export function shadowTapsFor(bufferWidth, mapSize) {
   return bufferWidth > 0 && pixelsPerTexel(bufferWidth, mapSize) < FEW_TAPS_BELOW ? 9 : 17;
 }
+
+// The ground shadow mask (#214, groundShadow:mask; ground_shadow.js): a square texture over a
+// rectangle of world x and z that holds all the ground the screen can reach before the window is
+// made anew: WINDOW_SCALE view radii around the window's focus, but no more than the level.
+export const GROUND_MASK_SHARE = 0.5; // of the sun map's width
+export const GROUND_MASK_MARGIN = 8; // metres: past the level's edge, and for ground below the focus plane
+
+// One axis: `span` metres inside lo..hi around c, on texels that stay fixed in the world (so a pan's
+// redraw gives the same values), with one texel of border at both ends (ground_shadow.js: always lit).
+function maskAxis(c, half, lo, hi, size) {
+  const span = Math.min(2 * half, hi - lo), texel = span / (size - 3);
+  const start = 2 * half >= hi - lo ? lo : Math.min(Math.max(c - half, lo), hi - span);
+  return [(Math.floor(start / texel) - 1) * texel, size * texel];
+}
+
+/**
+ * Writes the mask's rectangle for the shadow window `w` (nextShadowWindow) into `out`.
+ * @param {{minX, minZ, width, depth}} level
+ * @param {{x0, z0, width, depth}} out
+ * @returns {boolean} whether it changed
+ */
+export function groundMaskRect(w, level, size, out) {
+  const half = (w.wide ?? w.radius) + GROUND_MASK_MARGIN, m = GROUND_MASK_MARGIN;
+  const [x0, width] = maskAxis(w.fx ?? w.x, half, level.minX - m, level.minX + level.width + m, size);
+  const [z0, depth] = maskAxis(w.fz ?? w.z, half, level.minZ - m, level.minZ + level.depth + m, size);
+  const changed = x0 !== out.x0 || z0 !== out.z0 || width !== out.width || depth !== out.depth;
+  out.x0 = x0; out.z0 = z0; out.width = width; out.depth = depth;
+  return changed;
+}
+
 // The 9 taps sit at this share of the radius: the same spread (variance) as the 17, so an edge is as wide.
 export const FEW_TAPS_SPREAD = 0.81;

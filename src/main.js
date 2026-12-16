@@ -304,7 +304,7 @@ async function main() {
     samplesAt: quality.effects === 'on' ? msaaSamples : undefined,
   });
   const stage = createStage(canvas, {
-    sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
+    sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, groundShadow: quality.groundShadow, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
   // The compressed textures (#135) count only once this renderer took them: its own context has ASTC and a
   // test upload leaves no GL error. Otherwise (a context without the extension, a driver that refuses it,
@@ -351,12 +351,18 @@ async function main() {
   }
   const overridden = sandbox ? applyStored(defaultStorage(), RULES, snapshot(RULES)) : 0;
   const wear = createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas });
-  const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far });
+  const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far, groundShadow: stage.groundShadow });
   /** The far bake's part of the debug panel's ground line (#213): its memory, and whether the current zoom draws it. */
   const farLine = () => {
     const f = terrain.farInfo();
     if (!f) return wantsFar ? `; far bake none (${farWhy})` : '';
     return `; far bake ASTC ${f.block} ${f.width} x ${f.height} ${(f.bytes / 1048576).toFixed(1)} MB, ${f.inUse ? 'in use' : 'not in use'} (finest pixel ${f.ratio.toFixed(2)} texels)`;
+  };
+  /** The debug panel's shadow line: the sun's map (three.js's RGBA8 plus its depth buffer) and the ground shadow mask (#214). */
+  const shadowLine = () => {
+    if (stage.shadows === 'off') return 'off';
+    const { mapSize, taps } = stage.shadowInfo, m = stage.groundShadow;
+    return `sun map ${mapSize}, ${taps} taps; ground ${m ? `mask ${m.size} x ${m.size} R8 ${(m.bytes / 1048576).toFixed(1)} MB, drawn ${m.passes}x (map ${stage.shadowRedraws}x)` : 'taps, no mask'}`;
   };
   stage.scene.add(terrain.group);
   const water = createWaterView(level, quality);
@@ -759,7 +765,7 @@ async function main() {
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
-        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep, textures: textureLine + farLine(), audio: audio.status(),
+        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep, textures: textureLine + farLine(), shadows: shadowLine(), audio: audio.status(),
         display: frameCap.hz ? `${Math.round(frameCap.hz)} Hz, drawing ${frameCap.divisor === 1 ? 'every frame' : `1 of ${frameCap.divisor} frames`}${frameCap.forced ? ' (?frames)' : ''}` : null, // #117
       });
     }

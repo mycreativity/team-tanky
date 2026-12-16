@@ -8,6 +8,8 @@
 // from a second, lightless DirectionalLight fitted around them every frame (addMover): static
 // casters (staticCaster) skip that map and movers skip the cached one. Receivers take the
 // minimum of both maps (LIVE_SHADOW_GLSL: the ground, the decals, the props and the tanks).
+// With groundShadow:mask (#214) the ground and the decals read the sun's map from one filtered
+// texture instead (ground_shadow.js, GROUND_SHADOW_GLSL); the movers' map as before.
 // The `shadows` quality layer: off (no shadow maps), low
 // (2048, only trees and rock piles cast), high (4096, every prop but the detail casts).
 // The window stays inside the level's box as the sun sees it (#116, shadow_window.js shadowLimit):
@@ -28,7 +30,8 @@
 // or it would never show in the default view (target L4).
 
 import * as THREE from 'three';
-import { nextShadowWindow, liveShadowFade, shadowLimit, shadowMapSizeFor, shadowTapsFor, FEW_TAPS_SPREAD } from './shadow_window.js';
+import { nextShadowWindow, liveShadowFade, shadowLimit, shadowMapSizeFor, shadowTapsFor, groundMaskRect, FEW_TAPS_SPREAD, GROUND_MASK_SHARE } from './shadow_window.js';
+import { createGroundShadow } from './ground_shadow.js';
 
 // Towards the sun (target L1). The level's level.json defines the sun; createStage copies
 // it in here, so this default only matters before a level is loaded.
@@ -125,6 +128,23 @@ export const LIVE_SHADOW_GLSL = /* glsl */ `
     #pragma unroll_loop_end
     liveShadow = mix( 1.0, liveShadow, uLiveShadowFade );
   #endif
+`;
+
+/**
+ * The same for the ground and the decals with groundShadow:mask (#214): the sun's map comes from the ground shadow
+ * mask (ground_shadow.js), one fetch; the loop starts at 1, the movers' map. three.js sorts the lights that cast a
+ * shadow first and keeps their order, so the sun is shadow 0 whenever it casts; when it does not (zoomed out past
+ * SHADOW_MAX_RADIUS) uLiveShadowFade is 0 and nothing of this counts.
+ * Expects the world position `vTerrain`, and GROUND_SHADOW_PARS before main().
+ */
+export const GROUND_SHADOW_GLSL = LIVE_SHADOW_GLSL
+  .replace('#pragma unroll_loop_start', `liveShadow = texture2D(uGroundShadow, (vTerrain.xz - uGroundShadowRect.xy) * uGroundShadowRect.zw).r;
+    #pragma unroll_loop_start`)
+  .replace('int i = 0;', 'int i = 1;')
+  .replaceAll('directionalShadowMap[ i ]', 'uMoverShadowMap');
+export const GROUND_SHADOW_PARS = /* glsl */ `
+uniform sampler2D uGroundShadow, uMoverShadowMap;
+uniform vec4 uGroundShadowRect; // minX, minZ, 1 / width, 1 / depth
 `;
 
 /** sRGB hex to a vec3 of its plain 0..1 components. The haze is mixed after colour conversion. */
@@ -286,13 +306,14 @@ function setSunDirection(dir) {
 setSunDirection(SUN_DIR.toArray());
 
 /**
- * @param {{sun?: number[], shadows?: 'off'|'low'|'high', shadowLevel?: object, shadowMap?: 'screen'|'fixed', shadowTaps?: 'screen'|'full', maxPixelRatio?: number, antialias?: boolean}} [opts]
+ * @param {{sun?: number[], shadows?: 'off'|'low'|'high', shadowLevel?: object, shadowMap?: 'screen'|'fixed', shadowTaps?: 'screen'|'full', groundShadow?: 'mask'|'taps', maxPixelRatio?: number, antialias?: boolean}} [opts]
  *   `sun`: direction towards the sun, from the level; `shadows`: the quality layer (default
  *   high); `shadowLevel`: the level (world/level.js), whose box limits the shadow window
  *   (shadow_window.js shadowLimit; without it the window follows the view alone); `shadowMap`
  *   and `shadowTaps`: the quality layers of those names (#116; default fixed and full: the look
  *   as designed). `screen` goes by the drawing buffer's longer side as it is here, at the
- *   start: a later resize or a lower pixel ratio does not change the map or the shaders; `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer;
+ *   start: a later resize or a lower pixel ratio does not change the map or the shaders; `groundShadow`:
+ *   `mask` (#214, needs `shadowLevel`) makes the ground shadow mask (default taps); `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer;
  *   default 2; main.js lowers it at runtime with setPixelRatio); `antialias`: MSAA on the
  *   canvas (default true). With effects:on the scene is drawn into the effects' own target and
  *   the canvas only gets one full-screen quad, which MSAA cannot change, so main.js turns it
@@ -322,7 +343,8 @@ export function createStage(canvas, opts = {}) {
   renderer.setClearColor(new THREE.Color(HAZE_AWAY));
 
   const scene = new THREE.Scene();
-  scene.add(createSky());
+  const sky = createSky();
+  scene.add(sky);
 
   const hemi = new THREE.HemisphereLight(SKY_COLOR, GROUND_COLOR, HEMI_INTENSITY);
   scene.add(hemi);
@@ -354,6 +376,14 @@ export function createStage(canvas, opts = {}) {
   scene.add(mover, mover.target);
   const movers = new Set();
 
+  // groundShadow:mask (#214): drawn by the sky, the scene's first object, after the shadow maps and before the ground.
+  const groundShadow = opts.groundShadow === 'mask' && shadows !== 'off' && opts.shadowLevel
+    ? createGroundShadow(renderer, sun, mover, Math.round(mapSize * GROUND_MASK_SHARE)) : null;
+  if (groundShadow) {
+    const place = sky.onBeforeRender;
+    sky.onBeforeRender = (r, s, camera) => { groundShadow.draw(); place(r, s, camera); };
+  }
+
   let window_ = null; // the cached shadow window (shadow_window.js)
   // The level's box seen from the sun (#116): the window stays inside it.
   let limit = null;
@@ -365,6 +395,7 @@ export function createStage(canvas, opts = {}) {
   }
   let dirty = true;
   let shadowRedraws = 0;
+  let maskRadius = 0; // the filter's radius of the mask's latest request
 
   /** Points a shadow-casting directional light at a square window of half-size r around (x, z). */
   function aimLight(light, x, y, z, r, size) {
@@ -408,11 +439,17 @@ export function createStage(canvas, opts = {}) {
       dirty = true;
     }
     const next = nextShadowWindow(window_, center, radius, dirty, limit);
+    const remade = !window_ || next.viewRadius !== window_.viewRadius || next.fx !== window_.fx || next.fz !== window_.fz;
     window_ = next;
     dirty = false;
     // A window held smaller by the limit has smaller texels: the filter is widened by as
     // much, so a shadow's edge is as wide in metres as without the limit.
     sun.shadow.radius = baseRadius * (next.wide ?? next.radius) / next.radius;
+    // The mask also when only the filter's width or its rectangle changed: a pinch while the window is the whole level.
+    if (groundShadow && ((remade && groundMaskRect(next, opts.shadowLevel, groundShadow.size, groundShadow.rect)) || next.redraw || sun.shadow.radius !== maskRadius)) {
+      maskRadius = sun.shadow.radius;
+      groundShadow.request();
+    }
     if (!next.redraw) return;
     aimLight(sun, next.x, 0, next.z, next.radius, mapSize);
     sun.shadow.needsUpdate = true;
@@ -537,5 +574,7 @@ export function createStage(canvas, opts = {}) {
     get shadowWindow() { return window_; },
     /** The sun's shadow map size and the taps read per map (the shadowMap and shadowTaps layers), for ?debug. */
     shadowInfo: { mapSize, taps, bufferWidth },
+    /** The ground shadow mask (ground_shadow.js: uniforms, setGround, passes, size, bytes), or null with groundShadow:taps. */
+    groundShadow,
   };
 }
