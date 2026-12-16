@@ -210,6 +210,7 @@ SKY_GAIN = 3.5
 # draw faint contour lines into the sky term of a plain (they reached 10 of 255 without it).
 SKY_TOLERANCE = 0.02
 
+TREES = ("pine_", "palm_")  # the tree kinds, as src/world/level.js isTreeKind
 # family prefix -> (radius in metres at scale 1, blocks); see the table in the header.
 PROP_FAMILIES = {
     "pine_": (0.5, True),
@@ -1317,7 +1318,7 @@ class _DetailFill:
     def bushes_near_trees_and_rocks(self):
         """C1: small bushes near grown trees (about one tree in three) and rock piles."""
         hosts = [p for p in self.level.props
-                 if (p["kind"].startswith("pine_") and p["scale"] >= 0.7) or p["kind"].startswith("rock_tor_")]
+                 if (p["kind"].startswith(TREES) and p["scale"] >= 0.7) or p["kind"].startswith("rock_tor_")]
         for p in hosts:
             r = self.rand(21, p["id"])
             tor = p["kind"].startswith("rock_tor_")

@@ -1,12 +1,12 @@
 {
   "items": [
-    {"kind":"heap","x":274,"z":209,"heading":0.88,"group":"yard"},
+    {"kind":"heap","x":274,"z":205,"heading":0.88,"group":"yard"},
     {"kind":"car","x":274,"z":192,"heading":-1.896,"group":"yard"},
     {"kind":"bars","x":274,"z":222,"heading":-0.759,"group":"yard"},
-    {"kind":"heap","x":275,"z":114,"heading":-2.778,"group":"yard"},
+    {"kind":"heap","x":275,"z":116,"heading":-2.778,"group":"yard"},
     {"kind":"car","x":270,"z":125,"heading":-0.602,"group":"yard"},
     {"kind":"bars","x":273,"z":104,"heading":2.353,"group":"yard"},
-    {"kind":"heap","x":273,"z":232,"heading":2.576,"group":"yard"},
+    {"kind":"heap","x":275,"z":238,"heading":2.576,"group":"yard"},
     {"kind":"bars","x":278,"z":264,"heading":-2.074,"group":"yard"},
     {"kind":"car","x":160,"z":160,"heading":0.537,"group":"route","pair":1},
     {"kind":"car","x":384,"z":166,"heading":1.883,"group":"route","pair":1},

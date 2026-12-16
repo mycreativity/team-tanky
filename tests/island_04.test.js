@@ -191,6 +191,9 @@ test('island_04: the landmarks stand where the map has them', async () => {
   }
   const palms = level.props.filter((p) => p.kind.startsWith('palm_'));
   assert.ok(palms.length >= 10 && palms.length <= 16 && palms.every((p) => Math.hypot(p.x - OASIS.x, p.z - OASIS.z) < 32), `${palms.length} palms round the oasis`);
+  for (const p of palms) { // dry ground, clear of mud and of the road's tread
+    assert.ok(sampleHeight(level, p.x, p.z) >= 0.6 && weight(level, 4, p.x, p.z) <= 0.35 && weight(level, 3, p.x, p.z) <= 0.4, `the palm at (${p.x}, ${p.z})`);
+  }
 });
 
 test('island_04: about 25 pines in small groups in the west, none in mud, water, a wall of trees or a rock', async () => {

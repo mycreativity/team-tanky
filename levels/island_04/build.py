@@ -371,6 +371,9 @@ class World:
         bank = RIVER_BANK * (1.0 + 0.35 * np.tanh(lf.fbm1(F.t + 500.0 * (s > 0), 4432, 26.0) / 0.4))
         bank = bank + (7.5 - bank) * at_bridge
         bank = bank + (RIVER_RAMP - bank) * ramp
+        # The sun stands low in the north-east: the east bank is worn back as far as it is high, or its shadow fills the bed.
+        drop = np.clip(level.height - floor, 0.0, None)
+        bank = np.where(s > 0, np.maximum(bank, 3.8 * drop * (1.0 + 0.2 * self.noise("east bank", 12.0, 2))), bank)
         edge = d + (2.3 * self.noise("bank edge", 11.0, 2) + 0.9 * self.noise("bank edge 2", 4.0, 2)) * (1.0 - at_bridge)
         rise = smoothstep(0.0, 1.0, (edge - half) / bank)
         h = level.height

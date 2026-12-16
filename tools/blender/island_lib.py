@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from kit import landforms as lf
-from level_lib import HEIGHT_CELL, distance_to
+from level_lib import HEIGHT_CELL, TREES, distance_to
 
 
 def curvy(points, seed, longest=34.0, amp=0.13, cap=7.0):
@@ -120,17 +120,17 @@ def waterline(level, x, z, dx, dz, reach=120.0):
 
 
 def drop_misplaced_pines(level):
-    """tree_group does not look at the ground: pines that ended up at the waterline (below
+    """tree_group does not look at the ground: trees (pines and palms) that ended up at the waterline (below
     0.8 m), in mud, on slopes steeper than tangent 0.9 or inside a rock, massif, cliff piece
     or hut are taken out."""
     g = np.clip(level.ground, 0.0, None)
     mud = g[..., 4] / np.maximum(g.sum(axis=2), 1e-12)
     gz, gx = np.gradient(level.height, HEIGHT_CELL)
     slope = np.hypot(gx, gz)
-    solid = [c for p in level.props if p["blocks"] and not p["kind"].startswith("pine_") for c in lf._footprint(p)]
+    solid = [c for p in level.props if p["blocks"] and not p["kind"].startswith(TREES) for c in lf._footprint(p)]
     keep = []
     for p in level.props:
-        if p["kind"].startswith("pine_"):
+        if p["kind"].startswith(TREES):
             j = min(level.nz - 1, max(0, int(round((p["z"] - level.min_z) / HEIGHT_CELL))))
             i = min(level.nx - 1, max(0, int(round((p["x"] - level.min_x) / HEIGHT_CELL))))
             if (level.sample_height(p["x"], p["z"]) < 0.8 or mud[j, i] > 0.3 or slope[j, i] > 0.9
@@ -141,11 +141,11 @@ def drop_misplaced_pines(level):
 
 
 def thin_trunks(level, gap):
-    """Where two groups of a wood meet, a later pine closer than `gap` to an earlier one is
+    """Where two groups of a wood meet, a later tree closer than `gap` to an earlier one is
     taken out (the groups do not see each other's trees)."""
     kept, pines = [], []
     for p in level.props:
-        if p["kind"].startswith("pine_"):
+        if p["kind"].startswith(TREES):
             if any((p["x"] - q["x"]) ** 2 + (p["z"] - q["z"]) ** 2 < gap * gap for q in pines):
                 continue
             pines.append(p)
@@ -159,7 +159,7 @@ def clear_routes(level, margin):
     lines = [line for _, line in level.path_checks]
     keep = []
     for p in level.props:
-        if p["blocks"] and p["kind"].startswith("pine_"):
+        if p["blocks"] and p["kind"].startswith(TREES):
             if any(np.hypot(line[:, 0] - p["x"], line[:, 1] - p["z"]).min() < margin + p["radius"] for line in lines):
                 continue
         keep.append(p)
