@@ -1197,7 +1197,7 @@ def rim_stones(geo, rng, lod, a0, a1, z0, z1, ro, ri, part, tone, cap=99.0, whol
             h = lerp(0.3, 1.0, hash01(int(a0 * 100) + 700, int(z0 * 10), i, k)) if lod != "far" else 0.75
             if h < 0.4 and k == 0:
                 h = 0.45
-            h = 1.0 if whole else h
+            h = 1.0 if whole or (cap < 99 and i == k == 0) else h  # each tooth keeps one stone at its full height
             top = min(cap, z0 + (z1 - z0) * h)
             b0, b1 = lerp(a0, a1, i / na) + 0.006, lerp(a0, a1, (i + 1) / na) - 0.006
             r1, r0 = lerp(ro, ri, k / nr) - 0.015, lerp(ro, ri, (k + 1) / nr) + 0.015
@@ -1222,6 +1222,7 @@ def rim_stones(geo, rng, lod, a0, a1, z0, z1, ro, ri, part, tone, cap=99.0, whol
 def watchtower(kind, lod):
     geo = Geo()
     rng = random.Random(2301)
+    rim = random.Random(2302)  # the rim and the teeth draw from their own, so the wall and the rubble stay where they are
     brick = lod != "far"  # near and mid: every block; mid without the worn edges of the blocks
     H = 0.575
     n = 24
@@ -1307,7 +1308,8 @@ def watchtower(kind, lod):
             r0, r1 = tower_r(z0) + proud, tower_r(z1) + proud
             if is_rim(i, j):
                 # the broken rim: no whole blocks any more; the course below gets a top to lie on
-                rim_stones(geo, rng, lod, a0, a1, z0, z1, r0, tower_r(z0) - thick, part, tone, whole=is_rim(i, j) == 2)
+                rng.random()
+                rim_stones(geo, rim, lod, a0, a1, z0, z1, r0, tower_r(z0) - thick, part, tone, whole=is_rim(i, j) == 2)
                 continue
             g = pick(lod, 0.022, 0.015, 0)
             ga = g / r0
@@ -1336,7 +1338,8 @@ def watchtower(kind, lod):
             step_ = not (cell(i + 1, j + 1) and cell(i - 1, j + 1))
             rim_above = any(is_rim(i + k, j + 1) for k in (-1, 0, 1))
             if not cell(i, j + 1) or step_ or rim_above:
-                face([corner(a0, z1 - g, r1), corner(a1, z1 - g, r1), corner(a1, z1 - g - rng.uniform(0, 0.08), ri1), corner(a0, z1 - g, ri1)], UP, sand_block(min(1, tone + 0.3), 42), part)
+                sag = (rng if not cell(i, j + 1) or step_ else rim).uniform(0, 0.08)
+                face([corner(a0, z1 - g, r1), corner(a1, z1 - g, r1), corner(a1, z1 - g - sag, ri1), corner(a0, z1 - g, ri1)], UP, sand_block(min(1, tone + 0.3), 42), part)
             else:
                 face([corner(a0, z1 - g, r1 + 0.02), corner(a1, z1 - g, r1 + 0.02), corner(a1, z1 + g, r1 - 0.12), corner(a0, z1 + g, r1 - 0.12)], UP, mortar, part)
             if j and not (cell(i, j - 1) and cell(i + 1, j - 1) and cell(i - 1, j - 1) and not is_door(i, j - 1) and not is_door(i + 1, j - 1) and not is_door(i - 1, j - 1)):
@@ -1382,13 +1385,13 @@ def watchtower(kind, lod):
             continue
         tone = rng.random()
         for k, (x0, x1) in enumerate(((a - ww, a - 0.02), (a - 0.02, a + ww))):  # the lower course whole, set a little uneven
-            o = rng.uniform(-0.04, 0.05)
+            o = rim.uniform(-0.04, 0.05)
             g = 0.008
             add_box(geo, [corner(x, z, rr) for z in (9.08, 9.5 + o) for x, rr in ((x0 + g, r - 0.5), (x0 + g, r + 0.05 + o), (x1 - g, r + 0.05 + o), (x1 - g, r - 0.5))], 13,
                     sand_block(min(1.0, tone + 0.25 * k), 45))
         if i != 6:
-            half = rng.choice(((a - ww, a + ww * 0.45), (a - ww * 0.3, a + ww), (a - ww, a + ww)))
-            rim_stones(geo, rng, lod, half[0], half[1], 9.5, 10.02, r + 0.04, r - 0.48, 13, tone, cap=10.0)
+            half = rim.choice(((a - ww, a + ww * 0.45), (a - ww * 0.3, a + ww), (a - ww, a + ww)))
+            rim_stones(geo, rim, lod, half[0], half[1], 9.5, 10.02, r + 0.04, r - 0.48, 13, tone, cap=10.0)
     # the doorway: jambs and a heavy lintel, the dark behind it
     ry = -tower_r(1.2)
     for x in (-0.92, 0.92):
