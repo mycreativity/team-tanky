@@ -120,12 +120,13 @@ import { screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, l
 import { atlasFilesFor, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
-import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
+import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, makeGroundFarTexture, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
   parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, isWeakGpu, zoomLimits,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
+import { loadGroundFar, wantsGroundFar } from './render/ground_far.js';
 import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
@@ -295,9 +296,10 @@ async function main() {
   const resolution = createResolutionController({
     devicePixelRatio: window.devicePixelRatio || 1, cap: PIXEL_RATIO_CAP[quality.resolution],
     samplesAt: quality.effects === 'on' ? msaaSamples : undefined,
+    mayRaise: (ratio) => terrain.farSwitch.keepsAt(ratio / resolution.ratio), // never back to the slower ground by a raise alone (#213)
   });
   const stage = createStage(canvas, {
-    sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
+    sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, groundShadow: quality.groundShadow, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
   // The compressed textures (#135) count only once this renderer took them: its own context has ASTC and a
   // test upload leaves no GL error. Otherwise (a context without the extension, a driver that refuses it,
@@ -335,7 +337,48 @@ async function main() {
   }
   const overridden = sandbox ? applyStored(defaultStorage(), RULES, snapshot(RULES)) : 0;
   const wear = createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas });
-  const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear });
+  const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far: wantsGroundFar(quality), groundShadow: stage.groundShadow });
+  // The far bake (#213, render/ground_far.js) loads after the first frame, so a slow or stalled download never holds up
+  // the start; until it is there (or for good, with a console note) the ground shader draws every zoom.
+  let farWhy = 'not loaded yet', farAsked = !terrain.farMaterial;
+  async function loadFar() {
+    if (farAsked) return;
+    farAsked = true;
+    try {
+      if (!stage.renderer.extensions.has('WEBGL_compressed_texture_astc')) throw new Error('this GPU has no ASTC');
+      const far = await loadGroundFar(levelName);
+      if (!far) throw new Error(`${levelName} has none`);
+      const gl = stage.renderer.getContext();
+      for (;;) { // a context lost now or during the upload: again once three.js has set itself up anew
+        if (gl.isContextLost()) await new Promise((r) => canvas.addEventListener('webglcontextrestored', r, { once: true }));
+        const texture = makeGroundFarTexture(far), t0 = performance.now();
+        const failed = params.has('debug') && params.get('astc') === 'fail' ? 'forced by ?astc=fail' : verifyUpload(stage.renderer, [texture]);
+        if (!failed) {
+          console.info(`far bake of the ground ready, uploaded in ${(performance.now() - t0).toFixed(1)} ms`);
+          terrain.setFar(far, texture);
+          requestRender();
+          return;
+        }
+        texture.dispose();
+        if (!gl.isContextLost()) throw new Error(`ASTC refused: ${failed}`);
+      }
+    } catch (err) {
+      farWhy = err.message || String(err);
+      console.warn(`groundFar:baked: no far bake (${farWhy}), the ground shader draws at every zoom`);
+    }
+  }
+  /** The far bake's part of the debug panel's ground line (#213): its memory, and whether the current zoom draws it. */
+  const farLine = () => {
+    const f = terrain.farInfo();
+    if (!f) return terrain.farMaterial ? `; far bake none (${farWhy})` : '';
+    return `; far bake ASTC ${f.block} ${f.width} x ${f.height} ${(f.bytes / 1048576).toFixed(1)} MB, ${f.inUse ? 'in use' : 'not in use'} (finest pixel ${f.ratio.toFixed(2)} texels)`;
+  };
+  /** The debug panel's shadow line: the sun's map, and the ground shadow mask's size, memory and passes (#214). */
+  const shadowLine = () => {
+    if (stage.shadows === 'off') return 'off';
+    const { mapSize, taps } = stage.shadowInfo, m = stage.groundShadow;
+    return `sun map ${mapSize}, ${taps} taps; ground ${m ? `mask ${m.size} x ${m.size} R8 ${(m.bytes / 1048576).toFixed(1)} MB, drawn ${m.passes}x (map ${stage.shadowRedraws}x)` : 'taps, no mask'}`;
+  };
   stage.scene.add(terrain.group);
   const water = createWaterView(level, quality);
   stage.scene.add(water.group);
@@ -730,6 +773,7 @@ async function main() {
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
+    loadFar(); // likewise
     updateHud(performance.now());
     if (panelOpen) {
       const info = stage.renderer.info.render;
@@ -737,7 +781,7 @@ async function main() {
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
-        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep, textures: textureLine, audio: audio.status(),
+        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep, textures: textureLine + farLine(), shadows: shadowLine(), audio: audio.status(),
         display: frameCap.hz ? `${Math.round(frameCap.hz)} Hz, drawing ${frameCap.divisor === 1 ? 'every frame' : `1 of ${frameCap.divisor} frames`}${frameCap.forced ? ' (?frames)' : ''}` : null, // #117
       });
     }

@@ -17,6 +17,9 @@ export const QUALITY_LAYERS = [
   { name: 'shadowMap', levels: ['screen', 'fixed'], default: 'fixed' },
   { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
   { name: 'compression', levels: ['astc', 'off'], default: 'off' },
+  { name: 'groundFar', levels: ['baked', 'shader'], default: 'shader' },
+  { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' },
+  { name: 'propDiscard', levels: ['band', 'always'], default: 'always' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -71,6 +74,28 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   quarter of the texture memory and of the bandwidth the ground shader reads (#89: textures were
  *   the OnePlus 7's bottleneck), and a smaller download. It only applies to the medium size
  *   (textures:medium and lite); textures:high always loads the JPG/PNG, so high stays as designed.
+ * - groundFar:baked on medium and low (#213): zoomed out, where the finest ground pixel in view is coarser than the
+ *   12.5 cm texels of the level's far bake (on low a little sooner: ground_far.js FAR_SWITCH), the ground reads its
+ *   albedo in one fetch instead of blending two channels over the 15-layer array (#89: the texture fetches were the
+ *   OnePlus 7's bottleneck). The bake is the painted albedo of the whole island composited offline
+ *   (levels/<name>/ground_far.tktx, tools/textures/bake_ground_far.mjs) and loads after the first frame. Light, the
+ *   visibility bake, live shadows, wear, standing water, grid and haze are as close in.
+ *   On low it replaces ground:light there, so weak GPUs get the full painted look back zoomed out. A level without a
+ *   bake, a GPU without ASTC or a failed load keeps the shader at every zoom (a console note). high keeps
+ *   groundFar:shader, the look as designed; ?q=groundFar:shader gives the phone the ground before #213.
+ * - groundShadow:taps on every preset (#214): the shadows as before. With the opt-in ?q=groundShadow:mask the shadows that trees, rocks and buildings throw on the ground are
+ *   filtered once, when the sun's cached map is drawn, into one texture over the level (ground_shadow.js), and a
+ *   ground or decal pixel reads them with one fetch instead of 17 depth comparisons. The tanks' shadows and the
+ *   shadows on props and tanks are filtered per pixel as before. On an M3 Pro it saves
+ *   0.07 to 0.3 ms of the ground's own cost, lost in the noise of a whole frame, so it stays off until a phone
+ *   shows a gain.
+ * - propDiscard:always on every preset (#212): the props as before. The opt-in ?q=propDiscard:band draws a tree
+ *   or rock fully inside one level of detail with a fragment shader without `discard` (props_view.js: a second
+ *   material without the LOD_DITHER define), so a phone GPU could reject its hidden pixels early; only the
+ *   instances inside a cross-fade band (and the refill margin round it) keep the dithering shader, from a second
+ *   small mesh per model part. The picture is the same. Measured on an M3 Pro it is no faster (130 and 350 m view
+ *   width) to 4-5 % slower (180 m: a third more prop draw calls), so it stays off until a phone shows a gain.
+ *   The impostors keep their shader either way (it discards for the quad's alpha anyway).
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
@@ -79,9 +104,9 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
   low: Object.freeze({
-    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen',
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked',
   }),
-  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc', trees: 'impostors', farProps: 'screen' }),
+  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
 /**
