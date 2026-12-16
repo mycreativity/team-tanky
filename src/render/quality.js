@@ -17,7 +17,7 @@ export const QUALITY_LAYERS = [
   { name: 'shadowMap', levels: ['screen', 'fixed'], default: 'fixed' },
   { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
   { name: 'compression', levels: ['astc', 'off'], default: 'off' },
-  { name: 'propDiscard', levels: ['always', 'band'], default: 'band' },
+  { name: 'propDiscard', levels: ['always', 'band'], default: 'always' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -72,13 +72,13 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   quarter of the texture memory and of the bandwidth the ground shader reads (#89: textures were
  *   the OnePlus 7's bottleneck), and a smaller download. It only applies to the medium size
  *   (textures:medium and lite); textures:high always loads the JPG/PNG, so high stays as designed.
- * - propDiscard:band on every preset (#212): a tree or rock fully inside one level of detail is drawn by a
- *   fragment shader without `discard` (props_view.js: a second material without the LOD_DITHER define), so
- *   a phone GPU can reject its hidden pixels early (hidden-surface removal on Apple GPUs, early depth on
- *   Adreno and Mali). Only the instances inside a cross-fade band (and the refill margin round it) are
- *   drawn with the dithering shader, from a second small mesh per model part. The picture is the same.
- *   ?q=propDiscard:always draws every instance with the dithering shader, as before #212, for before/after
- *   measuring. The impostors keep their shader either way (it discards for the quad's alpha anyway).
+ * - propDiscard:always on every preset (#212): the props as before. The opt-in ?q=propDiscard:band draws a tree
+ *   or rock fully inside one level of detail with a fragment shader without `discard` (props_view.js: a second
+ *   material without the LOD_DITHER define), so a phone GPU could reject its hidden pixels early; only the
+ *   instances inside a cross-fade band (and the refill margin round it) keep the dithering shader, from a second
+ *   small mesh per model part. The picture is the same. Measured on an M3 Pro it is no faster (130 and 350 m view
+ *   width) to 4-5 % slower (180 m: a third more prop draw calls), so it stays off until a phone shows a gain.
+ *   The impostors keep their shader either way (it discards for the quad's alpha anyway).
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay

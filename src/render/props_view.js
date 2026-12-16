@@ -1020,7 +1020,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   // propDiscard:band (#212): per model part and level of detail one mesh with the solid material (no discard) for the
   // instances fully inside the level, one with the dithering material for those inside a cross-fade band (and the refill
   // margin round it). `always`: one mesh with the dithering material, as before.
-  const split = quality.propDiscard !== 'always';
+  const split = quality.propDiscard === 'band';
   const solidMaterials = {};
   const solidMaterial = (family, role) => {
     const key = `${family}|${role}`;

@@ -9,13 +9,13 @@ import { PRESETS, PRESET_NAMES, QUALITY_LAYERS, formatQuality, parseQuality } fr
 const src = fs.readFileSync(new URL('../src/render/props_view.js', import.meta.url), 'utf8');
 const between = (a, b) => { const i = src.indexOf(a); assert.ok(i >= 0, a); const j = src.indexOf(b, i); assert.ok(j > i, b); return src.slice(i, j); };
 
-test('propDiscard layer: band on every preset, always as the opt-out, both parse', () => {
+test('propDiscard layer: always on every preset (no gain measured), band as the opt-in, both parse', () => {
   const layer = QUALITY_LAYERS.find((l) => l.name === 'propDiscard');
   assert.deepEqual([...layer.levels].sort(), ['always', 'band']);
-  assert.equal(layer.default, 'band');
-  for (const name of PRESET_NAMES) assert.equal(PRESETS[name].propDiscard, 'band', name);
-  assert.equal(parseQuality('propDiscard:always').propDiscard, 'always');
-  assert.equal(formatQuality(parseQuality('propDiscard:always')), 'propDiscard:always');
+  assert.equal(layer.default, 'always');
+  for (const name of PRESET_NAMES) assert.equal(PRESETS[name].propDiscard, 'always', name);
+  assert.equal(parseQuality('propDiscard:band').propDiscard, 'band');
+  assert.equal(formatQuality(parseQuality('propDiscard:band')), 'propDiscard:band');
   assert.equal(formatQuality(parseQuality('')), '');
 });
 
@@ -32,7 +32,7 @@ test('the solid material has no discard: no LOD_DITHER define, no dither text in
 
 test('createPropsView: band draws the solid material from the main mesh and the dithering one from a twin; always draws as before', () => {
   const view = between('export async function createPropsView', 'return {\n    group, models');
-  assert.match(view, /const split = quality\.propDiscard !== 'always'/);
+  assert.match(view, /const split = quality\.propDiscard === 'band'/);
   assert.match(view, /const dithers = split && side !== 0/);
   assert.match(view, /dithers \? solidMaterial\(mat, role\) : material\(mat, role\)/);
   assert.match(view, /buildDitherMesh\(mesh, material\(mat, role\)\)/);
