@@ -73,10 +73,11 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   the OnePlus 7's bottleneck), and a smaller download. It only applies to the medium size
  *   (textures:medium and lite); textures:high always loads the JPG/PNG, so high stays as designed.
  * - groundFar:baked on medium and low (#213): zoomed out, where the finest ground pixel in view is coarser than the
- *   texels of the level's far bake (12.5 cm; the painted albedo of the whole island composited offline,
- *   levels/<name>/ground_far.tktx, tools/textures/bake_ground_far.mjs), the ground reads its albedo in one fetch
- *   instead of blending two channels over the 15-layer array (#89: the texture fetches were the OnePlus 7's
- *   bottleneck). Light, the visibility bake, live shadows, wear, standing water, grid and haze are as close in.
+ *   12.5 cm texels of the level's far bake (on low a little sooner: ground_far.js FAR_SWITCH), the ground reads its
+ *   albedo in one fetch instead of blending two channels over the 15-layer array (#89: the texture fetches were the
+ *   OnePlus 7's bottleneck). The bake is the painted albedo of the whole island composited offline
+ *   (levels/<name>/ground_far.tktx, tools/textures/bake_ground_far.mjs) and loads after the first frame. Light, the
+ *   visibility bake, live shadows, wear, standing water, grid and haze are as close in.
  *   On low it replaces ground:light there, so weak GPUs get the full painted look back zoomed out. A level without a
  *   bake, a GPU without ASTC or a failed load keeps the shader at every zoom (a console note). high keeps
  *   groundFar:shader, the look as designed; ?q=groundFar:shader gives the phone the ground before #213.

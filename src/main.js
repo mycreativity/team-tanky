@@ -120,12 +120,13 @@ import { screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, l
 import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
-import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, loadGroundFar, makeGroundFarTexture, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
+import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, makeGroundFarTexture, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
   parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, isWeakGpu, zoomLimits,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
+import { loadGroundFar, wantsGroundFar } from './render/ground_far.js';
 import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
@@ -262,14 +263,8 @@ async function main() {
   // textures:high keeps the JPG/PNG); anything else, or a failed load, takes the JPG/PNG. astcSupported is a
   // first guess on a canvas of its own (the renderer comes later): the renderer's own check and a test upload
   // decide once the stage exists (below, verifyUpload).
-  // groundFar:baked (#213): the level's far bake, also ASTC, loaded alongside; it stands in for the painted ground, so
-  // not with textures:low. It needs only the GPU's ASTC, not compression:astc.
-  const wantsFar = painted && quality.groundFar === 'baked';
-  const wantsAstc = painted && quality.compression === 'astc' && quality.textures !== 'high';
-  const hasAstc = (wantsAstc || wantsFar) && astcSupported();
-  const astc = wantsAstc && hasAstc;
-  const sizesKnown = expectSizes(levelName, { textures: painted, compressed: astc, groundFar: wantsFar && hasAstc }); // never rejects
-  const farArt = wantsFar ? loadFar(levelName, hasAstc) : Promise.resolve({ far: null, why: null }); // never rejects
+  const astc = painted && quality.compression === 'astc' && quality.textures !== 'high' && astcSupported();
+  const sizesKnown = expectSizes(levelName, { textures: painted, compressed: astc }); // never rejects
   const art = painted ? loadArt(quality.textures, astc) : Promise.resolve({ ground: null, atlas: null, line: 'flat colours' });
   const level = await loadLevel(levelName);
   // The Android app (platform/live_update.js): the island loaded, so this bundle works: ready() now
@@ -293,7 +288,6 @@ async function main() {
   ]);
   const models = loadKitModels(level, kitOpts);
   let { ground, atlas, line: textureLine } = await art;
-  let { far, why: farWhy } = await farArt;
   await loading.step('Preparing the ground');
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
@@ -302,6 +296,7 @@ async function main() {
   const resolution = createResolutionController({
     devicePixelRatio: window.devicePixelRatio || 1, cap: PIXEL_RATIO_CAP[quality.resolution],
     samplesAt: quality.effects === 'on' ? msaaSamples : undefined,
+    mayRaise: (ratio) => terrain.farSwitch.keepsAt(ratio / resolution.ratio), // never back to the slower ground by a raise alone (#213)
   });
   const stage = createStage(canvas, {
     sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
@@ -321,15 +316,6 @@ async function main() {
       textureLine += ` (ASTC refused: ${failed})`;
     }
   }
-  // The far bake (#213) is checked the same way; refused, or without the painted ground, the shader draws every zoom.
-  if (far && !ground) { far = null; farWhy = 'the painted ground did not load'; }
-  if (far) {
-    const test = makeGroundFarTexture(far);
-    const failed = params.has('debug') && params.get('astc') === 'fail' ? 'forced by ?astc=fail' : verifyUpload(stage.renderer, [test]);
-    test.dispose();
-    if (failed) { far = null; farWhy = `ASTC refused: ${failed}`; }
-  }
-  if (farWhy) console.warn(`groundFar:baked: no far bake (${farWhy}), the ground shader draws at every zoom`);
   console.info(`textures: ${textureLine}`); // which path loaded (#135); also the debug panel's "ground" line
   // The wear map (permanent tracks and scorch, read by the ground and the decals) at the
   // `tracks` layer's resolution, for the sandbox and the online match alike.
@@ -351,11 +337,40 @@ async function main() {
   }
   const overridden = sandbox ? applyStored(defaultStorage(), RULES, snapshot(RULES)) : 0;
   const wear = createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas });
-  const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far });
+  const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far: wantsGroundFar(quality) });
+  // The far bake (#213, render/ground_far.js) loads after the first frame, so a slow or stalled download never holds up
+  // the start; until it is there (or for good, with a console note) the ground shader draws every zoom.
+  let farWhy = 'not loaded yet', farAsked = !terrain.farMaterial;
+  async function loadFar() {
+    if (farAsked) return;
+    farAsked = true;
+    try {
+      if (!stage.renderer.extensions.has('WEBGL_compressed_texture_astc')) throw new Error('this GPU has no ASTC');
+      const far = await loadGroundFar(levelName);
+      if (!far) throw new Error(`${levelName} has none`);
+      const gl = stage.renderer.getContext();
+      for (;;) { // a context lost now or during the upload: again once three.js has set itself up anew
+        if (gl.isContextLost()) await new Promise((r) => canvas.addEventListener('webglcontextrestored', r, { once: true }));
+        const texture = makeGroundFarTexture(far), t0 = performance.now();
+        const failed = params.has('debug') && params.get('astc') === 'fail' ? 'forced by ?astc=fail' : verifyUpload(stage.renderer, [texture]);
+        if (!failed) {
+          console.info(`far bake of the ground ready, uploaded in ${(performance.now() - t0).toFixed(1)} ms`);
+          terrain.setFar(far, texture);
+          requestRender();
+          return;
+        }
+        texture.dispose();
+        if (!gl.isContextLost()) throw new Error(`ASTC refused: ${failed}`);
+      }
+    } catch (err) {
+      farWhy = err.message || String(err);
+      console.warn(`groundFar:baked: no far bake (${farWhy}), the ground shader draws at every zoom`);
+    }
+  }
   /** The far bake's part of the debug panel's ground line (#213): its memory, and whether the current zoom draws it. */
   const farLine = () => {
     const f = terrain.farInfo();
-    if (!f) return wantsFar ? `; far bake none (${farWhy})` : '';
+    if (!f) return terrain.farMaterial ? `; far bake none (${farWhy})` : '';
     return `; far bake ASTC ${f.block} ${f.width} x ${f.height} ${(f.bytes / 1048576).toFixed(1)} MB, ${f.inUse ? 'in use' : 'not in use'} (finest pixel ${f.ratio.toFixed(2)} texels)`;
   };
   stage.scene.add(terrain.group);
@@ -752,6 +767,7 @@ async function main() {
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
+    loadFar(); // likewise
     updateHud(performance.now());
     if (panelOpen) {
       const info = stage.renderer.info.render;
@@ -1179,21 +1195,6 @@ async function loadArt(level, astc = false) {
     console.warn(`Painted ground not available, flat colours are used: ${err.message || err}`);
     progress.settle('ground'); // the loading bar does not wait for the files it gave up on
     return { ground: null, atlas: null, line: 'flat colours (the painted ground did not load)' };
-  }
-}
-
-/**
- * The level's far bake (#213, textures.js loadGroundFar): {far, why}, `why` the reason there is none. Never rejects:
- * without it the ground shader draws at every zoom.
- */
-async function loadFar(levelName, hasAstc) {
-  if (!hasAstc) return { far: null, why: 'this GPU has no ASTC' };
-  try {
-    const far = await loadGroundFar(levelName);
-    return far ? { far, why: null } : { far: null, why: `${levelName} has none` };
-  } catch (err) {
-    for (const ext of ['json', 'tktx']) progress.drop(`levels/${levelName}/ground_far.${ext}`); // the bar does not wait for it
-    return { far: null, why: err.message || String(err) };
   }
 }
 

@@ -46,6 +46,7 @@ import { buildWaterField } from './water_field.js';
 import { PATH_BINS } from '../world/path_dir.js';
 import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
 import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, makeGroundFarTexture, balance } from './textures.js';
+import { FAR_SWITCH, createFarSwitch } from './ground_far.js';
 import { RIB_PERIOD, TREAD_Q } from './wear_map.js';
 import { ACROSS_LEVELS, ACROSS_RANGE, CRATER_PROFILE, CRATER_COVER, CRATER_COVER_JITTER } from './wear_stamp.js';
 
@@ -53,9 +54,6 @@ const REACH_MARGIN = 8; // metres beyond the measured view of the ground
 const SKY_SHADE = 0.8; // share of the sky light the ground gets (contrast of shade against sun)
 const SKY_FLOOR = 0.45; // sky light kept at the bake's sky visibility 0
 const NORMAL_REACH = 1.0; // metres either side for the normal
-// groundFar:baked (#213): the far material draws once the finest ground pixel in view is FAR_ON bake texels wide
-// (its narrow side), and the full one again below FAR_OFF (hysteresis: no flicker at the switch).
-export const FAR_ON = 1.15, FAR_OFF = 1.07;
 
 // Flat albedo per ground channel (sRGB), from the visual targets; GROUND order. Also the ground's colours
 // the camo tones lean towards (camo_tones.js, via tank_view.js).
@@ -1058,11 +1056,19 @@ function dataTexture(data, width, height, format, type) {
   return t;
 }
 
+/** The height the texture stores as 0: the middle of the level's range, in whole metres. */
+export const heightOffsetOf = ({ min, max }) => Math.round((min + max) / 2);
+/** The height texture's half floats: heights less `offset`. Hashed for the far bake by what it returns (tools/textures/ground_far_inputs.mjs). */
+export function encodeHeights(data, offset) {
+  const half = new Uint16Array(data.length);
+  for (let i = 0; i < half.length; i++) half[i] = halfFloatBits(data[i] - offset);
+  return half;
+}
+
 /** The GPU copies of the level's grids, made from the Level arrays. */
 function makeTextures(level, heightOffset) {
   const h = level.height;
-  const half = new Uint16Array(h.data.length);
-  for (let i = 0; i < half.length; i++) half[i] = halfFloatBits(h.data[i] - heightOffset);
+  const half = encodeHeights(h.data, heightOffset);
   const g = level.ground, n = g.nx * g.nz;
   const a = new Uint8Array(n * 4), b = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
@@ -1085,18 +1091,18 @@ function makeTextures(level, heightOffset) {
  * @param {{detail?: string}} quality quality layers (quality.js); `detail` sets the grid's size and finest spacing
  * @param {object|null} ground the painted ground layers (textures.js loadGroundTextures), or
  *   null for flat colours per channel (textures:low)
- * @param {{wear?: object|null, far?: object|null}} options `wear`: the wear map (wear_map.js createWearMap) whose
- *   tracks and scorch the ground draws (WEAR_GLSL), or none; `far`: the level's far bake (textures.js loadGroundFar,
- *   groundFar:baked, #213), drawn by a second material when zoomed out (painted ground only), or none
+ * @param {{wear?: object|null, far?: boolean}} options `wear`: the wear map (wear_map.js createWearMap) whose
+ *   tracks and scorch the ground draws (WEAR_GLSL), or none; `far`: make the second material that draws the level's
+ *   far bake when zoomed out (groundFar:baked, #213; painted ground only); it is used once setFar() brought the bake
  * @returns {{group: THREE.Group, uniforms: object, update(camera, focus?): void,
  *   rebuildTextures(): void, heightRange: {min, max}, wear: object|null}}
  */
-export function createTerrainView(level, renderer, quality = {}, ground = null, { wear = null, far = null } = {}) {
+export function createTerrainView(level, renderer, quality = {}, ground = null, { wear = null, far = false } = {}) {
   if (!renderer.capabilities.isWebGL2) throw new Error('This browser has no WebGL 2, which the game needs.');
   const range = heightRange(level);
   // Half floats keep about 3 significant digits: store the height around the middle of the
   // range, so the largest stored value (and its step) is as small as it can be.
-  const heightOffset = Math.round((range.min + range.max) / 2);
+  const heightOffset = heightOffsetOf(range);
   const h = level.height;
   const textures = makeTextures(level, heightOffset);
 
@@ -1148,12 +1154,10 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
 
   if (wear) Object.assign(uniforms, wearUniforms(wear));
   const farOn = !!(far && ground); // the bake is the painted ground's albedo: nothing to stand in for with flat colours
-  if (farOn) {
-    const m = far.meta;
-    Object.assign(uniforms, {
-      uGroundFar: { value: makeGroundFarTexture(far) },
-      uFarGrid: { value: new THREE.Vector4(m.minX, m.minZ, 1 / (m.width * m.texel), 1 / (m.height * m.texel)) },
-    });
+  let farBake = null; // ground_far.js loadGroundFar's result, once setFar() brought it
+  if (farOn) { // one grey texel until then, so the far programs can be compiled behind the loading screen (prewarm)
+    uniforms.uGroundFar = { value: dataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType) };
+    uniforms.uFarGrid = { value: new THREE.Vector4(0, 0, 1, 1) };
   }
 
   const light = quality.ground === 'light';
@@ -1202,8 +1206,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   const minSpacing = h.cell * detail.cells;
   const ray = new THREE.Vector3();
   const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-  const farState = { inUse: false, ratio: 0 }; // groundFar:baked: the far material drawn, the finest pixel in bake texels
-  const farTexel = farOn ? far.meta.texel : 0;
+  const farSwitch = createFarSwitch(FAR_SWITCH[light ? 'light' : 'full']); // groundFar:baked (#213)
   const forward = new THREE.Vector3();
   const buffer = new THREE.Vector2();
 
@@ -1230,17 +1233,13 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
       n: detail.quads, levels: detail.levels, baseSpacing: h.cell, minSpacing, originX: level.minX, originZ: level.minZ,
     });
     uniforms.uPlace.value.set(place.x, place.z, place.spacing);
-    if (farOn) {
-      farState.ratio = finestPixel(camera) / farTexel;
-      farState.inUse = farState.inUse ? farState.ratio > FAR_OFF : farState.ratio >= FAR_ON;
-      mesh.material = farState.inUse ? farMaterial : material;
-    }
+    if (farBake) mesh.material = farSwitch.update(finestPixel(camera) / farBake.meta.texel) ? farMaterial : material;
   }
 
   /**
    * The narrow side, in metres, of the finest ground pixel in view (groundFar, #213): the drawing buffer's pixel at
    * the nearest view depth of the ground under the screen's bottom edge (the perspective's closest ground; nine
-   * points of it, each met with the level's real height: within 7 % of a scan of the whole screen on island_03, which FAR_OFF allows for). The camera does not turn about y, so a pixel's
+   * points of it, each met with the level's real height: within 7 % of a scan of the whole screen on island_03, which FAR_SWITCH.full allows for). The camera does not turn about y, so a pixel's
    * width on the ground is its view depth times the pixel's angle, on any slope; its other side is longer,
    * except on steep faces turned to the camera (over about 30 degrees), where the bake is a little soft (#213: rock faces).
    * No allocations: scalars and the module's vectors.
@@ -1286,11 +1285,24 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     return a + (b - a) * fv;
   }
 
-  /** The far bake's state for the debug panel: null without one, else {inUse, ratio (finest pixel in bake texels), bytes, block, width, height}. */
+  /**
+   * The far bake arrived (after the first frame, main.js): `bake` is ground_far.js loadGroundFar's result, `texture` its
+   * uploaded texture (makeGroundFarTexture). The next update() may draw it, also when already zoomed out.
+   */
+  function setFar(bake, texture) {
+    if (!farOn) return;
+    const m = bake.meta;
+    uniforms.uGroundFar.value.dispose();
+    uniforms.uGroundFar.value = texture;
+    uniforms.uFarGrid.value.set(m.minX, m.minZ, 1 / (m.width * m.texel), 1 / (m.height * m.texel));
+    farBake = bake;
+  }
+
+  /** The far bake's state for the debug panel: null until it arrived, else {inUse, ratio (finest pixel in bake texels), bytes, block, width, height}. */
   function farInfo() {
-    if (!farOn) return null;
-    const c = far.compressed;
-    return { inUse: farState.inUse, ratio: farState.ratio, bytes: c.mipmaps.reduce((n, l) => n + l.data.length, 0), block: `${c.blockX}x${c.blockY}`, width: c.width, height: c.height };
+    if (!farBake) return null;
+    const c = farBake.compressed;
+    return { inUse: farSwitch.inUse, ratio: farSwitch.texels, bytes: c.mipmaps.reduce((n, l) => n + l.data.length, 0), block: `${c.blockX}x${c.blockY}`, width: c.width, height: c.height };
   }
 
   /** Turns a define (TERRAIN_GRID, TERRAIN_PLACE) on or off on `m`, recompiling only on a change. */
@@ -1366,12 +1378,12 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
       uniforms.uPathDir.value.dispose();
       uniforms.uPathDir.value = pathDirTexture(level);
     }
-    if (farOn) {
+    if (farBake) {
       uniforms.uGroundFar.value.dispose();
-      uniforms.uGroundFar.value = makeGroundFarTexture(far);
+      uniforms.uGroundFar.value = makeGroundFarTexture(farBake);
     }
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, prewarmVariants, farInfo };
+  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, prewarmVariants, setFar, farSwitch, farInfo };
 }

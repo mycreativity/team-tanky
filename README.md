@@ -232,14 +232,22 @@ It needs Pillow and numpy (as `prepare.py`) and ARM's `astcenc` **5.7.1** (the v
 
 With `groundFar:baked` (medium and low) the zoomed-out ground reads its painted colour from one texture, `levels/<name>/ground_far.tktx`: the albedo of the whole level from above, 8 texels a metre (island_03: 3600 x 2240, sRGB ASTC 6x6 with every mip level, 4.8 MB to download and 4.6 MiB on the GPU), instead of blending two paint channels over the 15-layer array in every pixel. Light, the visibility bake, live shadows, tracks, craters, soot, standing water, the grid overlays and the haze are drawn live on top, as close in. On `low` it replaces `ground:light` there, so the full painted look is back when zoomed out.
 
-The terrain (`src/render/terrain_view.js`) has a second, smaller material for it, compiled behind the loading screen, and takes it when the finest ground pixel in view (at the bottom edge of the screen, with the real height of the ground) is at least 1.15 bake texels wide, and lets it go below 1.07. In the middle of island_03, on a 852 x 393 screen, that is from a view width of about 158 m at pixel ratio 1, 224 m at 1.5 and 298 m at 2. The debug panel's `ground` line shows the bake's size and whether the current zoom uses it. A level without a bake (only island_03 has one), a GPU without ASTC, a failed load or `?debug&astc=fail` keeps the shader at every zoom, with a console note; `textures:low` never loads it.
+The terrain (`src/render/terrain_view.js`) has a second, smaller material for it, compiled behind the loading screen, and takes it by the width of the finest ground pixel in view (at the bottom edge of the screen, with the real height of the ground), in bake texels (`FAR_SWITCH` in `src/render/ground_far.js`): on `medium` from 1.15 until below 1.07, where the bake holds all the screen can show; on `low` from 0.8 until below 0.74, because a slightly soft bake still looks better than `ground:light`. On `low` the switch can be seen (rock gets softer), on `medium` hardly. The view width where it happens in the middle of island_03, on a 852 x 393 screen (to the bake / back to the shader):
+
+| Preset | Pixel ratio 1 | 1.25 | 1.5 | 2 |
+|---|---|---|---|---|
+| `medium` | 158 / 149 m | 189 / 178 m | 223 / 209 m | 298 / 277 m |
+| `low` (at most 1.5) | 117 / 108 m | 141 / 133 m | 163 / 153 m | - |
+
+The adaptive resolution does not raise the pixel ratio when that would bring the shader back (`mayRaise`): the two would take turns. So just past the switch a phone that stepped down stays at the lower ratio until the player zooms.
+
+The bake is an extra: it loads after the first frame (one attempt, 60 s, not in the loading bar or `sizes.json`), and the shader draws every zoom until it is there. The debug panel's `ground` line shows the bake's size and whether the current zoom uses it, or why there is none. A level without a bake (only island_03 has one), a GPU without ASTC, a failed or timed-out load or `?debug&astc=fail` keeps the shader, with a console note; `textures:low` and `high` never load it.
 
 Rebuild it after a change to the level's paint, heights, path directions or puddles, to a ground texture, or to the painted albedo in `terrain_view.js` (`tests/ground_far.test.js` fails until you do: `ground_far.json` next to the texture holds the hashes of everything it was made from):
 
 ```bash
 node tools/textures/bake_ground_far.mjs island_03            # writes levels/island_03/ground_far.tktx and .json
 node tools/textures/bake_ground_far.mjs island_03 --measure  # PSNR and size per block size (no files)
-node tools/write_sizes.mjs
 ```
 
 It runs the game's own shader in headless Chrome (macOS) and needs Python with Pillow and numpy and the `astcenc` above. The mip levels down to 4 m a texel are each rendered with the pixel footprint of that zoom, because the shader softens the textures' contrast with the distance; the smaller ones are averages. Block size 6x6: 49.1 dB against the uncompressed bake (5x5: 51.5 dB and 6.9 MB, 4x4: 54.8 dB and 10.8 MB, 8x8: 45.7 dB and 2.7 MB).

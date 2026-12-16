@@ -6,7 +6,7 @@
 //     --measure  render and print the PSNR and size per block size; write nothing in the level
 //     --work     keep the intermediate files (level_<k>.f32, decoded PNGs) in this folder
 // Developer tool, laptop only (macOS Chrome, python3 with numpy and Pillow, astcenc as
-// tools/textures/encode_astc.py). The game never runs it. Run tools/write_sizes.mjs afterwards.
+// tools/textures/encode_astc.py). The game never runs it.
 //
 // What is baked: what ALBEDO_PAINTED (src/render/terrain_view.js) gives before light and wear, in
 // linear, by the game's own shader in headless Chrome (bake_ground_far.html), at TEXELS_PER_METRE,
@@ -144,7 +144,7 @@ try {
     const [bx, by] = block.split('x').map(Number);
     const meta = { width: W, height: H, minX, minZ, texel: 1 / TEXELS_PER_METRE, block: [bx, by], shaderLevels: SHADER_LEVELS, inputs: await groundFarInputs(ROOT, name) };
     fs.writeFileSync(path.join(ROOT, 'levels', name, 'ground_far.json'), JSON.stringify(meta, null, 1) + '\n');
-    console.log(`levels/${name}/ground_far.tktx ${fs.statSync(out).size} bytes, levels/${name}/ground_far.json; now run node tools/write_sizes.mjs`);
+    console.log(`levels/${name}/ground_far.tktx ${fs.statSync(out).size} bytes, levels/${name}/ground_far.json`);
   }
 } finally {
   await page?.close();

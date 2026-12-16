@@ -1,7 +1,6 @@
 // Writes the size lists the loading screen counts bytes with (src/level/load_progress.js):
 //   node tools/write_sizes.mjs
-//   levels/<name>/sizes.json   {files: {path: bytes} of the files the page fetches for the level
-//                               (ground_far.* only with groundFar:baked),
+//   levels/<name>/sizes.json   {files: {path: bytes} of the files the page fetches for the level,
 //                               models: the model names its props use (the most: with the _mid trees)}
 //   assets/sizes.json          {files: {path: bytes}} of assets/models, assets/textures, assets/decals, assets/compressed
 // Paths are from the site's root; sizes are on disk (the page counts decoded bytes, also when the
@@ -25,8 +24,7 @@ export function levelSizes(name) {
   const meta = parseLevelJson(fs.readFileSync(path.join(ROOT, dir, 'level.json'), 'utf8'));
   const names = ['level.json', meta.height.file, ...meta.ground.files, meta.bake.file, meta.shore.file, meta.props, meta.decals];
   if (meta.pathDir) names.push(meta.pathDir.file);
-  // ground_far.*: the far bake (#213, tools/textures/bake_ground_far.mjs), fetched with groundFar:baked
-  for (const f of [BASE_SITES, SCRAP_FILE, 'ground_far.json', 'ground_far.tktx']) if (fs.existsSync(path.join(ROOT, dir, f))) names.push(f);
+  for (const f of [BASE_SITES, SCRAP_FILE]) if (fs.existsSync(path.join(ROOT, dir, f))) names.push(f);
   const props = JSON.parse(fs.readFileSync(path.join(ROOT, dir, meta.props), 'utf8'));
   const list = Array.isArray(props) ? props : props.props ?? [];
   return {
