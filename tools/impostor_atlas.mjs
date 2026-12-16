@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Builds the far-tree impostor atlas (issue #87) from the pines' near models:
-//   node tools/impostor_atlas.mjs           writes assets/models/pines_impostor_color.png,
-//                                           pines_impostor_normal.png and pines_impostor.json
+// Builds the far-tree impostor atlases (issue #87; impostor_layout.js ATLASES: pines, palms) from the trees' near models:
+//   node tools/impostor_atlas.mjs [name..]  writes assets/models/<name>_impostor_color.png, <name>_impostor_normal.png
+//                                           and <name>_impostor.json, of every atlas or of those named
 //   node tools/impostor_atlas.mjs --check   builds into memory and compares with the files: exit 1
 //                                           when one differs (the atlas rebuilds identically)
-// Rerun it (and tools/write_sizes.mjs) after a pine model changes.
+// Rerun it (and tools/write_sizes.mjs) after a tree model changes.
 //
 // It serves the repository itself (its own server on a free port; no game server needed), opens
 // tools/impostors/bake.html in headless Chrome over the DevTools protocol (as tools/screenshot.mjs)
@@ -19,13 +19,16 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { ATLAS_FILES } from '../src/render/impostor_layout.js';
+import { ATLASES } from '../src/render/impostor_layout.js';
 import { encodePng } from './impostor_lib.mjs';
 
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'assets', 'models');
 const check = process.argv.includes('--check');
+const asked = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+for (const a of asked) if (!ATLASES[a]) { console.error(`no atlas ${a}; known: ${Object.keys(ATLASES).join(', ')}`); process.exit(1); }
+const names = asked.length ? asked : Object.keys(ATLASES);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.glb': 'model/gltf-binary', '.json': 'application/json' };
 const SERVED = ['tools/impostors/', 'tools/impostor_lib.mjs', 'src/render/', 'vendor/', 'assets/models/'];
@@ -83,32 +86,34 @@ try {
   await send('Runtime.enable');
   await send('Page.navigate', { url: `http://127.0.0.1:${port}/tools/impostors/bake.html` });
   for (let i = 0; i < 200 && !(await evaluate('!!window.bakeReady').catch(() => false)); i++) await sleep(100);
-  const { gl, ...meta } = await evaluate('window.bake()');
-  console.error(`baked with ${gl}`);
-  const [width, height] = meta.size;
-  const bytes = async (name) => {
-    const n = width * height * 4, out = new Uint8Array(n), step = 1 << 20;
-    for (let from = 0; from < n; from += step) {
-      out.set(Buffer.from(await evaluate(`window.chunk(${JSON.stringify(name)}, ${from}, ${Math.min(n, from + step)})`), 'base64'), from);
-    }
-    return out;
-  };
-  const deflate = (raw) => zlib.deflateSync(raw, { level: 9 });
-  const files = {
-    [ATLAS_FILES.color]: Buffer.from(encodePng(width, height, await bytes('color'), deflate)),
-    [ATLAS_FILES.normal]: Buffer.from(encodePng(width, height, await bytes('normal'), deflate)),
-    [ATLAS_FILES.meta]: Buffer.from(JSON.stringify(meta, null, 1) + '\n'),
-  };
   code = 0;
-  for (const [name, data] of Object.entries(files)) {
-    const file = path.join(OUT, name);
-    if (check) {
-      const same = fs.existsSync(file) && fs.readFileSync(file).equals(data);
-      console.log(`${same ? 'same' : 'DIFFERS'} assets/models/${name}`);
-      if (!same) code = 1;
-    } else {
-      fs.writeFileSync(file, data);
-      console.log(`assets/models/${name} (${data.length} bytes)`);
+  for (const { kinds, files: out } of names.map((n) => ATLASES[n])) {
+    const { gl, ...meta } = await evaluate(`window.bake(${JSON.stringify(kinds)})`);
+    console.error(`baked with ${gl}`);
+    const [width, height] = meta.size;
+    const bytes = async (name) => {
+      const n = width * height * 4, all = new Uint8Array(n), step = 1 << 20;
+      for (let from = 0; from < n; from += step) {
+        all.set(Buffer.from(await evaluate(`window.chunk(${JSON.stringify(name)}, ${from}, ${Math.min(n, from + step)})`), 'base64'), from);
+      }
+      return all;
+    };
+    const deflate = (raw) => zlib.deflateSync(raw, { level: 9 });
+    const files = {
+      [out.color]: Buffer.from(encodePng(width, height, await bytes('color'), deflate)),
+      [out.normal]: Buffer.from(encodePng(width, height, await bytes('normal'), deflate)),
+      [out.meta]: Buffer.from(JSON.stringify(meta, null, 1) + '\n'),
+    };
+    for (const [name, data] of Object.entries(files)) {
+      const file = path.join(OUT, name);
+      if (check) {
+        const same = fs.existsSync(file) && fs.readFileSync(file).equals(data);
+        console.log(`${same ? 'same' : 'DIFFERS'} assets/models/${name}`);
+        if (!same) code = 1;
+      } else {
+        fs.writeFileSync(file, data);
+        console.log(`assets/models/${name} (${data.length} bytes)`);
+      }
     }
   }
   ws.close();

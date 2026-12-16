@@ -1,15 +1,15 @@
-// The impostor atlas bake (issue #87), run in headless Chrome by tools/impostor_atlas.mjs: every pine
-// kind's near model (assets/models/<kind>.glb) drawn from every view of src/render/impostor_layout.js
+// The impostor atlas bake (issue #87), run in headless Chrome by tools/impostor_atlas.mjs: every kind
+// of one atlas, its near model (assets/models/<kind>.glb) drawn from every view of src/render/impostor_layout.js
 // with an orthographic camera, once for its albedo (the vertex colours) and once for its normal (in
 // the tree's frame) and depth (towards the camera, in radii), each at SUPERSAMPLE x SUPERSAMPLE
 // samples per atlas pixel into a float target, then reduced, dilated and encoded by
-// tools/impostor_lib.mjs. window.bake() returns the metadata; window.chunk(name, from, to) hands the
+// tools/impostor_lib.mjs. window.bake(kinds) returns the metadata; window.chunk(name, from, to) hands the
 // atlas bytes over as base64.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  atlasSize, CELL_H, CELL_W, cellOrigin, frameDirection, frameFor, IMPOSTOR_AZIMUTHS, IMPOSTOR_ELEVATIONS, IMPOSTOR_KINDS, SUPERSAMPLE,
+  atlasSize, CELL_H, CELL_W, cellOrigin, frameDirection, frameFor, IMPOSTOR_AZIMUTHS, IMPOSTOR_ELEVATIONS, SUPERSAMPLE,
 } from '/src/render/impostor_layout.js';
 import { dilateView, downsampleView, writeView } from '/tools/impostor_lib.mjs';
 
@@ -54,7 +54,7 @@ function points(parts) {
 
 const out = { color: null, normal: null };
 
-window.bake = async function bake() {
+window.bake = async function bake(atlasKinds) {
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.setPixelRatio(1);
   renderer.setSize(W, H);
@@ -62,13 +62,13 @@ window.bake = async function bake() {
   const target = new THREE.WebGLRenderTarget(W, H, {
     type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true,
   });
-  const { width, height } = atlasSize();
+  const { width, height } = atlasSize(atlasKinds.length);
   out.color = new Uint8Array(width * height * 4);
   out.normal = new Uint8Array(width * height * 4);
   const color = new Float32Array(W * H * 4), normal = new Float32Array(W * H * 4);
   const kinds = [];
-  for (let k = 0; k < IMPOSTOR_KINDS.length; k++) {
-    const kind = IMPOSTOR_KINDS[k];
+  for (let k = 0; k < atlasKinds.length; k++) {
+    const kind = atlasKinds[k];
     const parts = await loadModel(kind);
     const pts = points(parts);
     const box = new THREE.Box3().setFromPoints(pts);

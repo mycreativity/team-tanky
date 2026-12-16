@@ -104,7 +104,7 @@ import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
 import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
-import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
+import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
@@ -1051,7 +1051,7 @@ function createOutlineMaterial() {
 }
 
 const OCC_CELL = 16, OCC_REACH = 60; // metres: the grid's cell, and how far towards the camera a unit looks for what hides it
-const VEG = /^(pine_|bush_)/, ROCK = /^(boulder_|rock_|cliff_|massif_)/;
+const VEG = /^(pine_|palm_|bush_)/, ROCK = /^(boulder_|rock_|cliff_|massif_)/;
 /**
  * What hides a unit from the camera: the props of the level (trees and bushes, by canopy circle and height; boulders, rocks and
  * cliffs) in a grid, and the buildings (the bases, `buildings()` = the structures, ruins low) as oriented boxes.
@@ -1062,7 +1062,7 @@ function createOccluders(level, buildings) {
   for (const p of level.props ?? []) {
     const veg = VEG.test(p.kind), rock = !veg && ROCK.test(p.kind);
     if (!veg && !rock) continue;
-    const pine = p.kind.startsWith('pine_'), sc = p.scale ?? 1;
+    const pine = isTreeKind(p.kind), sc = p.scale ?? 1;
     const e = { x: p.x, z: p.z, r: veg ? (pine ? 2.2 : 1.1) * sc : Math.max(1.2, 2 * (p.radius ?? 0.6)) * sc, y0: p.y + (pine ? 2.5 * sc : 0), y1: p.y + (veg ? (pine ? 11 : 1.8) * sc : 2.5 * sc), type: veg ? 1 : 2 };
     const key = Math.floor(p.x / OCC_CELL) * 100003 + Math.floor(p.z / OCC_CELL);
     (grid.get(key) ?? grid.set(key, []).get(key)).push(e);

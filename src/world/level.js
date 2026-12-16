@@ -99,7 +99,7 @@ export const BASE_HQ = { length: 12, width: 16, height: 3.6 };
  * not. Decided by the kind's prefix.
  */
 const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_',
-  'palm_', 'house_', 'lighthouse', 'watchtower_', 'shipwreck', 'pier_', 'rock_desert_']; // island_04's (#217)
+  'palm_', 'house_', 'lighthouse', 'watchtower_', 'shipwreck', 'pier_']; // island_04's (#217)
 
 /**
  * The circles a prop covers on the ground, in world metres: [{x, z, r}]. Its colliders turned
@@ -110,6 +110,16 @@ export function propColliders(p) {
   if (!p.colliders) return [{ x: p.x, z: p.z, r: p.radius }];
   const c = Math.cos(p.rot), s = Math.sin(p.rot), k = p.scale;
   return p.colliders.map(([dx, dz, r]) => ({ x: p.x + k * (c * dx + s * dz), z: p.z + k * (-s * dx + c * dz), r: k * r }));
+}
+
+const TREE_PREFIXES = ['pine_', 'palm_'];
+
+/**
+ * True for a tree kind: the pines and the palms. The one test for it, in the match (felling, blasts, cover, sight, clearing
+ * for a building) and in the view, so every tree falls, burns and gives cover by the same rules.
+ */
+export function isTreeKind(kind) {
+  return TREE_PREFIXES.some((p) => kind.startsWith(p));
 }
 
 /** True when a prop of this kind is an obstacle for the tank (see BLOCKING_PREFIXES). */

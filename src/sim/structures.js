@@ -69,7 +69,7 @@ import { DOOR_COUNT, WORKSHOP_DOORS, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
 import { HEX_FLAT, hexCenter, worldToHex } from '../world/hexgrid.js';
-import { baseDistance, baseGroundRange, propColliders } from '../world/level.js';
+import { baseDistance, baseGroundRange, isTreeKind, propColliders } from '../world/level.js';
 import { TANK_RADIUS, blockBases, blockCircle, cellsOnce, forEachCellInCircle, passChanges, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
 
 export const STRUCTURE_ID = 200000; // the first structure id: far above tanks, shells (match.nextId) and scrap (100000)
@@ -263,7 +263,7 @@ export function propsUnder(level, fp) {
   const m = RULES.build.fellMargin, seen = new Set(), trees = [], small = [];
   for (const c of circlesNear(level, fp.x, fp.z, Math.hypot(fp.length, fp.width) / 2 + m)) {
     if (seen.has(c.p)) continue;
-    if (c.p.blocks ? c.p.kind.startsWith('pine_') && baseDistance(fp, c.x, c.z) <= m + c.r : baseDistance(fp, c.x, c.z) <= c.r + 0.5) {
+    if (c.p.blocks ? isTreeKind(c.p.kind) && baseDistance(fp, c.x, c.z) <= m + c.r : baseDistance(fp, c.x, c.z) <= c.r + 0.5) {
       seen.add(c.p);
       (c.p.blocks ? trees : small).push(c);
     }

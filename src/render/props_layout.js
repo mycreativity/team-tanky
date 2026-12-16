@@ -72,8 +72,8 @@ export function tankLodDistanceFor(mode, heightPx) {
 }
 /**
  * The level of detail at camera distance `d` (m), for the frame-rate readout (#211): {trees: 'near'|'mid'|'far'|'imp',
- * rocks: 'near'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor, only the
- * pines have mid models), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank`
+ * rocks: 'near'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor; the
+ * readout names it for the trees only, though since #217 the big rocks and buildings in MID_KINDS switch there too), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank`
  * (tankLodDistanceFor). It says what a prop or unit at that distance shows; further ones can already be one level on.
  */
 export function lodLevelsAt(d, { mid = Infinity, far = LOD_DISTANCE, imp = Infinity, tank = LOD_DISTANCE } = {}) {
@@ -94,7 +94,6 @@ const FAMILIES = [
   ['ruin_', 'rock'], ['bridge_', 'rock'],
   // island_04's props (#217): adobe, whitewash, rust and weathered planks take the planks' light
   ['palm_', 'foliage'], ['house_', 'wood'], ['lighthouse', 'wood'], ['watchtower_', 'wood'], ['shipwreck', 'wood'], ['pier_', 'wood'],
-  ['rock_desert_', 'wood'],
 ];
 // Kinds with a `<kind>_far.glb` (Task 6): everything except tufts, pebbles and rubble.
 const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];
@@ -105,12 +104,19 @@ export function propFamily(kind) {
   return f ? f[1] : 'rock';
 }
 
+/** The pines (the same list as tools/blender/kit/props.py MID_KINDS, which builds their mid models). */
+export const PINE_KINDS = Object.freeze(['pine_tall_a', 'pine_tall_b', 'pine_tall_c', 'pine_dense_a', 'pine_dense_b', 'pine_dense_c']);
+/** island_04's kinds (#217; = tools/blender/kit/desert.py KINDS). */
+export const DESERT_KINDS = Object.freeze(['palm_a', 'palm_b', 'palm_c', 'house_adobe_a', 'house_adobe_b', 'house_adobe_ruin', 'lighthouse',
+  'watchtower_ruin', 'shipwreck', 'pier_old']);
+/** Older kinds over ~800 triangles whose mid model is made from the near file (#217; = tools/blender/kit/mids.py KINDS). */
+export const DERIVED_MID_KINDS = Object.freeze(['bridge_old', 'ruin_tower', 'hut_fisher', 'hut_woodcutter', 'rock_tor_a', 'rock_tor_b', 'rock_tor_c',
+  'rock_coast_a', 'rock_coast_b']);
 /**
- * Kinds with a `<kind>_mid.glb`: the trees. The same list as tools/blender/kit/props.py
- * MID_KINDS; tests/kit.test.js checks that exactly these mid files exist and that every tree
- * kind of every level is in it.
+ * Kinds with a `<kind>_mid.glb` (geometry:screen, phones). tests/kit.test.js checks that exactly these mid files exist
+ * and that every tree kind of every level is in it.
  */
-export const MID_KINDS = Object.freeze(['pine_tall_a', 'pine_tall_b', 'pine_tall_c', 'pine_dense_a', 'pine_dense_b', 'pine_dense_c']);
+export const MID_KINDS = Object.freeze([...PINE_KINDS, ...DESERT_KINDS, ...DERIVED_MID_KINDS]);
 
 export function hasMidModel(kind) {
   return MID_KINDS.includes(kind);

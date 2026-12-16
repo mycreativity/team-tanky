@@ -2,7 +2,9 @@
 // the next one in its fall line with it, and a missed shell can fell a pine. Pure JavaScript (no DOM, no Three.js),
 // part of the match (src/sim/match.js); no randomness: every choice is by distance, then by the prop's level order.
 //
-// Fellable: a blocking pine (kind 'pine_...') with fewer than RULES.trees.denseCount other pines of the level within
+// "Pine" below is any tree kind (level.js isTreeKind: the pines and island_04's palms, one set of rules).
+//
+// Fellable: a blocking pine with fewer than RULES.trees.denseCount other pines of the level within
 // RULES.trees.denseRadius metres of it. Counted on the level as built (static, cached per level and the two numbers),
 // so Bison felling never thins a wood into a shortcut: a dense wood stays blocked to felling, also after felling round
 // its edge. That rule is for felling only: blasts (issue #77, destruction.js) may break through a dense wood and open it
@@ -44,15 +46,14 @@
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
 import { TANK_RADIUS, cellsOnce, forEachCellInCircle } from '../world/navgrid.js';
-import { baseDistance } from '../world/level.js';
+import { baseDistance, isTreeKind } from '../world/level.js';
 import { CIRCLE_BIN, binKey, circleBins, circlesNear, fellTrees } from './structures.js';
 import { initDestruction, recordFall, treeStanding } from './destruction.js'; // it imports this module back: safe, both only use the other inside functions
 
-const TREE_PREFIX = 'pine_';
 export const CHAIN_WIDTH = 1.5; // metres across the fall line (plus the next trunk's radius) a chain reaches
 const EPS = 1e-6; // seconds: a fall is down once the clock reaches its end this close
 
-const isPine = (p) => p.blocks && p.kind.startsWith(TREE_PREFIX);
+const isPine = (p) => p.blocks && isTreeKind(p.kind);
 
 const fellableCache = new WeakMap(); // level.props -> {count, radius, ids: Set}
 

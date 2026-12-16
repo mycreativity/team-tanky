@@ -70,11 +70,11 @@
 //     leaves no crater. A miss on land may fell a fellable pine next to it (issue #33, trees.js fellNear:
 //     within RULES.trees.shellFell; only a unit's own cannon or mortar shell, trees.js shellFells, `fells` on the shell).
 //
-// Among trees (builder's definition): at least COVER_TREES blocking pines (`blocks` set, kind
-// starting with 'pine_') stand within COVER_RADIUS metres of the target's centre. The pines are
+// Among trees (builder's definition): at least COVER_TREES blocking trees (`blocks` set, a pine
+// or a palm: level.js isTreeKind) stand within COVER_RADIUS metres of the target's centre. The pines are
 // sorted into a grid of COVER_RADIUS cells once per level (cached), so a shot looks at the
 // trees in 3 x 3 cells, not at all the props. Documented limits: a level changed in place
-// keeps its old cover grid, and a tree kind not starting with 'pine_' gives no cover. A felled pine
+// keeps its old cover grid, and only the kinds of isTreeKind give cover. A felled pine
 // (match.fallen from the moment it begins to fall, nav.felled once a building cleared it) gives none either:
 // the grid is the level's, the match's felled sets are passed in.
 //
@@ -163,7 +163,7 @@
 // never after it; result.js).
 
 import { buildBusy } from './build.js';
-import { sampleHeight } from '../world/level.js';
+import { isTreeKind, sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
@@ -188,7 +188,6 @@ const MISS_SPREAD = 5; // metres; a miss lands up to this much farther out
 const CRATER_RADIUS = 1.5; // metres, a crater of a shell that carries no radius of its own
 const COVER_RADIUS = 8; // metres around the target ...
 const COVER_TREES = 3; // ... with at least this many pines: among trees
-const TREE_PREFIX = 'pine_'; // the tree kinds
 const ATTACK_RING = 0.8; // a firing spot is this fraction of the level-ground range from the target
 const ATTACK_SPACING = 9; // metres between neighbouring firing spots of a group's light tanks
 const CHASE_STOP = 0.85; // a chase ends with the tank at rest within this fraction of the range
@@ -784,7 +783,7 @@ const coverGrids = new WeakMap();
 function coverGrid(level) {
   let g = coverGrids.get(level);
   if (g) return g;
-  const trees = level.props.filter((p) => p.blocks && p.kind.startsWith(TREE_PREFIX));
+  const trees = level.props.filter((p) => p.blocks && isTreeKind(p.kind));
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
   for (const p of trees) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
   const nx = trees.length ? Math.floor((maxX - minX) / COVER_RADIUS) + 1 : 0;
