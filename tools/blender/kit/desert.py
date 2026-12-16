@@ -1383,6 +1383,9 @@ def wreck_half(geo, rng, lod, aft, place):
                 for v in (0.6, 0.84):
                     a, b = hull_point(s - sgn * 0.1, v, 0.16), hull_point(s - sgn * 3.4, v, 0.16)
                     board(geo, place(Vector((a.x, side * a.y, a.z))), place(Vector((b.x, side * b.y, b.z))), 0.16, 0.12, UP, 6 if aft else 7, rusty(seed + 33, 1.0))
+    if lod == "far" and not aft:  # the hatch boards that still lie across, as one
+        z = deck_z(7.3) + 0.6
+        board(geo, place(Vector((7.35, -2.2, z))), place(Vector((7.35, 2.2, z))), 1.7, 0.09, UP, 9, timber(1.1, pale=True))
     # hatch coaming
     if lod != "far":
         z = deck_z((hatch[0] + hatch[1]) / 2)
