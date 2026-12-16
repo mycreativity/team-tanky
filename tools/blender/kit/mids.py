@@ -46,7 +46,7 @@ def _dirs(elevations, n, phase=0.0):
 
 
 RAYS = _dirs((35, 50, 64, 78), 12)  # towards the camera (glTF axes, y up)
-SUNS = _dirs((20, 26, 34), 12, 0.1)  # towards the sun
+SUNS = _dirs((18, 24, 32), 18, 0.1)  # towards the sun
 
 
 def read_mesh(js, binc, mesh):
@@ -98,12 +98,10 @@ def needed(pos, tris):
         ok = any(n.dot(d) > 0.02 and any(bvh.ray_cast(s + n * 0.004, d)[0] is None for s in spots) for d in RAYS)
         if not ok:
             for d in SUNS:
-                if n.dot(d) < -0.05:  # the light leaves here: free for a while and above the ground
-                    hit = bvh.ray_cast(m + n * 0.004, -d)
-                    far = hit[3] if hit[0] is not None else 99.0
-                    if min(far, max(0.0, m.y) / d.y) > 0.45:
-                        ok = True
-                        break
+                # the light leaves here and goes on in the open (also below y = 0: a rock on a slope stands free there)
+                if n.dot(d) < 0.0 and any(h[0] is None or h[3] > 0.3 for h in (bvh.ray_cast(s + n * 0.004, -d) for s in spots)):
+                    ok = True
+                    break
         out.append(ok)
     return out
 
