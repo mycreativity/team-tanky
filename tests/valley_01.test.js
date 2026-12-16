@@ -85,7 +85,7 @@ test('valley_01: units reach 9 to 10 hectares, both starts among them, and never
   assert.ok(r.both && r.edge > EDGE, `${r.edge} m`);
 });
 
-test('valley_01: the slopes alone close the field, without props or buildings, and still do when tanks climb 1.1', () => {
+test('valley_01: the slopes alone close the field, without props or buildings, and still do when tanks climb 1.4', () => {
   const bare = buildNavGrid({ ...level, props: [], baseSites: [] });
   const limit = (tan) => { // the grid with nothing in the way but slopes over `tan`
     const n = { ...bare, speed: bare.speed.slice(), region: bare.region.slice() };
@@ -93,7 +93,7 @@ test('valley_01: the slopes alone close the field, without props or buildings, a
     relabelRegions(n);
     return reach(n);
   };
-  for (const tan of [MAX_SLOPE_TAN, 1.1, 1.2]) {
+  for (const tan of [MAX_SLOPE_TAN, 1.1, 1.3, 1.4]) {
     const r = limit(tan);
     console.log(`# slopes up to ${tan}: ${r.ha.toFixed(2)} ha, ${r.edge} m from the edge`);
     assert.ok(r.ha <= 10 && r.edge > EDGE, `at ${tan}: ${r.ha} ha, ${r.edge} m from the edge`);
