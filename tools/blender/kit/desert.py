@@ -75,7 +75,7 @@ def pick(lod, near, mid, far):
 # A slim trunk ringed with the scars of old leaves, a knob of cut leaf bases under the crown, some thirty arching
 # feathered leaves (a rib with separate pointed leaflets: sky shows between them and the shadow on the sand is a
 # palm's), a few dry ones hanging against the trunk and bunches of dates. Meshes, break point and _PART as the pines
-# (props.py tree_parts): 0 trunk, 1..14 leaves from low to high (far: 1..4), 15 the break surface.
+# (props.py tree_parts): 0 trunk, 1..12 leaves from low to high (one per crown clump of src/sim/destruction.js CLUMPS; far: 1..4), 15 the break surface.
 
 PALM_SPEC = {
     # trunks: [(foot x, y), (top x, y), height of the crown's heart, belly (how far the middle bows sideways), size]
@@ -261,22 +261,20 @@ def build_palm(kind, lod):
                      flat(mul3(PALM_DEEP, 1.3)), "flat")
         # leaves, in a spiral from the hanging outer ones to the upright young ones
         nl = spec["leaves"] if ti == 0 else spec["leaves"] - 5
-        nparts = pick(lod, 14, 14, 4)
-        teeth = pick(lod, 9, 6, 0)
+        nparts = pick(lod, 12, 12, 4)
+        teeth = pick(lod, 9, 6, 3)
         for i in range(nl):
             u = i / (nl - 1)  # 0 low, 1 high
             jit = [rng.uniform(-1, 1) for _ in range(6)]
-            if far and i % 3 == 2:
-                continue
             az = rot + i * 2.39996 + 0.16 * jit[0]
             el = math.radians(lerp(-18, 82, u ** 0.85) + 7 * jit[1])
-            length = size * lerp(3.75, 2.6, u ** 2) * (1 + 0.1 * jit[2]) * pick(lod, 1.0, 0.97, 1.1)  # fewer leaflets end further out or nearer
+            length = size * lerp(3.75, 2.6, u ** 2) * (1 + 0.1 * jit[2]) * pick(lod, 1.0, 0.97, 0.98)  # fewer leaflets end further out or nearer
             droop = math.radians(lerp(52, 78, math.sin(math.pi * u)) + 12 * jit[3])
             tone = (1 + 0.08 * jit[4], 1 + 0.05 * jit[4], 1 - 0.12 * jit[5])
             if u < 0.12:
                 tone = mul3(tone, (1.35, 1.02, 0.72))  # the oldest are yellowing
             part = 1 + int(u * 0.999 * nparts)
-            palm_leaf(upper, top + lean * 0.1, az, el, length, size * pick(lod, 0.62, 0.68, 0.66), droop, 0.3 * jit[5], teeth, part, cid,
+            palm_leaf(upper, top + lean * 0.1, az, el, length, size * pick(lod, 0.62, 0.68, 0.74), droop, 0.3 * jit[5], teeth, part, cid,
                       palm_leaf_shader(tone, lerp(0.35, 1.0, smooth(0.0, 0.7, u))))
             cid += 1
         nd = 0 if far else spec["dry"] if lod == "near" else spec["dry"] // 2 + 1
@@ -495,6 +493,16 @@ def adobe_block(geo, box, z0, top, lod, seed, parts, openings=(), roof=None, inn
             for j in range(k2):
                 geo.tri(ids[i, j], ids[i + 1, j], ids[i + 1, j + 1], rsh, "soft", outward=UP)
                 geo.tri(ids[i, j], ids[i + 1, j + 1], ids[i, j + 1], rsh, "soft", outward=UP)
+        def on_roof(x, y):
+            """Height of the roof's surface at (x, y), exactly on its triangles."""
+            u, w = min(m - 1e-6, max(0.0, (x - cx + hx) / (2 * hx) * m)), min(k2 - 1e-6, max(0.0, (y - cy + hy) / (2 * hy) * k2))
+            i, j = int(u), int(w)
+            u, w = u - i, w - j
+            z = lambda a, b: geo.v[ids[i + a, j + b]].z  # noqa: E731
+            return z(0, 0) + u * (z(1, 0) - z(0, 0)) + w * (z(1, 1) - z(1, 0)) if u >= w else z(0, 0) + w * (z(0, 1) - z(0, 0)) + u * (z(1, 1) - z(0, 1))
+
+        place_at.roof = on_roof
+        place_at.inner = (cx - hx + 0.1, cx + hx - 0.1, cy - hy + 0.1, cy + hy - 0.1)
     # openings: the thickness of the wall and, with a roof over it, the dark inside
     for side, a, b, s0, s1 in openings:
         along_x = side in ("front", "back")
@@ -516,6 +524,115 @@ def adobe_block(geo, box, z0, top, lod, seed, parts, openings=(), roof=None, inn
             geo.tri(idr[0], idr[1], idr[2], flat(DARK), "flat", outward=-inw)
             geo.tri(idr[0], idr[2], idr[3], flat(DARK), "flat", outward=-inw)
     return place_at
+
+
+LIME = hexc("#cdbb9b")
+MUD_DARK = hexc("#7a5c3c")
+DRIFT = hexc("#c9a875")
+REED = hexc("#9c7f4e")
+
+
+def worn_roof(geo, lod, at, seed, part, patches, cracks, drifts, holes=()):
+    """What years without care do to a mud roof, laid on the surface of adobe_block's roof (at.roof):
+    patches: [(x, y, rx, ry, kind)], "lime" (a mended place, pale), "mud" (the plaster is washed off) or "reed" (washed off down
+    to the mat under the mud: stripes); cracks: [[(x, y), ..]]; drifts: [(x, y, dx, dy, length, width, height)], sand blown
+    against the parapet (x, y on the parapet, dx, dy the direction along it); holes: [(x, y, r)], fallen in, beams bare."""
+    x0, x1, y0, y1 = at.inner
+    lift = pick(lod, 0.03, 0.045, 0.06)
+    clampx, clampy = (lambda v: min(x1, max(x0, v))), (lambda v: min(y1, max(y0, v)))
+
+    def pt(x, y, dz):
+        x, y = clampx(x), clampy(y)
+        return Vector((x, y, at.roof(x, y) + dz))
+
+    def tone(col, lo=0.7):
+        return lambda c: mul3(col, lerp(lo, 1.0, smooth(0.1, 0.8, c.ao)) * lerp(0.9, 1.08, vnoise(c.p, 2.1, seed)))
+
+    def blob(x, y, rx, ry, sh, dz, n, grow=1.0, flat_z=None):
+        ring = []
+        for k in range(n):
+            a = TAU * k / n
+            j = lerp(0.7, 1.2, hash01(int(x * 10) + 90, int(y * 10) + 90, k * (1 if n > 8 else 2), seed)) * grow
+            p = pt(x + math.cos(a) * rx * j, y + math.sin(a) * ry * j, dz)
+            ring.append(geo.vert(p, part))
+        mid = geo.vert(pt(x, y, dz), part)
+        for k in range(n):
+            geo.tri(ring[k], ring[(k + 1) % n], mid, sh, "flat", outward=UP)
+        return ring
+
+    n = pick(lod, 12, 8, 6)
+    for x, y, rx, ry, kind in patches:
+        if kind == "lime":
+            blob(x, y, rx, ry, tone(LIME), lift, n)
+            continue
+        if lod == "near":
+            blob(x, y, rx, ry, tone(PLASTER_STAIN), lift * 0.7, n, 1.16)  # the broken edge of the plaster round it
+        blob(x, y, rx, ry, tone(MUD_DARK), lift, n)
+        if kind == "reed" and lod != "far":
+            m = pick(lod, 7, 4, 0)
+            for i in range(m):
+                v = (i + 0.5) / m * 2 - 1
+                half = rx * 0.82 * math.sqrt(max(0.05, 1 - v * v)) * lerp(0.8, 1.05, hash01(i, seed))
+                a, b = pt(x - half, y + v * ry * 0.82, lift + 0.03), pt(x + half, y + v * ry * 0.82, lift + 0.03)
+                board(geo, a, b, ry * 1.1 / m, 0.04, UP, part, tone(mul3(REED, lerp(0.8, 1.2, hash01(i, seed, 2)))))
+    for x, y, rad in holes:
+        blob(x, y, rad * 1.25, rad * 1.25, tone(MUD_DARK), lift, n)
+        blob(x, y, rad, rad, lambda c: DARK, lift + 0.03, n)
+        if lod != "far":
+            for i, v in enumerate((-0.45, 0.35)):
+                log_prism(geo, pt(x - rad * 1.15, y + v * rad, 0.04), pt(x + rad * 1.15, y + v * rad + 0.1, 0.0), 0.075, part, timber(1.2, pale=True), timber(1.3), sides=5)
+    if lod != "far":
+        w0 = pick(lod, 0.05, 0.075, 0)
+        for path in cracks:
+            for i, (a, b) in enumerate(zip(path, path[1:])):
+                a, b = pt(*a, lift + 0.025), pt(*b, lift + 0.025)
+                d = (b - a).normalized()
+                s = Vector((-d.y, d.x, 0))
+                wa, wb = w0 * (1 - 0.75 * i / (len(path) - 1)), w0 * (1 - 0.75 * (i + 1) / (len(path) - 1))
+                q = [geo.vert(p, part) for p in (a - s * wa, a + s * wa, b + s * wb, b - s * wb)]
+                sh = lambda c: mul3(MUD_DARK, 0.45)  # noqa: E731
+                geo.tri(q[0], q[1], q[2], sh, "flat", outward=UP)
+                geo.tri(q[0], q[2], q[3], sh, "flat", outward=UP)
+    for x, y, dx, dy, length, width, height in drifts:
+        # a wedge against the parapet: crest along it, running out over the roof to a wavy edge
+        ix, iy = (0.0, 1.0 if y < (y0 + y1) / 2 else -1.0) if dx else (1.0 if x < (x0 + x1) / 2 else -1.0, 0.0)
+        m = pick(lod, 7, 4, 3)
+        sand = lambda c: mul3(lerp3(DRIFT, ROOF_MUD, 0.5 * vnoise(c.p, 1.4, seed)), lerp(0.72, 1.06, smooth(0.1, 0.7, c.ao)))  # noqa: E731
+        rows = []
+        for i in range(m + 1):
+            u = i / m
+            bump = math.sin(math.pi * u) ** 0.7
+            px, py = x + dx * length * (u - 0.5), y + dy * length * (u - 0.5)
+            run = width * bump * lerp(0.75, 1.2, hash01(i, seed, 7))
+            rows.append([geo.vert(pt(px + ix * run * f, py + iy * run * f, dz), part)
+                         for f, dz in ((0.0, height * bump + 0.02), (0.45, height * bump * 0.5 + 0.03), (1.0, 0.02))])
+        for a, b in zip(rows, rows[1:]):
+            for k in range(2):
+                geo.tri(a[k], a[k + 1], b[k + 1], sand, "soft", outward=UP)
+                geo.tri(a[k], b[k + 1], b[k], sand, "soft", outward=UP)
+
+
+def far_bricks(geo, at, box, seed, part, openings, z_lo, z_hi, limit=9):
+    """The far model's bare places: brick-coloured quads where the near and mid walls have lost their plaster."""
+    x0, x1, y0, y1 = box
+    found = []
+    for side, fix, a0, a1, out in (("front", y0, x0, x1, (0, -1, 0)), ("back", y1, x0, x1, (0, 1, 0)), ("left", x0, y0, y1, (-1, 0, 0)), ("right", x1, y0, y1, (1, 0, 0))):
+        m, k = max(1, round((a1 - a0 - 0.8) / 1.1)), max(1, round((z_hi - z_lo) / 0.75))
+        for i in range(m):
+            for j in range(k):
+                v0, v1 = lerp(a0 + 0.4, a1 - 0.4, i / m), lerp(a0 + 0.4, a1 - 0.4, (i + 1) / m)
+                w0, w1 = lerp(z_lo, z_hi, j / k), lerp(z_lo, z_hi, (j + 1) / k)
+                if any(o[0] == side and v0 < o[2] and v1 > o[1] and w0 < o[4] and w1 > o[3] for o in openings):
+                    continue
+                pt = (lambda v, z: at(v, fix, z)) if side in ("front", "back") else (lambda v, z: at(fix, v, z))
+                found.append((bare(pt((v0 + v1) / 2, (w0 + w1) / 2), seed), pt, v0, v1, w0, w1, Vector(out)))
+    found.sort(key=lambda f: -f[0])
+    for gone, pt, v0, v1, w0, w1, out in found[:limit]:
+        if gone < 0.6:
+            break
+        q = [geo.vert(p + out * 0.05, part) for p in (pt(v0, w0), pt(v1, w0 + 0.1), pt(v1 - 0.15, w1), pt(v0 + 0.1, w1 - 0.08))]
+        geo.tri(q[0], q[1], q[2], flat(BRICK), "flat", outward=out)
+        geo.tri(q[0], q[2], q[3], flat(BRICK), "flat", outward=out)
 
 
 def bricks_on(geo, rng, place_at, box, side, seed, part, z_hi, openings=(), limit=60, z_lo=0.15):
@@ -710,6 +827,18 @@ def house_a(kind, lod):
         for k in range(4):
             board(geo, (1.94, 1.27 + 0.15 * k, 3.46 + 0.16 * k), (2.46, 1.27 + 0.15 * k, 3.46 + 0.16 * k), 0.07, 0.05, (0, 1, 0), P["clutter"], timber(1.1, pale=True))
         pot(geo, (-3.1, 2.0, 3.2), 0.62, P["clutter"], rng, lod)
+    if lod == "mid":
+        for side in ("front", "right", "back"):
+            bricks_on(geo, random.Random(51), at, box, side, 611, P["bricks"], 3.2, opens, limit=5)
+    if lod == "far":
+        far_bricks(geo, at, box, 611, P["bricks"], opens, 0.1, 3.5)
+        box_at(geo, (-3.2, -3.1, 1.5), (0.42, 0.08, 0.92), P["window"], flat(mul3(BLUE_WOOD, 1.1), 0.4))
+        box_at(geo, (2.2, 1.2, 3.36), (1.3, 1.1, 0.36), P["clutter"], flat(mul3(ROOF_MUD, 0.8)))
+    worn_roof(geo, lod, at, 11, P["roof"],
+              [(-2.2, -1.2, 1.15, 0.75, "mud"), (0.6, 1.0, 0.95, 0.6, "lime"), (1.9, -1.35, 0.9, 0.62, "reed"), (-0.75, 0.2, 0.5, 0.42, "lime"), (-2.5, 1.0, 0.6, 0.45, "mud")],
+              [[(-3.5, 0.6), (-2.7, 0.15), (-1.9, 0.3), (-1.1, -0.45), (-0.2, -0.35), (0.5, -0.9)], [(-0.2, -0.35), (0.1, 0.35), (-0.1, 1.2), (0.3, 2.3)],
+               [(3.3, 0.2), (2.6, -0.15), (1.7, 0.1), (0.9, -0.1)]],
+              [(-3.6, -1.0, 0, 1, 3.4, 1.0, 0.36), (1.2, -2.5, 1, 0, 3.6, 0.8, 0.3)])
     plank_door(geo, rng, lod, -0.5, 0.6, -2.95, -0.02, 2.12, P["door"], BLUE_WOOD, 0.6 if lod != "far" else 0.0)
     rubble_heap(geo, rng, lod, (3.6, -3.0), 0.95, 0.6, 0.55, P["rubble"], 12)
     return [(kind, geo, Vector((0, 0, 0)))]
@@ -754,6 +883,18 @@ def house_b(kind, lod):
         pot(geo, (1.75, -2.2, 3.15), 0.66, P["clutter"], rng, lod)
         pot(geo, (1.2, -2.45, 3.15), 0.48, P["clutter"], rng, lod)
         pot(geo, (1.95, -3.2, 0), 0.7, P["clutter"], rng, lod)
+    if lod == "mid":
+        for side in ("front", "left", "back"):
+            bricks_on(geo, random.Random(52), at, box, side, 747, P["bricks"], 3.1, opens, limit=4)
+    if lod == "far":
+        far_bricks(geo, at, box, 747, P["bricks"], opens, 0.1, 3.3, limit=6)
+        far_bricks(geo, at2, room, 808, P["bricks"], r_opens, 3.8, 5.5, limit=4)
+        box_at(geo, (0.28, -3.06, 1.5), (0.42, 0.08, 0.92), P["window"], flat(mul3(BLUE_WOOD, 1.05), 0.4))
+    worn_roof(geo, lod, at2, 12, P["roof"], [(-1.55, 1.75, 0.75, 0.6, "mud"), (0.15, 0.9, 0.62, 0.5, "lime"), (-1.7, 0.6, 0.45, 0.36, "reed")],
+              [[(-2.4, 1.0), (-1.6, 1.15), (-0.9, 0.8), (-0.3, 1.3), (0.5, 1.5), (0.9, 2.1)], [(-0.3, 1.3), (-0.4, 1.9), (0.0, 2.5)]],
+              [(0.95, 1.5, 0, 1, 2.0, 0.65, 0.26)])
+    worn_roof(geo, lod, at, 13, P["roof"], [(0.75, -1.4, 0.8, 0.5, "mud"), (-0.1, -2.1, 0.5, 0.3, "lime")] + ([(1.75, 0.9, 0.3, 0.8, "mud")] if lod != "far" else []),
+              [[(-0.6, -0.9), (0.0, -1.3), (0.3, -1.9), (0.9, -2.4)]], [(-1.6, -2.5, 1, 0, 2.0, 0.6, 0.24)])
     awning(geo, rng, lod, -2.75, -0.75, -0.4, 4.95, 1.75, P["clutter"], foot=3.15)
     plank_door(geo, rng, lod, -1.95, -0.9, -2.88, -0.02, 2.12, P["door"], mul3(TIMBER_PALE, 1.0), 0.25 if lod != "far" else 0.0)
     rubble_heap(geo, rng, lod, (-3.1, 2.2), 0.5, 0.9, 0.5, P["rubble"], 8)
@@ -820,6 +961,15 @@ def house_ruin(kind, lod):
             box_at(geo, Vector((-0.7, -3.35, 0.12)) + m3 @ Vector((-0.4 + 0.27 * i, 0, 0)), (0.25, 1.0, 0.07), P["door"], flat(mul3(BLUE_WOOD, rng.uniform(0.85, 1.15)), 0.4), m3)
         for side in ("front", "back", "left", "right"):
             bricks_on(geo, rng, at, box, side, 913, P["bricks"], 2.3 if side in ("left", "back") else 0.9, opens, limit=18)
+    else:
+        m3 = Matrix.Rotation(0.5, 3, "Z") @ Matrix.Rotation(0.08, 3, "X")
+        box_at(geo, (-0.7, -3.35, 0.12), (1.05, 1.0, 0.08), P["door"], flat(BLUE_WOOD, 0.4), m3)
+        if lod == "mid":
+            for side, hi in (("left", 2.3), ("back", 2.3), ("front", 0.9)):
+                bricks_on(geo, random.Random(53), at, box, side, 913, P["bricks"], hi, opens, limit=5)
+        else:
+            far_bricks(geo, at, (-4.15, 1.0, -3.05, 3.05), 913, P["bricks"], opens, 0.1, 2.2, limit=6)
+            pot(geo, (-3.2, -0.2, 0.1), 0.75, P["clutter"], rng, lod)
     # height 3: the top row is clamped to it
     return [(kind, geo, Vector((0, 0, 0)))]
 
@@ -1037,12 +1187,44 @@ def tower_r(z):
     return lerp(4.25, 3.35, min(1.0, max(0.0, z) / 9.2) ** 0.8)
 
 
+def rim_stones(geo, rng, lod, a0, a1, z0, z1, ro, ri, part, tone, cap=99.0, whole=False):
+    """What is left of the top course: the place of one wall block filled with small broken stones of uneven height, two
+    across and two deep (mid: one deep), each a little turned, the corners worn off. `whole`: a block that still carries one
+    above it, only split and worn."""
+    na, nr = (2, 1) if whole else pick(lod, (2, 2), (2, 1), (1, 1))
+    for i in range(na):
+        for k in range(nr):
+            h = lerp(0.3, 1.0, hash01(int(a0 * 100) + 700, int(z0 * 10), i, k)) if lod != "far" else 0.75
+            if h < 0.4 and k == 0:
+                h = 0.45
+            h = 1.0 if whole else h
+            top = min(cap, z0 + (z1 - z0) * h)
+            b0, b1 = lerp(a0, a1, i / na) + 0.006, lerp(a0, a1, (i + 1) / na) - 0.006
+            r1, r0 = lerp(ro, ri, k / nr) - 0.015, lerp(ro, ri, (k + 1) / nr) + 0.015
+            t = rng.uniform(-0.016, 0.016)
+            low = [(b0, r0), (b0, r1), (b1, r1), (b1, r0)]
+            c = ((b0 + b1) / 2, (r0 + r1) / 2)
+            pts = [Vector((math.cos(a) * rr, math.sin(a) * rr, z0 - 0.02)) for a, rr in low]
+            for m, (a, rr) in enumerate(low):  # the top drawn in, every corner worn to its own height
+                f = rng.uniform(0.86, 0.98)
+                a, rr = c[0] + (a - c[0]) * f + t, c[1] + (rr - c[1]) * f
+                pts.append(Vector((math.cos(a) * rr, math.sin(a) * rr, top - (0.0 if m == 0 else rng.uniform(0.0, 0.1 if whole else 0.2)) * (top - z0))))
+            sh = sand_block(min(1.0, max(0.0, 0.7 * tone + rng.uniform(-0.1, 0.25))), 50)
+            # no bottom: it lies on the course below
+            ctr = sum(pts, Vector((0, 0, 0))) / 8
+            for quad in ((4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+                w = [geo.vert(pts[v], part) for v in quad]
+                out = sum((pts[v] for v in quad), Vector((0, 0, 0))) / 4 - ctr
+                geo.tri(w[0], w[1], w[2], sh, "flat", outward=out)
+                geo.tri(w[0], w[2], w[3], sh, "flat", outward=out)
+
+
 def watchtower(kind, lod):
     geo = Geo()
     rng = random.Random(2301)
     brick = lod != "far"  # near and mid: every block; mid without the worn edges of the blocks
-    H = pick(lod, 0.575, 0.575, 2.3)
-    n = pick(lod, 24, 24, 10)
+    H = 0.575
+    n = 24
     rows = round(9.2 / H)
     thick = 0.95
     door = (math.radians(-90), 0.62)  # towards -y
@@ -1063,7 +1245,7 @@ def watchtower(kind, lod):
     def is_door(i, j):
         a = TAU * (i % n + 0.5) / n
         da = abs((a - door[0] + math.pi) % TAU - math.pi)
-        return lod != "far" and da < pick(lod, 0.2, 0.2, 0) and (j + 0.5) * H < 2.35
+        return brick and da < 0.2 and (j + 0.5) * H < 2.35
 
     def corner(a, z, r):
         return Vector((math.cos(a) * r, math.sin(a) * r, z))
@@ -1073,11 +1255,45 @@ def watchtower(kind, lod):
         geo.tri(ids[0], ids[1], ids[2], shader, "flat", outward=out)
         geo.tri(ids[0], ids[2], ids[3], shader, "flat", outward=out)
 
+    def is_rim(i, j):
+        """A place where the broken rim's small stones stand: 1 the top ones, 2 split ones that still carry a block."""
+        if not brick or j < 1 or not cell(i, j) or is_door(i, j) or is_door(i, j - 1):
+            return 0
+        if not cell(i, j + 1):
+            return 1
+        return 2 if not (cell(i + 1, j + 1) and cell(i - 1, j + 1)) and (i % n, j) not in slits else 0
+
     mortar = flat(SAND_DARK, 0.4)
     slits = {(round(n * s) % n, round(z / H)) for s, z in ((0.33, 4.6), (0.5, 6.3), (0.62, 3.4), (0.16, 3.4), (0.4, 2.2))} if brick else set()
-    for j in range(rows):
+    if not brick:
+        # far: one wall all round, its broken top going up and down in small steps, the doorway left open
+        def top_at(k):
+            k %= n
+            return min(9.2, max(0.5, tower_top(TAU * k / n)) + lerp(-0.4, 0.3, hash01(k, 31)))
+
+        for i in range(n):
+            a0, a1 = TAU * i / n, TAU * (i + 1) / n
+            out = Vector((math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2), 0))
+            h0, h1 = top_at(i), top_at(i + 1)
+            foot = 2.3 if abs((((a0 + a1) / 2) - door[0] + math.pi) % TAU - math.pi) < 0.25 else -0.3
+            if min(h0, h1) <= foot:
+                continue
+            part = lambda j, i=i: 1 + (i * 4 // n) + 4 * j  # noqa: E731
+            cuts = [foot] + [z for z in (3.07, 6.13) if foot < z < min(h0, h1) - 0.3]
+            for m, z in enumerate(cuts):
+                z2 = cuts[m + 1:m + 2]
+                za, zb = (z2[0], z2[0]) if z2 else (h0, h1)
+                tone = 0.1 + 0.4 * hash01(i, m, 32)
+                j = min(2, int(max(0.0, z) // 3.06))
+                face([corner(a0, z, tower_r(z)), corner(a1, z, tower_r(z)), corner(a1, zb, tower_r(zb)), corner(a0, za, tower_r(za))], out, sand_block(tone, 40), part(j))
+                face([corner(a0, z, tower_r(z) - thick), corner(a1, z, tower_r(z) - thick), corner(a1, zb, tower_r(zb) - thick), corner(a0, za, tower_r(za) - thick)],
+                     -out, sand_block(tone * 0.6, 41), part(j))
+            j = min(2, int(min(h0, h1) // 3.06))
+            face([corner(a0, h0, tower_r(h0)), corner(a1, h1, tower_r(h1)), corner(a1, h1 - 0.15, tower_r(h1) - thick), corner(a0, h0 - 0.15, tower_r(h0) - thick)], UP,
+                 sand_block(0.2 + 0.6 * hash01(i, 33), 42), part(j))
+    for j in range(rows if brick else 0):
         z0, z1 = j * H - (0.3 if j == 0 else 0), (j + 1) * H
-        shift = 0.5 * TAU / n if (j % 2 and brick) else 0.0
+        shift = 0.5 * TAU / n if j % 2 else 0.0
         for i in range(n):
             if not cell(i, j) or is_door(i, j):
                 continue
@@ -1087,9 +1303,13 @@ def watchtower(kind, lod):
             tone = rng.random()
             sh = sand_block(tone, 40)
             out = Vector((math.cos(am), math.sin(am), 0))
-            proud = rng.uniform(0.0, 0.09) if lod != "far" else 0.0
+            proud = rng.uniform(0.0, 0.09)
             r0, r1 = tower_r(z0) + proud, tower_r(z1) + proud
-            g = pick(lod, 0.022, 0.015, 0.0)
+            if is_rim(i, j):
+                # the broken rim: no whole blocks any more; the course below gets a top to lie on
+                rim_stones(geo, rng, lod, a0, a1, z0, z1, r0, tower_r(z0) - thick, part, tone, whole=is_rim(i, j) == 2)
+                continue
+            g = pick(lod, 0.022, 0.015, 0)
             ga = g / r0
             q = [corner(a0 + ga, z0 + g, r0), corner(a1 - ga, z0 + g, r0), corner(a1 - ga, z1 - g, r1), corner(a0 + ga, z1 - g, r1)]
             if lod == "near":
@@ -1109,27 +1329,27 @@ def watchtower(kind, lod):
                 face(q, out, flat(DARK, 0.8) if (i, j) in slits else sh, part)
             # inside, the top where nothing lies on it, the broken ends
             ri0, ri1 = tower_r(z0) - thick, tower_r(z1) - thick
-            if not brick or i % 2 == 0 or not cell(i + 1, j):
-                b1 = a1 if (not brick or i % 2 or not cell(i + 1, j) or is_door(i + 1, j)) else a1 + TAU / n
+            solid = lambda k: cell(k, j) and not is_door(k, j) and not is_rim(k, j)  # noqa: E731
+            if i % 2 == 0 or not solid(i - 1):  # two places in one face where both stand
+                b1 = a1 + TAU / n if i % 2 == 0 and solid(i + 1) else a1
                 face([corner(a0, z0, ri0), corner(b1, z0, ri0), corner(b1, z1, ri1), corner(a0, z1, ri1)], -out, sand_block(tone * 0.6, 41), part)
-            elif not cell(i - 1, j) or is_door(i - 1, j):
-                face([corner(a0, z0, ri0), corner(a1, z0, ri0), corner(a1, z1, ri1), corner(a0, z1, ri1)], -out, sand_block(tone * 0.6, 41), part)
-            step_ = brick and not (cell(i + 1, j + 1) and cell(i - 1, j + 1))
-            if not cell(i, j + 1) or step_:
+            step_ = not (cell(i + 1, j + 1) and cell(i - 1, j + 1))
+            rim_above = any(is_rim(i + k, j + 1) for k in (-1, 0, 1))
+            if not cell(i, j + 1) or step_ or rim_above:
                 face([corner(a0, z1 - g, r1), corner(a1, z1 - g, r1), corner(a1, z1 - g - rng.uniform(0, 0.08), ri1), corner(a0, z1 - g, ri1)], UP, sand_block(min(1, tone + 0.3), 42), part)
-            elif brick:
+            else:
                 face([corner(a0, z1 - g, r1 + 0.02), corner(a1, z1 - g, r1 + 0.02), corner(a1, z1 + g, r1 - 0.12), corner(a0, z1 + g, r1 - 0.12)], UP, mortar, part)
-            if brick and j and not (cell(i, j - 1) and cell(i + 1, j - 1) and cell(i - 1, j - 1) and not is_door(i, j - 1) and not is_door(i + 1, j - 1) and not is_door(i - 1, j - 1)):
+            if j and not (cell(i, j - 1) and cell(i + 1, j - 1) and cell(i - 1, j - 1) and not is_door(i, j - 1) and not is_door(i + 1, j - 1) and not is_door(i - 1, j - 1)):
                 face([corner(a0, z0 + g, r0), corner(a1, z0 + g, r0), corner(a1, z0 + g, ri0), corner(a0, z0 + g, ri0)], -UP, sand_block(tone * 0.5, 42), part)
             for i2, a, sg in ((i + 1, a1, 1), (i - 1, a0, -1)):
-                if not cell(i2, j) or is_door(i2, j) or (brick and (j + 1 < rows and not cell(i2, j + 1))):
+                if not cell(i2, j) or is_door(i2, j) or (j + 1 < rows and not cell(i2, j + 1)):
                     t = Vector((-math.sin(a), math.cos(a), 0)) * sg
                     face([corner(a, z0, r0 - 0.04), corner(a, z0, ri0), corner(a, z1, ri1), corner(a, z1, r1 - 0.04)], t, sand_block(tone * 0.7, 43), part)
     # dark joints behind the blocks
     if brick:
         for j in range(rows):
             for i in range(n):
-                if cell(i, j) and not is_door(i, j) and not is_door(i + 1, j) and not is_door(i - 1, j) and cell(i + 1, j) and cell(i - 1, j):
+                if cell(i, j) and not is_rim(i, j) and not is_door(i, j) and not is_door(i + 1, j) and not is_door(i - 1, j) and cell(i + 1, j) and cell(i - 1, j):
                     a0, a1 = TAU * i / n, TAU * (i + 1) / n
                     face([corner(a0, j * H, tower_r(j * H) - 0.03), corner(a1, j * H, tower_r(j * H) - 0.03), corner(a1, (j + 1) * H, tower_r((j + 1) * H) - 0.03),
                           corner(a0, (j + 1) * H, tower_r((j + 1) * H) - 0.03)], Vector((math.cos(a0), math.sin(a0), 0)), mortar, 1)
@@ -1154,17 +1374,26 @@ def watchtower(kind, lod):
         a = TAU * (i + 0.5) / teeth
         if tower_top(a) < 8.9 or i == 4:
             continue
-        w = 0.19 if i != 6 else 0.12
+        ww = 0.19 if i != 6 else 0.13
         r = tower_r(9.2)
-        zt = 10.0 if i != 6 else 9.6
-        add_box(geo, [corner(x, z, rr) for z in (9.1, zt) for x, rr in ((a - w, r - 0.5), (a - w, r + 0.06), (a + w, r + 0.06), (a + w, r - 0.5))], 13,
-                sand_block(rng.random(), 45))
+        if lod == "far":
+            add_box(geo, [corner(x, z, rr) for z, f in ((9.1, 1.0), (10.0 if i != 6 else 9.5, 0.8)) for x, rr in ((a - ww * f, r - 0.5), (a - ww * f, r + 0.06), (a + ww * f, r + 0.06), (a + ww * f, r - 0.5))], 13,
+                    sand_block(rng.random(), 45))
+            continue
+        tone = rng.random()
+        for k, (x0, x1) in enumerate(((a - ww, a - 0.02), (a - 0.02, a + ww))):  # the lower course whole, set a little uneven
+            o = rng.uniform(-0.04, 0.05)
+            g = 0.008
+            add_box(geo, [corner(x, z, rr) for z in (9.08, 9.5 + o) for x, rr in ((x0 + g, r - 0.5), (x0 + g, r + 0.05 + o), (x1 - g, r + 0.05 + o), (x1 - g, r - 0.5))], 13,
+                    sand_block(min(1.0, tone + 0.25 * k), 45))
+        if i != 6:
+            half = rng.choice(((a - ww, a + ww * 0.45), (a - ww * 0.3, a + ww), (a - ww, a + ww)))
+            rim_stones(geo, rng, lod, half[0], half[1], 9.5, 10.02, r + 0.04, r - 0.48, 13, tone, cap=10.0)
     # the doorway: jambs and a heavy lintel, the dark behind it
-    if lod != "far":
-        ry = -tower_r(1.2)
-        for x in (-0.92, 0.92):
-            box_at(geo, (x, ry + 0.1, 1.1), (0.4, 0.62, 2.4), 14, sand_block(0.85, 46))
-        box_at(geo, (0.06, ry + 0.16, 2.5), (2.5, 0.66, 0.46), 14, sand_block(0.95, 47), Matrix.Rotation(0.03, 3, "Y"))
+    ry = -tower_r(1.2)
+    for x in (-0.92, 0.92):
+        box_at(geo, (x, ry + 0.1, 1.1), (0.4, 0.62, 2.4), 14, sand_block(0.85, 46))
+    box_at(geo, (0.06, ry + 0.16, 2.5), (2.5, 0.66, 0.46), 14, sand_block(0.95, 47), Matrix.Rotation(0.03, 3, "Y"))
     # inside: sand blown in, the stumps of the floor's beams, a stair climbing along the wall
     nn = pick(lod, 12, 8, 6)
     fl = [geo.vert(corner(TAU * k / nn, 0.5 + 0.5 * vnoise(Vector((k, 0, 0)), 0.7, 3), 3.4), 15) for k in range(nn)]
@@ -1406,6 +1635,120 @@ def rigid(list_deg, pitch_deg, yaw_deg, shift, pivot):
     return lambda p: m @ (Vector(p) - pivot) + pivot + shift
 
 
+ROOF_PAINT = hexc("#8f8878")
+ROOF_PAINT_PALE = hexc("#a39c8c")
+
+
+def plated(geo, lod, place, box, z, nx, ny, part, seed, missing=(), lifted=None, worn=0.5):
+    """A roof of riveted steel plates: each its own sheet with a dark seam round it and a step to the next, old paint eaten by
+    rust from the seams inwards; `missing` plates [(i, j)] show two bare beams, `lifted` {(i, j): (corner, height)} are torn up."""
+    x0, x1, y0, y1 = box
+    sub = pick(lod, 4, 2, 1)
+    gap = pick(lod, 0.018, 0.02, 0.0)
+    lifted = lifted or {}
+    under = [geo.vert(place(Vector(p)), part) for p in ((x0, y0, z - 0.05), (x1, y0, z - 0.05), (x1, y1, z - 0.05), (x0, y1, z - 0.05))]
+    for t in ((0, 1, 2), (0, 2, 3)):
+        geo.tri(*[under[k] for k in t], lambda c: mul3(RUST_DARK, 0.4), "flat", outward=UP)
+
+    def local_rust(x, y, edge):
+        n = 0.65 * vnoise(Vector((x, y, 0)), 0.6, seed) + 0.35 * vnoise(Vector((x, y, 0)), 1.7, seed + 1)
+        return n + 0.07 * edge + (worn - 0.5)
+
+    for i in range(nx):
+        for j in range(ny):
+            a0, a1 = lerp(x0, x1, i / nx) + gap, lerp(x0, x1, (i + 1) / nx) - gap
+            b0, b1 = lerp(y0, y1, j / ny) + gap, lerp(y0, y1, (j + 1) / ny) - gap
+            if (i, j) in missing:
+                if lod != "far":
+                    for k in (0.3, 0.72):
+                        x = lerp(a0, a1, k)
+                        board(geo, place(Vector((x, b0 - 0.1, z - 0.02))), place(Vector((x + 0.05, b1 + 0.1, z - 0.02))), 0.12, 0.08, UP, part, rusty(seed + 4, 0.9))
+                continue
+            step = 0.03 * hash01(i, j, seed) if lod != "far" else 0.0
+            tone = lerp(0.84, 1.14, hash01(i, j, seed, 5))
+            corner, up_ = lifted.get((i, j), (None, 0.0))
+            cells, info = {}, {}
+            for u in range(sub + 1):
+                for v in range(sub + 1):
+                    fu, fv = u / sub, v / sub
+                    x, y = lerp(a0, a1, fu), lerp(b0, b1, fv)
+                    e = 0.0
+                    if corner:
+                        k = (fu if corner[0] else 1 - fu) + (fv if corner[1] else 1 - fv) - 1.0
+                        e = up_ * max(0.0, k) ** 1.6
+                        x, y = x - (1 if corner[0] else -1) * e * 0.45, y - (1 if corner[1] else -1) * e * 0.45
+                    dent = 0.0 if lod == "far" or u in (0, sub) or v in (0, sub) else 0.07 * (hash01(i * 5 + u, j * 5 + v, seed) - 0.65)
+                    edge = 1.0 if u in (0, sub) or v in (0, sub) else 0.0
+                    cells[u, v] = geo.vert(place(Vector((x, y, z + step + e + dent))), part)
+                    info[cells[u, v]] = local_rust(x, y, edge if lod != "far" else 0.5)
+            # a colour per corner: paint, rust, the darkest where it is eaten through
+            where = {tuple(round(c, 4) for c in geo.v[k]): f for k, f in info.items()}
+
+            def sh(c, where=where, tone=tone):
+                f = where[tuple(round(q, 4) for q in c.p)]
+                col = lerp3(ROOF_PAINT_PALE, ROOF_PAINT, smooth(0.2, 0.45, f))
+                col = lerp3(col, RUST_LIGHT, smooth(0.45, 0.56, f))
+                col = lerp3(col, RUST, smooth(0.58, 0.7, f))
+                col = lerp3(col, RUST_DARK, 0.75 * smooth(0.74, 0.92, f))
+                return mul3(col, tone * lerp(0.5, 1.02, smooth(0.05, 0.75, c.ao)))
+
+            for u in range(sub):
+                for v in range(sub):
+                    q = (cells[u, v], cells[u + 1, v], cells[u + 1, v + 1], cells[u, v + 1])
+                    tri = ((0, 1, 2), (0, 2, 3)) if (u + v) % 2 else ((0, 1, 3), (1, 2, 3))
+                    for t in tri:
+                        geo.tri(*[q[k] for k in t], sh, "soft", outward=UP)
+                        if corner and lod != "far":
+                            w = [geo.vert(geo.v[q[k]] - UP * 0.02, part) for k in t]
+                            geo.tri(*w, rusty(seed + 6, 0.6), "flat", outward=-UP)
+
+
+def rim(geo, lod, place, box, z, h, part, seed, broken=()):
+    """The angle iron round a roof, in lengths; `broken`: numbers of lengths that are gone or bent out (1 = bent)."""
+    x0, x1, y0, y1 = box
+    n = pick(lod, 3, 2, 1)
+    k = 0
+    for (ax, ay), (bx, by) in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+        for i in range(n):
+            a = Vector((lerp(ax, bx, i / n), lerp(ay, by, i / n), z))
+            b = Vector((lerp(ax, bx, (i + 1) / n), lerp(ay, by, (i + 1) / n), z))
+            what = dict(broken).get(k) if lod == "near" else None
+            k += 1
+            if what == 0:
+                continue
+            if what == 1:
+                o = (a + b) / 2 - Vector(((x0 + x1) / 2, (y0 + y1) / 2, z))
+                b = b + o.normalized() * 0.4 - UP * 0.35
+            board(geo, place(a), place(b), 0.09, h, UP, part, rusty(seed + k, lerp(0.85, 1.2, hash01(k, seed))))
+
+
+def wreck_roofs(geo, lod, house):
+    """The deckhouse's two roofs, the first thing seen from above."""
+    deck, bridge = (-2.85, 3.05, -2.6, 2.6), (-0.7, 2.7, -2.1, 2.1)
+    tilt = lambda p: house(Vector((p.x, p.y, p.z + (p.x - 1.0) * -0.035)))  # noqa: E731
+    plated(geo, lod, house, deck, 2.13, pick(lod, 4, 4, 2), pick(lod, 4, 3, 2), 6, 410, worn=0.66,
+           missing=() if lod == "far" else ((0, 0),), lifted={} if lod == "far" else {(3, pick(lod, 3, 2, 0)): ((1, 1), 0.45)})
+    rim(geo, lod, house, deck, 2.07, 0.2, 6, 420, {1: 0, 5: 1}.items())
+    plated(geo, lod, tilt, bridge, 4.12, pick(lod, 3, 3, 2), pick(lod, 4, 3, 2), 7, 431, worn=0.6,
+           missing={"near": ((1, 2),), "mid": ((1, 1),), "far": ()}[lod],
+           lifted={"near": {(2, 0): ((1, 0), 0.62), (0, 3): ((0, 1), 0.28)}, "mid": {(2, 0): ((1, 0), 0.6)}, "far": {}}[lod])
+    rim(geo, lod, tilt, bridge, 4.1, 0.2, 7, 440, {2: 1, 4: 0, 9: 0}.items())
+    if lod == "far":
+        # the hole as a dark plate, a rust field over a corner
+        for (a0, a1, b0, b1), col in (((1.0, 1.85, -1.05, 0.0), hexc("#1a120d")), ((-0.6, 0.6, 0.7, 2.0), RUST)):
+            q = [geo.vert(tilt(Vector(p)), 7) for p in ((a0, b0, 4.17), (a1, b0, 4.17), (a1, b1, 4.17), (a0, b1, 4.17))]
+            geo.tri(q[0], q[1], q[2], flat(col), "flat", outward=UP)
+            geo.tri(q[0], q[2], q[3], flat(col), "flat", outward=UP)
+        return
+    # a searchlight knocked over, the stump of the signal mast with its stay, a ventilator cap
+    iron = rusty(87, 1.0)
+    sd = pick(lod, 8, 5, 4)
+    log_prism(geo, tilt(Vector((0.05, -1.25, 4.3))), tilt(Vector((0.42, -1.5, 4.36))), 0.2, 8, iron, flat(GLASS_LIT), sides=sd)
+    log_prism(geo, tilt(Vector((0.0, 0.35, 4.08))), tilt(Vector((-0.12, 0.42, 4.75))), 0.075, 10, iron, iron, sides=5)
+    log_prism(geo, tilt(Vector((1.9, 1.25, 4.1))), tilt(Vector((1.9, 1.25, 4.38))), 0.17, 8, iron, rusty(88, 1.2), sides=sd)
+    log_prism(geo, tilt(Vector((1.9, 1.25, 4.38))), tilt(Vector((1.9, 1.25, 4.46))), 0.28, 8, iron, rusty(89, 1.2), sides=sd)
+
+
 def shipwreck(kind, lod):
     geo = Geo()
     rng = random.Random(3001)
@@ -1419,13 +1762,14 @@ def shipwreck(kind, lod):
     hz = deck_z(-9.4) - 0.06
     house = lambda p: stern(Vector((p.x - 9.4, p.y, p.z + hz)))  # noqa: E731
     if lod == "far":
-        for c, size, part, sh in (((0, 0, 1.0), (5.2, 4.6, 2.0), 6, white), ((0.1, 0, 2.06), (5.9, 5.2, 0.16), 6, tones["deck"]), ((0.95, 0, 3.05), (2.9, 3.7, 1.9), 7, white),
-                                  ((1.0, 0, 4.05), (3.4, 4.2, 0.14), 7, tones["roof"]), ((0.95, 0, 3.3), (2.96, 3.76, 0.6), 7, tones["dark"])):
+        for c, size, part, sh in (((0, 0, 1.0), (5.2, 4.6, 2.0), 6, white), ((0.95, 0, 3.05), (2.9, 3.7, 1.9), 7, white),
+                                  ((0.95, 0, 3.3), (2.96, 3.76, 0.6), 7, tones["dark"])):
             pts = [Vector(c) + Vector((sx * size[0] / 2, sy * size[1] / 2, sz * size[2] / 2)) for sz in (-1, 1) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             add_box(geo, [house(p) for p in pts], part, sh)
         log_prism(geo, house(Vector((-1.5, 0, 2.1))), house(Vector((-1.95, 0, 4.6))), 0.85, 8, tones["funnel"], tones["dark"], sides=6)
     else:
         sculta_into(geo, "shipwreck_house" + ("" if lod == "near" else "_mid"), house, tones)
+    wreck_roofs(geo, lod, house)
     iron = rusty(86)
     sd = pick(lod, 6, 5, 4)
     # the after mast with its cross tree; the foremast broke and lies forward over the hold and the rail

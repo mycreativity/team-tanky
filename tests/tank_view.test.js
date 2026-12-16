@@ -252,3 +252,21 @@ test('loadTankEmblems: the emblem atlas, upright, linear, mipmapped; null when i
   assert.equal(tex.generateMipmaps, true);
   assert.equal(await loadTankEmblems(async () => { throw new Error('404'); }), null);
 });
+
+test('a leaning palm hides what stands behind its crown, not behind its bare trunk; the crown turns with the palm (#217)', async () => {
+  const { createOccluders } = await import('../src/render/tank_view.js');
+  const at = (props, x, z) => createOccluders({ props }, () => []).between(x, 1.5, z, x, 1.5 + 60, z + 50); // the camera to the south, 50 degrees up
+  // palm_a's crown hangs 2.7 m to the model's +x, about 7.4 m up: the line from a unit reaches that height 5 m nearer the camera
+  const palm = { kind: 'palm_a', x: 0, z: 0, y: 0, rot: 0, scale: 1 };
+  assert.equal(at([palm], 2.7, -5), 1, 'behind the crown');
+  assert.equal(at([palm], -1.5, -5), 0, 'beside the crown, behind the foot');
+  assert.equal(at([palm], 0, -1.5), 0, 'right behind the bare trunk');
+  assert.equal(at([{ ...palm, rot: Math.PI }], -2.7, -5), 1, 'turned: the crown is on the other side');
+  assert.equal(at([{ ...palm, rot: Math.PI }], 2.7, -5), 0);
+  // palm_c: one crown on each side
+  const twin = { kind: 'palm_c', x: 0, z: 0, y: 0, rot: 0, scale: 1 };
+  assert.equal(at([twin], -1.35, -3), 1);
+  assert.equal(at([twin], 1.75, -1.5), 1);
+  // a pine keeps the one circle over its foot
+  assert.equal(at([{ ...palm, kind: 'pine_tall_a' }], 0, -4), 1);
+});

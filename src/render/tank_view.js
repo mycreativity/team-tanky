@@ -1052,20 +1052,31 @@ function createOutlineMaterial() {
 
 const OCC_CELL = 16, OCC_REACH = 60; // metres: the grid's cell, and how far towards the camera a unit looks for what hides it
 const VEG = /^(pine_|palm_|bush_)/, ROCK = /^(boulder_|rock_|cliff_|massif_)/;
+// The palms whose crown does not stand over the foot (a leaning trunk, a double one): [x, z, radius, bottom, top] per crown, in the
+// model's own axes and metres, read from the near model (#217). Every other tree: the one circle over its foot.
+const PALM_CROWNS = { palm_a: [[2.7, -0.35, 2.8, 5.3, 9.5]], palm_c: [[-1.35, -0.3, 2.2, 3.4, 6.6], [1.75, 0.5, 1.9, 2, 5]] };
 /**
  * What hides a unit from the camera: the props of the level (trees and bushes, by canopy circle and height; boulders, rocks and
  * cliffs) in a grid, and the buildings (the bases, `buildings()` = the structures, ruins low) as oriented boxes.
  * between(...) walks the line from the unit to the camera and returns 1 for the first tree or bush, 2 for a building or rock, 0 for nothing.
  */
-function createOccluders(level, buildings) {
+export function createOccluders(level, buildings) {
   const grid = new Map();
+  const add = (e) => {
+    const key = Math.floor(e.x / OCC_CELL) * 100003 + Math.floor(e.z / OCC_CELL);
+    (grid.get(key) ?? grid.set(key, []).get(key)).push(e);
+  };
   for (const p of level.props ?? []) {
+    const crowns = PALM_CROWNS[p.kind];
+    if (crowns) {
+      const c = Math.cos(p.rot ?? 0), s = Math.sin(p.rot ?? 0), k = p.scale ?? 1;
+      for (const [x, z, r, y0, y1] of crowns) add({ x: p.x + (x * c + z * s) * k, z: p.z + (z * c - x * s) * k, r: r * k, y0: p.y + y0 * k, y1: p.y + y1 * k, type: 1 });
+      continue;
+    }
     const veg = VEG.test(p.kind), rock = !veg && ROCK.test(p.kind);
     if (!veg && !rock) continue;
     const pine = isTreeKind(p.kind), sc = p.scale ?? 1;
-    const e = { x: p.x, z: p.z, r: veg ? (pine ? 2.2 : 1.1) * sc : Math.max(1.2, 2 * (p.radius ?? 0.6)) * sc, y0: p.y + (pine ? 2.5 * sc : 0), y1: p.y + (veg ? (pine ? 11 : 1.8) * sc : 2.5 * sc), type: veg ? 1 : 2 };
-    const key = Math.floor(p.x / OCC_CELL) * 100003 + Math.floor(p.z / OCC_CELL);
-    (grid.get(key) ?? grid.set(key, []).get(key)).push(e);
+    add({ x: p.x, z: p.z, r: veg ? (pine ? 2.2 : 1.1) * sc : Math.max(1.2, 2 * (p.radius ?? 0.6)) * sc, y0: p.y + (pine ? 2.5 * sc : 0), y1: p.y + (veg ? (pine ? 11 : 1.8) * sc : 2.5 * sc), type: veg ? 1 : 2 });
   }
   const inBox = (b, x, z) => baseDistance(b, x, z) === 0;
   return {

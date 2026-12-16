@@ -1,10 +1,8 @@
 # shipwreck_house.sculta for the mid model (#217): the same boxes, the windows as dark panes, no rail, vents or davits.
 p6_lower = box(5.2, 4.6, 2.0, z0=0) | mat("p6_white", color=(0.72, 0.69, 0.62))
 p6_panes = [box(0.8, 4.66, 0.62, at=(x, 0, 1.2)) for x in [-1.7, -0.5, 0.7]] + [box(5.26, 0.8, 1.6, at=(0, -1.2, 0.95))] | mat("p6_dark", color=(0.06, 0.05, 0.05))
-p6_deck2 = box(5.9, 5.2, 0.14, at=(0.1, 0, 2.06)) | mat("p6_deck", color=(0.4, 0.28, 0.2))
 p7_bridge = box(2.9, 3.7, 1.9, at=(0.95, 0, 3.05)) | mat("p7_white", color=(0.72, 0.69, 0.62))
 p7_panes = [box(0.9, 3.76, 0.7, at=(x, 0, 3.3)) for x in [0.3, 1.5]] + [box(2.96, 0.85, 0.7, at=(0.95, y, 3.3)) for y in [-1.15, 0, 1.15]] | mat("p7_dark", color=(0.06, 0.05, 0.05))
-p7_roof = box(3.4, 4.2, 0.12, at=(1.0, 0, 4.05), rot=(2, 0, 0)) | mat("p7_roof", color=(0.5, 0.4, 0.32))
 p7_wings = [box(1.0, 0.07, 0.8, at=(1.5, y, 2.5)) for y in [-2.5, 2.5]] | mat("p7_white", color=(0.72, 0.69, 0.62))
 p8_funnel = revolve([(0.0, 0.0), (0.78, 0.0), (0.72, 2.5), (0.6, 2.5), (0.58, 1.9), (0.0, 1.9)], segs=8)
   | scale(1.25, 0.95, 1) | rot(0, -9, 0) | move(-1.55, 0, 2.1) | mat("p8_funnel", color=(0.5, 0.2, 0.14))
