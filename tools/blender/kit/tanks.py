@@ -706,12 +706,12 @@ _SCULTA = {}
 _Y_UP_TO_Z_UP = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
 
-def sculta_part(name):
-    """The triangles of tools/sculta/units/heavy/lod0/<name>.glb: [(material name, [Vector corners (Blender axes)], [(a, b, c)])]
+def sculta_part(name, folder=SCULTA_DIR):
+    """The triangles of <folder>/<name>.glb (tools/sculta/units/heavy/lod0/): [(material name, [Vector corners (Blender axes)], [(a, b, c)])]
     per primitive, every node's transform applied (Sculta's inst() copies are nodes sharing a mesh). Read once."""
-    if name in _SCULTA:
-        return _SCULTA[name]
-    js, binc = kit.read_glb(os.path.join(SCULTA_DIR, name + ".glb"))
+    if (folder, name) in _SCULTA:
+        return _SCULTA[folder, name]
+    js, binc = kit.read_glb(os.path.join(folder, name + ".glb"))
     nodes = js["nodes"]
 
     def local(nd):
@@ -743,7 +743,7 @@ def sculta_part(name):
 
     for i in js["scenes"][js.get("scene", 0)]["nodes"]:
         walk(i, _Y_UP_TO_Z_UP)
-    _SCULTA[name] = out
+    _SCULTA[folder, name] = out
     return out
 
 

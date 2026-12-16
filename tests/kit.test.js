@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BUILDINGS, modelName } from '../src/render/model_files.js';
-import { hasFarModel, hasMidModel, MID_KINDS, propFamily } from '../src/render/props_layout.js';
+import { isTreeKind } from '../src/world/level.js';
+import { DERIVED_MID_KINDS, DESERT_KINDS, hasFarModel, hasMidModel, MID_KINDS, PINE_KINDS, propFamily } from '../src/render/props_layout.js';
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const STRUCTURES = ['hut_fisher', 'hut_woodcutter', 'ruin_tower', 'bridge_old'];
@@ -266,10 +267,10 @@ test('kit: the renderer draws the ruin and the bridge as granite with their far 
   assert.ok(hasFarModel('ruin_tower') && hasFarModel('bridge_old'));
 });
 
-// The trees' mid models (props_layout.js MID_KINDS = props.py MID_KINDS, drawn by the phone
+// The pines' mid models (props_layout.js PINE_KINDS = props.py MID_KINDS, drawn by the phone
 // presets between the screen distance and the far switch): the near tree without its clumps'
 // undersides.
-for (const kind of MID_KINDS) {
+for (const kind of PINE_KINDS) {
   test(`kit: ${kind}_mid is the near tree with fewer triangles: same parts, attributes and box`, () => {
     assert.ok(hasMidModel(kind));
     const near = model(kind);
@@ -290,14 +291,34 @@ for (const kind of MID_KINDS) {
     assert.ok(shared / midCorners.length > 0.9, `${(100 * shared / midCorners.length).toFixed(1)} % of the mid vertices are near vertices`);
   });
 }
-test('kit: only the trees have mid models, the files are exactly MID_KINDS, and every level\'s trees are in it', () => {
-  for (const kind of ['bush_a', 'rock_tor_a', 'cliff_big_a', 'hut_fisher', 'boulder_a']) assert.equal(hasMidModel(kind), false, kind);
+// The other mid models (#217): island_04's kinds (desert.py) and the older kinds' ones made from the near file (mids.py).
+for (const kind of [...DESERT_KINDS, ...DERIVED_MID_KINDS]) {
+  test(`kit: ${kind}_mid has fewer triangles, the near model's parts and its box`, () => {
+    const near = model(kind), mid = model(`${kind}_mid`);
+    for (const a of mid.attributes) assert.deepEqual(a, ATTRIBUTES, `${kind}_mid attributes`);
+    for (const p of mid.parts) assert.ok(near.parts.has ? near.parts.has(p) : near.parts.includes(p), `part ${p} is not in the near model`);
+    assert.ok(mid.tris < 0.75 * near.tris, `mid ${mid.tris} triangles vs near ${near.tris}`);
+    // what is under the ground may go; what stands above it keeps its outline
+    for (let i = 0; i < 3; i++) {
+      const tol = i === 1 ? 0.02 * (near.max[1] - near.min[1]) : 0.6; // sideways: loose bricks, pots and leaf tips may go
+      assert.ok(Math.abs(mid.max[i] - near.max[i]) <= tol, `${'xyz'[i]} max: mid ${mid.max[i].toFixed(2)} vs near ${near.max[i].toFixed(2)}`);
+      if (i !== 1) assert.ok(Math.abs(mid.min[i] - near.min[i]) <= tol, `${'xyz'[i]} min: mid ${mid.min[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}`);
+    }
+  });
+}
+test('kit: the mid files are exactly MID_KINDS, the Python lists agree, and every level\'s trees are in it', () => {
+  for (const kind of ['bush_a', 'cliff_big_a', 'boulder_a']) assert.equal(hasMidModel(kind), false, kind);
   const files = readdirSync(MODELS).filter((f) => f.endsWith('_mid.glb')).map((f) => f.slice(0, -'_mid.glb'.length)).sort();
   assert.deepEqual(files, [...MID_KINDS].sort());
   // props.py keeps its own copy of the list (Python); it must say the same
   const py = readFileSync(fileURLToPath(new URL('../tools/blender/kit/props.py', import.meta.url)), 'utf8');
   const pyList = JSON.parse(py.match(/^MID_KINDS = (\[[^\]]*\])/m)[1].replaceAll("'", '"'));
-  assert.deepEqual(pyList, [...MID_KINDS]);
+  assert.deepEqual(pyList, [...PINE_KINDS]);
+  const kit = (f) => readFileSync(fileURLToPath(new URL(`../tools/blender/kit/${f}`, import.meta.url)), 'utf8');
+  const derived = [...kit('mids.py').match(/^KINDS = \{([^}]*)\}/m)[1].matchAll(/"(\w+)":/g)].map((m) => m[1]);
+  assert.deepEqual(derived, [...DERIVED_MID_KINDS]);
+  const desert = kit('desert.py').match(/^KINDS = PALMS \+ (\[[^\]]*\])/m)[1];
+  assert.deepEqual(JSON.parse(desert), DESERT_KINDS.filter((k) => !k.startsWith('palm_')));
   // a tree kind on any level without a mid model would fall back to near and far on the phones
   const levels = fileURLToPath(new URL('../levels/', import.meta.url));
   for (const level of readdirSync(levels)) {
@@ -305,7 +326,7 @@ test('kit: only the trees have mid models, the files are exactly MID_KINDS, and 
     if (!existsSync(path)) continue;
     const props = JSON.parse(readFileSync(path, 'utf8'));
     const kinds = new Set((Array.isArray(props) ? props : props.props).map((p) => p.kind));
-    for (const kind of kinds) if (kind.startsWith('pine_')) assert.ok(hasMidModel(kind), `${level}: ${kind} has no mid model`);
+    for (const kind of kinds) if (isTreeKind(kind)) assert.ok(hasMidModel(kind), `${level}: ${kind} has no mid model`);
   }
 });
 

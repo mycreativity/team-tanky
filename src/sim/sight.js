@@ -57,8 +57,8 @@ export const PROP_TOP = {
   hut_fisher: 4.36, hut_woodcutter: 3.61, ruin_tower: 10.55,
   massif_a: 11.65, massif_b: 10.1, massif_small: 7.75,
   rock_coast_a: 4.58, rock_coast_b: 3.83, rock_tor_a: 8.85, rock_tor_b: 6.46, rock_tor_c: 6.3,
-  house_adobe_a: 4, house_adobe_b: 6, house_adobe_ruin: 3, lighthouse: 18, watchtower_ruin: 10, shipwreck: 8, pier_old: 1.9,
-  palm_a: 9.25, palm_b: 10.75, palm_c: 6.75, // island_04's (#217)
+  house_adobe_a: 4.07, house_adobe_b: 6.05, house_adobe_ruin: 3.08, lighthouse: 18, watchtower_ruin: 10, shipwreck: 8, pier_old: 2.21,
+  palm_a: 9.5, palm_b: 11, palm_c: 7, // island_04's (#217)
   pine_dense_a: 15, pine_dense_b: 13, pine_dense_c: 16.5, pine_tall_a: 17, pine_tall_b: 18, pine_tall_c: 15.5,
 };
 
