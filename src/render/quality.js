@@ -170,16 +170,19 @@ export function isPhone({ coarsePointer, screenWidth, screenHeight }) {
  * Zoom limits in metres of view width (camera_rig.js), by device, not by preset (a laptop with
  * ?preset=medium keeps the laptop's). A phone (isPhone) zooms in to 30 m and out to at most
  * 350 m (owner decision, mobile-geometry task: on a 6" screen a wider view shows the woods as
- * specks, and it is the view that costs the most); anything else from 40 m to the whole level.
+ * specks, and it is the view that costs the most), 280 m on a level with a `field` (#226: the view runs along the field,
+ * and wider would only show more of the slopes round it); anything else from 40 m to the whole level.
  */
 export const ZOOM_LIMITS = Object.freeze({
   phone: Object.freeze({ min: 30, max: 350 }),
+  phoneField: Object.freeze({ min: 30, max: 280 }),
   desktop: Object.freeze({ min: 40, max: Infinity }),
 });
 
-/** The zoom limits {min, max} for a phone or not (ZOOM_LIMITS). */
-export function zoomLimits(phone) {
-  return phone ? ZOOM_LIMITS.phone : ZOOM_LIMITS.desktop;
+/** The zoom limits {min, max} for a phone or not (ZOOM_LIMITS), on `level`. */
+export function zoomLimits(phone, level = null) {
+  if (!phone) return ZOOM_LIMITS.desktop;
+  return level?.field ? ZOOM_LIMITS.phoneField : ZOOM_LIMITS.phone;
 }
 
 /** A preset's own name (not an inherited key such as "constructor" or "__proto__"). */

@@ -191,6 +191,11 @@ uniform float uFogT, uFogAmt;
 varying vec3 vHazeWorld;
 `;
 
+/** GLSL: turns the colour `c` (a vec3 variable) into what the fog of war makes of it where nothing is seen. */
+export const fogOfWar = (c) => /* glsl */ `float lum = dot(${c}, vec3(0.299, 0.587, 0.114));
+    vec3 fogged = mix(vec3(lum), ${c}, 0.45) * 0.62;
+    fogged = mix(fogged, uHazeAway * 0.6, 0.3);`;
+
 // Applied to gl_FragColor after the colour space conversion, so the haze colours are
 // plain sRGB and land on screen exactly as written.
 const HAZE_GLSL = /* glsl */ `
@@ -211,9 +216,7 @@ const HAZE_GLSL = /* glsl */ `
   if (uFogAmt > 0.0) {
     vec2 fg = texture2D(uFogTex, (vHazeWorld.xz - uFogRect.xy) * uFogRect.zw).rg;
     float seen = mix(fg.r, fg.g, uFogT);
-    float lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 fogged = mix(vec3(lum), gl_FragColor.rgb, 0.45) * 0.62;
-    fogged = mix(fogged, uHazeAway * 0.6, 0.3);
+    ${fogOfWar('gl_FragColor.rgb')}
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogged, (1.0 - seen) * uFogAmt);
   }
 }

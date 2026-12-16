@@ -5,7 +5,8 @@
 // ground, so the ground under it fails the depth test and is never shaded; the rest is blended
 // after the ground, the decals and the contact blobs. Per pixel, from the level's own maps (no
 // depth pass):
-//  - depth = -height (the level's height grid, 0.5 m); outside the level the sea is deep;
+//  - depth = -height (the level's height grid, 0.5 m); outside the level the sea is deep (on a
+//    level with a `field`, closed in by slopes, there is none there: SEA_FIELD);
 //  - colour: shallow #5f9a9a to deep #3f6f8f by depth, the boundary between them wobbled
 //    by a large noise so it is not a contour line (S3);
 //  - translucency: the water is see-through at the waterline and opaque from about 3 m deep,
@@ -135,7 +136,12 @@ ${NOISE_GLSL}
 const SEA_FRAGMENT = /* glsl */ `
   vec2 p = vSeaWorld.xz;
   vec2 edge = min(p - uBounds.xy, uBounds.zw - p);
+  #ifdef SEA_FIELD
+    if (min(edge.x, edge.y) < 0.0) discard;
+    float inside = 1.0;
+  #else
   float inside = smoothstep(0.0, ${EDGE_FADE.toFixed(1)}, min(edge.x, edge.y));
+  #endif
   float ground = texture2D(uSeaHeight, ((p - uHGrid.xy) / uHGrid.z + 0.5) / uHSize).r;
   float depth = mix(${OUTSIDE_DEPTH.toFixed(1)}, -ground, inside);
   // Opaque from about 3.7 m deep. The deep part is drawn in a first, opaque pass before the
@@ -321,6 +327,7 @@ export function createWaterView(level, quality = {}) {
   function seaMaterial(deep) {
     const material = new THREE.MeshBasicMaterial({ transparent: !deep, depthWrite: deep });
     if (deep) material.defines = { SEA_DEEP_PASS: 1 };
+    if (level.field) material.defines = { ...material.defines, SEA_FIELD: 1 };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = 'varying vec3 vSeaWorld;\n' + shader.vertexShader.replace(

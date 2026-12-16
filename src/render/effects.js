@@ -223,7 +223,7 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
   const map = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   map.minFilter = map.magFilter = THREE.LinearFilter;
   let mapSigmaScale = 0;
-  let mapAspect = 0;
+  let mapAspect = 0, mapYaw = NaN; // what the map was made for
 
   const proj = new THREE.Vector2();
   const near = { value: 1 }, far = { value: 1000 };
@@ -269,6 +269,7 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     map.needsUpdate = true;
     mapSigmaScale = m.sigmaScale;
     mapAspect = camera.aspect;
+    mapYaw = camera.rotation.y;
   }
 
   /**
@@ -359,7 +360,7 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
 
   function draw() {
     renderer.info.reset();
-    if (camera.aspect !== mapAspect) rebuildMap();
+    if (camera.aspect !== mapAspect || camera.rotation.y !== mapYaw) rebuildMap(); // the sun's side of the screen turns with the view
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     proj.set(tanHalf * camera.aspect, tanHalf);
     near.value = camera.near;

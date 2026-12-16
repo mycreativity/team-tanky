@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevel } from '../src/level/load_level.js';
 import { sampleHeight } from '../src/world/level.js';
+import { register, registerHooks } from 'node:module';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, halfFloatValue, TERRAIN_DETAIL } from '../src/render/terrain_grid.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -126,4 +127,111 @@ test('sampleHeight is linear in the two triangles of a cell, split along (1, 0)-
   assert.equal(sampleHeight(level, 0.1, 0.1), 0); // the (0, 0) triangle is flat
   assert.ok(Math.abs(sampleHeight(level, 0.4, 0.4) - 0.6) < 1e-6); // (1, 1) triangle: 1 - 0.2 - 0.2
   assert.ok(Math.abs(sampleHeight(level, 0.5, 0.5) - 1) < 1e-6);
+});
+
+// ---- a turned view (#226): the painted ground's projection, worked out here as the shader does ----
+
+register('./helpers/three_loader.mjs', import.meta.url);
+const { GROUND_ALBEDO_SOURCE, createAlbedoBakeMaterial, createTerrainView, turnedGround } = await import('../src/render/terrain_view.js');
+const { viewAxes } = await import('../src/render/view_yaw.js');
+const THREE = await import('three');
+const glsl = (s) => s.replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
+
+test('turned ground: the projection reads the ground along screen right and towards the camera, and is the plain one at yaw 0', () => {
+  const src = glsl(GROUND_ALBEDO_SOURCE.turnedFragment);
+  assert.ok(src.includes('vec2 viewTurn(vec2 v) { return vec2(v.x * uViewTurn.x - v.y * uViewTurn.y, v.x * uViewTurn.y + v.y * uViewTurn.x); }'));
+  const turn = (yaw, x, z) => { // viewTurn with the uniform terrain.setViewYaw sets
+    const a = viewAxes(yaw), c = a.rx, s = -a.rz;
+    return [x * c - z * s, x * s + z * c].map((v) => v + 0);
+  };
+  assert.deepEqual(turn(0, 3, 7), [3, 7]);
+  assert.deepEqual(turn(-Math.PI / 2, 3, 7), [7, -3]); // looking along +X: right is +Z, towards the camera -X
+  assert.deepEqual(turn(Math.PI / 2, 3, 7), [-7, 3]);
+  // A path's world direction at angle a lies at a + yaw in the turned ground (pathTurns + yaw).
+  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
+    const [u, v] = turn(yaw, Math.cos(0.7), Math.sin(0.7));
+    assert.ok(Math.abs(u - Math.cos(0.7 + yaw)) < 1e-12 && Math.abs(v - Math.sin(0.7 + yaw)) < 1e-12);
+  }
+});
+
+test('turned ground: nothing laid out for the screen is left on the world axes, and the plain source has no turn in it', () => {
+  const { fragment, turnedFragment } = GROUND_ALBEDO_SOURCE;
+  assert.ok(!fragment.includes('viewTurn') && !fragment.includes('uViewTurn'));
+  const plain = ['vec2(vTerrain.x, vTerrain.z -', 'vec2(vTerrain.z, -vTerrain.y)', 'abs(terrainN.x)', 'bakeGradients(terrainN,', 'vTerrain.x + 0.7', 'pathTurns(wxz) :'];
+  for (const p of plain) { assert.ok(fragment.includes(p), p); assert.ok(!turnedFragment.includes(p), `left as it was: ${p}`); }
+  assert.equal(createAlbedoBakeMaterial({}).fragmentShader, fragment);
+  assert.equal(createAlbedoBakeMaterial({ uViewTurn: { value: null } }).fragmentShader, turnedFragment);
+});
+
+/** A small flat level for createTerrainView; no WebGL context is needed until it is drawn. */
+const tiny = (extra = {}) => {
+  const nx = 9, nz = 7, n = nx * nz, grid = { cell: 0.5, nx, nz };
+  return {
+    minX: 0, minZ: 0, width: 4, depth: 3, sun: [0.6, 0.4, -0.67], camera: null, field: null, pathDir: null, ...extra,
+    height: { ...grid, data: new Float32Array(n) }, ground: { ...grid, data: new Uint8Array(n * 8) }, bake: { ...grid, data: new Uint8Array(n * 4) },
+  };
+};
+const RENDERER = { capabilities: { isWebGL2: true } };
+/** What the GPU would compile for a terrain view's ground. */
+const compiled = (view) => {
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+  view.material.onBeforeCompile(shader, RENDERER);
+  return shader;
+};
+
+test('setViewYaw: the shader\'s viewTurn turns screen right to +x and the way towards the camera to +z', () => {
+  const view = createTerrainView(tiny({ camera: 'behind' }), RENDERER);
+  const u = compiled(view).uniforms.uViewTurn.value; // the very uniform the program reads
+  // viewTurn as the GLSL has it (TURN_PARS, checked here so this replica stays true)
+  assert.ok(glsl(GROUND_ALBEDO_SOURCE.turnedFragment).includes('return vec2(v.x * uViewTurn.x - v.y * uViewTurn.y, v.x * uViewTurn.y + v.y * uViewTurn.x);'));
+  const viewTurn = (x, y) => [x * u.x - y * u.y, x * u.y + y * u.x];
+  const near = (a, b, what) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-12, `${what}: ${a}`);
+  for (const yaw of [0, -Math.PI / 2, Math.PI / 2, Math.PI]) {
+    view.setViewYaw(yaw);
+    const a = viewAxes(yaw);
+    near(viewTurn(a.rx, a.rz), [1, 0], `right at yaw ${yaw}`);
+    near(viewTurn(-a.fx, -a.fz), [0, 1], `backward at yaw ${yaw}`);
+  }
+});
+
+test('turned ground: the bake\'s gradients get the normal as (screen right, up, towards the camera)', () => {
+  const arg = glsl(turnedGround().bake).match(/bakeGradients\(vec3\(viewTurn\(terrainN\.xz\), terrainN\.y\)\.([xyz]{3}), gx, gy, gSideGrad\)/);
+  assert.ok(arg, 'the call');
+  const made = { x: 'right', y: 'back', z: 'up' }; // vec3(viewTurn(N.xz), N.y)
+  assert.deepEqual([...arg[1]].map((k) => made[k]), ['right', 'up', 'back']);
+});
+
+test('turned ground: every turned source can be made, and a line that no longer matches stops only a level with `camera`', async () => {
+  const made = turnedGround();
+  for (const k of ['painted', 'bake', 'far', 'water']) assert.ok(made[k].includes('viewTurn('), k);
+  // The module again with one of the replaced lines changed, as an edit to the plain ground would.
+  const hooks = registerHooks({
+    load(url, context, next) {
+      const r = next(url, context);
+      if (!url.endsWith('terrain_view.js?changed')) return r;
+      const from = 'smoothstep(0.45, 0.8, abs(terrainN.x))', source = Buffer.from(r.source).toString();
+      assert.ok(source.includes(from));
+      return { ...r, source: source.replace(from, 'smoothstep(0.45, 0.8, abs( terrainN.x ))') };
+    },
+  });
+  try {
+    const changed = await import('../src/render/terrain_view.js?changed'); // loads
+    compiled(changed.createTerrainView(tiny(), RENDERER)); // and draws a level without `camera`
+    assert.ok(changed.createAlbedoBakeMaterial({}).fragmentShader.includes('abs( terrainN.x )'));
+    assert.throws(() => changed.turnedGround(), /not once in the source: abs\(terrainN\.x\)/);
+  } finally { hooks.deregister(); }
+});
+
+test('beside a level with a `field` the haze takes the fog of war, and the ground\'s maps go on mirrored', () => {
+  const field = { minX: 1, maxX: 3, minZ: 1, maxZ: 2 };
+  const view = createTerrainView(tiny({ field }), RENDERER);
+  const src = glsl(compiled(view).fragmentShader);
+  const haze = src.slice(src.indexOf('vec3 fieldHaze()'), src.indexOf('return haze;'));
+  assert.match(haze, /if \(uFogAmt > 0\.0\) \{.*dot\(haze,.*haze = mix\(haze, fogged, uFogAmt\);/);
+  assert.ok(src.lastIndexOf('fieldHaze()') > src.indexOf('(1.0 - seen) * uFogAmt'), 'the fade comes after the fog of war');
+  view.rebuildTextures();
+  for (const k of ['uHeight', 'uGroundA', 'uGroundB', 'uBake']) assert.equal(view.uniforms[k].value.wrapS, THREE.MirroredRepeatWrapping, k);
+  const plain = createTerrainView(tiny(), RENDERER);
+  assert.equal(plain.uniforms.uHeight.value.wrapS, THREE.ClampToEdgeWrapping);
+  assert.ok(!compiled(plain).fragmentShader.includes('fieldHaze'));
 });

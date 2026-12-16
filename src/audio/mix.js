@@ -2,8 +2,8 @@
 // Web Audio layer over it is engine.js.
 //
 // - place(): where a sound in the world sits in the mix, from the camera (camera_rig.js: a
-//   focus point and the view width; the camera never rotates, so the screen's x is the
-//   world's x). In view: full level, panned by its screen x. Outside the view the level falls
+//   focus point, the view width and the yaw, which turns the world's x and z into right on
+//   screen and depth, render/view_yaw.js). In view: full level, panned by its screen x. Outside the view the level falls
 //   off with the distance to the view's edge, counted in view widths, so a fight one or two
 //   screens away is heard as distant at any zoom; beyond AUDIBLE_WIDTHS it is not played.
 //   Zoomed out, single sounds are quieter and duller (a lower low-pass cutoff). Distance
@@ -37,7 +37,7 @@ export const PAN_MAX = 0.8; // never fully in one ear
 export const PITCH_SPREAD = 0.05; // playback rate 1 +- this
 export const LEVEL_SPREAD = 0.12; // gain 1 +- this
 export const DISTANT_PITCH = 0.06; // playback rate this much lower two view widths or more outside the view
-const VIEW_HALF_DEPTH = 0.3; // half the ground depth in view (z), as a share of the view width (phone landscape)
+const VIEW_HALF_DEPTH = 0.3; // half the ground depth in view, as a share of the view width (phone landscape)
 const FALLOFF = 1.5; // gain 1 / (1 + FALLOFF * view widths outside)
 const ZOOM_NEAR = 60, ZOOM_FAR = 350; // metres of view width: full level up to near, ZOOM_GAIN at far
 const ZOOM_GAIN = 0.5;
@@ -52,12 +52,13 @@ const MISS_SMALL = { gain: 0.75, rate: 1.06 }, MISS_BIG = { gain: 1, rate: 0.94 
 
 /**
  * Gain (0..1), stereo pan (-PAN_MAX..PAN_MAX), low-pass cutoff (Hz) and playback rate factor
- * of a sound at (x, z) for a camera on (focusX, focusZ) showing viewWidth metres; written into
- * `out` and returned. Gain 0: too far off, do not play it.
+ * of a sound at (x, z) for a camera on (focusX, focusZ) showing viewWidth metres and looking along
+ * `yaw` (radians, render/view_yaw.js); written into `out` and returned. Gain 0: too far off, do not play it.
  */
-export function place(x, z, focusX, focusZ, viewWidth, out) {
+export function place(x, z, focusX, focusZ, viewWidth, out, yaw = 0) {
   const half = viewWidth / 2;
-  const dx = x - focusX, dz = z - focusZ;
+  const wx = x - focusX, wz = z - focusZ, sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const dx = wx * cos - wz * sin, dz = wx * sin + wz * cos; // to the right on screen, and towards the camera
   const ox = Math.max(0, Math.abs(dx) - half), oz = Math.max(0, Math.abs(dz) - VIEW_HALF_DEPTH * viewWidth);
   const d = Math.hypot(ox, oz) / viewWidth; // view widths outside the view
   const t = Math.min(1, Math.max(0, (viewWidth - ZOOM_NEAR) / (ZOOM_FAR - ZOOM_NEAR)));
