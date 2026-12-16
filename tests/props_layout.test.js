@@ -293,7 +293,7 @@ test('lodLevelsAt: the level of detail a tree, rock and unit shows at a camera d
   // phone (medium, #210): mid 131 m, far 196 m, impostors 217 m, tanks at 300 m
   const phone = { mid: 131, far: 196, imp: 217, tank: LOD_DISTANCE };
   assert.deepEqual(lodLevelsAt(100, phone), { trees: 'near', rocks: 'near', units: 'near' });
-  assert.deepEqual(lodLevelsAt(150, phone), { trees: 'mid', rocks: 'near', units: 'near' });
+  assert.deepEqual(lodLevelsAt(150, phone), { trees: 'mid', rocks: 'mid', units: 'near' });
   assert.deepEqual(lodLevelsAt(200, phone), { trees: 'far', rocks: 'far', units: 'near' });
   assert.deepEqual(lodLevelsAt(350, phone), { trees: 'imp', rocks: 'far', units: 'far' });
 });

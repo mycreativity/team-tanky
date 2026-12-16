@@ -72,13 +72,13 @@ export function tankLodDistanceFor(mode, heightPx) {
 }
 /**
  * The level of detail at camera distance `d` (m), for the frame-rate readout (#211): {trees: 'near'|'mid'|'far'|'imp',
- * rocks: 'near'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor; the
- * readout names it for the trees only, though since #217 the big rocks and buildings in MID_KINDS switch there too), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank`
- * (tankLodDistanceFor). It says what a prop or unit at that distance shows; further ones can already be one level on.
+ * rocks: 'near'|'mid'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor; since #217
+ * the big rocks and the buildings in MID_KINDS switch there with the trees; what has no mid model, such as the small stones,
+ * stays near), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank` (tankLodDistanceFor). It says what a prop or unit at that distance shows; further ones can already be one level on.
  */
 export function lodLevelsAt(d, { mid = Infinity, far = LOD_DISTANCE, imp = Infinity, tank = LOD_DISTANCE } = {}) {
-  const trees = d >= imp ? 'imp' : d >= far ? 'far' : d >= Math.min(mid, far) ? 'mid' : 'near';
-  return { trees, rocks: d >= far ? 'far' : 'near', units: d >= tank ? 'far' : 'near' };
+  const rocks = d >= far ? 'far' : d >= mid ? 'mid' : 'near';
+  return { trees: d >= imp ? 'imp' : rocks, rocks, units: d >= tank ? 'far' : 'near' };
 }
 export const CLEAR_SOFT = 0.75; // metres either side of the sun-clear height
 export const DETAIL_CELL = 32; // metres; detail props are gathered in cells of this size
