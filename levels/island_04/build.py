@@ -128,19 +128,19 @@ POOL_GROUND, POOL_REACH = 0.75, (12.0, 42.0)  # as on island_03: the low is sunk
 POOL_LOW, POOL_FLOOR = 0.2, 0.02
 OASIS = (392.0, 92.0)
 OASIS_POND = (12.0, 8.5)  # half axes
-OASIS_BED = -0.9
+OASIS_BED = -1.2
 SALT = (384.0, 236.0)
 SALT_AXES = (37.0, 17.0)
 SALT_HEIGHT = 1.7
 
-WEST_CALM = (16.0, 115.0)  # metres from the west HQ over which the rises come in
+WEST_CALM = (26.0, 140.0)  # metres from the west HQ over which the rises come in
 
 # -- the desert -----------------------------------------------------------------------------------
 WIND = (-0.62, 0.78)  # the way the wind blows: the dunes' steep side faces away from the sun
 DUNE_LENGTH, DUNE_HEIGHT = 50.0, 2.7
-DUNE_CALM = (40.0, 110.0, 0.62)  # metres from the east HQ, and the share of their height nearer by
+DUNE_CALM = (45.0, 115.0, 0.54)  # metres from the east HQ, and the share of their height nearer by
 RIPPLE_LENGTH, RIPPLE_HEIGHT = 2.5, 0.02
-DESERT_SAND = (0.4, 0.78)  # the share of sand in the hollows and on the crests; the rest is earth
+DESERT_SAND = (0.3, 0.78)  # the share of sand in the hollows and on the crests; the rest is earth
 DESERT_FIRM = 0.18  # and a share of path, hard-blown sand: too little to see, enough to drive like grass
 
 # -- props (by hand; every kind and tint of the level stands here) ---------------------------------
@@ -305,7 +305,7 @@ class World:
         # The desert: sand on the crests, earth in the hollows, broad patches of both.
         lo, hi = DESERT_SAND
         m = np.clip(0.5 + 0.9 * self.noise("desert", 46.0, 3) + 0.35 * self.noise("desert fine", 9.0, 2), 0.0, 1.0)
-        sand = lo + (hi - lo) * np.clip(0.55 * m + 0.6 * self.crest - 0.08, 0.0, 1.0)
+        sand = lo + (hi - lo) * np.clip(0.95 * m + 0.6 * self.crest - 0.3, 0.0, 1.0)
         self.desert_paint(des, sand)
         # Wind ripples: low ridges across the wind in patches, the sand thinner in their troughs.
         ux, uz = WIND
@@ -385,14 +385,20 @@ class World:
         on_bank = (1.0 - smoothstep(half + 0.6 * bank, half + bank + 2.5, edge)) * (1.0 - in_bed)
         land = smoothstep(0.3, 0.7, h)
         self.in_bed = in_bed * land
-        n = self.noise("bed", 6.0, 3)
-        level.paint_grid("earth", 0.6 * on_bank * land * smoothstep(-0.25, 0.15, self.noise("bank earth", 8.0, 3)))
-        level.paint_grid("grass_dry", 0.4 * on_bank * land * smoothstep(0.0, 0.3, self.noise("bank grass", 5.0, 2)))
+        # Streaks along the flow: the noise is read in the river's own frame, stretched along it.
+        def streaks(name, along, across):
+            return lf.fbm(F.t / along, s / across, lf.Rand(4401, name).seed(), 1.0, 3)
+        silt, gravel = streaks("silt", 26.0, 3.4), streaks("gravel", 13.0, 2.6)
+        level.paint_grid("earth", 0.8 * on_bank * land * smoothstep(-0.3, 0.1, self.noise("bank earth", 8.0, 3)))
+        level.paint_grid("grass_dry", 0.5 * on_bank * land * smoothstep(0.0, 0.3, self.noise("bank grass", 5.0, 2)))
         level.paint_grid("sand", 0.92 * self.in_bed)
-        level.paint_grid("sand_wet", 0.4 * self.in_bed * smoothstep(0.0, 0.3, self.noise("silt", 8.0, 3)))  # pale dried silt
-        level.paint_grid("earth", 0.5 * self.in_bed * smoothstep(0.1, 0.35, n))
-        level.paint_grid("rock", 0.3 * self.in_bed * smoothstep(0.2, 0.4, self.noise("gravel", 4.0, 3)))
-        level.paint_grid("earth", 0.6 * self.in_bed * channel * smoothstep(-0.3, 0.1, self.noise("thread earth", 12.0, 2)))
+        level.paint_grid("earth", 0.85 * self.in_bed * smoothstep(0.0, 0.24, gravel))
+        level.paint_grid("rock", 0.4 * self.in_bed * smoothstep(0.12, 0.3, gravel))
+        level.paint_grid("sand_wet", 0.85 * self.in_bed * smoothstep(-0.14, 0.12, silt))  # pale dried silt
+        level.paint_grid("earth", 0.7 * self.in_bed * channel * smoothstep(-0.3, 0.1, self.noise("thread earth", 12.0, 2)))
+        # Dried mud in the low-water channel and the stillest silt, cracked into plates.
+        cracks = self.in_bed * np.maximum(channel, smoothstep(0.12, 0.26, silt)) * self.polygons(2.6)
+        level.paint_grid("earth", 0.5 * cracks)
 
     # -- pools, oasis, salt ---------------------------------------------------------------------------------
 
@@ -424,12 +430,12 @@ class World:
         x, z = OASIS
         a, b = OASIS_POND
         n = self.noise("oasis", 13.0, 3)
-        q = np.hypot((self.X - x) / a, (self.Z - z) / b) * (1.0 + 0.35 * n)
+        q = np.hypot((self.X - x) / a, (self.Z - z) / b) * (1.0 + 0.6 * n)
         h = level.height
-        far = smoothstep(1.5, 4.0, q)
+        far = smoothstep(1.5, 4.0, q / (1.0 + 0.6 * n) * (1.0 + 0.4 * n))  # calmer: the north road passes here
         rim = 1.0 + 0.25 * self.noise("oasis rim", 8.0, 2)
         ground = rim + (h - rim) * far
-        pond = OASIS_BED + (ground - OASIS_BED) * smoothstep(0.35, 1.35, q)
+        pond = OASIS_BED + (ground - OASIS_BED) * smoothstep(0.55, 1.22, q)
         level.raise_grid(np.where(q < 4.0, pond, np.nan), "set")
         self.oasis_rho = q / 2.6
         edge = q + 0.9 * self.noise("oasis edge", 7.0, 3)
@@ -451,11 +457,11 @@ class World:
         level.paint_grid("sand", 1.0 - smoothstep(0.95, 1.25, edge))
         crust = 1.0 - smoothstep(0.72, 1.02, edge + 0.22 * self.noise("salt crust", 3.2, 3))
         level.paint_grid("sand_wet", 0.95 * crust)
-        # Salt polygons: plates some 5 m across between low ridges, veiled here and there with blown sand.
-        ridge = self.polygons(5.2)
+        # Salt polygons: plates some 4 m across between low ridges, veiled here and there with blown sand.
+        ridge = self.polygons(4.2) * smoothstep(-0.7, -0.1, self.noise("plates", 15.0, 2))
         level.paint_grid("sand", 0.5 * crust * ridge)
         level.paint_grid("sand", 0.5 * crust * smoothstep(-0.02, 0.3, self.noise("salt veil", 12.0, 3)))
-        level.raise_grid(0.05 * crust * ridge)
+        level.raise_grid(0.04 * crust * ridge)
 
     def polygons(self, size):
         """1 on the borders of a warped Voronoi pattern of cells about `size` metres, 0 inside them."""
@@ -535,6 +541,7 @@ class World:
         self.thickets()
         self.riverbed_stones()
         self.scrub()
+        self.stony_ground()
         level.detail_rule = self.detail_rule
 
     def put(self, kind, x, z, rot=0.0, scale=1.0, tint=None, lift=0.0):
@@ -706,6 +713,28 @@ class World:
             for _ in range(r.int(1, 3)):
                 lf._place(level, r.choice(lf.BUSHES), x + r.uniform(-3, 3), z + r.uniform(-3, 3), r.angle(), r.uniform(0.25, 0.6),
                           self.vary(r, SCRUB_TINT, 0.08), 1.2)
+
+    def stony_ground(self):
+        """Fields of small stones on the desert's hard ground, and dry bushes along the river's banks."""
+        level, r = self.level, lf.Rand(4494, "stony")
+        n = self.noise("stony", 26.0, 2)
+        for _ in range(2600):
+            x, z = r.uniform(285.0, 505.0), r.uniform(35.0, 295.0)
+            j, i = int(round(z / HEIGHT_CELL)), int(round(x / HEIGHT_CELL))
+            if self.des[j, i] < 0.7 or self.s[j, i] < 20.0 or n[j, i] < 0.14 or self.crest[j, i] > 0.75 or self.salt_q[j, i] < 1.2 or self.oasis_rho[j, i] < 1.1:
+                continue
+            stone = r.random() < 0.3
+            level.place(r.choice(lf.STONES if stone else lf.PEBBLE_PROPS), x, z, r.angle(), r.uniform(0.35, 0.9) if stone else r.uniform(0.9, 1.7),
+                        self.vary(r, DESERT_TINT, 0.08), detail=True)
+        line = self.river_line
+        t = 26.0
+        while t < len(line) - 26.0:
+            x, z = line[int(t)]
+            off = r.uniform(10.5, 15.0) * r.choice((-1, 1))
+            for _ in range(r.int(1, 4)):
+                lf._place(level, r.choice(lf.BUSHES), x + off + r.uniform(-2, 2), z + r.uniform(-3, 3), r.angle(), r.uniform(0.35, 0.95),
+                          self.vary(r, (1.4, 1.05, 0.7), 0.1), 0.8)
+            t += r.uniform(5.0, 13.0)
 
     def detail_rule(self, kind, x, z, scale, tint):
         """What fill_detail puts in the desert takes the desert's colours; the salt stays bare but
