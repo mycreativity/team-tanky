@@ -5,7 +5,7 @@
     {"kind":"bars","x":274,"z":222,"heading":-0.759,"group":"yard"},
     {"kind":"heap","x":275,"z":116,"heading":-2.778,"group":"yard"},
     {"kind":"car","x":270,"z":125,"heading":-0.602,"group":"yard"},
-    {"kind":"bars","x":273,"z":104,"heading":2.353,"group":"yard"},
+    {"kind":"bars","x":275,"z":100,"heading":2.353,"group":"yard"},
     {"kind":"heap","x":275,"z":238,"heading":2.576,"group":"yard"},
     {"kind":"bars","x":278,"z":264,"heading":-2.074,"group":"yard"},
     {"kind":"car","x":160,"z":160,"heading":0.537,"group":"route","pair":1},
