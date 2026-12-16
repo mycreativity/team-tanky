@@ -19,7 +19,7 @@
 // A layout passes (checkLayout) when every item:
 //   - is a known kind, on the level, on dry open drivable ground (every cell within its radius + a tank's + OPEN
 //     is drivable, no water or mud), in the region of both salvage doors, and reachable from both;
-//   - keeps clear of the Tableland, the central plateau (PLATEAU: high ground over both routes; island_03 only), the
+//   - keeps clear of the Tableland, the central plateau (PLATEAU: high ground over both routes; not on NO_PLATEAU's levels), the
 //     base footprints (BASE_CLEAR), the salvage door approach points (DOOR_CLEAR), bridges (BRIDGE_CLEAR) and
 //     the other items;
 //   and the layout as a whole:
@@ -49,6 +49,7 @@ import { TWINNED } from './base_sites.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PLATEAU = { x0: 185, x1: 265, z0: 98, z1: 182 }; // island_03: the Tableland round the centre (225, 140), its faces included
+const NO_PLATEAU = new Set(['valley_01']); // levels with the village or other open ground there
 export const FAIR = 0.05; // the most two route times may differ, as a share of their mean
 const GEN_FAIR = 0.049; // what the generator aims for (the grid search is not the smoothed route)
 // A twinned yard (TWINNED): the most an item's two door times may differ, and the most its time from door 0 and
@@ -127,7 +128,7 @@ export function context(level) {
 export function spotProblem(c, kind, x, z) {
   const { level, nav } = c, r = bodyRadiusOf(kind);
   if (!(x >= level.minX && x <= level.minX + level.width && z >= level.minZ && z <= level.minZ + level.depth)) return 'off the level';
-  if (level.name === 'island_03' && inPlateau(x, z, r)) return 'on the plateau';
+  if (!NO_PLATEAU.has(level.name) && inPlateau(x, z, r)) return 'on the plateau';
   const o = cellIndex(nav, x, z);
   if (o < 0 || nav.speed[o] === 0) return 'on blocked ground';
   if (nav.mud[o] > 64 || sampleHeight(level, x, z) < WATER_LEVEL + 0.3) return 'in water or mud';
