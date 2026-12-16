@@ -51,7 +51,7 @@ import numpy as np
 
 from kit import landforms as lf
 from level_lib import HEIGHT_CELL, smoothstep
-from island_lib import closed_spline, curvy, land_mask, section, signed_distance, wander
+from island_lib import closed_spline, land_mask, section, signed_distance, wander, waterline
 
 SIZE = (540, 330)
 ORIGIN = (0, 0)
@@ -71,8 +71,8 @@ OUTLINE = [
 # Coast sections by the nearest outline points; neighbours overlap so their faded ends meet.
 COAST = [
     ("slope", (56, 152), (60, 200)),  # grass to the water under the lighthouse
-    ("beach", (60, 186), (84, 268)),  # the pier's beach
-    ("slope", (72, 258), (186, 278)),
+    ("beach", (60, 186), (132, 286)),  # the pier's beach
+    ("slope", (116, 284), (186, 278)),
     ("beach", (168, 284), (322, 288)),  # the riverbed's south mouth
     ("slope", (306, 294), (368, 282)),
     ("beach", (352, 278), (500, 232)),  # the wreck's beach
@@ -107,7 +107,7 @@ ROADS = {
     "middle west": [HQ_WEST, (130, 148), (152, 145), (176, 150), (202, 160), (230, 162), (252, 159), VILLAGE],
     "middle east": [VILLAGE, (284, 159), CROSS_MID, (318, 155), (342, 161), (370, 174), (402, 176), HQ_EAST],
     "north west": [HQ_WEST, (114, 130), (124, 106), (142, 82), (168, 65), (200, 61), (230, 66), (250, 73), (260, 74)],
-    "north east": [(292, 74), (304, 76), (330, 73), (362, 63), (392, 66), (417, 80), (431, 106), (432, 140), HQ_EAST],
+    "north east": [(292, 74), (304, 76), (332, 77), (364, 72), (393, 65), (417, 78), (431, 106), (432, 140), HQ_EAST],
     "village north": [VILLAGE, (266, 138), (259, 114), (253, 92), (248, 73)],
     "south west": [HQ_WEST, (118, 176), (132, 198), (153, 217), (172, 246), (202, 259), (234, 260), (262, 249),
                    CROSS_SOUTH],
@@ -118,14 +118,13 @@ TRACK_WIDTH = 2.2  # footpaths to the places beside the roads
 TRACKS = {
     "lighthouse": [(112, 152), (98, 157), (84, 155), (76, 153)],
     "pier": [(123, 186), (106, 192), (88, 200), (74, 206)],
-    "watchtower": [(403, 65), (408, 66), (412, 67)],
     "wreck": [(427, 238), (438, 246), (446, 252)],
     "oasis": [(428, 98), (418, 100), (408, 99)],
 }
 
 # -- water and the flats -------------------------------------------------------------------------
 POOLS = [((168.0, 92.0), 0.1, 0.56, 4522), ((206.0, 226.0), -0.15, 0.62, 4523), ((140.0, 224.0), 0.5, 0.4, 4524)]
-POOL_GROUND, POOL_REACH = 0.75, (14.0, 34.0)  # as on island_03: the low is sunk from here
+POOL_GROUND, POOL_REACH = 0.75, (12.0, 42.0)  # as on island_03: the low is sunk from here
 POOL_LOW, POOL_FLOOR = 0.2, 0.02
 OASIS = (392.0, 92.0)
 OASIS_POND = (12.0, 8.5)  # half axes
@@ -134,12 +133,60 @@ SALT = (384.0, 236.0)
 SALT_AXES = (37.0, 17.0)
 SALT_HEIGHT = 1.7
 
+WEST_CALM = (16.0, 115.0)  # metres from the west HQ over which the rises come in
+
 # -- the desert -----------------------------------------------------------------------------------
 WIND = (-0.62, 0.78)  # the way the wind blows: the dunes' steep side faces away from the sun
 DUNE_LENGTH, DUNE_HEIGHT = 50.0, 2.7
-DUNE_CALM = (45.0, 120.0, 0.45)  # metres from the east HQ, and the share of their height nearer by
-RIPPLE_LENGTH, RIPPLE_HEIGHT = 4.6, 0.075
-DESERT_SAND = (0.36, 0.8)  # the share of sand in the hollows and on the crests; the rest is earth
+DUNE_CALM = (40.0, 110.0, 0.62)  # metres from the east HQ, and the share of their height nearer by
+RIPPLE_LENGTH, RIPPLE_HEIGHT = 2.5, 0.02
+DESERT_SAND = (0.4, 0.78)  # the share of sand in the hollows and on the crests; the rest is earth
+DESERT_FIRM = 0.18  # and a share of path, hard-blown sand: too little to see, enough to drive like grass
+
+# -- props (by hand; every kind and tint of the level stands here) ---------------------------------
+# Rocks in the sea off the headlands: (x, z on land, way to the sea, tinted ochre).
+SEA_ROCKS = [((84, 268), (-0.5, 0.85), False), ((62, 122), (-1.0, -0.3), False), ((206, 274), (0.2, 1.0), False), ((70, 92), (-0.9, -0.5), False),
+             ((178, 62), (-0.2, -1.0), False), ((64, 168), (-1.0, 0.1), False), ((160, 280), (0.0, 1.0), False), ((246, 44), (-0.3, -1.0), False),
+             ((344, 272), (0.0, 1.0), True), ((494, 204), (1.0, 0.2), True), ((398, 284), (0.1, 1.0), True), ((490, 140), (1.0, 0.0), True),
+             ((452, 74), (0.6, -0.8), True), ((312, 44), (0.2, -1.0), True), ((368, 56), (0.0, -1.0), True)]
+# The village's old fields, furrows still showing: (x, z, half length, half width, rot).
+FIELDS = [(226.0, 130.0, 17.0, 10.5, 0.28), (238.0, 184.0, 13.0, 8.5, -0.22), (219.0, 178.0, 8.0, 9.0, -0.3)]
+# Old wheel tracks nobody uses much: earth ruts in the grass.
+WORN = [[(152, 147), (164, 128), (180, 112), (204, 92), (232, 68)], [(134, 200), (160, 190), (186, 206), (196, 240), (204, 258)],
+        [(120, 118), (106, 108), (98, 94)], [(258, 162), (256, 184), (250, 212), (244, 258)], [(76, 206), (84, 226), (96, 250)]]
+# Pines in small groups: (x, z, spread, count, family).
+PINES = [(84, 96, 7.0, 5, "tall"), (206, 104, 7.0, 4, "dense"), (90, 240, 7.0, 5, "tall"), (184, 188, 4.5, 3, "dense"),
+         (226, 285, 5.5, 3, "dense"), (150, 55, 5.0, 3, "tall"), (236, 203, 4.5, 3, "dense")]
+# The village: (kind, metres east and south of the crossroads, the way its door looks: degrees, 0 = south).
+HOUSES = [("house_adobe_a", -15.5, -14.5, 16.0), ("house_adobe_b", 4.5, -24.0, -14.0), ("house_adobe_a", 12.5, -11.5, -32.0),
+          ("house_adobe_ruin", 11.5, 14.0, -20.0), ("house_adobe_b", -14.5, 14.0, 158.0), ("house_adobe_ruin", -32.0, -9.5, 24.0)]
+# Desert rocks: existing rocks tinted ochre (kind, scale, tint), and where they stand.
+ROCK_SMALL = ("rock_coast_b", 0.75, (2.2, 1.35, 0.65))
+ROCK_LARGE = ("rock_tor_b", 0.7, (2.0, 1.25, 0.6))
+ROCK_TALL = ("rock_tor_c", 0.75, (2.05, 1.28, 0.62))
+ROCK_FLAT = ("rock_coast_a", 0.85, (2.1, 1.3, 0.63))
+DESERT_ROCKS = [(330, 112, 0.5, ROCK_LARGE), (340, 119, 1.9, ROCK_SMALL), (466, 230, 2.6, ROCK_LARGE), (455, 237, 0.3, ROCK_SMALL),
+                (346, 219, 0.9, ROCK_FLAT), (310, 270, 2.8, ROCK_TALL), (459, 97, 0.2, ROCK_LARGE), (471, 109, 1.2, ROCK_FLAT)]
+DESERT_TINT = (2.05, 1.3, 0.64)  # loose stones and boulders in the desert
+SCRUB_TINT = (1.75, 1.02, 0.62)  # dry bushes and tufts there
+GREY_ROCKS = [(197, 128, 0.6, ("rock_tor_c", 0.8, None))]
+PALMS = [("palm_a", -17, -5), ("palm_b", -20, 1), ("palm_c", -15, 7), ("palm_b", -6, 13), ("palm_a", 2, 14), ("palm_a", 14, 9),
+         ("palm_b", 19, 5), ("palm_c", 18, -6), ("palm_b", 8, -13), ("palm_a", 1, -15), ("palm_b", -10, -13), ("palm_c", -25, -8),
+         ("palm_a", 24, 12)]  # metres from the oasis' middle
+WATCHTOWER = ("watchtower_ruin", 412.0, 59.0, 0.25, 1.0, None)
+LIGHTHOUSE = ("lighthouse", 71.0, 150.0, math.pi / 2, 1.0, None)
+WOODCUTTER = ("hut_woodcutter", 94.0, 86.0, -0.5, 1.0, None)
+FISHER = ("hut_fisher", 84.0, 214.0, -0.9, 1.15, None)
+PIER_Z, PIER_HALF, PIER_LAND = 207.0, 9.0, 1.1  # its line, half its length, the beach's height at its land end
+WRECK, WRECK_ROT, WRECK_WET = (450.0, 262.0), 1.0, 5.0  # slid down the beach until the water reaches this far behind its middle
+# Bushes in loose thickets in the west: (x, z, spread, bushes).
+THICKETS = [(134, 108, 6, 6), (150, 118, 4, 3), (178, 180, 6, 6), (200, 176, 4, 4), (104, 214, 6, 5), (118, 234, 5, 4), (216, 88, 7, 6),
+            (238, 100, 4, 3), (214, 196, 6, 5), (84, 122, 5, 4), (166, 232, 5, 4), (184, 70, 5, 4), (186, 264, 6, 5), (248, 226, 5, 4),
+            (92, 172, 4, 3), (240, 52, 5, 4), (134, 264, 5, 4)]
+
+# This level's own colours (level.json groundColors; the textures stay the shared ones): the sand
+# ochre; sand_wet, the damp line of other coasts, is the salt here (damp sand is painted earth).
+GROUND_COLORS = {"sand": "#cfa566", "sand_wet": "#e2d8c2"}
 
 OPENING_VIEW = (280.0, 116.0, 150.0)
 
@@ -149,8 +196,10 @@ def build(level):
     w.ground()
     w.paint()
     w.coast()
+    w.damp()
     w.river()
     w.pools()
+    w.damp()
     w.oasis()
     w.salt()
     w.village_ground()
@@ -159,6 +208,7 @@ def build(level):
     w.wash()
     w.props()
     level.view = OPENING_VIEW
+    level.ground_colors = GROUND_COLORS
     w.check()
 
 
@@ -183,25 +233,31 @@ class World:
 
     def desert_share(self):
         """0 in the west, 1 in the desert: tongues and patches some 50 m wide along the riverbed."""
-        e = self.R.s + 46.0 * self.noise("border", 62.0, 3) + 16.0 * self.noise("border fine", 11.0, 2)
-        return smoothstep(-14.0, 30.0, e)
+        e = (self.R.s + 105.0 * self.noise("border", 50.0, 2) + 42.0 * self.noise("border tongues", 17.0, 2)
+             + 18.0 * self.noise("border fine", 6.0, 2))
+        return smoothstep(-24.0, 26.0, e)
 
     # -- height ----------------------------------------------------------------------------------
 
     def ground(self):
         level, X, Z, s = self.level, self.X, self.Z, self.s
-        inland = smoothstep(10.0, 45.0, s)
-        green = 2.5 * np.tanh(self.noise("rises", 78.0, 3) / 0.42) + 0.7
+        inland = smoothstep(12.0, 58.0, s)
+        green = 2.4 * np.tanh(self.noise("rises", 78.0, 3) / 0.42) + 0.7
         dunes, self.crest = self.dunes()
-        calm = smoothstep(16.0, 75.0, np.minimum(self.near(HQ_WEST), self.near(HQ_EAST)))
-        relief = green * (1.0 - self.des) + dunes * self.des
-        level.raise_grid(PLAIN + np.clip(relief, -1.0, None) * inland * (0.22 + 0.78 * calm))
+        calm = np.minimum(smoothstep(*WEST_CALM, self.near(HQ_WEST)),
+                          smoothstep(16.0, 75.0, np.minimum(self.near(HQ_EAST), self.near(VILLAGE) + 5.0)))
+        east = smoothstep(-25.0, 35.0, self.R.s)
+        relief = green * (1.0 - east) + dunes * east
+        low = np.ones(X.shape)  # the rises keep away from the pools, the oasis and the salt flat
+        for p, r0, r1 in [((x, z), 18.0, 60.0) for (x, z), *_ in POOLS] + [(OASIS, 20.0, 60.0), (SALT, 24.0, 64.0)]:
+            low = np.minimum(low, smoothstep(r0, r1, self.near(p)))
+        level.raise_grid(PLAIN + np.clip(relief, -1.0, None) * inland * (0.22 + 0.78 * calm) * (0.15 + 0.85 * low))
         lf.swells(level, seed=4402, amplitude=0.32)
         for x, z in KNOLLS:  # the bridge's ends
             k = 1.0 - smoothstep(7.0, 40.0, np.hypot(X - x, (Z - z) * 1.15))
             level.raise_grid(level.height + (BRIDGE_DECK - level.height) * k, "set")
         k = 1.0 - smoothstep(5.0, 42.0, self.near((412, 58)))  # the watchtower's rise
-        level.raise_grid(2.2 * k)
+        level.raise_grid(2.2 * k * smoothstep(4.0, 26.0, s))
         k = 1.0 - smoothstep(6.0, 22.0, self.near((71, 150)))  # the lighthouse's headland
         level.raise_grid(1.2 * k)
         level.raise_grid(SEA - SEA * smoothstep(-20, -1, s) + 2.6 * smoothstep(-2, 10, s) + 60.0 * smoothstep(10, 28, s),
@@ -219,18 +275,33 @@ class World:
         size = np.clip(0.55 + 1.1 * self.noise("dune size", 85.0, 2), 0.12, 1.0)
         r0, r1, low = DUNE_CALM
         size = size * (low + (1.0 - low) * smoothstep(r0, r1, self.near(HQ_EAST)))
-        return DUNE_HEIGHT * crest * size - 0.35, crest * smoothstep(0.1, 0.5, size)
+        return DUNE_HEIGHT * crest * size * smoothstep(20.0, 62.0, self.s) - 0.35, crest * smoothstep(0.1, 0.5, size)
 
     # -- the paint of both halves --------------------------------------------------------------------
 
     def paint(self):
-        level, des = self.level, self.des
-        lf.earth_patches(level, seed=4403, cover=0.09, dry=0.2)
+        level, des, X, Z = self.level, self.des, self.X, self.Z
+        lf.earth_patches(level, seed=4403, cover=0.1, dry=0.16)
         # The grass dries out towards the riverbed.
         n = self.noise("drying", 20.0, 3)
-        dry = smoothstep(-80.0, -5.0, self.R.s + 60.0 * n)
-        level.paint_grid("grass_dry", 0.75 * dry)
-        level.paint_grid("earth", 0.5 * smoothstep(-30.0, 5.0, self.R.s + 45.0 * self.noise("drying 2", 9.0, 3)))
+        dry = smoothstep(-85.0, -10.0, self.R.s + 110.0 * n)
+        level.paint_grid("grass_dry", 0.8 * dry)
+        level.paint_grid("earth", 0.5 * smoothstep(-34.0, 8.0, self.R.s + 80.0 * self.noise("drying 2", 9.0, 3)))
+        # Tones in the open grass: broad drier meadows, fresher hollows, the village's old fields, worn tracks.
+        level.paint_grid("grass_dry", 0.6 * smoothstep(0.1, 0.2, self.noise("meadows", 52.0, 3)) * smoothstep(-0.25, 0.1, self.noise("meadow strokes", 5.0, 2)))
+        level.paint_grid("grass", 0.8 * smoothstep(0.12, 0.3, self.noise("fresh", 40.0, 2)) * (1.0 - dry))
+        for x, z, a, b, rot in FIELDS:
+            c, q = math.cos(rot), math.sin(rot)
+            u, v = (X - x) * c - (Z - z) * q, (X - x) * q + (Z - z) * c
+            edge = np.maximum(np.abs(u) / a, np.abs(v) / b) + 0.22 * self.noise("field edge", 6.0, 2)
+            k = 1.0 - smoothstep(0.86, 1.0, edge)
+            furrow = np.sin(v * 2.0 * math.pi / 2.6 + 1.2 * self.noise("furrows", 14.0, 2))
+            level.paint_grid("grass_dry", 0.7 * k)
+            level.paint_grid("earth", 0.6 * k * smoothstep(-0.1, 0.7, furrow) * smoothstep(-0.35, 0.05, self.noise("overgrown", 5.0, 2)))
+            level.raise_grid(0.05 * k * furrow)
+        for pts in WORN:
+            d = np.abs(np.abs(lf.polyline_distance(level, pts)) - 0.95)
+            level.paint_grid("earth", 0.75 * (1.0 - smoothstep(0.35, 0.8, d)) * smoothstep(-0.22, 0.02, self.noise("worn", 9.0, 2)))
         # The desert: sand on the crests, earth in the hollows, broad patches of both.
         lo, hi = DESERT_SAND
         m = np.clip(0.5 + 0.9 * self.noise("desert", 46.0, 3) + 0.35 * self.noise("desert fine", 9.0, 2), 0.0, 1.0)
@@ -238,18 +309,19 @@ class World:
         self.desert_paint(des, sand)
         # Wind ripples: low ridges across the wind in patches, the sand thinner in their troughs.
         ux, uz = WIND
-        v = self.X * ux + self.Z * uz + 4.5 * self.noise("ripple bend", 26.0, 2) + 1.2 * self.noise("ripple bend 2", 8.0, 2)
+        v = self.X * ux + self.Z * uz + 11.0 * self.noise("ripple bend", 44.0, 2) + 1.5 * self.noise("ripple bend 2", 11.0, 2)
         wave = np.sin(v * 2.0 * math.pi / RIPPLE_LENGTH)
-        self.ripples = des * smoothstep(-0.1, 0.2, self.noise("ripple patches", 34.0, 2)) * smoothstep(8.0, 22.0, self.s)
+        self.ripples = smoothstep(0.75, 1.0, des) * smoothstep(8.0, 24.0, self.R.s) * smoothstep(0.06, 0.3, self.noise("ripple patches", 30.0, 2) + 0.1 * self.crest) * smoothstep(8.0, 22.0, self.s)
         self.wave = wave
         level.raise_grid(RIPPLE_HEIGHT * wave * self.ripples)
-        level.paint_grid("sand", 0.3 * self.ripples * smoothstep(0.0, 0.9, wave))
-        level.paint_grid("earth", 0.22 * self.ripples * smoothstep(0.1, 0.9, -wave))
+        level.paint_grid("sand", 0.22 * self.ripples * smoothstep(0.0, 0.9, wave))
+        level.paint_grid("earth", 0.2 * self.ripples * smoothstep(0.1, 0.9, -wave))
 
     def desert_paint(self, a, sand):
         g = np.zeros_like(self.level.ground)
         g[..., 5] = sand
-        g[..., 2] = 1.0 - sand
+        g[..., 2] = np.maximum(1.0 - sand - DESERT_FIRM, 0.0)
+        g[..., 3] = DESERT_FIRM
         have = np.clip(self.level.ground, 0.0, None)
         have = have / np.maximum(have.sum(axis=2, keepdims=True), 1e-12)
         self.level.ground[...] = have + (g - have) * np.clip(a, 0.0, 1.0)[..., None]
@@ -274,6 +346,13 @@ class World:
             pts = section(self.loop, a, b)
             (lf.beach if kind == "beach" else lf.coast_slope)(self.level, pts, seed=4410 + i)
 
+    def damp(self):
+        """The kit paints sand_wet, this level's salt, along the water and in the pools' rims: earth."""
+        g = self.level.ground
+        g[..., 2] += 0.7 * g[..., 6]
+        g[..., 5] += 0.3 * g[..., 6]
+        g[..., 6] = 0.0
+
     # -- the riverbed ------------------------------------------------------------------------------------
 
     def river(self):
@@ -292,11 +371,11 @@ class World:
         bank = RIVER_BANK * (1.0 + 0.35 * np.tanh(lf.fbm1(F.t + 500.0 * (s > 0), 4432, 26.0) / 0.4))
         bank = bank + (7.5 - bank) * at_bridge
         bank = bank + (RIVER_RAMP - bank) * ramp
-        edge = d + 1.1 * self.noise("bank edge", 7.0, 2) * (1.0 - at_bridge)
+        edge = d + (2.3 * self.noise("bank edge", 11.0, 2) + 0.9 * self.noise("bank edge 2", 4.0, 2)) * (1.0 - at_bridge)
         rise = smoothstep(0.0, 1.0, (edge - half) / bank)
         h = level.height
         bars = 0.2 * self.noise("bars", 9.0, 3)
-        thread = 4.2 * lf.fbm1(F.t, 4433, 30.0) / 0.4
+        thread = 6.5 * lf.fbm1(F.t, 4433, 26.0) / 0.4
         channel = 1.0 - smoothstep(1.2, 3.8, np.abs(s - thread) + 0.8 * self.noise("thread", 5.0, 2))
         bed = floor + bars - 0.3 * channel
         bed = np.maximum(bed, RIVER_DRY)
@@ -307,13 +386,13 @@ class World:
         land = smoothstep(0.3, 0.7, h)
         self.in_bed = in_bed * land
         n = self.noise("bed", 6.0, 3)
-        level.paint_grid("earth", 0.75 * on_bank * land)
-        level.paint_grid("grass_dry", 0.35 * on_bank * land * smoothstep(0.0, 0.3, self.noise("bank grass", 5.0, 2)))
-        level.paint_grid("sand", 0.85 * self.in_bed)
-        level.paint_grid("earth", 0.6 * self.in_bed * smoothstep(-0.05, 0.3, n))
-        level.paint_grid("rock", 0.4 * self.in_bed * smoothstep(0.12, 0.34, self.noise("gravel", 4.0, 3)))
-        level.paint_grid("earth", 0.75 * self.in_bed * channel)
-        level.paint_grid("mud", 0.2 * self.in_bed * channel * smoothstep(0.0, 0.3, n))
+        level.paint_grid("earth", 0.6 * on_bank * land * smoothstep(-0.25, 0.15, self.noise("bank earth", 8.0, 3)))
+        level.paint_grid("grass_dry", 0.4 * on_bank * land * smoothstep(0.0, 0.3, self.noise("bank grass", 5.0, 2)))
+        level.paint_grid("sand", 0.92 * self.in_bed)
+        level.paint_grid("sand_wet", 0.4 * self.in_bed * smoothstep(0.0, 0.3, self.noise("silt", 8.0, 3)))  # pale dried silt
+        level.paint_grid("earth", 0.5 * self.in_bed * smoothstep(0.1, 0.35, n))
+        level.paint_grid("rock", 0.3 * self.in_bed * smoothstep(0.2, 0.4, self.noise("gravel", 4.0, 3)))
+        level.paint_grid("earth", 0.6 * self.in_bed * channel * smoothstep(-0.3, 0.1, self.noise("thread earth", 12.0, 2)))
 
     # -- pools, oasis, salt ---------------------------------------------------------------------------------
 
@@ -323,7 +402,7 @@ class World:
         level = self.level
         for (x, z), rot, sc, seed in POOLS:
             d = self.near((x, z))
-            r0, r1 = POOL_REACH[0] * sc / 0.55, POOL_REACH[1] * sc / 0.55
+            r0, r1 = POOL_REACH[0] * sc / 0.55, POOL_REACH[1] * (0.4 + 0.6 * sc / 0.55)
             k = smoothstep(r0, r1, d)
             level.raise_grid(np.where(d < r1, POOL_GROUND + (level.height - POOL_GROUND) * k, np.nan), "min")
             lf.mud_low(level, x, z, rot=rot, scale=sc, seed=seed)
@@ -357,7 +436,7 @@ class World:
         level.paint_grid("grass_dry", 0.85 * (1.0 - smoothstep(2.2, 3.3, edge)))
         level.paint_grid("grass", 0.95 * (1.0 - smoothstep(1.75, 2.5, edge)))
         level.paint_grid("earth", 0.5 * (1.0 - smoothstep(1.05, 1.35, edge)))
-        level.paint_grid("sand_wet", 0.8 * (1.0 - smoothstep(0.95, 1.12, q)))
+        level.paint_grid("mud", 0.3 * (1.0 - smoothstep(0.95, 1.12, q)))
         self.ripples = self.ripples * smoothstep(2.4, 3.4, q)
 
     def salt(self):
@@ -369,7 +448,31 @@ class World:
         k = 1.0 - smoothstep(0.85, 1.7, q)
         level.raise_grid(np.where(k > 0, level.height + (SALT_HEIGHT - level.height) * k, np.nan), "set")
         edge = q + 0.35 * self.noise("salt edge", 8.0, 3)
-        level.paint_grid("sand", 1.0 - smoothstep(0.85, 1.1, edge))
+        level.paint_grid("sand", 1.0 - smoothstep(0.95, 1.25, edge))
+        crust = 1.0 - smoothstep(0.72, 1.02, edge + 0.22 * self.noise("salt crust", 3.2, 3))
+        level.paint_grid("sand_wet", 0.95 * crust)
+        # Salt polygons: plates some 5 m across between low ridges, veiled here and there with blown sand.
+        ridge = self.polygons(5.2)
+        level.paint_grid("sand", 0.5 * crust * ridge)
+        level.paint_grid("sand", 0.5 * crust * smoothstep(-0.02, 0.3, self.noise("salt veil", 12.0, 3)))
+        level.raise_grid(0.05 * crust * ridge)
+
+    def polygons(self, size):
+        """1 on the borders of a warped Voronoi pattern of cells about `size` metres, 0 inside them."""
+        x = (self.X + 1.6 * self.noise("plates x", 6.0, 2)) / size
+        z = (self.Z + 1.6 * self.noise("plates z", 6.0, 2)) / size
+        i, j = np.floor(x), np.floor(z)
+        a = np.full(x.shape, 9.0)
+        b = a.copy()
+        for dj in (-1, 0, 1):
+            for di in (-1, 0, 1):
+                ci, cj = (i + di).astype(np.int64), (j + dj).astype(np.int64)
+                px = ci + 0.5 + 0.42 * lf._lattice(ci, cj, 4471)
+                pz = cj + 0.5 + 0.42 * lf._lattice(ci, cj, 4472)
+                d = np.hypot(x - px, z - pz)
+                b = np.where(d < a, a, np.minimum(b, d))
+                a = np.minimum(a, d)
+        return 1.0 - smoothstep(0.06, 0.2, b - a)
 
     # -- village, bridge, roads --------------------------------------------------------------------------------
 
@@ -408,6 +511,10 @@ class World:
             lf.path(self.level, pts, ROAD_WIDTH, seed=4440 + i)
         for i, (name, pts) in enumerate(TRACKS.items()):
             lf.path(self.level, pts, TRACK_WIDTH, seed=4460 + i)
+        # The kit's path edges have a green lip: not in the desert.
+        def dry(d):
+            return self.des[int(round(d["z"] / HEIGHT_CELL)), int(round(d["x"] / HEIGHT_CELL))] > 0.35
+        self.level.decals = [d for d in self.level.decals if not (d["kind"].startswith(("path_edge", "pebbles")) and dry(d))]
 
     # -- props ---------------------------------------------------------------------------------------------------
 
@@ -415,6 +522,202 @@ class World:
         level = self.level
         for k, b in (("bay", HQ_WEST), ("massif", HQ_EAST)):
             level.base(k, *b, 12)
+        self.landmarks()
+        self.sea_rocks()
+        self.village()
+        for x, z, rot, what in DESERT_ROCKS:
+            self.rock(x, z, rot, what, desert=True)
+        for x, z, rot, what in GREY_ROCKS:
+            self.rock(x, z, rot, what, desert=False)
+        for i, group in enumerate(PINES):
+            self.pines(i, *group)
+        self.palms()
+        self.thickets()
+        self.riverbed_stones()
+        self.scrub()
+        level.detail_rule = self.detail_rule
+
+    def put(self, kind, x, z, rot=0.0, scale=1.0, tint=None, lift=0.0):
+        p = self.level.place(kind, x, z, rot % (2.0 * math.pi), scale, tint, lift=lift)
+        assert p is not None, f"{kind} at ({x:.1f}, {z:.1f}) stands on a road"
+        return p
+
+    def landmarks(self):
+        level = self.level
+        for (kind, x, z, rot, scale, tint), a, b in ((WATCHTOWER, 6.0, 6.0), (LIGHTHOUSE, 5.0, 5.0), (WOODCUTTER, 5.0, 3.5),
+                                                     (FISHER, 5.0, 4.0)):
+            lf._seat(level, x, z, rot, a, b)
+            self.put(kind, x, z, rot, scale, tint)
+        # The pier: its model's y = 0 is the sea, its land end (local -x) on the beach at PIER_LAND.
+        x = 100.0
+        while level.sample_height(x, PIER_Z) > PIER_LAND:
+            x -= 0.25
+        x -= PIER_HALF
+        self.put("pier_old", x, PIER_Z, math.pi, 1.0, None, lift=-level.sample_height(x, PIER_Z))
+        self.pier = (x, PIER_Z)
+        # The wreck lies along a gentle slope up the beach, its stern (local -x) at the water.
+        c, s = math.cos(WRECK_ROT), math.sin(WRECK_ROT)
+        wx, wz = waterline(level, *WRECK, -c, s)
+        x, z = wx + WRECK_WET * c, wz - WRECK_WET * s
+        self.wreck = (x, z)
+        u, v = (self.X - x) * c - (self.Z - z) * s, (self.X - x) * s + (self.Z - z) * c
+        k = 1.0 - smoothstep(0.8, 1.9, np.hypot(u / 17.0, v / 7.0))
+        bed = 0.036 * (u + WRECK_WET)
+        level.raise_grid(np.where(k > 0, level.height + (bed - level.height) * k, np.nan), "set")
+        self.put("shipwreck", x, z, WRECK_ROT)
+        r = lf.Rand(4480, "wreck")
+        for _ in range(9):
+            a, d = r.uniform(-16.0, 16.0), r.uniform(5.5, 9.0) * r.choice((-1, 1))
+            lf._place(level, r.choice(lf.STONES), x + a * c + d * s, z - a * s + d * c, r.angle(), r.uniform(0.8, 1.5), DESERT_TINT, 0.6)
+
+    def sea_rocks(self):
+        """Two to four big rocks in the shallows off a headland, with boulders round them."""
+        level = self.level
+        for i, ((x, z), (dx, dz), ochre) in enumerate(SEA_ROCKS):
+            r = lf.Rand(4470 + i, "sea rocks")
+            wx, wz = waterline(level, x, z, dx, dz)
+            l = math.hypot(dx, dz)
+            ux, uz = dx / l, dz / l
+            for k in range(r.int(5, 8)):
+                big = k < 3
+                out, along = r.uniform(3.0, 9.0), (k - 1) * r.uniform(7.0, 10.0) if big else r.uniform(-15.0, 15.0)
+                px, pz = wx + ux * out - uz * along, wz + uz * out + ux * along
+                if not level.inside(px, pz) or not -2.6 < level.sample_height(px, pz) < -0.35:
+                    continue
+                tint = self.vary(r, ROCK_SMALL[2]) if ochre else None
+                lf._place(level, r.choice(lf.COAST_ROCKS if big else lf.BOULDERS), px, pz, r.angle(),
+                          r.uniform(1.0, 1.6) if big else r.uniform(0.8, 1.4), tint, 0.8)
+
+    def village(self):
+        level = self.level
+        r = lf.Rand(4481, "village")
+        for kind, dx, dz, deg in HOUSES:
+            x, z, rot = VX + dx, VZ + dz, math.radians(deg)
+            lf._seat(level, x, z, rot, 6.2, 5.2)
+            self.put(kind, x, z, rot)
+            for _ in range(7 if kind.endswith("ruin") else 4):
+                a, d = r.angle(), r.uniform(5.4, 8.0)
+                lf._place(level, r.choice(lf.RUBBLE + lf.STONES), x + d * math.cos(a), z + d * math.sin(a), r.angle(),
+                          r.uniform(0.7, 1.2), (1.5, 1.22, 0.85), 0.7)
+            for _ in range(2):
+                a, d = r.angle(), r.uniform(6.0, 8.5)
+                lf._place(level, r.choice(lf.BUSHES), x + d * math.cos(a), z + d * math.sin(a), r.angle(),
+                          r.uniform(0.5, 0.9), self.vary(r, (1.2, 1.05, 0.8)), 1.0)
+
+    @staticmethod
+    def vary(r, tint, amount=0.05):
+        b = r.uniform(1.0 - amount, 1.0 + amount)
+        return tuple(round(c * b * r.uniform(1.0 - 0.4 * amount, 1.0 + 0.4 * amount), 3) for c in tint)
+
+    def rock(self, x, z, rot, what, desert):
+        """One rock group: the rock on a levelled seat, boulders and stones at its foot, the ground
+        under it painted rock (it blocks there anyway)."""
+        level = self.level
+        kind, scale, tint = what
+        r = lf.Rand(4482, "rock", float(x), float(z))
+        hl, hw = {"rock_tor_a": (9.4, 5.5), "rock_tor_b": (7.8, 4.6), "rock_tor_c": (5.9, 4.3)}.get(kind, (4.6, 3.4))
+        hl, hw = hl * scale, hw * scale
+        lf._seat(level, x, z, rot, hl, hw)
+        self.put(kind, x, z, rot, scale, tint and self.vary(r, tint))
+        d = self.near((x, z))
+        level.paint_grid("earth", 0.6 * (1.0 - smoothstep(hl * 0.8, hl * 1.7, d + 2.0 * self.noise("rock foot", 4.0, 2))))
+        for kinds, n, lo, hi, s0, s1 in ((lf.BOULDERS, 2, 1.0, 1.3, 0.7, 1.1), (lf.STONES, 7, 1.0, 2.0, 0.8, 1.7)):
+            for _ in range(n):
+                a, q = r.angle(), r.uniform(lo, hi)
+                lf._place(level, r.choice(kinds), x + hl * q * math.cos(a), z + hl * q * math.sin(a), r.angle(),
+                          r.uniform(s0, s1), self.vary(r, DESERT_TINT) if desert else None, 0.8)
+
+    def pines(self, i, x, z, spread, count, family):
+        """A few pines round a point, 4 m or more apart, taller in the middle, with bushes, one
+        young tree's worth of litter under them."""
+        level = self.level
+        r = lf.Rand(4500 + i, "pines")
+        spots = []
+        for _ in range(4000):
+            if len(spots) == count:
+                break
+            a, d = r.angle(), spread * math.sqrt(r.random())
+            px, pz = x + d * math.cos(a), z + d * math.sin(a)
+            if level.sample_height(px, pz) < 1.0 or any(math.hypot(px - q[0], pz - q[1]) < 5.3 for q in spots):
+                continue
+            kind, mh = r.choice(lf.PINES[family])
+            if lf._place(level, kind, px, pz, r.angle(), min(1.12, (16.6 - 3.0 * d / spread + r.uniform(-0.8, 0.8)) / mh),
+                         lf._tint(r, 0.07), 1.0):
+                spots.append((px, pz))
+        assert len(spots) == count, f"pine group {i} has {len(spots)} of {count} trees"
+        for _ in range(4):
+            a, d = r.angle(), spread * r.uniform(0.9, 1.6)
+            lf._place(level, r.choice(lf.BUSHES), x + d * math.cos(a), z + d * math.sin(a), r.angle(), r.uniform(0.7, 1.2),
+                      lf._tint(r, 0.06), 1.0)
+        d = self.near((x, z)) + 4.0 * self.noise("litter", 5.0, 2)
+        level.paint_grid("grass", 0.4 * (1.0 - smoothstep(spread * 1.2, spread * 2.0, d)))
+        level.paint_grid("earth", 0.4 * (1.0 - smoothstep(spread * 0.6, spread * 1.1, d)) * smoothstep(-0.05, 0.2, self.noise("litter 2", 3.5, 2)))
+
+    def palms(self):
+        level, r = self.level, lf.Rand(4490, "palms")
+        for kind, dx, dz in PALMS:
+            self.put(kind, OASIS[0] + dx, OASIS[1] + dz, r.angle(), r.uniform(0.88, 1.12), lf._tint(r, 0.06))
+        for _ in range(26):  # low green at the water's edge and under the palms
+            a, q = r.angle(), r.uniform(1.25, 2.2)
+            x, z = OASIS[0] + OASIS_POND[0] * q * math.cos(a), OASIS[1] + OASIS_POND[1] * q * math.sin(a)
+            lf._place(level, r.choice(lf.BUSHES), x, z, r.angle(), r.uniform(0.4, 0.9), lf._tint(r, 0.08), 1.2)
+        for _ in range(60):
+            a, q = r.angle(), r.uniform(1.0, 2.4)
+            x, z = OASIS[0] + OASIS_POND[0] * q * math.cos(a), OASIS[1] + OASIS_POND[1] * q * math.sin(a)
+            lf._place(level, r.choice(lf.TUFTS), x, z, r.angle(), r.uniform(1.0, 1.9), lf._tint(r, 0.08), 0.3)
+
+    def thickets(self):
+        level, r = self.level, lf.Rand(4491, "thickets")
+        for x, z, spread, n in THICKETS:
+            for _ in range(n):
+                a, d = r.angle(), spread * r.random() ** 0.8
+                lf._place(level, r.choice(lf.BUSHES), x + d * math.cos(a), z + d * math.sin(a), r.angle(), r.uniform(0.55, 1.35),
+                          lf._tint(r, 0.1), 0.6)
+            if r.random() < 0.5:
+                lf._place(level, r.choice(lf.BOULDERS), x + r.uniform(-spread, spread), z + r.uniform(-spread, spread), r.angle(),
+                          r.uniform(0.6, 1.1), None, 0.7)
+
+    def riverbed_stones(self):
+        """Boulders and stones the floods left in the bed, gathered on its bars and outer bends."""
+        level, r = self.level, lf.Rand(4492, "bed")
+        line = self.river_line
+        t = 30.0
+        while t < len(line) - 34.0:
+            x, z = line[int(t)]
+            for _ in range(r.int(2, 6)):
+                off = r.uniform(3.0, 8.0) * r.choice((-1, 1))
+                kind = r.choice(lf.STONES + lf.STONES + lf.BOULDERS)
+                lf._place(level, kind, x + off, z + r.uniform(-4.0, 4.0), r.angle(), r.uniform(0.6, 1.3),
+                          self.vary(r, (1.5, 1.18, 0.8)), 0.7)
+            for _ in range(5):
+                lf._place(level, r.choice(lf.PEBBLE_PROPS), x + r.uniform(-6, 6), z + r.uniform(-5, 5), r.angle(), r.uniform(0.9, 1.6),
+                          self.vary(r, (1.4, 1.15, 0.8)), 0.4)
+            t += r.uniform(9.0, 22.0)
+
+    def scrub(self):
+        """Dry bushes in loose clusters in the desert's hollows."""
+        level, r = self.level, lf.Rand(4493, "scrub")
+        n = self.noise("scrub", 30.0, 2)
+        for _ in range(520):
+            x, z = r.uniform(290.0, 505.0), r.uniform(35.0, 295.0)
+            j, i = int(round(z / HEIGHT_CELL)), int(round(x / HEIGHT_CELL))
+            if self.des[j, i] < 0.6 or self.s[j, i] < 18.0 or n[j, i] < 0.12 or self.crest[j, i] > 0.6 or self.salt_q[j, i] < 1.15:
+                continue
+            for _ in range(r.int(1, 3)):
+                lf._place(level, r.choice(lf.BUSHES), x + r.uniform(-3, 3), z + r.uniform(-3, 3), r.angle(), r.uniform(0.25, 0.6),
+                          self.vary(r, SCRUB_TINT, 0.08), 1.2)
+
+    def detail_rule(self, kind, x, z, scale, tint):
+        """What fill_detail puts in the desert takes the desert's colours; the salt stays bare but
+        for a few pebbles."""
+        j, i = int(round(z / HEIGHT_CELL)), int(round(x / HEIGHT_CELL))
+        d = float(self.des[j, i]) * float(smoothstep(0.85, 1.2, self.oasis_rho[j, i]))
+        if d < 0.5:
+            return kind, scale, tint
+        if self.salt_q[j, i] < 1.0 and kind.startswith("tuft_"):
+            kind, scale = "pebbles_a", 0.8
+        c = SCRUB_TINT if kind.startswith(("tuft_", "bush_")) else DESERT_TINT
+        return kind, scale, tuple(round(a * b, 3) for a, b in zip(tint, c))
 
     def check(self):
         print(f"{NAME}: the bridge's deck at {self.deck:.2f} m; the desert's mean sand share "

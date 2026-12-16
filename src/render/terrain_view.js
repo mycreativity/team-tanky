@@ -67,6 +67,9 @@ export const GROUND_COLORS = {
   rock: '#85827c', // K2's lit #9a9690 is reached on sun-facing faces; flat it was near white there
 };
 
+/** The level's flat colours: GROUND_COLORS with the channels its level.json "groundColors" names in their own colour. */
+export const groundColorsOf = (level) => (level?.groundColors ? { ...GROUND_COLORS, ...level.groundColors } : GROUND_COLORS);
+
 const TAN_40 = Math.tan((40 * Math.PI) / 180);
 
 // G1: grass between yellow-olive and deeper green around the flat grass colour.
@@ -1001,7 +1004,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     uSunColor: { value: new THREE.Color(GROUND_LIGHT.sun).multiplyScalar(GROUND_LIGHT.sunScale) },
     uSky: { value: new THREE.Color(GROUND_LIGHT.sky) },
     uCoolShadow: { value: new THREE.Color(GROUND_LIGHT.coolShadow) },
-    uGroundColors: { value: GROUND.map((name) => new THREE.Color(GROUND_COLORS[name])) },
+    uGroundColors: { value: GROUND.map((name) => new THREE.Color(groundColorsOf(level)[name])) },
     uRings: { value: new THREE.Vector2() },
   };
   const gridOverlay = createGridOverlay(level); // the debug grid (?grid), built when first switched on

@@ -380,6 +380,10 @@ class Level:
         self.props = []
         self.decals = []
         self.bases = []
+        # fn(kind, x, z, scale, tint) -> (kind, scale, tint), or None to refuse the spot: lets a level
+        # dress fill_detail's props to the ground they land on (island_04's desert); None = as the rules say.
+        self.detail_rule = None
+        self.ground_colors = None  # {channel: "#rrggbb"}: this level's own flat colours, level.json "groundColors" (optional)
         self.view = None  # the opening view (x, z, width), exported as level.json "view"
         self.sites = []  # {kind, x, z, r}, exported sorted as level.json "sites" (site())
         self.ramp_checks = []  # (name, centre line) re-checked at export (add_ramp_check)
@@ -930,6 +934,9 @@ class Level:
             if not (self.inside(vx, vz) and vw > 0):
                 raise ValueError(f"view {self.view} must lie on the level with a width above 0")
             meta["view"] = [_num(vx), _num(vz), _num(vw)]
+        if self.ground_colors:
+            assert all(k in GROUND for k in self.ground_colors), self.ground_colors
+            meta["groundColors"] = {k: self.ground_colors[k] for k in GROUND if k in self.ground_colors}
         if self.sites:
             meta["sites"] = [{"kind": s["kind"], "x": _num(s["x"]), "z": _num(s["z"]), "r": _num(s["r"])}
                              for s in sorted(self.sites, key=lambda s: (s["kind"], s["x"], s["z"]))]
@@ -1247,6 +1254,11 @@ class _DetailFill:
         lv = self.level
         if not lv.inside(x, z):
             return None
+        if lv.detail_rule is not None:
+            dressed = lv.detail_rule(kind, x, z, scale, tint)
+            if dressed is None:
+                return None
+            kind, scale, tint = dressed
         p = lv.place(kind, x, z, rot % (2.0 * math.pi), scale, tint, detail=detail)
         if p is None:
             return None  # on a path's tread

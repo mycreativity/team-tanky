@@ -101,7 +101,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyHaze, LIVE_SHADOW_GLSL } from './stage.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
-import { GROUND_COLORS, TERRAIN_GLSL } from './terrain_view.js';
+import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
@@ -1096,7 +1096,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
   const shared = lightUniforms(level);
-  setCamoTones(levelCamoTones(level, GROUND_COLORS)); // Task 12b: this level's camo tones, for every material
+  setCamoTones(levelCamoTones(level, groundColorsOf(level))); // Task 12b: this level's camo tones, for every material
   const shadows = stage.shadows !== 'off';
   const outline = opts.outline ?? shadows;
   let frameNo = 0;

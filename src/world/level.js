@@ -23,6 +23,9 @@
 //     "bases": [{"kind": "bay" | "massif", "x", "z", "startRadius"}, ...]   exactly one of each
 //     "view": [x, z, width]                                  optional: the opening view (focus
 //                                                            on the level, width > 0 metres)
+//     "groundColors": {"sand": "#rrggbb", ...}               optional: ground channels whose flat colour
+//                                                            this level sets itself (terrain_view.js
+//                                                            groundColorsOf); the textures stay the same
 //     "sites": [{"kind": "build_pad" | "capture" | "resource", "x", "z", "r"}, ...]
 //                                                            optional: places kept flat (slope
 //                                                            at most 0.1) and free of props but
@@ -220,6 +223,12 @@ export function parseLevelJson(text) {
       invalid(`view focus (${meta.view[0]}, ${meta.view[1]}) lies outside the level`);
     }
   }
+  if (meta.groundColors !== undefined) {
+    if (!isObject(meta.groundColors)) invalid('groundColors must be an object');
+    for (const [k, v] of Object.entries(meta.groundColors)) {
+      if (!GROUND.includes(k) || !/^#[0-9a-f]{6}$/.test(v)) invalid(`groundColors: ${k}: ${JSON.stringify(v)} is not a ground channel with a #rrggbb colour`);
+    }
+  }
   if (meta.sites !== undefined) {
     if (!Array.isArray(meta.sites)) invalid('sites must be a list');
     meta.sites.forEach((s, i) => {
@@ -353,6 +362,7 @@ export function buildLevel(meta, files) {
     pathDir,
     props, decals,
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
+    groundColors: meta.groundColors ?? null,
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,
     sites,
     baseSites: bases,
