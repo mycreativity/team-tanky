@@ -19,6 +19,7 @@ const GROUPS = ['level', 'models', 'ground']; // the order the line names them i
 
 /** The group a file belongs to, by its path: what the line says is loading. */
 export function groupOf(path) {
+  if (/^levels\/[^/]+\/ground_far\./.test(path)) return 'ground'; // the far bake (#213): main.js fetches it with the ground, load_level.js does not know it
   if (path.startsWith('levels/')) return 'level';
   if (path.startsWith('assets/models/')) return 'models';
   if (path.startsWith('assets/textures/') || path.startsWith('assets/decals/') || path.startsWith('assets/compressed/')) return 'ground';
