@@ -76,9 +76,9 @@ RIM_TAN = (1.58, 1.95)  # metres up per metre from foot to crest, in the soft an
 RIM_FOOT, RIM_CREST = 1.3, 1.5  # metres over which the face begins, metres of height over which it rounds off
 RIM_HEIGHT, RIM_VARY = 13.5, 3.2  # metres of rise, and how far it wanders
 RIM_NORTH = 2.5  # metres lower in the north and the north-east, where the low sun throws its shadow on the field
-RIM_START = 9.5  # metres of rise behind each start
-RIM_LEAST = 8.5  # nowhere less: a lower face is too thin for navigation's smoothing to see
-RIM_GULLY = 4.0  # metres lower where the riverbed comes down
+RIM_START = 10.0  # metres of rise behind each start
+RIM_LEAST = 10.0  # nowhere less: a lower face is too thin for navigation's smoothing to see
+RIM_GULLY = 2.5  # metres lower where the riverbed comes down
 RIM_APRON = 1.2  # metres the field rises to the foot, over its last 13 m
 SHOULDER, SHOULDER_START = 0.24, 0.08  # metres up per metre above the crest, and behind the starts
 
@@ -134,7 +134,7 @@ WEST_CALM = (26.0, 140.0)  # metres from the west HQ over which the rises come i
 # -- the desert -----------------------------------------------------------------------------------
 WIND = (-0.62, 0.78)  # the way the wind blows: the dunes' steep side faces away from the sun
 DUNE_LENGTH, DUNE_HEIGHT = 50.0, 2.7
-DUNE_CALM = (45.0, 115.0, 0.54)  # metres from the east HQ, and the share of their height nearer by
+DUNE_CALM = (45.0, 115.0, 0.46)  # metres from the east HQ, and the share of their height nearer by
 RIPPLE_LENGTH, RIPPLE_HEIGHT = 2.5, 0.02
 DESERT_SAND = (0.3, 0.78)  # the share of sand in the hollows and on the crests; the rest is earth
 DESERT_FIRM = 0.18  # and a share of path, hard-blown sand: too little to see, enough to drive like grass
@@ -157,13 +157,13 @@ ROCK_SMALL = ("rock_coast_b", 0.75, (2.2, 1.35, 0.65))
 ROCK_LARGE = ("rock_tor_b", 0.7, (2.0, 1.25, 0.6))
 ROCK_TALL = ("rock_tor_c", 0.75, (2.05, 1.28, 0.62))
 ROCK_FLAT = ("rock_coast_a", 0.85, (2.1, 1.3, 0.63))
-DESERT_ROCKS = [(290, 96, 0.5, ROCK_LARGE), (300, 103, 1.9, ROCK_SMALL), (415, 212, 2.6, ROCK_LARGE), (404, 219, 0.3, ROCK_SMALL),
-                (306, 203, 0.9, ROCK_FLAT), (270, 254, 2.8, ROCK_TALL), (412, 80, 0.2, ROCK_LARGE), (422, 92, 1.2, ROCK_FLAT),
-                (407, 250, 1.0, ROCK_TALL), (398, 55, 2.2, ROCK_SMALL)]
+DESERT_ROCKS = [(290, 96, 0.5, ROCK_LARGE), (300, 103, 1.9, ROCK_SMALL), (422, 211, 2.6, ROCK_LARGE), (419, 222, 0.3, ROCK_SMALL),
+                (306, 203, 0.9, ROCK_FLAT), (270, 254, 2.8, ROCK_TALL), (417, 76, 0.2, ROCK_LARGE), (425, 88, 1.2, ROCK_FLAT),
+                (409, 254, 1.0, ROCK_TALL), (399, 50, 2.2, ROCK_SMALL)]
 DESERT_TINT = (2.05, 1.3, 0.64)  # loose stones and boulders in the desert
 BED_TINT = (2.2, 1.45, 0.74)  # the riverbed's stones: the same, paler
 SCRUB_TINT = (1.75, 1.02, 0.62)  # dry bushes and tufts there
-GREY_ROCKS = [(167, 105, 0.6, ("rock_tor_c", 0.8, None))]
+GREY_ROCKS = [(167, 105, 0.6, ("rock_tor_c", 0.8, None)), (54, 180, 2.1, ("rock_tor_b", 0.65, None))]
 PALMS = [("palm_a", -17, -5), ("palm_b", -20, 1), ("palm_c", -15, 7), ("palm_b", -6, 13), ("palm_a", 2, 14), ("palm_a", 14, 9),
          ("palm_b", 19, 5), ("palm_c", 18, -6), ("palm_b", 8, -13), ("palm_a", 1, -15), ("palm_b", -10, -13), ("palm_c", -25, -8),
          ("palm_a", 24, 12)]  # metres from the oasis' middle
