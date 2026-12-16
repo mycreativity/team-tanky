@@ -37,6 +37,8 @@
 //   start). A raise that is undone within FLAP_MS doubles the hold (up to HOLD_MAX_MS); a raise
 //   that lasts FLAP_MS puts it back to HOLD_MS. The clock is the sum of the sampled frame times,
 //   so time spent idle does not count.
+// - `mayRaise(ratio)` can refuse a raise: the prediction assumes the same cost per pixel, which does not hold when the
+//   raise would end the far bake's use (ground_far.js keepsAt, #213) and bring the slower ground shader back.
 
 export const RATIO_STEP = 0.25;
 export const WINDOW = 30; // frames
@@ -83,11 +85,11 @@ function trimmedMean(times) {
 }
 
 /**
- * @param {{devicePixelRatio: number, cap: number, samplesAt?: (ratio: number) => number}} opts
+ * @param {{devicePixelRatio: number, cap: number, samplesAt?: (ratio: number) => number, mayRaise?: (ratio: number) => boolean}} opts
  * @returns {{ratio: number, max: number, steps: number[], frame(ms: number): number|null, reset(): void}}
  *   frame() returns the new ratio when it changed, else null.
  */
-export function createResolutionController({ devicePixelRatio, cap, samplesAt }) {
+export function createResolutionController({ devicePixelRatio, cap, samplesAt, mayRaise = () => true }) {
   const steps = ratioSteps(devicePixelRatio, cap, samplesAt);
   let index = 0;
   let times = [];
@@ -126,7 +128,7 @@ export function createResolutionController({ devicePixelRatio, cap, samplesAt })
       }
       if (index > 0 && clock - lastLower >= hold) {
         const scale = (steps[index - 1] / steps[index]) ** 2;
-        if (mean * scale <= RAISE_PREDICTED_MS) {
+        if (mean * scale <= RAISE_PREDICTED_MS && mayRaise(steps[index - 1])) {
           lastRaise = clock;
           return change(index - 1);
         }

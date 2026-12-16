@@ -383,6 +383,21 @@ export function makeAtlasTexture(atlas) {
   return t;
 }
 
+/** The GPU texture of a far bake (ground_far.js loadGroundFar's result): sRGB ASTC, every mip level from the file, clamped at the level's edge. */
+export function makeGroundFarTexture(far) {
+  const c = far.compressed;
+  const t = new THREE.CompressedTexture(c.mipmaps, c.width, c.height, astcFormat(c));
+  t.colorSpace = c.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.flipY = false; // the file's first row is the level's minZ edge, as the shader's v
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = false;
+  t.anisotropy = 4; // as the ground layers: the LOD follows a pixel's narrow side, as the bake's levels do
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Linear colour multipliers that bring a layer's mean to `target` (a THREE.Color, linear). */
 export function balance(mean, target) {
   return new THREE.Vector3(target.r / mean[0], target.g / mean[1], target.b / mean[2]);

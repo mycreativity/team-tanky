@@ -21,7 +21,8 @@
 // N from the height texture in the fragment shader, by central differences NORMAL_REACH
 // metres either side (wide enough to hide the 0.01 m steps of height.u16); bakedSun and
 // bakedSky from bake.png; liveShadow from the shadow maps (the props' in the sun's cached map,
-// the tanks' in the movers' map: stage.js LIVE_SHADOW_GLSL). The terrain does
+// the tanks' in the movers' map: stage.js LIVE_SHADOW_GLSL; with groundShadow:mask the props' from the
+// ground shadow mask, ground_shadow.js). The terrain does
 // not cast into the shadow map: its own shadows are in the bake. The colours of the light
 // are GROUND_LIGHT in stage.js.
 //
@@ -39,13 +40,14 @@
 // which runs on webglcontextrestored: the Level is the authority, the GPU only a copy.
 
 import * as THREE from 'three';
-import { applyHaze, GROUND_LIGHT, LIVE_SHADOW_GLSL } from './stage.js';
+import { applyHaze, GROUND_LIGHT, LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL, GROUND_SHADOW_PARS } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 import { buildWaterField } from './water_field.js';
 import { PATH_BINS } from '../world/path_dir.js';
 import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
-import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, balance } from './textures.js';
+import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, makeGroundFarTexture, balance } from './textures.js';
+import { FAR_SWITCH, createFarSwitch } from './ground_far.js';
 import { RIB_PERIOD, TREAD_Q } from './wear_map.js';
 import { ACROSS_LEVELS, ACROSS_RANGE, CRATER_PROFILE, CRATER_COVER, CRATER_COVER_JITTER } from './wear_stamp.js';
 
@@ -326,6 +328,18 @@ const ALBEDO_FLAT = /* glsl */ `
   diffuseColor.rgb = albedo / max(dot(ga, vec4(1.0)) + dot(gb, vec4(1.0)), 1e-3);
 `;
 
+// Standing water and wetness (water_field.js): depth below the muddy ground around, plus a
+// large-scale noise, so the water forms irregular sheets in the low spots. Needs wxz, tuv and
+// slope; sets gWet and waterMask, leaves wf and waterLevel (the wet rim). Shared by the painted
+// albedo and the far bake's material (ALBEDO_FAR), which computes it live.
+const WATER_MASK = /* glsl */ `
+    vec2 wf = texture2D(uWater, tuv).rg;
+    gWet = wf.g;
+    float sheet = 0.6 * tNoise(wxz / 11.0 + 21.0) + 0.4 * tNoise(wxz / 4.5 + 5.0);
+    float waterLevel = (wf.r * 255.0 - 128.0) * 0.001 + (sheet - 0.5) * 0.09 - 0.02; // puddles, not a sheet over the whole low
+    waterMask = smoothstep(0.0, 0.004, waterLevel) * (1.0 - smoothstep(0.1, 0.22, slope));
+`;
+
 const ALBEDO_PAINTED = /* glsl */ `
   {
     float w[8] = float[8](ga.r, ga.g, ga.b, ga.a, gb.r, gb.g, gb.b, gb.a);
@@ -346,14 +360,7 @@ const ALBEDO_PAINTED = /* glsl */ `
     toEarth = max(toEarth, grassy * 0.3 * smoothstep(0.58 - bareSoft, 0.58 + bareSoft, bare));
     if (grassy > 1e-4) { w[0] -= toEarth * w[0] / grassy; w[1] -= toEarth * w[1] / grassy; }
     w[2] += toEarth;
-    // Standing water and wetness (water_field.js): depth below the muddy ground around,
-    // plus a large-scale noise, so the water forms irregular sheets in the low spots.
-    vec2 wf = texture2D(uWater, tuv).rg;
-    gWet = wf.g;
-    float sheet = 0.6 * tNoise(wxz / 11.0 + 21.0) + 0.4 * tNoise(wxz / 4.5 + 5.0);
-    float waterLevel = (wf.r * 255.0 - 128.0) * 0.001 + (sheet - 0.5) * 0.09 - 0.02; // puddles, not a sheet over the whole low
-    waterMask = smoothstep(0.0, 0.004, waterLevel) * (1.0 - smoothstep(0.1, 0.22, slope));
-    // Mossy grass islands in a muddy low are smaller: wet ground gives grass to the mud.
+${WATER_MASK}    // Mossy grass islands in a muddy low are smaller: wet ground gives grass to the mud.
     float grassLeft = w[0] + w[1];
     float toMud = 0.5 * smoothstep(0.3, 0.8, gWet) * grassLeft;
     if (grassLeft > 1e-4) { w[0] -= toMud * w[0] / grassLeft; w[1] -= toMud * w[1] / grassLeft; }
@@ -372,12 +379,18 @@ const ALBEDO_PAINTED = /* glsl */ `
     wa = ws > 1e-5 ? wa / ws : 1.0; wb = ws > 1e-5 ? wb / ws : 0.0;
     // Textures, projected along the view.
     vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
-    vec2 gx = dFdx(pw), gy = dFdy(pw);
-    gMpp = max(length(gx), length(gy));
     // Rock's side projection and its large-scale variation (layerColour, i == 7).
     vec2 ps = vec2(vTerrain.z, -vTerrain.y);
-    gSide = vec4(ps, smoothstep(0.45, 0.8, abs(terrainN.x)), 0.0);
+#ifdef GROUND_BAKE
+    // The far bake (#213): the footprint of a game-camera pixel of uBakeStep metres, not this render's own.
+    vec2 gx, gy;
+    bakeGradients(terrainN, gx, gy, gSideGrad);
+#else
+    vec2 gx = dFdx(pw), gy = dFdy(pw);
     gSideGrad = vec4(dFdx(ps), dFdy(ps));
+#endif
+    gMpp = max(length(gx), length(gy));
+    gSide = vec4(ps, smoothstep(0.45, 0.8, abs(terrainN.x)), 0.0);
     gRockVar = vec3(1.0);
     if (ia == 7 || ib == 7) {
       vec2 q = vec2(vTerrain.x + 0.7 * vTerrain.y, vTerrain.z - 0.7 * vTerrain.y);
@@ -407,6 +420,103 @@ const ALBEDO_PAINTED = /* glsl */ `
     albedo *= 0.93 + 0.14 * tNoise(wxz / 41.0 + 9.1);
     albedo *= mix(1.0, 0.72, smoothstep(-0.03, 0.0, waterLevel) * step(0.002, wf.r)); // wet, dark rim
     diffuseColor.rgb = albedo;
+  }
+`;
+
+// The far bake (#213, groundFar:baked): the painted albedo above, composited once per level by
+// tools/textures/bake_ground_far.mjs into one texture (levels/<name>/ground_far.tktx), so the
+// zoomed-out ground reads its albedo in one fetch instead of blending two channels over the
+// 15-layer array. The bake runs ALBEDO_PAINTED itself (GROUND_BAKE) on a flat quad over the
+// level: vTerrain from the height texture, and the gradients (texture LOD, the contrast fade by
+// gMpp, rock's side projection) not from the bake's own top-down pixels but from a game-camera
+// pixel of uBakeStep metres (bakeGradients): the camera's tilt is fixed and the view projection
+// pw does not change along its view axis, so on any slope a pixel of size s gives
+// dFdx(pw) = (s, 0), dFdy(pw) = (0, s / sin(tilt)), and the side projection the steps along
+// screen right and up carried onto the tangent plane along the view axis. Every mip level of the
+// bake is rendered so, at its own texel size (tools/textures/bake_ground_far.mjs), so the
+// contrast fade and the layers' mip choice match the full shader at each zoom.
+const VIEW_TILT = Math.PI / 2 - Math.atan(TAN_40); // 50 degrees, camera_rig.js TILT: the view the projection pw is made for
+const SIN_TILT = Math.sin(VIEW_TILT).toFixed(6), COS_TILT = Math.cos(VIEW_TILT).toFixed(6);
+const BAKE_PARS = /* glsl */ `
+uniform float uBakeStep; // metres: the narrow side of the game-camera pixel the bake stands for
+uniform float uHeightOffset;
+void bakeGradients(vec3 N, out vec2 gx, out vec2 gy, out vec4 psg) {
+  const vec3 D = vec3(0.0, -${SIN_TILT}, -${COS_TILT}); // the camera's view axis
+  const vec3 R = vec3(1.0, 0.0, 0.0), U = vec3(0.0, ${COS_TILT}, -${SIN_TILT}); // screen right and up
+  float nd = min(dot(N, D), -0.05); // a face seen edge-on: a long but finite footprint
+  vec3 dR = uBakeStep * (R - D * (dot(N, R) / nd));
+  vec3 dU = uBakeStep * (U - D * (dot(N, U) / nd));
+  gx = vec2(dR.x, dR.z - ${TAN_40.toFixed(4)} * dR.y);
+  gy = vec2(dU.x, dU.z - ${TAN_40.toFixed(4)} * dU.y);
+  psg = vec4(dR.z, -dR.y, dU.z, -dU.y);
+}
+`;
+const BAKE_VERTEX = /* glsl */ `
+uniform vec4 uBakeRect; // world minX, minZ, maxX, maxZ of the tile
+varying vec2 vBakeXZ;
+void main() {
+  vBakeXZ = mix(uBakeRect.xy, uBakeRect.zw, uv); // uv (0, 0) at the bottom row: the tile's first row is its minZ
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+const BAKE_FRAGMENT = /* glsl */ `
+${FRAGMENT_PARS.replace('varying vec3 vTerrain;', 'varying vec2 vBakeXZ;\nvec3 vTerrain;')}
+${FLAT_PARS}
+${TEXTURE_PARS}
+${BAKE_PARS}
+void main() {
+  vTerrain = vec3(vBakeXZ.x, terrainHeight(vBakeXZ) + uHeightOffset, vBakeXZ.y);
+  vec4 diffuseColor = vec4(1.0);
+${ALBEDO_BEGIN}
+${ALBEDO_PAINTED}
+  gl_FragColor = vec4(diffuseColor.rgb, 1.0); // linear albedo, before light and wear
+}
+`;
+
+/**
+ * Everything the far bake's albedo depends on in code: the GLSL the bake runs and the constants that become
+ * its uniforms. Hashed without comments (tools/textures/ground_far_inputs.mjs) into levels/<name>/ground_far.json
+ * (inputs.albedoShader), so tests/ground_far.test.js fails when the albedo changes without a new bake.
+ */
+export const GROUND_ALBEDO_SOURCE = Object.freeze({
+  vertex: BAKE_VERTEX, fragment: BAKE_FRAGMENT,
+  constants: { colours: GROUND_COLORS, channels: GROUND, tints: [GRASS_DRY_TINT, GRASS_LUSH_TINT, MOSS_COLOR], metres: TEXTURE_METRES, contrast: TEXTURE_CONTRAST, saturation: TEXTURE_SATURATION },
+});
+
+/**
+ * The bake's material (tools/textures/bake_ground_far.html): draws the painted albedo of the rectangle uBakeRect
+ * over a full-screen quad (a 2 x 2 PlaneGeometry), linear, for a game-camera pixel of uBakeStep metres.
+ * `uniforms`: a painted terrain view's (createTerrainView with ground layers).
+ */
+export function createAlbedoBakeMaterial(uniforms) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uBakeStep: { value: 0.125 }, uBakeRect: { value: new THREE.Vector4() } },
+    defines: { GROUND_BAKE: '' },
+    vertexShader: BAKE_VERTEX,
+    fragmentShader: BAKE_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+  });
+}
+
+// The far material's albedo: one fetch from the bake (FAR_BIAS levels sharper), and what else the
+// painted albedo leaves for the light, wear and water: the standing-water mask and wetness
+// (WATER_MASK, live: they are not albedo) and the metres per pixel (gMpp, for the water's glints).
+const FAR_BIAS = -0.25; // mip levels: the smallest difference from the full shader (#213: it gives back the sharpness the bake's 2 x 2 average and bilinear fetch take)
+const FAR_PARS = /* glsl */ `
+uniform sampler2D uGroundFar;
+uniform vec4 uFarGrid; // minX, minZ, 1 / width, 1 / depth of the bake (rows from minZ)
+uniform sampler2D uWater;
+uniform vec3 uSkyZenith, uSkyGrazing;
+`;
+const ALBEDO_FAR = /* glsl */ `
+  {
+    vec2 wxz = vTerrain.xz;
+    diffuseColor.rgb = texture(uGroundFar, (wxz - uFarGrid.xy) * uFarGrid.zw, ${FAR_BIAS.toFixed(2)}).rgb;
+    float slope = length(terrainN.xz) / max(terrainN.y, 1e-3);
+${WATER_MASK}
+    vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
+    gMpp = max(length(dFdx(pw)), length(dFdy(pw)));
   }
 `;
 
@@ -456,8 +566,15 @@ const WATER = /* glsl */ `
   }
 `;
 
-/** GLSL the decals share with the ground: vertex pars (terrainSurface), fragment pars, lighting. */
-export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PARS, light: LIGHT };
+/**
+ * GLSL the decals share with the ground: vertex pars (terrainSurface), fragment pars, lighting. With the ground shadow
+ * mask (#214) `lightMask` in place of `light`, and `maskPars` before main() (not in FRAGMENT_PARS: that is part of the
+ * far bake's hashed source, GROUND_ALBEDO_SOURCE).
+ */
+export const TERRAIN_GLSL = {
+  vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PARS, light: LIGHT,
+  lightMask: LIGHT.replace(LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL), maskPars: GROUND_SHADOW_PARS,
+};
 
 // Tracks and scorch from the wear map (wear_map.js, wear_stamp.js; ?sandbox only), after the
 // albedo and before the light. The owner's brief: real caterpillar tracks, two bands of short
@@ -947,11 +1064,19 @@ function dataTexture(data, width, height, format, type) {
   return t;
 }
 
+/** The height the texture stores as 0: the middle of the level's range, in whole metres. */
+export const heightOffsetOf = ({ min, max }) => Math.round((min + max) / 2);
+/** The height texture's half floats: heights less `offset`. Hashed for the far bake by what it returns (tools/textures/ground_far_inputs.mjs). */
+export function encodeHeights(data, offset) {
+  const half = new Uint16Array(data.length);
+  for (let i = 0; i < half.length; i++) half[i] = halfFloatBits(data[i] - offset);
+  return half;
+}
+
 /** The GPU copies of the level's grids, made from the Level arrays. */
 function makeTextures(level, heightOffset) {
   const h = level.height;
-  const half = new Uint16Array(h.data.length);
-  for (let i = 0; i < half.length; i++) half[i] = halfFloatBits(h.data[i] - heightOffset);
+  const half = encodeHeights(h.data, heightOffset);
   const g = level.ground, n = g.nx * g.nz;
   const a = new Uint8Array(n * 4), b = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
@@ -974,17 +1099,19 @@ function makeTextures(level, heightOffset) {
  * @param {{detail?: string}} quality quality layers (quality.js); `detail` sets the grid's size and finest spacing
  * @param {object|null} ground the painted ground layers (textures.js loadGroundTextures), or
  *   null for flat colours per channel (textures:low)
- * @param {{wear?: object|null}} options `wear`: the wear map (wear_map.js createWearMap) whose
- *   tracks and scorch the ground draws (WEAR_GLSL), or none
+ * @param {{wear?: object|null, far?: boolean, groundShadow?: object|null}} options `wear`: the wear map (wear_map.js createWearMap) whose
+ *   tracks and scorch the ground draws (WEAR_GLSL), or none; `far`: make the second material that draws the level's
+ *   far bake when zoomed out (groundFar:baked, #213; painted ground only); it is used once setFar() brought the bake;
+ *   `groundShadow`: the stage's ground shadow mask (groundShadow:mask, #214), read by the ground and the decals, or none
  * @returns {{group: THREE.Group, uniforms: object, update(camera, focus?): void,
  *   rebuildTextures(): void, heightRange: {min, max}, wear: object|null}}
  */
-export function createTerrainView(level, renderer, quality = {}, ground = null, { wear = null } = {}) {
+export function createTerrainView(level, renderer, quality = {}, ground = null, { wear = null, far = false, groundShadow = null } = {}) {
   if (!renderer.capabilities.isWebGL2) throw new Error('This browser has no WebGL 2, which the game needs.');
   const range = heightRange(level);
   // Half floats keep about 3 significant digits: store the height around the middle of the
   // range, so the largest stored value (and its step) is as small as it can be.
-  const heightOffset = Math.round((range.min + range.max) / 2);
+  const heightOffset = heightOffsetOf(range);
   const h = level.height;
   const textures = makeTextures(level, heightOffset);
 
@@ -1034,24 +1161,43 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     });
   }
 
+  if (groundShadow) {
+    Object.assign(uniforms, groundShadow.uniforms);
+    groundShadow.setGround(uniforms);
+  }
   if (wear) Object.assign(uniforms, wearUniforms(wear));
+  const farOn = !!(far && ground); // the bake is the painted ground's albedo: nothing to stand in for with flat colours
+  let farBake = null; // ground_far.js loadGroundFar's result, once setFar() brought it
+  if (farOn) { // one grey texel until then, so the far programs can be compiled behind the loading screen (prewarm)
+    uniforms.uGroundFar = { value: dataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType) };
+    uniforms.uFarGrid = { value: new THREE.Vector4(0, 0, 1, 1) };
+  }
 
-  const material = new THREE.MeshLambertMaterial();
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = VERTEX_PARS + shader.vertexShader
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
-      .replace('#include <begin_vertex>', VERTEX_MAIN);
-    const light = quality.ground === 'light';
-    shader.fragmentShader = (ground && (quality.textures === 'lite' || light) ? '#define GROUND_LITE\n' : '') + (ground && light ? '#define GROUND_LIGHT\n' : '') + GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
-      .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT) + (wear ? (light ? WEAR_ALBEDO_LIGHT : wearAlbedo(!!ground)) : ''))
-      .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : '') + (wear && !light ? WEAR_LIGHT : ''))
-      .replace('#include <lights_fragment_maps>', '')
-      .replace('#include <lights_fragment_end>', '')
-      .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
-  };
-  material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' ? ' lite' : '') + (quality.ground === 'light' ? ' light' : '') + (wear ? ' wear' : '');
-  applyHaze(material);
+  const light = quality.ground === 'light';
+  /** The ground's material: the full painted (or flat) albedo, or with `farAlbedo` the far bake's (#213). Light, water, wear, grid and haze alike. */
+  function makeMaterial(farAlbedo) {
+    const m = new THREE.MeshLambertMaterial();
+    m.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = VERTEX_PARS + shader.vertexShader
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+        .replace('#include <begin_vertex>', VERTEX_MAIN);
+      const pars = farAlbedo ? FAR_PARS
+        : (ground && (quality.textures === 'lite' || light) ? '#define GROUND_LITE\n' : '') + (ground && light ? '#define GROUND_LIGHT\n' : '') + (ground ? TEXTURE_PARS : '');
+      const albedo = farAlbedo ? ALBEDO_FAR : ground ? ALBEDO_PAINTED : ALBEDO_FLAT;
+      shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + (groundShadow ? GROUND_SHADOW_PARS : '') + FLAT_PARS + pars + (wear ? WEAR_PARS : '') + shader.fragmentShader
+        .replace('#include <color_fragment>', ALBEDO_BEGIN + albedo + (wear ? (light ? WEAR_ALBEDO_LIGHT : wearAlbedo(!!ground)) : ''))
+        .replace('#include <lights_fragment_begin>', (groundShadow ? TERRAIN_GLSL.lightMask : LIGHT) + (ground ? WATER : '') + (wear && !light ? WEAR_LIGHT : ''))
+        .replace('#include <lights_fragment_maps>', '')
+        .replace('#include <lights_fragment_end>', '')
+        .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => (farAlbedo ? 'terrain grid far' : ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' && !farAlbedo ? ' lite' : '') + (light ? ' light' : '') + (wear ? ' wear' : '') + (groundShadow ? ' mask' : '');
+    applyHaze(m);
+    return m;
+  }
+  const material = makeMaterial(false);
+  const farMaterial = farOn ? makeMaterial(true) : null;
 
   const detail = TERRAIN_DETAIL[quality.detail] ?? TERRAIN_DETAIL.high;
   const grid = buildTerrainGrid(detail.quads, detail.levels);
@@ -1073,6 +1219,9 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   const minSpacing = h.cell * detail.cells;
   const ray = new THREE.Vector3();
   const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+  const farSwitch = createFarSwitch(FAR_SWITCH[light ? 'light' : 'full']); // groundFar:baked (#213)
+  const forward = new THREE.Vector3();
+  const buffer = new THREE.Vector2();
 
   /** Where the ray through NDC (x, y) meets the plane at height y0, or null. */
   function hit(camera, x, y, y0) {
@@ -1097,31 +1246,111 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
       n: detail.quads, levels: detail.levels, baseSpacing: h.cell, minSpacing, originX: level.minX, originZ: level.minZ,
     });
     uniforms.uPlace.value.set(place.x, place.z, place.spacing);
+    if (farBake) mesh.material = farSwitch.update(finestPixel(camera) / farBake.meta.texel) ? farMaterial : material;
   }
 
-  /** Turns a define (TERRAIN_GRID, TERRAIN_PLACE) on or off, recompiling only on a change. */
-  function setDefine(name, on) {
+  /**
+   * The narrow side, in metres, of the finest ground pixel in view (groundFar, #213): the drawing buffer's pixel at
+   * the nearest view depth of the ground under the screen's bottom edge (the perspective's closest ground; nine
+   * points of it, each met with the level's real height: within 7 % of a scan of the whole screen on island_03, which FAR_SWITCH.full allows for). The camera does not turn about y, so a pixel's
+   * width on the ground is its view depth times the pixel's angle, on any slope; its other side is longer,
+   * except on steep faces turned to the camera (over about 30 degrees), where the bake is a little soft (#213: rock faces).
+   * No allocations: scalars and the module's vectors.
+   */
+  function finestPixel(camera) {
+    renderer.getDrawingBufferSize(buffer);
+    const pxAngle = 2 * Math.tan((camera.fov * Math.PI) / 360) / (camera.zoom * Math.max(1, buffer.y));
+    camera.getWorldDirection(forward);
+    let depth = Infinity;
+    for (let i = -4; i <= 4; i++) {
+      ray.set(i / 4, -1, 0.5).unproject(camera).sub(camera.position).normalize();
+      const t = groundHit(camera.position, ray);
+      if (t < Infinity) depth = Math.min(depth, t * ray.dot(forward));
+    }
+    return depth < Infinity ? depth * pxAngle : Infinity;
+  }
+
+  /** Distance along the unit ray `d` from `o` to the level's ground (bilinear heights, the lowest height outside it), or Infinity. No closures: called every frame. */
+  function groundHit(o, d) {
+    if (d.y >= -1e-6) return Infinity;
+    const t0 = Math.max(0, (range.max - o.y) / d.y), t1 = (range.min - o.y) / d.y;
+    let a = t0, b = t1;
+    for (let k = 1; k <= 32; k++) { // march to the first point below the ground
+      const t = t0 + ((t1 - t0) * k) / 32;
+      if (o.y + d.y * t - groundAt(o.x + d.x * t, o.z + d.z * t) <= 0) { b = t; break; }
+      a = t;
+    }
+    for (let k = 0; k < 12; k++) { // and halve in to it
+      const m = (a + b) / 2;
+      if (o.y + d.y * m - groundAt(o.x + d.x * m, o.z + d.z * m) > 0) a = m; else b = m;
+    }
+    return b;
+  }
+
+  /** The level's height at a world point, bilinear on the height grid (range.min outside it). */
+  function groundAt(x, z) {
+    const u = (x - level.minX) / h.cell, v = (z - level.minZ) / h.cell;
+    if (!(u >= 0 && v >= 0 && u <= h.nx - 1 && v <= h.nz - 1)) return range.min;
+    const i = Math.min(Math.floor(u), h.nx - 2), j = Math.min(Math.floor(v), h.nz - 2);
+    const fu = u - i, fv = v - j, d = h.data, n = h.nx;
+    const a = d[j * n + i] + (d[j * n + i + 1] - d[j * n + i]) * fu;
+    const b = d[(j + 1) * n + i] + (d[(j + 1) * n + i + 1] - d[(j + 1) * n + i]) * fu;
+    return a + (b - a) * fv;
+  }
+
+  /**
+   * The far bake arrived (after the first frame, main.js): `bake` is ground_far.js loadGroundFar's result, `texture` its
+   * uploaded texture (makeGroundFarTexture). The next update() may draw it, also when already zoomed out.
+   */
+  function setFar(bake, texture) {
+    if (!farOn) return;
+    const m = bake.meta;
+    uniforms.uGroundFar.value.dispose();
+    uniforms.uGroundFar.value = texture;
+    uniforms.uFarGrid.value.set(m.minX, m.minZ, 1 / (m.width * m.texel), 1 / (m.height * m.texel));
+    farBake = bake;
+  }
+
+  /** The far bake's state for the debug panel: null until it arrived, else {inUse, ratio (finest pixel in bake texels), bytes, block, width, height}. */
+  function farInfo() {
+    if (!farBake) return null;
+    const c = farBake.compressed;
+    return { inUse: farSwitch.inUse, ratio: farSwitch.texels, bytes: c.mipmaps.reduce((n, l) => n + l.data.length, 0), block: `${c.blockX}x${c.blockY}`, width: c.width, height: c.height };
+  }
+
+  /** Turns a define (TERRAIN_GRID, TERRAIN_PLACE) on or off on `m`, recompiling only on a change. */
+  function setDefineOn(m, name, on) {
     // The define's value is '' (falsy), so test for the key, not the value: reading the value
     // made a grid that was on look off, and switching it off then did nothing.
-    if (on === (name in (material.defines ?? {}))) return;
-    const d = { ...(material.defines ?? {}) };
+    if (on === (name in (m.defines ?? {}))) return;
+    const d = { ...(m.defines ?? {}) };
     if (on) d[name] = ''; else delete d[name];
-    material.defines = d;
-    material.needsUpdate = true;
+    m.defines = d;
+    m.needsUpdate = true;
+  }
+  /** The same define on both materials (the far one too, groundFar:baked), so the switch keeps the overlays. */
+  function setDefine(name, on) {
+    setDefineOn(material, name, on);
+    if (farMaterial) setDefineOn(farMaterial, name, on);
   }
 
   /**
    * The match's define variants (aim, placement) for prewarm.js (#117): each {root, on(), off()} switches the define
-   * on and back without touching the overlay's state, so the programs can be compiled before they are needed.
+   * on and back without touching the overlay's state, so the programs can be compiled before they are needed. With a
+   * far bake, the far material plain, aiming and placing too (aiming zooms out), drawn on the mesh while compiled.
    */
-  const prewarmVariants = ['TERRAIN_AIM', 'TERRAIN_PLACE'].map((name) => {
-    let had = false;
-    return {
-      root: mesh,
-      on() { had = name in (material.defines ?? {}); setDefine(name, true); },
-      off() { setDefine(name, had); },
-    };
-  });
+  const prewarmVariants = [];
+  for (const m of farMaterial ? [material, farMaterial] : [material]) {
+    for (const name of [null, 'TERRAIN_AIM', 'TERRAIN_PLACE']) {
+      if (m === material && !name) continue; // the scene's own compile covers it (the mesh draws `material` then)
+      let had = false, drawn = null;
+      prewarmVariants.push({
+        root: mesh,
+        on() { drawn = mesh.material; mesh.material = m; if (name) { had = name in (m.defines ?? {}); setDefineOn(m, name, true); } },
+        off() { if (name) setDefineOn(m, name, had); mesh.material = drawn; },
+      });
+    }
+  }
 
   /** Switches the debug grid overlay (grid_overlay.js) on or off; one shader recompile each way. */
   function setGrid(on) {
@@ -1162,8 +1391,12 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
       uniforms.uPathDir.value.dispose();
       uniforms.uPathDir.value = pathDirTexture(level);
     }
+    if (farBake) {
+      uniforms.uGroundFar.value.dispose();
+      uniforms.uGroundFar.value = makeGroundFarTexture(farBake);
+    }
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, prewarmVariants };
+  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, groundShadow, prewarmVariants, setFar, farSwitch, farInfo };
 }
