@@ -1052,9 +1052,13 @@ function createOutlineMaterial() {
 
 const OCC_CELL = 16, OCC_REACH = 60; // metres: the grid's cell, and how far towards the camera a unit looks for what hides it
 const VEG = /^(pine_|palm_|bush_)/, ROCK = /^(boulder_|rock_|cliff_|massif_)/;
-// The palms whose crown does not stand over the foot (a leaning trunk, a double one): [x, z, radius, bottom, top] per crown, in the
-// model's own axes and metres, read from the near model (#217). Every other tree: the one circle over its foot.
-const PALM_CROWNS = { palm_a: [[2.7, -0.35, 2.8, 5.3, 9.5]], palm_c: [[-1.35, -0.3, 2.2, 3.4, 6.6], [1.75, 0.5, 1.9, 2, 5]] };
+// The palms: a crown on a bare trunk, beside the foot where the trunk leans (palm_a) or is double (palm_c). [x, z, radius, bottom, top]
+// per crown, in the model's own axes and metres, read from the near model (#217). Every other tree: the one circle over its foot.
+const PALM_CROWNS = {
+  palm_a: [[2.7, -0.35, 2.8, 5.3, 9.5]],
+  palm_b: [[0.1, 0.1, 2.8, 5.6, 11]],
+  palm_c: [[-1.35, -0.3, 2.2, 3.4, 7], [1.75, 0.5, 1.9, 2, 5.2]],
+};
 /**
  * What hides a unit from the camera: the props of the level (trees and bushes, by canopy circle and height; boulders, rocks and
  * cliffs) in a grid, and the buildings (the bases, `buildings()` = the structures, ruins low) as oriented boxes.

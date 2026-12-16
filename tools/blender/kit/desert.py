@@ -1267,31 +1267,37 @@ def watchtower(kind, lod):
     mortar = flat(SAND_DARK, 0.4)
     slits = {(round(n * s) % n, round(z / H)) for s, z in ((0.33, 4.6), (0.5, 6.3), (0.62, 3.4), (0.16, 3.4), (0.4, 2.2))} if brick else set()
     if not brick:
-        # far: one wall all round, its broken top going up and down in small steps, the doorway left open
-        def top_at(k):
-            k %= n
-            return min(9.2, max(0.5, tower_top(TAU * k / n)) + lerp(-0.4, 0.3, hash01(k, 31)))
+        # far: columns of courses, each column broken off at its own height; a course is darker at its foot, so the joints show
+        m, course = 15, 1.5
 
-        for i in range(n):
-            a0, a1 = TAU * i / n, TAU * (i + 1) / n
+        def top_at(k):
+            return min(9.2, max(0.6, tower_top(TAU * (k % m + 0.5) / m)) + lerp(-0.45, 0.3, hash01(k % m, 31)))
+
+        def is_gap(k):
+            return abs((TAU * (k % m + 0.5) / m - door[0] + math.pi) % TAU - math.pi) < 0.25
+
+        def stones(tone, seed, z, h, k=1.0):
+            base = sand_block(tone, seed)
+            return lambda c: mul3(base(c), k * lerp(0.62, 1.04, smooth(0.0, 0.45, (c.p.z - z) / h)))
+
+        for i in range(m):
+            a0, a1 = TAU * i / m, TAU * (i + 1) / m
             out = Vector((math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2), 0))
-            h0, h1 = top_at(i), top_at(i + 1)
-            foot = 2.3 if abs((((a0 + a1) / 2) - door[0] + math.pi) % TAU - math.pi) < 0.25 else -0.3
-            if min(h0, h1) <= foot:
+            h = top_at(i)
+            if is_gap(i):
                 continue
-            part = lambda j, i=i: 1 + (i * 4 // n) + 4 * j  # noqa: E731
-            cuts = [foot] + [z for z in (3.07, 6.13) if foot < z < min(h0, h1) - 0.3]
-            for m, z in enumerate(cuts):
-                z2 = cuts[m + 1:m + 2]
-                za, zb = (z2[0], z2[0]) if z2 else (h0, h1)
-                tone = 0.1 + 0.4 * hash01(i, m, 32)
-                j = min(2, int(max(0.0, z) // 3.06))
-                face([corner(a0, z, tower_r(z)), corner(a1, z, tower_r(z)), corner(a1, zb, tower_r(zb)), corner(a0, za, tower_r(za))], out, sand_block(tone, 40), part(j))
-                face([corner(a0, z, tower_r(z) - thick), corner(a1, z, tower_r(z) - thick), corner(a1, zb, tower_r(zb) - thick), corner(a0, za, tower_r(za) - thick)],
-                     -out, sand_block(tone * 0.6, 41), part(j))
-            j = min(2, int(min(h0, h1) // 3.06))
-            face([corner(a0, h0, tower_r(h0)), corner(a1, h1, tower_r(h1)), corner(a1, h1 - 0.15, tower_r(h1) - thick), corner(a0, h0 - 0.15, tower_r(h0) - thick)], UP,
-                 sand_block(0.2 + 0.6 * hash01(i, 33), 42), part(j))
+            cuts = [-0.3] + [course * k for k in range(1, 7) if course * k < h - 0.5] + [h]
+            for k, (z, z2) in enumerate(zip(cuts, cuts[1:])):
+                tone, part = 0.9 * hash01(i, k, 32), 1 + (i * 4 // m) + 4 * min(2, int(max(0.0, z) // 3.06))
+                for inset, o, sh in ((0.0, out, stones(tone, 40, z, z2 - z)), (thick, -out, stones(tone * 0.8, 41, z, z2 - z))):
+                    face([corner(a0, z, tower_r(z) - inset), corner(a1, z, tower_r(z) - inset), corner(a1, z2, tower_r(z2) - inset), corner(a0, z2, tower_r(z2) - inset)], o, sh, part)
+            face([corner(a0, h, tower_r(h)), corner(a1, h, tower_r(h)), corner(a1, h - 0.12, tower_r(h) - thick), corner(a0, h - 0.12, tower_r(h) - thick)], UP,
+                 sand_block(0.2 + 0.6 * hash01(i, 33), 42), part)
+            for i2, a, sg in ((i + 1, a1, 1), (i - 1, a0, -1)):  # the broken end that stands above the neighbour
+                low = -0.3 if is_gap(i2) else top_at(i2)
+                if low < h - 0.05:
+                    t = Vector((-math.sin(a), math.cos(a), 0)) * sg
+                    face([corner(a, low, tower_r(low)), corner(a, low, tower_r(low) - thick), corner(a, h, tower_r(h) - thick), corner(a, h, tower_r(h))], t, sand_block(0.5 * hash01(i, 34), 43), part)
     for j in range(rows if brick else 0):
         z0, z1 = j * H - (0.3 if j == 0 else 0), (j + 1) * H
         shift = 0.5 * TAU / n if j % 2 else 0.0
@@ -1651,7 +1657,7 @@ def plated(geo, lod, place, box, z, nx, ny, part, seed, missing=(), lifted=None,
     lifted = lifted or {}
     under = [geo.vert(place(Vector(p)), part) for p in ((x0, y0, z - 0.05), (x1, y0, z - 0.05), (x1, y1, z - 0.05), (x0, y1, z - 0.05))]
     for t in ((0, 1, 2), (0, 2, 3)):
-        geo.tri(*[under[k] for k in t], lambda c: mul3(RUST_DARK, 0.4), "flat", outward=UP)
+        geo.tri(*[under[k] for k in t], lambda c: mul3(RUST_DARK, pick(lod, 0.4, 0.4, 0.6)), "flat", outward=UP)
 
     def local_rust(x, y, edge):
         n = 0.65 * vnoise(Vector((x, y, 0)), 0.6, seed) + 0.35 * vnoise(Vector((x, y, 0)), 1.7, seed + 1)
@@ -1732,16 +1738,11 @@ def wreck_roofs(geo, lod, house):
     plated(geo, lod, house, deck, 2.13, pick(lod, 4, 4, 2), pick(lod, 4, 3, 2), 6, 410, worn=0.66,
            missing=() if lod == "far" else ((0, 0),), lifted={} if lod == "far" else {(3, pick(lod, 3, 2, 0)): ((1, 1), 0.45)})
     rim(geo, lod, house, deck, 2.07, 0.2, 6, 420, {1: 0, 5: 1}.items())
-    plated(geo, lod, tilt, bridge, 4.12, pick(lod, 3, 3, 2), pick(lod, 4, 3, 2), 7, 431, worn=0.6,
-           missing={"near": ((1, 2),), "mid": ((1, 1),), "far": ()}[lod],
+    plated(geo, lod, tilt, bridge, 4.12, 3, pick(lod, 4, 3, 4), 7, 431, worn=0.6,
+           missing={"near": ((1, 2),), "mid": ((1, 1),), "far": ((1, 2),)}[lod],
            lifted={"near": {(2, 0): ((1, 0), 0.62), (0, 3): ((0, 1), 0.28)}, "mid": {(2, 0): ((1, 0), 0.6)}, "far": {}}[lod])
     rim(geo, lod, tilt, bridge, 4.1, 0.2, 7, 440, {2: 1, 4: 0, 9: 0}.items())
     if lod == "far":
-        # the hole as a dark plate, a rust field over a corner
-        for (a0, a1, b0, b1), col in (((1.0, 1.85, -1.05, 0.0), hexc("#1a120d")), ((-0.6, 0.6, 0.7, 2.0), RUST)):
-            q = [geo.vert(tilt(Vector(p)), 7) for p in ((a0, b0, 4.17), (a1, b0, 4.17), (a1, b1, 4.17), (a0, b1, 4.17))]
-            geo.tri(q[0], q[1], q[2], flat(col), "flat", outward=UP)
-            geo.tri(q[0], q[2], q[3], flat(col), "flat", outward=UP)
         return
     # a searchlight knocked over, the stump of the signal mast with its stay, a ventilator cap
     iron = rusty(87, 1.0)
@@ -1769,7 +1770,10 @@ def shipwreck(kind, lod):
                                   ((0.95, 0, 3.3), (2.96, 3.76, 0.6), 7, tones["dark"])):
             pts = [Vector(c) + Vector((sx * size[0] / 2, sy * size[1] / 2, sz * size[2] / 2)) for sz in (-1, 1) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             add_box(geo, [house(p) for p in pts], part, sh)
-        log_prism(geo, house(Vector((-1.5, 0, 2.1))), house(Vector((-1.95, 0, 4.6))), 0.85, 8, tones["funnel"], tones["dark"], sides=6)
+        log_prism(geo, house(Vector((-1.5, 0, 2.1))), house(Vector((-1.95, 0, 4.6))), 0.85, 8, tones["funnel"], tones["funnel"], sides=6)
+        mouth = [geo.vert(house(Vector((-1.957 + 0.6 * math.cos(TAU * k / 6), 0.6 * math.sin(TAU * k / 6), 4.64 + 0.108 * math.cos(TAU * k / 6)))), 8) for k in range(6)]
+        for k in range(1, 5):
+            geo.tri(mouth[0], mouth[k], mouth[k + 1], flat(hexc("#3a1a13"), 0.6), "flat", outward=UP)
     else:
         sculta_into(geo, "shipwreck_house" + ("" if lod == "near" else "_mid"), house, tones)
     wreck_roofs(geo, lod, house)
