@@ -259,3 +259,13 @@ test('groundFar layer (#213): the far bake on medium and low, high keeps the sha
   assert.equal(parseQuality('groundFar:shader', PRESETS.medium).groundFar, 'shader');
   assert.equal(formatQuality({ ...PRESETS.low, groundFar: 'shader' }, PRESETS.low), 'groundFar:shader');
 });
+
+test('groundShadow layer (#214): taps on every preset (no gain measured), the mask as an opt-in', () => {
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'groundShadow'), { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' });
+  assert.equal(PRESETS.high.groundShadow, 'taps');
+  assert.equal(PRESETS.medium.groundShadow, 'taps');
+  assert.equal(PRESETS.low.groundShadow, 'taps');
+  // the phone's shadows before #214, for comparison
+  assert.equal(parseQuality('groundShadow:mask', PRESETS.medium).groundShadow, 'mask');
+  assert.equal(formatQuality({ ...PRESETS.low, groundShadow: 'mask' }, PRESETS.low), 'groundShadow:mask');
+});

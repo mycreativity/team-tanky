@@ -18,6 +18,7 @@ export const QUALITY_LAYERS = [
   { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
   { name: 'compression', levels: ['astc', 'off'], default: 'off' },
   { name: 'groundFar', levels: ['baked', 'shader'], default: 'shader' },
+  { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' },
   { name: 'propDiscard', levels: ['band', 'always'], default: 'always' },
 ];
 
@@ -82,6 +83,12 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   On low it replaces ground:light there, so weak GPUs get the full painted look back zoomed out. A level without a
  *   bake, a GPU without ASTC or a failed load keeps the shader at every zoom (a console note). high keeps
  *   groundFar:shader, the look as designed; ?q=groundFar:shader gives the phone the ground before #213.
+ * - groundShadow:taps on every preset (#214): the shadows as before. With the opt-in ?q=groundShadow:mask the shadows that trees, rocks and buildings throw on the ground are
+ *   filtered once, when the sun's cached map is drawn, into one texture over the level (ground_shadow.js), and a
+ *   ground or decal pixel reads them with one fetch instead of 17 depth comparisons. The tanks' shadows and the
+ *   shadows on props and tanks are filtered per pixel as before. On an M3 Pro it saves
+ *   0.07 to 0.3 ms of the ground's own cost, lost in the noise of a whole frame, so it stays off until a phone
+ *   shows a gain.
  * - propDiscard:always on every preset (#212): the props as before. The opt-in ?q=propDiscard:band draws a tree
  *   or rock fully inside one level of detail with a fragment shader without `discard` (props_view.js: a second
  *   material without the LOD_DITHER define), so a phone GPU could reject its hidden pixels early; only the

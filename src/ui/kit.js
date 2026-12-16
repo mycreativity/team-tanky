@@ -429,6 +429,7 @@ function sheets(root) {
     const box = stage(grid, `The debug panel: ${tab}`, 'dark');
     const panel = createDebugPanel({ quality: { ...PRESETS.high }, preset: 'high', presetSource: 'auto', grid: tab === 'Overlays' });
     panel.setStats({ drawCalls: 412, triangles: 1843210, ratio: 2, maxRatio: 2, devicePixelRatio: 3, maxTextureSize: 16384, wearCell: 0.25,
+      shadows: 'sun map 4096, 17 taps; ground taps, no mask',
       samplers: { max: 14, limit: 16, worst: 'terrain' }, tank: '#3 heavy 6.20 m/s, grade +4 %, x0.86, target 21 in sight, hit 72 %' });
     panel.tabs.select(tab);
     into(box, panel.element);
