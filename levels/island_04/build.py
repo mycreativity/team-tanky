@@ -18,7 +18,7 @@ Where things are (x, z; the camera looks north, along -z):
                         coast; dry, its floor 0.7 to 1.4 m above the sea, its banks drivable
                         everywhere; the middle and the south road cross it on worn ramps
     Old Bridge          (276, 74): the north road over the riverbed
-    Mud pools           (168, 92), (206, 226), (140, 222): shallow standing water in mud
+    Mud pools           (168, 92), (206, 226), (140, 224): shallow standing water in mud
     Oasis               (392, 92): a pond in a hollow with a green rim
     Salt flat           (384, 236): a pale level pan
     Lighthouse, pier    (70, 150), (62, 206)
@@ -123,7 +123,7 @@ TRACKS = {
 }
 
 # -- water and the flats -------------------------------------------------------------------------
-POOLS = [((168.0, 92.0), 0.1, 0.56, 4522), ((206.0, 226.0), -0.15, 0.62, 4523), ((140.0, 224.0), 0.5, 0.4, 4524)]
+POOLS = [((168.0, 92.0), 0.1, 0.56, 4522), ((206.0, 226.0), -0.15, 0.62, 4523), ((140.0, 224.0), 0.5, 0.36, 4524)]
 POOL_GROUND, POOL_REACH = 0.75, (12.0, 42.0)  # as on island_03: the low is sunk from here
 POOL_LOW, POOL_FLOOR = 0.2, 0.02
 OASIS = (392.0, 92.0)
@@ -155,7 +155,7 @@ FIELDS = [(226.0, 130.0, 17.0, 10.5, 0.28), (238.0, 184.0, 13.0, 8.5, -0.22), (2
 WORN = [[(152, 147), (164, 128), (180, 112), (204, 92), (232, 68)], [(134, 200), (160, 190), (186, 206), (196, 240), (204, 258)],
         [(120, 118), (106, 108), (98, 94)], [(258, 162), (256, 184), (250, 212), (244, 258)], [(76, 206), (84, 226), (96, 250)]]
 # Pines in small groups: (x, z, spread, count, family).
-PINES = [(84, 96, 7.0, 5, "tall"), (206, 104, 7.0, 4, "dense"), (90, 240, 7.0, 5, "tall"), (184, 188, 4.5, 3, "dense"),
+PINES = [(80, 93, 6.5, 5, "tall"), (206, 104, 7.0, 4, "dense"), (86, 246, 7.0, 5, "tall"), (184, 188, 4.5, 3, "dense"),
          (226, 285, 5.5, 3, "dense"), (150, 55, 5.0, 3, "tall"), (236, 203, 4.5, 3, "dense")]
 # The village: (kind, metres east and south of the crossroads, the way its door looks: degrees, 0 = south).
 HOUSES = [("house_adobe_a", -15.5, -14.5, 16.0), ("house_adobe_b", 4.5, -24.0, -14.0), ("house_adobe_a", 12.5, -11.5, -32.0),
@@ -169,14 +169,14 @@ DESERT_ROCKS = [(330, 112, 0.5, ROCK_LARGE), (340, 119, 1.9, ROCK_SMALL), (466, 
                 (346, 219, 0.9, ROCK_FLAT), (310, 270, 2.8, ROCK_TALL), (459, 97, 0.2, ROCK_LARGE), (471, 109, 1.2, ROCK_FLAT)]
 DESERT_TINT = (2.05, 1.3, 0.64)  # loose stones and boulders in the desert
 SCRUB_TINT = (1.75, 1.02, 0.62)  # dry bushes and tufts there
-GREY_ROCKS = [(197, 128, 0.6, ("rock_tor_c", 0.8, None))]
+GREY_ROCKS = [(207, 121, 0.6, ("rock_tor_c", 0.8, None))]
 PALMS = [("palm_a", -17, -5), ("palm_b", -20, 1), ("palm_c", -15, 7), ("palm_b", -6, 13), ("palm_a", 2, 14), ("palm_a", 14, 9),
          ("palm_b", 19, 5), ("palm_c", 18, -6), ("palm_b", 8, -13), ("palm_a", 1, -15), ("palm_b", -10, -13), ("palm_c", -25, -8),
          ("palm_a", 24, 12)]  # metres from the oasis' middle
 WATCHTOWER = ("watchtower_ruin", 412.0, 59.0, 0.25, 1.0, None)
 LIGHTHOUSE = ("lighthouse", 71.0, 150.0, math.pi / 2, 1.0, None)
-WOODCUTTER = ("hut_woodcutter", 94.0, 86.0, -0.5, 1.0, None)
-FISHER = ("hut_fisher", 84.0, 214.0, -0.9, 1.15, None)
+WOODCUTTER = ("hut_woodcutter", 90.0, 81.0, -0.5, 1.0, None)
+FISHER = ("hut_fisher", 81.0, 215.0, -0.9, 1.15, None)
 PIER_Z, PIER_HALF, PIER_LAND = 207.0, 9.0, 1.1  # its line, half its length, the beach's height at its land end
 WRECK, WRECK_ROT, WRECK_WET = (450.0, 262.0), 1.0, 5.0  # slid down the beach until the water reaches this far behind its middle
 # Bushes in loose thickets in the west: (x, z, spread, bushes).
