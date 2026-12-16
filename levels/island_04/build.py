@@ -893,9 +893,9 @@ class World:
         gz, gx = np.gradient(height, HEIGHT_CELL)
         sx, sy, sz = self.level.sun
         lit = np.clip((sy - gx * sx - gz * sz) / np.sqrt(1.0 + gx * gx + gz * gz) / sy, 0.0, 1.5)
-        shade = smoothstep(0.75, 0.2, lf._box_blur(lit, 2))
+        shade = smoothstep(0.85, 0.15, lf._box_blur(lit, 5))
         around = smoothstep(0.02, 0.35, lf._box_blur(shade, 14)) * (1.0 - smoothstep(0.1, 0.5, shade))
-        tone = tone + 1.3 * shade - 0.75 * around
+        tone = tone + 1.3 * shade * smoothstep(7.1, 6.3, lf._box_blur(firm, 4)) - 0.75 * around
         pale = pale * (1.0 - around) * (1.0 - shade)
         # The ripples: lines of sand that get thinner and break off where the ground is earth, lines of earth that
         # do so where it is sand. Only some of the dunes' ripples show, and small patches lie across them.
@@ -921,16 +921,20 @@ class World:
         # The yards: packed earth round the HQ with light, driven ground in the middle, fraying out; it meets the road.
         for yard, away in zip(self.yards(), yards):
             pu, pv = self.yard_frame(yard)
-            edge = away - 3.5 * smoothstep(-2.0, 6.0, pu) + 5.5 * self.noise("yard", 7.0, 3) + 2.0 * self.noise("yard fine", 2.2, 2)
-            # two pairs of ruts from the apron out, and one along the front to the road's ends
-            bend = 1.6 * self.noise("yard ruts", 9.0, 2)
-            ruts = np.minimum(np.abs(np.abs(np.abs(pv + bend) - 3.6) - 1.0), np.abs(np.abs(pu - 11.0 + bend + 0.02 * pv * pv) - 1.0))
-            ruts = smoothstep(0.75, 0.35, ruts) * (pu > 5.0)
-            k = smoothstep(10.0, 6.0, edge)
+            edge = away - 3.5 * smoothstep(-2.0, 6.0, pu) + 5.5 * self.noise("yard", 7.0, 3) + 1.2 * self.noise("yard fine", 2.6, 2)
+            # Driven light: the ground between the apron and the road, and a pair of wheel tracks round the buildings.
+            # Dark ruts run through the first.
+            bend = 2.2 * self.noise("yard ruts", 11.0, 2)
+            front = smoothstep(3.0, -0.5, np.maximum(np.abs(pv + bend) - 7.0, np.abs(pu - 11.0) - 8.0) + 4.0 * self.noise("yard front", 4.0, 3))
+            ruts = smoothstep(0.8, 0.3, np.abs(np.abs(np.abs(pv + 0.6 * bend) - 3.6) - 1.0)) * (0.6 + 1.2 * self.noise("yard rut wear", 5.0, 2))
+            ring = smoothstep(0.95, 0.35, np.abs(np.abs(away + bend - 4.6) - 1.1)) * np.clip(0.85 + 1.4 * self.noise("yard ring wear", 6.0, 2), 0.0, 1.0)
+            k = smoothstep(11.0, 5.0, edge)
             natural = np.where(np.isfinite(delta), delta, slow - fast)
             delta = np.where(k > 0.0, natural + (-1.0 - natural) * k, delta)
-            gravel = np.maximum(gravel * (1.0 - k), smoothstep(6.5, 2.0, edge) * smoothstep(7.0, 7.5, lf._box_blur(firm, 8))) * (1.0 - 0.9 * ruts * k)
-            pale = pale * (1.0 - k)
+            light = np.maximum(front * (1.0 - 0.75 * np.clip(ruts, 0.0, 1.0)), 0.85 * ring * k)
+            gravel = np.maximum(gravel * (1.0 - k), 2.0 * light * smoothstep(6.7, 7.0, firm))
+            pale = np.maximum(pale * (1.0 - k), 0.5 * smoothstep(0.0, 0.3, light))
+            delta = np.where((light > 0.0) & ~np.isfinite(delta), slow - fast, delta)
         # The bed: pale silt from bank to bank in streaks along the flow, dried mud cracked into plates in the
         # low-water channel, a dark line of earth where the banks begin. The pale share stays near a half, where
         # the shader blends sand and silt softly.
@@ -939,8 +943,6 @@ class World:
         streak = lf.fbm(t / 15.0, self.R.s / 2.6, lf.Rand(4401, "bed streaks").seed(), 1.0, 3)
         bed_delta = 0.7 + 0.9 * streak
         bed_pale = np.clip(0.47 + 0.3 * streak + 0.2 * self.noise("bed tone", 3.0, 2), 0.0, 1.0) * smoothstep(7.35, 6.5, firm)
-        cracks = np.maximum(self.polygons(2.0), self.polygons(3.6)) > 0.4
-        channel = np.abs(side) + 2.2 * wobble < 2.5
         bed_gravel = smoothstep(6.6, 7.3, firm) * np.clip(0.8 + 0.8 * self.noise("bed gravel", 4.0, 3), 0.0, 1.0)  # too firm for silt
         crack = np.maximum(self.polygons(2.0), self.polygons(3.6))
         channel = smoothstep(3.2, 2.0, np.abs(side) + 2.2 * wobble)
@@ -948,17 +950,17 @@ class World:
         bed_gravel = bed_gravel + (0.9 - 0.9 * crack - bed_gravel) * channel
         toe = smoothstep(-2.4, -0.9, self.bed_edge + 1.6 * wobble) * smoothstep(1.8, 0.4, self.bed_edge + 1.6 * wobble)
         bed_delta, bed_gravel = bed_delta - 1.9 * toe, bed_gravel * (1.0 - toe)
-        wide = smoothstep(1.8, 0.0, self.bed_edge + 1.4 * wobble) * smoothstep(0.35, 0.6, height)
+        wide = smoothstep(2.2, -0.6, self.bed_edge + 2.6 * wobble + 1.2 * self.noise("bed fray", 2.6, 2)) * smoothstep(0.35, 0.6, height)
         natural = np.where(np.isfinite(delta), delta, slow - fast)
         delta = np.where(wide > 0.0, natural + (np.clip(bed_delta, -1.0, 1.0) - natural) * wide, delta)
         pale = pale + (bed_pale - pale) * wide
         gravel = gravel + (bed_gravel - gravel) * wide
         # The salt: a pale crust, finely cracked, that frays into the sand in flakes and dust.
         q = self.salt_q + 0.26 * self.noise("salt edge", 8.0, 3) + 0.2 * self.noise("salt flakes", 2.4, 3)
-        crust = 1.0 - smoothstep(0.55, 1.25, q)
+        crust = 1.0 - smoothstep(0.75, 1.2, q)
         tone = 0.22 * self.noise("salt veil", 12.0, 3) + 0.14 * self.noise("salt dust", 3.0, 3)
         fine = np.maximum(0.75 * self.polygons(2.2), self.polygons(4.2)) * smoothstep(-0.6, 0.0, self.noise("plates", 15.0, 2))
-        salt = crust * np.clip(0.72 - tone, 0.0, 1.0) - 0.2 * fine * crust
+        salt = crust * np.clip(0.76 - tone, 0.0, 1.0) - 0.32 * fine * crust
         on_salt = self.salt_q < 1.6
         delta = np.where(on_salt & (crust > 0.0), 1.0, delta)
         pale = np.where(on_salt & (crust > 0.0), salt, np.where(on_salt, 0.0, pale))
@@ -1005,7 +1007,8 @@ def same_speed(gb, delta, pale, gravel):
 
     delta  -1 only earth shows ... 1 only sand shows
     pale   0 the sand is ochre (sand) ... 1 pale (sand_wet)
-    gravel 0 ... 1 the light brown of path instead, as far as the ground is fast enough for it
+    gravel 0 ... 1 some of the light brown of path instead, as far as the ground is fast enough for it ... 2 only path
+           (with pale at 0.5, so that the sand it brings along stays hidden)
 
     The ground shader draws the two strongest channels less the third (terrain_view.js), so a channel
     disappears when its weight is shared with another: earth (8 m/s) with path (9), 4 earth for 3 path and
@@ -1019,17 +1022,17 @@ def same_speed(gb, delta, pale, gravel):
     k = np.minimum(p // 3, slow)
     e, slow, p = e + 4 * k, slow - k, p - 3 * k
     d0 = (slow - e - p) / total
-    k = np.where(m, np.floor(gravel * np.maximum(e - slow, 0) / 5.0).astype(np.int64), 0)  # path in front, earth and sand hidden behind each other
+    some = np.maximum(e - slow, 0) / 5.0
+    k = np.minimum(gravel, 1.0) * some + np.clip(gravel - 1.0, 0.0, 1.0) * (e / 4.0 - some)
+    k = np.where(m, np.floor(k).astype(np.int64), 0)  # path in front, earth and sand hidden behind each other
     e, p, slow = e - 4 * k, p + 3 * k, slow + k
     d0 = (slow - e - p) / total
-    want = np.where(m, d0 + (np.where(m, delta, 0.0) - d0) * (1.0 - gravel), d0)
-    den = 1.0 + 3.0 * want
-    x = np.where(den > 0.2, (want - d0) / np.maximum(den, 0.2), 0.0)  # the share of path that leaves this much more sand than earth
+    want = np.where(m, d0 + (np.where(m, delta, 0.0) - d0) * np.maximum(1.0 - gravel, 0.0), d0)
+    x = (want - d0) / np.maximum(5.0 / 3.0 + 3.0 * want, 0.5)  # the share of path that leaves this much more sand than earth
     k = np.clip(np.floor((x * total - p) / 3.0 + 0.5).astype(np.int64), 0, e // 7)
     k = np.where(want > d0, k, 0)
     e, p, slow = e - 4 * k, p + 3 * k, slow + k
-    den = 1.0 - 3.0 * want
-    x = np.where((want < d0) & (den > 0.2), (d0 - want) / np.maximum(den, 0.2), 0.0)
+    x = np.maximum(d0 - want, 0.0) / np.maximum(1.0 - 3.0 * want, 0.35) * smoothstep(0.15, 0.3, e / total)  # no earth to show: no change
     share = np.clip(np.floor(x * total + 0.5).astype(np.int64), 0, slow // 2)  # sand hidden behind as much sand_wet
     wet = np.floor(np.clip(pale, 0.0, 1.0) * slow + 0.5).astype(np.int64)
     wet = np.where(pale > 0.5, np.minimum(wet, slow - share), np.maximum(wet, share))
