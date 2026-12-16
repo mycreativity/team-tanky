@@ -1,0 +1,24 @@
+{
+  "items": [
+    {"kind":"heap","x":274,"z":209,"heading":0.88,"group":"yard"},
+    {"kind":"car","x":274,"z":192,"heading":-1.896,"group":"yard"},
+    {"kind":"bars","x":274,"z":222,"heading":-0.759,"group":"yard"},
+    {"kind":"heap","x":275,"z":114,"heading":-2.778,"group":"yard"},
+    {"kind":"car","x":270,"z":125,"heading":-0.602,"group":"yard"},
+    {"kind":"bars","x":273,"z":104,"heading":2.353,"group":"yard"},
+    {"kind":"heap","x":273,"z":232,"heading":2.576,"group":"yard"},
+    {"kind":"bars","x":278,"z":264,"heading":-2.074,"group":"yard"},
+    {"kind":"car","x":160,"z":158,"heading":0.537,"group":"route","pair":1},
+    {"kind":"car","x":384,"z":166,"heading":1.883,"group":"route","pair":1},
+    {"kind":"bars","x":182,"z":140,"heading":-0.853,"group":"route","pair":2},
+    {"kind":"bars","x":356,"z":176,"heading":-2.09,"group":"route","pair":2},
+    {"kind":"car","x":150,"z":72,"heading":0.66,"group":"scout","pair":3},
+    {"kind":"car","x":426,"z":62,"heading":2.778,"group":"scout","pair":3},
+    {"kind":"bars","x":182,"z":246,"heading":-0.6,"group":"scout","pair":4},
+    {"kind":"bars","x":400,"z":250,"heading":2.337,"group":"scout","pair":4},
+    {"kind":"heap","x":222,"z":236,"heading":2.46,"group":"scout","pair":5},
+    {"kind":"heap","x":338,"z":242,"heading":-2.925,"group":"scout","pair":5},
+    {"kind":"car","x":214,"z":84,"heading":0.471,"group":"scout","pair":6},
+    {"kind":"car","x":326,"z":88,"heading":1.397,"group":"scout","pair":6}
+  ]
+}
