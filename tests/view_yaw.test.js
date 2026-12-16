@@ -54,6 +54,8 @@ test('online_game.js turns the view where the camera goes to the own base, never
   assert.ok(own.indexOf('seatView(side)') > 0, 'focusOwn turns the view');
   assert.ok(own.indexOf('seatView(side)') < own.indexOf('holdView'), 'before ?view is kept');
   assert.ok(own.indexOf('seatView(side)') < own.indexOf('glide('), 'before the glide starts');
+  // The welcome after Leave match gives no seat: focusOwn does nothing then, so the view is turned back here.
+  assert.match(body('onWelcome(msg)', '\n    },'), /\n\s*if \(seated\(\) && side !== focusedSide\) focusOwn\(null\);\n\s*else seatView\(side\);/);
   assert.ok(!body('onSnap(msg)', '\n    },').includes('seatView'));
   assert.ok(!body('\n    frame(time, viewRect', '\n    },').includes('seatView'));
 });

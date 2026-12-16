@@ -17,7 +17,7 @@
 // with a `field` (closed in by slopes, #226) it goes on at the height of the level's edge and
 // fades to the haze colour within FIELD_FADE metres (FIELD_PARS).
 // On a level with `camera` the view is turned (view_yaw.js): setViewYaw() turns the painted
-// ground's projection with it (the TURNED_* sources below).
+// ground's projection with it (turnedGround() below).
 //
 // Shading (research section 2), in linear colour:
 //   albedo * (sun * max(dot(N, L), 0) * min(bakedSun, liveShadow)
@@ -44,7 +44,7 @@
 // which runs on webglcontextrestored: the Level is the authority, the GPU only a copy.
 
 import * as THREE from 'three';
-import { applyHaze, GROUND_LIGHT, LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL, GROUND_SHADOW_PARS } from './stage.js';
+import { applyHaze, fogOfWar, GROUND_LIGHT, LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL, GROUND_SHADOW_PARS } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 import { viewAxes } from './view_yaw.js';
@@ -491,7 +491,8 @@ ${ALBEDO_PAINTED}
 // "camera") the same sources run with their ground coordinates turned first: x the distance along screen right, z along the
 // ground towards the camera. They are made from the sources above by replacement, not by a branch in them: the levels
 // without a yaw keep their exact program, and their far bakes their hash (GROUND_ALBEDO_SOURCE). The path texture's turns
-// are world directions, so they get the yaw added.
+// are world directions, so they get the yaw added. turnedGround() makes them when the first level with `camera` asks, so a
+// line that no longer matches stops such a level only (and tests/terrain_surface.test.js, which builds them).
 const TURN_PARS = /* glsl */ `
 uniform vec2 uViewTurn; // cos and sin of the view's yaw (view_yaw.js)
 vec2 viewTurn(vec2 v) { return vec2(v.x * uViewTurn.x - v.y * uViewTurn.y, v.x * uViewTurn.y + v.y * uViewTurn.x); }
@@ -506,15 +507,6 @@ function swapped(source, pairs) {
 }
 const PROJECTION = `vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);`;
 const TURNED_PROJECTION = `vec2 vt = viewTurn(vTerrain.xz);\n    vec2 pw = vec2(vt.x, vt.y - ${TAN_40.toFixed(4)} * vTerrain.y);`;
-const TURNED_PAINTED = swapped(ALBEDO_PAINTED, [
-  [PROJECTION, TURNED_PROJECTION],
-  ['vec2 ps = vec2(vTerrain.z, -vTerrain.y);', 'vec2 ps = vec2(vt.y, -vTerrain.y);'],
-  ['bakeGradients(terrainN,', 'bakeGradients(vec3(viewTurn(terrainN.xz), terrainN.y).xzy,'],
-  ['abs(terrainN.x)', 'abs(viewTurn(terrainN.xz).x)'],
-  ['vec2 q = vec2(vTerrain.x + 0.7 * vTerrain.y, vTerrain.z - 0.7 * vTerrain.y);', 'vec2 q = vec2(vt.x + 0.7 * vTerrain.y, vt.y - 0.7 * vTerrain.y);'],
-  ['pathTurns(wxz) :', 'pathTurns(wxz) + vec3(vec2(atan(uViewTurn.y, uViewTurn.x)), 0.0) :'],
-]);
-const TURNED_BAKE_FRAGMENT = swapped(BAKE_FRAGMENT, [[ALBEDO_PAINTED, TURNED_PAINTED], ['void main() {', `${TURN_PARS}void main() {`]]);
 
 /**
  * Everything the far bake's albedo depends on in code: the GLSL the bake runs and the constants that become
@@ -523,7 +515,7 @@ const TURNED_BAKE_FRAGMENT = swapped(BAKE_FRAGMENT, [[ALBEDO_PAINTED, TURNED_PAI
  * hashed in place of `fragment` for a level with a turned camera.
  */
 export const GROUND_ALBEDO_SOURCE = Object.freeze({
-  vertex: BAKE_VERTEX, fragment: BAKE_FRAGMENT, turnedFragment: TURNED_BAKE_FRAGMENT,
+  vertex: BAKE_VERTEX, fragment: BAKE_FRAGMENT, get turnedFragment() { return turnedGround().bake; },
   constants: { colours: GROUND_COLORS, channels: GROUND, tints: [GRASS_DRY_TINT, GRASS_LUSH_TINT, MOSS_COLOR], metres: TEXTURE_METRES, contrast: TEXTURE_CONTRAST, saturation: TEXTURE_SATURATION },
 });
 
@@ -538,7 +530,7 @@ export function createAlbedoBakeMaterial(uniforms) {
     uniforms: { ...uniforms, uBakeStep: { value: 0.125 }, uBakeRect: { value: new THREE.Vector4() } },
     defines: { GROUND_BAKE: '' },
     vertexShader: BAKE_VERTEX,
-    fragmentShader: uniforms.uViewTurn ? TURNED_BAKE_FRAGMENT : BAKE_FRAGMENT,
+    fragmentShader: uniforms.uViewTurn ? turnedGround().bake : BAKE_FRAGMENT,
     depthTest: false,
     depthWrite: false,
   });
@@ -564,7 +556,6 @@ ${WATER_MASK}
     gMpp = max(length(dFdx(pw)), length(dFdy(pw)));
   }
 `;
-const TURNED_FAR = swapped(ALBEDO_FAR, [[PROJECTION, TURNED_PROJECTION]]);
 
 // Lighting (research section 2) from diffuseColor, terrainN and the bake at tuv. Shared with
 // the decals, so they are lit exactly like the ground under them.
@@ -612,12 +603,33 @@ const WATER = /* glsl */ `
   }
 `;
 
-const TURNED_WATER = swapped(WATER, [['tNoise(vTerrain.xz * vec2(0.35, 1.4))', 'tNoise(viewTurn(vTerrain.xz) * vec2(0.35, 1.4))']]);
+let turnedSources = null;
+/** The sources above for a turned view: {painted, bake, far, water}, made at the first call. */
+export function turnedGround() {
+  if (turnedSources) return turnedSources;
+  const painted = swapped(ALBEDO_PAINTED, [
+    [PROJECTION, TURNED_PROJECTION],
+    ['vec2 ps = vec2(vTerrain.z, -vTerrain.y);', 'vec2 ps = vec2(vt.y, -vTerrain.y);'],
+    ['bakeGradients(terrainN,', 'bakeGradients(vec3(viewTurn(terrainN.xz), terrainN.y).xzy,'],
+    ['abs(terrainN.x)', 'abs(viewTurn(terrainN.xz).x)'],
+    ['vec2 q = vec2(vTerrain.x + 0.7 * vTerrain.y, vTerrain.z - 0.7 * vTerrain.y);', 'vec2 q = vec2(vt.x + 0.7 * vTerrain.y, vt.y - 0.7 * vTerrain.y);'],
+    ['pathTurns(wxz) :', 'pathTurns(wxz) + vec3(vec2(atan(uViewTurn.y, uViewTurn.x)), 0.0) :'],
+  ]);
+  turnedSources = {
+    painted,
+    bake: swapped(BAKE_FRAGMENT, [[ALBEDO_PAINTED, painted], ['void main() {', `${TURN_PARS}void main() {`]]),
+    far: swapped(ALBEDO_FAR, [[PROJECTION, TURNED_PROJECTION]]),
+    water: swapped(WATER, [['tNoise(vTerrain.xz * vec2(0.35, 1.4))', 'tNoise(viewTurn(vTerrain.xz) * vec2(0.35, 1.4))']]),
+  };
+  return turnedSources;
+}
 
-// The ground outside a level with a `field` (#226): it goes on at the height of the level's edge (VERTEX_PARS,
-// TERRAIN_FIELD) and fades within FIELD_FADE metres to the colour of the horizon (the haze's, stage.js createSky), after the
-// fog of war, which knows nothing out there. Where the fade is full nothing is read (FIELD_SKIP, at the start of main).
-const FIELD_FADE = 30;
+// The ground outside a level with a `field` (#226): it goes on at the height of the level's edge (VERTEX_PARS, TERRAIN_FIELD;
+// mirrored slopes would fall away and show a ridge against the haze), painted and shaded as the level mirrored there
+// (mirrorOutside; the edge's own texels drawn on and on would be stripes). It fades within FIELD_FADE metres to the colour of
+// the horizon (the haze's, stage.js createSky), after the fog of war, which knows nothing out there: while there is fog, the
+// haze is fogged as unseen ground is. Where the fade is full nothing is read (FIELD_SKIP, at the start of main).
+const FIELD_FADE = 22, FIELD_FOG_DIM = 0.6; // metres; how dark the haze is before the fog of war's treatment
 const FIELD_PARS = /* glsl */ `
 uniform vec4 uLevelRect; // minX, minZ, maxX, maxZ
 float fieldOutside() { // 0 on the level, 1 from FIELD_FADE metres outside it
@@ -625,7 +637,13 @@ float fieldOutside() { // 0 on the level, 1 from FIELD_FADE metres outside it
 }
 vec3 fieldHaze() {
   float s = max(dot(normalize(vTerrain.xz - cameraPosition.xz + 1e-4), uHazeSunDir), 0.0);
-  return mix(uHazeAway, uHazeSun, s * s * s);
+  vec3 haze = mix(uHazeAway, uHazeSun, s * s * s);
+  if (uFogAmt > 0.0) { // from a haze as dark as hazy ground, or the fogged haze would still be the brightest thing in view
+    haze *= ${FIELD_FOG_DIM.toFixed(1)};
+    ${fogOfWar('haze')}
+    haze = mix(haze, fogged, uFogAmt);
+  }
+  return haze;
 }
 `;
 const FIELD_SKIP = /* glsl */ `
@@ -1134,6 +1152,14 @@ function dataTexture(data, width, height, format, type) {
   return t;
 }
 
+/** On a level with a `field`: the ground's maps go on mirrored beside the level (FIELD_PARS). Before their first upload. */
+function mirrorOutside(uniforms) {
+  for (const k of ['uHeight', 'uGroundA', 'uGroundB', 'uBake', 'uWater', 'uPathDir']) {
+    const t = uniforms[k]?.value;
+    if (t) t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+  }
+}
+
 /** The height the texture stores as 0: the middle of the level's range, in whole metres. */
 export const heightOffsetOf = ({ min, max }) => Math.round((min + max) / 2);
 /** The height texture's half floats: heights less `offset`. Hashed for the far bake by what it returns (tools/textures/ground_far_inputs.mjs). */
@@ -1246,6 +1272,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   const turned = !!level.camera, field = !!level.field; // a turned view, and ground beside the level (above)
   if (turned) uniforms.uViewTurn = { value: new THREE.Vector2(1, 0) };
   if (field) uniforms.uLevelRect = { value: new THREE.Vector4(level.minX, level.minZ, level.minX + level.width, level.minZ + level.depth) };
+  if (field) mirrorOutside(uniforms);
 
   const light = quality.ground === 'light';
   /** The ground's material: the full painted (or flat) albedo, or with `farAlbedo` the far bake's (#213). Light, water, wear, grid and haze alike. */
@@ -1258,10 +1285,10 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
         .replace('#include <begin_vertex>', VERTEX_MAIN);
       const pars = farAlbedo ? FAR_PARS
         : (ground && (quality.textures === 'lite' || light) ? '#define GROUND_LITE\n' : '') + (ground && light ? '#define GROUND_LIGHT\n' : '') + (ground ? TEXTURE_PARS : '');
-      const albedo = farAlbedo ? (turned ? TURNED_FAR : ALBEDO_FAR) : ground ? (turned ? TURNED_PAINTED : ALBEDO_PAINTED) : ALBEDO_FLAT;
+      const albedo = farAlbedo ? (turned ? turnedGround().far : ALBEDO_FAR) : ground ? (turned ? turnedGround().painted : ALBEDO_PAINTED) : ALBEDO_FLAT;
       shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + (groundShadow ? GROUND_SHADOW_PARS : '') + FLAT_PARS + (turned ? TURN_PARS : '') + pars + (field ? FIELD_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
         .replace('#include <color_fragment>', ALBEDO_BEGIN + albedo + (wear ? (light ? WEAR_ALBEDO_LIGHT : wearAlbedo(!!ground)) : ''))
-        .replace('#include <lights_fragment_begin>', (groundShadow ? TERRAIN_GLSL.lightMask : LIGHT) + (ground ? (turned ? TURNED_WATER : WATER) : '') + (wear && !light ? WEAR_LIGHT : ''))
+        .replace('#include <lights_fragment_begin>', (groundShadow ? TERRAIN_GLSL.lightMask : LIGHT) + (ground ? (turned ? turnedGround().water : WATER) : '') + (wear && !light ? WEAR_LIGHT : ''))
         .replace('#include <lights_fragment_maps>', '')
         .replace('#include <lights_fragment_end>', '')
         .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
@@ -1476,8 +1503,9 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     }
     if (farBake) {
       uniforms.uGroundFar.value.dispose();
-      uniforms.uGroundFar.value = makeGroundFarTexture(farBake);
+      uniforms.uGroundFar.value = makeGroundFarTexture(farBake, field);
     }
+    if (field) mirrorOutside(uniforms);
     gridOverlay.rebuild();
   }
 

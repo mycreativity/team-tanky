@@ -10,7 +10,7 @@
 // Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
 // the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest
 // (280 m on a level with a "field", #226);
-// on anything else 40 m to the whole level. They follow the device, not the preset, and
+// on anything else 40 m to the whole level (with a "field": its extent across the screen plus 200 m). They follow the device, not the preset, and
 // ?view=overview on a phone starts at the 350 m limit.
 //
 // URL options:
@@ -112,7 +112,8 @@ import { createCameraRig } from './render/camera_rig.js';
 import { createDrift, driftPath, driftStops } from './render/drift.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { viewYaw } from './render/view_yaw.js';
-import { FIELD_OVERHANG } from './render/camera_math.js';
+import { FIELD_OVERHANG, FIELD_MARGIN } from './render/camera_math.js';
+import { projectInto, projectToScreen } from './render/screen_point.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
@@ -361,7 +362,7 @@ async function main() {
       const gl = stage.renderer.getContext();
       for (;;) { // a context lost now or during the upload: again once three.js has set itself up anew
         if (gl.isContextLost()) await new Promise((r) => canvas.addEventListener('webglcontextrestored', r, { once: true }));
-        const texture = makeGroundFarTexture(far), t0 = performance.now();
+        const texture = makeGroundFarTexture(far, !!level.field), t0 = performance.now();
         const failed = params.has('debug') && params.get('astc') === 'fail' ? 'forced by ?astc=fail' : verifyUpload(stage.renderer, [texture]);
         if (!failed) {
           console.info(`far bake of the ground ready, uploaded in ${(performance.now() - t0).toFixed(1)} ms`);
@@ -580,6 +581,7 @@ async function main() {
     focusBounds: level.field ?? bounds, // the focus stays on the level, or on its field
     overhang: level.field ? FIELD_OVERHANG : undefined, // and a wide view is filled with the field
     minViewWidth: zoom.min, maxViewWidth: zoom.max,
+    margin: level.field ? FIELD_MARGIN : undefined, // nor does it get much wider than the field
     yaw: viewYaw(level, sandbox ? play.side : null), // online the seat is not known yet (turnView)
     ground: createCameraGround(level, propShapes(level.props, profileOf)),
   });
@@ -592,6 +594,10 @@ async function main() {
     requestRender();
   }
   terrain.setViewYaw(rig.yaw);
+  if (sandbox) { // whoever switches the side (the West / East switch, tanky.sandbox.setSide): the view turns with it
+    const setSide = play.setSide;
+    play.setSide = (side) => { setSide(side); turnView(side); };
+  }
   applyViewParam(rig, level, params.get('view'), play ? play.startView() : null);
   // Screen effects (tilt-shift, contact shadows, veil, sun glow); effects:off draws the plain path.
   const effects = quality.effects === 'on'
@@ -895,7 +901,6 @@ async function main() {
       onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);
-        turnView(side);
         const c = play.centroid(side);
         if (c) { rig.focus.x = c.x; rig.focus.z = c.z; rig.update(); }
         requestRender();
@@ -1759,37 +1764,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   return play;
 }
 
-/** projectToScreen without allocating: writes {x, y, onScreen} of world point `p` into `out`; false behind the camera. */
-const _pi = new THREE.Vector3();
-function projectInto(camera, p, size, out) {
-  _pi.set(p.x, p.y, p.z).project(camera);
-  if (_pi.z > 1 || _pi.z < -1) return false;
-  out.x = ((_pi.x + 1) / 2) * size.width;
-  out.y = ((1 - _pi.y) / 2) * size.height;
-  out.onScreen = out.x >= 0 && out.x <= size.width && out.y >= 0 && out.y <= size.height;
-  return true;
-}
-
 const _size = new THREE.Vector2();
-
-/**
- * A world point {x, y, z} on a w x h viewport (CSS px): {x, y, r, onScreen}, or null behind the
- * camera. `radius` (metres, optional): r is how many px that is at the point, measured
- * sideways on screen (along the camera's right), else 0.
- */
-const _proj = new THREE.Vector3();
-function projectToScreen(camera, p, size, radius = 0) {
-  _proj.set(p.x, p.y, p.z).project(camera);
-  if (_proj.z > 1 || _proj.z < -1) return null;
-  const x = ((_proj.x + 1) / 2) * size.width, y = ((1 - _proj.y) / 2) * size.height;
-  let r = 0;
-  if (radius > 0) {
-    const e = camera.matrixWorld.elements; // its first column is the camera's right, level with the ground
-    _proj.set(p.x + radius * e[0], p.y + radius * e[1], p.z + radius * e[2]).project(camera);
-    r = Math.hypot(((_proj.x + 1) / 2) * size.width - x, ((1 - _proj.y) / 2) * size.height - y);
-  }
-  return { x, y, r, onScreen: x >= 0 && x <= size.width && y >= 0 && y <= size.height };
-}
 
 /** Furthest distance from the focus to where a screen corner meets the focus plane. */
 function shadowRadius(rig, size) {

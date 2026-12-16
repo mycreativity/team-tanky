@@ -28,6 +28,7 @@ export function cameraClearance(d) {
 }
 
 export const FIELD_OVERHANG = 60; // metres beside the field at most, at either end of the screen's horizontal centre line (camera_rig.js)
+export const FIELD_MARGIN = 200; // metres the widest view may be wider than the field is across the screen (camera_rig.js)
 
 /**
  * The range [from, to] of the focus across the screen on a field from `lo` to `hi`, for a view `width` metres wide: at most

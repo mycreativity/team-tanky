@@ -19,7 +19,7 @@ import {
   createCameraGround, propShapes, shapeHeightAt, radialProfile, MOVER_HEIGHT, PROFILE_STEP,
 } from '../src/render/camera_ground.js';
 import {
-  focusBlend, focusRange, cameraClearance, clearanceDisc, solveDistance, FOLLOW_FULL, FOLLOW_NONE, FIELD_OVERHANG,
+  focusBlend, focusRange, cameraClearance, clearanceDisc, solveDistance, FOLLOW_FULL, FOLLOW_NONE, FIELD_OVERHANG, FIELD_MARGIN,
 } from '../src/render/camera_math.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -512,12 +512,35 @@ test('setYaw turns the view about its focus and measures the widest zoom again',
   assert.equal(rig.maxViewWidth, wide);
 });
 
+test('the clearance looks at the ground the turned view has behind and before it: a ridge there lifts the camera as it does along -Z', () => {
+  // A ground described in the view's own directions: u along screen right, b backward; a ridge behind the focus, a hill before it.
+  const high = (u, b, r) => (b + r > 170 && b - r < 260 ? 60 : 0) + (b - r < -80 && b + r > -120 && Math.abs(u) < 60 + r ? 20 : 0);
+  const make = (yaw) => {
+    const c = Math.round(Math.cos(yaw)), s = Math.round(Math.sin(yaw));
+    const at = (x, z, r) => high(x * c - z * s, x * s + z * c, r);
+    const all = { minX: -2000, maxX: 2000, minZ: -2000, maxZ: 2000 };
+    const rig = createCameraRig(PHONE, all, { focusY: 0, minViewWidth: 20, maxViewWidth: 400, ground: { top: 60, height: at, ceiling: at }, yaw });
+    return (u, b, w) => { place(rig, u * c + b * s, -u * s + b * c, w); return [rig.distance(), rig.focusY, rig.viewDistance()]; };
+  };
+  const north = make(0);
+  let lifted = 0;
+  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
+    const turned = make(yaw);
+    for (let u = -100; u <= 100; u += 50) for (let b = 0; b <= 300; b += 5) for (const w of [30, 60, 120, 250]) {
+      const want = north(u, b, w), got = turned(u, b, w);
+      if (want[0] > want[2] + 1e-6) lifted++;
+      for (let i = 0; i < 3; i++) assert.ok(Math.abs(got[i] - want[i]) < 1e-6, `yaw ${yaw}, ${u} right, ${b} back, ${w} m: ${got} instead of ${want}`);
+    }
+  }
+  assert.ok(lifted > 20, `the ridge lifts the camera in ${lifted} of the views`);
+});
+
 // ---- a level closed in by slopes (level.json `field`): a wide view stays filled with the field ----
 
 const VALLEY = { minX: 0, minZ: 0, maxX: 460, maxZ: 295 }, FIELD = { minX: 25, maxX: 435, minZ: 25, maxZ: 270 };
-const valleyRig = (aspect, yaw) => {
-  const zoom = zoomLimits(true, { field: FIELD });
-  return createCameraRig(aspect, VALLEY, { focusY: 3, focusBounds: FIELD, overhang: FIELD_OVERHANG, minViewWidth: zoom.min, maxViewWidth: zoom.max, yaw });
+const valleyRig = (aspect, yaw, phone = true) => {
+  const zoom = zoomLimits(phone, { field: FIELD });
+  return createCameraRig(aspect, VALLEY, { focusY: 3, focusBounds: FIELD, overhang: FIELD_OVERHANG, margin: FIELD_MARGIN, minViewWidth: zoom.min, maxViewWidth: zoom.max, yaw });
 };
 
 test('focusRange: the whole field close in, less of it as the view widens, its middle when the view is wider than that', () => {
@@ -576,4 +599,50 @@ test('zoomLimits: a phone sees at most 280 m on a level with a field, 350 m on a
   assert.deepEqual(zoomLimits(true, { field: FIELD }), { min: 30, max: 280 });
   assert.equal(zoomLimits(true, { field: null }), ZOOM_LIMITS.phone);
   assert.equal(zoomLimits(false, { field: FIELD }), ZOOM_LIMITS.desktop);
+});
+
+test('the widest zoom on a desktop is the field across the screen plus 200 m, at either yaw; a level without a field keeps its own', async () => {
+  assert.equal(FIELD_MARGIN, 200);
+  for (const aspect of [LAPTOP, PHONE]) {
+    const rig = valleyRig(aspect, -Math.PI / 2, false);
+    for (const [yaw, width] of [[-Math.PI / 2, 445], [Math.PI / 2, 445], [0, Math.min(610, valleyWhole(aspect))]]) {
+      rig.setYaw(yaw);
+      assert.ok(Math.abs(rig.maxViewWidth - width) < 1e-6, `yaw ${yaw}: ${rig.maxViewWidth}`);
+      rig.setAspect(aspect);
+      rig.zoomAt(1e-3, null);
+      assert.ok(Math.abs(rig.viewWidth - width) < 1e-6);
+    }
+    rig.setYaw(Math.PI / 2);
+    rig.liftWidthCap(true); // a Scorpion aims: the whole level
+    assert.ok(rig.maxViewWidth > 445);
+    rig.liftWidthCap(false);
+    assert.ok(Math.abs(rig.maxViewWidth - 445) < 1e-6);
+  }
+  assert.equal(valleyRig(PHONE, Math.PI / 2).maxViewWidth, 280);
+});
+/** The width that shows all of VALLEY along -Z: what limits a level without a margin. */
+function valleyWhole(aspect) { return createCameraRig(aspect, VALLEY, { focusY: 3 }).maxViewWidth; }
+
+test('on purpose: pinching out beside the border of a field slides the view towards the field, without a jump, and not at all far from the border', () => {
+  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
+    /** Pinches out from 60 m to the widest in steps of 1 % about the screen centre; how far the focus slid in each step. */
+    const slides = (z) => {
+      const rig = valleyRig(PHONE, yaw);
+      place(rig, 230, z, 60);
+      const out = [];
+      while (rig.viewWidth < 280 - 1e-6) {
+        const before = { ...rig.focus }, w = rig.viewWidth;
+        rig.zoomAt(1 / 1.01, rig.focusPlanePoint(SIZE.w / 2, SIZE.h / 2, SIZE.w, SIZE.h));
+        assert.ok(Math.abs(rig.focus.x - before.x) < 1e-6, 'never along the view');
+        out.push({ by: rig.focus.z - before.z, wider: rig.viewWidth - w });
+      }
+      return { out, end: rig.focus.z };
+    };
+    for (const [z, inward, end] of [[25, 1, 105], [60, 1, 105], [270, -1, 190]]) {
+      const s = slides(z);
+      assert.ok(Math.abs(s.end - end) < 1e-6, `from z ${z} to ${s.end}`);
+      for (const { by, wider } of s.out) assert.ok(by * inward >= -1e-6 && Math.abs(by) <= wider / 2 + 1e-6, `from z ${z}: a step ${wider} m wider slid ${by} m`);
+    }
+    for (const z of [105, 147, 190]) for (const { by } of slides(z).out) assert.ok(Math.abs(by) < 1e-6, `from z ${z}: slid ${by} m`);
+  }
 });

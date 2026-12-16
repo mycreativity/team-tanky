@@ -44,11 +44,12 @@ const CLEARANCE_STEPS = 6; // rounds of backing away (each one can only move the
  * @param {number} aspect width / height of the viewport
  * @param {{minX, minZ, maxX, maxZ}} bounds the area the overview shows in full
  * @param {{focusY?: number, focusBounds?: {minX, minZ, maxX, maxZ}, minViewWidth?: number,
- *   maxViewWidth?: number, overhang?: number, yaw?: number, ground?: {height(x, z, r): number, ceiling(x, z, r): number, top: number}}} [opts]
+ *   maxViewWidth?: number, overhang?: number, margin?: number, yaw?: number, ground?: {height(x, z, r): number, ceiling(x, z, r): number, top: number}}} [opts]
  *   height of the focus plane at wide zoom (default 0), the rectangle the focus stays in
  *   (default bounds), the zoom limits in metres of view width (default MIN_VIEW_WIDTH and the
  *   width that shows all of bounds), how far beside focusBounds
- *   the view's centre line may reach (metres; default: no limit), the yaw at the start (default 0), and the level's ground (camera_ground.js; without it the
+ *   the view's centre line may reach (metres; default: no limit), how much wider than focusBounds' extent across the screen
+ *   the view may get (metres; default: no limit), the yaw at the start (default 0), and the level's ground (camera_ground.js; without it the
  *   focus plane is always focusY and nothing keeps the camera clear of the ground)
  */
 export function createCameraRig(aspect, bounds, opts = {}) {
@@ -62,11 +63,20 @@ export function createCameraRig(aspect, bounds, opts = {}) {
   let yaw = opts.yaw ?? 0;
   let axes = viewAxes(yaw); // forward (fx, fz) and screen right (rx, rz) on the ground
   camera.rotation.set(-TILT, yaw, 0, 'YXZ');
+  const margin = opts.margin ?? Infinity;
   let maxViewWidth = DEFAULT_VIEW_WIDTH;
   let capLifted = false; // liftWidthCap
   let focusY = baseY; // the focus height of the current placement
   let liftedDistance = 0; // the camera's real distance from the focus (at least viewDistance())
 
+  /** True when the screen's width runs along x, false when it runs along z. */
+  const acrossX = () => Math.abs(axes.rx) > Math.abs(axes.rz);
+  /** The widest view at the current aspect and yaw. */
+  function widest() {
+    if (capLifted) return fitWidth();
+    const extent = acrossX() ? fb.maxX - fb.minX : fb.maxZ - fb.minZ;
+    return Math.max(minWidth, Math.min(fitWidth(), widthCap, extent + margin));
+  }
   /** Metres of view width per metre of distance at the current aspect. */
   const widthPerDistance = () => 2 * camera.aspect * TAN_HALF_VFOV;
   /** The focus height for a focus at (x, z) and a view width w. */
@@ -97,7 +107,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
 
     setAspect(a) {
       camera.aspect = a;
-      maxViewWidth = Math.min(fitWidth(), capLifted ? Infinity : widthCap);
+      maxViewWidth = widest();
       rig.update();
     },
 
@@ -106,18 +116,18 @@ export function createCameraRig(aspect, bounds, opts = {}) {
       yaw = y;
       axes = viewAxes(y);
       camera.rotation.set(-TILT, y, 0, 'YXZ');
-      maxViewWidth = Math.min(fitWidth(), capLifted ? Infinity : widthCap);
+      maxViewWidth = widest();
       rig.update();
     },
 
     /**
-     * Lifts opts.maxViewWidth (a phone's 350 m) while `on`, so the whole of `bounds` fits: a Scorpion aiming (story 01, owner
+     * Lifts opts.maxViewWidth (a phone's 350 m) and opts.margin while `on`, so the whole of `bounds` fits: a Scorpion aiming (story 01, owner
      * 10 December 2026: the whole island in view). Off again, the view is clamped back at the next update().
      */
     liftWidthCap(on) {
       if (capLifted === !!on) return;
       capLifted = !!on;
-      maxViewWidth = Math.min(fitWidth(), capLifted ? Infinity : widthCap);
+      maxViewWidth = widest();
     },
 
     panByPixels(dx, dy, viewportW, viewportH) {
@@ -185,7 +195,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
     /** Applies the limits and moves the camera. */
     update() {
       rig.viewWidth = clamp(rig.viewWidth, minWidth, maxViewWidth);
-      const across = Math.abs(axes.rx) > Math.abs(axes.rz); // the screen's width runs along x (else along z)
+      const across = acrossX();
       const w = rig.viewWidth;
       const [x0, x1] = across && overhang < Infinity ? focusRange(fb.minX, fb.maxX, w, overhang) : [fb.minX, fb.maxX];
       const [z0, z1] = !across && overhang < Infinity ? focusRange(fb.minZ, fb.maxZ, w, overhang) : [fb.minZ, fb.maxZ];
@@ -258,7 +268,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
     return Math.max(minWidth, hi);
   }
 
-  maxViewWidth = Math.min(fitWidth(), widthCap);
+  maxViewWidth = widest();
   rig.update();
   return rig;
 }
