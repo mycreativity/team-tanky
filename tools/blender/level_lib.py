@@ -381,6 +381,8 @@ class Level:
         # fn(kind, x, z, scale, tint) -> (kind, scale, tint), or None to refuse the spot: lets a level
         # dress fill_detail's props to the ground they land on (island_04's desert); None = as the rules say.
         self.detail_rule = None
+        self.ground_contrast = None  # {channel: 0..2}: the texture's contrast on this level, level.json "groundContrast" (optional)
+        self.ground_rule = None  # fn(ground bytes (nz, nx, 8)) -> the bytes to export: a last repaint (optional)
         self.ground_colors = None  # {channel: "#rrggbb"}: this level's own flat colours, level.json "groundColors" (optional)
         self.view = None  # the opening view (x, z, width), exported as level.json "view"
         self.sites = []  # {kind, x, z, r}, exported sorted as level.json "sites" (site())
@@ -887,6 +889,9 @@ class Level:
         self.check_paths(metres)
         self.check_sites(metres)
         gb = self.ground_bytes()
+        if self.ground_rule is not None:
+            gb = self.ground_rule(gb)
+            assert gb.dtype == np.uint8 and np.all(gb.sum(axis=2, dtype=np.int64) == 255)
         self.check_ramps(metres, gb)
         os.makedirs(folder, exist_ok=True)
         shore = self.shore_bytes(metres)
@@ -935,6 +940,9 @@ class Level:
         if self.ground_colors:
             assert all(k in GROUND for k in self.ground_colors), self.ground_colors
             meta["groundColors"] = {k: self.ground_colors[k] for k in GROUND if k in self.ground_colors}
+        if self.ground_contrast:
+            assert all(k in GROUND for k in self.ground_contrast), self.ground_contrast
+            meta["groundContrast"] = {k: self.ground_contrast[k] for k in GROUND if k in self.ground_contrast}
         if self.sites:
             meta["sites"] = [{"kind": s["kind"], "x": _num(s["x"]), "z": _num(s["z"]), "r": _num(s["r"])}
                              for s in sorted(self.sites, key=lambda s: (s["kind"], s["x"], s["z"]))]

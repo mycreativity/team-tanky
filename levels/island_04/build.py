@@ -45,7 +45,9 @@ Review views:
     wreck, lighthouse       &view=445,268,130 and &view=74,152,130
 """
 
+import json
 import math
+import os
 
 import numpy as np
 
@@ -168,6 +170,7 @@ ROCK_FLAT = ("rock_coast_a", 0.85, (2.1, 1.3, 0.63))
 DESERT_ROCKS = [(330, 112, 0.5, ROCK_LARGE), (340, 119, 1.9, ROCK_SMALL), (466, 230, 2.6, ROCK_LARGE), (455, 237, 0.3, ROCK_SMALL),
                 (346, 219, 0.9, ROCK_FLAT), (310, 270, 2.8, ROCK_TALL), (459, 97, 0.2, ROCK_LARGE), (471, 109, 1.2, ROCK_FLAT)]
 DESERT_TINT = (2.05, 1.3, 0.64)  # loose stones and boulders in the desert
+BED_TINT = (2.2, 1.45, 0.74)  # the riverbed's stones: the same, paler
 SCRUB_TINT = (1.75, 1.02, 0.62)  # dry bushes and tufts there
 GREY_ROCKS = [(207, 121, 0.6, ("rock_tor_c", 0.8, None))]
 PALMS = [("palm_a", -17, -5), ("palm_b", -20, 1), ("palm_c", -15, 7), ("palm_b", -6, 13), ("palm_a", 2, 14), ("palm_a", 14, 9),
@@ -185,8 +188,14 @@ THICKETS = [(134, 108, 6, 6), (150, 118, 4, 3), (178, 180, 6, 6), (200, 176, 4, 
             (92, 172, 4, 3), (240, 52, 5, 4), (134, 264, 5, 4)]
 
 # This level's own colours (level.json groundColors; the textures stay the shared ones): the sand
-# ochre; sand_wet, the damp line of other coasts, is the salt here (damp sand is painted earth).
-GROUND_COLORS = {"sand": "#cfa566", "sand_wet": "#e2d8c2"}
+# ochre, rock (the stony bed) warm; sand_wet, the damp line of other coasts, is the salt here (damp sand is painted earth).
+GROUND_COLORS = {"sand": "#cfa566", "sand_wet": "#ecdcb8", "rock": "#ab9676"}
+GROUND_CONTRAST = {"sand_wet": 0.06, "rock": 0.6}  # its texture is long straight strokes: on the salt and the silt only a hint of them
+
+# Wind ripples beside the ones in the dunes' direction: (x, z, half length, half width, the way their lines run, metres a ripple).
+RIPPLES = [(404.0, 139.0, 15.0, 9.0, 0.5, 1.9), (474.0, 138.0, 10.0, 17.0, -0.5, 3.1), (366.0, 206.0, 17.0, 8.0, 0.15, 2.2), (332.0, 92.0, 13.0, 8.0, -0.3, 2.0),
+           (398.0, 211.0, 9.0, 6.0, 1.1, 1.7)]
+YARD = 15.0  # metres of packed earth round an HQ, where no ripples lie
 
 OPENING_VIEW = (280.0, 116.0, 150.0)
 
@@ -209,6 +218,8 @@ def build(level):
     w.props()
     level.view = OPENING_VIEW
     level.ground_colors = GROUND_COLORS
+    level.ground_contrast = GROUND_CONTRAST
+    level.ground_rule = w.repaint
     w.check()
 
 
@@ -376,9 +387,10 @@ class World:
         bank = np.where(s > 0, np.maximum(bank, 3.8 * drop * (1.0 + 0.2 * self.noise("east bank", 12.0, 2))), bank)
         edge = d + (2.3 * self.noise("bank edge", 11.0, 2) + 0.9 * self.noise("bank edge 2", 4.0, 2)) * (1.0 - at_bridge)
         rise = smoothstep(0.0, 1.0, (edge - half) / bank)
+        self.bed_edge, self.bed_bank, self.bed_side = edge - half, bank, s - thread_line(F.t)
         h = level.height
         bars = 0.2 * self.noise("bars", 9.0, 3)
-        thread = 6.5 * lf.fbm1(F.t, 4433, 26.0) / 0.4
+        thread = thread_line(F.t)
         channel = 1.0 - smoothstep(1.2, 3.8, np.abs(s - thread) + 0.8 * self.noise("thread", 5.0, 2))
         bed = floor + bars - 0.3 * channel
         bed = np.maximum(bed, RIVER_DRY)
@@ -545,6 +557,11 @@ class World:
         self.riverbed_stones()
         self.scrub()
         self.stony_ground()
+        self.bed_dressing()
+        self.warm_stones()
+        self.yard_stones()
+        self.field_rows()
+        level.props = [p for p in level.props if not (p["kind"].startswith(("bush_", "tuft_")) and level.sample_height(p["x"], p["z"]) < 0.25)]
         level.detail_rule = self.detail_rule
 
     def put(self, kind, x, z, rot=0.0, scale=1.0, tint=None, lift=0.0):
@@ -698,10 +715,10 @@ class World:
                 off = r.uniform(3.0, 8.0) * r.choice((-1, 1))
                 kind = r.choice(lf.STONES + lf.STONES + lf.BOULDERS)
                 lf._place(level, kind, x + off, z + r.uniform(-4.0, 4.0), r.angle(), r.uniform(0.6, 1.3),
-                          self.vary(r, (1.5, 1.18, 0.8)), 0.7)
+                          self.vary(r, BED_TINT), 0.7)
             for _ in range(5):
                 lf._place(level, r.choice(lf.PEBBLE_PROPS), x + r.uniform(-6, 6), z + r.uniform(-5, 5), r.angle(), r.uniform(0.9, 1.6),
-                          self.vary(r, (1.4, 1.15, 0.8)), 0.4)
+                          self.vary(r, BED_TINT), 0.4)
             t += r.uniform(9.0, 22.0)
 
     def scrub(self):
@@ -739,21 +756,290 @@ class World:
                           self.vary(r, (1.4, 1.05, 0.7), 0.1), 0.8)
             t += r.uniform(5.0, 13.0)
 
+    def bed_dressing(self):
+        """What makes the dry bed read as a river, nothing that blocks: long bars of gravel on the inner
+        side of the low-water channel, boulders and stones along its outer bank, bushes and dry tufts on
+        the banks."""
+        level, r = self.level, lf.Rand(4495, "bed dressing")
+        line = np.asarray(self.river_line)
+        along = np.gradient(line, axis=0)
+        along /= np.hypot(along[:, 0], along[:, 1])[:, None]
+
+        def put(kinds, t, off, scale, tint, clear=0.3):
+            k = min(max(int(round(t)), 0), len(line) - 1)
+            x, z = line[k, 0] + along[k, 1] * off, line[k, 1] - along[k, 0] * off
+            if level.inside(x, z) and level.sample_height(x, z) > 0.5 and abs(z - BRIDGE[1]) > 5.0:
+                lf._place(level, r.choice(kinds), x, z, r.angle(), scale, tint, clear)
+
+        t = 34.0
+        while t < len(line) - 40.0:
+            thread = float(thread_line(np.array([t]))[0])
+            inner = -1.0 if thread > 0 else 1.0
+            bar = thread + inner * r.uniform(4.2, 5.4)
+            length = r.uniform(5.0, 9.0)
+            for n, kinds, s0, s1 in ((r.int(16, 24), lf.PEBBLE_PROPS, 1.1, 2.1), (r.int(10, 16), lf.STONES, 0.45, 1.15)):
+                for _ in range(n):
+                    u = r.uniform(-1.0, 1.0)
+                    put(kinds, t + u * length, bar + r.uniform(-1.7, 1.7) * (1.0 - 0.7 * u * u), r.uniform(s0, s1), self.vary(r, BED_TINT, 0.1), 0.15)
+            outer = thread - inner * r.uniform(3.0, 4.2)
+            for _ in range(r.int(5, 9)):
+                put(lf.STONES + lf.STONES + lf.BOULDERS, t + r.uniform(-9.0, 9.0), outer + r.uniform(-0.8, 0.8), r.uniform(0.5, 1.15), self.vary(r, BED_TINT, 0.1), 0.5)
+            t += r.uniform(15.0, 24.0)
+        t = 30.0
+        while t < len(line) - 34.0:
+            side = r.choice((-1.0, 1.0))
+            off = side * r.uniform(9.5, 13.0)
+            for _ in range(r.int(1, 3)):
+                put(lf.BUSHES, t + r.uniform(-2.5, 2.5), off + r.uniform(-1.5, 1.5), r.uniform(0.4, 1.0), self.vary(r, (1.4, 1.05, 0.7), 0.1), 0.8)
+            for _ in range(r.int(3, 7)):
+                put(lf.TUFTS, t + r.uniform(-4.0, 4.0), side * r.uniform(8.0, 13.0), r.uniform(0.9, 1.6), self.vary(r, (1.15, 0.95, 0.65), 0.1), 0.2)
+            t += r.uniform(6.0, 11.0)
+
+    def yards(self):
+        """The HQs of base_sites.json (tools/base_sites.mjs writes it after a build; a moved site moves its yard
+        at the next one): (x, z, cos, sin of the heading, its doors looking along local +x)."""
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "base_sites.json")
+        if not os.path.exists(path):
+            print(f"{NAME}: no base_sites.json yet, so no yards round the HQs: build again after tools/base_sites.mjs")
+            return []
+        with open(path, encoding="utf-8") as f:
+            return [(b["x"], b["z"], math.cos(b["heading"]), math.sin(b["heading"])) for b in json.load(f)["bases"]]
+
+    def yard_frame(self, yard):
+        x, z, c, q = yard
+        return (self.X - x) * c + (self.Z - z) * q, -(self.X - x) * q + (self.Z - z) * c
+
+    def yard_stones(self):
+        """A few stones round each HQ's yard."""
+        level, r = self.level, lf.Rand(4497, "yards")
+        for yard in self.yards():
+            x, z = yard[:2]
+            for _ in range(26):
+                a, d = r.angle(), r.uniform(10.5, 16.0)
+                px, pz = x + d * math.cos(a), z + d * math.sin(a)
+                lf._place(level, r.choice(lf.PEBBLE_PROPS + lf.STONES), px, pz, r.angle(), r.uniform(0.4, 1.1),
+                          self.vary(r, DESERT_TINT if self.warm(px, pz) > 0.4 else (1.25, 1.1, 0.9)), 0.4)
+
+    def field_rows(self):
+        """The third old field grew over in rows of dry tufts, not furrows."""
+        level, r = self.level, lf.Rand(4498, "rows")
+        x, z, a, b, rot = FIELDS[2]
+        c, q = math.cos(rot), math.sin(rot)
+        v = -b + 1.0
+        while v < b - 0.5:
+            u = -a + r.uniform(0.0, 1.5)
+            while u < a:
+                if r.random() < 0.72:
+                    lf._place(level, r.choice(lf.TUFTS), x + u * c + v * q, z - u * q + v * c, r.angle(), r.uniform(1.0, 1.8), self.vary(r, (1.1, 1.0, 0.75), 0.08), 0.2)
+                u += r.uniform(0.9, 1.7)
+            v += 2.3
+
+    def warm(self, x, z):
+        """0..1: how far the ground at (x, z) belongs to the desert, the riverbed and its banks."""
+        j, i = int(round(z / HEIGHT_CELL)), int(round(x / HEIGHT_CELL))
+        return max(float(self.des[j, i]), float(smoothstep(-34.0, -18.0, self.R.s[j, i])))
+
+    def warm_stones(self):
+        """The loose stones the coast kit leaves grey take the desert's colour there."""
+        r = lf.Rand(4496, "warm stones")
+        for p in self.level.props:
+            if p["kind"].startswith(("stone_", "boulder_", "pebbles_", "rock_coast_")) and p["tint"][0] < 1.4 * p["tint"][2] and self.warm(p["x"], p["z"]) > 0.4:
+                p["tint"] = self.vary(r, DESERT_TINT)
+
     def detail_rule(self, kind, x, z, scale, tint):
         """What fill_detail puts in the desert takes the desert's colours; the salt stays bare but
         for a few pebbles."""
+        if kind.startswith(("bush_", "tuft_")) and self.level.sample_height(x, z) < 0.25:
+            return None  # in the surf
         j, i = int(round(z / HEIGHT_CELL)), int(round(x / HEIGHT_CELL))
         d = float(self.des[j, i]) * float(smoothstep(0.85, 1.2, self.oasis_rho[j, i]))
+        if kind.startswith(("stone_", "pebbles_", "boulder_")):
+            if self.warm(x, z) > 0.4:
+                tint = tuple(round(a * b, 3) for a, b in zip(tint, BED_TINT if self.in_bed[j, i] > 0.3 else DESERT_TINT))
+            return kind, scale, tint
         if d < 0.5:
             return kind, scale, tint
         if self.salt_q[j, i] < 1.0 and kind.startswith("tuft_"):
             kind, scale = "pebbles_a", 0.8
-        c = SCRUB_TINT if kind.startswith(("tuft_", "bush_")) else DESERT_TINT
-        return kind, scale, tuple(round(a * b, 3) for a, b in zip(tint, c))
+            tint = DESERT_TINT
+        else:
+            tint = tuple(round(a * b, 3) for a, b in zip(tint, SCRUB_TINT))
+        return kind, scale, tint
+
+    # -- the last repaint ------------------------------------------------------------------------------
+
+    def repaint(self, gb):
+        """The looks of the riverbed, the salt and the wind ripples, painted on the exported bytes
+        without changing how fast a tank drives on any texel (navgrid.js: the mean of the channels'
+        speeds), so that the look and the fairness (#220) can be worked on apart. See same_speed."""
+        speed = np.array([7, 7, 8, 9, 2.5, 5, 5, 0])
+        old, height = gb, self.level.height
+        gb = self.meadows(gb)
+        in_bed = smoothstep(0.6, -0.6, self.bed_edge) * smoothstep(0.35, 0.6, height)
+        slow, fast = gb[..., 5:7].sum(axis=2) / 255.0, gb[..., 2:4].sum(axis=2) / 255.0
+        grassy = gb[..., 0:2].sum(axis=2) / 255.0
+        ground = lf._box_blur(slow - fast, 5)
+        firm = lf._box_blur((gb * speed).sum(axis=2) / np.maximum(255.0 - gb[..., 7], 1.0), 2)  # m/s: what the paint can be
+        desert = smoothstep(0.55, 0.9, self.des) * (1.0 - smoothstep(0.25, 0.5, grassy)) * smoothstep(0.35, 0.8, height) * smoothstep(1.2, 1.5, self.salt_q)
+        # Broad bands along the dunes: dark ochre where earth shows, pale sand on the crests, light gravel flats.
+        ux, uz = WIND
+        u, v = self.X * ux + self.Z * uz, -self.X * uz + self.Z * ux
+        band = lf.fbm(u / 38.0, v / 95.0, lf.Rand(4401, "bands").seed(), 1.0, 3) + 0.14 * self.noise("band edge", 8.0, 3)
+        flats = lf.fbm(u / 30.0, v / 60.0, lf.Rand(4401, "flats").seed(), 1.0, 3) + 0.12 * self.noise("flat edge", 6.0, 3)
+        tone = 1.0 * ground + 2.4 * band
+        pale = np.clip(0.4 * smoothstep(-0.02, 0.34, band + 0.3 * (self.crest - 0.5)) + 0.1 * self.noise("pale", 9.0, 3), 0.0, 0.46)
+        # A slope that turns from the low sun in the north-east gets no light of its own and looks burnt: pale sand
+        # on it, darker ground above and below, so that it reads as a bank in the shade.
+        gz, gx = np.gradient(height, HEIGHT_CELL)
+        sx, sy, sz = self.level.sun
+        lit = np.clip((sy - gx * sx - gz * sz) / np.sqrt(1.0 + gx * gx + gz * gz) / sy, 0.0, 1.5)
+        shade = smoothstep(0.75, 0.2, lf._box_blur(lit, 2))
+        around = smoothstep(0.02, 0.35, lf._box_blur(shade, 14)) * (1.0 - smoothstep(0.1, 0.5, shade))
+        tone = tone + 1.3 * shade - 0.75 * around
+        pale = pale * (1.0 - around) * (1.0 - shade)
+        # The ripples: lines of sand that get thinner and break off where the ground is earth, lines of earth that
+        # do so where it is sand. Only some of the dunes' ripples show, and small patches lie across them.
+        breaks = self.noise("ripple breaks", 7.0, 3)
+        keep = smoothstep(0.0, 0.22, self.noise("ripple keep", 36.0, 2))
+        reach, wave = lf._box_blur(self.ripples, 14) * keep, self.wave
+        for x, z, a, b, rot, length in RIPPLES:
+            c, q = math.cos(rot), math.sin(rot)
+            pu, pv = (self.X - x) * c - (self.Z - z) * q, (self.X - x) * q + (self.Z - z) * c
+            k = smoothstep(1.25, 0.45, np.hypot(pu / a, pv / b) + 0.5 * self.noise("ripple patch", 9.0, 2))
+            other = np.sin((pv + 1.1 * self.noise("ripple bend 3", 12.0, 2) + 0.012 * pu * pu) * 2.0 * math.pi / length)
+            wave = np.where(k > reach, other, wave)
+            reach = np.maximum(reach, k)
+        yards = [np.hypot(np.maximum(np.abs(a) - 6.0, 0.0), np.maximum(np.abs(b) - 8.0, 0.0)) for a, b in map(self.yard_frame, self.yards())]
+        for away in yards:
+            reach = reach * smoothstep(YARD, YARD + 14.0, away)
+        reach = reach * (1.0 - shade)
+        ripple = tone + reach * (0.62 * wave + 1.1 * breaks - 0.1)
+        on = desert * (1.0 - smoothstep(0.0, 1.0, in_bed))
+        delta = np.where(on > 0.02, np.clip(slow - fast + (ripple - slow + fast) * on, -1.0, 1.0), np.nan)
+        gravel = on * smoothstep(0.1, 0.24, flats) * (1.0 - shade) * smoothstep(0.4, 0.1, reach)
+        pale = pale * on * smoothstep(7.2, 6.5, firm)
+        # The yards: packed earth round the HQ with light, driven ground in the middle, fraying out; it meets the road.
+        for yard, away in zip(self.yards(), yards):
+            pu, pv = self.yard_frame(yard)
+            edge = away - 3.5 * smoothstep(-2.0, 6.0, pu) + 5.5 * self.noise("yard", 7.0, 3) + 2.0 * self.noise("yard fine", 2.2, 2)
+            # two pairs of ruts from the apron out, and one along the front to the road's ends
+            bend = 1.6 * self.noise("yard ruts", 9.0, 2)
+            ruts = np.minimum(np.abs(np.abs(np.abs(pv + bend) - 3.6) - 1.0), np.abs(np.abs(pu - 11.0 + bend + 0.02 * pv * pv) - 1.0))
+            ruts = smoothstep(0.75, 0.35, ruts) * (pu > 5.0)
+            k = smoothstep(10.0, 6.0, edge)
+            natural = np.where(np.isfinite(delta), delta, slow - fast)
+            delta = np.where(k > 0.0, natural + (-1.0 - natural) * k, delta)
+            gravel = np.maximum(gravel * (1.0 - k), smoothstep(6.5, 2.0, edge) * smoothstep(7.0, 7.5, lf._box_blur(firm, 8))) * (1.0 - 0.9 * ruts * k)
+            pale = pale * (1.0 - k)
+        # The bed: pale silt from bank to bank in streaks along the flow, dried mud cracked into plates in the
+        # low-water channel, a dark line of earth where the banks begin. The pale share stays near a half, where
+        # the shader blends sand and silt softly.
+        t, side = self.R.t, self.bed_side
+        wobble = self.noise("bed wobble", 5.0, 3)
+        streak = lf.fbm(t / 15.0, self.R.s / 2.6, lf.Rand(4401, "bed streaks").seed(), 1.0, 3)
+        bed_delta = 0.7 + 0.9 * streak
+        bed_pale = np.clip(0.47 + 0.3 * streak + 0.2 * self.noise("bed tone", 3.0, 2), 0.0, 1.0) * smoothstep(7.35, 6.5, firm)
+        cracks = np.maximum(self.polygons(2.0), self.polygons(3.6)) > 0.4
+        channel = np.abs(side) + 2.2 * wobble < 2.5
+        bed_gravel = smoothstep(6.6, 7.3, firm) * np.clip(0.8 + 0.8 * self.noise("bed gravel", 4.0, 3), 0.0, 1.0)  # too firm for silt
+        crack = np.maximum(self.polygons(2.0), self.polygons(3.6))
+        channel = smoothstep(3.2, 2.0, np.abs(side) + 2.2 * wobble)
+        bed_delta = bed_delta + (np.where(firm > 6.4, -1.0, 1.0 - 2.0 * crack) - bed_delta) * channel
+        bed_gravel = bed_gravel + (0.9 - 0.9 * crack - bed_gravel) * channel
+        toe = smoothstep(-2.4, -0.9, self.bed_edge + 1.6 * wobble) * smoothstep(1.8, 0.4, self.bed_edge + 1.6 * wobble)
+        bed_delta, bed_gravel = bed_delta - 1.9 * toe, bed_gravel * (1.0 - toe)
+        wide = smoothstep(1.8, 0.0, self.bed_edge + 1.4 * wobble) * smoothstep(0.35, 0.6, height)
+        natural = np.where(np.isfinite(delta), delta, slow - fast)
+        delta = np.where(wide > 0.0, natural + (np.clip(bed_delta, -1.0, 1.0) - natural) * wide, delta)
+        pale = pale + (bed_pale - pale) * wide
+        gravel = gravel + (bed_gravel - gravel) * wide
+        # The salt: a pale crust, finely cracked, that frays into the sand in flakes and dust.
+        q = self.salt_q + 0.26 * self.noise("salt edge", 8.0, 3) + 0.2 * self.noise("salt flakes", 2.4, 3)
+        crust = 1.0 - smoothstep(0.55, 1.25, q)
+        tone = 0.22 * self.noise("salt veil", 12.0, 3) + 0.14 * self.noise("salt dust", 3.0, 3)
+        fine = np.maximum(0.75 * self.polygons(2.2), self.polygons(4.2)) * smoothstep(-0.6, 0.0, self.noise("plates", 15.0, 2))
+        salt = crust * np.clip(0.72 - tone, 0.0, 1.0) - 0.2 * fine * crust
+        on_salt = self.salt_q < 1.6
+        delta = np.where(on_salt & (crust > 0.0), 1.0, delta)
+        pale = np.where(on_salt & (crust > 0.0), salt, np.where(on_salt, 0.0, pale))
+        gravel = np.where(on_salt & (crust > 0.0), 0.0, gravel)
+        gb = same_speed(gb, delta, pale, gravel)
+        assert np.array_equal((gb * speed).sum(axis=2), (old * speed).sum(axis=2)), "the repaint changed a speed"
+        assert np.array_equal(gb[..., [4, 7]], old[..., [4, 7]]), "the repaint changed mud or rock"
+        return gb
+
+    def meadows(self, gb):
+        """The west's grass: the same patches with softer edges and less contrast, small bare spots grown over, and
+        the second old field half overgrown, the third without its furrows. Grass and dry grass are equally fast;
+        2 earth go for 1 path and 1 grass."""
+        out = gb.astype(np.int64)
+        g, e, p = out[..., 0] + out[..., 1], out[..., 2], out[..., 3]
+        share = out[..., 1] / np.maximum(g, 1)
+        weight = np.maximum(g, 1e-3)
+        soft = lf._box_blur(share * weight, 6) / lf._box_blur(weight, 6)
+        soft = 0.46 + 0.5 * (soft - 0.46) + 0.2 * self.noise("meadow tone", 34.0, 3) + 0.14 * self.noise("meadow stroke", 3.5, 3)
+        green = smoothstep(0.45, 0.7, lf._box_blur(g / 255.0, 3))
+        near = np.maximum(green, smoothstep(0.35, 0.6, lf._box_blur(g / 255.0, 10)) * 0.8)
+        dry = np.where(near > 0.0, share + (soft - share) * near, share)
+        # bare spots: hidden behind path where the ground round them is grass
+        bare = lf._box_blur(e / 255.0, 4)
+        cover = near * smoothstep(0.5, 0.25, bare)
+        for k, (x, z, a, b, rot) in enumerate(FIELDS[1:]):
+            c, q = math.cos(rot), math.sin(rot)
+            u, v = (self.X - x) * c - (self.Z - z) * q, (self.X - x) * q + (self.Z - z) * c
+            inside = smoothstep(1.35, 1.05, np.maximum(np.abs(u) / a, np.abs(v) / b))
+            cover = np.maximum(cover, inside * (1.0 if k else smoothstep(-0.05, 0.12, self.noise("field left", 9.0, 2) + 0.012 * u)))
+        k = np.where((p < 60) & (g > 40), np.floor(np.clip(cover, 0.0, 1.0) * np.maximum(e - p, 0) / 3.0).astype(np.int64), 0)
+        e, p, g = e - 2 * k, p + k, g + k
+        d = np.floor(np.clip(dry, 0.0, 1.0) * g + 0.5).astype(np.int64)
+        out[..., 0], out[..., 1], out[..., 2], out[..., 3] = g - d, d, e, p
+        return out.astype(np.uint8)
 
     def check(self):
         print(f"{NAME}: the bridge's deck at {self.deck:.2f} m; the desert's mean sand share "
               f"{float(self.share(5)[(self.des > 0.95) & (self.s > 30)].mean()):.2f}")
+
+
+def same_speed(gb, delta, pale, gravel):
+    """The ground bytes `gb` repainted where `delta` is a number, every texel's speed sum unchanged.
+
+    delta  -1 only earth shows ... 1 only sand shows
+    pale   0 the sand is ochre (sand) ... 1 pale (sand_wet)
+    gravel 0 ... 1 the light brown of path instead, as far as the ground is fast enough for it
+
+    The ground shader draws the two strongest channels less the third (terrain_view.js), so a channel
+    disappears when its weight is shared with another: earth (8 m/s) with path (9), 4 earth for 3 path and
+    1 sand; sand (5) with sand_wet (5), one for one. Grass in the way: 3 grass (7) for 2 earth and 1 sand."""
+    out = gb.astype(np.int64)
+    m = np.isfinite(delta) & (out[..., 3] < 95)  # not on a road
+    g, e, p, total = out[..., 0] + out[..., 1], out[..., 2].copy(), out[..., 3].copy(), np.maximum(255 - out[..., 4] - out[..., 7], 1)
+    slow = out[..., 5] + out[..., 6]
+    k = g // 3
+    e, slow, g = e + 2 * k, slow + k, g - 3 * k
+    k = np.minimum(p // 3, slow)
+    e, slow, p = e + 4 * k, slow - k, p - 3 * k
+    d0 = (slow - e - p) / total
+    k = np.where(m, np.floor(gravel * np.maximum(e - slow, 0) / 5.0).astype(np.int64), 0)  # path in front, earth and sand hidden behind each other
+    e, p, slow = e - 4 * k, p + 3 * k, slow + k
+    d0 = (slow - e - p) / total
+    want = np.where(m, d0 + (np.where(m, delta, 0.0) - d0) * (1.0 - gravel), d0)
+    den = 1.0 + 3.0 * want
+    x = np.where(den > 0.2, (want - d0) / np.maximum(den, 0.2), 0.0)  # the share of path that leaves this much more sand than earth
+    k = np.clip(np.floor((x * total - p) / 3.0 + 0.5).astype(np.int64), 0, e // 7)
+    k = np.where(want > d0, k, 0)
+    e, p, slow = e - 4 * k, p + 3 * k, slow + k
+    den = 1.0 - 3.0 * want
+    x = np.where((want < d0) & (den > 0.2), (d0 - want) / np.maximum(den, 0.2), 0.0)
+    share = np.clip(np.floor(x * total + 0.5).astype(np.int64), 0, slow // 2)  # sand hidden behind as much sand_wet
+    wet = np.floor(np.clip(pale, 0.0, 1.0) * slow + 0.5).astype(np.int64)
+    wet = np.where(pale > 0.5, np.minimum(wet, slow - share), np.maximum(wet, share))
+    new = np.stack([np.zeros_like(g), g, e, p, out[..., 4], slow - wet, wet, out[..., 7]], axis=2)
+    return np.where(m[..., None], new, out).astype(np.uint8)
+
+
+def thread_line(t):
+    """Metres the low-water channel lies east of the bed's middle, t metres along it."""
+    return 6.5 * lf.fbm1(t, 4433, 26.0) / 0.4
 
 
 def chaikin(points, rounds=4):

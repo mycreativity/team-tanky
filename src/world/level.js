@@ -26,6 +26,8 @@
 //     "groundColors": {"sand": "#rrggbb", ...}               optional: ground channels whose flat colour
 //                                                            this level sets itself (terrain_view.js
 //                                                            groundColorsOf); the textures stay the same
+//     "groundContrast": {"sand_wet": 0.2, ...}              optional: how strongly a channel's texture shows on this
+//                                                            level, 0 (flat colour) to 2 (terrain_view.js groundContrastOf)
 //     "sites": [{"kind": "build_pad" | "capture" | "resource", "x", "z", "r"}, ...]
 //                                                            optional: places kept flat (slope
 //                                                            at most 0.1) and free of props but
@@ -239,6 +241,12 @@ export function parseLevelJson(text) {
       if (!GROUND.includes(k) || !/^#[0-9a-f]{6}$/.test(v)) invalid(`groundColors: ${k}: ${JSON.stringify(v)} is not a ground channel with a #rrggbb colour`);
     }
   }
+  if (meta.groundContrast !== undefined) {
+    if (!isObject(meta.groundContrast)) invalid('groundContrast must be an object');
+    for (const [k, v] of Object.entries(meta.groundContrast)) {
+      if (!GROUND.includes(k) || !(Number.isFinite(v) && v >= 0 && v <= 2)) invalid(`groundContrast: ${k}: ${JSON.stringify(v)} is not a ground channel with a number from 0 to 2`);
+    }
+  }
   if (meta.sites !== undefined) {
     if (!Array.isArray(meta.sites)) invalid('sites must be a list');
     meta.sites.forEach((s, i) => {
@@ -373,6 +381,7 @@ export function buildLevel(meta, files) {
     props, decals,
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
     groundColors: meta.groundColors ?? null,
+    groundContrast: meta.groundContrast ?? null,
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,
     sites,
     baseSites: bases,

@@ -85,6 +85,11 @@
   ],
   "groundColors": {
     "sand": "#cfa566",
-    "sand_wet": "#e2d8c2"
+    "sand_wet": "#ecdcb8",
+    "rock": "#ab9676"
+  },
+  "groundContrast": {
+    "sand_wet": 0.06,
+    "rock": 0.6
   }
 }

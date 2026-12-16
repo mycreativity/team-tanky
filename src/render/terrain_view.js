@@ -71,6 +71,8 @@ export const GROUND_COLORS = {
 
 /** The level's flat colours: GROUND_COLORS with the channels its level.json "groundColors" names in their own colour. */
 export const groundColorsOf = (level) => (level?.groundColors ? { ...GROUND_COLORS, ...level.groundColors } : GROUND_COLORS);
+/** The same for TEXTURE_CONTRAST and level.json "groundContrast". */
+export const groundContrastOf = (level) => (level?.groundContrast ? { ...TEXTURE_CONTRAST, ...level.groundContrast } : TEXTURE_CONTRAST);
 
 const TAN_40 = Math.tan((40 * Math.PI) / 180);
 
@@ -1143,7 +1145,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     Object.assign(uniforms, {
       uLayers: { value: makeGroundTexture(ground) },
       uTexScale: { value: GROUND.map((c) => 1 / TEXTURE_METRES[c]) },
-      uContrast: { value: GROUND.map((c) => TEXTURE_CONTRAST[c]) },
+      uContrast: { value: GROUND.map((c) => groundContrastOf(level)[c]) },
       uSaturation: { value: GROUND.map((c) => TEXTURE_SATURATION[c]) },
       uVariant: { value: ground.variant.slice() },
       // Each layer (variants too) scaled so its mean is its channel's flat colour.
