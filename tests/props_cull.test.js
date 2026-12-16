@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BLOB_NOT_DRAWN, CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, lodKeepRange, lodRangeOut, partition,
+  BLOB_NOT_DRAWN, CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, lodKeepRange, lodRangeOut, lodSolid, partition,
   REFILL_STEP_MIN, refillMargin, refillStep, selectBlobs, sphereInFrustum, buildCells, reorderInPlace,
 } from '../src/render/props_cull.js';
 import { screenDistanceFor } from '../src/render/props_layout.js';
@@ -205,4 +205,56 @@ test('casterFar: near casters while near models can be drawn, far beyond a wider
   assert.equal(casterFar(true, 1e6, L, BAND, false, { near: Infinity, far: Infinity }), false);
   // LOD distance Infinity (debug: near models only): never far
   assert.equal(casterFar(true, 1e6, Infinity, BAND), false);
+});
+
+// propDiscard:band (#212): the instances fully inside a level of detail are drawn without `discard`
+test('lodSolid: fully inside a level, past its fade-in band and before its fade-out, by the margin', () => {
+  const M = 4, MID = 2, S = 130;
+  // near: from -Infinity to the switch (the fade-out band is beyond it)
+  assert.equal(lodSolid(100, -Infinity, 0, L, M), true);
+  assert.equal(lodSolid(L - M, -Infinity, 0, L, M), true);
+  assert.equal(lodSolid(L - M + 0.01, -Infinity, 0, L, M), false, 'within the margin of the band');
+  assert.equal(lodSolid(L + BAND / 2, -Infinity, 0, L, M), false, 'inside the band');
+  // far: from the end of its fade-in band + margin to infinity
+  assert.equal(lodSolid(L + BAND + M, L, BAND, Infinity, M), true);
+  assert.equal(lodSolid(L + BAND + M - 0.01, L, BAND, Infinity, M), false);
+  assert.equal(lodSolid(L, L, BAND, Infinity, M), false);
+  // mid: between the two bands
+  assert.equal(lodSolid(S + MID + M, S, MID, L, M), true);
+  assert.equal(lodSolid(L - M, S, MID, L, M), true);
+  assert.equal(lodSolid(S + 1, S, MID, L, M), false);
+  assert.equal(lodSolid(L + 1, S, MID, L, M), false);
+  // a level shorter than its bands and margins has no solid instance at all (mid at the far switch)
+  for (let d = 0; d < 600; d += 0.5) assert.equal(lodSolid(d, L, MID, L, M), false);
+  // the debug extremes: no far models (Infinity) and far models only (0)
+  assert.equal(lodSolid(1e6, -Infinity, 0, Infinity, M), true);
+  assert.equal(lodSolid(50, Infinity, BAND, Infinity, M), false);
+});
+
+test('propDiscard split: nothing solid can be in a cross-fade at the frame that draws it; solid and dithered never overlap', () => {
+  // the shader's fade values (props_view.js PROP_VERTEX_MAIN, MID_KEEP): t = 0..1 across the fade-in band
+  // at `from`, out = 0..1 across the fade-out band at `to`; a pixel is discarded by dither only if t < 1 or out > 0
+  const levels = [
+    { name: 'near', from: -Infinity, fadeIn: 0, to: L, band: BAND },
+    { name: 'nearS', from: -Infinity, fadeIn: 0, to: 130, band: 2 },
+    { name: 'mid', from: 130, fadeIn: 2, to: L, band: BAND },
+    { name: 'far', from: L, fadeIn: BAND, to: Infinity, band: BAND },
+    { name: 'farT', from: L, fadeIn: BAND, to: 480, band: 20 },
+  ];
+  for (const height of [20, 100, 400, 1000]) {
+    const step = refillStep(height), margin = refillMargin(height);
+    for (const lv of levels) {
+      for (let d = 0; d < 900; d += 0.37) {
+        const kept = lodKeepRange(d, lv.from, lv.to, lv.band, margin);
+        const solid = kept && lodSolid(d, lv.from, lv.fadeIn, lv.to, margin);
+        // the camera moves less than the refill step before the lists are made again: any d' within `step`
+        for (const d2 of [d - step, d - step / 2, d, d + step / 2, d + step]) {
+          const t = lv.from === -Infinity ? 1 : Math.min(1, Math.max(0, (d2 - lv.from) / lv.fadeIn || (d2 >= lv.from ? 1 : 0)));
+          const out = lv.to === Infinity ? 0 : Math.min(1, Math.max(0, (d2 - lv.to) / lv.band));
+          if (solid) assert.ok(t === 1 && out === 0, `${lv.name} solid at ${d} (camera ${d2}) would dither: t ${t} out ${out}`);
+        }
+        if (solid) assert.ok(kept, 'solid is a subset of kept');
+      }
+    }
+  }
 });
