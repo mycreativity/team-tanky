@@ -1,7 +1,7 @@
 #!/bin/sh
-# Re-exports every Sculta part (tools/sculta/**/<part>.sculta; today tools/sculta/units/heavy/lod0/) to <part>.glb next to it, strict (watertight, no
+# Re-exports every Sculta part (tools/sculta/**/<part>.sculta; tools/sculta/units/heavy/lod0/ and tools/sculta/props/) to <part>.glb next to it, strict (watertight, no
 # approximate booleans), every named part in the scene. Sculta is pinned and fetched by npx: it is needed only to
-# edit a part, never to build or run the game (nothing in package.json). tools/blender/kit/tanks.py reads the GLBs.
+# edit a part, never to build or run the game (nothing in package.json). tools/blender/kit/tanks.py (props: desert.py) reads the GLBs.
 #   sh tools/sculta/build.sh             every part
 #   sh tools/sculta/build.sh road_wheel  one part (by name)
 # A part's look: npx -y sculta-3d@0.4.7 eval --strict --scene --render part.png --view quad <part>.sculta
