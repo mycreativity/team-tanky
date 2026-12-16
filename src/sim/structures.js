@@ -332,7 +332,10 @@ export function canPlace(match, side, kind, x, z, { connect = true, strict = fal
   if (trees.length > (strict ? 0 : RULES.build.fellMax)) return false;
   const gone = new Set(trees.map((t) => t.id)); // felled by this one
   const felled = (id) => gone.has(id) || nav.felled?.has(id);
-  const ok = forEachCellInCircle(nav, fp.x, fp.z, Math.hypot(fp.length, fp.width) / 2 + gap, (o) => {
+  const round = Math.hypot(fp.length, fp.width) / 2 + gap;
+  // Off the grid there are no cells to say no (valley_01's starts lie within the radius of the level's edge).
+  if (fp.x - round < nav.minX || fp.z - round < nav.minZ || fp.x + round > nav.minX + (nav.nx - 1) * nav.cell || fp.z + round > nav.minZ + (nav.nz - 1) * nav.cell) return false;
+  const ok = forEachCellInCircle(nav, fp.x, fp.z, round, (o) => {
     const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
     return baseDistance(fp, cx, cz) > gap || (nav.speed[o] > 0 && !(nav.dry?.[o] > 0) && !(nav.sea?.[o] > 0) && nav.region[o] === region)
       || (trees.length > 0 && nav.speed[o] <= 0 && cellFreed(nav, level, o, felled, match.structures, match.wrecks));
