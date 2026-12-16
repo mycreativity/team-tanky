@@ -1241,7 +1241,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
    * The narrow side, in metres, of the finest ground pixel in view (groundFar, #213): the drawing buffer's pixel at
    * the nearest view depth of the ground under the screen's bottom edge (the perspective's closest ground; nine
    * points of it, each met with the level's real height: within 7 % of a scan of the whole screen on island_03, which FAR_OFF allows for). The camera does not turn about y, so a pixel's
-   * width on the ground is its view depth times the pixel's angle, on any slope; its other side is longer.
+   * width on the ground is its view depth times the pixel's angle, on any slope; its other side is longer,
+   * except on steep faces turned to the camera (over about 30 degrees), where the bake is a little soft (#213: rock faces).
    * No allocations: scalars and the module's vectors.
    */
   function finestPixel(camera) {
