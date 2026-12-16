@@ -226,6 +226,14 @@ PROP_FAMILIES = {
     "hut_": (3.5, True),
     "ruin_": (3.2, True),
     "bridge_": (11.0, False),  # half its length: only the footprint keep_props_off and erode see
+    # island_04's props (kit/desert.py, #217)
+    "palm_": (0.5, True),
+    "house_": (5.4, True),
+    "lighthouse": (3.5, True),
+    "watchtower_": (4.3, True),
+    "shipwreck": (15.2, True),
+    "pier_": (9.1, True),
+    "rock_desert_": (3.1, True),
 }
 
 # kind -> [(dx, dz, r), ...] at scale 1; see "Multi-boulder kinds" in the header.
@@ -263,6 +271,17 @@ COLLIDERS = {
     "hut_woodcutter": [(-1.3, 0.0, 2.0), (1.0, 0.0, 2.0), (3.3, 0.0, 1.6)],
     # The signal tower ruin (structures.py, ruin_tower.json): one circle over its 5 x 5 m walls.
     "ruin_tower": [(0.0, 0.0, 3.2)],
+    # island_04's props: the colliders of assets/models/<kind>.json (kit/desert.py SPEC; tests/desert_kit.test.js compares them).
+    "house_adobe_a": [(-1.2, 0.0, 3.3), (1.2, 0.0, 3.3), (-3.4, -2.4, 1.2), (3.4, -2.4, 1.2), (-3.4, 2.4, 1.2), (3.4, 2.4, 1.2)],
+    "house_adobe_b": [(0.0, 0.0, 3.4), (-2.4, -2.4, 1.2), (2.4, -2.4, 1.2), (-2.4, 2.4, 1.2), (2.4, 2.4, 1.2)],
+    "house_adobe_ruin": [(-1.2, 0.0, 3.3), (1.2, 0.0, 3.3), (-3.4, -2.4, 1.2), (3.4, -2.4, 1.2), (-3.4, 2.4, 1.2), (3.4, 2.4, 1.2)],
+    "lighthouse": [(0.0, 0.0, 3.5)],
+    "watchtower_ruin": [(0.0, 0.0, 4.3)],
+    "shipwreck": [(-12.5, 0.0, 2.7), (-9.0, 0.0, 3.6), (-5.0, 0.0, 3.7), (-1.0, 0.0, 3.3), (3.0, 0.0, 3.6), (7.0, 0.0, 3.5),
+                  (10.5, 0.0, 2.8), (13.3, 0.0, 1.6)],
+    "pier_old": [(-7.5, 0.0, 1.6), (-5.0, 0.0, 1.6), (-2.5, 0.0, 1.6), (0.0, 0.0, 1.6), (2.5, 0.0, 1.6), (5.0, 0.0, 1.6), (7.5, 0.0, 1.6)],
+    "rock_desert_a": [(-1.3, 0.0, 1.8), (1.3, 0.0, 1.8)],
+    "rock_desert_b": [(-3.1, 0.0, 2.6), (0.0, 0.0, 3.4), (3.1, 0.0, 2.6)],
 }
 
 # fill_detail (see "Detail" in the header).

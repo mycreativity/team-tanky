@@ -1,0 +1,48 @@
+{
+  "blocks": true,
+  "colliders": [
+    [
+      -7.5,
+      0,
+      1.6
+    ],
+    [
+      -5.0,
+      0,
+      1.6
+    ],
+    [
+      -2.5,
+      0,
+      1.6
+    ],
+    [
+      0.0,
+      0,
+      1.6
+    ],
+    [
+      2.5,
+      0,
+      1.6
+    ],
+    [
+      5.0,
+      0,
+      1.6
+    ],
+    [
+      7.5,
+      0,
+      1.6
+    ]
+  ],
+  "footprint": [
+    18,
+    3
+  ],
+  "frame": "glTF local frame, metres, Y up; collider circles [dx, dz, r] at scale 1",
+  "front": "land end at local x = -9, sea end at +9; y = 0 is the SEA LEVEL (world y 0), the deck at 1.2, the posts reach down to -5",
+  "height": 2.2,
+  "kind": "pier_old"
+}

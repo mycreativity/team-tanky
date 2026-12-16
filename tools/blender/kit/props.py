@@ -2275,11 +2275,12 @@ def verify_all(names, full=True):
     print("\n%-16s %6s %6s %8s %8s  %s" % ("file", "tris", "limit", "ymin", "ymax", "meshes / _PART values"))
     ok = True
     import structures  # noqa: E402  (the ruin and the bridge: structures.py builds, checks and exports them)
+    import desert  # noqa: E402  (island_04's props: desert.py builds them; kept here)
     import tanks  # noqa: E402  (the tanks: tanks.py builds, checks and exports them; kept here)
     import base_hq  # noqa: E402  (the base building: base_hq.py builds it; kept here)
     import scrap  # noqa: E402  (the neutral scrap: scrap.py builds it; kept here)
     import buildings  # noqa: E402  (the placed buildings, the Workshop: buildings.py builds them; kept here)
-    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + scrap.NAMES)  # the units' and buildings' files are in folders (model_files.py): not flat, not listed
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + scrap.NAMES + desert.NAMES)  # the units' and buildings' files are in folders (model_files.py): not flat, not listed
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -2710,6 +2711,7 @@ def main():
     jobs = ([(k, False, False) for k in KINDS] + [(k, True, False) for k in KINDS] + [(k, False, False) for k in SINGLE]
             + [(k, False, True) for k in MID_KINDS])
     import structures  # noqa: E402  (imports this file as the module `props` for its helpers)
+    import desert  # noqa: E402  (island_04's props, built by desert.py: kept, not built here)
     import tanks  # noqa: E402  (the tanks, built by tanks.py: kept, not built here)
     import base_hq  # noqa: E402  (the base building, built by base_hq.py: kept, not built here)
     import scrap  # noqa: E402  (the neutral scrap, built by scrap.py: kept, not built here)

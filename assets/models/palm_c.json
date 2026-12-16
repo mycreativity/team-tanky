@@ -1,0 +1,18 @@
+{
+  "blocks": true,
+  "colliders": [
+    [
+      0,
+      0,
+      0.5
+    ]
+  ],
+  "footprint": [
+    1,
+    1
+  ],
+  "frame": "glTF local frame, metres, Y up; collider circles [dx, dz, r] at scale 1",
+  "front": "two trunks from one foot, along local x",
+  "height": 7,
+  "kind": "palm_c"
+}

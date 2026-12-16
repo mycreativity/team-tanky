@@ -95,7 +95,8 @@ export const BASE_HQ = { length: 12, width: 16, height: 3.6 };
  * formations, the huts and the tower ruin block (a bridge does not: its deck is ground); bushes, loose boulders (1 to 2 m), stones, tufts, pebbles and rubble do
  * not. Decided by the kind's prefix.
  */
-const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_'];
+const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_',
+  'palm_', 'house_', 'lighthouse', 'watchtower_', 'shipwreck', 'pier_', 'rock_desert_']; // island_04's (#217)
 
 /**
  * The circles a prop covers on the ground, in world metres: [{x, z, r}]. Its colliders turned
