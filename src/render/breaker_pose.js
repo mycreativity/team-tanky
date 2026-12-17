@@ -8,6 +8,8 @@ const RAD = Math.PI / 180;
 export const RAM = Object.freeze({ drive: 0, down: -8 * RAD, raised: 12 * RAD }); // the twins of tracked_units.py
 export const RAM_SPEED = 14 * RAD; // rad a second: from driving to down in little more than half a second
 export const GUN_DOWN = -2 * RAD, GUN_UP = 30 * RAD;
+/** The lowest the gun may point with the turret `yaw` rad from the front: below level only over the nose, so it rides over the lamps and the rear bins. */
+export const gunFloor = (yaw) => { const off = Math.abs(Math.atan2(Math.sin(yaw || 0), Math.cos(yaw || 0))) / RAD; return GUN_DOWN * clamp((28 - off) / 16, 0, 1); };
 /** A shot: the barrel slides back, the hull stays; m and s. */
 export const RECOIL = Object.freeze({ back: 0.45, rise: 0.06, time: 1.1 });
 // The ram's cylinders, side view (x, y in the vehicle's frame, m): the foot on the nose, the pin on the ram as it drives, the ram's pivot, the length drawn.
@@ -42,7 +44,7 @@ export const emptyPose = () => Object.fromEntries(['turret', 'gun', 'barrel', 'b
 export function breakerPose({ turret = 0, gun = 0, ram = RAM.drive, sinceShot = undefined } = {}, out = emptyPose()) {
   const blade = clamp(ram, RAM.down, RAM.raised), lift = cylinder(LIFT, blade);
   out.turret.y = turret || 0;
-  out.gun.z = clamp(gun, GUN_DOWN, GUN_UP);
+  out.gun.z = clamp(gun, gunFloor(turret), GUN_UP);
   out.barrel.dx = -RECOIL.back * recoilOf(sinceShot);
   out.blade.z = blade;
   out.blade_lift.z = lift.angle; out.blade_lift.sx = lift.stretch;

@@ -31,9 +31,12 @@ paint, metal, glow = tanks.paint, tanks.metal, tanks.glow
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
 
 # ---------------------------------------------------------------------------
-# The units: nodes (name -> parent, pivot in the vehicle's frame as it drives), limits, wheels (x, z, radius), the bore (axis height, radius,
+# The units: nodes (name -> parent, pivot in the vehicle's frame as it drives), wheels (x, z, radius), the bore (axis height, radius,
 # x of the mouth), the movers shaded together, and the numbers of the pose
 # ---------------------------------------------------------------------------
+
+LIMITS = {"breaker": (6000, 2400), "howitzer": (6000, 2400)}  # triangles, near and medium (far: model_files.py LOD3)
+HUB_LIMITS = {"breaker": 20000, "howitzer": 20000}
 
 UNITS = {
     "breaker": {
@@ -46,7 +49,6 @@ UNITS = {
             "blade_lift": ("hull", (2.85, 0.0, 1.36)),
         },
         "muzzle": (3.0, 0.0, 2.68),
-        "limits": (6000, 2400), "hub": 20000,
         "wheels": [(x, 0.53, 0.4) for x in (-3.1, -2.12, -1.14, -0.16, 0.82, 1.8)],
         "bore": (2.68, 0.36, 3.0),
         "ground": {"hull": 0.0, "turret": 1.97, "gun": None, "barrel": None, "blade": 0.0, "blade_lift": None},
@@ -61,11 +63,10 @@ UNITS = {
             "turret": ("hull", (-1.7, 0.0, 1.6)),
             "gun": ("turret", (-0.2, 0.0, 2.42)),
             "barrel": ("gun", (-0.2, 0.0, 2.42)),
-            "travel_lock": ("hull", (2.62, 0.0, 1.28)),
+            "travel_lock": ("hull", (2.62, 0.0, 1.42)),
             "spade": ("hull", (-3.93, 0.0, 0.6)),
         },
         "muzzle": (6.8, 0.0, 2.42),
-        "limits": (6000, 2400), "hub": 20000,
         "wheels": [(x, 0.47, 0.36) for x in (-2.55, -1.75, -0.95, -0.15, 0.65, 1.45, 2.2)] + [(x, 1.03, 0.12) for x in (-1.9, -0.5, 0.9)],
         "bore": (2.42, 0.11, 6.8),
         "ground": {"hull": 0.0, "turret": 1.59, "gun": None, "barrel": None, "travel_lock": None, "spade": 0.0},
@@ -450,7 +451,7 @@ def _howitzer_marks(p, n, part, texel):
                 return BOLT_G
             return _tread(x, y, texel) if 2.36 < x < 3.26 and 0.08 < y < 0.24 else NONE_G
         if z > 1.8:
-            return LINE_G if abs(x - 0.55) < w / 2 or _rect(x, y, 0.12, 0.98, 1.25, 1.59, w) else NONE_G
+            return LINE_G if abs(x - 1.08) < w / 2 or _rect(x, y, 0.73, 1.43, 1.25, 1.59, w) else NONE_G
         if ay > 1.1:
             return LINE_G if ay < 1.1 + w else _tread(x, y, texel)
         if abs(x - 0.78) < w / 2 or abs(y) < w / 2:
@@ -506,7 +507,7 @@ def _howitzer_marks(p, n, part, texel):
             return SLAT_G
         return 170 if kit.vnoise(Vector((y * 1.6, z * 26.0, 3.0)), 1.0, 611) > 0.7 else NONE_G
     if part == 7 and z < 2.12 and ay > 1.2:  # the silencer: a pierced shell
-        return SLAT_G if 0.1 < x < 0.8 and (x / 0.09) % 1.0 < 0.5 and (math.atan2(z - 1.72, ay - 1.42) * 2.2) % 1.0 < 0.5 else NONE_G
+        return SLAT_G if 0.82 < x < 1.52 and (x / 0.09) % 1.0 < 0.5 and (math.atan2(z - 1.72, ay - 1.42) * 2.2) % 1.0 < 0.5 else NONE_G
     if part == 7:  # the barrel
         for c in (0.9, 2.18, 3.94, 4.52):
             if abs(x - c) < w / 2:
@@ -695,7 +696,7 @@ class Unit:
         return mf.glb(mf.model_name(mf.UNITS, self.id, lod))
 
     def limit(self, lod):
-        return self.u["hub"] if lod == 0 else mf.lod3_limit(mf.UNITS, self.id) if lod == 3 else self.u["limits"][lod - 1]
+        return HUB_LIMITS[self.id] if lod == 0 else mf.lod3_limit(mf.UNITS, self.id) if lod == 3 else LIMITS[self.id][lod - 1]
 
     def verify(self, lods):
         ok = True
