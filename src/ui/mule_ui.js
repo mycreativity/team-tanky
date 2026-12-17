@@ -11,7 +11,7 @@
 //   comes         whether a building of `kind` stands, rises or is ordered (the rules' `needs`: orderBuild takes the HQ ordered as enough)
 
 import { structureName } from './names.js';
-import { sidePower } from '../sim/power.js';
+import { networkOf, sidePower } from '../sim/power.js';
 import { optionButtons, selectionLabel } from './options_bar.js';
 
 export const isMule = (u) => u.kind === 'salvage' && u.hp > 0;
@@ -122,16 +122,62 @@ export function muleHeader(selected, out) {
  * match's or the page's, `t` seconds on any steady clock. null while the side has no building. The same object each call.
  */
 export function createPowerSampler(every = 0.25) {
-  const out = { made: 0, used: 0 };
+  const out = { made: 0, used: 0 }, hq = { made: 0, used: 0 };
   let at = -Infinity, was = null, none = true;
   return {
+    /** The HQ's own network {made, used} as of the last look ({0, 0} without a finished HQ): the Plant hint's. */
+    hq,
     read(known, side, t) {
       if (t - at >= every || side !== was) {
         at = t; was = side;
         none = !known.structures.some((s) => s.side === side && !s.ruin);
-        if (!none) { const p = sidePower(known, side); out.made = p.made; out.used = p.used; }
+        if (!none) {
+          const p = sidePower(known, side); out.made = p.made; out.used = p.used;
+          const h = known.structures.find((s) => s.side === side && s.kind === 'hq' && !s.ruin && s.built >= 1), n = h && networkOf(known, h);
+          hq.made = n?.made ?? 0; hq.used = n?.used ?? 0;
+        }
       }
       return none ? null : out;
+    },
+  };
+}
+
+/**
+ * The state of the match the opening hints read (hints.js `game`): one object, written again every call, with what only grows kept for the match
+ * (`bought`). `args`: {units (the page's own and seen), structures, planned ({kind}), side, build (the own queues by building, or null), selected (id => bool),
+ * hqNet ({made, used}, the HQ's network)}. `reset()` for a new match.
+ */
+export function createOpening() {
+  const g = { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false };
+  return {
+    state: g,
+    reset() { Object.assign(g, { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false }); },
+    update({ units, structures, planned, side, build, selected, hqNet }) {
+      g.hq = comes(structures, planned, side, 'hq');
+      g.workshop = comes(structures, planned, side, 'workshop') || comes(structures, planned, side, 'tankWorks');
+      g.plant = comes(structures, planned, side, 'plant');
+      g.hqDone = g.workshopDone = false;
+      for (const s of structures) {
+        if (s.side !== side || s.ruin || s.built < 1) continue;
+        if (s.kind === 'hq') g.hqDone = true;
+        else if (s.kind === 'workshop' || s.kind === 'tankWorks') g.workshopDone = true;
+      }
+      let mules = 0, fighters = 0, scorpions = 0, selFighters = 0, selMules = 0;
+      for (const u of units) {
+        if (u.side !== side || !(u.hp > 0)) continue;
+        const sel = selected(u.id);
+        if (u.kind === 'salvage') { mules++; if (sel) selMules++; continue; }
+        fighters++; if (sel) selFighters++;
+        if (u.kind === 'artillery') scorpions++;
+      }
+      let queued = 0;
+      if (build) for (const k of Object.keys(build)) for (const q of build[k]?.queue ?? []) { if (q === 'salvage') mules++; else queued++; }
+      g.mules = mules; g.fighters = fighters; g.selectedFighters = selFighters;
+      g.muleSelected = selMules > 0 && selFighters === 0;
+      g.lonelyScorpion = scorpions > 0 && fighters === scorpions;
+      if (fighters + queued > 0) g.bought = true;
+      g.powerFull = g.hqDone && hqNet.made > 0 && hqNet.used >= hqNet.made;
+      return g;
     },
   };
 }

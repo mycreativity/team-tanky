@@ -84,13 +84,13 @@ import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { unitBarInto, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
-import { enemyInView, groundEvent, haveSalvage } from '../ui/hints.js';
+import { anyAuto, enemyInView, groundEvent } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
 import { createSeatView, openingFocus } from '../render/view_yaw.js';
 import { sampleHeight } from '../world/level.js';
 import { createOptionsBar } from '../ui/options_bar.js';
 import { createMuleHud } from '../ui/mule_hud.js';
-import { REFUSALS, buildingTag, comes, createPowerSampler, isMule, muleCounts, muleHeader, pickMule, startLine, workingInto } from '../ui/mule_ui.js';
+import { REFUSALS, buildingTag, comes, createOpening, createPowerSampler, isMule, muleCounts, muleHeader, pickMule, startLine, workingInto } from '../ui/mule_ui.js';
 import { createCableTool } from '../ui/cable_tool.js';
 import { cableAction, cableAt } from '../ui/cable_tap.js';
 import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
@@ -443,11 +443,12 @@ export function createOnline(level, stage, terrain, models, wear, {
   const hintSelect = (ids) => { if (hints && ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
   function hintFrame(now, viewRect, matchT) {
     const on = state === 'playing' && seated() && view.hasMatch && !result;
-    if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
+    if (on !== hinting) { hinting = on; if (on) { opening.reset(); hints.start(); } else hints.stop(); }
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(units, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), wrecks.length > 0, haveSalvage(units, side), matchT);
+      const g = opening.update({ units, structures, planned: plannedFps, side, build, selected: selection.has, hqNet: (powerNow.read(known, side, nowS()), powerNow.hq) });
+      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), wrecks.length > 0, anyAuto(units, side), matchT, g);
     }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
@@ -463,7 +464,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const tool = createCableTool(); // the Cable tile (issue #236)
   let notice = '', noticeUntil = 0; // a refusal in words, for a few seconds
   const flash = (text) => { notice = text; noticeUntil = nowS() + 3.5; };
-  const working = new Set(), _mc = { total: 0, free: 0 }, powerNow = createPowerSampler();
+  const working = new Set(), _mc = { total: 0, free: 0 }, powerNow = createPowerSampler(), opening = createOpening();
   const comesNow = (kind) => comes(structures, plannedFps, side, kind);
   const selectedUnits = () => units.filter((u) => u.side === side && u.hp > 0 && selection.has(u.id));
   const muleSelection = () => selectedUnits().every(isMule);

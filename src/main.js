@@ -148,6 +148,7 @@ import { createLeaveRow } from './ui/leave_match.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
+import { plannedOf } from './sim/jobs.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
@@ -165,7 +166,7 @@ import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createMuleHud } from './ui/mule_hud.js';
-import { createPowerSampler, muleCounts, pickMule } from './ui/mule_ui.js';
+import { createOpening, createPowerSampler, muleCounts, pickMule } from './ui/mule_ui.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
 import { orderDeploy } from './sim/artillery.js';
@@ -184,7 +185,7 @@ import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
-import { enemyInView, groundEvent, haveSalvage } from './ui/hints.js';
+import { anyAuto, enemyInView, groundEvent } from './ui/hints.js';
 import { ownHqHit, ownBuildingHit, workshopNews } from './ui/moments.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
@@ -1345,7 +1346,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
-  const _mc = { total: 0, free: 0 }, powerNow = createPowerSampler(); // the Mule button's counts, the power readout (issue #236)
+  const _mc = { total: 0, free: 0 }, powerNow = createPowerSampler(), opening = createOpening(); // the Mule button's counts, the power readout (issue #236)
   const cables = createCableView(level), cableFeed = createCableFeed(cables); // the power cables (issue #234)
   stage.scene.add(cables.group);
   let cableRuns = [], cablePower = null, cablesKnown = null; // the runs the page's side knows of, and what they were made from
@@ -1387,11 +1388,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const hintSelect = (ids) => { if (ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
   function hintFrame(now, view) {
     const on = !match.result;
-    if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
+    if (on !== hinting) { hinting = on; if (on) { opening.reset(); hints.start(); } else hints.stop(); }
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(shown, side, view), match.wrecks.length > 0, haveSalvage(match.tanks, side), match.time);
+      const g = opening.update({ units: match.tanks, structures: build.known, planned: plannedOf(match, side), side, build: buyArgs.build, selected: selection.has, hqNet: (powerNow.read(match, side, match.time), powerNow.hq) });
+      hints.frame(now, selection.count(), enemyInView(shown, side, view), match.wrecks.length > 0, anyAuto(match.tanks, side), match.time, g);
     }
   }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
