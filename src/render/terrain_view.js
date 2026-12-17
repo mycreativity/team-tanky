@@ -1321,7 +1321,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   const minSpacing = h.cell * detail.cells;
   const ray = new THREE.Vector3();
   const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-  const farSwitch = createFarSwitch(FAR_SWITCH[light ? 'light' : 'full']); // groundFar:baked (#213)
+  const farSwitch = createFarSwitch(FAR_SWITCH[field ? 'field' : light ? 'light' : 'full']); // groundFar:baked (#213; #228 a level with a field has a finer bake)
   const forward = new THREE.Vector3();
   const buffer = new THREE.Vector2();
 
@@ -1410,7 +1410,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     const m = bake.meta;
     uniforms.uGroundFar.value.dispose();
     uniforms.uGroundFar.value = texture;
-    uniforms.uFarGrid.value.set(m.minX, m.minZ, 1 / (m.width * m.texel), 1 / (m.height * m.texel));
+    uniforms.uFarGrid.value.set(m.minX, m.minZ, 1 / (m.width * m.texel), 1 / (m.height * (m.texelZ ?? m.texel)));
     farBake = bake;
   }
 

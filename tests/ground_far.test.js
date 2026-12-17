@@ -50,7 +50,7 @@ for (const name of baked) for (const [side, stem] of bakesOf(name)) {
     const meta = JSON.parse(read(`levels/${name}/${stem}.json`));
     const level = JSON.parse(read(`levels/${name}/level.json`));
     assert.deepEqual([meta.minX, meta.minZ], level.origin);
-    assert.deepEqual([meta.width * meta.texel, meta.height * meta.texel], level.size);
+    assert.ok(Math.abs(meta.width * meta.texel - level.size[0]) < 1e-6 && Math.abs(meta.height * (meta.texelZ ?? meta.texel) - level.size[1]) < 1e-6, 'the bake covers the level exactly');
     const t = parseTktx(read(`levels/${name}/${stem}.tktx`));
     assert.deepEqual([t.width, t.height, t.layers, t.srgb], [meta.width, meta.height, 1, true]);
     assert.deepEqual([t.blockX, t.blockY], meta.block);
@@ -178,11 +178,23 @@ test('the download: the bake, none (404), a sidecar that does not match, an HTTP
   assert.equal(calls, 1, 'one attempt');
 });
 
+test('the field level has its own, earlier switch, and a bake wider than the GPU texture is refused before its download', async () => {
+  assert.ok(FAR_SWITCH.field.on < FAR_SWITCH.light.on + 1e-9 && FAR_SWITCH.field.off < FAR_SWITCH.field.on);
+  const meta = JSON.parse(read('levels/valley_01/ground_far.json'));
+  assert.ok(meta.texel <= 0.08 + 1e-9, 'the valley bake is the finer one');
+  const asked = [];
+  const fetchFn = async (url, o) => { asked.push(url); return server()(url, o); };
+  await assert.rejects(loadGroundFar('valley_01', { maxTexture: 4096, fetchFn }), /largest is 4096/);
+  assert.deepEqual(asked.map((u) => u.split('.').pop()), ['json'], 'the 7 MB file was not asked for');
+  assert.ok(fs.statSync(path.join(ROOT, 'levels/valley_01/ground_far.tktx')).size <= 10 * 1048576, 'at most 10 MB to download');
+  assert.ok((await loadGroundFar('valley_01', { maxTexture: 16384, fetchFn: server() })).compressed.width === 5750);
+});
+
 test('the download of a turned level: the side picks the file, and a sidecar of the other side is refused', async () => {
   const one = await loadGroundFar('valley_01', { side: 1, fetchFn: server() });
   const zero = await loadGroundFar('valley_01', { fetchFn: server() });
   assert.deepEqual([zero.meta.side, one.meta.side], [0, 1]);
-  assert.deepEqual([zero.compressed.width, one.compressed.width], [3680, 3680]);
+  assert.deepEqual([zero.compressed.width, one.compressed.width], [5750, 5750]);
   assert.notDeepEqual(zero.compressed.mipmaps[0].data, one.compressed.mipmaps[0].data, 'a bake of its own yaw');
   const meta1 = JSON.parse(read('levels/valley_01/ground_far_1.json'));
   await assert.rejects(loadGroundFar('valley_01', { side: 0, fetchFn: server({ 'ground_far.json': new Response(JSON.stringify(meta1)) }) }), /does not match/);

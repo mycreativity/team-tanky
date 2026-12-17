@@ -31,6 +31,10 @@ export function wantsGroundFar(quality) {
 export const FAR_SWITCH = Object.freeze({
   full: Object.freeze({ on: 1.15, off: 1.07 }),
   light: Object.freeze({ on: 0.8, off: 0.74 }),
+  // A level with a `field` (the valley, #228): its bake has 8 cm texels, so 0.7 is a finest pixel of 5.6 cm, which a phone's
+  // 115 m view has (130 m at 0.78); the bake is then magnified up to 1.43 times where it takes over. Side by side with the shader
+  // at 100 to 130 m the difference is 0.2 to 0.3 of 255 on average, only the finest grain is softer (README).
+  field: Object.freeze({ on: 0.7, off: 0.65 }),
 });
 
 /** The switch with its hysteresis, {on, off} of FAR_SWITCH: update(texels) every frame, then `inUse`. */
@@ -60,13 +64,14 @@ export function createFarSwitch({ on, off }) {
  * anything else. One attempt, `timeoutMs` for both files together, outside the art's fetch slots (textures.js) and the
  * loading bar: main.js starts it after the first frame and nothing waits for it.
  */
-export async function loadGroundFar(levelName, { side = 0, base = 'levels/', fetchFn = globalThis.fetch.bind(globalThis), timeoutMs = GROUND_FAR_TIMEOUT_MS } = {}) {
+export async function loadGroundFar(levelName, { side = 0, maxTexture = Infinity, base = 'levels/', fetchFn = globalThis.fetch.bind(globalThis), timeoutMs = GROUND_FAR_TIMEOUT_MS } = {}) {
   const path = `${base}${levelName}/${groundFarFile(side)}`;
   const opts = { signal: AbortSignal.timeout(timeoutMs), priority: 'low' };
   const head = await fetchFn(`${path}.json`, opts);
   if (head.status === 404) return null;
   if (!head.ok) throw new Error(`${path}.json: HTTP ${head.status}`);
   const meta = await head.json();
+  if (Math.max(meta.width, meta.height) > maxTexture) throw new Error(`${path} needs a ${Math.max(meta.width, meta.height)} texel texture, this GPU's largest is ${maxTexture}`); // before the 7 MB download
   const file = await fetchFn(`${path}.tktx`, opts);
   if (!file.ok) throw new Error(`${path}.tktx: HTTP ${file.status}`);
   const compressed = parseTktx(await file.arrayBuffer());

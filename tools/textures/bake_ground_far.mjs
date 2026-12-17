@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Bakes the painted albedo of a whole level into one texture for the zoomed-out ground (issue #213,
 // groundFar:baked): levels/<name>/ground_far.tktx and its sidecar ground_far.json.
-//   node tools/textures/bake_ground_far.mjs <level> [--side 0|1] [--block 6x6] [--measure] [--work <dir>]
+//   node tools/textures/bake_ground_far.mjs <level> [--side 0|1] [--texel 0.125] [--block 6x6] [--measure] [--work <dir>]
 //     --side     a level with a turned camera (level.json "camera", #221) is baked for the view of this side (view_yaw.js
 //                viewYaw): side 0 writes ground_far.*, side 1 ground_far_1.*; without it, side 0's view
+//     --texel    metres a texel at the finest level (default 0.125); valley_01 is baked at its own, see README
 //     --block    ASTC block size (default: BLOCK below, chosen by --measure; see README)
 //     --measure  render and print the PSNR and size per block size; write nothing in the level
 //     --work     keep the intermediate files (level_<k>.f32, decoded PNGs) in this folder
@@ -37,14 +38,17 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const TEXELS_PER_METRE = 8;
-const SHADER_LEVELS = 6; // levels 0..5 (0.125 m to 4 m a texel) by the shader, the rest averaged
+const DEFAULT_TEXEL = 0.125; // metres a texel at level 0 (--texel)
+const SHADER_LEVELS = 6; // levels 0..5 (the texel size to 32 times it) by the shader, the rest averaged
 const BLOCK = '6x6'; // chosen by --measure
 const TILE = 512; // texels a side rendered at a time (twice that in samples)
 
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, 2); return v; };
 const block = flag('--block') ?? BLOCK;
+const texel = Number(flag('--texel') ?? DEFAULT_TEXEL);
+if (!(texel >= 0.02 && texel <= 1)) { console.error('--texel is metres a texel, 0.02 to 1'); process.exit(2); }
+const TEXELS_PER_METRE = 1 / texel;
 const sideArg = flag('--side');
 if (sideArg !== null && !['0', '1'].includes(sideArg)) { console.error('--side is 0 or 1'); process.exit(2); }
 const side = sideArg === null ? 0 : Number(sideArg);
@@ -52,7 +56,7 @@ const workArg = flag('--work');
 const measure = args.includes('--measure') ? (args.splice(args.indexOf('--measure'), 1), true) : false;
 const [name] = args;
 if (!name || !/^[A-Za-z0-9_-]+$/.test(name) || !fs.existsSync(path.join(ROOT, 'levels', name, 'level.json'))) {
-  console.error('usage: node tools/textures/bake_ground_far.mjs <level> [--side 0|1] [--block 6x6] [--measure] [--work <dir>]');
+  console.error('usage: node tools/textures/bake_ground_far.mjs <level> [--side 0|1] [--texel 0.125] [--block 6x6] [--measure] [--work <dir>]');
   process.exit(2);
 }
 const work = workArg ? path.resolve(workArg) : fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-ground-far-'));
@@ -148,7 +152,7 @@ try {
     register('../../tests/helpers/three_loader.mjs', import.meta.url);
     const { groundFarInputs } = await import('./ground_far_inputs.mjs');
     const [bx, by] = block.split('x').map(Number);
-    const meta = { width: W, height: H, minX, minZ, texel: 1 / TEXELS_PER_METRE, block: [bx, by], shaderLevels: SHADER_LEVELS, inputs: await groundFarInputs(ROOT, name), ...(info.yaw ? { side, yaw: info.yaw } : {}) };
+    const meta = { width: W, height: H, minX, minZ, texel: width / W, ...(Math.abs(depth / H - width / W) > 1e-9 ? { texelZ: depth / H } : {}), block: [bx, by], shaderLevels: SHADER_LEVELS, inputs: await groundFarInputs(ROOT, name), ...(info.yaw ? { side, yaw: info.yaw } : {}) };
     fs.writeFileSync(path.join(ROOT, 'levels', name, `${stem}.json`), JSON.stringify(meta, null, 1) + '\n');
     console.log(`levels/${name}/${stem}.tktx ${fs.statSync(out).size} bytes, levels/${name}/${stem}.json`);
   }

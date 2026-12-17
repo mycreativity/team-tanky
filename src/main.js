@@ -364,7 +364,7 @@ async function main() {
     const mine = ++farSerial;
     try {
       if (!stage.renderer.extensions.has('WEBGL_compressed_texture_astc')) throw new Error('this GPU has no ASTC');
-      const far = await loadGroundFar(levelName, { side });
+      const far = await loadGroundFar(levelName, { side, maxTexture: stage.renderer.capabilities.maxTextureSize });
       if (!far) throw new Error(`${levelName} has none`);
       const gl = stage.renderer.getContext();
       for (;;) { // a context lost now or during the upload: again once three.js has set itself up anew
