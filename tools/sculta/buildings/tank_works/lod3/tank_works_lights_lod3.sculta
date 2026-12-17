@@ -1,0 +1,4 @@
+# The Tank Works' lights, far model (lod3): a lit band per tooth, one red lamp.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+p5_panes = [box(0.06, 4.8, 1.85, at=(-6.95, 0.75, 7.0)), box(0.06, 7.2, 1.85, at=(-2.4, 1.95, 7.0)), box(0.06, 7.2, 1.85, at=(2.2, 1.95, 7.0))] | mat("p5_lit", color=(1.0, 0.86, 0.55))
+p5_beacon = box(0.4, 0.4, 0.4, at=(-6.35, 4.65, 12.1)) | mat("p5_beacon", color=(1.0, 0.23, 0.16))

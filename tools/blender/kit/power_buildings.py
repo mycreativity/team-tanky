@@ -53,7 +53,7 @@ PIVOTS = {"crane_bridge": Vector((3.0, -4.0, 6.74)), "crane_trolley": Vector((3.
 DOORS = {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLOOR + 4.6))), "door_repair": ("y", bk.REPAIR_DOOR, Vector((-2.0, 6.0, FLOOR + 4.6)))}
 MASK_SIZE = 1024
 # the flag: the pole's foot (x, y, z), its top, the cloth (length, height); it flies along -y or +y, square to the player's view from behind
-FLAGS = {"tank_works": {"foot": (6.45, -2.4, 5.4), "top": 12.4, "cloth": (4.0, 2.5), "dir": -1}, "plant": {"foot": (-4.75, 4.75, 0.1), "top": 9.6, "cloth": (3.6, 2.3), "dir": -1}}
+FLAGS = {"tank_works": {"foot": (2.2, 5.6, 8.5), "top": 12.6, "cloth": (4.0, 2.5), "dir": -1}, "plant": {"foot": (-4.75, 4.75, 0.1), "top": 9.6, "cloth": (3.6, 2.3), "dir": -1}}
 STICKER = 0.86  # the sticker's side over the cloth's height
 
 
@@ -295,6 +295,8 @@ MODELS = list(NODES)
 paint_mask.NO_CAMO.update(MODELS)
 paint_mask.MARKS.update(_MARKS_OF)
 paint_mask.WEAR.update({m: (0.1, 0.7) for m in MODELS})
+_unit_mask_path = tanks.mask_path
+tanks.mask_path = lambda kind, hub=False: mf.mask_png(mf.BUILDINGS, kind, 1) if kind in MODELS else _unit_mask_path(kind, hub)  # mask_material (check images) looks there
 
 
 # ---------------------------------------------------------------------------
