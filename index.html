@@ -103,6 +103,22 @@
     <svg class="icon" viewBox="0 0 24 24" width="56" height="56" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M2 12L17 12L17 21L2 21ZM4.2 14.2L14.8 14.2L14.8 18.8L4.2 18.8ZM12 3.2L13.29 3.3L14.56 3.58L15.77 4.05L16.89 4.69L17.91 5.48L18.81 6.42L19.55 7.48L20.13 8.64L20.54 9.87L18.4 10.4L18.1 9.48L17.66 8.61L17.1 7.82L16.44 7.11L15.67 6.51L14.82 6.03L13.92 5.68L12.97 5.47L12 5.4ZM17.6 9.8L23.6 9.8L20.6 14.4Z"/></svg>
     <p>Turn your phone sideways. The arena is wide.</p>
   </div>
-  <script type="module" src="./src/main.js"></script>
+  <!-- The switch of the new player journey (#267): ?journey=1 or 0, remembered on the device; else the default. Off loads nothing of it. -->
+  <script type="module">
+    const JOURNEY_DEFAULT = false; // #283 turns it on for everybody
+    const KEY = 'tanky.journey';
+    const params = new URLSearchParams(location.search);
+    const asked = params.get('journey');
+    let on = asked === '1' || (asked !== '0' && JOURNEY_DEFAULT);
+    try {
+      if (asked === '1' || asked === '0') localStorage.setItem(KEY, asked);
+      else if (localStorage.getItem(KEY)) on = localStorage.getItem(KEY) === '1';
+    } catch { /* no storage: the address counts for this page */ }
+    const tools = ['admin', 'sounds', 'kit', 'sandbox', 'vsbot'].some((k) => params.has(k)) || /^\/admin\/?$/.test(location.pathname);
+    if (on && !tools) {
+      document.documentElement.dataset.journey = '';
+      import('./src/journey/app.js');
+    } else import('./src/main.js');
+  </script>
 </body>
 </html>
