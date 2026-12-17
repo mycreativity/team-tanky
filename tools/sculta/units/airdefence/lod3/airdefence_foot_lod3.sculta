@@ -1,0 +1,2 @@
+# A jack of the Mantis' trailer (#246), far.
+p5_jack = box(0.2, 0.2, 0.96, at=(0, 0, 0.36)) | mat("p5_galv", color=(0.55, 0.57, 0.57))

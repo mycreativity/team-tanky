@@ -1,0 +1,6 @@
+# The Mantis' launcher turntable (#246), medium: the node turret.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+p5_race = cyl(0.8, 0.22, segs=10, at=(-3.8, 0, 1.25)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p2_platform = box(2.28, 1.2, 0.12, at=(-4.06, 0, 1.4)) | mat("p2_deck", color=(0.34, 0.38, 0.29))
+p2_towers = [slab_y([(-4.45, 1.4), (-4.85, 1.8), (-5.2, 1.76), (-5.2, 1.36)], y - 0.05, y + 0.05) for y in [-0.5, 0.5]] | mat("p2_army", color=(0.27, 0.33, 0.23))
+p5_trunnion = box(0.16, 1.16, 0.16, at=(-5.0, 0, 1.65)) | mat("p5_galv", color=(0.55, 0.57, 0.57))

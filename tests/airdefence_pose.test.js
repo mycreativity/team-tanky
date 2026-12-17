@@ -57,7 +57,7 @@ test('a launch: a short kick back along the tubes that dies out; none while it f
   near(airDefencePose({ bend: 2 }).trailer.y, BEND_MAX, 'bend'); near(airDefencePose({ bend: -0.2 }).trailer.y, -0.2, 'bend');
 });
 
-test('every level has the nodes the pose moves, at the kit\'s pivots (lod3 has no feet)', () => {
+test('every level has the nodes the pose moves, at the kit\'s pivots', () => {
   const rows = [...kit.matchAll(/^ {4}"(\w+)": \((None|"\w+"), \((.*?)\)\)/gm)];
   const pivot = Object.fromEntries(rows.map((r) => [r[1], r[3].split(',').map(Number)]));
   for (const lod of [0, 1, 2, 3]) {
@@ -67,7 +67,7 @@ test('every level has the nodes the pose moves, at the kit\'s pivots (lod3 has n
     const parent = new Map(json.nodes.flatMap((n, i) => (n.children ?? []).map((c) => [c, i])));
     const at = (i) => { const t = json.nodes[i].translation ?? [0, 0, 0], q = parent.has(i) ? at(parent.get(i)) : [0, 0, 0]; return t.map((v, k) => v + q[k]); };
     const names = json.nodes.map((n) => n.name);
-    for (const n of ['hull', 'muzzle', ...Object.keys(emptyPose())]) if (lod < 3 || !n.startsWith('foot_')) assert.ok(names.includes(n), `lod${lod} has ${n}`);
+    for (const n of ['hull', 'muzzle', ...Object.keys(emptyPose())]) assert.ok(names.includes(n), `lod${lod} has ${n}`);
     for (const [n, [x, y, z]] of Object.entries(pivot)) at(names.indexOf(n)).forEach((v, k) => near(v, [x, z, -y][k], `lod${lod} ${n}`, 1e-4));
   }
 });

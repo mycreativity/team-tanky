@@ -1,0 +1,5 @@
+# The Mantis' radar (#246), far: the node radar.
+p2_plate = box(2.2, 2.7, 0.22, at=(-0.2, 0, 2.57)) | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p7_face = box(1.96, 2.44, 0.1, at=(-0.2, 0, 2.64)) | mat("p7_radar", color=(0.65, 0.65, 0.59))
+p5_bar = box(0.24, 1.96, 0.2, at=(-1.4, 0, 2.6)) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p6_mark = box(0.1, 2.0, 0.03, at=(0.84, 0, 2.69)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

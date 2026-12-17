@@ -1,0 +1,24 @@
+# The Mantis' radar (#246), hub: the node radar, drawn folded (the face up); deployed it slides 1.1 m out along the mast. The face is
+# a framed array (its cells are in the mask), the back a grid of ribs with two electronics boxes.
+def plan(hx, hy, c) = [(-hx, -hy + c), (-hx + c, -hy), (hx - c, -hy), (hx, -hy + c), (hx, hy - c), (hx - c, hy), (-hx + c, hy), (-hx, hy - c)]
+p2_plate = extrude2d(plan(1.1, 1.35, 0.16), 2.5, 2.6) | move(-0.2, 0, 0) | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p2_rim = extrude2d(plan(1.1, 1.35, 0.16), 2.6, 2.69, holes=[plan(1.0, 1.25, 0.12)]) | move(-0.2, 0, 0) | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p7_face = extrude2d(plan(1.01, 1.26, 0.12), 2.6, 2.635) | move(-0.2, 0, 0) | mat("p7_radar", color=(0.65, 0.65, 0.59))
+# the back's ribs
+p2_ribs_x = [box(2.1, 0.07, 0.11, at=(-0.2, y, 2.455)) for y in [-1.28, -0.78, 0.78, 1.28]] | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p2_ribs_y = [box(0.07, 2.49, 0.09, at=(x, 0, 2.46)) for x in [-1.2, -0.87, -0.54, 0.14, 0.47, 0.8]] | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p2_boxes = [box(0.62, 0.42, 0.2, at=(-0.2, y, 2.42)) | bevel(bottom_rim, 0.03) for y in [-0.5, 0.5]] | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p5_slides = [box(1.5, 0.07, 0.1, at=(-0.2, y, 2.45)) for y in [-0.25, 0.25]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# the friend-or-foe bar over the array with its elements, two side antennas, lifting eyes
+p5_bar = box(0.2, 1.96, 0.16, at=(-1.4, 0, 2.6)) | bevel(sharp, 0.03) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_elements = [box(0.14, 0.11, 0.05, at=(-1.4, -0.88 + 0.16 * i, 2.7)) for i in range(12)] | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p5_side_aerials = [box(0.5, 0.1, 0.12, at=(0.35, y, 2.6)) for y in [-1.4, 1.4]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p6_mark = [box(0.1, 0.5, 0.03, at=(0.84, y, 2.69)) for y in [-0.85, 0.85]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_eyes = [box(0.05, 0.12, 0.1, at=(0.92, y, 2.64)) for y in [-0.5, 0.5]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- what only the hub shows: the array's cells in relief, fans, plugs and handles at the back ----
+p7_cells = [box(0.27, 0.27, 0.014, at=(-1.02 + 0.328 * i, -1.06 + 0.3 * j, 2.64)) for (i, j) in [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (2, 0), (2, 1), (2, 2), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7), (3, 0), (3, 1), (3, 2), (3, 3), (3, 4), (3, 5), (3, 6), (3, 7), (4, 0), (4, 1), (4, 2), (4, 3), (4, 4), (4, 5), (4, 6), (4, 7), (5, 1), (5, 2), (5, 3), (5, 4), (5, 5), (5, 6)]] | mat("p7_radar", color=(0.65, 0.65, 0.59))
+p5_vents = [box(0.4, 0.02, 0.02, at=(-0.2, -0.38 - 0.045 * k, 2.315)) for k in range(6)] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_plugs = [cyl(0.03, 0.08, segs=8, axis="x", at=(0.15, y, 2.42)) for y in [-0.6, -0.5, -0.4, 0.4, 0.5, 0.6]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_wires = [tube([(0.18, y, 2.42), (0.5, y * 0.8, 2.42), (0.7, y * 0.5, 2.46)], r=0.018, segs=5) for y in [-0.5, -0.4, 0.4, 0.5]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_grips = [tube([(x, y, 2.5), (x, y * 1.05, 2.5), (x + 0.3, y * 1.05, 2.5), (x + 0.3, y, 2.5)], r=0.014, segs=5) for (x, y) in [(-0.9, -1.33), (-0.9, 1.33), (-0.2, -1.33), (-0.2, 1.33)]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_bar_feet = [box(0.12, 0.06, 0.1, at=(-1.3, y, 2.56)) for y in [-0.7, 0.0, 0.7]] | mat("p5_galv", color=(0.55, 0.57, 0.57))

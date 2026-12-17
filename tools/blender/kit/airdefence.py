@@ -20,7 +20,7 @@ Nodes (NODES: name -> parent, pivot). How they move: src/render/airdefence_pose.
         turret                        the launcher, to the threat
           gun                         the four tubes, up 60 degrees; muzzle: the middle of their mouths
           lift                        its two cylinders, as mast_lift
-        leg_fl, leg_fr, leg_rl, leg_rr    75 degrees out; foot_*: 0.93 m down (lod3 has no feet: a short jack is part of the leg)
+        leg_fl, leg_fr, leg_rl, leg_rr    75 degrees out; foot_*: 0.93 m down
 """
 
 import math
@@ -70,16 +70,27 @@ GUN_UP, MAST_UP, RADAR_OUT, LEG_OUT, FOOT_DOWN = math.radians(60), math.radians(
 LIFT = {"foot": (-3.05, 1.5), "pin": (-3.9, 1.72), "pivot": (-5.0, 1.65), "length": 1.85}  # x, z; the pin on the folded cradle; the length drawn
 MAST_LIFT = {"foot": (0.55, 1.6), "pin": (0.3, 2.2), "pivot": (1.15, 2.28), "length": 1.53}
 
-def tyre_shader(c):
-    """Rubber with dust on its lower half."""
-    return mul3(kit.lerp3(tanks.TRACK_MUD, hexc("#33312e"), 0.55 + 0.45 * kit.smooth(0.1, 0.7, c.p.z)), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
+WHEELS = [(x, 0.55, 0.55) for x in (4.5, 3.2, 0.7, -0.55)] + [(x, 0.45, 0.45) for x in (-3.3, -4.35)]  # x, height, radius
+SPARE = (-0.42, 0.66, 0.5)  # x, y, radius: flat on the deck
+
+
+def wheel_shader(c):
+    """A tyre with dust on its lower half round an olive rim: what lies within 0.63 of the radius and slopes in or out."""
+    if c.p.z > 1.25:
+        d, dust, flat = math.hypot(c.p.x - SPARE[0], c.p.y - SPARE[1]) / SPARE[2], 0.15, abs(c.fn.z)
+    else:
+        x, z, r = min(WHEELS, key=lambda w: abs(w[0] - c.p.x))
+        d, dust = math.hypot(c.p.x - x, c.p.z - z) / r, 0.45 * (1.0 - kit.smooth(0.1, 0.8, c.p.z))
+        flat = abs(c.fn.y)
+    tone = hexc("#6d7159") if d < 0.63 and (flat < 0.93 or d < 0.3) else hexc("#34322f")
+    return mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
 
 
 TONES = {
-    "army": paint(grime=0.22), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.15), "tube": paint(tone=mul3(tanks.NEUTRAL, 1.04), grime=0.0),
-    "rubber": tyre_shader, "hub": metal(hexc("#656a54"), 0.4), "steel": metal(tanks.METAL), "galv": metal(hexc("#767a78")),
+    "army": paint(grime=0.22), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.15), "tube": metal(hexc("#84876e"), 0.5), "nut": metal(hexc("#7c806a")), "fit": paint(tone=tanks.NEUTRAL, grime=0.1),
+    "wheel": wheel_shader, "deck": paint(tone=mul3(tanks.NEUTRAL, 1.06), grime=0.1, ao_lo=0.72), "steel": metal(tanks.METAL), "galv": metal(hexc("#767a78")),
     "chrome": metal(hexc("#9b9f9e")), "dark": metal(hexc("#1f2122"), 0.7), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP), "rearlamp": glow(tanks.REAR_LAMP),
-    "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6), "pale": metal(hexc("#aaa698")), "radar": metal(hexc("#8d8f82")),
+    "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6), "pale": metal(hexc("#aaa698")), "radar": metal(hexc("#b2b4a5"), 0.7),
 }
 
 
@@ -122,8 +133,6 @@ def cull(geo, node, reach=0.4):
         part = int(round(geo.part[f[0]]))
         if part == 1 and node in ("hull", "trailer") and n.y * (1 if c.y > 0 else -1) < -0.9:
             continue
-        if part == 3 and abs(n.y) > 0.9 and abs(c.y) < 1.0 and abs(abs(c.y) % 0.66 - 0.33) > 0.2 and abs(c.z - 1.98) < 0.12:
-            continue  # between two tubes, 10 cm apart
         if n.z < -0.9 and area < 0.1 and node != "radar" and c.z > 0.1:
             continue
         rot = n.to_track_quat("Z", "Y").to_matrix()
@@ -192,7 +201,7 @@ def _marks(p, n, part, texel):
     w = max(0.018, 1.05 * texel)
     b = max(0.018, 0.8 * texel)
     side, top = abs(n.y) > 0.6, n.z > 0.7
-    if part == 7:  # the radar's face: the array's cells, with four wider joints
+    if part == 7 and x > -1.8:  # the radar's face: the array's cells, with four wider joints
         if n.z > 0.9 and abs(x + 0.2) < 1.02 and 2.62 < z < 2.66:
             pitch = max(0.125, 3.2 * texel)
             u, v = (x + 0.2) / pitch, y / pitch
@@ -200,7 +209,7 @@ def _marks(p, n, part, texel):
                 return SLAT_G
             du, dv = abs(u - math.floor(u) - 0.5), abs(v - math.floor(v) - 0.5)
             if max(du, dv) > 0.5 - 0.5 * texel / pitch - 0.04:
-                return 84
+                return 100
             return 150 if kit.hash01(math.floor(u), math.floor(v), 3) > 0.5 else 138
         return NONE_G
     if part == 0 and x > 3.45:  # the cab
@@ -286,13 +295,13 @@ def _marks(p, n, part, texel):
             return _tread(x, y, texel)
         if side and _row(x, z, -5.0, -3.2, 12, 1.4, b):
             return BOLT_G
-    elif part == 3:  # the tubes, their clamps and beams
+    elif part == 3:  # the tubes' clamps and beams
         if abs(x + 2.7) < 0.1 or abs(x + 4.4) < 0.1:
             if z > 2.28 and _row(y, x, -1.15, 1.15, 12, -2.7 if x > -3.5 else -4.4, b):
                 return BOLT_G
             if abs(n.y) > 0.6 and abs(z - 1.97) < w / 2:
                 return SLAT_G
-            return NONE_G
+    elif part == 7:  # the tubes, in their own pale olive
         for c in (-5.2, -3.95, -3.55, -2.35):
             if abs(x - c) < w / 2:
                 return LINE_G
@@ -318,7 +327,7 @@ def _tread(x, y, texel):
 
 
 paint_mask.MARKS[KIND] = _marks
-paint_mask.WEAR[KIND] = (0.07, 0.85)
+paint_mask.WEAR[KIND] = (0.055, 0.6)
 
 
 # ---------------------------------------------------------------------------
@@ -335,17 +344,13 @@ def has_hub():
     return os.path.isdir(os.path.join(PARTS, "lod0"))
 
 
-def nodes(lod):
-    return [n for n in NODES if lod < 3 or not n.startswith("foot_")]
-
-
 _BUILT = {}
 
 
 def build(lod):
     """{node: geo} at level `lod`: in the vehicle's frame, folded; the two cylinders along +X from their own origin."""
     out = {}
-    for node in nodes(lod):
+    for node in NODES:
         _, pivot = NODES[node]
         g = Geo()
         kind, _, corner = node.partition("_")
@@ -368,17 +373,18 @@ def build(lod):
     return out
 
 
-def unseen(geo):
+def unseen(geo, lod):
     """Give the painted faces that show no markings no texels of their own (paint_mask `mask_skip`: plain base paint), so the rest gets more of
-    the mask: undersides (but not the radar's back), and strips thinner than 4.5 cm (window frames, edges), which would each take six texels."""
+    the mask: undersides (but not the radar's back), what lies deep in the shade, and thin strips (near: under 4.5 cm: window frames, edges), which would each take six texels."""
     skip = set()
     for i, f in enumerate(geo.f):
         part, n = int(round(geo.part[f[0]])), paint_mask._face_normal(geo, i)
         if geo.nmode[i] == "plate" or part not in (0, 2, 3, 7):
             continue
         a, b, c = (geo.v[k] for k in f)
-        thin = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length) < 0.045
-        if thin or (part != 2 and n.z < -0.45):
+        thin = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length) < {0: 0.02, 1: 0.045, 2: 0.17, 3: 0.3}[lod]
+        dim = sum(sum(geo.colours[3 * i + k]) for k in range(3)) / 9.0 < 0.56 and part != 7  # deep in the occlusion: between the wheels, behind the cab
+        if thin or dim or (part != 2 and n.z < -0.45):
             skip.add(i)
     geo.mask_skip = skip
 
@@ -393,15 +399,17 @@ def built(lod):
         for n, (region, size, pack) in jobs.items():
             b = _BUILT[n] = build(n)
             for g in b.values():
-                unseen(g)
+                unseen(g, n)
             paint_mask.unwrap(list(b.values()), region, size, pack=pack)
     return _BUILT[lod]
 
 
-def bake(lods, path, size):
+def bake(lods, path, size, kind=KIND, geos_of=None):
+    """One mask PNG of `size` px for the levels `lods`, each already unwrapped into its own region (`geos_of(lod)`: its geos; repair_bay.py uses it too)."""
+    geos_of = geos_of or (lambda n: list(built(n).values()))
     img, owner = [paint_mask.EMPTY] * (size * size), [None] * (size * size)
     for n in lods:
-        geos = list(built(n).values())
+        geos = geos_of(n)
         for geo in geos:
             dead = next((i for i in range(len(geo.f)) if paint_mask._dead(geo, i)), None)
             if dead is not None:
@@ -410,13 +418,13 @@ def bake(lods, path, size):
                 for y in range(cy - 2, cy + 2):
                     for x in range(cx - 2, cx + 2):
                         owner[y * size + x] = Vector((1e6, 1e6, 1e6))
-        clashes = paint_mask._raster(geos, KIND, size, img, owner)
+        clashes = paint_mask._raster(geos, kind, size, img, owner)
         if clashes:
-            raise SystemExit("airdefence: %d mask texels claimed by two faces (lod%d)" % (clashes, n))
+            raise SystemExit("%s: %d mask texels claimed by two faces (lod%d)" % (kind, clashes, n))
     paint_mask._dilate(img, owner, size, paint_mask.DILATE)
     paint_mask.write_png(path, size, size, img, channels=3)
     os.makedirs(SHOT_DIR, exist_ok=True)
-    paint_mask.write_preview(os.path.join(SHOT_DIR, "airdefence_lod%d_mask_channels.png" % lods[0]), img, size)
+    paint_mask.write_preview(os.path.join(SHOT_DIR, "%s_lod%d_mask_channels.png" % (kind.replace("tank_", ""), lods[0])), img, size)
 
 
 def aim(c, up):
@@ -487,7 +495,7 @@ def verify(lods):
     for n in lods:
         info = kit.inspect_glb(glb(n))
         problems = []
-        if set(info["meshes"]) != set(nodes(n)):
+        if set(info["meshes"]) != set(NODES):
             problems.append("meshes %s" % sorted(info["meshes"]))
         if info["tris"] > limit(n):
             problems.append("over the limit")
