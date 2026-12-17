@@ -17,7 +17,8 @@
 //     down where it hangs, a trip for scrap or repair ends. Without the money the Mule waits ('jobWaits').
 //   - The place: it drives to a point WORK_AT metres beside the building, clear of doors, other plans and bodies (workSpot). Own idle
 //     units on the place are sent aside when it comes near. Then canPlace again: the building starts (structures.js orderPlace), or the
-//     place is blocked, and after RULES.build.blockedFor seconds of that the job ends.
+//     place is blocked, and after RULES.build.blockedFor seconds of that the job ends. Own units still driving off do not count as that,
+//     for MOVING_FOR seconds at most (WORKING_FOR for a Mule on a job): then the job ends as well.
 //   - Work: the building rises in every step in which a Mule stands by it (`structure.builder`, its id, set anew each step; structures.js
 //     stepStructures). A second Mule on the same building adds nothing.
 //   - The end (endJob, the one way out): a building that was paid and has not started is paid back. After the start nothing is.
