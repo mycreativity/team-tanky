@@ -179,8 +179,12 @@ test('bot against bot on valley_01 (the level played): duels end by a base kill 
   // Issue #140 (#152, schema version 4, the Lynx; same ruling: the measured minimum of both platforms, at least 1): the retrained
   // schema-4 model gets 2 base kills of 48 on the arm64 laptop (22 / 26) and 2 in the x86 CI image (24 / 24).
   // #221 (valley_01 is the level played, 17 December 2026): the model on seeds 1-48 there, old opening: 22 / 13 (13 draws) with 2 base kills
-  // by destruction, 46 by damage; the bar stays 2 (measured on arm64; the x86 CI image has not been run).
-  const MODEL_BASE_BAR = 2;
+  // by destruction, 46 by damage; the bar stayed 2 (measured on arm64).
+  // #230 (the same valley 384 m wide, 17 December 2026): 26 / 14 (8 draws) with 1 base kill, on arm64 and in the x86 CI image; the bar is the
+  // measured minimum of both platforms, at least 1 (the ruling of #145 and #140). Over 864 duels: 2.7 % base kills (4.9 % on the narrow
+  // valley) and 57 / 43 for the west side, which this check on 48 seeds does not catch. #237 measures the sides again with the
+  // base-building rules, #251 retrains the model and raises this bar.
+  const MODEL_BASE_BAR = 1;
   const model = botMatches(level, N, 'valley_01 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
