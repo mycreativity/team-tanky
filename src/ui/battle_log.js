@@ -113,34 +113,24 @@ export function createLogModel() {
 /** The opacity of line `i` of `n` (oldest first): the newest 1, each older 0.1 less. */
 export const lineOpacity = (i, n) => Math.max(0.3, 1 - OPACITY_STEP * (n - 1 - i));
 
-export const SWIPE_PX = 40; // a horizontal drag this far hides (over the log) or opens (from the tab)
-
-/** True when a drag by (dx, dy) is a swipe in `dir` (-1 left, 1 right): far enough and more sideways than up or down. */
-export const isSwipe = (dx, dy, dir) => dx * dir >= SWIPE_PX && Math.abs(dy) < Math.abs(dx);
-
-/** True when a touch that began on `target` may start the hide swipe: not on a button, link or field (their taps are theirs). */
-export const swipeMayStart = (target) => !target?.closest?.('button, [role="button"], a, input, select, textarea');
-
 /**
- * The log's state without a DOM (Node tests it): `open` / `setOpen` the remembered choice (settings 'battleLog').
+ * The log's state without a DOM (Node tests it): `isOn()` reads the Settings switch ('battleLog') on every update, so a change acts at once.
  * update(events, ctx, size) once per frame, ctx as the model's feed plus `ended` (the match has its result: the lines stay
  * for the end card, nothing expires, until a rematch). The log hides (state 'idle', lines dropped) outside a match and
  * starts over when the side changes (the sandbox's switch) or the match is new (reset()).
- * `state` is 'open' | 'closed' (the edge tab shows) | 'idle' (nothing shows); `shown` the lines to draw.
+ * `state` is 'open' | 'closed' (switched off in Settings: nothing is drawn, no tab) | 'idle' (outside a match); `shown` the lines to draw.
  */
-export function createLogController({ open, setOpen }) {
+export function createLogController({ isOn }) {
   const model = createLogModel();
-  let isOpen = open(), active = false, lastSide = null, max = MAX_LINES, changes = 0;
+  let active = false, lastSide = null, max = MAX_LINES, changes = 0;
   const shown = [];
   let shownKey = '';
   const self = {
-    get state() { return !active ? 'idle' : isOpen ? 'open' : 'closed'; },
-    get isOpen() { return isOpen; },
+    get state() { return !active ? 'idle' : isOn() ? 'open' : 'closed'; },
     /** The lines to draw (the newest `max`, oldest first); the same array until `version` moves. */
     get shown() { return shown; },
     /** Moves when the drawn lines change (a new line, an expiry, a reset, the line count). */
     get version() { return changes; },
-    choose(v) { if (v !== isOpen) { isOpen = v; setOpen(v); } },
     reset() { model.reset(); },
     update(events, ctx, size) {
       active = ctx.side === 0 || ctx.side === 1;
@@ -166,45 +156,19 @@ export function createLogController({ open, setOpen }) {
 // ---- the view -------------------------------------------------------------------------------------------------
 
 /**
- * The log's DOM (#battle-log, a fixed layer with no pointer events: taps reach the map) and its edge tab. The swipe left is
- * watched on the document without stopping anything, so the map under it sees the same touch.
+ * The log's DOM (#battle-log, a fixed layer with no pointer events: taps reach the map). No edge tab and no swipe (#189):
+ * the only switch is Settings' "Battle log" (the 'battleLog' setting, which `isOn` reads on every frame).
  * @returns {{element: HTMLElement, update(events, ctx, size): void, reset(): void}}
  */
-export function createBattleLog({ open, setOpen }) {
-  const ctl = createLogController({ open, setOpen });
+export function createBattleLog({ isOn }) {
+  const ctl = createLogController({ isOn });
   const element = document.createElement('div');
   element.id = 'battle-log';
   const list = document.createElement('div');
   list.className = 'battle-log-lines';
   list.setAttribute('role', 'log');
-  const tab = document.createElement('button');
-  tab.type = 'button';
-  tab.className = 'battle-log-tab';
-  tab.textContent = '\u203a';
-  tab.title = 'Show the battle log';
-  tab.setAttribute('aria-label', 'Show the battle log');
-  element.append(list, tab);
+  element.append(list);
   document.body.appendChild(element);
-
-  // The tab: a tap or a swipe right opens it.
-  let tabStart = null;
-  tab.addEventListener('pointerdown', (e) => { tabStart = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { tab.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } }); // captured: the move follows the finger off the 12 px tab
-  tab.addEventListener('pointermove', (e) => { if (tabStart?.id === e.pointerId && isSwipe(e.clientX - tabStart.x, e.clientY - tabStart.y, 1)) { tabStart = null; ctl.choose(true); } });
-  tab.addEventListener('pointerup', () => { tabStart = null; });
-  tab.addEventListener('click', () => ctl.choose(true));
-
-  // A swipe left that starts over the open log (not on a button) hides it.
-  let drag = null;
-  document.addEventListener('pointerdown', (e) => {
-    drag = null;
-    if (ctl.state !== 'open' || !swipeMayStart(e.target)) return;
-    const r = list.getBoundingClientRect();
-    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  }, true);
-  document.addEventListener('pointermove', (e) => {
-    if (drag && drag.id === e.pointerId && isSwipe(e.clientX - drag.x, e.clientY - drag.y, -1)) { drag = null; ctl.choose(false); }
-  }, true);
-  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { drag = null; }, true);
 
   let drawn = -1;
   return {

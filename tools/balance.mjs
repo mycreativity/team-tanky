@@ -46,6 +46,8 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
+import { orderDeploy } from '../src/sim/artillery.js';
+import { isManual } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
@@ -55,9 +57,9 @@ import { fixtureLevel } from './level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-const GAP = { light: 8, heavy: 10, buggy: 6 }; // metres between neighbours in a line
+const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10 }; // metres between neighbours in a line
 
-/** side: [kinds], d: metres between the two lines, hold: kinds of side 1 that hold (no orders). */
+/** side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders. */
 export const CASES = [
   { name: '5L v 2H, 50 m', sides: [lights(5), heavies(2)], d: 50 },
   { name: '5L v 2H, 25 m', sides: [lights(5), heavies(2)], d: 25 },
@@ -67,6 +69,17 @@ export const CASES = [
   { name: '1L v 1H, 50 m', sides: [lights(1), heavies(1)], d: 50 },
   { name: '1B v 1L, 50 m', sides: [['buggy'], lights(1)], d: 50 },
   { name: '2B v 1L, 50 m', sides: [['buggy', 'buggy'], lights(1)], d: 50 },
+  // Every unit that can shoot is in a fight (issue #256). The Beetle (mortar) and the Lynx fight like the rest. The Scorpion has no
+  // attack order: it is ordered to deploy and fires by itself (autoAim). Alone it is blind (vision 30 m, minRange 40 m), so a Hare
+  // stands beside it as its spotter (vision 85 m, `still`: it gets no orders); the sides start 100 m apart, so the enemy has to
+  // cross 60 m of its fire, and a tank that closes under 40 m is out of its reach.
+  { name: '1 Beetle v 1L, 50 m', sides: [['mortar'], lights(1)], d: 50 },
+  { name: '1 Beetle v 1H, 50 m', sides: [['mortar'], heavies(1)], d: 50 },
+  { name: '1 Lynx v 1L, 50 m', sides: [['lynx'], lights(1)], d: 50 },
+  { name: '1 Lynx v 1H, 50 m', sides: [['lynx'], heavies(1)], d: 50 },
+  { name: '1 Lynx v 1 Beetle, 50 m', sides: [['lynx'], ['mortar']], d: 50 },
+  { name: '1 Scorpion + Hare v 1L, 100 m', sides: [['artillery', 'buggy'], lights(1)], d: 100, still: ['buggy'] },
+  { name: '1 Scorpion + Hare v 1H, 100 m', sides: [['artillery', 'buggy'], heavies(1)], d: 100, still: ['buggy'] },
   { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },
 ];
 
@@ -102,12 +115,13 @@ export function fight(arena, c, seed) {
     }
   }
   if (flip) m.tanks.reverse(); // the first in match.tanks fires first in a step: that swaps too
-  const holds = (t) => c.hold && t.side === 1 && t.kind === 'heavy';
+  for (const t of m.tanks) if (isManual(t.kind)) orderDeploy(m, t.side, [t.id], true); // the Scorpion unfolds at once and picks its own targets
+  const holds = (t) => (c.hold && t.side === 1 && t.kind === 'heavy') || (t.side === 0 && c.still?.includes(t.kind));
   let firstShot = null, firstDeath = null;
   const live = (s) => m.tanks.filter((t) => t.side === s && t.hp > 0);
   while (live(0).length && live(1).length && m.time < MAX_TIME) {
     for (const t of m.tanks) {
-      if (t.hp <= 0 || holds(t) || (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0))) continue;
+      if (t.hp <= 0 || isManual(t.kind) || holds(t) || (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0))) continue;
       let best = null, bd = Infinity;
       for (const o of m.tanks) {
         if (o.side === t.side || o.hp <= 0) continue;
