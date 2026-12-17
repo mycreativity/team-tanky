@@ -9,8 +9,7 @@
 //
 // Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
 // the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest
-// (280 m on a level with a "field", #226);
-// on anything else 40 m to the whole level (with a "field": its extent across the screen plus 200 m). They follow the device, not the preset, and
+// on anything else 40 m to the whole level; on a level with a "field" 50 to 200 m everywhere (#229). They follow the device, not the preset, and
 // ?view=overview on a phone starts at the 350 m limit.
 //
 // URL options:
