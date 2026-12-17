@@ -160,3 +160,12 @@ test('issue #233: a Mule\'s job that found no place, or waits for money, is told
   assert.equal(workshopNews([{ type: 'jobWaits', side: 0, kind: 'gunTurret', reason: 'needs' }], 0), null);
   assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'tankWorks' }], 0), 'tankWorksReady');
 });
+
+test('issue #236: an own cut cable is news; the enemy\'s is not; a cable job that waits is named', () => {
+  const cut = { type: 'cableCut', id: 1, cable: 1, side: 0 };
+  assert.equal(workshopNews([cut], 0), 'cableCut');
+  assert.equal(workshopNews([cut], 1), null);
+  assert.equal(TEXTS.lines.cableCut, 'Your cable was cut: tap it to mend');
+  const w = workshopNews([{ type: 'jobWaits', id: 4, side: 0, kind: 'cable', reason: 'money' }], 0);
+  assert.equal(TEXTS.lines[w.line].replace('{name}', w.name), 'Mule waits for money: cable');
+});

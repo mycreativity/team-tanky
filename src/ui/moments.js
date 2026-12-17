@@ -53,6 +53,7 @@ export const TEXTS = {
     jobMoney: 'Mule waits for money: {name}', // and one that cannot pay its building yet ('jobWaits')
     jobPower: 'Mule waits for power: {name}', // issue #234: a Plant that gives it is still rising ('jobWaits')
     jobNoPower: 'No power for it, money back: {name}', // and one no Plant gives it ('jobEnded')
+    cableCut: 'Your cable was cut: tap it to mend',
     workshopUpgraded: 'Workshop upgraded: Scorpion ready',
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
     hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // story 11: the match goes on while a Workshop or a Tank Works stands
@@ -87,6 +88,7 @@ export function rankName(e) {
   return `${unitName(e.kind)}${n ? ` #${n}` : ''} reached rank ${e.rank}`;
 }
 
+const jobName = (kind) => (kind === 'cable' ? 'cable' : structureName(kind));
 const READY = { workshop: 'workshopReady', tankWorks: 'tankWorksReady' };
 
 /** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else {line: 'jobBlocked' | 'jobMoney', name} for a Mule's job that ended or waits (issue #233), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
@@ -96,12 +98,13 @@ export function workshopNews(events, side) {
     const e = events[i];
     if (e.type === 'destroyed' && e.kind === 'hq' && isSide(side)) return e.side === side ? 'hqLostOwn' : 'hqLostFoe';
     if (e.side !== side) continue;
+    if (e.type === 'cableCut') news = 'cableCut'; // issue #236
     if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
     if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
-    if (e.type === 'jobEnded' && (e.reason === 'blocked' || e.reason === 'unreachable')) news = { line: 'jobBlocked', name: structureName(e.kind) };
-    if (e.type === 'jobEnded' && e.reason === 'power') news = { line: 'jobNoPower', name: structureName(e.kind) };
-    if (e.type === 'jobWaits' && e.reason === 'power' && !news) news = { line: 'jobPower', name: structureName(e.kind) };
-    if (e.type === 'jobWaits' && e.reason === 'money' && !news) news = { line: 'jobMoney', name: structureName(e.kind) };
+    if (e.type === 'jobEnded' && (e.reason === 'blocked' || e.reason === 'unreachable')) news = { line: 'jobBlocked', name: jobName(e.kind) };
+    if (e.type === 'jobEnded' && e.reason === 'power') news = { line: 'jobNoPower', name: jobName(e.kind) };
+    if (e.type === 'jobWaits' && e.reason === 'power' && !news) news = { line: 'jobPower', name: jobName(e.kind) };
+    if (e.type === 'jobWaits' && e.reason === 'money' && !news) news = { line: 'jobMoney', name: jobName(e.kind) };
     if (e.type === 'rank' && (!news || news.line === 'rankUp')) news = { line: 'rankUp', name: rankName(e) }; // the last rank-up of the frame
   }
   return news;

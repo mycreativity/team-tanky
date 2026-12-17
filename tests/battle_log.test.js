@@ -38,7 +38,7 @@ test('a building destroyed, finished, upgraded; a unit built', () => {
 
 test('fog and noise: no side, no line; events with no line say nothing', () => {
   assert.equal(lineOf({ type: 'built', side: 0, kind: 'light' }, null, structures, kindOf), null);
-  for (const type of ['shot', 'hit', 'miss', 'queued', 'placed', 'upgrading', 'crater', 'felled', 'ended']) assert.equal(lineOf({ type, side: 0 }, 0, structures, kindOf), null, type);
+  for (const type of ['shot', 'hit', 'miss', 'queued', 'upgrading', 'crater', 'felled', 'ended']) assert.equal(lineOf({ type, side: 0 }, 0, structures, kindOf), null, type);
   const m = createLogModel();
   assert.equal(m.feed([{ type: 'built', side: 0, kind: 'light' }], { side: null, now: 0, time: 0 }), false);
   assert.equal(m.lines.length, 0);
@@ -166,4 +166,36 @@ test('swipe threshold: far enough, more sideways than vertical, the right way; b
   assert.equal(swipeMayStart(el(true)), false);
   assert.equal(swipeMayStart(el(false)), true);
   assert.equal(swipeMayStart(null), true);
+});
+
+// Issue #236: the new events of the Mule rules.
+test('placed, job and cable events have lines', () => {
+  assert.equal(text({ type: 'placed', id: W, side: 0, kind: 'hq' }), 'Your HQ is placed');
+  assert.equal(text({ type: 'placed', id: W, side: 0, kind: 'workshop' }), 'Your Workshop is started');
+  assert.equal(text({ type: 'placed', id: W + 1, side: 1, kind: 'gunTurret' }), 'Enemy Badger is started');
+  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'workshop', reason: 'money' }), 'Your Mule waits for money');
+  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'workshop', reason: 'needs' }), 'Your Mule waits for the HQ');
+  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'cable', reason: 'power' }), 'Your Mule waits for power');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'workshop', reason: 'order', refund: 5 }), 'Your Mule stopped the Workshop, money back');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'workshop', reason: 'order', refund: 0 }), 'Your Mule stopped the Workshop');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'plant', reason: 'blocked', refund: 0 }), 'Your Mule cannot build the Plant there');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'cable', kind: 'cable', reason: 'power', refund: 0 }), 'Your Mule stopped the cable: no power');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'plant', reason: 'dead', refund: 0 }), null, 'its loss has its own line');
+  assert.equal(text({ type: 'cableCut', id: 1, cable: 1, side: 0 }), 'Your cable was cut');
+  assert.equal(text({ type: 'cableCut', id: 1, cable: 1, side: 1 }), 'Enemy cable was cut');
+  assert.equal(text({ type: 'cableMended', id: 1, cable: 1, side: 0 }), 'Your cable is mended');
+  assert.equal(text({ type: 'cableLaid', id: 1, side: 0 }), 'Your cable is laid');
+});
+
+test('a building that loses its power says so once', () => {
+  const m = createLogModel();
+  const ctx = (powered, built = 1) => ({ side: 0, now: 1, time: 5, kindOf, structures: [{ id: W, side: 0, kind: 'workshop', built, powered }, { id: HQ[0], side: 0, kind: 'hq', built: 1, powered: true }, { id: W + 1, side: 1, kind: 'gunTurret', built: 1, powered: false }] });
+  assert.equal(m.power(ctx(true)), false);
+  assert.equal(m.power(ctx(false)), true);
+  assert.equal(`${m.lines.at(-1).actor} ${m.lines.at(-1).text}`, 'Your Workshop has no power');
+  assert.equal(m.power(ctx(false)), false, 'not again while it stays off');
+  assert.equal(m.power(ctx(true)), false);
+  assert.equal(m.power(ctx(false)), true, 'again after it came back');
+  const n = createLogModel();
+  n.power(ctx(true, 0.5)); assert.equal(n.power(ctx(false, 0.5)), false, 'a building that is not finished has no power to lose');
 });
