@@ -14,6 +14,7 @@ import { UNITS, buyPicture } from '../render/model_files.js';
 import { ROLE, counterText } from './help.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { createTabs } from './sheet_tabs.js';
+import { legendInto } from './unit_symbols.js';
 
 const TANK = (cls, x, y, flip = 1) =>
   `<g class="htp-tank ${cls}" transform="translate(${x} ${y}) scale(${flip * 1.15} 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><circle r="4.2"/><path d="M4 0H15"/></g>`;
@@ -27,6 +28,8 @@ export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, st
 
 /** The goal line under the title. */
 export const GOAL = 'Destroy the enemy HQ and its Workshop. If 15 minutes run out first, the side whose buildings took more damage loses.';
+/** The Tanks tab's line over the symbol list. */
+export const SYMBOLS_NOTE = 'Symbols over the units when zoomed out (Settings, Display, Unit symbols when zoomed out):';
 /** The ring legend: the Controls tab's last card ("Rings: " is its title). */
 export const RINGS_NOTE = 'Rings: yellow, on its way. Orange, attacking (dashed: no sight). Red, no route there.'; // the colours the island draws (src/ui/sides.js SELECT_COLOR, TARGET_COLOR)
 const RINGS_CARD = {
@@ -172,6 +175,11 @@ export function createHowToPlay({ onOpen = () => {}, table = undefined } = {}) {
   repair.className = 'htp-roles';
   repair.textContent = REPAIR_NOTE;
   tabs.panes.Tanks.append(tanks, repair);
+  const symbolNote = document.createElement('p'); // #260: the symbols of Settings > Display > Unit symbols when zoomed out
+  symbolNote.className = 'htp-roles';
+  symbolNote.textContent = SYMBOLS_NOTE;
+  tabs.panes.Tanks.append(symbolNote);
+  legendInto(tabs.panes.Tanks, (k) => U[k] ?? k);
   panel.append(head, body);
   root.append(panel);
   document.body.append(root);

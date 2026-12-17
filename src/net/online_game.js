@@ -526,7 +526,18 @@ export function createOnline(level, stage, terrain, models, wear, {
       it.x = x; it.y = y; it.fill = _hq.share; it.tone = _hq.low ? 'critical' : 'ok';
     }
     play.bars.update(barItems, n, hqItems, h);
+    if (play.symbols?.live && !result) { _symCamera = camera; _symSize = size; play.symbols.draw(units, null, symbolPlace); } // #260: `units` is only what the side sees (no ghosts, no hidden enemy)
   }
+  let _symCamera = null, _symSize = null;
+  /** The bar's screen point of unit `u` for the unit symbols (the same point the bar uses). */
+  const symbolPlace = (u, o) => {
+    const c = tanks.centreOf(u.id);
+    if (!c) return false;
+    _v.set(c.x, c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light), c.z).project(_symCamera);
+    if (_v.z > 1 || _v.z < -1) return false;
+    o.x = ((_v.x + 1) / 2) * _symSize.width; o.y = ((1 - _v.y) / 2) * _symSize.height;
+    return o.x >= 0 && o.x <= _symSize.width && o.y >= 0 && o.y <= _symSize.height;
+  };
 
   const play = {
     tanks, structView, selection, view, client, combat,
@@ -535,6 +546,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     set hud(h) { hud = h; showLobby(); },
     /** The health bars (main.js sets them). */
     bars: null,
+    /** The unit symbols when zoomed out (main.js sets them, #260). */
+    symbols: null,
     /** Money and the buy buttons (main.js sets them). */
     buyPanel: null,
     /** The options bar (main.js sets it). */

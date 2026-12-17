@@ -30,7 +30,7 @@ export function barColour(fill) { return COLOURS[Math.round(Math.max(0, Math.min
 // The bar's box around its point (style.css .health-bar: left -15px, top -8px, 30 x 4 px).
 export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };
 // A ranked unit's box grows up over its chevrons (style.css .health-rank: 6 px a rank, 2 px above the bar), so they never cross the HUD either.
-const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top - 2 - 6 * r, height: BAR_BOX.height + 2 + 6 * r }));
+export const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top - 2 - 6 * r, height: BAR_BOX.height + 2 + 6 * r }));
 export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
 export const HQ_BAR_ABOVE = 7; // metres above the HQ's ground
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
