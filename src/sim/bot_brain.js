@@ -16,6 +16,7 @@
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
+import { allows } from './loadout.js';
 import { canAfford } from './money.js';
 import { parseOnnx, runOnnx } from './onnx.js';
 
@@ -149,9 +150,9 @@ export function maskOf(f) {
   const turret = (k) => f.hqHp > 0 && f.turrets < RULES.turretCap && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
   return ACTIONS.map((a) => {
     if (a === 'wait') return true;
-    if (BUY_KIND[a]) return buy(BUY_KIND[a]);
-    if (a === 'place_workshop') return !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt && !f.placing; // not while a placement is on its way
-    if (a === 'upgrade_workshop') return upgradable && (w.level === 1 ? f.needsLevel2 && free >= s.workshop.upgradeCost // level 2: something to buy there
+    if (BUY_KIND[a]) return buy(BUY_KIND[a]) && allows(f.loadout, BUY_KIND[a]); // issue #271: only within its loadout (loadout.js; null: every unit)
+    if (a === 'place_workshop') return madeAt(f.loadout, 'workshop') && !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt && !f.placing; // not while a placement is on its way
+    if (a === 'upgrade_workshop') return upgradable && (w.level === 1 ? f.needsLevel2 && madeAt(f.loadout, 'workshop', 2) && free >= s.workshop.upgradeCost // level 2: something to buy there
       : w.level === 2 && (f.own.artillery ?? 0) > 0 && free >= s.workshop.rackCost); // the Rocket rack (story 01): only with a Scorpion to fire it
     if (TURRET_OF[a]) return turret(TURRET_OF[a]);
     if (a === 'defend_base') return f.fighting > 0 && f.raiderNear && f.now < lastHit(f) + DEFEND_FOR && f.now >= f.defendUntil; // hit lately, a raider seen, not defending yet
@@ -161,6 +162,9 @@ export function maskOf(f) {
     return false;
   });
 }
+
+/** Issue #271: true when loadout `l` (null: every unit) holds a kind made at `building` from `level`, so building or upgrading it buys something. */
+const madeAt = (l, building, level = 1) => !l || l.some((k) => KINDS[k].buyAt === building && KINDS[k].needLevel >= level);
 
 /** The action drawn from `probs` (ACTIONS order) with `mask` and temperature `temp` (log p / temp, renormalised); `rng` gives the draw. */
 export function sample(probs, mask, temp, rng) {
