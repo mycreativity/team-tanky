@@ -150,6 +150,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = gameSocketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
   onSettings = null, glide = null, held = false, turnView = () => {},
+  host = null, // the player journey's (#267, main.js): its start screen and socket in place of ours, and it decides on a reload
 }) {
   const seatView = createSeatView(turnView); // the view from behind the own start (#226): turned once when the seat is known
   const syncRules = createRulesSync(RULES, CLIENT_DEFAULTS); // the server's published values, applied before the match's first message is used
@@ -216,7 +217,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let endChoice = null; // the end screen's level choice (the next match's level this player asks for)
   let nextLevel = null; // the 'ended' welcome's nextLevel: decided by the first rematch ask
 
-  const overlay = createPlayOverlay({
+  const overlay = (host?.overlay ?? createPlayOverlay)({
     onPlay: () => join(playBot ? 'playBot' : 'play'), // ?bot=now: [Enter the arena] asks for the computer too
     onPlayBot: () => join('playBot'),
     onRematch: askRematch,
@@ -328,7 +329,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     getLobbyState: () => state, notice: (text) => showUpdateNotice(document, text), closeSocket: () => client.close(), holdPlay, outdated,
   });
 
-  const client = connectGame({
+  const client = (host?.connect ?? connectGame)({
     url,
     level: levelName,
     token: arrived.token,
@@ -349,9 +350,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       return true;
     },
     onRestart() { // a redeploy: new files, and the old match is gone; in the app the new files are a live update
+      if (host?.onRestart) { host.onRestart(); return; }
       if (isApp()) appReload(appUpdate(false)); else location.reload();
     },
     onOutdated() { // a server on another protocol (issue #32, net/outdated.js): reload at most once a minute, else a visible [Reload]
+      if (host?.onOutdated) { host.onOutdated(); return; }
       if (isApp()) { appReload(appUpdate(true)); return; } // the app: the server's new bundle, else "Updating…" (platform/live_update.js)
       let storage = null;
       try { storage = sessionStorage; } catch { /* private mode */ }
@@ -650,7 +653,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       const dt = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0; lastFrame = time;
       sync.apply(f, dt); // wear map, effects, craters, wrecks (online_view.js createSceneSync)
       stage.setTreeFalls?.(f.felled, f.t); // the felled pines fall at the view's time (issue #33); a new match stands them up again
-      if (f.result !== result) { result = f.result; showLobby(); }
+      if (f.result !== result) { result = f.result; showLobby(); if (result) host?.onResult?.(result, side); }
       units = f.units;
       wrecks = f.wrecks;
       hqs[0].hp = f.hq[0]; hqs[1].hp = f.hq[1];

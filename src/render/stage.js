@@ -308,6 +308,11 @@ function setSunDirection(dir) {
 }
 setSunDirection(SUN_DIR.toArray());
 
+/** The page's one WebGL renderer. The player journey makes it before there is a level and hands it to createStage (`opts.renderer`, #267). */
+export function createRenderer(canvas, { antialias = true } = {}) {
+  return new THREE.WebGLRenderer({ canvas, antialias, stencil: true, powerPreference: 'high-performance' });
+}
+
 /**
  * @param {{sun?: number[], shadows?: 'off'|'low'|'high', shadowLevel?: object, shadowMap?: 'screen'|'fixed', shadowTaps?: 'screen'|'full', groundShadow?: 'mask'|'taps', maxPixelRatio?: number, antialias?: boolean}} [opts]
  *   `sun`: direction towards the sun, from the level; `shadows`: the quality layer (default
@@ -324,10 +329,10 @@ setSunDirection(SUN_DIR.toArray());
  *   a phone at pixel ratio 2) and their resolve.
  */
 export function createStage(canvas, opts = {}) {
-  if (opts.sun) setSunDirection(opts.sun);
+  if (opts.sun) setSunDirection(opts.sun); // before anything below reads it (claim sets it again)
   const shadows = SHADOW_MAP_SIZE[opts.shadows] ? opts.shadows : opts.shadows === 'off' ? 'off' : 'high';
   const fixedSize = SHADOW_MAP_SIZE[shadows] ?? SHADOW_MAP_SIZE.low;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? true, stencil: true, powerPreference: 'high-performance' });
+  const renderer = opts.renderer ?? createRenderer(canvas, opts);
   const maxRatio = opts.maxPixelRatio > 0 ? opts.maxPixelRatio : MAX_PIXEL_RATIO;
   renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, maxRatio)));
   // The drawing buffer's longer side (a phone held upright at load counts as in landscape).
@@ -337,13 +342,20 @@ export function createStage(canvas, opts = {}) {
   const baseRadius = SHADOW_RADIUS * mapSize / fixedSize;
   const taps = opts.shadowTaps === 'screen' && shadows !== 'off' ? shadowTapsFor(bufferWidth, mapSize) : 17;
   fewShadowTaps = taps === 9;
-  renderer.shadowMap.enabled = shadows !== 'off';
-  // PCF with a radius rather than PCFSoftShadowMap, which ignores the radius. With the
-  // cached window (2.4 view radii, 4096 texels at shadows:high) a texel is about 0.125 m
-  // in the default view; radius 1.5 keeps edges soft (L3) and still shows the gaps between
-  // crown clumps.
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.setClearColor(new THREE.Color(HAZE_AWAY));
+  /** The renderer's and the module's shared state as this stage needs it: at the start, and again after another scene used them. */
+  function claim() {
+    if (opts.sun) setSunDirection(opts.sun);
+    renderer.shadowMap.enabled = shadows !== 'off';
+    // PCF with a radius rather than PCFSoftShadowMap, which ignores the radius. With the
+    // cached window (2.4 view radii, 4096 texels at shadows:high) a texel is about 0.125 m
+    // in the default view; radius 1.5 keeps edges soft (L3) and still shows the gaps between
+    // crown clumps.
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(new THREE.Color(HAZE_AWAY));
+  }
+  claim();
 
   const scene = new THREE.Scene();
   const sky = createSky();
@@ -562,7 +574,7 @@ export function createStage(canvas, opts = {}) {
 
   return {
     renderer, scene, sun, hemi, mover, shadows, setShadowFocus, invalidateShadow, staticCaster, dropCaster, addMover, updateMovers, onRender,
-    setHazeDistance, resize,
+    setHazeDistance, resize, claim,
     /** Whether the cached sun map waits to be drawn again (invalidateShadow since the last setShadowFocus). */
     get shadowDirty() { return dirty; },
     /** How often the sun's shadow map has been drawn (for ?debug and the cost log). */
