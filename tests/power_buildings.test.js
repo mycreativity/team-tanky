@@ -54,12 +54,12 @@ for (const id of Object.keys(LIMITS)) {
   });
 
   test(`${id}: the player's colour is also on the building itself, on little of it`, () => {
-    // of every face, the ones hidden inside others too (a band's inner discs); of what a camera sees it is 1.3 to 2.7 %, the flag not counted
+    // without the level faces (a round band's discs lie hidden inside the drum); of what a camera sees it is 1.3 to 2.7 %, the flag not counted
     const area = (t) => { const [a, b, c] = t.p, u = [0, 1, 2].map((k) => b[k] - a[k]), v = [0, 1, 2].map((k) => c[k] - a[k]); return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; };
     for (const lod of [1, 2, 3]) {
       const tris = nodeTriangles(name(id, lod), 'base'), sum = (l) => l.reduce((s, t) => s + area(t), 0);
-      const share = sum(tris.filter((t) => t.part === 6)) / sum(tris);
-      assert.ok(share > 0.005 && share < 0.07, `lod${lod}: ${(share * 100).toFixed(1)} %`);
+      const share = sum(tris.filter((t) => t.part === 6 && Math.max(...t.p.map((p) => p[1])) - Math.min(...t.p.map((p) => p[1])) > 1e-3)) / sum(tris);
+      assert.ok(share > 0.005 && share < 0.05, `lod${lod}: ${(share * 100).toFixed(1)} %`);
     }
   });
 
