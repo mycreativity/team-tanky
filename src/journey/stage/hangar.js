@@ -6,7 +6,7 @@
 //   skip()                          ends a drive-in or a lift now
 //   turnable(el, {onAngle(deg)})    drag on `el` turns the unit, with a run-out; returns off()
 //   setAngle(deg), setLook({sticker, camo}), setParked([kind | null]), setFlag(on)
-//   frame('hub' | 'unit' | 'look' | 'first' | 'dim')   glides 250 ms
+//   frame('hub' | 'unit' | 'look' | 'first' | 'dim', {now})   glides 250 ms (now: no glide); the parked units only in hub and dim
 //   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle', fn), kind, busy
 //
 // Drawing: only while something moves (a drive-in, the lift, a turn and its run-out, a glide, the flag settling); then one last frame and
@@ -80,7 +80,11 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
 
   const tableShadow = createFloorShadow([TABLE.x - 12, TABLE.z - 9, 24]);
   const parkedShadow = createFloorShadow([6, -30, 30]);
-  const occ = { texture: tableShadow.texture, rect: tableShadow.rect, parked: parkedShadow.texture, parkedRect: parkedShadow.rect };
+  // the parked units show in the hub's frames only: the pictures of J04 and J05 have empty bays; they fade with the frame's glide
+  const PARKED_IN = new Set(['hub', 'dim']);
+  const parkedFade = { value: 1 };
+  let parkedFrom = 1;
+  const occ = { texture: tableShadow.texture, rect: tableShadow.rect, parked: parkedShadow.texture, parkedRect: parkedShadow.rect, parkedK: parkedFade };
   const table = createTurntable({ light, floor: { plate, blur, occ, plateMatrix } });
   scene.add(table.root);
   const flag = createFlag({ light });
@@ -183,6 +187,8 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       target.isXRRenderTarget = true; // as render/effects.js: compiled as for the canvas, the bytes are the canvas's
     }
     rect = rectTo = frameRect(frameName, width / height);
+    parkedFade.value = PARKED_IN.has(frameName) ? 1 : 0;
+    parkedRoot.visible = parkedFade.value > 0;
     glideAt = -1;
     wake();
   }
@@ -242,6 +248,8 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     if (glideAt >= 0) {
       const k = quietOn || reduced ? 1 : Math.min(1, (now - glideAt) / GLIDE_MS), e = ease(k);
       rect = rectFrom.map((v, i) => v + (rectTo[i] - v) * e);
+      parkedFade.value = parkedFrom + ((PARKED_IN.has(frameName) ? 1 : 0) - parkedFrom) * e;
+      parkedRoot.visible = parkedFade.value > 0.001;
       if (k >= 1) glideAt = -1; else moving = true;
     }
     // the turn: a drag, its run-out, or a glide to a set angle
@@ -523,7 +531,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     parkedUnits = [];
     models.forEach((m, i) => {
       if (!m) return;
-      const u = makeUnit(m, { value: 1 });
+      const u = makeUnit(m, parkedFade);
       u.group.traverse((o) => { o.castShadow = o.receiveShadow = false; });
       // the middle of its footprint on the bay's point, the nose to the lane (render_unit-park.patch park(): heading 180)
       const b = new THREE.Box3().setFromBufferAttribute(m.hull.getAttribute('position')).applyMatrix4(m.hullMatrix);
@@ -643,11 +651,12 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     show, skip, turnable, setParked, setLook, on,
     setAngle(deg) { angleTo = null; speed = 0; angle = deg; dirtyShadow = true; emit('angle', angle); wake(); },
     setFlag(v) { flagOn = !!v; flag.group.visible = flagOn; wake(); },
-    frame(name) {
+    frame(name, { now = false } = {}) {
       if (name === frameName && glideAt < 0) return;
       frameName = name;
       el.dataset.frame = name;
-      rectFrom = rect; rectTo = frameRect(name, width / height); glideAt = performance.now();
+      rectFrom = rect; rectTo = frameRect(name, width / height); glideAt = performance.now(); parkedFrom = parkedFade.value;
+      if (now) glideAt -= GLIDE_MS; // no glide: the next frame stands there
       if (current && !move) { const p = standing(name, current.back); angleTo = p.spin; turretDeg = p.turret; }
       wake();
     },

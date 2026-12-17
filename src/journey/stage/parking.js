@@ -24,7 +24,7 @@ export function writeLast(kind) { try { localStorage.setItem(LAST, kind); } catc
  * clock of the drive-in or the lift stands still that many ms after it started. Resolves when the unit is there.
  */
 export async function applyMadeStage(stage, s) {
-  if (s.frame) stage.frame(s.frame);
+  if (s.frame) stage.frame(s.frame, { now: true });
   if (s.look) stage.setLook(s.look);
   if (s.parked) await stage.setParked(s.parked);
   if (s.from) await stage.show(s.from, { by: 'stand' });

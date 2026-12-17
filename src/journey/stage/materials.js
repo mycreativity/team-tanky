@@ -226,7 +226,7 @@ void main() {
  */
 export function steelMaterial(light, kind = 'steel', occ = null) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...light, ...(occ && { uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uShade: SHADE }) },
+    uniforms: { ...light, ...(occ && { uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uParkedK: occ.parkedK, uShade: SHADE }) },
     defines: { KIND: { steel: 0, pit: 1, shaft: 2 }[kind], OCC: occ ? 1 : 0 },
     vertexShader: LOCAL_VERTEX,
     fragmentShader: /* glsl */ `
@@ -237,6 +237,7 @@ export function steelMaterial(light, kind = 'steel', occ = null) {
         uniform sampler2D uOcc, uOcc2;
         uniform vec4 uOccRect, uOccRect2;
         uniform vec3 uShade;
+        uniform float uParkedK;
       #endif
       varying vec3 vP, vN, vL;
       void main() {
@@ -270,7 +271,7 @@ export function steelMaterial(light, kind = 'steel', occ = null) {
         vec3 c = hangarLight(vP, N, V, col, rough, metal, deep, deep) * mix(0.15, 1.0, deep);
         #if OCC
           // the ring lies in the floor: the units' soft shadows on the floor darken it as they darken the concrete
-          vec3 oc = min(texture2D(uOcc, (vP.xz - uOccRect.xy) * uOccRect.z).rgb + texture2D(uOcc2, (vP.xz - uOccRect2.xy) * uOccRect2.z).rgb, vec3(1.0));
+          vec3 oc = min(texture2D(uOcc, (vP.xz - uOccRect.xy) * uOccRect.z).rgb + texture2D(uOcc2, (vP.xz - uOccRect2.xy) * uOccRect2.z).rgb * uParkedK, vec3(1.0));
           c *= 1.0 - clamp(dot(uShade, oc), 0.0, 0.95);
         #endif
         #if KIND != 0
@@ -290,13 +291,14 @@ export function steelMaterial(light, kind = 'steel', occ = null) {
  */
 export function floorMaterial({ plate, blur, occ, top = false, spin, lift, plateMatrix }) {
   return new THREE.ShaderMaterial({
-    uniforms: { uPlate: { value: plate }, uBlur: { value: blur }, uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uSpin: spin, uLift: lift, uShade: SHADE, uPlateVP: { value: plateMatrix } },
+    uniforms: { uPlate: { value: plate }, uBlur: { value: blur }, uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uParkedK: occ.parkedK, uSpin: spin, uLift: lift, uShade: SHADE, uPlateVP: { value: plateMatrix } },
     defines: { TOP: top ? 1 : 0 },
     vertexShader: LOCAL_VERTEX,
     fragmentShader: /* glsl */ `
       ${SRGB_PARS}
       uniform sampler2D uPlate, uBlur, uOcc, uOcc2;
       uniform vec4 uOccRect, uOccRect2; // minX, minZ, 1/size
+      uniform float uParkedK; // the parked units shown (1) or faded out (0)
       uniform float uSpin, uLift;
       uniform vec3 uShade; // how dark the door's, the hall's and the air's shadow make the floor
       uniform mat4 uPlateVP;
@@ -319,7 +321,7 @@ export function floorMaterial({ plate, blur, occ, top = false, spin, lift, plate
         #endif
         vec3 o1 = texture2D(uOcc, (p.xz - uOccRect.xy) * uOccRect.z).rgb;
         vec3 o2 = texture2D(uOcc2, (p.xz - uOccRect2.xy) * uOccRect2.z).rgb;
-        vec3 o = min(o1 + o2, vec3(1.0));
+        vec3 o = min(o1 + o2 * uParkedK, vec3(1.0));
         // the catcher's shadow (render_unit.py: the light the unit takes from the floor, 0.7 of it), laid over the sRGB picture as there
         c = hangarLinear(hangarSrgb(c) * (1.0 - clamp(dot(uShade, o), 0.0, 0.95) * (1.0 - smoothstep(0.3, 2.5, uLift * float(TOP)))));
         gl_FragColor = vec4(c, 1.0);

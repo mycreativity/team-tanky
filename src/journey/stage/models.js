@@ -38,6 +38,18 @@ function digitsOf(lod) {
 }
 
 /**
+ * The hub models' number plates stand upside down (heavy_lod0: the number read upside down where the design's pictures read it upright):
+ * the plates' u 0..2 and v 0..1 turned round, once per geometry (the kit's cache keeps it).
+ */
+function readPlates(g) {
+  const uv = g.getAttribute('uv1');
+  if (!uv || g.userData.platesRead) return;
+  for (let i = 0; i < uv.count; i++) { const u = uv.getX(i); if (u >= 0 && u <= 2) uv.setXY(i, 2 - u, 1 - uv.getY(i)); }
+  uv.needsUpdate = true;
+  g.userData.platesRead = true;
+}
+
+/**
  * {kind, lod, parts: {hull, turret, gun, legs: [{geometry, at}]}, turretAt, gunAt, foot, mask, digits, back} or null.
  * Geometry in the model's frame: x forward, y up; `foot` its lowest point.
  */
@@ -47,6 +59,7 @@ async function build(kind, lod) {
   const find = (n) => model.parts.find((p) => p.name === n);
   const hull = find('hull'), turret = find('turret'), gun = find('gun');
   if (!hull) return null;
+  if (lod === 0) for (const p of model.parts) readPlates(p.geometry);
   const at = (p) => new THREE.Vector3().setFromMatrixPosition(p.matrix);
   const turretAt = turret ? at(turret) : new THREE.Vector3();
   const gunAt = gun ? at(gun).sub(turretAt) : new THREE.Vector3();
