@@ -1,0 +1,79 @@
+// Results of battles and the people the computer plays as (#269), in the player store's file (players.js MIGRATIONS).
+//
+// A result is stored with each player at the end of the battle and goes out with every welcome until the page says it was seen
+// ('result.seen'), so a closed app or a restart loses none. It is made exactly once: save() first looks whether this player has this
+// battle already, and the look, the change to the player (`reward`, #270) and the row are one transaction.
+//
+// The computer's people: a small group that comes back, like players do, each with a name, a rank and a look of its own for good. Their
+// names count as taken (players.js idByName), also after the battle: otherwise asking for the name of a past opponent would tell.
+
+import { STICKERS, CAMOS, looksAtRank } from '../../src/journey/data/looks.js';
+import { PROGRESS } from '../../src/journey/data/progress.js';
+import { callSign } from './names.js';
+
+export const KEEP_SEEN = 50; // results a player has seen that stay in the file
+export const PER_RANK = 12; // computer people per rank before they only come back
+const LAST_FOES = 5; // a player does not meet the computer's people of these battles again
+
+/** What another player may see of a player. */
+export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
+
+/**
+ * `reward(p, result, {vs, side})` (#270) changes the player `p` in place, as in players.change, and returns the Result's `rewards` (or
+ * null). `result` has everything else; `vs` is 'person', 'stand-in' (a computer that came by itself: rewards as for a person) or
+ * 'computer' (the player chose it), and is never sent to a page.
+ */
+export function createResults(players, { now = Date.now, reward = null } = {}) {
+  const { db } = players;
+  const sql = {
+    get: db.prepare('SELECT result, rewards FROM results WHERE player = ? AND battle = ?'),
+    add: db.prepare('INSERT INTO results (battle, player, at, vs, foe, result, rewards) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    open: db.prepare('SELECT result, rewards FROM results WHERE player = ? AND seen IS NULL ORDER BY at, battle'),
+    seen: db.prepare('UPDATE results SET seen = ? WHERE player = ? AND battle = ? AND seen IS NULL'),
+    prune: db.prepare(`DELETE FROM results WHERE player = ?1 AND seen IS NOT NULL AND battle NOT IN
+      (SELECT battle FROM results WHERE player = ?1 AND seen IS NOT NULL ORDER BY at DESC, battle LIMIT ${KEEP_SEEN})`),
+    foes: db.prepare(`SELECT foe FROM results WHERE player = ? ORDER BY at DESC LIMIT ${LAST_FOES}`),
+  };
+  const toResult = (row) => ({ ...JSON.parse(row.result), ...(row.rewards && { rewards: JSON.parse(row.rewards) }) });
+
+  return {
+    /** Stores `result` (a Result without rewards) with `player`: {result, changed: the player changed}; null when there is no such player. */
+    save({ player, side, vs, result }) {
+      return players.transaction(() => {
+        const was = sql.get.get(player, result.id);
+        if (was) return { result: toResult(was), changed: false };
+        let rewards = null;
+        const out = players.change(player, (p) => { rewards = reward?.(p, result, { vs, side }) ?? null; });
+        if (out.error) return null;
+        const row = { result: JSON.stringify(result), rewards: rewards && JSON.stringify(rewards) };
+        sql.add.run(result.id, player, new Date(now()).toISOString(), vs, result.foe.name, row.result, row.rewards);
+        sql.prune.run(player);
+        return { result: toResult(row), changed: out.changed };
+      });
+    },
+    /** The results this player has not seen yet, the oldest first. */
+    unseen: (player) => sql.open.all(player).map(toResult),
+    seen(player, battle) { sql.seen.run(new Date(now()).toISOString(), player, battle); },
+    lastFoes: (player) => sql.foes.all(player).map((r) => r.foe),
+  };
+}
+
+/** pick({rank, not}): a Person for the computer, of about this rank and with a name outside `not` (an array). */
+export function createComputers(players, { random = Math.random } = {}) {
+  const { db } = players;
+  const ofRank = db.prepare('SELECT name, rank, sticker, camo FROM computers WHERE rank = ?');
+  const add = db.prepare('INSERT INTO computers (name_key, name, rank, sticker, camo) VALUES (?, ?, ?, ?, ?)');
+  const any = (list) => list[Math.floor(random() * list.length)];
+  return {
+    pick({ rank, not = [] }) {
+      const near = Math.max(1, Math.min(PROGRESS.ranks.length, rank + any([-1, 0, 0, 1])));
+      const known = ofRank.all(near);
+      const free = known.filter((p) => !not.includes(p.name));
+      if (free.length && known.length >= PER_RANK) return { ...any(free) };
+      const open = (looks) => any(PROGRESS.ranks.filter((r) => r.id <= near).flatMap((r) => looksAtRank(looks, r.id)));
+      const made = { name: callSign((n) => players.idByName(n) === null, random), rank: near, sticker: open(STICKERS), camo: open(CAMOS) };
+      add.run(made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo);
+      return made;
+    },
+  };
+}
