@@ -14,6 +14,7 @@ import { keepStepping, stillAt } from '../src/sim/stepping.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { onJob, orderBuild, orderContinue, plannedOf } from '../src/sim/jobs.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { parseClientMessage } from '../src/net/protocol.js';
 import { giveBuilding, giveHq } from './helpers/hq.js';
 
 const level = fixtureLevel();
@@ -500,4 +501,11 @@ test('the prices and build times of the design', () => {
   assert.deepEqual([s.hq.firstCost, s.hq.firstBuildTime, s.workshop.cost, s.workshop.buildTime, RULES.cost.salvage, RULES.buildTime.salvage, RULES.turretCap], [0, 8, 100000, 12, 75000, 10, 10]);
   assert.deepEqual([RULES.build.queueMax, RULES.build.blockedFor], [3, 5]);
   assert.equal(footprint(level, 'tankWorks', 0, 0).length, 14);
+});
+
+test('the messages: place with or without Mules, continue; bad ones are dropped', () => {
+  const parse = (o) => parseClientMessage(JSON.stringify(o));
+  const place = { type: 'place', kind: 'tankWorks', x: 10, z: 20, dir: 1 }, go = { type: 'continue', id: 200001 };
+  for (const o of [place, { ...place, ids: [3, 4] }, go, { ...go, ids: [3] }]) assert.deepEqual(parse(o), o);
+  for (const o of [{ ...place, ids: [] }, { ...place, ids: ['3'] }, { ...place, dir: 4 }, { type: 'continue' }, { ...go, id: 1.5 }, { ...go, ids: 3 }]) assert.equal(parse(o), null, JSON.stringify(o));
 });
