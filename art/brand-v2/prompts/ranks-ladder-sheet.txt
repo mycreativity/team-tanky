@@ -1,0 +1,16 @@
+A 3:2 sheet of six photographic portraits for a mobile tank game: one soldier per rank of a tank crew, from young to senior. The sheet is a grid of 3 columns and 2 rows of equal cells, separated by flat pure magenta (#FF00FF) gutters with the same flat magenta margin around it. Nothing crosses a gutter.
+
+Image 1 and image 2 are the lowest and the highest rank of the same series. Take only their photographic realism, their soft open daylight from the left, their framing and their calm serious look from them. Do not repeat these two men.
+
+Every cell shows one person from the chest up, facing the viewer, head in the upper middle, on the same plain mid-grey studio background. They are real people photographed with a portrait lens: natural skin with pores and small marks, real canvas, wool and leather. Every face is serious, composed and self-assured, brow relaxed, mouth closed and level.
+
+Top row, left to right:
+1. A woman of about 24 with brown skin, dark hair tied back, a padded tanker helmet pushed back a little, olive canvas jacket.
+2. A man of about 32 with light skin, short dark beard, a padded tanker helmet, a headset cable over a worn olive jacket with a wool collar.
+3. A woman of about 36 with pale freckled skin, short red hair, no helmet, a headset round her neck, dark green jacket with a grey scarf.
+Bottom row, left to right:
+4. A man of about 42 with dark brown skin, shaved head, short grey-flecked beard, dust goggles on his forehead, tan field jacket.
+5. A woman of about 50 with East Asian features, grey hair cut short, a headset on, dark field coat with the collar up.
+6. A man of about 56 with olive skin, grey moustache, a plain soft field cap, a long dark wool coat over his uniform.
+
+All clothes, helmets and caps are blank and unmarked. No text, no lettering, no numbers, no logos, no insignia, no flags, no medals, no watermark, no interface, no border.

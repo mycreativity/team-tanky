@@ -115,3 +115,32 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Prediction: three square plates that differ clearly in metal, calm in the middle, and three props in the lamp's style. Likely drift: the reference pulls all plates to blue-grey; the tread pattern covers the middle; the dog tags grow stamped text; the chain is cropped or crosses a gutter; the violet heat tint confuses the magenta key.
 - Guards: the colour of the reference excluded for the top row; "middle two thirds smooth, dark and calm" with the reason; "blank, smooth, unmarked" tags; heat tint "faint" and in one corner.
 - Not sent: OpenRouter refused the call (HTTP 402, the key needs $1.00 of balance, $0.81 left; nothing charged). The Loadout plate was made from `img/plate-steel-a.png` instead: its ends joined, the blue paint graded away to bare steel (`img/plate-gunmetal.png`). The prompt stays ready for the small props.
+
+## ranks-ladder-sheet (#259)
+- Needed: portraits for the ranks between Rookie and Commander, for the ladder on the profile (J05c) and the rank-up screen. One sheet instead of six calls; the figures that stand full size on a screen are made from these cells afterwards.
+- Call: 3:2, 1K, 2 references (1: img/raw/rookie-final-c.png; 2: img/raw/commander-final-d.png; realism, light, framing and mood only).
+- Choices made here, not by the owner: ranks are men and women of different ages and backgrounds, so a player sees that a rank is a figure and not one ageing man.
+- Prediction: six clearly different people in the photographic style of the Rookie. Likely drift: the references' faces return (the eye patch, the Rookie's face); badges on caps; a smile on the women; the same age for all.
+- Guards: "Do not repeat these two men"; ages and features named per cell; brow and mouth described; "blank and unmarked", "no medals".
+- Result: photographic, serious and clearly different people, as asked. Not as predicted: a grid of 4 x 2 with eight people instead of 3 x 2 with six (a second version of cells 4 and 6). In use: 1 Corporal, 2 Sergeant, 3 Lieutenant, 5 Captain, 6 Major, 7 Colonel. Cells 4 and 8 are spare.
+
+## sergeant-final and lieutenant-final (#259)
+- Needed: full figures for the screens: the Sergeant is the returning player (J03b, J07, J10), the Lieutenant is the rank-up (J10c) and the opponent on J07.
+- Calls: 2 times 9:16, 1K, 2 references each (1: the cell of ranks-ladder-sheet, the person; 2: img/raw/rookie-final-c.png, framing, pose and light only).
+- Prediction: the same two faces full length at the Rookie's size. Likely drift: the Rookie's face or jacket leaks in; cut off at the thighs; red hair mixes with magenta at the edge; a holster or pistol on the belt.
+- Guards: one role per reference; "no weapons"; flat background without spill; belt and trousers named.
+- Result: both as predicted: the right faces, full length, the Rookie's size and light, no weapons. The Sergeant's trousers and belt are close to the Rookie's, which fits: the same kit.
+
+## ranks-special-sheet (#259)
+- Owner: the ladder goes up to General, so people get neater step by step; some more exciting ranks may be in it, such as a spy or a marine.
+- The ladder made from that: Rookie, Corporal, Sergeant, Marine, Commander, Lieutenant, Captain, Spy, Colonel, General.
+- Call: 1:1, 1K, 1 reference (img/raw/ranks-ladder-sheet.png; realism, light, background and framing only).
+- Prediction: four distinct portraits in the same series. Likely drift: an emblem on the general's cap or medals on the chest; the spy in sunglasses or a hat; the marine in a helmet with a flag; more than four cells, as the last sheet had.
+- Guards: "every band, button and collar is plain"; the clothes named piece by piece; "2 columns and 2 rows".
+- Result: as predicted and no badge anywhere; four cells as asked. The marine frowns a little under the paint.
+
+## corporal-, marine-, captain-, spy-, colonel- and general-final (#259)
+- Needed: a full figure per rank: the hub shows the figure of the player's rank, so without them eight of the ten ranks have no hub.
+- Calls: 6 times 9:16, 1K, 2 references each (1: the person's cell; 2: img/raw/rookie-final-c.png, framing, pose and light only). Same text for all, one paragraph about the person.
+- Prediction: the same faces at the Rookie's size. Likely drift: the spy's coat cut off at the knees; the white gloves or hair take a pink tint; the rope crosses the frame's edge; a holster on the marine.
+- Guards: as for the Sergeant; hands and the lower half described per person.
