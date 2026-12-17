@@ -1,8 +1,10 @@
 """valley_01: a closed valley for building, half green, half desert (issue #227; the design is in wiki
 Spec-2026-12-16-mule-builder-design, "The field"). Made from island_04's script (issue #219): the same land, every
-coordinate moved by SHIFT, its coast and sea replaced by slopes.
+coordinate moved by SHIFT, its coast and sea replaced by slopes. Issue #230 made it half as wide again, 384 m for 256 m,
+with the same props: every place but the two starts and the village's crossroads lies SPREAD times as far from the line
+z = MIDDLE as it did, less near the starts; two fords (FORD_NORTH, FORD_SOUTH) were added.
 
-A field of about 410 x 245 m in a level of 420 x 256 m that begins at (24, 20). Its rim is an edge, not a part of the
+A field of about 410 x 374 m in a level of 420 x 384 m that begins at (24, -44). Its rim is an edge, not a part of the
 field: 4 to 5.5 m from the foot, the level ends. One steep face (RIM_LEAST metres, at least three times as steep as
 navigation's limit of 0.95) goes up to a flat top of bare rock; the page draws the ground beyond the level on at that height.
 The face closes the valley, nothing else does; the rock paint keeps every unit off the top.
@@ -23,12 +25,12 @@ Where things are (x, z; north is -z):
     Start west, east    (72, 136) and (390, 156); the HQs of base_sites.json stand beside them
     The village         round the crossroads VILLAGE, at equal driving time from both starts
     The riverbed        RIVER, dry, its floor 0.7 to 1.4 m, its banks drivable everywhere; the middle and the
-                        south road cross it on worn ramps
-    Old Bridge          (236, 58): the north road over the riverbed
-    Mud pools           (128, 76), (166, 210), (100, 208): shallow standing water in mud
-    Oasis               (352, 76): a pond in a hollow with a green rim
-    Salt flat           (344, 220): a pale level pan
-    Watchtower          (372, 43)
+                        south road and the tracks of two fords cross it on worn ramps (CROSSINGS)
+    Old Bridge          (236, 14): the north road over the riverbed
+    Mud pools           (128, 40), (166, 241), (100, 238): shallow standing water in mud
+    Oasis               (352, 40): a pond in a hollow with a green rim
+    Salt flat           (344, 256): a pale level pan
+    Watchtower          (372, -10)
 
 Ground paint is also speed (navgrid.js: path 9, earth 8, grass 7, sand 5 m/s), so the desert is
 a mix of earth and sand whose mean is close to the grassland's (DESERT_SAND): sand on the dunes'
@@ -39,8 +41,8 @@ bridge's knolls, the riverbed, the pools, the oasis, the salt flat, the village 
 roads, the wash that turns what the kit painted green in the desert to sand, then the props. level.erode() and
 level.fill_detail() follow (build_level.py).
 
-Patterns (noise, dunes, ripples) are read in island_04's own coordinates (World.PX, PZ), so the relief and the
-colours lie under the places as they do there.
+Patterns (noise, dunes, ripples) are read in island_04's own coordinates (World.PX, PZ), the broad ones (BROAD) spread
+over the width as the places are (World.BZ), so the relief and the colours lie under the places as they do there.
 """
 
 import json
