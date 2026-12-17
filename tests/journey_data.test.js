@@ -10,10 +10,10 @@ import { isKind } from '../src/sim/kinds.js';
 const start = (list) => list.filter((l) => l.get.start).map((l) => l.id);
 
 test('30 stickers and 12 camos, each with its own id, name and picture and exactly one rule', () => {
-  for (const [list, n] of [[STICKERS, 30], [CAMOS, 12]]) {
+  for (const [list, n, kind] of [[STICKERS, 30, 'sticker'], [CAMOS, 12, 'camo']]) {
     assert.equal(list.length, n);
     for (const key of ['id', 'name']) assert.equal(new Set(list.map((l) => l[key])).size, n, key);
-    assert.deepEqual(list.map((l) => l.file).sort((a, b) => a - b), Array.from({ length: n }, (_, i) => i + 1));
+    assert.deepEqual(list.map((l) => l.file).sort(), Array.from({ length: n }, (_, i) => `${kind}-${i + 1}.webp`).sort());
     for (const l of list) {
       assert.equal(Object.keys(l.get).length, 1, l.id);
       const [[what, value]] = Object.entries(l.get);
