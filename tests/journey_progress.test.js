@@ -413,3 +413,15 @@ test('the real server: /admin/api/progress publishes with the token, kept on dis
   assert.deepEqual([back.catalog.rev, back.catalog.prices.artillery, back.player.parts], [2, 1000, 0]);
   assert.deepEqual(TUNING.rewards, PROGRESS.rewards);
 });
+
+test('/admin Progress: a row for every number with its default and limits; the form makes a checked diff', async () => {
+  const { fieldsOf, diffOf } = await import('../src/admin/progress_section.js');
+  const groups = fieldsOf({ rewards: { partsPer: 25 } });
+  assert.deepEqual(groups.map((g) => g.group), ['rewards', 'points', 'opens', 'prices']);
+  const parts = groups[0].rows.find((r) => r.key === 'rewards.partsPer');
+  assert.deepEqual([parts.value, parts.def, parts.min], [25, 30, 1]);
+  assert.equal(groups[1].rows[3].label, 'Commander (rank 5)');
+  assert.ok(groups[2].rows.find((r) => r.key === 'opens.rhino').later, 'the Rhino is not in the game yet');
+  assert.deepEqual(diffOf({ 'rewards.partsPer': 25, 'rewards.win': 20 }), { diff: { rewards: { partsPer: 25 } }, problems: [] });
+  assert.ok(diffOf({ 'points.3': 50 }).problems.length);
+});
