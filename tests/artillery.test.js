@@ -440,3 +440,49 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   assert.equal(lockNote('artillery', 1, true, 1), 'Needs Workshop upgrade', 'the Workshop first');
   assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, 2, true, 0).state, 'ready');
 });
+
+// The bot's Scorpion (issue #231): fire_volley means "use the Scorpion"; the code then places it behind the front.
+test('the bot drives the Scorpion behind its front to a spot ~110 m from the seen enemy group, deploys there, never ahead of its front; it moves along when the fight is elsewhere', async () => {
+  const { createBot, createBotDriver } = await import('../src/sim/bot.js');
+  const { ACTION } = await import('../src/sim/bot_brain.js');
+  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, opening: false });
+  m.money = [0, 0];
+  const hq0 = m.hqs[0], hq1 = m.hqs[1];
+  const at = (x, z) => ({ x, z });
+  m.tanks = [
+    createTank({ id: 5, side: 0, kind: 'artillery', x: hq0.x + 20, z: hq0.z + 10 }),
+    createTank({ id: 6, side: 0, kind: 'heavy', x: 215, z: 141 }), createTank({ id: 7, side: 0, kind: 'heavy', x: 215, z: 150 }), // its front, x = 215
+    createTank({ id: 8, side: 0, kind: 'buggy', x: 262, z: 200 }), // sees the enemy pair (85 m)
+    createTank({ id: 20, side: 1, kind: 'salvage', x: 270, z: 141 }), createTank({ id: 21, side: 1, kind: 'salvage', x: 272, z: 141 }), // a standing pair, gunless
+  ];
+  m.nextId = 1000;
+  for (const t of m.tanks.filter((k) => k.id >= 6 && k.id <= 8 || k.id >= 20)) t.hp = 1e6; // the front holds, and the pair outlasts the volleys
+  const bot = createBot(0, { seed: 4, policy: ({ mask }) => (mask[ACTION.fire_volley] ? ACTION.fire_volley : ACTION.wait) });
+  const driver = createBotDriver(bot);
+  const s = m.tanks[0];
+  const tick = (seconds, each = () => {}) => { for (let i = 0; i < Math.round(seconds / SIM_DT) && !m.result; i++) { driver.step(m); stepMatch(m); drainEvents(m); each(); } };
+  tick(1);
+  assert.equal(s.deploy, 0);
+  let front = null; // its foremost fighting unit when it started to unfold
+  tick(40, () => { if (front === null && s.deploy === 1) front = Math.max(...m.tanks.filter((k) => k.side === 0 && k.kind === 'heavy').map((k) => k.x)); });
+  assert.equal(s.deploy, 2, 'deployed');
+  const target = m.tanks.find((k) => k.id === 20);
+  const d = Math.hypot(s.x - target.x, s.z - target.z);
+  assert.ok(d >= R.minRange && d <= R.range, `the pair is in its range (${d.toFixed(0)} m)`);
+  assert.ok(d >= 80 && d <= 140, `about the standoff (${d.toFixed(0)} m)`);
+  assert.ok(s.x <= front, `not ahead of its front (${s.x.toFixed(0)} <= ${front.toFixed(0)})`);
+  assert.ok(m.tanks.filter((k) => k.id >= 20).every((k) => k.hp > 0) && m.stats[0].volleys >= 1);
+  assert.ok(m.stats[0].volleys >= 1, 'it fires');
+  // The fight moves elsewhere: the pair is gone and another stands at the far end; after the idle time it folds and moves along, once.
+  m.tanks = m.tanks.filter((k) => k.id !== 20 && k.id !== 21);
+  const far = createTank({ id: 30, side: 1, kind: 'salvage', x: 330, z: 190 }); far.hp = 1e6; m.tanks.push(far);
+  m.tanks.find((k) => k.id === 8).x = 330 - 55; m.tanks.find((k) => k.id === 8).z = 190 + 55;
+  const folds = [];
+  let n = 0;
+  tick(90, () => { // the own front has moved up with the fight (the test holds the heavies there)
+    if (n++ % 30 === 0) for (const k of m.tanks.filter((u) => u.id === 6 || u.id === 7)) { k.x = 300; k.z = k.id === 6 ? 160 : 170; k.path = null; k.speed = 0; }
+    if (s.deploy === 3 && !folds.includes(m.time | 0)) folds.push(m.time | 0);
+  });
+  assert.ok(Math.hypot(s.x - far.x, s.z - far.z) <= R.range, 'it moved along: the new target is in range');
+  assert.ok(folds.length >= 1 && folds.length <= 4, `it folded to move, not back and forth (${folds.length} s with a fold)`);
+});

@@ -1701,7 +1701,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       wake();
       return { ok: true };
     },
-    /** Debug: selects the own tanks `ids` (screenshots of the options bar, story 01's aim mode). */
+    /** Debug: selects the own tanks `ids` (screenshots of the options bar and the range rings). */
     select(ids) { selection.set(ids.filter((id) => match.tanks.some((t) => t.id === id && t.side === side && t.hp > 0))); showSelection(); wake(); return selection.ids(); },
     /** Debug: a side's unit of `kind` at (x, z), at rest (story 01's screenshots); its id. */
     spawn(s, kind, x, z, facing = 0) {
