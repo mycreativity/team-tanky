@@ -28,7 +28,7 @@
 //   battle.ready   battle              -> {}; the level is there and drawn. 'over'
 //   battle.back    battle              -> {}, then the room's welcome and full state. 'over': there is a result
 //   battle.giveUp  battle              -> {}, then `result` (a defeat). 'over'
-//   result.seen    id                  -> {}; until then every welcome brings it again
+//   result.seen    battle              -> {}; until then every welcome brings it again
 // The pushes of #269:
 //   {type: 'search', state: 'searching'|'busy'|'stopped', elapsed, place?}   `place` in the line while 'busy', 1 is first. 'stopped' without
 //                                         a search.stop: another device took it over, or the server goes down
@@ -75,7 +75,7 @@ export const ASKS = {
   'battle.ready': { need: { battle: isText } },
   'battle.back': { need: { battle: isText } },
   'battle.giveUp': { need: { battle: isText } },
-  'result.seen': { need: { id: isText } },
+  'result.seen': { need: { battle: isText } }, // not `id`: that is the ask's own
 };
 
 /** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */

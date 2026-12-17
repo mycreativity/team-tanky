@@ -320,7 +320,7 @@ export function createManager({
       const b = own(c, battle, 'running');
       return b ? { after: () => { if (b.lobby) giveUp(b, c.id); } } : { error: 'over' };
     },
-    'result.seen'(c, { id }) { results.seen(c.id, id); return {}; },
+    'result.seen'(c, { battle }) { results.seen(c.id, battle); return {}; },
   };
 
   return {
