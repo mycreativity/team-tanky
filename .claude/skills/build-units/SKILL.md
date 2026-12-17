@@ -5,25 +5,25 @@ description: Use when adding a unit, building or power part to Team Tanky, finis
 
 # Build units and buildings
 
-This skill says **what must be there and how good it must be**. How to model is in the skill `model-units`: load it too before you touch a model. Where each deliverable lives, and what is derived and needs nothing, is in [reference.md](reference.md).
+This skill says **what must be there and how good it must be**. How to model is in the skill `model-units`: load it too before you touch a model. Where everything lives is in [reference.md](reference.md).
 
-The checker knows the files and the places in the code. Run it first, to get your to-do list, and last, for your report:
+Run the checker first, for your to-do list, and last, for your report. It does not know a new id until that has a row in the code or a model folder: until then `reference.md` is the list.
 
 ```
 node tools/check_unit.mjs <id>        # id = the folder name; exit 1 while something is missing
 ```
 
-It cannot see looks, speed or the wire. Those are the table at the end.
+It cannot see looks, speed or what goes over the wire.
 
 ## Order of work
 
-Stop at every **owner** line and wait for the answer. Show a picture, not a description.
+Stop at every **owner** line and wait for the answer. Show pictures.
 
 1. Issue, worktree, `node tools/check_unit.mjs <id>`.
 2. Design page in the wiki (`Spec-<date>-<name>-design`): role, numbers, states, moving parts, what the computer does with it, the triangle limit per level. **Owner approves.**
 3. Block-out in Sculta, beside a Bison for size. **Owner approves the shape.**
 4. Near model (lod1) with its mask, then rules, screens and sound on it.
-5. Medium (lod2) and far (lod3), made from the near model.
+5. Medium (lod2) and far (lod3), made from the near model; for a building also its ruin.
 6. The sheet (below) and one realistic render. **Owner approves the finished look.**
 7. Hub model (lod0), made from the approved near model. **Owner approves one render.** It may be an issue of its own; name that issue in your report.
 8. Checker, the table, the wiki pages.
@@ -35,7 +35,7 @@ Every unit, building and power part gets all four (owner, 17 December 2026).
 | Level | Seen | Triangles | Mask |
 |---|---|---|---|
 | `lod0` hub | screens before a match, about 800 px wide, turning | about 16 000 | its own, 1024 px |
-| `lod1` near | up to 80 m from the camera | unit 2500 to 5000, building 5000 to 8000 | its own: 512 px, large building 1024 px |
+| `lod1` near | up to 80 m from the camera | unit 2500 to 5000, building 5000 to 8000, turret 2700 | its own: 512 px, large building 1024 px |
 | `lod2` medium | 80 to 140 m | about 40 % of near | lod1's |
 | `lod3` far | from 140 m | at most 900 (large building 1000) | lod1's |
 
@@ -44,6 +44,18 @@ The distances are for a phone; `lod3DistancesFor` in `src/render/props_layout.js
 An lod3 is loaded only when it is declared in **both** `LOD3` in `src/render/model_files.js` and `LOD3` in `tools/blender/kit/model_files.py`. Add the files and both lines in one commit.
 
 All levels have the same origin, pivots and outer box, and every node the renderer asks for. A small moving part (a door) may be missing from lod2 or lod3 only where nobody can see that; the body then shows it closed.
+
+### The ruin of a building (#255)
+
+Every building also has a ruin model: `<id>_ruin_lod1.glb` near and `<id>_ruin_lod3.glb` far. (#255 may still change the names: `RUIN` in `tools/check_unit.mjs`.)
+
+- It has really collapsed: roof fallen in, walls broken at different heights, rubble in and round it, and clearly lower. One broken thing still tells what it was.
+- It is not black all over: its own materials, broken and dusty, with soot where it burnt.
+- Near at most 40 % of lod1's triangles; far, far fewer than lod3.
+- Same footprint. What looks open to drive or shoot through is open in the rules.
+- The change from building to ruin happens inside a burst of dust.
+
+A unit has no such model: its wreck is the unit itself, burnt.
 
 ## Names
 
@@ -68,29 +80,23 @@ Judge each level at the size it is seen, never enlarged.
 - **Moving parts** have their pivot on the real hinge or axle, and pass through nothing over their whole travel. Anything that folds out has a closed, a half-way and an open picture.
 - **States.** Every one that applies has its own look: damaged, wreck or ruin, being built, upgraded, without power, deployed, remembered under the fog. Say "does not apply" for the others.
 
-## The sheet
+## The sheet and the speed
 
 ```
 PORT=8254 node server/main.js & pid=$!
-PORT=8254 node tools/unit_sheet.mjs <kind> --beside <the two or three most alike>
-PORT=8254 node tools/unit_sheet.mjs <kind> --widths 88,98,157,168 --out shots/jumps
+PORT=8254 node tools/unit_sheet.mjs <id> --beside <the two or three units most alike>
+PORT=8254 node tools/unit_sheet.mjs <id> --jumps
+PORT=8254 node tools/unit_sheet.mjs <id> --crowd 50      # a unit; run it for heavy too, to compare
 kill $pid
 ```
 
-`<kind>` is the name in the sim (`gunTurret`, not `turret_gun`). The first command writes six phone pictures: view widths 50, 130 and 200 m show near, medium and far, on grass and on sand, with both sides and the wreck of a unit. The second takes a picture just before and just after each change of level. **Read every picture.** The HQ, and the states other than the wreck, you photograph yourself with `tools/screenshot.mjs`.
+1. **The sheet:** six phone pictures in `shots/sheets/`. View widths 50 (a building 70), 130 and 200 m show the near, medium and far model, on grass and on sand, in both sides' colours, with the wreck or ruin.
+2. **The jumps:** the same view with the model before and after each change of level.
+3. **The crowd:** 50 units in view, with draw calls, triangles and ms per render. The ms differ by about 20 % from run to run, and a laptop proves nothing about a phone: say what you measured on. More than the Bison needs a reason.
+
+**Read every picture.** The tool says so when the id has no lod3 declared; then you are looking at the near model at every width. The HQ, and states other than wreck and ruin, you photograph with `tools/screenshot.mjs`.
 
 The owner gets: the six pictures, one realistic render of the near model, and the states that apply.
-
-## Speed
-
-Measure before and after, with the same command, on the phone preset: 10, 25, 50 and 100 of the unit in a fight.
-
-```
-PORT=8254 TIMEOUT=240000 node tools/screenshot.mjs "sandbox&debug&preset=medium&level=valley_01&view=210,140,130" perf.png 852,393 --phone \
-  --eval "$(sed "s/i % 3 === 2 ? 'heavy' : 'light'/'<kind>'/" tools/perf_units_page.js)"
-```
-
-For a new unit, "before" is the same run with `'heavy'`. Compare `triangles`, `calls` and `renderGpuMs` at 50. More draw calls than the Bison needs a reason. The script spawns units only: for a building, compare the calls and triangles that the sheet prints. A laptop says nothing certain about a phone, so say what you measured on.
 
 ## Traps the checker does not see
 
@@ -107,9 +113,10 @@ Paste the checker's output, with the issue number behind every gap that stays op
 | | lod0 | lod1 | lod2 | lod3 |
 |---|---|---|---|---|
 | File, triangles / limit | | | | |
-| Recognised at its size (grass / sand) | hub render | 50 m | 130 m | 200 m |
+| Recognised at its size (grass / sand) | hub render: | 50 m: | 130 m: | 200 m: |
 | No jump to the next level | n/a | | | n/a |
-| Wreck or ruin, remembered, shadow | n/a | | | |
+| Wreck (unit) or ruin (building: file, triangles, height) | n/a | | | |
+| Remembered under the fog, shadow | n/a | | | |
 | Player's colour visible | | | | |
 
-Below it: triangles, calls and ms at 50 units, before and after; the states that apply, each with a picture; what the owner approved and where; the wiki pages you changed.
+Below it: calls, triangles and ms of the crowd, beside the Bison's or the old model's; the states that apply, each with a picture; what the owner approved and where; the wiki pages you changed.

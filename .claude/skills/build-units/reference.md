@@ -45,6 +45,7 @@ Taken from the commits that added the Lynx, Beetle, Scorpion, Hare, Workshop and
 | Deliverable | Where |
 |---|---|
 | Kind with size, height, doors, gun, where it may stand | `STRUCTURES` in `src/sim/structures.js` |
+| Ruin, near and far (#255) | `assets/models/buildings/<id>/`, names in `RUIN` of `tools/check_unit.mjs` |
 | Folder of the kind | `STRUCTURE_MODEL` in `src/render/model_files.js` |
 | Health, cost, build time | `RULES.structure.<kind>` |
 | Weapon type and shot, if it has a gun | `STRUCTURE_WEAPON`, `STRUCTURE_SHOTS` in `src/sim/kinds.js`; `src/sim/hq_defence.js` |
@@ -57,7 +58,7 @@ The placing ghost is a box of the size in `STRUCTURES`: set that size from the m
 
 ## Nothing to do: derived, or one model for all
 
-- **Wreck, remembered unit or building, shadow:** no files. The game draws the same models burnt, faded or as a shadow. So check their look at every level.
+- **A unit's wreck, a remembered unit or building, the shadow:** no files. The game draws the same models burnt, faded or as a shadow. So check their look at every level. (A building's ruin does have its own files.)
 - **Buy buttons, How to play cards, stats, the buy message, the track code table, force count:** from `KINDS`.
 - **Rank value:** from the cost. **Neutral scrap:** has kinds of its own.
 

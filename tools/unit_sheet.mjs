@@ -1,69 +1,92 @@
 #!/usr/bin/env node
-// Issue #254: the pictures that show whether a unit or building reads in the match, on a phone (852 x 393) from the
-// match camera of valley_01, at view widths 50, 130 and 200 m (near, medium and far model at the phone's preset), on
-// grass and on sand. Six PNGs, named <id>_<ground>_<width>.png.
+// Issue #254: the pictures that show whether a unit or building is good enough in the match, on a phone (852 x 393, preset
+// medium) from the match camera of valley_01. The interface is hidden and nobody drives or fires.
 //   PORT=8254 node server/main.js & pid=$!
-//   PORT=8254 node tools/unit_sheet.mjs <id> [--beside light,heavy] [--widths 50,130,200] [--out <dir>]      (kill $pid afterwards)
-// In the picture: at the top `<id>` of the west side, of the east side, and (a unit) its wreck; below it the units of
-// --beside, to compare the outlines with. <id> is the sim's kind (heavy, gunTurret); the HQ
-// is no such kind: it stands where the level puts it, so look at it with ?view on its base (levels/valley_01/base_sites.json).
-// The interface is hidden. Prints per picture the draw calls and triangles of the whole view.
+//   PORT=8254 node tools/unit_sheet.mjs <id> [--beside light,heavy] [--out <dir>]     the sheet; kill $pid afterwards
+//   ... <id> --jumps        each change of level, drawn with the model before it and the model after it
+//   ... <id> --crowd 50     speed (a unit): that many of it in view
+// <id> is the folder of the model (heavy, turret_gun). The HQ stands where the level puts it, so it is not for this tool.
+// The sheet: view widths 50, 130 and 200 m (43, 112 and 172 m from the camera: the near, medium and far model of a model
+// with an lod3), on grass and on sand. In the upper row <id> of the west side, of the east side and, for a unit, its wreck;
+// in the lower row the units of --beside, to compare the outlines with. A building has its ruin in place of the wreck, and 70 m in
+// place of 50 m, so that all three fit.
+// Writes PNGs (default shots/sheets/) and prints per picture the draw calls and triangles of the whole view.
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BUILDINGS, STRUCTURE_MODEL, UNITS, hasLod3 } from '../src/render/model_files.js';
+import { UNIT_KINDS } from '../src/sim/kinds.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GROUNDS = { grass: [146, 207], sand: [326, 219] }; // open, flat spots of valley_01, measured from its ground weights
+const JUMPS = [[93, 'near'], [93, 'medium'], [163, 'medium'], [163, 'far']].map(([width, level]) => ({ ground: 'sand', width, level })); // view widths at 80 and 140 m from the camera: the phone's switches (props_layout.js LOD3_PHONE_MID, _FAR)
+
 const args = process.argv.slice(2);
 const option = (name, or) => { const i = args.indexOf(name); return i < 0 ? or : args.splice(i, 2)[1]; };
 const beside = option('--beside', 'light,heavy').split(',').filter(Boolean);
-const widths = option('--widths', '50,130,200').split(',').map(Number); // m; 88,98,157,168: just before and after both level switches on the phone
 const out = path.resolve(option('--out', path.join(ROOT, 'shots', 'sheets')));
+const crowd = Number(option('--crowd', 0));
+const jumps = args.includes('--jumps') && !!args.splice(args.indexOf('--jumps'), 1);
 const [id] = args;
-if (!id) { console.error('usage: PORT=<n> node tools/unit_sheet.mjs <id> [--beside light,heavy] [--widths 50,130,200] [--out <dir>]'); process.exit(2); }
+const unit = UNIT_KINDS.includes(id), kind = unit ? id : Object.keys(STRUCTURE_MODEL).find((k) => STRUCTURE_MODEL[k] === id);
+const stop = (text) => { console.error(text); process.exit(2); };
+if (!id) stop('usage: PORT=<n> node tools/unit_sheet.mjs <id> [--beside light,heavy] [--jumps | --crowd <n>] [--out <dir>]');
+if (!kind) stop(`${id}: not a kind in src/sim/kinds.js and not in STRUCTURE_MODEL. Known: ${[...UNIT_KINDS, ...Object.values(STRUCTURE_MODEL)].join(', ')}`);
+if (crowd && !unit) stop('--crowd is for units');
+const SHEET = ['grass', 'sand'].flatMap((ground) => [unit ? 50 : 70, 130, 200].map((width) => ({ ground, width })));
+const three = hasLod3(unit ? UNITS : BUILDINGS, id);
+if (!three && jumps) stop(`${id} has no lod3 declared (src/render/model_files.js LOD3): on a phone it never changes level`);
+if (!three) console.log(`${id} has no lod3 declared: every picture shows its near model`);
 
-/** Runs in the page: places everything round (x, z), waits for the fog and the models, hides the interface. */
-async function stage(id, beside, x, z) {
+/** Runs in the page: places everything round (x, z), hides the interface, waits for the fog and the models. */
+async function stage({ kind, unit, beside, crowd, level, x, z }) {
   const t = window.tanky, s = t.sandbox;
   const { STRUCTURES, footprint } = await import('/src/sim/structures.js');
   const { RULES } = await import('/src/sim/rules.js');
-  const { KINDS } = await import('/src/sim/kinds.js');
-  const building = Object.hasOwn(STRUCTURES, id);
-  if (!building && !Object.hasOwn(KINDS, id)) return { error: `no unit or building '${id}'` };
-  const gap = building ? 19 : 10, back = building ? 10 : 4; // +x is up the screen, +z to the right
-  const put = (side, dz) => {
-    if (!building) return s.spawn(side, id, x + back, z + dz, 2.4);
-    const b = { id: 9000 + side, side, kind: id, ...footprint(t.level, id, x + back, z + dz), hp: RULES.structure[id].hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
-    if (STRUCTURES[id].gun) Object.assign(b, { turret: b.heading, reload: 1e6, lock: null });
-    (s.match.structures ??= []).push(b);
-    return b.id;
-  };
-  put(0, building ? -gap / 2 : -gap);
-  put(1, building ? gap / 2 : 0);
-  if (!building) s.match.wrecks.push({ id: 8000, side: 0, kind: id, x: x + back, z: z + gap, heading: 2.4, turret: 2.4 });
-  beside.forEach((kind, i) => s.spawn(0, kind, x - 8, z + (i - (beside.length - 1) / 2) * 10, 2.4));
+  const row = (kinds, dx, gap) => kinds.forEach((k, i) => s.spawn(0, k, x + dx, z + (i - (kinds.length - 1) / 2) * gap, 2.4)); // +x is up the screen, +z to the right
+  if (crowd) {
+    for (let i = 0; i < crowd; i += 10) row(Array(Math.min(10, crowd - i)).fill(kind), (i / 10 - (Math.ceil(crowd / 10) - 1) / 2) * 9, 10);
+  } else if (unit) {
+    s.spawn(0, kind, x + 4, z - 10, 2.4);
+    s.spawn(1, kind, x + 4, z, 2.4);
+    s.match.wrecks.push({ id: 8000, side: 0, kind, x: x + 4, z: z + 10, heading: 2.4, turret: 2.4 });
+  } else {
+    for (const [i, side] of [0, 1, 0].entries()) { // the third is the ruin
+      const ruin = i === 2, b = { id: 9000 + i, side, kind, ...footprint(t.level, kind, x + 8, z + (i - 1) * 20), hp: ruin ? 0 : RULES.structure[kind].hp, built: 1, level: 1, upgrade: 0, ruin, seen: [true, true], hitAt: null };
+      if (STRUCTURES[kind].gun) Object.assign(b, { turret: b.heading, reload: 1e6, lock: null });
+      (s.match.structures ??= []).push(b);
+    }
+  }
+  if (!crowd) row(beside, unit ? -8 : -12, 10);
   const held = s.match.tanks.map((u) => [u, { x: u.x, z: u.z, heading: 2.4, turret: 2.4, speed: 0, path: null, dest: null, target: null, chase: null, reload: 1e6 }]);
   const hold = () => held.forEach(([u, at]) => Object.assign(u, at)); // nobody drives off, aims or fires
   hold();
   setInterval(hold, 10);
+  if (level) { // the switches moved out of the way, so every model with an lod3 shows `level`
+    const edges = { near: [1e6, 2e6], medium: [0.001, 1e6], far: [0.001, 0.002] }[level];
+    s.tanks.setLod3Distances(...edges);
+    s.structView.setLod3Distances(...edges);
+  }
   const css = document.createElement('style');
   css.textContent = 'body > *:not(#view) { display: none !important; }';
   document.head.append(css);
   await new Promise((r) => setTimeout(r, 3000));
+  t.renderer.render(t.scene, t.camera);
   const { calls, triangles } = t.renderer.info.render;
-  return { calls, triangles };
+  if (!crowd) return { calls, triangles };
+  const gl = t.renderer.getContext(), px = new Uint8Array(4), ms = []; // one render with a read-back, so the GPU's work counts: the median of 60
+  for (let i = 0; i < 60; i++) { const a = performance.now(); t.renderer.render(t.scene, t.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ms.push(performance.now() - a); }
+  return { units: crowd, calls, triangles, ms: +ms.sort((a, b) => a - b)[30].toFixed(2) };
 }
 
 let failed = false;
-for (const [ground, [x, z]] of Object.entries(GROUNDS)) {
-  for (const width of widths) {
-    const file = path.join(out, `${id}_${ground}_${width}.png`);
-    const code = `(${stage})(${JSON.stringify(id)}, ${JSON.stringify(beside)}, ${x}, ${z})`;
-    const run = spawnSync(process.execPath, [path.join(ROOT, 'tools/screenshot.mjs'), `sandbox&debug&preset=medium&level=valley_01&view=${x},${z},${width}`, file, '852,393', '--phone', '--eval', code], { encoding: 'utf8' });
-    const line = run.stdout.split('\n').find((l) => l.startsWith('eval:')) ?? 'eval: nothing';
-    if (run.status || /"error"|nothing/.test(line)) failed = true;
-    console.log(`${file}  ${line.slice(6)}${run.stderr ? `\n  ${run.stderr.trim()}` : ''}`);
-  }
+for (const { ground, width, level } of crowd ? [{ ground: 'sand', width: 130 }] : jumps ? JUMPS : SHEET) {
+  const [x, z] = GROUNDS[ground], file = path.join(out, `${id}_${crowd ? `crowd${crowd}` : `${ground}_${width}`}${level ? `_${level}` : ''}.png`);
+  const code = `(${stage})(${JSON.stringify({ kind, unit, beside, crowd, level, x, z })})`;
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'tools/screenshot.mjs'), `sandbox&debug&preset=medium&level=valley_01&view=${x},${z},${width}`, file, '852,393', '--phone', '--eval', code], { encoding: 'utf8' });
+  const line = run.stdout.split('\n').find((l) => l.startsWith('eval: {'));
+  if (run.status || !line) failed = true;
+  console.log(`${file}  ${line?.slice(6) ?? 'FAILED'}${run.stderr ? `\n  ${run.stderr.trim()}` : ''}`);
 }
 process.exit(failed ? 1 : 0);

@@ -10,12 +10,12 @@ const tree = await openTree(path.resolve(path.dirname(fileURLToPath(import.meta.
 const lynx = { group: 'units', id: 'lynx', kind: 'lynx' }, badger = { group: 'buildings', id: 'turret_gun', kind: 'gunTurret' };
 
 /** A GLB of two nodes, `hull` with one triangle of _PART 6 and its empty child `muzzle`. */
-function glb() {
+function glb(height = 3) {
   const bin = Buffer.alloc(48);
-  [0, 0, 0, 2, 0, 0, 0, 3, 0, 6, 6, 6].forEach((v, i) => bin.writeFloatLE(v, i * 4));
+  [0, 0, 0, 2, 0, 0, 0, height, 0, 6, 6, 6].forEach((v, i) => bin.writeFloatLE(v, i * 4));
   const json = { nodes: [{ name: 'hull', mesh: 0, children: [1], translation: [1, 0, 0] }, { name: 'muzzle', translation: [0, 2, 0] }], materials: [{}],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, _PART: 1 } }] }], bufferViews: [{ byteOffset: 0 }, { byteOffset: 36 }],
-    accessors: [{ bufferView: 0, count: 3, min: [0, 0, 0], max: [2, 3, 0] }, { bufferView: 1, count: 3 }] };
+    accessors: [{ bufferView: 0, count: 3, min: [0, 0, 0], max: [2, height, 0] }, { bufferView: 1, count: 3 }] };
   let text = Buffer.from(JSON.stringify(json));
   text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 32)]);
   const head = (n, type) => { const b = Buffer.alloc(8); b.writeUInt32LE(n, 0); b.writeUInt32LE(type, 4); return b; };
@@ -61,6 +61,16 @@ test('a gap shows: a missing file, a missing registration, a file over its limit
   assert.equal(statusOf(badger, 'weapon type', { m: { kinds: { ...tree.m.kinds, STRUCTURE_WEAPON: {} } } }), 'MISSING');
   assert.equal(statusOf(badger, 'row in STRUCTURE_MODEL', { m: { files: { ...tree.m.files, STRUCTURE_MODEL: {} } } }), 'MISSING');
   assert.equal(statusOf(lynx, 'lod1 near', { text: (f) => tree.text(f).replace('"tank_lynx": (4000, 800)', '"tank_lynx": (40, 8)') }), 'WRONG');
+});
+
+test('a ruin: missing, too many triangles, good, and no leftover; a unit has none', () => {
+  const dir = 'assets/models/buildings/turret_gun', ruin = `${dir}/turret_gun_ruin_lod1.glb`, near = `${dir}/turret_gun_lod1.glb`;
+  const as = (file) => ({ has: (f) => f === ruin || tree.has(f), bytes: (f) => (f === ruin ? file : tree.bytes(f)), list: (d) => (d === dir ? [...tree.list(d).filter((e) => !/_ruin_/.test(e.name)), { name: 'turret_gun_ruin_lod1.glb', isFile: () => true, isDirectory: () => false }] : tree.list(d)) });
+  assert.equal(statusOf(badger, 'ruin near', { has: (f) => f !== ruin && tree.has(f) }), 'MISSING');
+  assert.equal(statusOf(badger, 'ruin near', as(tree.bytes(near))), 'WRONG'); // the standing model is no ruin
+  assert.equal(statusOf(badger, 'ruin near', as(glb(1))), 'ok');
+  assert.equal(statusOf(badger, 'no leftovers', as(glb(1))), 'ok');
+  assert.ok(!checkOne(tree, lynx).some((r) => r.item.startsWith('ruin')));
 });
 
 test('a leftover with an old name is seen', () => {

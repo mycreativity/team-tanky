@@ -22,6 +22,10 @@ const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GAPS = new Set(['MISSING', 'WRONG']);
 export const isGap = (row) => GAPS.has(row.status);
 
+// A building's ruin (#255), all in one place: the match levels it has, its files' names, and its most triangles as a share of the standing
+// model of that level. A unit has none: its wreck is its own model, burnt.
+export const RUIN = { levels: [1, 3], model: (id, lod) => `${id}_ruin_lod${lod}`, file: /^_ruin_lod([13]\.glb|1_mask\.png)$/, share: { 1: 0.4, 3: 1 } };
+
 // ---- files ----
 
 /** {json, bin} of a GLB's bytes. */
@@ -165,7 +169,8 @@ export function checkOne(tree, target) {
   // Names
   add('names', 'id', /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(id) && (!unit || !id.includes('_')) ? 'ok' : 'WRONG', unit ? `${id}: a unit's folder is its kind` : `${id}: kind ${kind ?? 'none'}`, F.STRUCTURE_MODEL && !unit ? tree.at('src/render/model_files.js', /STRUCTURE_MODEL =/) : '');
   const dir = `assets/models/${group}/${id}`, good = new RegExp(`^${id}_lod([0-3]\\.glb|[01]_mask\\.png)$`);
-  const stray = [...tree.list(dir).filter((e) => !good.test(e.name)).map((e) => `${dir}/${e.name}`),
+  const ruin = (name) => !unit && name.startsWith(id) && RUIN.file.test(name.slice(id.length));
+  const stray = [...tree.list(dir).filter((e) => !good.test(e.name) && !ruin(e.name)).map((e) => `${dir}/${e.name}`),
     ...tree.list('assets/models').filter((e) => e.isFile() && (e.name.startsWith(`tank_${id}`) || e.name.startsWith(`${id}.`) || e.name.startsWith(`${id}_`))).map((e) => `assets/models/${e.name}`),
     ...tree.list('assets/ui').filter((e) => e.isFile() && new RegExp(`^(tank|building)_(${id}|${kind})\\.`).test(e.name)).map((e) => `assets/ui/${e.name}`),
     ...scultaStrays(tree, `tools/sculta/${group}/${id}`)];
@@ -204,6 +209,14 @@ export function checkOne(tree, target) {
     must('models', 'lod3 declared, game', declared, at, declared ? '' : 'the game loads lod1 and lod2 only');
     must('models', 'lod3 declared, kit (text)', limits[3] > 0 && new RegExp(`"${group}/${id}"`).test(tree.text('tools/blender/kit/model_files.py')), tree.at('tools/blender/kit/model_files.py', /^LOD3 =/m));
   } else add('models', 'lod3 declared', '?', 'this checkout has no LOD3 table (#238)', 'src/render/model_files.js');
+  if (!unit) for (const lod of RUIN.levels) {
+    const file = `${dir}/${RUIN.model(id, lod)}.glb`, what = `ruin ${LEVEL[lod]}`, whole = models[lod] ?? models[lod - 1]; // without an lod3, lod2 is the far model
+    if (!tree.has(file)) { add('models', what, 'MISSING', 'the burnt building stands in for it (#255)', file); continue; }
+    const info = modelInfo(tree.bytes(file)), max = whole && Math.floor(RUIN.share[lod] * whole.tris), bad = [];
+    if (whole && (lod === 3 ? info.tris >= max : info.tris > max)) bad.push(`more than ${lod === 3 ? 'the standing far model' : '40 % of the standing model'} (${max})`);
+    if (whole && info.max[1] >= whole.max[1]) bad.push('not lower than the standing building');
+    add('models', what, !whole ? '?' : bad.length ? 'WRONG' : 'ok', `${info.tris} triangles, ${info.max[1].toFixed(1)} m high${whole ? `, standing ${whole.tris} and ${whole.max[1].toFixed(1)} m` : ''}${bad.length ? `: ${bad.join('; ')}` : ''}`, bad.length ? file : '');
+  }
   const big = !unit && !m.structures?.STRUCTURES[kind]?.gun;
   for (const lod of [0, 1]) {
     const file = `assets/models/${F.maskName(group, id, lod)}.png`, want = lod === 0 || big ? 1024 : 512;
@@ -218,7 +231,7 @@ export function checkOne(tree, target) {
   else add('models', 'buy picture', !p ? 'MISSING' : p.width === 160 && p.height === 100 ? 'ok' : 'WRONG', p ? `${p.width} x ${p.height}` : '', pic);
   const own = tree.list(dir).map((e) => `${dir}/${e.name}`), stale = own.filter((f) => sizes[f] !== tree.bytes(f).length);
   add('models', 'assets/sizes.json', stale.length ? 'WRONG' : 'ok', stale.map((f) => `${path.basename(f)} ${sizes[f] ? 'changed' : 'not listed'}`).join(', '), stale.length ? 'run: node tools/write_sizes.mjs' : '');
-  add('models', 'wreck, fog memory, shadow caster', '-', 'no files: the same models, drawn per level; look at each');
+  add('models', unit ? 'wreck, fog memory, shadow caster' : 'fog memory, shadow caster', '-', 'no files: the same models, drawn per level; look at each');
 
   // Code
   if (unit) unitRows(tree, id, must, add);
@@ -362,7 +375,7 @@ async function main(argv) {
   const all = take('--all'), gapsOnly = take('--gaps'), json = take('--json');
   if (all === (args.length === 1)) { console.error('usage: node tools/check_unit.mjs <id> | --all [--gaps] [--json] [--root <dir>]'); return 2; }
   const tree = await openTree(root), known = idsOf(tree), targets = all ? known : known.filter((t) => t.id === args[0] || t.kind === args[0]);
-  if (!targets.length) { console.error(`${args[0]}: no row in KINDS or STRUCTURE_MODEL and no model folder. Known: ${known.map((t) => t.id).join(', ')}`); return 1; }
+  if (!targets.length) { console.error(`${args[0]}: no row in KINDS or STRUCTURE_MODEL and no model folder. A new one: start with .claude/skills/build-units/reference.md, and run this again once it has one of the two. Known: ${known.map((t) => t.id).join(', ')}`); return 1; }
   const results = targets.map((t) => ({ ...t, name: shownName(tree, t.group === tree.m.files.UNITS, t.id, t.kind) ?? 'no display name', rows: checkOne(tree, t) }));
   if (json) console.log(JSON.stringify({ broken: tree.broken, results }, null, 1));
   else {
