@@ -95,6 +95,8 @@ export const STRUCTURES = {
   hq: { length: 12, width: 16, height: 3.6, cap: 1, vision: true, vital: true, awayFromEnemy: true },
   // A low hangar 14 x 8 m plus a 14 x 4 m yard strip (the level-2 annex), 5 m high (tools/blender/kit/buildings.py).
   workshop: { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true, vital: true },
+  // The Tank Works (issue #233): the Workshop's size and doors, with a tall stack (its model, #240, is 12.8 m high).
+  tankWorks: { length: 14, width: 12, height: 12.8, cap: 1, needs: 'hq', vision: true, vital: true },
   // The turrets (story 05, RULES.structure.gunTurret / rocketTurret): a 4 x 4 m base (tools/blender/kit/buildings.py), 3 m high; `group: 'turret'`
   // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never vital.
   gunTurret: { length: 4, width: 4, height: 3, cap: 4, group: 'turret', needs: 'hq', vision: true, gun: true },
@@ -322,9 +324,10 @@ function freeCells(nav, level, trees, structures, changed = null) {
 
 /**
  * Whether `side` may place a structure of `kind` at (x, z) with its front to `dir` now: {ok, reason, cells} (see the header). Pure.
- * `connect: false` skips the 'cut' check (cheap enough for every frame of a drag; the server always makes it).
+ * `connect: false` skips the 'cut' check (cheap enough for every frame of a drag; the server always makes it). `planned`: the side's buildings
+ * ordered and not started ({kind, ...footprint}, jobs.js plannedOf): they keep their place and their doors free as standing ones do.
  */
-export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, strict = false } = {}) {
+export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, strict = false, planned = [] } = {}) {
   const shape = Object.hasOwn(STRUCTURES, kind) ? STRUCTURES[kind] : null;
   if (!shape || (side !== 0 && side !== 1) || !Number.isFinite(x) || !Number.isFinite(z) || ![0, 1, 2, 3].includes(dir)) return { ok: false, reason: 'kind', cells: [] };
   const { level, nav } = match, gap = strict ? STRICT.minGap : RULES.build.minGap, fp = footprint(level, kind, x, z, dir), squares = squaresOf(fp);
@@ -356,23 +359,32 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   if (reason) return { ok: false, reason, cells };
   const [lo, hi] = baseGroundRange(level, fp);
   if (hi - lo > (strict ? STRICT.maxTilt : RULES.build.maxTilt)) return no('steep');
-  // An enemy unit the side cannot see does not refuse the spot (no oracle through the fog): placing nudges it out (leaveBlocked).
+  const clash = planned.find((b) => apart(fp, b) < gap + TANK_RADIUS);
+  if (clash) return no('planned', (c) => baseDistance(clash, c.x, c.z) < gap + TANK_RADIUS + SQUARE);
+  // An own unit never refuses the spot: the idle ones step aside for the Mule (jobs.js), the others drive on.
+  // An enemy unit the side cannot see does not refuse it either (no oracle through the fog): placing nudges it out (leaveBlocked).
   const inWay = (b) => baseDistance(fp, b.x, b.z) < bodyRadius(b) + TANK_RADIUS;
-  const body = match.tanks.find((t) => t.hp > 0 && inWay(t) && seesTank(match, side, t)) ?? match.wrecks.find(inWay);
+  const body = match.tanks.find((t) => t.side !== side && t.hp > 0 && inWay(t) && seesTank(match, side, t)) ?? match.wrecks.find(inWay);
   if (body) return no('unit', (c) => Math.hypot(c.x - body.x, c.z - body.z) < bodyRadius(body) + TANK_RADIUS + SQUARE);
   // The doors, both ways. An unseen enemy building does not refuse (no oracle).
   const apron = (b, d) => baseDistance(b, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap;
   const doors = (b) => (DOORS_OF[b.kind] ?? []).map((_, i) => doorPlane(b, i));
-  for (const b of match.structures) if (b.side === side && !b.ruin) for (const d of doors(b)) if (apron(fp, d)) return no('door', (c) => Math.hypot(c.x - d.x - d.nx * DOOR_OUT, c.z - d.z - d.nz * DOOR_OUT) < APRON + gap + SQUARE);
+  for (const b of [...match.structures.filter((k) => k.side === side && !k.ruin), ...planned]) for (const d of doors(b)) if (apron(fp, d)) return no('door', (c) => Math.hypot(c.x - d.x - d.nx * DOOR_OUT, c.z - d.z - d.nz * DOOR_OUT) < APRON + gap + SQUARE);
   const outside = []; // the cells DOOR_OUT metres outside the new building's own doors
   for (const [i, d] of doors({ ...fp, kind }).entries()) {
     const out = DOOR_OUT + (DOORS_OF[kind][i].face === 0 ? fp.length / 2 - DOORS_OF[kind][i].u : 0); // the HQ's bay door lies behind its front
     const o = cellIndex(nav, d.x + d.nx * out, d.z + d.nz * out);
     if (!(nav.baseSpeed[o] > 0)) return no('door');
     outside.push(o);
-    if (match.structures.some((b) => (b.side === side || b.ruin || b.seen[side]) && apron(b, d))) return no('door');
+    if (planned.some((b) => apron(b, d)) || match.structures.some((b) => (b.side === side || b.ruin || b.seen[side]) && apron(b, d))) return no('door');
   }
   return !connect || staysConnected(match, side, fp, trees, outside) ? { ok: true, reason: null, cells: [] } : no('cut');
+}
+
+/** Metres between two footprints (both on the axes: quarter turns); 0 or less when they touch. */
+function apart(a, b) {
+  const half = (f, along) => ((f.dir % 2 === 0) === along ? f.length : f.width) / 2;
+  return Math.max(Math.abs(a.x - b.x) - half(a, true) - half(b, true), Math.abs(a.z - b.z) - half(a, false) - half(b, false));
 }
 
 /** Why nav cell `o` carries no building joined to `region`: 'water' | 'steep' | 'blocked' | 'unreachable', or null when it does. */
@@ -398,6 +410,7 @@ function staysConnected(match, side, fp, trees, outside) {
   const homeBefore = homeRegion(match, before, side);
   for (const t of match.tanks) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue;
+    if (t.side === side && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS) continue; // it steps aside (jobs.js)
     const now = planStart(before, t);
     if (!now || regionAt(before, now.x, now.z) !== homeBefore) continue; // cut off by the ground itself: not this building's doing
     const after = planStart(scratch, t);
@@ -407,20 +420,22 @@ function staysConnected(match, side, fp, trees, outside) {
 }
 
 /**
- * The side places a structure of `kind` at (x, z) with its front to `dir` (see the header): {ok: true, id}, or {ok: false, reason}
- * 'ended' | 'kind' | 'locked' | 'mule' (an HQ without a live Mule) | 'cap' | 'money' or canPlace's, checked in that order; nothing changes on a refusal.
+ * A structure of `kind` of `side` starts at (x, z) with its front to `dir` (see the header): the inner step of a Mule's job at the place
+ * (jobs.js), not an order of a player (orderBuild). {ok: true, id}, or {ok: false, reason} 'ended' | 'kind' | 'locked' | 'cap' |
+ * 'mule' (an HQ without a live Mule) | 'money' or canPlace's, checked in that order; nothing changes on a refusal. `paid`: the terms
+ * {cost, buildTime} the job paid when its Mule set off (placeTerms then); without it the side pays here.
  */
-export function orderPlace(match, side, kind, x, z, dir = 0) {
+export function orderPlace(match, side, kind, x, z, dir = 0, paid = null) {
   if (match.result) return { ok: false, reason: 'ended' };
   if (!Object.hasOwn(STRUCTURES, kind) || !RULES.structure[kind] || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (missingUnlock(match, side, kind)) return { ok: false, reason: 'locked' };
   if (capCount(match.structures, side, kind) >= capOf(kind)) return { ok: false, reason: 'cap' };
   if (kind === 'hq' && !hasMule(match, side)) return { ok: false, reason: 'mule' };
-  const terms = placeTerms(match, side, kind);
-  if (match.money[side] < terms.cost) return { ok: false, reason: 'money' };
+  const terms = paid ?? placeTerms(match, side, kind);
+  if (!paid && match.money[side] < terms.cost) return { ok: false, reason: 'money' };
   const { ok, reason } = canPlace(match, side, kind, x, z, dir);
   if (!ok) return { ok: false, reason };
-  match.money[side] -= terms.cost;
+  if (!paid) match.money[side] -= terms.cost;
   return { ok: true, id: addStructure(match, side, kind, footprint(match.level, kind, x, z, dir), terms).id };
 }
 
@@ -429,6 +444,7 @@ export function addStructure(match, side, kind, fp, { cost, buildTime }) {
   const s = {
     id: STRUCTURE_ID + match.nextStructure++, side, kind, ...fp,
     hp: RULES.build.startShare * RULES.structure[kind].hp, built: 0, buildTime, level: 1, upgrade: 0, ruin: false, seen: [side === 0, side === 1], hitAt: null,
+    builder: null, // the Mule at work on it in this step (jobs.js), null: it does not rise
   };
   if (STRUCTURES[kind].gun) { s.turret = s.heading; s.reload = 0; s.lock = null; } // a turret's head angle (world, as a tank's), reload and locked target (hq_defence.js)
   if (DOORS_OF[kind]) s.build = createRecord(); // its own build queue, exits and repair door (build.js)
@@ -542,13 +558,13 @@ function stepUpgrade(match, s) {
   match.events.push({ type: 'upgraded', id: s.id, side: s.side, level: s.level });
 }
 
-/** One step: construction (hp grows with progress, 'finished' at 1), upgrades and, every SEEN_EVERY s, what each side has seen. */
+/** One step: construction where a Mule works (`builder`, jobs.js; hp grows with progress, 'finished' at 1), upgrades and, every SEEN_EVERY s, what each side has seen. */
 export function stepStructures(match) {
   const list = match.structures;
   if (!list?.length) return;
   for (const s of list) {
     if (!s.ruin && s.upgrade > 0) stepUpgrade(match, s);
-    if (s.ruin || s.built >= 1) continue;
+    if (s.ruin || s.built >= 1 || s.builder === null) continue;
     const rule = RULES.structure[s.kind], k = Math.min(1 - s.built, SIM_DT / s.buildTime);
     s.built += k;
     s.hp = Math.min(rule.hp, s.hp + k * rule.hp * (1 - RULES.build.startShare));

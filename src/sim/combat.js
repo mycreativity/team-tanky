@@ -177,6 +177,7 @@ import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
+import { endJobs, jobsBusy } from './jobs.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
@@ -558,6 +559,7 @@ export function stepCombat(match) {
       blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius + TANK_RADIUS);
       events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
       addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
+      endJobs(match, t, 'dead'); // a Mule's: what was paid and not started comes back (jobs.js)
       dropTow(match, t); // a load in tow goes back among the wrecks (salvage.js)
       creditKill(match, by, t); // the last hit's shooter (rank.js, issue #169)
     }
@@ -833,7 +835,7 @@ export function amongTrees(level, x, z, fallen = null, felled = null) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length || buildBusy(match) || treesFalling(match)) return true;
+  if (match.shells.length || buildBusy(match) || jobsBusy(match) || treesFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);

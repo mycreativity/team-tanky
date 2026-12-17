@@ -12,6 +12,7 @@
 
 import { matchBusy } from './match.js';
 import { buildBusy } from './build.js';
+import { jobsBusy } from './jobs.js';
 
 export const STILL_SLEEP = 10; // seconds of match time without any tank's pose changing
 
@@ -26,7 +27,7 @@ const changed = (t) => t.x !== t.prevX || t.z !== t.prevZ || t.heading !== t.pre
 /** Whether `match` is to be stepped on (see the header); updates `still.since`. */
 export function keepStepping(match, still) {
   if (!matchBusy(match)) return false;
-  if (match.mode === 'duel' || buildBusy(match)) return true;
+  if (match.mode === 'duel' || buildBusy(match) || jobsBusy(match)) return true;
   const tanks = match.tanks;
   for (let i = 0; i < tanks.length; i++) {
     if (tanks[i].hp > 0 && changed(tanks[i])) { still.since = match.time; return true; }

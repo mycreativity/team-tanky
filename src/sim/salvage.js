@@ -50,6 +50,7 @@ import { RULES, bodyRadiusOf, damageSlowOf, hurtShare, wreckShareOf } from './ru
 import { LANE_CLEAR } from './build.js';
 import { doorIndex, doorPlane } from './doors.js';
 import { finishedOf } from './structures.js';
+import { endJobs } from './jobs.js';
 
 export const AUTO_EVERY = 0.5; // seconds of match time between two automatic decisions of a tank
 const VALUE_DISTANCE = 20; // metres added to a wreck's distance when auto mode ranks wrecks by value per distance (so a wreck at the tank's feet does not win by dividing by almost nothing)
@@ -189,7 +190,7 @@ export function orderSalvage(match, side, ids, wreckId) {
   let refused = null, any = false;
   for (const t of tanks) {
     const r = planRoute(salvageNav(match), t, wreck.x, wreck.z);
-    if (r.ok) { t.fetch = wreckId; t.auto = false; any = true; t.back = null; t.backTried = false;
+    if (r.ok) { endJobs(match, t); t.fetch = wreckId; t.auto = false; any = true; t.back = null; t.backTried = false;
       if (t.repair) t.repair = null; } else refused ??= r.reason;
   }
   return any ? { ok: true } : { ok: false, reason: refused };
@@ -251,7 +252,7 @@ export function stepSalvage(match) {
     if (t.fetch === null || (t.path && !t.backTried)) t.back = null; // a new order ends the reverse
     if (t.fetch !== null) fetching(match, t);
     if (t.tow) towing(match, t);
-    else if (t.auto && t.fetch === null && !t.repair) automatic(match, t);
+    else if (t.auto && t.fetch === null && !t.repair && !t.jobs?.length) automatic(match, t);
     push(match, t);
   }
   for (const t of match.tanks) { // issue #147: a tank on a route over wrecks shoves them; any other loses `pushing`

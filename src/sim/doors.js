@@ -10,7 +10,8 @@
 // The Workshop (story 06; tools/blender/kit/buildings.py: footprint 14 x 12, the hangar on v -6..+2, the yard strip v +2..+6):
 //   build    the hangar's big front roller door (u +7, centred on the hangar at v -2, not v 0 as the story sketched: a door at
 //            v 0 would run into the yard strip); a Bison or Scorpion bought at the Workshop drives out of it
-//   repair   the hangar's outer side wall (v -6), behind the middle (u -2): damaged Bisons and Scorpions
+//   repair   the hangar's outer side wall (v -6), behind the middle (u -2): damaged units that are built there
+// The Tank Works (issue #233): the same size and the same doors.
 
 export const BAY_V = -4.9; // metres, the bay lane's offset along the building's local z, as base_hq.py's bay (blender y 4.9)
 export const BAY_FRONT = 0.6; // metres, the bay's door plane along the heading from the building centre
@@ -24,7 +25,7 @@ export const WORKSHOP_DOORS = [
   { name: 'repair', u: -2, v: -6, face: -Math.PI / 2, width: 5, inset: -0.1 },
 ];
 /** The door list of each structure kind with doors. */
-export const DOORS_OF = { hq: DOORS, workshop: WORKSHOP_DOORS };
+export const DOORS_OF = { hq: DOORS, workshop: WORKSHOP_DOORS, tankWorks: WORKSHOP_DOORS };
 /** The index of the door `name` of structure kind `kind`. */
 export const doorIndex = (kind, name) => DOORS_OF[kind].findIndex((d) => d.name === name);
 
