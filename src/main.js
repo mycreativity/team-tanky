@@ -1405,6 +1405,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     buildCancel() { build.cancel(); },
     buildTurn() { build.turn(); },
     placeAt: (x, z, dir) => build.placeAt(x, z, dir),
+    get ghost() { return build.ghost; },
     placeDown: (x, y, type, t) => build.placeDown(x, y, type, t),
     placeMove: (x, y, t) => build.placeMove(x, y, t),
     placeUp: () => build.placeUp(),

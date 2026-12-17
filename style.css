@@ -933,7 +933,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line
 #build-dock { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); height: 92px; }
 #build-dock .build-reason { box-sizing: border-box; max-width: 100%; padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); border-left: 3px solid var(--place-rust); background: var(--glass); color: var(--on-glass); font: var(--weight-body) var(--text-s)/1.3 var(--font-body); }
 #build-dock .build-buttons { display: flex; gap: var(--space-3); }
-#build-dock .build-reason[hidden], #build-dock .build-buttons button[hidden] { display: none; }
+#build-dock .build-reason[hidden], #controls #build-dock .build-buttons button[hidden] { display: none; }
 #controls #build-dock button { display: flex; align-items: center; justify-content: center; width: var(--dock-button); height: var(--dock-button); min-width: 0; padding: 0; border-radius: var(--radius-round); corner-shape: round; }
 #controls #build-dock .build-turn, #controls #build-dock .build-cancel { box-shadow: var(--outline); }
 #controls #build-dock .build-ok { background: var(--accent); box-shadow: var(--accent-glow); color: var(--glass-solid); }
