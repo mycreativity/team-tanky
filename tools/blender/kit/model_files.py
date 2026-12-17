@@ -23,7 +23,7 @@ SHARED = "units/_shared"
 # The models with a third match level (#238), as "<group>/<id>": its triangle limit. The twin of src/render/model_files.js LOD3
 # (tests/model_files.test.js keeps the two equal): the game asks for an lod3 file only for these, and the exporters write,
 # limit and verify one only for these. Empty: no model has one yet.
-LOD3 = {}
+LOD3 = {"units/heavy": 800}
 
 
 def has_lod3(group, ident):

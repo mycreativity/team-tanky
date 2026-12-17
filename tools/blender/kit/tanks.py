@@ -300,8 +300,9 @@ HUB_LIMITS = {"tank_heavy": 16000}  # triangles of the hub model per kind in HUB
 HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
 LOD3_KINDS = [k for k in KINDS if mf.has_lod3(mf.UNITS, mf.unit_id(k))]  # #238: kinds with a third match level, `_far3` (its limit: model_files.py LOD3)
 NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
-# triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
-LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
+# triangles (near, far) per kind (tests/tanks_kit.test.js KINDS); for a kind in LOD3_KINDS (#252) the second is the medium model's (lod2),
+# and the far one (lod3) has its limit in model_files.py LOD3
+LIMITS = {"tank_heavy": (4500, 1800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
           "tank_lynx": (4000, 800), "tank_artillery": (4000, 800)}
 CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx: the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
@@ -823,7 +824,9 @@ def heavy_hull_sections(s):
     return sections, crease
 
 
-def heavy_hull(s, far, hub=False):
+def heavy_hull(s, far, hub=False, mid=False):
+    """`mid` (#252, the medium level): the near hull without what is under two pixels at 80 to 140 m: no pads on the belts, each wheel its
+    outer face only, one skirt plate a side, a box for each lamp, no tow bar."""
     g = Geo()
     pt = paint()
     hw = s["width"] / 2
@@ -836,33 +839,33 @@ def heavy_hull(s, far, hub=False):
     else:
         # the tracks: a belt round the wheels; links on the run that shows under the skirts
         circles = [HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD
-        if far:
+        if far or mid:
             drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
             circles = [(x, z - drop, r) for x, z, r in circles]
-        path = convex_path(circles, TAU / (6 if far else 12))
+        path = convex_path(circles, TAU / (6 if far else 10 if mid else 12))
         for side in (1, -1):
             y = side * HEAVY_TRACK_Y
-            shapes.track_run(g, path, HEAVY_TRACK_W, 0.33, P_TRACK, track_shader, links=not far, y=y,
+            shapes.track_run(g, path, HEAVY_TRACK_W, 0.33, P_TRACK, track_shader, links=not (far or mid), y=y,
                              pads_below=HEAVY_SKIRT_LO - 0.15)
-            # far: each wheel just its outer face, an 8-sided disc
+            # far, medium: each wheel just its outer face, a disc (far 8 sides, medium 10)
             ax = Vector((0.0, side, 0.0))
             idler, sprocket, road = circles[0], circles[1], circles[2:]
             for x, z, r in road:
-                shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else HEAVY_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
-                             hub=0.32, face_only=far)
+                shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else 10 if mid else HEAVY_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
+                             hub=0.32, face_only=far or mid)
             x, z, r = idler
-            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
+            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far or mid)
             x, z, r = sprocket
-            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
+            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far or mid)
     # side skirts in panels hung from the sponsons, their tops along the hull's edge; the front
     # panel thicker (add-on armour), its top following the glacis, its bottom raked up over the idler
     lo, hi = HEAVY_SKIRT_LO, HEAVY_SKIRT_HI
     xs = [-3.52, -2.15, -0.78, 0.59, 1.96]
     for side in (1, -1):
         for i in range(len(xs) - 1):
-            if far and i:
-                continue
-            xa, xb = xs[i] + (0.0 if i == 0 else 0.02), (xs[-1] if far else xs[i + 1]) - 0.02
+            if (far or mid) and i:
+                continue  # one plate the length of the four panels
+            xa, xb = xs[i] + (0.0 if i == 0 else 0.02), (xs[-1] if far or mid else xs[i + 1]) - 0.02
             side_plate(g, [(xa, lo), (xb, lo), (xb, hi), (xa, hi)], side * hw, 0.07, 0.035, P_HULL, pt, far)
         side_plate(g, [(1.98, lo), (3.42, lo + 0.14), (3.42, 0.95), (2.75, 1.11), (2.02, 1.32), (1.98, 1.32)],
                    side * hw, 0.13, 0.045, P_HULL, pt, far)
@@ -878,13 +881,19 @@ def heavy_hull(s, far, hub=False):
     if hub:
         heavy_hub_hull_fittings(g)
         return g
+    fit = paint(grime=0.0)
+    if mid:  # the lamps (they are bright dots), the stowage boxes on the rear deck corners (they are in the outline); no towing bar
+        for side in (1, -1):
+            box_at(g, (3.43, side * 1.38, 1.05), (0.16, 0.22, 0.14), P_METAL, glow(LAMP))
+            box_at(g, (-3.6, side * 1.48, 1.22), (0.05, 0.18, 0.1), P_METAL, glow(REAR_LAMP))
+            box_at(g, (-3.0, side * 1.5, 1.58), (0.9, 0.42, 0.32), P_FIT, fit)
+        return g
     # lamps: front on the nose corners, rear on the rear plate; a towing bar
     for side in (1, -1):
         box_at(g, (3.43, side * 1.38, 1.05), (0.16, 0.22, 0.14), P_METAL, glow(LAMP))
         box_at(g, (-3.6, side * 1.48, 1.22), (0.05, 0.18, 0.1), P_METAL, glow(REAR_LAMP))
     box_at(g, (-3.62, 0.0, 0.74), (0.1, 1.2, 0.12), P_METAL, metal(METAL))
     # stowage boxes on the rear deck corners
-    fit = paint(grime=0.0)
     for side in (1, -1):
         shapes.bevel_box(g, (-3.0, side * 1.5, 1.58), (0.9, 0.42, 0.32), P_FIT, fit, bevel=0.04)
     return g
@@ -999,7 +1008,7 @@ def wedge_side_logos(g, tx, outline, z0, z1, b, xl, zc, size, pt):
         logo_plate(g, (tx + xl, side * y_face, zc), ((by - ay) / (ax - bx), side, lean), size, P_TURRET, pt)
 
 
-def heavy_turret(s, far, ring_p, hub=False):
+def heavy_turret(s, far, ring_p, hub=False, mid=False):
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
@@ -1009,7 +1018,7 @@ def heavy_turret(s, far, ring_p, hub=False):
     outline = wedge_turret_shell(g, tx, z0, z1, b, pt)
     _, gun_p, _ = pivots(s)
     # the mantlet in the wedge's recess, round the gun's root
-    if far:
+    if far or mid:
         box_at(g, (gun_p.x + 0.12, 0.0, gun_p.z), (0.56, 0.66, 0.52), P_TURRET, pt)
     else:
         shapes.bevel_box(g, (gun_p.x + 0.12, 0.0, gun_p.z), (0.56, 0.66, 0.52), P_TURRET, pt, bevel=0.07)
@@ -1020,8 +1029,11 @@ def heavy_turret(s, far, ring_p, hub=False):
         hub_part(g, "bustle_basket", (tx - 1.94, 0.0, z0 + 0.06), hide=(1.0, 0.0, 0.0))
         for side in (1, -1):
             shapes.bevel_box(g, (tx - 1.1, side * 1.43, z0 + 0.38), (1.0, 0.2, 0.42), P_FIT, fit, bevel=0.03)
-    elif far:
+    elif far or mid:
         box_at(g, (bx, 0.0, z0 + 0.32), (0.32, 1.9, 0.52), P_FIT, fit)
+        if mid:
+            for side in (1, -1):
+                box_at(g, (tx - 1.1, side * 1.43, z0 + 0.38), (1.0, 0.2, 0.42), P_FIT, fit)
     else:
         shapes.bevel_box(g, (bx, 0.0, z0 + 0.32), (0.32, 1.9, 0.52), P_FIT, fit, bevel=0.05)
         for side in (1, -1):
@@ -1037,6 +1049,14 @@ def heavy_turret(s, far, ring_p, hub=False):
     logo_plate(g, (tx - 1.1, 0.0, z1), UP, 1.35, P_TURRET, pt, right=(0.0, -1.0, 0.0))  # #174: 1.1 m before
     wedge_side_logos(g, tx, outline, z0, z1, b, 0.18, z0 + 0.4, 0.58, pt)
     if far:
+        return g
+    if mid:  # the sights as plain boxes; the hatches (24 cm across at 6 px a metre) are painted in the mask, as lines
+        box_at(g, (tx + 0.45, 0.72, z1 + 0.2), (0.42, 0.34, 0.4), P_TURRET, pt)
+        box_at(g, (tx + 0.7, -0.75, z1 + 0.06), (0.4, 0.3, 0.16), P_TURRET, pt)
+        box_at(g, (tx + 0.665, 0.72, z1 + 0.27), (0.02, 0.26, 0.14), P_METAL, glow(GLASS))
+        box_at(g, (tx + 0.905, -0.75, z1 + 0.08), (0.02, 0.22, 0.08), P_METAL, glow(GLASS))
+        for y in (0.4, -0.38):  # the hatches: a ten-sided drum each
+            shapes.tube(g, (tx - 0.1, y, z1), (tx - 0.1, y, z1 + 0.08), 0.3, 10, P_TURRET, pt)
         return g
     if hub:  # #196: the sights, the hatches and the smoke dischargers as Sculta parts, on the near model's places
         down = (0.0, 0.0, -1.0)  # `hide`: the faces on the roof
@@ -1057,10 +1077,10 @@ def heavy_turret(s, far, ring_p, hub=False):
     return g  # the roof's vent grille is painted in the mask (paint_mask.HEAVY_GRILLES)
 
 
-def heavy_gun(s, far, gun_p, hub=False):
+def heavy_gun(s, far, gun_p, hub=False, mid=False):
     g = Geo()
     pt = paint(grime=0.0, ao_lo=0.55)
-    n = 8 if far else 24 if hub else 12
+    n = 8 if far else 24 if hub else 10 if mid else 12
     z = gun_p.z
     x0 = gun_p.x - 0.05
     tip = gun_p.x + s["barrel"]
@@ -2669,11 +2689,19 @@ def build_kind(kind, far, hub=False):
     s = SPECS[kind]
     ring_p, gun_p, tip = pivots(s)
     hb, tb, gb = BUILDERS[kind]
+    # #252: a kind in LOD3_KINDS has a medium model (lod2, `far` True): its builders take `mid` and build their near shape with
+    # the reductions of the medium level; `far` 3 is today's far shape, the lod3. A kind without an lod3 reads any true `far` as far.
+    mid = bool(far is True and kind in LOD3_KINDS)
+    if mid:
+        far = False
+    elif far:
+        far = True
+    kw = {"mid": True} if mid else {}
     if hub:
         hull, turret, gun = hb(s, False, hub=True), tb(s, False, ring_p, hub=True), gb(s, False, gun_p, hub=True)
     else:
-        hull, turret, gun = hb(s, far), tb(s, far, ring_p), gb(s, far, gun_p)
-    extra = [(name, arty_leg(x, side, far), Vector((x, side * LEG_Y, LEG_PIVOT_Z))) for name, (x, side) in sorted(EXTRA.get(kind, {}).items())]
+        hull, turret, gun = hb(s, far, **kw), tb(s, far, ring_p, **kw), gb(s, far, gun_p, **kw)
+    extra = [(name, arty_leg(x, side, far, **kw), Vector((x, side * LEG_Y, LEG_PIVOT_Z))) for name, (x, side) in sorted(EXTRA.get(kind, {}).items())]
     # occlusion stays on its side of the turret ring: the hull alone on the ground, the turret
     # and gun together on a plane at the deck (a leg is shaded alone: it swings away from the hull)
     kit.finalize([hull], 0.0, 1.2)
