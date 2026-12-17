@@ -65,7 +65,7 @@ export const MAX_PENDING = 60; // snapshots (about 4 s) waiting for a frame at m
 const STRUCTURE_EASE = 0.15; // seconds: a building's drawn build progress and hit points follow the snapshots'
 const SLIDE = 0.28; // seconds a pushed wreck is drawn sliding to a new place: the 'wreckMoved' events come every 0.25 s (salvage.js PUSH_EVERY)
 const SLIDE_MAX = 4; // metres: further than a push goes in that time, so it is drawn there at once
-const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed']);
+const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed', 'wreckMoved']);
 
 /**
  * A growable track log {count, data: Float32Array} in the sim's layout (STAMP_FLOATS numbers
