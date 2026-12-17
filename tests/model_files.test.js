@@ -52,7 +52,7 @@ test('the kit exporters write, limit and verify an lod3 for a declared model (ta
   for (const f of ['tanks.py', 'buildings.py', 'power_buildings.py']) {
     const src = kit(f);
     assert.match(src, /lod3_limit/, `${f} checks the lod3's own limit`);
-    assert.match(src, /far3=/, `${f} bakes the lod3 into the mask`);
+    assert.match(src, f === 'power_buildings.py' ? /level_regions\(s, lod3=True\)/ : /far3=/, `${f} bakes the lod3 into the mask`); // power_buildings.py bakes its three levels in one go
     assert.match(src, /level_regions|split_far/, `${f} gives the lod3 its own part of the mask`);
   }
 });

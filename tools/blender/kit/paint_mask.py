@@ -1203,22 +1203,8 @@ def _wear(p, n, segs, part, nmode, step, reach=CHIP_R):
     return int(round(max(CHIP_B * chip, STREAK_B * streak)))
 
 
-def cull_buried(geo, reach=0.35):
-    """Drop the faces no one can ever see: every ray from several points of the face hits the same node within `reach` (a box's foot in
-    the slab it stands on, a pipe's end in a wall). Sculta's parts are closed, so there are many. Returns how many went."""
-    from mathutils.bvhtree import BVHTree
-    bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
-    keep = []
-    dirs = kit._ao_dirs()
-    for i, f in enumerate(geo.f):
-        n = _face_normal(geo, i)
-        rot = n.to_track_quat("Z", "Y").to_matrix()
-        p = [geo.v[k] for k in f]
-        c = (p[0] + p[1] + p[2]) / 3.0
-        spots = [c] + [c.lerp(q, t) for q in p for t in (0.5, 0.96)] + [p[a].lerp(p[(a + 1) % 3], 0.5).lerp(c, 0.04) for a in range(3)]
-        seen = any(bvh.ray_cast(s + n * 0.004, rot @ d, reach)[0] is None for s in spots for d in dirs[::2])
-        if seen:
-            keep.append(i)
+def keep_faces(geo, keep):
+    """Leave only the faces `keep` (indices) of `geo` and the vertices they use. Returns how many faces went."""
     gone = len(geo.f) - len(keep)
     for name, per in (("f", 1), ("shader", 1), ("nmode", 1), ("cid", 1), ("uv", 3), ("uv2", 3)):
         old = getattr(geo, name)
@@ -1228,6 +1214,28 @@ def cull_buried(geo, reach=0.35):
     geo.v, geo.part = [geo.v[k] for k in used], [geo.part[k] for k in used]
     geo.f = [tuple(new[k] for k in f) for f in geo.f]
     return gone
+
+
+def cull_buried(geo, reach=0.35, below=-2.0):
+    """Drop the faces no one can ever see: every ray from several points of the face hits the same node within `reach` (a box's foot in
+    the slab it stands on, a pipe's end in a wall). Sculta's parts are closed, so there are many. Faces whose normal points down past
+    `below` go too (a far model: the camera always looks down). Returns how many went."""
+    from mathutils.bvhtree import BVHTree
+    bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
+    keep = []
+    dirs = kit._ao_dirs()
+    for i, f in enumerate(geo.f):
+        n = _face_normal(geo, i)
+        if n.z < below:
+            continue
+        rot = n.to_track_quat("Z", "Y").to_matrix()
+        p = [geo.v[k] for k in f]
+        c = (p[0] + p[1] + p[2]) / 3.0
+        spots = [c] + [c.lerp(q, t) for q in p for t in (0.5, 0.96)] + [p[a].lerp(p[(a + 1) % 3], 0.5).lerp(c, 0.04) for a in range(3)]
+        seen = any(bvh.ray_cast(s + n * 0.004, rot @ d, reach)[0] is None for s in spots for d in dirs[::2])
+        if seen:
+            keep.append(i)
+    return keep_faces(geo, keep)
 
 
 # ---------------------------------------------------------------------------

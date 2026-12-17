@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT } from '../src/sim/drive.js';
-import { createMatch, orderMove, stepMatch } from '../src/sim/match.js';
+import { orderMove, stepMatch } from '../src/sim/match.js';
 import { keepStepping, stillAt, STILL_SLEEP } from '../src/sim/stepping.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
@@ -19,7 +20,7 @@ function runWhileBusy(match, still, seconds) {
 }
 
 test('a duel steps with nobody driving, all the way to its result, and then stops', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const still = stillAt(m);
   // Nobody moves for far longer than the sandbox's safety net: the clock still runs.
   assert.equal(runWhileBusy(m, still, STILL_SLEEP * 3) >= STILL_SLEEP * 3 - SIM_DT, true, 'the duel clock runs');
@@ -29,7 +30,7 @@ test('a duel steps with nobody driving, all the way to its result, and then stop
 });
 
 test('a sandbox match steps while a tank drives, and sleeps when everything is still', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1, combat: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1, combat: false });
   const still = stillAt(m);
   assert.equal(keepStepping(m, still), false, 'nothing to do at the start');
   const t = m.tanks.find((u) => u.side === 0);
@@ -43,7 +44,7 @@ test('a sandbox match steps while a tank drives, and sleeps when everything is s
 });
 
 test('the safety net: a sandbox match whose tank keeps a route but never moves sleeps after STILL_SLEEP', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1, combat: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1, combat: false });
   const t = m.tanks[0];
   // A liveness bug: a route that never makes the tank move (frozen pose, a path left over).
   t.path = [{ x: t.x + 50, z: t.z }];

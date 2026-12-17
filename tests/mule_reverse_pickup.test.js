@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
-import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, stepMatch } from '../src/sim/match.js';
 import { orderSalvage, salvageNav } from '../src/sim/salvage.js';
 import { cellIndex } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const base = fixtureLevel();
 
@@ -15,7 +16,7 @@ const base = fixtureLevel();
 function run(kind = 'heap') {
   const h = baseOf(base, 0), at = { x: h.x + 60, z: h.z + 10 };
   const level = { ...base, scrap: [{ kind, ...at, heading: 0 }] };
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const t = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: at.x - 20, z: at.z, heading: 0 });
   m.tanks = [t];
   assert.ok(orderSalvage(m, 0, [t.id], m.wrecks[0].id).ok);
@@ -57,7 +58,7 @@ test('after the lift the Mule drives off forward with the load behind', () => {
 function scene() {
   const h = baseOf(base, 0), at = { x: h.x + 60, z: h.z + 10 };
   const level = { ...base, scrap: [{ kind: 'heap', ...at, heading: 0 }] };
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const t = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: at.x - 20, z: at.z, heading: 0 });
   m.tanks = [t];
   assert.ok(orderSalvage(m, 0, [t.id], m.wrecks[0].id).ok);

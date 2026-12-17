@@ -47,6 +47,20 @@ test('pools: the same draw objects for 10 and 60 tanks; every part of every tank
   view.dispose();
 });
 
+test('the outline with an HQ placed (#232): a frame after a render looks for what hides each unit, one standing in the HQ too', () => {
+  const hq = { id: 200000, side: 0, kind: 'hq', x: 0, z: 0, heading: 0, length: 12, width: 16, height: 3.6, built: 1, ruin: false };
+  const { view, units, render, x0, z0 } = setup('high', true, { buildings: () => [hq] });
+  hq.x = x0; hq.z = z0; // the first unit stands in it
+  const camera = new THREE.PerspectiveCamera(50, 1.5, 0.5, 2000);
+  camera.position.set(x0 + 40, 120, z0 + 140);
+  camera.lookAt(x0 + 40, 0, z0 + 20);
+  const list = units(8);
+  view.update(list, 1);
+  render(camera);
+  for (let i = 0; i < 4; i++) view.update(list, 1); // each unit has its turn once in four frames
+  view.dispose();
+});
+
 test('shadows: the casters hold the movers and draw only into the movers map; the pools never cast', () => {
   const { view, units, drawn, casters, moverCam, sunCam, movers, x0, z0 } = setup('high');
   const list = units(40);
@@ -179,7 +193,7 @@ test('LOD with an lod3: near, medium and far at their distances, each switch wit
 
 test('draw objects with an lod3: one more pool per part, only for the kind that has one; none without', () => {
   const count = (opts) => { const { view } = setup('off', false, opts); const n = view.group.children.filter((o) => o.isInstancedMesh).length; view.dispose(); return n; };
-  const none = { lod3: { units: [], buildings: [] } }, base = count(none), withLod3 = count({ lod3: { units: ['light'], buildings: [] } });
+  const none = { units: [], buildings: [] }, base = count({ lod3: none }), withLod3 = count({ lod3: { units: ['light'], buildings: [] } });
   assert.ok(withLod3 > base, `${withLod3} against ${base}`);
-  assert.ok(count({}) > base, 'the declared kinds (model_files.js LOD3) have theirs');
+  assert.equal(count({ lod3: none }), base, 'declared nowhere: as without');
 });

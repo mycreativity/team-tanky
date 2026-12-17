@@ -287,9 +287,9 @@ test('#238: with no lod3 declared the views ask for exactly the files they asked
   const { baseModelNames } = await import('../src/render/base_view.js');
   const { LOD3 } = await import('../src/render/model_files.js');
   const before = [...KINDS.flatMap((k) => [`units/${k}/${k}_lod1`, `units/${k}/${k}_lod2`]), 'scrap_heap', 'scrap_car', 'scrap_bars'];
-  assert.deepEqual(tankModelNames().filter((n) => !before.includes(n)), LOD3.units.map((k) => `units/${k}/${k}_lod3`), 'now: the declared ones only');
   assert.deepEqual(tankModelNames({ units: [], buildings: [] }), before);
+  assert.deepEqual(tankModelNames().filter((n) => !n.endsWith('_lod3')), before, 'by default: the declared lod3 files come on top (src/render/model_files.js)');
   const withOne = tankModelNames({ units: ['heavy'], buildings: [] });
   assert.deepEqual(withOne.filter((n) => !before.includes(n)), ['units/heavy/heavy_lod3']);
-  assert.deepEqual(baseModelNames({ baseSites: [{}] }), [1, 2, 3].map((l) => `buildings/base_hq/base_hq_lod${l}`), 'the HQ has an lod3 since #241');
+  assert.deepEqual(baseModelNames(), [1, 2, 3].map((l) => `buildings/base_hq/base_hq_lod${l}`), 'the HQ has an lod3 since #241');
 });

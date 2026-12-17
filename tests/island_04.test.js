@@ -11,17 +11,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { baseDistance, propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
+import { propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
 import { TANK_RADIUS, buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
 import { baseOf, createMatch } from '../src/sim/match.js';
 import { findNavPath } from '../src/sim/navpath.js';
-import { canPlace, candidateHexes } from '../src/sim/structures.js';
 import { context, checkLayout } from '../tools/scrap_layout.mjs';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
+import { spotsOf } from './helpers/spots.js';
 import { checkInlandWater } from './helpers/water_bodies.js';
 
 const NAME = 'island_04';
@@ -86,8 +86,7 @@ test('island_04: every land cell outside props, buildings and the bridge is driv
     if (sampleHeight(level, x, z) < 0.3) return;
     land++;
     if (nav.speed[o] > 0 && nav.region[o] === region) return;
-    if (inBox(BRIDGE_BOX, x, z) || level.baseSites.some((b) => baseDistance(b, x, z) <= TANK_RADIUS)
-      || solid.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + TANK_RADIUS)) { rock++; return; }
+    if (inBox(BRIDGE_BOX, x, z) || solid.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + TANK_RADIUS)) { rock++; return; }
     bad.push(`(${x}, ${z}) ${sampleHeight(level, x, z).toFixed(1)} m`);
   });
   console.log(`# ${land} land cells, ${rock} closed by props and buildings`);
@@ -156,7 +155,7 @@ test('island_04: both sides have about as many spots to build on (within 10 %)',
   const { level, nav } = await real(); // the scrap takes building room too
   const m = createMatch(level, nav, { mode: 'duel', seed: 1 });
   for (const kind of ['workshop', 'gunTurret']) {
-    const n = [0, 1].map((s) => candidateHexes(m, s, kind).filter((q) => canPlace(m, s, kind, q.x, q.z, { connect: false })).length);
+    const n = [0, 1].map((s) => spotsOf(m, s, kind).length);
     console.log(`# ${kind}: ${n[0]} spots in the west, ${n[1]} in the east`);
     assert.ok(Math.min(...n) > 150 && off(...n) <= 0.1, `${kind}: ${n}`);
   }

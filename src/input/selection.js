@@ -17,9 +17,9 @@
 //   double-tap into an attack). Otherwise the tap selects only that tank, or clears the
 //   selection when it is the only one selected.
 // - Enemy tank, with a selection: attack it with the selected tanks that have a gun (hasGun);
-//   none left (only salvage tanks or Scorpions selected: a Scorpion takes no attack order, it fires by itself): nothing happens. An enemy HQ (a pseudo-unit
-//   {id: -1 - side, kind: 'hq'}, a disc like a tank) is attacked the same way. The own HQ is
-//   never a candidate: a tap on it falls through to the ground (move). HQs are never selected.
+//   none left (only salvage tanks or Scorpions selected: a Scorpion takes no attack order, it fires by itself): nothing happens. An enemy
+//   building the side knows of (in `units` with its structure id and `building`, a disc like a tank) is attacked the same way. Own buildings
+//   are never in `units`.
 // - Wreck (wrecks + wreckScreenOf, discs like tanks), only when no unit is hit and the selection
 //   holds an own salvage tank: {salvage: {ids: the selected salvage tanks, wreck}}. Otherwise a
 //   wreck is just ground.
@@ -33,7 +33,7 @@
 import { hasGun } from '../sim/combat.js';
 
 const GROUND_DOUBLE_PX = 30; // how far apart the two taps of a ground double tap may be (a quick re-aim elsewhere is a new move, not a deselect)
-const gun = (u) => !!u && u.kind !== 'hq' && hasGun(u.kind);
+const gun = (u) => !!u && hasGun(u.kind);
 
 /**
  * @param {{hitRadiusPx?: number, doubleTapMs?: number}} [opts]
@@ -45,7 +45,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
 
   /** Keeps the selected ids that are live tanks of `side`, in their order. */
   function prune(units, side) {
-    const live = new Set(units.filter((u) => u.side === side && u.kind !== 'hq' && u.hp > 0).map((u) => u.id));
+    const live = new Set(units.filter((u) => u.side === side && u.hp > 0).map((u) => u.id));
     selected = selected.filter((id) => live.has(id));
   }
 
@@ -80,7 +80,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
      */
     tap({ x, y, units, side, screenOf, visibleIds, ground, now, wrecks = [], wreckScreenOf = null }) {
       prune(units, side);
-      const live = units.filter((u) => u.hp > 0 && !(u.kind === 'hq' && u.side === side));
+      const live = units.filter((u) => u.hp > 0);
       let target = hit(x, y, selected.length ? live : live.filter((u) => u.side === side), screenOf);
       if (lastTap && now - lastTap.now <= doubleTapMs && target?.id !== lastTap.id) {
         const first = live.find((u) => u.id === lastTap.id && u.side === side);
@@ -124,7 +124,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
     box({ x0, y0, x1, y1, units, side, screenOf }) {
       const [l, r, t, b] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
       const ids = units.filter((u) => {
-        if (u.side !== side || u.kind === 'hq' || !(u.hp > 0)) return false;
+        if (u.side !== side || !(u.hp > 0)) return false;
         const p = screenOf(u);
         return p && p.x >= l && p.x <= r && p.y >= t && p.y <= b;
       }).map((u) => u.id);

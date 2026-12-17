@@ -58,6 +58,13 @@
 // starting the strike, a defence of DEFEND_FOR s, or sending the scouts that wait at home on their tour. The rule bot it learned
 // from lives on as the teacher in tools/ai/teacher.mjs (recording only). Without a model it plays bot_brain.js fallbackPolicy.
 // A new salvage tank gets {type: 'auto'} at the next think.
+// The HQ (issue #232): without one, a living Mule and the money, it places one near its start point at once (bot_build.js hqSite), before any
+// think. Its Mule drives there and builds it (jobs.js).
+// Building by rule (issue #233, baseStep, each think; issue #237 gives it play of its own): an own building nobody works on gets a Mule
+// without a job; the Workshop is ordered as soon as the HQ is (nothing that fights comes from the HQ), the Tank Works once the Workshop
+// stands and the money pays it and TANK_WORKS_SPARE; a Plant near its own buildings once its power is used up (issue #234), and a Mule without a job
+// mends a cut cable; with no Mule left it buys one. The model still chooses everything else, also a
+// Workshop after it lost one. The enemy's HQ is where it has seen it; until then a strike drives to the enemy's start point (enemyHq).
 // Scouts (story 04): the recon buggy ("buggy") is not a combat tank: it never strikes, holds or attacks the HQ. Sent out (scout), it visits the watch points (the scrapyard edge, the middle of the road, SCOUT_FRONT m in front of the enemy HQ), holding each SCOUT_HOLD s;
 // hit, or with an enemy gun unit within SCOUT_FLEE m, it drives back to the previous watch point (the retreat point before the first).
 // The strike (attack_enemy) goes for the enemy Workshop instead of the HQ STRIKE_WORKSHOP_SHARE of the time when it has seen it and it lies
@@ -106,11 +113,13 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderDeploy } from './match.js';
+import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderMend, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
-import { pickSite } from './bot_build.js';
+import { hqSite, pickSite } from './bot_build.js';
 import { pendingCount } from './build.js';
+import { onJob, plannedOf, powerFor } from './jobs.js';
+import { gapOf, mendCost } from './power.js';
 import { navOf, orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { orderRepair, repairCost } from './repair.js';
 
@@ -124,11 +133,11 @@ const REPAIR_SAFE = 25; // metres past its range no enemy may be for the bot to 
 const REPAIR_BELOW = 0.4; // health share below which a retreated tank is sent for repair
 const REPAIR_RETRY = 10; // seconds before a refused or finished trip is asked for again
 import { effectiveRange, hasGun, isSoft, orderAttack, rangeOver } from './combat.js';
-import { hqGap, hqId } from './hq.js';
+import { hqGap } from './hq.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
-import { STRUCTURES, isStructureId, liveStructure, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
+import { STRUCTURES, finishedOf, footprint, capCount, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
@@ -147,6 +156,7 @@ const HOLD_LEASH = 18; // metres beyond the muster radius a holder may be pulled
 const ARRIVED = 9; // metres from its goal a tank counts as there
 const HALTED_NEAR = 16; // metres; a tank that gave up its move this close to its goal counts as there
 const REST = [3, 7]; // seconds a tank that is not holding stands after its move gave up (drawn)
+const SEARCH_R = 20; // metres from the enemy's start point at which a strike that has not found the HQ is there
 const STUCK_TIME = 10; // seconds with a route but less than STUCK_MOVE metres driven (longer than drive.js gives a held tank, GIVE_UP_FAR 8 s, so its own give-up comes first)
 const STUCK_MOVE = 2; // metres
 const MAX_FAILS = 3; // failures at one goal before it is marked bad
@@ -157,7 +167,11 @@ export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy t
 export const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
 const THREAT_R = 60; // metres from the own HQ: an enemy seen this close is a threat (a fact for the policy)
 const PLACE_DROPPED = 3; // seconds after which an unreported placement counts as dropped by the driver
+const SAME_PLACE = 2; // metres within which two places for a building are the same one
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
+const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
+const TANK_WORKS_SPARE = 100000; // money left after ordering the Tank Works (a Hare or two, issue #233)
+const PLANT_NEAR = 14; // metres from an own building at most where it puts a Plant: well inside RULES.power.freeCable, so its cable comes by itself
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
 export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the Workshop)
 const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy Workshop counts as on the way
@@ -217,18 +231,21 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let geo = null; // per match: site (the muster point), own base
   let decisions = 0; // thinks that decided (the others returned [] at once)
   let striking = false; // the base attack is on
-  let lastHqHp = null; // the own HQ's health at the previous think
-  let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Workshop kind (Bison) in sight (story 05)
+  let lastHq = null; // the own HQ at the previous think, {id, hp}
+  let hqAt = 0; // match time from which it tries to place an HQ while it has none
+  let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Bison in sight (story 05)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let everSalvage = false; // a salvage tank of its own has been seen
   let everBuggy = false; // a scout of its own has been seen
   let threatAt = -Infinity; // the last match time an enemy was seen within THREAT_R of its HQ
   let placeAt = -Infinity, upgradeAt = -Infinity; // match times before which no placement / upgrade is tried again
   let wsHadAt = -Infinity; // the last think its Workshop stood (or rose)
+  let siteAt = -Infinity; // match time before which baseStep looks for no site
+  const tried = []; // the places {x, z} it ordered a building on where none has started: not taken again (siteFor)
   let siteless = false; // the last placement try found no site: no saving until one is found
   let lastWsHp = null, wsId = null; // its Workshop's health at the previous think, and which Workshop that was
   let defendAt = null; // the building {x, z} whose hit started the defence
-  let strikeTarget = null; // the strike's goal: the enemy HQ's id, or the enemy Workshop's
+  let strikeTarget = null; // the strike's goal: the id of the enemy HQ or Workshop, null: the enemy's start point while its HQ is not found
   let lastAction = null, macros = 0; // the macro action of the last tick (ACTIONS), and the macro ticks so far
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
@@ -303,6 +320,11 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   function think(match) {
     if (match.result) return [];
     if (!geo) setup(match);
+    if (!hqOf(match, side) && !ordered(match, 'hq') && match.time >= hqAt && hasMule(match, side) && match.money[side] >= placeTerms(match, side, 'hq').cost) { // before anything else, from the first step on
+      hqAt = match.time + HQ_RETRY;
+      const o = siteFor(match, (skip) => hqSite(match, side, skip));
+      if (o) { decisions++; return [{ ...o, why: 'build' }]; }
+    }
     if (match.time + 1e-9 < nextAt) return [];
     decisions++;
     nextAt = match.time + THINK_EVERY + rng() * THINK_JITTER;
@@ -329,21 +351,21 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     prev = seenNow;
     // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their wreck
     // (public, it keeps the tank's id) or a sight of them back in their bay.
-    for (const e of seenNow) { lastSeen.set(e.id, e); if (KINDS[e.kind]?.buyAt === 'workshop' && !KINDS[e.kind].manual) heavySeenAt = now; } // a Bison (not a Scorpion: no turret answers it)
+    for (const e of seenNow) { lastSeen.set(e.id, e); if (e.kind === 'heavy') heavySeenAt = now; } // a Bison
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const w of match.wrecks) lastSeen.delete(w.id);
     for (const t of match.tanks) if (t.side === foe && t.exit && !t.exit.arrived && seesTank(match, side, t)) lastSeen.delete(t.id);
     const known = [...lastSeen.values()];
-    if (seenNow.some((e) => distTo(e, match.hqs[side]) <= THREAT_R)) threatAt = now;
-    const ws = (match.structures ?? []).find((k) => k.side === side && k.kind === 'workshop' && !k.ruin) ?? null; // finished or rising
+    const home = ownHq(match), foeHq = enemyHq(match);
+    if (seenNow.some((e) => distTo(e, home) <= THREAT_R)) threatAt = now;
+    const ws = (match.structures).find((k) => k.side === side && k.kind === 'workshop' && !k.ruin) ?? null; // finished or rising
     if (ws) wsHadAt = now; // a Workshop stands (or rises): a later loss starts the capped hold
     const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar').length; // as `combat`: no scouts, no Beetles
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
     // Hits on its HQ or Workshop since the last think (facts for the policy; defend_base answers them).
-    const home = match.hqs[side], foeHq = match.hqs[foe];
-    if (lastHqHp !== null && home.hp < lastHqHp) { defendAt = home; hqHurtAt = now; }
-    lastHqHp = home.hp;
+    if (lastHq && home.id === lastHq.id && home.hp < lastHq.hp) { defendAt = home; hqHurtAt = now; }
+    lastHq = { id: home.id, hp: home.hp };
     if (ws && ws.id === wsId && lastWsHp !== null && ws.hp < lastWsHp) { defendAt = ws; wsHurtAt = now; }
     wsId = ws?.id ?? null; lastWsHp = ws?.hp ?? null;
     if (now < defendUntil && Math.max(hqHurtAt, wsHurtAt) === now) defendUntil = now + DEFEND_FOR; // a defence goes on while the base is being hit
@@ -374,10 +396,14 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
     }
 
+    const built = baseStep(match, ws, now);
+    if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
+
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
       const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
+      f.owed += spent; // what baseStep orders in this think is not there to spend
       const mask = maskOf(f), obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
@@ -385,12 +411,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
-      spent = o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(ws?.level ?? 1) : 0;
+      spent += o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(ws?.level ?? 1) : 0;
     }
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); } // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
     // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
-    const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && (KINDS[t.kind].buyAt === 'workshop' ? workshopLevel(match, side) > 0 : match.hqs[side].hp > 0) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
+    const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && finishedOf(match, side, KINDS[t.kind].buyAt) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
       let purse = match.money[side] - REPAIR_RESERVE - owed(match) - spent; // each repair ordered takes its share, so the bay never waits for money
       const pay = [];
@@ -419,9 +445,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (now >= defendUntil) lynxHold(match, fighting, used, now);
 
     // 3. Strike or muster: who goes for the enemy HQ.
-    const goalUp = (id) => (id < 0 ? foeHq.hp > 0 : !!liveStructure(match, id));
+    const goalUp = (id) => (id === null ? foeHq.hp > 0 && foeHq.id === null : !!liveStructure(match, id));
     striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2; // started by attack_enemy, on while 2 fight
-    if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? hqId(foe) : lastBuilding(match, foeHq).id; // story 11: the HQ down, its Workshop next
+    if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? foeHq.id : lastBuilding(match, foeHq).id; // story 11: the HQ down, its Workshop next
     const byHome = [...fighting].sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
     byHome.forEach((t, i) => {
       const m = mem.get(t.id);
@@ -450,12 +476,15 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       for (const t of fighting) {
         if (used.has(t.id) || mem.get(t.id).role !== 'strike') continue;
         const cur = t.target;
+        if (strikeTarget === null && (mem.get(t.id).kind === 'strike' && t.path || distTo(t, foeHq) <= SEARCH_R)) continue; // on its way to where the HQ should be, or there
         const engaged = cur !== null && cur !== strikeTarget && foes.some((e) => e.id === cur && inRange(t, e));
-        if (cur === strikeTarget || engaged) continue;
+        if ((strikeTarget !== null && cur === strikeTarget) || engaged) continue;
         ids.push(t.id);
       }
       if (ids.length) {
-        orders.push({ type: 'attack', ids, target: strikeTarget, why: 'strike' });
+        const p = strikeTarget === null ? usable(match, match.tanks.find((t) => t.id === ids[0]), foeHq, SEARCH_R) : null; // not found yet: to where it should be
+        if (strikeTarget !== null) orders.push({ type: 'attack', ids, target: strikeTarget, why: 'strike' });
+        else if (p) orders.push({ type: 'move', ids, x: round(p.x), z: round(p.z), why: 'strike', kind: 'strike' });
         for (const id of ids) used.add(id);
       }
     }
@@ -512,6 +541,54 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     return orders.splice(0, MAX_ORDERS);
   }
 
+  /** Whether the side has ordered a building of `kind` that has not started. */
+  const ordered = (match, kind) => plannedOf(match, side).some((j) => j.kind === kind);
+
+  /** The building rules the model has no action for (see the header): one order, or null. `ws`: its Workshop, rising or finished. */
+  function baseStep(match, ws, now) {
+    const mules = match.tanks.filter((t) => t.side === side && t.kind === 'salvage' && t.hp > 0);
+    if (!mules.length) return finishedOf(match, side, 'hq') && pendingCount(match, side) === 0 && match.money[side] >= RULES.cost.salvage ? { type: 'buy', kind: 'salvage', why: 'mule' } : null;
+    const left = match.structures.find((s) => s.side === side && !s.ruin && s.built < 1 && !mules.some((t) => t.jobs.some((j) => j.structure === s.id)));
+    if (left && mules.some((t) => !onJob(t))) return { type: 'continue', structure: left.id, why: 'continue' };
+    if (mules.some((t) => !t.jobs.length)) { // a cut cable (issue #234), the first one laid first, one Mule each
+      const cut = match.cables.filter((c) => c.side === side && c.b !== null && liveStructure(match, c.a) && liveStructure(match, c.b)).flatMap((c) => c.pieces)
+        .find((p) => p.hp <= 0 && !mules.some((t) => t.jobs.some((j) => j.type === 'mend' && j.piece === p.id)));
+      if (cut && match.money[side] >= mendCost(cut)) return { type: 'mend', piece: cut.id, why: 'mend' };
+    }
+    if (placing(now) || now < siteAt || !hqOf(match, side) && !ordered(match, 'hq')) return null;
+    const free = match.money[side] - owed(match);
+    const want = ws && spareOf(match) < RULES.power.use ? !ordered(match, 'plant') && free >= RULES.structure.plant.cost && 'plant' // its power is used up
+      : !ws && !ordered(match, 'workshop') ? wsHadAt === -Infinity && free >= RULES.structure.workshop.cost && 'workshop'
+      : ws?.built >= 1 && !capCount(match.structures, side, 'tankWorks') && !ordered(match, 'tankWorks') && free >= RULES.structure.tankWorks.cost + TANK_WORKS_SPARE && 'tankWorks';
+    if (!want) return null;
+    siteAt = now + PLACE_RETRY;
+    const far = (s) => want === 'plant' && !match.structures.some((b) => b.side === side && !b.ruin && gapOf(b, footprint(match.level, want, s.x, s.z)) <= PLANT_NEAR); // near enough to be joined by itself
+    const o = siteFor(match, (skip) => pickSite(match, side, want, 'behind', (s) => skip(s) || far(s)));
+    if (want === 'workshop') siteless = !o;
+    if (!o) return null;
+    placingAt = now;
+    return { ...o, why: 'build' };
+  }
+
+  /** The power to spare for one more building (a Plant that rises or is ordered counts). */
+  const spareOf = (match) => powerFor(match, side, 'plant', ownHq(match)).spare;
+
+  /**
+   * The place `find(skip)` gives, not one where an earlier job ended without a building: what stopped it there may be something this side
+   * cannot see (structures.js startStructure), so canPlace would offer the place for ever. With nothing else left it starts over.
+   */
+  function siteFor(match, find) {
+    const on = (p) => (s) => Math.hypot(s.x - p.x, s.z - p.z) < SAME_PLACE;
+    for (let i = tried.length - 1; i >= 0; i--) if (match.structures.some((s) => s.side === side && on(tried[i])(s))) tried.splice(i, 1);
+    const o = find((s) => tried.some(on(s)));
+    if (o || !tried.length) return o;
+    tried.length = 0;
+    return find(() => false);
+  }
+
+  /** Whether a placement was ordered and not yet carried out: an unsent order is dropped at the next think (createBotDriver). */
+  const placing = (now) => placingAt !== null && now - placingAt < PLACE_DROPPED;
+
   /** The Scorpion rules the model has no action for (see the header): its flight from enemy guns and the hunt for the enemy's Scorpion. */
   function artyGuard(match, { mine, seenNow, fighting, used, now }) {
     for (const t of mine) {
@@ -550,9 +627,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   /** The enemy units in sight (with their speed) and the buildings its side sees now, for the Scorpion's score. */
   function artyFoes(match, seenNow) {
     const out = seenNow.slice();
-    const hq = match.hqs[foe];
-    if (hq.hp > 0 && visibleTo(match, side, hq.x, hq.z)) out.push(hq);
-    for (const k of match.structures ?? []) if (k.side === foe && k.hp > 0 && !k.ruin && k.seen[side] && visibleTo(match, side, k.x, k.z)) out.push(k);
+    for (const k of match.structures) if (k.side === foe && k.hp > 0 && !k.ruin && k.seen[side] && visibleTo(match, side, k.x, k.z)) out.push(k);
     return out;
   }
 
@@ -612,7 +687,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   /** The enemy's seen, standing vital structure nearest the muster (story 11: what is left to destroy once its HQ fell), or null. */
   function lastBuilding(match, foeHq) {
     let best = null, bd = Infinity;
-    for (const k of match.structures ?? []) {
+    for (const k of match.structures) {
       if (k.side !== foe || k.ruin || !k.seen[side] || !STRUCTURES[k.kind]?.vital) continue;
       const d = distTo(k, geo.site);
       if (d < bd) { best = k; bd = d; }
@@ -620,12 +695,25 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     return best;
   }
 
+  /** The own HQ, rising or finished; without one its start point with no health. */
+  const ownHq = (match) => hqOf(match, side) ?? { id: null, hp: 0, x: geo.own.x, z: geo.own.z };
+
+  /**
+   * The enemy's HQ as this side knows it: the seen one; no health once the last one it knew of is a ruin; else (never seen) the place it
+   * most likely stands, the enemy's start point, with full health and no id.
+   */
+  function enemyHq(match) {
+    let known = null;
+    for (const k of match.structures) if (k.side === foe && k.kind === 'hq' && k.seen[side]) known = k;
+    return known ?? { id: null, hp: RULES.structure.hq.hp, x: geo.enemy.x, z: geo.enemy.z };
+  }
+
   /** The strike's goal (see the header): the enemy Workshop STRIKE_WORKSHOP_SHARE of the time when it was seen and lies on the way, else the HQ (once it fell: lastBuilding). */
   function pickStrikeTarget(match, foeHq) {
     if (foeHq.hp <= 0) return lastBuilding(match, foeHq).id;
-    const w = (match.structures ?? []).find((k) => k.side === foe && k.kind === 'workshop' && !k.ruin && k.seen[side]);
-    if (!w || segDist(w, geo.site, foeHq) > WS_ON_PATH) return hqId(foe);
-    return rng() < STRIKE_WORKSHOP_SHARE ? w.id : hqId(foe);
+    const w = (match.structures).find((k) => k.side === foe && k.kind === 'workshop' && !k.ruin && k.seen[side]);
+    if (!w || segDist(w, geo.site, foeHq) > WS_ON_PATH) return foeHq.id;
+    return rng() < STRIKE_WORKSHOP_SHARE ? w.id : foeHq.id;
   }
 
   /** The facts of this macro tick (bot_brain.js turns them into the observation and the mask): only what a player sees. */
@@ -636,21 +724,22 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     let hp = 0, foeHp = 0, turrets = 0, foeBuildingsSeen = 0, foeWsSeen = false, foeBadgerSeen = false;
     for (const t of combat) hp += t.hp;
     for (const e of known) if (e.kind !== 'buggy' && e.kind !== 'mortar') foeHp += e.hp; // scouts are no fighting force; Beetles as `combat`
-    for (const k of match.structures ?? []) {
+    for (const k of match.structures) {
       if (k.ruin) continue;
       if (k.side === side && STRUCTURES[k.kind]?.group === 'turret') turrets++;
-      if (k.side === foe && k.seen?.[side]) { foeBuildingsSeen++; if (k.kind === 'workshop') foeWsSeen = true; if (k.kind === 'gunTurret') foeBadgerSeen = true; }
+      if (k.side === foe && k.seen[side]) { foeBuildingsSeen++; if (k.kind === 'workshop') foeWsSeen = true; if (k.kind === 'gunTurret') foeBadgerSeen = true; }
     }
     const near = (e) => distTo(e, home) <= HQ_DEFEND_R || (ws && distTo(e, ws) <= HQ_DEFEND_R);
     return {
-      now, money: match.money?.[side] ?? 0, owed: owed(match), hqHp: home.hp / RULES.hq.hp, foeHqHp: foeHq.hp / RULES.hq.hp,
+      now, money: match.money?.[side] ?? 0, owed: owed(match), hqHp: home.built >= 1 ? home.hp / RULES.structure.hq.hp : 0, foeHqHp: foeHq.hp / RULES.structure.hq.hp,
       own, foe: foeKinds, pending: pendingCount(match, side), live: liveCount(match, side),
       combat: combat.length, fighting: fighting.length, hp, foeHp, foeGuns,
       ws: ws ? { built: ws.built, level: ws.level, upgrade: ws.upgrade } : null, wsLevel: workshopLevel(match, side), wsHadAt, siteless, turrets,
       foeWsSeen, foeBuildingsSeen, foeBadgerSeen, threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, lastMacroAt, defendUntil, striking,
       strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq), heavySeenAt, everSalvage, wrecks: match.wrecks.filter(salvageable).length,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length, placeAt, upgradeAt,
-      placing: placingAt !== null && now - placingAt < PLACE_DROPPED, // an unsent order is dropped at the next think (createBotDriver)
+      placing: placing(now) || plannedOf(match, side).length > 0 || spareOf(match) < RULES.power.use, // one building ordered at a time, and none without power for it
+      tankWorks: !!finishedOf(match, side, 'tankWorks'),
       needsLevel2: Object.values(BUY_KIND).some((k) => KINDS[k].needLevel >= 2 && (artillery || k !== 'artillery')), // the upgrade unlocks something the model buys (story 01: the Scorpion)
       noArtillery: !artillery, artyReady: ready.length, artyGroup: ready.some((r) => r.group),
       mortars: ownedCount(match, side, 'mortar'), // issue #139: own Beetles live or queued (own_mortar)
@@ -664,7 +753,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (a === 'fire_volley') { arty.active = true; return null; } // "use the Scorpion": from now on artyStep places it (ARTY_MAX: one)
     if (a === 'place_workshop' || TURRET_OF[a]) {
       placeAt = now + PLACE_RETRY;
-      const o = pickSite(match, side, TURRET_OF[a] ?? 'workshop', TURRET_OF[a] ? 'front' : 'behind'); // the Workshop away from the enemy, turrets towards it
+      const o = siteFor(match, (skip) => pickSite(match, side, TURRET_OF[a] ?? 'workshop', TURRET_OF[a] ? 'front' : 'behind', skip)); // the Workshop away from the enemy, turrets towards it
       if (a === 'place_workshop') siteless = !o;
       if (o) placingAt = now; // ordered, not yet carried out (report clears it)
       return o ? { ...o, why: 'build' } : null;
@@ -681,12 +770,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const lynxes = fighting.filter((t) => t.kind === 'lynx');
     for (const [id] of lynx) if (!lynxes.some((t) => t.id === id)) lynx.delete(id);
     if (!lynxes.length) return;
-    const foeBuildings = (match.structures ?? []).filter((k) => k.side === foe && !k.ruin && k.seen?.[side]);
+    const foeBuildings = (match.structures).filter((k) => k.side === foe && !k.ruin && k.seen[side]);
     const badgers = foeBuildings.filter((k) => k.kind === 'gunTurret' && k.built >= 1);
     if (!badgers.length) return;
     const hornets = foeBuildings.filter((k) => k.kind === 'rocketTurret');
     const hornetReach = RULES.structure.rocketTurret.range * (1 + RULES.heightBonusMax) + HORNET_MARGIN;
-    const foeHq = match.hqs[foe], hqReach = RULES.hq.defence.range + HORNET_MARGIN + 10;
+    const foeHq = enemyHq(match), hqReach = RULES.hq.defence.range + HORNET_MARGIN + 10;
     const safe = (p) => !hornets.some((k) => distTo(k, p) <= hornetReach) && !(foeHq.hp > 0 && distTo(foeHq, p) <= hqReach);
     const h = (p) => sampleHeight(match.level, p.x, p.z);
     for (const t of lynxes) {
@@ -728,8 +817,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const beetles = mine.filter((t) => t.kind === 'mortar');
     for (const [id] of beetle) if (!beetles.some((t) => t.id === id)) beetle.delete(id);
     if (!beetles.length) return;
-    const near = RULES.mortar.minRange + BEETLE_FLEE, home = match.hqs[side], foeHq = match.hqs[foe];
-    const foeBuildings = (match.structures ?? []).filter((k) => k.side === foe && !k.ruin && k.seen?.[side]);
+    const near = RULES.mortar.minRange + BEETLE_FLEE, home = ownHq(match), foeHq = enemyHq(match);
+    const foeBuildings = (match.structures).filter((k) => k.side === foe && !k.ruin && k.seen[side]);
     const threats = [...seenNow, ...foeBuildings, ...(foeHq.hp > 0 ? [foeHq] : [])];
     const mules = mine.filter((t) => t.kind === 'salvage');
     const badgers = foeBuildings.filter((k) => k.kind === 'gunTurret'); // F3: a Hornet (rocketTurret, range 60) outranges the siege band
@@ -842,11 +931,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   }
 
   /** What the own tank in the repair bay still costs to finish: kept back so it never waits for money. Tanks only queued are not held back: that starved the bot's buying (the base-kill balance test dropped from 5 to 2 of 12). */
-  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'in' ? repairCost(t) : 0), 0);
+  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'in' ? repairCost(t) : 0), 0)
+    + plannedOf(match, side).reduce((s, j) => s + (j.terms ? 0 : placeTerms(match, side, j.kind).cost), 0); // and a building ordered: paid when its Mule sets off
 
   /** How an order this bot returned was carried out (orderMove / orderAttack's result). */
   function report(order, result, match) {
-    if (order.type === 'place') placingAt = null;
+    if (order.type === 'place') { placingAt = null; if (result?.ok) tried.push({ x: order.x, z: order.z }); }
     if (order.type !== 'move') return;
     const now = match ? match.time : 0;
     for (const id of order.ids) {
@@ -895,7 +985,9 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'buy' ? orderBuy(match, bot.side, o.kind)
       : o.type === 'salvage' ? orderSalvage(match, bot.side, o.ids, o.wreck)
       : o.type === 'auto' ? orderAuto(match, bot.side, o.ids, o.on)
-      : o.type === 'place' ? orderPlace(match, bot.side, o.kind, o.x, o.z) // a site from bot_build.js pickSite
+      : o.type === 'place' ? orderBuild(match, bot.side, null, o.kind, o.x, o.z, o.dir) // a site from bot_build.js; any of its Mules
+      : o.type === 'continue' ? orderContinue(match, bot.side, null, o.structure)
+      : o.type === 'mend' ? orderMend(match, bot.side, null, o.piece)
       : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
@@ -938,8 +1030,9 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       // So is an attack on a tank that left the side's vision since (a player could not order it: lobby.js refuses it).
       const gone = (id) => !match.tanks.some((t) => t.id === id && t.hp > 0);
       const unseen = (id) => { const t = match.tanks.find((k) => k.id === id); return !t || !seesTank(match, bot.side, t); };
-      const targetGone = (id) => (id < 0 ? match.hqs[-1 - id].hp <= 0 : isStructureId(id) ? !liveStructure(match, id) : gone(id) || unseen(id));
-      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
+      const targetGone = (id) => (isBuildingId(id) ? !liveStructure(match, id) : gone(id) || unseen(id));
+      const forMule = (o) => o.type === 'place' || o.type === 'continue' || o.type === 'mend'; // its last Mule died: nobody to do it
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (forMule(queue[0]) && !hasMule(match, bot.side)) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;
@@ -956,7 +1049,8 @@ function segDist(p, a, b) {
   const k = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
   return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k);
 }
-function round(v) { return Math.round(v * 100) / 100; }
+/** To the centimetre; never -0, which JSON would send as 0. */
+function round(v) { return Math.round(v * 100) / 100 + 0; }
 /** The unit vector (dx, dz), or (fx, fz) scaled by `sign` when it has no length. */
 function unit(dx, dz, fx, fz, sign = 1) {
   const l = Math.hypot(dx, dz);

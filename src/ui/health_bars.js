@@ -8,14 +8,14 @@
 // an element's transform and fill are written only when they change. A bar that would lie
 // under the match HUD (opts.avoid, its rect read once per resize, and again while the HUD is
 // hidden) is hidden, so it never crosses the HUD's meters and labels; the bars stay under the HUD.
-// The two HQ bars (salvage task 7) are two more slots of the same pool, 2.5 times as wide, 7 m
-// above the HQ's ground: hqBarInto decides (shown when the HQ is damaged, never at 0 hp); the callers hand them in
-// as update's third argument.
+// An item with `wide` (the HQ's) gets a bar 2.5 times as wide (style.css .hq-bar).
 // Ranks (issue #169): a unit of rank 1..3 shows that many chevrons over its bar slot (style.css .health-rank: hazard yellow with
 // a dark edge, 14 px wide, the same size near and far, so they read on a phone); a ranked unit at full health keeps its slot for
 // the chevrons with the bar itself hidden (unitBarInto: `bar` false; data-bar="off"). Units the receiver does not see have no slot at all.
 
 import { RULES } from '../sim/rules.js';
+import { POWER_MODELS } from '../render/power_look.js';
+import { STRUCTURE_MODEL } from '../render/model_files.js';
 
 export const BAR_MAX = 64; // tanks and damaged buildings
 const LOW = 0.5, CRITICAL = 0.25; // fill below which the tone says 'low', 'critical'
@@ -32,7 +32,6 @@ export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };
 // A ranked unit's box grows up over its chevrons (style.css .health-rank: 6 px a rank, 2 px above the bar), so they never cross the HUD either.
 const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top - 2 - 6 * r, height: BAR_BOX.height + 2 + 6 * r }));
 export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
-export const HQ_BAR_ABOVE = 7; // metres above the HQ's ground
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
 export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2 };
@@ -71,18 +70,6 @@ export function unitBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
   return bar || out.rank > 0;
 }
 
-/**
- * An HQ's bar, without allocating: writes `visible` (damaged and alive), `share`
- * (hp over RULES.hq.hp) and `low` (a quarter or less) into `out`; returns out.
- */
-export function hqBarInto(hq, out) {
-  const hp = hq.hp > 0 ? hq.hp : 0;
-  out.share = Math.min(1, hp / RULES.hq.hp);
-  out.visible = hp > 0 && hp < RULES.hq.hp;
-  out.low = out.share <= CRITICAL;
-  return out;
-}
-
 /** True when a bar at (x, y) would touch `rect` {left, top, right, bottom} grown by `margin` px. */
 export function barUnder(x, y, rect, margin = AVOID_MARGIN, box = BAR_BOX) {
   if (!rect || !(rect.right > rect.left) || !(rect.bottom > rect.top)) return false;
@@ -94,17 +81,16 @@ export function barUnder(x, y, rect, margin = AVOID_MARGIN, box = BAR_BOX) {
 /**
  * @param {HTMLElement} [parent]
  * @param {{avoid?: HTMLElement}} [opts] avoid: no bar is shown over this element (the match HUD)
- * @returns {{element: HTMLElement, update(items: Array<{x, y, fill, tone}>, count?: number,
- *   hqItems?: Array<{x, y, fill, tone}>, hqCount?: number): void}} (the HQ items as the tanks')
+ * @returns {{element: HTMLElement, update(items: Array<{x, y, fill, tone, wide?}>, count?: number): void}}
  */
 export function createHealthBars(parent = document.body, { avoid = null } = {}) {
   const element = document.createElement('div');
   element.id = 'health-bars';
   element.setAttribute('aria-hidden', 'true');
   const bars = [];
-  for (let i = 0; i < BAR_MAX + 2; i++) {
+  for (let i = 0; i < BAR_MAX; i++) {
     const bar = document.createElement('div');
-    bar.className = i < BAR_MAX ? 'health-bar' : 'health-bar hq-bar';
+    bar.className = 'health-bar';
     bar.hidden = true;
     const fill = document.createElement('div');
     fill.className = 'health-fill';
@@ -116,7 +102,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     rank.appendChild(document.createElement('i'));
     bar.appendChild(fill); bar.appendChild(prog); bar.appendChild(rank);
     element.appendChild(bar);
-    bars.push({ bar, fill, prog, rank, x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false });
+    bars.push({ bar, fill, prog, rank, x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false, wide: false });
   }
   parent.appendChild(element);
   // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
@@ -128,15 +114,16 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
   return {
     element,
     /** Shows the first `count` of `items` (all of them by default) and hides the rest. */
-    update(items, count = items.length, hqItems = null, hqCount = 0) {
+    update(items, count = items.length) {
       const n = Math.min(count, BAR_MAX);
       if (avoid && !(avoidRect?.right > avoidRect?.left)) avoidRect = avoid.getBoundingClientRect();
-      for (let i = 0; i < BAR_MAX + 2; i++) {
+      for (let i = 0; i < BAR_MAX; i++) {
         const b = bars[i];
-        const wide = i >= BAR_MAX;
-        const it = wide ? (i - BAR_MAX < hqCount ? hqItems[i - BAR_MAX] : null) : i < n ? items[i] : null;
-        if (!it || barUnder(it.x, it.y, avoidRect, AVOID_MARGIN, wide ? HQ_BOX : it.rank > 0 ? RANK_BOXES[Math.min(3, it.rank) - 1] : BAR_BOX)) { if (b.shown) { b.bar.hidden = true; b.shown = false; } continue; }
+        const it = i < n ? items[i] : null;
+        if (!it || barUnder(it.x, it.y, avoidRect, AVOID_MARGIN, it.wide ? HQ_BOX : it.rank > 0 ? RANK_BOXES[Math.min(3, it.rank) - 1] : BAR_BOX)) { if (b.shown) { b.bar.hidden = true; b.shown = false; } continue; }
         if (!b.shown) { b.bar.hidden = false; b.shown = true; }
+        const wide = it.wide === true;
+        if (wide !== b.wide) { b.wide = wide; b.bar.classList.toggle('hq-bar', wide); }
         const x = Math.round(it.x * 2) / 2, y = Math.round(it.y * 2) / 2;
         if (x !== b.x || y !== b.y) { b.x = x; b.y = y; b.bar.style.transform = `translate(${x}px, ${y}px)`; }
         const f = Math.round(it.fill * 100);
@@ -164,7 +151,7 @@ export function smokePoints(list, maxOf, out = []) {
   for (const s of list) {
     const max = maxOf(s.kind, s); // the structure too: a level-2 Workshop has more (story 06)
     if (s.ruin || (s.built ?? 1) < 1 || !(max > 0) || s.hp >= max) continue; // no smoke while it is built (its hit points are still rising)
-    const c = Math.cos(s.heading), n = Math.sin(s.heading), lift = s.height;
+    const c = Math.cos(s.heading), n = Math.sin(s.heading), lift = POWER_MODELS[STRUCTURE_MODEL[s.kind]]?.roof ?? s.height; // not the top of a stack
     const pts = s.length * s.width > 80 ? [[-0.25, 0.2], [0.2, -0.25], [0.05, 0.3]] : [[-0.2, 0.15], [0.2, -0.15]];
     for (const [u, v] of pts) out.push({ x: s.x + u * s.length * c - v * s.width * n, z: s.z + u * s.length * n + v * s.width * c, lift, heading: s.heading, hp: s.hp, maxHp: max });
   }

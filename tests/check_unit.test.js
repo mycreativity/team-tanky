@@ -60,7 +60,7 @@ test('a gap shows: a missing file, a missing registration, a file over its limit
   assert.equal(statusOf(lynx, 'row in KINDS', { m: { kinds: { ...tree.m.kinds, KINDS: {} } } }), 'MISSING');
   assert.equal(statusOf(badger, 'weapon type', { m: { kinds: { ...tree.m.kinds, STRUCTURE_WEAPON: {} } } }), 'MISSING');
   assert.equal(statusOf(badger, 'row in STRUCTURE_MODEL', { m: { files: { ...tree.m.files, STRUCTURE_MODEL: {} } } }), 'MISSING');
-  assert.equal(statusOf(lynx, 'lod1 near', { text: (f) => tree.text(f).replace('"tank_lynx": (4000, 800)', '"tank_lynx": (40, 8)') }), 'WRONG');
+  assert.equal(statusOf(lynx, 'lod1 near', { text: (f) => tree.text(f).replace('"tank_lynx": (4000, 1400)', '"tank_lynx": (40, 8)') }), 'WRONG');
 });
 
 test('a ruin: missing, too many triangles, good, and no leftover; a unit has none', () => {

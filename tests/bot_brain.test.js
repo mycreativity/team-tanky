@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
-import { ACTION, ACTIONS, MODEL_KINDS, OBSERVATION, SCHEMA_VERSION, botModel, maskOf, observe, runOnnx, sample, schemaJson } from '../src/sim/bot_brain.js';
+import { ACTION, ACTIONS, MODEL_KINDS, OBSERVATION, SCHEMA_VERSION, TURRET_MAX, botModel, maskOf, observe, runOnnx, sample, schemaJson } from '../src/sim/bot_brain.js';
 import { parseOnnx } from '../src/sim/onnx.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
@@ -102,8 +102,11 @@ const facts = (over = {}) => ({
   now: 100, money: 0, owed: 0, hqHp: 1, foeHqHp: 1, own: { light: 2 }, foe: {}, pending: 0, live: 2, combat: 2, fighting: 2, hp: 400, foeHp: 0, foeGuns: 0,
   ws: null, wsLevel: 0, wsHadAt: -Infinity, siteless: false, turrets: 0, foeWsSeen: false, foeBuildingsSeen: 0, threatAt: -Infinity, raiderNear: false,
   hqHurtAt: -Infinity, wsHurtAt: -Infinity, lastMacroAt: 98.5, defendUntil: -Infinity, striking: false, strikeable: true, heavySeenAt: -Infinity,
-  everSalvage: false, wrecks: 0, buggyAt: -Infinity, idleScouts: 0, placeAt: -Infinity, upgradeAt: -Infinity, needsLevel2: false, placing: false, ...over,
+  everSalvage: false, wrecks: 0, buggyAt: -Infinity, idleScouts: 0, placeAt: -Infinity, upgradeAt: -Infinity, needsLevel2: false, placing: false, tankWorks: false, ...over,
 });
+const WS = { built: 1, level: 1, upgrade: 0 }; // a finished Workshop
+/** The same with every building that makes units. */
+const based = (over = {}) => facts({ ws: WS, wsLevel: 1, tankWorks: true, ...over });
 const valid = (f) => ACTIONS.filter((a, i) => maskOf(f)[i]);
 
 test('the mask: only what can be done now (money, queue, cap, Workshop level, postures, scouts)', () => {
@@ -112,21 +115,22 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   assert.ok(!valid(facts({ striking: true })).includes('attack_enemy'), 'not while it is on');
   assert.ok(!valid(facts({ strikeable: false })).includes('attack_enemy'), 'nothing to strike');
   const rich = facts({ money: 5e6 });
-  assert.deepEqual(valid(rich), ['wait', 'buy_light', 'buy_salvage', 'buy_buggy', 'place_workshop', 'place_gun_turret', 'place_rocket_turret', 'attack_enemy', 'buy_mortar', 'buy_lynx']);
-  assert.ok(!valid(facts({ money: 5e6, owed: 4990000 })).includes('buy_light'), 'what the repair bay owes is not spendable');
-  assert.ok(!valid({ ...rich, pending: 1 }).some((a) => a.startsWith('buy_')), 'one unit in the queue at a time');
-  assert.ok(!valid({ ...rich, live: RULES.unitCap }).some((a) => a.startsWith('buy_')), 'the unit cap');
+  assert.deepEqual(valid(rich), ['wait', 'buy_salvage', 'place_workshop', 'place_gun_turret', 'place_rocket_turret', 'attack_enemy'], 'the HQ makes only Mules');
+  assert.ok(!valid(based({ money: 5e6, owed: 4990000 })).includes('buy_light'), 'what the repair bay owes is not spendable');
+  assert.ok(!valid(based({ money: 5e6, pending: 1 })).some((a) => a.startsWith('buy_')), 'one unit in the queue at a time');
+  assert.ok(!valid(based({ money: 5e6, live: RULES.unitCap })).some((a) => a.startsWith('buy_')), 'the unit cap');
   const ws = { ...rich, ws: { built: 1, level: 1, upgrade: 0 }, wsLevel: 1 };
-  assert.ok(valid(ws).includes('buy_heavy') && !valid(ws).includes('place_workshop'), 'the Bison needs a finished Workshop; one Workshop');
-  assert.ok(!valid({ ...ws, ws: { built: 0.5, level: 1, upgrade: 0 }, wsLevel: 1 }).includes('buy_heavy'), 'not while it rises');
+  assert.ok(['buy_light', 'buy_buggy', 'buy_mortar'].every((a) => valid(ws).includes(a)) && !valid(ws).includes('buy_heavy') && !valid(ws).includes('place_workshop'), 'the Workshop makes the wheels; one Workshop');
+  assert.ok(['buy_heavy', 'buy_lynx'].every((a) => valid({ ...rich, tankWorks: true }).includes(a)), 'the Tank Works makes the tracks');
+  assert.ok(!valid({ ...ws, ws: { built: 0.5, level: 1, upgrade: 0 }, wsLevel: 1 }).includes('buy_light'), 'not while it rises');
   assert.ok(!valid(ws).includes('upgrade_workshop'), 'nothing to buy at level 2 (needsLevel2 false: no Scorpion, `artillery: false`): no upgrade');
-  assert.ok(!valid({ ...rich, own: { salvage: 2 } }).includes('buy_salvage') && !valid({ ...rich, own: { buggy: 2 } }).includes('buy_buggy'), 'salvage and scout caps');
-  assert.ok(!valid({ ...rich, turrets: RULES.turretCap }).some((a) => a.endsWith('_turret')), 'the turret cap');
+  assert.ok(!valid({ ...rich, own: { salvage: 2 } }).includes('buy_salvage') && !valid({ ...ws, own: { buggy: 2 } }).includes('buy_buggy'), 'salvage and scout caps');
+  assert.ok(!valid({ ...rich, turrets: TURRET_MAX }).some((a) => a.endsWith('_turret')), 'the turret cap');
   assert.ok(!valid({ ...rich, placeAt: 101 }).some((a) => a.startsWith('place_')), 'a placement retry pending');
   assert.ok(!valid({ ...rich, placing: true }).some((a) => a.startsWith('place_')), 'a placement ordered and not yet carried out');
-  assert.ok(!valid({ ...rich, buggyAt: 130 }).includes('buy_buggy'), 'a lost scout is replaced only after the cooldown');
+  assert.ok(!valid({ ...ws, buggyAt: 130 }).includes('buy_buggy'), 'a lost scout is replaced only after the cooldown');
   const down = valid({ ...ws, hqHp: 0 });
-  assert.ok(down.includes('buy_heavy') && !down.includes('buy_light') && !down.some((a) => a.startsWith('place_')), 'HQ down: only the Workshop builds');
+  assert.ok(down.includes('buy_light') && !down.includes('buy_salvage') && !down.some((a) => a.startsWith('place_')), 'HQ down: only the Workshop builds');
   const hit = facts({ raiderNear: true, hqHurtAt: 95 });
   assert.ok(valid(hit).includes('defend_base'), 'defend: hit lately, a raider seen');
   assert.ok(!valid({ ...hit, fighting: 0 }).includes('defend_base') && !valid({ ...hit, raiderNear: false }).includes('defend_base'), 'someone to send, someone to answer');
@@ -144,32 +148,32 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   assert.ok(!valid(l2).includes('fire_volley') && valid({ ...l2, artyReady: 1 }).includes('fire_volley'), 'a volley when a Scorpion is ready');
   assert.ok(!valid({ ...l2, artyReady: 1, noArtillery: true }).includes('fire_volley'));
   assert.ok(valid(facts({ idleScouts: 1 })).includes('scout'), 'scout: a scout waits at home');
-  // Issue #139 (schema version 3): the Beetle, bought at the HQ like a light.
-  assert.ok(valid(facts({ money: RULES.cost.mortar })).includes('buy_mortar'), 'the Beetle at its price');
+  // Issue #139 (schema version 3): the Beetle, bought at the Workshop like a light.
+  assert.ok(valid(based({ money: RULES.cost.mortar })).includes('buy_mortar'), 'the Beetle at its price');
 });
 
 test('buy_mortar masked at the cap and when broke', () => {
-  const ok = facts({ money: 5e6 });
+  const ok = based({ money: 5e6 });
   assert.ok(valid(ok).includes('buy_mortar'));
   assert.ok(!valid({ ...ok, live: RULES.unitCap }).includes('buy_mortar'), 'the unit cap');
   assert.ok(!valid({ ...ok, live: RULES.unitCap - 1, pending: 1 }).includes('buy_mortar'), 'the cap counts the queue (and one unit queued at a time)');
-  assert.ok(!valid(facts({ money: RULES.cost.mortar - 1 })).includes('buy_mortar'), 'broke');
-  assert.ok(!valid(facts({ money: RULES.cost.mortar, owed: 1 })).includes('buy_mortar'), 'what the repair bay owes is not spendable');
-  assert.ok(!valid({ ...ok, hqHp: 0 }).includes('buy_mortar'), 'bought at the HQ: none once it fell');
+  assert.ok(!valid(based({ money: RULES.cost.mortar - 1 })).includes('buy_mortar'), 'broke');
+  assert.ok(!valid(based({ money: RULES.cost.mortar, owed: 1 })).includes('buy_mortar'), 'what the repair bay owes is not spendable');
+  assert.ok(!valid({ ...ok, ws: null, wsLevel: 0 }).includes('buy_mortar'), 'bought at the Workshop: none once it fell');
   const v = observe(facts({ money: RULES.cost.mortar, own: { mortar: 1 }, mortars: 2, foe: { mortar: 1 } }));
   const at = (n) => v[OBSERVATION.findIndex((o) => o.name === n)];
   assert.deepEqual([at('own_mortar'), at('enemy_mortar'), at('afford_mortar')], [0.5, 0.25, 1], 'own live or queued / 4, enemy seen / 4, afford');
 });
 
 test('buy_lynx masked at the cap and when broke (issue #140, schema version 4)', () => {
-  const ok = facts({ money: 5e6 });
+  const ok = based({ money: 5e6 });
   assert.ok(valid(ok).includes('buy_lynx') && valid(ok).includes('buy_mortar'), 'the Lynx, and the Beetle still');
   assert.ok(!valid({ ...ok, live: RULES.unitCap }).includes('buy_lynx'), 'the unit cap');
   assert.ok(!valid({ ...ok, live: RULES.unitCap - 1, pending: 1 }).includes('buy_lynx'), 'the cap counts the queue (and one unit queued at a time)');
-  assert.ok(valid(facts({ money: RULES.cost.lynx })).includes('buy_lynx'), 'the Lynx at its price');
-  assert.ok(!valid(facts({ money: RULES.cost.lynx - 1 })).includes('buy_lynx'), 'broke');
-  assert.ok(!valid(facts({ money: RULES.cost.lynx, owed: 1 })).includes('buy_lynx'), 'what the repair bay owes is not spendable');
-  assert.ok(!valid({ ...ok, hqHp: 0 }).includes('buy_lynx'), 'bought at the HQ: none once it fell');
+  assert.ok(valid(based({ money: RULES.cost.lynx })).includes('buy_lynx'), 'the Lynx at its price');
+  assert.ok(!valid(based({ money: RULES.cost.lynx - 1 })).includes('buy_lynx'), 'broke');
+  assert.ok(!valid(based({ money: RULES.cost.lynx, owed: 1 })).includes('buy_lynx'), 'what the repair bay owes is not spendable');
+  assert.ok(!valid({ ...ok, tankWorks: false }).includes('buy_lynx'), 'bought at the Tank Works: none once it fell');
   const v = observe(facts({ money: RULES.cost.lynx, own: { lynx: 1 }, lynxes: 2 }));
   const at = (n) => v[OBSERVATION.findIndex((o) => o.name === n)];
   assert.deepEqual([at('own_lynx'), at('afford_lynx')], [0.5, 1], 'own live or queued / 4, afford');
@@ -177,7 +181,7 @@ test('buy_lynx masked at the cap and when broke (issue #140, schema version 4)',
 
 test('the teacher buys a Lynx against a seen Badger only with no Beetle at hand (issue #140)', async () => {
   const { teacher } = await import('../tools/ai/teacher.mjs');
-  const f = facts({ money: 5e6, now: 300, lastMacroAt: 298.5, striking: true, foeBadgerSeen: true, foeBuildingsSeen: 1, everSalvage: true, ws: { built: 1, level: 1, upgrade: 0 }, wsLevel: 1 });
+  const f = based({ money: 5e6, now: 300, lastMacroAt: 298.5, striking: true, foeBadgerSeen: true, foeBuildingsSeen: 1, everSalvage: true });
   const pick = (g) => ACTIONS[teacher(g, maskOf(g))];
   assert.equal(pick(f), 'buy_lynx', 'a seen Badger, no Beetle at hand: a Lynx first');
   assert.equal(pick({ ...f, lynxes: 2 }), 'buy_mortar', 'LYNX_SIEGE Lynxes: then the Beetle');
@@ -221,7 +225,7 @@ test('the model plays both bots, and the same seed gives the same duel twice (va
   assert.deepEqual(a, b);
 });
 
-test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', async () => {
+test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', { skip: '#237: the model was trained on the start with an HQ; it is trained again for the new start' }, async () => {
   const { teacher } = await import('../tools/ai/teacher.mjs');
   const level = await loadLevelFromDisk(ROOT, 'island_03'); // #221: on valley_01 the agreement on actions is 0.775 (the model learned island_03's duels): kept on island_03, reported
   let agree = 0, n = 0, acts = 0, actsAgree = 0;

@@ -46,12 +46,12 @@
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
 // half its size), so a big puff is not cut straight by the ground or a hull it overlaps.
 
-import { STRUCTURE_ID, isBuildingId, isStructureId } from '../sim/structures.js';
+import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitWeld, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, emitWeld, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -362,7 +362,7 @@ export function createCombatView(stage, level, opts = {}) {
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
-  const shooterOf = (id) => (id < 0 ? 'hq' : isStructureId(id) ? kindOf(id) : null); // the building kind that fired
+  const shooterOf = (id) => (isBuildingId(id) ? kindOf(id) : null); // the building kind that fired
   const tipOf = (sh) => {
     if (!isBuildingId(sh.shooter)) return null;
     let t = tips.get(sh.id);
@@ -579,6 +579,8 @@ export function createCombatView(stage, level, opts = {}) {
     syncSoot(list) {
       for (let k = 0; k < list.length; k++) stampSoot(list[k].x, list[k].z, list[k].r);
     },
+    /** A building falls now (#255, ruin_fall.js `burst`): `s` a structure with its length, width and height. */
+    collapse(s) { markLanes(); emitCollapse(fx, s, groundAt(s.x, s.z), Math.random); lightNew(); },
     /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
     setChimneys(list) { chimneys = list; },
     /** The Mules' torches (#241): tank_view.js `welds`, its own live list, given once. */

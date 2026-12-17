@@ -23,7 +23,17 @@ SHARED = "units/_shared"
 # The models with a third match level (#238), as "<group>/<id>": its triangle limit. The twin of src/render/model_files.js LOD3
 # (tests/model_files.test.js keeps the two equal): the game asks for an lod3 file only for these, and the exporters write,
 # limit and verify one only for these.
-LOD3 = {"buildings/tank_works": 1000, "buildings/plant": 900, "buildings/base_hq": 700, "units/salvage": 700}
+LOD3 = {"units/heavy": 800, "units/light": 800, "units/buggy": 500, "units/mortar": 700, "units/lynx": 800, "units/artillery": 800, "units/salvage": 700,
+        "buildings/tank_works": 1000, "buildings/plant": 900, "buildings/turret_gun": 400, "buildings/turret_rocket": 400, "buildings/base_hq": 700}
+
+
+# The buildings with a ruin model of their own (#255): the twin of src/render/model_files.js RUINS.
+RUINS = ("tank_works", "plant", "turret_gun", "turret_rocket")
+
+
+def ruin_name(ident, lod):
+    """`buildings/plant/plant_ruin_lod1`: a building's ruin, near (1) or far (3); its one mask is `..._ruin_lod1_mask`."""
+    return "%s/%s/%s_ruin_lod%d" % (BUILDINGS, ident, ident, lod)
 
 
 def has_lod3(group, ident):

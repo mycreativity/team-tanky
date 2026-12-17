@@ -37,9 +37,9 @@ test('the yard works while the HQ builds; the Mule on the stocks only while a Mu
 test('every level has the moving nodes at the same pivots; the doors and the repair opening are in the near one', () => {
   const at = (name) => Object.fromEntries(nodesOf(name).map((n) => [n.name, (n.translation ?? [0, 0, 0]).map((v) => Math.round(v * 1000) / 1000 + 0)]));
   const [near, medium, far] = LEVELS.map(at);
-  assert.deepEqual(Object.keys(near).sort(), ['base', 'door_build', 'door_repair', 'door_salvage', 'flag', 'gantry', 'launcher', 'launcher_head', 'new_mule', 'opening_repair', 'radar']);
+  assert.deepEqual(Object.keys(near).sort(), ['base', 'door_build', 'door_repair', 'door_salvage', 'flag', 'gantry', 'launcher', 'launcher_head', 'lights', 'new_mule', 'opening_repair', 'radar']);
   for (const l of [medium, far]) {
-    assert.deepEqual(Object.keys(l).sort(), ['base', 'flag', 'gantry', 'launcher', 'launcher_head', 'new_mule', 'radar']);
+    assert.deepEqual(Object.keys(l).sort(), ['base', 'flag', 'gantry', 'launcher', 'launcher_head', 'lights', 'new_mule', 'radar']);
     for (const k of Object.keys(l)) assert.deepEqual(l[k], near[k], k);
   }
   // the launcher: hq_defence.js MOUNT, the trunnion 1.05 m above the pivot (a child node)
@@ -60,42 +60,60 @@ test('without the repair door\'s two nodes the yard\'s outer wall is whole behin
 function build() {
   const level = fixtureLevel();
   level.height.data.fill(0);
-  level.baseSites = [{ side: 0, x: 100, z: 140, heading: 0.4, length: 12, width: 16 }];
+  const hq = { id: 200000, side: 0, kind: 'hq', x: 100, z: 140, dir: 0, heading: 0.4, length: 12, width: 16, height: 3.6, hp: 1500, built: 1, ruin: false };
   const node = (n) => { const g = new THREE.BoxGeometry(1, 1, 1); g.userData.node = n.name; return g; };
   const models = new Map(matchModelNames(BUILDINGS, 'base_hq').map((name) => {
     const list = nodesOf(name), world = (n) => { const m = new THREE.Matrix4().makeTranslation(...(n.translation ?? [0, 0, 0])); const up = list.find((p) => p.children?.some((c) => readGlb(name).json.nodes[c].name === n.name)); return up ? world(up).multiply(m) : m; };
     return [name, { name, parts: list.map((n) => ({ name: n.name, geometry: node(n), matrix: world(n) })) }];
   }));
-  return { level, view: createBaseView({ shadows: 'off', staticCaster() {}, invalidateShadow() {} }, level, models) };
+  const movers = new Set(), view = createBaseView({ shadows: 'high', staticCaster() {}, dropCaster() {}, invalidateShadow() {}, addMover: (o) => { movers.add(o); return () => movers.delete(o); } }, level, models);
+  view.update([hq]);
+  return { hq, view, movers };
 }
 const meshesOf = (view, node) => { const out = []; view.group.traverse((o) => { if (o.isMesh && o.geometry.userData.node === node) out.push(o); }); return out; };
 
 test('base view: the doors hang where doors.js has them, once, and roll up; a ruin hides them and the flag', () => {
-  const { level, view } = build(), b = level.baseSites[0];
+  const { hq: b, view } = build();
   for (const [i, d] of DOORS.entries()) {
     const list = meshesOf(view, `door_${d.name}`);
     assert.equal(list.length, 1, d.name);
     const p = list[0].position, du = p.x - b.x, dv = p.z - b.z, c = Math.cos(b.heading), s = Math.sin(b.heading), u = du * c + dv * s, v = -du * s + dv * c;
     assert.ok(Math.hypot(u - d.u, v - d.v) < 0.2, `${d.name}: ${u.toFixed(2)}, ${v.toFixed(2)}`);
-    const open = [0, 0, 0, 0, 0, 0]; open[i] = 1;
-    for (let k = 0; k < 60; k++) view.update([1, 1], 0.1, open);
+    const open = [0, 0, 0]; open[i] = 1;
+    for (let k = 0; k < 60; k++) view.update([b], 0.1, new Map([[b.id, open]]));
     assert.ok(list[0].scale.y < 0.1, `${d.name} rolls up`);
   }
   assert.equal(meshesOf(view, 'opening_repair').length, 1);
-  view.update([0, 1], 0.1);
-  for (const n of ['door_build', 'door_repair', 'opening_repair', 'flag']) assert.ok(meshesOf(view, n).every((m) => !m.visible), n);
+  view.update([{ ...b, ruin: true, hp: 0 }], 0.1);
+  for (const n of ['door_build', 'door_repair', 'opening_repair', 'flag', 'lights']) assert.ok(meshesOf(view, n).every((m) => !m.visible), n);
 });
 
 test('base view: while a Mule is built the gantry rolls in every level and the bare Mule stands under it; then both stop', () => {
-  const { view } = build();
+  const { hq, view, movers } = build();
   const g = meshesOf(view, 'gantry'), m = meshesOf(view, 'new_mule'), x = g[0].position.x;
   assert.equal(g.length, 3);
-  view.update([1, 1], 1, null, null, [null, null]);
+  view.update([hq], 1, null, null, { side: 1, build: { queue: ['salvage'] } }); // the other side's queue
   assert.ok(g[0].position.x === x && m.every((o) => !o.visible) && !view.animating);
-  for (let k = 0; k < 5; k++) view.update([1, 1], 0.1, null, null, [{ queue: ['salvage'] }, null]);
+  for (let k = 0; k < 5; k++) view.update([hq], 0.1, null, null, { side: 0, build: { queue: ['salvage'] } });
   assert.ok(view.animating && m.every((o) => o.visible));
   assert.ok(g.every((o) => Math.abs(o.position.x - g[0].position.x) < 1e-9) && g[0].position.x !== x);
   const stop = g[0].position.x;
-  view.update([1, 1], 0.1, null, null, [{ queue: [] }, null]);
+  view.update([hq], 0.1, null, null, { side: 0, build: { queue: [] } });
   assert.ok(g[0].position.x === stop && m.every((o) => !o.visible));
+  assert.equal(movers.size, 6, 'the gantry and the Mule of each level cast live');
+  view.update([]);
+  assert.equal(movers.size, 0);
+});
+
+test('base view: an HQ that rises has no flag, light or Mule yet and its doors are shut away; finished, it is lit; remembered under the fog, nothing moves', () => {
+  const { hq, view } = build(), rising = { ...hq, id: 200001, built: 0.5 }, yard = { side: 0, build: { queue: ['salvage'] } };
+  view.reset();
+  view.update([rising], 0.1, null, null, yard);
+  for (const n of ['flag', 'lights', 'new_mule', 'door_build']) assert.ok(meshesOf(view, n).length > 0 && meshesOf(view, n).every((m) => !m.visible), n);
+  view.update([{ ...rising, built: 1 }], 0.1, null, null, yard);
+  for (const n of ['flag', 'lights', 'new_mule', 'door_build']) assert.ok(meshesOf(view, n).every((m) => m.visible), n);
+  const radar = meshesOf(view, 'radar')[0], at = radar.rotation.y;
+  view.update([{ ...rising, built: 1, memory: true }], 1);
+  assert.equal(radar.rotation.y, at);
+  assert.ok(meshesOf(view, 'lights').every((m) => m.visible), 'lit as last seen');
 });

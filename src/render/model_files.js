@@ -18,7 +18,7 @@ export const BUILDINGS = 'buildings';
  * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `workshop`, `turret_gun`); the kit's
  * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal).
  */
-export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['salvage']), [BUILDINGS]: Object.freeze(['tank_works', 'plant', 'base_hq']) });
+export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['heavy', 'light', 'buggy', 'mortar', 'lynx', 'artillery', 'salvage']), [BUILDINGS]: Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket', 'base_hq']) });
 /** True when the model `id` of `group` has an lod3. `declared` is LOD3's shape; only the tests give another. */
 export const hasLod3 = (group, id, declared = LOD3) => (declared[group] ?? []).includes(id);
 /** The match levels of a model, near first: [1, 2], or [1, 2, 3] with an lod3. */
@@ -28,6 +28,13 @@ export const matchModelNames = (group, id, declared = LOD3) => matchLevels(group
 
 /** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1, 2 or 3. */
 export const modelName = (group, id, lod) => `${group}/${id}/${id}_lod${lod}`;
+/** The buildings with a ruin model of their own (#255); any other's ruin is its standing model, burnt. The kit's twin: model_files.py RUINS. */
+export const RUINS = Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket']);
+export const hasRuin = (id) => RUINS.includes(id);
+/** The name of a building's ruin model: `buildings/plant/plant_ruin_lod1` (near, also in the medium band) or `_lod3` (far). */
+export const ruinName = (id, lod) => `${BUILDINGS}/${id}/${id}_ruin_lod${lod}`;
+/** The ruin's one small mask, for both levels: `buildings/plant/plant_ruin_lod1_mask`. */
+export const ruinMaskName = (id) => `${ruinName(id, 1)}_mask`;
 /** The name of the mask baked for a level: `units/heavy/heavy_lod1_mask`. */
 export const maskName = (group, id, lod) => `${modelName(group, id, lod)}_mask`;
 /** The site path of a buy picture: `assets/ui/units/heavy.png`. */
@@ -38,5 +45,9 @@ export const DIGITS_NAME = 'units/_shared/digits_lod1';
 export const DIGITS_HUB_NAME = 'units/_shared/digits_lod0';
 export const EMBLEMS_NAME = 'units/_shared/emblems';
 
-/** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ, `base_hq`, is no placed kind. */
-export const STRUCTURE_MODEL = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' };
+/** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ's is drawn by base_view.js, the others' by structure_view.js. */
+export const STRUCTURE_MODEL = {
+  hq: 'base_hq', workshop: 'workshop',
+  tankWorks: 'tank_works', plant: 'plant',
+  gunTurret: 'turret_gun', rocketTurret: 'turret_rocket',
+};

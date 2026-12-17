@@ -14,8 +14,7 @@
 //   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
 //   money     [side 0, side 1] each side's money, the newest snapshot's ([0, 0] before one)
 //   rate      [side 0, side 1] the money each side earns a second, the newest snapshot's
-//   build     the own side's build queue {queue, left, ready} (protocol.js), the newest snapshot's, or null
-//   buildWs   the own Workshop's build queue, the same shape (story 06), or null
+//   build     the own side's build queues {hq, workshop, tankWorks} (protocol.js), the newest snapshot's, or null before one
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
 //             kept until render time passes its landing, even after the server dropped it
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
@@ -27,9 +26,8 @@
 //   soot      [{x, z, r}] the permanent soot marks, likewise
 //   felled    [{id, t, dx, dz}] the pines felled by tanks, chains and shells (issue #33; protocol.js `felled`), from the full
 //             state and the due 'felled' events; a new array whenever one is added
-//   hq        [side 0, side 1] hit points of the HQs: the last full state's, then each snapshot's as it
-//             falls due (the page's HQ meters and bars), a side set to 0 when its HQ's 'destroyed'
-//             event is due (the ruin shows with the explosion)
+//   structures  the buildings this side knows of (protocol.js decodeStructure: with `powered`, a Plant `feeds`), `built` and `hp` eased
+//   cables    the runs of cable it knows of (protocol.js decodeCable; issue #234), the newest message's: a new array when anything in it changed
 //   result    null | {winner, reason}
 //   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, bought},
 //             src/net/protocol.js) from the last full state or the 'ended' event; null without
@@ -56,13 +54,10 @@
 // at most MAX_PENDING snapshots wait; older ones are applied as they are pushed out (their
 // events are not handed out), so a page hidden for an hour does not hoard every snapshot.
 
-import { isStructureId } from '../sim/structures.js';
-import { doorWanted, newDoorFlags } from '../sim/doors.js';
-import { launchPitch } from '../sim/hq_defence.js';
+import { isBuildingId } from '../sim/structures.js';
 import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
 import { decodeFull, decodeSnap } from './protocol.js';
 import { STAMP_FLOATS } from '../sim/drive.js';
-import { RULES } from '../sim/rules.js';
 
 export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
 export const MAX_PENDING = 60; // snapshots (about 4 s) waiting for a frame at most
@@ -124,18 +119,18 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, buildWs: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, hq: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, cables: null, planned: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
+  let cables = []; // the cables this side knows of (protocol.js), the newest message's
   const eased = new Map(); // id -> {built, hp} as last drawn, the message `src` it was made from and its drawn copy `o`
   const easedOut = []; // easeStructures' result, reused
   const easedAt = new Float64Array(1).fill(NaN); // when the buildings were last eased (NaN: not yet); an array so that writing it boxes no number
-  const hq = [RULES.hq.hp, RULES.hq.hp]; // see the header; one array, rewritten in place
   let routes = {};
   let money = [0, 0];
   let rate = [0, 0];
-  let build = null; // the own side's build queue (protocol.js), the newest snapshot's
-  let buildWs = null; // the own Workshop's (story 06)
+  let planned = []; // the own ordered, not yet begun buildings [kind, x, z, dir] (protocol 13), the newest message's
+  let build = null; // the own side's build queues (protocol.js), the newest snapshot's
   let time = null;
   let lastT = null; // the newest match time received
   let result = null;
@@ -161,12 +156,13 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     felled = [];
     ghosts = [];
     structures = [];
+    cables = [];
     eased.clear(); easedAt[0] = NaN;
-    hq[0] = hq[1] = RULES.hq.hp;
     routes = {};
     money = [0, 0];
     rate = [0, 0];
-    build = null; buildWs = null;
+    build = null;
+    planned = [];
     time = null;
     lastT = null;
     result = null;
@@ -181,7 +177,6 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
 
   /** Applies a due snapshot's events and stamps; its events go to `out` (effects only when `effects`). */
   function release(p, out, effects) {
-    if (p.hq) { hq[0] = p.hq[0]; hq[1] = p.hq[1]; } // before the events: a destroyed HQ's 0 is the same
     for (const e of p.events) {
       applyEvent(e);
       if (out && (effects || !EFFECTS.has(e.type))) out.push(e);
@@ -193,8 +188,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
 
   function applyEvent(e) {
     if (e.type === 'destroyed') {
-      if (e.kind === 'hq') { hq[e.side] = 0; return; } // a ruin, drawn by the base view: never a tank wreck
-      if (isStructureId(e.id)) return; // a building's ruin comes with the structures list
+      if (isBuildingId(e.id)) return; // a building's ruin comes with the structures list
       if (wrecks.some((w) => w.id === e.id)) return;
       const last = lastTurret.get(e.id);
       wrecks.push({ id: e.id, side: e.side, kind: e.kind, x: e.x, z: e.z, heading: e.heading, turret: last ? last.turret : e.heading });
@@ -283,11 +277,12 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       felled = f.felled;
       ghosts = f.ghosts;
       structures = f.structures;
-      hq[0] = f.hq?.[0] ?? RULES.hq.hp; hq[1] = f.hq?.[1] ?? RULES.hq.hp;
+      cables = f.cables;
       routes = { ...f.routes };
       money = f.money ?? money;
       rate = f.rate ?? rate;
-      build = f.build ?? null; buildWs = f.buildWs ?? null;
+      build = f.build ?? null;
+      planned = f.planned ?? [];
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
@@ -308,15 +303,17 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       log.append(msg.stamps);
       for (const sh of s.shells) shells.set(sh.id, sh);
       if (s.structures) structures = s.structures; // absent: unchanged (protocol 5, issue #114)
+      if (s.cables) cables = s.cables; // the same
       if (s.routes) routes = { ...s.routes }; // all of them (a snap made without a connection's `known`)
       if (s.routesChanged) for (const id of Object.keys(s.routesChanged)) routes[id] = s.routesChanged[id]; // only the changed ones are sent
       for (const id of Object.keys(routes)) if (!s.tanks.some((t) => String(t.id) === id)) delete routes[id]; // a tank that is gone: as a full state, own live tanks only
       money = s.money ?? money;
       rate = s.rate ?? rate;
-      build = s.build ?? build; if ('buildWs' in s) buildWs = s.buildWs;
+      if ('build' in s) build = s.build;
+      if (s.planned) planned = s.planned; // absent: unchanged
       time = s.time ?? null;
       lastT = s.t;
-      pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, hq: s.hq ?? null, wrecks: s.wrecks ?? null, ghosts: s.ghosts });
+      pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, wrecks: s.wrecks ?? null, ghosts: s.ghosts });
       if (pending.length > MAX_PENDING) release(pending.shift(), null, false); // no frames for a while
     },
 
@@ -352,8 +349,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       }
       const view = viewOut; // one object, rewritten (every field every frame)
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
-      view.build = build; view.buildWs = buildWs; view.shells = flying; view.wrecks = wrecks; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.hq = hq; view.result = result; view.stats = stats; view.events = events;
+      view.build = build; view.shells = flying; view.wrecks = wrecks; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.planned = planned; view.result = result; view.stats = stats; view.events = events;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;
@@ -385,16 +382,14 @@ const NO_EVENTS = Object.freeze([]);
  *   pushed out of the pending queue hands out no events, but its craters are in the list).
  *   The combat view's ledger stamps each crater once.
  * - Soot: syncSoot(the list) after every full state and whenever the list grows, as the craters; the
- *   combat view's ledger stamps each mark once. `bases` (base_view.js update(hq)) shows a destroyed HQ's ruin.
+ *   combat view's ledger stamps each mark once.
  * - Wrecks: setWrecks every frame (it returns at once when the ids are unchanged).
  */
-export function createSceneSync({ wear, combat, tanks, bases = null, audio = null, kindOf = () => 'light', onEvents = null, sideOf = () => null }) {
-  const doors = newDoorFlags(); // reused every frame
-  const builds = [null, null]; // bases.update: the receiver's own build record (the enemy's is not sent)
+export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light', onEvents = null }) {
   let craterCount = -1;
   let sootCount = -1;
   return {
-    apply(f, dt = 0) {
+    apply(f) {
       if (f.rebuild) {
         if (f.newMatch) {
           wear.clear();
@@ -408,12 +403,6 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
       if (f.events.length) { combat.onEvents(f.events); tanks.onHits?.(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(f.events); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
-      if (bases) {
-        for (const e of f.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
-        const own = sideOf();
-        for (let s = 0; s < 2; s++) builds[s] = s === own ? f.build ?? null : null;
-        bases.update(f.hq, dt, doorWanted(f.units, doors), f.units, builds);
-      }
       tanks.setWrecks(f.wrecks); // returns at once when the ids are the same (a pick-up and a new wreck can keep the count)
     },
   };

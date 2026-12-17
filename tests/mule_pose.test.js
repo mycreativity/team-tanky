@@ -22,6 +22,7 @@ test('muleInput: the word, or the first job while it is worked at; anything else
   assert.deepEqual(muleInput(undefined), { job: null, aim: null });
   assert.deepEqual(muleInput({ x: 0, z: 0, jobs: [{ type: 'build', state: 'go', x: 5, z: 0 }] }), { job: null, aim: null }, 'on its way: at rest');
   assert.deepEqual(muleInput({ x: 0, z: 0, jobs: [{ type: 'build', state: 'work', x: 0, z: 5 }] }), { job: 'build', aim: Math.PI / 2 });
+  assert.equal(muleInput({ x: 0, z: 0, jobs: [{ type: 'build', state: 'lay', x: 0, z: 5 }] }).job, 'cable', 'a new building\'s cable on the way there');
   for (const type of ['continue', 'mend']) assert.equal(muleInput({ x: 0, z: 0, jobs: [{ type, state: 'work' }] }).job, 'build', type);
   assert.deepEqual(muleInput({ job: 'cable' }), { job: 'cable', aim: null });
   assert.deepEqual(muleInput({ job: 'build', jobAt: 1 }), { job: 'build', aim: 1 });

@@ -34,7 +34,7 @@ export function muleInput(u, out = {}) {
   let job = null;
   const list = u?.jobs;
   if (typeof u?.job === 'string') job = u.job;
-  else if (Array.isArray(list) && list.length && list[0]?.state === 'work') job = list[0].type;
+  else if (Array.isArray(list) && list.length) job = list[0]?.state === 'work' ? list[0].type : list[0]?.state === 'lay' ? 'cable' : null; // 'lay': any job on the way of its cable
   out.job = job === 'cable' ? 'cable' : JOBS.has(job) ? 'build' : null;
   const at = u?.jobAt, j = list?.[0];
   out.aim = Number.isFinite(at) ? at : out.job === 'build' && Number.isFinite(j?.x) && Number.isFinite(j?.z) ? Math.atan2(j.z - u.z, j.x - u.x) : null;
