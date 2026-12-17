@@ -1,10 +1,10 @@
 // Which screen of the player journey is up (#267). Pure: the history, the module loader and the view come in from outside.
 //
-//   router.start(route, params)     the first screen (the hangar, or J01)
-//   router.open(route, params)      on top; Promise true once it shows
+//   router.start(route, params)     the first screen (the hangar, or J01); steps that a reload left in the browser's history go
+//   router.open(route, params)      on top; Promise true once it shows; what is on top or still loading already is not opened again
 //   router.replace(route, params)   in place of the top screen: the next step of the first start, unit to unit
 //   router.dialog(route, params)    over the screen; Promise of its answer, null when it was closed without one
-//   router.back()                   a dialog first, then the screen's own back(), then one step up
+//   router.back()                   a dialog first, then the screen's own back(), then one step up; one tap is one step
 //   router.home()                   the hangar, with nothing on top
 //   router.current, router.stack, router.onChange(fn)
 //
@@ -18,11 +18,13 @@
 // back?() -> true when it dealt with it, unmount?()}}. ctx gets `close(answer)` besides what `context` gives.
 // `view`: {show(entry), hide(entry), add(entry), remove(entry)}: the DOM side (view.js).
 
+const sameParams = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((x) => Object.is(a[x], b[x])); };
 const isOver = (e) => e.kind !== 'screen'; // a dialog or a sheet: what is under it stays in sight
 
-export function createRouter({ history, onPop, load, view, context = {}, homeRoute = 'hangar', onError = () => {} }) {
+export function createRouter({ history, onPop, load, view, context = {}, homeRoute = 'hangar', onError = () => {}, rewindMs = 1000 }) {
   let stack = []; // [entry]; entry 0 has no history entry of its own
-  let moving = null; // {promise, done}: our own history.go() is on its way
+  let moving = null; // {promise, done}: a step in the history that we asked for is on its way
+  let tapped = false; // that step is back(): its popstate is a step up, as the phone's own button is
   const listeners = new Set();
   const depth = () => stack.length - 1;
   const top = () => stack[stack.length - 1] ?? null;
@@ -32,9 +34,18 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
   /** Moves the browser's history by `n` without acting on it; what comes next waits for it. */
   function go(n) {
     if (n === 0) return;
-    if (!moving) { let done; const promise = new Promise((r) => { done = r; }); moving = { promise, done }; }
+    hold();
     history.go(n);
   }
+  function hold() {
+    if (moving) return;
+    let done;
+    const promise = new Promise((r) => { done = r; });
+    moving = { promise, done };
+  }
+  function release() { const m = moving; moving = null; m?.done(); }
+  /** Until the history stands still: what is opened before that would be taken for the step that is on its way. */
+  async function still() { while (moving) await moving.promise; }
 
   /** Builds the entry's screen; false when it was closed in the meantime or its files cannot be had. */
   async function build(entry) {
@@ -78,7 +89,11 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
     if (!out.length) return;
     stack = stack.slice(0, to + 1);
     for (const e of out.reverse()) discard(e, answer);
-    if (!byHistory) go(-out.length);
+    if (!byHistory) {
+      const n = out.length - (tapped ? 1 : 0); // back() has asked for one of these steps already
+      tapped = false;
+      go(-n);
+    }
     arrange();
   }
 
@@ -87,15 +102,16 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
     if (i > 0) cutTo(i - 1, { answer });
   }
 
-  async function push(entry) {
-    if (moving) await moving.promise;
+  function push(entry) {
     stack.push(entry);
     history.pushState({ tanky: depth() }, '');
-    const ok = await build(entry);
-    if (entry.gone) return false;
-    if (!ok) { closeEntry(entry, null); return false; }
-    arrange();
-    return true;
+    entry.opened = build(entry).then((ok) => {
+      if (entry.gone) return false;
+      if (!ok) { closeEntry(entry, null); return false; }
+      arrange();
+      return true;
+    });
+    return entry.opened;
   }
 
   /** `entry` in the place of stack[i]; the old one stays in sight until the new one is there. */
@@ -110,10 +126,28 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
     return true;
   }
 
+  /** A dialog: one at a time, the second in the place of the first. */
+  function put(entry) { if (top() && isOver(top())) swap(depth(), entry); else push(entry); }
+
+  /**
+   * The browser keeps the history over a reload, the page starts in the first screen. The steps that are left would each be a dead tap on
+   * back, so we go to the first one; what is ahead of it goes with the next pushState. A history that does not move is numbered anew.
+   */
+  function rewind() {
+    const left = Number.isInteger(history.state?.tanky) ? history.state.tanky : 0;
+    if (left <= 0) { history.replaceState({ tanky: 0 }, ''); return; }
+    go(-left);
+    const mine = moving;
+    const timer = setTimeout(() => { if (moving === mine) { history.replaceState({ tanky: 0 }, ''); release(); } }, rewindMs);
+    mine.promise.then(() => clearTimeout(timer));
+  }
+
   onPop((state) => {
     const to = Number.isInteger(state?.tanky) ? state.tanky : 0;
-    if (to === depth()) { const m = moving; moving = null; m?.done(); return; }
-    if (moving) return; // an older step of our own; the last one ends at depth()
+    if (moving && !tapped && to > depth()) return; // an older step of our own; the last one ends at depth()
+    tapped = false;
+    release();
+    if (to === depth()) return;
     if (to > depth()) { go(depth() - to); return; } // the browser's forward button: there is nothing there any more
     const e = top();
     if (to === depth() - 1 && !isOver(e) && e.screen?.back?.() === true) { go(depth() - to); return; } // dealt with in the screen: the entry stays
@@ -122,27 +156,37 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
 
   const api = {
     async start(route, params = {}) {
-      history.replaceState({ tanky: 0 }, '');
       const entry = { route, params, kind: 'screen' };
       stack = [entry];
+      rewind();
       const ok = await build(entry);
       if (ok) arrange();
       return ok;
     },
-    open: (route, params = {}) => push({ route, params, kind: 'screen' }),
+    /** True when it is there. A second tap (the same route and params on top, or still loading) answers with the first. */
+    async open(route, params = {}) {
+      if (moving) await still(); // else at once: the history entry is made inside the tap
+      const had = stack.find((e) => (e === top() || !e.screen) && e.route === route && sameParams(e.params, params));
+      return had ? had.opened ?? true : push({ route, params, kind: 'screen' });
+    },
     async replace(route, params = {}) {
+      if (moving) await still();
       while (stack.length > 1 && isOver(top())) cutTo(depth() - 1);
       return swap(depth(), { route, params, kind: 'screen' });
     },
     dialog(route, params = {}) {
       return new Promise((answer) => {
         const entry = { route, params, kind: 'dialog', answer };
-        if (top() && isOver(top())) swap(depth(), entry); else push(entry);
+        if (moving) { still().then(() => put(entry)); return; }
+        put(entry);
       });
     },
     back() {
       if (moving) return; // a second tap while the first is on its way
-      if (depth() > 0) history.back(); else top()?.screen?.back?.();
+      if (depth() === 0) { top()?.screen?.back?.(); return; }
+      hold();
+      tapped = true;
+      history.back();
     },
     async home(params = {}) {
       cutTo(0);

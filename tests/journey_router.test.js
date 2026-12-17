@@ -12,14 +12,14 @@ function fakeHistory() {
     replaceState(s) { list[at] = s; },
     go: move, back: () => move(-1), forward: () => move(1),
     onPop(fn) { pop = fn; },
-    get length() { return list.length; }, get at() { return at; },
+    get state() { return list[at]; }, get length() { return list.length; }, get at() { return at; },
   };
   return h;
 }
 const settle = () => new Promise((r) => setTimeout(r, 15));
 
 function setup(over = {}) {
-  const history = fakeHistory(), log = [], shown = new Set(), errors = [];
+  const history = over.history ?? fakeHistory(), log = [], shown = new Set(), errors = [];
   const kinds = { ask: 'dialog', ask2: 'dialog', settings: 'sheet' };
   const screens = {};
   const load = over.load ?? (async (route) => ({
@@ -119,6 +119,112 @@ test('two quick taps on back go one step', async () => {
   await router.open('unit');
   screens.unit.ctx.close(); router.back(); await settle();
   assert.deepEqual(router.stack, ['hangar', 'loadout']);
+});
+
+test('two taps on back in one tick go one step; the next tap works again', async () => {
+  const { router, history } = setup();
+  await router.start('hangar');
+  await router.open('loadout');
+  await router.open('unit');
+  router.back(); router.back(); await settle();
+  assert.deepEqual(router.stack, ['hangar', 'loadout']);
+  assert.equal(history.at, 1);
+  router.back(); await settle();
+  assert.deepEqual(router.stack, ['hangar']);
+  assert.equal(history.at, 0);
+});
+
+test('open, back and open in one tick: the last one is there', async () => {
+  const { router, history, shown } = setup();
+  await router.start('hangar');
+  router.open('loadout'); router.back(); router.open('unit'); await settle();
+  assert.deepEqual(router.stack, ['hangar', 'unit']);
+  assert.deepEqual([...shown], ['unit']);
+  assert.equal(history.at, 1);
+});
+
+test('a dialog, a replace or home right after back does not get lost', async () => {
+  const at = async (act) => {
+    const s = setup();
+    await s.router.start('hangar');
+    await s.router.open('loadout');
+    await s.router.open('unit');
+    s.router.back(); act(s); await settle();
+    assert.equal(s.history.at, s.router.stack.length - 1, 'the history is where the stack is');
+    return s.router.stack;
+  };
+  assert.deepEqual(await at(({ router }) => { router.dialog('ask'); }), ['hangar', 'loadout', 'ask']);
+  assert.deepEqual(await at(({ router }) => { router.replace('look'); }), ['hangar', 'look']);
+  assert.deepEqual(await at(({ router }) => { router.home(); }), ['hangar']);
+  assert.deepEqual(await at(({ screens }) => { screens.unit.ctx.close(); }), ['hangar', 'loadout'], 'back and close are the same step');
+  assert.deepEqual(await at(({ router }) => { router.home(); router.open('look'); }), ['hangar', 'look']);
+});
+
+test('back twice by the phone while the router moves the history itself: both count', async () => {
+  const { router, history, screens } = setup();
+  await router.start('hangar');
+  await router.open('loadout');
+  router.dialog('ask'); await settle();
+  screens.ask.ctx.close(); history.back(); await settle();
+  assert.deepEqual(router.stack, ['hangar']);
+  assert.equal(history.at, 0);
+  await router.open('unit');
+  assert.deepEqual(router.stack, ['hangar', 'unit']);
+});
+
+test('the same screen on top or still loading is not opened again; with other params it is', async () => {
+  let release;
+  const make = (route) => ({ route, kind: 'screen', create: () => ({ el: route }) });
+  const { router, history } = setup({ load: (route) => (route === 'slow' ? new Promise((r) => { release = () => r(make(route)); }) : Promise.resolve(make(route))) });
+  await router.start('hangar');
+  await router.open('hangar');
+  assert.deepEqual(router.stack, ['hangar']);
+  const taps = [router.open('slow', { kind: 'lynx' }), router.open('slow', { kind: 'lynx' })];
+  await settle(); release();
+  assert.deepEqual(await Promise.all(taps), [true, true], 'the second tap answers with the first');
+  assert.deepEqual(router.stack, ['hangar', 'slow']);
+  assert.equal(await router.open('slow', { kind: 'lynx' }), true);
+  assert.equal(history.at, 1);
+  await router.open('unit', { kind: 'lynx' });
+  await router.open('unit', { kind: 'light' });
+  assert.deepEqual(router.stack, ['hangar', 'slow', 'unit', 'unit']);
+  router.back(); router.open('unit', { kind: 'light' }); await settle();
+  assert.equal(router.stack.length, 4, 'closed first, so it opens again');
+});
+
+test('after a reload two screens deep the first back in the hangar leaves the page', async () => {
+  const history = fakeHistory();
+  const before = setup({ history });
+  await before.router.start('hangar');
+  await before.router.open('loadout');
+  await before.router.open('unit');
+  assert.equal(history.at, 2);
+  const { router } = setup({ history }); // a new page on the same history: the browser keeps it over a reload
+  await router.start('hangar'); await settle();
+  assert.deepEqual(router.stack, ['hangar']);
+  assert.equal(history.at, 0);
+  await router.open('look');
+  assert.equal(history.length, 2, 'the old steps are gone');
+  router.back(); await settle();
+  assert.deepEqual(router.stack, ['hangar']);
+  history.back(); await settle();
+  assert.equal(history.left, true);
+});
+
+test('after a reload a tap before the history is back waits for it; a history that does not move holds nothing up', async () => {
+  const history = fakeHistory();
+  const before = setup({ history });
+  await before.router.start('hangar');
+  await before.router.open('loadout');
+  const { router } = setup({ history });
+  router.start('hangar'); router.open('unit'); await settle();
+  assert.deepEqual(router.stack, ['hangar', 'unit']);
+  assert.equal(history.at, 1);
+  const stiff = { state: { tanky: 3 }, pushState() {}, replaceState(s) { this.state = s; }, go() {}, back() {} };
+  const other = createRouter({ history: stiff, onPop() {}, load: async (route) => ({ route, create: () => ({ el: route }) }), view: { add() {}, show() {}, hide() {}, remove() {} }, rewindMs: 10 });
+  await other.start('hangar');
+  assert.equal(await other.open('unit'), true);
+  assert.deepEqual(stiff.state, { tanky: 0 });
 });
 
 test('back while a screen still loads: it never shows; files that cannot be had leave no step', async () => {
