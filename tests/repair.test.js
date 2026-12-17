@@ -15,13 +15,13 @@ import { orderRepair, repairDoor, repairDoorFor, repairCostPerHp } from '../src/
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LEVELS = ['island_01', 'island_02', 'island_03'];
+const LEVELS = ['island_01', 'island_02', 'valley_01'];
 const levels = {};
 before(async () => { for (const n of LEVELS) levels[n] = await loadLevelFromDisk(ROOT, n); });
 const secs = (n) => Math.round(n / SIM_DT);
 
 /** A duel on `name` with `hps` hit points of side-0 light tanks standing 25 m in front of the base. */
-function setup(hps = [40], { name = 'island_03', side = 0, kind = 'light' } = {}) {
+function setup(hps = [40], { name = 'valley_01', side = 0, kind = 'light' } = {}) {
   const level = levels[name], site = level.baseSites[side], dir = side ? -1 : 1;
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
   m.tanks = [];

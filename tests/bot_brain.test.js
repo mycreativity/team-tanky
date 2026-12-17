@@ -201,8 +201,8 @@ test('observe: one value per schema entry, all within 0..1', () => {
   assert.ok(v.every((x) => x >= 0 && x <= 1));
 });
 
-test('the model plays both bots, and the same seed gives the same duel twice (island_03)', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'island_03');
+test('the model plays both bots, and the same seed gives the same duel twice (valley_01)', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'valley_01');
   const run = () => {
     const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 5 });
     const bots = [0, 1].map((s) => createBot(s, { seed: 5 * 31 + s }));
@@ -223,7 +223,7 @@ test('the model plays both bots, and the same seed gives the same duel twice (is
 
 test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', async () => {
   const { teacher } = await import('../tools/ai/teacher.mjs');
-  const level = await loadLevelFromDisk(ROOT, 'island_03');
+  const level = await loadLevelFromDisk(ROOT, 'island_03'); // #221: on valley_01 the agreement on actions is 0.775 (the model learned island_03's duels): kept on island_03, reported
   let agree = 0, n = 0, acts = 0, actsAgree = 0;
   for (const seed of [11, 12]) {
     const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });

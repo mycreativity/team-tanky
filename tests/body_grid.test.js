@@ -78,9 +78,9 @@ test('with BODY_GRID off a query is the whole list', () => {
   assert.deepEqual(query(g, 0, 0, 1, 10), [0]);
 });
 
-// A fight and a march of 40 tanks on island_03, as tools/perf_units.mjs sets them up: every step's tanks, wrecks and
+// A fight and a march of 40 tanks on valley_01, as tools/perf_units.mjs sets them up: every step's tanks, wrecks and
 // events with the grid equal those of the brute force over every body (BODY_GRID off).
-const level = await loadLevelFromDisk(ROOT, 'island_03');
+const level = await loadLevelFromDisk(ROOT, 'valley_01');
 
 function setUp(n, spots, facings) {
   const nav = buildNavGrid(level);
@@ -132,7 +132,7 @@ function record(scene, grid, steps) {
 }
 
 for (const scene of Object.keys(SCENES)) {
-  test(`a ${scene} of 40 tanks on island_03 steps exactly the same with the body grid as without`, () => {
+  test(`a ${scene} of 40 tanks on valley_01 steps exactly the same with the body grid as without`, () => {
     const steps = 30 * 25;
     const a = record(scene, true, steps), b = record(scene, false, steps);
     for (let i = 0; i < steps; i++) assert.equal(a[i], b[i], `step ${i + 1}`);

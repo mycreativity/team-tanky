@@ -132,7 +132,7 @@ test('incremental labels equal a full relabel after random blasts, fellings, cle
   for (const k of ['blasts', 'fellings', 'clears', 'wrecks', 'shoves', 'tows']) assert.ok(did[k] >= 3, `${k}: ${did[k]}`);
 });
 
-for (const name of ['island_03']) { // the one level in use (the owner, #92)
+for (const name of ['valley_01']) { // the one level in use (the owner, #92)
   test(`incremental labels equal a full relabel on ${name}, buildings through orderPlace, salvage grid included (3 seeds)`, async () => {
     const { loadLevelFolder } = await import('./helpers/level_folder.js');
     const { level } = await loadLevelFolder(name);

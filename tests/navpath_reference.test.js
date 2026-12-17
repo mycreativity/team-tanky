@@ -1,6 +1,6 @@
 // Issue #115: the faster route search (src/sim/navpath.js searchCells, searchFelling, CellHeap) gives the same routes as
 // before, bit for bit: the same points, the same cost (Object.is) and the same fells as the frozen old version
-// (tests/helpers/navpath_old.js), for every route profile of the kinds, on island_03 (also after wrecks block cells),
+// (tests/helpers/navpath_old.js), for every route profile of the kinds, on valley_01 (also after wrecks block cells),
 // and with the Bison's felling search on a fixture level with sparse pines; and the heap pops in the old lazy heap's
 // order where priorities tie (on real ground ties almost never happen, so the routes alone would not catch a wrong tie order).
 import { test } from 'node:test';
@@ -51,21 +51,21 @@ function compare(nav, list, ks) {
   return found;
 }
 
-/** island_03's nav as a match has it: with its fellable pines (nav.fellTree), so the heavy profile runs the felling search. */
+/** valley_01's nav as a match has it: with its fellable pines (nav.fellTree), so the heavy profile runs the felling search. */
 async function island03() {
-  const { level } = await loadLevelFolder('island_03');
+  const { level } = await loadLevelFolder('valley_01');
   const nav = createMatch(level, buildNavGrid(level), { opening: false, combat: false }).nav;
-  assert.ok(nav.fellTree && nav.fellTree.some((v) => v > 0), 'island_03 has fellable pines');
+  assert.ok(nav.fellTree && nav.fellTree.some((v) => v > 0), 'valley_01 has fellable pines');
   return nav;
 }
 
-test('island_03: every route profile finds the same routes as the old search, to the last bit', async () => {
+test('valley_01: every route profile finds the same routes as the old search, to the last bit', async () => {
   const nav = await island03();
   const found = compare(nav, pairs(nav, 120, 115), profiles());
   assert.ok(found > 200, `only ${found} routes found`);
 });
 
-test('island_03 with wrecks blocking cells: the same routes as the old search', async () => {
+test('valley_01 with wrecks blocking cells: the same routes as the old search', async () => {
   const nav = await island03();
   const rnd = mulberry32(7), w = (nav.nx - 1) * nav.cell, h = (nav.nz - 1) * nav.cell;
   for (let i = 0; i < 60; i++) blockCircle(nav, nav.minX + rnd() * w, nav.minZ + rnd() * h, 3 + rnd() * 4);

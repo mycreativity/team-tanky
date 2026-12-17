@@ -264,9 +264,9 @@ test('visibleTo: a target within one cell is seen (no ray steps), a dead-flat li
   assert.equal(seesTank(m, 0, m.tanks[1]), true);
 });
 
-test('grid vs visibleTo on island_03: at most 5 % of the lit cells differ (seeded random viewers)', async () => {
+test('grid vs visibleTo on valley_01: at most 5 % of the lit cells differ (seeded random viewers)', async () => {
   const { loadLevelFolder } = await import('./helpers/level_folder.js');
-  const { level: lv } = await loadLevelFolder('island_03');
+  const { level: lv } = await loadLevelFolder('valley_01');
   const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', opening: false, seed: 3 });
   const base = m.tanks.find((t) => t.side === 0) ?? { ...m.tanks[0], side: 0 };
   let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
