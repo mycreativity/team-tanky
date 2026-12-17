@@ -454,6 +454,31 @@ export function emitBlast(fx, type, x, y, z, floor, rand, scale = 1) {
   if (COLUMN[type]) startColumn(fx, type, x, Math.max(floor, y - 0.5), z, floor, scale);
 }
 
+/** A falling building's dust (#255), besides its 'destroyed' blast: [kind, puffs per 100 m2 of footprint, size factor, speed out, speed up, height they start at, as shares of the building's]. */
+export const COLLAPSE = [['haze', 40, 2.3, 1.5, 1.2, 0.1, 1], ['dust', 14, 2, 9, 0.5, 0, 0.05], ['dirt', 9, 2, 6, 8, 0, 0.5], ['metal', 7, 2, 7, 10, 0, 0.6]];
+
+/**
+ * A building that falls: dust that fills its whole footprint up to its height, thick enough to change the model in (ruin_fall.js), rolling out
+ * over the ground, and some flying pieces. `s`: {x, z, heading, length, width, height}, over ground `floor`. Counts times the preset's
+ * scale and the view's thin. Returns the particles born.
+ */
+export function emitCollapse(fx, s, floor, rand) {
+  const c = Math.cos(s.heading), n = Math.sin(s.heading), area = (s.length * s.width) / 100;
+  let born = 0;
+  for (const [kind, per, size, out, up, low, high] of COLLAPSE) {
+    const soft = K[kind] < SOLID_FROM;
+    for (let k = Math.max(1, Math.round(per * area * fx.scale * fx.thin)); k > 0; k--) {
+      let u = rand() * 2 - 1, v = rand() * 2 - 1;
+      if (kind === 'dust') { const edge = Math.max(Math.abs(u), Math.abs(v)) || 1; u /= edge; v /= edge; } // from the foot of the walls, outwards
+      const x = (u * s.length) / 2, z = (v * s.width) / 2, l = Math.hypot(x, z) || 1, o = out * lerp(rand(), 0.4, 1);
+      spawn(fx, kind, s.x + x * c - z * n, floor + 0.3 + lerp(rand(), low, high) * s.height, s.z + x * n + z * c,
+        ((x * c - z * n) / l) * o, up * lerp(rand(), 0.35, 1), ((x * n + z * c) / l) * o, floor, rand, size * (soft ? fx.thinSize : 1));
+      born++;
+    }
+  }
+  return born;
+}
+
 const COLUMN_TYPES = Object.keys(COLUMN);
 
 /** An explosion's column of `type` (COLUMN) rising from (x, y, z) over ground `floor`. Returns its emitter. */

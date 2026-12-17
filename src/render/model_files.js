@@ -28,6 +28,13 @@ export const matchModelNames = (group, id, declared = LOD3) => matchLevels(group
 
 /** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1, 2 or 3. */
 export const modelName = (group, id, lod) => `${group}/${id}/${id}_lod${lod}`;
+/** The buildings with a ruin model of their own (#255); any other's ruin is its standing model, burnt. The kit's twin: model_files.py RUINS. */
+export const RUINS = Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket']);
+export const hasRuin = (id) => RUINS.includes(id);
+/** The name of a building's ruin model: `buildings/plant/plant_ruin_lod1` (near, also in the medium band) or `_lod3` (far). */
+export const ruinName = (id, lod) => `${BUILDINGS}/${id}/${id}_ruin_lod${lod}`;
+/** The ruin's one small mask, for both levels: `buildings/plant/plant_ruin_lod1_mask`. */
+export const ruinMaskName = (id) => `${ruinName(id, 1)}_mask`;
 /** The name of the mask baked for a level: `units/heavy/heavy_lod1_mask`. */
 export const maskName = (group, id, lod) => `${modelName(group, id, lod)}_mask`;
 /** The site path of a buy picture: `assets/ui/units/heavy.png`. */

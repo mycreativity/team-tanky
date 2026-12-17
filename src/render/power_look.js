@@ -9,8 +9,8 @@
 //                  in the shade too; no shadow
 //   flag           a mover (stage.addMover), never a static caster: the stage sets a static caster's `visible` itself. The pole's cloth in the player's colour with the player's sticker on both sides: its material needs the emblem atlas
 //                  (createTankMaterial's `emblems`, loadTankEmblems); without it the cloth is plain. Let it receive no shadow (a thin double sheet).
-// Rising, damaged and ruin are the Workshop's: the rising cut over HEIGHT, the damage smoke, uChar with the sink and the tilt. A ruin shows no lights and
-// no flag, and the Tank Works' hull has come down (RUIN_DROP).
+// Rising and damaged are the Workshop's: the rising cut over HEIGHT, the damage smoke. The ruin is a model of its own (#255, ruin_fall.js); until it is
+// loaded the old one stands in: the standing model burnt (uChar), sunk and tilted, without lights and flag, the Tank Works' hull down (RUIN_DROP).
 
 /** Per model: `height` (metres over the floor: the rising cut must reach it, so the kind's `height` in the sim's table is at least this, or the view
  * cuts at this one instead), `roof` (where the damage smoke comes from; not from the stack's top), and what shows that it works (powerLook `works`):
@@ -42,7 +42,7 @@ export const lampPulse = (t, seed = 0) => LAMP.low + (1 - LAMP.low) * (0.5 + 0.5
 
 /** Where the crane may go from its rest, metres: the bridge (and the trolley with it) along u, the trolley along v. */
 export const CRANE = { from: -5.2, to: 0.2, sway: 0.09, speed: 0.7, pause: 4 };
-/** Metres the hull on the crane hangs lower in a ruin (it lies on the pad). */
+/** Metres the hull on the crane hangs lower in the old, burnt ruin (it lies on the pad). */
 export const RUIN_DROP = 1.9;
 
 /** The crane after `seconds` of work: {u, v} offsets from the rest. It rolls back along the yard, waits, rolls out again and waits. Count the seconds only
