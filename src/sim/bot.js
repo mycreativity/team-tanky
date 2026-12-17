@@ -115,7 +115,7 @@ import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
-import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
+import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, canMake, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { hqSite, pickSite } from './bot_build.js';
 import { lookAtPower, plantGoal, weakCable } from './bot_raid.js';
@@ -146,6 +146,7 @@ import { aimScorer, bestAim } from './artillery.js';
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
 const P = { ...{ w0: 3, w1: 6, t1: 600, join: 3, quit: 2, beetle: 1, auto: 1, spend: 150000, mend: 0.6, waves: 0, gate: 1, flank: 0.67, span: 0.33, plant: 1, cable: 1 }, ...JSON.parse(globalThis.process?.env?.BOTP ?? '{}') }; // TEMPORARY tuning knobs
 const forceAt = (now) => Math.round(P.w0 + (P.w1 - P.w0) * Math.min(1, now / P.t1));
+const BISON_EVERY = 3; // Lynxes for each Bison it buys with idle money
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
 const FIRST_THINK = [1, 3]; // seconds into the match of the first think (drawn)
 const MAX_ORDERS = 3; // orders one think returns at most
@@ -174,6 +175,7 @@ const THREAT_R = 60; // metres from the own HQ: an enemy seen this close is a th
 const PLACE_DROPPED = 3; // seconds after which an unreported placement counts as dropped by the driver
 const SAME_PLACE = 2; // metres within which two places for a building are the same one
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
+const SITE_RETRY = 60; // seconds before the base rules look for a place again after none was found
 const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
 const PLANT_NEAR = 14; // metres from an own building at most where it puts a Plant: well inside RULES.power.freeCable, so its cable comes by itself
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
@@ -247,6 +249,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let threatAt = -Infinity; // the last match time an enemy was seen within THREAT_R of its HQ
   let placeAt = -Infinity, upgradeAt = -Infinity; // match times before which no placement / upgrade is tried again
   let wsHadAt = -Infinity; // the last think its Workshop stood (or rose)
+  let noSite = null; // the kind the last search found no place for
   let siteAt = -Infinity; // match time before which baseStep looks for no site
   const tried = []; // the places {x, z} it ordered a building on where none has started: not taken again (siteFor)
   const told = new Map(); // enemy building id -> whether it had power when last in sight (bot_raid.js)
@@ -415,12 +418,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
       f.owed += Math.max(spent, reserve); // what the base rules order in this think or save for is not there to spend
       const mask = maskOf(f);
-      if (P.gate && f.fighting < forceAt(now)) mask[ACTION.attack_enemy] = false;
+      if (!policy && P.gate && f.fighting < forceAt(now)) mask[ACTION.attack_enemy] = false;
       const obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
-      if (P.auto && f.fighting >= forceAt(now) && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
-      else if (P.spend && (a === ACTION.wait) && f.money - f.owed >= P.spend) a = [ACTION.buy_lynx, ACTION.buy_light].find((k) => mask[k]) ?? a;
+      if (!policy && P.auto && f.fighting >= forceAt(now) && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
+      else if (!policy && P.spend && (a === ACTION.wait) && f.money - f.owed >= P.spend) a = spareBuy(f, mask) ?? a;
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
@@ -577,13 +580,14 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
   /** The base rules (bot_base.js) in this think: one order, or null. */
   function baseStep(match, known, now) {
-    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), canTry: now >= siteAt, site: (kind) => {
+    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), calm: now - threatAt > THREAT_FOR, hurtAt: lastHit({ hqHurtAt, wsHurtAt }), canTry: now >= siteAt, siteless: (kind) => noSite === kind, site: (kind) => {
       const far = (s) => kind === 'plant' && !match.structures.some((b) => b.side === side && !b.ruin && gapOf(b, footprint(match.level, kind, s.x, s.z)) <= PLANT_NEAR); // near enough to be joined by itself
       return siteFor(match, (skip) => pickSite(match, side, kind, STRUCTURES[kind].group === 'turret' ? 'front' : 'behind', (s) => skip(s) || far(s) || danger(known, s, now)));
     } });
     reserve = r.reserve;
     if (r.tried) {
-      siteAt = now + PLACE_RETRY;
+      siteAt = now + (r.order ? PLACE_RETRY : SITE_RETRY);
+      noSite = r.order ? null : r.tried;
       if (r.tried === 'workshop') siteless = !r.order;
       if (r.order) placingAt = now;
     }
@@ -789,6 +793,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       mortars: ownedCount(match, side, 'mortar'), // issue #139: own Beetles live or queued (own_mortar)
       lynxes: ownedCount(match, side, 'lynx'), // issue #140: own Lynxes live or queued (own_lynx)
     };
+  }
+
+  /** What idle money buys: a Lynx, after BISON_EVERY of them a Bison (it waits for its price), without a Tank Works a Jackal; null: nothing now. */
+  function spareBuy(f, mask) {
+    if (canMake(f, 'heavy') && (f.own.heavy ?? 0) * BISON_EVERY < f.lynxes) return mask[ACTION.buy_heavy] ? ACTION.buy_heavy : null;
+    return [ACTION.buy_lynx, ACTION.buy_light].find((k) => mask[k]) ?? null;
   }
 
   /** Carries out macro action `a` (ACTIONS): returns its order, or null (a posture or a scout send needs none; no site found). */

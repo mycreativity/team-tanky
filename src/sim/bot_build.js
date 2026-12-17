@@ -4,6 +4,7 @@
 // So the cables are short and mostly free, the Mules lose no time on the road, and one launcher and one muster guard all of it.
 //   'behind'  the Workshop, the Tank Works and the Plant: beside and behind the HQ, never nearer to the enemy's start point than it
 //   'front'   the turrets: before the base, one to each side of the way in, high ground first
+// With no such place it takes one anywhere round the HQ, on the looser ground a player may build on.
 // The HQ goes near the start point (hqSite), its front towards the enemy. What is built when: bot_base.js and the model.
 
 import { sampleHeight } from '../world/level.js';
@@ -12,7 +13,7 @@ import { plannedOf } from './jobs.js';
 import { canPlace, frontDir, hqOf } from './structures.js';
 
 export const FULL_CHECKS = 10; // candidates checked with the 'cut' check per call at most
-const REACH = 100, STEP = 4; // metres from the HQ, and between two places of the lattice
+const REACH = 60, STEP = 4; // metres from the HQ, and between two places of the lattice
 const HQ_REACH = 48, HQ_STEP = 4; // the same for the HQ
 const HQ_BACK = 16; // metres behind the start point where the HQ stands by preference: its units come out on open ground
 const HIGH_GROUND = 3; // metres nearer to its place one metre of height is worth for a turret
@@ -51,14 +52,14 @@ export function pickSite(match, side, kind, prefer = 'behind', skip = () => fals
   if (!hq) return null;
   const enemy = baseOf(match.level, 1 - side), dir = frontDir(match.level, side), far = Math.hypot(hq.x - enemy.x, hq.z - enemy.z);
   const turret = prefer === 'front', places = turret ? PLACES.turret : PLACES[kind] ?? PLACES.workshop;
-  const sites = [];
+  const sites = [], rest = [];
   for (const s of lattice(hq, REACH, STEP, dir)) {
-    const ahead = Math.hypot(s.x - enemy.x, s.z - enemy.z) < far;
-    if (ahead !== turret) continue;
-    const off = Math.min(...places.map(([u, v]) => Math.hypot(s.u - u, s.v - v)));
-    sites.push({ ...s, score: turret ? off - HIGH_GROUND * sampleHeight(match.level, s.x, s.z) : off });
+    const ahead = Math.hypot(s.x - enemy.x, s.z - enemy.z) < far, off = Math.min(...places.map(([u, v]) => Math.hypot(s.u - u, s.v - v)));
+    const site = { ...s, score: turret ? off - HIGH_GROUND * sampleHeight(match.level, s.x, s.z) : off };
+    rest.push(site);
+    if (ahead === turret) sites.push(site);
   }
-  return firstFit(match, side, kind, sites, dir, { strict: true }, skip);
+  return firstFit(match, side, kind, sites, dir, { strict: true }, skip) ?? firstFit(match, side, kind, rest, dir, {}, skip);
 }
 
 /** The place order for the HQ of `side` near its start point, on level ground without trees when there is some; null when there is no room. */

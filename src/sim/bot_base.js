@@ -12,7 +12,8 @@
 //   6. A second way for the power (secondRoute): once a Plant stands, a free Mule joins two buildings that stand near each other, where one cut would
 //      otherwise switch something off.
 // Saving: the price of what it cannot do without (a Mule, the HQ, the Workshop; a Tank Works or a Plant that fell) is kept back whole. For the Tank Works, the
-// first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile.
+// first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
+// all of that goes to units, and while there is no place for the building nothing is kept.
 
 import { incomeAt } from './money.js';
 import { onJob, plannedOf, powerFor } from './jobs.js';
@@ -21,8 +22,9 @@ import { RULES } from './rules.js';
 import { capCount, finishedOf, hqOf, liveStructure, placeTerms } from './structures.js';
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
-const TANK_WORKS_AT = 50; // seconds into the match from which it saves for the Tank Works: the first gun unit comes first
-const TURRETS_AT = JSON.parse(globalThis.process?.env?.BOTT ?? '[330, 480]'); // seconds into the match from which it wants one turret, two, ...
+const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the Tank Works at the latest: before that, as soon as a first gun unit is bought
+const TURRETS_AT = JSON.parse(globalThis.process?.env?.BOTT ?? '[330, 480]');
+const RAID_GAP = 60, TURRETS_MAX = 4; // seconds into the match from which it wants one turret, two, ...
 const DANGER_R = 50; // metres from an enemy gun seen lately within which no Mule is sent to build
 const DANGER_FOR = 8; // seconds such an enemy counts after it left sight
 const ROUTE_MAX = 30; // metres between two buildings a second cable may join
@@ -30,8 +32,8 @@ const JOB_RETRY = 25; // seconds before a Mule is sent again to a building or a 
 const ROUTE_RETRY = 45; // seconds before the second way is looked for again after a try
 const NEED = ['hq', 'workshop', 'tankWorks', 'plant']; // what to go on with first; the turrets after these
 
-/** The state of the rules for one match: since when a building is wanted, which kinds it has had, when the second way was last tried, and when a Mule was sent to what (id -> time). */
-export const createBase = () => ({ wanted: null, since: 0, had: new Set(), routeAt: 0, sent: new Map() });
+/** The state of the rules for one match: since when a building is wanted, which kinds it has had, whether it ever had a gun unit (a Hare only scouts), when the second way was last tried, and when a Mule was sent to what (id -> time). */
+export const createBase = () => ({ wanted: null, since: 0, had: new Set(), armed: false, raids: 0, raidAt: -Infinity, routeAt: 0, sent: new Map(), kept: 0 });
 
 /** The own Mules, also one in a door. */
 const mulesOf = (match, side) => match.tanks.filter((t) => t.side === side && t.kind === 'salvage' && t.hp > 0);
@@ -42,9 +44,9 @@ export const danger = (known, p, now) => known.some((e) => RULES[e.kind].range >
 
 /**
  * The rules above for `side` in this think. `view` {now, known, state (createBase), placing (a placement is on its way to be carried out), canTry (a site may be
- * looked for now), site(kind) -> a place order or null}. Returns {order: the order or null, reserve: money to leave alone, tried: the kind a site was looked for}.
+ * looked for now), calm (no enemy near its base lately), siteless(kind) (the last search found no place), site(kind) -> a place order or null}. Returns {order: the order or null, reserve: money to leave alone, tried: the kind a site was looked for}.
  */
-export function baseRules(match, side, { now, known, state, placing, canTry, site }) {
+export function baseRules(match, side, { now, known, state, placing, calm, hurtAt, canTry, siteless, site }) {
   const mules = mulesOf(match, side), hq = hqOf(match, side), money = match.money[side];
   for (const s of match.structures) if (s.side === side && s.built >= 1) state.had.add(s.kind);
   if (!mules.length) {
@@ -52,10 +54,12 @@ export function baseRules(match, side, { now, known, state, placing, canTry, sit
     const coming = finishedOf(match, side, 'hq').build.queue.includes('salvage') || finishedOf(match, side, 'hq').build.ready.includes('salvage');
     return { order: !coming && money >= RULES.cost.salvage ? { type: 'buy', kind: 'salvage', why: 'mule' } : null, reserve: coming ? 0 : RULES.cost.salvage };
   }
+  if (match.tanks.some((t) => t.side === side && t.hp > 0 && RULES[t.kind].range > 0 && t.kind !== 'buggy')) state.armed = true;
+  if (hurtAt > state.raidAt + RAID_GAP) { state.raids++; state.raidAt = hurtAt; }
   const planned = plannedOf(match, side), ordered = (kind) => planned.some((j) => j.kind === kind);
-  const kind = hq || ordered('hq') ? wanted(match, side, now, ordered) : 'hq';
-  if (kind !== state.wanted) { state.wanted = kind; state.since = now; }
-  const reserve = kind ? saved(match, side, kind, state, now) : 0, out = (order) => ({ order, reserve });
+  const kind = hq || ordered('hq') ? wanted(match, side, now, ordered, state) : 'hq';
+  if (kind !== state.wanted) { state.wanted = kind; state.since = now; state.kept = 0; }
+  const reserve = kind && !siteless(kind) ? saved(match, side, kind, state, now, calm) : 0, out = (order) => ({ order, reserve });
   const again = (id) => now - (state.sent.get(id) ?? -Infinity) >= JOB_RETRY;
   const free = mules.some((t) => !t.jobs.length), idle = mules.some((t) => !onJob(t));
   if (idle) {
@@ -73,7 +77,7 @@ export function baseRules(match, side, { now, known, state, placing, canTry, sit
     const o = site(kind);
     return { order: o && { ...o, why: 'build' }, reserve: o ? reserve : 0, tried: kind };
   }
-  if (free && now >= state.routeAt && state.had.has('plant') && !known.some((e) => hq && danger([e], hq, now))) {
+  if (free && !mules.some((t) => t.jobs.some((j) => j.type === 'cable')) && now >= state.routeAt && state.had.has('plant') && !known.some((e) => hq && danger([e], hq, now))) {
     state.routeAt = now + ROUTE_RETRY;
     const way = secondRoute(match, side);
     if (way && money >= way.cost) return out({ type: 'join', a: way.a, b: way.b, why: 'route' });
@@ -82,20 +86,21 @@ export function baseRules(match, side, { now, known, state, placing, canTry, sit
 }
 
 /** The kind the side builds next, or null: the HQ stands, rises or is ordered. */
-function wanted(match, side, now, ordered) {
+function wanted(match, side, now, ordered, state) {
   const has = (kind) => capCount(match.structures, side, kind) > 0 || ordered(kind);
   if (!has('workshop')) return 'workshop';
-  if (!has('tankWorks')) return now >= TANK_WORKS_AT && finishedOf(match, side, 'workshop') ? 'tankWorks' : null;
+  if (!has('tankWorks')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'workshop') ? 'tankWorks' : null;
   if (powerFor(match, side, 'plant', hqOf(match, side) ?? match.structures[0]).spare < RULES.power.use) return ordered('plant') ? null : 'plant';
   const turrets = capCount(match.structures, side, 'gunTurret');
-  return !ordered('gunTurret') && turrets < TURRETS_AT.filter((at) => now >= at).length ? 'gunTurret' : null;
+  return !ordered('gunTurret') && turrets < (TURRETS_AT.raids ? Math.min(TURRETS_AT.raids, state.raids) : TURRETS_AT.filter((at) => now >= at).length) ? 'gunTurret' : null;
 }
 
-/** The money kept back for `kind`, wanted since `state.since` (see the header). */
-function saved(match, side, kind, state, now) {
+/** The money kept back for `kind`, wanted since `state.since` (see the header); `calm`: no enemy near its base lately. */
+function saved(match, side, kind, state, now, calm) {
   const { cost } = placeTerms(match, side, kind);
   if (kind === 'hq' || kind === 'workshop' || state.had.has(kind) && kind !== 'gunTurret') return cost;
-  return Math.min(cost, Math.round((now - state.since) * incomeAt(now) * SAVE_SHARE));
+  if (!calm) { state.since = Math.max(state.since, now - (state.kept / Math.max(1, incomeAt(now) * SAVE_SHARE))); return 0; } // units first; what was saved counts again after it
+  return state.kept = Math.min(cost, Math.round((now - state.since) * incomeAt(now) * SAVE_SHARE));
 }
 
 /**

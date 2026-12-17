@@ -19,3 +19,6 @@ export function giveWorkshop(m, side, { level = 1, prefer = 'behind', kind = 'wo
 
 /** The same for a Tank Works (the Lynx and the Bison). */
 export const giveTankWorks = (m, side) => giveWorkshop(m, side, { kind: 'tankWorks' });
+
+/** The same for a Plant. */
+export const givePlant = (m, side) => giveWorkshop(m, side, { kind: 'plant' });
