@@ -5,13 +5,14 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { BASE_HQ } from '../src/world/level.js';
 import { RULES } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
-import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, stepMatch } from '../src/sim/match.js';
 import { orderAttack, arcLength, shellAt } from '../src/sim/combat.js';
 import { createHqs, damageHq, hqGap, hqId, isHqId, targetOf } from '../src/sim/hq.js';
 import { duelResult } from '../src/sim/result.js';
 import { createStats, tallyStep } from '../src/sim/stats.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const sited = (opts) => {
   const l = fixtureLevel(opts);
@@ -24,7 +25,7 @@ const sited = (opts) => {
 
 /** A match on `level` with only the `specs` tanks ({side, kind, x, z}). */
 function matchWith(level, specs, mode = 'sandbox') {
-  const m = createMatch(level, buildNavGrid(level), { mode, opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode, seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
   return m;
 }
@@ -68,7 +69,7 @@ test('orderAttack on the enemy HQ is ok, on the own HQ or a dead HQ is invalid',
   assert.deepEqual(orderAttack(m, 0, [id], -1), { ok: false, reason: 'invalid' });
   assert.deepEqual(orderAttack(m, 0, [id], -2), { ok: true });
   assert.equal(m.tanks[0].target, -2);
-  m.hqs[1].hp = 0;
+  hqOf(m, 1).hp = 0;
   assert.equal(targetOf(m, -2), null);
   assert.deepEqual(orderAttack(m, 0, [id], -2), { ok: false, reason: 'invalid' });
 });
@@ -76,7 +77,7 @@ test('orderAttack on the enemy HQ is ok, on the own HQ or a dead HQ is invalid',
 test('a light tank in range and sight of the HQ shoots it: hp falls by RULES.light.damage per shell and every shell hits', () => {
   for (const level of [sited(), fixtureLevel()]) {
     const m = matchWith(level, [{ side: 0, kind: 'light', x: 0, z: 0 }]);
-    const hq = m.hqs[1];
+    const hq = hqOf(m, 1);
     const t = m.tanks[0];
     hq.reload = Infinity; // its own launcher stays quiet here
     t.x = t.prevX = hq.x - hq.length / 2 - 20; t.z = t.prevZ = hq.z;
@@ -94,7 +95,7 @@ test('a light tank in range and sight of the HQ shoots it: hp falls by RULES.lig
 
 test('range counts to the footprint, not the centre', () => {
   const m = matchWith(sited(), [{ side: 0, kind: 'light', x: 0, z: 0 }]);
-  const hq = m.hqs[1], t = m.tanks[0];
+  const hq = hqOf(m, 1), t = m.tanks[0];
   t.x = t.prevX = hq.x - hq.length / 2 - (light - 1); t.z = t.prevZ = hq.z;
   assert.ok(Math.hypot(hq.x - t.x, hq.z - t.z) > light + 4);
   assert.ok(hqGap(hq, t.x, t.z) < light);
@@ -107,7 +108,7 @@ test('range counts to the footprint, not the centre', () => {
 test('a tank without line of sight to the HQ (a cliff between) chases until it sees it and then fires', () => {
   const level = sited({ cliffs: [{ x0: 345, z0: 40, x1: 352, z1: 170 }] });
   const m = matchWith(level, [{ side: 0, kind: 'light', x: 330, z: 141 }]);
-  const hq = m.hqs[1], t = m.tanks[0];
+  const hq = hqOf(m, 1), t = m.tanks[0];
   orderAttack(m, 0, [t.id], hq.id);
   const ev = run(m, 3000);
   assert.ok(ev.some((e) => e.type === 'shot'), 'it found a way to see the HQ and fired');
@@ -116,7 +117,7 @@ test('a tank without line of sight to the HQ (a cliff between) chases until it s
 
 test('auto-aim fires at an enemy HQ when no unit is a target (t61)', () => {
   const m = matchWith(sited(), [{ side: 0, kind: 'light', x: 0, z: 0 }]);
-  const hq = m.hqs[1], t = m.tanks[0];
+  const hq = hqOf(m, 1), t = m.tanks[0];
   hq.reload = Infinity; // its own launcher stays quiet here
   t.x = t.prevX = hq.x - hq.length / 2 - 10; t.z = t.prevZ = hq.z;
   const ev = run(m, 300);
@@ -126,11 +127,11 @@ test('auto-aim fires at an enemy HQ when no unit is a target (t61)', () => {
 
 test('the HQ at 0 hp adds destroyed(kind hq) and ends the match with winner = the other side, reason base', () => {
   const m = matchWith(sited(), [{ side: 0, kind: 'light', x: 200, z: 141 }, { side: 1, kind: 'light', x: 300, z: 141 }], 'duel');
-  damageHq(m, m.hqs[1], RULES.hq.hp - 1, 1);
-  assert.equal(m.hqs[1].hp, 1);
+  damageHq(m, hqOf(m, 1), RULES.hq.hp - 1, 1);
+  assert.equal(hqOf(m, 1).hp, 1);
   assert.equal(drainEvents(m).filter((e) => e.kind === 'hq').length, 0);
-  damageHq(m, m.hqs[1], 5, 1);
-  assert.equal(m.hqs[1].hp, 0);
+  damageHq(m, hqOf(m, 1), 5, 1);
+  assert.equal(hqOf(m, 1).hp, 0);
   const d = m.events.filter((e) => e.type === 'destroyed');
   assert.equal(d.length, 1);
   assert.equal(d[0].kind, 'hq');
@@ -143,18 +144,18 @@ test('the HQ at 0 hp adds destroyed(kind hq) and ends the match with winner = th
 
 test('two HQs at 0 hp in one step: draw; an HQ dying in the step the clock runs out: base wins', () => {
   const both = matchWith(sited(), [{ side: 0, kind: 'light', x: 200, z: 141 }], 'duel');
-  both.hqs[0].hp = 0; both.hqs[1].hp = 0;
+  hqOf(both, 0).hp = 0; hqOf(both, 1).hp = 0;
   stepMatch(both);
   assert.deepEqual(both.result, { winner: null, reason: 'draw' });
   const late = matchWith(sited(), [{ side: 0, kind: 'light', x: 200, z: 141 }], 'duel');
   late.time = RULES.matchTime;
-  late.hqs[0].hp = 10; // would lose on damage
-  late.hqs[1].hp = 0;
+  hqOf(late, 0).hp = 10; // would lose on damage
+  hqOf(late, 1).hp = 0;
   stepMatch(late);
   assert.deepEqual(late.result, { winner: 0, reason: 'base' });
   const late2 = matchWith(sited(), [], 'duel');
   late2.time = RULES.matchTime;
-  late2.hqs[0].hp = 0; // the side with more hp left loses nothing: the dead HQ loses
+  hqOf(late2, 0).hp = 0; // the side with more hp left loses nothing: the dead HQ loses
   stepMatch(late2);
   assert.deepEqual(late2.result, { winner: 1, reason: 'base' });
 });
@@ -162,13 +163,13 @@ test('two HQs at 0 hp in one step: draw; an HQ dying in the step the clock runs 
 test('at matchTime the HQ with less hp loses (damage); equal hp is a draw', () => {
   const m = matchWith(sited(), [], 'duel');
   m.time = RULES.matchTime - 1;
-  m.hqs[1].hp = 100;
+  hqOf(m, 1).hp = 100;
   assert.equal(duelResult(m), null);
   m.time = RULES.matchTime;
   assert.deepEqual(duelResult(m), { winner: 0, reason: 'damage' });
-  m.hqs[0].hp = 50;
+  hqOf(m, 0).hp = 50;
   assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' });
-  m.hqs[0].hp = 100;
+  hqOf(m, 0).hp = 100;
   assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'a draw on the clock (story 11: no winner, reason damage)');
 });
 
@@ -178,7 +179,7 @@ test('RULES.matchTime is 900 and duelStart is none, startMoney 200K', () => {
   assert.equal(RULES.startMoney, 200000);
   assert.equal(RULES.hq.hp, 1500);
   const l = fixtureLevel();
-  const m = createMatch(l, buildNavGrid(l), { mode: 'duel', opening: false, seed: 1 });
+  const m = hqMatch(l, buildNavGrid(l), { mode: 'duel', seed: 1 });
   assert.deepEqual(m.tanks, []);
   assert.deepEqual(m.money, [200000, 200000]);
 });
@@ -203,16 +204,16 @@ test('stats: the HQ destroyed event only sets hqLostAt (story 11)', () => {
 test('encodeFull and encodeSnap carry hq hit points', () => {
   const m = matchWith(sited(), [], 'duel');
   assert.deepEqual(encodeFull(m, 0).hq, [RULES.hq.hp, RULES.hq.hp]);
-  m.hqs[1].hp = 1234.5678;
+  hqOf(m, 1).hp = 1234.5678;
   assert.deepEqual(encodeSnap(m, [], 0, 0).hq, [RULES.hq.hp, 1234.57]);
   assert.deepEqual(encodeFull(m, 0).hq, [RULES.hq.hp, 1234.57]);
 });
 
 test('a destroyed HQ adds one soot mark of RULES.soot.hq at its footprint centre, once', () => {
   const m = matchWith(sited(), [{ side: 0, kind: 'light', x: 200, z: 141 }, { side: 1, kind: 'light', x: 300, z: 141 }]);
-  damageHq(m, m.hqs[1], RULES.hq.hp, 1);
-  damageHq(m, m.hqs[1], 5, 1); // already destroyed: nothing more
-  const h = m.hqs[1];
+  damageHq(m, hqOf(m, 1), RULES.hq.hp, 1);
+  damageHq(m, hqOf(m, 1), 5, 1); // already destroyed: nothing more
+  const h = hqOf(m, 1);
   assert.deepEqual(m.soot, [{ x: h.x, z: h.z, r: RULES.soot.hq }]);
   assert.deepEqual(m.events.filter((e) => e.type === 'soot'), [{ type: 'soot', x: h.x, z: h.z, r: RULES.soot.hq }]);
 });
@@ -224,7 +225,7 @@ function underFire(gap, { opts = {}, seed = 1, extra = [] } = {}) {
   const l = sited(opts);
   const hq = createHqs(l)[1];
   const m = matchWith(l, [{ side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - gap, z: hq.z }, ...extra]);
-  m.rng = createMatch(l, buildNavGrid(l), { mode: 'sandbox', opening: false, seed }).rng;
+  m.rng = hqMatch(l, buildNavGrid(l), { mode: 'sandbox', seed }).rng;
   return m;
 }
 const hqShots = (ev) => ev.filter((e) => e.type === 'shot' && e.id < 0);
@@ -249,7 +250,7 @@ test('the HQ does not fire at a tank out of range, out of sight, own side, or af
   own.tanks[0].side = 1;
   assert.equal(hqShots(run(own, 400)).length, 0, 'own side');
   const dead = underFire(20);
-  damageHq(dead, dead.hqs[1], RULES.hq.hp, 0);
+  damageHq(dead, hqOf(dead, 1), RULES.hq.hp, 0);
   assert.equal(hqShots(run(dead, 400)).length, 0, 'destroyed');
 });
 
@@ -285,7 +286,7 @@ test('#171: the HQ launcher never fires inside minRange 12, fires between minRan
   assert.ok(hqShots(run(underFire(d.minRange + 3), 400)).length >= 1, 'just outside it');
   assert.ok(hqShots(run(underFire(d.range - 3), 400)).length >= 1, 'near the range');
   const m = underFire(25, { extra: [{ side: 0, kind: 'heavy', x: 0, z: 0 }] }); // a second tank, far away (out of range)
-  const hq = m.hqs[1], t = m.tanks[0], far = m.tanks[1];
+  const hq = hqOf(m, 1), t = m.tanks[0], far = m.tanks[1];
   far.x = hq.x + 500; far.z = hq.z;
   run(m, 5);
   assert.equal(hq.lock, t.id, 'locked');
@@ -293,7 +294,7 @@ test('#171: the HQ launcher never fires inside minRange 12, fires between minRan
   run(m, 1);
   assert.equal(hq.lock, null, 'released: nothing else valid, it holds fire');
   const other = underFire(25, { extra: [{ side: 0, kind: 'heavy', x: 0, z: 0 }] });
-  const h2 = other.hqs[1], a = other.tanks[0], b = other.tanks[1];
+  const h2 = hqOf(other, 1), a = other.tanks[0], b = other.tanks[1];
   b.x = h2.x - h2.length / 2 - 30; b.z = h2.z + 3;
   run(other, 60);
   a.x = h2.x - h2.length / 2 - 2; a.z = h2.z;

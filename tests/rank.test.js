@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
 import { fireShell, hitChance } from '../src/sim/combat.js';
 import { creditKill, rankFor, valueOf } from '../src/sim/rank.js';
@@ -15,11 +15,12 @@ import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { decodeTank, encodeFull, decodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
 function setup(seed = 1) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed });
-  const h = m.hqs[0];
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed });
+  const h = hqOf(m, 0);
   const at = (dx, dz) => ({ x: h.x + dx, z: h.z + dz });
   const add = (side, kind, dx, dz = 0) => { const t = createTank({ id: m.nextId++, side, kind, ...at(dx, dz), heading: 0 }); m.tanks.push(t); return t; };
   m.tanks = [];

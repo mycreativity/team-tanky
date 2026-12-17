@@ -6,7 +6,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { BASE_HQ } from '../src/world/level.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { baseOf, createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { matchBusy } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { STRUCTURES, STRUCTURE_ID, canPlace, candidateHexes, capOf, damageStructure, orderPlace, structureMaxHp } from '../src/sim/structures.js';
@@ -22,6 +22,7 @@ import { structureStatus } from '../src/ui/options_bar.js';
 import { capCount } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const sited = (opts) => {
   const l = fixtureLevel(opts);
@@ -32,7 +33,7 @@ const sited = (opts) => {
   return l;
 };
 const matchWith = (level, specs = []) => {
-  const m = createMatch(level, buildNavGrid(level), { opening: false, seed: 1, scrap: false });
+  const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
   m.money = [1e8, 1e8];
   return m;
@@ -152,7 +153,7 @@ test('splash from a rocket turret hurts a second enemy unit next to the target',
 
 test('placement: 95 m from the HQ yes, 105 m no; within 100 m of the workshop; a turret is not an anchor; the cap counts both kinds', () => {
   const m = matchWith(sited({ island: [700, 200] }));
-  const hq = m.hqs[0];
+  const hq = hqOf(m, 0);
   const at = (d) => ({ x: hq.x + hq.length / 2 + d, z: hq.z + 6 });
   assert.ok(canPlace(m, 0, 'gunTurret', at(95).x, at(95).z, { connect: false }), '95 m');
   assert.ok(!canPlace(m, 0, 'gunTurret', at(105).x, at(105).z, { connect: false }), '105 m');
@@ -180,7 +181,7 @@ test('placement: 95 m from the HQ yes, 105 m no; within 100 m of the workshop; a
 test('a turret next to a workshop that is 90 m from the HQ: placement within 100 m of the workshop works', () => {
   const m = matchWith(sited({ island: [700, 200] }));
   const ws = giveWorkshop(m, 0);
-  const hq = m.hqs[0];
+  const hq = hqOf(m, 0);
   const p = { x: ws.x + 76, z: ws.z - 8 }; // away from the HQ, inside the level (canPlace refuses a spot off it)
   const nearWs = baseDistance(ws, p.x, p.z) <= 100, nearHq = baseDistance(hq, p.x, p.z) <= 100;
   assert.ok(nearWs && !nearHq);
@@ -285,7 +286,7 @@ test('the HQ\'s Hornet fires exactly as before story 05 (a seeded comparison, ha
   const h = createHash('sha1');
   for (const [gap, seed] of [[15, 1], [20, 3], [30, 5], [33, 9]]) {
     const l = sited(), hq = createHqs(l)[1];
-    const m = createMatch(l, buildNavGrid(l), { mode: 'sandbox', opening: false, seed });
+    const m = hqMatch(l, buildNavGrid(l), { mode: 'sandbox', seed });
     m.tanks = [mk({ id: m.nextId++, side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - gap, z: hq.z }), mk({ id: m.nextId++, side: 0, kind: 'light', x: hq.x - hq.length / 2 - gap - 6, z: hq.z + 5 })];
     for (let i = 0; i < 800; i++) { stepMatch(m); h.update(JSON.stringify(drainEvents(m))); }
   }

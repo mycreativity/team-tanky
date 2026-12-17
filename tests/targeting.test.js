@@ -5,10 +5,11 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { BASE_HQ } from '../src/world/level.js';
 import { RULES } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
-import { baseOf, createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { createHqs } from '../src/sim/hq.js';
 import { isSoft } from '../src/sim/combat.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf, hqsOf } from './helpers/hq.js';
 
 const sited = () => {
   const l = fixtureLevel();
@@ -22,7 +23,7 @@ const TOUGH = 1e6;
 /** Side 1's HQ with side 0 tanks `gaps` metres in front of it (and side 1 tanks via `foes` offsets in z). */
 function setup(gaps, seed = 1) {
   const l = sited(), hq = createHqs(l)[1];
-  const m = createMatch(l, buildNavGrid(l), { mode: 'sandbox', opening: false, seed });
+  const m = hqMatch(l, buildNavGrid(l), { mode: 'sandbox', seed });
   m.tanks = gaps.map((g, i) => ({ ...createTank({ id: m.nextId++, side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - g, z: hq.z + i * 6 }), hp: TOUGH }));
   return m;
 }
@@ -31,7 +32,7 @@ const shotsBy = (ev, id) => ev.filter((e) => e.type === 'shot' && e.id === id);
 
 test('a tank with no unit near shoots the enemy HQ by itself', () => {
   const m = setup([RULES.heavy.range - 10]);
-  assert.ok(shotsBy(run(m, 200), m.tanks[0].id).some((e) => e.target === m.hqs[1].id), 'it fired at the HQ');
+  assert.ok(shotsBy(run(m, 200), m.tanks[0].id).some((e) => e.target === hqOf(m, 1).id), 'it fired at the HQ');
 });
 
 test('an enemy unit in range is shot before a building', () => {
@@ -47,9 +48,9 @@ test('the HQ gun keeps its lock on the first target when a closer unit arrives',
   const m = setup([RULES.hq.defence.range - 8]);
   const first = m.tanks[0];
   run(m, 60);
-  assert.equal(m.hqs[1].lock, first.id, 'locked');
+  assert.equal(hqOf(m, 1).lock, first.id, 'locked');
   m.tanks.push({ ...createTank({ id: m.nextId++, side: 0, kind: 'heavy', x: first.x + 25, z: first.z + 4 }), hp: TOUGH });
-  const shots = shotsBy(run(m, 400), m.hqs[1].id);
+  const shots = shotsBy(run(m, 400), hqOf(m, 1).id);
   assert.ok(shots.length >= 2);
   assert.ok(shots.every((e) => e.target === first.id), 'never switched');
 });
@@ -58,15 +59,15 @@ test('the HQ gun picks again after a kill and when the target leaves range', () 
   const m = setup([RULES.hq.defence.range - 8, RULES.hq.defence.range - 5]);
   const [a, b] = m.tanks;
   run(m, 60);
-  const locked = m.hqs[1].lock;
+  const locked = hqOf(m, 1).lock;
   assert.ok(locked === a.id || locked === b.id);
   const other = locked === a.id ? b : a, lockedTank = locked === a.id ? a : b;
   lockedTank.x -= 500; // out of range
   run(m, 60);
-  assert.equal(m.hqs[1].lock, other.id, 're-locked on the other');
+  assert.equal(hqOf(m, 1).lock, other.id, 're-locked on the other');
   other.hp = 0; // destroyed
   run(m, 150);
-  assert.equal(m.hqs[1].lock, null);
+  assert.equal(hqOf(m, 1).lock, null);
 });
 
 test('lock and building fire are deterministic per seed', () => {
@@ -79,8 +80,8 @@ const L = () => RULES.light.range;
 /** A side 0 light at the middle of a flat fixture, a side 1 heavy (never fires) `d` metres east of it. */
 function duel(d, seed = 1, kind = 'light') {
   const l = fixtureLevel();
-  const m = createMatch(l, buildNavGrid(l), { mode: 'sandbox', opening: false, seed });
-  m.hqs.forEach((h) => { h.hp = 0; });
+  const m = hqMatch(l, buildNavGrid(l), { mode: 'sandbox', seed });
+  hqsOf(m).forEach((h) => { h.hp = 0; });
   const c = baseOf(l, 0);
   m.tanks = [
     { ...createTank({ id: m.nextId++, side: 0, kind, x: c.x + 60, z: c.z }), hp: TOUGH },
@@ -178,10 +179,10 @@ test('a failed way home keeps the stand spot (no drift)', () => {
 test('the HQ lock never goes stale while the gun reloads', () => {
   const m = setup([RULES.hq.defence.range - 8]);
   run(m, 60);
-  assert.equal(m.hqs[1].lock, m.tanks[0].id);
+  assert.equal(hqOf(m, 1).lock, m.tanks[0].id);
   m.tanks[0].hp = 0;
   stepMatch(m);
-  assert.equal(m.hqs[1].lock, null, 'cleared in the very step, reload or not');
+  assert.equal(hqOf(m, 1).lock, null, 'cleared in the very step, reload or not');
 });
 
 test('chase is deterministic', () => {

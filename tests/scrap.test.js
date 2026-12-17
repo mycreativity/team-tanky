@@ -24,7 +24,7 @@ const spot = (side, dx = 40, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : 
 /** A duel on the fixture level with `items` of scrap and one salvage tank per entry of `tanks` ({side, dx}). */
 function setup(items, tanks = [], extra = {}) {
   const level = { ...base, scrap: items };
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1, ...extra });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, ...extra });
   m.tanks = tanks.map((t) => createTank({ id: m.nextId++, side: t.side, kind: 'salvage', ...spot(t.side, t.dx ?? 20, t.dz ?? 0), heading: t.side === 0 ? 0 : Math.PI, }));
   tanks.forEach((t, i) => { if (t.auto) orderAuto(m, t.side, [m.tanks[i].id], true); });
   return m;
@@ -173,6 +173,7 @@ test('the layout check flags a bad layout: the plateau, the sea, a base apron, a
 });
 
 import fs from 'node:fs';
+import { hqMatch } from './helpers/hq.js';
 function fsRead(rel) { return fs.readFileSync(`${ROOT}${rel}`, 'utf8'); }
 
 test('scrap_layout.mjs keeps an existing scrap.json unless --force (island_03\'s is set by hand, story 17 t68)', () => {

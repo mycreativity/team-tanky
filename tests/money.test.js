@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, orderBuy, orderMove, spawnSpot, stepMatch, drainEvents, baseOf, islandCentre } from '../src/sim/match.js';
+import { orderBuy, orderMove, spawnSpot, stepMatch, drainEvents, baseOf, islandCentre } from '../src/sim/match.js';
 import { incomeAt, incomeRate, canAfford, STEPS_PER_SECOND } from '../src/sim/money.js';
 import { duelResult } from '../src/sim/result.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buyOut, stepUntil } from './helpers/queue.js';
+import { hqMatch } from './helpers/hq.js';
 
 const BIG = { kind: 'capture', x: 240, z: 141, r: 12.5 };
 const single = fixtureLevel({ sites: [BIG] });
@@ -19,7 +20,7 @@ withSites.baseSites = [
   { side: 1, x: baseOf(withSites, 1).x + 30, z: baseOf(withSites, 1).z, heading: Math.PI },
 ];
 
-const duel = (level) => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+const duel = (level) => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
 
 test('income starts at RULES.income (2500, owner 8 December 2026) a second for both sides; prices are x1000 (issue #32)', () => {
   assert.equal(RULES.income, 2500);

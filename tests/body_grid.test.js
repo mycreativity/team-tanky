@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid, regionAt } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
+import { drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { BODY_GRID, createBodyGrid, fillBodyGrid } from '../src/sim/body_grid.js';
 import { mulberry32 } from '../src/sim/rng.js';
+import { hqMatch } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -84,7 +85,7 @@ const level = await loadLevelFromDisk(ROOT, 'valley_01');
 
 function setUp(n, spots, facings) {
   const nav = buildNavGrid(level);
-  const m = createMatch(level, nav, { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, nav, { mode: 'sandbox', seed: 1 });
   m.tanks = [];
   for (const side of [0, 1]) {
     const { x, z } = spots[side];

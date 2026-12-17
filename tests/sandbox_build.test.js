@@ -3,15 +3,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { createMatch, stepMatch } from '../src/sim/match.js';
+import { stepMatch } from '../src/sim/match.js';
 import { candidateHexes, canPlace, structureMaxHp, orderPlace } from '../src/sim/structures.js';
 import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 function setup(remembered = null) {
   const level = fixtureLevel();
-  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+  const match = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const fired = [], views = [];
   const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, reset() {} };
   const selection = { count: () => 0, clear() {} };
@@ -56,7 +57,7 @@ test('sandbox: the HQ menu, the Workshop card, a hex and [✓] place a Workshop 
   b.openMenu(null);
   assert.equal(b.menu(), null, '[✕] / Escape closes it');
   b.openMenu('hq');
-  match.hqs[0].hp = 0;
+  hqOf(match, 0).hp = 0;
   b.frame(0.1, null);
   assert.equal(b.menu(), null, 'a fallen HQ closes its menu');
 });

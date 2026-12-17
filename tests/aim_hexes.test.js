@@ -5,17 +5,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { createMatch } from '../src/sim/match.js';
 import { createTank } from '../src/sim/drive.js';
 import { visibleTo } from '../src/sim/vision.js';
 import { RULES } from '../src/sim/rules.js';
 import { AIM_HEX_S, createAimHexes } from '../src/ui/aim.js';
 import { hexCenter, worldToHex } from '../src/world/hexgrid.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
 function setup() {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 300, z: 190 })];
   return m;
 }

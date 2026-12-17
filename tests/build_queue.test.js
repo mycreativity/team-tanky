@@ -38,7 +38,7 @@ test('RULES: build times 8 / 10 / 15 s and a queue of 5', () => {
 });
 
 test('a buy pays at once, queues, and spawns nothing until its build time is over', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   drainEvents(m);
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: true, queued: 1 });
   assert.equal(m.money[0], 1e7 - RULES.cost.light);
@@ -50,7 +50,7 @@ test('a buy pays at once, queues, and spawns nothing until its build time is ove
 });
 
 test('first in first out, one unit builds at a time: the times add up', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   for (const k of ['salvage', 'light', 'buggy']) assert.ok(orderBuy(m, 0, k).ok);
   assert.deepEqual(m.build[0].queue, ['salvage', 'light', 'buggy']);
   assert.equal(m.build[0].left, RULES.buildTime.salvage);
@@ -68,7 +68,7 @@ test('first in first out, one unit builds at a time: the times add up', () => {
 });
 
 test('the queue holds RULES.buildQueueMax: the next buy is refused \'queue\', nothing changes', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   for (let i = 0; i < RULES.buildQueueMax; i++) assert.ok(orderBuy(m, 0, 'light').ok);
   const money = m.money[0], bought = m.stats[0].bought;
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'queue' });
@@ -78,7 +78,7 @@ test('the queue holds RULES.buildQueueMax: the next buy is refused \'queue\', no
 });
 
 test('unitCap counts live tanks and queued units; a finished unit waiting inside counts too', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   const have = live(m, 0).length;
   const room = RULES.unitCap - have;
   let bought = 0;
@@ -120,7 +120,7 @@ test('the match starts with the opening units inside the bases; they drive out o
 });
 
 test('a unit rolls out of the bay: inside while the door opens, then out along the heading, the door open until it has cleared', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   assert.ok(orderBuy(m, 0, 'light').ok);
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0), site = level.baseSites[0];
@@ -148,7 +148,7 @@ test('a unit rolls out of the bay: inside while the door opens, then out along t
 });
 
 test('a tank still driving out takes no move order; once out it does', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   orderBuy(m, 0, 'light');
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
@@ -160,7 +160,7 @@ test('a tank still driving out takes no move order; once out it does', () => {
 });
 
 test('a blocked exit makes the finished unit wait inside; the next build goes on, and it leaves when the way is clear', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   const site = level.baseSites[0];
   const wall = { id: 9999, side: 1, kind: 'heavy', x: site.x + Math.cos(site.heading) * 14, z: site.z + Math.sin(site.heading) * 14, r: 60 }; // covers the apron's front
   m.wrecks.push(wall);
@@ -180,7 +180,7 @@ test('a blocked exit makes the finished unit wait inside; the next build goes on
 });
 
 test('a unit that dies while driving out frees the bay for the next one', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   const have = live(m, 0).length;
   orderBuy(m, 0, 'light'); orderBuy(m, 0, 'light');
   stepUntil(m, () => exiting(m, 0), 30);
@@ -208,14 +208,14 @@ test('the queue is deterministic: the same buys and steps give the same match', 
 });
 
 test('buildBusy: a queue or an exit keeps a match stepping; an idle one does not', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   assert.equal(buildBusy(m), false);
   orderBuy(m, 1, 'light');
   assert.equal(buildBusy(m), true);
 });
 
 test('the protocol carries the own queue and the exit of a unit; a reconnect gets it back', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   orderBuy(m, 0, 'salvage'); orderBuy(m, 0, 'light');
   stepUntil(m, () => false, 3);
   const f0 = decodeFull(wire(encodeFull(m, 0)));
@@ -266,7 +266,7 @@ test('the bot uses the same queue: it buys through orderBuy, one unit in the que
 });
 
 test('the bot counts a unit still driving out against the cap', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   m.money = [0, 1e7];
   const bot = createBot(1, { seed: 5 });
   const have = live(m, 1).length;
@@ -284,7 +284,7 @@ test('the bot counts a unit still driving out against the cap', () => {
 const buyOutFor = (m, side) => { orderBuy(m, side, 'light'); stepUntil(m, () => m.build[side].queue.length === 0 && m.build[side].ready.length === 0 && !exiting(m, side), 60); };
 
 test('attack, salvage and auto orders ignore a tank still driving out; enemies cannot target it', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   orderBuy(m, 0, 'salvage');
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
@@ -297,7 +297,7 @@ test('attack, salvage and auto orders ignore a tank still driving out; enemies c
 });
 
 test('story 15: a newly built salvage tank starts in automatic mode (the opening ones too, they leave the bay as built ones); other kinds do not', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   const before = new Set(m.tanks.map((t) => t.id));
   orderBuy(m, 0, 'salvage'); orderBuy(m, 0, 'light');
   const mine = () => m.tanks.filter((t) => t.side === 0 && !before.has(t.id));
@@ -310,7 +310,7 @@ test('story 15: a newly built salvage tank starts in automatic mode (the opening
 });
 
 test('story 15: the bot drives its Mules as before: once a new one is out of the bay its driver switches Automatic off', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   const driver = createBotDriver(createBot(0, { seed: 5 }));
   const before = new Set(m.tanks.map((t) => t.id));
   orderBuy(m, 0, 'salvage');
@@ -323,7 +323,7 @@ test('story 15: the bot drives its Mules as before: once a new one is out of the
 });
 
 test('an exiting light tank cannot be ordered to attack', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   orderBuy(m, 0, 'light');
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
@@ -333,7 +333,7 @@ test('an exiting light tank cannot be ordered to attack', () => {
 });
 
 test('a unit finding its spot taken on arrival picks a free one: no overlap', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   orderBuy(m, 0, 'salvage');
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
@@ -348,7 +348,7 @@ function buyOutSquat(m, t) {
 }
 
 test('a saturated apron: idle heavies and salvage tanks in front of the bay give way to a waiting unit', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   m.tanks = m.tanks.filter((t) => t.side !== 0); // the two opening lights out of the way
   const site = level.baseSites[0], h = site.heading;
   const fx = site.x + Math.cos(h) * site.length / 2 - Math.sin(h) * BAY_V, fz = site.z + Math.sin(h) * site.length / 2 + Math.cos(h) * BAY_V;
@@ -371,7 +371,7 @@ test('a saturated apron: idle heavies and salvage tanks in front of the bay give
 });
 
 test('the other side does not get my queued event', () => {
-  const m = fresh({ opening: false });
+  const m = fresh({});
   orderBuy(m, 0, 'light');
   const events = drainEvents(m);
   assert.equal(encodeSnap(m, events, 0, 0).events.filter((e) => e.type === 'queued').length, 1);

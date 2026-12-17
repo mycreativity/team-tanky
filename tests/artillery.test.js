@@ -9,7 +9,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS, isManual } from '../src/sim/kinds.js';
-import { createMatch, drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
 import { AUTO_EVERY, autoAim, orderAutoFire, orderDeploy, orderFire, spreadAt, volleySize } from '../src/sim/artillery.js';
 import { orderUpgrade, structureMaxHp } from '../src/sim/structures.js';
 import { eventVisibleTo, seesTank, visibleTo } from '../src/sim/vision.js';
@@ -19,6 +19,7 @@ import { TEXTS, workshopNews } from '../src/ui/moments.js';
 import { createBot } from '../src/sim/bot.js';
 import { matchBusy } from '../src/sim/combat.js';
 import { teacher } from '../tools/ai/teacher.mjs';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 
@@ -31,7 +32,7 @@ const nav = buildNavGrid(level);
  * it fires only where its side sees now) and whatever `extra` adds.
  */
 function setup({ seed = 1, extra = [], spot = [300, 190], grid = nav } = {}) {
-  const m = createMatch(level, grid, { mode: 'duel', seed, opening: false });
+  const m = hqMatch(level, grid, { mode: 'duel', seed });
   m.money = [10000000, 10000000]; // 10M (money x1000, issue #32)
   m.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 })];
   if (spot) m.tanks.push(createTank({ id: 9, side: 0, kind: 'buggy', x: spot[0], z: spot[1] }));
@@ -301,7 +302,7 @@ test('the wire: protocol 8, the fire (a point or a target) and deploy orders par
 });
 
 test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 7 with a Hare, buys a Scorpion at level 2, deploys it with the enemy HQ in sight (issue #160: it then fires by itself); the Rocket rack only with one', () => {
-  const m = createMatch(level, nav, { mode: 'duel', seed: 3, opening: false });
+  const m = hqMatch(level, nav, { mode: 'duel', seed: 3 });
   m.tanks = [];
   const ws = giveWorkshop(m, 0);
   const bot = createBot(0, { seed: 5, ...TEACH });
@@ -314,12 +315,12 @@ test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 7 wi
   m.money[0] = 2000000;
   assert.ok(!orders(20).some((o) => o.type === 'upgrade'), 'not before minute 4 (the mask)');
   m.time = 300;
-  m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: m.hqs[0].x - 12, z: m.hqs[0].z }));
+  m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: hqOf(m, 0).x - 12, z: hqOf(m, 0).z }));
   assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not before minute 7 (UPGRADE_AT: earlier cost base kills)');
   m.tanks = m.tanks.filter((t) => t.id !== 70);
   m.time = 430;
   assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not without a Hare to spot for it (it fires only at what its side sees)');
-  m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: m.hqs[0].x - 12, z: m.hqs[0].z }));
+  m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: hqOf(m, 0).x - 12, z: hqOf(m, 0).z }));
   m.money[0] = RULES.structure.workshop.upgradeCost - 1;
   assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not without the money');
   m.money[0] = 2000000;
@@ -327,11 +328,11 @@ test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 7 wi
   assert.ok(up && up.why === 'upgrade', 'upgrades for the Scorpion');
   ws.level = 2;
   assert.ok(orders(10).some((o) => o.type === 'buy' && o.kind === 'artillery'), 'buys a Scorpion at level 2');
-  const s = createTank({ id: 77, side: 0, kind: 'artillery', x: m.hqs[0].x + 30, z: m.hqs[0].z });
+  const s = createTank({ id: 77, side: 0, kind: 'artillery', x: hqOf(m, 0).x + 30, z: hqOf(m, 0).z });
   m.tanks.push(s);
   const volley = () => orders(10).find((o) => o.why === 'volley');
   assert.equal(volley(), undefined, 'nothing to fire at: the enemy HQ is in the fog (owner, 9 December 2026)');
-  const foeHq = m.hqs[1];
+  const foeHq = hqOf(m, 1);
   m.tanks.push(createTank({ id: 78, side: 0, kind: 'buggy', x: foeHq.x - 60, z: foeHq.z })); // its Hare sees the enemy HQ
   const out = orders(10), dep = out.find((o) => o.why === 'volley');
   assert.ok(dep && dep.type === 'deploy' && dep.on === true && dep.ids.includes(77), 'fire_volley deploys it');
@@ -347,7 +348,7 @@ test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 7 wi
 test('the bot\'s spotter (story 01, story 04 scout): with a Scorpion its Hare holds in front of the enemy HQ, where the volleys land; without one it tours', async () => {
   const { baseOf } = await import('../src/sim/match.js');
   const watch = (withScorpion) => {
-    const m = createMatch(level, nav, { mode: 'duel', seed: 3, opening: false });
+    const m = hqMatch(level, nav, { mode: 'duel', seed: 3 });
     const home = baseOf(level, 0), foe = baseOf(level, 1);
     m.tanks = [createTank({ id: 5, side: 0, kind: 'buggy', x: home.x + 15, z: home.z })];
     if (withScorpion) m.tanks.push(createTank({ id: 6, side: 0, kind: 'artillery', x: home.x + 10, z: home.z + 8 }));
@@ -370,7 +371,7 @@ test('the bot\'s spotter (story 01, story 04 scout): with a Scorpion its Hare ho
 test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' while one is queued, waiting or alive; the buy button says "Max 1"', async () => {
   const { orderBuy, ownedCount } = await import('../src/sim/match.js');
   const { buyStateInto, lockNote, ownedOf } = await import('../src/ui/buy_panel.js');
-  const m = createMatch(level, nav, { mode: 'duel', seed: 3, opening: false });
+  const m = hqMatch(level, nav, { mode: 'duel', seed: 3 });
   m.tanks = [];
   m.money = [10000000, 10000000];
   giveWorkshop(m, 0, { level: 2 });
@@ -455,8 +456,8 @@ test('auto-fire (issue #160): deployed with no manual target it fires at the hig
   assert.equal(autoAim(same.m, same.t).id, 7, 'equal value and distance: the lower id');
   // buildings count at their price: the enemy HQ at RULES.artillery.hqValue
   const hq = deployedScene([]);
-  hq.m.tanks.find((k) => k.id === 9).x = hq.m.hqs[1].x - 60; // the Hare sees the enemy HQ
-  assert.equal(autoAim(hq.m, hq.t).id, hq.m.hqs[1].id);
+  hq.m.tanks.find((k) => k.id === 9).x = hq.hqOf(m, 1).x - 60; // the Hare sees the enemy HQ
+  assert.equal(autoAim(hq.m, hq.t).id, hq.hqOf(m, 1).id);
   assert.ok(R.hqValue > 0 && R.hqValue > RULES.cost.artillery, 'the HQ outweighs any single unit');
 });
 
@@ -500,7 +501,7 @@ test('auto-fire only aims at a point its side sees now, from minRange to range, 
 
 test('the target choice draws nothing from match.rng; two runs with the same seed fire the same volleys (issue #160)', () => {
   const { m, t } = deployedScene(GROUPS, 5);
-  const probe = createMatch(level, nav, { mode: 'duel', seed: 5, opening: false });
+  const probe = hqMatch(level, nav, { mode: 'duel', seed: 5 });
   for (let i = 0; i < 20; i++) autoAim(m, t);
   assert.equal(m.rng(), probe.rng(), 'autoAim took no draw');
   const once = () => {

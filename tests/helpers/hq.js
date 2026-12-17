@@ -1,5 +1,6 @@
 // HQs for tests: the game starts without one, most rules need one standing.
 import { STRUCTURES, addStructure, footprint, frontDir, hqOf } from '../../src/sim/structures.js';
+export { hqOf };
 import { structureMaxHp } from '../../src/sim/structures.js';
 import { baseOf, createMatch } from '../../src/sim/match.js';
 
@@ -21,10 +22,13 @@ export function giveHq(match, side, { back = 16, dir = frontDir(match.level, sid
   return giveBuilding(match, side, 'hq', base.x - Math.cos(h) * back, base.z - Math.sin(h) * back, dir);
 }
 
-/** createMatch without the Mules of the start, both sides with a finished HQ (hqs: false: none). Ids start at 1, as if nothing had stood there. */
+/** createMatch without the Mules of the start, both sides with a finished HQ (hqs: false: none). The other start units keep ids from 1. */
 export function hqMatch(level, nav, { hqs = true, ...opts } = {}) {
   const match = createMatch(level, nav, opts);
-  match.tanks = []; match.nextId = 1; match.serials = [0, 0];
+  match.tanks = match.tanks.filter((t) => t.kind !== 'salvage');
+  match.serials = [0, 0];
+  match.tanks.forEach((t, i) => { t.id = i + 1; t.serial = ++match.serials[t.side]; });
+  match.nextId = match.tanks.length + 1;
   if (hqs && STRUCTURES.hq) for (const side of [0, 1]) giveHq(match, side);
   return match;
 }

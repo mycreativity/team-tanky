@@ -10,7 +10,7 @@ import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
-import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
 import { pendingCount } from '../src/sim/build.js';
 import { WORKSHOP_DOORS, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
 import { orderRepair, repairDoor, repairDoorFor } from '../src/sim/repair.js';
@@ -19,6 +19,7 @@ import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } fr
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { stepUntil } from './helpers/queue.js';
+import { hqMatch } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -26,7 +27,7 @@ before(async () => { level = await loadLevelFromDisk(ROOT, 'valley_01'); });
 afterEach(() => { delete KINDS.testArty; });
 
 const fresh = () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   m.money = [1e7, 1e7];
   return m;
 };

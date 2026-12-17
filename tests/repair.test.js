@@ -8,11 +8,12 @@ import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { orderRepair, repairDoor, repairDoorFor, repairCostPerHp } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
+import { hqMatch } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEVELS = ['island_01', 'island_02', 'valley_01'];
@@ -23,7 +24,7 @@ const secs = (n) => Math.round(n / SIM_DT);
 /** A duel on `name` with `hps` hit points of side-0 light tanks standing 25 m in front of the base. */
 function setup(hps = [40], { name = 'valley_01', side = 0, kind = 'light' } = {}) {
   const level = levels[name], site = level.baseSites[side], dir = side ? -1 : 1;
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   m.tanks = [];
   hps.forEach((hp, i) => {
     const t = createTank({ id: m.nextId++, side, kind, x: site.x + dir * 25, z: site.z + (i - (hps.length - 1) / 2) * 9, heading: side ? Math.PI : 0 });

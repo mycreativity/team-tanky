@@ -20,6 +20,7 @@ import { checkSites } from '../tools/base_sites.mjs';
 import { checkLayout, context } from '../tools/scrap_layout.mjs';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
 import { checkInlandWater } from './helpers/water_bodies.js';
+import { hqMatch } from './helpers/hq.js';
 
 const NAME = 'valley_01', ROOT = new URL('..', import.meta.url).pathname;
 const VILLAGE = { x: 231, z: 144 }, BRIDGE = { x: 236, z: 58 }, OASIS = { x: 352, z: 76 };
@@ -220,7 +221,7 @@ test('valley_01: all along the foot of the slopes a pushed wreck, a dropped load
   let moved = 0, spawned = 0;
   for (const f of spots) {
     const at = `(${f.x}, ${f.z})`, ux = Math.cos(f.a), uz = Math.sin(f.a);
-    const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1, scrap: false });
+    const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1, scrap: false });
     const from = near(f, 14), lies = near(f, 5);
     const mule = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: from.x, z: from.z, heading: Math.atan2(lies.z - from.z, lies.x - from.x) });
     m.tanks = [mule];

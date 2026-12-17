@@ -4,18 +4,19 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, stepMatch } from '../src/sim/match.js';
+import { stepMatch } from '../src/sim/match.js';
 import { blast, fireShell } from '../src/sim/combat.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { encodeFull, decodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const flat = fixtureLevel();
 const ring = (n, cx, cz) => Array.from({ length: n }, (_, i) => ({ kind: 'pine_dense_a', x: cx + 3 * Math.cos(i), z: cz + 3 * Math.sin(i) }));
 
 function matchWith(specs, level = flat) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -76,8 +77,8 @@ test('a splash shell: the wreck and stats credit the shooter, hits stay at the o
     m.tanks[2].hp = 3;
     fireShell(m, m.tanks[0], m.tanks[1], rule);
     for (const t of m.tanks) t.reload = 1000; // nobody else fires
-    m.hqs[1].x = 133; m.hqs[1].z = 141 + 8; // its footprint reaches into the blast
-    const hq = m.hqs[1], hp0 = hq.hp;
+    hqOf(m, 1).x = 133; hqOf(m, 1).z = 141 + 8; // its footprint reaches into the blast
+    const hq = hqOf(m, 1), hp0 = hq.hp;
     const victim = m.tanks[2].id;
     for (let i = 0; i < 200; i++) stepMatch(m);
     return { m, hq, hp0, victim };
@@ -119,7 +120,7 @@ test('blast: a structure in range is damaged, a kill makes a ruin with by, the r
 
 test('an HQ owner is always told of splash hits on its own HQ; the wire keeps a shell splash', () => {
   const m = matchWith([]);
-  const hq = m.hqs[1];
+  const hq = hqOf(m, 1);
   blast(m, hq.x, hq.z, 8, 40, 0.5, 0, 1, null, []);
   const e = splashEvents(m).find((x) => x.id === hq.id);
   assert.ok(e);

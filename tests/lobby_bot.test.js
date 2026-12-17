@@ -15,6 +15,7 @@ import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
 import { createTank, SIM_DT } from '../src/sim/drive.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 // A welcome without its `players` (issue #109: both seats' names and avatars, checked in tests/profile.test.js): the standing alone.
 const standing = (m) => { const { players, ...rest } = m; return rest; };
@@ -27,7 +28,7 @@ function setup({ botWait = WAIT, makeBot = (side) => createBot(side, { seed: 1 }
   const env = { t: 0, sent: new Map(), logs: [], games: [] };
   const send = (conn, msg) => { env.sent.get(conn)?.push(msg); return true; };
   env.lobby = createLobby({
-    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }),
+    createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
     random, now: () => env.t, send, botWait, createBot: makeBot, log: (text) => env.logs.push(text), gameLog: (r) => env.games.push(r), defaultLevel: 'fixture',
     ...(newToken ? { newToken } : {}),
   });
@@ -455,7 +456,7 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   env.lobby.match.stats[0].boughtBy.light = 2;
   env.lobby.match.stats[0].spent = 200;
   env.lobby.match.result = { winner: 0, reason: 'base' };
-  env.lobby.match.hqs[1].hp = 0;
+  env.hqOf(lobby.match, 1).hp = 0;
   env.lobby.step();
   assert.equal(env.games.length, 1);
   const g = env.games[0];

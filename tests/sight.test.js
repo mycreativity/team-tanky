@@ -10,11 +10,12 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { BASE_HQ, sampleHeight } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { matchBusy, orderAttack } from '../src/sim/combat.js';
 import { PROP_TOP, TREES_BLOCK, blockerShapes, canSee, lineClear } from '../src/sim/sight.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { modelMeshesFromGlb } from './helpers/model_sizes.js';
+import { hqMatch } from './helpers/hq.js';
 
 const Z = 141;
 /** A ridge `h` metres high along z at x = 240 (Gaussian across, 6 m), on open grass at 1.5 m. */
@@ -24,7 +25,7 @@ const tank = (kind, x, z = Z) => ({ kind, x, z });
 
 /** A sandbox match on `level` with the tanks `specs` ({side, kind, x, z, heading?, hp?}) in place of the starting ones. */
 function matchWith(level, specs) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
   m.tanks = specs.map(({ hp, ...s }) => {
     const t = createTank({ id: m.nextId++, heading: 0, ...s });
     if (hp !== undefined) t.hp = hp;

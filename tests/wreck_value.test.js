@@ -5,18 +5,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { RULES, wreckShareOf } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { orderAuto, orderSalvage, wreckValue } from '../src/sim/salvage.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
-const home = (side) => createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 }).hqs[side];
+const home = (side) => hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 }).hqs[side];
 const near = (side, dx = 30, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : -dx), z: home(side).z + dz });
 function setup(wrecks) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
   const p = near(0, 40);
   m.tanks = [createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: p.x, z: p.z, heading: 0 })];
   m.wrecks.push(...wrecks.map((w) => ({ heading: 0, turret: 0, ...w })));

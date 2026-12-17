@@ -24,6 +24,7 @@ import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
+import { hqMatch } from './helpers/hq.js';
 
 // A welcome without its `players` (issue #109: both seats' names and avatars, checked in tests/profile.test.js): the standing alone.
 const standing = (m) => { const { players, ...rest } = m; return rest; };
@@ -64,7 +65,7 @@ async function loopRuns(server, n = 3) {
 
 /** Runs `fn(server)` against a fresh server; always closes it. */
 async function withServer(opts, fn) {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'island_01', seed: 1, log: () => {}, random: () => 0, ...opts });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, levelName: 'island_01', seed: 1, log: () => {}, random: () => 0, ...opts });
   try {
     await fn(server);
   } finally {
@@ -614,7 +615,7 @@ test('a backed-up connection gets the full state again instead of its next snap'
     sent.get(conn).push(msg);
     return true;
   };
-  const lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }), now: () => 0, send, random: () => 0 });
+  const lobby = createLobby({ createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => 0, send, random: () => 0 });
   const a = {}, b = {};
   for (const c of [a, b]) { sent.set(c, []); lobby.open(c); lobby.message(c, { type: 'hello', token: null }); lobby.message(c, { type: 'play' }); }
   assert.equal(lobby.state, 'playing');
@@ -660,7 +661,7 @@ function pureLobby() {
     env.sent.get(conn).push(msg);
     return true;
   };
-  env.lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }), now: () => env.t, send, random: () => 0 });
+  env.lobby = createLobby({ createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => env.t, send, random: () => 0 });
   /** A new connection that says hello (with `token`, or as a first visit). */
   env.join = (token = null) => {
     const c = {};
@@ -852,7 +853,7 @@ test('a match started by tick() (the bot after the wait): one step on the next w
 });
 
 test('shutdown closes clients with 1001 going away; HTTP keep-alive outlasts Traefik\'s idle pool', async () => {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, seed: 1, log: () => {} });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, seed: 1, log: () => {} });
   let closedServer = false;
   try {
     const agent = new http.Agent({ keepAlive: true });

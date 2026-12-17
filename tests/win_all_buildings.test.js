@@ -8,7 +8,7 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
 import { damageHq } from '../src/sim/hq.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { deliveryPoint } from '../src/sim/salvage.js';
@@ -18,6 +18,7 @@ import { giveWorkshop } from './helpers/workshop.js';
 import { TEXTS, createMoments, workshopNews } from '../src/ui/moments.js';
 import { buyStateInto, lockNote } from '../src/ui/buy_panel.js';
 import { workshopLeftInto } from '../src/ui/match_hud.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -25,11 +26,11 @@ before(async () => { level = await loadLevelFromDisk(ROOT, 'valley_01'); });
 afterEach(() => { delete STRUCTURES.testHut; });
 
 const fresh = () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   m.money = [1000000, 1000000];
   return m;
 };
-const killHq = (m, side) => damageHq(m, m.hqs[side], 1e9, null);
+const killHq = (m, side) => damageHq(m, hqOf(m, side), 1e9, null);
 
 test('HQ down with a finished Workshop up: no win, the match goes on; the Workshop down too: the other side wins (base)', () => {
   const m = fresh();
@@ -85,7 +86,7 @@ test('at the clock the damage to every vital building decides (HQ and Workshops;
   m.time = RULES.matchTime;
   assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'no damage: a draw on the clock');
   assert.equal(damageTaken(m, 0), 0);
-  m.hqs[1].hp -= 100;
+  hqOf(m, 1).hp -= 100;
   a.hp -= 150;
   assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' }, 'the Workshop damage counts');
   assert.equal(damageTaken(m, 0), 150);
@@ -103,7 +104,7 @@ test('without an HQ: its queue refunded but for the unit in progress, HQ kinds l
   const ws = giveWorkshop(m, 1);
   ws.seen[0] = false;
   for (const k of ['light', 'light', 'salvage']) assert.equal(orderBuy(m, 1, k).ok, true, k);
-  const jackal = createTank({ id: m.nextId++, side: 1, kind: 'light', x: m.hqs[1].x - 25, z: m.hqs[1].z, heading: 0 });
+  const jackal = createTank({ id: m.nextId++, side: 1, kind: 'light', x: hqOf(m, 1).x - 25, z: hqOf(m, 1).z, heading: 0 });
   jackal.hp = 10;
   m.tanks.push(jackal);
   stepMatch(m);

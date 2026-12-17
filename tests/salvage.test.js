@@ -6,17 +6,18 @@ import assert from 'node:assert/strict';
 import { TANK_RADIUS, blockCircle, buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { effectiveRange, hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, stepSalvage, towPoint, walled, wreckValue } from '../src/sim/salvage.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buyOut } from './helpers/queue.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
 /** A match (default: duel) with only the `specs` tanks ({side, kind, x, z, heading}) and the `wrecks`. */
 function setup(specs, wrecks = [], mode = 'sandbox', lvl = level) {
-  const m = createMatch(lvl, buildNavGrid(lvl), { mode, opening: false, seed: 1 });
+  const m = hqMatch(lvl, buildNavGrid(lvl), { mode, seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
   for (const w of wrecks) addWreck(m, w);
   return m;
@@ -132,7 +133,7 @@ test('after pickup it drives home itself and delivers: money += 35K for an own l
     assert.equal(ev.filter((x) => x.type === 'salvaged').length, 1, 'paid once');
     // It waits at the base: no path, inside the zone.
     assert.equal(s.path, null);
-    assert.ok(Math.hypot(s.x - m.hqs[0].x, s.z - m.hqs[0].z) <= RULES.salvage.deliverRadius);
+    assert.ok(Math.hypot(s.x - hqOf(m, 0).x, s.z - hqOf(m, 0).z) <= RULES.salvage.deliverRadius);
   }
 });
 
@@ -141,7 +142,7 @@ test('the delivery point lies inside deliverRadius of the HQ, on drivable ground
   for (const side of [0, 1]) {
     const p = deliveryPoint(m, side);
     assert.ok(speedAt(m.nav, p.x, p.z) > 0);
-    assert.ok(Math.hypot(p.x - m.hqs[side].x, p.z - m.hqs[side].z) <= RULES.salvage.deliverRadius);
+    assert.ok(Math.hypot(p.x - hqOf(m, side).x, p.z - hqOf(m, side).z) <= RULES.salvage.deliverRadius);
   }
 });
 
@@ -292,7 +293,7 @@ test('auto skips a wreck with an enemy tank within dangerRange and waits at the 
   run(m, 30 * 12);
   assert.equal(s.fetch, null, 'the wreck is guarded');
   assert.equal(s.path, null);
-  assert.ok(Math.hypot(s.x - m.hqs[0].x, s.z - m.hqs[0].z) <= RULES.salvage.deliverRadius + 15, 'at the base');
+  assert.ok(Math.hypot(s.x - hqOf(m, 0).x, s.z - hqOf(m, 0).z) <= RULES.salvage.deliverRadius + 15, 'at the base');
 });
 
 test('a manual move turns auto off; orderAuto true switches it on; orderAuto ignores non-salvage and enemy tanks', () => {
@@ -368,8 +369,8 @@ test('orderSalvage and orderAuto refuse with ended once there is a result; the m
   const m = setup([salvageAt(0, near(0, 40)), { side: 1, kind: 'light', ...near(1) }], [], 'duel');
   const s = m.tanks[0];
   s.tow = { id: 900, side: 1, kind: 'light', x: 0, z: 0, heading: 0, turret: 0 };
-  m.hqs[1].hp = 0;
-  m.hqs[1].hp = 1; // keep it alive, then end the match by the clock
+  hqOf(m, 1).hp = 0;
+  hqOf(m, 1).hp = 1; // keep it alive, then end the match by the clock
   m.time = RULES.matchTime;
   run(m, 2);
   assert.ok(m.result);

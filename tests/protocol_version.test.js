@@ -9,13 +9,14 @@ import { createMatch } from '../src/sim/match.js';
 import { createLobby } from '../server/lobby.js';
 import { parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
 function setup() {
   const env = { sent: new Map(), closed: [], t: 0 };
   env.lobby = createLobby({
-    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }),
+    createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
     random: () => 0, now: () => env.t, send: (conn, msg) => { env.sent.get(conn)?.push(msg); return true; }, defaultLevel: 'fixture',
     closeConn: (conn) => env.closed.push(conn),
   });

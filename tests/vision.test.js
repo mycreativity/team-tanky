@@ -3,16 +3,16 @@ import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { createMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
 import { VISION_CELL, buildVisionGrid, createVisionGrid, eventVisibleTo, seesTank, visibleTo } from '../src/sim/vision.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { createUnitFade, FADE_S } from '../src/render/unit_fade.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 // flat land all over, so only the tests' own hills hide anything
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) });
-const fresh = () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 3 });
+const fresh = () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3 });
 const wire = (m) => JSON.parse(JSON.stringify(m));
 const tankOf = (m, side) => m.tanks.find((t) => t.side === side);
 
@@ -22,7 +22,7 @@ function duel(a, b) {
   m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)];
   Object.assign(m.tanks[0], { kind: 'light', ...a });
   Object.assign(m.tanks[1], { kind: 'light', ...b });
-  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000;
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
   return m;
 }
 
@@ -36,9 +36,9 @@ test('visibleTo: a circle round each own live tank and the HQ, by kind', () => {
   assert.equal(visibleTo(m, 0, 100 + RULES.vision.heavy + 1, 100), false);
   m.tanks[0].kind = 'salvage';
   assert.equal(visibleTo(m, 0, 100 + RULES.vision.salvage - 1, 100), true);
-  m.hqs[0].x = 200; m.hqs[0].z = 200;
+  hqOf(m, 0).x = 200; hqOf(m, 0).z = 200;
   assert.equal(visibleTo(m, 0, 200 + RULES.vision.base - 1, 200), true, 'the HQ sees too');
-  m.hqs[0].hp = 0;
+  hqOf(m, 0).hp = 0;
   assert.equal(visibleTo(m, 0, 200, 200), false, 'not a destroyed one');
   m.tanks[0].hp = 0;
   assert.equal(visibleTo(m, 0, 100, 100), false, 'a dead tank sees nothing');
@@ -133,8 +133,8 @@ test('without a fog memory the enemy HQ and wrecks are sent as they are; an atta
   assert.deepEqual(f.wrecks.map((w) => w[0]), [77]);
   assert.equal(f.hq.length, 2);
   // an enemy rocket from far away landing on our base's vision: the receiver learns of it
-  m.hqs[0].x = 100; m.hqs[0].z = 100; m.hqs[0].hp = 100;
-  const hit = { type: 'hit', id: m.hqs[0].id, shell: 1, x: 100, y: 1, z: 100, damage: 5, hp: 95 };
+  hqOf(m, 0).x = 100; hqOf(m, 0).z = 100; hqOf(m, 0).hp = 100;
+  const hit = { type: 'hit', id: hqOf(m, 0).id, shell: 1, x: 100, y: 1, z: 100, damage: 5, hp: 95 };
   assert.equal(encodeSnap(m, [hit], 0, 0).events.length, 1);
 });
 
@@ -226,7 +226,7 @@ test('unit fade: a unit that dies explodes in place, no ghost', () => {
 
 test('hills hide what is behind them (t47): behind a hill unseen, open ground seen, a hilltop looks down, grid agrees', () => {
   const hilly = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5), hills: [{ x: 200, z: 100, h: 20, r: 12 }] });
-  const mk = (a, b) => { const m = createMatch(hilly, buildNavGrid(hilly), { mode: 'duel', opening: false, seed: 3 }); m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)]; Object.assign(m.tanks[0], { kind: 'light', ...a }); Object.assign(m.tanks[1], { kind: 'light', ...b }); m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000; return m; };
+  const mk = (a, b) => { const m = hqMatch(hilly, buildNavGrid(hilly), { mode: 'duel', seed: 3 }); m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)]; Object.assign(m.tanks[0], { kind: 'light', ...a }); Object.assign(m.tanks[1], { kind: 'light', ...b }); hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000; return m; };
   const behind = mk({ x: 160, z: 100 }, { x: 235, z: 100 });
   assert.equal(Math.hypot(60, 0) <= RULES.vision.light, true, 'in radius');
   assert.equal(seesTank(behind, 0, behind.tanks[1]), false, 'hill between');
@@ -267,7 +267,7 @@ test('visibleTo: a target within one cell is seen (no ray steps), a dead-flat li
 test('grid vs visibleTo on valley_01: at most 5 % of the lit cells differ (seeded random viewers)', async () => {
   const { loadLevelFolder } = await import('./helpers/level_folder.js');
   const { level: lv } = await loadLevelFolder('valley_01');
-  const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', opening: false, seed: 3 });
+  const m = hqMatch(lv, buildNavGrid(lv), { mode: 'duel', seed: 3 });
   const base = m.tanks.find((t) => t.side === 0) ?? { ...m.tanks[0], side: 0 };
   let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
   m.tanks = [];

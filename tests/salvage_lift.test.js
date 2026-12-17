@@ -9,11 +9,12 @@ import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { incomeAt } from '../src/sim/money.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
 import { orderAuto, orderSalvage, salvageDoor } from '../src/sim/salvage.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEVELS = ['island_01', 'island_02', 'valley_01'];
@@ -23,7 +24,7 @@ before(async () => { for (const n of LEVELS) levels[n] = await loadLevelFromDisk
 /** A duel on `name` with one side-0 salvage tank 30 m in front of its base heading for a wreck 20 m further on. */
 function setup(name = 'valley_01', { side = 0, tanks = 1 } = {}) {
   const level = levels[name], site = level.baseSites[side], dir = side ? -1 : 1;
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   m.tanks = [];
   for (let i = 0; i < tanks; i++) m.tanks.push(createTank({ id: m.nextId++, side, kind: 'salvage', x: site.x + dir * 30, z: site.z + i * 9, heading: side ? Math.PI : 0 }));
   m.wrecks.push({ id: 900, side: 1 - side, kind: 'light', x: site.x + dir * 50, z: site.z, heading: 0.5, turret: 1 });
@@ -193,8 +194,8 @@ test('the lift and the delivery are deterministic', () => {
 
 test('without a base building a load is still paid within deliverRadius of the HQ', async () => {
   const level = { ...levels.valley_01, baseSites: [] };
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
-  const hq = m.hqs[0];
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
+  const hq = hqOf(m, 0);
   m.tanks = [createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: hq.x + 30, z: hq.z, heading: 0 })];
   m.wrecks.push({ id: 900, side: 1, kind: 'light', x: hq.x + 50, z: hq.z, heading: 0, turret: 0 });
   orderSalvage(m, 0, [m.tanks[0].id], 900);

@@ -21,7 +21,7 @@ test('the Beetle is an HQ kind with the spec values', () => {
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, orderAttack, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderAttack, stepMatch } from '../src/sim/match.js';
 import { seesTank, visibleTo } from '../src/sim/vision.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 
@@ -30,9 +30,9 @@ const nav = buildNavGrid(level);
 
 /** A match with only `tanks` ({id, side, kind, x, z}), the HQs far off, and the wrecks `wrecks` ([x, z]: a Jackal wreck each). */
 function setup({ seed = 1, tanks = [], wrecks = [] } = {}) {
-  const m = createMatch(level, nav, { mode: 'duel', seed, opening: false });
+  const m = hqMatch(level, nav, { mode: 'duel', seed });
   m.money = [10000000, 10000000];
-  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000; // no HQ vision, no HQ in range
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000; // no HQ vision, no HQ in range
   m.tanks = tanks.map((t) => createTank(t));
   wrecks.forEach(([x, z], k) => m.wrecks.push({ id: 90000 + k, side: 1, kind: 'light', x, z, heading: 0, turret: 0 }));
   m.nextId = 1000;
@@ -135,6 +135,7 @@ test('lob shells splash and are deterministic', () => {
 
 // Task 3 (issue #139): the lob flag on the wire.
 import { PROTOCOL_VERSION, encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 test('the lob flag travels: full state, snap, shot event; an 11-field tuple is not a lob; protocol 6 or later', () => {
   assert.ok(PROTOCOL_VERSION >= 6); // 6 brought the lob flag

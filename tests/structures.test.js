@@ -6,7 +6,7 @@ import { BASE_HQ, baseDistance } from '../src/world/level.js';
 import { hexCenter, worldToHex } from '../src/world/hexgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
-import { baseOf, createMatch, drainEvents, islandCentre, orderMove, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, islandCentre, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack, sightKey, sightKeyIds } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { reblockWrecks } from '../src/sim/salvage.js';
@@ -15,6 +15,7 @@ import { STRUCTURES, STRUCTURE_ID, canPlace, missingUnlock, orderPlace, sightBox
 import { buildVisionGrid, createVisionGrid, eventVisibleTo } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const TEST = { length: 8, width: 8, height: 4, cap: 2, near: ['hq'], vision: false };
 const saved = {};
@@ -47,7 +48,7 @@ function sited(opts) {
 
 /** A sandbox match on `level` with only the `specs` tanks ({side, kind, x, z}) and plenty of money. */
 function matchWith(level, specs = []) {
-  const m = createMatch(level, buildNavGrid(level), { opening: false, seed: 1, scrap: false });
+  const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
   m.money = [10000, 10000];
   return m;
@@ -105,7 +106,7 @@ test('canPlace refuses outside the radius, on steep or wet ground, over a tank o
   assert.ok(!canPlace(m, 0, 'test', 300, 141), 'outside the radius');
   assert.ok(!canPlace(m, 0, 'test', 145, 175), 'steep');
   assert.ok(!canPlace(m, 0, 'test', 120, 100), 'a pond');
-  const hq = m.hqs[0];
+  const hq = hqOf(m, 0);
   assert.ok(!canPlace(m, 0, 'test', hq.x + 12, hq.z - 5), 'in front of the bay door');
   const c = hex(SPOT.x, SPOT.z);
   m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: c.x + 3, z: c.z }));
@@ -138,7 +139,7 @@ test('canPlace refuses a spot that would cut the only way between the bases', ()
 
 test('the radius: a spot 1 m inside build.radius of the HQ footprint is allowed, 1 m outside refused; a workshop 90 m out anchors a turret kind', () => {
   const m = matchWith(sited());
-  const hq = m.hqs[0], c = hex(hq.x + 100, hq.z + 8), d = baseDistance(hq, c.x, c.z);
+  const hq = hqOf(m, 0), c = hex(hq.x + 100, hq.z + 8), d = baseDistance(hq, c.x, c.z);
   RULES.build.radius = d + 1;
   assert.ok(canPlace(m, 0, 'test', c.x, c.z), `${d + 1}: allowed`);
   RULES.build.radius = d - 1;
@@ -273,7 +274,7 @@ test('determinism: the same seed and orders, places included, give the same matc
   const once = () => {
     STRUCTURES.test = { ...TEST };
     const level = sited();
-    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 5, scrap: false });
+    const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 5, scrap: false });
     m.money = [2000, 2000];
     m.tanks = [{ side: 0, kind: 'light', x: 150, z: 130 }, { side: 0, kind: 'heavy', x: 150, z: 150 }, { side: 1, kind: 'light', x: 330, z: 141 }, { side: 1, kind: 'light', x: 330, z: 150 }]
       .map((s) => createTank({ id: m.nextId++, ...s }));
@@ -321,7 +322,7 @@ test('bot pickSite: a placeable site, behind the HQ or towards the enemy, that t
   const m = matchWith(sited());
   const behind = pickSite(m, 0, 'test', 'behind'), front = pickSite(m, 0, 'test', 'front');
   assert.equal(behind.type, 'place');
-  const hq = m.hqs[0], enemy = m.hqs[1];
+  const hq = hqOf(m, 0), enemy = hqOf(m, 1);
   assert.ok(Math.hypot(behind.x - enemy.x, behind.z - enemy.z) > Math.hypot(hq.x - enemy.x, hq.z - enemy.z), 'behind its own HQ');
   assert.ok(front.x > hq.x + 50, 'towards the enemy');
   assert.deepEqual(pickSite(m, 0, 'test', 'behind'), behind, 'deterministic');
@@ -333,7 +334,7 @@ test('candidateHexes and the page grid: the radius area, and syncPlacementGrid g
   const { candidateHexes, syncPlacementGrid } = await import('../src/sim/structures.js');
   const m = matchWith(sited());
   const hexes = candidateHexes(m, 0, 'test');
-  assert.ok(hexes.length > 150 && hexes.every((c) => baseDistance(m.hqs[0], c.x, c.z) <= RULES.build.radius));
+  assert.ok(hexes.length > 150 && hexes.every((c) => baseDistance(hqOf(m, 0), c.x, c.z) <= RULES.build.radius));
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
   m.wrecks.push({ id: 5, side: 1, kind: 'light', x: 200, z: 141, heading: 0, turret: 0 });
   reblockWrecks(m);

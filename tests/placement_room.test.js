@@ -6,9 +6,10 @@ import { blockBases, buildNavGrid, relabelRegions } from '../src/world/navgrid.j
 import { BASE_HQ } from '../src/world/level.js';
 import { hexCenter, worldToHex } from '../src/world/hexgrid.js';
 import { RULES } from '../src/sim/rules.js';
-import { baseOf, createMatch } from '../src/sim/match.js';
+import { baseOf } from '../src/sim/match.js';
 import { canPlace, footprint, orderPlace, propsUnder, syncPlacementGrid } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const SPOT = { x: 112, z: 150 }; // free ground 50 m east of HQ 0
 const hex = (x, z) => { const { q, r } = worldToHex(x, z); return hexCenter(q, r); };
@@ -21,7 +22,7 @@ function sited(opts) {
   ];
   return l;
 }
-const matchOn = (level) => { const m = createMatch(level, buildNavGrid(level), { opening: false, seed: 1, scrap: false }); m.money = [1e7, 1e7]; return m; };
+const matchOn = (level) => { const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false }); m.money = [1e7, 1e7]; return m; };
 const pine = (x, z) => ({ kind: 'pine_tall_a', x, z });
 const home = hex(SPOT.x, SPOT.z);
 

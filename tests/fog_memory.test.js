@@ -11,6 +11,7 @@ import { eventVisibleTo } from '../src/sim/vision.js';
 import { createFogMemory, RECHECK_S, WRECK_MOVE_S } from '../src/sim/fog_memory.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf, hqsOf } from './helpers/hq.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance hides
 const R = RULES.vision.light;
@@ -18,11 +19,11 @@ const wire = (m) => JSON.parse(JSON.stringify(m));
 
 /** One light tank per side at the given spots, the HQs far off, no scrap; side 0's memory updated once. */
 function setup(a, b, extra = {}) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 3, scrap: false, ...extra });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, scrap: false, ...extra });
   m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)];
   Object.assign(m.tanks[0], { kind: 'light', ...a });
   Object.assign(m.tanks[1], { kind: 'light', ...b });
-  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000;
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
   const mem = createFogMemory(0);
   mem.update(m);
   return { m, mem, own: m.tanks[0], foe: m.tanks[1] };
@@ -141,9 +142,9 @@ test('craters, soot and track stamps made in the fog come once seen, the seen on
 
 test('the enemy HQ hp is the last seen; the own is live', () => {
   const { m, mem, own } = setup({ x: 100, z: 100 }, { x: 900, z: 900 });
-  m.hqs[1].x = 130; m.hqs[1].z = 100;
+  hqOf(m, 1).x = 130; hqOf(m, 1).z = 100;
   mem.update(m);
-  own.x = -500; m.hqs[1].hp = 5; m.hqs[0].hp = 7;
+  own.x = -500; hqOf(m, 1).hp = 5; hqOf(m, 0).hp = 7;
   mem.update(m);
   assert.deepEqual(mem.hq, [7, RULES.hq.hp]);
 });
@@ -169,9 +170,9 @@ test('protocol: a player gets the memory, a reconnect gets it back, a spectator 
   const s = building(m, 140, 100);
   m.wrecks.push({ id: 66, side: 1, kind: 'light', x: 500, z: 500, heading: 0, turret: 0 });
   mem.update(m);
-  foe.x = 600; own.x = -100; s.hp = 1; m.hqs[1].hp = 3;
+  foe.x = 600; own.x = -100; s.hp = 1; hqOf(m, 1).hp = 3;
   mem.update(m);
-  const before = JSON.stringify(wire({ tanks: m.tanks, structures: m.structures, wrecks: m.wrecks, hqs: m.hqs }));
+  const before = JSON.stringify(wire({ tanks: m.tanks, structures: m.structures, wrecks: m.wrecks, hqs: hqsOf(m) }));
   const f = decodeFull(wire(encodeFull(m, 0, 'playing', null, mem)));
   assert.deepEqual(f.ghosts.map((g) => [g.id, g.x, g.memory]), [[foe.id, 120, true]]);
   assert.ok(foe.serial > 0);
@@ -190,7 +191,7 @@ test('protocol: a player gets the memory, a reconnect gets it back, a spectator 
   assert.deepEqual(all.tanks.map((t) => t.id).sort(), [own.id, foe.id].sort());
   assert.equal(all.structures[0].hp, 1);
   assert.equal(all.wrecks.length, 1);
-  assert.equal(JSON.stringify(wire({ tanks: m.tanks, structures: m.structures, wrecks: m.wrecks, hqs: m.hqs })), before, 'the memory never writes to the match');
+  assert.equal(JSON.stringify(wire({ tanks: m.tanks, structures: m.structures, wrecks: m.wrecks, hqs: hqsOf(m) })), before, 'the memory never writes to the match');
 });
 
 test('determinism: a match stepped with a memory updating beside it is the same as one without', () => {
@@ -229,7 +230,7 @@ test('after the result a player gets everything live: no ghosts, live buildings,
   const { m, mem, own, foe } = setup({ x: 100, z: 100 }, { x: 120, z: 100 });
   const s = building(m, 140, 100);
   mem.update(m);
-  foe.x = 600; own.x = -100; s.hp = 1; m.hqs[1].hp = 3;
+  foe.x = 600; own.x = -100; s.hp = 1; hqOf(m, 1).hp = 3;
   m.wrecks.push({ id: 66, side: 1, kind: 'light', x: 500, z: 500, heading: 0, turret: 0 });
   mem.update(m); mem.settle();
   m.result = { winner: 0, reason: 'base' };
@@ -249,11 +250,11 @@ test('after the result a player gets everything live: no ghosts, live buildings,
 
 test('felled pines (issue #33): one seen falling is known at once, one felled in the fog only once its spot is seen, told once', () => {
   const lv = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5), props: [{ kind: 'pine_dense_a', x: 112, z: 100 }, { kind: 'pine_dense_a', x: 400, z: 100 }] });
-  const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', opening: false, seed: 3, scrap: false });
+  const m = hqMatch(lv, buildNavGrid(lv), { mode: 'duel', seed: 3, scrap: false });
   m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)];
   Object.assign(m.tanks[0], { kind: 'light', x: 100, z: 100 });
   Object.assign(m.tanks[1], { kind: 'light', x: 900, z: 900 });
-  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000;
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
   const mem = createFogMemory(0);
   mem.update(m);
   const [near, far] = lv.props;

@@ -12,6 +12,7 @@ import { AVATAR_COUNT, avatarUrl, cleanName, cleanProfile, randomProfile } from 
 import { createProfileStore } from '../src/ui/profile_store.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import fs from 'node:fs';
+import { hqMatch } from './helpers/hq.js';
 
 test('a name is 2 to 16 letters, digits, _ or -, with single spaces; trimmed', () => {
   assert.equal(cleanName('  Kestrel   77 '), 'Kestrel 77');
@@ -39,7 +40,7 @@ const level = fixtureLevel();
 function setup() {
   const env = { t: 0, sent: new Map() };
   env.lobby = createLobby({
-    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }),
+    createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
     random: () => 0, profileRandom: () => 0.5, now: () => env.t, send: (c, m) => { env.sent.get(c)?.push(m); return true; },
     botWait: 15, createBot: (side) => createBot(side, { seed: 1 }), defaultLevel: 'fixture', hasLevel: (n) => n === 'fixture',
   });

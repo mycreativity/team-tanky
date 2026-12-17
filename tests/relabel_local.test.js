@@ -7,13 +7,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { TANK_RADIUS, blockCircle, buildNavGrid, relabelRegions, relabelRegionsAfterOpening, fellRegions } from '../src/world/navgrid.js';
-import { createMatch, stepMatch } from '../src/sim/match.js';
+import { stepMatch } from '../src/sim/match.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { fellAt, treesFalling } from '../src/sim/trees.js';
 import { STRUCTURES, candidateHexes, canPlace, fellTrees, footprint, orderPlace, propsUnder } from '../src/sim/structures.js';
 import { detonate } from '../src/sim/destruction.js';
 import { reblockWrecks, salvageNav } from '../src/sim/salvage.js';
 import { RULES } from '../src/sim/rules.js';
+import { hqMatch } from './helpers/hq.js';
 
 const PINE = 'pine_dense_a';
 
@@ -123,7 +124,7 @@ test('incremental labels equal a full relabel after random blasts, fellings, cle
   const runs = [];
   for (let seed = 1; seed <= 6; seed++) {
     const level = woods(seed);
-    const m = createMatch(level, buildNavGrid(level), { opening: false, combat: false, seed });
+    const m = hqMatch(level, buildNavGrid(level), { combat: false, seed });
     salvageNav(m);
     check(m, `seed ${seed} at the start`);
     runs.push(randomRun(m, mulberry32(100 + seed), 40, { buildings: false }));
@@ -138,7 +139,7 @@ for (const name of ['valley_01']) { // the one level in use (the owner, #92)
     const { level } = await loadLevelFolder(name);
     const runs = [];
     for (let seed = 1; seed <= 3; seed++) {
-      const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, combat: false, seed });
+      const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', combat: false, seed });
       salvageNav(m); // the salvage grid, as the first Mule makes it
       check(m, `seed ${seed} at the start`);
       runs.push(randomRun(m, mulberry32(200 + seed), 30, { buildings: true }));
@@ -151,7 +152,7 @@ for (const name of ['valley_01']) { // the one level in use (the owner, #92)
 
 test('a fellable cell fellAt puts right with no relabel is grown from by the next fellTrees (match.fellDirty)', () => {
   const level = woods(3);
-  const m = createMatch(level, buildNavGrid(level), { opening: false, combat: false, seed: 3 });
+  const m = hqMatch(level, buildNavGrid(level), { combat: false, seed: 3 });
   salvageNav(m);
   const nav = m.nav, f = fellRegions(nav);
   const o = nav.fellTree.findIndex((v, k) => v > 0 && nav.speed[k] <= 0 && f[k] > 0);

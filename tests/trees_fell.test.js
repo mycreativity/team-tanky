@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid, cellIndex, fellRegions, regionAt, relabelRegions } from '../src/world/navgrid.js';
-import { baseOf, createMatch, stepMatch, drainEvents, orderMove } from '../src/sim/match.js';
+import { baseOf, stepMatch, drainEvents, orderMove } from '../src/sim/match.js';
 import { orderPlace, structureMaxHp } from '../src/sim/structures.js';
 import { BASE_HQ } from '../src/world/level.js';
 import { createTank, planRoute, SIM_DT } from '../src/sim/drive.js';
@@ -15,6 +15,7 @@ import { fellAt, fellableIds, isFellable, shellFells } from '../src/sim/trees.js
 import { salvageNav } from '../src/sim/salvage.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const PINE = 'pine_dense_a';
 const HEAVY = { uphillK: RULES.heavy.uphillK, waterFactor: 1, fell: true };
@@ -28,7 +29,7 @@ function wallLevel(top, extra = []) {
 }
 
 function matchOn(level, opts = {}) {
-  return createMatch(level, buildNavGrid(level), { opening: false, combat: false, scrap: false, ...opts });
+  return hqMatch(level, buildNavGrid(level), { combat: false, scrap: false, ...opts });
 }
 
 function addTank(match, kind, x, z, heading = 0, side = 0) {
@@ -262,7 +263,7 @@ function shootingMatch() {
     { side: 0, x: baseOf(level, 0).x - 30, z: baseOf(level, 0).z, heading: 0, ...BASE_HQ },
     { side: 1, x: baseOf(level, 1).x + 30, z: baseOf(level, 1).z, heading: Math.PI, ...BASE_HQ },
   ];
-  const match = createMatch(level, buildNavGrid(level), { opening: false, seed: 1, scrap: false });
+  const match = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false });
   match.tanks = [];
   match.money = [1e8, 1e8];
   return match;
@@ -296,7 +297,7 @@ test('a real miss in the step (#175): a gun turret, a rocket turret or the HQ la
     assert.equal(missBeside(match, s.id), 0, kind);
   }
   const match = shootingMatch();
-  const hq = match.hqs[0];
+  const hq = hqOf(match, 0);
   dummy(match, hq.x + RULES.hq.defence.minRange + 12, hq.z);
   assert.equal(missBeside(match, -1), 0, 'the HQ launcher'); // HQ 0's shots carry id -1 (combat.js)
   assert.equal(shellFells('artillery'), false, 'the Scorpion: rockets (artillery.js\'s shells carry no fells)');

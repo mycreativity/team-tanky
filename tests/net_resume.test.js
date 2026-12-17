@@ -17,6 +17,7 @@ import { landBounds, wearLayout, createWearGrid, stampNewTracks, restampAllTrack
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { SIM_DT, STAMP_FLOATS } from '../src/sim/drive.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
 const wire = (msg) => JSON.parse(JSON.stringify(msg)); // as it arrives
@@ -74,7 +75,7 @@ function setup() {
     return true;
   };
   env.lobby = createLobby({
-    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }), now: () => env.t, send, random: () => 0,
+    createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => env.t, send, random: () => 0,
     newMatchId: () => `match_id_${++env.n}`,
   });
   /** A new connection saying hello through parseClientMessage, with `pages` reading it. */
@@ -373,11 +374,11 @@ test('snaps send routes, structures and build queues only on a change, and a pag
   const page = createPage();
   const { a, b, tokenA, m } = env.match([page]);
   m.money = [900000, 900000];
-  const hq = m.hqs[0];
+  const hq = hqOf(m, 0);
   env.run(60);
   env.lobby.message(a, { type: 'buy', kind: 'light' });
   env.lobby.message(a, { type: 'place', kind: 'gunTurret', x: hq.x + 20, z: hq.z - 20 });
-  env.lobby.message(b, { type: 'place', kind: 'workshop', x: m.hqs[1].x - 20, z: m.hqs[1].z + 20 });
+  env.lobby.message(b, { type: 'place', kind: 'workshop', x: hqOf(m, 1).x - 20, z: hqOf(m, 1).z + 20 });
   env.run(300);
   assert.equal(m.structures.length, 2, 'both buildings were placed');
   env.lobby.message(a, { type: 'buy', kind: 'light' });
@@ -407,7 +408,7 @@ test('snaps send routes, structures and build queues only on a change, and a pag
 });
 
 test('encodeSnap with a connection\'s known: unchanged fields are left out, a new known sends all, without one the snap is whole', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const mem = createFogMemory(0);
   mem.update(m);
   const whole = encodeSnap(m, [], 0, 0, mem);
