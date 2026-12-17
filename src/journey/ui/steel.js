@@ -36,13 +36,16 @@ export function partsPlate({ parts = 0 } = {}) {
   return el;
 }
 
+/** A long name gets smaller letters, so that 16 of them fit the plate (the longest name there is) and none is cut off. */
+export const nameSize = (name) => Math.round(Math.min(25, 160 / (Math.max(1, [...name].length) * 0.54)) * 10) / 10;
+
 /** The player: portrait, name, rank and points. The whole plate is one button. */
 export function profilePlate({ name, rank, rp, onTap = null, disabled = false, state = '' }) {
   const r = rankInfo(rank);
   return h('button', { type: 'button', class: cx('profile-plate', state), disabled, onclick: onTap, 'aria-label': `${name}, ${r.name}, ${grouped(rp)} rank points` },
     art(), h('span', { class: 'plate-face' },
       h('span', { class: 'profile-face' }, h('img', { src: r.portrait, alt: '' })),
-      h('span', { class: 'profile-words' }, h('span', { class: 'profile-name' }, name), h('span', { class: 'profile-rank' }, glyph('rank', 16), `${r.name} · ${grouped(rp)} RP`)),
+      h('span', { class: 'profile-words' }, h('span', { class: 'profile-name', style: `--name-size: ${nameSize(name)}px` }, name), h('span', { class: 'profile-rank' }, glyph('rank', 16), `${r.name} · ${grouped(rp)} RP`)),
       glyph('next', 24)));
 }
 

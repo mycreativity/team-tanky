@@ -78,7 +78,7 @@
 .profile-face { width: 52px; height: 50px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
 .profile-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
 .profile-words { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: 25px; line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 25px); line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .profile-rank { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .player-block { display: inline-flex; align-items: center; filter: none; }
 .player-block .parts-plate { height: 52px; }

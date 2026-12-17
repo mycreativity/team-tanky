@@ -46,6 +46,7 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 
 .j-stage, .j-screens, .j-over, .j-screen, .j-notes { position: absolute; inset: 0; }
 .j-over, .j-notes { pointer-events: none; }
+.j-stage, .j-screens, .j-over, .j-notes { isolation: isolate; } /* a plate's z-index in a screen never lifts it over a sheet */
 .j-over > *, .j-screens > * { pointer-events: auto; }
 [data-journey-ui] [hidden] { display: none !important; }
 
