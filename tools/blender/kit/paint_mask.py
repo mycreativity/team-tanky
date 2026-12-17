@@ -40,7 +40,7 @@ the hub model alone in HUB_REGION (the whole image), the same channels and rules
 position, so it matches the near model's), G its own painter (HUB_MARKS: the near model's markings finer, and bolt rows,
 weld beads and access panels the near mask has no room for). The near and far masks do not change.
 
-The buildings (buildings.py, base_hq.py; Task 12) use the same bake keyed by model name (their NO_CAMO, MARKS and WEAR
+The buildings (buildings.py, power_buildings.py; Task 12) use the same bake keyed by model name (their NO_CAMO, MARKS and WEAR
 entries are registered there): no camo (NO_CAMO: R 0, as tanks.py's kinds outside CAMO_KINDS), no plates (no TEXCOORD_1 >= 0), a mask of 1024 px for the big ones (`regions`), faces in a geo's
 `mask_skip` (seen by no one) on the neutral block, and MARKED_PART (7), metal in its own colour that takes G and B but no
 camo. No tank has either, so the tanks' masks do not change.

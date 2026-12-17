@@ -71,7 +71,7 @@ export function baseModelNames(level, lod3 = LOD3) {
   return level.baseSites?.length ? matchModelNames(BUILDINGS, HQ, lod3) : [];
 }
 
-/** Their paint mask (tools/blender/kit/base_hq.py, load with tank_view.js loadTankMasks): base_hq_mask, or none without base sites. */
+/** Their paint mask (tools/blender/kit/power_buildings.py, load with tank_view.js loadTankMasks): base_hq_mask, or none without base sites. */
 export function baseMaskNames(level) {
   return level.baseSites?.length ? [HQ_MASK] : [];
 }

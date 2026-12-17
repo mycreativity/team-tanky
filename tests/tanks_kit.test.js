@@ -9,7 +9,7 @@
 // wiki Art-Look-And-Feel describes; the sim's body radius is half of it); the gun overhangs the nose on
 // top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
 // The muzzle matches src/sim/rules.js muzzleForward and muzzleHeight, where shells start.
-// The base building (tools/blender/kit/base_hq.py, base_hq_lod1 and _lod2) gets the same file
+// The base building (tools/blender/kit/power_buildings.py, base_hq_lod1 and _lod2) gets the same file
 // checks and its footprint is level.js BASE_HQ.
 
 import { test } from 'node:test';

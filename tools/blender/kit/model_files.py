@@ -80,7 +80,7 @@ def buy_picture(group, ident):
 
 
 def building_glb(name):
-    """The .glb of a building's exported name as base_hq.py and buildings.py write it: `workshop` is lod1, `workshop_far` lod2,
+    """The .glb of a building's exported name as buildings.py writes it: `workshop` is lod1, `workshop_far` lod2,
     `workshop_far3` lod3 (a model that declares one, LOD3)."""
     return glb(model_name(BUILDINGS, building_base(name), building_lod(name)))
 

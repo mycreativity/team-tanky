@@ -48,7 +48,7 @@ const DRY = 0.2; // metres above the water level
 const MUD_MAX = 64; // mud weight (0-255) at most
 const FLAT_SLOPE = 0.25; // steepest slope (rise over run) under the footprint
 export const FLAT_RANGE = 1.0; // metres of height difference under the footprint at most
-export const FOOT_DROP = 1.2; // metres the model's plinth reaches below its floor (base_hq.py)
+export const FOOT_DROP = 1.2; // metres the model's plinth reaches below its floor (power_buildings.py)
 // Levels built point-symmetric about the island centre (build.py): their two sites must be twins (twinSite).
 export const TWINNED = ['island_03'];
 const BEHIND = 70, AHEAD = 4, SIDEWAYS = 60, REACH = 70, LEAN = 0.5, STEP = 2;

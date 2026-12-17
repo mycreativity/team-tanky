@@ -95,7 +95,7 @@ export const BASE_SITES = 'base_sites.json'; // the optional file of the base bu
 export const SCRAP_FILE = 'scrap.json'; // the optional file of the neutral scrap
 export const SCRAP_KINDS = ['heap', 'car', 'bars'];
 /**
- * The base building (tools/blender/kit/base_hq.py), metres: `length` along its heading (front to
+ * The base building (tools/blender/kit/power_buildings.py), metres: `length` along its heading (front to
  * back), `width` across, `height` of its collider (the command block's roof; for line of sight).
  */
 export const BASE_HQ = { length: 12, width: 16, height: 3.6 };

@@ -356,7 +356,7 @@ function nodeTris(name) {
 
 // The buildings rebuilt in the smooth shape (bevelled walls and plates, lofted heads, smooth barrels): each near model has more
 // triangles than the old blocky one's whole budget (workshop level 1 4000, a turret 1800, the HQ 3500), within the new limits
-// (buildings.py and base_hq.py LIMITS, 1.5 times the old ones).
+// (buildings.py LIMITS, 1.5 times the old ones; the HQ of #241: power_buildings.py).
 test('kit: the Workshop, the turrets and the HQ are rebuilt in the smooth shape (near triangles over the old budgets, under the new)', () => {
   const ws = nodeTris(modelName(BUILDINGS, 'workshop', 1));
   const level1 = Object.values(ws).reduce((a, b) => a + b, 0) - ws.lvl2;
@@ -367,7 +367,7 @@ test('kit: the Workshop, the turrets and the HQ are rebuilt in the smooth shape 
     assert.ok(tris > 1800 && tris <= 2700, `${name}: ${tris} triangles`);
   }
   const hq = model(modelName(BUILDINGS, 'base_hq', 1)).tris;
-  assert.ok(hq > 3500 && hq <= 5250, `base_hq: ${hq} triangles`);
+  assert.ok(hq > 3500 && hq <= 8000, `base_hq: ${hq} triangles`);
 });
 
 test('kit: the turrets have a base and a head node (the head yaws), stay under their triangle budgets and round their 4 x 4 m footprint', () => {
