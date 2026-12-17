@@ -172,6 +172,9 @@ export function unitMaterial({ kind, mask, digits, look, light, fade, glow }) {
   const own = m.userData.own;
   for (const k of ['uPaint', 'uCamo1', 'uCamo2', 'uEmblem', 'uLogo', 'uKeyline', 'uFlag', 'uEmblems', 'uEmblemGrid', 'uLogoOn']) own[k] = look[k];
   own.uAlbedo = { value: new THREE.Vector3(1, 1, 1) };
+  // both faces: the lod1 models' front wheels are wound the wrong way round (light_lod1: only thin arcs of them showed); the light
+  // uses faceforward, so a back face is lit as a front one
+  m.side = THREE.DoubleSide;
   own.uFade = fade;
   const before = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
