@@ -1,0 +1,224 @@
+// Placing a building (#235, src/ui/placing.js): the model (an outline that exists from the pick, the cheap check on
+// every move and the full one when it rests, turning, a reason for every refusal), the drag (the outline is carried
+// above a thumb, kept on screen, never moves the map) and where [turn] [cancel] [OK] go.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { baseOf } from '../src/sim/match.js';
+import { canPlace, footprint, STRUCTURES } from '../src/sim/structures.js';
+import { createPlacing, dockAt, REASONS, reasonText, DOCK, TURNABLE } from '../src/ui/placing.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
+
+function setup(opts = {}) {
+  const level = fixtureLevel(opts.level);
+  const match = hqMatch(level, buildNavGrid(level), { seed: 1, hqs: false, ...opts.match });
+  const calls = [];
+  const check = (kind, x, z, dir, connect) => { calls.push(connect); return canPlace(match, 0, kind, x, z, dir, { connect }); };
+  const placing = createPlacing({ level, check });
+  return { level, match, placing, calls, base: baseOf(level, 0) };
+}
+
+// A top-down stand-in for the camera: S px per metre, the screen centre on (cx, cz).
+const W = 852, H = 393;
+function envAt(cx, cz, S = 8) {
+  return {
+    width: W, height: H, safe: { x0: 16, y0: 56, x1: W - 16, y1: H - 16 },
+    project(x, y, z, out) { out.x = (x - cx) * S + W / 2; out.y = (z - cz) * S + H / 2 - y * S * 0.3; return true; },
+    ground(sx, sy) { return { x: (sx - W / 2) / S + cx, z: (sy - H / 2) / S + cz }; },
+  };
+}
+
+test('every refusal canPlace gives has a short line, and so has an order refusal', () => {
+  for (const r of ['kind', 'edge', 'start', 'water', 'steep', 'blocked', 'unreachable', 'unit', 'door', 'cut']) assert.ok(REASONS[r], r);
+  for (const r of ['ended', 'locked', 'mule', 'cap', 'money']) assert.ok(REASONS[r], r);
+  for (const [r, t] of Object.entries(REASONS)) assert.ok(t.length <= 36 && !/[.!]$/.test(t), `${r}: "${t}" is short, no full stop`);
+  assert.equal(reasonText('nonsense'), REASONS.kind, 'an unknown reason still says something');
+  assert.equal(reasonText(null), '');
+});
+
+test('the outline exists from the start, on whole squares, with the check done', () => {
+  const { placing, base, calls } = setup();
+  assert.equal(placing.active, false);
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  assert.equal(placing.active, true);
+  assert.equal(placing.kind, 'workshop');
+  const fp = footprint(placing.level, 'workshop', base.x + 20, base.z, 0);
+  assert.deepEqual([placing.fp.x, placing.fp.z, placing.fp.dir], [fp.x, fp.z, 0]);
+  assert.ok(placing.result.ok, placing.result.reason);
+  assert.deepEqual(calls, [false, true], 'the cheap check and one full one, at the start');
+});
+
+test('a move inside the same squares costs nothing; a move to other squares checks once, cheaply', () => {
+  const { placing, base, calls } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const rev = placing.revision;
+  assert.equal(placing.aim(placing.fp.x + 0.2, placing.fp.z - 0.3), false);
+  assert.equal(placing.revision, rev);
+  assert.equal(calls.length, 2);
+  assert.equal(placing.aim(placing.fp.x + 4, placing.fp.z), true);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2], false);
+  assert.equal(placing.revision, rev + 1);
+});
+
+test('the full check runs once, when the outline has rested, and again never until it moves', () => {
+  const { placing, base, calls } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.aim(base.x + 24, base.z);
+  placing.tick(0.05);
+  assert.equal(calls.length, 3, 'too early');
+  placing.tick(0.5);
+  assert.deepEqual(calls, [false, true, false, true]);
+  assert.equal(placing.settled, true);
+  const rev = placing.revision;
+  for (let i = 0; i < 50; i++) placing.tick(1 + i * 0.016);
+  assert.equal(calls.length, 4, 'nothing moves, nothing is checked');
+  assert.equal(placing.revision, rev);
+});
+
+test('turning: a quarter turn, the squares follow, a turret does not turn', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const a = placing.fp;
+  assert.equal(placing.turn(), true);
+  assert.equal(placing.dir, 1);
+  assert.equal(placing.fp.dir, 1);
+  assert.notEqual(placing.fp.x, undefined);
+  assert.ok(Math.abs(placing.fp.heading - Math.PI / 2) < 1e-9);
+  for (let i = 0; i < 3; i++) placing.turn();
+  assert.equal(placing.dir, 0);
+  assert.deepEqual([placing.fp.x, placing.fp.z], [a.x, a.z], 'four turns come back to the same squares');
+  placing.start('gunTurret', base.x + 20, base.z, 0, 0);
+  assert.equal(TURNABLE('gunTurret'), false);
+  assert.equal(placing.turn(), false);
+  assert.equal(TURNABLE('hq'), true);
+});
+
+test('a blocked spot shows its squares and its reason; the outline can still be put there', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.aim(base.x + 20, -50); // off the island's edge area of the fixture level
+  assert.equal(placing.result.ok, false);
+  assert.ok(REASONS[placing.result.reason]);
+  assert.ok(placing.result.cells.length > 0);
+  assert.equal(placing.text, REASONS[placing.result.reason]);
+});
+
+test('[OK] is checked in full before it is allowed; a refusal from the order is shown too', () => {
+  const { placing, base, calls } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  assert.equal(placing.confirmable(), true);
+  assert.equal(calls.at(-1), true, 'the full check ran for the confirm');
+  placing.refused('money');
+  assert.equal(placing.text, REASONS.money);
+  assert.equal(placing.result.ok, false);
+});
+
+test('the dock of three buttons never touches the outline and stays on screen', () => {
+  const box = (x0, y0, x1, y1) => ({ x0, y0, x1, y1 });
+  const view = { width: W, height: H, safe: { x0: 8, y0: 52, x1: W - 8, y1: H - 8 } };
+  const hits = (a, b) => a.x < b.x1 && a.x + DOCK.w > b.x0 && a.y < b.y1 && a.y + DOCK.h > b.y0;
+  const seen = [];
+  for (const b of [box(380, 150, 470, 240), box(0, 100, 60, 190), box(792, 100, 852, 190), box(380, 0, 470, 60), box(380, 340, 470, 393), box(0, 0, 50, 50), box(802, 343, 852, 393), box(300, 120, 560, 330)]) {
+    const p = dockAt(view, b, null);
+    seen.push(p);
+    assert.ok(p.x >= 0 && p.y >= 0 && p.x + DOCK.w <= W && p.y + DOCK.h <= H, `on screen ${JSON.stringify(p)}`);
+    assert.equal(hits(p, b), false, `clear of ${JSON.stringify(b)} at ${JSON.stringify(p)}`);
+  }
+  assert.ok(DOCK.button >= 44, 'a thumb target');
+  // while the outline does not come near it the dock stays where it was
+  const keep = dockAt(view, box(100, 100, 200, 200), null);
+  assert.deepEqual(dockAt(view, box(90, 95, 190, 195), keep), keep);
+  // an outline that covers the whole screen: the dock still stays on screen (it cannot avoid it)
+  const all = dockAt(view, box(0, 0, W, H), null);
+  assert.ok(all.x >= 0 && all.x + DOCK.w <= W && all.y >= 0 && all.y + DOCK.h <= H);
+});
+
+test('drag: only a grab on the outline is used; beside it the map moves', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const env = envAt(placing.fp.x, placing.fp.z);
+  assert.equal(placing.down(W / 2, H / 2, 'mouse', env, 0), true, 'in the middle of the outline');
+  placing.up();
+  assert.equal(placing.down(W / 2 + 300, H / 2, 'mouse', env, 0), false, 'far beside it');
+  assert.equal(placing.down(W / 2 + 14 * 8 / 2 + 60, H / 2, 'touch', env, 0), false);
+  const idle = createPlacing({ level: placing.level, check: () => ({ ok: true, cells: [] }) });
+  assert.equal(idle.down(W / 2, H / 2, 'mouse', env, 0), false, 'not placing: never');
+});
+
+test('drag: the outline follows the mouse by the grab offset, snapped to squares', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const env = envAt(placing.fp.x, placing.fp.z), x0 = placing.fp.x;
+  placing.down(W / 2 + 10, H / 2, 'mouse', env, 0);
+  placing.move(W / 2 + 10 + 80, H / 2, env, 0.1);
+  assert.ok(Math.abs(placing.fp.x - (x0 + 10)) <= 1.01, `10 m east: ${placing.fp.x - x0}`);
+  placing.up();
+});
+
+test('drag with a thumb: a small outline is carried above the finger, a big one stays where it is held', () => {
+  const small = setup();
+  small.placing.start('gunTurret', small.base.x + 20, small.base.z, 0, 0);
+  const env = envAt(small.placing.fp.x, small.placing.fp.z, 4); // a turret 16 px
+  small.placing.down(W / 2, H / 2, 'touch', env, 0);
+  const z0 = small.placing.fp.z;
+  for (let t = 0.02; t <= 0.4; t += 0.02) small.placing.move(W / 2, H / 2, env, t); // the finger does not move
+  assert.ok(small.placing.fp.z < z0 - 4, `lifted by more than a thumb's radius (${((z0 - small.placing.fp.z) * 4).toFixed(0)} px)`);
+  small.placing.up();
+  const big = setup();
+  big.placing.start('hq', big.base.x + 20, big.base.z, 0, 0);
+  const env2 = envAt(big.placing.fp.x, big.placing.fp.z, 8);
+  big.placing.down(W / 2, H / 2, 'touch', env2, 0);
+  const z1 = big.placing.fp.z;
+  for (let t = 0.02; t <= 0.4; t += 0.02) big.placing.move(W / 2, H / 2, env2, t);
+  assert.ok(Math.abs(big.placing.fp.z - z1) <= 1.01, 'not lifted');
+});
+
+test('drag to the screen edge: the outline stops inside the safe area and nothing else moves', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const env = envAt(placing.fp.x, placing.fp.z);
+  placing.down(W / 2, H / 2, 'mouse', env, 0);
+  placing.move(W + 200, -300, env, 0.1); // the finger left the screen at the top right
+  const p = { x: 0, y: 0 };
+  env.project(placing.fp.x, 0, placing.fp.z, p);
+  assert.ok(p.x <= env.safe.x1 + 8 && p.y >= env.safe.y0 - 8, `centre at ${p.x.toFixed(0)}, ${p.y.toFixed(0)}`);
+  placing.up();
+});
+
+test('the outline is kept in view when the camera moves away from it', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const env = envAt(placing.fp.x + 80, placing.fp.z); // the map panned 80 m
+  assert.equal(placing.keepInView(env), true);
+  const p = { x: 0, y: 0 };
+  env.project(placing.fp.x, 0, placing.fp.z, p);
+  assert.ok(p.x >= env.safe.x0 - 8 && p.x <= env.safe.x1 + 8);
+  assert.equal(placing.keepInView(env), false, 'in view: nothing to do');
+});
+
+test('no garbage and no work in a frame where nothing moves', () => {
+  const { placing, base, calls } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const env = envAt(placing.fp.x, placing.fp.z);
+  placing.tick(1); placing.keepInView(env);
+  const n = calls.length, fp = placing.fp, res = placing.result, rev = placing.revision;
+  for (let i = 0; i < 100; i++) { placing.tick(2 + i * 0.016); placing.keepInView(env); }
+  assert.equal(calls.length, n);
+  assert.equal(placing.fp, fp);
+  assert.equal(placing.result, res);
+  assert.equal(placing.revision, rev);
+});
+
+test('the check on a move is cheap enough for every move of a finger (measured on the fixture level)', () => {
+  const { match, level, base } = setup();
+  const N = 400;
+  for (const kind of Object.keys(STRUCTURES)) {
+    const t0 = performance.now();
+    for (let i = 0; i < N; i++) canPlace(match, 0, kind, base.x + (i % 20) * 2, base.z + ((i / 20) | 0) * 2, i % 4, { connect: false });
+    const ms = (performance.now() - t0) / N;
+    assert.ok(ms < 2, `${kind}: ${ms.toFixed(3)} ms`);
+  }
+  assert.ok(level);
+});
