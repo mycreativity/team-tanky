@@ -684,6 +684,35 @@ test('strike: an enemy HQ its side has not found yet (#232): the strike drives t
   assert.ok(strike, 'found: an attack on it');
 });
 
+test('#257: through a field of wrecks the heavy units go first; the lighter ones wait until those will be there before them, and not for ever', () => {
+  const stage = (wrecks, kinds = ['heavy', 'light', 'light']) => {
+    const m = staged([...kinds.map((kind, i) => ({ side: 0, kind, x: 110 + 4 * i, z: 130 + 12 * i })), { side: 1, kind: 'light', x: 380, z: 141 }], 1);
+    const hq = hqOf(m, 1);
+    for (let i = 0; i < wrecks; i++) m.wrecks.push({ id: 800 + i, side: 0, kind: 'heavy', x: hq.x - 40 + 7 * (i % 2), z: hq.z - 18 + 7 * i, heading: 0, turret: 0 });
+    return m;
+  };
+  const strikes = (m, bot) => nextThink(m, bot).filter((o) => o.type === 'attack' && o.target === hqOf(m, 1).id);
+  const first = (m, bot) => { for (let i = 0; i < 6; i++) { const o = strikes(m, bot); if (o.length) return o[0]; } return null; };
+  { // no wrecks: all together, as before
+    const m = stage(0); assert.equal(first(m, createBot(0, { seed: 1 })).ids.length, 3);
+  }
+  { // only equals: nobody waits
+    const m = stage(6, ['light', 'light', 'light']); assert.equal(first(m, createBot(0, { seed: 1 })).ids.length, 3);
+  }
+  const m = stage(6), bot = createBot(0, { seed: 1 }), [bison, a, b] = m.tanks;
+  const o = first(m, bot);
+  assert.deepEqual(o.ids, [bison.id], 'the Bison goes first'); carryOut(m, [o]);
+  assert.deepEqual(strikes(m, bot), [], 'the Jackals wait');
+  bison.x = 300; // well on its way: it will be at the wrecks before them
+  assert.deepEqual(strikes(m, bot)[0]?.ids, [a.id, b.id], 'now the Jackals follow');
+  { // a Bison that does not get on: they go after a while all the same
+    const n = stage(6), slow = createBot(0, { seed: 1 }), t0 = first(n, slow); carryOut(n, [t0]);
+    let at = null; const from = n.time;
+    for (let i = 0; i < 120 && at === null; i++) if (strikes(n, slow).some((k) => k.ids.includes(n.tanks[1].id))) at = n.time - from;
+    assert.ok(at !== null && at > 5 && at <= 45, `after ${at} s`);
+  }
+});
+
 /** A finished Workshop of `side` 20 m behind its HQ on the open fixture (no placement site there): only what the bot reads. */
 function fakeWorkshop(m, side) {
   const base = baseOf(m.level, side), back = side === 0 ? -36 : 36; // 20 m behind where hqMatch puts the HQ, which may have fallen
