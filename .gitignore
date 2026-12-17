@@ -18,8 +18,7 @@ art/sources/freesound/
 logs/
 
 # Published balance rules (t39): RULES_DIR on the server, a persistent volume on Coolify
-data/
-!src/journey/data/
+/data/
 
 # Python venv for the bot policy training (tools/ai, story 12) and its recorded data
 tools/ai/.venv/
