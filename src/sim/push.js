@@ -31,6 +31,7 @@ const TOUCH = 0.8; // share of a wreck's radius that a hull touches when no lane
 const SIDEWAYS = 0.9, AHEAD = 0.6; // a pushed wreck's speed to the side and ahead, as shares of the unit's
 const LEAST = 1; // m/s: the speed a held unit pushes with
 const ACROSS = 2; // metres off the middle within which a wreck may cross the lane when its own side is closed
+const ALONG = 0.3; // how much a wreck held at the edge of blocked ground turns back in, so that it slides along it (a bridge)
 const CLOSE = 0.8; // share of two wrecks' radii they keep between them where there is room
 const CHAIN = 3; // wrecks deep that a push goes through
 const OVERLAP = 0.5; // share of two wrecks' radii they keep at least in a crowd
@@ -133,7 +134,7 @@ export function plough(ground, t) {
     load = 0;
     const go = (a, b, crowd) => move(ground, w, (a * c - b * s) * v, (a * s + b * c) * v, t, strength, crowd);
     const any = (crowd) => go(front ? AHEAD : 0, out * SIDEWAYS, crowd) || go(0, out * SIDEWAYS, crowd)
-      || (front && off < ACROSS && go(1, -out * SIDEWAYS, crowd)) || (front && go(1, 0, crowd));
+      || (front && off < ACROSS && go(1, -out * SIDEWAYS, crowd)) || (front && (go(1, 0, crowd) || go(1, -out * ALONG, crowd)));
     const done = any(null) || any(all ? 0 : OVERLAP);
     if (off >= TANK_RADIUS + r * TOUCH) continue; // it only makes the lane wider
     if (done) t.pushing = Math.min(t.pushing || 1, strength >= EASY_PUSH * load ? QUICK_PUSH : SLOW_PUSH);

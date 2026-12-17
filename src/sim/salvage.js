@@ -43,6 +43,7 @@
 // waits at the base. While fetching, the claim is dropped (and the tank goes home) when an enemy
 // comes within dangerRange of the wreck.
 
+import { baseDistance } from '../world/level.js';
 import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, segmentClear, speedAt, cellIndex } from '../world/navgrid.js';
 import { homePoint, homeRegion } from './match.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
@@ -307,10 +308,11 @@ function shove(match, w, away, pusher) {
   const free = (x, z) => match.wrecks.every((o) => o === w || Math.hypot(x - o.x, z - o.z) >= (r + bodyRadius(o)) * 0.8);
   const onTank = (x, z) => match.tanks.some((k) => k !== pusher && k.hp > 0 && !pushesAll(k.kind) && Math.hypot(x - k.x, z - k.z) < r + bodyRadius(k));
   const wet = (x, z) => nav.mud[cellIndex(nav, x, z)] === 255; // ponds and standing water
+  const walls = (x, z) => match.structures.some((b) => { const d = baseDistance(b, x, z); return d < r && d < baseDistance(b, w.x, w.z); }); // further into a building or a ruin (#257)
   let fallback = null;
   for (const a of SHOVE_TURNS) {
     const x = w.x + Math.cos(away + a) * step, z = w.z + Math.sin(away + a) * step;
-    if (speedAt(nav, x, z) <= 0 || wet(x, z) || onTank(x, z) || onPlan(ground.planned, w, x, z)) continue;
+    if (speedAt(nav, x, z) <= 0 || wet(x, z) || onTank(x, z) || walls(x, z) || onPlan(ground.planned, w, x, z)) continue;
     if (free(x, z)) { fallback = { x, z }; break; }
     fallback ??= { x, z }; // a crowd: overlapping wrecks beat a deadlock
   }

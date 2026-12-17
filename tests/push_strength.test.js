@@ -236,6 +236,28 @@ test('no wreck goes into a building or a ruin, and none onto a standing unit', (
   }
 });
 
+test('a Mule shoves no wreck into a building either', () => {
+  const m = setup([{ kind: 'salvage', x: 200, z: 140 }], [], open);
+  const b = giveBuilding(m, 0, 'plant', 240, 140), edge = [...Array(60)].map((_, i) => 240 - i).find((x) => baseDistance(b, x, 140) > bodyRadiusOf('light') + 0.2);
+  m.tanks[0].x = edge - 12; addWrecks(m, [{ kind: 'light', x: edge, z: 140 }]);
+  orderMove(m, 0, [m.tanks[0].id], edge, 140);
+  const was = m.wrecks[0].x;
+  for (let i = 0; i < 20 * 30; i++) {
+    stepMatch(m);
+    assert.ok(baseDistance(b, m.wrecks[0].x, m.wrecks[0].z) >= bodyRadiusOf('light') - 1e-9, `wreck at (${m.wrecks[0].x.toFixed(1)}, ${m.wrecks[0].z.toFixed(1)}) in the Plant`);
+  }
+  assert.ok(Math.hypot(m.wrecks[0].x - was, m.wrecks[0].z - 140) > 0.1, 'it was shoved');
+});
+
+test('a wreck closes a single-file bridge: a Bison pushes it over the bridge and gets across, and a Jackal after it', () => {
+  const m = setup([{ kind: 'heavy', x: 175, z: 137 }, { kind: 'light', x: 175, z: 145 }], [{ kind: 'light', x: 240, z: 141 }], fixtureLevel({ channel: { x: 240, bridge: { z: 141, width: 6 } } }));
+  const [a, b] = m.tanks, r = orderMove(m, 0, [a.id, b.id], 310, 141);
+  assert.equal(r.ok, true);
+  until(m, () => !a.path && !b.path, 120);
+  assertLieWell(m, 'bridge:');
+  for (const t of [a, b]) assert.ok(t.x > 300, `${t.kind} at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`);
+});
+
 test('a wreck a Mule has claimed is still fetched after a Bison has pushed it', () => {
   const m = setup([{ kind: 'salvage', x: 110, z: 140 }, { kind: 'heavy', x: 230, z: 120 }], [{ kind: 'light', x: 230, z: 140 }]), [mule, t] = m.tanks, w = m.wrecks[0];
   assert.ok(orderSalvage(m, 0, [mule.id], w.id).ok);

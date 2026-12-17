@@ -9,6 +9,7 @@ import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match
 import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
 import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
+import { shovesWreck } from '../src/sim/push.js';
 import { damageStructure } from '../src/sim/structures.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
@@ -86,7 +87,8 @@ function watchRules(m, label) {
         assert.ok(n <= STRANDED_LIMIT * 30, `${where} on blocked ground for over ${STRANDED_LIMIT} s`);
       } else onBlocked.set(t.id, 0);
       drivable.set(t.id, ok);
-      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) - 1e-9, `${where} inside wreck ${w.id}`);
+      // A wreck the unit can push (issue #257) gives way as the hull touches it: that comes closer than the footprint's clearance, never into the wreck.
+      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) * (shovesWreck(t, w) ? 0.6 : 1) - 1e-9, `${where} inside wreck ${w.id}`);
       for (const o of live) if (o.id > t.id) assert.ok(Math.hypot(t.x - o.x, t.z - o.z) >= radius(t) + radius(o) - 1e-9, `${where} overlaps tank ${o.id}`);
       const n = t.speed === 0 && t.path ? (still.get(t.id) ?? 0) + 1 : 0;
       still.set(t.id, n);
@@ -380,7 +382,15 @@ test('events carry what the view draws: the shot its end and flight, the hit at 
 // ---------------------------------------------------------------------------
 // Wrecks
 
-test('destroyed tank becomes a wreck that blocks the nav', () => {
+/** For this test no unit is strong enough to push a wreck aside (issue #257, tests/push_strength.test.js): it is about wrecks that stay. */
+function noPushing(t) {
+  const keep = { heavy: RULES.heavy.push, light: RULES.light.push };
+  for (const k in keep) RULES[k].push = 0;
+  t.after(() => { for (const k in keep) RULES[k].push = keep[k]; });
+}
+
+test('destroyed tank becomes a wreck that blocks the nav', (t) => {
+  noPushing(t);
   const m = matchWith(flatLevel, [
     { side: 0, kind: 'heavy', x: 200, z: 141 },
     { side: 1, kind: 'light', x: 230, z: 141, heading: 2, hp: RULES.heavy.damage },
@@ -481,6 +491,7 @@ function wreckOnBridge(level, deck, from, to, enemyKind = 'light') {
 }
 
 test('a wreck closing a bridge', (t) => {
+  noPushing(t);
   const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   // The single-file bridge: the wreck closes it. The tanks behind stop (their routes are cut
   // off: they give up, 'halted'), and a new order across is unreachable.
@@ -497,6 +508,7 @@ test('a wreck closing a bridge', (t) => {
 });
 
 test('a wreck on the 14 m bridge: the tanks cross, or the grid says closed', (t) => {
+  noPushing(t);
   const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   // The grid and the bodies agree: either every tank gets across past the wreck, or the
   // wreck's footprint closes the bridge on the grid and an order across is unreachable.
