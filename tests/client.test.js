@@ -610,3 +610,16 @@ test('issue #114: the hello of every connection names the stamps the page holds;
   assert.deepEqual(w2.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION });
   c.close();
 });
+
+test('the player journey (#267): the hello says so only when it is on, and unknown messages reach onOther', () => {
+  for (const journey of [false, true]) {
+    const w = fakeWorld(), other = [];
+    const client = connectGame(w.options({ journey, onOther: (m) => other.push(m.type) }));
+    w.sockets[0].open();
+    assert.equal(w.sockets[0].sent[0].journey, journey ? 1 : undefined);
+    w.sockets[0].receive({ type: 'answer', id: 1, ok: true });
+    w.sockets[0].receive({ type: 'snap' });
+    assert.deepEqual(other, ['answer']);
+    client.close();
+  }
+});

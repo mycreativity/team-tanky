@@ -19,6 +19,7 @@ export const DEBUG_TABS = Object.freeze(['Stats', 'Quality', 'Overlays']);
 
 export function createDebugPanel({
   quality, preset, presetSource = 'auto', grid = false, onGrid = () => {}, onQuality = () => {}, onPreset = () => {}, onClose = () => {},
+  journey = 'off', onJourney = null, // the new player journey (#267): the app has no address bar for ?journey=1
 }) {
   const el = document.createElement('div');
   el.id = 'debug-panel';
@@ -92,6 +93,7 @@ export function createDebugPanel({
   };
   addRow('preset', PRESET_NAMES, preset, onPreset).classList.add('debug-preset');
   for (const l of QUALITY_LAYERS) addRow(l.name, l.levels, quality[l.name], (level) => onQuality(l.name, level));
+  if (onJourney) addRow('new journey', ['on', 'off'], journey, onJourney);
   tabs.panes.Quality.append(note, layers);
 
   // the grid overlay: a switch like the settings sheet's, with what it draws under its name

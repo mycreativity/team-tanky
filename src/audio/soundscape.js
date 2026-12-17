@@ -97,6 +97,12 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = t
     },
     /** The ambience at once, for a focus (the sound board's beach / forest / plateau switch). */
     setFocus(focus) { fx = NaN; ambience(focus); },
+    /** Silent until the next frame(): the battle is parked (#267). */
+    quiet() {
+      fx = NaN;
+      for (const b of Object.values(beds)) b.setGain(0, AMBIENCE_TAU);
+      for (const b of bound) { b.idle?.setGain(0, AMBIENCE_TAU); b.drive?.setGain(0, AMBIENCE_TAU); }
+    },
     stop() {
       for (const b of Object.values(beds)) b.stop();
       for (const b of bound) { b.idle?.stop(); b.drive?.stop(); b.idle = b.drive = null; }

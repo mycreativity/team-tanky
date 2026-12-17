@@ -39,3 +39,109 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - **end-victory** (21:9; refs heavy_tracked_sheet, b-keyart). Predicted: a lone tank on a hilltop at sunrise, right quarter; wrecks in the valley left. Risk: the tank may land in the middle, under the card (asked for the right quarter and a calm middle).
 - **end-defeat** (21:9; refs img/bg-base.jpg, heavy_tracked_sheet, b-keyart). Predicted: the teal HQ burning at dusk, enemy silhouettes left. Risks: the screenshot's top-down view may pull the camera overhead (asked for its shape and colour only); the building may come out as a generic house.
 - **avatars-sheet-3** (1:1; ref avatars-sheet-2). Predicted: nine new characters on nine new colours, no repeats of sheet 2's grounds. Risks: the cat may come out cartoonish (style from image 1); "fur hat" may turn into a uniform cap with a badge (asked for plain gear, no insignia, no steel helmets).
+
+## commander-real-sheet (#190)
+- Call: 3:2, 1K, 1 reference (img/commander-current.png, the J03a commander exported from FigCraft).
+- Goal: the same commander, a little less "game", more natural/realistic; 6 treatments to choose from, then one final.
+- Prediction: 3x2 grid of the same eye-patched veteran with arms crossed; cells range from photo to painted. Likely drift: face changes between cells, eye patch may switch sides, cap may grow a badge.
+- Guards: identity, clothing and pose fixed by image 1 with a "take only" line; plain dark grey backgrounds for cutout; "plain cap with no badge"; no magenta or pink in cells (dark grey and olive only).
+
+## commander-final (#190)
+- Owner picked commander-real-2. Call: 9:16, 1K, 2 references (1: img/commander-current.png for framing and pose; 2: img/commander-real-2.jpg for style and light).
+- Prediction: one full figure, cap to below the knees, arms crossed, painted film-still look with warm left light, on flat magenta.
+- Risks guarded: haze and rim glow tinting the background (said "no haze, no glow spilling"); pink in the image (said none on the man); cropping at the top (said "nothing cut off"); a badge on the cap.
+
+## commander-final-b (#190)
+- commander-final came out in the cartoon style of the old commander (outlines, flat colour) and cut off at the thighs: reference 1 (commander-current) pulled the style.
+- Retry: 9:16, 1K, only commander-real-2 as reference; framing (cap to knees, belt, cargo trousers) in words; "no outlines" stated.
+- Prediction: the painted film-still look of #2, full figure to the knees on flat magenta. Risk: legs invented differently from the old figure; magenta tint on the rim light edge.
+
+## stickers-sheet (#190)
+- Owner: ~30 stickers on one image, numbered so they can pick which go in the game; clear, few colours, little detail, simple ones for the start and cooler ones later, readable from a distance, using the space.
+- Call: 5:4, 1K, no references. Numbers are added in FigCraft, not in the image (no text in images).
+- Prediction: 6x5 die-cut stickers with white borders on charcoal, rows getting richer; row 5 most detailed.
+- Risks: thin detail creeping in on row 5; letters on the tank or shield; cells not square (5:4 sheet with 6x5 cells is nearly square); a pink tint in reds.
+
+## plates-sheet (#190)
+- Owner: the hangar plates (profile, money, Into battle) may carry detail: plating, rust, bullet holes, weathered; they should feel part of the hangar, yet read as tappable UI.
+- Call: 4:3, 1K, no references. Three wide rows (about 4:1 each): two blue-grey steel plates (profile, money), one yellow (battle).
+- Prediction: three bolted plates with bevelled rims; damage at the ends, calm middles for text. Likely drift: the model fills the middle with damage anyway; stencil numbers or hazard stripes on the yellow plate; slight perspective.
+- Guards: "middle half stays calmer" with the reason; "no stencils, no hazard stripes"; "seen straight on"; no pink in the rust (said none).
+
+## hangar-parts-sheet (#190)
+- Owner: transparent pieces welcome; anything that makes the plates feel part of the hangar and read as tappable.
+- Call: 3:2, 1K, no references. Six cut-outs on magenta: avatar frame (open centre), caged amber lamp, bolt-on chevron, corner bracket, hazard-stripe plate, bullet-hole decal (open centre).
+- Prediction: six pieces in the plates-sheet style. Risks: open centres filled with steel instead of magenta; the lamp glow spilling into the magenta and tinting it orange; the chevron drawn as two strokes; hazard stripes vertical.
+- Guards: "shows the flat magenta background straight through" for both openings; "glow stays tight"; "thick chevron shape"; "wide diagonal".
+
+## rookie-sheet (#193)
+- Owner: a new first rank, Rookie, in the style of the current commander; first 6 explorations, owner picks one, then the final.
+- Call: 3:2, 1K, 1 reference (img/raw/commander-final-b.png, style and light only).
+- Prediction: six waist-up young recruits, painted film-still look, warm left light, dark grey backgrounds. Likely drift: they inherit the commander's age, eye patch or leather jacket; helmets grow badges; a WW2 German-looking steel helmet.
+- Guards: "take only the style and the light, not the man, not his age"; padded tanker helmets or soft caps only; "blank and unmarked"; magenta only in gutters.
+
+## rookie-final (#193)
+- Owner's pick: none of the six as is. Wanted: a soldier wearing a helmet, skin tone between light and dark; closest are cell 6 (helmet) and cell 2 (pose).
+- Call: 9:16, 1K, 2 references (1: img/raw/commander-final-b.png, style, light and framing only; 2: img/rookie-6.jpg, helmet only).
+- Choices made here, not by the owner: a young man, no goggles, arms relaxed (the commander has his crossed).
+- Prediction: a young recruit in a ribbed padded helmet, helmet to below the knees, painted film-still look, on flat magenta. Likely drift: cell 6's moustache comes along; goggles return; the commander's crossed arms or worn leather leak in; cut off at the thighs (as commander-final was); a magenta tint on the rim light.
+- Guards: each reference has a "take only" line with the things to leave out; belt and trousers named down to below the knees; "not a steel helmet"; "blank and unmarked".
+- Result: as predicted. No moustache, goggles or badges; arms relaxed; cut just below the knees; the light matches the commander. Different from the prompt: the jacket and trousers carry light wear and a few stains, not brand-new kit. Not yet seen by the owner.
+- Cut with `tools/images/key_figure.py` (no pink or green edge) to `img/rookie-final.png`; avatar crops `img/rookie-avatar-l.jpg` (72 px) and `img/rookie-avatar-s.jpg` (28 and 52 px). The commander was cut again the same way (`img/commander-final-b-2.png`, crops `img/commander-avatar-l.jpg` and `-s.jpg`), because its first cut has a pink edge.
+
+## ranks-mean-sheet (#193)
+- Owner on the Rookie and the Commander: "it can all be meaner, more realistic still, but not necessarily darker". Read as: both rank figures.
+- Call: 3:2, 1K, 2 references (1: img/raw/rookie-final.png; 2: img/raw/commander-final-b.png; the man and his clothes only). One sheet, so the owner picks the direction before two finals are paid for.
+- Prediction: the same two men in three steps from painted to photo, harder faces, light at least as open as now. Likely drift: the columns come out too alike; the references pull the look back to painted; "mean" turns into dark, dirty or bloody; the rookie ages; a badge on the cap.
+- Guards: "not its painted rendering" per reference; the light described as open daylight with readable faces; "the mood comes from the men, not from darkness"; "young"; "blank and unmarked".
+- Result: the right column is clearly more real (skin, canvas) and lighter; left and middle stay close to the old painted look, as feared. The rookie is meaner in all three, most in the right one, but his skin is a little lighter there. The veteran's expression hardly changed: the final needs a stronger description of it. Waiting for the owner's pick.
+
+## rookie-final-b and commander-final-c (#193)
+- Owner picked the right column (photo) of ranks-mean-sheet, with one change: not angry at the viewer, more serious.
+- Calls: 2 times 9:16, 1K, 1 reference each (img/ranks-mean-3.jpg; img/ranks-mean-6.jpg). The older full figures are left out as references: they would pull the look back to painted (as commander-current did). Framing is in words.
+- Prediction: the same two men as photographs, helmet or cap to below the knees, on flat magenta, calm and serious. Likely drift: cut off at the thighs; the frown stays; "serious" turns sad or blank; the rookie's skin stays too light; a new face because the reference is only 413 px; magenta light on skin or leather.
+- Guards: the expression described positively and by what it is not; skin tone stated against image 1; belt and trousers down to below the knees; one flat background without spill.
+- Result: both are photographs now, but not finals. The rookie still frowns (the one thing the owner asked to change). The commander's face and trousers are real, his jacket is still painted and his eye looks past the viewer. Both end above the knees; that is fine, the hub shows them to the thighs.
+
+## rookie-final-c and commander-final-d (#193)
+- Edits of the two results above, 9:16, 1K, 1 reference each (the raw image itself): the rookie's expression only; the commander's jacket surface and gaze only.
+- Prediction: near-identical pictures with the named change. Risks: the expression changes too little, or turns into a smile; the face drifts; the jacket gets a new cut or patches; the magenta shifts.
+- Guards: "keep everything exactly"; the expression described feature by feature (forehead, eyebrows, eyelids, jaw, mouth corners) instead of with a mood word; the jacket's faults named as what to replace.
+- Result: as predicted. The rookie's brow is smooth and level, serious and not angry, with the in-between skin tone; the commander's jacket is real leather and his look is calm. Same men, same poses. In use: cut to `img/rookie-final-c.png` and `img/commander-final-d.png`, avatar crops `img/rookie-avatar-{l,s}-2.jpg` and `img/commander-avatar-{l,s}-2.jpg`.
+
+## loadout-plates-sheet (#248)
+- Owner: the flat black Loadout tile falls outside the set; give it another type of metal that fits the whole. The wall lamp is liked: dress the hub a little more, not too much.
+- Call: 3:2, 1K, 1 reference (img/raw/plates-sheet.png; bolts, rims, wear and light only). One sheet: three metals to compare on the screen, three small props of which one or two are used.
+- Prediction: three square plates that differ clearly in metal, calm in the middle, and three props in the lamp's style. Likely drift: the reference pulls all plates to blue-grey; the tread pattern covers the middle; the dog tags grow stamped text; the chain is cropped or crosses a gutter; the violet heat tint confuses the magenta key.
+- Guards: the colour of the reference excluded for the top row; "middle two thirds smooth, dark and calm" with the reason; "blank, smooth, unmarked" tags; heat tint "faint" and in one corner.
+- Not sent: OpenRouter refused the call (HTTP 402, the key needs $1.00 of balance, $0.81 left; nothing charged). The Loadout plate was made from `img/plate-steel-a.png` instead: its ends joined, the blue paint graded away to bare steel (`img/plate-gunmetal.png`). The prompt stays ready for the small props.
+
+## ranks-ladder-sheet (#259)
+- Needed: portraits for the ranks between Rookie and Commander, for the ladder on the profile (J05c) and the rank-up screen. One sheet instead of six calls; the figures that stand full size on a screen are made from these cells afterwards.
+- Call: 3:2, 1K, 2 references (1: img/raw/rookie-final-c.png; 2: img/raw/commander-final-d.png; realism, light, framing and mood only).
+- Choices made here, not by the owner: ranks are men and women of different ages and backgrounds, so a player sees that a rank is a figure and not one ageing man.
+- Prediction: six clearly different people in the photographic style of the Rookie. Likely drift: the references' faces return (the eye patch, the Rookie's face); badges on caps; a smile on the women; the same age for all.
+- Guards: "Do not repeat these two men"; ages and features named per cell; brow and mouth described; "blank and unmarked", "no medals".
+- Result: photographic, serious and clearly different people, as asked. Not as predicted: a grid of 4 x 2 with eight people instead of 3 x 2 with six (a second version of cells 4 and 6). In use: 1 Corporal, 2 Sergeant, 3 Lieutenant, 5 Captain, 6 Major, 7 Colonel. Cells 4 and 8 are spare.
+
+## sergeant-final and lieutenant-final (#259)
+- Needed: full figures for the screens: the Sergeant is the returning player (J03b, J07, J10), the Lieutenant is the rank-up (J10c) and the opponent on J07.
+- Calls: 2 times 9:16, 1K, 2 references each (1: the cell of ranks-ladder-sheet, the person; 2: img/raw/rookie-final-c.png, framing, pose and light only).
+- Prediction: the same two faces full length at the Rookie's size. Likely drift: the Rookie's face or jacket leaks in; cut off at the thighs; red hair mixes with magenta at the edge; a holster or pistol on the belt.
+- Guards: one role per reference; "no weapons"; flat background without spill; belt and trousers named.
+- Result: both as predicted: the right faces, full length, the Rookie's size and light, no weapons. The Sergeant's trousers and belt are close to the Rookie's, which fits: the same kit.
+
+## ranks-special-sheet (#259)
+- Owner: the ladder goes up to General, so people get neater step by step; some more exciting ranks may be in it, such as a spy or a marine.
+- The ladder made from that: Rookie, Corporal, Sergeant, Marine, Commander, Lieutenant, Captain, Spy, Colonel, General.
+- Call: 1:1, 1K, 1 reference (img/raw/ranks-ladder-sheet.png; realism, light, background and framing only).
+- Prediction: four distinct portraits in the same series. Likely drift: an emblem on the general's cap or medals on the chest; the spy in sunglasses or a hat; the marine in a helmet with a flag; more than four cells, as the last sheet had.
+- Guards: "every band, button and collar is plain"; the clothes named piece by piece; "2 columns and 2 rows".
+- Result: as predicted and no badge anywhere; four cells as asked. The marine frowns a little under the paint.
+
+## corporal-, marine-, captain-, spy-, colonel- and general-final (#259)
+- Needed: a full figure per rank: the hub shows the figure of the player's rank, so without them eight of the ten ranks have no hub.
+- Calls: 6 times 9:16, 1K, 2 references each (1: the person's cell; 2: img/raw/rookie-final-c.png, framing, pose and light only). Same text for all, one paragraph about the person.
+- Prediction: the same faces at the Rookie's size. Likely drift: the spy's coat cut off at the knees; the white gloves or hair take a pink tint; the rope crosses the frame's edge; a holster on the marine.
+- Guards: as for the Sergeant; hands and the lower half described per person.
+- Result: all six as predicted: the right faces, full length, no badges, no weapons, no pink in the gloves. The final ladder uses cell 6 of ranks-ladder-sheet for the Captain and ranks-special-sheet for the Marine, Spy, Colonel and General.

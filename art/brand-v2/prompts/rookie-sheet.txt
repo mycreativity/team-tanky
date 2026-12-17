@@ -1,0 +1,13 @@
+A 3:2 exploration sheet of six character portraits for a war game's rank screen: the lowest rank, a rookie tank crew member just out of training. A grid of 3 columns and 2 rows of equal cells, separated by straight, wide gutters of flat pure magenta (#FF00FF), with the same magenta as the outer border; nothing crosses a gutter. Each cell shows one different rookie from the head down to the waist, three-quarter view, looking at the viewer, centred with a clear margin above the head, on a plain, even, dark grey background.
+
+Keep the rendering style of image 1 exactly: a realistic painted film-still look, soft painterly edges with no outlines, real skin texture, real fabric wear, muted natural colours, warm low evening light from the left with a soft warm rim on the shoulder. Take only the style and the light from image 1, not the man, not his age, not his background.
+
+All six are young recruits around twenty, eager but a little unsure, clean-faced, in new, barely worn kit: an olive field jacket or crew overalls, a padded tanker helmet or a plain soft cap, some with over-ear headphones around the neck.
+Top left: a lanky young man with short dark hair, helmet under his arm, a nervous half grin.
+Top middle: a young woman with a tight blond braid and freckles, padded tanker helmet on, chin up, determined.
+Top right: a young Black man with a close fade, plain soft cap, headphones around his neck, a confident small smile.
+Bottom left: a young East Asian woman with a short dark bob, crew overalls with the top tied at the waist over a plain olive t-shirt, arms crossed, serious.
+Bottom middle: a stocky young man with a buzz cut and a sunburnt face, sleeves rolled up, holding a wrench, cheerful.
+Bottom right: a young South Asian man with neat black hair and a thin moustache, padded tanker helmet pushed back, goggles on the helmet, earnest.
+
+No magenta or pink on any person. Clothing and helmets are blank and unmarked: no badges, no patches, no rank marks. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface.

@@ -1,0 +1,9 @@
+A 9:16 full-figure character render of a tank commander for a game hangar screen, made to be cut out and placed over a hangar background.
+
+The man is exactly the man in image 1: an older veteran with short grey hair, a short grey beard, a black eye patch and a scar on his cheek, a plain olive field cap, a worn brown leather jacket with the collar up over a dark t-shirt, and old over-ear headphones around his neck. Keep the rendering style of image 1 exactly: a realistic painted film-still look, soft painterly edges with no outlines, real skin texture, real leather and fabric wear, muted natural colours, warm low evening light from the left with a soft warm rim on his shoulder. Take only the man, his style and his light from image 1, not its dark background, its haze or its framing.
+
+Show more of him than image 1 does: the full figure from the top of the cap down to his knees, with his arms crossed, three-quarter view, looking at the viewer, calm and grounded. Below the jacket he wears an olive canvas belt with pouches and worn olive cargo trousers. The figure is centred with a clear margin above the cap and at both sides; the lower edge of the image cuts just below the knees.
+
+The whole background is one flat, even, pure magenta (#FF00FF), with no gradient, no ground shadow, no haze and no glow spilling onto it. No magenta or pink on the man himself. Clothing is blank and unmarked: plain cap with no badge, plain jacket with no patches.
+
+No text, no lettering, no numbers, no logos, no insignia, no badges, no flags, no rank marks, no watermark, no interface, no border.

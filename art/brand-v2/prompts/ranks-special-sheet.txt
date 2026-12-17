@@ -1,0 +1,12 @@
+A square sheet of four photographic portraits for a mobile tank game: four higher ranks of the same army. The sheet is a grid of 2 columns and 2 rows of equal cells, separated by flat pure magenta (#FF00FF) gutters with the same flat magenta margin around it. Nothing crosses a gutter.
+
+Image 1 shows other people of the same series. Take only its photographic realism, soft open daylight from the left, plain mid-grey studio background and chest-up framing. Do not repeat any of its faces.
+
+Every cell shows one person from the chest up, facing the viewer. They are real people photographed with a portrait lens, natural skin with pores. Every face is serious, composed and self-assured, brow relaxed, mouth closed.
+
+Top left, the marine: a man of about 30 with brown skin and a broad neck, wet short black hair, dark green and black camouflage paint in broad strokes across his face, a soaked dark combat shirt and a plain black load vest with straps and a coiled rope over one shoulder. Tough, straight from the water.
+Top right, the spy: a woman of about 35 with black hair in a sharp short cut and pale skin, a charcoal wool overcoat with the collar up over a black roll-neck sweater, thin black leather gloves, a tiny clear earpiece. One side of her face lies in soft shadow. Elegant and unreadable.
+Bottom left, the colonel: a man of about 52 with dark brown skin, silver close-cropped hair and a clean shave, a perfectly pressed dark green dress uniform with a belt, a light khaki shirt and a dark tie. Neat and strict.
+Bottom right, the general: a woman of about 62 with light olive skin and white hair pinned up, a peaked officer's cap with a plain gold band, an immaculate dark green dress uniform with gold piping on the collar, gold buttons and one gold cord over the shoulder, white gloves held in one hand. The neatest of all.
+
+The caps and uniforms carry no emblem: every band, button and collar is plain. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.
