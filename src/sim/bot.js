@@ -151,8 +151,9 @@ import { seesTank, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
-const FORCE = [3, 6], FORCE_AT = 600; // fighting units it strikes with by rule: the first at the start, growing to the second at FORCE_AT seconds
-const forceAt = (now) => Math.round(FORCE[0] + (FORCE[1] - FORCE[0]) * Math.min(1, now / FORCE_AT));
+const OPENING = 2, OPENING_FOR = 240; // Jackals it buys before anything else the Workshop makes, and the seconds of the match in which it holds to that
+const FORCE = [2, 6], FORCE_AT = [240, 600]; // fighting units it strikes with by rule: the first number until the first time (raids), growing to the second at the second
+const forceAt = (now) => Math.round(FORCE[0] + (FORCE[1] - FORCE[0]) * Math.max(0, Math.min(1, (now - FORCE_AT[0]) / (FORCE_AT[1] - FORCE_AT[0]))));
 const STRIKE_LEFT = 2; // a strike ends with fewer of its units left
 const SPARE = 150000; // money it does not leave idle (spareBuy)
 const FLANK_SHARE = 0.67, FLANK_OFF = 0.33; // share of its strikes that go round the middle, and how far beside it (of the metres between the start points)
@@ -437,6 +438,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       if (!mask[a]) a = ACTION.wait;
       if (!policy && f.fighting >= forceAt(now) && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
       else if (!policy && a === ACTION.wait && f.money - f.owed >= SPARE) a = spareBuy(f, mask) ?? a;
+      const postures = [ACTION.attack_enemy, ACTION.defend_base, ACTION.scout];
+      if (!policy && now < OPENING_FOR && !postures.includes(a) && f.combat + f.pending < OPENING && canMake(f, 'light')) a = mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);

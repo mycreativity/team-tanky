@@ -63,6 +63,24 @@ test('the opening on the level played, in 8 duels: an HQ by 0:20, a Workshop by 
   }
 });
 
+test('no slow start: the first two units that can fight are Jackals, and both sides strike with them before 3:00', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'valley_01');
+  for (let seed = 1; seed <= 4; seed++) {
+    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
+    const bots = [0, 1].map((s) => createBot(s, { seed: seed * 31 + s })), drivers = bots.map((b) => createBotDriver(b)), bought = [[], []], strike = [null, null];
+    while (m.time < 180) {
+      for (const d of drivers) d.step(m);
+      stepMatch(m);
+      for (const e of drainEvents(m)) if (e.type === 'queued') bought[e.side].push(e.kind);
+      for (const b of bots) if ([...b.roles.values()].includes('strike')) strike[b.side] ??= m.time;
+    }
+    for (const s of [0, 1]) {
+      assert.deepEqual(bought[s].slice(0, 2), ['light', 'light'], `seed ${seed} side ${s}: ${bought[s]}`);
+      assert.ok(strike[s] !== null, `seed ${seed} side ${s}: no strike before 3:00`);
+    }
+  }
+});
+
 test('the places: the base stands close together behind its HQ, and as one turned half round for the other side', async () => {
   const m = staged({ money: 1e6 });
   m.money[1] = 1e6;
