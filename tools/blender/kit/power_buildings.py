@@ -576,6 +576,10 @@ def save_blend(path, models):
                 o.name = "%s_lod%d_%s" % (model, n, o.name)
                 o.location.x += x
             x += 20.0
+        for n in RUIN_LEVELS:
+            o = kit.make_object("base", ruin_built(model)[n], Vector((x, 0, 0)))
+            o.name = "%s_ruin_lod%d" % (model, n)
+            x += 20.0
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path))
 
