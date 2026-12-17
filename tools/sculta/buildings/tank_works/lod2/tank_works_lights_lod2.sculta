@@ -1,6 +1,5 @@
-# The Tank Works' lights, medium model (lod2): the lit panes, the red lamps.
+# The Tank Works' lights, medium model (lod2): the lit panes.
 def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
 p5_panes1 = [box(0.06, 1.13, 1.92, at=(-6.95, y, 7.0)) for y in [-1.125, 0.125, 1.375, 2.625]] | mat("p5_lit", color=(1.0, 0.86, 0.55))
 p5_panes2 = [box(0.06, 1.11, 1.92, at=(-2.4, -1.133 + 1.2333 * i, 7.0)) for i in range(6)] | mat("p5_lit", color=(1.0, 0.86, 0.55))
 p5_panes3 = [box(0.06, 1.11, 1.92, at=(2.2, -1.133 + 1.2333 * i, 7.0)) for i in range(6)] | mat("p5_lit", color=(1.0, 0.86, 0.55))
-p5_beacon = [box(0.26, 0.26, 0.3, at=(x, 4.65, 12.1)) for x in [-4.85, -6.45]] | mat("p5_beacon", color=(1.0, 0.23, 0.16))

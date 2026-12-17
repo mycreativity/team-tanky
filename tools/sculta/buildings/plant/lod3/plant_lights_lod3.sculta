@@ -1,4 +1,3 @@
 # The Plant's lights, far model (lod3).
 def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
 p5_lit = [box(0.64, 4.1, 0.08, at=(-3.35, 2.5, 3.6)), box(0.06, 3.6, 0.56, at=(-4.78, 2.5, 1.85))] | mat("p5_lit", color=(1.0, 0.86, 0.55))
-p5_beacon = box(0.4, 0.4, 0.34, at=(1.5, 1.5, 8.44)) | mat("p5_beacon", color=(1.0, 0.23, 0.16))

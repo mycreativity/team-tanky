@@ -16,9 +16,9 @@ export const BUILDINGS = 'buildings';
 /**
  * The models with a third match level (#238): lod1 near, lod2 medium, lod3 far. The one place that says so, so the game never
  * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `workshop`, `turret_gun`); the kit's
- * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal). None yet.
+ * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal).
  */
-export const LOD3 = Object.freeze({ [UNITS]: Object.freeze([]), [BUILDINGS]: Object.freeze([]) });
+export const LOD3 = Object.freeze({ [UNITS]: Object.freeze([]), [BUILDINGS]: Object.freeze(['tank_works', 'plant']) });
 /** True when the model `id` of `group` has an lod3. `declared` is LOD3's shape; only the tests give another. */
 export const hasLod3 = (group, id, declared = LOD3) => (declared[group] ?? []).includes(id);
 /** The match levels of a model, near first: [1, 2], or [1, 2, 3] with an lod3. */

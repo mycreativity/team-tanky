@@ -15,7 +15,8 @@ Nodes (flat, as loadKitModel gives them; src/render/power_look.js says how the g
     door_build, door_repair   (Tank Works) pivot the middle of the top edge, as the Workshop's
     crane_bridge    (Tank Works) rides along x on the runway; crane_trolley rides along y on the bridge and carries the hull (both are moved by
                     the bridge's x)
-    lights          the lit glass and lamps, hidden without power (dark glass lies behind each)
+    lights          the lit glass and lamps, hidden without power (dark glass lies behind each). The green working lamp is glass in the base
+                    (tone `signal`); src/render/signal_lamps.js lights it
     flag            pivot on the pole: the cloth (_PART 6, the player's colour) and a sticker plate on each side (_PART 0, TEXCOORD_1 u 4..5:
                     the player's emblem, not mirrored). The cloth's TEXCOORD_0 runs 0..1 across it, the same way up and not mirrored on
                     both sides, for the flag designs of #124 (a _PART 6 face never reads the mask, so the channel is free).
@@ -46,7 +47,7 @@ NONE_G, LINE_G, RIM_G, SLAT_G, SIGN_G = bk.NONE_G, bk.LINE_G, bk.RIM_G, bk.SLAT_
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "buildings")
 LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0)}  # the footprints (the spec)
-LIMITS = {"tank_works": (7000, 2500, 1000), "plant": (6000, 2500, 900)}  # triangles: lod1, lod2, lod3 (#240)
+LIMITS = {m: (*near, mf.lod3_limit(mf.BUILDINGS, m)) for m, near in {"tank_works": (7000, 2500), "plant": (6000, 2500)}.items()}  # triangles: lod1, lod2, lod3 (#240)
 NODES = {"tank_works": ["base", "crane_bridge", "crane_trolley", "lights"], "plant": ["base", "lights"]}  # the Sculta nodes
 LOD3_NODES = ["base", "lights"]  # the far model stands still: the crane is part of its base
 PIVOTS = {"crane_bridge": Vector((3.0, -4.0, 6.74)), "crane_trolley": Vector((3.0, -4.0, 7.5))}  # at rest, in the building
@@ -86,7 +87,7 @@ TONES = {
     "yellow": metal(hexc("#a98a45")), "xformer": metal(hexc("#6b736d")), "pad": bk.concrete(hexc("#857f74")),
     "galv": metal(hexc("#8b9090")), "steel": metal(tanks.METAL), "dark": metal(hexc("#191b1c"), 0.8), "glass": glow(hexc("#33403f")),
     "lampglass": glow(hexc("#59544a")), "ceramic": metal(hexc("#9c978a")), "crate": paint(grime=0.0, ao_lo=0.5),
-    "accent": accent, "lit": lit(hexc("#f0cb86")), "beacon": lit(hexc("#ff4a30")),
+    "accent": accent, "lit": lit(hexc("#f0cb86")), "signal": glow(hexc("#24402f")),
 }
 
 
@@ -346,13 +347,11 @@ def build(model, lod):
 
 
 def built(model, lod):
-    """build(), once; every level is unwrapped into its own region of the one mask: lod1 the top three quarters, lod2 and lod3 the left and the
-    right part of the bottom quarter (each has its own shape, so its own texels)."""
+    """build(), once; every level is unwrapped into its own region of the one mask (paint_mask.level_regions: lod1 the top three quarters, lod2
+    and lod3 each half of the bottom quarter)."""
     if not _BUILT.get(model):
         s = MASK_SIZE
-        near, far = paint_mask.regions(s)
-        cut = s * 5 // 8
-        region = {1: near, 2: (far[0], far[1], cut, far[3]), 3: (cut, far[1], far[2], far[3])}
+        region = dict(enumerate(paint_mask.level_regions(s, lod3=True), 1))
         _BUILT[model] = {}
         for n in levels():
             b = _BUILT[model][n] = build(model, n)
