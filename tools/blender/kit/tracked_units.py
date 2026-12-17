@@ -279,7 +279,7 @@ def _tread(x, y, texel):
 def _breaker_marks(p, n, part, texel):
     x, y, z = p.x, p.y, p.z
     ay, sy = abs(y), 1 if y > 0 else -1
-    w, b = max(0.018, 1.05 * texel), max(0.02, 0.85 * texel)
+    w, b = max(0.018, 1.05 * texel), max(0.02, 0.85 * texel) if texel > 0.025 else 1.5 * texel
     side, top = abs(n.y) > 0.6, n.z > 0.7
     if part == 0:
         if side and ay > 2.05:  # the skirts: two plates welded, bolted top and bottom, a lifting slot
@@ -390,10 +390,10 @@ def _breaker_marks(p, n, part, texel):
             return SLAT_G
         return NONE_G
     if part == 7:  # the ram: plates welded side by side, bolted to the cutting edge, scraped bright where it pushes
-        if side and ay > 2.16:
+        if side and ay > 2.28:
             return 44 if ((x + z) / 0.24) % 1.0 < 0.5 else 190
         if n.x > 0.2:
-            if ay > 0.2 and (_row(ay, z, 0.36, 2.08, 11, 0.52, b) or _row(ay, z, 0.36, 2.08, 11, 1.47, b)):
+            if ay > 0.2 and (_row(ay, z, 0.36, 2.24, 12, 0.52, b) or _row(ay, z, 0.36, 2.24, 12, 1.47, b)):
                 return SLAT_G
             if 0.6 < z < 1.5 and min(abs(ay - 0.86), abs(ay - 1.5)) < w / 2:
                 return LINE_G
@@ -410,7 +410,7 @@ def _breaker_marks(p, n, part, texel):
 def _howitzer_marks(p, n, part, texel):
     x, y, z = p.x, p.y, p.z
     ay, sy = abs(y), 1 if y > 0 else -1
-    w, b = max(0.018, 1.05 * texel), max(0.02, 0.85 * texel)
+    w, b = max(0.018, 1.05 * texel), max(0.02, 0.85 * texel) if texel > 0.025 else 1.5 * texel
     side, top = abs(n.y) > 0.6, n.z > 0.7
     if part == 0:
         if side and ay > 1.66:  # the skirts; the bin's side
