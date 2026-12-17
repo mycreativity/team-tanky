@@ -10,11 +10,11 @@ import { orderAttack, sightKey, sightKeyIds } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { reblockWrecks } from '../src/sim/salvage.js';
 import { lineClear } from '../src/sim/sight.js';
-import { STRUCTURES, STRUCTURE_ID, canPlace, footprint, missingUnlock, orderPlace, sightBoxes } from '../src/sim/structures.js';
+import { STRUCTURES, STRUCTURE_ID, canPlace, footprint, missingUnlock, orderPlace, sightBoxes, syncPlacementGrid } from '../src/sim/structures.js';
 import { buildVisionGrid, createVisionGrid, eventVisibleTo } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { giveBuilding, giveHq, hqMatch, hqOf } from './helpers/hq.js';
 
 const TEST = { length: 8, width: 8, height: 4, cap: 2, needs: 'hq', vision: false };
 const saved = {};
@@ -416,4 +416,28 @@ test('locked: a kind that needs a finished building first is refused before cap 
   run(m, 40);
   assert.equal(missingUnlock(m, 0, 'test'), null);
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
+});
+
+/** What the page of `side` gives canPlace: the structures decoded from a full state, on a grid of its own (online_game.js placementFrame). */
+function pageOf(m, side) {
+  const known = decodeFull(JSON.parse(JSON.stringify(encodeFull(m, side)))).structures.map((s) => ({ ...s, ...footprint(m.level, s.kind, s.x, s.z, s.dir) })); // shapedStructures
+  const nav = buildNavGrid(m.level);
+  syncPlacementGrid(nav, Float32Array.from(nav.baseSpeed), known, [], m.level);
+  return { level: m.level, nav, structures: known, tanks: [], wrecks: [] };
+}
+
+test('the page: canPlace for a building with doors works with an enemy building known (decoded structures have no `seen`)', () => {
+  Object.assign(STRUCTURES, REAL);
+  const m = hqMatch(fixtureLevel(), buildNavGrid(fixtureLevel()), { seed: 1, hqs: false });
+  giveHq(m, 0);
+  const foe = giveBuilding(m, 1, 'hq', 250, 141);
+  foe.seen[0] = true;
+  const page = pageOf(m, 0);
+  assert.equal(page.structures.length, 2);
+  assert.equal(page.structures.some((s) => s.seen), false);
+  for (const kind of ['hq', 'workshop']) {
+    assert.equal(canPlace(page, 0, kind, 150, 141).ok, true, kind);
+    assert.equal(canPlace(page, 0, kind, foe.x - 20, foe.z, 0).reason, 'door', `${kind}: its door opens onto the known enemy HQ`);
+    assert.deepEqual(canPlace(m, 0, kind, foe.x - 20, foe.z, 0), canPlace(page, 0, kind, foe.x - 20, foe.z, 0), 'the server says the same');
+  }
 });
