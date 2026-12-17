@@ -460,7 +460,7 @@ function paintedTexels(name, size) {
 }
 
 // the Mantis (#246) is here before its rules: its paint, plates and mask are tested as the others', its nodes and poses in tests/airdefence_pose.test.js
-const AIRDEFENCE = { wear: 0.6, // its chips are fainter: kit/airdefence.py paint_mask.WEAR
+const AIRDEFENCE = { wear: 0.6, accentShare: 0.015, // its chips are fainter: kit/airdefence.py paint_mask.WEAR
   plates: { 'hull left': 0.3, 'hull right': 0.3 }, logos: { 'hull top': 0.5 } };
 for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2);
@@ -692,7 +692,13 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
       }
       // #111: no team-coloured panels, bands or blocks: _PART 6 is only the Hare's pennant
       const flag = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).filter((t) => t.part === 6);
-      assert.ok(flag.length <= (kind === 'buggy' ? 12 : 0), `${name}: ${flag.length} accent (_PART 6) triangles`);
+      // the Mantis (#246) has small accents (roof band, door strips, radar marks): under 1.5 % of its surface, as the owner wants them
+      if (spec.accentShare) {
+        const area = (t) => Math.hypot(...cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]))) / 2;
+        const all = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).reduce((sum, t) => sum + area(t), 0);
+        const share = flag.reduce((sum, t) => sum + area(t), 0) / all;
+        assert.ok(share <= spec.accentShare, `${name}: accents on ${(100 * share).toFixed(2)} % of the surface`);
+      } else assert.ok(flag.length <= (kind === 'buggy' ? 12 : 0), `${name}: ${flag.length} accent (_PART 6) triangles`);
       for (const [key, h] of Object.entries(spec.plates)) {
         assert.ok(size[key], `${name}: a number plate on the ${key}`);
         const [w, ph] = size[key];
