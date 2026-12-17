@@ -1,7 +1,7 @@
 # Hub and loadout hangar stills (#244, #247, #248)
 
 Made with `tools/blender/render/render_unit.py` of `feat/t208-turntable` (39f0ae0) with `render_unit-park.patch` on top
-(`--park`, `--no-unit`, `--camo`, `--logo`, `--flag`, `--flag-at`, `--unit-light`, `--lift`), and the lod0 models of `feat/t200-hare-hub`. The plate is `hangar-4.jpg` of `feat/t207-hangar-light`.
+(`--park`, `--no-unit`, `--camo`, `--logo`, `--flag`, `--flag-at`, `--unit-light`, `--lift`, `--table-r`, `--back`), and the lod0 models of `feat/t200-hare-hub`. The plate is `hangar-4.jpg` of `feat/t207-hangar-light`.
 
 The bays on the plate, in the tool's floor metres (x right, y into the hall): x 11.4 to 20.4; bay 1 y 20.3 to 26,
 bay 2 y 13.4 to 19.7, bay 3 y 7.2 to 12.4, bay 4 up to y 5.4 (cut by the picture's right edge). Turntable: 5.3, 9.6.
@@ -21,17 +21,20 @@ All are 2532 x 1074, cropped to 844:390 at the right edge. `hub-hangar-turntable
 The three pictures above have no player look and are no longer on a screen. The ones on the screens now (#247, #248) all add
 the player's look, with `--samples 160`:
 
-    --camo "#4a5a3e,#3f4c51,#21282a" --logo "#f1ece2:0" --flag art/brand-v2/img/flag-anchor.png --unit-light 1.8
+    --camo "#4a5a3e,#3f4c51,#21282a" --logo "#f1ece2:0" --flag art/brand-v2/img/flag-anchor.png --unit-light 1.8 --table-r 4.6
 
 | Picture | Screen | Options |
 |---|---|---|
-| `hub-parked-returning-look.jpg` | J03b | as `hub-hangar-parked-returning.jpg` |
-| `hub-parked-new-look.jpg` | J03a | as `hub-hangar-parked-new.jpg` |
+| `hub-parked-returning-look.jpg` | J03b | as `hub-hangar-parked-returning.jpg`, `--back 0.42` |
+| `hub-parked-new-look.jpg` | J03a | as `hub-hangar-parked-new.jpg`, `--back 0.42` |
 | `hub-arrival-look.jpg` | J03d | as `hub-hangar-arrival-2.jpg` |
-| `loadout-bison.jpg` | J04a | `--unit heavy --lod 0 --spin 0 --turret 8` |
+| `loadout-bison.jpg` | J04a | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0` |
 | `loadout-beetle.jpg` | J04b | `--unit mortar --lod 1 --spin 10 --number 64` |
 | `loadout-hare-rear.jpg` | J04c, J04d | `--unit buggy --lod 0 --spin 140 --number 31` |
-| `loadout-lift.jpg` | J04e | `--unit buggy --lod 0 --spin 20 --number 31 --lift 1.5` |
+| `loadout-lift.jpg` | J04e | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0 --lift 1.5` |
 | `loadout-scorpion.jpg` | J04f | `--unit artillery --lod 1 --spin 15 --number 52` |
 
 The loadout pictures are cut from x 611, y 194, 1905 x 880 (1.22 x closer than the hub); the Hare 1.3 x closer again.
+
+The platform's radius is 4.60 m instead of the model's 4.22 (#208): the Bison's gun reaches 4.80 m from the hull's middle.
+Standing 0.42 m back, the whole tank turns within 4.40 m and can go down through the hole with 0.20 m to spare.

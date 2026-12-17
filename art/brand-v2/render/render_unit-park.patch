@@ -1,6 +1,6 @@
 --- a/tools/blender/render/render_unit.py
 +++ b/tools/blender/render/render_unit.py
-@@ -86,6 +86,15 @@
+@@ -86,6 +86,17 @@
      ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
      ap.add_argument("--turntable", action="store_true", help="hangar: the unit on the turntable set into the floor (#208)")
      ap.add_argument("--spin", type=float, default=0.0, help="hangar --turntable: the turntable's (and the unit's) turn in degrees")
@@ -12,11 +12,13 @@
 +    ap.add_argument("--flag-at", default="5.35,18,6.2", help="hangar: the middle of the flag's top edge, x,y,z (m)")
 +    ap.add_argument("--unit-light", type=float, default=1.0, help="hangar, day: the light on the units from above and from the camera side, times this")
 +    ap.add_argument("--lift", type=float, default=0.0, help="hangar --turntable: the platform with the unit sunk this many metres into the floor (#247)")
++    ap.add_argument("--table-r", type=float, default=4.22, help="hangar --turntable: the radius of the turning platform in metres, the ring grows with it (#247)")
++    ap.add_argument("--back", type=float, default=0.0, help="hangar --turntable: the unit this many metres back from the platform's middle, so a long gun stays on it (#247)")
 +    ap.add_argument("--no-unit", action="store_true", help="hangar: leave --unit itself out (the empty turntable, with the parked units)")
      ap.add_argument("--haze", type=float, default=None, help="hangar: share of the plate's haze over the unit (default 0.04 day, 0.10 night)")
      argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
      a = ap.parse_args(argv)
-@@ -172,9 +181,11 @@
+@@ -172,9 +183,11 @@
          return FALLBACK_TONES
  
  
@@ -29,7 +31,15 @@
  BARE_STEEL = (0.456, 0.445, 0.402)  # linear, as in the shader
  EMBLEM_GRID, EMBLEM_INSET = (6, 4), 3 / 64
  
-@@ -621,9 +632,47 @@
+@@ -542,6 +555,7 @@
+ # centred under the unit. The disc's top (r 4.22) stands 1.5 cm proud of the floor; the ring's outer edge is r 4.76.
+ TT_DIR = os.path.join(ROOT, "tools", "sculta", "hangar")
+ TT_TOP_R, TT_OUT_R, TT_LIFT = 4.22, 4.76, 0.015
++TT_K = 1.0  # --table-r over 4.22
+ 
+ 
+ def steel_material(name):
+@@ -621,9 +635,47 @@
      pits = N.new("ShaderNodeMath"); pits.operation = "ADD"
      L.new(rust, pits.inputs[0]); L.new(scratch, pits.inputs[1])
      L.new(pits.outputs[0], bump.inputs["Height"]); L.new(bump.outputs["Normal"], b.inputs["Normal"])
@@ -50,7 +60,7 @@
  
 +def lift_shaft(centre):
 +    """The shaft under the ring: a dark concrete wall with a hazard band below the lip, open at the top."""
-+    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=4.6, depth=6.0, end_fill_type="NOTHING", location=(centre[0], centre[1], -3.02))
++    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=4.6 * TT_K, depth=6.0, end_fill_type="NOTHING", location=(centre[0], centre[1], -3.02))
 +    o = bpy.context.active_object
 +    m = bpy.data.materials.new("lift_shaft"); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links
 +    tc = N.new("ShaderNodeTexCoord"); sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
@@ -77,7 +87,7 @@
  def add_turntable(centre, spin, floor_mat):
      """Import the turntable's two parts at `centre`: the disc on a pivot turned by `spin` degrees, the ring fixed. The
      disc's top becomes a shadow catcher with the floor's material (the composite lays the turned floor over it)."""
-@@ -632,7 +681,7 @@
+@@ -632,13 +684,14 @@
      pit.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.012, 0.012, 0.011, 1)
      pit.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.9
      pivot = bpy.data.objects.new("turntable", None); sc.collection.objects.link(pivot)
@@ -86,7 +96,14 @@
      for part, parent in (("turntable_disc", pivot), ("turntable_ring", None)):
          before = set(bpy.data.objects)
          bpy.ops.import_scene.gltf(filepath=os.path.join(TT_DIR, part + ".glb"))
-@@ -649,9 +698,14 @@
+         new = set(bpy.data.objects) - before
+         for o in new:
+             if o.parent is None:  # the import's roots: under the pivot (disc) or moved to the centre (ring)
++                o.scale = (o.scale[0] * TT_K, o.scale[1] * TT_K, o.scale[2])
+                 if parent:
+                     o.parent = parent
+                 else:
+@@ -649,9 +702,14 @@
              name = o.material_slots[0].material.name if o.material_slots else ""
              o.data.materials.clear()
              if name.startswith("top"):
@@ -102,7 +119,7 @@
              else:
                  o.data.materials.append(steel)
                  for poly in o.data.polygons:
-@@ -738,8 +792,97 @@
+@@ -738,8 +796,97 @@
      out.pixels = np.concatenate([rgb, alpha], axis=2)[::-1].ravel().tolist()
      out.filepath_raw = os.path.join(OUT, "turntable_top.png"); out.file_format = "PNG"; out.save()
      print("WROTE", out.filepath_raw)
@@ -200,13 +217,17 @@
  def render_hangar():
      import numpy as np
      plate_path = find_plate()
-@@ -753,10 +896,15 @@
+@@ -753,10 +900,19 @@
      for o in [o for o in bpy.data.objects if o.parent is None and o is not rig]:
          o.parent = rig
      TT = ARGS.turntable
 -    rig.location = (TANK_AT[0], TANK_AT[1], TT_LIFT if TT else 0.0)  # on the turntable: on its top, 1.5 cm proud
++    global TT_TOP_R, TT_OUT_R, TT_K
++    TT_K = ARGS.table_r / TT_TOP_R; TT_TOP_R *= TT_K; TT_OUT_R *= TT_K
 +    rig.location = (TANK_AT[0], TANK_AT[1], TT_LIFT - ARGS.lift if TT else 0.0)  # on the turntable: on its top, 1.5 cm proud
      rig.rotation_euler = (0, 0, math.radians(ARGS.tyaw + (ARGS.spin if TT else 0.0)))
++    if TT and ARGS.back:  # back along the hull; it turns round the platform's middle, not round its own
++        rig.location.x -= ARGS.back * math.cos(rig.rotation_euler.z); rig.location.y -= ARGS.back * math.sin(rig.rotation_euler.z)
      set_pose(ARGS.turret, 0)
  
 +    parked = [park(spec) for spec in ARGS.park]
@@ -217,7 +238,7 @@
      # ---- camera: the painting's
      cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
      cam.data.sensor_fit = "HORIZONTAL"; cam.data.sensor_width = 36.0
-@@ -768,7 +916,7 @@
+@@ -768,7 +924,7 @@
      cam.data.dof.use_dof = False
  
      # ---- floor: a shadow catcher (shadows and the unit's light on the painted concrete)
@@ -226,7 +247,7 @@
      floor = bpy.context.active_object
      floor.is_shadow_catcher = True
      fm = bpy.data.materials.new("floor"); fm.use_nodes = True
-@@ -785,6 +933,8 @@
+@@ -785,6 +941,8 @@
          bpy.context.view_layer.objects.active = floor; bpy.ops.object.modifier_apply(modifier=mod.name)
          bpy.data.objects.remove(hole)
          add_turntable(TANK_AT, ARGS.spin, fm)
@@ -235,7 +256,7 @@
  
      # walls and roof that the painting has, invisible to the camera, so the unit gets their bounce and occlusion
      def hidden_box(name, loc, size, colour):
-@@ -800,7 +950,7 @@
+@@ -800,7 +958,7 @@
      # day: the plate's own wall and roof greys (linear 0.15-0.21, roof 0.12-0.16)
      wall, roof = ((0.15, 0.18, 0.21, 1), (0.10, 0.12, 0.15, 1)) if DAY else ((0.05, 0.06, 0.07, 1), (0.03, 0.035, 0.04, 1))
      hidden_box("back_wall", (0, 34, 6), (80, 0.5, 12), wall)
@@ -244,7 +265,7 @@
      hidden_box("left_wall", (-14, 15, 6), (0.5, 60, 12), wall)
      hidden_box("roof", (0, 15, 12.5), (80, 60, 0.5), roof)
  
-@@ -831,12 +981,16 @@
+@@ -831,12 +989,16 @@
          DAYLIGHT = (0.93, 0.97, 1.0)
          # (an area light shines down its -Z: -90 deg about X turns it to -Y, into the hall; +75 turns the fill to +Y)
          light("AREA", "door", (7.0, 33.0, 3.5), 34000, DAYLIGHT, size=(10, 7), rot=(math.radians(-90), 0, 0))
