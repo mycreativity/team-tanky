@@ -1,0 +1,6 @@
+# The Heron (id howitzer, #179), medium: the node spade.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+p5_arms = [box(0.16, 0.16, 0.8, at=(-3.93, s * 0.8, 0.92)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_blade = slab_y([(-3.88, 0.98), (-3.9, 1.6), (-3.99, 1.6), (-4.0, 0.98)], -1.36, 1.36) | mat("p7_ram", color=(0.33, 0.35, 0.35))
+p7_ribs = [box(0.14, 0.07, 0.5, at=(-4.04, y, 1.26)) for y in [-1.32, -0.45, 0.45, 1.32]] | mat("p7_ram", color=(0.33, 0.35, 0.35))
+p7_edge = box(0.12, 2.72, 0.16, at=(-3.95, 0, 1.64)) | mat("p7_ramedge", color=(0.52, 0.54, 0.54))

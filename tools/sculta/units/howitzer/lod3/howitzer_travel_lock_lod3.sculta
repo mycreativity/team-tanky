@@ -1,0 +1,2 @@
+# The Heron (id howitzer, #179), far: the node travel_lock.
+p5_frame = [box(0.14, 0.14, 1.1, at=(2.62, s * 0.34, 1.8), rot=(s * 14, 0, 0)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
