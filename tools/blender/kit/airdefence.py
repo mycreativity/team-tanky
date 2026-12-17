@@ -151,11 +151,11 @@ def cull(geo, node, reach=0.4):
 def plates(geos, lod):
     """The two-digit number on both doors, the side's logo on the cab's roof unit and on the radar's back."""
     sh = TONES["army"]
-    if lod == 3:
-        return
     for s in (1, -1):
         tanks.number_plate(geos["hull"], (4.6, s * 1.42, 1.49), (0, s, 0), 0.36, 0, sh)
     tanks.logo_plate(geos["hull"], (4.4, 0.52, 2.965), (0, 0, 1), 0.58, 0, sh, right=(0, -1, 0))
+    if lod == 3:  # far: the number and the roof's logo, as the other units' far models
+        return
     tanks.logo_plate(geos["radar"], (-0.2, 0.5, 2.315), (0, 0, -1), 0.4, 2, sh, right=(0, -1, 0))
 
 

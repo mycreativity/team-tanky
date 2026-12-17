@@ -1,0 +1,2 @@
+# The upgrade of the Mule (#242), near: node up_mark, on the hull's origin. A rank bar in the player's colour on each of the bed's rear corners. Hidden until the upgrade.
+p6_bars = [box(0.24, 0.56, 0.03, at=(-2.66, y, 1.31)) for y in [-1.18, 1.18]] | mat("p6_accent", color=(0.31, 0.72, 0.96))

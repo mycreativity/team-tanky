@@ -3,10 +3,10 @@
 //   - the top dock (issue #106, brand B): one steel plate flush with the top right corner of the screen, HUD_H high. Left to
 //     right: your side (`.match-player`: the avatar and name of issue #109 online, from update's `players`; in the sandbox the
 //     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
-//     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.hq.hp full; update's `hq` is
-//     [hp0, hp1]; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
-//     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy
-//     Workshop"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
+//     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.structure.hq.hp full; update's `hq` is
+//     [hp0, hp1] from hqLeftInto; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
+//     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "What is left of your base" / "What
+//     is left of the enemy base"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
 //     (ui/buy_panel.js #money), which keeps its own module and is pinned by CSS over the plate's reserved right end (the menu
 //     button, #menu-button, is its own dock at the top left), so this element's box (an edge-marker keep-out) never changes width.
 //   - the force count (ui/force_count.js) under each side's label: a pip per tank, dimmed when lost; fed by update's `units`
@@ -73,16 +73,30 @@ export function rematchArmed(shownAt, now, delay = REMATCH_ARM_MS) {
 }
 
 /** Whole percent (0..100) of full hit points for `hp`; 100 without a number. */
-const hqPercent = (hp) => (Number.isFinite(hp) ? Math.round(100 * Math.min(1, Math.max(0, hp / RULES.hq.hp))) : 100);
+const hqPercent = (hp) => (Number.isFinite(hp) ? Math.round(100 * Math.min(1, Math.max(0, hp / RULES.structure.hq.hp))) : 100);
 
 /**
- * Story 11: into `out` [side 0, side 1] the health share (0..1) of the healthiest standing vital building (the Workshop) in
- * `structures` for each side whose HQ is down in `hq` [hp0, hp1], else null (the meter shows the HQ). Returns `out`; allocates nothing.
+ * Into `out` [side 0, side 1] the hit points of each side's HQ among the known `structures`: the standing one's (rising or finished), 0 when
+ * only ruins are known, null when none is known (the meter then stays full). Returns `out`; allocates nothing.
+ */
+export function hqLeftInto(out, structures) {
+  out[0] = out[1] = null;
+  for (const s of structures) {
+    if (s.kind !== 'hq') continue;
+    if (!s.ruin) out[s.side] = s.hp;
+    else if (out[s.side] === null) out[s.side] = 0;
+  }
+  return out;
+}
+
+/**
+ * Story 11: into `out` [side 0, side 1] the health share (0..1) of the healthiest standing vital building (the Workshop or the Tank Works) in
+ * `structures` for each side whose HQ is down (0 in `hq`, from hqLeftInto), else null (the meter shows the HQ). Returns `out`; allocates nothing.
  */
 export function workshopLeftInto(out, hq, structures) {
   for (let side = 0; side < 2; side++) {
     out[side] = null;
-    if (!(hq?.[side] <= 0)) continue;
+    if (hq?.[side] !== 0) continue;
     for (const s of structures ?? []) {
       if (s.side !== side || s.ruin || !STRUCTURES[s.kind]?.vital) continue;
       const share = Math.max(0, Math.min(1, s.hp / (structureMaxHp(s) || 1)));
@@ -127,21 +141,25 @@ export function resultKicker(time, matchTime = RULES.matchTime) {
 }
 
 /** The reason of a result in plain words, from `side`'s view (the reason tells the two draws apart: 'draw' the wipe, 'damage' with no winner the clock; `time` is unused since story 11). */
-export function reasonText(result, side, time, matchTime = RULES.matchTime) {
+export function reasonText(result, side, time, matchTime = RULES.matchTime, hq = null) {
   if (!result) return '';
   const won = result.winner === side;
+  // Issue #236: `hq` [hp0, hp1] (hqLeftInto) is null for a side that never had an HQ: it lost its last Mule before the first one stood, or never built one.
+  const never = (result.winner === 0 || result.winner === 1) && hq?.[won ? 1 - side : side] === null;
   switch (result.reason) {
     case 'base':
-      return won ? 'Their HQ and Workshop are destroyed.' : 'Your HQ and Workshop are destroyed.'; // story 11: the HQ and every Workshop
-    case 'damage': // story 11: the damage to every building that counts (HQ and Workshops); no winner: equal
+      if (never) return won ? 'The enemy lost its last Mule before its HQ stood.' : 'You lost your last Mule before your HQ stood.';
+      return won ? 'The enemy base is destroyed.' : 'Your base is destroyed.'; // story 11: the HQ, the Workshop and the Tank Works
+    case 'damage': // story 11: the damage to every building that counts (HQ, Workshop, Tank Works); no winner: equal
       if (result.winner !== 0 && result.winner !== 1) return 'Time ran out with equal damage on both sides.';
+      if (never) return won ? 'Time ran out; the enemy never built an HQ.' : 'Time ran out; you never built an HQ.';
       return won
         ? 'Time ran out; the enemy buildings had taken more damage.'
         : 'Time ran out; your buildings had taken more damage.';
     case 'left': // #176: the other player left the running match
       return won ? 'Your opponent left the match.' : 'You left the match.';
     case 'draw':
-      return 'Both sides lost their HQ and Workshop at the same moment. What a finish.';
+      return 'Both sides lost their base at the same moment. What a finish.';
     default:
       return 'That\'s the show.';
   }
@@ -239,8 +257,8 @@ export function createMatchHud({ onRematch } = {}) {
       const mine = side === 1 ? 1 : 0; // the meters, in whole percent so nothing is written for a smaller change
       const wYou = ws?.[mine] ?? null, wEnemy = ws?.[1 - mine] ?? null; // story 11: the Workshop left once the HQ fell
       const pYou = wYou !== null ? Math.round(100 * wYou) : hqPercent(hq?.[mine]), pEnemy = wEnemy !== null ? Math.round(100 * wEnemy) : hqPercent(hq?.[1 - mine]);
-      set('wsYou', wYou !== null, (v) => { meterYou.classList.toggle('hq-ws', v); meterYou.setAttribute('aria-label', v ? 'Your Workshop' : 'Your base'); });
-      set('wsEnemy', wEnemy !== null, (v) => { meterEnemy.classList.toggle('hq-ws', v); meterEnemy.setAttribute('aria-label', v ? 'Enemy Workshop' : 'Enemy base'); });
+      set('wsYou', wYou !== null, (v) => { meterYou.classList.toggle('hq-ws', v); meterYou.setAttribute('aria-label', v ? 'What is left of your base' : 'Your base'); });
+      set('wsEnemy', wEnemy !== null, (v) => { meterEnemy.classList.toggle('hq-ws', v); meterEnemy.setAttribute('aria-label', v ? 'What is left of the enemy base' : 'Enemy base'); });
       set('hqYou', pYou, (v) => { fillYou.style.transform = `scaleX(${v / 100})`; meterYou.setAttribute('aria-valuenow', v); meterYou.classList.toggle('hq-low', v <= 25); });
       set('hqEnemy', pEnemy, (v) => { fillEnemy.style.transform = `scaleX(${v / 100})`; meterEnemy.setAttribute('aria-valuenow', v); meterEnemy.classList.toggle('hq-low', v <= 25); });
       const left = timeLeft(time);
@@ -253,8 +271,8 @@ export function createMatchHud({ onRematch } = {}) {
         end.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]); // the statistics' column marks
         end.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
       });
-      set('goalSide', side === 1 ? 1 : 0, (v) => { // a number key: nothing allocated per frame
-        const o = openingText(v);
+      set('opening', who.you.name + '\n' + who.enemy.name + (side === 1 ? 1 : 0), () => { // a string key, built only here: the names change rarely
+        const o = openingText(side === 1 ? 1 : 0, who.you.name, who.enemy.name);
         bannerName.textContent = o.name;
         bannerGoal.textContent = o.goal;
       });
@@ -288,7 +306,7 @@ export function createMatchHud({ onRematch } = {}) {
         if (result) {
           kicker.textContent = resultKicker(time);
           title.textContent = resultTitle(result, side);
-          reason.textContent = reasonText(result, side, time);
+          reason.textContent = reasonText(result, side, time, undefined, hq);
           end.dataset.outcome = result.winner === side ? 'win' : result.winner === 0 || result.winner === 1 ? 'lose' : 'draw';
           const rows = endStats(stats, side);
           table.hidden = !rows;

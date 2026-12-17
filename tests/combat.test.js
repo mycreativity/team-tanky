@@ -9,6 +9,9 @@ import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match
 import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
 import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
+import { shovesWreck } from '../src/sim/push.js';
+import { damageStructure } from '../src/sim/structures.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -32,7 +35,7 @@ const radius = (t) => RULES[t.kind].bodyRadius;
  * `specs` ({side, kind, x, z, heading?, hp?}) in place of the starting ones.
  */
 function matchWith(level, specs, seed = 1) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed });
   m.tanks = specs.map(({ hp, ...s }) => {
     const t = createTank({ id: m.nextId++, heading: 0, ...s });
     if (hp !== undefined) t.hp = hp;
@@ -84,7 +87,8 @@ function watchRules(m, label) {
         assert.ok(n <= STRANDED_LIMIT * 30, `${where} on blocked ground for over ${STRANDED_LIMIT} s`);
       } else onBlocked.set(t.id, 0);
       drivable.set(t.id, ok);
-      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) - 1e-9, `${where} inside wreck ${w.id}`);
+      // A wreck the unit can push (issue #257) gives way as the hull touches it: that comes closer than the footprint's clearance, never into the wreck.
+      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) * (shovesWreck(t, w) ? 0.8 : 1) - 1e-9, `${where} inside wreck ${w.id}`);
       for (const o of live) if (o.id > t.id) assert.ok(Math.hypot(t.x - o.x, t.z - o.z) >= radius(t) + radius(o) - 1e-9, `${where} overlaps tank ${o.id}`);
       const n = t.speed === 0 && t.path ? (still.get(t.id) ?? 0) + 1 : 0;
       still.set(t.id, n);
@@ -378,7 +382,15 @@ test('events carry what the view draws: the shot its end and flight, the hit at 
 // ---------------------------------------------------------------------------
 // Wrecks
 
-test('destroyed tank becomes a wreck that blocks the nav', () => {
+/** For this test no unit is strong enough to push a wreck aside (issue #257, tests/push_strength.test.js): it is about wrecks that stay. */
+function noPushing(t) {
+  const keep = { heavy: RULES.heavy.push, light: RULES.light.push };
+  for (const k in keep) RULES[k].push = 0;
+  t.after(() => { for (const k in keep) RULES[k].push = keep[k]; });
+}
+
+test('destroyed tank becomes a wreck that blocks the nav', (t) => {
+  noPushing(t);
   const m = matchWith(flatLevel, [
     { side: 0, kind: 'heavy', x: 200, z: 141 },
     { side: 1, kind: 'light', x: 230, z: 141, heading: 2, hp: RULES.heavy.damage },
@@ -479,6 +491,7 @@ function wreckOnBridge(level, deck, from, to, enemyKind = 'light') {
 }
 
 test('a wreck closing a bridge', (t) => {
+  noPushing(t);
   const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   // The single-file bridge: the wreck closes it. The tanks behind stop (their routes are cut
   // off: they give up, 'halted'), and a new order across is unreachable.
@@ -495,6 +508,7 @@ test('a wreck closing a bridge', (t) => {
 });
 
 test('a wreck on the 14 m bridge: the tanks cross, or the grid says closed', (t) => {
+  noPushing(t);
   const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   // The grid and the bodies agree: either every tank gets across past the wreck, or the
   // wreck's footprint closes the bridge on the grid and an order across is unreachable.
@@ -613,7 +627,7 @@ test('a move order ends an attack order; an attack order in range stops a moving
 });
 
 test('orderAttack refuses bad orders without a change', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'duel', opening: false, seed: 1 });
+  const m = hqMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'duel', seed: 1 });
   const mine = m.tanks.filter((t) => t.side === 0), theirs = m.tanks.filter((t) => t.side === 1);
   const bad = { ok: false, reason: 'invalid' };
   assert.deepEqual(orderAttack(m, 0, [theirs[0].id], mine[0].id), bad, 'the other side\'s tanks');
@@ -771,7 +785,7 @@ test('route searches: one a step over all tanks, served in turn', () => {
 });
 
 test('matchBusy with combat off ignores attack orders', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1, combat: false });
+  const m = hqMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1, combat: false });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'heavy', x: 200, z: 141 }), createTank({ id: 2, side: 1, kind: 'heavy', x: 220, z: 141 })];
   m.tanks[0].target = 2;
   assert.equal(matchBusy(m), false);
@@ -813,14 +827,14 @@ test('a crowd fight with combat on keeps the driving rules', () => {
 test('same seed, same orders gives the same match', () => {
   const play = (seed) => {
     const level = bridgeLevel;
-    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed });
+    const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed });
     const ids = (side) => m.tanks.filter((t) => t.side === side).map((t) => t.id);
     orderMove(m, 0, ids(0), 200, 120); orderMove(m, 1, ids(1), 215, 135);
     const events = run(m, 30);
     const enemy = m.tanks.find((t) => t.side === 1);
     if (enemy) orderAttack(m, 0, ids(0), enemy.id);
     events.push(...run(m, 40, 900));
-    m.hqs[0].hp = 100; m.hqs[1].hp = 50; m.time = RULES.matchTime - SIM_DT; // the clock decides: the more damaged base loses
+    damageStructure(m, hqOf(m, 1), 900, null); m.time = RULES.matchTime - SIM_DT; // the clock decides: the side whose buildings took more damage loses
     events.push(...run(m, 0.1, 2000));
     return { m, events };
   };
@@ -849,7 +863,7 @@ test('same seed, same orders gives the same match', () => {
 test('matchBusy: moving, turning, shells in flight, targets and enemies in range', () => {
   // The start (a sandbox: a duel is busy until its result, its clock runs; result.test.js):
   // bases far apart, nobody moving.
-  const start = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1 });
+  const start = hqMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1 });
   assert.equal(matchBusy(start), false);
   orderMove(start, 0, [start.tanks[0].id], 150, 141);
   assert.equal(matchBusy(start), true, 'a tank with a path');
@@ -887,7 +901,7 @@ test('matchBusy: moving, turning, shells in flight, targets and enemies in range
 });
 
 test('createMatch combat: false leaves combat out (driving tests)', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1, combat: false });
+  const m = hqMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1, combat: false });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'heavy', x: 200, z: 141 }), createTank({ id: 2, side: 1, kind: 'heavy', x: 220, z: 141 })];
   assert.deepEqual(run(m, 5), []);
   assert.deepEqual(m.shells, []);

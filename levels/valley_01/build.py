@@ -1,8 +1,10 @@
 """valley_01: a closed valley for building, half green, half desert (issue #227; the design is in wiki
 Spec-2026-12-16-mule-builder-design, "The field"). Made from island_04's script (issue #219): the same land, every
-coordinate moved by SHIFT, its coast and sea replaced by slopes.
+coordinate moved by SHIFT, its coast and sea replaced by slopes. Issue #230 made it half as wide again, 384 m for 256 m,
+with the same props: every place but the two starts and the village's crossroads lies SPREAD times as far from the line
+z = MIDDLE as it did, less near the starts; two fords (FORD_NORTH, FORD_SOUTH) were added.
 
-A field of about 410 x 245 m in a level of 420 x 256 m that begins at (24, 20). Its rim is an edge, not a part of the
+A field of about 410 x 374 m in a level of 420 x 384 m that begins at (24, -44). Its rim is an edge, not a part of the
 field: 4 to 5.5 m from the foot, the level ends. One steep face (RIM_LEAST metres, at least three times as steep as
 navigation's limit of 0.95) goes up to a flat top of bare rock; the page draws the ground beyond the level on at that height.
 The face closes the valley, nothing else does; the rock paint keeps every unit off the top.
@@ -23,12 +25,12 @@ Where things are (x, z; north is -z):
     Start west, east    (72, 136) and (390, 156); the HQs of base_sites.json stand beside them
     The village         round the crossroads VILLAGE, at equal driving time from both starts
     The riverbed        RIVER, dry, its floor 0.7 to 1.4 m, its banks drivable everywhere; the middle and the
-                        south road cross it on worn ramps
-    Old Bridge          (236, 58): the north road over the riverbed
-    Mud pools           (128, 76), (166, 210), (100, 208): shallow standing water in mud
-    Oasis               (352, 76): a pond in a hollow with a green rim
-    Salt flat           (344, 220): a pale level pan
-    Watchtower          (372, 43)
+                        south road and the tracks of two fords cross it on worn ramps (CROSSINGS)
+    Old Bridge          (236, 14): the north road over the riverbed
+    Mud pools           (128, 40), (161, 248), (100, 238): shallow standing water in mud
+    Oasis               (352, 40): a pond in a hollow with a green rim
+    Salt flat           (344, 256): a pale level pan
+    Watchtower          (372, -10)
 
 Ground paint is also speed (navgrid.js: path 9, earth 8, grass 7, sand 5 m/s), so the desert is
 a mix of earth and sand whose mean is close to the grassland's (DESERT_SAND): sand on the dunes'
@@ -39,8 +41,8 @@ bridge's knolls, the riverbed, the pools, the oasis, the salt flat, the village 
 roads, the wash that turns what the kit painted green in the desert to sand, then the props. level.erode() and
 level.fill_detail() follow (build_level.py).
 
-Patterns (noise, dunes, ripples) are read in island_04's own coordinates (World.PX, PZ), so the relief and the
-colours lie under the places as they do there.
+Patterns (noise, dunes, ripples) are read in island_04's own coordinates (World.PX, PZ), the broad ones (BROAD) spread
+over the width as the places are (World.BZ), so the relief and the colours lie under the places as they do there.
 """
 
 import json
@@ -53,11 +55,12 @@ from kit import landforms as lf
 from level_lib import HEIGHT_CELL, smoothstep
 from island_lib import land_mask, signed_distance, wander
 
-SIZE = (420, 256)
-ORIGIN = (24, 20)  # even: the navigation nodes stay on even metres
+SIZE = (420, 384)
+ORIGIN = (24, -44)  # even: the navigation nodes stay on even metres
 NAME = "valley_01"
-SHIFT = (40.0, 16.0)  # metres: a place here + SHIFT is the same place on island_04
-FIELD = (25, 435, 25, 270)  # level.json "field": the drivable rectangle, min x, max x, min z, max z
+SHIFT = (40.0, 16.0)  # metres: where the patterns of island_04 are read, seen from here
+MIDDLE, SPREAD = 148.0, 1.5  # issue #230: the places of the 256 m wide valley lie this many times as far from the line z = MIDDLE
+FIELD = (ORIGIN[0], ORIGIN[0] + SIZE[0], ORIGIN[1], ORIGIN[1] + SIZE[1])  # level.json "field": the rim's outer line, min x, max x, min z, max z; the camera's pan limit hangs on it
 
 PLAIN = 3.1  # metres above the water level, under the swells and the dunes
 HQ_WEST, HQ_EAST = (72.0, 136.0), (390.0, 156.0)  # the start points
@@ -73,51 +76,56 @@ RIM_APRON = 1.2  # metres the field rises to the foot, over its last 13 m
 MOUTH = (15.0, 1.7, 3.2)  # the riverbed's ends: over how many metres it rises and narrows, metres it rises, half its width at the foot
 
 # -- the riverbed, north to south ------------------------------------------------------------
-BRIDGE = (236.0, 58.0)  # the deck's middle; the deck runs along x (rot 0), 22 m long
-RIVER = [(214, -12), (221, 20), (233, 46), (236, 58), (238, 72), (247, 96), (258, 122), (260, 148), (253, 180),
-         (244, 208), (244, 234), (237, 274), (233, 310)]
+BRIDGE = (236.0, 14.0)  # the deck's middle; the deck runs along x (rot 0), 22 m long
+RIVER = [(214, -92), (221, -44), (233, -5), (236, 14), (238, 34), (247, 70), (258, 109), (260, 148), (253, 196),
+         (244, 238), (244, 277), (237, 337), (233, 391)]
 RIVER_FLOOR = [(0.0, 0.75), (0.2, 0.95), (0.5, 1.35), (0.8, 1.0), (1.0, 0.75)]  # share of its length, metres
 RIVER_HALF = 7.6  # metres: half the bed's mean width
 RIVER_BANK = 6.0  # metres over which a bank rises
 RIVER_RAMP = 17.0  # the same where a road crosses
+FORD_RAMP = 26.0  # and at the two fords, whose banks are higher
 RIVER_DRY = 0.62  # metres: nowhere lower inland (water shows below 0.3)
 BRIDGE_HALF, BRIDGE_STRIP, BRIDGE_APPROACH, BRIDGE_LIFT = 11.0, 2.5, 4.0, 0.05
 BRIDGE_DECK = 5.3  # metres: the knolls at both ends rise to it; the bed lies about 4.4 m below
-KNOLLS = [(218.0, 59.0), (254.0, 57.0)]
+KNOLLS = [(218.0, 15.0), (254.0, 13.0)]
 
 # -- roads ---------------------------------------------------------------------------------------
 ROAD_WIDTH = 3.8
 VX, VZ = VILLAGE
-CROSS_MID = (260.0, 141.0)  # where the middle and the south road cross the riverbed
-CROSS_SOUTH = (244.0, 231.0)
+CROSS_MID = (260.0, 141.0)  # where the middle and the south road cross the riverbed, and the tracks of the two fords between
+CROSS_SOUTH = (244.0, 272.0)
+FORD_NORTH, FORD_SOUTH = (248.0, 76.0), (251.0, 206.0)
+CROSSINGS = (CROSS_MID, CROSS_SOUTH, FORD_NORTH, FORD_SOUTH)  # besides the bridge: the banks are worn down there
 ROADS = {
-    "middle west": [HQ_WEST, (90, 132), (112, 129), (136, 134), (162, 144), (190, 146), (212, 143), VILLAGE],
-    "middle east": [VILLAGE, (244, 143), CROSS_MID, (278, 139), (302, 145), (330, 158), (362, 160), HQ_EAST],
-    "north west": [HQ_WEST, (74, 114), (84, 90), (102, 66), (128, 49), (160, 45), (190, 50), (210, 57), (220, 58)],
-    "north east": [(252, 58), (264, 60), (292, 61), (324, 56), (353, 49), (377, 62), (391, 90), (392, 124), HQ_EAST],
-    "village north": [VILLAGE, (226, 122), (219, 98), (213, 76), (208, 57)],
-    "south west": [HQ_WEST, (78, 160), (92, 182), (113, 201), (132, 230), (162, 243), (194, 244), (222, 233),
+    "middle west": [HQ_WEST, (90, 132), (112, 125), (136, 127), (162, 142), (190, 145), (212, 140), VILLAGE],
+    "middle east": [VILLAGE, (244, 140), CROSS_MID, (278, 134), (302, 144), (330, 162), (362, 160), HQ_EAST],
+    "north west": [HQ_WEST, (74, 114), (84, 73), (102, 25), (128, 0), (160, -6), (190, 1), (210, 13), (220, 14)],
+    "north east": [(252, 14), (264, 16), (292, 18), (324, 10), (353, 0), (377, 19), (391, 62), (392, 122), HQ_EAST],
+    "village north": [VILLAGE, (226, 109), (219, 73), (213, 40), (208, 13)],
+    "south west": [HQ_WEST, (78, 160), (92, 193), (113, 228), (132, 271), (162, 290), (194, 292), (222, 276),
                    CROSS_SOUTH],
-    "south east": [CROSS_SOUTH, (268, 233), (294, 240), (322, 249), (352, 250), (378, 236), (391, 212), (392, 184),
+    "south east": [CROSS_SOUTH, (268, 276), (294, 286), (322, 300), (352, 301), (378, 280), (391, 238), (392, 185),
                    HQ_EAST],
 }
-TRACK_WIDTH = 2.2  # footpaths to the places beside the roads
+TRACK_WIDTH = 2.2  # footpaths to the places beside the roads, and the way over the fords
 TRACKS = {
-    "hut": [(88, 177), (80, 186), (74, 196)],
-    "woodcutter": [(79, 100), (70, 88), (59, 73)],
-    "west yard": [(98, 171), (113, 168), (129, 164)],  # from the salvage door; the east one opens on the road
-    "dunes": [(362, 162), (351, 134), (328, 101)],
-    "oasis": [(388, 82), (378, 84), (368, 83)],
+    "hut": [(88, 184), (80, 199), (74, 218)],
+    "woodcutter": [(79, 94), (70, 70), (59, 37)],
+    "west yard": [(98, 176), (113, 175), (129, 172)],  # from the salvage door; the east one opens on the road
+    "dunes": [(362, 163), (351, 131), (328, 78)],
+    "oasis": [(388, 48), (378, 48), (368, 47)],
+    "ford north": [(219, 73), (234, 73), FORD_NORTH, (266, 79), (290, 88), (312, 84), (328, 78)],
+    "ford south": [(231, 158), (228, 180), (236, 199), FORD_SOUTH, (271, 208), (300, 218), (330, 224), (362, 218), (391, 222)],
 }
 
 # -- water and the flats -------------------------------------------------------------------------
-POOLS = [((128.0, 76.0), 0.1, 0.56, 4522), ((166.0, 210.0), -0.15, 0.62, 4523), ((100.0, 208.0), 0.5, 0.36, 4524)]
+POOLS = [((128.0, 40.0), 0.1, 0.56, 4522), ((161.0, 248.0), -0.15, 0.62, 4523), ((100.0, 238.0), 0.5, 0.36, 4524)]
 POOL_GROUND, POOL_REACH = 0.75, (12.0, 42.0)  # as on island_03: the low is sunk from here
 POOL_LOW, POOL_FLOOR = 0.2, 0.02
-OASIS = (352.0, 76.0)
+OASIS = (352.0, 40.0)
 OASIS_POND = (12.0, 8.5)  # half axes
 OASIS_BED = -1.2
-SALT = (344.0, 220.0)
+SALT = (344.0, 256.0)
 SALT_AXES = (37.0, 17.0)
 SALT_HEIGHT = 1.7
 
@@ -136,39 +144,39 @@ DESERT_FIRM = 0.28  # and a share of path, hard-blown sand: too little to see, e
 
 # -- props (by hand; every kind and tint of the level stands here) ---------------------------------
 # The village's old fields, furrows still showing: (x, z, half length, half width, rot).
-FIELDS = [(186.0, 114.0, 17.0, 10.5, 0.28), (198.0, 168.0, 13.0, 8.5, -0.22), (179.0, 162.0, 8.0, 9.0, -0.3)]
+FIELDS = [(186.0, 97.0, 17.0, 10.5, 0.28), (198.0, 178.0, 13.0, 8.5, -0.22), (179.0, 169.0, 8.0, 9.0, -0.3)]
 # Old wheel tracks nobody uses much: earth ruts in the grass.
-WORN = [[(112, 131), (124, 112), (140, 96), (164, 76), (192, 52)], [(94, 184), (120, 174), (146, 190), (156, 224), (164, 242)],
-        [(80, 102), (66, 92), (58, 78)], [(218, 146), (216, 168), (210, 196), (204, 242)], [(36, 190), (44, 210), (56, 234)],
-        [(98, 60), (84, 46), (60, 40)]]
+WORN = [[(112, 128), (124, 97), (140, 70), (164, 40), (192, 4)], [(94, 197), (120, 186), (146, 211), (156, 262), (164, 289)],
+        [(80, 97), (66, 78), (58, 47)], [(218, 145), (216, 178), (210, 220), (204, 289)], [(36, 210), (44, 241), (56, 277)],
+        [(98, 16), (84, -5), (60, -14)], [(146, 66), (176, 72), (206, 70), (219, 73)], [(134, 196), (166, 206), (198, 198), (228, 184)]]
 # Pines in small groups: (x, z, spread, count, family).
-PINES = [(40, 88, 6.5, 5, "tall"), (166, 88, 7.0, 4, "dense"), (48, 234, 7.0, 5, "tall"), (144, 172, 4.5, 3, "dense"),
-         (184, 254, 5.0, 3, "dense"), (110, 39, 5.0, 3, "tall"), (196, 187, 4.5, 3, "dense"), (66, 42, 5.5, 4, "dense")]
+PINES = [(40, 63, 6.5, 5, "tall"), (166, 58, 7.0, 4, "dense"), (48, 277, 7.0, 5, "tall"), (144, 184, 4.5, 3, "dense"),
+         (184, 307, 5.0, 3, "dense"), (110, -16, 5.0, 3, "tall"), (196, 206, 4.5, 3, "dense"), (66, -11, 5.5, 4, "dense")]
 # The village: (kind, metres east and south of the crossroads, the way its door looks: degrees, 0 = south).
-HOUSES = [("house_adobe_a", -15.5, -14.5, 16.0), ("house_adobe_b", 4.5, -24.0, -14.0), ("house_adobe_a", 12.5, -11.5, -32.0),
-          ("house_adobe_ruin", 11.5, 14.0, -20.0), ("house_adobe_b", -14.5, 14.0, 158.0), ("house_adobe_ruin", -32.0, -9.5, 24.0)]
+HOUSES = [("house_adobe_a", -15.5, -19.0, 16.0), ("house_adobe_b", 4.5, -33.0, -14.0), ("house_adobe_a", 12.5, -15.0, -32.0),
+          ("house_adobe_ruin", 11.5, 19.0, -20.0), ("house_adobe_b", -14.5, 20.0, 158.0), ("house_adobe_ruin", -32.0, -12.0, 24.0)]
 # Desert rocks: existing rocks tinted ochre (kind, scale, tint), and where they stand.
 ROCK_SMALL = ("rock_coast_b", 0.75, (2.2, 1.35, 0.65))
 ROCK_LARGE = ("rock_tor_b", 0.7, (2.0, 1.25, 0.6))
 ROCK_TALL = ("rock_tor_c", 0.75, (2.05, 1.28, 0.62))
 ROCK_FLAT = ("rock_coast_a", 0.85, (2.1, 1.3, 0.63))
-DESERT_ROCKS = [(290, 96, 0.5, ROCK_LARGE), (300, 103, 1.9, ROCK_SMALL), (422, 211, 2.6, ROCK_LARGE), (419, 222, 0.3, ROCK_SMALL),
-                (290, 205, 0.9, ROCK_FLAT), (270, 254, 2.8, ROCK_TALL), (419, 66, 0.2, ROCK_LARGE), (426, 91, 1.2, ROCK_SMALL),
-                (409, 254, 1.0, ROCK_TALL), (399, 50, 2.2, ROCK_SMALL)]
+DESERT_ROCKS = [(290, 70, 0.5, ROCK_LARGE), (300, 80, 1.9, ROCK_SMALL), (422, 241, 2.6, ROCK_LARGE), (425, 208, 0.3, ROCK_SMALL),
+                (290, 234, 0.9, ROCK_FLAT), (270, 307, 2.8, ROCK_TALL), (426, 104, 1.5, ROCK_LARGE), (425, 80, 1.2, ROCK_SMALL),
+                (413, 267, 1.0, ROCK_TALL), (399, 1, 2.2, ROCK_SMALL)]
 DESERT_TINT = (2.05, 1.3, 0.64)  # loose stones and boulders in the desert
 BED_TINT = (2.2, 1.45, 0.74)  # the riverbed's stones: the same, paler
 SCRUB_TINT = (1.75, 1.02, 0.62)  # dry bushes and tufts there
-GREY_ROCKS = [(167, 105, 0.6, ("rock_tor_c", 0.8, None)), (54, 180, 2.1, ("rock_tor_b", 0.65, None))]
+GREY_ROCKS = [(167, 84, 0.6, ("rock_tor_c", 0.8, None)), (50, 206, 2.1, ("rock_tor_b", 0.65, None))]
 PALMS = [("palm_a", -17, -5), ("palm_b", -20, 1), ("palm_c", -15, 7), ("palm_b", -6, 13), ("palm_a", 2, 14), ("palm_a", 14, 9),
          ("palm_b", 19, 5), ("palm_c", 18, -6), ("palm_b", 8, -13), ("palm_a", 1, -15), ("palm_b", -10, -13), ("palm_c", -25, -8),
          ("palm_a", 24, 12)]  # metres from the oasis' middle
-WATCHTOWER = ("watchtower_ruin", 372.0, 43.0, 0.25, 1.0, None)
-WOODCUTTER = ("hut_woodcutter", 51.0, 66.0, -0.5, 1.0, None)
-FISHER = ("hut_fisher", 70.0, 204.0, -0.3, 1.15, None)
+WATCHTOWER = ("watchtower_ruin", 372.0, -10.0, 0.25, 1.0, None)
+WOODCUTTER = ("hut_woodcutter", 51.0, 25.0, -0.5, 1.0, None)
+FISHER = ("hut_fisher", 70.0, 232.0, -0.3, 1.15, None)
 # Bushes in loose thickets in the west: (x, z, spread, bushes).
-THICKETS = [(94, 92, 6, 6), (110, 102, 4, 3), (138, 164, 6, 6), (160, 160, 4, 4), (52, 204, 6, 5), (80, 222, 5, 4), (176, 72, 7, 6),
-            (198, 84, 4, 3), (174, 180, 6, 5), (44, 110, 5, 4), (126, 216, 5, 4), (144, 54, 5, 4), (146, 248, 6, 5), (208, 210, 5, 4),
-            (52, 156, 4, 3), (200, 36, 5, 4), (94, 248, 5, 4), (42, 54, 5, 5), (70, 248, 5, 5), (160, 33, 4, 4), (36, 176, 4, 4)]
+THICKETS = [(94, 75, 6, 6), (110, 86, 4, 3), (138, 172, 6, 6), (160, 166, 4, 4), (52, 232, 6, 5), (80, 259, 5, 4), (176, 34, 7, 6),
+            (198, 52, 4, 3), (174, 196, 6, 5), (44, 104, 5, 4), (126, 250, 5, 4), (144, 7, 5, 4), (146, 298, 6, 5), (208, 241, 5, 4),
+            (52, 156, 4, 3), (200, -20, 5, 4), (94, 298, 5, 4), (42, 7, 5, 5), (70, 298, 5, 5), (160, -24, 4, 4), (36, 187, 4, 4)]
 
 # This level's own colours (level.json groundColors; the textures stay the shared ones): the sand
 # ochre, rock (the stony bed) warm; sand_wet, the damp line of other coasts, is the salt here (damp sand is painted earth).
@@ -176,19 +184,29 @@ GROUND_COLORS = {"sand": "#cfa566", "sand_wet": "#ecdcb8", "rock": "#ab9676"}
 GROUND_CONTRAST = {"sand_wet": 0.06, "rock": 0.6}  # its texture is long straight strokes: on the salt and the silt only a hint of them
 
 # Wind ripples beside the ones in the dunes' direction: (x, z, half length, half width, the way their lines run, metres a ripple).
-RIPPLES = [(364.0, 123.0, 15.0, 9.0, 0.5, 1.9), (424.0, 122.0, 10.0, 17.0, -0.5, 3.1), (326.0, 190.0, 17.0, 8.0, 0.15, 2.2),
-           (292.0, 76.0, 13.0, 8.0, -0.3, 2.0), (358.0, 195.0, 9.0, 6.0, 1.1, 1.7), (412.0, 238.0, 13.0, 9.0, 0.7, 2.3),
-           (394.0, 48.0, 12.0, 8.0, -0.4, 2.1)]
+RIPPLES = [(364.0, 118.0, 15.0, 9.0, 0.5, 1.9), (424.0, 114.0, 10.0, 17.0, -0.5, 3.1), (326.0, 211.0, 17.0, 8.0, 0.15, 2.2),
+           (292.0, 40.0, 13.0, 8.0, -0.3, 2.0), (358.0, 211.0, 9.0, 6.0, 1.1, 1.7), (412.0, 283.0, 13.0, 9.0, 0.7, 2.3),
+           (394.0, -2.0, 12.0, 8.0, -0.4, 2.1)]
 # The rockfall at each end of the riverbed: metres from the level's edge, how many, kinds, scale.
 ROCKFALL = [(1.2, 2.6, 4, lf.BOULDERS, (1.4, 2.0)), (5.0, 6.6, 4, ["rock_coast_a", "rock_tor_c"], (0.55, 0.75)),
             (7.5, 9.0, 2, ["rock_coast_b", "rock_coast_a"], (0.55, 0.7)), (6.0, 12.0, 6, lf.BOULDERS, (1.3, 2.0)),
             (12.0, 21.0, 5, lf.BOULDERS, (0.9, 1.5))]
 # The small props that stay: every one at least so large, and this share of the rest (World.worth).
-KEEP = {"stone": (1.1, 0.34), "boulder": (0.9, 0.35), "pebbles": (9.0, 0.35), "tuft": (9.0, 0.5), "bush": (0.6, 0.85)}
+KEEP = {"stone": (1.1, 0.28), "boulder": (0.9, 0.26), "pebbles": (9.0, 0.2), "tuft": (9.0, 0.25), "bush": (0.6, 0.78)}
 # One bush or stone in each stretch that this leaves bare (no 20 x 20 m of open land is empty).
-LONE = [(386, 45, "bush_b"), (128, 115, "bush_a"), (167, 124, "bush_c"), (361, 138, "stone_b"), (153, 123, "bush_b"), (159, 180, "bush_b"), (315, 224, "stone_a"), (342, 232, "stone_c"), (283, 160, "bush_a"), (360, 219, "stone_b"), (390, 244, "bush_c"),
-        (91, 41, "bush_b"), (183, 131, "stone_b"), (371, 225, "bush_a"), (90, 232, "bush_c"), (125, 156, "bush_a"), (44, 216, "bush_c"), (354, 231, "stone_c"), (284, 74, "stone_a"),
-        (272, 81, "bush_a"), (68, 233, "bush_b"), (413, 50, "bush_c"), (329, 232, "stone_b")]
+LONE = [(134, 147, "bush_b"), (86, -3, "tuft_a"), (177, -23, "stone_b"), (64, 17, "tuft_c"), (88, -20, "bush_a"), (301, 174, "bush_a"),
+        (198, 107, "bush_c"), (169, 15, "stone_a"), (119, 201, "bush_b"), (66, 253, "tuft_a"), (56, 99, "stone_b"), (69, 28, "tuft_c"),
+        (42, -18, "bush_a"), (112, 64, "tuft_b"), (192, 152, "bush_c"), (121, 135, "stone_a"), (344, 266, "stone_c"), (61, 177, "tuft_a"),
+        (266, 46, "stone_b"), (42, 135, "tuft_c"), (160, 122, "bush_a"), (158, 184, "tuft_b"), (46, 180, "bush_c"), (154, 301, "stone_a"),
+        (198, 80, "bush_b"), (123, 294, "tuft_a"), (96, 107, "stone_b"), (59, 312, "tuft_c"), (123, 83, "bush_a"), (136, 149, "tuft_b"),
+        (291, 179, "bush_c"), (57, 257, "stone_a"), (177, 96, "bush_b"), (90, 272, "tuft_a"), (58, 211, "stone_b"), (77, -1, "tuft_c"),
+        (50, 101, "bush_a"), (180, 181, "tuft_b"), (322, 235, "bush_c"), (212, 247, "stone_a"), (124, 103, "bush_b"), (120, 211, "tuft_a"),
+        (121, 58, "stone_b"), (180, 115, "tuft_c"), (102, 93, "bush_a"), (120, 303, "tuft_b"), (85, 255, "bush_c"), (277, 146, "stone_a"),
+        (154, 147, "bush_b"), (365, -32, "bush_a"), (120, -24, "stone_b"), (116, 138, "tuft_c"), (118, 64, "bush_a"), (119, 153, "tuft_b"),
+        (135, 207, "bush_c"), (282, 161, "stone_a"), (129, 210, "bush_b"), (39, 162, "tuft_a"), (173, 270, "stone_b"), (415, 24, "bush_b"),
+        (417, 32, "stone_c"), (43, 73, "tuft_b"), (199, 221, "bush_c"), (56, 81, "stone_a"), (324, 197, "bush_c"), (336, 136, "tuft_a"),
+        (304, 170, "stone_c"), (305, 192, "stone_b")]
+BROAD = 20.0  # metres: a pattern this large or larger lies spread over the width as the places are
 YARD = 15.0  # metres of packed earth round an HQ, where no ripples lie
 
 OPENING_VIEW = (236.0, 136.0, 150.0)
@@ -223,6 +241,7 @@ class World:
         self.level = level
         self.X, self.Z = level.grid_xz()
         self.PX, self.PZ = self.X + SHIFT[0], self.Z + SHIFT[1]  # where the patterns are read (see the header)
+        self.BZ = MIDDLE + (self.Z - MIDDLE) / SPREAD + SHIFT[1]  # the broad ones, spread as the places are
         self.loop = loop = self.outline()
         self.s = signed_distance(level, land_mask(level, loop))  # metres inside the field's edge, negative on the slopes
         line = lf.smooth_line(RIVER, 1.0)
@@ -253,7 +272,7 @@ class World:
         return np.hypot(self.X - p[0], self.Z - p[1])
 
     def noise(self, name, size, octaves=3):
-        return lf.fbm(self.PX, self.PZ, lf.Rand(4401, name).seed(), size, octaves)
+        return lf.fbm(self.PX, self.BZ if size >= BROAD else self.PZ, lf.Rand(4401, name).seed(), size, octaves)
 
     def desert_share(self):
         """0 in the west, 1 in the desert: tongues and patches some 50 m wide along the riverbed."""
@@ -280,16 +299,17 @@ class World:
         for x, z in KNOLLS:  # the bridge's ends
             k = 1.0 - smoothstep(7.0, 40.0, np.hypot(X - x, (Z - z) * 1.15))
             level.raise_grid(level.height + (BRIDGE_DECK - level.height) * k, "set")
-        k = 1.0 - smoothstep(4.0, 22.0, self.near((288, 142)))  # the middle road's rise beside the riverbed, worn down
-        level.raise_grid(level.height + (3.1 - level.height) * k, "set")
-        k = 1.0 - smoothstep(5.0, 27.0, self.near((374, 41)))  # the watchtower's rise
+        for p, reach in (((288, 139), 22.0), ((222, 73), 30.0)):  # the rises beside the riverbed where the middle road and the north ford come down, worn
+            k = 1.0 - smoothstep(4.0, reach, self.near(p))
+            level.raise_grid(level.height + (3.1 - level.height) * k, "set")
+        k = 1.0 - smoothstep(5.0, 27.0, self.near((374, -12)))  # the watchtower's rise
         level.raise_grid(1.9 * k * smoothstep(0.0, 10.0, s))
 
     def dunes(self):
         """(metres, crest 0..1): low transverse dunes, long on the windward side and short on the
         lee side, their crests wandering and breaking off, lower round the east HQ."""
         ux, uz = WIND
-        u = self.PX * ux + self.PZ * uz + 17.0 * self.noise("dune bend", 70.0, 2) + 5.0 * self.noise("dune bend 2", 24.0, 2)
+        u = self.PX * ux + self.BZ * uz + 17.0 * self.noise("dune bend", 70.0, 2) + 5.0 * self.noise("dune bend 2", 24.0, 2)
         p = np.mod(u / DUNE_LENGTH, 1.0)
         top = 0.7
         up, down = smoothstep(0.0, top, p), 1.0 - smoothstep(top, 1.0, p)
@@ -382,11 +402,10 @@ class World:
         at_bridge = 1.0 - smoothstep(10.0, 34.0, np.abs(self.Z - BRIDGE[1]))
         at_village = 1.0 - smoothstep(30.0, 60.0, self.near((CROSS_MID[0], VZ)))
         half = half + (6.2 - half) * np.maximum(at_bridge, 0.8 * at_village)
-        ramp = np.maximum(1.0 - smoothstep(5.0, 20.0, np.abs(self.Z - CROSS_MID[1])),
-                          1.0 - smoothstep(5.0, 20.0, np.abs(self.Z - CROSS_SOUTH[1])))
+        ramp, ford = (np.max([1.0 - smoothstep(5.0, 20.0, np.abs(self.Z - z)) for _, z in at], axis=0) for at in (CROSSINGS[:2], CROSSINGS[2:]))
         bank = RIVER_BANK * (1.0 + 0.35 * np.tanh(lf.fbm1(F.t + 500.0 * (s > 0), 4432, 26.0) / 0.4))
         bank = bank + (7.5 - bank) * at_bridge
-        bank = bank + (RIVER_RAMP - bank) * ramp
+        bank = bank + (RIVER_RAMP - bank) * ramp + (FORD_RAMP - bank) * ford
         # The sun stands low in the north-east: the east bank is worn back as far as it is high, or its shadow fills the bed.
         drop = np.clip(level.height - floor, 0.0, None)
         bank = np.where(s > 0, np.maximum(bank, 3.8 * drop * (1.0 + 0.2 * self.noise("east bank", 12.0, 2))), bank)
@@ -548,7 +567,7 @@ class World:
 
     def village_ground(self):
         level = self.level
-        d = np.hypot(self.X - (VX - 3.0), self.Z - VZ)
+        d = np.hypot(self.X - (VX - 3.0), (self.Z - VZ) / 1.3)
         k = 1.0 - smoothstep(17.0, 34.0, d)
         mean = float(level.height[(d < 17.0)].mean())
         lift = np.where(self.R.s > -17.0, 0.0, 1.0)  # not the riverbed's bank
@@ -646,7 +665,7 @@ class World:
             (x, z), at = loop[k] + out[k] * r.uniform(2.7, 3.7), node(*loop[k])
             if abs(self.R.s[at]) > 16.0:
                 put(lf.BOULDERS, x, z, 1.1 + 1.2 * r.random() ** 1.5)  # single rocks: a group's outer stones would hang before the face
-            t += (r.uniform(5.0, 9.0) if r.random() < 0.35 else r.uniform(16.0, 34.0)) if self.rim_start[at] > 0.4 else r.uniform(28.0, 60.0)
+            t += (r.uniform(5.0, 9.0) if r.random() < 0.35 else r.uniform(16.0, 34.0)) if self.rim_start[at] > 0.4 else r.uniform(46.0, 86.0)
         for end in (0, 1):
             edge = ORIGIN[1] + SIZE[1] * end
             for s0, s1, n, kinds, scale in ROCKFALL:  # from the crest down into the bed, thinning out
@@ -761,14 +780,14 @@ class World:
             for _ in range(5):
                 lf._place(level, r.choice(lf.PEBBLE_PROPS), x + r.uniform(-6, 6), z + r.uniform(-5, 5), r.angle(), r.uniform(0.9, 1.6),
                           self.vary(r, BED_TINT), 0.4)
-            t += r.uniform(9.0, 22.0)
+            t += SPREAD * r.uniform(9.0, 22.0)
 
     def scrub(self):
         """Dry bushes in loose clusters in the desert's hollows."""
         level, r = self.level, lf.Rand(4493, "scrub")
         n = self.noise("scrub", 30.0, 2)
         for _ in range(480):
-            x, z = r.uniform(250.0, 440.0), r.uniform(20.0, 275.0)
+            x, z = r.uniform(250.0, 440.0), r.uniform(ORIGIN[1], ORIGIN[1] + SIZE[1])
             j, i = node(x, z)
             if self.des[j, i] < 0.6 or self.s[j, i] < 2.0 or n[j, i] < 0.12 or self.crest[j, i] > 0.6 or self.salt_q[j, i] < 1.15:
                 continue
@@ -781,7 +800,7 @@ class World:
         level, r = self.level, lf.Rand(4494, "stony")
         n = self.noise("stony", 26.0, 2)
         for _ in range(2300):
-            x, z = r.uniform(245.0, 440.0), r.uniform(20.0, 275.0)
+            x, z = r.uniform(245.0, 440.0), r.uniform(ORIGIN[1], ORIGIN[1] + SIZE[1])
             j, i = node(x, z)
             if self.des[j, i] < 0.7 or self.s[j, i] < 2.0 or n[j, i] < 0.14 or self.crest[j, i] > 0.75 or self.salt_q[j, i] < 1.2 or self.oasis_rho[j, i] < 1.1:
                 continue
@@ -796,7 +815,7 @@ class World:
             for _ in range(r.int(1, 4)):
                 lf._place(level, r.choice(lf.BUSHES), x + off + r.uniform(-2, 2), z + r.uniform(-3, 3), r.angle(), r.uniform(0.35, 0.95),
                           self.vary(r, (1.4, 1.05, 0.7), 0.1), 0.8)
-            t += r.uniform(5.0, 13.0)
+            t += SPREAD * r.uniform(5.0, 13.0)
 
     def bed_dressing(self):
         """What makes the dry bed read as a river, nothing that blocks: long bars of gravel on the inner
@@ -826,7 +845,7 @@ class World:
             outer = thread - inner * r.uniform(3.0, 4.2)
             for _ in range(r.int(5, 9)):
                 put(lf.STONES + lf.STONES + lf.BOULDERS, t + r.uniform(-9.0, 9.0), outer + r.uniform(-0.8, 0.8), r.uniform(0.5, 1.15), self.vary(r, BED_TINT, 0.1), 0.5)
-            t += r.uniform(15.0, 24.0)
+            t += SPREAD * r.uniform(15.0, 24.0)
         t = 30.0
         while t < len(line) - 34.0:
             side = r.choice((-1.0, 1.0))
@@ -835,7 +854,7 @@ class World:
                 put(lf.BUSHES, t + r.uniform(-2.5, 2.5), off + r.uniform(-1.5, 1.5), r.uniform(0.4, 1.0), self.vary(r, (1.4, 1.05, 0.7), 0.1), 0.8)
             for _ in range(r.int(3, 7)):
                 put(lf.TUFTS, t + r.uniform(-4.0, 4.0), side * r.uniform(8.0, 13.0), r.uniform(0.9, 1.6), self.vary(r, (1.15, 0.95, 0.65), 0.1), 0.2)
-            t += r.uniform(6.0, 11.0)
+            t += SPREAD * r.uniform(6.0, 11.0)
 
     def yards(self):
         """The HQs of base_sites.json (tools/base_sites.mjs writes it after a build; a moved site moves its yard
@@ -975,7 +994,7 @@ class World:
         desert = flat * smoothstep(0.55, 0.9, self.des) * (1.0 - smoothstep(0.25, 0.5, grassy)) * smoothstep(0.35, 0.8, height) * smoothstep(1.2, 1.5, self.salt_q)
         # Broad bands along the dunes: dark ochre where earth shows, pale sand on the crests, light gravel flats.
         ux, uz = WIND
-        u, v = self.PX * ux + self.PZ * uz, -self.PX * uz + self.PZ * ux
+        u, v = self.PX * ux + self.BZ * uz, -self.PX * uz + self.BZ * ux
         band = lf.fbm(u / 38.0, v / 95.0, lf.Rand(4401, "bands").seed(), 1.0, 3) + 0.14 * self.noise("band edge", 8.0, 3)
         flats = lf.fbm(u / 30.0, v / 60.0, lf.Rand(4401, "flats").seed(), 1.0, 3) + 0.12 * self.noise("flat edge", 6.0, 3)
         tone = 1.0 * ground + 2.4 * band
@@ -1037,7 +1056,7 @@ class World:
         streak = lf.fbm(t / 15.0, self.R.s / 2.6, lf.Rand(4401, "bed streaks").seed(), 1.0, 3)
         bed_delta = 0.7 + 0.9 * streak
         bed_pale = np.clip(0.47 + 0.3 * streak + 0.2 * self.noise("bed tone", 3.0, 2), 0.0, 1.0) * smoothstep(7.35, 6.5, firm)
-        bed_pale = bed_pale * smoothstep(44.0, 62.0, self.Z + 8.0 * self.noise("gully pale", 9.0, 2))  # in the north slope's shadow pale silt looks like water
+        bed_pale = bed_pale * smoothstep(24.0, 42.0, self.Z - ORIGIN[1] + 8.0 * self.noise("gully pale", 9.0, 2))  # in the north slope's shadow pale silt looks like water
         bed_gravel = smoothstep(6.6, 7.3, firm) * np.clip(0.8 + 0.8 * self.noise("bed gravel", 4.0, 3), 0.0, 1.0)  # too firm for silt
         crack = np.maximum(self.polygons(2.0), self.polygons(3.6))
         channel = smoothstep(3.2, 2.0, np.abs(side) + 2.2 * wobble)
@@ -1104,7 +1123,7 @@ class World:
         return out.astype(np.uint8)
 
     def check(self):
-        print(f"{NAME}: the bridge's deck at {self.deck:.2f} m; the desert's mean sand share "
+        print(f"{NAME}: {len(self.level.props)} props by hand; the bridge's deck at {self.deck:.2f} m; the desert's mean sand share "
               f"{float(self.share(5)[(self.des > 0.95) & (self.s > 10)].mean()):.2f}")
 
 

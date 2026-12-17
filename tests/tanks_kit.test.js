@@ -9,38 +9,40 @@
 // wiki Art-Look-And-Feel describes; the sim's body radius is half of it); the gun overhangs the nose on
 // top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
 // The muzzle matches src/sim/rules.js muzzleForward and muzzleHeight, where shells start.
-// The base building (tools/blender/kit/base_hq.py, base_hq_lod1 and _lod2) gets the same file
-// checks and its footprint is level.js BASE_HQ.
+// The base building (tools/blender/kit/power_buildings.py, base_hq_lod1 to _lod3) gets the same file
+// checks and its footprint is structures.js STRUCTURES.hq.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { UNITS, BUILDINGS, modelName, maskName } from '../src/render/model_files.js';
+import { UNITS, BUILDINGS, hasLod3, modelName, maskName } from '../src/render/model_files.js';
 import { RULES } from '../src/sim/rules.js';
-import { BASE_HQ } from '../src/world/level.js';
+import { STRUCTURES } from '../src/sim/structures.js';
 import { nodeVerticesFromGlb } from './helpers/glb_vertices.js';
 import { closestOnTriangle, cross, mix, nodeTriangles, readMask, sampleMask } from './helpers/glb.js';
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
+// `near`, `mid`, `far`: the triangle limits of lod1, lod2 and the last level (tanks.py LIMITS, model_files.py LOD3). A model with an
+// lod3 (#238, #252) has `mid` for its medium lod2 and `far` for its far lod3; one without has only `far`, its lod2.
 // `plates`: per node and face (top, left +z, right -z, back -x in glTF axes) the smallest height in metres of its
 // biggest number plate there (#111: a big tactical number on the roof, smaller ones on the sides and the back);
 // `logos`: per node and face the smallest side in metres of its biggest logo plate (the side's logo, a decal; #174 made
 // the roofs' and the Scorpion's pod's bigger)
 const KINDS = {
-  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800, rebuilt: 1840, mask: true,
+  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, mid: 1600, far: 800, rebuilt: 1840, mask: true,
     plates: { 'hull top': 0.55, 'hull left': 0.4, 'hull right': 0.4, 'hull back': 0.33 }, logos: { 'hull top': 1.25, 'turret top': 0.34, 'turret left': 0.38, 'turret right': 0.38 } },
-  heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000, mask: true,
+  heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, mid: 1800, far: 800, rebuilt: 3000, mask: true,
     plates: { 'hull top': 0.55, 'hull back': 0.3 }, logos: { 'turret top': 1.3, 'turret left': 0.55, 'turret right': 0.55 } },
-  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 2000, mask: true,
+  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 5500, mid: 2000, far: 700, accent: true, mask: true, // the Mule (#241): a six-wheeled builder truck; the player's colour as small accents (_PART 6)
     plates: { 'hull top': 0.5, 'turret left': 0.32, 'turret right': 0.32, 'hull back': 0.28 }, logos: { 'turret top': 0.6, 'hull left': 0.6, 'hull right': 0.6 } },
-  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500, rebuilt: 1100, mask: true,
+  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, mid: 1200, far: 500, rebuilt: 1100, mask: true,
     plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.44, 'hull left': 0.26, 'hull right': 0.26 } },
-  mortar: { length: [5.3, 5.7], maxWidth: 2.7, near: 3500, far: 700, mask: true, // the Beetle (issue #139): a four-wheeled truck, the tube fixed at 60 degrees
+  mortar: { length: [5.3, 5.7], maxWidth: 2.7, near: 3500, mid: 1400, far: 700, mask: true, // the Beetle (issue #139): a four-wheeled truck, the tube fixed at 60 degrees
     plates: { 'hull top': 0.5, 'hull left': 0.3, 'hull right': 0.3, 'hull back': 0.3 }, logos: { 'hull top': 0.55, 'hull left': 0.42, 'hull right': 0.42 } },
-  lynx: { length: [4.8, 5.2], maxWidth: 2.7, near: 4000, far: 800, mask: true, // the Lynx (issue #140): the Bison's lighter cousin, narrow tracks, the turret ring on the origin
+  lynx: { length: [4.8, 5.2], maxWidth: 2.7, near: 4000, mid: 1400, far: 800, mask: true, // the Lynx (issue #140): the Bison's lighter cousin, narrow tracks, the turret ring on the origin
     plates: { 'hull top': 0.42, 'hull back': 0.26 }, logos: { 'turret top': 0.58, 'turret left': 0.34, 'turret right': 0.34 } },
-  artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 3000, mask: true, // the Scorpion (story 01): a six-wheeled truck, legs folded
+  artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 4000, mid: 1800, far: 800, rebuilt: 3000, mask: true, // the Scorpion (story 01): a six-wheeled truck, legs folded
     plates: { 'hull top': 0.5, 'hull left': 0.38, 'hull right': 0.38, 'hull back': 0.32 }, logos: { 'gun top': 1.25, 'gun left': 0.8, 'gun right': 0.8 } },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
@@ -135,10 +137,11 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
 
 {
   for (const [kind, spec] of Object.entries(KINDS)) {
-    const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2);
+    const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
+    const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
-    test(`tanks: ${base} (near and far) has hull, turret on the hull, gun on the turret and an empty muzzle`, () => {
-      for (const name of [base, farName]) {
+    test(`tanks: ${base} (every match level) has hull, turret on the hull, gun on the turret and an empty muzzle`, () => {
+      for (const name of levels) {
         const m = model(name);
         for (const n of ['hull', 'turret', 'gun', 'muzzle']) assert.ok(m.nodes[n], `${name} has no node ${n}`);
         assert.equal(m.nodes.hull.parent, null, `${name}: hull is a root node`);
@@ -155,7 +158,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
     });
 
     test(`tanks: ${base} uses one material, no textures, and POSITION, NORMAL, COLOR_0 and _PART${spec.mask ? ', TEXCOORD_0 and TEXCOORD_1' : ''}`, () => {
-      for (const name of [base, farName]) {
+      for (const name of levels) {
         const m = model(name);
         assert.equal(m.materials, 1, `${name} materials`);
         assert.equal(m.textures, 0, `${name} textures`);
@@ -168,12 +171,18 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       }
     });
 
-    test(`tanks: ${base} keeps to ${spec.near} triangles near and ${spec.far} far`, () => {
+    test(`tanks: ${base} keeps to ${spec.near} triangles near, ${three ? `${spec.mid} medium and ${spec.far} far` : `${spec.far} far`}`, () => {
       const near = model(base);
-      const far = model(farName);
+      const far = model(three ? lod3Name : farName);
       assert.ok(near.tris <= spec.near, `near ${near.tris} triangles`);
       assert.ok(far.tris <= spec.far, `far ${far.tris} triangles`);
-      console.log(`# ${base}: near ${near.tris}, far ${far.tris} triangles`);
+      if (three) {
+        const mid = model(farName);
+        assert.ok(mid.tris <= spec.mid, `medium ${mid.tris} triangles`);
+        assert.ok(mid.tris >= 0.25 * near.tris && mid.tris <= 0.5 * near.tris, `medium ${mid.tris} triangles is about 40 % of near ${near.tris}`);
+        assert.ok(mid.tris > far.tris, `medium ${mid.tris} has more triangles than far ${far.tris}`);
+      }
+      console.log(`# ${base}: near ${near.tris}, ${three ? `medium ${model(farName).tris}, ` : ''}far ${far.tris} triangles`);
     });
 
     // the smooth-units rebuild (bevels, round wheels, linked tracks) spends about 1.4x the old
@@ -207,9 +216,9 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       console.log(`# ${base}: hull ${length.toFixed(2)} m, overall ${(m.max[0] - m.min[0]).toFixed(2)} x ${width.toFixed(2)} x ${m.max[1].toFixed(2)} m`);
     });
 
-    test(`tanks: ${farName} keeps the near box within 5 % and the same pivots`, () => {
+    for (const farLevel of levels.slice(1)) test(`tanks: ${farLevel} keeps the near box within 5 % and the same pivots`, () => {
       const near = model(base);
-      const far = model(farName);
+      const far = model(farLevel);
       for (let i = 0; i < 3; i++) {
         const sn = near.max[i] - near.min[i];
         const sf = far.max[i] - far.min[i];
@@ -330,10 +339,10 @@ test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (
   assert.ok(Math.abs(up - RULES.artillery.muzzleHeight) <= 0.2, `height ${up.toFixed(2)} m, RULES ${RULES.artillery.muzzleHeight}`);
 });
 
-test('tanks: every tank model uses only _PART 0..6; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the pennant (6, the Hare only since #111)', () => {
+test('tanks: every tank model uses only _PART 0..7; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the player\'s colour (6: the Hare\'s pennant, the accents of the kinds made since #241), marked metal (7: the Mule\'s rims)', () => {
   for (const kind of Object.keys(KINDS)) for (const name of [modelName(UNITS, kind, 1), modelName(UNITS, kind, 2)]) {
-    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6].includes(p), `${name} _PART ${p}`);
-    assert.equal(model(name).parts.has(6), kind === 'buggy', `${name}: _PART 6 only on the Hare's pennant`);
+    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6, 7].includes(p), `${name} _PART ${p}`);
+    assert.equal(model(name).parts.has(6), kind === 'buggy' || !!KINDS[kind].accent, `${name}: _PART 6 on the Hare's pennant and on the kinds with accents`);
   }
   for (const name of [modelName(UNITS, 'salvage', 1), modelName(UNITS, 'salvage', 2)]) {
     const parts = model(name).parts;
@@ -355,10 +364,10 @@ test('tanks: no faction models are left', () => {
   }
 });
 
-test('base: base_hq (near and far) is the base node plus the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint BASE_HQ, near and far boxes alike', () => {
+test('base: base_hq (near and far) has its nodes (the yard\'s gantry and new Mule, the radar, the flag, the lit windows, near its doors), the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint STRUCTURES.hq, near and far boxes alike', () => {
   const near = model(modelName(BUILDINGS, 'base_hq', 1)), far = model(modelName(BUILDINGS, 'base_hq', 2));
-  for (const [name, m, limit] of [[modelName(BUILDINGS, 'base_hq', 1), near, 5250], [modelName(BUILDINGS, 'base_hq', 2), far, 700]]) {
-    assert.deepEqual(Object.keys(m.nodes).sort(), ['base', 'launcher', 'launcher_head'], `${name} nodes`);
+  for (const [name, m, limit] of [[modelName(BUILDINGS, 'base_hq', 1), near, 8000], [modelName(BUILDINGS, 'base_hq', 2), far, 3000]]) {
+    assert.deepEqual(Object.keys(m.nodes).sort(), ['base', ...(m === near ? ['door_build', 'door_repair', 'door_salvage'] : []), 'flag', 'gantry', 'launcher', 'launcher_head', 'lights', 'new_mule', ...(m === near ? ['opening_repair'] : []), 'radar'], `${name} nodes`);
     assert.equal(m.nodes.launcher_head.parent, 'launcher', `${name}: the head tips on the launcher`);
     assert.equal(m.materials, 1, `${name} materials`);
     assert.equal(m.textures, 0, `${name} textures`);
@@ -368,7 +377,7 @@ test('base: base_hq (near and far) is the base node plus the launcher node (yaw)
   }
   // the floor's footprint: 12 m along x (front +X), 16 m along z, centred; the plinth's earth
   // sides spread under it, below y = 0
-  for (const [i, size] of [[0, BASE_HQ.length], [2, BASE_HQ.width]]) {
+  for (const [i, size] of [[0, STRUCTURES.hq.length], [2, STRUCTURES.hq.width]]) {
     assert.ok(near.max[i] - near.min[i] >= size && near.max[i] - near.min[i] <= size + 2, `${'xyz'[i]} extent ${(near.max[i] - near.min[i]).toFixed(2)} vs ${size}`);
     assert.ok(Math.abs(near.max[i] + near.min[i]) <= 0.05, `centred along ${'xyz'[i]}`);
   }
@@ -410,7 +419,7 @@ const GRILLES = {
   heavy: [{ name: 'engine deck', min: [-3.15, 1.4, 0.35], max: [-2.35, 1.44, 0.9], facing: [0, 1, 0] }],
   light: [{ name: 'nose', min: [2.7, 1.2, -0.5], max: [2.9, 1.32, 0.5], facing: [1, 0, 0] },
     { name: 'engine deck', min: [0.55, 1.9, 0.4], max: [1.13, 2.0, 0.85], facing: [0, 1, 0] }],
-  salvage: [{ name: 'engine deck', min: [-0.18, 1.28, 0.25], max: [0.18, 1.32, 0.6], facing: [0, 1, 0] }],
+  salvage: [{ name: 'cab nose', min: [3.05, 0.98, -0.55], max: [3.1, 1.16, 0.55], facing: [1, 0, 0] }],
   buggy: [{ name: 'nose', min: [1.2, 0.6, -0.08], max: [1.46, 0.9, 0.08], facing: [0.29, 0.957, 0] }],
   mortar: [{ name: 'cab nose', min: [2.85, 1.22, -0.4], max: [2.95, 1.42, 0.4], facing: [1, 0, 0] }],
   lynx: [{ name: 'engine deck', min: [-1.95, 1.3, 0.3], max: [-1.45, 1.34, 0.7], facing: [0, 1, 0] }],
@@ -460,10 +469,11 @@ function paintedTexels(name, size) {
 }
 
 // the Mantis (#246) is here before its rules: its paint, plates and mask are tested as the others', its nodes and poses in tests/airdefence_pose.test.js
-const AIRDEFENCE = { wear: 0.6, accentShare: 0.015, // its chips are fainter: kit/airdefence.py paint_mask.WEAR
+const AIRDEFENCE = { wear: 0.6, accent: true, // its chips are fainter: kit/airdefence.py paint_mask.WEAR
   plates: { 'hull left': 0.3, 'hull right': 0.3 }, logos: { 'hull top': 0.5 } };
 for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE]]) {
-  const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2);
+  const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
+  const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
   const camo = CAMO_KINDS.has(kind);
   const rWhat = camo ? 'R in three camo zones (anti-aliased borders), each at least 15 % of the painted texels, no speckle'
@@ -479,13 +489,16 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
     let between = 0;
     for (let i = 0; i < 512 * 512; i++) if (!onLevel(mask.data[4 * i])) between++;
     assert.ok(between / (512 * 512) <= 0.08, `R between levels on ${(100 * between / 512 / 512).toFixed(1)} % of the texels (zone borders only)`);
-    for (const [name, rows] of [[base, [0, 384]], [farName, [384, 512]]]) {
+    // lod1 has the top three quarters; a model with an lod3 gives lod2 the left half of the bottom quarter and lod3 the right half (#238)
+    for (const [name, rows, cols] of [[base, [0, 384], [0, 512]], [farName, [384, 512], three ? [0, 256] : [0, 512]], ...(three ? [[lod3Name, [384, 512], [256, 512]]] : [])]) {
       const texels = paintedTexels(name, 512);
       const counts = [0, 0, 0];
       let g = 0, gDark = 0, gLight = 0, b = 0;
       for (const i of texels) {
         const y = Math.floor(i / 512);
         assert.ok(y >= rows[0] && y < rows[1], `${name}: texel row ${y} outside rows ${rows[0]}..${rows[1] - 1}`);
+        const x = i % 512;
+        assert.ok(x >= cols[0] && x < cols[1], `${name}: texel column ${x} outside columns ${cols[0]}..${cols[1] - 1}`);
         counts[zoneOf(mask.data[4 * i])]++;
         const gv = mask.data[4 * i + 1];
         if (Math.abs(gv - 128) <= 2) g++; else if (gv < 128) gDark++; else gLight++;
@@ -526,10 +539,10 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
     }
   });
 
-  if (camo) test(`paint: ${base} near and far show the same camo (R through each model's UVs at 50 points on the hull, 90 %)`, async () => {
+  if (camo) for (const other of levels.slice(1)) test(`paint: ${base} near and ${other} show the same camo (R through each model's UVs at 50 points on the hull, 90 %)`, async () => {
     const mask = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     const near = nodeTriangles(base, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
-    const far = nodeTriangles(farName, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
+    const far = nodeTriangles(other, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
     const area = (t) => { const c = cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k])); return Math.hypot(...c) / 2; };
     const big = near.filter((t) => area(t) > 0.05);
     let tried = 0, same = 0;
@@ -553,7 +566,7 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
 
   if (kind === 'heavy') test('paint: the heavy\'s engine-deck grilles are painted, not modelled: dark slats in G on the deck plate (near), their mean tone far', async () => {
     const mask = await readMask(`${maskName(UNITS, kind, 1)}.png`);
-    for (const name of [base, farName]) {
+    for (const name of levels) {
       const g = { slat: 0, gap: 0, mid: 0 };
       for (const t of nodeTriangles(name, 'hull')) {
         assert.ok(!(t.part === 5 && t.p.every((c) => Math.abs(c[1] - 1.44) < 0.02 && c[0] > -3.3 && c[0] < -2.2)), `${name}: no grille boxes on the engine deck`);
@@ -604,7 +617,7 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
     const shared = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     // #196: the hub model (HUB) carries the same plates on its own mask
-    const models = [[base, shared], [farName, shared]].concat(HUB[kind] || kind === 'airdefence' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
+    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
     for (const [name, mask] of models) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres
@@ -690,14 +703,13 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
         assert.ok(logoSize[key], `${name}: a logo plate on the ${key}`);
         assert.ok(logoSize[key] >= a - 1e-3, `${name}: the ${key} logo is ${logoSize[key].toFixed(2)} m, want ${a} m`);
       }
-      // #111: no team-coloured panels, bands or blocks: _PART 6 is only the Hare's pennant
+      // #111: no team-coloured panels, bands or blocks on the older kinds: _PART 6 is only the Hare's pennant. Since #241 (the owner) a unit has a few small
+      // accents in the player's colour: seen, and at most 6 % of what is painted or bare
       const flag = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).filter((t) => t.part === 6);
-      // the Mantis (#246) has small accents (roof band, door strips, radar marks): under 1.5 % of its surface, as the owner wants them
-      if (spec.accentShare) {
+      if (spec.accent) {
         const area = (t) => Math.hypot(...cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]))) / 2;
-        const all = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).reduce((sum, t) => sum + area(t), 0);
-        const share = flag.reduce((sum, t) => sum + area(t), 0) / all;
-        assert.ok(share <= spec.accentShare, `${name}: accents on ${(100 * share).toFixed(2)} % of the surface`);
+        const all = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).reduce((a, t) => a + area(t), 0), share = flag.reduce((a, t) => a + area(t), 0) / all;
+        assert.ok(share > 0.005 && share < 0.06, `${name}: the player's colour on ${(100 * share).toFixed(1)} % of the surface`);
       } else assert.ok(flag.length <= (kind === 'buggy' ? 12 : 0), `${name}: ${flag.length} accent (_PART 6) triangles`);
       for (const [key, h] of Object.entries(spec.plates)) {
         assert.ok(size[key], `${name}: a number plate on the ${key}`);

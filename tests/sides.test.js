@@ -43,22 +43,20 @@ test('sides: two sides, each with a team name, a mark, an accent, a logo and a t
     for (const k of ['mark', 'accent']) assert.match(s[k], HEX, k);
     assert.equal(s.camo.length, 3);
     for (const c of s.camo) assert.match(c, HEX);
-    assert.ok(typeof s.team === 'string' && s.team && typeof s.place === 'string' && s.place);
+    assert.ok(!('team' in s) && !('place' in s), 'a side is not named by colour or place (#186)');
   }
   assert.deepEqual(SIDES.map((s) => s.logo.emblemId), ['anchor', 'peak'], 'west the anchor, east the mountain peak');
   assert.deepEqual(SIDE_COLOR, SIDES.map((s) => s.mark));
-  assert.deepEqual(SIDES.map((s) => s.team), ['Blue', 'White']);
 });
 
-test('the side follows its logo: the mark is the logo colour\'s screen mark, the accent (pennant, flag) the logo colour, the team name the colour\'s', () => {
+test('the side follows its logo: the mark is the logo colour\'s screen mark, the accent (pennant, flag) the logo colour', () => {
   for (const [side, s] of SIDES.entries()) {
     const c = logoColour(DEFAULT_LOGOS[side].colour);
     assert.equal(s.mark, c.mark);
     assert.equal(s.accent, c.hex);
-    assert.equal(s.team, c.name);
   }
   const violet = sideOf(1, { emblem: 'owl', colour: 'violet' });
-  assert.deepEqual([violet.team, violet.mark, violet.accent, violet.logo.emblemId, violet.place], ['Violet', logoColour('violet').mark, logoColour('violet').hex, 'owl', 'east end']);
+  assert.deepEqual([violet.mark, violet.accent, violet.logo.emblemId], [logoColour('violet').mark, logoColour('violet').hex, 'owl']);
   assert.deepEqual(violet.camo, SIDES[1].camo, 'the camo stays the side\'s');
 });
 
@@ -132,7 +130,7 @@ test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a
   assert.ok(hsv(olive).h >= 60 && hsv(olive).h <= 110, 'the west Mule is a green olive');
   assert.ok(hsv(KIND_PAINT.salvage[1][0]).h >= 35 && hsv(KIND_PAINT.salvage[1][0]).h <= 60, 'the east Mule a brown olive');
   for (const side of [0, 1]) assert.ok(hsv(KIND_PAINT.salvage[side][1]).s <= 0.1, 'its load bed steel grey');
-  assert.ok(hsv(crane).h >= 35 && hsv(crane).h <= 50 && hsv(crane).s >= 0.7, 'its crane yellow');
+  assert.ok(hsv(crane).h >= 35 && hsv(crane).h <= 50 && hsv(crane).s >= 0.5 && hsv(crane).s < 0.8, 'its crane a weathered yellow');
   for (const side of [0, 1]) {
     const hare = KIND_PAINT.buggy[side];
     assert.ok(hare.slice(0, 2).every((c) => hsv(c).s <= 0.2 && luminance(c) >= 0.25), `the Hare is bare galvanised steel (side ${side})`);

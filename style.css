@@ -49,11 +49,11 @@
   --team-brood: #ff7a3d;
   --team-strays: #bf7cff;
   /* colour: the marks drawn on the terrain in WebGL, mirrored here for the box, the kit page and the checks
-     (SELECT_COLOR, TARGET_COLOR in src/ui/sides.js; the placement hexes in src/render/structure_view.js) */
+     (SELECT_COLOR, TARGET_COLOR in src/ui/sides.js; the placement squares in src/render/placement_view.js) */
   --select: #ffd633;
   --target: #ff7a2e;
-  --place-ok: #5fd36a;
-  --place-no: #e0503c;
+  --place-pale: #efe9dc;           /* the squares under and round a building being placed, and its outline */
+  --place-rust: #b4573b;           /* a square in the way: muted, not a warning red */
   /* shadows and glows: a glow appears once and settles, it never pulses */
   --accent-glow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 2px 0 rgba(0, 0, 0, 0.55);  /* a yellow plate: lit top, heavy foot */
     --outline: inset 0 0 0 1.5px rgba(241, 236, 226, 0.4);  /* a secondary button's edge */
@@ -326,7 +326,7 @@ button, input { font-family: inherit; }
 }
 :is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
 
-/* A control over the island ([Box], the side switch, an option): a solid glass pill, so its words read on sand and on forest. */
+/* A control over the island (the side switch, an option; [Box] is outlined, below): a solid glass pill, so its words read on sand and on forest. */
 :is(#controls button, .kit-control) {
   box-sizing: border-box;
   pointer-events: auto;
@@ -670,6 +670,10 @@ button, input { font-family: inherit; }
   user-select: none;
   -webkit-user-select: none;
 }
+/* #188: no plate, only a 1.5 px bone border and the icon, both lifted off any ground by the HUD shadow; held: 2 px and hazard yellow. The border sits inside the 48 px box. */
+#controls #select-box { background: none; border: 1.5px solid var(--on-glass); color: var(--on-glass); filter: var(--icon-shadow-hud); }
+#controls #select-box:active, #controls #select-box[data-held] { background: none; }
+#controls #select-box[data-held] { border-width: 2px; border-color: var(--accent); color: var(--accent); }
 /* The rectangle being dragged (main.js): the player's side colour, a faint fill; catches no taps. */
 #box-select {
   position: fixed;
@@ -701,7 +705,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 /* ---- The battle log (ui/battle_log.js, issue #137): bottom left, flush with the edges, no border; the ground is a radial
    fade out from the corner (#14171A, 94 % in the corner, 75 % halfway, none at the top and the right). Up to 8 lines, oldest
    on top, opacity 1 down to .3 (inline); Chivo Mono 9 px, the actor bold, the time dim. The layer takes no taps (they reach
-   the map); only the closed log's edge tab does. Under the controls (z 18), the edge markers and the top dock. ---- */
+   the map). Under the controls (z 18), the edge markers and the top dock. ---- */
 #battle-log {
   position: fixed;
   left: 0;
@@ -715,31 +719,12 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #battle-log[data-state="idle"] { display: none; }
 #battle-log[data-state="open"] { background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(var(--log-rgb), 0.94) 0, rgba(var(--log-rgb), 0.75) 55%, rgba(var(--log-rgb), 0) 100%); }
 #battle-log .battle-log-lines { box-sizing: border-box; padding: 40px 12px calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
-#battle-log[data-state="closed"] .battle-log-lines { display: none; }
+#battle-log[data-state="closed"] { display: none; } /* switched off in Settings (#189): nothing is drawn, no tab */
 #battle-log .battle-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #battle-log .battle-log-line b { font-weight: 700; }
 #battle-log .battle-log-time { color: var(--on-glass-dim); }
 /* The sandbox's side switch sits at the bottom left: the lines stand on top of it ([Box] is under the menu button, #161). */
 html:has(#side-switch) #battle-log .battle-log-lines { padding-bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 44px + var(--space-2)); }
-#battle-log .battle-log-tab { display: none; }
-#battle-log[data-state="closed"] .battle-log-tab {
-  display: block;
-  position: fixed;
-  left: 0;
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
-  box-sizing: border-box;
-  width: 12px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
-  background: var(--glass);
-  color: var(--on-glass-dim);
-  font: 700 11px/44px var(--font-mono);
-  text-align: center;
-  pointer-events: auto;
-  touch-action: pan-y;
-}
 html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 
 /* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; part of the solid plate, so it takes taps. The coin, the
@@ -921,23 +906,29 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line) { display: none; }
 /* Placed buildings (story 09; ui/build_mode.js): the building tiles are the HQ menu's (story 15), the
    placement line above the buttons, and the two round buttons beside the ghost. */
-#build-sheet[hidden], #build-hint[hidden], #build-confirm[hidden] { display: none; }
+#build-sheet[hidden], #build-hint[hidden], #build-dock[hidden] { display: none; }
 #build-hint {
   position: absolute;
   left: 50%;
-  bottom: calc(max(max(var(--edge), env(safe-area-inset-bottom)) + var(--control), var(--dock-h)) + var(--bubble-h) + 3 * var(--space-3)); /* above the first-match hint line (#hint) */
+  top: var(--under-line); /* #235: at the top, so the outline and its squares in the middle of the screen stay clear */
   transform: translateX(-50%);
   pointer-events: none;
 }
-#build-hint.hint-top { bottom: auto; top: var(--under-line); } /* the ghost and its two buttons are in the lower half */
-#build-confirm { position: absolute; left: 0; top: 0; display: flex; gap: var(--space-3); margin: calc(var(--control) / -2) 0 0 32px; }
-#controls #build-confirm button { display: flex; align-items: center; justify-content: center; width: var(--control); min-width: 0; padding: 0; border-radius: var(--radius-round); corner-shape: round; }
-#controls #build-confirm .build-ok { background: var(--accent); box-shadow: var(--accent-glow); color: var(--glass-solid); }
-#controls #build-confirm .build-ok:active { background: var(--accent-press); }
-#controls #build-confirm .build-cancel { box-shadow: var(--outline); }
+/* #235: the dock beside the outline (ui/placing.js dockAt puts it clear of the outline): the reason, then three buttons of --dock-button (48 px, over the 44 px thumb target), right-aligned. */
+#build-hint.hint-bottom { top: auto; bottom: calc(max(max(var(--edge), env(safe-area-inset-bottom)) + var(--control), var(--dock-h)) + var(--space-3)); } /* where the outline is not */
+#build-dock { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); height: 92px; }
+#build-dock .build-reason { box-sizing: border-box; max-width: 100%; padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); border-left: 3px solid var(--place-rust); background: var(--glass); color: var(--on-glass); font: var(--weight-body) var(--text-s)/1.3 var(--font-body); }
+#build-dock .build-reason:is([data-tone="price"], [data-tone="calm"]) { border-left-color: transparent; font-variant-numeric: tabular-nums; } /* #234: the price with its cable, and "no power": nothing is wrong with the place */
+#build-dock .build-buttons { display: flex; gap: var(--space-3); }
+#build-dock .build-reason[hidden], #controls #build-dock .build-buttons button[hidden] { display: none; }
+#controls #build-dock button { display: flex; align-items: center; justify-content: center; width: var(--dock-button); height: var(--dock-button); min-width: 0; padding: 0; border-radius: var(--radius-round); corner-shape: round; }
+#controls #build-dock .build-turn, #controls #build-dock .build-cancel { box-shadow: var(--outline); }
+#controls #build-dock .build-ok { background: var(--accent); box-shadow: var(--accent-glow); color: var(--glass-solid); }
+#controls #build-dock .build-ok:active { background: var(--accent-press); }
+#controls #build-dock .build-ok[data-state="refused"] { opacity: 0.5; }
 html[data-lobby]:not([data-lobby="playing"]) #build-sheet,
 html[data-lobby]:not([data-lobby="playing"]) #build-hint,
-html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
+html[data-lobby]:not([data-lobby="playing"]) #build-dock { display: none; }
 
 /* ---- The match HUD (ui/match_hud.js): the top dock's plate (see the menu button above). Left to right: your side (a slot for
    the avatar and name of issue #109, the force count beside the name), your bar, the clock, the enemy's bar
@@ -1072,7 +1063,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
    catches no taps (orders go on under the banner). Motion is CSS only: no canvas frame is asked for. ---- */
 #match-moments { position: fixed; inset: 0; z-index: 17; pointer-events: none; }
 #match-moments[hidden] { display: none; }
-/* The banner glows softly in your side's colour; the words stay white on glass. */
+/* The banner (#186, brand Components "Banner"): no panel and no stripe, words straight on the island as the alert line below it:
+   Big Shoulders Display capitals held readable by the HUD shadow, then the goal. */
 #match-moments .match-banner {
   position: absolute;
   left: 50%;
@@ -1080,12 +1072,9 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
   transform: translate(-50%, -50%);
   max-width: 90%;
   box-sizing: border-box;
-  padding: var(--space-4) var(--space-6);
-  border: 1px solid var(--panel-border);
-  border-left: 4px solid var(--you); /* a plate with your side's stripe */
-  border-radius: var(--radius-panel);
-  background: var(--glass);
-  text-align: left;
+  color: var(--on-glass);
+  text-align: center;
+  text-shadow: var(--text-shadow-hud);
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
@@ -1093,8 +1082,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
   transition: opacity var(--dur-banner) ease-out, translate var(--dur-banner) ease-out, visibility 0s linear var(--dur-banner);
 }
 #match-moments .match-banner.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity var(--dur-banner) ease-out, translate var(--dur-banner) ease-out; }
-#match-moments .match-banner-name { font-size: var(--text-banner); line-height: 1.1; } /* brand B (Components, Banner): left-aligned under your side's stripe, no dot */
-#match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass-dim); }
+#match-moments .match-banner-name { font-size: var(--text-banner); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
+#match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass); }
 /* The alert line: no panel, the display face held readable on the island by its shadow, centred under the top dock; a line
    about a loss or an attack stands between two alert marks. */
 #match-moments .match-line {
@@ -1151,6 +1140,18 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
 #health-bars .health-rank i { display: block; width: 100%; height: 100%; background: var(--accent); -webkit-mask: var(--chevron) top / 14px 6px repeat-y; mask: var(--chevron) top / 14px 6px repeat-y; }
 #health-bars .health-bar[data-bar="off"] { background: none; box-shadow: none; }
 #health-bars .health-bar[data-bar="off"] .health-fill { visibility: hidden; }
+/* Unit symbols when zoomed out (#260, src/ui/unit_symbols.js): a thin shape over the bar's slot, in a soft tint of the side's colour with a
+   dark edge, no background. The container's opacity is the zoom fade; it exists only while the setting is on. */
+#unit-symbols { position: fixed; inset: 0; z-index: 16; pointer-events: none; overflow: hidden; }
+#unit-symbols .unit-symbol { position: absolute; left: 0; top: 0; width: 15px; height: 15px; will-change: transform; }
+#unit-symbols .unit-symbol[hidden] { display: none; }
+#unit-symbols .unit-symbol[data-side="0"] { color: var(--sym-0, var(--you)); }
+#unit-symbols .unit-symbol[data-side="1"] { color: var(--sym-1, var(--enemy)); }
+#unit-symbols svg, .unit-symbol-svg { display: block; }
+.unit-symbol-svg[data-side="0"] { color: var(--you); }
+.unit-symbol-legend { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: var(--text-s); }
+.unit-symbol-legend li { display: flex; align-items: center; gap: var(--space-2); }
+.unit-symbol-legend .unit-symbol-art { display: inline-flex; padding: 3px; border-radius: var(--radius-pill); background: rgba(var(--glass-rgb), 0.8); }
 
 /* ---- The online lobby (ui/play_overlay.js): the start screen, the waiting card, the overlay's own end card and a
    small banner under the HUD ("Lost the signal…", "Waiting for the other team…"), so it never covers the clock.
@@ -1971,8 +1972,8 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 /* The marks the game draws on the terrain in WebGL, redrawn here from their mirrored tokens. */
 #kit .kit-marks { position: absolute; left: 60px; top: 110px; display: flex; align-items: center; gap: var(--space-4); }
 #kit .kit-marks-note { position: absolute; left: var(--space-4); right: 220px; bottom: 70px; padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); background: var(--glass); color: var(--on-glass); }
-#kit .kit-hex { width: 62px; height: 54px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); background: color-mix(in srgb, var(--place-ok) 45%, transparent); }
-#kit .kit-hex-no { background: color-mix(in srgb, var(--place-no) 45%, transparent); }
+#kit .kit-square { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--place-pale) 55%, transparent); }
+#kit .kit-square-no { background: color-mix(in srgb, var(--place-rust) 40%, transparent); border-color: var(--place-rust); }
 #kit .kit-ring { width: 62px; height: 40px; border-radius: var(--radius-round); corner-shape: round; border: 2px solid var(--select); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--select) 50%, transparent) 0 2px, transparent 2px 7px); }
 #kit .kit-ring-target { border-color: var(--target); background: none; }
 #kit .kit-box-select { width: 80px; height: 46px; box-sizing: border-box; border: 1.5px solid var(--you); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--you) 14%, transparent); }
@@ -2041,3 +2042,37 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
   #android-guide .guide-buttons { margin-top: var(--space-3); }
   #android-guide .guide-version { margin-top: var(--space-2); }
 }
+
+/* ---- Issue #236: the Mule menu, the start tile, power, the Mule button and the marks on buildings ---- */
+/* While no HQ stands or is ordered the HQ tile is the one thing in the dock: wide, with a ring that breathes. */
+#build-sheet[data-start="true"] .build-card:not([hidden]) { width: calc(var(--tile) * 2.4); box-shadow: inset 0 0 0 2px var(--accent); animation: start-ring 1.6s ease-in-out infinite alternate; }
+#build-sheet[data-start="true"] .build-card .build-picture { left: calc(var(--tile) * 0.55); }
+@keyframes start-ring { from { box-shadow: inset 0 0 0 2px var(--accent); } to { box-shadow: inset 0 0 0 2px var(--accent), 0 0 12px var(--accent); } }
+#controls .cable-card .tile-picture { display: flex; align-items: center; justify-content: center; color: var(--glass-solid); }
+#controls .cable-card[data-state="locked"] .tile-picture { opacity: 0.25; }
+#controls .cable-card[data-state="locked"] .build-price { display: none; }
+#controls .cable-card .build-price[hidden] { display: none; }
+#controls .cable-card .build-note { display: block; }
+#controls .cable-card .build-note:empty { display: none; }
+#controls #build-sheet:not([data-start="true"]) .cable-card { margin-left: 0; }
+/* Power: the bolt and "used / made" in the top dock, left of the money. */
+#controls #power { position: absolute; right: max(var(--edge), env(safe-area-inset-right)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-2)); padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); background: var(--glass); pointer-events: none; display: flex; align-items: center; gap: var(--space-1); color: var(--on-glass); font: var(--weight-number) calc(var(--text-l) * 8 / 9)/1 var(--font-mono); white-space: nowrap; }
+#power[hidden] { display: none; }
+#power .icon { color: var(--accent); }
+#power[data-state="full"], #power[data-state="full"] .icon { color: var(--alert); }
+#power[data-state="none"] { color: var(--on-glass-dim); }
+#power[data-state="none"] .icon { color: var(--on-glass-dim); }
+/* The Mule button: on the left edge under [Box], the Mules that are not building as its number. */
+#controls #mule-button { position: absolute; left: max(var(--edge), env(safe-area-inset-left)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
+#controls #mule-button .mule-count { position: absolute; top: 1px; right: 3px; font: var(--weight-number) var(--text-tile-label)/1 var(--font-mono); color: var(--accent); }
+#controls #mule-button[hidden] { display: none; }
+#controls #power[hidden] { display: none; }
+#controls .build-card[hidden] { display: none; }
+#controls .build-card .tile-picture:has(svg) { display: flex; align-items: center; justify-content: center; color: var(--glass-solid); }
+#build-sheet[data-start="true"] .build-card .tile-picture:has(svg) { justify-content: flex-start; padding-left: calc(var(--tile) * 0.55 - 17px); }
+#controls #mule-button[data-free="0"] .mule-count { color: var(--on-glass-dim); }
+html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display: none; }
+/* The marks over a building: "Paused" (a rising one no Mule works on) and "No power". */
+#health-bars .health-tag { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); padding: 1px 6px; border-radius: var(--radius-xs); background: var(--glass); color: var(--alert); font: var(--weight-label) var(--text-tile-label)/1.3 var(--font-body); text-transform: uppercase; white-space: nowrap; }
+#health-bars .health-tag[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #build-sheet[data-start="true"] .build-card:not([hidden]) { animation: none; } }

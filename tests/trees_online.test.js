@@ -7,23 +7,24 @@ import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { createMatch, stepMatch, drainEvents } from '../src/sim/match.js';
+import { stepMatch, drainEvents } from '../src/sim/match.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { encodeFull, encodeSnap, createKnown } from '../src/net/protocol.js';
 import { createOnlineView } from '../src/net/online_view.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const wire = (m) => JSON.parse(JSON.stringify(m));
 const PINE = 'pine_dense_a';
 
 test('transport: a pine a missed shell fells reaches the page: seen at once, one in the fog once its spot is seen', () => {
   const lv = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5), props: [{ kind: PINE, x: 112, z: 100 }, { kind: PINE, x: 400, z: 100 }] });
-  const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', opening: false, seed: 3, scrap: false });
+  const m = hqMatch(lv, buildNavGrid(lv), { mode: 'duel', seed: 3, scrap: false });
   m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)];
   Object.assign(m.tanks[0], { kind: 'light', x: 100, z: 100 });
   Object.assign(m.tanks[1], { kind: 'light', x: 900, z: 900 });
-  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000;
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
   const [near, far] = lv.props;
 
   // The lobby's loop for side 0: a full state, then a snap every 0.25 s with the events since the last one.

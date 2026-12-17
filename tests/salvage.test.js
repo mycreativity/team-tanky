@@ -6,17 +6,19 @@ import assert from 'node:assert/strict';
 import { TANK_RADIUS, blockCircle, buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { effectiveRange, hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
-import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, stepSalvage, towPoint, walled, wreckValue } from '../src/sim/salvage.js';
+import { APPROACH, dropTow, orderAuto, orderSalvage, reblockWrecks, salvageDoor, stepSalvage, towPoint, walled, wreckValue } from '../src/sim/salvage.js';
+import { hqGap } from '../src/sim/hq.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buyOut } from './helpers/queue.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
 /** A match (default: duel) with only the `specs` tanks ({side, kind, x, z, heading}) and the `wrecks`. */
 function setup(specs, wrecks = [], mode = 'sandbox', lvl = level) {
-  const m = createMatch(lvl, buildNavGrid(lvl), { mode, opening: false, seed: 1 });
+  const m = hqMatch(lvl, buildNavGrid(lvl), { mode, seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
   for (const w of wrecks) addWreck(m, w);
   return m;
@@ -38,8 +40,8 @@ const home = (side) => baseOf(level, side);
 const near = (side, dx = 30, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : -dx), z: home(side).z + dz });
 const salvageAt = (side, p, extra = {}) => ({ side, kind: 'salvage', x: p.x, z: p.z, heading: side === 0 ? 0 : Math.PI, ...extra });
 
-test('RULES.salvage values: cost 150K, ownShare 0.35, enemyShare 0.25, towSpeedFactor < 1, hp equals light hp', () => {
-  assert.equal(RULES.cost.salvage, 150000);
+test('RULES.salvage values: cost 75K, ownShare 0.35, enemyShare 0.25, towSpeedFactor < 1, hp equals light hp', () => {
+  assert.equal(RULES.cost.salvage, 75000);
   assert.equal(RULES.salvage.ownShare, 0.35);
   assert.equal(RULES.salvage.enemyShare, 0.25);
   assert.ok(RULES.salvage.towSpeedFactor < 1);
@@ -47,11 +49,11 @@ test('RULES.salvage values: cost 150K, ownShare 0.35, enemyShare 0.25, towSpeedF
   assert.equal(RULES.salvage.range, 0);
 });
 
-test('orderBuy salvage: costs 150K, counts toward unitCap (cap refused at 8), spawns at the HQ', () => {
+test('orderBuy salvage: costs 75K, counts toward unitCap (cap refused at 8), spawns at the HQ', () => {
   const m = setup([]);
-  m.money[0] = 150000;
+  m.money[0] = 75000;
   const t = buyOut(m, 0, 'salvage');
-  assert.ok(m.money[0] < 150000, "paid 150K when queued (only the income since is left)");
+  assert.ok(m.money[0] < 75000, "paid 75K when queued (only the income since is left)");
   assert.equal(t.kind, 'salvage');
   assert.ok(Math.hypot(t.x - home(0).x, t.z - home(0).z) < 40, 'spawns at the base');
   assert.equal(orderBuy(m, 0, 'salvage').reason, 'money');
@@ -132,16 +134,15 @@ test('after pickup it drives home itself and delivers: money += 35K for an own l
     assert.equal(ev.filter((x) => x.type === 'salvaged').length, 1, 'paid once');
     // It waits at the base: no path, inside the zone.
     assert.equal(s.path, null);
-    assert.ok(Math.hypot(s.x - m.hqs[0].x, s.z - m.hqs[0].z) <= RULES.salvage.deliverRadius);
+    assert.ok(hqGap(hqOf(m, 0), s.x, s.z) < 20, 'at the HQ');
   }
 });
 
-test('the delivery point lies inside deliverRadius of the HQ, on drivable ground', () => {
+test('the point in front of the salvage door where a loaded Mule turns in is drivable ground', () => {
   const m = setup([]);
   for (const side of [0, 1]) {
-    const p = deliveryPoint(m, side);
-    assert.ok(speedAt(m.nav, p.x, p.z) > 0);
-    assert.ok(Math.hypot(p.x - m.hqs[side].x, p.z - m.hqs[side].z) <= RULES.salvage.deliverRadius);
+    const d = salvageDoor(m, side);
+    assert.ok(speedAt(m.nav, d.x + d.nx * APPROACH, d.z + d.nz * APPROACH) > 0);
   }
 });
 
@@ -258,7 +259,7 @@ test('killed while towing at the foot of a slope: the load stays in the region o
       const x = nav.minX + (o % nav.nx) * nav.cell;
       if (x < p.x - 3 && x > p.x - 9) nav.speed[o] = nav.baseSpeed[o] = 0;
     }
-    relabelRegions(nav);
+    relabelRegions(nav); m.navS = null; // the grid without wrecks is made again from the changed ground
     if (among) { blockCircle(nav, p.x + 4, p.z, 8); relabelRegions(nav); }
     const own = regionAt(nav, p.x + 16, p.z), above = regionAt(nav, p.x - 12, p.z);
     assert.ok(own && above && own !== above, 'the slope parts the level');
@@ -292,7 +293,7 @@ test('auto skips a wreck with an enemy tank within dangerRange and waits at the 
   run(m, 30 * 12);
   assert.equal(s.fetch, null, 'the wreck is guarded');
   assert.equal(s.path, null);
-  assert.ok(Math.hypot(s.x - m.hqs[0].x, s.z - m.hqs[0].z) <= RULES.salvage.deliverRadius + 15, 'at the base');
+  assert.ok(Math.hypot(s.x - hqOf(m, 0).x, s.z - hqOf(m, 0).z) <= 40, 'at the base');
 });
 
 test('a manual move turns auto off; orderAuto true switches it on; orderAuto ignores non-salvage and enemy tanks', () => {
@@ -368,8 +369,8 @@ test('orderSalvage and orderAuto refuse with ended once there is a result; the m
   const m = setup([salvageAt(0, near(0, 40)), { side: 1, kind: 'light', ...near(1) }], [], 'duel');
   const s = m.tanks[0];
   s.tow = { id: 900, side: 1, kind: 'light', x: 0, z: 0, heading: 0, turret: 0 };
-  m.hqs[1].hp = 0;
-  m.hqs[1].hp = 1; // keep it alive, then end the match by the clock
+  hqOf(m, 1).hp = 0;
+  hqOf(m, 1).hp = 1; // keep it alive, then end the match by the clock
   m.time = RULES.matchTime;
   run(m, 2);
   assert.ok(m.result);
@@ -533,7 +534,8 @@ test('issue #147: a group order with one walled tank gives every tank a route, t
   assert.equal(free.overWrecks, false);
 });
 
-test('issue #147: in its own yard a tank may plan over wrecks to a goal only they cut off; away from the base it may not', () => {
+test('issue #147: in its own yard a tank may plan over wrecks to a goal only they cut off; away from the base it may not', (t) => {
+  const keep = RULES.light.push; RULES.light.push = 0; t.after(() => { RULES.light.push = keep; }); // too weak to push them aside (issue #257): those it can push, it goes through anywhere
   const goal = near(0, 30, 0);
   const inYard = { x: home(0).x, z: home(0).z + 14 }, away = near(0, 90, 0);
   for (const [at, ok] of [[inYard, true], [away, false]]) {

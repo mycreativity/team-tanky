@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, hqShares, timeLeft, resultTitle, resultKicker, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
-import { healthBar, healthBarInto, unitBarInto, hqBarInto, barColour, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
+import { formatClock, hqLeftInto, hqShares, timeLeft, resultTitle, resultKicker, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
+import { healthBar, healthBarInto, unitBarInto, barColour, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
 test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
@@ -25,8 +25,8 @@ test('the end screen\'s title and reason', () => {
   assert.equal(resultKicker(120), 'Match result · 2:00');
   assert.equal(resultKicker(2000), 'Match result · 15:00');
   assert.equal(resultTitle(null, 0), '');
-  assert.match(reasonText(won, 0, 100), /Their HQ and Workshop are destroyed/);
-  assert.match(reasonText(won, 1, 100), /Your HQ and Workshop are destroyed/);
+  assert.match(reasonText(won, 0, 100), /The enemy base is destroyed/);
+  assert.match(reasonText(won, 1, 100), /Your base is destroyed/);
   assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /enemy buildings had taken more damage/);
   assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /your buildings had taken more damage/);
   assert.match(reasonText({ winner: null, reason: 'damage' }, 0, 900), /equal damage/);
@@ -101,16 +101,12 @@ test('health bars avoid a HUD that was hidden when they were first drawn (the on
   }
 });
 
-test('hqBarInto is hidden at full hp, visible when damaged, share and low', () => {
-  const out = { visible: true, share: 0, low: true };
-  hqBarInto({ hp: RULES.hq.hp }, out);
-  assert.deepEqual(out, { visible: false, share: 1, low: false });
-  hqBarInto({ hp: 0.6 * RULES.hq.hp }, out);
-  assert.deepEqual([out.visible, out.share, out.low], [true, 0.6, false]);
-  hqBarInto({ hp: 0.25 * RULES.hq.hp }, out);
-  assert.equal(out.low, true);
-  hqBarInto({ hp: 0 }, out);
-  assert.equal(out.visible, false, 'hidden at 0 hp');
+test('hqLeftInto: the hit points of each side\'s HQ among the buildings the page knows: null for an unseen one, a side with only a ruin has 0', () => {
+  const hp = RULES.structure.hq.hp, out = [0, 0];
+  const s = (side, o = {}) => ({ id: 200000 + side, side, kind: 'hq', hp, built: 1, ruin: false, ...o });
+  assert.deepEqual(hqLeftInto(out, [s(0, { hp: 900 })]), [900, null], 'the enemy HQ is not seen yet: its meter stays full');
+  assert.deepEqual(hqLeftInto(out, [s(0), s(1, { hp: 0, ruin: true })]), [hp, 0]);
+  assert.deepEqual(hqLeftInto(out, [s(0), s(1, { hp: 0, ruin: true }), s(1, { id: 200009, hp: 300 })]), [hp, 300], 'rebuilt: the standing one counts');
 });
 
 test('barColour: white at 100 %, dark yellow at 50 %, red at 0 %, smooth between (#173)', () => {
@@ -125,7 +121,7 @@ test('barColour: white at 100 %, dark yellow at 50 %, red at 0 %, smooth between
 });
 
 test('the meters show hp shares per side from the viewer\'s side', () => {
-  const hp = [RULES.hq.hp, 0.5 * RULES.hq.hp];
+  const hp = [RULES.structure.hq.hp, 0.5 * RULES.structure.hq.hp];
   assert.deepEqual(hqShares(hp, 0), { you: 1, enemy: 0.5 });
   assert.deepEqual(hqShares(hp, 1), { you: 0.5, enemy: 1 });
   assert.deepEqual(hqShares([-5, 9e9], 0), { you: 0, enemy: 1 }, 'clamped');
@@ -184,4 +180,13 @@ test('issue #169: a ranked unit keeps a slot at full health (chevrons only), a d
     globalThis.document = saved.document;
     globalThis.addEventListener = saved.addEventListener;
   }
+});
+
+test('issue #236: the end card says when the loser never had an HQ', () => {
+  const lost = { winner: 1, reason: 'base' }, dmg = { winner: 1, reason: 'damage' };
+  assert.equal(reasonText(lost, 0, 100, undefined, [null, 800]), 'You lost your last Mule before your HQ stood.');
+  assert.equal(reasonText({ winner: 0, reason: 'base' }, 0, 100, undefined, [800, null]), 'The enemy lost its last Mule before its HQ stood.');
+  assert.equal(reasonText(dmg, 0, 100, undefined, [null, 800]), 'Time ran out; you never built an HQ.');
+  assert.equal(reasonText({ winner: 0, reason: 'damage' }, 0, 100, undefined, [800, null]), 'Time ran out; the enemy never built an HQ.');
+  assert.equal(reasonText(lost, 0, 100, undefined, [0, 800]), 'Your base is destroyed.', 'an HQ that fell is the usual text');
 });

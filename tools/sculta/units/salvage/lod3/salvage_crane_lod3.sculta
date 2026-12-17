@@ -1,0 +1,6 @@
+# The Mule's crane base (#241), far: node turret (lod1/salvage_crane.sculta).
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+p2_housing = slab_y([(-0.55, 0.0), (0.55, 0.0), (0.6, 0.8), (0.36, 1.14), (-0.24, 1.14), (-0.24, 0.69)], -0.48, 0.48) | mat("p2_crane", color=(0.66, 0.53, 0.25))
+p2_weight = box(0.57, 1.16, 0.45, at=(-0.525, 0, 0.915)) | mat("p2_crane", color=(0.66, 0.53, 0.25))
+p6_mark = box(0.26, 1.0, 0.05, at=(-0.6, 0, 1.15)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

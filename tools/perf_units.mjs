@@ -28,7 +28,7 @@ import { Session } from 'node:inspector/promises';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid, regionAt } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
+import { baseOf, createMatch, drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { createKnown, encodeSnap } from '../src/net/protocol.js';
 import { WS_DEFLATE } from '../server/ws_deflate.js';
@@ -46,14 +46,14 @@ const SNAP_EVERY = 2; // server/lobby.js: a snapshot every 2 steps, 15 a second
 const level = await loadLevelFromDisk(ROOT, 'valley_01');
 // Open ground with room for a block of 50 (groupSlots at the sandbox's 8.2 m gap); the island is Tiny.
 const FIGHT = [{ x: 140, z: 130 }, { x: 320, z: 140 }];
-const bases = Object.fromEntries((level.baseSites ?? []).map((s) => [s.side, s]));
+const bases = [0, 1].map((s) => baseOf(level, s));
 
 function kindsFor(n) { return Array.from({ length: n }, (_, i) => (i % 3 === 2 ? 'heavy' : 'light')); }
 
 /** A match with `n` tanks, half per side, in blocks round spot[side] facing facing[side]. */
 function setUp(n, spots, facings) {
   const nav = buildNavGrid(level);
-  const m = createMatch(level, nav, { mode: 'sandbox', opening: false, seed: 1 });
+  const m = createMatch(level, nav, { mode: 'sandbox', seed: 1 });
   m.tanks = [];
   for (const side of [0, 1]) {
     const kinds = kindsFor(n / 2);

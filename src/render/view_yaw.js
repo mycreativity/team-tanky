@@ -27,18 +27,17 @@ export function viewAxes(yaw) {
   return { fx: -s, fz: -c, rx: c, rz: -s };
 }
 
-const OPENING_AHEAD = 0.05; // of the view's width: the HQ just below the middle, clear of the hint at the bottom, the field ahead above it
+const OPENING_AHEAD = 0.05; // of the view's width: the start point just below the middle, clear of the hint at the bottom, the field ahead above it
 
 /**
  * Where the camera opens for `side` at a view `width` metres wide, {x, z}, or null without a base. On a level seen from
- * behind the start: ahead of the own HQ (its site, else the start point); on any other level the start point itself.
+ * behind the start: ahead of the start point; on any other level the start point itself.
  */
 export function openingFocus(level, side, width) {
   const base = baseOf(level, side);
   if (!base || level.camera !== 'behind') return base ? { x: base.x, z: base.z } : null;
-  const hq = level.baseSites?.find((b) => b.side === side) ?? base;
   const { fx, fz } = viewAxes(viewYaw(level, side));
-  return { x: hq.x + fx * OPENING_AHEAD * width, z: hq.z + fz * OPENING_AHEAD * width };
+  return { x: base.x + fx * OPENING_AHEAD * width, z: base.z + fz * OPENING_AHEAD * width };
 }
 
 /**

@@ -18,7 +18,7 @@ export const BUILDINGS = 'buildings';
  * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `workshop`, `turret_gun`); the kit's
  * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal).
  */
-export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['airdefence']), [BUILDINGS]: Object.freeze(['tank_works', 'plant', 'repair_bay']) });
+export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['heavy', 'light', 'buggy', 'mortar', 'lynx', 'artillery', 'salvage', 'airdefence']), [BUILDINGS]: Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket', 'base_hq', 'repair_bay']) });
 /** True when the model `id` of `group` has an lod3. `declared` is LOD3's shape; only the tests give another. */
 export const hasLod3 = (group, id, declared = LOD3) => (declared[group] ?? []).includes(id);
 /** The match levels of a model, near first: [1, 2], or [1, 2, 3] with an lod3. */
@@ -45,5 +45,9 @@ export const DIGITS_NAME = 'units/_shared/digits_lod1';
 export const DIGITS_HUB_NAME = 'units/_shared/digits_lod0';
 export const EMBLEMS_NAME = 'units/_shared/emblems';
 
-/** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ, `base_hq`, is no placed kind. */
-export const STRUCTURE_MODEL = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' };
+/** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ's is drawn by base_view.js, the others' by structure_view.js. */
+export const STRUCTURE_MODEL = {
+  hq: 'base_hq', workshop: 'workshop',
+  tankWorks: 'tank_works', plant: 'plant',
+  gunTurret: 'turret_gun', rocketTurret: 'turret_rocket',
+};

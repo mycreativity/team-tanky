@@ -53,14 +53,30 @@ export function artilleryStatus(u) {
   return u.volley ? 'Auto · Firing' : u.reload > 0 && wait !== 'none' ? `Auto · Reloading ${Math.ceil(u.reload)} s` : 'Auto';
 }
 
-/** The line of a selected building `s` (a turret: its name and health; a Workshop: see below) ({upgrade}) with its own build queue `buildWs` ({queue, left}): '' when it has nothing to say. */
-export function structureStatus(s, buildWs = null) {
+/** The line of a selected building `s` (a turret: its name and health; one that makes units: see below) ({upgrade}) with its own build queue `build` ({queue, left}): '' when it has nothing to say. */
+export function structureStatus(s, build = null, net = null) {
+  return withPower(workStatus(s, build), s, net);
+}
+
+/** The line `work` of building `s` with its power line behind it. */
+export function withPower(work, s, net) {
+  const power = powerStatus(s, net);
+  return work && power ? `${work} · ${power}` : work || power;
+}
+
+/** The power line of a building (issue #234): what its network uses of what it makes (`net`, power.js networkOf), or that it stands without. Plain until #236. */
+export function powerStatus(s, net) {
+  if (!net || !s || s.ruin || s.built < 1) return '';
+  return s.powered === false ? (net.made > 0 ? `No power: ${net.used} needed, ${net.made} made` : 'No power: no cable to a source') : `Power: ${net.used} of ${net.made} used`;
+}
+
+function workStatus(s, build) {
   if (!s || s.ruin) return '';
-  if (STRUCTURES[s.kind]?.gun) return `${structureName(s.kind)} · ${Math.ceil(s.hp)}/${structureMaxHp(s)}`; // a turret (story 05): its health; no options, it cannot be repaired
+  if (STRUCTURES[s.kind]?.gun || s.kind === 'plant') return `${structureName(s.kind)} · ${Math.ceil(s.hp)}/${structureMaxHp(s)}`; // a turret (story 05): its health; no options, it cannot be repaired
   if (s.upgrade > 0) return `Upgrading ${Math.min(99, Math.floor(100 * s.upgrade))} %`;
-  const q = buildWs?.queue ?? [];
+  const q = build?.queue ?? [];
   if (!q.length) return '';
-  const pct = Math.max(0, Math.min(99, Math.floor(100 * (1 - buildWs.left / RULES.buildTime[q[0]]))));
+  const pct = Math.max(0, Math.min(99, Math.floor(100 * (1 - build.left / RULES.buildTime[q[0]]))));
   return `Building: ${UNIT_NAMES[q[0]] ?? q[0]} ${pct} %${q.length > 1 ? ` · Queue: ${q.length}` : ''}`;
 }
 

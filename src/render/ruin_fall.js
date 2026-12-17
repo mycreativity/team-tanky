@@ -19,7 +19,7 @@
 // second), in either order. No burst, but the ruin at once, when the building is a ruin at first sight, and when it turns out to be one without an event: after a
 // reconnect (online_view.js drops old effects), or when the player comes back to a place he remembered (fog memory) or could not see.
 
-import { isStructureId } from '../sim/structures.js';
+import { isBuildingId } from '../sim/structures.js';
 import { hasRuin } from './model_files.js';
 
 /** Seconds: `wait` for the event after the list said ruin (the list leads by online play's INTERP_DELAY), `keep` an event for the list; from the burst,
@@ -37,7 +37,7 @@ export function createFalls() {
   const heard = new Map(); // id -> when its 'destroyed' event was played
   return {
     onEvents(events, t) {
-      for (const e of events) if (e.type === 'destroyed' && isStructureId(e.id)) heard.set(e.id, t);
+      for (const e of events) if (e.type === 'destroyed' && isBuildingId(e.id)) heard.set(e.id, t);
     },
     step(s, t) {
       let it = items.get(s.id);

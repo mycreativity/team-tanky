@@ -8,12 +8,12 @@ import assert from 'node:assert/strict';
 import { buildNavGrid, blockCircle, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { CellHeap, findNavPath } from '../src/sim/navpath.js';
 import { routeProfile } from '../src/sim/drive.js';
-import { createMatch } from '../src/sim/match.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 import { CellHeap as CellHeapOld, findNavPathOld } from './helpers/navpath_old.js';
+import { hqMatch } from './helpers/hq.js';
 
 /** Every distinct route profile of the kinds (light, heavy with felling, the buggy's water factor, ...). */
 function profiles() {
@@ -54,7 +54,7 @@ function compare(nav, list, ks) {
 /** valley_01's nav as a match has it: with its fellable pines (nav.fellTree), so the heavy profile runs the felling search. */
 async function island03() {
   const { level } = await loadLevelFolder('valley_01');
-  const nav = createMatch(level, buildNavGrid(level), { opening: false, combat: false }).nav;
+  const nav = hqMatch(level, buildNavGrid(level), { combat: false }).nav;
   assert.ok(nav.fellTree && nav.fellTree.some((v) => v > 0), 'valley_01 has fellable pines');
   return nav;
 }
@@ -78,7 +78,7 @@ test('felling search (the Bison among sparse pines): the same routes, fells and 
   const rnd = mulberry32(33), props = [{ kind: 'pine_dense_a', x: 240, z: 137 }, { kind: 'pine_dense_a', x: 240, z: 143 }]; // the gap in the cliff wall, closed by two pines (as in trees_fell.test.js)
   for (let i = 0; i < 70; i++) props.push({ kind: 'pine_dense_a', x: 60 + rnd() * 360, z: 40 + rnd() * 200 });
   const level = fixtureLevel({ cliffs: [{ x0: 236, x1: 244, z0: 0, z1: 130 }, { x0: 236, x1: 244, z0: 150, z1: 220 }], props });
-  const match = createMatch(level, buildNavGrid(level), { opening: false, combat: false, scrap: false });
+  const match = hqMatch(level, buildNavGrid(level), { combat: false, scrap: false });
   const nav = match.nav;
   assert.ok(nav.fellTree && nav.fellTree.some((v) => v > 0), 'the fixture has fellable pines');
   const heavy = routeProfile('heavy');

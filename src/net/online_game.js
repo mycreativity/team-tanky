@@ -39,7 +39,7 @@
 //   refused point. A buy button sends {type: 'buy', kind} (task 17) when the snapshot's money
 //   and tanks say it can buy; a refused buy has only the refused cue.
 // - Money and the building menu (ui/buy_panel.js, main.js sets play.buyPanel): fed every frame from
-//   the newest snapshot's money and rate for this player's side. Story 15: a tap on the own HQ (selStructure its id, -1 - side)
+//   the newest snapshot's money and rate for this player's side. Story 15: a tap on the own HQ (selStructure its id)
 //   or the own Workshop opens its menu (menu()); a tap on the ground, a unit, [✕] or Escape closes it.
 // - Camera: at the player's own base when the side is first known and at every new match
 //   (the own tanks once they are there); a reconnect leaves it where it is. With ?view the
@@ -68,14 +68,13 @@
 //   before a reconnect does not smoke (its 'destroyed' event was not seen).
 // - Match HUD: main.js sets play.hud (createMatchHud) and play.bars (createHealthBars).
 //   hud.update({time: t, side, players, result, hq, hqHit}) with `time` the elapsed match time, `hq` the
-//   picture's HQ hit points (also written into the HQ footprints for taps and bars). Shown only
+//   HQs' hit points among the known structures (match_hud.js hqLeftInto). Shown only
 //   to a seated player while playing or at the end; otherwise play_overlay.js syncMatchHud
 //   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
-// - Health bars: unitBarInto(unit, out) decides which tanks get one (damaged, or ranked: issue #169), as in the sandbox;
-//   hqBarInto the two HQ bars (damaged).
+// - Health bars: unitBarInto(unit, out) decides which tanks get one (damaged, or ranked: issue #169), as in the sandbox.
 // Spray is not drawn online: it needs the navigation grid's mud on the client.
-// - The Workshop (story 06): the buy panel gets the own Workshop's queue (buildWs) and level; a tap on a locked buy button flashes
+// - The Workshop (story 06): the buy panel gets the own queues by building (build) and those buildings' levels; a tap on a locked buy button flashes
 //   [Build] (no Workshop) or selects the Workshop (one of too low a level), so [Upgrade · 200] shows in the options bar. A selected
 //   own Workshop feeds the options bar (Upgrade, and its line: what it builds, or the upgrade's progress); [Upgrade] sends
 //   {type: 'upgrade'} (a refusal answers {type: 'refused', upgrade}). Its doors roll from doorWanted's per-building flags.
@@ -83,14 +82,17 @@
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
-import { unitBarInto, smokePoints, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from '../ui/health_bars.js';
+import { unitBarInto, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
-import { enemyInView, groundEvent, haveSalvage } from '../ui/hints.js';
+import { anyAuto, enemyInView, groundEvent } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
 import { createSeatView, openingFocus } from '../render/view_yaw.js';
-import { createHqs } from '../sim/hq.js';
 import { sampleHeight } from '../world/level.js';
 import { createOptionsBar } from '../ui/options_bar.js';
+import { createMuleHud } from '../ui/mule_hud.js';
+import { REFUSALS, buildingTag, comes, createOpening, createPowerSampler, isMule, muleCounts, muleHeader, pickMule, startLine, workingInto } from '../ui/mule_ui.js';
+import { createCableTool } from '../ui/cable_tool.js';
+import { cableAction, cableAt } from '../ui/cable_tap.js';
 import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
 import { RULES } from '../sim/rules.js';
 import { KINDS } from '../sim/kinds.js';
@@ -103,27 +105,33 @@ import { onOutdated as outdatedAction } from './outdated.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
-import { workshopLeftInto } from '../ui/match_hud.js';
+import { hqLeftInto, workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
+import { createCableView } from '../render/cable_view.js';
+import { createCableFeed } from '../render/cable_feed.js';
+import { cablePreview, networkOf } from '../sim/power.js';
 import { upgradeCostAt } from '../sim/structures.js';
-import { STRUCTURES, capCount, canPlace, candidateHexes, footprint, missingUnlock, syncPlacementGrid } from '../sim/structures.js';
+import { createPlacing, orderState, powerKey } from '../ui/placing.js';
+import { createPlaceScreen } from '../ui/place_screen.js';
+import { baseOf } from '../sim/match.js';
+import { MAX_IDS, decodePlanned } from './protocol.js';
+import { STRUCTURES, everHq, footprint, capCount, canPlace, capOf, finishedOf, frontDir, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews } from '../ui/moments.js';
-import { doorWanted, newDoorFlags } from '../sim/doors.js';
+import { doorWanted } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { optionButtons, structureStatus } from '../ui/options_bar.js';
-import { isLocked, ownedOf } from '../ui/buy_panel.js';
+import { isLocked, isProducer, levelsInto, ownedOf } from '../ui/buy_panel.js';
 import { createProfileStore } from '../ui/profile_store.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
 const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
-const HEX_EVERY = 0.5; // seconds between two colourings of the placement hexes (units move)
-const REFUSED_FOR = 0.6; // seconds a refused ghost stays red
-const isWs = (kind) => KINDS[kind]?.buyAt === 'workshop';
+const AHEAD = 12; // metres in front of the own Mule (or the start point) the outline first appears (#235)
+const POWER_EVERY = 0.15; // seconds between looks at what the cable of an outline depends on
 const NO_SHAPE = { length: 8, width: 8, height: 4 }; // a kind this page does not know (an older page): drawn as a box of this size
 
 const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
@@ -161,8 +169,9 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
+  combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
-  const sync = createSceneSync({ wear, combat, tanks, bases, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
+  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
@@ -172,15 +181,28 @@ export function createOnline(level, stage, terrain, models, wear, {
   // Placed buildings (story 09): the known ones (the snapshot's, with their shapes), the build sheet, placement mode.
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
+  const cables = createCableView(level), cableFeed = createCableFeed(cables); // the power cables (issue #234)
+  stage.scene.add(cables.group);
   let structures = [];
-  let placing = null, ghost = null, badUntil = 0, selStructure = null;
-  let gridKey = null, hexesAt = -Infinity, pristine = null;
-  const placeMatch = { level, nav: null, hqs: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
+  let selStructure = null, wantKind = null, penv = null; // wantKind: a card picked, the outline starts in the next frame (it needs the page's grid); penv: the screen (main.js)
+  let placeMatch = null; // set below
+  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect, planned: plannedFps }),
+    cable: (kind, fp, whole) => cablePreview(placeMatch, side, kind, fp, plannedFps, whole), cost: (kind) => costOf(kind) });
+  const placeScreen = createPlaceScreen(spot, structView);
+  let gridKey = null, pristine = null, gridChanged = false;
+  placeMatch = { level, nav: null, structures: [], cables: [], tanks: [], wrecks: [] }; // what canPlace and cablePreview read on the page (it runs no match)
   const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
   // Issue #118: the buildings with their shape, rebuilt only when the view hands out a new object for one (a message brought it);
   // between messages the same object stays and only `built` and `hp` (the view's easing, online_view.js) are copied. One array, reused.
   const shaped = new Map(), shapedOut = [], routeUnits = []; // id -> {src, o}
   const NO_STRUCTURES = [];
+  // The own ordered places as footprints, made again only when the server's list (the same array until it changes) is another.
+  let plannedFrom = null, plannedFps = NO_STRUCTURES;
+  const plannedFootprints = (list, result) => {
+    if (!list || result) return NO_STRUCTURES;
+    if (list !== plannedFrom) { plannedFrom = list; plannedFps = decodePlanned(level, list); }
+    return plannedFps;
+  };
   function shapedStructures(list) {
     shapedOut.length = 0;
     for (const s of list) {
@@ -205,7 +227,6 @@ export function createOnline(level, stage, terrain, models, wear, {
   let wrecks = []; // the picture's wrecks, for taps
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   let tracks = view.log;
-  const hqs = createHqs(level); // the HQ footprints for taps and bars; hp is rewritten from the picture each frame
   let hud = null; // the match HUD (main.js sets play.hud)
   let settleUntil = 0;
   let focusedSide = null;
@@ -286,6 +307,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   const seated = () => side === 0 || side === 1;
+  let cablesSeen = 0, powerSeen = '', powerAt = 0; // counts the cable lists the server sent; placing.js powerKey of the last check (issue #234)
   let fromStart = false; // the start screen was up when the match began: the camera glides to the base (task 13), it does not jump
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
@@ -373,7 +395,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       joining = false;
       if (!inMatch() && view.hasMatch) { // the match is gone (the lobby reset, no seat, or Leave match): nothing of it stays on the start screen
         view.clear(); result = null;
-        leavePlacement(); structView.reset(); selStructure = null; gridKey = null;
+        leavePlacement(); structView.reset(); cableFeed.reset(); bases?.reset(); selStructure = null; gridKey = null;
         selection.clear(); tanks.setSelection([]);
       }
       if (overlay.model?.start && seated() && (state === 'playing' || state === 'ended')) fromStart = true; // the start screen leaves now
@@ -401,12 +423,13 @@ export function createOnline(level, stage, terrain, models, wear, {
       requestRender();
     },
     onRefused(msg) {
-      if (msg.place) { // a placement the server refused: placement mode again, the ghost red where it stood
+      if (msg.place) { // a placement the server refused: placement mode again, the outline where it stood, with the reason
         cues?.fire('refused');
-        if (STRUCTURES[msg.place]) { placing = msg.place; ghost = footprint(level, msg.place, msg.x, msg.z); badUntil = nowS() + REFUSED_FOR; hexesAt = -Infinity; }
+        if (STRUCTURES[msg.place] && placeMatch.nav) { spot.start(msg.place, msg.x, msg.z, msg.dir, nowS()); spot.refused(msg.reason, stateNow()); }
         requestRender();
         return;
       }
+      if (msg.join || msg.mend) { cues?.fire('refused'); flash((msg.join ? REFUSALS.join : REFUSALS.mend)[msg.reason] ?? 'That cannot be done'); requestRender(); return; } // issue #236: no ring, no "No route there"
       if (msg.buy || msg.upgrade) { cues?.fire('refused'); requestRender(); return; } // a buy or upgrade the server refused: no point to mark
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
@@ -421,50 +444,68 @@ export function createOnline(level, stage, terrain, models, wear, {
   const hintSelect = (ids) => { if (hints && ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
   function hintFrame(now, viewRect, matchT) {
     const on = state === 'playing' && seated() && view.hasMatch && !result;
-    if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
+    if (on !== hinting) { hinting = on; if (on) { opening.reset(); hints.start(); } else hints.stop(); }
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(units, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), wrecks.length > 0, haveSalvage(units, side), matchT);
+      const g = opening.update({ units, structures, planned: plannedFps, side, build, selected: selection.has, hqNet: (powerNow.read(known, side, nowS()), powerNow.hq) });
+      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), wrecks.length > 0, anyAuto(units, side), matchT, g);
     }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: null, hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
-  const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
-  const _hq = { visible: false, share: 1, low: false };
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
   let events = [], newMatch = false, matchT = 0; // the last frame's, for the edge markers
   let money = [0, 0];
-  let build = null; // the own side's build queue (online_view.js)
-  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, buildWs: null, wsLevel: 0, hqUp: true }; // reused every frame
-  let buildWs = null; // the own Workshop's build queue (story 06)
-  const doorFlags = newDoorFlags(), wsDoors = new Map(); // the Workshop doors wanted open, reused every frame
-  /** The own finished, live Workshop on the picture, or null; its level (0 without one) for the buy buttons. */
-  const ownWorkshop = () => structures.find((k) => k.side === side && k.kind === 'workshop' && k.built >= 1 && !k.ruin) ?? null;
-  const wsLevel = () => ownWorkshop()?.level ?? 0;
-  /** The open building menu (story 15): 'hq', 'workshop' or null. */
-  const menu = () => (selStructure === null || placing ? null : selStructure === -1 - side ? 'hq' : structures.find((k) => k.id === selStructure)?.kind === 'workshop' ? 'workshop' : null);
+  let build = null; // the own side's build queues by building (online_view.js)
+  const yard = { side: 0, build: null }; // bases.update: the own HQ's build record
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, levels: {} }; // reused every frame
+  const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
+  const known = { structures: [], cables: [] }; // the known buildings and runs of cable as structures.js and power.js read them from a match
+  /** The own finished building of `kind` on the picture, or null. */
+  const own = (kind) => finishedOf(known, side, kind);
+  const tool = createCableTool(); // the Cable tile (issue #236)
+  let notice = '', noticeUntil = 0; // a refusal in words, for a few seconds
+  const flash = (text) => { notice = text; noticeUntil = nowS() + 3.5; };
+  const working = new Set(), _mc = { total: 0, free: 0 }, powerNow = createPowerSampler(), opening = createOpening();
+  const comesNow = (kind) => comes(structures, plannedFps, side, kind);
+  const selectedUnits = () => units.filter((u) => u.side === side && u.hp > 0 && selection.has(u.id));
+  const muleSelection = () => selectedUnits().every(isMule);
+  const ownBuildings = () => structures.filter((k) => k.side === side && !k.ruin);
+  /**
+   * The open menu (story 15, issue #236): 'start' while the side has no HQ standing, rising or ordered and the selection is empty or only Mules (the one large
+   * HQ tile and why nothing else can be bought); 'mule' while only Mules are selected (the buildings and the Cable tile); else the kind of the selected own
+   * building that makes units, or null.
+   */
+  const menu = () => {
+    if (spot.active || wantKind || !seated() || state !== 'playing' || result || !view.hasMatch) return null;
+    if (selStructure === null) {
+      if (!comesNow('hq') && muleSelection()) return 'start';
+      return selectedUnits().length && muleSelection() ? 'mule' : null;
+    }
+    const kind = structures.find((k) => k.id === selStructure)?.kind;
+    return kind && isProducer(kind) ? kind : null;
+  };
   const _buy = { state: 'short', fill: 0 };
   const _v = new THREE.Vector3();
 
-  /** Placement mode ends (no cost): the sheet, the hexes and the ghost go away. */
+  /** Placement mode ends (no cost): the sheet and the ghost go away. */
   function leavePlacement() {
-    placing = null; ghost = null;
-    terrain.setPlacement?.(null); structView.setGhost(null);
+    placeScreen.ended(performance.now());
+    spot.stop(); wantKind = null; tool.cancel();
+    structView.setGhost(null);
   }
 
   /** The ids of the felled pines that are down at the view's time `f.t` (their fall of RULES.trees.fallTime is over). */
   const fallenIds = (f) => (f.felled ?? []).filter((e) => e.t + RULES.trees.fallTime <= f.t).map((e) => e.id);
 
-  /** While placing: the page's grid in step with the known buildings and wrecks, the hexes coloured every HEX_EVERY s. */
+  /** While placing: the page's grid in step with the known buildings and wrecks, for canPlace. */
   function placementFrame(f) {
     if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
-    placeMatch.hqs = hqs; placeMatch.structures = structures; placeMatch.tanks = units; placeMatch.wrecks = f.wrecks;
+    if (placeMatch.cables !== known.cables) { placeMatch.cables = known.cables; cablesSeen++; }
+    placeMatch.structures = structures; placeMatch.tanks = units; placeMatch.wrecks = f.wrecks;
     const down = fallenIds(f); // the pines felled by tanks and shells that are down (issue #33): their ground is open
     const key = structures.map((k) => k.id).join() + '|' + f.wrecks.map((w) => `${w.id}@${w.x},${w.z}`).join() + '|' + down.join();
-    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level, down); hexesAt = -Infinity; }
-    if (nowS() - hexesAt < HEX_EVERY) return;
-    hexesAt = nowS();
-    terrain.setPlacement?.(candidateHexes(placeMatch, side, placing).map((c) => ({ q: c.q, r: c.r, ok: canPlace(placeMatch, side, placing, c.x, c.z, { connect: false }) })));
+    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level, down); placeMatch.navS = null; gridChanged = true; } // navS: the grid without wrecks (salvage.js), made again for the next cable
   }
 
   const _smoke = [], _hurt = [];
@@ -479,18 +520,22 @@ export function createOnline(level, stage, terrain, models, wear, {
     return _smoke;
   }
 
-  const _known = { structures: [] };
-  const missingOf = (kind) => { _known.structures = structures; return missingUnlock(_known, side, kind); };
+  const missingOf = (kind) => { const need = STRUCTURES[kind]?.needs; return need && !comesNow(need) ? need : null; }; // the HQ ordered or rising is enough (jobs.js orderBuild)
+  const costOf = (kind) => placeTerms(known, side, kind).cost;
   const liveOfKind = (kind) => capCount(structures, side, kind); // counts the whole cap group (both turret kinds)
+  /** What an order's refusal depends on, now (placing.js orderState): the refusal goes when the money is back. */
+  const stateNow = () => orderState((money[side] ?? 0) >= costOf(spot.kind), liveOfKind(spot.kind) < capOf(spot.kind), !missingOf(spot.kind), units.some((u) => u.side === side && u.kind === 'salvage' && u.hp > 0));
   const _card = { state: 'ready', note: '' };
 
   /** The health bars over damaged tanks (main.js gives play.bars), as the sandbox's. */
   function drawBars(camera, size) {
     if (!play.bars || !camera || !size) return;
+    workingInto(units, side, working);
     let n = 0;
     for (const s of structures) { // placed buildings: damaged, building up or upgrading
       const max = structureMaxHp(s) || s.hp;
-      if (n >= BAR_MAX || s.ruin || !(max > 0) || (s.hp >= max && !(s.upgrade > 0 && s.side === side))) continue;
+      const tag = buildingTag(s, side, working); // "Paused", "No power" (issue #236)
+      if (n >= BAR_MAX || s.ruin || !(max > 0) || (s.hp >= max && !(s.upgrade > 0 && s.side === side) && !tag)) continue;
       _v.set(s.x, sampleHeight(level, s.x, s.z) + s.height + 2, s.z).project(camera);
       if (_v.z > 1 || _v.z < -1) continue;
       const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
@@ -498,12 +543,12 @@ export function createOnline(level, stage, terrain, models, wear, {
       const it = barItems[n++];
       it.x = x; it.y = y; it.fill = Math.max(0, Math.min(1, s.hp / max)); it.tone = s.hp / max < 0.3 ? 'critical' : 'ok';
       it.progress = s.built < 1 ? s.built : s.upgrade > 0 && s.side === side ? s.upgrade : null; // construction, or the upgrade (story 06)
-      it.rank = 0; it.bar = true; // the slot may have held a ranked unit's (issue #169)
+      it.rank = 0; it.bar = true; it.wide = s.kind === 'hq'; it.tag = tag; // the slot may have held a ranked unit's (issue #169)
     }
     for (const u of units) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
-      it.progress = null; // the slot may have held a building's
+      it.progress = null; it.wide = false; it.tag = null; // the slot may have held a building's
       if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
@@ -514,19 +559,19 @@ export function createOnline(level, stage, terrain, models, wear, {
       it.x = x; it.y = y;
       n++;
     }
-    let h = 0;
-    for (const hq of hqs) {
-      hqBarInto(hq, _hq);
-      if (!_hq.visible) continue;
-      _v.set(hq.x, sampleHeight(level, hq.x, hq.z) + HQ_BAR_ABOVE, hq.z).project(camera);
-      if (_v.z > 1 || _v.z < -1) continue;
-      const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
-      if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
-      const it = hqItems[h++];
-      it.x = x; it.y = y; it.fill = _hq.share; it.tone = _hq.low ? 'critical' : 'ok';
-    }
-    play.bars.update(barItems, n, hqItems, h);
+    play.bars.update(barItems, n);
+    if (play.symbols?.live && !result) { _symCamera = camera; _symSize = size; play.symbols.draw(units, null, symbolPlace); } // #260: `units` is only what the side sees (no ghosts, no hidden enemy)
   }
+  let _symCamera = null, _symSize = null;
+  /** The bar's screen point of unit `u` for the unit symbols (the same point the bar uses). */
+  const symbolPlace = (u, o) => {
+    const c = tanks.centreOf(u.id);
+    if (!c) return false;
+    _v.set(c.x, c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light), c.z).project(_symCamera);
+    if (_v.z > 1 || _v.z < -1) return false;
+    o.x = ((_v.x + 1) / 2) * _symSize.width; o.y = ((1 - _v.y) / 2) * _symSize.height;
+    return o.x >= 0 && o.x <= _symSize.width && o.y >= 0 && o.y <= _symSize.height;
+  };
 
   const play = {
     tanks, structView, selection, view, client, combat,
@@ -535,6 +580,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     set hud(h) { hud = h; showLobby(); },
     /** The health bars (main.js sets them). */
     bars: null,
+    /** The unit symbols when zoomed out (main.js sets them, #260). */
+    symbols: null,
     /** Money and the buy buttons (main.js sets them). */
     buyPanel: null,
     /** The options bar (main.js sets it). */
@@ -544,7 +591,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The options bar's Upgrade (story 06): sends {type: 'upgrade'} when the picture says it can pay, else the refused cue. */
     upgrade() {
       if (!seated() || state !== 'playing' || result) return;
-      const ok = (money[side] ?? 0) >= upgradeCostAt(wsLevel()) && client.send({ type: 'upgrade' }); // level 1: Upgrade, level 2: Rocket rack (story 01)
+      const ok = (money[side] ?? 0) >= upgradeCostAt(own('workshop')?.level ?? 0) && client.send({ type: 'upgrade' }); // level 1: Upgrade, level 2: Rocket rack (story 01)
       cues?.fire(ok ? 'button' : 'refused');
     },
     /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */
@@ -568,37 +615,65 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks and events, and the side
      *  to mark for (null unless this player plays a running match). */
     get units() { return units; },
-    /** The two HQs, for the fog. */
-    get hqs() { return hqs; },
     /** The placed buildings this side knows of, for the edge markers. */
     get structures() { return structures; },
+    /** The runs of cable it knows of (cable_feed.js); hook for #236. */
+    get cables() { return known.cables; },
     /** The build sheet and placement controls (main.js sets them: ui/build_mode.js). */
     buildMode: null,
-    /** Opens the building menu `which` ('hq' | 'workshop', when this side has it) or closes it (null), story 15. */
+    /** Opens the building menu `which` (a building that makes units, when this side has it) or closes it (null), story 15. */
     openMenu(which) {
-      if (!seated() || state !== 'playing' || result || placing) return;
-      selStructure = which === 'hq' && hqs[side].hp > 0 ? -1 - side : which === 'workshop' ? ownWorkshop()?.id ?? null : null;
+      if (!seated() || state !== 'playing' || result || spot.active || wantKind) return;
+      selStructure = which ? own(which)?.id ?? null : null;
       if (selStructure !== null && selection.count()) { selection.clear(); showSelection(); }
       requestRender();
+    },
+    /** The Cable tile (issue #236): on, then two own buildings are joined by a Mule ({type: 'join'}). */
+    cable() {
+      if (!seated() || state !== 'playing' || result) return false;
+      if (ownBuildings().length < 2) { cues?.fire('refused'); flash('Build two buildings first'); return false; }
+      cues?.fire('button');
+      return tool.toggle();
+    },
+    muleHud: null, // the Mule button and the power readout (main.js sets it)
+    /** The Mule button: selects the Mule mule_ui.js pickMule names; its place, or null without a Mule. */
+    muleJump() {
+      if (!seated() || state !== 'playing' || result) return null;
+      const u = pickMule(units, side, (id) => selection.has(id));
+      if (!u) return null;
+      selStructure = null; selection.set([u.id]); showSelection(); hintSelect([u.id]); cues?.fire('button');
+      return { x: u.x, z: u.z };
     },
     /** A card: placement mode for `kind` when it can be had now, else the refused cue. */
     buildPick(kind) {
       if (!seated() || state !== 'playing' || result) return;
-      if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card, missingOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
-      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null; terrain?.setPlacementFocus?.(null);
+      if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card, missingOf(kind), costOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
+      wantKind = kind; selStructure = null;
       cues?.fire('button');
       requestRender();
     },
     /** [✓]: sends the placement; the server's refusal brings placement mode back (onRefused). */
     buildConfirm() {
-      if (!placing || !ghost) return;
-      const sent = client.send({ type: 'place', kind: placing, x: ghost.x, z: ghost.z });
+      if (!spot.active) return;
+      if (!spot.confirmable()) { cues?.fire('refused'); requestRender(); return; } // the full check; its reason is on the dock
+      const ids = units.filter((u) => u.side === side && u.kind === 'salvage' && u.hp > 0 && selection.has(u.id)).map((u) => u.id).slice(0, MAX_IDS); // the selected Mules do the job; none selected: any
+      const sent = client.send({ type: 'place', kind: spot.kind, x: spot.fp.x, z: spot.fp.z, dir: spot.fp.dir, ...(ids.length && { ids }) });
       cues?.fire(sent ? 'move' : 'refused');
-      if (sent) leavePlacement(); else badUntil = nowS() + REFUSED_FOR;
+      if (sent) leavePlacement(); else spot.refused('offline', stateNow());
       requestRender();
     },
+    /** [turn] and the R key: a quarter turn. */
+    buildTurn() { if (spot.turn()) cues?.fire('button'); requestRender(); },
+    /** The screen for placing (ui/placing.js env), set by main.js. */
+    set env(e) { penv = e; },
+    /** The outline is grabbed / dragged / let go (input/gestures.js claim). */
+    placeDown(x, y, type, t = nowS()) { return !!penv && spot.down(x, y, type, penv, t); },
+    placeMove(x, y, t = nowS()) { if (penv) { spot.move(x, y, penv, t); requestRender(); } },
+    placeUp() { spot.up(); },
     /** [✗]: placement mode ends, no cost. */
     buildCancel() { leavePlacement(); requestRender(); },
+    /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
+    placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
     get events() { return events; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
@@ -629,68 +704,91 @@ export function createOnline(level, stage, terrain, models, wear, {
     startView() { return null; },
     busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
-    ambient() { return combat.active; },
+    ambient() { return combat.active || cables.animating; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
       tracks = f.tracks;
       const dt = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0; lastFrame = time;
-      sync.apply(f, dt); // wear map, effects, craters, wrecks (online_view.js createSceneSync)
+      sync.apply(f); // wear map, effects, craters, wrecks (online_view.js createSceneSync)
       stage.setTreeFalls?.(f.felled, f.t); // the felled pines fall at the view's time (issue #33); a new match stands them up again
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
       wrecks = f.wrecks;
-      hqs[0].hp = f.hq[0]; hqs[1].hp = f.hq[1];
       events = f.events; newMatch = f.newMatch; matchT = f.t;
       if (f.newMatch) kinds.clear(); // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
       for (const u of units) kinds.set(u.id, u.kind);
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
       tanks.showRoutes(routeUnits);
-      if (f.newMatch) { fade.reset(); structView.reset(); leavePlacement(); selStructure = null; gridKey = null; }
-      structures = shapedStructures(f.structures ?? NO_STRUCTURES);
+      if (f.newMatch) { fade.reset(); structView.reset(); cableFeed.reset(); bases?.reset(); leavePlacement(); selStructure = null; gridKey = null; tool.cancel(); }
+      structures = known.structures = shapedStructures(f.structures ?? NO_STRUCTURES);
+      known.cables = f.cables ?? NO_STRUCTURES;
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
-      if (selStructure !== null && (selStructure === -1 - side ? !(hqs[side].hp > 0) : !structures.some((k) => k.id === selStructure && !k.ruin))) selStructure = null; // the HQ (story 15) or the building fell
-      doorWanted(units, doorFlags, wsDoors);
-      structView.update(structures, selStructure, dt, wsDoors, selStructure === -1 - side ? hqs[side] : null);
+      if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
+      doorWanted(units, doors);
+      structView.update(structures, selStructure ?? tool.first, dt, doors); // the first end of a cable stands out like a selected building
+      structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
+      cableFeed.update(known.cables);
+      cables.update(dt);
+      structView.setPlanned(plannedFootprints(f.planned, f.result)); // the own ordered places no Mule has begun; the server tells the own side's only
+      bases?.onEvents(events); // an HQ's shot snaps its launcher onto the target and kicks it
+      yard.side = side; yard.build = build?.hq ?? null;
+      bases?.update(structures, dt, doors, units, yard);
       structView.onEvents(events); // a turret's shot kicks its head
       const canBuild = seated() && state === 'playing' && !f.result;
-      if (!canBuild && placing) leavePlacement();
+      if (!canBuild && (spot.active || wantKind)) leavePlacement();
       if (!canBuild) selStructure = null;
-      if (placing) placementFrame(f);
-      structView.setGhost(placing && ghost ? ghost : null, side ?? 0, nowS() < badUntil);
-      if (play.buildMode) {
-        play.buildMode.update({ open: menu() === 'hq', placing, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf });
-        let at = null;
-        if (placing && ghost && camera && size) {
-          _v.set(ghost.x, sampleHeight(level, ghost.x, ghost.z) + ghost.height / 2, ghost.z).project(camera);
-          if (_v.z <= 1 && _v.z >= -1) at = { x: ((_v.x + 1) / 2) * size.width, y: ((1 - _v.y) / 2) * size.height };
+      if (spot.active || wantKind) {
+        placementFrame(f);
+        if (wantKind) { // a card was picked: the outline starts a little in front of the own Mule, the front to the enemy
+          const dir = frontDir(level, side), h = dir * Math.PI / 2, mule = units.find((u) => u.side === side && u.kind === 'salvage' && u.hp > 0) ?? baseOf(level, side);
+          spot.start(wantKind, mule.x + Math.cos(h) * AHEAD, mule.z + Math.sin(h) * AHEAD, dir, nowS());
+          wantKind = null;
         }
-        play.buildMode.setConfirmAt(at);
       }
+      structView.setGhost(spot.active ? spot.fp : null, side ?? 0);
+      if (spot.active) {
+        let again = gridChanged;
+        if (nowS() - powerAt >= POWER_EVERY) { // a Plant came, a cable was cut: the outline's cable again
+          powerAt = nowS();
+          const key = powerKey(cablesSeen, structures, side, plannedFps);
+          if (key !== powerSeen) { powerSeen = key; again = true; }
+        }
+        if (again) { gridChanged = false; spot.recheck(); }
+      }
+      if (spot.active) spot.syncRefusal(stateNow());
+      placeScreen.frame(nowS(), penv, play.buildMode);
+      const shownMenu = menu();
+      if (tool.on && shownMenu !== 'mule') tool.cancel(); // the Mule was let go, or an HQ ordered meanwhile: the tool goes
+      play.buildMode?.update({ open: shownMenu === 'start' || shownMenu === 'mule', start: shownMenu === 'start', cableOn: tool.on, buildings: ownBuildings().length, toolLine: nowS() < noticeUntil ? notice : tool.line, placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       tanks.update(drawn, 1, viewRect);
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, f.hq, structures);
+        hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
         hud.update(hudArgs);
       }
-      money = f.money; build = f.build; buildWs = f.buildWs ?? null;
+      money = f.money; build = f.build;
       if (play.optionsBar) {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
-        if (sel && sel.kind !== 'workshop') selUnits.push({ ...sel, building: true }); // a selected own turret: its line (the Workshop's [Upgrade] is in its menu, story 15)
-        if (play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
+        const line = sel && !isProducer(sel.kind);
+        if (line) selUnits.push({ ...sel, building: true }); // a selected own turret: its line (a building that makes units has its menu, story 15)
+        if (play.optionsBar.update(selUnits, money[side] ?? Infinity, line ? structureStatus(sel, null, networkOf(known, sel)) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
       }
       if (play.buyPanel && seated()) {
-        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; buyArgs.buildWs = buildWs; buyArgs.wsLevel = wsLevel(); buyArgs.hqUp = hqs[side].hp > 0;
-        const open = menu(), ws = open === 'workshop' ? ownWorkshop() : null; // story 15: the open menu and its header
-        buyArgs.menu = open; buyArgs.status = open === 'hq' ? structureStatus({ kind: 'hq' }, build) : ws ? structureStatus(ws, buildWs) : '';
-        buyArgs.options = ws ? optionButtons([{ ...ws, building: true }]) : [];
+        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; levelsInto(buyArgs.levels, own);
+        const open = menu(), s = open && own(open); // story 15: the open menu and its header
+        buyArgs.menu = open; buyArgs.status = s ? structureStatus(s, build?.[open], networkOf(known, s)) : '';
+        buyArgs.options = s ? optionButtons([{ ...s, building: true }]) : [];
+        if (open === 'start') { buyArgs.status = startLine(!everHq(known, side)); buyArgs.options = []; } // issue #236
+        else if (open === 'mule') muleHeader(selectedUnits(), buyArgs);
         play.buyPanel.update(buyArgs);
       }
+      if (play.muleHud && seated()) play.muleHud.update(muleCounts(units, side, _mc), result || state !== 'playing' ? null : powerNow.read(known, side, nowS()));
       if (hints) hintFrame(time, viewRect, f.t);
       if (cues && inMatch() && view.hasMatch) cues.clock(f.t, f.result, side); // the last minute, and the end phrase with the end card
       drawBars(camera, size);
@@ -702,37 +800,59 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** A tap (as the sandbox's): select, or order the selected tanks at once. */
     tap(x, y, now, project, ground) {
       if (!seated() || state !== 'playing') return;
-      if (placing) { // placement mode: a tap picks the hex (the full check, connectivity too), nothing else
-        if (!ground) return;
-        const fp = footprint(level, placing, ground.x, ground.z);
-        terrain?.setPlacementFocus?.(fp.x, fp.z); // the overlay is strongest where the finger is
-        if (canPlace(placeMatch, side, placing, fp.x, fp.z)) { ghost = fp; badUntil = 0; cues?.fire('button'); }
-        else { cues?.fire('refused'); if (ghost) badUntil = nowS() + REFUSED_FOR; }
+      if (spot.active) { // placement mode: a tap puts the outline there, whether it fits or not (the squares say why)
+        if (ground && placeMatch.nav) spot.tapAim(ground.x, ground.z);
         return;
       }
-      const foes = result ? [] : structures.filter((k) => k.side !== side && !k.ruin).map((k) => ({ ...k, building: true })); // enemy buildings: attack targets, as the HQ
-      const all = units.concat(result ? [] : hqs.filter((h) => h.hp > 0), foes);
+      if (wantKind) return;
+      const foes = result ? [] : structures.filter((k) => k.side !== side && !k.ruin).map((k) => ({ ...k, building: true })); // enemy buildings: attack targets
+      const all = units.concat(foes);
       const screen = new Map(), wreckScreen = new Map();
       for (const u of all) {
         if (u.building) { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + u.height / 2, z: u.z }, Math.max(u.length, u.width) / 2)); continue; }
-        if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }
         const p = tanks.centreOf(u.id);
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
       for (const w of wrecks) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       // An own finished building under the tap (and no own unit on it): selected (its outline and bar), the unit selection dropped.
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
-      const ownHq = hqs[side].hp > 0 && !result ? hqs[side] : null; // story 15: a tap on the own HQ opens its menu
-      const own = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin && k.built >= 1
-        && hitAt(project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2)))
-        ?? (ownHq && hitAt(project({ x: ownHq.x, y: sampleHeight(level, ownHq.x, ownHq.z) + 2, z: ownHq.z }, ownHq.width / 2)) ? ownHq : null);
-      if (own) {
-        selStructure = selStructure === own.id ? null : own.id;
+      const tapped = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin
+        && hitAt(project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2)));
+      if (tool.on && !result) { // the Cable tile is on: a tap on one of the own buildings is its first or second end (issue #236)
+        const end = !units.some((u) => u.side === side && hitAt(screen.get(u.id))) && structures.find((k) => k.side === side && !k.ruin
+          && hitAt(project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2)));
+        if (end) {
+          const r = tool.tap(end.id);
+          if (r?.join) {
+            const ids = selectedUnits().filter(isMule).map((u) => u.id).slice(0, MAX_IDS);
+            const sent = client.send({ type: 'join', a: r.join[0], b: r.join[1], ...(ids.length && { ids }) });
+            cues?.fire(sent ? 'move' : 'refused');
+          } else cues?.fire('button');
+          return;
+        }
+        tool.cancel(); // a tap elsewhere puts it away; the tap itself goes on as any tap
+      }
+      if (tapped && !result && tapped.built < 1) { // an unfinished one: a selected Mule goes on with it (#233)
+        const ids = units.filter((u) => u.side === side && u.kind === 'salvage' && selection.has(u.id)).map((u) => u.id);
+        if (ids.length) { cues?.fire(client.send({ type: 'continue', id: tapped.id, ids }) ? 'move' : 'refused'); return; }
+      } else if (tapped && !result) {
+        selStructure = selStructure === tapped.id ? null : tapped.id;
         if (selection.count()) { selection.clear(); showSelection(); }
         cues?.fire('button');
         return;
       }
       selStructure = null;
+      if (!result) { // a piece of cable: mend it, or attack it (issue #236)
+        const q = (p) => project({ x: p.x, y: sampleHeight(level, p.x, p.z), z: p.z }, 0);
+        const act = cableAction(cableAt(known.cables, x, y, q, all.some((u) => hitAt(screen.get(u.id))) || !!tapped), side);
+        if (act?.mend) {
+          const ids = selectedUnits().filter(isMule).map((u) => u.id).slice(0, MAX_IDS);
+          cues?.fire(client.send({ type: 'mend', piece: act.mend, ...(ids.length && { ids }) }) ? 'move' : 'refused');
+          return;
+        }
+        const gunners = act?.attack ? selectedUnits().filter((u) => !isMule(u)).map((u) => u.id).slice(0, MAX_IDS) : [];
+        if (gunners.length) { cues?.fire(client.send({ type: 'attack', ids: gunners, target: act.attack }) ? 'attack' : 'refused'); return; }
+      }
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks, wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
@@ -753,8 +873,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (r.attack) {
         if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) {
           cues?.fire('attack'); hints?.event('attack');
-          const hq = hqs.find((h) => h.id === r.attack.target) ?? foes.find((h) => h.id === r.attack.target);
-          if (hq) tanks.showOrder({ x: hq.x, z: hq.z, ok: true }); else tanks.showTarget(r.attack.target);
+          const b = foes.find((k) => k.id === r.attack.target);
+          if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
         }
         else {
           cues?.fire('refused'); // not sent (connection lost): the red ring on the target, as for a move
@@ -771,10 +891,10 @@ export function createOnline(level, stage, terrain, models, wear, {
      */
     buy(kind) {
       if (!seated() || state !== 'playing' || result) return;
-      const lv = wsLevel();
-      if (isLocked(kind, lv, hqs[side].hp > 0, ownedOf(kind, units, side, build, buildWs))) { cues?.fire('refused'); return; } // story 06, 01 (one Scorpion): the reason is on the button
-      const queued = (isWs(kind) ? buildWs : build)?.queue.length ?? 0;
-      const bought = buyStateInto(money[side], liveOf(units, side) + pendingOf(build, buildWs), kind, _buy, queued, lv, hqs[side].hp > 0).state;
+      const levels = levelsInto(buyArgs.levels, own);
+      if (isLocked(kind, levels, ownedOf(kind, units, side, build))) { cues?.fire('refused'); return; } // story 06, 01 (one Scorpion): the reason is on the button
+      const queued = build?.[KINDS[kind].buyAt]?.queue.length ?? 0;
+      const bought = buyStateInto(money[side], liveOf(units, side) + pendingOf(build), kind, _buy, queued, levels).state;
       const ok = bought === 'ready' && client.send({ type: 'buy', kind });
       cues?.fire(ok ? 'buy' : 'refused');
       if (bought === 'short') cues?.voice?.say('funds_low'); // not enough money (the other refusals explain themselves on the button)

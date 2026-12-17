@@ -3,14 +3,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { STAMP_FLOATS, STAMP_SIDE1, createTank } from '../src/sim/drive.js';
-import { createMatch, orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
 import {
   MAX_MESSAGE_BYTES, MAX_IDS, parseClientMessage, encodeFull, encodeSnap, decodeSnap, decodeFull,
 } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
-const freshMatch = () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 7 });
+const freshMatch = () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 7 });
 const wire = (msg) => JSON.parse(JSON.stringify(msg)); // what the other end receives
 
 test('malformed or unknown messages parse to null', () => {
@@ -229,7 +230,7 @@ test('parseClientMessage accepts salvage and auto, rejects on:"yes", wreck:0 and
 test('the removed toggle message is ignored and the tank tuple has repair at index 12', () => {
   assert.equal(parseClientMessage({ type: 'auto' + 'Repair', ids: [1], on: true }), null);
   const level = fixtureLevel();
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel' });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 })];
   m.tanks[0].repair = { phase: 'in', k: 0 };
   const tuple = encodeFull(m, null).tanks[0];
@@ -240,7 +241,7 @@ test('the removed toggle message is ignored and the tank tuple has repair at ind
 
 test('the tank tuple has the serial (Task 9) at 15 and ends with the rank (#169); snap and full decode them, the old fields keep their indices', () => {
   const level = fixtureLevel();
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel' });
   m.tanks = [createTank({ id: 4, side: 1, kind: 'heavy', x: 10, z: 20, heading: 0.5, serial: 12 })];
   m.tanks[0].rank = 2;
   const tuple = wire(encodeFull(m, null)).tanks[0];

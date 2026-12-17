@@ -20,15 +20,13 @@
 //   - wrecks (the `wrecks` passed in): a circle of WRECK_R x the kind's body radius with its
 //     top WRECK_TOP above the ground under it, so a wreck hides a hull right behind it, not a
 //     tank beyond it seen from a muzzle above it.
-//   - the base buildings (level.baseSites, polish task 16): each footprint as a box (length
-//     along its heading, width across) with its top BASE_HQ height above the highest ground
-//     under it, where the view stands the building (level.js baseGroundRange).
-//   - placed buildings (the `boxes` passed in, story 09: structures.js sightBoxes): boxes as
-//     above, runtime ones, so they stay out of the per-level cache (a level is shared by matches).
+//   - the buildings (the `boxes` passed in: structures.js sightBoxes): each footprint as a box (length along its heading, width
+//     across) with its top `height` above the highest ground under it, where the view stands it (level.js baseGroundRange). They
+//     stay out of the per-level cache (a level is shared by matches).
 // Live tanks never block.
 //
 // Adding blockers: blockerShapes(level) is the one list every line is tested against:
-// level.sightShapes (optional, shapes as above), the base buildings and then the props. Give
+// level.sightShapes (optional, shapes as above) and then the props. Give
 // the level more shapes there, or append them in blockerShapes; the grid and the cache below
 // take them as they are. A level's shapes are read once, on its first line.
 //
@@ -37,7 +35,7 @@
 // costs one sampleHeight per metre. Combat asks at most a few times a second per tank pair
 // (combat.js SIGHT_EVERY).
 
-import { baseGroundRange, isTreeKind, propColliders, sampleHeight } from '../world/level.js';
+import { isTreeKind, propColliders, sampleHeight } from '../world/level.js';
 import { RULES, bodyRadiusOf } from './rules.js';
 
 export const TREES_BLOCK = false; // the ruling: trees give cover, they do not block the line
@@ -68,10 +66,6 @@ export const PROP_TOP = {
  */
 export function blockerShapes(level) {
   const out = [...(level.sightShapes ?? [])];
-  for (const b of level.baseSites ?? []) {
-    // The box's local x is the building's length along its heading (rot turns the other way, as for a prop).
-    out.push({ x: b.x, z: b.z, hw: b.length / 2, hd: b.width / 2, rot: -b.heading, top: baseGroundRange(level, b)[1] + b.height });
-  }
   for (const p of level.props) {
     if (!p.blocks || (!TREES_BLOCK && isTreeKind(p.kind))) continue;
     const top = (p.y ?? 0) + (PROP_TOP[p.kind] ?? DEFAULT_TOP) * (p.scale ?? 1);
@@ -195,11 +189,11 @@ export function canSee(level, shooter, target, wrecks = [], boxes = []) {
   return lineClear(level, muzzleTowards(level, shooter, target.x, target.z), to, wrecks, boxes);
 }
 
-const HQ_AIM_PUSH = 0.3; // metres a shell at an HQ aims outside its footprint
+const HQ_AIM_PUSH = 0.3; // metres a shell at a building aims outside its footprint
 
 /**
- * Where shells from (x, z) at the HQ `hq` ({x, z, heading, length, width}) aim: the footprint
- * point nearest (x, z), pushed HQ_AIM_PUSH outward, so the HQ's own box does not block its own line.
+ * Where shells from (x, z) at the building `hq` ({x, z, heading, length, width}) aim: the footprint
+ * point nearest (x, z), pushed HQ_AIM_PUSH outward, so the building's own box does not block its own line.
  */
 export function baseAimPoint(hq, x, z) {
   const c = Math.cos(hq.heading), s = Math.sin(hq.heading), dx = x - hq.x, dz = z - hq.z;
@@ -212,7 +206,7 @@ export function baseAimPoint(hq, x, z) {
   return { x: hq.x + pu * c - pv * s, z: hq.z + pu * s + pv * c };
 }
 
-/** True when `shooter` can see the HQ or placed building `hq` at its aim point (baseAimPoint); terrain, rocks, wrecks and other buildings still block. */
+/** True when `shooter` can see the building `hq` at its aim point (baseAimPoint); terrain, rocks, wrecks and other buildings still block. */
 export function canSeeBase(level, shooter, hq, wrecks = [], boxes = []) {
   const p = baseAimPoint(hq, shooter.x, shooter.z);
   const to = { x: p.x, y: sampleHeight(level, p.x, p.z) + SIGHT_HEIGHT, z: p.z };

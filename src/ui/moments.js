@@ -1,7 +1,7 @@
 // The match's moments (task 08), pure so the rules of which text shows when have Node tests
 // (tests/moments.test.js); the DOM is src/ui/match_hud.js.
 //   - The opening: while the match clock is under OPENING_S seconds and there is no result, a
-//     banner names your side by its colour and base ("Blue · west end", issue #111: the logo colour's name) over the goal.
+//     banner names the two players ("Marten vs Kestrel_77", #186: never a side's colour or place) over the goal.
 //     Driven by match time, not by events: a reconnect in the middle of a match comes in with
 //     a later time and sees no banner; a rematch (the clock back at 0, also while the server
 //     holds the new match for pages moving to another island) opens again; the sandbox, the
@@ -16,11 +16,11 @@
 //     'hqHit', at most once every HQ_ALERT_GAP seconds of match time (a new match starts afresh).
 //   - Workshop news (story 06): update's `news` (workshopNews of this frame's events: 'workshopReady' when your Workshop finished,
 //     'workshopUpgraded' when its upgrade finished; story 11: 'hqLostFoe' / 'hqLostOwn' when an HQ fell and the match goes on,
-//     a Workshop still standing, over an attack line of the same frame; the step that ends the match has a result, which clears
+//     a Workshop or Tank Works still standing, over an attack line of the same frame; the step that ends the match has a result, which clears
 //     the line) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate, salvage earned.
-// TEXTS holds every string, from wiki Art-Brand's string table where it has them ("· west end"); the
+// TEXTS holds every string, from wiki Art-Brand's string table where it has them; the
 // rest is plain. The factions are paused (task 16): a side is its colour (src/ui/sides.js) and
 // its base.
 // The computer opponent is never named.
@@ -30,7 +30,6 @@ import { RULES } from '../sim/rules.js';
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { structureName, unitName } from './names.js';
 import { shownNumber } from '../sim/unit_numbers.js';
-import { SIDES } from './sides.js';
 
 export const OPENING_S = 3; // seconds of match time the opening banner shows
 export const HQ_ALERT_GAP = 10; // seconds of match time between two 'your base is under attack' lines
@@ -38,20 +37,22 @@ const LAST_MINUTE = 60; // seconds left
 const NEW_MATCH_BACK = 1; // seconds the clock must go back to count as a new match (not interpolation jitter)
 
 export const TEXTS = {
-  opening: [
-    { team: SIDES[0].team, place: SIDES[0].place }, // side 0: the bay base, sky blue (sides.js, #111)
-    { team: SIDES[1].team, place: SIDES[1].place }, // side 1: the massif base, off-white
-  ],
-  goal: 'Destroy the enemy HQ and Workshop.',
+  goal: 'Destroy the enemy HQ, Workshop and Tank Works.',
   lines: {
     lastMinute: 'One minute left',
     hqHit: 'Your base is under attack',
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
     workshopReady: 'Workshop ready',
+    tankWorksReady: 'Tank Works ready',
+    jobBlocked: '{name} not built, money back', // issue #233: a Mule found the place blocked ('jobEnded')
+    jobMoney: 'Mule waits for money: {name}', // and one that cannot pay its building yet ('jobWaits')
+    jobPower: 'Mule waits for power: {name}', // issue #234: a Plant that gives it is still rising ('jobWaits')
+    jobNoPower: 'No power for it, money back: {name}', // and one no Plant gives it ('jobEnded')
+    cableCut: 'Your cable was cut: tap it to mend',
     workshopUpgraded: 'Workshop upgraded: Scorpion ready',
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
-    hqLostFoe: 'Enemy HQ destroyed: destroy the Workshop to win', // story 11: the match goes on while a Workshop stands
-    hqLostOwn: 'Your HQ is destroyed: defend the Workshop',
+    hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // story 11: the match goes on while a Workshop or a Tank Works stands
+    hqLostOwn: 'Your HQ is destroyed: defend what is left',
     rankUp: '{name}', // issue #169: one of your units ranked up ('rank' event): "Jackal #14 reached rank 2" (rankName)
   },
   stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate', salvaged: 'Salvage earned' },
@@ -59,18 +60,17 @@ export const TEXTS = {
 
 const isSide = (s) => s === 0 || s === 1;
 
-/** The banner's two lines for `side`: {name, goal}, or null without a side. */
-export function openingText(side) {
+/** The banner's two lines for `side`: {name: "<you> vs <enemy>", goal}, or null without a side. `you` / `enemy` are the names the dock shows (match_hud.js playerLabels). */
+export function openingText(side, you = TEXTS.stats.you, enemy = TEXTS.stats.enemy) {
   if (!isSide(side)) return null;
-  const o = TEXTS.opening[side];
-  return { name: `${o.team} · ${o.place}`, goal: TEXTS.goal };
+  return { name: `${you} vs ${enemy}`, goal: TEXTS.goal };
 }
 
 /** The name of a placed building of `side` (in `structures`, {id, side, kind}) that `events` hold a damaging hit on, or null. */
 export function ownBuildingHit(events, side, structures) {
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
-    if (e.type !== 'hit' || !(e.damage > 0) || !(e.id >= STRUCTURE_ID)) continue;
+    if (e.type !== 'hit' || !(e.damage > 0) || !(e.id >= STRUCTURE_ID) || e.kind === 'hq') continue; // the HQ has its own line (ownHqHit)
     for (const s of structures) if (s.id === e.id && s.side === side) return structureName(s.kind);
   }
   return null;
@@ -82,25 +82,33 @@ export function rankName(e) {
   return `${unitName(e.kind)}${n ? ` #${n}` : ''} reached rank ${e.rank}`;
 }
 
-/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
+const jobName = (kind) => (kind === 'cable' ? 'cable' : structureName(kind));
+const READY = { workshop: 'workshopReady', tankWorks: 'tankWorksReady' };
+
+/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else {line: 'jobBlocked' | 'jobMoney', name} for a Mule's job that ended or waits (issue #233), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.type === 'destroyed' && e.kind === 'hq' && isSide(side)) return e.side === side ? 'hqLostOwn' : 'hqLostFoe';
     if (e.side !== side) continue;
+    if (e.type === 'cableCut') news = 'cableCut'; // issue #236
     if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
-    if (e.type === 'finished' && e.kind === 'workshop') news = 'workshopReady';
+    if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
+    if (e.type === 'jobEnded' && (e.reason === 'blocked' || e.reason === 'unreachable')) news = { line: 'jobBlocked', name: jobName(e.kind) };
+    if (e.type === 'jobEnded' && e.reason === 'power') news = { line: 'jobNoPower', name: jobName(e.kind) };
+    if (e.type === 'jobWaits' && e.reason === 'power' && !news) news = { line: 'jobPower', name: jobName(e.kind) };
+    if (e.type === 'jobWaits' && e.reason === 'money' && !news) news = { line: 'jobMoney', name: jobName(e.kind) };
     if (e.type === 'rank' && (!news || news.line === 'rankUp')) news = { line: 'rankUp', name: rankName(e) }; // the last rank-up of the frame
   }
   return news;
 }
 
-/** True when `events` hold a hit that damaged the HQ of `side` (ids -1 - side; damage 0 is a shell on the ruin). Allocates nothing. */
+/** True when `events` hold a hit that damaged an HQ of `side` (damage 0 is a shell on the ruin). Allocates nothing. */
 export function ownHqHit(events, side) {
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
-    if (e.type === 'hit' && e.id === -1 - side && e.damage > 0) return true;
+    if (e.type === 'hit' && e.kind === 'hq' && e.side === side && e.damage > 0) return true;
   }
   return false;
 }

@@ -50,7 +50,7 @@ const el = (tag, className = '', html = '') => {
 };
 
 const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--accent', '--accent-press', '--alert', '--warn', '--you', '--enemy',
-  '--select', '--target', '--place-ok', '--place-no', '--team-blue', '--team-brood', '--team-strays'];
+  '--select', '--target', '--place-pale', '--place-rust', '--team-blue', '--team-brood', '--team-strays'];
 const TYPE = [
   ['kit-title', '--text-wordmark', 'Team Tanky', 'Big Shoulders Display 800: wordmark, titles, the primary button. Tall capitals.'],
   ['kit-title', '--text-banner', 'Victory · Defeat · Stalemate', ''],
@@ -196,8 +196,8 @@ const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7, salvage
 function hudIn(box, args) {
   const hud = createMatchHud({});
   into(box, hud.element, hud.momentsElement, hud.endElement);
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.hq.hp, RULES.hq.hp * 0.8], ...args });
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.hq.hp, RULES.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args });
+  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
   return hud;
 }
 
@@ -237,8 +237,7 @@ function match(root) {
     const bars = createHealthBars(box);
     bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'repair' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 },
       // issue #169: ranks 1, 2 and 3 at full health (chevrons only), rank 2 damaged (bar and chevrons)
-      { x: 300, y: 230, fill: 1, tone: 'ok', rank: 1, bar: false }, { x: 350, y: 230, fill: 1, tone: 'ok', rank: 2, bar: false }, { x: 400, y: 230, fill: 1, tone: 'ok', rank: 3, bar: false }, { x: 450, y: 230, fill: 0.4, tone: 'low', rank: 2, bar: true }],
-      9, [{ x: 600, y: 150, fill: 0.7, tone: 'ok' }], 1);
+      { x: 300, y: 230, fill: 1, tone: 'ok', rank: 1, bar: false }, { x: 350, y: 230, fill: 1, tone: 'ok', rank: 2, bar: false }, { x: 400, y: 230, fill: 1, tone: 'ok', rank: 3, bar: false }, { x: 450, y: 230, fill: 0.4, tone: 'low', rank: 2, bar: true }, { x: 600, y: 150, fill: 0.7, tone: 'ok', wide: true }]);
     const edge = createEdgeMarkers({ onTap() {}, parent: box });
     const o = box.getBoundingClientRect();
     const at = (x, y, kind, count) => ({ x: o.left + x, y: o.top + y, wx: 0, wz: 0, kind, count, pulse: false });
@@ -246,15 +245,15 @@ function match(root) {
     edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
   }
 
-  let box = stage(grid, 'The opening banner (3 s), your side’s stripe', 'light');
+  let box = stage(grid, 'The opening banner (3 s): the players’ names and the goal, words on the island', 'light');
   hudIn(box, { time: 1 });
   controlsIn(box, 0, undefined, false);
   box = stage(grid, 'The last minute: the clock and the alert line; your base meter low', 'dark');
-  hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.hq.hp * 0.2, RULES.hq.hp], then: { time: RULES.matchTime - 59 } });
+  hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.structure.hq.hp * 0.2, RULES.structure.hq.hp], then: { time: RULES.matchTime - 59 } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'noRoute');
   box = stage(grid, 'An alert line about an attack; the HQ down, the meter shows the Workshop', 'light');
-  hudIn(box, { hq: [0, RULES.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
+  hudIn(box, { hq: [0, RULES.structure.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'select', 'hint-on hint-top');
   box = stage(grid, 'A unit ranked up (issue #169): the turn line names it', 'dark');
@@ -272,8 +271,9 @@ function match(root) {
   const hurt = (id, kind, extra = {}) => ({ id, side: 0, kind, hp: RULES[kind].hp * 0.4, ...extra });
   ({ box } = actionsIn('Three Bisons selected, hurt: [Repair] with its price; [Box] held; no side switch (online)', 'dark', [hurt(1, 'heavy'), hurt(2, 'heavy'), hurt(3, 'heavy')], 500000));
   box.querySelector('#select-box').dataset.held = '';
-  actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; the sandbox\'s side switch', 'light',
-    [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true);
+  ({ box } = actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; [Box] held on the light ground; the sandbox\'s side switch', 'light',
+    [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true));
+  box.querySelector('#select-box').dataset.held = '';
   const scorpion = (extra) => [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, reload: 0, ...extra }];
   actionsIn('A Scorpion packed: [Deploy] only (a tap on the ground drives it)', 'dark', scorpion({ deploy: 0 }), 500000);
   actionsIn('A Scorpion deploying: [Fold] on, its line', 'dark', scorpion({ deploy: 1, unfold: 0.4 }), 500000);
@@ -305,30 +305,30 @@ function menus(root) {
   };
 
   let box = stage(grid, 'HQ menu: ready, short of money, a queue count and build bar; buildings ready, short, locked; the tooltip with strong / weak against (sample table)', 'light');
-  menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: 'Building: Jackal 40 % · Queue: 2', build: { queue: ['light', 'light'], left: RULES.buildTime.light * 0.6, ready: [] } },
+  menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: 'Building: Mule 40 % · Queue: 2', build: { hq: { queue: ['salvage', 'salvage'], left: RULES.buildTime.salvage * 0.6, ready: [] } }, levels: { hq: 1 } },
     { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'rocketTurret' ? 'workshop' : null) });
-  tip(box, 'unit:buggy', 470, 96);
+  tip(box, 'unit:salvage', 470, 96);
   box = stage(grid, 'HQ menu at the unit limit ("full") and a full build list ("Max"), on the dark ground', 'dark');
   menuIn(box, { money: 900000, rate: 2500, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
     { open: true, money: 900000, live: (k) => (k === 'workshop' ? 99 : 0), missing: () => null });
   box = stage(grid, 'Workshop menu: [Upgrade] within reach, a unit being built', 'light');
-  menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 1, status: 'Building: Bison 18 % · Queue: 2',
-    buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+  menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', levels: { workshop: 1 }, status: 'Building: Hare 20 % · Queue: 2',
+    build: { workshop: { queue: ['buggy', 'buggy'], left: RULES.buildTime.buggy * 0.8, ready: [] } }, options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   tip(box, 'option:upgrade', 500, 150);
   box = stage(grid, 'Workshop level 2: the Scorpion locked at its maximum, [Rocket rack] short of money', 'light');
-  menuIn(box, { money: 120000, rate: 3100, units: [...units(2, 0), { id: 9, side: 0, kind: 'artillery', hp: 50 }], menu: 'workshop', wsLevel: 2, status: '',
+  menuIn(box, { money: 120000, rate: 3100, units: [...units(2, 0), { id: 9, side: 0, kind: 'artillery', hp: 50 }], menu: 'workshop', levels: { workshop: 2 }, status: '',
     options: [{ id: 'rack', label: `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`, price: RULES.structure.workshop.rackCost, short: true }] });
   box = stage(grid, 'Workshop menu: locked (no Workshop of the level), [Upgrade] short of money, the queue full', 'dark');
-  menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
+  menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', levels: { workshop: 0 }, status: 'Upgrading 40 %',
     options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   for (const ground of ['light', 'dark']) {
-    box = stage(grid, `Placement: the line, [build here] and [cancel] beside the ghost, the hexes and the selection marks (${ground} ground)`, ground);
+    box = stage(grid, `Placement: the line, [turn] [cancel] [build here] and the reason beside the outline, the squares and the selection marks (${ground} ground)`, ground);
     const { mode } = menuIn(box, { money: 300000, rate: 2500, units: units(2, 0), menu: null }, { open: false, placing: 'gunTurret' });
-    mode.setConfirmAt({ x: 470, y: 150 });
+    mode.setPlacement({ x: 440, y: 120 }, 'Too steep', false, 'workshop');
     box.append(el('div', 'kit-marks', `
-      <span class="kit-hex kit-hex-ok"></span><span class="kit-hex kit-hex-ok"></span><span class="kit-hex kit-hex-no"></span>
+      <span class="kit-square"></span><span class="kit-square"></span><span class="kit-square kit-square-no"></span>
       <span class="kit-ring kit-ring-select"></span><span class="kit-ring kit-ring-target"></span><span class="kit-box-select"></span>`));
-    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: free hex ${'--place-ok'}, blocked hex ${'--place-no'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your side’s colour ${SIDE_COLOR[0]}.`));
+    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: squares ${'--place-pale'} (thin, fading out), a square in the way ${'--place-rust'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your side’s colour ${SIDE_COLOR[0]}.`));
   }
 }
 
@@ -403,7 +403,7 @@ function sheets(root) {
 
   // The settings sheet, one stage per tab (issue #107); the Game tab with the Leave match row (online, seated),
   // once plain and once asking.
-  const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true };
+  const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true };
   const settings = { getSetting: (k) => values[k], setSetting: (k, v) => { values[k] = v; }, onSettingChange() {} };
   const settingsIn = (caption, tab, asking = false) => {
     const box = stage(grid, caption, 'light');
