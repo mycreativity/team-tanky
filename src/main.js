@@ -177,6 +177,9 @@ import { doorWanted } from './sim/doors.js';
 import { finishedOf } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
+import { createAirView } from './render/air_view.js';
+import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
+import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -984,6 +987,8 @@ async function main() {
         else if (id === 'repair') play.repair(ids);
         else if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
         else if (id === 'deploy' && play.deploy) play.deploy(ids, on);
+        else if (id === 'buyAir' && play.buyAir) play.buyAir(ids[0]); // issue #265
+        else if (id === 'home' && play.home) play.home(ids);
         else return;
         requestRender();
       },
@@ -1334,7 +1339,9 @@ async function loadModels(names) {
  */
 function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues, hints, bases) {
   let nav = buildNavGrid(level); // the match changes it (wrecks block their cells)
-  let match = createMatch(level, nav, { mode: 'duel' });
+  // issue #265: the sandbox sells the kinds on trial (the Dragonfly and its Airbase); ?dragonfly starts from the trial scene (sim/air_trial.js)
+  const newMatch = () => { const m = createMatch(level, nav, { mode: 'duel', trial: true }); if (params.has('dragonfly')) setupTrial(m); return m; };
+  let match = newMatch();
   const tanks = createTankView(stage, level, models, { terrain, buildings: () => match.structures ?? [], preset: presetName });
   stage.scene.add(tanks.group);
   const spray = createSprayView(level, nav); // reads the mud only, which a match never changes
@@ -1352,6 +1359,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
+  // The Dragonfly trial (issue #265): its stand-in look and its Airbases' fittings (render/air_view.js); tank_view.js never gets a flying unit.
+  const air = createAirView(stage, level);
+  stage.scene.add(air.group);
+  const flyers = []; // the flying units drawn this frame, reused
+  const centreOf = (id) => air.centreOf(id) ?? tanks.centreOf(id);
+  const lengthOf = (id) => air.lengthOf(id) ?? tanks.lengthOf(id);
   const _mc = { total: 0, free: 0 }, powerNow = createPowerSampler(), opening = createOpening(); // the Mule button's counts, the power readout (issue #236)
   const cables = createCableView(level), cableFeed = createCableFeed(cables); // the power cables (issue #234)
   stage.scene.add(cables.group);
@@ -1420,16 +1433,18 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       _p.x = k.x; _p.y = sampleHeight(level, k.x, k.z) + k.height + 2; _p.z = k.z;
       if (!projectInto(camera, _p, size, _s) || !_s.onScreen) return null;
       const it = barItems[n++];
-      it.x = _s.x; it.y = _s.y; it.rank = 0; it.bar = true; // the slot may have held a ranked unit's (issue #169)
+      it.x = _s.x; it.y = _s.y; it.rank = 0; it.bar = true; it.fuel = null; // the slot may have held a ranked unit's (issue #169)
       return it;
     });
     for (const u of match.tanks) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
       it.progress = null; it.wide = false; it.tag = null; // the slot may have held a building's
-      if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
+      it.fuel = null;
+      if (!unitBarInto(u, it) && !isAir(u.kind)) continue; // fill, tone and rank (issue #169) straight into the slot
+      if (isAir(u.kind)) { it.fuel = fuelShare(u); it.bar = true; } // issue #265: a helicopter always shows its health and its fuel
       if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
-      const c = tanks.centreOf(u.id);
+      const c = centreOf(u.id);
       if (!c) continue;
       _p.x = c.x; _p.y = c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light); _p.z = c.z;
       if (!projectInto(camera, _p, size, _s) || !_s.onScreen) continue;
@@ -1442,7 +1457,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   let _symCamera = null, _symSize = null;
   /** The bar's screen point of unit `u` for the unit symbols (the same point the bar uses, so they share its place). */
   const symbolPlace = (u, o) => {
-    const c = tanks.centreOf(u.id);
+    const c = centreOf(u.id);
     if (!c) return false;
     _p.x = c.x; _p.y = c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light); _p.z = c.z;
     if (!projectInto(_symCamera, _p, _symSize, _s) || !_s.onScreen) return false;
@@ -1514,7 +1529,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
+    busy() { return awake || tanks.animating || air.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire, the light in a cable) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active || cables.animating; },
     /**
@@ -1531,7 +1546,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       if (awake) alpha = clock.advance(match, dt);
       wear.stampNew(memory.tracks);
-      spray.update(awake ? shown : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
+      spray.update(awake ? shown.filter((u) => !isAir(u.kind)) : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
       // The events of this frame's steps, all of them even from the deciding step (shots,
       // destructions and 'ended' together): to the combat view and the sound, then kept for the caller in
       // play.events and passed to play.onEvents.
@@ -1558,9 +1573,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanks.showRoutes(routeUnits);
       shown = fade.update(match.tanks, match.result ? null : side, dt, isSeen, play.events);
       drawn.length = 0;
-      for (const u of shown) drawn.push(u);
-      if (!match.result) for (const g of memory.ghosts) drawn.push(g); // drawn only, never tapped or counted
+      flyers.length = 0;
+      for (const u of shown) if (isAir(u.kind)) flyers.push(u); else drawn.push(u);
+      if (!match.result) for (const g of memory.ghosts) if (!isAir(g.kind)) drawn.push(g); // drawn only, never tapped or counted
       tanks.update(drawn, alpha, view);
+      air.update(flyers, alpha, dt, selection.has, build.known, match);
       tanks.setWrecks(wrecksShown());
       build.frame(dt, play.buildMode, doorWanted(shown, doors)); // the buildings, placement mode (its screen is play.env), the sheet
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
@@ -1578,7 +1595,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       shellsSeen.length = 0;
       if (!match.result) { const byId = tanksById(match); for (const sh of match.shells) if (shellVisibleTo(match, side, sh, byId)) shellsSeen.push(sh); } // none of a hidden shooter (#167)
       tanksSeen.length = 0;
-      for (const t of match.tanks) if (seesTank(match, side, t)) tanksSeen.push(t); // no smoke from an enemy in the fog
+      for (const t of match.tanks) if (seesTank(match, side, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
       combat.update(match.result ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen);
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
@@ -1621,7 +1638,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     rematch() {
       cues.voice?.reset();
       nav = buildNavGrid(level);
-      match = createMatch(level, nav, { mode: 'duel' });
+      match = newMatch();
+      air.reset();
       memory = createFogMemory(side);
       fade.reset();
       newDriver();
@@ -1653,14 +1671,24 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const bScreen = (k) => project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2);
       for (const u of units) {
         if (u.building) { screen.set(u.id, bScreen(u)); continue; }
-        const p = tanks.centreOf(u.id);
+        const p = centreOf(u.id);
         // The hull's middle, and half its length as the tank's radius on screen.
-        screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
+        screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, lengthOf(u.id) / 2) : null);
       }
       for (const w of wrecksShown()) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       if (!match.result && build.tapCable(x, y, project, units.some((u) => hitAt(screen.get(u.id))), cableRuns)) { showSelection(); return; } // a piece of cable: mend it, or attack it (issue #236)
+      // Issue #265: with only Mules selected, a tap on an own helicopter down on the ground (not on its pad) sends them to fill it.
+      const selIds = selection.ids(), down = selIds.length && selIds.every((id) => match.tanks.some((t) => t.id === id && t.kind === 'salvage'))
+        ? units.find((u) => u.side === side && isAir(u.kind) && u.mode === 'ground' && u.dry && hitAt(screen.get(u.id))) : null;
+      if (down) {
+        const result = orderMove(match, side, selIds, down.x + RULES[down.kind].bodyRadius + 4, down.z);
+        cues.fire(result.ok ? 'move' : 'refused');
+        tanks.showOrder({ x: down.x, z: down.z, ok: result.ok });
+        if (result.ok) wake();
+        return;
+      }
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: wrecksShown(), wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
@@ -1691,7 +1719,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
           if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
           wake();
         } else {
-          const p = tanks.centreOf(r.attack.target) ?? foes.find((k) => k.id === r.attack.target);
+          const p = centreOf(r.attack.target) ?? foes.find((k) => k.id === r.attack.target);
           if (p) tanks.showOrder({ x: p.x, z: p.z, ok: false });
         }
       }
@@ -1719,7 +1747,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
     box(r, project) {
-      const ids = selection.box({ ...r, units: match.tanks, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
+      const ids = selection.box({ ...r, units: match.tanks, side, screenOf: (u) => { const p = centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
       if (ids) { build.openMenu(null); showSelection(); cues.select(ids.select); hintSelect(ids.select); } // a box closes the building menu (story 15)
     },
     /** A buy button (and tanky.sandbox.buy(kind, side)): the side buys a tank of `kind`; orderBuy's result. */
@@ -1728,6 +1756,20 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const result = orderBuy(match, s, kind);
       cues.fire(result.ok ? 'buy' : 'refused');
       if (!result.ok && result.reason === 'money' && s === side) cues.voice?.say('funds_low'); // only the money reason: a locked button explains itself
+      if (result.ok) wake();
+      return result;
+    },
+    /** Issue #265: the options bar's [Dragonfly] on a selected Airbase `id`; air.js orderBuyAir's result. */
+    buyAir(id, s = side) {
+      const result = orderBuyAir(match, s, id);
+      cues.fire(result.ok ? 'buy' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** Issue #265: [Return]: the helicopters `ids` fly home and land. */
+    home(ids) {
+      const result = orderHome(match, side, ids);
+      cues.fire(result.ok ? 'move' : 'refused');
       if (result.ok) wake();
       return result;
     },

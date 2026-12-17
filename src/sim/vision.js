@@ -81,7 +81,7 @@ export function visibleTo(match, side, x, z, scale = 1) {
     if (t.side !== side || t.hp <= 0) continue;
     const r = radiusOf(t) * scale;
     if ((t.x - x) ** 2 + (t.z - z) ** 2 > r * r) continue;
-    if (!level || clearLine(level, t.x, sampleHeight(level, t.x, t.z) + EYE_TANK, t.z, x, ty, z)) return true;
+    if (!level || clearLine(level, t.x, t.mode === 'air' && typeof t.y === 'number' ? t.y : sampleHeight(level, t.x, t.z) + EYE_TANK, t.z, x, ty, z)) return true; // a flying one looks from its height (issue #265)
   }
   const list = match.structures;
   if (list) for (let k = 0; k < list.length; k++) {

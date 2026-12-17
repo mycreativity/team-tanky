@@ -179,6 +179,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     tow: null, back: null, backT: 0, backTried: false, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
     ...(kind === 'salvage' && { jobs: [] }), // a Mule's jobs, the current one first (jobs.js)
+    ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
     ...(KINDS[kind]?.manual && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }), // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
   };
 }
@@ -234,6 +235,7 @@ export function planStart(nav, tank) {
  * Never moves the tank: a new order while driving plans from where the tank is.
  */
 export function planRoute(nav, tank, x, z) {
+  if (KINDS[tank.kind]?.air) return { ok: false, reason: 'blocked' }; // a flying unit (issue #265) never drives: air.js orderFly
   // The tank plans from where it stands; only if that cell is blocked, from the nearest drivable point.
   const start = planStart(nav, tank);
   const regions = regionsOf(nav, tank);
@@ -430,6 +432,7 @@ export function turnTurret(tank, want, rate) {
  * the kind's accel as on arriving. Without a route there it stops at once.
  */
 export function stopSoon(nav, tank) {
+  if (KINDS[tank.kind]?.air) return; // a flying unit brakes by itself (air.js)
   if (!tank.path) return;
   if (tank.speed < HELD_SPEED) { stop(tank); tank.dest = null; return; }
   const brake = brakeDistance(tank.speed, tank.kind) + ARRIVE;
@@ -445,6 +448,7 @@ export function stopSoon(nav, tank) {
  * without drivable ground near.
  */
 export function leaveBlocked(nav, tank) {
+  if (KINDS[tank.kind]?.air) return; // it flies over blocked ground and lands on its pad (issue #265)
   if (tank.path || speedAt(nav, tank.x, tank.z) > 0) return;
   const p = nearestDrivable(nav, tank.x, tank.z, SNAP);
   if (!p) return;

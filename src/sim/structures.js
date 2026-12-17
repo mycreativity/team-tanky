@@ -105,6 +105,9 @@ export const STRUCTURES = {
   // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never vital.
   gunTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true },
   rocketTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true },
+  // The Airbase, trial version (issue #265; src/sim/air.js): a low pad 7 x 5 squares (the Dragonfly lands on its front part, the fuel tank and the
+  // small tower stand on the back strip, render/air_view.js), no doors; it uses power. `trial`: only a match with createMatch {trial: true} builds it.
+  airbase: { length: 14, width: 10, height: 0.5, cap: Infinity, needs: 'hq', vision: true, trial: true },
 };
 
 /** The most live structures of `kind`'s cap group a side may have: RULES.turretCap for the turrets, else the kind's own `cap`. */
@@ -389,7 +392,7 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   // An own unit never refuses the spot: the idle ones step aside for the Mule (jobs.js), the others drive on.
   // An enemy unit the side cannot see does not refuse it either (no oracle through the fog): placing nudges it out (leaveBlocked).
   const inWay = (b) => baseDistance(fp, b.x, b.z) < bodyRadius(b) + TANK_RADIUS;
-  const body = match.tanks.find((t) => t.side !== side && t.hp > 0 && inWay(t) && seesTank(match, side, t)) ?? match.wrecks.find(inWay);
+  const body = match.tanks.find((t) => t.side !== side && t.hp > 0 && t.mode !== 'air' && inWay(t) && seesTank(match, side, t)) ?? match.wrecks.find(inWay);
   if (body) return no('unit', (c) => Math.hypot(c.x - body.x, c.z - body.z) < bodyRadius(body) + TANK_RADIUS + SQUARE);
   // The doors, both ways.
   const apron = (b, d) => baseDistance(b, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap;

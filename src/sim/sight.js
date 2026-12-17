@@ -175,7 +175,7 @@ export function muzzleTowards(level, shooter, x, z) {
   const a = Math.atan2(z - shooter.z, x - shooter.x);
   return {
     x: shooter.x + Math.cos(a) * rule.muzzleForward,
-    y: sampleHeight(level, shooter.x, shooter.z) + rule.muzzleHeight,
+    y: (flying(shooter) ? shooter.y : sampleHeight(level, shooter.x, shooter.z)) + rule.muzzleHeight,
     z: shooter.z + Math.sin(a) * rule.muzzleForward,
   };
 }
@@ -185,9 +185,14 @@ export function muzzleTowards(level, shooter, x, z) {
  * the way (see the header). Pure: the same answer for the same positions.
  */
 export function canSee(level, shooter, target, wrecks = [], boxes = []) {
-  const to = { x: target.x, y: sampleHeight(level, target.x, target.z) + SIGHT_HEIGHT, z: target.z };
+  const to = { x: target.x, y: aimHeight(level, target), z: target.z };
   return lineClear(level, muzzleTowards(level, shooter, target.x, target.z), to, wrecks, boxes);
 }
+
+/** Whether `o` is a unit in the air (issue #265, air.js: `mode` 'air' with a height `y`). */
+const flying = (o) => o.mode === 'air' && typeof o.y === 'number';
+/** The height a line of sight to unit `t` ends at: SIGHT_HEIGHT over its ground, or a flying one's own height (issue #265). */
+export const aimHeight = (level, t) => (flying(t) ? t.y : sampleHeight(level, t.x, t.z) + SIGHT_HEIGHT);
 
 const HQ_AIM_PUSH = 0.3; // metres a shell at a building aims outside its footprint
 

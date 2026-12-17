@@ -20,6 +20,7 @@ import { createPlaceScreen } from './place_screen.js';
 import { cardStateInto } from './build_mode.js';
 import { optionButtons, structureStatus } from './options_bar.js';
 import { isLocked, isProducer, levelsInto } from './buy_panel.js';
+import { KINDS } from '../sim/kinds.js';
 import { smokePoints } from './health_bars.js';
 
 const NONE = [];
@@ -215,7 +216,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     optionsInto(selUnits) {
       const sel = selStructure === null ? null : known.find((k) => k.id === selStructure && k.side === side());
       if (!sel || isProducer(sel.kind)) return '';
-      selUnits.push({ ...sel, building: true });
+      selUnits.push({ ...sel, building: true, ...(sel.kind === 'airbase' && { hasAir: match().tanks.some((t) => t.hp > 0 && t.base === sel.id && KINDS[t.kind]?.air) }) }); // issue #265: an Airbase with its helicopter sells none
       return structureStatus(sel, sel.build ?? null);
     },
     /** The open menu's header for the buy panel: {status, options} (the queue or upgrade line; [Upgrade]). */
@@ -251,7 +252,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(clock, env, buildMode);
       const menu = api.menu();
-      buildMode?.update({ open: menu === 'start' || menu === 'mule', start: menu === 'start', cableOn: tool.on, buildings: api.buildingCount, toolLine: api.line, placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
+      buildMode?.update({ trial: !!m.trial, open: menu === 'start' || menu === 'mule', start: menu === 'start', cableOn: tool.on, buildings: api.buildingCount, toolLine: api.line, placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },
     /** Health bar slots for the known buildings (damaged, building up, upgrading) via `place(s) -> slot | null`. */
     barsInto(place) {
