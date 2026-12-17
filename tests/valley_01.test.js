@@ -16,6 +16,7 @@ import { dropTow, towPoint } from '../src/sim/salvage.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { RULES } from '../src/sim/rules.js';
+import { frontDir } from '../src/sim/structures.js';
 import { checkLayout, context } from '../tools/scrap_layout.mjs';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
 import { spotsOf } from './helpers/spots.js';
@@ -238,8 +239,9 @@ test('valley_01: a tank drives from start to start and back over each road alone
   for (const road of ['north', 'middle', 'south']) {
     const one = variant(nav, (n) => forEachCell(n, (o, x, z) => { if (GATES.some((g) => Math.abs(x - g.x) < 3 && Math.abs(z - g[road]) > 11)) n.speed[o] = 0; }));
     const s = [];
-    for (const [from, to] of [[bases[0], bases[1]], [bases[1], bases[0]]]) {
-      const tank = createTank({ id: 1, side: 0, kind: 'light', x: from.x, z: from.z, heading: 0 }), tracks = createTrackLog();
+    for (const side of [0, 1]) { // each from its own start, its front to the enemy as units stand there: turning round first is no part of the road
+      const from = bases[side], to = bases[1 - side];
+      const tank = createTank({ id: 1, side, kind: 'light', x: from.x, z: from.z, heading: (frontDir(level, side) * Math.PI) / 2 }), tracks = createTrackLog();
       assert.equal(planRoute(one, tank, to.x, to.z).ok, true, road);
       let n = 0;
       for (; n < 30 * 300 && tank.path; n++) stepDrive(one, tank, 1, [], tracks);

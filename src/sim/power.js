@@ -156,7 +156,7 @@ export function mendPiece(match, p) {
 
 // ---------- Shapes
 
-const tenth = (v) => Math.round(v * 10) / 10;
+const tenth = (v) => Math.round(v * 10) / 10 + 0; // never -0: the wire would make it 0
 
 /** The length of the way `points`, metres. */
 export function wayLength(points) {
