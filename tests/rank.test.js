@@ -123,9 +123,9 @@ test('no credit for a turret, the HQ launcher, a dead shooter or a friendly kill
   assert.equal(own.killValue, RULES.structure.gunTurret.cost, 'a shooter dead before this step (gone from the list) gets nothing');
   m.tanks.push(own);
   creditKill(m, foe.id, { id: -1, side: 0, kind: 'hq' });
-  assert.equal(foe.rank, 3, 'the HQ at artillery.hqValue');
+  assert.equal(foe.rank, rankFor(foe.kind, RULES.artillery.hqValue), 'the HQ at artillery.hqValue');
   const ev = drainEvents(m).filter((e) => e.type === 'rank');
-  assert.deepEqual(ev.map((e) => [e.id, e.rank]), [[own.id, 1], [foe.id, 3]]);
+  assert.deepEqual(ev.map((e) => [e.id, e.rank]), [[own.id, 1], [foe.id, rankFor(foe.kind, RULES.artillery.hqValue)]]);
   assert.ok(eventVisibleTo(m, 0, ev[0]) && !eventVisibleTo(m, 1, ev[0]), 'a rank-up is news for its own side only');
 });
 
