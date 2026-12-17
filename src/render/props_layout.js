@@ -70,15 +70,33 @@ export function tankLodDistanceFor(mode, heightPx) {
   if (mode !== 'screen' || !(heightPx > 0)) return LOD_DISTANCE;
   return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
 }
+// Units and buildings with a third level (#238, model_files.js LOD3): near below UNIT_MID, medium to the far switch
+// (tankLodDistanceFor, 300 m), far beyond. The medium model has to read as the near one at that size, as the rocks' and
+// trees' mid models do, so it switches where they do (screenDistanceFor: about 130 m on an iPhone in landscape at medium).
+// The laptop's rocks have no mid model; a unit there switches at UNIT_MID_FULL (a tank of 6 m is about 25 px long on
+// the MacBook at 200 m). Always under the far switch (by MID_BEFORE_FAR), whatever the far switch is set to.
+export const UNIT_MID_FULL = 200; // metres; geometry:full
+export const MID_BEFORE_FAR = 0.8; // the medium switch is at most this share of the far switch
+
+/** The near-to-medium switch (m) of a unit or building with an lod3, for `geometry`, the drawing height `heightPx` and the far switch `far` (the tanks'). */
+export function unitMidDistanceFor(geometry, heightPx, far = LOD_DISTANCE) {
+  if (!(far < Infinity)) return far; // far = Infinity (debug: near only): no medium either
+  const mid = geometry === 'screen' ? screenDistanceFor(geometry, heightPx) : UNIT_MID_FULL;
+  return Math.min(mid, far * MID_BEFORE_FAR);
+}
+
 /**
  * The level of detail at camera distance `d` (m), for the frame-rate readout (#211): {trees: 'near'|'mid'|'far'|'imp',
- * rocks: 'near'|'mid'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor; since #217
+ * rocks: 'near'|'mid'|'far', units: 'near'|'mid'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor; since #217
  * the big rocks and the buildings in MID_KINDS switch there with the trees; what has no mid model, such as the small stones,
- * stays near), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank` (tankLodDistanceFor). It says what a prop or unit at that distance shows; further ones can already be one level on.
+ * stays near), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors), `tank` (tankLodDistanceFor)
+ * and `unitMid` (unitMidDistanceFor, #238: where a unit with an lod3 goes to its medium model; Infinity while no model has an
+ * lod3, so units read near then far as before). It says what a prop or unit at that distance shows (a unit without an lod3
+ * has no medium level); further ones can already be one level on.
  */
-export function lodLevelsAt(d, { mid = Infinity, far = LOD_DISTANCE, imp = Infinity, tank = LOD_DISTANCE } = {}) {
+export function lodLevelsAt(d, { mid = Infinity, far = LOD_DISTANCE, imp = Infinity, tank = LOD_DISTANCE, unitMid = Infinity } = {}) {
   const rocks = d >= far ? 'far' : d >= mid ? 'mid' : 'near';
-  return { trees: d >= imp ? 'imp' : rocks, rocks, units: d >= tank ? 'far' : 'near' };
+  return { trees: d >= imp ? 'imp' : rocks, rocks, units: d >= tank ? 'far' : d >= unitMid ? 'mid' : 'near' };
 }
 export const CLEAR_SOFT = 0.75; // metres either side of the sun-clear height
 export const DETAIL_CELL = 32; // metres; detail props are gathered in cells of this size

@@ -297,3 +297,18 @@ test('lodLevelsAt: the level of detail a tree, rock and unit shows at a camera d
   assert.deepEqual(lodLevelsAt(200, phone), { trees: 'far', rocks: 'far', units: 'near' });
   assert.deepEqual(lodLevelsAt(350, phone), { trees: 'imp', rocks: 'far', units: 'far' });
 });
+
+test('unitMidDistanceFor (#238): where a unit with an lod3 goes to its medium model', async () => {
+  const { unitMidDistanceFor, lodLevelsAt, UNIT_MID_FULL, screenDistanceFor, LOD_DISTANCE } = await import('../src/render/props_layout.js');
+  assert.equal(unitMidDistanceFor('full', 1800), UNIT_MID_FULL, 'the laptop: a fixed distance (its rocks have no mid model)');
+  assert.equal(unitMidDistanceFor('screen', 790), screenDistanceFor('screen', 790), 'a phone: where the rocks and trees go to mid');
+  assert.ok(unitMidDistanceFor('screen', 790) < LOD_DISTANCE);
+  assert.equal(unitMidDistanceFor('screen', 1800), 240, 'never beyond 0.8 of the far switch');
+  assert.equal(unitMidDistanceFor('full', 1800, 100), 80, 'a far switch set nearer (?tanklod=screen) takes the medium one with it');
+  assert.equal(unitMidDistanceFor('full', 1800, 0), 0);
+  assert.equal(unitMidDistanceFor('full', 1800, Infinity), Infinity, 'near only stays near only');
+  // the readout: units read mid between the two switches, and as before while no model has an lod3 (unitMid Infinity)
+  assert.deepEqual(lodLevelsAt(150, { tank: 300, unitMid: 131 }), { trees: 'near', rocks: 'near', units: 'mid' });
+  assert.deepEqual(lodLevelsAt(310, { tank: 300, unitMid: 131 }).units, 'far');
+  assert.equal(lodLevelsAt(250).units, 'near');
+});
