@@ -27,4 +27,4 @@ p5_ring_dark = cyl(0.95, 0.1, segs=6, at=(2.6, -4, 3.8)) | mat("p5_dark", color=
 p7_turret = slab_y([(-6.3, 0.6), (-3.3, 0.6), (-3.3, 1.2), (-4.1, 1.65), (-6.1, 1.65)], -5.0, -3.0) | mat("p7_primer", color=(0.44, 0.28, 0.22))
 p5_links = [box(4.9, 0.62, 0.16, at=(3.75, y, 0.25)) for y in [-5.2, -2.95]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
 # the working lamp: green glass on a short mast; the game lights it (src/render/signal_lamps.js at POWER_MODELS.lamp)
-p5_signal = box(0.4, 0.4, 1.8, at=(6.95, 4.85, 6.1)) | mat("p5_signal", color=(0.12, 0.23, 0.16))
+p5_signal = box(0.4, 0.4, 1.8, at=(6.95, -0.85, 6.1)) | mat("p5_signal", color=(0.12, 0.23, 0.16))
