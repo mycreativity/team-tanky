@@ -1,5 +1,5 @@
 // valley_01, the closed valley (levels/valley_01/build.py; the design in wiki Spec-2026-12-16-mule-builder-design, "The
-// field"): it loads, its slopes alone close it with room to spare, units can reach 9.3 hectares and nothing beyond, there
+// field"): it loads, its slopes alone close it with room to spare, units can reach 9.1 hectares and nothing beyond, there
 // is no sea, both sides are equally far from everything within 5 %, and both can build about as much.
 
 import { test } from 'node:test';
@@ -25,7 +25,7 @@ const NAME = 'valley_01', ROOT = new URL('..', import.meta.url).pathname;
 const VILLAGE = { x: 231, z: 144 }, BRIDGE = { x: 236, z: 58 }, OASIS = { x: 352, z: 76 };
 const POOLS = [{ x: 128, z: 76 }, { x: 166, z: 210 }, { x: 100, z: 208 }];
 const FAIR = 0.05, SPOTS = 0.1;
-const HA = 9.35, HA_BARE = 9.72; // hectares reachable: as built, and without props and buildings
+const HA = 9.08, HA_BARE = 9.45; // hectares reachable: as built, and without props and buildings
 const TOP = 8.1; // metres: nothing that can be reached lies higher
 const EDGE = 6; // metres from the level's edge no unit comes
 // A gate across the valley at x 160 and one at x 310, where the three roads pass.
@@ -72,11 +72,11 @@ function feet(step) {
   });
   return out;
 }
-const GULLIES = [{ x: 221, z: 0 }, { x: 239, z: 294 }]; // the level's edge beyond the riverbed's two ends
+const GULLIES = [{ x: 221, z: 12 }, { x: 239, z: 284 }]; // the level's edge beyond the riverbed's two ends
 
-test('valley_01: the level folder: 460 x 295 m, seen from behind the starts, a field of about 410 x 245 m', () => {
+test('valley_01: the level folder: 436 x 272 m, seen from behind the starts, a field of about 410 x 245 m', () => {
   assert.equal(level.name, NAME);
-  assert.deepEqual([level.width, level.depth], [460, 295]);
+  assert.deepEqual([level.minX, level.minZ, level.width, level.depth], [14, 12, 436, 272]);
   assert.equal(level.camera, 'behind');
   const f = level.field;
   assert.ok(Math.abs(f.maxX - f.minX - 410) <= 5 && Math.abs(f.maxZ - f.minZ - 245) <= 5, JSON.stringify(f));
@@ -88,7 +88,7 @@ test('valley_01: breaks no rule of the level check, and its base sites pass tool
   assert.deepEqual(checkSites(level, level.baseSites), []);
 });
 
-test('valley_01: units reach 9.3 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
+test('valley_01: units reach 9.1 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
   const r = reach(nav);
   console.log(`# reachable ${r.ha.toFixed(2)} ha, at least ${r.edge} m from the level's edge`);
   assert.ok(r.ha >= 9 && r.ha <= HA + 0.3, `${r.ha} ha`);
@@ -169,8 +169,9 @@ test('valley_01: the riverbed is dry, drivable from gully to gully, crossed anyw
   assert.ok(lowest > 0.4, `the bed holds water: ${lowest.toFixed(2)} m`);
   for (const g of GULLIES) {
     let z = g.z;
-    while (regionAt(nav, g.x, z) !== home) z += g.z ? -0.5 : 0.5;
-    assert.ok(sampleHeight(level, g.x, z + (g.z ? 10 : -10)) - sampleHeight(level, g.x, z) > 5, `the gully at (${g.x}, ${z}) ends in a slope`);
+    const out = Math.sign(g.z - 147);
+    while (regionAt(nav, g.x, z) !== home) z -= out / 2;
+    assert.ok(sampleHeight(level, g.x, z + 5 * out) - sampleHeight(level, g.x, z) > 5, `the gully at (${g.x}, ${z}) ends in a slope`);
   }
   assert.ok(joined(variant(nav, (n) => { for (const p of [BRIDGE, { x: 260, z: 141 }, { x: 244, z: 231 }]) closeBox(n, box(p, 14)); }), level));
 });
@@ -261,6 +262,13 @@ test('valley_01: as many spots to build on for both sides, within 10 %', () => {
   const w = [0, 1].map((s) => pickSite(m, s, 'workshop', 'behind')), t = [0, 1].map((s) => time(baseOf(level, 1 - s), w[s]));
   console.log(`# the computer's Workshops at ${w.map((p) => `(${p.x.toFixed(0)}, ${p.z.toFixed(0)})`).join(' and ')}, ${t.map((v) => v.toFixed(1)).join(' and ')} s from the enemy's start`);
   assert.ok(off(...t) <= FAIR, `${t}`);
+});
+
+test('valley_01: the rim is a narrow strip with few props: the level ends 10 to 12 m beyond the foot where the field comes near it', () => {
+  const beyond = level.props.filter((p) => !inBox({ x0: level.field.minX, x1: level.field.maxX, z0: level.field.minZ, z1: level.field.maxZ }, p.x, p.z));
+  console.log(`# ${level.props.length} props, ${beyond.length} of them outside the field`);
+  assert.ok(level.props.length <= 2100 && beyond.length <= 80, `${level.props.length} props, ${beyond.length} outside the field`);
+  assert.ok(!beyond.some((p) => /^(stone|tuft|pebbles)_/.test(p.kind) && regionAt(nav, p.x, p.z) !== home), 'no small stones or tufts on the rim');
 });
 
 test('valley_01: no building stands on the slopes, above them or outside the level', () => {
