@@ -1,0 +1,6 @@
+# Block-out of the power cable (#239, part of #224): one piece of 10 m lying on the ground, from the origin along +X.
+# Frame: Z up, metres, the ground at z = 0. Both ends are straight along X at y = 0, so pieces join end to end.
+# The idea: a thick dark cable with a pale clamp every 2.5 m; from above it reads as a dotted line, like nothing else on the ground.
+# 0.52 m wide: about 2 pixels at a view of 200 m on a phone. It has no thickness for driving.
+p1_cable = tube([(0, 0, 0.04), (1.2, 0.02, 0.04), (3.0, 0.2, 0.04), (5.0, 0, 0.04), (7.0, -0.2, 0.04), (8.8, -0.02, 0.04), (10, 0, 0.04)], r=0.26, segs=8) | mat("p1_rubber", color=(0.13, 0.13, 0.13)) | smooth(60)
+p5_clamps = box(0.4, 0.8, 0.36, at=[(1.25, 0.03, 0.16), (3.75, 0.13, 0.16), (6.25, -0.13, 0.16), (8.75, -0.03, 0.16)]) | mat("p5_clamp", color=(0.80, 0.78, 0.68))
