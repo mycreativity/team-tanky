@@ -33,6 +33,7 @@ export const REASONS = {
   water: 'Too wet to build on',
   steep: 'Too steep',
   blocked: 'Rocks or trees in the way',
+  building: 'Another building is in the way',
   unreachable: 'Units cannot get here',
   unit: 'A unit is in the way',
   door: 'Too close to a door',

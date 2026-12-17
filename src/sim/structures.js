@@ -52,6 +52,7 @@
 //     no cover (combat.js amongTrees skips nav.felled; issue #33), and never blocked sight. A pine a building clears is gone in the
 //     one tree model too (destruction.js clearTree, issue #77: 'shattered', nothing to show), so no blast breaks it again.
 //   - 'unit': no live unit or wreck within the footprint plus its body radius plus TANK_RADIUS;
+//   - 'building': an own building (not a ruin) within minGap plus a tank's radius of the footprint, named before the ground check;
 //   - 'door': a building with doors (doors.js) keeps its apron: every other footprint plus minGap stays APRON metres from the point
 //     DOOR_OUT in front of each door, so no unit drives out into a wall. It holds both ways (the new building's doors, and those of
 //     every own building that is no ruin), and the ground DOOR_OUT metres outside the new building's doors must be drivable;
@@ -364,6 +365,9 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
     const foe = baseOf(level, 1 - side), near = RULES.build.enemyStart;
     if (baseDistance(fp, foe.x, foe.z) < near) return no('start', (c) => Math.hypot(c.x - foe.x, c.z - foe.z) < near + SQUARE);
   }
+  // Another own building too near is named as such, not as "rocks or trees" (the ground check below counts a building's cells as blocked).
+  const near = structures.find((k) => k.side === side && !k.ruin && Object.hasOwn(STRUCTURES, k.kind) && apart(fp, footprint(level, k.kind, k.x, k.z, k.dir ?? 0)) < gap + TANK_RADIUS);
+  if (near) return no('building', (c) => baseDistance(footprint(level, near.kind, near.x, near.z, near.dir ?? 0), c.x, c.z) < gap + TANK_RADIUS + SQUARE);
   const region = homeRegion(known, nav, side);
   // The pines this one would fell (not the ones already gone); more than fellMax (a wood) refuse, also for the computer's strict rules.
   const trees = propsUnder(level, fp).trees.filter((t) => !nav.felled?.has(t.id));

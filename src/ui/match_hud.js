@@ -79,10 +79,16 @@ const hqPercent = (hp) => (Number.isFinite(hp) ? Math.round(100 * Math.min(1, Ma
  * Into `out` [side 0, side 1] the hit points of each side's HQ among the known `structures`: the standing one's (rising or finished), 0 when
  * only ruins are known, null when none is known (the meter then stays full). Returns `out`; allocates nothing.
  */
+/** The `out` arrays of hqLeftInto -> [side 0, side 1] whether that side's HQ was ever finished (kept apart so `out` stays a plain pair). */
+const STOOD = new WeakMap();
+export const hqStood = (out) => STOOD.get(out) ?? null;
 export function hqLeftInto(out, structures) {
   out[0] = out[1] = null;
+  let stood = STOOD.get(out); if (!stood) STOOD.set(out, stood = [false, false]); // issue #236: whether a side's HQ was ever finished (a ruin keeps `built`): the end card's "lost its last Mule before its HQ stood"
+  stood[0] = stood[1] = false;
   for (const s of structures) {
     if (s.kind !== 'hq') continue;
+    if (s.built >= 1) stood[s.side] = true;
     if (!s.ruin) out[s.side] = s.hp;
     else if (out[s.side] === null) out[s.side] = 0;
   }
@@ -145,17 +151,19 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime, hq =
   if (!result) return '';
   const won = result.winner === side;
   // Issue #236: `hq` [hp0, hp1] (hqLeftInto) is null for a side that never had an HQ: it lost its last Mule before the first one stood, or never built one.
-  const never = (result.winner === 0 || result.winner === 1) && hq?.[won ? 1 - side : side] === null;
+  const loser = won ? 1 - side : side, decided = result.winner === 0 || result.winner === 1;
+  const never = decided && hq?.[loser] === null; // never had an HQ at all
+  const unfinished = decided && (hqStood(hq) ? !hqStood(hq)[loser] : never); // its HQ never stood: still rising, or none (a Mule death before the first HQ was finished ends the match)
   switch (result.reason) {
     case 'base':
-      if (never) return won ? 'The enemy lost its last Mule before its HQ stood.' : 'You lost your last Mule before your HQ stood.';
+      if (unfinished) return won ? 'The enemy lost its last Mule before its HQ stood.' : 'You lost your last Mule before your HQ stood.';
       return won ? 'The enemy base is destroyed.' : 'Your base is destroyed.'; // story 11: the HQ, the Workshop and the Tank Works
     case 'damage': // story 11: the damage to every building that counts (HQ, Workshop, Tank Works); no winner: equal
       if (result.winner !== 0 && result.winner !== 1) return 'Time ran out with equal damage on both sides.';
       if (never) return won ? 'Time ran out; the enemy never built an HQ.' : 'Time ran out; you never built an HQ.';
       return won
-        ? 'Time ran out; the enemy buildings had taken more damage.'
-        : 'Time ran out; your buildings had taken more damage.';
+        ? 'Time ran out; the enemy HQ, Workshop and Tank Works had taken more damage.'
+        : 'Time ran out; your HQ, Workshop and Tank Works had taken more damage.';
     case 'left': // #176: the other player left the running match
       return won ? 'Your opponent left the match.' : 'You left the match.';
     case 'draw':

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, hqLeftInto, hqShares, timeLeft, resultTitle, resultKicker, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
+import { hqStood, formatClock, hqLeftInto, hqShares, timeLeft, resultTitle, resultKicker, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
 import { healthBar, healthBarInto, unitBarInto, barColour, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
@@ -27,8 +27,8 @@ test('the end screen\'s title and reason', () => {
   assert.equal(resultTitle(null, 0), '');
   assert.match(reasonText(won, 0, 100), /The enemy base is destroyed/);
   assert.match(reasonText(won, 1, 100), /Your base is destroyed/);
-  assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /enemy buildings had taken more damage/);
-  assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /your buildings had taken more damage/);
+  assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /enemy HQ, Workshop and Tank Works had taken more damage/);
+  assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /your HQ, Workshop and Tank Works had taken more damage/);
   assert.match(reasonText({ winner: null, reason: 'damage' }, 0, 900), /equal damage/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 120), /same moment/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 900), /same moment/, 'a wipe in the clock\'s last step is still a wipe (the reason decides, not the time)');
@@ -189,4 +189,15 @@ test('issue #236: the end card says when the loser never had an HQ', () => {
   assert.equal(reasonText(dmg, 0, 100, undefined, [null, 800]), 'Time ran out; you never built an HQ.');
   assert.equal(reasonText({ winner: 0, reason: 'damage' }, 0, 100, undefined, [800, null]), 'Time ran out; the enemy never built an HQ.');
   assert.equal(reasonText(lost, 0, 100, undefined, [0, 800]), 'Your base is destroyed.', 'an HQ that fell is the usual text');
+});
+
+test('issue #236: an HQ that was only rising counts as not stood; the text names what the rule counts', () => {
+  const out = [null, null];
+  hqLeftInto(out, [{ kind: 'hq', side: 0, hp: 500, built: 0.4, ruin: false }, { kind: 'hq', side: 1, hp: 1500, built: 1, ruin: false }]);
+  assert.deepEqual(hqStood(out), [false, true]);
+  assert.equal(reasonText({ winner: 1, reason: 'base' }, 0, 100, undefined, out), 'You lost your last Mule before your HQ stood.');
+  const done = [null, null];
+  hqLeftInto(done, [{ kind: 'hq', side: 0, hp: 0, built: 1, ruin: true }, { kind: 'hq', side: 1, hp: 1500, built: 1, ruin: false }]);
+  assert.equal(reasonText({ winner: 1, reason: 'base' }, 0, 100, undefined, done), 'Your base is destroyed.');
+  assert.match(reasonText({ winner: 1, reason: 'damage' }, 0, 100, undefined, done), /HQ, Workshop and Tank Works/);
 });

@@ -83,8 +83,8 @@ export function helpText(key, table = RULES.damageTable) {
   if (type === 'structure' && STRUCTURES[id]) {
     const r = RULES.structure?.[id] ?? {}, gun = r.range ? `, range ${r.range} m, damage ${r.damage}` : '';
     const role = typeof STRUCTURE_ROLE[id] === 'function' ? STRUCTURE_ROLE[id]() : STRUCTURE_ROLE[id] ?? '';
-    const price = id === 'hq' ? `Cost ${formatPrice(r.firstCost)} the first time (${r.firstBuildTime} s), then ${formatPrice(r.cost)}` : `Cost ${formatPrice(r.cost)}`;
-    return `${structureName(id)}. ${role} ${price}, hp ${r.hp}${gun}, builds in ${id === 'hq' ? r.buildTime : r.buildTime} s.${tail(counterText(id, table))} Buildings cannot be repaired; one that falls stays as a ruin that nobody can clear or build on.`;
+    const price = id === 'hq' ? `Cost ${formatPrice(r.firstCost)} the first time, then ${formatPrice(r.cost)}` : `Cost ${formatPrice(r.cost)}`;
+    return `${structureName(id)}. ${role} ${price}, hp ${r.hp}${gun}, builds in ${id === 'hq' ? `${r.firstBuildTime} s the first time, then ${r.buildTime} s` : `${r.buildTime} s`}.${tail(counterText(id, table))} Buildings cannot be repaired; one that falls stays as a ruin that nobody can clear or build on.`;
   }
   if (type === 'option' && OPTION[id]) return typeof OPTION[id] === 'function' ? OPTION[id]() : OPTION[id];
   if (type === 'close') return 'Close this menu (Esc). A tap on the ground closes it too.';

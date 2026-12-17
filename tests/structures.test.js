@@ -106,8 +106,8 @@ test('canPlace refuses steep or wet ground, a tank or a wreck, another building 
   assert.equal(why(SPOT.x, SPOT.z), 'unit', 'a wreck lies there');
   m.wrecks.length = 0;
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
-  assert.equal(why(SPOT.x, SPOT.z), 'blocked', 'taken');
-  assert.equal(why(SPOT.x + 8, SPOT.z), 'blocked', 'too close to the other building');
+  assert.equal(why(SPOT.x, SPOT.z), 'building', 'taken by an own building: named, not "rocks or trees" (#236)');
+  assert.equal(why(SPOT.x + 8, SPOT.z), 'building', 'too close to the other building');
 });
 
 /** Makes the test kind 4 m deep and as wide as the drivable gap at (x, z) across z; returns the gap's centre. */
@@ -374,7 +374,7 @@ test('placing through the fog: an unseen enemy unit does not refuse the spot (it
   const foe = placedIn(m), money = m.money[0], count = m.structures.length;
   assert.equal(foe.seen[0], false);
   assert.deepEqual(canPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: true, reason: null, cells: [] }, 'nothing tells of it');
-  assert.equal(canPlace(m, 1, 'test', SPOT.x, SPOT.z).reason, 'blocked', 'its own side knows');
+  assert.equal(canPlace(m, 1, 'test', SPOT.x, SPOT.z).reason, 'building', 'its own side knows');
   assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: false, reason: 'blocked' }, 'the work cannot start');
   assert.deepEqual([m.money[0], m.structures.length], [money, count], 'nothing paid or built');
   assert.equal(foe.seen[0], true, 'found');

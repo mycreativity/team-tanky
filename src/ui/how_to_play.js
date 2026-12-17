@@ -29,7 +29,7 @@ export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair and it goes 
 export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${REPAIR_NOTE}`;
 
 /** The goal line under the title. */
-export const GOAL = 'You start with one Mule and no base. Once your HQ stands, you lose when your HQ, Workshop and Tank Works are all gone, so destroy the enemy\'s. Lose your last Mule before your first HQ stands and you lose at once. If 15 minutes run out first, the side whose buildings took more damage loses.';
+export const GOAL = 'You start with one Mule and no base. Once your HQ stands, you lose when your HQ, Workshop and Tank Works are all gone, so destroy the enemy\'s. Lose your last Mule before your first HQ stands and you lose at once. If 15 minutes run out first, the side whose HQ, Workshop and Tank Works took more damage loses.';
 /** The Tanks tab's line over the symbol list. */
 export const SYMBOLS_NOTE = 'Symbols over the units when zoomed out (Settings, Display, Unit symbols when zoomed out):';
 /** The ring legend: the Controls tab's last card ("Rings: " is its title). */
@@ -82,7 +82,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Build with the Mule',
-    text: `Select the Mule and pick a building: it drives there and builds, and you pay as it works. Buy more Mules at the HQ: every Mule builds, each on its own job. A building that falls leaves a ruin for good: nobody builds there again. Keep ${RULES.build.enemyStart} m from the enemy start with the HQ and a Plant.`,
+    text: `Select the Mule and pick a building: you pay the whole price (and any cable) when the Mule sets off, and get it back only if you stop the job before the work starts; the Mule drives there and builds. Buy more Mules at the HQ: every Mule builds, each on its own job. A building that falls leaves a ruin for good: nobody builds there again. Keep ${RULES.build.enemyStart} m from the enemy start with the HQ and a Plant.`,
     art: svg(`${MULE_ART(26, 44)}<path class="htp-route" d="M40 44H62"/>${BASE_ART(86, 34, 'htp-you')}${TAP(86, 38)}`),
   },
   {
