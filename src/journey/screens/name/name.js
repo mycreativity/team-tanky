@@ -1,0 +1,85 @@
+// J02a and J02c: your name (#273). The name is checked while typing (model.js: a pause, the last answer wins); Next works when the text is
+// free; a taken name brings three free ones, one tap away. The field, the message and Next sit in the top half, because the phone's
+// keyboard covers the rest. The player exists already (J01 made it, with a call sign of the server): the field starts with a name
+// from today's game ('tanky.profile'), else with that call sign.
+
+import { h, plate, iconButton, glyph } from '../../ui/index.js';
+import { icon } from '../../../ui/icons.js';
+import { createNameField, nameFromStorage, HELP } from './model.js';
+import { after } from '../start/model.js';
+
+const MARK = { free: ['FREE', 'check'], taken: ['TAKEN', 'close'] };
+const small = (name, size) => h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, size) });
+
+export default {
+  route: 'name', kind: 'screen', css: new URL('./name.css', import.meta.url).href, stage: { frame: 'dim', quiet: true },
+  create({ router, store, actions, toast, params }) {
+    const input = h('input', {
+      class: 'name-input', type: 'text', maxlength: 32, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
+      enterkeyhint: 'next', 'aria-label': 'Your name', 'aria-describedby': 'name-message',
+    });
+    const status = h('span', { class: 'name-status', 'aria-hidden': 'true' });
+    const message = h('p', { class: 'name-message', id: 'name-message', role: 'status', 'aria-live': 'polite' }, HELP);
+    const suggest = h('div', { class: 'name-suggest' });
+    const next = plate({ label: 'Next', tone: 'yellow', onTap: submit });
+    const grey = plate({ label: 'Next', tone: 'steel', disabled: true });
+    const field = h('div', { class: 'name-field j-frame' }, input, status);
+    const el = h('section', { class: 'name', 'aria-label': 'Your name' },
+      h('div', { class: 'name-ground' }),
+      h('img', { class: 'name-figure', src: 'assets/ui/journey/figure-rookie.webp', alt: '' }),
+      h('div', { class: 'j-safe' },
+        h('h1', { class: 'name-title' }, 'What do they call you?'),
+        h('p', { class: 'name-lead' }, 'Other players see this name. It is yours alone.'),
+        field, message, suggest,
+        h('div', { class: 'name-next' }, next, grey)));
+
+    const field$ = createNameField({
+      check: (name) => actions.checkName(name),
+      onChange(s) {
+        el.dataset.status = s.status;
+        field.classList.toggle('is-bad', s.status === 'taken' || s.status === 'form' || s.status === 'trouble');
+        field.classList.toggle('is-free', s.status === 'free');
+        message.textContent = s.message || HELP;
+        message.classList.toggle('is-bad', !!s.message);
+        const [word, glyphName] = MARK[s.status] ?? [];
+        status.replaceChildren(...(word ? [small(glyphName, 18), word] : []));
+        suggest.replaceChildren(...s.names.map((name) => h('button', { type: 'button', class: 'name-pick j-frame', onclick: () => pick(name) }, name)));
+        draw();
+      },
+    });
+
+    function draw() {
+      const ok = field$.state.canNext && store.get().busy !== 'name';
+      next.hidden = !ok;
+      grey.hidden = ok;
+      next.classList.toggle('is-busy', store.get().busy === 'name');
+    }
+    function pick(name) { input.value = name; field$.input(name, { now: true }); input.focus({ preventScroll: true }); }
+
+    async function submit() {
+      const name = field$.name;
+      if (!name || !field$.state.canNext || store.get().busy) return;
+      const answer = await actions.setName(name);
+      if (answer.error === 'busy') return;
+      if (answer.ok) { router.replace(after(store.get().player)); return; }
+      if (answer.error === 'offline' || answer.error === 'timeout') toast('No connection. Nothing changed.');
+      field$.apply(answer.error, answer);
+    }
+
+    input.addEventListener('input', () => field$.input(input.value));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    let off = null;
+    return {
+      el,
+      mount() {
+        const start = params?.name ?? nameFromStorage(globalThis.localStorage) ?? store.get().player?.name ?? '';
+        input.value = start;
+        field$.input(start, { now: true });
+        off = store.on((s) => s.conn, (conn) => { if (conn === 'online') field$.recheck(); });
+        if (!params?.name) input.focus({ preventScroll: true });
+      },
+      refresh() { draw(); },
+      unmount() { off?.(); field$.destroy(); },
+    };
+  },
+};

@@ -15,6 +15,8 @@
 //              reload into a downloaded bundle can fail, the page stays white, the plugin rolls back
 //              and blocks the bundle (#120). The bundle is set as the next and RESTART_TEXT asks the
 //              player to close and reopen the app; it applies at that start, as mid-match on Android.
+//   update     an optional `update` in the options is the page's J00b (#273): {askAbove, decided(), confirm(bytes), begin({total}),
+//              progress({done, total}), end('done' | 'declined' | 'failed')}. The size is what the new manifest has that the running one has not.
 //   appReload  a redeploy (onRestart) or a server on another protocol (onOutdated): a check, then
 //              the new bundle, or location.reload() for a redeploy; on a protocol mismatch with no
 //              new bundle a reload would bring the same old files back, so "Updating…" and Play held.
@@ -58,6 +60,23 @@ function latestOf(json) {
   return { bundleId, url, protocol, minShell: Number(minShell) || 0 };
 }
 
+/**
+ * The bytes a download brings: the files of the new manifest that the running bundle does not have (same path and checksum). When the running
+ * manifest cannot be read it is all of them, which is the most it can be; 0 when the new one cannot be read (then nothing is asked).
+ */
+export async function downloadSize({ fetchJson, fetchText, url }) {
+  try {
+    const items = await fetchJson(url);
+    if (!Array.isArray(items)) return 0;
+    let have = [];
+    try { have = JSON.parse(await fetchText?.(`./${MANIFEST_FILE}`)); } catch { have = []; }
+    const known = new Set((Array.isArray(have) ? have : []).map((i) => `${i.href}#${i.checksum}`));
+    return items.filter((i) => !known.has(`${i.href}#${i.checksum}`)).reduce((n, i) => n + (Number(i.sizeInBytes) || 0), 0);
+  } catch {
+    return 0;
+  }
+}
+
 /** The id of the running bundle, from its own manifest file (as server/app_bundle.js computes it), or null. */
 export async function ownBundleId({ fetchText, digest }) {
   try {
@@ -77,7 +96,7 @@ export async function ownBundleId({ fetchText, digest }) {
  * @param {{ownId?: () => Promise<string|null>}} opts  the running bundle's own id (ownBundleId), else getCurrentBundle's
  * @returns {Promise<{action: string, bundleId?: string}>}
  */
-export async function checkForUpdate({ LiveUpdate, fetchJson, protocol, base, ownId = async () => null }) {
+export async function checkForUpdate({ LiveUpdate, fetchJson, fetchText = null, protocol, base, ownId = async () => null, update = null }) {
   const { bundleId: reported = null } = (await LiveUpdate.getCurrentBundle()) ?? {};
   const { bundleIds: blocked = [] } = (await LiveUpdate.getBlockedBundles()) ?? {};
   const { versionCode } = (await LiveUpdate.getVersionCode()) ?? {};
@@ -89,7 +108,23 @@ export async function checkForUpdate({ LiveUpdate, fetchJson, protocol, base, ow
   const current = latest && (own === latest.bundleId || reported === latest.bundleId) ? latest.bundleId : own ?? reported;
   const { action } = decideUpdate({ current, latest, blocked: blocked ?? [], shell: Number(versionCode), protocol });
   if (action !== 'download') return { action };
-  try {
+  if (update) {
+    const total = await downloadSize({ fetchJson, fetchText, url: latest.url });
+    update.decided?.();
+    if (total > (update.askAbove ?? Infinity) && !(await update.confirm?.(total))) { update.end?.('declined'); return { action: 'none' }; }
+    update.begin?.({ total });
+    let listener = null;
+    try { listener = await LiveUpdate.addListener?.('downloadBundleProgress', (e) => update.progress?.({ done: e?.downloadedBytes ?? 0, total: e?.totalBytes || total })); } catch { listener = null; }
+    try {
+      await LiveUpdate.downloadBundle({ artifactType: 'manifest', bundleId: latest.bundleId, url: latest.url });
+    } catch (err) {
+      console.warn('live update: the download failed:', err);
+      update.end?.('failed');
+      return { action: 'none' };
+    } finally { try { await listener?.remove?.(); } catch { /* gone already */ } }
+    update.progress?.({ done: total, total });
+    update.end?.('done');
+  } else try {
     await LiveUpdate.downloadBundle({ artifactType: 'manifest', bundleId: latest.bundleId, url: latest.url });
   } catch (err) {
     console.warn('live update: the download failed:', err);
@@ -145,7 +180,7 @@ function check(LiveUpdate, g, opts) {
     if (!(await ensureReady(LiveUpdate))) return null;
     try {
       const r = await checkForUpdate({
-        LiveUpdate, fetchJson: d.fetchJson, protocol: PROTOCOL_VERSION, base: serverBase(g),
+        LiveUpdate, fetchJson: d.fetchJson, fetchText: d.fetchText, update: d.update, protocol: PROTOCOL_VERSION, base: serverBase(g),
         ownId: () => ownBundleId({ fetchText: d.fetchText, digest: d.digest }),
       });
       if (r.action === 'download') nextSet.set(LiveUpdate, r.bundleId);
@@ -154,7 +189,7 @@ function check(LiveUpdate, g, opts) {
       console.warn('live update: the check failed:', err);
       return null;
     }
-  })().finally(() => checking.delete(LiveUpdate));
+  })().finally(() => { checking.delete(LiveUpdate); d.update?.decided?.(); });
   checking.set(LiveUpdate, run);
   return run;
 }

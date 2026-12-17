@@ -21,8 +21,10 @@
   --j-bay-tag: #2b271f;
   --j-bay-shade: rgba(10, 11, 12, 0.24);        /* over the hazard stripes under [Into battle] */
   --j-free: #14171a;
+  --j-track: #000;                              /* the empty part of the opening's bar */
   --j-tank-off: #7a8088;                        /* the grey tank of a unit without a picture, an unlit level bar */
   --j-good: #7ddc8c;
+  --j-faint: #77767a;                           /* the least words of the opening */
   --j-ink: #101112;                             /* words on yellow and on bone */
   --j-dim: #a3a29e;                             /* second-rank words on a panel */
   --j-scrim: rgba(13, 16, 19, 0.66);
@@ -32,6 +34,9 @@
   --j-words-yellow: 0 1px 0 rgba(255, 255, 255, 0.25);
   --j-unit-shadow: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5)) brightness(1.12);
   --j-lamp: drop-shadow(0 0 9px rgba(255, 160, 60, 0.55));
+  --j-start-fade: rgba(16, 17, 18, 0.82);      /* the left of the start picture, under the words */
+  --j-name-shade: rgba(16, 17, 18, 0.66);      /* the aerial picture behind the name */
+  --j-flag: #1d3557;                           /* the cloth of the flag in the still hangar */
   --j-fast: 90ms ease-out;
   --j-move: 250ms ease-out;
 }

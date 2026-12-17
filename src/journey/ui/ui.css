@@ -11,12 +11,18 @@
 .j-icon svg { display: block; }
 
 /* ---- A cut shape that works in every browser (corner-shape does not yet): the fill and the line are layers, so a badge may stick out. */
-.j-panel, .tile-body, .place .tile-body, .tab, .j-badge, .j-strip, .j-toast, .j-cut {
+.j-panel, .tile-body, .place .tile-body, .tab, .j-badge, .j-strip, .j-toast, .j-cut, .j-frame {
   --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
   --k: calc(var(--cut) + var(--line) * 0.414);
   --n: calc(100% - var(--line));
   --ring: polygon(evenodd, var(--o), var(--k) var(--line), calc(100% - var(--k)) var(--line), var(--n) var(--k), var(--n) calc(100% - var(--k)), calc(100% - var(--k)) var(--n), var(--k) var(--n), var(--line) calc(100% - var(--k)), var(--line) var(--k), var(--k) var(--line));
 }
+
+/* A cut frame for a field or a button: a fill and a line in one shape. --cut, --line, --fill and --edge are the user's. */
+.j-frame { position: relative; isolation: isolate; }
+.j-frame::before, .j-frame::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.j-frame::before { clip-path: polygon(var(--o)); background: var(--fill, var(--j-tile)); }
+.j-frame::after { clip-path: var(--ring); background: var(--edge, var(--j-tile-line)); }
 
 /* ---- Plates */
 .plate, .profile-plate, .parts-plate { position: relative; display: inline-grid; isolation: isolate; flex: none; }
