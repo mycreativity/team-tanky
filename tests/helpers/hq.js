@@ -1,0 +1,33 @@
+// HQs for tests: the game starts without one, most rules need one standing.
+import { STRUCTURES, addStructure, footprint, frontDir, hqOf } from '../../src/sim/structures.js';
+import { structureMaxHp } from '../../src/sim/structures.js';
+import { baseOf, createMatch } from '../../src/sim/match.js';
+
+/**
+ * A finished building of `kind` for `side` with its centre at (x, z) (snapped), front `dir` (default: towards the enemy's start).
+ * No placing rule is checked and nothing is paid; its 'placed' event is dropped.
+ */
+export function giveBuilding(match, side, kind, x, z, dir = frontDir(match.level, side)) {
+  const from = match.events.length;
+  const s = addStructure(match, side, kind, footprint(match.level, kind, x, z, dir), { cost: 0, buildTime: 1 });
+  s.built = 1; s.hp = structureMaxHp(s);
+  match.events.length = from;
+  return s;
+}
+
+/** A finished HQ for `side` `back` metres behind its start point, as the old base buildings stood; returns it. */
+export function giveHq(match, side, { back = 16, dir = frontDir(match.level, side) } = {}) {
+  const base = baseOf(match.level, side), h = dir * Math.PI / 2;
+  return giveBuilding(match, side, 'hq', base.x - Math.cos(h) * back, base.z - Math.sin(h) * back, dir);
+}
+
+/** createMatch without the Mules of the start, both sides with a finished HQ (hqs: false: none). Ids start at 1, as if nothing had stood there. */
+export function hqMatch(level, nav, { hqs = true, ...opts } = {}) {
+  const match = createMatch(level, nav, opts);
+  match.tanks = []; match.nextId = 1; match.serials = [0, 0];
+  if (hqs && STRUCTURES.hq) for (const side of [0, 1]) giveHq(match, side);
+  return match;
+}
+
+/** Both sides' HQs, [side 0's, side 1's]. */
+export const hqsOf = (match) => [hqOf(match, 0), hqOf(match, 1)];

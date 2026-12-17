@@ -54,8 +54,8 @@
 // level.js) blocks every cell whose centre lies within radius + TANK_RADIUS of it, or for a
 // rock pile with colliders within r + TANK_RADIUS of each collider circle (applyObstacles). Bushes, loose boulders, stones, tufts and rubble do not block.
 //
-// Base buildings (level.baseSites, base_sites.json): every cell whose centre lies within
-// TANK_RADIUS of a building's footprint (level.js baseDistance) is blocked (blockBases), so
+// Buildings (src/sim/structures.js): every cell whose centre lies within TANK_RADIUS of a
+// building's footprint (level.js baseDistance) is blocked when it is placed (blockBases), so
 // tanks drive round it, on the page and the server alike.
 //
 // segmentClear checks every cell the segment touches, exactly (a cell touched only at a
@@ -142,7 +142,6 @@ export function buildNavGrid(level, { maxShoreDepth = MAX_SHORE_DEPTH } = {}) {
       else if (ground < 0 || (!b.sea && b.muddy)) { nav.dry[o] = nav.speed[o]; nav.speed[o] = Math.min(nav.speed[o], waterSpeed(ground)); nav.mud[o] = 255; }
     }
   }
-  blockBases(nav, level.baseSites ?? []);
   nav.bare = Float32Array.from(nav.speed); // the grid before the props (structures.js: what a felled tree gives back)
   applyObstacles(nav, level.props);
   nav.baseSpeed = Float32Array.from(nav.speed); // the grid without wrecks: salvage.js reblockWrecks starts from it
@@ -155,7 +154,7 @@ export function waterSpeed(ground) {
   return STANDING_WATER_SPEED - (STANDING_WATER_SPEED - DEEP_WATER_SPEED) * (depth / FULL_DEPTH);
 }
 
-/** Blocks every cell within TANK_RADIUS of a base building's footprint (see the header). Call relabelRegions after. */
+/** Blocks every cell within TANK_RADIUS of each building's footprint (see the header). Call relabelRegions after. */
 export function blockBases(nav, sites) {
   for (const b of sites) {
     const reach = Math.hypot(b.length, b.width) / 2 + TANK_RADIUS;
@@ -508,6 +507,19 @@ export function mudAt(nav, x, z) {
 export function regionAt(nav, x, z, regions = nav.region) {
   const o = cellIndex(nav, x, z);
   return o < 0 ? 0 : regions[o];
+}
+
+/** The region most drivable cells within `r` metres of (x, z) belong to (a tie: the first met in scan order), 0 when none drives. */
+export function mainRegion(nav, x, z, r) {
+  const count = new Map();
+  let best = 0, most = 0;
+  forEachCellInCircle(nav, x, z, r, (o) => {
+    const k = nav.region[o];
+    if (k) count.set(k, (count.get(k) ?? 0) + 1);
+    return true;
+  });
+  for (const [k, n] of count) if (n > most) { best = k; most = n; }
+  return best;
 }
 
 /**

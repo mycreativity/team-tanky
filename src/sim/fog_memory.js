@@ -8,11 +8,11 @@
 //   ghosts      the enemy units last seen and not seen now, frozen copies ({..., memory: true}). One goes
 //               when its spot is seen and it is not (vision.js visibleTo).
 //   structures  the enemy buildings last seen (a copy each, `memory` true while not seen now): state frozen
-//               (built, hp, ruin, level, upgrade, turret). Seen = centre or a corner (structures.js footprintSeen).
+//               (built, hp, ruin, level, upgrade, turret). Seen = centre or a corner (structures.js footprintSeen); one the side is
+//               shown without seeing it (what is left once its HQ fell: structures.js `seen`) is added as it stands then.
 //   wrecks      every wreck and scrap pile as last seen; a gone or moved one changes once its spot is seen.
 //               An own unit's wreck is known where it fell. `wrecksChanged`: the list should be sent again (since
 //               settle(): one added or gone at once, moves at most every WRECK_MOVE_S).
-//   hq          [side 0, side 1] hp: the own live, the enemy's as last seen (footprintSeen).
 //   craters, soot  the marks seen ([{x, z, r}], never taken away); `fresh` the ones revealed since settle()
 //               that were made in the fog, as 'crater' / 'soot' events (the visible ones came as their own events).
 //   felled      the felled pines seen fall or seen down ([{id, t, dx, dz}] as match.felled, issue #33; a new array when
@@ -22,7 +22,7 @@
 // until then, so an extra update (the server's before a full) loses nothing for the next snapshot.
 //   tracks      the side's own track log {count, data} (drive.js layout): stamps seen when made, and the ones
 //               made in the fog once their spot is seen.
-// Known at the start: the level's scrap (side null wrecks) and both HQs (map knowledge). Hidden stamps, craters
+// Known at the start: the level's scrap (side null wrecks). Hidden stamps, craters
 // and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
 
 import { nearSight, seesTank, visibleTo } from './vision.js';
@@ -49,7 +49,6 @@ export function createFogMemory(side) {
   const met = new Set(); // wreck ids ever in match.wrecks (an own wreck is learnt once, where it fell)
   const liveIds = new Set();
   const liveWrecks = new Map(); // id -> the match's wreck, this update
-  const hq = [0, 0];
   const craters = [], soot = [], fresh = [];
   const hiddenCraters = [], hiddenSoot = [];
   let felled = []; const hiddenFelled = []; let felledAt = 0, propById = null; // felled pines (issue #33)
@@ -99,7 +98,6 @@ export function createFogMemory(side) {
     if (!started) {
       started = true;
       for (const w of match.wrecks) if (w.side === null) learnWreck(w);
-      for (let s = 0; s < 2; s++) hq[s] = match.hqs[s].hp;
       wrecksChanged = true;
     }
     // Units: a copy of every enemy seen now; the others stay frozen until their spot is seen.
@@ -127,15 +125,12 @@ export function createFogMemory(side) {
       liveIds.add(s.id);
       if (footprintSeen(match, side, s)) structs.set(s.id, { ...s, build: null, seen: null, memory: false });
       else if (structs.has(s.id)) structs.get(s.id).memory = true;
+      else if (s.seen[side] && !s.ruin) structs.set(s.id, { ...s, build: null, seen: null, memory: true });
     }
     for (const [id, c] of structs) {
       if (!liveIds.has(id) && footprintSeen(match, side, c)) { structs.delete(id); continue; } // gone, and its spot is seen
       structList.push(c);
     }
-    // HQs.
-    hq[side] = match.hqs[side].hp;
-    const foe = match.hqs[1 - side];
-    if (footprintSeen(match, side, foe)) hq[1 - side] = foe.hp;
     // Wrecks and scrap.
     liveWrecks.clear();
     for (const w of match.wrecks) {
@@ -211,7 +206,7 @@ export function createFogMemory(side) {
   }
 
   return {
-    side, hq, craters, soot, tracks, update,
+    side, craters, soot, tracks, update,
     settle() { fresh.length = 0; wrecksChanged = false; },
     get ghosts() { return ghosts; },
     get structures() { return structList; },

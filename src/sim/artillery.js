@@ -160,7 +160,6 @@ function aimScene(match, t) {
   const near = (o, scale = 1) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi && (o.revealUntil > match.time || nearSight(match, side, o.x, o.z, 0, scale)); };
   const seenNow = [];
   for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && near(o, stealthOf(o.kind)) && seesTank(match, side, o)) seenNow.push(o); // a unit at its stealth (#167)
-  for (const b of match.hqs ?? []) if (b.side === foe && b.hp > 0 && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
   for (const b of match.structures ?? []) if (b.side === foe && b.hp > 0 && !b.ruin && near(b) && visibleTo(match, side, b.x, b.z)) seenNow.push(b);
   const weapon = weaponOf(t.kind), friendly = splashFriendlyOf(t.kind);
   const hurt = (o, d) => valueOf(o) * (1 - d / splash) * damageFactor(weapon, isBuildingId(o.id) ? 'building' : armourOf(o.kind));
