@@ -22,15 +22,16 @@ import { capCount, finishedOf, hqOf, liveStructure, placeTerms } from './structu
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
 const TANK_WORKS_AT = 50; // seconds into the match from which it saves for the Tank Works: the first gun unit comes first
-const TURRETS_AT = [330, 480]; // seconds into the match from which it wants one turret, two, ...
+const TURRETS_AT = JSON.parse(globalThis.process?.env?.BOTT ?? '[330, 480]'); // seconds into the match from which it wants one turret, two, ...
 const DANGER_R = 50; // metres from an enemy gun seen lately within which no Mule is sent to build
 const DANGER_FOR = 8; // seconds such an enemy counts after it left sight
 const ROUTE_MAX = 30; // metres between two buildings a second cable may join
+const JOB_RETRY = 25; // seconds before a Mule is sent again to a building or a cut that another left without finishing (it may be out of reach)
 const ROUTE_RETRY = 45; // seconds before the second way is looked for again after a try
 const NEED = ['hq', 'workshop', 'tankWorks', 'plant']; // what to go on with first; the turrets after these
 
-/** The state of the rules for one match: since when a building is wanted, which kinds it has had, and when the second way was last tried. */
-export const createBase = () => ({ wanted: null, since: 0, had: new Set(), routeAt: 0 });
+/** The state of the rules for one match: since when a building is wanted, which kinds it has had, when the second way was last tried, and when a Mule was sent to what (id -> time). */
+export const createBase = () => ({ wanted: null, since: 0, had: new Set(), routeAt: 0, sent: new Map() });
 
 /** The own Mules, also one in a door. */
 const mulesOf = (match, side) => match.tanks.filter((t) => t.side === side && t.kind === 'salvage' && t.hp > 0);
@@ -55,16 +56,17 @@ export function baseRules(match, side, { now, known, state, placing, canTry, sit
   const kind = hq || ordered('hq') ? wanted(match, side, now, ordered) : 'hq';
   if (kind !== state.wanted) { state.wanted = kind; state.since = now; }
   const reserve = kind ? saved(match, side, kind, state, now) : 0, out = (order) => ({ order, reserve });
+  const again = (id) => now - (state.sent.get(id) ?? -Infinity) >= JOB_RETRY;
   const free = mules.some((t) => !t.jobs.length), idle = mules.some((t) => !onJob(t));
   if (idle) {
-    const left = match.structures.filter((s) => s.side === side && !s.ruin && s.built < 1 && !mules.some((t) => t.jobs.some((j) => j.structure === s.id)) && !danger(known, s, now))
+    const left = match.structures.filter((s) => s.side === side && !s.ruin && s.built < 1 && !mules.some((t) => t.jobs.some((j) => j.structure === s.id)) && again(s.id) && !danger(known, s, now))
       .sort((a, b) => need(a.kind) - need(b.kind) || a.id - b.id)[0];
-    if (left) return out({ type: 'continue', structure: left.id, why: 'continue' });
+    if (left) { state.sent.set(left.id, now); return out({ type: 'continue', structure: left.id, why: 'continue' }); }
   }
   if (free) {
     const cut = match.cables.filter((c) => c.side === side && c.b !== null && liveStructure(match, c.a) && liveStructure(match, c.b)).flatMap((c) => c.pieces)
-      .find((p) => p.hp <= 0 && !mules.some((t) => t.jobs.some((j) => j.type === 'mend' && j.piece === p.id)) && !danger(known, p, now));
-    if (cut && money >= mendCost(cut)) return out({ type: 'mend', piece: cut.id, why: 'mend' });
+      .find((p) => p.hp <= 0 && !mules.some((t) => t.jobs.some((j) => j.type === 'mend' && j.piece === p.id)) && again(p.id) && !danger(known, p, now));
+    if (cut && money >= mendCost(cut)) { state.sent.set(cut.id, now); return out({ type: 'mend', piece: cut.id, why: 'mend' }); }
   }
   if (placing) return out(null);
   if (kind && kind !== 'hq' && canTry && !ordered(kind) && money >= RULES.structure[kind].cost) {

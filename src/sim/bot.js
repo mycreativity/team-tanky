@@ -143,6 +143,8 @@ import { seesTank, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
+const P = { ...{ w0: 3, w1: 6, t1: 600, join: 3, quit: 2, beetle: 1, auto: 1, spend: 150000, mend: 0.6, waves: 0, gate: 1, flank: 0.67, span: 0.33 }, ...JSON.parse(globalThis.process?.env?.BOTP ?? '{}') }; // TEMPORARY tuning knobs
+const forceAt = (now) => Math.round(P.w0 + (P.w1 - P.w0) * Math.min(1, now / P.t1));
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
 const FIRST_THINK = [1, 3]; // seconds into the match of the first think (drawn)
 const MAX_ORDERS = 3; // orders one think returns at most
@@ -157,6 +159,7 @@ const HOLD_LEASH = 18; // metres beyond the muster radius a holder may be pulled
 const ARRIVED = 9; // metres from its goal a tank counts as there
 const HALTED_NEAR = 16; // metres; a tank that gave up its move this close to its goal counts as there
 const REST = [3, 7]; // seconds a tank that is not holding stands after its move gave up (drawn)
+const VIA_AT = 18, VIA_FOR = 60; // metres from the point beside the road at which a tank counts as past it, and seconds after which it goes on anyhow
 const SEARCH_R = 20; // metres from the enemy's start point at which a strike that has not found the HQ is there
 const STUCK_TIME = 10; // seconds with a route but less than STUCK_MOVE metres driven (longer than drive.js gives a held tank, GIVE_UP_FAR 8 s, so its own give-up comes first)
 const STUCK_MOVE = 2; // metres
@@ -216,6 +219,8 @@ const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half 
 export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true } = {}) {
   const rng = mulberry32(seed);
   const macroRng = mulberry32((seed ^ 0x9e3779b9) >>> 0); // the macro draws: their own stream, so micro draws never shift them
+  const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
+  let via = null; // the point {x, z} beside the straight road this strike drives through first, or null
   let macroAt = null, lastMacroAt = -Infinity, wsHurtAt = -Infinity; // the next macro tick, the previous one, the last hit on its Workshop
   const toured = new Set(); // scouts sent on their tour (scout)
   let placingAt = null; // match time of a placement ordered and not yet carried out (no second one meanwhile)
@@ -231,6 +236,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let geo = null; // per match: site (the muster point), own base
   let decisions = 0; // thinks that decided (the others returned [] at once)
   let striking = false; // the base attack is on
+  let wave = false; // it began in this think: all that fight go
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   let hqAt = 0; // match time from which it tries to place an HQ while it has none
   let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Bison in sight (story 05)
@@ -406,9 +412,13 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
       f.owed += Math.max(spent, reserve); // what the base rules order in this think or save for is not there to spend
-      const mask = maskOf(f), obs = observe(f, mask);
+      const mask = maskOf(f);
+      if (P.gate && f.fighting < forceAt(now)) mask[ACTION.attack_enemy] = false;
+      const obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
+      if (P.auto && f.fighting >= forceAt(now) && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
+      else if (P.spend && (a === ACTION.wait) && f.money - f.owed >= P.spend) a = [ACTION.buy_lynx, ACTION.buy_light].find((k) => mask[k]) ?? a;
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
@@ -418,7 +428,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); } // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
     // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
-    const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && finishedOf(match, side, KINDS[t.kind].buyAt) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
+    const hurt = combat.filter((t) => (mem.get(t.id).role === 'retreat' || P.mend && mem.get(t.id).role === 'hold' && distTo(t, home) < 80) && !used.has(t.id) && finishedOf(match, side, KINDS[t.kind].buyAt) && t.hp < (P.mend || REPAIR_BELOW) * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
       let purse = match.money[side] - REPAIR_RESERVE - owed(match) - Math.max(spent, reserve); // each repair ordered takes its share, so the bay never waits for money
       const pay = [];
@@ -448,12 +458,15 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     // 3. Strike or muster: who goes for the enemy HQ.
     const goalUp = (id) => (id === null ? foeHq.hp > 0 && foeHq.id === null : !!liveStructure(match, id));
-    striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2; // started by attack_enemy, on while 2 fight
+    const strikers = fighting.filter((t) => mem.get(t.id).role === 'strike').length, fresh_ = fighting.length - strikers;
+    const was = striking;
+    striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2 && (wave || strikers >= P.quit); // started by attack_enemy, on while enough of the wave fight
+    const allIn = !P.waves || wave || fresh_ >= P.join; wave = false;
     if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? foeHq.id : lastBuilding(match, foeHq).id; // story 11: the HQ down, its Workshop next
     const byHome = [...fighting].sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
     byHome.forEach((t, i) => {
       const m = mem.get(t.id);
-      const role = striking && i >= GUARD ? 'strike' : 'hold';
+      const role = striking && i >= GUARD && (allIn || m.role === 'strike') ? 'strike' : 'hold';
       if (m.role !== role) { m.role = role; m.goal = null; m.fails = 0; }
     });
 
@@ -474,14 +487,24 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     // 5. The strike: tanks with nothing else to do (no enemy in range, not on their way) go for the HQ.
     if (striking && !defending) {
-      const ids = [];
+      const ids = [], round_ = [];
       for (const t of fighting) {
         if (used.has(t.id) || mem.get(t.id).role !== 'strike') continue;
-        const cur = t.target;
+        const cur = t.target, m = mem.get(t.id);
+        if (via && m.past !== via) { // first along its road round the middle
+          if (distTo(t, via) <= VIA_AT || distTo(t, foeHq) < distTo(via, foeHq) || m.viaAt && m.viaOf === via && now - m.viaAt > VIA_FOR) m.past = via;
+          else if (m.viaOf === via && (t.path || now - m.viaAt < 3)) continue;
+          else { round_.push(t.id); if (m.viaOf !== via) { m.viaOf = via; m.viaAt = now; } continue; }
+        }
         if (strikeTarget === null && (mem.get(t.id).kind === 'strike' && t.path || distTo(t, foeHq) <= SEARCH_R)) continue; // on its way to where the HQ should be, or there
         const engaged = cur !== null && cur !== strikeTarget && foes.some((e) => e.id === cur && inRange(t, e));
         if ((strikeTarget !== null && cur === strikeTarget) || engaged) continue;
         ids.push(t.id);
+      }
+      if (round_.length) {
+        const p = usable(match, match.tanks.find((t) => t.id === round_[0]), via, SEARCH_R);
+        if (p) { orders.push({ type: 'move', ids: round_, x: round(p.x), z: round(p.z), why: 'flank', kind: 'strike' }); for (const id of round_) used.add(id); }
+        else via = null;
       }
       if (ids.length) {
         const p = strikeTarget === null ? usable(match, match.tanks.find((t) => t.id === ids[0]), foeHq, SEARCH_R) : null; // not found yet: to where it should be
@@ -710,6 +733,14 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     return rng() < STRIKE_WORKSHOP_SHARE ? w.id : foeHq.id;
   }
 
+  /** The point this strike drives through first: to the left or the right of the straight road, or null for the straight one. */
+  function pickVia(match) {
+    const k = planRng(), { own, enemy, nx, nz } = geo;
+    if (k >= P.flank) return null;
+    const off = Math.hypot(enemy.x - own.x, enemy.z - own.z) * P.span * (k < P.flank / 2 ? 1 : -1);
+    return { x: (own.x + enemy.x) / 2 + nx * off, z: (own.z + enemy.z) / 2 + nz * off };
+  }
+
   /** The facts of this macro tick (bot_brain.js turns them into the observation and the mask): only what a player sees. */
   function macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready }) {
     const own = {}, foeKinds = {};
@@ -754,7 +785,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     }
     if (a === 'upgrade_workshop') { upgradeAt = now + UPGRADE_RETRY; return { type: 'upgrade', why: ws?.level >= 2 ? 'rack' : 'upgrade' }; }
     if (a === 'defend_base') defendUntil = lastHit({ hqHurtAt, wsHurtAt }) + DEFEND_FOR; // DEFEND_FOR from the last hit (each further hit extends it)
-    if (a === 'attack_enemy') { striking = true; strikeTarget = pickStrikeTarget(match, foeHq); }
+    if (a === 'attack_enemy') { striking = true; wave = true; via = pickVia(match); for (const m of mem.values()) m.past = null; strikeTarget = pickStrikeTarget(match, foeHq); }
     if (a === 'scout') for (const t of scouts) toured.add(t.id);
     return null;
   }
@@ -846,7 +877,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       if (flee) return;
       let goal = null, why = null, inBand = false;
       const mule = nearestOf(mules, t);
-      if (mule) {
+      if (mule && !(P.beetle && striking)) {
         // Escort: behind the Mule, on its home side, a few metres apart per Beetle.
         const back = unit(home.x - mule.x, home.z - mule.z, 1, 0);
         const mid = (BEETLE_ESCORT[0] + BEETLE_ESCORT[1]) / 2;

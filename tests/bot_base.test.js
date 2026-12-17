@@ -1,0 +1,167 @@
+// The computer's base (src/sim/bot_base.js, bot_build.js; issue #237): the opening by the clock, the places, saving, going on with a paused building,
+// rebuilding what fell, mending, the second cable, and attacks on a Plant and a cable it sees. Staged on the open fixture, the game's own start and power.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { loadLevelFromDisk } from '../server/level_fs.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
+import { SIM_DT, createTank } from '../src/sim/drive.js';
+import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
+import { secondRoute } from '../src/sim/bot_base.js';
+import { hqSite, pickSite } from '../src/sim/bot_build.js';
+import { hasGun } from '../src/sim/combat.js';
+import { damagePiece, gapOf, networkOf, powered } from '../src/sim/power.js';
+import { damageStructure, finishedOf } from '../src/sim/structures.js';
+import { RULES } from '../src/sim/rules.js';
+import { REAL_HQ_POWER, beside, giveBuilding, giveMule, hqMatch, hqOf, killHq } from './helpers/hq.js';
+import { giveTankWorks, giveWorkshop } from './helpers/workshop.js';
+
+RULES.power.hq = REAL_HQ_POWER;
+const ROOT = new URL('..', import.meta.url).pathname;
+const fixture = fixtureLevel();
+
+/** A match on the fixture with both HQs and one Mule of side 0, `money` in its hand and the clock at `time`. */
+function staged({ money = 0, time = 0, mule = true, seed = 1 } = {}) {
+  const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed });
+  m.tanks = [];
+  if (mule) giveMule(m, 0);
+  m.money = [money, 0]; m.time = time;
+  return m;
+}
+
+/** Plays the computer of side 0 for at most `seconds`, until `until()`; returns its driver. */
+function play(m, seconds, until = () => false, d = createBotDriver(createBot(0, { seed: 1 }))) {
+  for (const end = m.time + seconds; m.time < end && !m.result && !until();) { d.step(m); stepMatch(m); drainEvents(m); }
+  return d;
+}
+
+/** The orders of the next `n` thinks of the computer of side 0; nothing is carried out. */
+function orders(m, n = 1, bot = createBot(0, { seed: 1 })) {
+  const out = [];
+  for (let i = 0; i < 2000 && n > 0; i++) { const was = bot.decisions, o = bot.think(m); if (bot.decisions !== was) { out.push(...o); n--; } m.time += SIM_DT; }
+  return out;
+}
+
+const live = (m, kind, side = 0) => m.structures.find((s) => s.side === side && s.kind === kind && !s.ruin);
+const fell = (m, s) => damageStructure(m, s, s.hp, null);
+
+test('the opening on the level played, in 8 duels: an HQ by 0:20, a Workshop by 0:50, a gun unit by 1:20, for both sides', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'valley_01');
+  for (let seed = 1; seed <= 8; seed++) {
+    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
+    const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s }))), at = [{}, {}];
+    while (m.time < 80) {
+      for (const d of drivers) d.step(m);
+      stepMatch(m);
+      for (const e of drainEvents(m)) if (e.type === 'finished') at[e.side][e.kind] ??= m.time;
+      for (const t of m.tanks) if (hasGun(t.kind) && !(t.exit && !t.exit.arrived)) at[t.side].gun ??= m.time;
+    }
+    for (const s of [0, 1]) assert.ok(at[s].hq <= 20 && at[s].workshop <= 50 && at[s].gun <= 80, `seed ${seed} side ${s}: ${JSON.stringify(at[s])}`);
+  }
+});
+
+test('the places: the base stands close together behind its HQ, and as one turned half round for the other side', async () => {
+  const m = staged({ money: 1e6 });
+  m.money[1] = 1e6;
+  const rel = [0, 1].map((side) => {
+    const hq = hqOf(m, side), c = Math.cos(hq.heading), s = Math.sin(hq.heading), foe = baseOf(fixture, 1 - side);
+    return ['workshop', 'tankWorks', 'plant', 'gunTurret'].map((kind) => {
+      const front = kind === 'gunTurret', o = pickSite(m, side, kind, front ? 'front' : 'behind');
+      assert.ok(o, `${kind} of side ${side}`);
+      const b = giveBuilding(m, side, kind, o.x, o.z, o.dir), dx = b.x - hq.x, dz = b.z - hq.z;
+      assert.ok(gapOf(b, hq) <= 35, `${kind}: ${gapOf(b, hq).toFixed(0)} m from the HQ`);
+      const nearer = Math.hypot(b.x - foe.x, b.z - foe.z) < Math.hypot(hq.x - foe.x, hq.z - foe.z);
+      assert.equal(nearer, front, `${kind}: only a turret stands before the HQ`);
+      return [dx * c + dz * s, dz * c - dx * s];
+    });
+  });
+  rel[0].forEach((a, i) => assert.ok(Math.hypot(a[0] - rel[1][i][0], a[1] - rel[1][i][1]) <= 6, `twin places: ${rel[0][i]} and ${rel[1][i]}`));
+});
+
+test('saving: the Tank Works comes by 3:30 from the income alone, with units bought meanwhile; then a Plant', () => {
+  const m = staged({ money: 50000, time: 40 });
+  giveWorkshop(m, 0);
+  play(m, 170, () => !!live(m, 'tankWorks'));
+  assert.ok(live(m, 'tankWorks'), `none by ${m.time.toFixed(0)} s, money ${m.money[0]}`);
+  assert.ok(m.stats[0].bought >= 1, 'a unit was bought before it');
+  play(m, 120, () => finishedOf(m, 0, 'plant'));
+  assert.ok(finishedOf(m, 0, 'plant'), 'a Plant');
+});
+
+test('a paused building goes on, the one it misses most first; not while an enemy gun stands beside it', () => {
+  const m = staged({ time: 100 });
+  const turret = giveBuilding(m, 0, 'gunTurret', ...Object.values(beside(hqOf(m, 0), 30, 12))), ws = giveWorkshop(m, 0);
+  turret.built = 0.5; ws.built = 0.5;
+  assert.deepEqual(orders(m, 1).find((o) => o.type === 'continue'), { type: 'continue', structure: ws.id, why: 'continue' });
+  const foe = createTank({ id: m.nextId++, side: 1, kind: 'light', x: ws.x + 30, z: ws.z });
+  m.tanks.push(foe);
+  const turretFar = orders(m, 2).filter((o) => o.type === 'continue');
+  assert.ok(!turretFar.some((o) => o.structure === ws.id), 'no Mule is sent under its gun');
+  m.tanks.splice(m.tanks.indexOf(foe), 1);
+  play(m, 60, () => ws.built >= 1);
+  assert.equal(ws.built, 1, 'finished once the way is free');
+});
+
+test('rebuilding: a fallen HQ, Workshop, Tank Works and Plant each stand again on another place, paid from the income', () => {
+  for (const kind of ['hq', 'workshop', 'tankWorks', 'plant']) {
+    const m = staged({ money: 30000, time: 400 });
+    giveWorkshop(m, 0); giveTankWorks(m, 0);
+    const p = pickSite(m, 0, 'plant', 'behind');
+    giveBuilding(m, 0, 'plant', p.x, p.z, p.dir);
+    giveMule(m, 0);
+    const bot = createBotDriver(createBot(0, { seed: 1 }));
+    play(m, 5, undefined, bot);
+    const old = live(m, kind);
+    if (kind === 'hq') killHq(m, 0); else fell(m, old);
+    const from = m.time;
+    play(m, 150, () => live(m, kind)?.built === 1, bot);
+    const next = live(m, kind);
+    assert.ok(next?.built === 1, `${kind}: none after ${(m.time - from).toFixed(0)} s, money ${m.money[0]}`);
+    assert.ok(Math.hypot(next.x - old.x, next.z - old.z) > 6, `${kind}: beside its ruin`);
+    console.log(`# ${kind} again after ${(m.time - from).toFixed(0)} s`);
+  }
+});
+
+test('the last Mule: without one its price is kept back and it is bought first', () => {
+  const m = staged({ money: 70000, time: 200, mule: false });
+  giveWorkshop(m, 0);
+  play(m, 25, () => m.tanks.some((t) => t.kind === 'salvage'));
+  assert.ok(m.tanks.some((t) => t.kind === 'salvage'), `${JSON.stringify(m.stats[0].boughtBy)}`);
+  assert.equal(m.stats[0].bought, 1, 'nothing before it');
+});
+
+test('a cut cable: mended, and the Workshop behind it works again', () => {
+  const m = staged({ money: 1e5, time: 100 }), ws = giveWorkshop(m, 0);
+  const { pieces } = m.cables[0];
+  damagePiece(m, pieces[pieces.length >> 1], 1e3); // half way: the helper's cable runs from middle to middle
+  assert.equal(powered(m, ws), false);
+  play(m, 40, () => powered(m, ws));
+  assert.equal(powered(m, ws), true);
+});
+
+test('a second way for the power: two near buildings are joined where one cut would switch something off, and the cut then switches nothing off', () => {
+  const m = staged({ money: 2e5, time: 300 }), ws = giveWorkshop(m, 0), tw = giveTankWorks(m, 0);
+  const p = pickSite(m, 0, 'plant', 'behind'), plant = giveBuilding(m, 0, 'plant', p.x, p.z, p.dir);
+  const way = secondRoute(m, 0);
+  assert.ok(way && way.a !== way.b, 'one that pays');
+  const before = m.cables.length;
+  play(m, 180, () => !secondRoute(m, 0));
+  assert.ok(m.cables.length > before, 'laid');
+  assert.equal(secondRoute(m, 0), null, 'nothing hangs on one cable any more');
+  for (const c of m.cables.slice()) {
+    if (c.b === null) continue;
+    const piece = c.pieces[0], hp = piece.hp;
+    damagePiece(m, piece, 1e3);
+    assert.ok(powered(m, ws) && powered(m, tw), `cable ${c.id} cut: both still work (${JSON.stringify(networkOf(m, plant))})`);
+    piece.hp = hp; m.cableRev++;
+  }
+});
+
+test('its HQ is not placed where an enemy gun stands', () => {
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 1 });
+  const free = hqSite(m, 0);
+  const away = hqSite(m, 0, (s) => Math.hypot(s.x - free.x, s.z - free.z) < 30);
+  assert.ok(away && Math.hypot(away.x - free.x, away.z - free.z) >= 30);
+});
