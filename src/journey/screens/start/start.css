@@ -11,6 +11,6 @@
 .start-hint { top: 184px; color: var(--accent); }
 .start-go { top: 213px; left: 32px; }
 .start-go .plate { --plate-h: 59px; width: 255px; }
-.start-go .plate-label { font-size: 30px; }
+.start-go .plate-label { font-size: 26px; }
 .start-sign { top: 284px; left: 32px; }
 .start-sign .plate { --plate-h: 50px; width: 255px; }
