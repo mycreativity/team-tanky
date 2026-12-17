@@ -36,10 +36,10 @@ Every unit, building and power part gets all four (owner, 17 December 2026).
 |---|---|---|---|
 | `lod0` hub | screens before a match, about 800 px wide, turning | about 16 000 | its own, 1024 px |
 | `lod1` near | up to 80 m from the camera | unit 2500 to 5000, building 5000 to 8000, turret 2700 | its own: 512 px, large building 1024 px |
-| `lod2` medium | 80 to 140 m | about 40 % of near | lod1's |
-| `lod3` far | from 140 m | at most 900 (large building 1000) | lod1's |
+| `lod2` medium | 80 to 140 m | about 40 % of near | lod1's, its own part |
+| `lod3` far | from 140 m | at most 900 (large building 1000) | lod1's, its own part |
 
-The distances are for a phone; `lod3DistancesFor` in `src/render/props_layout.js` scales them to other screens. An older model without an lod3 uses its lod2 as the far model: its issue renames that to lod3 and makes a new medium one. The limits in the design page win over this table.
+The distances are for a phone; `lod3DistancesFor` in `src/render/props_layout.js` scales them to other screens. An older model without an lod3 uses its lod2 as the far model: that shape becomes lod3 and lod2 a new medium one. Build both and bake the mask again; never rename the file, its UVs would be wrong. The limits in the design page win over this table.
 
 An lod3 is loaded only when it is declared in **both** `LOD3` in `src/render/model_files.js` and `LOD3` in `tools/blender/kit/model_files.py`. Add the files and both lines in one commit.
 

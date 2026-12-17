@@ -1139,13 +1139,13 @@ export function createTankView(stage, level, models, opts = {}) {
       levels = levels.map(() => tankParts(placeholderModel(kind), own));
       mask = null; // the boxes have no UVs
     }
-    kits.set(kind, { levels, near: levels[0], far: levels[levels.length - 1], size: hullSize(levels[0], kind), mask });
+    kits.set(kind, { levels, size: hullSize(levels[0], kind), mask });
   }
   const digits = models?.get(DIGITS_NAME) ?? null; // loadTankDigits, in the same map (one for all)
   const emblems = models?.get(EMBLEMS_NAME) ?? null; // loadTankEmblems, likewise
   for (const kind of SCRAP_KINDS) {
     const parts = scrapParts(models?.get(`scrap_${kind}`), kind);
-    kits.set(kind, { levels: [parts, parts], near: parts, far: parts, size: hullSize(parts, kind), scrap: true });
+    kits.set(kind, { levels: [parts, parts], size: hullSize(parts, kind), scrap: true });
   }
 
   const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
@@ -1829,7 +1829,6 @@ export function createTankView(stage, level, models, opts = {}) {
       lod3Mid = mid; lod3Far = far;
       repack();
     },
-    get lod3Distances() { return { mid: lod3Mid, far: lod3Far }; },
     /**
      * For prewarm.js (#117): nothing to add since #131. Every pool (each kind, side, look and LOD level, and the
      * outline pools) is made with the view and stays in `group`, hidden while empty, so compiling the scene compiles

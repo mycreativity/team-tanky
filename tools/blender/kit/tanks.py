@@ -2730,7 +2730,7 @@ def built(kind, far=False, hub=False):
     """build_kind, once per (kind, far); a kind in MASKED is built near and far together and
     unwrapped into its mask's two regions (paint_mask.unwrap). `far` 3 (#238, a kind in LOD3_KINDS): the lod3, built with `far` 3 (the
     builders read any true `far` as far, so until a builder checks `far == 3` it is the lod2 shape; their limit says whether it is
-    small enough) and unwrapped into the far region too, so lod3 reads lod1's mask like lod2. `hub` (a kind in HUB_KINDS): the hub model, built on
+    small enough) and unwrapped into its own half of the far region (paint_mask.split_far; lod2 gets the other half), so lod3 reads lod1's mask with its own marks. `hub` (a kind in HUB_KINDS): the hub model, built on
     its own and unwrapped into the whole of its own mask (paint_mask.HUB_REGION, HUB_MASK_SIZE px)."""
     if hub:
         if (kind, "hub") not in _BUILT:
@@ -2742,7 +2742,8 @@ def built(kind, far=False, hub=False):
         raise ValueError("%s declares no lod3 (model_files.py LOD3)" % kind)
     if (kind, far) not in _BUILT:
         if kind in MASKED:
-            for f, region in ((False, paint_mask.NEAR_REGION), (True, paint_mask.FAR_REGION), *(((3, paint_mask.FAR_REGION),) if kind in LOD3_KINDS else ())):
+            far_region, far3_region = paint_mask.split_far(paint_mask.FAR_REGION) if kind in LOD3_KINDS else (paint_mask.FAR_REGION, None)
+            for f, region in ((False, paint_mask.NEAR_REGION), (True, far_region), *(((3, far3_region),) if kind in LOD3_KINDS else ())):
                 _BUILT[(kind, f)] = build_kind(kind, f)
                 paint_mask.unwrap([geo for _, geo, _ in _BUILT[(kind, f)][0]], region)
         else:
@@ -2771,7 +2772,8 @@ def bake_masks(kinds):
         if kind not in MASKED:
             continue
         near, far = ([geo for _, geo, _ in built(kind, f)[0]] for f in (False, True))
-        img = paint_mask.bake_mask(near, far, kind, mask_path(kind))
+        far3 = [geo for _, geo, _ in built(kind, 3)[0]] if kind in LOD3_KINDS else ()  # #238: its own half of the far region
+        img = paint_mask.bake_mask(near, far, kind, mask_path(kind), far3=far3)
         os.makedirs(SHOT_DIR, exist_ok=True)
         paint_mask.write_preview(os.path.join(SHOT_DIR, kind + "_mask_channels.png"), img)
 
@@ -3184,8 +3186,14 @@ def save_blend(path, kinds, cam=None):
                 for o in row:
                     if o.type == "MESH":
                         o.data.materials[0] = mask_material(kind, "west")
+            if kind in LOD3_KINDS:  # #238: the lod3 beside the far one, with the same mask
+                l3 = place(kind, (15, i * 9, 0), math.radians(212), far=3, prefix="rl3%d_" % i, colours=tint)
+                for o in l3:
+                    if o.type == "MESH":
+                        o.data.materials[0] = mask_material(kind, "west")
+                row += l3
             if kind in HUB_KINDS:  # #196: the hub model at the row's right end, with its own mask
-                hub_row = place(kind, (15, i * 9, 0), math.radians(212), prefix="rh%d_" % i, colours=tint, hub=True)
+                hub_row = place(kind, (25 if kind in LOD3_KINDS else 15, i * 9, 0), math.radians(212), prefix="rh%d_" % i, colours=tint, hub=True)
                 for o in hub_row:
                     if o.type == "MESH":
                         o.data.materials[0] = mask_material(kind, "west", hub=True)

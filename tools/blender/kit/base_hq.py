@@ -488,12 +488,11 @@ _BUILT = {}
 
 def built(far):
     """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap). `far` 3
-    (#238, LOD3): the lod3, built with `far` 3 (any true `far` is far to the builders until one checks `far == 3`) into the far region."""
+    (#238, LOD3): the lod3, built with `far` 3 (any true `far` is far to the builders until one checks `far == 3`) into its own half of the far region (paint_mask.split_far; lod2 gets the other half) and baked into the mask."""
     if far == 3 and not LOD3:
         raise ValueError("base_hq declares no lod3 (model_files.py LOD3)")
     if far not in _BUILT:
-        regions = paint_mask.regions(MASK_SIZE)
-        for f, region in zip((False, True) + ((3,) if LOD3 else ()), regions + regions[1:] * (1 if LOD3 else 0)):
+        for f, region in zip((False, True) + ((3,) if LOD3 else ()), paint_mask.level_regions(MASK_SIZE, LOD3)):
             geos = _BUILT[f] = build(f)
             bk.skip_unseen(geos[0], bk.underside)
             paint_mask.unwrap(list(geos), region, MASK_SIZE)
@@ -506,7 +505,7 @@ def mask_path():
 
 def bake_mask():
     """assets/models/buildings/base_hq/base_hq_lod1_mask.png and its channels side by side for a look (shots/base/base_hq_mask_channels.png)."""
-    img = paint_mask.bake_mask(list(built(False)), list(built(True)), "base_hq", mask_path(), MASK_SIZE)
+    img = paint_mask.bake_mask(list(built(False)), list(built(True)), "base_hq", mask_path(), MASK_SIZE, far3=list(built(3)) if LOD3 else ())
     os.makedirs(SHOT_DIR, exist_ok=True)
     paint_mask.write_preview(os.path.join(SHOT_DIR, "base_hq_mask_channels.png"), img, MASK_SIZE)
 
@@ -538,6 +537,9 @@ def save_blend(path, cam=None):
         for far, dx in ((False, -10.0), (True, 10.0)):
             row = bk.masked(hq_objects(far, bk.unpainted(sides[0]), "r_%s_" % ("far" if far else "near")), "base_hq", bk.CHECK_TINTS[0])
             objs += turned(row, TURN, dx)
+        if LOD3:  # #238: the lod3 beside the far one, with the same mask
+            row = bk.masked(hq_objects(3, bk.unpainted(sides[0]), "r_far3_"), "base_hq", bk.CHECK_TINTS[0])
+            objs += turned(row, TURN, 30.0)
         kit.frame_camera(cam, objs, elevation=35.0, res=(1800, 900), margin=1.06)
         kit.render(os.path.splitext(os.path.abspath(path))[0] + ".png")
         kit.remove_objects(objs)
