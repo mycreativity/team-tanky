@@ -27,7 +27,7 @@ Where things are (x, z; north is -z):
     The riverbed        RIVER, dry, its floor 0.7 to 1.4 m, its banks drivable everywhere; the middle and the
                         south road and the tracks of two fords cross it on worn ramps (CROSSINGS)
     Old Bridge          (236, 14): the north road over the riverbed
-    Mud pools           (128, 40), (166, 241), (100, 238): shallow standing water in mud
+    Mud pools           (128, 40), (161, 248), (100, 238): shallow standing water in mud
     Oasis               (352, 40): a pond in a hollow with a green rim
     Salt flat           (344, 256): a pale level pan
     Watchtower          (372, -10)
@@ -119,7 +119,7 @@ TRACKS = {
 }
 
 # -- water and the flats -------------------------------------------------------------------------
-POOLS = [((128.0, 40.0), 0.1, 0.56, 4522), ((166.0, 241.0), -0.15, 0.62, 4523), ((100.0, 238.0), 0.5, 0.36, 4524)]
+POOLS = [((128.0, 40.0), 0.1, 0.56, 4522), ((161.0, 248.0), -0.15, 0.62, 4523), ((100.0, 238.0), 0.5, 0.36, 4524)]
 POOL_GROUND, POOL_REACH = 0.75, (12.0, 42.0)  # as on island_03: the low is sunk from here
 POOL_LOW, POOL_FLOOR = 0.2, 0.02
 OASIS = (352.0, 40.0)
@@ -203,7 +203,7 @@ LONE = [(134, 147, "bush_b"), (86, -3, "tuft_a"), (177, -23, "stone_b"), (64, 17
         (50, 101, "bush_a"), (180, 181, "tuft_b"), (322, 235, "bush_c"), (212, 247, "stone_a"), (124, 103, "bush_b"), (120, 211, "tuft_a"),
         (121, 58, "stone_b"), (180, 115, "tuft_c"), (102, 93, "bush_a"), (120, 303, "tuft_b"), (85, 255, "bush_c"), (277, 146, "stone_a"),
         (154, 147, "bush_b"), (365, -32, "bush_a"), (120, -24, "stone_b"), (116, 138, "tuft_c"), (118, 64, "bush_a"), (119, 153, "tuft_b"),
-        (135, 207, "bush_c"), (282, 161, "stone_a"), (129, 210, "bush_b"), (39, 162, "tuft_a")]
+        (135, 207, "bush_c"), (282, 161, "stone_a"), (129, 210, "bush_b"), (39, 162, "tuft_a"), (173, 270, "stone_b")]
 BROAD = 20.0  # metres: a pattern this large or larger lies spread over the width as the places are
 YARD = 15.0  # metres of packed earth round an HQ, where no ripples lie
 

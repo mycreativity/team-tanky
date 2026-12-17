@@ -24,7 +24,7 @@ import { checkInlandWater } from './helpers/water_bodies.js';
 
 const NAME = 'valley_01', ROOT = new URL('..', import.meta.url).pathname;
 const VILLAGE = { x: 231, z: 144 }, BRIDGE = { x: 236, z: 14 }, OASIS = { x: 352, z: 40 };
-const POOLS = [{ x: 128, z: 40 }, { x: 166, z: 241 }, { x: 100, z: 238 }];
+const POOLS = [{ x: 128, z: 40 }, { x: 161, z: 248 }, { x: 100, z: 238 }];
 // The ways over the riverbed (build.py BRIDGE, CROSSINGS), two on each half and the middle road.
 const CROSSINGS = { north: [BRIDGE, { x: 248, z: 76 }], middle: [{ x: 260, z: 141 }], south: [{ x: 251, z: 206 }, { x: 244, z: 272 }] };
 // The props of the 256 m wide valley (a84884d), the most there may be of each family on the 384 m (the owner, #230).
