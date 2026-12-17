@@ -3,12 +3,12 @@
   "version": 1,
   "name": "valley_01",
   "origin": [
-    0,
-    0
+    14,
+    12
   ],
   "size": [
-    460,
-    295
+    436,
+    272
   ],
   "sun": [
     0.622087,
@@ -18,8 +18,8 @@
   "height": {
     "file": "height.u16",
     "cell": 0.5,
-    "nx": 921,
-    "nz": 591,
+    "nx": 873,
+    "nz": 545,
     "min": -1.2,
     "step": 0.01
   },
@@ -29,8 +29,8 @@
       "ground_b.png"
     ],
     "cell": 0.5,
-    "nx": 921,
-    "nz": 591,
+    "nx": 873,
+    "nz": 545,
     "channels": [
       "grass",
       "grass_dry",
@@ -45,22 +45,22 @@
   "bake": {
     "file": "bake.png",
     "cell": 0.5,
-    "nx": 921,
-    "nz": 591,
+    "nx": 873,
+    "nz": 545,
     "clearStep": 0.1
   },
   "shore": {
     "file": "shore.png",
     "cell": 1,
-    "nx": 461,
-    "nz": 296,
+    "nx": 437,
+    "nz": 273,
     "unit": 0.5
   },
   "pathDir": {
     "file": "path_dir.png",
     "cell": 1,
-    "nx": 461,
-    "nz": 296
+    "nx": 437,
+    "nz": 273
   },
   "props": "props.json",
   "decals": "decals.json",

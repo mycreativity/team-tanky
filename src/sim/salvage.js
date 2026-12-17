@@ -227,9 +227,13 @@ export function dropTow(match, tank) {
   const w = tank.tow;
   if (!w) return;
   const { nav } = match;
-  let region = regionAt(nav, tank.x, tank.z); // its own wreck blocks the cell by now, the label is still the old one
-  if (!region) { const start = planStart(nav, tank); region = start ? regionAt(nav, start.x, start.z) : 0; } // it stood among wrecks
-  const p = nearestDrivable(nav, w.x, w.z, DROP_SNAP, region) ?? { x: tank.x, z: tank.z };
+  let region = regionAt(nav, tank.x, tank.z), regions = nav.region; // its own wreck blocks the cell by now, the label is still the old one
+  if (!region) { // it stood among wrecks, which do not stop a Mule: its region on the grid without them
+    const free = salvageNav(match), start = planStart(free, tank);
+    regions = free.region;
+    region = start ? regionAt(free, start.x, start.z) : 0;
+  }
+  const p = nearestDrivable(nav, w.x, w.z, DROP_SNAP, region, regions) ?? { x: tank.x, z: tank.z };
   tank.tow = null; tank.liftFrom = null;
   delete w.lift; // a wreck dropped mid-lift lies where it hung
   match.wrecks.push({ ...w, x: p.x, z: p.z });

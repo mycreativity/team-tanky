@@ -256,11 +256,11 @@ test('killed while towing at the foot of a slope: the load stays in the region o
     const m = setup([salvageAt(0, p)]), { nav } = m, [s] = m.tanks;
     for (let o = 0; o < nav.speed.length; o++) { // a slope 6 m wide right behind the tank, from edge to edge of the level
       const x = nav.minX + (o % nav.nx) * nav.cell;
-      if (x < p.x - 3 && x > p.x - 9) nav.speed[o] = 0;
+      if (x < p.x - 3 && x > p.x - 9) nav.speed[o] = nav.baseSpeed[o] = 0;
     }
     relabelRegions(nav);
-    if (among) { blockCircle(nav, p.x, p.z, 1.5); relabelRegions(nav); }
-    const own = regionAt(nav, p.x + 4, p.z), above = regionAt(nav, p.x - 12, p.z);
+    if (among) { blockCircle(nav, p.x + 4, p.z, 8); relabelRegions(nav); }
+    const own = regionAt(nav, p.x + 16, p.z), above = regionAt(nav, p.x - 12, p.z);
     assert.ok(own && above && own !== above, 'the slope parts the level');
     const labels = nav.region.slice();
     s.tow = { id: 900, side: 1, kind: 'light', x: p.x - 9, z: p.z, heading: 0, turret: 0 }; // it hangs over the crest
