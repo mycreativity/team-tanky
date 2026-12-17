@@ -17,6 +17,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { giveBuilding, giveHq } from './helpers/hq.js';
 
+RULES.power.cost = 0; // these tests are about the money of buildings; tests/power.test.js has the price of cable
 const level = fixtureLevel();
 const fresh = (opts = {}) => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, scrap: false, ...opts });
 const mule = (m, side = 0) => m.tanks.find((t) => t.side === side && t.kind === 'salvage');
@@ -184,13 +185,13 @@ test('two Mules sent to one spot: the second order is refused, one building, pai
 test('two Mules under way to one spot (both sides): one building, one payment, the other gets its money back', () => {
   const m = based(), a = mule(m, 0), b = mule(m, 1);
   const x = (baseOf(level, 0).x + baseOf(level, 1).x) / 2, z = baseOf(level, 0).z + 20;
-  Object.assign(a, { x: x - 30, z }); Object.assign(b, { x: x + 60, z });
+  Object.assign(a, { x: x - 90, z }); Object.assign(b, { x: x + 30, z }); // each drives to its own HQ and lays its cable from there: the first is nearer
   assert.ok(orderBuild(m, 0, [a.id], 'gunTurret', x, z).ok);
   assert.ok(orderBuild(m, 1, [b.id], 'gunTurret', x, z).ok, 'it knows nothing of the enemy\'s plan');
   steps(m, 0.2);
   assert.deepEqual(m.money, [1e6 - 150000, 1e6 - 150000]);
   a.hp = b.hp = 1e6;
-  const ev = until(m, () => !b.jobs.length, 60);
+  const ev = until(m, () => !b.jobs.length, 90);
   assert.equal(m.structures.filter((s) => s.kind === 'gunTurret').length, 1);
   assert.deepEqual(m.money, [1e6 - 150000, 1e6]);
   assert.deepEqual(ended(ev).map((e) => [e.side, e.reason, e.refund]), [[1, 'blocked', 150000]]);
