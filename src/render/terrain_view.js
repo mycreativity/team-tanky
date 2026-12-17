@@ -45,7 +45,7 @@
 
 import * as THREE from 'three';
 import { applyHaze, fogOfWar, GROUND_LIGHT, LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL, GROUND_SHADOW_PARS } from './stage.js';
-import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
+import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL, TERRAIN_DETAIL_FIELD } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 import { viewAxes } from './view_yaw.js';
 import { buildWaterField } from './water_field.js';
@@ -1301,7 +1301,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   const material = makeMaterial(false);
   const farMaterial = farOn ? makeMaterial(true) : null;
 
-  const detail = TERRAIN_DETAIL[quality.detail] ?? TERRAIN_DETAIL.high;
+  const detail = (field && TERRAIN_DETAIL_FIELD[quality.detail]) || TERRAIN_DETAIL[quality.detail] || TERRAIN_DETAIL.high;
   const grid = buildTerrainGrid(detail.quads, detail.levels);
   uniforms.uRings.value.set(detail.quads, detail.levels);
   const geometry = new THREE.BufferGeometry();
