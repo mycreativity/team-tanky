@@ -15,7 +15,7 @@ import { damageStructure } from '../src/sim/structures.js';
 import { damagePiece } from '../src/sim/power.js';
 import { blast } from '../src/sim/combat.js';
 import { airCount, airborne, canHitAir, padOf, timeTo } from '../src/sim/air.js';
-import { setupTrial, unitAt } from '../src/sim/air_trial.js';
+import { placeNear, setupTrial, unitAt, wire } from '../src/sim/air_trial.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -68,6 +68,15 @@ test('the sandbox sells it at a free powered Airbase, one per Airbase and two a 
   const h = m.tanks.find((t) => t.id === built.id), p = padOf(m, airbases[1]);
   assert.equal(h.base, airbases[1].id);
   assert.ok(Math.hypot(h.x - p.x, h.z - p.z) < 0.01 && h.mode === 'ground' && h.fuel === RULES.dragonfly.fuel);
+
+  // A third, free and powered Airbase: still no third helicopter (KINDS.dragonfly.max a side).
+  const hq = m.structures.find((x) => x.kind === 'hq' && x.side === 0);
+  const third = placeNear(m, 0, 'airbase', hq.x, hq.z - 45);
+  assert.ok(third);
+  wire(m, hq, third);
+  assert.equal(third.powered, true);
+  assert.equal(orderBuyAir(m, 0, third.id).reason, 'max');
+  assert.equal(orderBuy(m, 0, 'dragonfly').reason, 'max');
 });
 
 test('there and back across the valley takes about 40 s, a full tank about 60 s', () => {
