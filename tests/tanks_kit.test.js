@@ -10,7 +10,7 @@
 // top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
 // The muzzle matches src/sim/rules.js muzzleForward and muzzleHeight, where shells start.
 // The base building (tools/blender/kit/base_hq.py, base_hq_lod1 and _lod2) gets the same file
-// checks and its footprint is level.js BASE_HQ.
+// checks and its footprint is structures.js STRUCTURES.hq.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { UNITS, BUILDINGS, modelName, maskName } from '../src/render/model_files.js';
 import { RULES } from '../src/sim/rules.js';
-import { BASE_HQ } from '../src/world/level.js';
+import { STRUCTURES } from '../src/sim/structures.js';
 import { nodeVerticesFromGlb } from './helpers/glb_vertices.js';
 import { closestOnTriangle, cross, mix, nodeTriangles, readMask, sampleMask } from './helpers/glb.js';
 
@@ -368,7 +368,7 @@ test('base: base_hq (near and far) is the base node plus the launcher node (yaw)
   }
   // the floor's footprint: 12 m along x (front +X), 16 m along z, centred; the plinth's earth
   // sides spread under it, below y = 0
-  for (const [i, size] of [[0, BASE_HQ.length], [2, BASE_HQ.width]]) {
+  for (const [i, size] of [[0, STRUCTURES.hq.length], [2, STRUCTURES.hq.width]]) {
     assert.ok(near.max[i] - near.min[i] >= size && near.max[i] - near.min[i] <= size + 2, `${'xyz'[i]} extent ${(near.max[i] - near.min[i]).toFixed(2)} vs ${size}`);
     assert.ok(Math.abs(near.max[i] + near.min[i]) <= 0.05, `centred along ${'xyz'[i]}`);
   }

@@ -31,12 +31,13 @@
 // built 0..1 (1 = done) over `buildTime` seconds, hp grows with it from RULES.build.startShare of the full health (damage
 // taken during construction stays taken). seen [side 0, side 1]: has that side ever seen it (own side
 // at once; the enemy's checked every SEEN_EVERY s on its centre and four corners with vision.js
-// visibleTo; a ruin is seen by both). Only seen structures are sent (protocol.js) and attackable.
+// visibleTo). Only seen structures are sent (protocol.js) and attackable.
 //
 // footprint(level, kind, x, z, dir) snaps to the squares of the driving grid (navgrid.js: cell centres every 2 m from the level's
 // corner): along each axis an odd number of squares centres on a cell centre, an even one on a cell edge.
 //
-// canPlace (pure; the page asks it while placing, the server on every order) answers {ok, reason, cells}: `cells` the squares
+// canPlace (pure; the page asks it while placing, the server on every order) answers from what the side knows, the same on both: an enemy
+// building it has not seen counts as free ground (knownTo), and stops the work only where it starts (startStructure). It gives {ok, reason, cells}: `cells` the squares
 // {x, z} (centres) in the way, `reason` the first rule that refuses:
 //   - 'kind': no such kind, side or direction, or a point that is no number;
 //   - 'edge': off the level's grid;
@@ -120,6 +121,12 @@ export const finishedOf = (match, side, kind) => match.structures.find((s) => s.
 
 /** Whether work on an HQ of `side` ever started (a ruin counts). */
 export const everHq = (match, side) => match.structures.some((s) => s.side === side && s.kind === 'hq');
+
+/** How the HQ of `side` stands: 'none' (never placed), 'rising', 'standing' or 'fallen' (and not placed again). */
+export function hqState(match, side) {
+  const hq = hqOf(match, side);
+  return hq ? (hq.built >= 1 ? 'standing' : 'rising') : everHq(match, side) ? 'fallen' : 'none';
+}
 
 /** Whether an HQ of `side` fell and no finished one stands: the enemy is shown its vital structures. */
 const hqFell = (match, side) => !finishedOf(match, side, 'hq') && match.structures.some((s) => s.side === side && s.kind === 'hq' && s.ruin);
@@ -282,12 +289,11 @@ export function propsUnder(level, fp) {
   return { trees: trees.sort(byOrder).map((c) => c.p), small: small.sort(byOrder).map((c) => c.p) };
 }
 
-/** Whether nav cell `o` (blocked now) is blocked only by felled trees (`felled(id)`): open ground, no standing prop circle, no structure, no wreck on it. */
-function cellFreed(nav, level, o, felled, structures, wrecks) {
-  if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0 || nav.sea?.[o] > 0) return false;
+/** The blocking props over nav cell `o`: -1 one stands, 1 only felled trees (`felled(id)`), 0 none. */
+function propsOver(nav, level, o, felled) {
   const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
   const { bins } = circleBins(level), r = TANK_RADIUS;
-  let cut = false; // a plain loop over the bins round the cell, no callback: this runs per cell of every fall (#92)
+  let over = 0; // a plain loop over the bins round the cell, no callback: this runs per cell of every fall (#92)
   for (let a = Math.floor((cx - r) / BIN); a <= Math.floor((cx + r) / BIN); a++) {
     for (let b = Math.floor((cz - r) / BIN); b <= Math.floor((cz + r) / BIN); b++) {
       const bin = bins.get(a * 65536 + b);
@@ -296,12 +302,23 @@ function cellFreed(nav, level, o, felled, structures, wrecks) {
         if (!c.p.blocks) continue;
         const dx = cx - c.x, dz = cz - c.z, rr = c.r + TANK_RADIUS;
         if (dx * dx + dz * dz > rr * rr) continue; // the test forEachCellInCircle blocks with (navgrid.js), exactly; no Math.hypot cost
-        if (!felled(c.p.id)) return false; // still standing over the cell
-        cut = true;
+        if (!felled(c.p.id)) return -1;
+        over = 1;
       }
     }
   }
-  if (!cut) return false;
+  return over;
+}
+
+/** Whether nav cell `o` (blocked now) is blocked only by felled trees (`felled(id)`): open ground, no standing prop circle, no structure, no wreck on it. */
+function cellFreed(nav, level, o, felled, structures, wrecks) {
+  if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0 || nav.sea?.[o] > 0) return false;
+  return propsOver(nav, level, o, felled) === 1 && cellClear(nav, o, structures, wrecks);
+}
+
+/** Whether no structure and no wreck blocks nav cell `o`. */
+function cellClear(nav, o, structures, wrecks) {
+  const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
   for (const s of structures ?? []) if (baseDistance(s, cx, cz) <= TANK_RADIUS) return false;
   for (const w of wrecks ?? []) if (Math.hypot(cx - w.x, cz - w.z) <= bodyRadiusOf(w.kind) + TANK_RADIUS) return false;
   return true;
@@ -327,7 +344,7 @@ function freeCells(nav, level, trees, structures, changed = null) {
 export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, strict = false } = {}) {
   const shape = Object.hasOwn(STRUCTURES, kind) ? STRUCTURES[kind] : null;
   if (!shape || (side !== 0 && side !== 1) || !Number.isFinite(x) || !Number.isFinite(z) || ![0, 1, 2, 3].includes(dir)) return { ok: false, reason: 'kind', cells: [] };
-  const { level, nav } = match, gap = strict ? STRICT.minGap : RULES.build.minGap, fp = footprint(level, kind, x, z, dir), squares = squaresOf(fp);
+  const known = knownTo(match, side), { level, nav, structures } = known, gap = strict ? STRICT.minGap : RULES.build.minGap, fp = footprint(level, kind, x, z, dir), squares = squaresOf(fp);
   const no = (reason, test = () => true) => ({ ok: false, reason, cells: squares.filter(test) });
   const round = Math.hypot(fp.length, fp.width) / 2 + gap, maxX = nav.minX + (nav.nx - 1) * nav.cell, maxZ = nav.minZ + (nav.nz - 1) * nav.cell;
   // Off the grid there are no cells to say no.
@@ -336,7 +353,7 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
     const foe = baseOf(level, 1 - side), near = RULES.build.enemyStart;
     if (baseDistance(fp, foe.x, foe.z) < near) return no('start', (c) => Math.hypot(c.x - foe.x, c.z - foe.z) < near + SQUARE);
   }
-  const region = homeRegion(match, nav, side);
+  const region = homeRegion(known, nav, side);
   // The pines this one would fell (not the ones already gone); more than fellMax (a wood) refuse, also for the computer's strict rules.
   const trees = propsUnder(level, fp).trees.filter((t) => !nav.felled?.has(t.id));
   if (trees.length > (strict ? 0 : RULES.build.fellMax)) return no('blocked', (c) => nav.speed[cellIndex(nav, c.x, c.z)] <= 0);
@@ -348,7 +365,7 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
     const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
     if (baseDistance(fp, cx, cz) > gap) return true;
     const why = groundReason(nav, o, region);
-    if (!why || (why === 'blocked' && trees.length > 0 && cellFreed(nav, level, o, felled, match.structures, match.wrecks))) return true;
+    if (!why || (why === 'blocked' && trees.length > 0 && cellFreed(nav, level, o, felled, structures, match.wrecks))) return true;
     reason ??= why;
     cells.push({ x: cx, z: cz });
     return true;
@@ -360,20 +377,60 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   const inWay = (b) => baseDistance(fp, b.x, b.z) < bodyRadius(b) + TANK_RADIUS;
   const body = match.tanks.find((t) => t.hp > 0 && inWay(t) && seesTank(match, side, t)) ?? match.wrecks.find(inWay);
   if (body) return no('unit', (c) => Math.hypot(c.x - body.x, c.z - body.z) < bodyRadius(body) + TANK_RADIUS + SQUARE);
-  // The doors, both ways. An unseen enemy building does not refuse (no oracle).
+  // The doors, both ways.
   const apron = (b, d) => baseDistance(b, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap;
   const doors = (b) => (DOORS_OF[b.kind] ?? []).map((_, i) => doorPlane(b, i));
-  for (const b of match.structures) if (b.side === side && !b.ruin) for (const d of doors(b)) if (apron(fp, d)) return no('door', (c) => Math.hypot(c.x - d.x - d.nx * DOOR_OUT, c.z - d.z - d.nz * DOOR_OUT) < APRON + gap + SQUARE);
-  const outside = []; // the cells DOOR_OUT metres outside the new building's own doors
-  for (const [i, d] of doors({ ...fp, kind }).entries()) {
-    const out = DOOR_OUT + (DOORS_OF[kind][i].face === 0 ? fp.length / 2 - DOORS_OF[kind][i].u : 0); // the HQ's bay door lies behind its front
-    const o = cellIndex(nav, d.x + d.nx * out, d.z + d.nz * out);
-    if (!(nav.baseSpeed[o] > 0)) return no('door');
-    outside.push(o);
-    if (match.structures.some((b) => (b.side === side || b.ruin || b.seen[side]) && apron(b, d))) return no('door');
-  }
-  return !connect || staysConnected(match, side, fp, trees, outside) ? { ok: true, reason: null, cells: [] } : no('cut');
+  for (const b of structures) if (b.side === side && !b.ruin) for (const d of doors(b)) if (apron(fp, d)) return no('door', (c) => Math.hypot(c.x - d.x - d.nx * DOOR_OUT, c.z - d.z - d.nz * DOOR_OUT) < APRON + gap + SQUARE);
+  for (const o of outsideCells(nav, kind, fp)) if (!(nav.baseSpeed[o] > 0)) return no('door');
+  for (const d of doors({ ...fp, kind })) if (structures.some((b) => apron(b, d))) return no('door');
+  return !connect || staysConnected(known, side, kind, fp) ? { ok: true, reason: null, cells: [] } : no('cut');
 }
+
+/** The nav cells DOOR_OUT metres outside the doors of a building of `kind` on footprint `fp`. */
+function outsideCells(nav, kind, fp) {
+  return (DOORS_OF[kind] ?? []).map((door, i) => {
+    const d = doorPlane({ ...fp, kind }, i), out = DOOR_OUT + (door.face === 0 ? fp.length / 2 - door.u : 0); // the HQ's bay door lies behind its front
+    return cellIndex(nav, d.x + d.nx * out, d.z + d.nz * out);
+  });
+}
+
+/** Whether `side` knows of structure `b`: its own, or seen. The page's structures have no `seen`: it only holds what its side knows. */
+const isKnown = (b, side) => b.side === side || (b.seen?.[side] ?? true);
+
+const knownGrids = new WeakMap(); // match -> [side 0's, side 1's] {key, nav}, the last grid knownTo made
+
+/**
+ * The match as `side` knows it, for canPlace: `structures` without the enemy buildings it has not seen, and `nav` with the ground under
+ * those given back and the trees they cleared standing, as on the page of that side. The match itself when there are none.
+ */
+function knownTo(match, side) {
+  const hidden = match.structures.filter((b) => !isKnown(b, side));
+  if (!hidden.length) return match;
+  const { level, nav } = match, structures = match.structures.filter((b) => isKnown(b, side));
+  const key = `${hidden.map((b) => b.id)}|${structures.length}|${nav.felled?.size}|${match.wrecks.map((w) => `${w.id}@${w.x},${w.z}`)}`;
+  if (!knownGrids.has(match)) knownGrids.set(match, [null, null]);
+  const grids = knownGrids.get(match);
+  if (grids[side]?.key === key) return { ...match, structures, nav: grids[side].nav };
+  const under = (list) => list.flatMap((b) => propsUnder(level, b).trees), kept = new Set(under(structures).map((t) => t.id));
+  const trees = under(hidden).filter((t) => !kept.has(t.id) && !match.fallen?.has(t.id)), up = new Set(trees.map((t) => t.id));
+  const felled = new Set([...(nav.felled ?? [])].filter((id) => !up.has(id)));
+  const grid = { ...nav, felled, speed: Float32Array.from(nav.speed), baseSpeed: Float32Array.from(nav.baseSpeed), region: new Int32Array(nav.region.length) };
+  for (const t of trees) for (const c of propColliders(t)) for (const speed of [grid.speed, grid.baseSpeed]) blockCircle({ ...grid, speed }, c.x, c.z, c.r + TANK_RADIUS);
+  for (const b of hidden) forEachCellInCircle(nav, b.x, b.z, Math.hypot(b.length, b.width) / 2 + TANK_RADIUS, (o) => {
+    if (!blocksCell(nav, b, o) || !cellClear(nav, o, structures, null)) return true;
+    const over = propsOver(nav, level, o, (id) => felled.has(id));
+    if (over < 0 || (over > 0 && (nav.dry[o] > 0 || nav.sea[o] > 0))) return true; // a felled tree gives no water back (cellFreed)
+    grid.baseSpeed[o] = nav.bare[o];
+    if (cellClear(nav, o, null, match.wrecks)) grid.speed[o] = nav.bare[o];
+    return true;
+  });
+  relabelRegions(grid);
+  grids[side] = { key, nav: grid };
+  return { ...match, structures, nav: grid };
+}
+
+/** Whether building `b` blocks nav cell `o` (navgrid.js blockBases). */
+const blocksCell = (nav, b, o) => baseDistance(b, nav.minX + (o % nav.nx) * nav.cell, nav.minZ + Math.floor(o / nav.nx) * nav.cell) <= TANK_RADIUS;
 
 /** Why nav cell `o` carries no building joined to `region`: 'water' | 'steep' | 'blocked' | 'unreachable', or null when it does. */
 function groundReason(nav, o, region) {
@@ -383,9 +440,9 @@ function groundReason(nav, o, region) {
   return nav.region[o] === region ? null : 'unreachable';
 }
 
-/** With `fp` blocked on a scratch copy of the grid without wrecks: are both start points, the own HQ, the cells `outside` the new one's doors and every unit that reached the own home still joined? */
-function staysConnected(match, side, fp, trees, outside) {
-  const { nav } = match;
+/** With a building of `kind` on `fp` blocked on a scratch copy of the grid without wrecks: are both start points, the own HQ, the cells outside its doors and every unit that reached the own home still joined? */
+function staysConnected(match, side, kind, fp) {
+  const { nav } = match, trees = propsUnder(match.level, fp).trees.filter((t) => !nav.felled?.has(t.id)), outside = outsideCells(nav, kind, fp);
   const scratch = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length) };
   if (trees.length) freeCells({ ...scratch, baseSpeed: scratch.speed, felled: new Set([...(nav.felled ?? []), ...trees.map((t) => t.id)]) }, match.level, trees, match.structures); // the trees this one fells give their cells back
   blockBases(scratch, [fp]);
@@ -408,7 +465,7 @@ function staysConnected(match, side, fp, trees, outside) {
 
 /**
  * The side places a structure of `kind` at (x, z) with its front to `dir` (see the header): {ok: true, id}, or {ok: false, reason}
- * 'ended' | 'kind' | 'locked' | 'mule' (an HQ without a live Mule) | 'cap' | 'money' or canPlace's, checked in that order; nothing changes on a refusal.
+ * 'ended' | 'kind' | 'locked' | 'mule' (an HQ without a live Mule) | 'cap' | 'money' or canPlace's or startStructure's, checked in that order; nothing changes on a refusal.
  */
 export function orderPlace(match, side, kind, x, z, dir = 0) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -420,8 +477,29 @@ export function orderPlace(match, side, kind, x, z, dir = 0) {
   if (match.money[side] < terms.cost) return { ok: false, reason: 'money' };
   const { ok, reason } = canPlace(match, side, kind, x, z, dir);
   if (!ok) return { ok: false, reason };
-  match.money[side] -= terms.cost;
-  return { ok: true, id: addStructure(match, side, kind, footprint(match.level, kind, x, z, dir), terms).id };
+  const started = startStructure(match, side, kind, footprint(match.level, kind, x, z, dir), terms);
+  if (started.ok) match.money[side] -= terms.cost;
+  return started;
+}
+
+/**
+ * Work starts on a structure of `kind` on footprint `fp`, a place canPlace allowed `side`: {ok: true, id}, or {ok: false, reason} with
+ * nothing built when an enemy building that side did not know of stops it. canPlace says nothing of those, so this is where they count:
+ *   - 'blocked': one stands in the way (on the ground the footprint needs, or in front of its doors). `side` has seen it from now on;
+ *   - 'cut': together with the hidden ones it would close the only way (canPlace's 'cut'). Nothing is shown: none is near.
+ * Takes no money: the caller pays.
+ */
+export function startStructure(match, side, kind, fp, { cost, buildTime }) {
+  const { nav } = match, gap = RULES.build.minGap, ground = outsideCells(nav, kind, fp);
+  forEachCellInCircle(nav, fp.x, fp.z, Math.hypot(fp.length, fp.width) / 2 + gap, (o) => {
+    if (baseDistance(fp, nav.minX + (o % nav.nx) * nav.cell, nav.minZ + Math.floor(o / nav.nx) * nav.cell) <= gap) ground.push(o);
+    return true;
+  });
+  const inWay = match.structures.filter((b) => ground.some((o) => blocksCell(nav, b, o)));
+  for (const b of inWay) b.seen[side] = true;
+  if (inWay.length) return { ok: false, reason: 'blocked' };
+  if (match.structures.some((b) => !isKnown(b, side)) && !staysConnected(match, side, kind, fp)) return { ok: false, reason: 'cut' };
+  return { ok: true, id: addStructure(match, side, kind, fp, { cost, buildTime }).id };
 }
 
 /** Puts a structure of `kind` on footprint `fp`, rising over `buildTime` seconds, and returns it: the trees under it fall, its cells are blocked, the statistics count it at `cost`. */
@@ -490,7 +568,7 @@ export function damageStructure(match, s, dmg, by) {
   s.hp -= dmg;
   s.hitAt = match.time;
   if (s.hp > 0) return;
-  s.hp = 0; s.ruin = true; s.seen = [true, true]; // a ruin is static and public, like a wreck
+  s.hp = 0; s.ruin = true;
   match.events.push({ type: 'destroyed', id: s.id, side: s.side, kind: s.kind, x: s.x, z: s.z, heading: s.heading, by });
   creditKill(match, by, s); // rank.js (issue #169)
   addSoot(match, s.x, s.z, s.kind === 'hq' ? RULES.soot.hq : RULES.soot.structure);

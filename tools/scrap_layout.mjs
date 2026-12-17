@@ -27,7 +27,7 @@
 //     more (no road, bridge or apron is cut);
 //   - each yard item's out-trip times from the two doors differ by at most FAIR (share of their mean), each
 //     pair's two cars' times (A from side 0's door, B from side 1's) likewise; on a point-symmetric level
-//     (base_sites.mjs TWINNED: island_03) every item has an item of its kind at its twin (the spot turned half
+//     (TWINNED: island_03) every item has an item of its kind at its twin (the spot turned half
 //     round the island centre), and a yard item is judged as a pair with its twin (its time from door 0 and the
 //     twin's from door 1 within YARD_TWIN) with its own two door times within YARD_SPREAD (route times are not
 //     exactly symmetric: the bridge's spur).
@@ -45,9 +45,11 @@ import { APPROACH } from '../src/sim/salvage.js';
 import { RULES, bodyRadiusOf } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { islandCentre } from '../src/sim/match.js';
-import { TWINNED } from './base_sites.mjs';
+import { STRUCTURES } from '../src/sim/structures.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Levels built point-symmetric about the island centre (build.py): every item must have its twin.
+export const TWINNED = ['island_03'];
 export const PLATEAU = { x0: 185, x1: 265, z0: 98, z1: 182 }; // island_03: the Tableland round the centre (225, 140), its faces included
 const NO_PLATEAU = new Set(['valley_01']); // levels with the village or other open ground there
 export const FAIR = 0.05; // the most two route times may differ, as a share of their mean
@@ -69,9 +71,18 @@ const YARD_REACH = 18; // metres: the radius in which the yard's centre counts b
 const k = RULES.salvage.uphillK, profile = { uphillK: k, waterFactor: RULES.salvage.waterFactor };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Where a loaded salvage tank turns in for `side`'s salvage door (salvage.js goHome), on the grid. */
-export function approachPoint(level, nav, side) {
-  const site = level.baseSites.find((s) => s.side === side), p = doorPlane({ ...site, kind: 'hq' }, SALVAGE_DOOR);
+/**
+ * The HQ of each side as the scrap was laid out for: levels/<name>/base_sites.json {bases: [{side, x, z, heading}, x2]}. Only this tool (and
+ * the levels' build.py, for the yards they paint) reads it: in a match a side places its HQ itself, likely near its start point as these are.
+ */
+export function baseSites(name) {
+  const { bases } = JSON.parse(fs.readFileSync(path.join(ROOT, 'levels', name, 'base_sites.json'), 'utf8')), { length, width } = STRUCTURES.hq;
+  return bases.map((b) => ({ ...b, kind: 'hq', length, width })).sort((a, b) => a.side - b.side);
+}
+
+/** Where a loaded salvage tank turns in for the salvage door of the HQ at `site` (salvage.js goHome), on the grid. */
+export function approachPoint(nav, site) {
+  const p = doorPlane(site, SALVAGE_DOOR);
   const a = { x: p.x + p.nx * APPROACH, z: p.z + p.nz * APPROACH };
   const near = nearestDrivable(nav, a.x, a.z, 6) ?? a;
   return nearestDrivable(nav, near.x, near.z, 6, regionAt(nav, near.x, near.z)) ?? near;
@@ -116,13 +127,13 @@ const pathWeight = (level, x, z) => {
 
 /** Everything the checks and the generator share about a level: grid, doors, time fields, bridges. */
 export function context(level) {
-  const nav = blockBases(buildNavGrid(level), level.baseSites); // with an HQ a side where the level suggests one
+  const sites = baseSites(level.name), nav = blockBases(buildNavGrid(level), sites);
   relabelRegions(nav);
-  const door = [0, 1].map((s) => approachPoint(level, nav, s));
+  const door = sites.map((s) => approachPoint(nav, s));
   const field = door.map((d) => timeField(nav, d));
   const bridges = level.props.filter((p) => String(p.kind).startsWith('bridge'));
   const route = findNavPath(nav, door[0], door[1], profile);
-  return { level, nav, door, field, bridges, route };
+  return { level, nav, sites, door, field, bridges, route };
 }
 
 /** Why a spot cannot hold an item of `kind` (a string), or null. Shared by the generator and checkLayout. */
@@ -142,7 +153,7 @@ export function spotProblem(c, kind, x, z) {
     if (q < 0 || nav.speed[q] === 0) { open = false; break; }
   }
   if (!open) return 'not on open ground (an obstacle within its reach)';
-  for (const b of level.baseSites) if (baseDistance(b, x, z) < BASE_CLEAR) return 'too near a base';
+  for (const b of c.sites) if (baseDistance(b, x, z) < BASE_CLEAR) return 'too near a base';
   for (const d of c.door) if (dist(d, { x, z }) < DOOR_CLEAR) return 'too near a salvage door';
   for (const b of c.bridges) if (Math.hypot(b.x - x, b.z - z) < BRIDGE_CLEAR + r) return 'on a bridge';
   if (pathWeight(level, x, z) > 100) return 'on a road';

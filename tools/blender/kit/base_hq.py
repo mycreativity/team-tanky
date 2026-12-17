@@ -27,12 +27,12 @@ mushroom vents on its roof; beside it a vehicle bay, open to the front, under a 
 front of both a concrete apron with markings, where task 17's bought tanks will roll out; jersey
 barriers along the apron's sides, sandbag walls at the corners, crates and drums by the bay, a
 floodlight post, and a flag in the side colour on a pole at the apron's front corner. It all stands on a concrete plinth with sloped earth sides that reaches FOOT_DROP
-below the floor, so on uneven ground (tools/base_sites.mjs allows 1 m under the footprint) the
+below the floor, so on uneven ground (RULES.build.maxTilt) the
 view can stand it on the highest ground under it and no corner floats.
 
-Frame: the floor (the plinth's top) at y = 0; the footprint is level.js BASE_HQ: 12 m along x
+Frame: the floor (the plinth's top) at y = 0; the footprint is structures.js STRUCTURES.hq: 12 m along x
 (LENGTH; the front, the apron, at +x, as a tank's front, so the sim's heading turns it as a tank)
-and 16 m along z (WIDTH), centred on the origin. The command block's roof is at most BASE_HQ.height
+and 16 m along z (WIDTH), centred on the origin. The command block's roof is at most STRUCTURES.hq.height
 (3.6 m; the collider's height for line of sight); the mast and the flag stand above it.
 
 _PART as tanks.py (the tank shader in src/render/tank_view.js paints it by side): 0 the walls
@@ -68,9 +68,9 @@ SHOT_DIR = os.path.join(kit.ROOT, "shots", "base")
 KINDS = ["base_hq"]
 NAMES = KINDS + [k + "_far" for k in KINDS]
 LIMITS = (5250, 700)  # triangles, near and far (near 1.5 times the blocky shape's 3500)
-LENGTH, WIDTH, ROOF = 12.0, 16.0, 4.6  # level.js BASE_HQ (width, length); the roof is raised (story 13) so the tallest unit, the Mule with its jib up (4.4 m), fits the salvage door
+LENGTH, WIDTH, ROOF = 12.0, 16.0, 4.6  # structures.js STRUCTURES.hq (width, length); the roof is raised (story 13) so the tallest unit, the Mule with its jib up (4.4 m), fits the salvage door
 BAY_BACK, BAY_FRONT_TOP = 5.0, 4.7  # the bay roof slab's underside at its back and its front: clear of that unit above the floor
-FOOT_DROP = 1.2  # tools/base_sites.mjs FOOT_DROP
+FOOT_DROP = 1.2
 L, W = LENGTH / 2, WIDTH / 2
 
 CONCRETE = hexc("#a9a59b")
