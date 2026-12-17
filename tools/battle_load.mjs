@@ -11,7 +11,7 @@
 // mean, the 99th percentile and the longest. The cap (BATTLE_CAP) is the largest N whose 99th percentile stays under the budget.
 //
 // The number is only true for the machine it ran on: run it on the server itself, inside the container when there is one, while the game is
-// in use. tools/ is not in the image, so copy this file to /app/tools/ in it first.
+// in use. tools/ is not in the image, so copy this file to /app/server/ in it first (README).
 
 import os from 'node:os';
 import path from 'node:path';
