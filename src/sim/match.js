@@ -106,7 +106,7 @@ import { nextSerial } from './unit_numbers.js';
 import { RULES, damageSlowOf, hurtShare, pushOf, pushesAll } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
+import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive, stopSoon } from './drive.js';
 import { attackInRange, dropPick, isSoft, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
@@ -276,7 +276,7 @@ export function orderMove(match, side, ids, x, z) {
     slotOf.set(t, best);
   }
 
-  const dests = {};
+  const dests = {}, waiting = [];
   let refused = null, any = false;
   const group = match.nextGroup ?? 1; // ?? : a match from before the counter
   match.nextGroup = group + 1;
@@ -286,9 +286,42 @@ export function orderMove(match, side, ids, x, z) {
     if (r.ok) {
       dests[t.id] = r.dest; any = true; endOrders(match, t);
       t.groupSlot = { group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null, swapTry: null };
+    } else if (behindWrecks(match, t, p, r)) {
+      waiting.push(t.id); endOrders(match, t); t.groupSlot = null;
+      if (t.path) stopSoon(navs.get(t), t);
+      t.lane = { x: p.x, z: p.z, group, at: match.time + LANE_RETRY, until: match.time + LANE_WAIT };
     } else refused ??= r.reason;
   }
-  return any ? { ok: true, dests } : { ok: false, reason: refused };
+  if (!any && !waiting.length) return { ok: false, reason: refused };
+  return waiting.length ? { ok: true, dests, waiting } : { ok: true, dests };
+}
+
+/** Whether `t` got no route to slot `p` (planOut's `r`) only because of wrecks: on the grid without them it would get there (issue #257). */
+function behindWrecks(match, t, p, r) {
+  if (r.reason !== 'unreachable' || pushesAll(t.kind)) return false;
+  const free = salvageNav(match), from = planStart(free, t), to = nearestDrivable(free, p.x, p.z, 6);
+  return !!from && !!to && regionAt(free, from.x, from.z) === regionAt(free, to.x, to.z);
+}
+
+export const LANE_RETRY = 2; // seconds between two tries of a unit waiting for a lane through wrecks (stepLanes)
+export const LANE_WAIT = 60; // seconds it waits at most; then it gives up ('halted')
+
+/**
+ * The units of a group order that had no route yet because wrecks closed the way (orderMove, issue #257): every LANE_RETRY s each plans again (within the
+ * step's route budget) and drives once the stronger units have pushed a lane open; after LANE_WAIT s it gives up as a held unit does ('halted').
+ * Any other order or task ends the wait.
+ */
+function stepLanes(match) {
+  for (const t of match.tanks) {
+    const w = t.lane;
+    if (!w) continue;
+    if (t.hp <= 0 || t.path || t.target !== null || t.tow || t.fetch !== null || t.auto || t.repair || t.jobs?.length) { t.lane = null; continue; }
+    if (match.time < w.at) continue;
+    if (match.time >= w.until) { t.lane = null; t.haltedAt = match.time; match.events.push({ type: 'halted', id: t.id }); continue; }
+    if (!askPlan(match, t)) continue; // its turn comes
+    const r = planOut(match, t, w.x, w.z, navOf(match, t));
+    if (r.ok) { t.lane = null; t.groupSlot = { group: w.group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null, swapTry: null }; } else w.at = match.time + LANE_RETRY;
+  }
 }
 
 /** The slots of a group that wrecks keep from (x, z), as its strongest unit reaches it through them (push.js, issue #257); null when none can. The units too weak for it get no route. */
@@ -441,6 +474,7 @@ function nearSegment(px, pz, ax, az, bx, bz, limit) {
 
 /** A move order ends an attack order, and a salvage tank's automatic mode and claim (a load stays: it drives home when idle). */
 function endOrders(match, t) {
+  t.lane = null; // waiting for a lane through wrecks (stepLanes)
   endAttack(t);
   endJobs(match, t); // a Mule's jobs: one not started is paid back
   t.auto = false; t.fetch = null;
@@ -468,6 +502,7 @@ export function stepMatch(match) {
   stepTrees(match); // felled pines that are down open their cells, the tanks waiting for them drive on (trees.js)
   startPlans(match);
   stepJobs(match); // the Mules' jobs: who works on which building now (jobs.js)
+  stepLanes(match); // units of a group order waiting for a lane through wrecks (issue #257)
   stepStructures(match); // construction and what each side has seen (structures.js)
   const mayPlan = (t) => askPlan(match, t);
   const fell = (t, o) => fellAt(match, t, o);
