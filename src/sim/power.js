@@ -11,7 +11,7 @@
 //   piece    {id, cable, side, kind: 'cable', k, x0, z0, x1, z1, via, x, z, length, hp, seen, live}: its ends, the corners between them, the
 //            point half way (where shots aim), its health (0: cut), who has ever seen it, and `live`: whether current runs through it. In a cable that
 //            is cut or not finished, it runs from each end that has power up to the first gap
-// Ids of pieces start at CABLE_ID, one after the other along a cable. Cables never block driving: nothing here touches the grids.
+// Ids of pieces start at CABLE_ID, one after the other along a cable; from where its way changed (turnCable) they go on from a new number. Cables never block driving: nothing here touches the grids.
 // match.cableRev counts every change of a cable.
 //
 // Worked out again (updatePower) only when a building is placed, finished or lost, or a cable changed. It sets on every building `powered` (a
@@ -21,7 +21,8 @@
 //
 // The way of a new cable (cablePlan): from the nearest building, measured straight from edge to edge, of a network with power to spare; a source needs
 // none and is joined only when a building is so near that the cable is free. At most CLOSE metres apart it goes straight. Else along ground that can
-// be driven (no wrecks, every ground alike), the shortest way round what blocks.
+// be driven (no wrecks, every ground alike), the shortest way round what blocks. An enemy building its side has not seen blocks nothing there
+// (structures.js knownSalvageNav): way, price and refusal say nothing of it. The Mule finds it when it gets there (jobs.js meets).
 //
 // Events: {type: 'cableLaid', id (cable), side, a, b, x, z} when a cable joins its two buildings (own side only); {type: 'cableCut' | 'cableMended', id (piece),
 // cable, side, x, z} where it is seen, and to its owner.
@@ -29,7 +30,7 @@
 import { blockBases, nearestDrivable, regionAt, segmentClear } from '../world/navgrid.js';
 import { findNavPath } from './navpath.js';
 import { RULES } from './rules.js';
-import { salvageNav } from './salvage.js';
+import { knownSalvageNav } from './structures.js'; // structures.js imports from here too: safe, both are only used inside functions
 import { visibleTo } from './vision.js';
 
 export const PIECE = 10; // metres of cable in one piece (cable_view.js draws the same pieces)
@@ -57,7 +58,14 @@ export const mendCost = (piece) => Math.round(piece.length * RULES.power.cost);
 
 /** The piece with this id, or null; also when it is cut. */
 export function pieceOf(match, id) {
-  for (const c of match.cables ?? []) { const p = c.pieces[0] && c.pieces[id - c.pieces[0].id]; if (p?.id === id) return p; }
+  for (const c of match.cables ?? []) {
+    const last = c.pieces[c.pieces.length - 1];
+    if (!last || id < c.pieces[0].id || id > last.id) continue;
+    const p = c.pieces[id - c.pieces[0].id] ?? null;
+    if (p?.id === id) return p;
+    const turned = c.pieces.find((k) => k.id === id); // its way changed: the numbers jump
+    if (turned) return turned;
+  }
   return null;
 }
 
@@ -71,8 +79,9 @@ const whole = (c) => c.b !== null && c.pieces.length > 0 && c.pieces.every((p) =
 export function powerOf(structures, cables, { promised = false } = {}) {
   const live = structures.filter((s) => !s.ruin), root = new Map(live.map((s) => [s.id, s.id]));
   const top = (id) => { while (root.get(id) !== id) id = root.get(id); return id; };
+  const broken = new Set((cables ?? []).filter((c) => !whole(c)).map((c) => c.id)); // by id: the page has a cable whose way changed as more than one run
   for (const c of cables ?? []) {
-    if (!root.has(c.a) || !root.has(c.b) || !whole(c)) continue;
+    if (!root.has(c.a) || !root.has(c.b) || broken.has(c.id)) continue;
     const a = top(c.a), b = top(c.b);
     root.set(Math.max(a, b), Math.min(a, b));
   }
@@ -217,13 +226,14 @@ export const pieceGap = (p, x, z) => nearestOnLine(pieceLine(p), x, z).d;
 
 /**
  * What can be told or drawn of cable `c` from the pieces `known` (some of its own pieces, or copies, in order): one run for each row of pieces that follow
- * one another, {id, side, a, b, points (from the start of its first piece to the end of its last), pieces}. All that lies: one run, or none.
+ * one another, in place and in number, {id, side, a, b, points (from the start of its first piece to the end of its last), pieces}. All that lies: one run (more when its way changed), or none.
  */
 export function runsOf(c, known = c.pieces) {
   const out = [];
   let run = null;
   for (const p of known) {
-    if (!run || run.pieces[run.pieces.length - 1].k + 1 !== p.k) out.push(run = { id: c.id, side: c.side, a: c.a, b: c.b, points: null, pieces: [] });
+    const last = run?.pieces[run.pieces.length - 1];
+    if (!last || last.k + 1 !== p.k || last.id + 1 !== p.id) out.push(run = { id: c.id, side: c.side, a: c.a, b: c.b, points: null, pieces: [] });
     run.pieces.push(p);
   }
   for (const r of out) { const end = r.pieces[r.pieces.length - 1]; r.points = partOf(c.points, r.pieces[0].k * PIECE, end.k * PIECE + end.length); }
@@ -239,6 +249,15 @@ export function startCable(match, side, a, points, b = null) {
   match.cables.push(c);
   match.cableRev++;
   return c;
+}
+
+/** The way of `c`, still being laid, goes on otherwise: `points` is the whole of it, the same as before as far as it lies. */
+export function turnCable(match, c, points) {
+  const there = c.pieces.length;
+  c.points = points; c.length = wayLength(points); c.count = pieceCount(c.length);
+  c.first = CABLE_ID + match.nextPiece - there; // the numbers it had kept may end where the next cable's begin
+  match.nextPiece += c.count - there;
+  match.cableRev++;
 }
 
 /** The pieces of `c` that end within the first `metres` of its way are there. */
@@ -304,13 +323,16 @@ function flatGrid(match, nav, blocked) {
   return grid;
 }
 
-/** The way of a cable between the footprints `a` and `b` (`blocked`: those not on the grid yet), [{x, z}] on tenths of a metre, or null: none. */
-export function cableWay(match, a, b, blocked = []) {
+/**
+ * The way of a cable of `side` between the footprints `a` and `b` (`blocked`: those not on the grid yet), [{x, z}] on tenths of a metre, or null: none, as
+ * far as that side knows. `a` of no length is a point the cable has reached: it goes on from there.
+ */
+export function cableWay(match, side, a, b, blocked = []) {
   const { p, q, gap } = between(a, b);
   let way = [p, q];
   if (gap > CLOSE) {
-    const nav = salvageNav(match), grid = flatGrid(match, nav, blocked), ux = (q.x - p.x) / gap, uz = (q.z - p.z) / gap;
-    const from = nearestDrivable(grid, p.x + ux * STAND_OFF, p.z + uz * STAND_OFF, FIND), region = from ? regionAt(grid, from.x, from.z) : 0;
+    const nav = knownSalvageNav(match, side), grid = flatGrid(match, nav, blocked), off = a.length ? STAND_OFF : 0, ux = (q.x - p.x) / gap, uz = (q.z - p.z) / gap;
+    const from = nearestDrivable(grid, p.x + ux * off, p.z + uz * off, FIND), region = from ? regionAt(grid, from.x, from.z) : 0;
     const to = from && nearestDrivable(grid, q.x - ux * STAND_OFF, q.z - uz * STAND_OFF, FIND, region);
     if (!to) return null;
     const route = segmentClear(grid, from, to) ? [from, to] : findNavPath(grid, from, to, FLAT)?.points;
@@ -340,7 +362,7 @@ export function cablePlan(match, side, kind, fp, { underway = [] } = {}) {
   if (!near.length) return source ? alone : { ok: false, reason: 'power' };
   for (const { s, gap } of near.slice(0, source ? 1 : TRIES)) {
     if (source && gap > RULES.power.freeCable) break;
-    const points = cableWay(match, s, fp, [fp]);
+    const points = cableWay(match, side, s, fp, [fp]);
     if (!points) continue;
     const length = wayLength(points);
     if (source && length > RULES.power.freeCable) break;
@@ -395,7 +417,7 @@ export function cablePreview(match, side, kind, fp, planned, whole) {
   const { p, q } = between(near, fp), straight = { ...none, points: [p, q] };
   if (!ok || !whole) return straight;
   if (isSource(kind) && near.id !== undefined) return { ...none, ...cablePlan(match, side, kind, fp) };
-  const points = cableWay(match, near, fp, a === null ? [fp, near] : [fp]);
+  const points = cableWay(match, side, near, fp, a === null ? [fp, near] : [fp]);
   if (points) { const length = wayLength(points); return { ...none, points, length, cost: cableCost(length) }; }
   const other = a === null ? null : cablePlan(match, side, kind, fp); // no way from there: from the next
   return other?.ok ? { ...none, ...other } : { ...straight, ok: false, reason: 'unreachable' };

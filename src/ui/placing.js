@@ -55,11 +55,12 @@ export const TURNABLE = (kind) => !!STRUCTURES[kind] && STRUCTURES[kind].group !
 /** A number for what an order's refusal depends on: bit 0 money enough, 1 room under the cap, 2 unlocked, 3 a Mule alive (`syncRefusal`). */
 export const orderState = (moneyOk, roomOk, unlocked, mule) => (moneyOk ? 1 : 0) | (roomOk ? 2 : 0) | (unlocked ? 4 : 0) | (mule ? 8 : 0);
 
-/** A key of what the cable of an outline depends on (issue #234): when it changes the outline is checked again (recheck). `cables` any value that changes with a cable. */
+/** A key of what the cable of an outline depends on (issue #234): when it changes the outline is checked again (recheck). `cables` any value that changes with a cable,
+ * `ordered` the places ordered (jobs.js orderedOf): one whose Mule sets off takes its power from another building than it would now. */
 export function powerKey(cables, structures, side, ordered) {
   let up = 0, rising = 0, ruins = 0;
   for (const s of structures) if (s.side === side) { if (s.ruin) ruins++; else if (s.built >= 1) up++; else rising++; }
-  return `${cables}|${up}|${rising}|${ruins}|${ordered}`;
+  return `${cables}|${up}|${rising}|${ruins}|${ordered.map((j) => j.from ?? '')}`;
 }
 
 /** The dock beside the outline: a chip with the reason on top, [turn] [cancel] [OK] under it. CSS px (style.css #build-dock). */

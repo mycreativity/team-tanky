@@ -172,7 +172,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
         plannedAt = clock;
         const places = plannedOf(m, s); // the own ordered places no Mule has begun
         structView?.setPlanned(m.result ? NONE : places);
-        const key = powerKey(m.cableRev, m.structures, s, places.length); // a Plant came, a cable was cut: the outline's cable again
+        const key = powerKey(m.cableRev, m.structures, s, orderedOf(m, s)); // a Plant came, a cable was cut: the outline's cable again
         if (key !== baseKey) { baseKey = key; if (spot.active) spot.recheck(); }
       }
       if (spot.active) spot.syncRefusal(stateNow());
