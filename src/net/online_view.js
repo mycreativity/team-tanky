@@ -119,7 +119,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, cables: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, cables: null, planned: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
   let cables = []; // the cables this side knows of (protocol.js), the newest message's
@@ -129,6 +129,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let routes = {};
   let money = [0, 0];
   let rate = [0, 0];
+  let planned = []; // the own ordered, not yet begun buildings [kind, x, z, dir] (protocol 13), the newest message's
   let build = null; // the own side's build queues (protocol.js), the newest snapshot's
   let time = null;
   let lastT = null; // the newest match time received
@@ -161,6 +162,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     money = [0, 0];
     rate = [0, 0];
     build = null;
+    planned = [];
     time = null;
     lastT = null;
     result = null;
@@ -280,6 +282,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       money = f.money ?? money;
       rate = f.rate ?? rate;
       build = f.build ?? null;
+      planned = f.planned ?? [];
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
@@ -307,6 +310,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       money = s.money ?? money;
       rate = s.rate ?? rate;
       if ('build' in s) build = s.build;
+      if (s.planned) planned = s.planned; // absent: unchanged
       time = s.time ?? null;
       lastT = s.t;
       pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, wrecks: s.wrecks ?? null, ghosts: s.ghosts });
@@ -346,7 +350,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       const view = viewOut; // one object, rewritten (every field every frame)
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
       view.build = build; view.shells = flying; view.wrecks = wrecks; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.result = result; view.stats = stats; view.events = events;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.planned = planned; view.result = result; view.stats = stats; view.events = events;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;

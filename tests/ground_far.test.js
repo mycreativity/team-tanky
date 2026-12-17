@@ -226,7 +226,7 @@ test('the terrain view: the shader until the bake arrives, then the bake where a
     t.update(camera, focus);
     assert.equal(t.mesh.material, t.material, 'no bake yet: the shader');
     assert.equal(t.farInfo(), null);
-    assert.equal(t.prewarmVariants.length, 3, 'the far programs are compiled before the bake is there');
+    assert.equal(t.prewarmVariants.length, 1, 'the far programs are compiled before the bake is there');
     const texture = makeGroundFarTexture(bake);
     t.setFar(bake, texture);
     t.update(camera, focus);
@@ -246,7 +246,7 @@ test('the terrain view: the shader until the bake arrives, then the bake where a
   high.update(camera, focus);
   assert.equal(high.farMaterial, null);
   assert.equal(high.mesh.material, high.material);
-  assert.equal(high.prewarmVariants.length, 1);
+  assert.equal(high.prewarmVariants.length, 0);
 });
 
 test('a bake that does not fit the level (origin, size or texel) is refused before its download', async () => {

@@ -67,7 +67,7 @@
 //   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every
 //                           state over a light and a dark still of the island, for review and regressions
 //   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
-//   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
+//   ?grid                   debug overlay: the 2 m squares of the driving grid draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
 //   ?preset=low|medium|high quality preset (render/quality.js PRESETS): every layer at once. Remembered on
@@ -856,7 +856,37 @@ async function main() {
     return raycastLevel(level, ray.origin, ray.dir, RAY_MAX) || (fallback ? rig.focusPlanePoint(x, y, size.width, size.height) : null);
   };
 
+  // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
+  // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
+  const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#controls .context-status'], _avoid = [], _avoidPool = [];
+  let avoidAt = -1e9, avoidW = 0;
+  const placeEnv = {
+    get width() { return size.width; }, get height() { return size.height; },
+    get safe() { _safe.x1 = size.width - 24; _safe.y1 = size.height - 24; return _safe; },
+    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the options bar...): measured again every 400 ms, while placing. */
+    get avoid() {
+      const now = performance.now();
+      if (now - avoidAt > 400 || avoidW !== size.width) {
+        avoidAt = now; avoidW = size.width; _avoid.length = 0;
+        for (const sel of PLACE_AVOID) {
+          const r = document.querySelector(sel)?.getBoundingClientRect();
+          if (!r || r.width < 1 || r.height < 1) continue;
+          const a = _avoidPool[_avoid.length] ??= { x0: 0, y0: 0, x1: 0, y1: 0 };
+          a.x0 = r.left - 8; a.y0 = r.top - 8; a.x1 = r.right + 8; a.y1 = r.bottom + 8; // a thumb's room round it
+          _avoid.push(a);
+        }
+      }
+      return _avoid;
+    },
+    project(x, y, z, out) { _pe.x = x; _pe.y = y; _pe.z = z; if (!projectInto(rig.camera, _pe, size, _ps)) return false; out.x = _ps.x; out.y = _ps.y; return true; },
+    ground: (x, y) => groundPoint(x, y, false),
+  };
   const gestures = createGestures({
+    claim: (x, y, type, t) => !!play?.placeDown && play.placeDown(x, y, type, t / 1000),
+    onClaim(phase, x, y, t) {
+      if (phase === 'move') { play.placeMove(x, y, t / 1000); requestRender(); } else { play.placeUp(); requestRender(); }
+    },
     onPan(dx, dy) {
       glide.on = false;
       rig.panByPixels(dx, dy, size.width, size.height);
@@ -872,6 +902,7 @@ async function main() {
       // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
       // the match's level (net/levels.js) starts without a tap on [Play].
       audio.unlock();
+      if (play.placeSwallow?.(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel]
       play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
       requestRender();
     },
@@ -919,6 +950,7 @@ async function main() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
       const k = e.key.toLowerCase();
       if (Object.hasOwn(MENU_KEY, k)) { audio.unlock(); play.openMenu(MENU_KEY[k]); }
+      else if (k === 'r') play.buildTurn?.(); // #235: a quarter turn while placing
       else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
       else return;
       requestRender();
@@ -929,7 +961,9 @@ async function main() {
         onPick(kind) { play.buildPick(kind); requestRender(); },
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
+        onTurn() { play.buildTurn(); requestRender(); },
       });
+      play.env = placeEnv;
     }
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
@@ -1403,6 +1437,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     buildPick(kind) { build.pick(kind); },
     buildConfirm() { return build.confirm(); },
     buildCancel() { build.cancel(); },
+    buildTurn() { build.turn(); },
+    placeSwallow: (x, y, now) => build.placeSwallow(x, y, now),
+    placeAt: (x, z, dir) => build.placeAt(x, z, dir),
+    get ghost() { return build.ghost; },
+    placeDown: (x, y, type, t) => build.placeDown(x, y, type, t),
+    placeMove: (x, y, t) => build.placeMove(x, y, t),
+    placeUp: () => build.placeUp(),
+    set env(e) { build.env = e; },
     /** The options bar's Upgrade (story 06). */
     upgrade() { return build.upgrade(); },
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
@@ -1479,11 +1521,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) drawn.push(g); // drawn only, never tapped or counted
       tanks.update(drawn, alpha, view);
       tanks.setWrecks(wrecksShown());
-      build.frame(dt, play.buildMode, (g) => { // the buildings, placement mode, the sheet; [✓] beside the ghost
-        if (!camera || !size) return null;
-        _p.x = g.x; _p.y = sampleHeight(level, g.x, g.z) + g.height / 2; _p.z = g.z;
-        return projectInto(camera, _p, size, _s) ? { x: _s.x, y: _s.y } : null;
-      }, doorWanted(shown, doors));
+      build.frame(dt, play.buildMode, doorWanted(shown, doors)); // the buildings, placement mode (its screen is play.env), the sheet
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
       const foes = match.result ? null : memory.cables;
       if (match.power !== cablePower || foes !== cablesKnown) { // power.js: a new object when a cable or its current changed
@@ -1748,7 +1786,7 @@ function shadowRadius(rig, size) {
 function bindPointerEvents(el, gestures) {
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
-    gestures.pointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp, e.shiftKey);
+    gestures.pointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp, e.shiftKey, e.pointerType);
   });
   el.addEventListener('pointermove', (e) => gestures.pointerMove(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointerup', (e) => gestures.pointerUp(e.pointerId, e.clientX, e.clientY, e.timeStamp));

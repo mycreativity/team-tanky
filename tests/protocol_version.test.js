@@ -31,8 +31,8 @@ function setup() {
   return env;
 }
 
-test('PROTOCOL_VERSION is 12 (2: money x1000; 3: the Scorpion and the serial in the tank tuple; 4: story 01, fire only at seen ground; 5: issue #114, snaps send routes, structures and build queues only on a change; 6: issue #139, the lob flag in the shell tuple; 7: issue #160, auto-fire and target ids; 8: issue #169, the rank in the tank tuple; 9: issue #231, no aiming: the fire order and its events are gone; 10: issue #232, the HQ is a building and a place order has a direction; 11: issue #233, the Mule builds; 12: issue #234, cables and power); a hello without v is protocol 1', () => {
-  assert.equal(PROTOCOL_VERSION, 12);
+test('PROTOCOL_VERSION is 14 (2: money x1000; 3: the Scorpion and the serial in the tank tuple; 4: story 01, fire only at seen ground; 5: issue #114, snaps send routes, structures and build queues only on a change; 6: issue #139, the lob flag in the shell tuple; 7: issue #160, auto-fire and target ids; 8: issue #169, the rank in the tank tuple; 9: issue #231, no aiming: the fire order and its events are gone; 10: issue #232, the HQ is a building and a place order has a direction; 11: issue #233, the Mule builds; 12: issue #234, cables and power; 13: issue #235, the own ordered places; 14: both together); a hello without v is protocol 1', () => {
+  assert.equal(PROTOCOL_VERSION, 14);
   assert.equal(parseClientMessage('{"type":"hello"}').v, 1);
   assert.equal(parseClientMessage('{"type":"hello","v":2}').v, 2);
   assert.equal(parseClientMessage('{"type":"hello","v":"2"}').v, 1);
