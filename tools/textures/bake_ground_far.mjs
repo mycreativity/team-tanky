@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Bakes the painted albedo of a whole level into one texture for the zoomed-out ground (issue #213,
 // groundFar:baked): levels/<name>/ground_far.tktx and its sidecar ground_far.json.
-//   node tools/textures/bake_ground_far.mjs <level> [--block 6x6] [--measure] [--work <dir>]
+//   node tools/textures/bake_ground_far.mjs <level> [--side 0|1] [--block 6x6] [--measure] [--work <dir>]
+//     --side     a level with a turned camera (level.json "camera", #221) is baked for the view of this side (view_yaw.js
+//                viewYaw): side 0 writes ground_far.*, side 1 ground_far_1.*; without it, side 0's view
 //     --block    ASTC block size (default: BLOCK below, chosen by --measure; see README)
 //     --measure  render and print the PSNR and size per block size; write nothing in the level
 //     --work     keep the intermediate files (level_<k>.f32, decoded PNGs) in this folder
@@ -43,11 +45,14 @@ const TILE = 512; // texels a side rendered at a time (twice that in samples)
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, 2); return v; };
 const block = flag('--block') ?? BLOCK;
+const sideArg = flag('--side');
+if (sideArg !== null && !['0', '1'].includes(sideArg)) { console.error('--side is 0 or 1'); process.exit(2); }
+const side = sideArg === null ? 0 : Number(sideArg);
 const workArg = flag('--work');
 const measure = args.includes('--measure') ? (args.splice(args.indexOf('--measure'), 1), true) : false;
 const [name] = args;
 if (!name || !/^[A-Za-z0-9_-]+$/.test(name) || !fs.existsSync(path.join(ROOT, 'levels', name, 'level.json'))) {
-  console.error('usage: node tools/textures/bake_ground_far.mjs <level> [--block 6x6] [--measure] [--work <dir>]');
+  console.error('usage: node tools/textures/bake_ground_far.mjs <level> [--side 0|1] [--block 6x6] [--measure] [--work <dir>]');
   process.exit(2);
 }
 const work = workArg ? path.resolve(workArg) : fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-ground-far-'));
@@ -109,11 +114,11 @@ async function openPage(url) {
 const server = await serve();
 let page;
 try {
-  page = await openPage(`http://127.0.0.1:${server.address().port}/tools/textures/bake_ground_far.html?level=${name}`);
-  const info = await page.evaluate('window.bake.then((b) => ({ frame: b.frame, maxTexture: b.maxTexture }))');
+  page = await openPage(`http://127.0.0.1:${server.address().port}/tools/textures/bake_ground_far.html?level=${name}&side=${side}`);
+  const info = await page.evaluate('window.bake.then((b) => ({ frame: b.frame, maxTexture: b.maxTexture, yaw: b.yaw }))');
   const { minX, minZ, width, depth } = info.frame;
   const W = Math.round(width * TEXELS_PER_METRE), H = Math.round(depth * TEXELS_PER_METRE);
-  console.log(`${name}: ${width} x ${depth} m, ${W} x ${H} texels (largest texture here ${info.maxTexture})`);
+  console.log(`${name}${info.yaw ? ` side ${side} (yaw ${info.yaw.toFixed(4)})` : ''}: ${width} x ${depth} m, ${W} x ${H} texels (largest texture here ${info.maxTexture})`);
   const t0 = Date.now();
   for (let k = 0; k < SHADER_LEVELS; k++) {
     const w = Math.max(1, W >> k), h = Math.max(1, H >> k);
@@ -134,7 +139,8 @@ try {
   const glError = await page.evaluate('window.bake.then((b) => b.glError())');
   if (glError) throw new Error(`GL error 0x${glError.toString(16)} while baking`);
   console.log(`rendered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  const out = path.join(ROOT, 'levels', name, 'ground_far.tktx');
+  const stem = side === 1 ? 'ground_far_1' : 'ground_far';
+  const out = path.join(ROOT, 'levels', name, `${stem}.tktx`);
   const enc = spawnSync('python3', [path.join(ROOT, 'tools/textures/encode_ground_far.py'), work, String(W), String(H), String(SHADER_LEVELS),
     ...(measure ? ['--measure'] : ['--block', block, '--out', out])], { stdio: 'inherit' });
   if (enc.status !== 0) throw new Error('encode_ground_far.py failed');
@@ -142,9 +148,9 @@ try {
     register('../../tests/helpers/three_loader.mjs', import.meta.url);
     const { groundFarInputs } = await import('./ground_far_inputs.mjs');
     const [bx, by] = block.split('x').map(Number);
-    const meta = { width: W, height: H, minX, minZ, texel: 1 / TEXELS_PER_METRE, block: [bx, by], shaderLevels: SHADER_LEVELS, inputs: await groundFarInputs(ROOT, name) };
-    fs.writeFileSync(path.join(ROOT, 'levels', name, 'ground_far.json'), JSON.stringify(meta, null, 1) + '\n');
-    console.log(`levels/${name}/ground_far.tktx ${fs.statSync(out).size} bytes, levels/${name}/ground_far.json`);
+    const meta = { width: W, height: H, minX, minZ, texel: 1 / TEXELS_PER_METRE, block: [bx, by], shaderLevels: SHADER_LEVELS, inputs: await groundFarInputs(ROOT, name), ...(info.yaw ? { side, yaw: info.yaw } : {}) };
+    fs.writeFileSync(path.join(ROOT, 'levels', name, `${stem}.json`), JSON.stringify(meta, null, 1) + '\n');
+    console.log(`levels/${name}/${stem}.tktx ${fs.statSync(out).size} bytes, levels/${name}/${stem}.json`);
   }
 } finally {
   await page?.close();

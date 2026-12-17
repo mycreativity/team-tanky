@@ -350,17 +350,26 @@ async function main() {
   const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far: wantsGroundFar(quality), groundShadow: stage.groundShadow });
   // The far bake (#213, render/ground_far.js) loads after the first frame, so a slow or stalled download never holds up
   // the start; until it is there (or for good, with a console note) the ground shader draws every zoom.
-  let farWhy = 'not loaded yet', farAsked = !terrain.farMaterial;
+  let farWhy = 'not loaded yet', farSide = null, farSerial = 0; // farSide: the side whose bake is loaded or on its way
+  /**
+   * The far bake of the view's side: a level with a turned camera has one bake per yaw (#221, groundFarFile), the page loads
+   * only its own. Called after the first frame (the seat is not known online: side 0's view, which an onlooker keeps), and
+   * again by turnView when the seat turns the view; the old bake draws until the new one is there.
+   */
   async function loadFar() {
-    if (farAsked) return;
-    farAsked = true;
+    if (!terrain.farMaterial) return;
+    const side = level.camera && rig.yaw === viewYaw(level, 1) && rig.yaw !== viewYaw(level, 0) ? 1 : 0;
+    if (side === farSide) return;
+    farSide = side;
+    const mine = ++farSerial;
     try {
       if (!stage.renderer.extensions.has('WEBGL_compressed_texture_astc')) throw new Error('this GPU has no ASTC');
-      const far = await loadGroundFar(levelName);
+      const far = await loadGroundFar(levelName, { side });
       if (!far) throw new Error(`${levelName} has none`);
       const gl = stage.renderer.getContext();
       for (;;) { // a context lost now or during the upload: again once three.js has set itself up anew
         if (gl.isContextLost()) await new Promise((r) => canvas.addEventListener('webglcontextrestored', r, { once: true }));
+        if (mine !== farSerial) return; // the view turned again meanwhile: that bake is the one wanted
         const texture = makeGroundFarTexture(far, !!level.field), t0 = performance.now();
         const failed = params.has('debug') && params.get('astc') === 'fail' ? 'forced by ?astc=fail' : verifyUpload(stage.renderer, [texture]);
         if (!failed) {
@@ -591,6 +600,7 @@ async function main() {
     if (yaw === rig.yaw) return;
     rig.setYaw(yaw);
     terrain.setViewYaw(yaw);
+    if (farSide !== null) loadFar(); // the bake of this yaw (only once the first one was asked for: after the first frame)
     requestRender();
   }
   terrain.setViewYaw(rig.yaw);

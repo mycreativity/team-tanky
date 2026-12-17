@@ -6,6 +6,12 @@ import { parseTktx } from './astc_container.js';
 
 /** The far bake's files in a level's folder: `${GROUND_FAR_FILE}.tktx` and its sidecar `.json`. */
 export const GROUND_FAR_FILE = 'ground_far';
+/**
+ * The files' name for the view of `side`: a level with a turned camera (level.json "camera", #221) has one bake per yaw,
+ * side 0's `ground_far`, side 1's `ground_far_1` (the layers' strokes and rock's side projection are drawn turned,
+ * so each yaw has its own); every other level has one, and ignores the side.
+ */
+export const groundFarFile = (side = 0) => (side === 1 ? `${GROUND_FAR_FILE}_1` : GROUND_FAR_FILE);
 /** The whole download gets this long, once: it is an extra, and the shader draws every zoom without it. */
 export const GROUND_FAR_TIMEOUT_MS = 60000;
 
@@ -48,14 +54,14 @@ export function createFarSwitch({ on, off }) {
 }
 
 /**
- * The level's far bake (tools/textures/bake_ground_far.mjs): ground_far.json ({width, height, minX, minZ, texel,
+ * The level's far bake for the view of `side` (see groundFarFile; tools/textures/bake_ground_far.mjs): ground_far.json ({width, height, minX, minZ, texel,
  * block, inputs}) and ground_far.tktx, the island's painted albedo top-down, sRGB ASTC with every mip level.
  * Resolves {compressed: parseTktx's result, meta}; null when the level has none (the sidecar answers 404); throws on
  * anything else. One attempt, `timeoutMs` for both files together, outside the art's fetch slots (textures.js) and the
  * loading bar: main.js starts it after the first frame and nothing waits for it.
  */
-export async function loadGroundFar(levelName, { base = 'levels/', fetchFn = globalThis.fetch.bind(globalThis), timeoutMs = GROUND_FAR_TIMEOUT_MS } = {}) {
-  const path = `${base}${levelName}/${GROUND_FAR_FILE}`;
+export async function loadGroundFar(levelName, { side = 0, base = 'levels/', fetchFn = globalThis.fetch.bind(globalThis), timeoutMs = GROUND_FAR_TIMEOUT_MS } = {}) {
+  const path = `${base}${levelName}/${groundFarFile(side)}`;
   const opts = { signal: AbortSignal.timeout(timeoutMs), priority: 'low' };
   const head = await fetchFn(`${path}.json`, opts);
   if (head.status === 404) return null;
@@ -64,7 +70,7 @@ export async function loadGroundFar(levelName, { base = 'levels/', fetchFn = glo
   const file = await fetchFn(`${path}.tktx`, opts);
   if (!file.ok) throw new Error(`${path}.tktx: HTTP ${file.status}`);
   const compressed = parseTktx(await file.arrayBuffer());
-  if (compressed.width !== meta.width || compressed.height !== meta.height || compressed.layers !== 1 || !(meta.texel > 0)) {
+  if ((meta.side ?? 0) !== side || compressed.width !== meta.width || compressed.height !== meta.height || compressed.layers !== 1 || !(meta.texel > 0)) {
     throw new Error(`${path}.tktx does not match its sidecar`);
   }
   return { compressed, meta };
