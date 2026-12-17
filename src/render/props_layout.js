@@ -127,6 +127,16 @@ export function hasFarModel(kind) {
 }
 
 /**
+ * The small kinds with a far model (#228, farProps:screen: the phones): the bushes. They switch from near to far where they
+ * are as small on the canvas as on the laptop at LOD_DISTANCE (screenDistanceFor), not where the trees and rocks do
+ * (farDistanceFor, which #210 kept further out because far pines and far rocks read differently): a bush's far model is
+ * fitted to its near one's box and reads the same at that size.
+ */
+export function isSmallFarKind(kind) {
+  return kind.startsWith('bush_') && hasFarModel(kind);
+}
+
+/**
  * The model files a level needs: every prop kind, plus `<kind>_far` where the kit has one, and
  * with `mid` (geometry:screen) `<kind>_mid` where the kit has one.
  */
