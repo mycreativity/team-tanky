@@ -9,13 +9,14 @@
 // wiki Art-Look-And-Feel describes; the sim's body radius is half of it); the gun overhangs the nose on
 // top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
 // The muzzle matches src/sim/rules.js muzzleForward and muzzleHeight, where shells start.
-// The base building (tools/blender/kit/base_hq.py, base_hq near and far) gets the same file
+// The base building (tools/blender/kit/base_hq.py, base_hq_lod1 and _lod2) gets the same file
 // checks and its footprint is level.js BASE_HQ.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { UNITS, BUILDINGS, modelName, maskName } from '../src/render/model_files.js';
 import { RULES } from '../src/sim/rules.js';
 import { BASE_HQ } from '../src/world/level.js';
 import { nodeVerticesFromGlb } from './helpers/glb_vertices.js';
@@ -134,10 +135,10 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
 
 {
   for (const [kind, spec] of Object.entries(KINDS)) {
-    const base = `tank_${kind}`;
+    const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2);
 
     test(`tanks: ${base} (near and far) has hull, turret on the hull, gun on the turret and an empty muzzle`, () => {
-      for (const name of [base, `${base}_far`]) {
+      for (const name of [base, farName]) {
         const m = model(name);
         for (const n of ['hull', 'turret', 'gun', 'muzzle']) assert.ok(m.nodes[n], `${name} has no node ${n}`);
         assert.equal(m.nodes.hull.parent, null, `${name}: hull is a root node`);
@@ -154,7 +155,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
     });
 
     test(`tanks: ${base} uses one material, no textures, and POSITION, NORMAL, COLOR_0 and _PART${spec.mask ? ', TEXCOORD_0 and TEXCOORD_1' : ''}`, () => {
-      for (const name of [base, `${base}_far`]) {
+      for (const name of [base, farName]) {
         const m = model(name);
         assert.equal(m.materials, 1, `${name} materials`);
         assert.equal(m.textures, 0, `${name} textures`);
@@ -169,7 +170,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
 
     test(`tanks: ${base} keeps to ${spec.near} triangles near and ${spec.far} far`, () => {
       const near = model(base);
-      const far = model(`${base}_far`);
+      const far = model(farName);
       assert.ok(near.tris <= spec.near, `near ${near.tris} triangles`);
       assert.ok(far.tris <= spec.far, `far ${far.tris} triangles`);
       console.log(`# ${base}: near ${near.tris}, far ${far.tris} triangles`);
@@ -206,9 +207,9 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       console.log(`# ${base}: hull ${length.toFixed(2)} m, overall ${(m.max[0] - m.min[0]).toFixed(2)} x ${width.toFixed(2)} x ${m.max[1].toFixed(2)} m`);
     });
 
-    test(`tanks: ${base}_far keeps the near box within 5 % and the same pivots`, () => {
+    test(`tanks: ${farName} keeps the near box within 5 % and the same pivots`, () => {
       const near = model(base);
-      const far = model(`${base}_far`);
+      const far = model(farName);
       for (let i = 0; i < 3; i++) {
         const sn = near.max[i] - near.min[i];
         const sf = far.max[i] - far.min[i];
@@ -222,8 +223,8 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
   }
 
   test('tanks: the heavy is bigger than the light and has the long gun, overhanging the nose by about 1.2 m', () => {
-    const light = model('tank_light');
-    const heavy = model('tank_heavy');
+    const light = model(modelName(UNITS, 'light', 1));
+    const heavy = model(modelName(UNITS, 'heavy', 1));
     const reach = (m) => m.nodes.muzzle.world[0] - m.nodes.turret.world[0];
     const overhang = (m) => m.nodes.muzzle.world[0] - m.nodes.hull.mesh.max[0];
     assert.ok(reach(heavy) >= 1.5 * reach(light), `gun reach heavy ${reach(heavy).toFixed(2)} vs light ${reach(light).toFixed(2)} m`);
@@ -238,7 +239,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
 }
 
 test('tanks: the Lynx is the Bison\'s lighter cousin (owner, #140: it must read lighter and smaller next to it): shorter, narrower, lower, a thinner and shorter gun, fewer triangles; its turret ring on the origin', () => {
-  const lynx = model('tank_lynx'), heavy = model('tank_heavy');
+  const lynx = model(modelName(UNITS, 'lynx', 1)), heavy = model(modelName(UNITS, 'heavy', 1));
   const hullLength = (m) => m.nodes.hull.mesh.max[0] - m.nodes.hull.mesh.min[0];
   const width = (m) => m.max[2] - m.min[2];
   const reach = (m) => m.nodes.muzzle.world[0] - m.nodes.turret.world[0];
@@ -248,8 +249,8 @@ test('tanks: the Lynx is the Bison\'s lighter cousin (owner, #140: it must read 
   assert.ok(lynx.nodes.gun.world[1] <= heavy.nodes.gun.world[1] - 0.15, `gun height Lynx ${lynx.nodes.gun.world[1].toFixed(2)} vs Bison ${heavy.nodes.gun.world[1].toFixed(2)} m`);
   assert.ok(bore(lynx) <= 0.65 * bore(heavy), `gun root Lynx ${bore(lynx).toFixed(2)} vs Bison ${bore(heavy).toFixed(2)} m`);
   assert.ok(reach(lynx) <= 0.8 * reach(heavy), `gun reach Lynx ${reach(lynx).toFixed(2)} vs Bison ${reach(heavy).toFixed(2)} m`);
-  assert.ok(lynx.tris < heavy.tris && model('tank_lynx_far').tris <= model('tank_heavy_far').tris, 'no more triangles than the Bison');
-  for (const name of ['tank_lynx', 'tank_lynx_far']) {
+  assert.ok(lynx.tris < heavy.tris && model(modelName(UNITS, 'lynx', 2)).tris <= model(modelName(UNITS, 'heavy', 2)).tris, 'no more triangles than the Bison');
+  for (const name of [modelName(UNITS, 'lynx', 1), modelName(UNITS, 'lynx', 2)]) {
     const n = model(name).nodes;
     assert.ok(Math.abs(n.turret.world[0]) < 1e-4 && Math.abs(n.turret.world[2]) < 1e-4, `${name}: the turret ring on the origin (the sim turns the muzzle about the unit's centre)`);
   }
@@ -257,14 +258,14 @@ test('tanks: the Lynx is the Bison\'s lighter cousin (owner, #140: it must read 
 
 test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForward and muzzleHeight, within 0.15 m)', () => {
   for (const kind of Object.keys(KINDS).filter((k) => k !== 'salvage' && k !== 'artillery')) { // the salvage tank has no muzzle fields; the Scorpion's is the raised pod (below)
-    const m = model(`tank_${kind}`).nodes.muzzle.world; // forward along x from the hull centre, up along y
+    const m = model(modelName(UNITS, kind, 1)).nodes.muzzle.world; // forward along x from the hull centre, up along y
     assert.ok(Math.abs(m[0] - RULES[kind].muzzleForward) <= 0.15, `${kind}: muzzle ${m[0].toFixed(2)} m forward, RULES ${RULES[kind].muzzleForward}`);
     assert.ok(Math.abs(m[1] - RULES[kind].muzzleHeight) <= 0.15, `${kind}: muzzle ${m[1].toFixed(2)} m up, RULES ${RULES[kind].muzzleHeight}`);
   }
 });
 
 test('tanks: the Beetle\'s mortar tube stands on the turntable over the hull centre, raised about 60 degrees toward the front, the muzzle at its mouth above the cab', () => {
-  for (const name of ['tank_mortar', 'tank_mortar_far']) {
+  for (const name of [modelName(UNITS, 'mortar', 1), modelName(UNITS, 'mortar', 2)]) {
     const m = model(name), n = m.nodes;
     assert.ok(Math.abs(n.turret.world[0]) < 1e-4, `${name}: the turntable on the origin (the sim turns the muzzle about the unit's centre)`);
     const dx = n.muzzle.world[0] - n.gun.world[0], dy = n.muzzle.world[1] - n.gun.world[1];
@@ -280,7 +281,7 @@ test('tanks: the Beetle\'s mortar tube stands on the turntable over the hull cen
 test('tanks: the light (near) runs on eight wheels, four a side, evenly spaced (the sheet: no gap between pairs)', () => {
   // the wheels are _PART 1; on each side (glTF z > 0.5 or < -0.5) their lowest vertices (within 0.15 m of the
   // ground) fall into one cluster per wheel along x, centred on its hub
-  const hull = nodeVerticesFromGlb('tank_light', 'hull');
+  const hull = nodeVerticesFromGlb(modelName(UNITS, 'light', 1), 'hull');
   for (const sign of [1, -1]) {
     const xs = hull.filter((v) => v[3] === 1 && sign * v[2] > 0.5 && v[1] < 0.15).map((v) => v[0]).sort((a, b) => a - b);
     const clusters = [[xs[0], xs[0]]];
@@ -297,7 +298,7 @@ test('tanks: the light (near) runs on eight wheels, four a side, evenly spaced (
 });
 
 test('tanks: the salvage tank has a gun node that is the crane jib: the muzzle (hook) is above the hull and ahead of the turret ring', () => {
-  const m = model('tank_salvage');
+  const m = model(modelName(UNITS, 'salvage', 1));
   const ring = m.nodes.turret.world, hook = m.nodes.muzzle.world;
   assert.ok(hook[0] > ring[0] + 1.0, `hook ${hook[0].toFixed(2)} m forward, turret ring at ${ring[0].toFixed(2)}`);
   assert.ok(hook[1] > m.nodes.hull.mesh.max[1], `hook ${hook[1].toFixed(2)} m up, hull top at ${m.nodes.hull.mesh.max[1].toFixed(2)}`);
@@ -305,7 +306,7 @@ test('tanks: the salvage tank has a gun node that is the crane jib: the muzzle (
 
 test('tanks: the Scorpion has four legs on the hull at their hinges, the pod (gun) on the turntable, the muzzle at the tube mouths', async () => {
   const { LEG_SWING } = await import('../src/render/artillery_pose.js');
-  for (const name of ['tank_artillery', 'tank_artillery_far']) {
+  for (const name of [modelName(UNITS, 'artillery', 1), modelName(UNITS, 'artillery', 2)]) {
     const m = model(name);
     for (const leg of ['leg_fl', 'leg_fr', 'leg_rl', 'leg_rr']) {
       const n = m.nodes[leg];
@@ -321,7 +322,7 @@ test('tanks: the Scorpion has four legs on the hull at their hinges, the pod (gu
 test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (RULES.artillery muzzleForward from the hull centre along the turret, muzzleHeight; within 0.2 m)', async () => {
   const { LAUNCH_PITCH } = await import('../src/render/artillery_pose.js');
   if (!RULES.artillery) return; // the sim's kind lands with story 01
-  const m = model('tank_artillery').nodes;
+  const m = model(modelName(UNITS, 'artillery', 1)).nodes;
   const ring = m.turret.world, gun = m.gun.world, tip = m.muzzle.world;
   const dx = tip[0] - gun[0], dy = tip[1] - gun[1], c = Math.cos(LAUNCH_PITCH), s = Math.sin(LAUNCH_PITCH);
   const fwd = gun[0] - ring[0] + dx * c - dy * s, up = gun[1] + dx * s + dy * c;
@@ -330,13 +331,21 @@ test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (
 });
 
 test('tanks: every tank model uses only _PART 0..6; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the pennant (6, the Hare only since #111)', () => {
-  for (const kind of Object.keys(KINDS)) for (const name of [`tank_${kind}`, `tank_${kind}_far`]) {
+  for (const kind of Object.keys(KINDS)) for (const name of [modelName(UNITS, kind, 1), modelName(UNITS, kind, 2)]) {
     for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6].includes(p), `${name} _PART ${p}`);
     assert.equal(model(name).parts.has(6), kind === 'buggy', `${name}: _PART 6 only on the Hare's pennant`);
   }
-  for (const name of ['tank_salvage', 'tank_salvage_far']) {
+  for (const name of [modelName(UNITS, 'salvage', 1), modelName(UNITS, 'salvage', 2)]) {
     const parts = model(name).parts;
     for (const p of [0, 2, 3]) assert.ok(parts.has(p), `${name} has painted part ${p}`);
+  }
+});
+
+test('models: the units and buildings are in folders (issue #197), none is left at the old flat paths', () => {
+  const flat = readdirSync(MODELS).filter((f) => /^(tank_|base_hq|workshop|turret_)/.test(f));
+  assert.deepEqual(flat, [], 'old flat model files');
+  for (const [group, ids] of [[UNITS, Object.keys(KINDS)], [BUILDINGS, ['base_hq', 'workshop', 'turret_gun', 'turret_rocket']]]) {
+    for (const id of ids) for (const f of [`${modelName(group, id, 1)}.glb`, `${modelName(group, id, 2)}.glb`, `${maskName(group, id, 1)}.png`]) assert.ok(existsSync(`${MODELS}${f}`), f);
   }
 });
 
@@ -347,8 +356,8 @@ test('tanks: no faction models are left', () => {
 });
 
 test('base: base_hq (near and far) is the base node plus the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint BASE_HQ, near and far boxes alike', () => {
-  const near = model('base_hq'), far = model('base_hq_far');
-  for (const [name, m, limit] of [['base_hq', near, 5250], ['base_hq_far', far, 700]]) {
+  const near = model(modelName(BUILDINGS, 'base_hq', 1)), far = model(modelName(BUILDINGS, 'base_hq', 2));
+  for (const [name, m, limit] of [[modelName(BUILDINGS, 'base_hq', 1), near, 5250], [modelName(BUILDINGS, 'base_hq', 2), far, 700]]) {
     assert.deepEqual(Object.keys(m.nodes).sort(), ['base', 'launcher', 'launcher_head'], `${name} nodes`);
     assert.equal(m.nodes.launcher_head.parent, 'launcher', `${name}: the head tips on the launcher`);
     assert.equal(m.materials, 1, `${name} materials`);
@@ -373,7 +382,7 @@ test('base: base_hq (near and far) is the base node plus the launcher node (yaw)
 test('turrets: the barrel tips of the models are where the view draws building shots from (combat_fx BARREL)', async () => {
   const { BARREL, barrelTip } = await import('../src/render/combat_fx.js');
   for (const [name, want] of [['turret_gun', BARREL.gun], ['turret_rocket', BARREL.rocket]]) {
-    const tip = model(name).nodes.head.mesh.max[0]; // the head's mesh is in the head's frame: forward along x from the yaw axis
+    const tip = model(modelName(BUILDINGS, name, 1)).nodes.head.mesh.max[0]; // the head's mesh is in the head's frame: forward along x from the yaw axis
     assert.ok(Math.abs(tip - want) <= 0.25, `${name}: barrel tip ${tip.toFixed(2)} m forward, view ${want}`);
   }
   const level = barrelTip({ x: 0, y: 0, z: 0, to: { x: 30, y: 0, z: 0 }, arc: 9 }, 'gunTurret'), up = barrelTip({ x: 0, y: 0, z: 0, to: { x: 30, y: 0, z: 0 }, arc: 9 }, 'hq');
@@ -386,12 +395,12 @@ test('turrets: the barrel tips of the models are where the view draws building s
 
 test('base: the HQ launcher\'s tube mouths are where the view draws its rockets from: BARREL.hq forward of the yaw axis, HQ_LAUNCHER_RAISE above the sim\'s RULES.hq.defence.muzzleHeight (level, at rest)', async () => {
   const { BARREL, HQ_LAUNCHER_RAISE } = await import('../src/render/combat_fx.js');
-  const m = model('base_hq'), head = m.nodes.launcher_head;
+  const m = model(modelName(BUILDINGS, 'base_hq', 1)), head = m.nodes.launcher_head;
   assert.ok(Math.abs(head.world[0] - m.nodes.launcher.world[0]) < 1e-4 && Math.abs(head.world[2] - m.nodes.launcher.world[2]) < 1e-4, 'the trunnion is over the yaw axis');
   const tip = head.mesh.max[0] - head.world[0];
   assert.ok(Math.abs(tip - BARREL.hq) <= 0.1, `tube mouths ${tip.toFixed(2)} m forward, view ${BARREL.hq}`);
   // the mouths: the head's triangles at its front, their mean height in the model
-  const front = nodeTriangles('base_hq', 'launcher_head').filter((t) => t.p.every((p) => p[0] > tip - 0.05));
+  const front = nodeTriangles(modelName(BUILDINGS, 'base_hq', 1), 'launcher_head').filter((t) => t.p.every((p) => p[0] > tip - 0.05));
   const y = front.reduce((a, t) => a + t.p.reduce((b, p) => b + p[1], 0) / 3, 0) / front.length + head.world[1];
   assert.ok(Math.abs(y - RULES.hq.defence.muzzleHeight - HQ_LAUNCHER_RAISE) <= 0.06, `tube mouths ${y.toFixed(2)} m up, raise ${HQ_LAUNCHER_RAISE}`);
 });
@@ -451,13 +460,13 @@ function paintedTexels(name, size) {
 }
 
 for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
-  const base = `tank_${kind}`;
+  const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2);
 
   const camo = CAMO_KINDS.has(kind);
   const rWhat = camo ? 'R in three camo zones (anti-aliased borders), each at least 15 % of the painted texels, no speckle'
     : ZONED[kind] ? 'R paints by part and place (zones on level)' : `R 0 everywhere but under the plates (R ${PLATE_R[kind] ?? 0})`;
-  test(`paint: ${base}_mask.png is 512 x 512 opaque RGB (no alpha), ${rWhat}, near and far`, async () => {
-    const mask = await readMask(`${base}_mask.png`);
+  test(`paint: ${maskName(UNITS, kind, 1)}.png is 512 x 512 opaque RGB (no alpha), ${rWhat}, near and far`, async () => {
+    const mask = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     assert.equal(mask.width, 512);
     assert.equal(mask.height, 512);
     assert.equal(mask.colourType, 2, 'RGB without alpha (premultiplying decoders keep every texel)');
@@ -467,7 +476,7 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
     let between = 0;
     for (let i = 0; i < 512 * 512; i++) if (!onLevel(mask.data[4 * i])) between++;
     assert.ok(between / (512 * 512) <= 0.08, `R between levels on ${(100 * between / 512 / 512).toFixed(1)} % of the texels (zone borders only)`);
-    for (const [name, rows] of [[base, [0, 384]], [`${base}_far`, [384, 512]]]) {
+    for (const [name, rows] of [[base, [0, 384]], [farName, [384, 512]]]) {
       const texels = paintedTexels(name, 512);
       const counts = [0, 0, 0];
       let g = 0, gDark = 0, gLight = 0, b = 0;
@@ -515,9 +524,9 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   });
 
   if (camo) test(`paint: ${base} near and far show the same camo (R through each model's UVs at 50 points on the hull, 90 %)`, async () => {
-    const mask = await readMask(`${base}_mask.png`);
+    const mask = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     const near = nodeTriangles(base, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
-    const far = nodeTriangles(`${base}_far`, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
+    const far = nodeTriangles(farName, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
     const area = (t) => { const c = cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k])); return Math.hypot(...c) / 2; };
     const big = near.filter((t) => area(t) > 0.05);
     let tried = 0, same = 0;
@@ -540,8 +549,8 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   });
 
   if (kind === 'heavy') test('paint: the heavy\'s engine-deck grilles are painted, not modelled: dark slats in G on the deck plate (near), their mean tone far', async () => {
-    const mask = await readMask(`${base}_mask.png`);
-    for (const name of [base, `${base}_far`]) {
+    const mask = await readMask(`${maskName(UNITS, kind, 1)}.png`);
+    for (const name of [base, farName]) {
       const g = { slat: 0, gap: 0, mid: 0 };
       for (const t of nodeTriangles(name, 'hull')) {
         assert.ok(!(t.part === 5 && t.p.every((c) => Math.abs(c[1] - 1.44) < 0.02 && c[0] > -3.3 && c[0] < -2.2)), `${name}: no grille boxes on the engine deck`);
@@ -563,7 +572,7 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   // inside each box (glTF axes, the hull's frame) on faces turned to `facing`, dark slats and plain gaps
   // in G alternate on the near model
   if (GRILLES[kind]) test(`paint: ${base}'s grilles are painted slats in G (${GRILLES[kind].map((g) => g.name).join(', ')})`, async () => {
-    const mask = await readMask(`${base}_mask.png`);
+    const mask = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     for (const { name: what, min, max, facing } of GRILLES[kind]) {
       const g = { slat: 0, gap: 0 };
       for (const t of nodeTriangles(base, 'hull')) {
@@ -590,8 +599,10 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   const where = Object.entries(spec.plates).map(([key, h]) => `${key} ${h} m`).join(', ');
   const logos = Object.entries(spec.logos).map(([key, a]) => `${key} ${a} m`).join(', ');
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
-    const mask = await readMask(`${base}_mask.png`);
-    for (const name of [base, `${base}_far`]) {
+    const shared = await readMask(`${maskName(UNITS, kind, 1)}.png`);
+    // #196: the hub model (HUB) carries the same plates on its own mask
+    const models = [[base, shared], [farName, shared]].concat(HUB[kind] ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
+    for (const [name, mask] of models) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres
       const logoSize = {}; // per node and face: the biggest logo plate's side in metres
@@ -684,6 +695,85 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
         const [w, ph] = size[key];
         assert.ok(ph >= h - 1e-3 && w >= 1.5 * ph - 1e-3, `${name}: the ${key} plate is ${w.toFixed(2)} x ${ph.toFixed(2)} m, want ${h} m high and 1.5 times as wide`);
       }
+    }
+  });
+}
+
+// #196: the Bison's hub model (tools/blender/kit/tanks.py HUB_KINDS): a third level of detail for the screens before a
+// match, `<id>_lod0.glb` with its own 1024 x 1024 mask `<id>_lod0_mask.png`. The same nodes, pivots and
+// muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
+// position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
+const HUB = { heavy: { tris: 16000 } }; // the owner raised it from 12 000 (14 December 2026)
+for (const [kind, spec] of Object.entries(HUB)) {
+  const base = modelName(UNITS, kind, 1), name = modelName(UNITS, kind, 0);
+
+  test(`tanks: ${name} has the near model's nodes, pivots, muzzle and box, the kit's attributes, one material, no textures, at most ${spec.tris} triangles`, () => {
+    const near = model(base), hub = model(name);
+    assert.deepEqual(Object.keys(hub.nodes).sort(), Object.keys(near.nodes).sort(), `${name} nodes`);
+    for (const [n, node] of Object.entries(near.nodes)) {
+      assert.equal(hub.nodes[n].parent, node.parent, `${name}: ${n}'s parent`);
+      assert.ok(close(hub.nodes[n].world, node.world), `${name}: ${n} at ${hub.nodes[n].world}, near ${node.world}`);
+      const h = hub.nodes[n];
+      assert.ok(!h.rotation && !h.scale && !h.matrix, `${name}: node ${n} carries only a translation`);
+      if (!node.mesh) continue;
+      for (const a of h.mesh.attributes) assert.deepEqual(a, ATTRIBUTES_MASKED, `${name} ${n} attributes`);
+    }
+    assert.equal(hub.materials, 1, `${name} materials`);
+    assert.equal(hub.textures, 0, `${name} textures`);
+    assert.ok(hub.tris <= spec.tris, `${name}: ${hub.tris} triangles, limit ${spec.tris}`);
+    assert.ok(hub.tris > near.tris, `${name}: more detail than the near model (${hub.tris} vs ${near.tris} triangles)`);
+    for (let i = 0; i < 3; i++) {
+      const sn = near.max[i] - near.min[i];
+      assert.ok(Math.abs(hub.max[i] - near.max[i]) <= 0.05 * sn && Math.abs(hub.min[i] - near.min[i]) <= 0.05 * sn,
+        `${'xyz'[i]}: hub ${hub.min[i].toFixed(2)}..${hub.max[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}..${near.max[i].toFixed(2)}`);
+    }
+    assert.ok(Math.abs(hub.min[1]) < 1e-3, `${name}: base on y = 0 (${hub.min[1]})`);
+    for (const p of hub.parts) assert.ok([0, 1, 2, 3, 4, 5].includes(p), `${name}: _PART ${p}`);
+  });
+
+  test(`paint: ${maskName(UNITS, kind, 0)}.png is 1024 x 1024 opaque RGB, the hub model's painted faces fill it with the near model's camo, finer markings and wear`, async () => {
+    const mask = await readMask(`${maskName(UNITS, kind, 0)}.png`), near = await readMask(`${maskName(UNITS, kind, 1)}.png`);
+    assert.equal(mask.width, 1024);
+    assert.equal(mask.height, 1024);
+    assert.equal(mask.colourType, 2, 'RGB without alpha');
+    for (let i = 0; i < 1024 * 1024; i++) if (mask.data[4 * i + 3] !== 255) assert.fail(`${name}: A ${mask.data[4 * i + 3]} at texel ${i}`);
+    const texels = paintedTexels(name, 1024);
+    const counts = [0, 0, 0];
+    let gDark = 0, gLight = 0, b = 0;
+    for (const i of texels) {
+      counts[zoneOf(mask.data[4 * i])]++;
+      const gv = mask.data[4 * i + 1];
+      if (gv < 126) gDark++; else if (gv > 130) gLight++;
+      if (mask.data[4 * i + 2] > 0) b++;
+    }
+    const n = texels.size;
+    console.log(`# ${name}: ${n} painted texels, camo zones ${counts.map((c) => (100 * c / n).toFixed(1)).join(' / ')} %, markings dark ${(100 * gDark / n).toFixed(1)} % light ${(100 * gLight / n).toFixed(1)} %, wear ${(100 * b / n).toFixed(1)} %`);
+    assert.ok(n > 4 * 40000, `${name}: ${n} painted texels (the near model has over 40 000 in its 512 x 384 region)`);
+    for (const [z, c] of counts.entries()) assert.ok(c / n >= 0.15, `${name}: zone ${ZONES[z]} on ${(100 * c / n).toFixed(1)} %`);
+    assert.ok(gDark / n > 0.01 && gLight > 0, `${name}: panel lines and a painted marking`);
+    assert.ok(b / n >= 0.02 && b / n <= 0.4, `${name}: wear on ${(100 * b / n).toFixed(1)} %`);
+    // the camo of the near model: R through each model's UVs at 50 points on the hull and the turret
+    for (const node of ['hull', 'turret']) {
+      const nt = nodeTriangles(base, node).filter((t) => PAINTED_PARTS.has(t.part));
+      const ht = nodeTriangles(name, node).filter((t) => PAINTED_PARTS.has(t.part));
+      const area = (t) => Math.hypot(...cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]))) / 2;
+      const big = nt.filter((t) => area(t) > 0.05);
+      let tried = 0, same = 0;
+      for (let i = 0; tried < 50 && i < big.length * 4; i++) {
+        const t = big[(i * 7919) % big.length];
+        const w = [[0.2, 0.3, 0.5], [0.6, 0.2, 0.2], [1 / 3, 1 / 3, 1 / 3], [0.15, 0.7, 0.15]][i % 4];
+        const p = [0, 1, 2].map((k) => w[0] * t.p[0][k] + w[1] * t.p[1][k] + w[2] * t.p[2][k]);
+        let best = null;
+        for (const f of ht) {
+          const c = closestOnTriangle(p, f.p);
+          if (!best || c.dist < best.dist) best = { ...c, f };
+        }
+        if (best.dist > 0.02) continue; // covered by a hub-only part
+        tried++;
+        if (zoneOf(sampleMask(near, ...mix(t.uv0, w))[0]) === zoneOf(sampleMask(mask, ...mix(best.f.uv0, best.bary))[0])) same++;
+      }
+      assert.ok(tried >= 40, `${name} ${node}: ${tried} points with a hub surface within 2 cm`);
+      assert.ok(same >= 0.9 * tried, `${name} ${node}: ${same} of ${tried} points in the near model's camo zone`);
     }
   });
 }

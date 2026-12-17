@@ -27,14 +27,23 @@ const HIDE = `(async () => {
   document.head.append(style);
   if (tanky.sandbox?.tanks?.group) tanky.sandbox.tanks.group.visible = false;
   if (tanky.sandbox?.combat?.group) tanky.sandbox.combat.group.visible = false;
+  (await import('/src/render/stage.js')).hazeUniforms.uFogAmt.value = 0; // no fog of war on a card
   tanky.render();
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   return 'hidden';
 })()`;
 
-/** The island filling the picture: the level's middle, at 0.9 of its width (most levels have sea round the land). */
+/**
+ * The island filling the picture: the level's middle, at 0.9 of its width (most levels have sea round the land).
+ * A level with a `field` (the valley, #221) is seen from behind side 0, so the screen's width runs along its depth: the
+ * view is the field's middle at 1.3 x the field's depth, which shows the rim on both sides and little haze beyond it.
+ */
 function viewOf(name) {
   const l = JSON.parse(fs.readFileSync(path.join(ROOT, 'levels', name, 'level.json'), 'utf8'));
+  if (l.field) {
+    const f = l.field;
+    return `${((f.minX + f.maxX) / 2).toFixed(1)},${((f.minZ + f.maxZ) / 2).toFixed(1)},${((f.maxZ - f.minZ) * 1.3).toFixed(1)}`;
+  }
   const [ox, oz] = l.origin ?? [0, 0], [w, d] = l.size;
   return `${(ox + w / 2).toFixed(1)},${(oz + d / 2).toFixed(1)},${(w * 0.9).toFixed(1)}`;
 }

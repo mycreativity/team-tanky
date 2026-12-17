@@ -45,6 +45,20 @@ export function screenDistanceFor(geometry, heightPx) {
   if (!(heightPx > 0)) return LOD_DISTANCE;
   return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
 }
+// farProps:screen (#210, phones): the props' near-to-far switch by size on screen, where a prop has the
+// pixels it has on the laptop (a drawing buffer LOD_REFERENCE_HEIGHT high) at FAR_REFERENCE_DISTANCE:
+// about 200 m on an iPhone in landscape at medium. Further out than the mid switch (screenDistanceFor,
+// the laptop's 300 m), so the trees keep their mid models in between; never beyond LOD_DISTANCE and
+// never under FAR_MIN_DISTANCE. 'fixed' (high): LOD_DISTANCE, the look as designed.
+export const FAR_REFERENCE_DISTANCE = 450; // metres on the laptop
+export const FAR_MIN_DISTANCE = 120; // metres; a floor for very small canvases
+
+/** The props' near-to-far switch (m) for the `farProps` quality level and a drawing height `heightPx`. */
+export function farDistanceFor(farProps, heightPx) {
+  if (farProps !== 'screen' || !(heightPx > 0)) return LOD_DISTANCE;
+  return Math.min(LOD_DISTANCE, Math.max(FAR_MIN_DISTANCE, FAR_REFERENCE_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
+}
+
 /**
  * The tanks' near-to-far switch in metres (#117, tank_view.js setLodDistance). 'fixed' (the default): LOD_DISTANCE, as
  * before. 'screen' (?tanklod=screen): by size on screen as the trees' mid switch, where a tank has the pixels it has
@@ -55,6 +69,16 @@ export function screenDistanceFor(geometry, heightPx) {
 export function tankLodDistanceFor(mode, heightPx) {
   if (mode !== 'screen' || !(heightPx > 0)) return LOD_DISTANCE;
   return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
+}
+/**
+ * The level of detail at camera distance `d` (m), for the frame-rate readout (#211): {trees: 'near'|'mid'|'far'|'imp',
+ * rocks: 'near'|'mid'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor; since #217
+ * the big rocks and the buildings in MID_KINDS switch there with the trees; what has no mid model, such as the small stones,
+ * stays near), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank` (tankLodDistanceFor). It says what a prop or unit at that distance shows; further ones can already be one level on.
+ */
+export function lodLevelsAt(d, { mid = Infinity, far = LOD_DISTANCE, imp = Infinity, tank = LOD_DISTANCE } = {}) {
+  const rocks = d >= far ? 'far' : d >= mid ? 'mid' : 'near';
+  return { trees: d >= imp ? 'imp' : rocks, rocks, units: d >= tank ? 'far' : 'near' };
 }
 export const CLEAR_SOFT = 0.75; // metres either side of the sun-clear height
 export const DETAIL_CELL = 32; // metres; detail props are gathered in cells of this size
@@ -68,6 +92,8 @@ const FAMILIES = [
   ['stone_', 'rock'], ['pebbles_', 'rock'], ['cliff_', 'rock'], ['massif_', 'rock'], ['hut_', 'wood'],
   // the signal tower ruin and the old bridge: granite (their few timbers take the rock light too)
   ['ruin_', 'rock'], ['bridge_', 'rock'],
+  // island_04's props (#217): adobe, whitewash, rust and weathered planks take the planks' light
+  ['palm_', 'foliage'], ['house_', 'wood'], ['lighthouse', 'wood'], ['watchtower_', 'wood'], ['shipwreck', 'wood'], ['pier_', 'wood'],
 ];
 // Kinds with a `<kind>_far.glb` (Task 6): everything except tufts, pebbles and rubble.
 const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];
@@ -78,12 +104,19 @@ export function propFamily(kind) {
   return f ? f[1] : 'rock';
 }
 
+/** The pines (the same list as tools/blender/kit/props.py MID_KINDS, which builds their mid models). */
+export const PINE_KINDS = Object.freeze(['pine_tall_a', 'pine_tall_b', 'pine_tall_c', 'pine_dense_a', 'pine_dense_b', 'pine_dense_c']);
+/** island_04's kinds (#217; = tools/blender/kit/desert.py KINDS). */
+export const DESERT_KINDS = Object.freeze(['palm_a', 'palm_b', 'palm_c', 'house_adobe_a', 'house_adobe_b', 'house_adobe_ruin', 'lighthouse',
+  'watchtower_ruin', 'shipwreck', 'pier_old']);
+/** Older kinds over ~800 triangles whose mid model is made from the near file (#217; = tools/blender/kit/mids.py KINDS). */
+export const DERIVED_MID_KINDS = Object.freeze(['bridge_old', 'ruin_tower', 'hut_fisher', 'hut_woodcutter', 'rock_tor_a', 'rock_tor_b', 'rock_tor_c',
+  'rock_coast_a', 'rock_coast_b']);
 /**
- * Kinds with a `<kind>_mid.glb`: the trees. The same list as tools/blender/kit/props.py
- * MID_KINDS; tests/kit.test.js checks that exactly these mid files exist and that every tree
- * kind of every level is in it.
+ * Kinds with a `<kind>_mid.glb` (geometry:screen, phones). tests/kit.test.js checks that exactly these mid files exist
+ * and that every tree kind of every level is in it.
  */
-export const MID_KINDS = Object.freeze(['pine_tall_a', 'pine_tall_b', 'pine_tall_c', 'pine_dense_a', 'pine_dense_b', 'pine_dense_c']);
+export const MID_KINDS = Object.freeze([...PINE_KINDS, ...DESERT_KINDS, ...DERIVED_MID_KINDS]);
 
 export function hasMidModel(kind) {
   return MID_KINDS.includes(kind);
@@ -91,6 +124,24 @@ export function hasMidModel(kind) {
 
 export function hasFarModel(kind) {
   return !NO_FAR.some((p) => kind.startsWith(p));
+}
+
+/**
+ * The small kinds with a far model (#228, farProps:screen: the phones): the bushes. They switch from near to far where they
+ * are as small on the canvas as on the laptop at LOD_DISTANCE (screenDistanceFor), not where the trees and rocks do
+ * (farDistanceFor, which #210 kept further out because far pines and far rocks read differently): a bush's far model is
+ * fitted to its near one's box and reads the same at that size.
+ */
+export function isSmallFarKind(kind) {
+  return kind.startsWith('bush_') && hasFarModel(kind);
+}
+
+/**
+ * farProps:screen: a loose stone is not drawn beyond that same distance: a stone of a metre is a few
+ * pixels there, as it is on the laptop at 300 m, and it leaves with the cross-fade band the bushes have.
+ */
+export function isSmallVanishKind(kind) {
+  return kind.startsWith('stone_'); 
 }
 
 /**

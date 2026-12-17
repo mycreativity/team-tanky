@@ -210,6 +210,7 @@ SKY_GAIN = 3.5
 # draw faint contour lines into the sky term of a plain (they reached 10 of 255 without it).
 SKY_TOLERANCE = 0.02
 
+TREES = ("pine_", "palm_")  # the tree kinds, as src/world/level.js isTreeKind
 # family prefix -> (radius in metres at scale 1, blocks); see the table in the header.
 PROP_FAMILIES = {
     "pine_": (0.5, True),
@@ -226,6 +227,13 @@ PROP_FAMILIES = {
     "hut_": (3.5, True),
     "ruin_": (3.2, True),
     "bridge_": (11.0, False),  # half its length: only the footprint keep_props_off and erode see
+    # island_04's props (kit/desert.py, #217)
+    "palm_": (0.5, True),
+    "house_": (5.4, True),
+    "lighthouse": (3.5, True),
+    "watchtower_": (4.3, True),
+    "shipwreck": (15.2, True),
+    "pier_": (9.1, True),
 }
 
 # kind -> [(dx, dz, r), ...] at scale 1; see "Multi-boulder kinds" in the header.
@@ -263,6 +271,15 @@ COLLIDERS = {
     "hut_woodcutter": [(-1.3, 0.0, 2.0), (1.0, 0.0, 2.0), (3.3, 0.0, 1.6)],
     # The signal tower ruin (structures.py, ruin_tower.json): one circle over its 5 x 5 m walls.
     "ruin_tower": [(0.0, 0.0, 3.2)],
+    # island_04's props: the colliders of assets/models/<kind>.json (kit/desert.py SPEC; tests/desert_kit.test.js compares them).
+    "house_adobe_a": [(-1.2, 0.0, 3.3), (1.2, 0.0, 3.3), (-3.4, -2.4, 1.2), (3.4, -2.4, 1.2), (-3.4, 2.4, 1.2), (3.4, 2.4, 1.2)],
+    "house_adobe_b": [(0.0, 0.0, 3.4), (-2.4, -2.4, 1.2), (2.4, -2.4, 1.2), (-2.4, 2.4, 1.2), (2.4, 2.4, 1.2)],
+    "house_adobe_ruin": [(-1.2, 0.0, 3.3), (1.2, 0.0, 3.3), (-3.4, -2.4, 1.2), (3.4, -2.4, 1.2), (-3.4, 2.4, 1.2), (3.4, 2.4, 1.2)],
+    "lighthouse": [(0.0, 0.0, 3.5)],
+    "watchtower_ruin": [(0.0, 0.0, 4.3)],
+    "shipwreck": [(-12.5, 0.0, 2.7), (-9.0, 0.0, 3.6), (-5.0, 0.0, 3.7), (-1.0, 0.0, 3.3), (3.0, 0.0, 3.6), (7.0, 0.0, 3.5),
+                  (10.5, 0.0, 2.8), (13.3, 0.0, 1.6)],
+    "pier_old": [(-7.5, 0.0, 1.6), (-5.0, 0.0, 1.6), (-2.5, 0.0, 1.6), (0.0, 0.0, 1.6), (2.5, 0.0, 1.6), (5.0, 0.0, 1.6), (7.5, 0.0, 1.6)],
 }
 
 # fill_detail (see "Detail" in the header).
@@ -361,6 +378,14 @@ class Level:
         self.props = []
         self.decals = []
         self.bases = []
+        # fn(kind, x, z, scale, tint) -> (kind, scale, tint), or None to refuse the spot: lets a level
+        # dress fill_detail's props to the ground they land on (island_04's desert); None = as the rules say.
+        self.detail_rule = None
+        self.camera = None  # "behind": each side looks from behind its own start, level.json "camera" (optional)
+        self.field = None  # (min_x, max_x, min_z, max_z): the drivable rectangle, level.json "field" (optional)
+        self.ground_contrast = None  # {channel: 0..2}: the texture's contrast on this level, level.json "groundContrast" (optional)
+        self.ground_rule = None  # fn(ground bytes (nz, nx, 8)) -> the bytes to export: a last repaint (optional)
+        self.ground_colors = None  # {channel: "#rrggbb"}: this level's own flat colours, level.json "groundColors" (optional)
         self.view = None  # the opening view (x, z, width), exported as level.json "view"
         self.sites = []  # {kind, x, z, r}, exported sorted as level.json "sites" (site())
         self.ramp_checks = []  # (name, centre line) re-checked at export (add_ramp_check)
@@ -845,6 +870,8 @@ class Level:
         Distances come from an exact Euclidean distance on the 0.5 m height grid between land
         and sea nodes, less half a cell (the waterline lies between the two)."""
         land = ~open_sea(metres < SEA_LEVEL)  # inland water (streams, a gorge's stream) reads as land
+        if self.field:
+            land[...] = True  # a level closed in by slopes has no sea: open_sea would take its widest pond for one
         cap = 130 * SHORE_UNIT  # beyond the 0..255 range
         to_sea = distance_to(~land, HEIGHT_CELL, cap)
         to_land = distance_to(land, HEIGHT_CELL, cap)
@@ -866,6 +893,9 @@ class Level:
         self.check_paths(metres)
         self.check_sites(metres)
         gb = self.ground_bytes()
+        if self.ground_rule is not None:
+            gb = self.ground_rule(gb)
+            assert gb.dtype == np.uint8 and np.all(gb.sum(axis=2, dtype=np.int64) == 255)
         self.check_ramps(metres, gb)
         os.makedirs(folder, exist_ok=True)
         shore = self.shore_bytes(metres)
@@ -911,6 +941,16 @@ class Level:
             if not (self.inside(vx, vz) and vw > 0):
                 raise ValueError(f"view {self.view} must lie on the level with a width above 0")
             meta["view"] = [_num(vx), _num(vz), _num(vw)]
+        if self.ground_colors:
+            assert all(k in GROUND for k in self.ground_colors), self.ground_colors
+            meta["groundColors"] = {k: self.ground_colors[k] for k in GROUND if k in self.ground_colors}
+        if self.camera:
+            meta["camera"] = self.camera
+        if self.field:
+            meta["field"] = dict(zip(("minX", "maxX", "minZ", "maxZ"), self.field))
+        if self.ground_contrast:
+            assert all(k in GROUND for k in self.ground_contrast), self.ground_contrast
+            meta["groundContrast"] = {k: self.ground_contrast[k] for k in GROUND if k in self.ground_contrast}
         if self.sites:
             meta["sites"] = [{"kind": s["kind"], "x": _num(s["x"]), "z": _num(s["z"]), "r": _num(s["r"])}
                              for s in sorted(self.sites, key=lambda s: (s["kind"], s["x"], s["z"]))]
@@ -1228,6 +1268,11 @@ class _DetailFill:
         lv = self.level
         if not lv.inside(x, z):
             return None
+        if lv.detail_rule is not None:
+            dressed = lv.detail_rule(kind, x, z, scale, tint)
+            if dressed is None:
+                return None
+            kind, scale, tint = dressed
         p = lv.place(kind, x, z, rot % (2.0 * math.pi), scale, tint, detail=detail)
         if p is None:
             return None  # on a path's tread
@@ -1289,7 +1334,7 @@ class _DetailFill:
     def bushes_near_trees_and_rocks(self):
         """C1: small bushes near grown trees (about one tree in three) and rock piles."""
         hosts = [p for p in self.level.props
-                 if (p["kind"].startswith("pine_") and p["scale"] >= 0.7) or p["kind"].startswith("rock_tor_")]
+                 if (p["kind"].startswith(TREES) and p["scale"] >= 0.7) or p["kind"].startswith("rock_tor_")]
         for p in hosts:
             r = self.rand(21, p["id"])
             tor = p["kind"].startswith("rock_tor_")

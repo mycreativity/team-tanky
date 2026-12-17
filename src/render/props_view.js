@@ -27,7 +27,7 @@
 // so even where a far silhouette differs (the dense pines) nothing pops. The switch is the
 // same on every preset: on a phone the far models read differently too (props_layout.js,
 // screenDistanceFor). With geometry:screen (the phone presets) the trees have a third model in
-// between, `<kind>_mid` (tools/blender/kit/props.py MID_KINDS: the near tree without its clumps'
+// between, `<kind>_mid` (props_layout.js MID_KINDS; a pine's is the near tree without its clumps'
 // undersides, about 70 % of the triangles): near up to the screen distance (where a tree is as
 // small on the phone as on the laptop at 300 m), mid from there to 300 m, far beyond, with a
 // short dithered band into the mid model (MID_BAND) and the usual one out of it. The mid model
@@ -74,21 +74,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyHaze, GROUND_LIGHT, hazeUniforms, LIVE_SHADOW_GLSL } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { createRockFoam } from './water_view.js';
-import { propColliders, sampleHeight } from '../world/level.js';
+import { isTreeKind, propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
 import { CROWN_AT, fallAngle, fallSettled, restAngle } from './tree_fall.js';
 import { RULES } from '../sim/rules.js';
 import { radialProfile } from './camera_ground.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, kitModelNames, LOD_BAND, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, isSmallFarKind, isSmallVanishKind, kitModelNames, LOD_BAND, LOD_DISTANCE, PART_MASK_ALL, propFamily,
   SECTOR_SIZE, SECTOR_SIZES,
 } from './props_layout.js';
 export { kitModelNames }; // moved to props_layout.js (Node can read it); kept here for callers
 import {
-  BLOB_NOT_DRAWN, buildCells, CASTER_MARGINS, casterFar, lodKeepRange, lodRangeOut, partition, refillMargin, refillStep,
+  BLOB_NOT_DRAWN, buildCells, CASTER_MARGINS, casterFar, lodKeepRange, lodRangeOut, lodSolid, partition, refillMargin, refillStep,
   reorderInPlace, selectBlobs, sphereInFrustum,
 } from './props_cull.js';
-import { ATLAS_FILES, hasImpostor, IMPOSTOR_AZIMUTHS, IMPOSTOR_BAND, IMPOSTOR_ELEVATIONS } from './impostor_layout.js';
+import { ATLASES, atlasNamesFor, IMPOSTOR_AZIMUTHS, IMPOSTOR_BAND, IMPOSTOR_ELEVATIONS } from './impostor_layout.js';
 
 const MODEL_DIR = './assets/models/';
 // Metres of cross-fade from a tree's near to its mid model (geometry:screen). Short: the two
@@ -117,10 +117,11 @@ const FAMILY = {
 const SKY_FADE_HEIGHT = 6; // metres above the foot where the bake's sky visibility stops mattering
 
 // Who casts into the cached shadow map, per `shadows` level.
+const CASTERS_DESERT = ['palm_', 'house_', 'lighthouse', 'watchtower_', 'shipwreck', 'pier_']; // island_04's (#217)
 const CASTERS = {
   off: [],
-  low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_'],
-  high: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_', 'bush_', 'boulder_', 'rubble_', 'stone_'],
+  low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_', ...CASTERS_DESERT],
+  high: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_', 'bridge_', 'bush_', 'boulder_', 'rubble_', 'stone_', ...CASTERS_DESERT],
 };
 
 // Contact blobs (L5) per kind prefix: radius at scale 1 in metres and darkness 0..1. Rock
@@ -134,6 +135,11 @@ const BLOBS = [
   ['cliff_', { circle: 1.1, strength: 0.45 }],
   ['massif_', { circle: 1.1, strength: 0.5 }],
   ['hut_', { circle: 1.15, strength: 0.45 }],
+  ['palm_', { radius: 1.6, strength: 0.35 }],
+  ['house_', { circle: 1.15, strength: 0.45 }],
+  ['lighthouse', { circle: 1.25, strength: 0.5 }],
+  ['watchtower_', { circle: 1.2, strength: 0.5 }],
+  ['shipwreck', { circle: 1.15, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
 const BLOB_GRID_FAR = 4; // ... beyond the screen distance with geometry:screen (createBlobs opts.split)
@@ -351,21 +357,25 @@ const FELLED_NORMAL = `
  * near, -1 far (z: the cross-fade band), 0 always (z > 0: instances shrink between distance and
  * z), 2 mid (from distance, z the band there, to `lodOut` [distance, band]). Near and far
  * materials share one program, mid ones another, all others a third; only uniforms differ.
+ * `solid` (propDiscard:band, #212): the same material for the instances fully inside their level of
+ * detail, without the dithering `discard` (no LOD_DITHER define, no dither text in the fragment shader:
+ * an early-depth / hidden-surface-removal friendly program); `twin` is the dithering material it
+ * draws beside, whose uLod and uLodOut it shares, so setting the switch distances sets both.
  */
-export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], lodOut = [LOD_DISTANCE, LOD_BAND], { felled = false, impostorOut = false } = {}) {
+export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], lodOut = [LOD_DISTANCE, LOD_BAND], { felled = false, impostorOut = false, solid = false, twin = null } = {}) {
   const f = FAMILY[family] ?? FAMILY.rock;
   const mid = lod[1] === 2;
   const own = {
     uAlbedo: { value: new THREE.Vector3(...f.albedo) },
     uFamily: { value: new THREE.Vector4(f.wrap, f.sat, f.gain, f.grass) },
-    uLod: { value: new THREE.Vector3(...lod) },
+    uLod: { value: twin ? twin.userData.lod : new THREE.Vector3(...lod) },
   };
-  if (mid) own.uLodOut = { value: new THREE.Vector2(...lodOut) };
+  if (mid) own.uLodOut = { value: twin ? twin.userData.lodOut : new THREE.Vector2(...lodOut) };
   // A felled pine (setFalls): the up part of its normals stays up (FELLED_NORMAL), or the foliage, whose crown normals
   // lean up and out of an upright crown, would lie on its side in its own shade.
   if (felled) own.uUntilt = { value: new THREE.Matrix3() };
   const vertexMain = mid ? PROP_VERTEX_MAIN.replace(LOD_KEEP, impostorOut ? FAR_IMPOSTOR_KEEP : MID_KEEP) : PROP_VERTEX_MAIN;
-  const dithering = mid ? LOD_DITHER.replace(LOD_DISCARD, MID_DISCARD) : LOD_DITHER;
+  const dithering = solid ? '' : mid ? LOD_DITHER.replace(LOD_DISCARD, MID_DISCARD) : LOD_DITHER;
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, own);
@@ -381,8 +391,10 @@ export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], l
       .replace('#include <lights_fragment_end>', '');
   };
   const dither = lod[1] !== 0;
-  if (dither) material.defines = { LOD_DITHER: '' };
-  material.customProgramCacheKey = () => (impostorOut ? 'kit prop lod far impostor' : mid ? 'kit prop lod mid' : dither ? 'kit prop lod' : felled ? 'kit prop felled' : 'kit prop');
+  if (dither && !solid) material.defines = { LOD_DITHER: '' };
+  const key = impostorOut ? 'kit prop lod far impostor' : mid ? 'kit prop lod mid' : dither ? 'kit prop lod' : felled ? 'kit prop felled' : 'kit prop';
+  material.customProgramCacheKey = () => (solid ? `${key} solid` : key);
+  material.userData.solid = solid;
   material.userData.lod = own.uLod.value;
   if (felled) material.userData.untilt = own.uUntilt.value;
   if (mid) material.userData.lodOut = own.uLodOut.value;
@@ -507,6 +519,38 @@ export function buildInstances(part, props, data, material, { foam = false } = {
   return mesh;
 }
 
+const INSTANCE_ATTRIBUTES = ['aBase', 'aProp', 'aPartMask', 'aGround'];
+
+/**
+ * The dithering twin of `solid` (propDiscard:band, #212), an InstancedMesh of buildInstances with the
+ * material for the instances inside a cross-fade band: it shares the model's vertex attributes and
+ * the master (prop order) instance arrays, has instance arrays of its own (the capacity of every
+ * instance, drawn from slot 0 on: three.js has no instance offset), and draws none until props_view's
+ * refill fills it (count 0). It never casts: the shadow pass draws `solid`, which holds every instance.
+ */
+export function buildDitherMesh(solid, material) {
+  const src = solid.geometry, n = solid.instanceMatrix.count;
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(src.attributes)) if (!INSTANCE_ATTRIBUTES.includes(name)) geometry.setAttribute(name, attr);
+  if (src.index) geometry.setIndex(src.index);
+  geometry.boundingSphere = src.boundingSphere;
+  for (const name of INSTANCE_ATTRIBUTES) {
+    const a = src.getAttribute(name);
+    geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * a.itemSize), a.itemSize));
+  }
+  const mesh = new THREE.InstancedMesh(geometry, material, n);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+  mesh.count = 0;
+  mesh.boundingSphere = solid.boundingSphere;
+  mesh.matrixAutoUpdate = false;
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  const mine = [mesh.instanceMatrix, mesh.instanceColor, ...INSTANCE_ATTRIBUTES.map((a) => geometry.getAttribute(a))];
+  mesh.userData.arrays = solid.userData.arrays.map(([, master], k) => [mine[k], master]);
+  mesh.userData.props = solid.userData.props;
+  return mesh;
+}
+
 // ---------------------------------------------------------------------------
 // Far-tree impostors (issue #87; layout and switch distance: impostor_layout.js)
 //
@@ -521,15 +565,16 @@ export function buildInstances(part, props, data, material, { foam = false } = {
 // A tree with any part hidden (aPartMask not all: felled, cleared, broken) never shows an
 // impostor; one with some parts left (broken, #81) stays its far model at any distance.
 
-/** Loads the atlas: {meta, color, normal} (THREE textures), or null with one console.warn. */
-export async function loadImpostorAtlas() {
+/** Loads atlas `name` (impostor_layout.js ATLASES): {name, meta, color, normal} (THREE textures), or null with one console.warn. */
+export async function loadImpostorAtlas(name = 'pines') {
+  const { files } = ATLASES[name];
   const url = (f) => `${MODEL_DIR}${f}`;
   try {
     const bitmap = async (f) => {
       const blob = await new Response(await fetchModel(url(f))).blob();
       return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     };
-    const [metaBytes, color, normal] = await Promise.all([fetchModel(url(ATLAS_FILES.meta)), bitmap(ATLAS_FILES.color), bitmap(ATLAS_FILES.normal)]);
+    const [metaBytes, color, normal] = await Promise.all([fetchModel(url(files.meta)), bitmap(files.color), bitmap(files.normal)]);
     const meta = JSON.parse(new TextDecoder().decode(metaBytes));
     const texture = (image, srgb) => {
       const t = new THREE.Texture(image);
@@ -542,10 +587,10 @@ export async function loadImpostorAtlas() {
       t.needsUpdate = true;
       return t;
     };
-    return { meta, color: texture(color, true), normal: texture(normal, false) };
+    return { name, meta, color: texture(color, true), normal: texture(normal, false) };
   } catch (err) {
-    for (const f of Object.values(ATLAS_FILES)) progress.done(`assets/models/${f}`);
-    console.warn(`props: the impostor atlas could not be loaded (${err.message || err}); far pines stay models`);
+    for (const f of Object.values(files)) progress.done(`assets/models/${f}`);
+    console.warn(`props: the impostor atlas of the ${name} could not be loaded (${err.message || err}); they stay models when far`);
     return null;
   }
 }
@@ -838,7 +883,7 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uHeight: u.uHeight, uHeightOffset: u.uHeightOffset, uGrid: u.uGrid, uGridSize: u.uGridSize,
-      uPlace: u.uPlace, uRings: u.uRings,
+      uPlace: u.uPlace, uRings: u.uRings, uStripRect: u.uStripRect, uStripStep: u.uStripStep, uStripN: u.uStripN,
       uBlobFade: { value: new THREE.Vector2() },
     },
     vertexShader: TERRAIN_GLSL.vertexPars + BLOB_VERTEX,
@@ -955,16 +1000,18 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const casterMargins = CASTER_MARGINS[quality.shadows] ?? CASTER_MARGINS.high; // far-model casters (props_cull.js)
   const modelFoam = quality.water === 'low'; // else the foam rings of water_view.js
   const screen = quality.geometry === 'screen';
+  const smallKinds = quality.farProps === 'screen'; // #228: the bushes by size on screen, as the trees' mid switch
   const sectorSize = SECTOR_SIZES[quality.geometry] ?? SECTOR_SIZES.full;
   const depthMaterial = createPropDepthMaterial();
-  // trees:impostors (issue #87): the far pines hand over to impostors (loaded here when left out;
-  // without the atlas they stay models)
-  const atlas = quality.trees === 'impostors' ? opts.impostorAtlas ?? await loadImpostorAtlas() : null;
-  const impostorKind = (kind) => !!atlas && hasImpostor(kind) && atlas.meta.kinds.some((k) => k.kind === kind);
+  // trees:impostors (issue #87): the far trees hand over to impostors, one atlas per family the level has
+  // (the pines, the palms); without its atlas a tree stays a model
+  const atlases = quality.trees === 'impostors'
+    ? (await Promise.all(atlasNamesFor(level.props.map((p) => p.kind)).map((name) => loadImpostorAtlas(name)))).filter(Boolean) : [];
+  const impostorKind = (kind) => atlases.some((a) => a.meta.kinds.some((k) => k.kind === kind));
   // Levels of detail by role: near (to the far switch), nearS (a tree's near model with a mid
   // model: to the screen distance), mid, far, farT (a pine's far model up to its impostor),
   // impostor, always (a kind without a far model).
-  const ROLE_SIDE = { near: 1, nearS: 1, mid: 2, far: -1, farT: 2, impostor: -1, always: 0 };
+  const ROLE_SIDE = { near: 1, nearS: 1, mid: 2, far: -1, farT: 2, impostor: -1, always: 0, nearK: 1, farK: -1 }; // K: a small kind's own switch (isSmallFarKind)
   const materials = {};
   const material = (family, role) => {
     const key = `${family}|${role}`;
@@ -978,6 +1025,25 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     }
     return materials[key];
   };
+
+  // propDiscard:band (#212): per model part and level of detail one mesh with the solid material (no discard) for the
+  // instances fully inside the level, one with the dithering material for those inside a cross-fade band (and the refill
+  // margin round it). `always`: one mesh with the dithering material, as before.
+  const split = quality.propDiscard === 'band';
+  const solidMaterials = {};
+  const solidMaterial = (family, role) => {
+    const key = `${family}|${role}`;
+    if (!solidMaterials[key]) {
+      const twin = material(family, role);
+      const [d, side, z] = twin.userData.lod.toArray();
+      solidMaterials[key] = createPropMaterial(shared, family, [d, side, z], role === 'farT' ? [1e9, IMPOSTOR_BAND] : undefined,
+        { impostorOut: role === 'farT', solid: true, twin });
+      solidMaterials[key].userData.role = role;
+    }
+    return solidMaterials[key];
+  };
+  // metres of the fade-in band at the start of a level of detail (its fade-out starts at the end: lodRange)
+  const FADE_IN = { mid: MID_BAND, far: LOD_BAND, farT: LOD_BAND, farK: LOD_BAND };
 
   const group = new THREE.Group();
   group.name = 'props';
@@ -1026,16 +1092,20 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       });
       // 128 m cells inside the sector: a refill skips the instances of a cell out of view.
       batch.cells = buildCells(batch.foot, batch.sphere, n, s.minX, s.minZ, SECTOR_SIZE);
-      const farRole = far && impostorKind(kind) ? 'farT' : 'far';
-      const lods = mid ? [[near, 'nearS'], [mid, 'mid'], [far, farRole]] : far ? [[near, 'near'], [far, farRole]] : [[near, 'always']];
+      const small = smallKinds && far && isSmallFarKind(kind); // farProps:screen: the bushes switch where they are as small as on the laptop at 300 m
+      const farRole = far && impostorKind(kind) ? 'farT' : small ? 'farK' : 'far';
+      const vanish = smallKinds && !mid && isSmallVanishKind(kind); // farProps:screen: a loose stone is gone where it is that small (isSmallVanishKind)
+      const lods = vanish ? [[near, 'nearK']] : mid ? [[near, 'nearS'], [mid, 'mid'], [far, farRole]] : far ? [[near, small ? 'nearK' : 'near'], [far, farRole]] : [[near, 'always']];
       for (const [model, role] of lods) {
         const side = ROLE_SIDE[role];
         const lod = { role, side, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };
         for (const part of model.parts) {
           const foam = part.name === 'foam';
           if (foam && !modelFoam) continue;
-          const mesh = buildInstances(part, list, data, material(foam ? 'foam' : family, role), { foam });
-          const isFar = role === 'far' || role === 'farT';
+          const mat = foam ? 'foam' : family;
+          const dithers = split && side !== 0; // 'always' (a kind without a far model) has no cross-fade
+          const mesh = buildInstances(part, list, data, dithers ? solidMaterial(mat, role) : material(mat, role), { foam });
+          const isFar = role === 'far' || role === 'farT' || role === 'farK';
           mesh.name = `${kind}${isFar ? '_far' : role === 'mid' ? '_mid' : ''}/${part.name} ${s.key}`;
           // the near casters stand in for the mid model; geometry:screen casts from shadow-only copies (below)
           mesh.castShadow = casts && !foam && role !== 'mid' && !screen;
@@ -1050,6 +1120,14 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           group.add(mesh);
           stats.meshes++;
           stats.instances += n;
+          if (dithers) {
+            const dm = buildDitherMesh(mesh, material(mat, role));
+            dm.name = `${mesh.name} dithered`;
+            lod.dither ??= { meshes: [], idx: new Int32Array(n), slotOf: new Int32Array(n).fill(-1), count: 0 };
+            lod.dither.meshes.push(dm);
+            group.add(dm);
+            stats.meshes++;
+          }
           if (side === 0 || side === 1) stats.triangles += n * (part.geometry.index ? part.geometry.index.count : part.geometry.getAttribute('position').count) / 3;
         }
         if (lod.meshes.length) batch.lods.push(lod);
@@ -1095,14 +1173,14 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     sectors.push(sector);
   }
 
-  // Impostors: per 512 m sector one quad mesh for every pine kind of the atlas (whatever the
+  // Impostors: per atlas and 512 m sector one quad mesh for every kind of that atlas (whatever the
   // geometry level: the instances are culled one by one, the sector only sets the draw calls),
   // as a sector of its own with one batch and one level of detail, so the culling, setHidden and
   // the falls treat them as any other level of detail.
-  if (atlas) {
+  for (const atlas of atlases) {
     const impMaterial = createImpostorMaterial(shared, atlas);
-    materials['foliage|impostor'] = impMaterial;
-    const pines = props.filter((p) => impostorKind(p.kind) && models.get(p.kind) && models.get(`${p.kind}_far`));
+    materials[`foliage|impostor|${atlas.name}`] = impMaterial;
+    const pines = props.filter((p) => atlas.meta.kinds.some((k) => k.kind === p.kind) && models.get(p.kind) && models.get(`${p.kind}_far`));
     const frames = new Map(atlas.meta.kinds.map((k) => [k.kind, k]));
     for (const s of groupBySector(level, pines, SECTOR_SIZES.screen)) {
       const list = [...s.kinds.values()].flat();
@@ -1120,7 +1198,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       });
       batch.cells = buildCells(batch.foot, batch.sphere, n, s.minX, s.minZ, SECTOR_SIZE);
       const mesh = buildImpostors(list, data, atlas, impMaterial);
-      mesh.name = `pine impostors ${s.key}`;
+      mesh.name = `${atlas.name} impostors ${s.key}`;
       group.add(mesh);
       stats.meshes++;
       stats.instances += n;
@@ -1150,6 +1228,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   let impostorDistance = Infinity; // impostor_layout.js impostorDistanceFor; main.js sets it
   let listsDirty = true;
   const midSwitch = () => Math.min(screenDistance, lodDistance); // near to mid (geometry:screen)
+  const smallSwitch = () => Math.min(screenDistance, lodDistance); // a small kind's near to far (farProps:screen, #228)
   const impSwitch = () => Math.max(impostorDistance, lodDistance + LOD_BAND); // far to impostor, never before the far models are in
   /** [from, to, band beyond to] metres of a level of detail (props_cull.js lodKeepRange). */
   const lodRange = (role) => {
@@ -1157,6 +1236,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     if (role === 'nearS') return [-Infinity, midSwitch(), MID_BAND];
     if (role === 'mid') return [midSwitch(), lodDistance, LOD_BAND];
     if (role === 'far') return [lodDistance, Infinity, LOD_BAND];
+    if (role === 'nearK') return [-Infinity, smallSwitch(), LOD_BAND];
+    if (role === 'farK') return [smallSwitch(), Infinity, LOD_BAND];
     if (role === 'farT') return [lodDistance, impSwitch(), IMPOSTOR_BAND];
     if (role === 'impostor') return [impSwitch(), Infinity, IMPOSTOR_BAND];
     return [-Infinity, Infinity, LOD_BAND];
@@ -1167,7 +1248,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       const role = m.userData.role;
       if (role === 'always') continue;
       const imp = Math.min(1e9, impSwitch()); // a uniform, not Infinity
-      m.userData.lod.x = role === 'nearS' || role === 'mid' ? midSwitch() : role === 'impostor' ? imp : Math.min(1e9, lodDistance);
+      m.userData.lod.x = role === 'nearS' || role === 'mid' ? midSwitch() : role === 'impostor' ? imp : role === 'nearK' || role === 'farK' ? Math.min(1e9, smallSwitch()) : Math.min(1e9, lodDistance);
       if (m.userData.lodOut) m.userData.lodOut.x = role === 'farT' ? imp : lodDistance;
     }
     listsDirty = true;
@@ -1201,6 +1282,16 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           mesh.userData.arrays.find(([attr]) => attr === a)[1][i] = v; // prop order
           a.array[lod.slotOf[i]] = v; // drawn order
           a.clearUpdateRanges(); // the whole array, not just a range a refill asked for
+          a.needsUpdate = true;
+        }
+      }
+      for (const lod of batch.lods) { // the dithered twins hold a copy of some instances (their master arrays are the meshes' above)
+        const slot = lod.dither ? lod.dither.slotOf[i] : -1;
+        if (slot < 0) continue;
+        for (const mesh of lod.dither.meshes) {
+          const a = mesh.geometry.getAttribute('aPartMask');
+          a.array[slot] = v;
+          a.clearUpdateRanges();
           a.needsUpdate = true;
         }
       }
@@ -1363,10 +1454,51 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   let lastProj = '';
   let scratchOrder = new Int32Array(0), scratchSlot = new Int32Array(0), scratchKeep = new Uint8Array(0);
   // refill's keep predicates, made once; they read the current batch and LOD range from these
-  let keepB = null, keepFrom = 0, keepTo = 0, keepBand = 0, keepMargin = 0;
+  let keepB = null, keepFrom = 0, keepTo = 0, keepBand = 0, keepMargin = 0, keepFadeIn = 0;
+  // fully inside the level (lodSolid): drawn without discard; inView is part of it, the rest of kept is the dithered twin's
+  const solidInRange = (i) => keepB.inView[i] === 1 && lodSolid(keepB.dist[i], keepFrom, keepFadeIn, keepTo, keepMargin);
+  let scratchDither = new Int32Array(0);
   const keptInRange = (i) => keepB.inView[i] === 1 && lodKeepRange(keepB.dist[i], keepFrom, keepTo, keepBand, keepMargin);
   // a broken pine (pinned) stays its far model beyond the impostor switch
   const keptPinned = (i) => keptInRange(i) || (keepB.inView[i] === 1 && keepB.pinned[i] === 1 && keepB.dist[i] >= keepFrom - keepMargin);
+
+  /**
+   * The dithered twin of a level of detail: the instances `kept` (in LOD range and in view) that are not solid, in index order,
+   * copied from the master arrays into the twin's meshes, whose count is their number. Writes only when the list changed
+   * (and then only its slots). n = 0 (the sector is out of range): draws none and keeps the list. Returns the count.
+   */
+  function fillDither(dith, n, kept) {
+    if (n === 0) {
+      for (const mesh of dith.meshes) { mesh.count = 0; mesh.visible = false; }
+      return 0;
+    }
+    if (scratchDither.length < n) scratchDither = new Int32Array(n);
+    let c = 0;
+    for (let i = 0; i < n; i++) if (kept(i) && !solidInRange(i)) scratchDither[c++] = i;
+    let same = c === dith.count;
+    for (let j = 0; same && j < c; j++) same = scratchDither[j] === dith.idx[j];
+    if (!same) {
+      for (let j = 0; j < dith.count; j++) dith.slotOf[dith.idx[j]] = -1;
+      for (let j = 0; j < c; j++) { dith.idx[j] = scratchDither[j]; dith.slotOf[scratchDither[j]] = j; }
+      dith.count = c;
+      if (c > 0) {
+        for (const mesh of dith.meshes) {
+          for (const [attr, master] of mesh.userData.arrays) {
+            const k = attr.itemSize, a = attr.array;
+            for (let j = 0; j < c; j++) {
+              const src = dith.idx[j] * k, dst = j * k;
+              for (let q = 0; q < k; q++) a[dst + q] = master[src + q];
+            }
+            attr.clearUpdateRanges();
+            attr.addUpdateRange(0, c * k);
+            attr.needsUpdate = true;
+          }
+        }
+      }
+    }
+    for (const mesh of dith.meshes) { mesh.count = c; mesh.visible = c > 0; }
+    return c;
+  }
 
   /** Makes every mesh draw just its instances in LOD range and in view (props_cull.js). */
   function refill(camera, margin) {
@@ -1398,8 +1530,9 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           // a broken pine (pinned) stays its far model beyond the impostor switch
           const pins = lod.role === 'farT' && b.pinnedCount > 0;
           const out = !seen || (lodRangeOut(from, to, band, margin, s.nearest, s.furthest) && !(pins && s.furthest >= from - margin));
-          keepB = b; keepFrom = from; keepTo = to; keepBand = band; keepMargin = margin;
-          const kept = pins ? keptPinned : keptInRange;
+          keepB = b; keepFrom = from; keepTo = to; keepBand = band; keepMargin = margin; keepFadeIn = FADE_IN[lod.role] ?? 0;
+          const dith = lod.dither; // propDiscard:band: the list drawn from `meshes` is the solid part of the kept instances
+          const kept = dith ? solidInRange : pins ? keptPinned : keptInRange;
           let count = 0;
           if (!out && (screen || s.impostors)) {
             // geometry:screen and the impostors: swap only what changed (512 m sectors hold many instances)
@@ -1423,6 +1556,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
             if (!mesh.castShadow) mesh.visible = count > 0; // casters: stage.staticCaster decides
           }
           if (lod.meshes.length) drawn += count;
+          if (dith) drawn += fillDither(dith, out ? 0 : n, pins ? keptPinned : keptInRange);
         }
       }
     }
@@ -1531,18 +1665,20 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     get lodDistance() { return lodDistance; },
     /** geometry:screen: where a prop is as small as on the laptop at LOD_DISTANCE (props_layout.js screenDistanceFor). */
     setScreenDistance(d) { screenDistance = d; applyLod(); },
-    /** prewarm.js (#117): a felled pine's meshes (made at the first fall otherwise), out of the scene; null without pines. */
+    /** Whether the bushes have their own near-to-far switch (farProps:screen), for the tests. */
+    get smallKinds() { return smallKinds; },
+    /** prewarm.js (#117): a felled pine's meshes (made at the first fall otherwise), out of the scene; null without trees. */
     prewarmRoot() {
-      const p = props.find((q) => q.kind.startsWith('pine_') && models.get(q.kind));
+      const p = props.find((q) => isTreeKind(q.kind) && models.get(q.kind));
       return p ? fallMeshesOf(p)?.group ?? null : null;
     },
     get screenDistance() { return screenDistance; },
     /** trees:impostors: where far pines become impostors (impostor_layout.js impostorDistanceFor; Infinity: none). */
     setImpostorDistance(d) { impostorDistance = d; applyLod(); },
-    get impostorDistance() { return atlas ? impSwitch() : Infinity; },
+    get impostorDistance() { return atlases.length ? impSwitch() : Infinity; },
     /** Parts of a prop drawn (bit per `_part`); a pine with some parts left stays a model (see setPartMask). */
     setPartMask(id, mask) { setPartMask(id, mask); opts.onChange?.(); },
-    impostors: !!atlas,
+    impostors: atlases.length > 0,
     blobCount: blobs.count ?? 0,
   };
 }

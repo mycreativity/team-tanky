@@ -1,0 +1,43 @@
+{
+  "blocks": true,
+  "colliders": [
+    [
+      -1.2,
+      0,
+      3.3
+    ],
+    [
+      1.2,
+      0,
+      3.3
+    ],
+    [
+      -3.4,
+      -2.4,
+      1.2
+    ],
+    [
+      3.4,
+      -2.4,
+      1.2
+    ],
+    [
+      -3.4,
+      2.4,
+      1.2
+    ],
+    [
+      3.4,
+      2.4,
+      1.2
+    ]
+  ],
+  "footprint": [
+    9,
+    7
+  ],
+  "frame": "glTF local frame, metres, Y up; collider circles [dx, dz, r] at scale 1",
+  "front": "door on local +z, long side along x",
+  "height": 4,
+  "kind": "house_adobe_a"
+}

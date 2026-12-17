@@ -3,7 +3,7 @@
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TANK_RADIUS, blockCircle, buildNavGrid, relabelRegions, speedAt } from '../src/world/navgrid.js';
+import { TANK_RADIUS, blockCircle, buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
@@ -248,6 +248,27 @@ test('dropTow with no load does nothing', () => {
   const m = setup([salvageAt(0, near(0))]);
   dropTow(m, m.tanks[0]);
   assert.equal(m.wrecks.length, 0);
+});
+
+test('killed while towing at the foot of a slope: the load stays in the region of the tank, not on the ground above', () => {
+  const p = near(0, 100);
+  for (const among of [false, true]) { // true: the tank itself stands among wrecks (it drives through them), on a blocked cell
+    const m = setup([salvageAt(0, p)]), { nav } = m, [s] = m.tanks;
+    for (let o = 0; o < nav.speed.length; o++) { // a slope 6 m wide right behind the tank, from edge to edge of the level
+      const x = nav.minX + (o % nav.nx) * nav.cell;
+      if (x < p.x - 3 && x > p.x - 9) nav.speed[o] = nav.baseSpeed[o] = 0;
+    }
+    relabelRegions(nav);
+    if (among) { blockCircle(nav, p.x + 4, p.z, 8); relabelRegions(nav); }
+    const own = regionAt(nav, p.x + 16, p.z), above = regionAt(nav, p.x - 12, p.z);
+    assert.ok(own && above && own !== above, 'the slope parts the level');
+    const labels = nav.region.slice();
+    s.tow = { id: 900, side: 1, kind: 'light', x: p.x - 9, z: p.z, heading: 0, turret: 0 }; // it hangs over the crest
+    dropTow(m, s);
+    const w = m.wrecks.find((k) => k.id === 900);
+    assert.notEqual(regionAt(nav, w.x, w.z, labels), above, `the load lies at (${w.x}, ${w.z}), above the slope`);
+    assert.ok(w.x > p.x - 4, 'where a Mule of its side can fetch it');
+  }
 });
 
 test('two salvage tanks on auto pick different wrecks; the nearest first', () => {

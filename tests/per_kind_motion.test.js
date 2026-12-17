@@ -17,7 +17,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let island;
-before(async () => { island = await loadLevelFromDisk(ROOT, 'island_03'); });
+before(async () => { island = await loadLevelFromDisk(ROOT, 'valley_01'); });
 
 const level = fixtureLevel();
 function matchWith(specs) {

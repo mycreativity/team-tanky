@@ -280,6 +280,22 @@ export function forEachCellInCircle(nav, x, z, radius, fn) {
   return true;
 }
 
+// Per grid (keyed by its cell count's `bare` layer, shared by copies of the grid): a stamp per cell for cellsOnce.
+const onceMarks = new WeakMap();
+
+/**
+ * A fresh "each cell once" test for `nav`: `once(o)` is true the first time it is asked for cell o, false after.
+ * One stamp array per grid, reused, instead of a Set per call (#92: a blast in a wood must leave no garbage).
+ */
+export function cellsOnce(nav) {
+  const key = nav.bare ?? nav.speed;
+  let m = onceMarks.get(key);
+  if (!m || m.stamp.length !== nav.nx * nav.nz) { m = { stamp: new Int32Array(nav.nx * nav.nz), round: 0 }; onceMarks.set(key, m); }
+  if (++m.round === 0x7fffffff) { m.stamp.fill(0); m.round = 1; }
+  const { stamp } = m, round = m.round;
+  return (o) => (stamp[o] === round ? false : ((stamp[o] = round), true));
+}
+
 /** Blocks every cell whose centre lies within `radius` of (x, z). Call relabelRegions after. */
 export function blockCircle(nav, x, z, radius) {
   const speed = nav.speed;
@@ -323,6 +339,117 @@ export function relabelRegions(nav) {
 // The felling kinds' regions per grid, keyed by its `region` array (a copy of a grid, { ...nav, region: new }, has its own).
 const fellRegionMaps = new WeakMap();
 
+// Per label array (fill and grow keep it): how many regions it holds and each region's first cell in scan order
+// ({count, first}, first[id]), so growing needs no scan to find the highest id or to know the numbering still holds.
+const labelInfo = new WeakMap();
+
+/** labelInfo's entry for `region`, its first-cell array at least `size` long. */
+function infoFor(region, size) {
+  let info = labelInfo.get(region);
+  if (!info) { info = { count: 0, first: new Int32Array(Math.max(64, size)) }; labelInfo.set(region, info); }
+  else if (info.first.length < size) { const g = new Int32Array(size * 2); g.set(info.first); info.first = g; }
+  return info;
+}
+
+/**
+ * relabelRegions after cells opened (#92), without flooding the grid: the same `region` and fell-layer regions as a full
+ * relabel, cell for cell. `cells` lists every cell whose passability may have changed since the labels were last
+ * right (a cell may be listed twice); every other cell must be as it was. Opened cells merge their neighbours'
+ * regions (union-find). When they only join regions without merging two, making one or moving a region's first cell
+ * before another's, the numbers stand and only the opened cells are written; otherwise the regions are renumbered in
+ * scan order, as the fill numbers them, in one plain pass over the labels instead of a flood. A listed cell that closed
+ * may split a region: that layer is flooded in full, as are labels this grid never had.
+ */
+export function relabelRegionsAfterOpening(nav, cells) {
+  const { nx, nz, speed, region } = nav;
+  if (!grow(nx, region, cells, speed, null)) fill(nx, nz, region, new Int32Array(nx * nz), (o) => speed[o] > 0);
+  if (!nav.fellTree) return;
+  const fell = nav.fellTree;
+  let f = fellRegionMaps.get(region);
+  if (!f || f.length !== region.length) { f = new Int32Array(region.length); fellRegionMaps.set(region, f); }
+  else if (grow(nx, f, cells, speed, fell)) return;
+  fill(nx, nz, f, new Int32Array(nx * nz), (o) => speed[o] > 0 || fell[o] > 0);
+}
+
+/** Pushes to `changed` every cell drivable in one of the speed layers `before` and `after` and not in the other. */
+export function passChanges(before, after, changed) {
+  for (let o = 0; o < after.length; o++) if ((before[o] > 0) !== (after[o] > 0)) changed.push(o);
+}
+
+// Scratch for grow, grown as needed and kept: a blast must not leave garbage behind (GC pauses show in its p99).
+let opened = new Int32Array(256), parent = new Int32Array(256), newId = new Int32Array(256), idOf = new Int32Array(256);
+
+/**
+ * The labels `region` (four-connected regions of the passable cells: speed > 0, or fell > 0 when `fell` is given)
+ * brought up to date after the cells `cells` changed, when none of them closed: true. False, labels untouched, when
+ * one closed or the labels' region count is unknown.
+ */
+function grow(nx, region, cells, speed, fell) {
+  const info = labelInfo.get(region);
+  if (!info) return false;
+  const regions = info.count;
+  let count = 0;
+  for (const o of cells) {
+    const pass = speed[o] > 0 || (fell !== null && fell[o] > 0);
+    if (region[o] !== 0) { if (region[o] > 0 && !pass) return false; continue; } // (-1: listed before; a false return is followed by a fill)
+    if (!pass) continue;
+    if (count === opened.length) { const g = new Int32Array(count * 2); g.set(opened); opened = g; }
+    opened[count++] = o;
+    region[o] = -1; // listed twice: counted once
+  }
+  if (!count) return true;
+  const ids = regions + count + 1, n = region.length;
+  if (parent.length < ids) { parent = new Int32Array(ids * 2); newId = new Int32Array(ids * 2); idOf = new Int32Array(ids * 2); }
+  for (let i = 1; i < ids; i++) parent[i] = i;
+  let merged = false; // two old regions became one
+  const find = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+  const union = (a, b) => {
+    a = find(a); b = find(b);
+    if (a === b) return;
+    if (a <= regions && b <= regions) merged = true;
+    if (a < b) parent[b] = a; else parent[a] = b; // an old id always wins over an opened cell's: the old numbers survive
+  };
+  for (let i = 0; i < count; i++) region[opened[i]] = regions + 1 + i; // each opened cell its own region first
+  for (let i = 0; i < count; i++) {
+    const o = opened[i], ix = o % nx, id = region[o];
+    if (ix > 0 && region[o - 1] > 0) union(id, region[o - 1]);
+    if (ix < nx - 1 && region[o + 1] > 0) union(id, region[o + 1]);
+    if (o >= nx && region[o - nx] > 0) union(id, region[o - nx]);
+    if (o + nx < n && region[o + nx] > 0) union(id, region[o + nx]);
+  }
+  const first = infoFor(region, ids).first;
+  let keep = !merged; // the numbers stand: every opened cell joined an old region and the first cells keep their order
+  for (let i = 0; keep && i < count; i++) {
+    const root = find(region[opened[i]]);
+    if (root > regions) keep = false; // a region of opened cells alone: a new number in the middle
+    else if (opened[i] < first[root]) first[root] = opened[i];
+  }
+  for (let i = 0; keep && i < count; i++) {
+    const root = find(region[opened[i]]);
+    if (root > 1 && first[root] < first[root - 1]) keep = false; // its first cell moved before the one numbered before it
+  }
+  if (keep) {
+    for (let i = 0; i < count; i++) region[opened[i]] = find(region[opened[i]]);
+    return true;
+  }
+  for (let i = 1; i < ids; i++) { newId[i] = 0; idOf[i] = 0; }
+  let next = 0;
+  for (let o = 0; o < n; o++) { // renumber in scan order: a region's number is the order of its first cell, as in fill
+    const r = region[o];
+    if (!r) continue;
+    let v = idOf[r]; // each old id resolved once, not once per cell
+    if (!v) {
+      const root = find(r);
+      v = newId[root];
+      if (!v) { v = newId[root] = ++next; first[v] = o; }
+      idOf[r] = v;
+    }
+    region[o] = v;
+  }
+  info.count = next;
+  return true;
+}
+
 /** The regions of a kind that fells pines (see relabelRegions): fellable cells count as drivable. `region` itself without the layer. */
 export function fellRegions(nav) {
   return fellRegionMaps.get(nav.region) ?? nav.region;
@@ -335,6 +462,8 @@ function fill(nx, nz, region, stack, pass) {
   for (let start = 0; start < nx * nz; start++) {
     if (region[start] || !pass(start)) continue;
     const id = ++next;
+    firsts = growFirsts(firsts, id);
+    firsts[id] = start;
     let top = 0;
     stack[top++] = start;
     region[start] = id;
@@ -347,8 +476,15 @@ function fill(nx, nz, region, stack, pass) {
       if (o < nx * (nz - 1) && !region[o + nx] && pass(o + nx)) { region[o + nx] = id; stack[top++] = o + nx; }
     }
   }
+  const info = infoFor(region, next + 1);
+  info.first.set(firsts.subarray(0, next + 1));
+  info.count = next;
   return next;
 }
+
+// fill's first cells while it runs (copied into labelInfo at the end), kept between calls.
+let firsts = new Int32Array(256);
+const growFirsts = (a, id) => { if (id < a.length) return a; const g = new Int32Array(a.length * 2); g.set(a); return g; };
 
 /** Speed in m/s at (x, z); 0 when blocked or outside the grid. */
 export function speedAt(nav, x, z, waterFactor = 1) {

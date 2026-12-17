@@ -1,4 +1,4 @@
-"""The logos' emblem atlas (issue #111): assets/models/tank_emblems.png from the cut emblem sheets in art/emblems.
+"""The logos' emblem atlas (issue #111): assets/models/units/_shared/emblems.png from the cut emblem sheets in art/emblems.
 
     python3 tools/images/emblem_atlas.py
 
@@ -19,7 +19,7 @@ from PIL import Image, ImageChops, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ART = os.path.join(ROOT, 'art', 'emblems', 'img')
-OUT = os.path.join(ROOT, 'assets', 'models', 'tank_emblems.png')
+OUT = os.path.join(ROOT, 'assets', 'models', 'units', '_shared', 'emblems.png')
 COLS, ROWS, CELL = 6, 4, 64
 MARGIN, KEYLINE = 3, 5  # px of the cell; the keyline about 8 % of the cell, so it survives at a few pixels
 WORK = 512  # the working size of one emblem before the downsample

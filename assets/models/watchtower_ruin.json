@@ -1,0 +1,18 @@
+{
+  "blocks": true,
+  "colliders": [
+    [
+      0,
+      0,
+      4.3
+    ]
+  ],
+  "footprint": [
+    9,
+    9
+  ],
+  "frame": "glTF local frame, metres, Y up; collider circles [dx, dz, r] at scale 1",
+  "front": "doorway on local +z, the broken side +z / +x",
+  "height": 10,
+  "kind": "watchtower_ruin"
+}

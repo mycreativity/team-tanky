@@ -63,6 +63,18 @@ export function lodKeepRange(d, from, to, band, margin) {
 }
 
 /**
+ * Whether an instance at distance d is fully inside a level of detail drawn from `from` to `to`:
+ * past its fade-in band (`fadeIn` metres from `from`) and before its fade-out band (which starts
+ * at `to`), by `margin` more on each side. Such an instance is drawn without the cross-fade's
+ * `discard` (props_view.js, quality layer propDiscard): the camera moves less than refillStep, and
+ * `margin` is more than that, between the refill that decided this and the frame that draws it, so the
+ * shader's own fade value stays 1 (in) and 0 (out). Everything else in the list is dithered.
+ */
+export function lodSolid(d, from, fadeIn, to, margin) {
+  return (from === -Infinity || d >= from + fadeIn + margin) && (to === Infinity || d <= to - margin);
+}
+
+/**
  * Whether a level of detail drawn from `from` to `to` (+ band) has nothing to draw in a sector
  * whose nearest and furthest points are `nearest` and `furthest` metres from the camera. A
  * range of zero length (from === to: the mid model when the screen distance reaches the far

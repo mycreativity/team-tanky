@@ -51,7 +51,7 @@ export const REMATCH = 'Fight again';
 const RECONNECTING = 'Lost the signal. Tuning back in…';
 const WAITING_REMATCH = 'Waiting for the other team…';
 export const ON_AIR = 'On air';
-export const TAGLINE = 'Steel, smoke and one island.';
+export const TAGLINE = 'Steel, smoke and one valley.';
 export const WAITING = 'Finding you an opponent… the crowd is restless.';
 /** The player's own seat on the waiting card without a profile (set's `profile`, issue #109: the name and avatar replace it). */
 export const YOU = 'You';

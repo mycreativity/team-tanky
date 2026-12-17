@@ -1,5 +1,5 @@
 // The paint masks of the buildings (Task 12; tools/blender/kit/buildings.py and base_hq.py through paint_mask.py): one
-// square opaque RGB PNG per model (no alpha: a premultiplying decoder would wipe RGB under A 0), assets/models/<model>_mask.png (512 px a side as the tanks'; 1024 for the big Workshop and HQ,
+// square opaque RGB PNG per model (no alpha: a premultiplying decoder would wipe RGB under A 0), assets/models/buildings/<id>/<id>_lod1_mask.png (512 px a side as the tanks'; 1024 for the big Workshop and HQ,
 // so their texels are not four times coarser), covering its near model (the top three quarters of the rows) and its far
 // one (the bottom quarter). R 0 everywhere (owner, 10 December 2026: camo only on the Bison, the Scorpion and the Jackal;
 // the buildings show the plain side paint), G markings (128 none: painted grilles, door slats, seams,
@@ -11,8 +11,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { BUILDINGS as GROUP, modelName, maskName } from '../src/render/model_files.js';
 import { cross, mix, nodeTriangles, readGlb, readMask, sampleMask } from './helpers/glb.js';
 
+const near = (id) => modelName(GROUP, id, 1), far = (id) => modelName(GROUP, id, 2), maskOf = (id) => maskName(GROUP, id, 1); // models/buildings/<id>/<id>_lod1, _lod2, _lod1_mask
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
 const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq'];
@@ -51,7 +53,7 @@ function texelsOf(name, parts, size) {
 
 /** G samples (a grid of `steps` per edge) on the triangles of `name`'s node `node` that `keep(t, normal)` picks and inside `inside(p)`: {slat (< 70), gap (128), n}. */
 async function gSamples(name, node, keep, inside = () => true, steps = 120) {
-  const mask = await readMask(`${name.replace(/_far$/, '')}_mask.png`);
+  const mask = await readMask(`${name.replace(/_lod2$/, '_lod1')}_mask.png`);
   const g = { slat: 0, gap: 0, n: 0 };
   for (const t of nodeTriangles(name, node)) {
     const { n } = normalOf(t);
@@ -70,7 +72,7 @@ async function gSamples(name, node, keep, inside = () => true, steps = 120) {
 
 for (const model of BUILDINGS) {
   test(`paint: ${model} (near and far): every mesh carries TEXCOORD_0 and TEXCOORD_1, (-1, -1) everywhere (no number plates); _PART 0..7`, () => {
-    for (const name of [model, `${model}_far`]) {
+    for (const name of [near(model), far(model)]) {
       const { json } = readGlb(name);
       for (const node of json.nodes.filter((n) => n.mesh !== undefined)) {
         for (const prim of json.meshes[node.mesh].primitives) assert.deepEqual(Object.keys(prim.attributes).sort(), ATTRIBUTES_MASKED, `${name} ${node.name} attributes`);
@@ -83,9 +85,9 @@ for (const model of BUILDINGS) {
   });
 
   const size = SIZE[model];
-  test(`paint: ${model}_mask.png is ${size} x ${size} opaque RGB, R 0 everywhere (no camo); the painted parts in their rows (near, far), subtle markings, some wear`, async () => {
-    assert.ok(existsSync(`${MODELS}${model}_mask.png`), `assets/models/${model}_mask.png is missing`);
-    const mask = await readMask(`${model}_mask.png`);
+  test(`paint: ${maskOf(model)}.png is ${size} x ${size} opaque RGB, R 0 everywhere (no camo); the painted parts in their rows (near, far), subtle markings, some wear`, async () => {
+    assert.ok(existsSync(`${MODELS}${maskOf(model)}.png`), `assets/models/${maskOf(model)}.png is missing`);
+    const mask = await readMask(`${maskOf(model)}.png`);
     assert.equal(mask.width, size);
     assert.equal(mask.height, size);
     assert.equal(mask.colourType, 2, 'RGB without alpha (premultiplying decoders keep every texel)');
@@ -93,7 +95,7 @@ for (const model of BUILDINGS) {
       if (mask.data[4 * i] !== 0) assert.fail(`R ${mask.data[4 * i]} at texel ${i}: no camo on a building`);
       if (mask.data[4 * i + 3] !== 255) assert.fail(`A ${mask.data[4 * i + 3]} at texel ${i}: the mask is opaque`);
     }
-    for (const [name, rows] of [[model, [0, size * 3 / 4]], [`${model}_far`, [size * 3 / 4, size]]]) {
+    for (const [name, rows] of [[near(model), [0, size * 3 / 4]], [far(model), [size * 3 / 4, size]]]) {
       const texels = texelsOf(name, PAINTED, size);
       let g = 0, gDark = 0, b = 0;
       for (const i of texels) {
@@ -105,8 +107,8 @@ for (const model of BUILDINGS) {
       }
       const n = texels.size;
       console.log(`# ${name}: ${n} painted texels, markings dark ${(100 * gDark / n).toFixed(1)} %, wear ${(100 * b / n).toFixed(1)} %`);
-      assert.ok(n > (name === model ? 5000 : 200), `${name}: ${n} painted texels`);
-      if (name === model) {
+      assert.ok(n > (name === near(model) ? 5000 : 200), `${name}: ${n} painted texels`);
+      if (name === near(model)) {
         assert.ok(g / n >= 0.6, `${name}: markings stay subtle, G 128 on ${(100 * g / n).toFixed(1)} %`);
         assert.ok(gDark > 0, `${name}: some painted lines (darker G)`);
         assert.ok(b / n >= 0.01 && b / n <= 0.3, `${name}: wear on ${(100 * b / n).toFixed(1)} %`);
@@ -115,8 +117,8 @@ for (const model of BUILDINGS) {
   });
 
   test(`paint: ${model}: concrete, earth, glass, lamps and plain metal point at neutral texels (R 0, G 128, B 0); marked metal R 0`, async () => {
-    const mask = await readMask(`${model}_mask.png`);
-    for (const name of [model, `${model}_far`]) {
+    const mask = await readMask(`${maskOf(model)}.png`);
+    for (const name of [near(model), far(model)]) {
       for (const node of meshNodes(name)) {
         for (const t of nodeTriangles(name, node)) {
           if (PAINTED.has(t.part)) continue;
@@ -133,19 +135,19 @@ for (const model of BUILDINGS) {
 // The detail Task 11 left for the mask, painted in G (glTF axes in each node's own frame: x forward, y up, z = -Blender y).
 test('paint: the Workshop\'s roller doors are painted slats in G (dark lines across, plain between)', async () => {
   for (const [node, facing] of [['door_build', [1, 0, 0]], ['door_repair', [0, 0, -1]]]) {
-    const g = await gSamples('workshop', node, (t, n) => t.part === 0 && n[0] * facing[0] + n[1] * facing[1] + n[2] * facing[2] > 0.9);
+    const g = await gSamples(near('workshop'), node, (t, n) => t.part === 0 && n[0] * facing[0] + n[1] * facing[1] + n[2] * facing[2] > 0.9);
     assert.ok(g.slat > 50 && g.gap > 50, `${node}: slat samples ${g.slat}, between ${g.gap}`);
   }
 });
 
 test('paint: the Workshop\'s crane mast and jib carry their lattice in G (marked metal, _PART 7), near', async () => {
   for (const node of ['lvl2', 'crane_arm']) {
-    const g = await gSamples('workshop', node, (t, n) => t.part === MARKED_METAL && Math.abs(n[1]) < 0.3);
+    const g = await gSamples(near('workshop'), node, (t, n) => t.part === MARKED_METAL && Math.abs(n[1]) < 0.3);
     assert.ok(g.slat > 50 && g.gap > 50, `${node}: lattice samples ${g.slat}, between ${g.gap}`);
   }
 });
 
 test('paint: the HQ\'s roof vent unit carries its grille in G (marked metal, _PART 7)', async () => {
-  const g = await gSamples('base_hq', 'base', (t, n) => t.part === MARKED_METAL && Math.abs(n[1]) < 0.3);
+  const g = await gSamples(near('base_hq'), 'base', (t, n) => t.part === MARKED_METAL && Math.abs(n[1]) < 0.3);
   assert.ok(g.slat > 30 && g.gap > 30, `vent grille samples ${g.slat}, between ${g.gap}`);
 });

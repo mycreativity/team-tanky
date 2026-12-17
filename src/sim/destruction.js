@@ -21,7 +21,8 @@
 // new state, the clumps that come off, the fall plan {t, delay, dx, dz, yaw, lieX, lieZ, dur} (it starts `delay` seconds
 // after the blast, nearest tree first, over about a second; the trunk will lie centred on (lieX, lieZ) along `yaw`) and
 // where each piece of debris lands (`debris`: {tree, clump (-1 for a splinter), kind, x, z, y, yaw, t, delay}, which
-// stays for the whole game). The view only plays it out. All of it can be rebuilt from the state alone.
+// stays for the whole game; a DebrisList, kept in typed arrays because a blast in a wood throws about 2,000 pieces,
+// read as those objects one at a time). The view only plays it out. All of it can be rebuilt from the state alone.
 //
 // Blast zones, in crater radii R from the centre of the blast to the tree's centre (R = DESTRUCTION[size].r):
 //   up to 1.2   shattered: a splintered stump and splinters;
@@ -61,9 +62,9 @@
 // Imports: destruction.js and trees.js import each other (trees.js writes its falls here, a blast starts trees.js
 // falls). That is safe because neither module uses the other's exports at load time, only inside functions.
 
-import { circlesNear } from './structures.js';
-import { hash2, mulberry32, DEFAULT_SEED } from './rng.js';
-import { sampleHeight } from '../world/level.js';
+import { someCircleNear } from './structures.js';
+import { hash2, DEFAULT_SEED } from './rng.js';
+import { isTreeKind, sampleHeight } from '../world/level.js';
 import { shatterDown, startFall } from './trees.js';
 import { RULES } from './rules.js';
 
@@ -84,20 +85,64 @@ export const DESTRUCTION = {
 };
 
 const ALL = (1 << CLUMPS) - 1;
-const isTree = (p) => p.blocks && p.kind.startsWith('pine_'); // as trees.js isPine
+const isTree = (p) => p.blocks && isTreeKind(p.kind); // as trees.js isPine
 const popcount = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
 const TAU = Math.PI * 2;
 
+/**
+ * The pieces of debris of a match (see the header), in the order they were thrown. Stored flat (x, z, y, yaw, t, delay in
+ * one Float64Array, the clump in an Int8Array, the tree id in an array) so a blast that throws 2,000 pieces makes no
+ * object per piece for the collector to copy (#92). Read as plain objects: at(k), for..of, some(fn), JSON (toJSON).
+ */
+export class DebrisList {
+  constructor() { this.length = 0; this.num = new Float64Array(6 * 256); this.clumps = new Int8Array(256); this.trees = []; }
+  add(tree, clump, x, z, y, yaw, t, delay) {
+    const k = this.length;
+    if (k === this.clumps.length) {
+      const num = new Float64Array(this.num.length * 2); num.set(this.num); this.num = num;
+      const cl = new Int8Array(this.clumps.length * 2); cl.set(this.clumps); this.clumps = cl;
+    }
+    const b = k * 6, num = this.num;
+    num[b] = x; num[b + 1] = z; num[b + 2] = y; num[b + 3] = yaw; num[b + 4] = t; num[b + 5] = delay;
+    this.clumps[k] = clump;
+    this.trees.push(tree);
+    this.length = k + 1;
+  }
+  /** Piece k as {tree, clump, kind, x, z, y, yaw, t, delay} (a new object). */
+  at(k) {
+    const b = k * 6, num = this.num, clump = this.clumps[k];
+    return { tree: this.trees[k], clump, kind: clump < 0 ? 'splinter' : 'clump', x: num[b], z: num[b + 1], y: num[b + 2], yaw: num[b + 3], t: num[b + 4], delay: num[b + 5] };
+  }
+  *[Symbol.iterator]() { for (let k = 0; k < this.length; k++) yield this.at(k); }
+  some(fn) { for (let k = 0; k < this.length; k++) if (fn(this.at(k), k)) return true; return false; }
+  toJSON() { return Array.from(this); }
+}
+
 /** The destruction state of a new match (called by trees.js initTrees). */
 export function initDestruction(match) {
-  match.destruction = { n: 0, log: [], things: new Map(), debris: [] }; // n blasts so far; log: the events (see the header)
+  match.destruction = { n: 0, log: [], things: new Map(), debris: new DebrisList() }; // n blasts so far; log: the events (see the header)
   match.craters ??= [];
 }
 
 const dOf = (game) => game.destruction ?? (initDestruction(game), game.destruction);
 const seedOf = (game) => game.seed ?? DEFAULT_SEED;
 const now = (game) => game.time ?? 0;
-const stream = (seed, a, b) => mulberry32((hash2(seed, a, b) * 4294967296) >>> 0);
+// detonate's per-tree random stream, the tree's own for the blast: reseed(seed, n, i) then rng() gives mulberry32 seeded
+// with hash2(seed, n, i), without a closure per tree (#92), one tree at a time.
+let rngState = 0;
+const reseed = (seed, a, b) => { rngState = (hash2(seed, a, b) * 4294967296) >>> 0; };
+function rng() {
+  rngState = (rngState + 0x6d2b79f5) >>> 0;
+  let t = rngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// detonate's scratch, kept between blasts: a stamp per level prop (a circle in two bins counted once) and the trees in reach.
+let seenAt = new Int32Array(0), seenRound = 0, nearI = new Int32Array(64), nearD = new Float64Array(64), order = new Int32Array(64);
+const grownI = (a) => { const g = new Int32Array(a.length * 2); g.set(a); return g; };
+const grownD = (a) => { const g = new Float64Array(a.length * 2); g.set(a); return g; };
 
 const indexCache = new WeakMap(); // level.props -> Map id -> index
 const indexOf = (game, id) => {
@@ -151,6 +196,12 @@ export const clumpBearing = (game, i, k) =>
 
 const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
+/**
+ * angDiff(a, b) <= PI / 2, for the cost of one cosine: atan2(s, c) lies within a quarter turn exactly when c >= 0. Only
+ * where c is all but 0 (atan2 may round onto PI / 2 there) is angDiff itself asked, so the answer is always the same.
+ */
+const withinQuarter = (a, b) => { const c = Math.cos(a - b); return c > 1e-9 ? true : c < -1e-9 ? false : angDiff(a, b) <= Math.PI / 2; };
+
 /** A fall plan: tree at (px, pz) falls along unit (dx, dz) from time t; `delay` seconds after the blast. */
 function planFall(game, p, t, delay, dx, dz) {
   const reach = TREE_HEIGHT * (p.scale ?? 1) / 2;
@@ -195,7 +246,7 @@ export function clearTree(game, p) {
 function throwPiece(game, p, k, kind, bearing, rng, spread, delay, scale) {
   const a = bearing + (rng() - 0.5) * spread, dist = (1.5 + rng() * 3.5) * scale;
   const x = p.x + Math.cos(a) * dist, z = p.z + Math.sin(a) * dist;
-  dOf(game).debris.push({ tree: p.id, clump: k, kind, x, z, y: sampleHeight(game.level, x, z), yaw: rng() * TAU, t: now(game), delay });
+  dOf(game).debris.add(p.id, k, x, z, sampleHeight(game.level, x, z), rng() * TAU, now(game), delay); // kind: k < 0 is a splinter
 }
 
 /** Drops every clump of `mask` that is still on tree `p` as debris and marks it gone. */
@@ -226,10 +277,10 @@ function snap(game, p, rec, away, rng, delay, scale) {
 }
 
 function strip(game, p, rec, bearing, f, rng, delay, scale) {
-  const facing = [];
-  for (let k = 0; k < CLUMPS; k++) if (!(rec.off & (1 << k)) && angDiff(clumpBearing(game, rec.i, k), bearing) <= Math.PI / 2) facing.push(k);
+  let facing = 0; // a bit per clump on the side facing the blast (no array per tree, #92)
+  for (let k = 0; k < CLUMPS; k++) if (!(rec.off & (1 << k)) && withinQuarter(clumpBearing(game, rec.i, k), bearing)) facing |= 1 << k;
   let mask = 0;
-  for (const k of facing) if (rng() < 0.15 + 0.7 * f) mask |= 1 << k;
+  for (let k = 0; k < CLUMPS; k++) if ((facing & (1 << k)) && rng() < 0.15 + 0.7 * f) mask |= 1 << k;
   if (!mask) { // something always comes off: the facing clump nearest the blast, else the nearest left at all
     let best = -1, bd = Infinity;
     for (let k = 0; k < CLUMPS; k++) {
@@ -260,18 +311,30 @@ export function detonate(game, x, z, size) {
   const crater = { x, z, r: R, depth: spec.depth, size };
   game.craters.push(crater);
   game.events?.push({ type: 'crater', x, z, r: R });
-  const near = new Map();
-  for (const c of circlesNear(game.level, x, z, R * DESTRUCTION.zones.strip + 3)) if (isTree(c.p)) near.set(c.p, c.i);
-  const list = [];
-  for (const [p, i] of near) {
-    const dist = Math.hypot(p.x - x, p.z - z);
-    if (dist <= R * DESTRUCTION.zones.strip) list.push({ p, i, dist });
-  }
-  list.sort((a, b) => a.dist - b.dist || a.i - b.i);
+  // The trees within reach, nearest first (ties by level index), gathered into reused scratch (no set, map or object
+  // per tree: #92, a blast in a wood must leave little garbage behind).
+  const props = game.level.props, reach = R * DESTRUCTION.zones.strip;
+  if (seenAt.length < props.length) seenAt = new Int32Array(props.length);
+  if (++seenRound === 0x7fffffff) { seenAt.fill(0); seenRound = 1; }
+  const round = seenRound;
+  let k = 0;
+  someCircleNear(game.level, x, z, reach + 3, (c) => {
+    if (seenAt[c.i] === round || !isTree(c.p)) return false;
+    seenAt[c.i] = round;
+    const dist = Math.hypot(c.p.x - x, c.p.z - z);
+    if (dist > reach) return false;
+    if (k === nearI.length) { nearI = grownI(nearI); nearD = grownD(nearD); }
+    nearI[k] = c.i; nearD[k] = dist; k++;
+    return false;
+  });
+  if (order.length < k) order = new Int32Array(nearI.length);
+  for (let j = 0; j < k; j++) order[j] = j;
+  const ord = order.subarray(0, k).sort((a, b) => nearD[a] - nearD[b] || nearI[a] - nearI[b]);
   const changed = [], seed = seedOf(game);
-  for (const { p, i, dist } of list) {
+  for (let j = 0; j < k; j++) {
+    const i = nearI[ord[j]], dist = nearD[ord[j]], p = props[i];
     const before = treeState(game, p.id);
-    const rng = stream(seed, n, i);
+    reseed(seed, n, i);
     const z0 = dist / R, away = dist > 1e-6 ? Math.atan2(p.z - z, p.x - x) : rng() * TAU;
     const zones = DESTRUCTION.zones;
     const delay = (z0 <= zones.shatter ? z0 / zones.shatter * 0.3 : 0.15 + Math.min(1, (z0 - zones.shatter) / (zones.snap - zones.shatter)) * (DESTRUCTION.fallSpan - 0.15));

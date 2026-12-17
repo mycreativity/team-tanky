@@ -136,18 +136,24 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
   assert.equal(PRESETS.medium.geometry, 'screen');
   assert.equal(PRESETS.low.geometry, 'screen');
   // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
-  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc' });
+  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' });
   assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
-    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc' });
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' });
 });
 
-test('trees layer (issue #87): every preset keeps the far pine models; impostors only through ?q=', () => {
+test('trees and farProps layers (#87, #210): the phone presets draw impostors and switch to far props by screen size; high as designed', () => {
   assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'trees').levels, ['impostors', 'models']);
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'farProps').levels, ['screen', 'fixed']);
   assert.equal(PRESETS.high.trees, 'models');
-  assert.equal(PRESETS.medium.trees, 'models');
-  assert.equal(PRESETS.low.trees, 'models');
+  assert.equal(PRESETS.high.farProps, 'fixed');
+  for (const name of ['medium', 'low']) {
+    assert.equal(PRESETS[name].trees, 'impostors');
+    assert.equal(PRESETS[name].farProps, 'screen');
+  }
   assert.equal(parseQuality('trees:impostors').trees, 'impostors'); // turned on over any preset
   assert.equal(formatQuality({ ...PRESETS.high, trees: 'impostors' }), 'trees:impostors');
+  // the phone look before #210, for comparison
+  assert.deepEqual(parseQuality('farProps:fixed,trees:models', PRESETS.medium), { ...PRESETS.medium, farProps: 'fixed', trees: 'models' });
 });
 
 test('zoom limits follow the device: a phone 30 to 350 m, anything else 40 m to the whole level', () => {
@@ -242,4 +248,24 @@ test('compression layer (#135): ASTC ground and atlas on medium and low, high ke
   assert.equal(PRESETS.medium.compression, 'astc');
   assert.equal(PRESETS.low.compression, 'astc');
   assert.equal(parseQuality('compression:off', PRESETS.medium).compression, 'off');
+});
+
+test('groundFar layer (#213): the far bake on medium and low, high keeps the shader at every zoom', () => {
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'groundFar'), { name: 'groundFar', levels: ['baked', 'shader'], default: 'shader' });
+  assert.equal(PRESETS.high.groundFar, 'shader');
+  assert.equal(PRESETS.medium.groundFar, 'baked');
+  assert.equal(PRESETS.low.groundFar, 'baked');
+  // the phone's ground before #213, for comparison
+  assert.equal(parseQuality('groundFar:shader', PRESETS.medium).groundFar, 'shader');
+  assert.equal(formatQuality({ ...PRESETS.low, groundFar: 'shader' }, PRESETS.low), 'groundFar:shader');
+});
+
+test('groundShadow layer (#214): taps on every preset (no gain measured), the mask as an opt-in', () => {
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'groundShadow'), { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' });
+  assert.equal(PRESETS.high.groundShadow, 'taps');
+  assert.equal(PRESETS.medium.groundShadow, 'taps');
+  assert.equal(PRESETS.low.groundShadow, 'taps');
+  // the phone's shadows before #214, for comparison
+  assert.equal(parseQuality('groundShadow:mask', PRESETS.medium).groundShadow, 'mask');
+  assert.equal(formatQuality({ ...PRESETS.low, groundShadow: 'mask' }, PRESETS.low), 'groundShadow:mask');
 });

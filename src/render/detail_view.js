@@ -65,7 +65,7 @@ export function createDetailView(level, quality = {}, opts = {}) {
   group.name = 'detail';
   const setting = DETAIL[quality.detail] === undefined ? DETAIL.high : DETAIL[quality.detail];
   const stats = { props: 0, drawn: 0, refills: 0 };
-  if (!setting || !opts.models) return { group, update() {}, stats };
+  if (!setting || !opts.models) return { group, update() {}, stats, setFadeScale() {} };
 
   const wetKeep = (p) => detailGroup(p.kind) === 'tuft' || waterDepthAt(level, p.x, p.z) <= -0.03
     || detailKeep({ id: p.id * 7 + 3 }, WATER_KEEP);
@@ -80,9 +80,13 @@ export function createDetailView(level, quality = {}, opts = {}) {
     const end = Math.min(fades[g][1], setting.fade);
     return [Math.min(fades[g][0], end * 0.5), end];
   };
+  // The fades as they are now (the blobs read these arrays when they draw), and as designed (for setFadeScale)
+  const base = {}, live = {};
+  for (const g of Object.keys(fades)) { base[g] = fadeOf(g); live[g] = base[g].slice(); }
+  let reach = setting.fade; // how far from the camera a cell is filled
   const material = (kind) => {
     const g = detailGroup(kind);
-    return (materials[g] ??= groundMaterial(g === 'tuft' ? 'grass' : 'rock', fadeOf(g),
+    return (materials[g] ??= groundMaterial(g === 'tuft' ? 'grass' : 'rock', live[g],
       g === 'tuft' ? TUFT_FAMILY : STONE_FAMILY, g === 'tuft' ? 1 : STONE_ALBEDO));
   };
 
@@ -170,7 +174,7 @@ export function createDetailView(level, quality = {}, opts = {}) {
     for (const g of ['pebbles', 'stone']) {
       const list = items.filter((p) => detailGroup(p.kind) === g);
       const blobs = createBlobs(level, list, opts.terrain, data,
-        { grid: BLOB_GRID, fade: fadeOf(g), cull: quality.geometry === 'screen' }); // high: all, as designed
+        { grid: BLOB_GRID, fade: live[g], cull: quality.geometry === 'screen' }); // high: all, as designed
       if (blobs.mesh) { blobs.mesh.name = `detail blobs ${g}`; group.add(blobs.mesh); blobSets.push(blobs); }
     }
   }
@@ -183,7 +187,7 @@ export function createDetailView(level, quality = {}, opts = {}) {
   /** The ground rectangle the view reaches, clipped to the fade distance; null when nothing is near. */
   function viewRect(camera) {
     camera.updateMatrixWorld();
-    const c = camera.position, fade = setting.fade;
+    const c = camera.position, fade = reach;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const y0 of [minY, maxY]) {
       for (const [x, y] of corners) {
@@ -242,5 +246,19 @@ export function createDetailView(level, quality = {}, opts = {}) {
     refill(cells);
   }
 
-  return { group, update, stats };
+  /**
+   * Phones (geometry:screen, props_view.js setScreenDistance): things are as small on the canvas at `distance` as on the
+   * laptop at LOD_DISTANCE, so tufts, pebbles and stones shrink away, and are not drawn, that much nearer (same look,
+   * far fewer instances). 1 is as designed.
+   */
+  function setFadeScale(k) {
+    for (const g of Object.keys(fades)) {
+      live[g][0] = base[g][0] * k; live[g][1] = base[g][1] * k;
+      materials[g]?.userData.lod.set(live[g][0], 0, live[g][1]);
+    }
+    reach = setting.fade * k;
+    lastKey = '';
+  }
+
+  return { group, update, stats, setFadeScale };
 }

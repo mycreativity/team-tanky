@@ -131,7 +131,7 @@ export function componentsPage(doc, dir) {
     // the unit sprites are dark grey on wide transparent margins: a lit spot behind them, and the picture
     // larger than the tile so the margins fall outside it
     if (dir.id === 'b') doc.set(f, { fills: [{ type: 'linearGradient', stops: ['#c9c6bf', '#8e8b84'], from: [0.5, 0], to: [0.5, 1] }] }); // light steel (owner's pick of four)
-    const img = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: f, x: -6, y: -4, width: 64, height: 40, mode: 'fit', name: 'Picture' });
+    const img = doc.image(doc.asset('../../assets/ui/units/heavy.png'), { parent: f, x: -6, y: -4, width: 64, height: 40, mode: 'fit', name: 'Picture' });
     doc.step('image.adjust', { ids: [doc.ref(img)], filters: { exposure: 0.12, contrast: 0.2, shadows: 0.3, highlights: -0.2 } });
     doc.shadow(img, { y: 2, blur: 3, color: '#00000099' });
     // a dark foot under the price keeps it readable on the lit spot
@@ -272,7 +272,7 @@ function unitPictureOptions(doc, dir) {
     const x = 48 + i * 385;
     doc.text(dir, 'label', name, { parent: board, x, y: 56, size: 11, color: c.text });
     // build tile
-    for (const [j, pic] of ['tank_light.png', 'tank_heavy.png', 'tank_artillery.png'].entries()) {
+    for (const [j, pic] of ['units/light.png', 'units/heavy.png', 'units/artillery.png'].entries()) {
       const f = doc.frame({ parent: board, name: `${name}/tile ${j}`, x: x + j * 58, y: 80, width: 52, height: 52, props: { clip: true, cornerRadius: 4, cornerStyle: 'chamfer', stroke: j === 1 ? c.accent : '#00000099', strokeWeight: j === 1 ? 2 : 1, fill: '#2a2d31' } });
       if (bg.fill !== 'none') doc.set(f, bg);
       const im = doc.image(doc.asset(`../../assets/ui/${pic}`), { parent: f, x: -6, y: -4, width: 64, height: 40, mode: 'fit', name: 'Picture' });
@@ -285,7 +285,7 @@ function unitPictureOptions(doc, dir) {
     const card = doc.frame({ parent: board, name: `${name}/card`, x, y: 150, width: 160, height: 120, props: { clip: true, cornerRadius: 6, cornerStyle: 'chamfer', stroke: '#000000', strokeWeight: 1, fills: [{ type: 'linearGradient', stops: ['#2b2f34', '#1e2124'], from: [0.5, 0], to: [0.5, 1] }] } });
     const pa = doc.frame({ parent: card, name: 'Picture', x: 0, y: 0, width: 160, height: 84, props: { fill: 'none', clip: true } });
     if (bg.fill !== 'none') doc.set(pa, bg);
-    const im = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: pa, x: -4, y: 2, width: 168, height: 82, mode: 'fit', name: 'Unit' });
+    const im = doc.image(doc.asset('../../assets/ui/units/heavy.png'), { parent: pa, x: -4, y: 2, width: 168, height: 82, mode: 'fit', name: 'Unit' });
     doc.step('image.adjust', { ids: [doc.ref(im)], filters: { exposure: 0.12, contrast: 0.2, shadows: 0.3, highlights: -0.2 } });
     doc.shadow(im, { y: 3, blur: 5, color: '#000000a6' });
     doc.text(dir, 'display', 'Bison', { parent: card, x: 12, y: 88, size: 22 });

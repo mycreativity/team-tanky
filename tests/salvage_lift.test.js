@@ -16,12 +16,12 @@ import { orderAuto, orderSalvage, salvageDoor } from '../src/sim/salvage.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LEVELS = ['island_01', 'island_02', 'island_03'];
+const LEVELS = ['island_01', 'island_02', 'valley_01'];
 const levels = {};
 before(async () => { for (const n of LEVELS) levels[n] = await loadLevelFromDisk(ROOT, n); });
 
 /** A duel on `name` with one side-0 salvage tank 30 m in front of its base heading for a wreck 20 m further on. */
-function setup(name = 'island_03', { side = 0, tanks = 1 } = {}) {
+function setup(name = 'valley_01', { side = 0, tanks = 1 } = {}) {
   const level = levels[name], site = level.baseSites[side], dir = side ? -1 : 1;
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
   m.tanks = [];
@@ -144,8 +144,8 @@ test('delivery goes through the salvage door: the door opens first, the pay come
 });
 
 test('afterwards the tank drives out, the door closes, and automatic mode carries on with the next wreck', () => {
-  const m = setup('island_03');
-  const s = m.tanks[0], site = levels.island_03.baseSites[0];
+  const m = setup('valley_01');
+  const s = m.tanks[0], site = levels.valley_01.baseSites[0];
   s.auto = true;
   m.wrecks.length = 0;
   m.wrecks.push({ id: 900, side: 1, kind: 'light', x: site.x + 50, z: site.z, heading: 0.5, turret: 1 });
@@ -165,7 +165,7 @@ test('afterwards the tank drives out, the door closes, and automatic mode carrie
 });
 
 test('one salvager inside at a time; the second waits outside and is paid after the first', () => {
-  const m = setup('island_03', { tanks: 2 });
+  const m = setup('valley_01', { tanks: 2 });
   const [a, b] = m.tanks;
   a.auto = b.auto = true;
   const paid = [];
@@ -182,7 +182,7 @@ test('one salvager inside at a time; the second waits outside and is paid after 
 
 test('the lift and the delivery are deterministic', () => {
   const run = () => {
-    const m = setup('island_03', { tanks: 2 });
+    const m = setup('valley_01', { tanks: 2 });
     m.tanks.forEach((t, i) => { t.auto = true; orderSalvage(m, 0, [t.id], 900 + i); t.auto = true; });
     const out = [];
     for (let i = 0; i < secs(100); i++) { stepMatch(m); out.push(JSON.stringify(drainEvents(m)), m.tanks.map((t) => [t.x, t.z, t.heading, t.tow?.x, t.tow?.lift, t.exit?.hid]).join()); }
@@ -192,7 +192,7 @@ test('the lift and the delivery are deterministic', () => {
 });
 
 test('without a base building a load is still paid within deliverRadius of the HQ', async () => {
-  const level = { ...levels.island_03, baseSites: [] };
+  const level = { ...levels.valley_01, baseSites: [] };
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
   const hq = m.hqs[0];
   m.tanks = [createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: hq.x + 30, z: hq.z, heading: 0 })];

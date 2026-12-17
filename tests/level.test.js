@@ -199,6 +199,13 @@ test('broken level files give a clear error', () => {
     'view not three numbers': bad((m) => { m.view = [1, 2]; }),
     'view zero width': bad((m) => { m.view = [m.bases[0].x, m.bases[0].z, 0]; }),
     'view outside': bad((m) => { m.view = [1e4, m.bases[0].z, 130]; }),
+    'ground colours no object': bad((m) => { m.groundColors = '#cfa566'; }),
+    'ground colour of no channel': bad((m) => { m.groundColors = { snow: '#ffffff' }; }),
+    'ground colour no #rrggbb': bad((m) => { m.groundColors = { sand: 'ochre' }; }),
+    'ground contrast no object': bad((m) => { m.groundContrast = 0.5; }),
+    'ground contrast of no channel': bad((m) => { m.groundContrast = { snow: 0.5 }; }),
+    'ground contrast no number': bad((m) => { m.groundContrast = { sand: '0.5' }; }),
+    'ground contrast above 2': bad((m) => { m.groundContrast = { sand: 2.5 }; }),
   };
   for (const [what, text] of Object.entries(texts)) assert.throws(() => parseLevelJson(text), /^Error: Invalid level: /, what);
   // The brief's own list.
@@ -240,6 +247,25 @@ function withSites(sites) {
   if (sites === undefined) delete m.sites; else m.sites = sites;
   return JSON.stringify(m);
 }
+
+test('camera and field: absent gives null, valid ones load as given, broken ones are refused', () => {
+  const load = (change) => {
+    const m = structuredClone(goodMeta);
+    change(m);
+    return buildLevel(parseLevelJson(JSON.stringify(m)), goodBuffers);
+  };
+  const [x, z] = goodMeta.origin, [w, d] = goodMeta.size;
+  const field = { minX: x + 5, maxX: x + w - 5, minZ: z + 5, maxZ: z + d - 5 };
+  const set = load((m) => { m.camera = 'behind'; m.field = field; }), plain = load(() => {});
+  assert.equal(set.camera, 'behind');
+  assert.deepEqual(set.field, field);
+  assert.equal(plain.camera, null);
+  assert.equal(plain.field, null);
+  assert.throws(() => load((m) => { m.camera = 'above'; }), /camera/);
+  assert.throws(() => load((m) => { m.field = { ...field, maxX: field.minX }; }), /field/);
+  assert.throws(() => load((m) => { m.field = { ...field, maxZ: z + d + 1 }; }), /field/);
+  assert.throws(() => load((m) => { m.field = { minX: 1 }; }), /field/);
+});
 
 test('sites: absent field gives an empty list', () => {
   const level = buildLevel(parseLevelJson(withSites(undefined)), goodBuffers);

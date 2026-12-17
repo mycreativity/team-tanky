@@ -1,0 +1,10 @@
+# The Bison's gunner's sight for the hub model (#196), after tanks.py heavy_turret (a bevelled box 0.4 x 0.3 x 0.16,
+# its window 0.22 x 0.08 facing forward). One part at its own origin: the roof under its centre, Z up, front +X. A low
+# armoured box with a sloped back, the window in a frame and two armoured doors folded open either side of it.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p2_paintclean the box (turret paint), p5_steel frame and doors,
+# p5_glass the window.
+p2_box = extrude2d([(-0.2, -0.01), (0.2, -0.01), (0.2, 0.16), (-0.1, 0.16), (-0.2, 0.1)], -0.15, 0.15) | rot(90, 0, 0) | bevel(sharp, 0.02)
+  | mat("p2_paintclean", color=(0.45, 0.48, 0.32), roughness=0.7)
+p5_frame = box(0.025, 0.26, 0.11, at=(0.21, 0, 0.08)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_glass = box(0.012, 0.21, 0.07, at=(0.225, 0, 0.08)) | mat("p5_glass", color=(0.15, 0.2, 0.22), roughness=0.1)
+p5_doors = box(0.12, 0.02, 0.11, at=[(0.27, 0.15, 0.08), (0.27, -0.15, 0.08)]) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

@@ -54,7 +54,7 @@ const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--
 const TYPE = [
   ['kit-title', '--text-wordmark', 'Team Tanky', 'Big Shoulders Display 800: wordmark, titles, the primary button. Tall capitals.'],
   ['kit-title', '--text-banner', 'Victory · Defeat · Stalemate', ''],
-  ['kit-note', '--text-note', 'Steel, smoke and one island.', 'Big Shoulders Display: notes and stickers. A few words.'],
+  ['kit-note', '--text-note', 'Steel, smoke and one valley.', 'Big Shoulders Display: notes and stickers. A few words.'],
   ['kit-body', '--text-body', 'Tap one of your tanks to select it', 'Chivo 500: all other text. 12 px and up.'],
   ['kit-label', '--text-xs', 'You · Enemy · Arena', 'Chivo 700: small capitals labels, 12 px.'],
   ['kit-number', '--text-clock', '14:59  0123456789  +14/s', 'Chivo Mono 600: the clock and every number.'],
@@ -429,6 +429,7 @@ function sheets(root) {
     const box = stage(grid, `The debug panel: ${tab}`, 'dark');
     const panel = createDebugPanel({ quality: { ...PRESETS.high }, preset: 'high', presetSource: 'auto', grid: tab === 'Overlays' });
     panel.setStats({ drawCalls: 412, triangles: 1843210, ratio: 2, maxRatio: 2, devicePixelRatio: 3, maxTextureSize: 16384, wearCell: 0.25,
+      shadows: 'sun map 4096, 17 taps; ground taps, no mask',
       samplers: { max: 14, limit: 16, worst: 'terrain' }, tank: '#3 heavy 6.20 m/s, grade +4 %, x0.86, target 21 in sight, hit 72 %' });
     panel.tabs.select(tab);
     into(box, panel.element);

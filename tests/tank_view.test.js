@@ -1,11 +1,12 @@
 // The tank material (src/render/tank_view.js createTankMaterial): the side paint, and with a
-// mask (tools/blender/kit/paint_mask.py, assets/models/tank_<kind>_mask.png) the camo tones,
+// mask (tools/blender/kit/paint_mask.py, assets/models/units/<id>/<id>_lod1_mask.png) the camo tones,
 // markings and wear; without one (the bases, the structures, kinds without a mask) as before.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
 import { SIDES, KIND_PAINT, FITTINGS, BUILDING_PAINT } from '../src/ui/sides.js';
+import { UNITS, maskName } from '../src/render/model_files.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
@@ -100,19 +101,21 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
-  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery']) assert.ok(names.includes(`tank_${k}_mask`), `tank_${k}_mask`);
-  const files = fs.readdirSync(new URL('../assets/models/', import.meta.url)).filter((f) => /^tank_.*_mask\.png$/.test(f)).map((f) => f.slice(0, -4));
+  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
+  // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
+  const dir = new URL('../assets/models/units/', import.meta.url);
+  const files = fs.readdirSync(dir).filter((id) => id !== '_shared').flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `units/${id}/${f.slice(0, -4)}`));
   assert.deepEqual([...names].sort(), files.sort());
 });
 
 test('loadTankMasks: a mask that cannot be loaded is null, the others load', async () => {
   const tex = new THREE.Texture();
-  const masks = await loadTankMasks(['tank_heavy_mask', 'tank_none_mask'], async (url) => {
+  const masks = await loadTankMasks([maskName(UNITS, 'heavy', 1), maskName(UNITS, 'none', 1)], async (url) => {
     if (url.includes('none')) throw new Error('404');
     return tex;
   });
-  assert.equal(masks.get('tank_heavy_mask'), tex);
-  assert.equal(masks.get('tank_none_mask'), null);
+  assert.equal(masks.get(maskName(UNITS, 'heavy', 1)), tex);
+  assert.equal(masks.get(maskName(UNITS, 'none', 1)), null);
   assert.equal(tex.flipY, false);
   assert.equal(tex.premultiplyAlpha, false);
   assert.equal(tex.colorSpace, THREE.NoColorSpace);
@@ -120,8 +123,8 @@ test('loadTankMasks: a mask that cannot be loaded is null, the others load', asy
 });
 
 // Tactical numbers (Task 9, issue #111): the serial on the number plates (TEXCOORD_1, three's uv1, u 0..2), two digits in
-// the off-white stencil, from the digit atlas (assets/models/tank_digits.png); the side's logo on the logo plates
-// (u 4..5), a decal from the emblem atlas (assets/models/tank_emblems.png) in the logo colour with a keyline.
+// the off-white stencil, from the digit atlas (assets/models/units/_shared/digits_lod1.png); the side's logo on the logo plates
+// (u 4..5), a decal from the emblem atlas (assets/models/units/_shared/emblems.png) in the logo colour with a keyline.
 
 test("plateNumber: the serial as the plates' two-digit number 10..99 (an older serial wraps into it); none for no serial or a wreck", () => {
   assert.equal(plateNumber({ serial: 10 }), 10);
@@ -231,7 +234,7 @@ test("loadTankDigits: the atlas, upright (flipped on upload: the plate's v runs 
   const tex = new THREE.Texture();
   let url = null;
   assert.equal(await loadTankDigits(async (u) => { url = u; return tex; }), tex);
-  assert.equal(url, './assets/models/tank_digits.png');
+  assert.equal(url, './assets/models/units/_shared/digits_lod1.png');
   assert.equal(tex.flipY, true);
   assert.equal(tex.colorSpace, THREE.NoColorSpace);
   assert.equal(tex.generateMipmaps, true);
@@ -243,9 +246,38 @@ test('loadTankEmblems: the emblem atlas, upright, linear, mipmapped; null when i
   const tex = new THREE.Texture();
   let url = null;
   assert.equal(await loadTankEmblems(async (u) => { url = u; return tex; }), tex);
-  assert.equal(url, './assets/models/tank_emblems.png');
+  assert.equal(url, './assets/models/units/_shared/emblems.png');
   assert.equal(tex.flipY, true);
   assert.equal(tex.colorSpace, THREE.NoColorSpace);
   assert.equal(tex.generateMipmaps, true);
   assert.equal(await loadTankEmblems(async () => { throw new Error('404'); }), null);
+});
+
+test('a palm hides what stands behind its crown, not behind its bare trunk; the crown turns with the palm (#217)', async () => {
+  const { createOccluders } = await import('../src/render/tank_view.js');
+  const at = (props, x, z) => createOccluders({ props }, () => []).between(x, 1.5, z, x, 1.5 + 60, z + 50); // the camera to the south, 50 degrees up
+  // palm_a's crown hangs 2.7 m to the model's +x, about 7.4 m up: the line from a unit reaches that height 5 m nearer the camera
+  const palm = { kind: 'palm_a', x: 0, z: 0, y: 0, rot: 0, scale: 1 };
+  assert.equal(at([palm], 2.7, -5), 1, 'behind the crown');
+  assert.equal(at([palm], -1.5, -5), 0, 'beside the crown, behind the foot');
+  assert.equal(at([palm], 0, -1.5), 0, 'right behind the bare trunk');
+  assert.equal(at([{ ...palm, rot: Math.PI }], -2.7, -5), 1, 'turned: the crown is on the other side');
+  assert.equal(at([{ ...palm, rot: Math.PI }], 2.7, -5), 0);
+  // palm_b: upright, the crown from 5.6 m up, the trunk below it bare (a pine's circle starts at 2.5 m)
+  const tall = { kind: 'palm_b', x: 0, z: 0, y: 0, rot: 0, scale: 1 };
+  assert.equal(at([tall], 0, -5), 1, 'behind the crown');
+  assert.equal(at([tall], 2.5, -6), 1, 'behind the edge of the crown');
+  assert.equal(at([tall], 0, -0.5), 0, 'at the bare trunk');
+  assert.equal(at([{ ...tall, kind: 'pine_tall_a' }], 0, -0.5), 1, 'a pine there hides it');
+  assert.equal(at([tall], 4, -5), 0, 'beside the crown');
+  // palm_c: one crown on each side, the left one up to 7 m, the right one up to 5.2 m
+  const twin = { kind: 'palm_c', x: 0, z: 0, y: 0, rot: 0, scale: 1 };
+  assert.equal(at([twin], -1.35, -3), 1);
+  assert.equal(at([twin], -1.35, -6), 1, 'behind the top of the left crown');
+  assert.equal(at([twin], 1.75, -1.5), 1);
+  assert.equal(at([twin], 1.75, -4.1), 1, 'behind the top of the right crown');
+  assert.equal(at([twin], 1.75, -6), 0, 'the line passes over the right crown');
+  assert.equal(at([twin], 4.2, -2), 0, 'beside it');
+  // a pine keeps the one circle over its foot
+  assert.equal(at([{ ...palm, kind: 'pine_tall_a' }], 0, -4), 1);
 });

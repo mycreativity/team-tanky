@@ -1,5 +1,5 @@
 // Issue #130: the render side of the unit-count measurement, run in the page by tools/perf_units_render.sh
-// (tools/screenshot.mjs --eval "$(cat tools/perf_units_page.js)") on ?sandbox&debug&level=island_03.
+// (tools/screenshot.mjs --eval "$(cat tools/perf_units_page.js)") on ?sandbox&debug&level=valley_01.
 // For 10, 25, 50 and 100 tanks (half per side, two light to one heavy, in blocks on open ground west and
 // east of the centre, every tank attacking the nearest enemy, hit points so high that none dies) it
 // returns per count: the page's own frame time (median and p90 of the frame meter over 4 s, sim and

@@ -1,0 +1,14 @@
+# The Bison's road wheel for the hub model (#196), after tanks.py (HEAVY_ROAD_R 0.35, 0.46 wide). One part at its own
+# origin, the axle along Y, the outer face towards +Y (tanks.py turns the copies of the other side round). The rubber
+# tyre and the steel disc dished in to the hub are one turned shape (tanks.py colours tyre and disc by the distance from
+# the axle, road_wheel_shader with its edge at 0.81-0.82 r, where the rim's lip steps in, so the colours part on it); a hub boss with six bolts round it. The track's guide horns run
+# inside the wheel's middle (a dual wheel's gap, out of sight).
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p1_roadwheel the wheel, p1_hub the hub and bolts.
+r = 0.35
+a = 0.23
+p1_wheel = revolve([(0.0, -a), (r, -a), (r, a - 0.02), (r - 0.02, a), (0.29, a), (0.28, a - 0.03), (0.15, a - 0.05), (0.0, a - 0.05)], segs=22) | rot(-90, 0, 0)
+  | mat("p1_roadwheel", color=(0.3, 0.3, 0.29), roughness=0.8) | smooth(40)
+p1_hub = revolve([(0.0, 0.0), (0.115, 0.0), (0.115, 0.04), (0.085, 0.065), (0.0, 0.065)], segs=10) | rot(-90, 0, 0) | move(0, a - 0.06, 0)
+  | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6) | smooth(40)
+_bolt = cyl(0.017, 0.03, segs=3, axis=y) | mat("p1_hub", color=(0.35, 0.35, 0.32), roughness=0.6)
+bolts = inst(_bolt, at=[(0.165 * cos(i * pi / 3), a - 0.03, 0.165 * sin(i * pi / 3)) for i in range(6)])

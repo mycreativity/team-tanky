@@ -35,6 +35,11 @@ not flip Y):
         part; the side's logo from the emblem atlas, src/ui/logos.js) u runs 4..5 across the emblem; v 0..1 from the bottom edge up;
         every other corner is (-1, -1).
 
+A hub model (#196, tanks.HUB_KINDS: the Bison's heavy_lod0) has a mask of its own, <id>_lod0_mask.png, 1024 x 1024:
+the hub model alone in HUB_REGION (the whole image), the same channels and rules; R is the kind's camo (a function of 3D
+position, so it matches the near model's), G its own painter (HUB_MARKS: the near model's markings finer, and bolt rows,
+weld beads and access panels the near mask has no room for). The near and far masks do not change.
+
 The buildings (buildings.py, base_hq.py; Task 12) use the same bake keyed by model name (their NO_CAMO, MARKS and WEAR
 entries are registered there): no camo (NO_CAMO: R 0, as tanks.py's kinds outside CAMO_KINDS), no plates (no TEXCOORD_1 >= 0), a mask of 1024 px for the big ones (`regions`), faces in a geo's
 `mask_skip` (seen by no one) on the neutral block, and MARKED_PART (7), metal in its own colour that takes G and B but no
@@ -57,6 +62,7 @@ import props as kit
 SIZE = 512
 NEAR_REGION = (0, 0, 512, 384)  # x0, y0, x1, y1 in pixels, y down from the image's top
 FAR_REGION = (0, 384, 512, 512)
+HUB_REGION = (0, 0, 1024, 1024)  # #196: a hub model's own mask (1024 x 1024, tanks.HUB_MASK_SIZE): the hub model alone fills it
 DEAD_PARTS = {1, 4, 5, 6}  # tracks and wheels, fittings, bare metal, the accent: the shader reads the mask on the
 # painted parts (0, 2, 3) only, so these get no texels of their own
 DEAD_BLOCK = 4  # the side of their shared block in pixels
@@ -218,6 +224,53 @@ def _pack(sizes, width, height):
     return pos
 
 
+def pack_skyline(sizes, width, height):
+    """Skyline packing of (w, h) pixel boxes, tallest first (#196, the hub masks): each box goes where its top edge
+    lands highest up the image (y down), leftmost on a tie; [(x, y)] per box, or None when they do not fit. Fills the
+    gaps a shelf leaves beside a tall box, so the hub model's many islands get a larger scale than _pack gives them."""
+    order = sorted(range(len(sizes)), key=lambda i: (-sizes[i][1], -sizes[i][0], i))
+    pos = [None] * len(sizes)
+    sky = [[0, width, 0]]  # segments [x, w, y]: the filled depth from the top over x .. x + w
+    for i in order:
+        w, h = sizes[i]
+        if w > width:
+            return None
+        best = None
+        for k in range(len(sky)):
+            x = sky[k][0]
+            if x + w > width:
+                break
+            y, j, reach = 0, k, x
+            while reach < x + w:
+                y = max(y, sky[j][2])
+                reach = sky[j][0] + sky[j][1]
+                j += 1
+            if y + h <= height and (best is None or y < best[1]):
+                best = (x, y)
+        if best is None:
+            return None
+        x, y = best
+        pos[i] = (x, y)
+        out = []
+        for sx, sw, sy in sky:  # cut the box's span out of the skyline and put its bottom edge in
+            if sx + sw <= x or sx >= x + w:
+                out.append([sx, sw, sy])
+                continue
+            if sx < x:
+                out.append([sx, x - sx, sy])
+            if sx + sw > x + w:
+                out.append([x + w, sx + sw - x - w, sy])
+        out.append([x, w, y + h])
+        out.sort()
+        sky = []
+        for seg in out:  # merge level neighbours
+            if sky and sky[-1][2] == seg[2] and sky[-1][0] + sky[-1][1] == seg[0]:
+                sky[-1][1] += seg[1]
+            else:
+                sky.append(seg)
+    return pos
+
+
 MIN_SPAN = 6  # pixels: a thinner island (a chamfer band) is stretched across to this many
 
 
@@ -232,9 +285,10 @@ def _scales(e, s):
     return out
 
 
-def _fit(extents, region):
+def _fit(extents, region, pack=None):
     """The largest scale (pixels per metre) at which islands of these extents and the dead block
-    fit `region`, and the packed positions (the dead block's last)."""
+    fit `region`, and the packed positions (the dead block's last). `pack` the packer (_pack when None)."""
+    pack = pack or _pack
     x0, y0, x1, y1 = region
 
     def fits(s):
@@ -242,7 +296,7 @@ def _fit(extents, region):
         for e in extents:
             sa, sb = _scales(e, s)
             boxes.append((int(math.ceil((e[1] - e[0]) * sa)) + 2 * PAD, int(math.ceil((e[3] - e[2]) * sb)) + 2 * PAD))
-        return _pack(boxes + [(DEAD_BLOCK + 2 * PAD, DEAD_BLOCK + 2 * PAD)], x1 - x0, y1 - y0)
+        return pack(boxes + [(DEAD_BLOCK + 2 * PAD, DEAD_BLOCK + 2 * PAD)], x1 - x0, y1 - y0)
 
     lo, hi = 1.0, 512.0
     for _ in range(40):
@@ -284,17 +338,18 @@ def _pixels(geo, i, size):
     return [(geo.uv[3 * i + k][0] * size, (1.0 - geo.uv[3 * i + k][1]) * size) for k in range(3)]
 
 
-def unwrap(geos, region, size=SIZE):
+def unwrap(geos, region, size=SIZE, pack=None):
     """Fill `geo.uv` of every geo with box projections in metres, one scale for every island (as
     large as fits), packed into `region` ((x0, y0, x1, y1) in pixels, y down from the image's top
     row); _PART 1, 4, 5 and 6 (DEAD_PARTS) all on one small block of their own (DEAD_BLOCK pixels). The number
     plates (nmode "plate") also get `geo.uv2`: u 0..3 across, left to right as seen from in front,
-    v 0..1 up (glTF's convention, as make_object expects)."""
+    v 0..1 up (glTF's convention, as make_object expects). `pack`: the packer (_pack when None; the hub masks
+    pass pack_skyline)."""
     x0, y0, x1, y1 = region
     islands = _islands(geos)
     for _ in range(12):
         extents = [_extent(geos[gi], axis, faces) for gi, axis, faces in islands]
-        s, pos = _fit(extents, region)
+        s, pos = _fit(extents, region, pack)
         _place(geos, islands, extents, pos, s, region, size)
         again = _split_folds(geos, islands, size)
         if again is None:
@@ -488,36 +543,52 @@ HEAVY_GRILLES = ([((-2.75, s * 0.62, 1.42), (1.1, 0.9, 0.04), 0.1, 0, (0.0, 0.0,
                  + [((-1.6, 0.0, 2.22), (0.34, 0.34, 0.04), 0.08, 1, (0.0, 0.0, 1.0))])
 
 
-def _heavy_marks(p, n, part, texel):
+def _heavy_marks(p, n, part, texel, fine=False):
     """The heavy's G: the grilles (HEAVY_GRILLES); panel seams on the deck and glacis; the
     driver's hatch (an outline, a lighter raised edge inside it, the hinge); rims round the turret
     hatches; bolt rows along the skirt panels' tops; a stencil on each front skirt; a chevron (the
-    tactical sign) on the glacis' left."""
+    tactical sign) on the glacis' left. `fine` (the hub model, #196): the seams, rims and edges in the hub's darker and lighter tones
+    (_hub_seam: two texels of groove and a texel of lit edge), the grilles' slats twice as many, and no square bolts
+    (the hub draws its own, _heavy_hub_marks)."""
     x, y, z = p.x, p.y, p.z
     for centre, size, pitch, axis, facing in HEAVY_GRILLES:
-        g = grille(p, n, centre, size, pitch, axis, facing, texel)
+        g = grille(p, n, centre, size, pitch / 2 if fine else pitch, axis, facing, texel)
         if g is not None:
             return g
-    w = 0.018  # a panel seam's half width
+    w = 0.018  # a panel seam's half width (near; the hub's are _hub_seam's)
+
+    def seam(d, lit=1):
+        if fine:
+            return _hub_seam(d, texel, lit)
+        return LINE_G if abs(d) < w else None
+    rim, edge = (HUB_SEAM_G, HUB_LIT_G) if fine else (RIM_G, EDGE_G)
     if part == 0 and n.z > 0.5 and 1.9 < x < 2.5:  # the driver's hatch on the glacis top
         lx, ly = (x - 2.2) * 0.96, y + 0.48
         d = max(abs(lx) - 0.25, abs(ly) - 0.275)  # outside the hatch > 0
         if 0.0 < d < 0.03:
-            return RIM_G
+            return rim
         if -0.045 < d <= -0.015:
-            return EDGE_G
+            return edge
         if abs(lx + 0.17) < 0.025 and abs(ly) < 0.16:
-            return RIM_G
+            return rim
     if part == 0 and n.z > 0.7 and z > 1.35:  # the deck
-        if abs(x + 2.08) < w or abs(x - 1.72) < w:
-            return LINE_G
-        if x < -2.08 and abs(y) < w:
-            return LINE_G
-        if -2.08 < x < 1.72 and abs(abs(y) - 1.55) < w:
-            return LINE_G
+        for d in (x + 2.08, x - 1.72):
+            g = seam(d)
+            if g is not None:
+                return g
+        if x < -2.08:
+            g = seam(y)
+            if g is not None:
+                return g
+        if -2.08 < x < 1.72:
+            g = seam(abs(y) - 1.55, -1)
+            if g is not None:
+                return g
     if part == 0 and n.z > 0.5 and n.x > 0.15 and 2.0 < x < 3.45:  # the glacis
-        if abs(x - 2.92) < w and abs(y) < 1.6:
-            return LINE_G
+        if abs(y) < 1.6:
+            g = seam(x - 2.92)
+            if g is not None:
+                return g
         # the tactical sign: a chevron pointing forward on the left half
         u, v = x - 2.6, y - 0.95
         if abs(v) < 0.3 and -0.17 < u < 0.17:
@@ -527,10 +598,10 @@ def _heavy_marks(p, n, part, texel):
     if part == 2 and n.z > 0.7:  # the turret roof: rims round the two hatches
         for hy in (0.4, -0.38):
             d = math.hypot(x - (-0.45), y - hy)  # tanks.heavy_turret's hatches (#174: moved 25 cm forward)
-            if 0.305 < d < 0.34:
-                return RIM_G
+            if 0.305 < d < (0.33 if fine else 0.34):  # the hub's narrower, clear of its bolt ring
+                return rim
     if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.8:  # the skirts' outer faces
-        if 1.24 < z < 1.3 and texel < 0.045:  # near only  # a bolt row along each panel's top, 15 cm apart
+        if 1.24 < z < 1.3 and texel < 0.045 and not fine:  # near only  # a bolt row along each panel's top, 15 cm apart
             t = (x + 3.52) / 0.15
             if abs(t - round(t)) * 0.15 < 0.022:
                 return BOLT_G
@@ -857,6 +928,126 @@ def _lynx_marks(p, n, part, texel):
     return NONE_G
 
 
+# #196: the hub mask's tones. Its marks must read on a tank about 800 px wide, so they are two texels and more across
+# and further from NONE_G than the near mask's: grooves at SLAT_G's depth (the darkest a marking may be: below it the
+# shader's HAZARD_G turns black) with a lit edge on one side, bolts as round heads lit on top and shaded below.
+HUB_SEAM_G, HUB_LIT_G = SLAT_G, 228  # a groove's floor (the darkest allowed), a lit edge or bead
+HUB_BOLT_DARK_G, HUB_BOLT_LIT_G = SLAT_G, 248  # a bolt head's shaded and lit halves
+HUB_SKIRT_PANELS = [(-3.52, -2.17), (-2.13, -0.8), (-0.76, 0.57), (0.61, 1.94)]  # tanks.heavy_hull's skirt panels (x from, to)
+HUB_TX, HUB_DECK, HUB_Z1 = -0.35, 1.42, 2.22  # tanks.SPECS tank_heavy: the turret ring's x, the deck, the turret roof
+
+
+def _hub_seam(d, texel, lit=1):
+    """G of a seam `d` metres off its line (signed): a dark groove two texels wide (at least 2.2 cm), and a lit edge a
+    texel wide on the side `lit` points to (1 or -1; 0 none); None off it."""
+    hw = max(0.011, texel)
+    if abs(d) < hw:
+        return HUB_SEAM_G
+    if lit and 0.0 <= d * lit - hw < texel:
+        return HUB_LIT_G
+    return None
+
+
+def _hub_bolt(da, du, texel):
+    """G of a round bolt head at (da, du) metres from its centre (du up the face, da across): three texels across
+    (at least 3.8 cm), the upper half lit, the lower shaded; None off it."""
+    r = max(0.019, 1.5 * texel)
+    if math.hypot(da, du) >= r:
+        return None
+    return HUB_BOLT_LIT_G if du - 0.4 * da > 0.0 else HUB_BOLT_DARK_G
+
+
+def _along(u, u0, pitch):
+    """The offset of u from the nearest of the points u0 + k * pitch."""
+    t = (u - u0) / pitch
+    return (t - round(t)) * pitch
+
+
+def _hub_weld(d, texel):
+    """G of a weld bead `d` metres off its line: a lit bead with dark toes, three texels wide (at least 2.4 cm); None
+    off it."""
+    half = max(0.012, 1.5 * texel)
+    d = abs(d)
+    if d < half * 0.55:
+        return HUB_LIT_G
+    if d < half:
+        return HUB_SEAM_G
+    return None
+
+
+def _first(*gs):
+    for g in gs:
+        if g is not None:
+            return g
+    return None
+
+
+def _heavy_hub_marks(p, n, part, texel):
+    """The Bison's hub model's G (#196), at 1024 px and about a centimetre a texel: the near model's markings on the same
+    places in the hub's tones (_heavy_marks, fine), and what the near mask has no room for: round bolt heads along the
+    skirt panels' tops and down their ends, a weld bead where the glacis meets the nose plate, the engine deck's access
+    panel and the rear plate's access door (seams), bolts down the rear plate's edges, a bolt ring round each roof hatch,
+    weld beads down the turret sides' plate joins and two bolt rows on the mantlet's face. Every line two texels wide or
+    more (_hub_seam, _hub_bolt, _hub_weld), so it reads on a tank about 800 px wide."""
+    x, y, z = p.x, p.y, p.z
+    if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.8:  # the skirts' outer faces: bolts along each panel's top, down its ends
+        for xa, xb in HUB_SKIRT_PANELS:
+            if xa + 0.03 < x < xb - 0.03:
+                g = _hub_bolt(_along(x, xa + 0.07, 0.12), z - 1.26, texel)
+                if g is None and 0.8 < z < 1.22:
+                    for xe in (xa + 0.07, xb - 0.07):
+                        g = g or _hub_bolt(x - xe, _along(z, 1.14, 0.12), texel)
+                if g is not None:
+                    return g
+    if part == 0 and n.z > 0.5 and n.x > 0.15 and 3.3 < x < 3.45 and abs(y) < 1.65:  # the glacis' front: a weld to the nose
+        g = _hub_weld(x - 3.385, texel)
+        if g is not None:
+            return g
+    if part == 0 and n.z > 0.7 and z > 1.38 and -2.0 < x < -0.9 and abs(y) < 1.2:  # the engine deck's access panel
+        d = max(abs(x + 1.45) - 0.45, abs(y) - 1.05)
+        g = _hub_seam(d, texel, -1)
+        if g is not None:
+            return g
+        if -0.07 < d < -0.02:
+            g = _first(_hub_bolt(_along(x, -1.85, 0.15), abs(y) - 1.0, texel),
+                       _hub_bolt(_along(abs(y), 0.0, 0.15), x + 1.85, texel),
+                       _hub_bolt(_along(abs(y), 0.0, 0.15), x + 1.05, texel))
+            if g is not None:
+                return g
+    if part == 0 and n.x < -0.9 and x < -3.45:  # the rear plate: an access door under the number plate, bolts on the edges
+        d = max(abs(y) - 0.38, abs(z - 0.76) - 0.07)
+        g = _hub_seam(d, texel, -1)
+        if g is not None:
+            return g
+        if abs(abs(y) - 1.64) < 0.04:
+            g = _hub_bolt(abs(y) - 1.64, _along(z, 1.12, 0.1), texel)
+            if g is not None:
+                return g
+    if part == 2:
+        lx = x - HUB_TX
+        if n.z > 0.7 and z > HUB_Z1 - 0.01:  # the roof: a bolt ring round each hatch (tanks.heavy_turret: x -0.1)
+            for hy, a0 in ((0.4, 0.0), (-0.38, math.tau / 32)):  # the second ring turned half a pitch: no two bolts meet between them
+                dx, dy = lx + 0.1, y - hy
+                r = math.hypot(dx, dy)
+                if abs(r - 0.38) < 0.03:
+                    a = math.atan2(dy, dx)
+                    g = _hub_bolt(_along(a, a0, math.tau / 16) * 0.38, r - 0.38, texel)  # lit on the outside
+                    if g is not None:
+                        return g
+        if abs(n.z) < 0.5 and abs(y) > 1.2 and HUB_DECK + 0.12 < z < HUB_Z1 - 0.1:  # the long sides: weld beads at the joins
+            for xj in (-1.25, 0.6):
+                g = _hub_weld(lx - xj, texel)
+                if g is not None:
+                    return g
+        if n.x > 0.9 and lx > 1.9:  # the mantlet's face (x 1.95 from the ring): bolts in a row down each side
+            if abs(abs(y) - 0.22) < 0.04:
+                g = _hub_bolt(abs(y) - 0.22, _along(z, 1.82, 0.09), texel)
+                if g is not None:
+                    return g
+    return _heavy_marks(p, n, part, texel, fine=True)
+
+
+HUB_MARKS = {"tank_heavy": _heavy_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
 MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, "tank_buggy": _buggy_marks,
          "tank_mortar": _mortar_marks, "tank_lynx": _lynx_marks, "tank_artillery": _arty_marks}
 
@@ -1010,12 +1201,14 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     return (r, g, bl), p
 
 
-def _raster(geos, kind, size, img, owner):
+def _raster(geos, kind, size, img, owner, marks=None):
     """Write every texel whose centre lies in a UV triangle of `geos`; then each triangle too
     small to cover a texel centre writes the texel under its centroid if no face holds it yet.
     Returns the number of texels two faces claim at points more than 2 cm apart (an overlap:
     unwrap splits folds, so 0)."""
-    marks = MARKS.get(kind)
+    if not geos:  # a hub mask has no far model
+        return 0
+    marks = MARKS.get(kind) if marks is None else marks
     texel = _texel_size(geos)
     print("paint_mask: %s, %.1f mm a texel" % (kind, 1000.0 * texel))
     clashes = 0
@@ -1064,10 +1257,12 @@ def _dilate(img, owner, size, passes):
             filled[o] = True
 
 
-def bake_mask(near, far, kind, path, size=SIZE):
+def bake_mask(near, far, kind, path, size=SIZE, marks=None):
     """Rasterise every UV triangle of `near` and `far` (lists of Geo, already unwrapped into
     NEAR_REGION and FAR_REGION) and write the mask PNG (RGB, opaque) to `path`. Returns the image
-    as a list of (r, g, b) per texel, rows from the top."""
+    as a list of (r, g, b) per texel, rows from the top. A hub mask (#196): `near` the hub model unwrapped into
+    HUB_REGION, `far` empty, `size` 1024 and `marks` its own G painter (HUB_MARKS); the camo is `kind`'s, so it matches
+    the near model's."""
     img = [EMPTY] * (size * size)
     owner = [None] * (size * size)
     nowhere = Vector((1e6, 1e6, 1e6))
@@ -1081,7 +1276,7 @@ def bake_mask(near, far, kind, path, size=SIZE):
                         for x in range(cx - DEAD_BLOCK // 2, cx + DEAD_BLOCK // 2):
                             owner[y * size + x] = nowhere
                     break
-    clashes = _raster(near, kind, size, img, owner) + _raster(far, kind, size, img, owner)
+    clashes = _raster(near, kind, size, img, owner, marks) + _raster(far, kind, size, img, owner, marks)
     if clashes:
         raise SystemExit("paint_mask: %d texels claimed by two faces (%s): islands overlap" % (clashes, kind))
     _dilate(img, owner, size, DILATE)
@@ -1134,7 +1329,7 @@ def write_preview(path, img, size=SIZE):
 # The unit numbers' digit atlas (Task 9)
 # ---------------------------------------------------------------------------
 
-# assets/models/tank_digits.png: 256 x 32, one channel (greyscale), the stencil digits 0-9 left to
+# assets/models/units/_shared/digits_lod1.png: 256 x 32, one channel (greyscale), the stencil digits 0-9 left to
 # right in cells DIGIT_CELL px wide (not whole pixels: the shader samples (digit + fract(u)) / 10);
 # 255 ink, 0 none. Drawn upright as an image: the game uploads it flipped (flipY), so the plate's
 # v = 0 (its bottom edge, TEXCOORD_1) reads the bottom row. Each glyph is strokes of STROKE px
@@ -1215,26 +1410,29 @@ def _inked(px, py, glyph):
     return False
 
 
-def bake_digits(path):
+def bake_digits(path, scale=1):
     """Writes the digit atlas (DIGITS_SIZE, greyscale) to `path`; deterministic (no randomness, a
-    hand-written PNG). Returns the texels (rows from the top)."""
-    width, height = DIGITS_SIZE
+    hand-written PNG). Returns the texels (rows from the top). `scale` (#196): the atlas `scale` times larger each way
+    (the hub screens' digits_lod0.png, 4: 1024 x 128), the same layout, glyphs and margins, every length times
+    `scale`; 1 writes the match's atlas exactly as before."""
+    width, height = DIGITS_SIZE[0] * scale, DIGITS_SIZE[1] * scale
+    cell_w = DIGIT_CELL * scale
     glyphs = _glyphs()
     out = []
     for y in range(height):
         for x in range(width):
-            cell = int((x + 0.5) // DIGIT_CELL)
-            left = cell * DIGIT_CELL
-            # the whole texels at least 3 px inside the cell: a stroke's overshoot is cut flat there
-            if x < math.ceil(left + 3.0) or x + 1 > math.floor(left + DIGIT_CELL - 3.0):
+            cell = int((x + 0.5) // cell_w)
+            left = cell * cell_w
+            # the whole texels at least 3 px (times scale) inside the cell: a stroke's overshoot is cut flat there
+            if x < math.ceil(left + 3.0 * scale) or x + 1 > math.floor(left + cell_w - 3.0 * scale):
                 out.append((0,))
                 continue
             n = 0
             for sy in range(4):
                 for sx in range(4):
                     px, py = x + (sx + 0.5) / 4.0, y + (sy + 0.5) / 4.0
-                    c = int(px // DIGIT_CELL)
-                    if c == cell and _inked(px - left, py, glyphs[c]):
+                    c = int(px // cell_w)
+                    if c == cell and _inked((px - left) / scale, py / scale, glyphs[c]):
                         n += 1
             out.append((round(255 * n / 16.0),))
     write_png(path, width, height, out, channels=1)

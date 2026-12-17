@@ -10,7 +10,7 @@
 //   - the engines are updated every ENGINE_MS at most: the nearest four tanks get a voice
 //     (two loops, idle and driving, crossfaded by speed; ambience.js createEngineSlots), and
 //     reserveVoices keeps that many of the one-shot slots for them.
-// `focus` {x, z, width} is the camera's (camera_rig.js); `units` the live tanks {id, kind, x, z,
+// `focus` {x, z, width, yaw?} is the camera's (camera_rig.js); `units` the live tanks {id, kind, x, z,
 // speed, mud, hp}; `on` false (no match, or the result is in) fades the engines out.
 // Without a tap (audio.unlock) or before the files are decoded the loops wait, so the
 // soundscape can be made at once.
@@ -35,8 +35,9 @@ export const SOUND_NAMES = {
 /**
  * @param {{audio, heightAt(x, z): number, names?: typeof SOUND_NAMES}} opts
  *   heightAt: the level's ground height (src/world/level.js sampleHeight), the sea floor under the sea level
+ *   sea: false on a level with no sea (a level with a `field`, #221: its pools and oasis are inland water): the surf bed stays silent
  */
-export function createSoundscape({ audio, heightAt, names = SOUND_NAMES }) {
+export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = true }) {
   const beds = { sea: audio.loop(names.sea), wind: audio.loop(names.wind), bed: audio.loop(names.bed) };
   for (const b of Object.values(beds)) b.setGain(0); // silent until the first frame has set the levels
   const levels = { sea: 0, wind: 0, bed: 0 };
@@ -44,14 +45,14 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES }) {
   const bound = slots.slots.map(() => ({ serial: 0, idle: null, drive: null }));
   let fx = NaN, fz = NaN, fw = NaN;
   let lastEngines = -Infinity, reserved = -1;
-  let lx = 0, lz = 0, lw = 1;
-  const placeAt = (x, z, out) => place(x, z, lx, lz, lw, out);
+  let lx = 0, lz = 0, lw = 1, lyaw = 0;
+  const placeAt = (x, z, out) => place(x, z, lx, lz, lw, out, lyaw);
 
   /** The ambience at a focus: recomputed when the camera has moved. */
   function ambience(focus) {
     if (Math.abs(focus.x - fx) < MOVE_M && Math.abs(focus.z - fz) < MOVE_M && Math.abs(focus.width - fw) < ZOOM_SHARE * fw) return;
     fx = focus.x; fz = focus.z; fw = focus.width;
-    ambienceLevels(seaShare(heightAt, fx, fz, fw), heightAt(fx, fz), fw, levels);
+    ambienceLevels(sea ? seaShare(heightAt, fx, fz, fw) : 0, heightAt(fx, fz), fw, levels);
     beds.sea.setGain(levels.sea, AMBIENCE_TAU);
     beds.wind.setGain(levels.wind, AMBIENCE_TAU);
     beds.bed.setGain(levels.bed, AMBIENCE_TAU);
@@ -61,7 +62,7 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES }) {
     if (time - lastEngines < ENGINE_MS) return;
     const dt = lastEngines === -Infinity ? ENGINE_MS / 1000 : (time - lastEngines) / 1000;
     lastEngines = time;
-    lx = focus.x; lz = focus.z; lw = focus.width;
+    lx = focus.x; lz = focus.z; lw = focus.width; lyaw = focus.yaw ?? 0;
     slots.update(units, lx, lz, lw, dt, placeAt, on);
     for (let i = 0; i < slots.slots.length; i++) {
       const s = slots.slots[i], b = bound[i];

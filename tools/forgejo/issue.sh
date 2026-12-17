@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Create an issue on Forgejo (mycreativity/team-tanky). It lands on the board "Team Tanky" within 5 minutes
-# (board-sync.sql, cron on jarvis), in the column that matches its status label.
+# Create an issue on Forgejo (mycreativity/team-tanky). Its status label says where the task stands.
 #
 #   tools/forgejo/issue.sh "<title>" <body.md> "<label>,<label>,..."
 #   e.g. tools/forgejo/issue.sh "Story 20: Night battles" /tmp/body.md "story,enhancement,model: Opus 5.5,status: queued,render"

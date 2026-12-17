@@ -1,0 +1,24 @@
+# The deckhouse of island_04's shipwreck (#217): two storeys and an open bridge on the after half, window holes cut
+# in, the bridge wings, a leaning funnel with its cap ring, two ventilators, a davit and a boat's cradle.
+# Origin: on the deck, centre line, the house's middle; Z up, the bow +X. Desert.py puts it on the stern half.
+# The two roofs (over the lower storey and over the bridge) are plated in desert.py wreck_roofs: rust and torn plates
+# need a colour per corner and seeded damage.
+# Materials "p<_PART>_<tone>" (tools/blender/kit/desert.py WRECK_TONES).
+p6_lower = box(5.2, 4.6, 2.0, z0=0)
+  | cut([box(0.8, 5.4, 0.62, at=(x, 0, 1.2)) for x in [-1.7, -0.5, 0.7]])
+  | cut(box(6.0, 0.8, 1.6, at=(0, -1.2, 0.95))) | cut(box(4.9, 4.3, 1.8, at=(0, 0, 0.95)))
+  | mat("p6_white", color=(0.72, 0.69, 0.62))
+p7_bridge = box(2.9, 3.7, 1.9, at=(0.95, 0, 3.05))
+  | cut([box(0.9, 5.4, 0.7, at=(x, 0, 3.3)) for x in [0.3, 1.5]])
+  | cut([box(6.0, 0.85, 0.7, at=(0.95, y, 3.3)) for y in [-1.15, 0, 1.15]]) | cut(box(2.6, 3.4, 1.7, at=(0.95, 0, 3.0)))
+  | mat("p7_white", color=(0.72, 0.69, 0.62))
+p7_wings = [box(1.0, 0.07, 0.8, at=(1.5, y, 2.5)) for y in [-2.5, 2.5]] + [box(0.07, 1.0, 0.8, at=(2.0, y, 2.5)) for y in [-2.1, 2.1]]
+  | mat("p7_white", color=(0.72, 0.69, 0.62))
+p8_funnel = revolve([(0.0, 0.0), (0.78, 0.0), (0.7, 2.3), (0.78, 2.32), (0.78, 2.5), (0.6, 2.5), (0.58, 1.6), (0.0, 1.6)], segs=12)
+  | scale(1.25, 0.95, 1) | rot(0, -9, 0) | move(-1.55, 0, 2.1) | mat("p8_funnel", color=(0.5, 0.2, 0.14))
+p8_vents = [revolve([(0.0, 0.0), (0.16, 0.0), (0.16, 0.8), (0.36, 1.05), (0.3, 1.1), (0.0, 0.95)], segs=8) | rot(0, 25, 0) | move(-0.2, y, 2.1) for y in [-1.9, 1.9]]
+  | mat("p8_rust", color=(0.45, 0.26, 0.16))
+p9_davit = [tube([(x, -2.35, 2.1), (x, -2.4, 3.1), (x, -2.75, 3.5), (x, -3.2, 3.45)], r=0.06) for x in [-2.5, -0.9]]
+  | mat("p9_rust", color=(0.45, 0.26, 0.16))
+p9_rail = [box(3.7, 0.06, 0.06, at=(-1.0, 2.5, z)) for z in [2.55, 2.95]] | mat("p9_rust", color=(0.45, 0.26, 0.16))
+p9_stanchions = [box(0.05, 0.05, 0.86, at=(-2.8+0.9*k, 2.5, 2.5)) for k in range(5)] | mat("p9_rust", color=(0.45, 0.26, 0.16))

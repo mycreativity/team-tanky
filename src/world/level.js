@@ -23,6 +23,16 @@
 //     "bases": [{"kind": "bay" | "massif", "x", "z", "startRadius"}, ...]   exactly one of each
 //     "view": [x, z, width]                                  optional: the opening view (focus
 //                                                            on the level, width > 0 metres)
+//     "camera": "behind"                                     optional: each side looks from behind its own
+//                                                            start towards the other one
+//     "field": {"minX", "maxX", "minZ", "maxZ"}              optional: the drivable rectangle of a level closed
+//                                                            in by slopes; such a level needs no bay and no
+//                                                            massif (level_check.js)
+//     "groundColors": {"sand": "#rrggbb", ...}               optional: ground channels whose flat colour
+//                                                            this level sets itself (terrain_view.js
+//                                                            groundColorsOf); the textures stay the same
+//     "groundContrast": {"sand_wet": 0.2, ...}              optional: how strongly a channel's texture shows on this
+//                                                            level, 0 (flat colour) to 2 (terrain_view.js groundContrastOf)
 //     "sites": [{"kind": "build_pad" | "capture" | "resource", "x", "z", "r"}, ...]
 //                                                            optional: places kept flat (slope
 //                                                            at most 0.1) and free of props but
@@ -95,7 +105,8 @@ export const BASE_HQ = { length: 12, width: 16, height: 3.6 };
  * formations, the huts and the tower ruin block (a bridge does not: its deck is ground); bushes, loose boulders (1 to 2 m), stones, tufts, pebbles and rubble do
  * not. Decided by the kind's prefix.
  */
-const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_'];
+const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'ruin_',
+  'palm_', 'house_', 'lighthouse', 'watchtower_', 'shipwreck', 'pier_']; // island_04's (#217)
 
 /**
  * The circles a prop covers on the ground, in world metres: [{x, z, r}]. Its colliders turned
@@ -106,6 +117,16 @@ export function propColliders(p) {
   if (!p.colliders) return [{ x: p.x, z: p.z, r: p.radius }];
   const c = Math.cos(p.rot), s = Math.sin(p.rot), k = p.scale;
   return p.colliders.map(([dx, dz, r]) => ({ x: p.x + k * (c * dx + s * dz), z: p.z + k * (-s * dx + c * dz), r: k * r }));
+}
+
+const TREE_PREFIXES = ['pine_', 'palm_'];
+
+/**
+ * True for a tree kind: the pines and the palms. The one test for it, in the match (felling, blasts, cover, sight, clearing
+ * for a building) and in the view, so every tree falls, burns and gives cover by the same rules.
+ */
+export function isTreeKind(kind) {
+  return TREE_PREFIXES.some((p) => kind.startsWith(p));
 }
 
 /** True when a prop of this kind is an obstacle for the tank (see BLOCKING_PREFIXES). */
@@ -217,6 +238,26 @@ export function parseLevelJson(text) {
     positive(meta.view[2], 'view[2] (width)');
     if (meta.view[0] < minX || meta.view[0] > minX + w || meta.view[1] < minZ || meta.view[1] > minZ + d) {
       invalid(`view focus (${meta.view[0]}, ${meta.view[1]}) lies outside the level`);
+    }
+  }
+  if (meta.camera !== undefined && meta.camera !== 'behind') invalid(`camera must be "behind", not ${JSON.stringify(meta.camera)}`);
+  if (meta.field !== undefined) {
+    const f = meta.field;
+    if (!isObject(f)) invalid('field must be an object');
+    for (const k of ['minX', 'maxX', 'minZ', 'maxZ']) num(f[k], `field.${k}`);
+    if (!(f.minX < f.maxX && f.minZ < f.maxZ)) invalid('field must have a width and a depth above 0');
+    if (f.minX < minX || f.maxX > minX + w || f.minZ < minZ || f.maxZ > minZ + d) invalid('field lies outside the level');
+  }
+  if (meta.groundColors !== undefined) {
+    if (!isObject(meta.groundColors)) invalid('groundColors must be an object');
+    for (const [k, v] of Object.entries(meta.groundColors)) {
+      if (!GROUND.includes(k) || !/^#[0-9a-f]{6}$/.test(v)) invalid(`groundColors: ${k}: ${JSON.stringify(v)} is not a ground channel with a #rrggbb colour`);
+    }
+  }
+  if (meta.groundContrast !== undefined) {
+    if (!isObject(meta.groundContrast)) invalid('groundContrast must be an object');
+    for (const [k, v] of Object.entries(meta.groundContrast)) {
+      if (!GROUND.includes(k) || !(Number.isFinite(v) && v >= 0 && v <= 2)) invalid(`groundContrast: ${k}: ${JSON.stringify(v)} is not a ground channel with a number from 0 to 2`);
     }
   }
   if (meta.sites !== undefined) {
@@ -352,6 +393,10 @@ export function buildLevel(meta, files) {
     pathDir,
     props, decals,
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
+    camera: meta.camera ?? null,
+    field: meta.field ? { minX: meta.field.minX, maxX: meta.field.maxX, minZ: meta.field.minZ, maxZ: meta.field.maxZ } : null,
+    groundColors: meta.groundColors ?? null,
+    groundContrast: meta.groundContrast ?? null,
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,
     sites,
     baseSites: bases,

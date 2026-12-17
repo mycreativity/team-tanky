@@ -138,6 +138,7 @@ export function createDecalsView(level, atlas, quality, terrain) {
   // With the wear map (?sandbox) a decal gives way to the tracks and scorch over it, so they
   // are never hidden under a bare patch or an edge strip (the ground draws them, WEAR_GLSL).
   const wear = !!terrain.wear;
+  const mask = !!terrain.groundShadow; // groundShadow:mask (#214): the same shadow as the ground under them
   const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false });
   material.polygonOffset = true;
   material.polygonOffsetFactor = -1;
@@ -148,13 +149,13 @@ export function createDecalsView(level, atlas, quality, terrain) {
     shader.vertexShader = TERRAIN_GLSL.vertexPars + VERTEX + shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', VERTEX_MAIN);
-    shader.fragmentShader = TERRAIN_GLSL.fragmentPars + (wear ? WEAR_GLSL.pars : '') + FRAGMENT_PARS + shader.fragmentShader
+    shader.fragmentShader = TERRAIN_GLSL.fragmentPars + (mask ? TERRAIN_GLSL.maskPars : '') + (wear ? WEAR_GLSL.pars : '') + FRAGMENT_PARS + shader.fragmentShader
       .replace('#include <color_fragment>', wear ? ALBEDO.replace(DISCARD, WEAR_GLSL.decalFade + DISCARD) : ALBEDO)
-      .replace('#include <lights_fragment_begin>', TERRAIN_GLSL.light)
+      .replace('#include <lights_fragment_begin>', mask ? TERRAIN_GLSL.lightMask : TERRAIN_GLSL.light)
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '');
   };
-  material.customProgramCacheKey = () => (wear ? 'decals wear' : 'decals');
+  material.customProgramCacheKey = () => (wear ? 'decals wear' : 'decals') + (mask ? ' mask' : '');
   applyHaze(material);
 
   const mesh = new THREE.Mesh(geometry, material);

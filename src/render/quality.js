@@ -12,10 +12,14 @@ export const QUALITY_LAYERS = [
   { name: 'tracks', levels: ['low', 'high'], default: 'high' },
   { name: 'geometry', levels: ['screen', 'full'], default: 'full' },
   { name: 'trees', levels: ['impostors', 'models'], default: 'models' },
+  { name: 'farProps', levels: ['screen', 'fixed'], default: 'fixed' },
   { name: 'ground', levels: ['light', 'full'], default: 'full' },
   { name: 'shadowMap', levels: ['screen', 'fixed'], default: 'fixed' },
   { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
   { name: 'compression', levels: ['astc', 'off'], default: 'off' },
+  { name: 'groundFar', levels: ['baked', 'shader'], default: 'shader' },
+  { name: 'groundShadow', levels: ['mask', 'taps'], default: 'taps' },
+  { name: 'propDiscard', levels: ['band', 'always'], default: 'always' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -43,12 +47,16 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   instead of 8 x 8. The near-to-far switch stays at 300 m as on the laptop: earlier far
  *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
  *   keeps geometry:full, the look as designed.
- * - trees:models on every preset (issue #87, owner's decision): ?q=trees:impostors turns on the far
- *   pines' impostors (beyond the impostor distance, where a pine has no more pixels than its atlas
- *   cell: impostor_layout.js impostorDistanceFor; never before 320 m, camera-facing quads from an
- *   atlas of the near models, one draw call per 512 m sector). Phones zoom out to about 350 m, where
- *   they save little, and the atlas costs 3.1 MB to download and about 16 MB of GPU memory; the
- *   switch stays so a low-end phone can be measured. With trees:models the atlas is never loaded.
+ * - trees:impostors and farProps:screen on medium and low (#210, owner's decision of 15 December 2026,
+ *   after the iPhone 16 measurement #209: the main scene pass was 80 % of the GPU frame and the props its
+ *   largest part). farProps:screen moves the props' near-to-far switch from the fixed 300 m to where a prop
+ *   has the pixels it has on the laptop at 450 m (props_layout.js farDistanceFor: about 200 m on an iPhone in
+ *   landscape at medium), and the far pines become impostors where they have no more pixels than their atlas
+ *   cell (impostor_layout.js impostorDistanceFor, about 220 m there; never before the far models have faded
+ *   in). This overrides #87 (impostors off on every preset) for the phone presets. Rocks have no impostors;
+ *   they follow the earlier far switch. ?q=farProps:fixed,trees:models gives the phone the look before #210.
+ *   high keeps trees:models and farProps:fixed, the look as designed; ?q=trees:impostors still turns the
+ *   impostors on there (never before 320 m, where a laptop pine fits its atlas cell).
  * - ground:light on low (#89): the ground shader with only its strongest channel painted (one
  *   fetch, no _2 variant; the second channel blends in as its flat colour) and plain wear (soot,
  *   crater colours, tracks pressed into the ground's colour; no tread painting, relief, crater
@@ -66,6 +74,28 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   quarter of the texture memory and of the bandwidth the ground shader reads (#89: textures were
  *   the OnePlus 7's bottleneck), and a smaller download. It only applies to the medium size
  *   (textures:medium and lite); textures:high always loads the JPG/PNG, so high stays as designed.
+ * - groundFar:baked on medium and low (#213): zoomed out, where the finest ground pixel in view is coarser than the
+ *   12.5 cm texels of the level's far bake (on low a little sooner: ground_far.js FAR_SWITCH), the ground reads its
+ *   albedo in one fetch instead of blending two channels over the 15-layer array (#89: the texture fetches were the
+ *   OnePlus 7's bottleneck). The bake is the painted albedo of the whole island composited offline
+ *   (levels/<name>/ground_far.tktx, tools/textures/bake_ground_far.mjs) and loads after the first frame. Light, the
+ *   visibility bake, live shadows, wear, standing water, grid and haze are as close in.
+ *   On low it replaces ground:light there, so weak GPUs get the full painted look back zoomed out. A level without a
+ *   bake, a GPU without ASTC or a failed load keeps the shader at every zoom (a console note). high keeps
+ *   groundFar:shader, the look as designed; ?q=groundFar:shader gives the phone the ground before #213.
+ * - groundShadow:taps on every preset (#214): the shadows as before. With the opt-in ?q=groundShadow:mask the shadows that trees, rocks and buildings throw on the ground are
+ *   filtered once, when the sun's cached map is drawn, into one texture over the level (ground_shadow.js), and a
+ *   ground or decal pixel reads them with one fetch instead of 17 depth comparisons. The tanks' shadows and the
+ *   shadows on props and tanks are filtered per pixel as before. On an M3 Pro it saves
+ *   0.07 to 0.3 ms of the ground's own cost, lost in the noise of a whole frame, so it stays off until a phone
+ *   shows a gain.
+ * - propDiscard:always on every preset (#212): the props as before. The opt-in ?q=propDiscard:band draws a tree
+ *   or rock fully inside one level of detail with a fragment shader without `discard` (props_view.js: a second
+ *   material without the LOD_DITHER define), so a phone GPU could reject its hidden pixels early; only the
+ *   instances inside a cross-fade band (and the refill margin round it) keep the dithering shader, from a second
+ *   small mesh per model part. The picture is the same. Measured on an M3 Pro it is no faster (130 and 350 m view
+ *   width) to 4-5 % slower (180 m: a third more prop draw calls), so it stays off until a phone shows a gain.
+ *   The impostors keep their shader either way (it discards for the quad's alpha anyway).
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
@@ -74,9 +104,9 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
   low: Object.freeze({
-    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc',
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked',
   }),
-  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc' }),
+  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc', trees: 'impostors', farProps: 'screen', groundFar: 'baked' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
 /**
@@ -140,16 +170,19 @@ export function isPhone({ coarsePointer, screenWidth, screenHeight }) {
  * Zoom limits in metres of view width (camera_rig.js), by device, not by preset (a laptop with
  * ?preset=medium keeps the laptop's). A phone (isPhone) zooms in to 30 m and out to at most
  * 350 m (owner decision, mobile-geometry task: on a 6" screen a wider view shows the woods as
- * specks, and it is the view that costs the most); anything else from 40 m to the whole level.
+ * specks, and it is the view that costs the most), 280 m on a level with a `field` (#226: the view runs along the field,
+ * and wider would only show more of the slopes round it); anything else from 40 m to the whole level.
  */
 export const ZOOM_LIMITS = Object.freeze({
   phone: Object.freeze({ min: 30, max: 350 }),
+  phoneField: Object.freeze({ min: 30, max: 280 }),
   desktop: Object.freeze({ min: 40, max: Infinity }),
 });
 
-/** The zoom limits {min, max} for a phone or not (ZOOM_LIMITS). */
-export function zoomLimits(phone) {
-  return phone ? ZOOM_LIMITS.phone : ZOOM_LIMITS.desktop;
+/** The zoom limits {min, max} for a phone or not (ZOOM_LIMITS), on `level`. */
+export function zoomLimits(phone, level = null) {
+  if (!phone) return ZOOM_LIMITS.desktop;
+  return level?.field ? ZOOM_LIMITS.phoneField : ZOOM_LIMITS.phone;
 }
 
 /** A preset's own name (not an inherited key such as "constructor" or "__proto__"). */

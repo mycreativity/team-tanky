@@ -19,32 +19,41 @@ Build and render ONE kind at a time, for example the salvage tank:
         --python tools/blender/kit/tanks.py -- --only tank_salvage
 
 This is the documented way to get the
-buy pictures (assets/ui/<kind>.png; render_ui renders every kind it is given). A full run (no
+buy pictures (assets/ui/units/<id>.png; render_ui renders every kind it is given). A full run (no
 --only) renders every kind's check images and buy picture in one headless Blender: after that many
 renders the EEVEE state went bad and the salvage check images came out solid magenta and
-assets/ui/tank_light.png was spoiled (issue #59). A full run therefore prints a warning at the
+assets/ui/units/light.png was spoiled (issue #59). A full run therefore prints a warning at the
 buy pictures; look at them before keeping them (git checkout assets/ui to drop a spoiled set).
 
 Options after `--` as for props.py: `--no-render` skips the check images, `--only tank_light`
-(or a comma list) builds just those kinds; `--save-blend <path>` also saves the built tanks (near
+(or a comma list) builds just those kinds; `--hub-checks` renders only the hub models' check images (with
+`--no-render`; a full render run already includes them); `--save-blend <path>` also saves the built tanks (near
 and far, side 0 paint, vertex colours shown) to a .blend. The helpers (geometry, shading, export, the GLB
-reader, the check scene) come from props.py, imported as a module. props.py keeps these files
-when it cleans assets/models (it does not build them).
+reader, the check scene) come from props.py, imported as a module. The files live in one folder per unit
+(model_files.py, issue #197; the kit's kind `tank_heavy` is the id `heavy`); props.py cleans only the flat files of assets/models,
+so it never touches them.
 
-Output (assets/models/, only these files are written):
-    near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_mortar (the Beetle, issue #139),
-    tank_lynx (the Lynx, issue #140),
-    tank_artillery (the Scorpion, story 01:
+Output (assets/models/units/<id>/, only these files are written; <id>_lod1.glb is the match model, <id>_lod2.glb the far one):
+    lod1 + lod2: light, heavy, salvage, buggy (the Hare, story 04), mortar (the Beetle, issue #139),
+    lynx (the Lynx, issue #140),
+    artillery (the Scorpion, story 01:
     nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
-    tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (the camo bands of
+    <id>_lod1_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (the camo bands of
     CAMO_KINDS, the Mule's paint by place, the Hare's number boards), G markings, B wear; the number and logo plates come
-    from TEXCOORD_1), next to its GLBs; the kinds in MASKED (every kind)
-    tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
+    from TEXCOORD_1), next to its GLBs, one mask for lod1 and lod2; the kinds in MASKED (every kind)
+    heavy_lod0.glb and heavy_lod0_mask.png (#196): the Bison's hub level of detail (HUB_KINDS), for the screens
+    before a match, where the tank is about 800 px wide on a turning camera: the same nodes, pivots, muzzle, plates and
+    box as the near model (within 5 %: tow hooks, lamps and exhausts stand a little proud), more detail (see "Hub" below), at most HUB_LIMITS triangles, and its own 1024 x 1024 mask
+    (paint_mask.HUB_REGION: the hub model alone; the near model's camo, finer markings, paint_mask.HUB_MARKS). Built,
+    baked and exported after every match file, so those stay byte for byte what they were
+    units/_shared/digits_lod1.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
     shader draws a unit's two-digit number with it on the number plates, TEXCOORD_1 u 0..2), written with every build.
-    The logos' emblem atlas (assets/models/tank_emblems.png, #111) is not built here: tools/images/emblem_atlas.py makes
+    units/_shared/digits_lod0.png (#196): the same atlas HUB_DIGITS_SCALE times larger (1024 x 128, the same layout), for the hub
+    model's plates on the screens (a 256 px atlas blurs at hub size); written with the hub models
+    The logos' emblem atlas (assets/models/units/_shared/emblems.png, #111) is not built here: tools/images/emblem_atlas.py makes
     it from the generated emblem art; the shader draws the side's logo with it on the logo plates (u 4..5)
-    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_mortar.png, tank_lynx.png, tank_artillery.png: 160 px wide pictures for
+    assets/ui/units/light.png, heavy.png, salvage.png, buggy.png, mortar.png, lynx.png, artillery.png: 160 px wide pictures for
     the buy buttons (transparent, a three-quarter view, in a neutral steel paint that suits both sides, with the mask's camo,
     markings and wear in steel tones and no number; rendered, so not byte-for-byte the same from run to run)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
@@ -111,6 +120,16 @@ Shape language:
            plates, a plain belt, every wheel only its outer face (an 8-sided disc: a full wheel
            costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
            8-sided gun, no hatches, sights or lamps; the same number and logo plates.
+    hub    (#196) the heavy at the hub level: the near model's hull and turret lofts, skirts, mantlet, boxes and plates, and
+           detail that earns geometry at about 800 px wide, the new parts modelled in Sculta (tools/sculta/units/heavy/lod0/,
+           imported by hub_part; see "Hub detail parts"): road wheels of 22 sides (tyre, dished disc, hub and six
+           bolts), a twelve-toothed sprocket, a five-spoked idler, the track as single links with guide horns all round
+           (one each 0.33 m pitch on the near model's belt path); a 24-sided barrel, fume extractor and a muzzle open
+           round a dark bore; the commander's cupola (periscopes, hinge, handle) and the loader's hatch, both sights with
+           glass and hoods, two banks of four smoke dischargers, an open bar basket with stowage on the bustle,
+           antennas on sprung bases; headlamps with guards, tow hooks front and rear, rear lamps, two exhaust
+           silencers. Faces turned to the hull (a wheel's inner side, a fitting's foot) are left out. Its mask:
+           paint_mask._heavy_hub_marks (half-width seams, twice the grille slats, bolt rows, weld beads, access panels).
     light  tall on eight big tyres (26 sides, rubber round a steel disc), four a side evenly
            spaced. The hull is one loft along x: a V-shaped lower hull (a flat keel, plates rising
            to the V's corners between the wheels), a ledge over the wheels, sides leaning in a
@@ -243,12 +262,13 @@ import re
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as kit  # noqa: E402  (helpers; props.py builds only when run as the main script)
 import shapes  # noqa: E402  (bevelled boxes, lofts, wheels, track runs; `shapes.tube` is not this file's `tube`)
 import paint_mask  # noqa: E402  (UVs and the paint mask PNG of the kinds in MASKED)
+import model_files as mf  # noqa: E402  (where the files go: models/units/<id>/<id>_lod<N>.glb, issue #197)
 
 Geo, add_hull, add_box, box_at, board = kit.Geo, kit.add_hull, kit.add_box, kit.box_at, kit.board
 hexc, lerp, lerp3, mul3, smooth = kit.hexc, kit.lerp, kit.lerp3, kit.mul3, kit.smooth
@@ -256,17 +276,35 @@ TAU, UP = kit.TAU, kit.UP
 
 OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
-UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
+
+
+def lod_of(name):
+    """The level of an exported name: `tank_x_hub` 0, `tank_x` 1, `tank_x_far` 2 (this file's own names; the files are models/units/<id>/<id>_lod<N>)."""
+    return 0 if name.endswith("_hub") else 2 if name.endswith("_far") else 1
+
+
+def kind_of(name):
+    return name[:-4] if name.endswith(("_hub", "_far")) else name
+
+
+def unit_glb(name):
+    """The .glb of an exported name (`tank_heavy`, `tank_heavy_far`, `tank_heavy_hub`)."""
+    return mf.glb(mf.model_name(mf.UNITS, mf.unit_id(kind_of(name)), lod_of(name)))
+
 
 KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"]
-NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
+HUB_KINDS = ["tank_heavy"]  # #196: kinds with a third, hub level of detail (<id>_lod0.glb and <id>_lod0_mask.png)
+HUB_DIGITS_SCALE = 4  # #196: units/_shared/digits_lod0.png, the digit atlas 4 times larger (1024 x 128), for the hub screens
+HUB_LIMITS = {"tank_heavy": 16000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: 16 000, was 12 000)
+HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
+NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
           "tank_lynx": (4000, 800), "tank_artillery": (4000, 800)}
 CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx: the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
 paint_mask.NO_CAMO.update(k for k in KINDS if k not in CAMO_KINDS)
-MASKED = set(KINDS)  # kinds with a paint mask (assets/models/<kind>_mask.png) and TEXCOORD_0/1 in their GLBs
+MASKED = set(KINDS)  # kinds with a paint mask (assets/models/units/<id>/<id>_lod1_mask.png) and TEXCOORD_0/1 in their GLBs
 PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
@@ -352,13 +390,13 @@ def wheel_shader(tone):
     return sh
 
 
-def road_wheel_shader(x, z, r, disc, tyre=TYRE):
-    """A road wheel on an axle along y through (x, z): a rubber tyre round a steel disc, mud
-    caked on the lower half."""
+def road_wheel_shader(x, z, r, disc, tyre=TYRE, edge=(0.8, 0.95)):
+    """A road wheel on an axle along y through (x, z): a rubber tyre round a steel disc (the tyre from `edge`[0] r to
+    `edge`[1] r out), mud caked on the lower half."""
 
     def sh(c):
         d = math.hypot(c.p.x - x, c.p.z - z)
-        col = lerp3(disc, tyre, smooth(0.8 * r, 0.95 * r, d))
+        col = lerp3(disc, tyre, smooth(edge[0] * r, edge[1] * r, d))
         col = lerp3(TRACK_MUD, col, smooth(0.05, 0.4, c.p.z))
         return mul3(col, lerp(0.7, 1.08, smooth(0.08, 0.6, c.ao)))
 
@@ -487,7 +525,7 @@ def number_plate(geo, centre, normal, h, part, shader, right=None, crown=0.0):
 
 def logo_plate(geo, centre, normal, size, part, shader, right=None, crown=0.0):
     """A logo plate (#111): a square `size` on a face for the side's logo, which the game's shader draws from the emblem
-    atlas (src/ui/logos.js, assets/models/tank_emblems.png) in the side's logo colour with a keyline, and discards
+    atlas (src/ui/logos.js, assets/models/units/_shared/emblems.png) in the side's logo colour with a keyline, and discards
     around it (a decal: the face's own paint shows round the emblem). `part` must be a painted part (0, 2 or 3); the
     mask under it is the face's camo (paint_mask.py). TEXCOORD_1 u 4..5, v 0..1; `right` as for number_plate (on a
     roof: the reading direction, the vehicle's front up)."""
@@ -646,6 +684,102 @@ def loft_bands(geo, sections, part, shader, soft=(), close_ends=True, crease=Non
 
 
 # ---------------------------------------------------------------------------
+# Hub detail parts (#196): modelled in Sculta, imported here
+# ---------------------------------------------------------------------------
+
+# The hub model's new detail parts (road wheel, sprocket, idler, track link, hatch, ...) are modelled one part each in
+# Sculta-Pipe (tools/sculta/units/heavy/lod0/<part>.sculta, re-exported to <part>.glb next to it by tools/sculta/build.sh; Sculta
+# is needed only to edit a part, never to build the tanks). Each part sits at its own origin in metres (Z-up; the GLB is
+# Y-up, turned back here). Its materials' names say what a face is: "p<_PART>_<tone>", e.g. "p1_rubber" (tracks and
+# wheels, the tyre's colour), "p0_paint" (painted hull), "p5_glass". HUB_TONES maps the tone to the kit's direction-free
+# shader; the mask, the baked occlusion and the normals come from the kit as for every other face (each GLB vertex one
+# kit vertex, the faces "smooth": a vertex Sculta split along a sharp edge stays split, so its smoothing groups hold).
+SCULTA_DIR = os.path.join(kit.ROOT, "tools", "sculta", "units", "heavy", "lod0")  # <part>.sculta + <part>.glb of the Bison's LOD0
+HUB_TONES = {
+    "paint": paint(), "paintclean": paint(grime=0.0, ao_lo=0.5), "canvas": paint(grime=0.0, ao_lo=0.5),
+    "rubber": wheel_shader(TYRE), "hub": wheel_shader(HUB), "track": track_shader, "wheelsteel": wheel_shader(METAL),
+    "roadwheel": wheel_shader(WHEEL_DISC),  # each road wheel's copy gets its own road_wheel_shader (tyre and disc by radius)
+    "steel": metal(METAL), "steellight": metal(METAL_LIGHT), "grille": metal(GRILLE), "dark": metal(CAGE),
+    "glass": glow(GLASS), "lamp": glow(LAMP), "rearlamp": glow(REAR_LAMP),
+}
+_SCULTA = {}
+_Y_UP_TO_Z_UP = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+
+def sculta_part(name, folder=SCULTA_DIR):
+    """The triangles of <folder>/<name>.glb (tools/sculta/units/heavy/lod0/): [(material name, [Vector corners (Blender axes)], [(a, b, c)])]
+    per primitive, every node's transform applied (Sculta's inst() copies are nodes sharing a mesh). Read once."""
+    if (folder, name) in _SCULTA:
+        return _SCULTA[folder, name]
+    js, binc = kit.read_glb(os.path.join(folder, name + ".glb"))
+    nodes = js["nodes"]
+
+    def local(nd):
+        if "matrix" in nd:
+            m = nd["matrix"]
+            return Matrix([[m[c * 4 + r] for c in range(4)] for r in range(4)])
+        t = Matrix.Translation(Vector(nd.get("translation", (0, 0, 0))))
+        qx, qy, qz, qw = nd.get("rotation", (0, 0, 0, 1))
+        r = Quaternion((qw, qx, qy, qz)).to_matrix().to_4x4()
+        sx, sy, sz = nd.get("scale", (1, 1, 1))
+        sc = Matrix.Diagonal((sx, sy, sz, 1.0))
+        return t @ r @ sc
+
+    out = []
+
+    def walk(i, parent):
+        m = parent @ local(nodes[i])
+        if "mesh" in nodes[i]:
+            for prim in js["meshes"][nodes[i]["mesh"]]["primitives"]:
+                mat = js["materials"][prim["material"]]["name"]
+                pos = [(m @ Vector(p)) for p in kit.accessor_values(js, binc, prim["attributes"]["POSITION"])]
+                if "indices" in prim:
+                    idx = [v[0] for v in kit.accessor_values(js, binc, prim["indices"])]
+                else:
+                    idx = list(range(len(pos)))
+                out.append((mat, pos, [tuple(idx[k:k + 3]) for k in range(0, len(idx), 3)]))
+        for c in nodes[i].get("children", []):
+            walk(c, m)
+
+    for i in js["scenes"][js.get("scene", 0)]["nodes"]:
+        walk(i, _Y_UP_TO_Z_UP)
+    _SCULTA[folder, name] = out
+    return out
+
+
+def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide=None):
+    """Add one copy of the Sculta part `name` to `g`: turned by the 3 x 3 Matrix `rot` (default none), scaled by `scale`
+    (a number or (sx, sy, sz)), then moved to `at`. Each material "p<k>_<tone>" gives its faces _PART k and the shader
+    HUB_TONES[tone] (`tones` may override a tone's shader for this copy, e.g. a road wheel's own position-bound
+    shader). `hide`: a direction (model frame); the faces turned straight that way (within 18 degrees) are left out:
+    the sides of wheels and links that face the hull, which no camera sees (a Sculta part is closed, watertight).
+    Returns the triangles added."""
+    m = rot if rot is not None else Matrix.Identity(3)
+    if scale is not None:
+        sc = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
+        m = m @ Matrix.Diagonal(sc)
+    c = Vector(at)
+    mirror = m.determinant() < 0.0  # a mirrored copy: its triangles wound the other way round
+    count = 0
+    for mat, pos, tris in sculta_part(name):
+        part_s, _, tone = mat.partition("_")
+        part = int(part_s[1:])
+        shader = (tones or {}).get(tone) or HUB_TONES[tone]
+        world = [c + m @ p for p in pos]
+        ids = [g.vert(p, part) for p in world]
+        for a, b, d in tris:
+            if mirror:
+                b, d = d, b
+            if hide is not None:
+                fn = (world[b] - world[a]).cross(world[d] - world[a])
+                if fn.length > 1e-12 and fn.normalized().dot(Vector(hide)) > 0.95:
+                    continue
+            g.tri(ids[a], ids[b], ids[d], shader, "smooth")
+            count += 1
+    return count
+
+
+# ---------------------------------------------------------------------------
 # Heavy: a tracked battle tank
 # ---------------------------------------------------------------------------
 
@@ -687,7 +821,7 @@ def heavy_hull_sections(s):
     return sections, crease
 
 
-def heavy_hull(s, far):
+def heavy_hull(s, far, hub=False):
     g = Geo()
     pt = paint()
     hw = s["width"] / 2
@@ -695,26 +829,29 @@ def heavy_hull(s, far):
     if far:  # without the chamfer rings at the rear plate's top and the glacis' top
         sections = [sections[k] for k in (1, 2, 3, 5, 6, 7)]
     loft_bands(g, sections, P_HULL, pt, soft=() if far else (0, 3, 4), crease=crease)
-    # the tracks: a belt round the wheels; links on the run that shows under the skirts
-    circles = [HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD
-    if far:
-        drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
-        circles = [(x, z - drop, r) for x, z, r in circles]
-    path = convex_path(circles, TAU / (6 if far else 12))
-    for side in (1, -1):
-        y = side * HEAVY_TRACK_Y
-        shapes.track_run(g, path, HEAVY_TRACK_W, 0.33, P_TRACK, track_shader, links=not far, y=y,
-                         pads_below=HEAVY_SKIRT_LO - 0.15)
-        # far: each wheel just its outer face, an 8-sided disc
-        ax = Vector((0.0, side, 0.0))
-        idler, sprocket, road = circles[0], circles[1], circles[2:]
-        for x, z, r in road:
-            shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else HEAVY_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
-                         hub=0.32, face_only=far)
-        x, z, r = idler
-        shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
-        x, z, r = sprocket
-        shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
+    if hub:  # #196: the hub's running gear: Sculta's wheels and a track of single links all round
+        heavy_hub_running_gear(g)
+    else:
+        # the tracks: a belt round the wheels; links on the run that shows under the skirts
+        circles = [HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD
+        if far:
+            drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
+            circles = [(x, z - drop, r) for x, z, r in circles]
+        path = convex_path(circles, TAU / (6 if far else 12))
+        for side in (1, -1):
+            y = side * HEAVY_TRACK_Y
+            shapes.track_run(g, path, HEAVY_TRACK_W, 0.33, P_TRACK, track_shader, links=not far, y=y,
+                             pads_below=HEAVY_SKIRT_LO - 0.15)
+            # far: each wheel just its outer face, an 8-sided disc
+            ax = Vector((0.0, side, 0.0))
+            idler, sprocket, road = circles[0], circles[1], circles[2:]
+            for x, z, r in road:
+                shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else HEAVY_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
+                             hub=0.32, face_only=far)
+            x, z, r = idler
+            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
+            x, z, r = sprocket
+            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
     # side skirts in panels hung from the sponsons, their tops along the hull's edge; the front
     # panel thicker (add-on armour), its top following the glacis, its bottom raked up over the idler
     lo, hi = HEAVY_SKIRT_LO, HEAVY_SKIRT_HI
@@ -736,6 +873,9 @@ def heavy_hull(s, far):
     number_plate(g, (2.4, 0.0, 1.272), (0.29, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0, 0.0))
     if far:
         return g
+    if hub:
+        heavy_hub_hull_fittings(g)
+        return g
     # lamps: front on the nose corners, rear on the rear plate; a towing bar
     for side in (1, -1):
         box_at(g, (3.43, side * 1.38, 1.05), (0.16, 0.22, 0.14), P_METAL, glow(LAMP))
@@ -746,6 +886,73 @@ def heavy_hull(s, far):
     for side in (1, -1):
         shapes.bevel_box(g, (-3.0, side * 1.5, 1.58), (0.9, 0.42, 0.32), P_FIT, fit, bevel=0.04)
     return g
+
+
+HEAVY_LINK_PITCH = 0.33  # the track's pitch (the near model's pads'); the hub's links are tools/sculta/units/heavy/lod0/track_link
+_FACE_BACK = Matrix.Rotation(math.pi, 3, "Z")  # a Sculta part facing +X (or +Y) turned to face -X (-Y)
+
+
+def heavy_hub_running_gear(g):
+    """#196: the hub model's running gear, both sides: seven road wheels (Sculta road_wheel: the tyre and the dished
+    disc coloured by road_wheel_shader, a hub with bolts), the front idler with spokes, the toothed rear sprocket, and
+    the track as single links (Sculta track_link: a shoe and a guide horn) all round the near model's belt path, one every
+    pitch (HEAVY_LINK_PITCH, stretched to fit the path a whole number of times), each square to the run."""
+    path = convex_path([HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD, TAU / 24)
+    pts = [Vector((x, 0.0, z)) for x, z in path]
+    n = len(pts)
+    area = sum(pts[i].x * pts[(i + 1) % n].z - pts[(i + 1) % n].x * pts[i].z for i in range(n))
+    turn = 1.0 if area > 0.0 else -1.0
+    seg = [(pts[(i + 1) % n] - pts[i]).length for i in range(n)]
+    total = sum(seg)
+    links = int(round(total / HEAVY_LINK_PITCH))
+    step = total / links
+
+    def at_length(d):
+        """The point `d` metres round the path from its first point."""
+        d %= total
+        i = 0
+        while d > seg[i]:
+            d -= seg[i]
+            i += 1
+        return pts[i] + (pts[(i + 1) % n] - pts[i]) * (d / seg[i])
+
+    for side in (1, -1):
+        y = side * HEAVY_TRACK_Y
+        face = None if side > 0 else _FACE_BACK
+        inward = (0.0, -side, 0.0)  # the faces turned to the hull: no one sees them
+        for x, z, r in HEAVY_ROAD:  # the tyre from the rim's lip out (0.81-0.82 r: tools/sculta/units/heavy/lod0/road_wheel)
+            hub_part(g, "road_wheel", (x, y, z), face, tones={"roadwheel": road_wheel_shader(x, z, r, WHEEL_DISC, edge=(0.81, 0.82))},
+                     hide=inward)
+        x, z, r = HEAVY_IDLER
+        hub_part(g, "idler", (x, y, z), face, hide=inward)
+        x, z, r = HEAVY_SPROCKET
+        hub_part(g, "sprocket", (x, y, z), face, hide=inward)
+        for k in range(links):
+            # the link spans the chord between the path's points half a pitch either side of its middle: on a bend
+            # it cuts the corner, as a real link does, and its ground face never dips below the ground
+            a, b = at_length(k * step), at_length((k + 1) * step)
+            t = (b - a).normalized()
+            out = Vector((t.z, 0.0, -t.x)) * turn  # the run's outward normal in the side plane
+            p = (a + b) / 2
+            # the link's X along the run, Y across, Z outward (Y x Z: always right-handed)
+            m = Matrix(((out.z, 0.0, out.x), (0.0, 1.0, 0.0), (-out.x, 0.0, out.z)))
+            hub_part(g, "track_link", (p.x, y, p.z), m, scale=(step / HEAVY_LINK_PITCH, 1.0, 1.0), hide=inward)
+
+
+def heavy_hub_hull_fittings(g):
+    """#196: the hub model's fittings on the hull (Sculta parts), in place of the near model's lamp boxes and towing bar:
+    a headlamp with its guard on each nose corner, two tow hooks on the nose and two heavy towing eyes (tow_eye, #206) on the rear plate, a rear lamp each
+    side and an exhaust silencer either side under the rear grilles; the near model's stowage boxes on the rear deck."""
+    down, fore, aft = (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)  # `hide`: the faces against the hull
+    for side in (1, -1):
+        hub_part(g, "headlamp", (3.36, side * 1.38, 0.99), hide=down)
+        hub_part(g, "tow_hook", (3.56, side * 0.62, 0.86), hide=aft)
+        hub_part(g, "tow_eye", (-3.58, side * 0.42, 0.78), _FACE_BACK, hide=fore)  # #206: the heavy towing eye on the rear points
+        hub_part(g, "rear_lamp", (-3.58, side * 1.48, 1.2), _FACE_BACK, hide=fore)
+        hub_part(g, "exhaust", (-3.58, side * 0.84, 0.79), _FACE_BACK, scale=(1.0, 1.0, 0.8), hide=fore)
+    fit = paint(grime=0.0)
+    for side in (1, -1):
+        shapes.bevel_box(g, (-3.0, side * 1.5, 1.58), (0.9, 0.42, 0.32), P_FIT, fit, bevel=0.04)
 
 
 def heavy_turret_outline():
@@ -790,7 +997,7 @@ def wedge_side_logos(g, tx, outline, z0, z1, b, xl, zc, size, pt):
         logo_plate(g, (tx + xl, side * y_face, zc), ((by - ay) / (ax - bx), side, lean), size, P_TURRET, pt)
 
 
-def heavy_turret(s, far, ring_p):
+def heavy_turret(s, far, ring_p, hub=False):
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
@@ -807,7 +1014,11 @@ def heavy_turret(s, far, ring_p):
     # stowage round the back: a basket across the bustle, long boxes on the rear sides
     fit = paint(grime=0.0, ao_lo=0.5)
     bx = tx - 2.1
-    if far:
+    if hub:  # #196: an open basket of bars with the stowage in it, hung off the bustle's rear face (x -1.94 from the ring)
+        hub_part(g, "bustle_basket", (tx - 1.94, 0.0, z0 + 0.06), hide=(1.0, 0.0, 0.0))
+        for side in (1, -1):
+            shapes.bevel_box(g, (tx - 1.1, side * 1.43, z0 + 0.38), (1.0, 0.2, 0.42), P_FIT, fit, bevel=0.03)
+    elif far:
         box_at(g, (bx, 0.0, z0 + 0.32), (0.32, 1.9, 0.52), P_FIT, fit)
     else:
         shapes.bevel_box(g, (bx, 0.0, z0 + 0.32), (0.32, 1.9, 0.52), P_FIT, fit, bevel=0.05)
@@ -815,12 +1026,24 @@ def heavy_turret(s, far, ring_p):
             box_at(g, (tx - 1.1, side * 1.43, z0 + 0.38), (1.0, 0.2, 0.42), P_FIT, fit)
     # two whip antennas at the back corners (kept on the far model: they set its height)
     for side in (1, -1):
-        whip(g, tx - 1.55, side * 0.95, z1, s["antenna"])
+        if hub:  # #196: a round base with a spring, the mast as tall as the near model's (Sculta antenna)
+            hub_part(g, "antenna", (tx - 1.55, side * 0.95, z1), hide=(0.0, 0.0, -1.0))
+        else:
+            whip(g, tx - 1.55, side * 0.95, z1, s["antenna"])
     # #111 (the owner): the side's logo big on the turret: on the roof behind the hatches (kept on the far model) and on
     # both sides between the side boxes and the cheeks; the number is on the glacis (heavy_hull)
     logo_plate(g, (tx - 1.1, 0.0, z1), UP, 1.35, P_TURRET, pt, right=(0.0, -1.0, 0.0))  # #174: 1.1 m before
     wedge_side_logos(g, tx, outline, z0, z1, b, 0.18, z0 + 0.4, 0.58, pt)
     if far:
+        return g
+    if hub:  # #196: the sights, the hatches and the smoke dischargers as Sculta parts, on the near model's places
+        down = (0.0, 0.0, -1.0)  # `hide`: the faces on the roof
+        hub_part(g, "sight_commander", (tx + 0.45, 0.72, z1), hide=down)
+        hub_part(g, "sight_gunner", (tx + 0.7, -0.75, z1), hide=down)
+        hub_part(g, "hatch_commander", (tx - 0.1, 0.4, z1), hide=down)
+        hub_part(g, "hatch_loader", (tx - 0.1, -0.38, z1), hide=down)
+        for side in (1, -1):  # a bank of four each side of the roof's front, pointing forward and out
+            hub_part(g, "smoke_discharger", (tx + 0.75, side * 1.05, z1), Matrix.Rotation(side * math.radians(50), 3, "Z"), hide=down)
         return g
     # the commander's sight (a tall box, front left), the gunner's sight (right), two hatches
     shapes.bevel_box(g, (tx + 0.45, 0.72, z1 + 0.2), (0.42, 0.34, 0.4), P_TURRET, pt, bevel=0.05)
@@ -832,10 +1055,10 @@ def heavy_turret(s, far, ring_p):
     return g  # the roof's vent grille is painted in the mask (paint_mask.HEAVY_GRILLES)
 
 
-def heavy_gun(s, far, gun_p):
+def heavy_gun(s, far, gun_p, hub=False):
     g = Geo()
     pt = paint(grime=0.0, ao_lo=0.55)
-    n = 8 if far else 12
+    n = 8 if far else 24 if hub else 12
     z = gun_p.z
     x0 = gun_p.x - 0.05
     tip = gun_p.x + s["barrel"]
@@ -849,11 +1072,16 @@ def heavy_gun(s, far, gun_p):
         shapes.tube(g, (x0 + 0.6, 0.0, z), (tip, 0.0, z), 0.12, n, P_GUN, pt)
         return g
     shapes.loft(g, rings([(x0, 0.19), (x0 + 0.55, 0.17), (x0 + 0.7, 0.125)]), P_GUN, pt, crease=set())
-    shapes.tube(g, (x0 + 0.68, 0.0, z), (tip, 0.0, z), 0.115, n, P_GUN, pt)
+    shapes.tube(g, (x0 + 0.68, 0.0, z), (tip - 0.16 if hub else tip, 0.0, z), 0.115, n, P_GUN, pt)  # hub: short of the bore
     # the fume extractor a little past half way, and a muzzle reference collar at the tip
     fume = x0 + (tip - x0) * 0.5
     shapes.loft(g, rings([(fume - 0.3, 0.118), (fume - 0.18, 0.165), (fume + 0.18, 0.165), (fume + 0.28, 0.118)]), P_GUN, pt,
                 close_ends=False, crease=set())
+    if hub:  # #196: the muzzle collar open at the tip: a rim round a dark bore (the muzzle point is the bore's centre)
+        shapes.loft(g, rings([(tip - 0.22, 0.118), (tip - 0.2, 0.13), (tip, 0.13), (tip, 0.062), (tip - 0.15, 0.062)]),
+                    P_GUN, pt, close_ends=False, crease=set())
+        shapes.revolve(g, (tip - 0.15, 0.0, z), (1.0, 0.0, 0.0), [(0.062, 0.0), (0.0, 0.0)], n, P_METAL, metal(CAGE), cap_top=False)
+        return g
     shapes.loft(g, rings([(tip - 0.22, 0.118), (tip - 0.18, 0.13), (tip, 0.13)]), P_GUN, pt, crease=set())
     return g
 
@@ -2433,12 +2661,16 @@ BUILDERS = {
 EXTRA = {"tank_artillery": ARTY_LEGS}  # kinds with more nodes: name -> (x, side), children of hull (the legs)
 
 
-def build_kind(kind, far):
-    """[(name, geo, origin)] for hull, turret and gun, shading finalized, plus the muzzle point."""
+def build_kind(kind, far, hub=False):
+    """[(name, geo, origin)] for hull, turret and gun, shading finalized, plus the muzzle point. `hub` (a kind in
+    HUB_KINDS only, `far` False): the hub level of detail (#196), the near builders with hub=True."""
     s = SPECS[kind]
     ring_p, gun_p, tip = pivots(s)
     hb, tb, gb = BUILDERS[kind]
-    hull, turret, gun = hb(s, far), tb(s, far, ring_p), gb(s, far, gun_p)
+    if hub:
+        hull, turret, gun = hb(s, False, hub=True), tb(s, False, ring_p, hub=True), gb(s, False, gun_p, hub=True)
+    else:
+        hull, turret, gun = hb(s, far), tb(s, far, ring_p), gb(s, far, gun_p)
     extra = [(name, arty_leg(x, side, far), Vector((x, side * LEG_Y, LEG_PIVOT_Z))) for name, (x, side) in sorted(EXTRA.get(kind, {}).items())]
     # occlusion stays on its side of the turret ring: the hull alone on the ground, the turret
     # and gun together on a plane at the deck (a leg is shaded alone: it swings away from the hull)
@@ -2492,9 +2724,16 @@ def make_object_painted(name, geo, origin, colours=None):
 _BUILT = {}
 
 
-def built(kind, far=False):
+def built(kind, far=False, hub=False):
     """build_kind, once per (kind, far); a kind in MASKED is built near and far together and
-    unwrapped into its mask's two regions (paint_mask.unwrap)."""
+    unwrapped into its mask's two regions (paint_mask.unwrap). `hub` (a kind in HUB_KINDS): the hub model, built on
+    its own and unwrapped into the whole of its own mask (paint_mask.HUB_REGION, HUB_MASK_SIZE px)."""
+    if hub:
+        if (kind, "hub") not in _BUILT:
+            _BUILT[(kind, "hub")] = build_kind(kind, False, hub=True)
+            paint_mask.unwrap([geo for _, geo, _ in _BUILT[(kind, "hub")][0]], paint_mask.HUB_REGION, HUB_MASK_SIZE,
+                              pack=paint_mask.pack_skyline)
+        return _BUILT[(kind, "hub")]
     if (kind, far) not in _BUILT:
         if kind in MASKED:
             for f, region in ((False, paint_mask.NEAR_REGION), (True, paint_mask.FAR_REGION)):
@@ -2505,12 +2744,22 @@ def built(kind, far=False):
     return _BUILT[(kind, far)]
 
 
-def mask_path(kind):
-    return os.path.join(OUT_DIR, kind + "_mask.png")
+def mask_path(kind, hub=False):
+    return mf.mask_png(mf.UNITS, mf.unit_id(kind), 0 if hub else 1)  # one mask serves lod1 and lod2
+
+
+def bake_hub_mask(kind):
+    """The hub model's paint mask (assets/models/units/<id>/<id>_lod0_mask.png, HUB_MASK_SIZE px, the hub model alone; the camo
+    of `kind`, so it matches the near model's, and the hub's own finer markings, paint_mask.HUB_MARKS), and its
+    channels side by side (shots/tanks/<kind>_hub_mask_channels.png)."""
+    geos = [geo for _, geo, _ in built(kind, hub=True)[0]]
+    img = paint_mask.bake_mask(geos, [], kind, mask_path(kind, hub=True), size=HUB_MASK_SIZE, marks=paint_mask.HUB_MARKS.get(kind))
+    os.makedirs(SHOT_DIR, exist_ok=True)
+    paint_mask.write_preview(os.path.join(SHOT_DIR, kind + "_hub_mask_channels.png"), img, size=HUB_MASK_SIZE)
 
 
 def bake_masks(kinds):
-    """The paint mask of every kind in `kinds` that is in MASKED (assets/models/<kind>_mask.png),
+    """The paint mask of every kind in `kinds` that is in MASKED (assets/models/units/<id>/<id>_lod1_mask.png),
     and its channels side by side for a look (shots/tanks/<kind>_mask_channels.png)."""
     for kind in kinds:
         if kind not in MASKED:
@@ -2521,10 +2770,10 @@ def bake_masks(kinds):
         paint_mask.write_preview(os.path.join(SHOT_DIR, kind + "_mask_channels.png"), img)
 
 
-def make_tank(kind, far=False, prefix="", colours=None):
+def make_tank(kind, far=False, prefix="", colours=None, hub=False):
     """Blender objects for one tank: hull, turret (child of hull), gun (child of turret), muzzle
-    (an empty, child of gun). `colours` paints it for a side (check images only). Returns (root, objects)."""
-    parts, tip = built(kind, far)
+    (an empty, child of gun). `colours` paints it for a side (check images only); `hub` the hub model. Returns (root, objects)."""
+    parts, tip = built(kind, far, hub)
     objs = {}
     for name, geo, origin in parts:
         objs[name] = make_object_painted(prefix + name, geo, origin, colours)
@@ -2559,11 +2808,11 @@ def verify(names):
     print("\n%-22s %6s %6s  %s" % ("file", "tris", "limit", "size (glTF x, y, z) / nodes"))
     ok = True
     for name in names:
-        far = name.endswith("_far")
-        js, _ = kit.read_glb(os.path.join(OUT_DIR, name + ".glb"))
-        info = kit.inspect_glb(os.path.join(OUT_DIR, name + ".glb"))
+        far, hub = name.endswith("_far"), name.endswith("_hub")
+        js, _ = kit.read_glb(unit_glb(name))
+        info = kit.inspect_glb(unit_glb(name))
         problems = []
-        lim = LIMITS[name[:-4] if far else name][1 if far else 0]
+        lim = HUB_LIMITS[name[:-4]] if hub else LIMITS[name[:-4] if far else name][1 if far else 0]
         if info["tris"] > lim:
             problems.append("over triangle limit")
         if info["materials"] != 1:
@@ -2571,7 +2820,7 @@ def verify(names):
         if info["textures"]:
             problems.append("has textures")
         names_ = sorted(n.get("name") for n in js["nodes"])
-        kind = name[:-4] if far else name
+        kind = name[:-4] if far or hub else name
         if names_ != sorted(["gun", "hull", "muzzle", "turret"] + list(EXTRA.get(kind, {}))):
             problems.append("nodes %s" % names_)
         for mname, mi in sorted(info["meshes"].items()):
@@ -2607,8 +2856,8 @@ SHEET_VIEWS = {
 }
 
 
-def place(kind, loc, yaw=0.0, far=False, prefix="", colours=None):
-    root, objs = make_tank(kind, far, prefix, colours)
+def place(kind, loc, yaw=0.0, far=False, prefix="", colours=None, hub=False):
+    root, objs = make_tank(kind, far, prefix, colours, hub)
     root.matrix_world = Matrix.Translation(Vector(loc)) @ Matrix.Rotation(yaw, 4, "Z")
     bpy.context.view_layer.update()
     return objs
@@ -2651,6 +2900,8 @@ def render_checks(cam, kinds):
     for kind in kinds:
         if kind in MASKED:
             render_mask_check(cam, kind)
+        if kind in HUB_KINDS:
+            render_hub_checks(cam, kind)
     render_ui(cam, kinds)
     if set(kinds) != set(KINDS):
         return
@@ -2696,15 +2947,15 @@ def kind_tones(kind, side=0):
 MASK_TINTS = {"west": 0, "east": 1, "steel": 0}
 
 
-def mask_material(kind, tint, plates=True):
+def mask_material(kind, tint, plates=True, hub=False):
     """A check material (never exported): the vertex colour, times the camo tone R picks on the
     painted parts (_PART 0, 2, 3), darker or lighter by G, towards bare steel by B, the plates (TEXCOORD_1 u >= 0)
     a light grey unless not `plates` (the buy pictures: no number), the fittings and the accent in the side's colours. Roughly what
     src/render/tank_view.js draws (Task 8)."""
-    name = "mask_%s_%s%s" % (kind, tint, "" if plates else "_noplate")
+    name = "mask_%s%s_%s%s" % (kind, "_hub" if hub else "", tint, "" if plates else "_noplate")
     if name in bpy.data.materials:
         return bpy.data.materials[name]
-    img = bpy.data.images.load(mask_path(kind), check_existing=True)
+    img = bpy.data.images.load(mask_path(kind, hub), check_existing=True)
     img.colorspace_settings.name = "Non-Color"
     img.alpha_mode = "NONE"  # an opaque RGB mask (paint_mask.py)
     mat = bpy.data.materials.new(name)
@@ -2796,17 +3047,43 @@ def render_mask_check(cam, kind):
         remove_tank(objs)
 
 
+def render_hub_checks(cam, kind):
+    """#196: the hub model (right) next to the near one (left), each with its own mask in the west check tint, from the
+    sheet's six views (shots/tanks/<kind>_hub_view1..6.png, 1800 x 800: each tank about 800 px wide, the hub's size),
+    and the hub model alone from the three-quarter front at 1600 x 1000 (<kind>_hub_close.png)."""
+    os.makedirs(SHOT_DIR, exist_ok=True)
+    tint = ((1.0, 1.0, 1.0),) + side_colours()[0][1:]  # the mask paints the painted parts
+
+    def masked(objs, hub):
+        mat = mask_material(kind, "west", hub=hub)
+        for o in objs:
+            if o.type == "MESH":
+                o.data.materials[0] = mat
+        return objs
+
+    for i, (yaw, el) in enumerate(SHEET_VIEWS[kind]):
+        # side by side across the view: the offset turns with the camera (it looks along +Y)
+        objs = (masked(place(kind, (-4.6, 0, 0), math.radians(yaw), prefix="hn_", colours=tint), False)
+                + masked(place(kind, (4.6, 0, 0), math.radians(yaw), prefix="hh_", colours=tint, hub=True), True))
+        kit.frame_camera(cam, objs, elevation=el, res=(1800, 800), margin=1.06)
+        kit.render(os.path.join(SHOT_DIR, "%s_hub_view%d.png" % (kind, i + 1)))
+        remove_tank(objs)
+    objs = masked(place(kind, (0, 0, 0), math.radians(212), prefix="hc_", colours=tint, hub=True), True)
+    kit.frame_camera(cam, objs, elevation=25, res=(1600, 1000), margin=1.08)
+    kit.render(os.path.join(SHOT_DIR, "%s_hub_close.png" % kind))
+    remove_tank(objs)
+
+
 def render_ui(cam, kinds=KINDS):
-    """The buy buttons' pictures: assets/ui/<kind>.png, 160 x 100, transparent, the three-quarter
+    """The buy buttons' pictures: assets/ui/units/<id>.png, 160 x 100, transparent, the three-quarter
     view, in the neutral steel paint; a kind in MASKED with its camo, markings and wear from the
     mask in steel tones (MASK_TINTS "steel"), no number."""
     if len(kinds) > 1:
         print("tanks.py: WARNING: rendering %d buy pictures in one run; a long headless EEVEE session has "
-              "spoiled renders (magenta, a wrecked assets/ui/tank_light.png). Prefer --only <kind>, one kind per run, "
+              "spoiled renders (magenta, a wrecked assets/ui/units/light.png). Prefer --only <kind>, one kind per run, "
               "and check assets/ui/ afterwards." % len(kinds))
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
-    os.makedirs(UI_DIR, exist_ok=True)
     sc.render.film_transparent = True
     sc.render.image_settings.color_mode = "RGBA"
     if ground is not None:
@@ -2821,7 +3098,7 @@ def render_ui(cam, kinds=KINDS):
             else:
                 objs = place(kind, (0, 0, 0), math.radians(212), prefix="u_", colours=NEUTRAL_SIDE)
             kit.frame_camera(cam, objs, elevation=30, res=(160, 100), margin=1.04)
-            kit.render(os.path.join(UI_DIR, kind + ".png"))
+            kit.render(mf.buy_picture(mf.UNITS, mf.unit_id(kind)))
             remove_tank(objs)
     finally:
         sc.render.film_transparent = False
@@ -2843,15 +3120,25 @@ def run(kinds, cam=None, render=None):
     if "props" in bpy.data.materials:
         kit._MATS.setdefault("props", bpy.data.materials["props"])
     names = []
-    paint_mask.bake_digits(os.path.join(OUT_DIR, "tank_digits.png"))
+    paint_mask.bake_digits(mf.shared_png("digits_lod1.png"))
     bake_masks(kinds)
     for far in (False, True):
         for kind in kinds:
             name = kind + ("_far" if far else "")
             _, objs = make_tank(kind, far)
-            kit.export(objs, os.path.join(OUT_DIR, name + ".glb"), texcoords=kind in MASKED)
+            kit.export(objs, unit_glb(name), texcoords=kind in MASKED)
             remove_tank(objs)
             names.append(name)
+    # #196: the hub models last, after every match file, so nothing they add changes those
+    if any(kind in HUB_KINDS for kind in kinds):
+        paint_mask.bake_digits(mf.shared_png("digits_lod0.png"), scale=HUB_DIGITS_SCALE)
+    for kind in kinds:
+        if kind in HUB_KINDS:
+            bake_hub_mask(kind)
+            _, objs = make_tank(kind, hub=True)
+            kit.export(objs, unit_glb(kind + "_hub"), texcoords=True)
+            remove_tank(objs)
+            names.append(kind + "_hub")
     ok = verify(names)
     if render:
         render_checks(cam if cam is not None else kit.setup_scene(), kinds)
@@ -2875,6 +3162,12 @@ def save_blend(path, kinds, cam=None):
                 for o in row:
                     if o.type == "MESH":
                         o.data.materials[0] = mask_material(kind, "west")
+            if kind in HUB_KINDS:  # #196: the hub model at the row's right end, with its own mask
+                hub_row = place(kind, (15, i * 9, 0), math.radians(212), prefix="rh%d_" % i, colours=tint, hub=True)
+                for o in hub_row:
+                    if o.type == "MESH":
+                        o.data.materials[0] = mask_material(kind, "west", hub=True)
+                row += hub_row
             objs += row
         kit.frame_camera(cam, objs, elevation=35.0, res=(1800, 900 * max(1, len(kinds))), margin=1.06)
         kit.render(os.path.splitext(os.path.abspath(path))[0] + ".png")
@@ -2882,6 +3175,8 @@ def save_blend(path, kinds, cam=None):
     for i, kind in enumerate(kinds):
         place(kind, (-5, i * 9, 0), 0.0, prefix=kind + "_near_", colours=sides[0])
         place(kind, (5, i * 9, 0), 0.0, far=True, prefix=kind + "_far_", colours=sides[0])
+        if kind in HUB_KINDS:
+            place(kind, (15, i * 9, 0), 0.0, prefix=kind + "_hub_", colours=sides[0], hub=True)
     for screen in bpy.data.screens:
         for area in screen.areas:
             for space in area.spaces:
@@ -2898,6 +3193,10 @@ def main():
         raise SystemExit("tanks.py: --only names none of %s" % ", ".join(KINDS))
     cam = kit.setup_scene()
     ok = run(kinds, cam)
+    if "--hub-checks" in kit.ARGS and not kit.RENDER:  # -- --no-render --hub-checks: only the hub's check images (a render run has them)
+        for kind in kinds:
+            if kind in HUB_KINDS:
+                render_hub_checks(cam, kind)
     if "--save-blend" in kit.ARGS:  # -- --save-blend <path>: the built tanks in a .blend
         save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], kinds, cam)
     if not ok:

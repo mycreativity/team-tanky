@@ -9,6 +9,7 @@
 // - smoothShore: the level's shore map (shore.png R, 0.5 m steps on a 1 m grid) as metres,
 //   softened by two binomial blurs, so the foam bands that follow its contours do not show
 //   the 0.5 m quantisation as kinks.
+// - inlandWaterRects: on a level with a `field` (no sea) the few rectangles that hold water, so the surface is drawn there only (#228).
 // - buildSeaBlocks / rectHasSea: which 16 m blocks of the level hold sea, so the page knows
 //   whether the animated sea is on screen at all (main.js keeps drawing frames only then).
 
@@ -111,7 +112,8 @@ export function smoothShore(shore, unit = 0.5) {
 
 /**
  * Which SHORE_BLOCK-metre blocks of the level hold sea (shore map below the waterline).
- * Returns {minX, minZ, maxX, maxZ, block, bx, bz, data: Uint8Array (1 = sea in the block)}.
+ * Returns {minX, minZ, maxX, maxZ, block, bx, bz, data: Uint8Array (1 = sea in the block), outside: sea beside the level
+ * (not on one with a `field`)}.
  */
 export function buildSeaBlocks(level, block = SHORE_BLOCK) {
   const s = level.shore;
@@ -130,20 +132,61 @@ export function buildSeaBlocks(level, block = SHORE_BLOCK) {
       }
     }
   }
-  return { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth, block, bx, bz, data };
+  return { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth, block, bx, bz, data, outside: !level.field };
 }
 
 /**
  * True when the world rectangle {minX, minZ, maxX, maxZ} shows any sea: it reaches outside
- * the level (all sea there) or covers a block with sea.
+ * the level (all sea there, unless blocks.outside is false) or covers a block with sea.
  */
 export function rectHasSea(blocks, rect) {
   if (!(rect.minX <= rect.maxX && rect.minZ <= rect.maxZ)) return true; // not a rectangle: assume yes
-  if (rect.minX < blocks.minX || rect.minZ < blocks.minZ || rect.maxX > blocks.maxX || rect.maxZ > blocks.maxZ) return true;
+  if (blocks.outside !== false && (rect.minX < blocks.minX || rect.minZ < blocks.minZ || rect.maxX > blocks.maxX || rect.maxZ > blocks.maxZ)) return true;
   const i0 = Math.max(0, Math.floor((rect.minX - blocks.minX) / blocks.block));
   const i1 = Math.min(blocks.bx - 1, Math.floor((rect.maxX - blocks.minX) / blocks.block));
   const j0 = Math.max(0, Math.floor((rect.minZ - blocks.minZ) / blocks.block));
   const j1 = Math.min(blocks.bz - 1, Math.floor((rect.maxZ - blocks.minZ) / blocks.block));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (blocks.data[j * blocks.bx + i]) return true;
   return false;
+}
+
+/**
+ * The rectangles that hold standing water on a level with a `field` (no sea round it): every `block`-metre block of the level whose
+ * height grid has a node under `surfaceY` is water, grown by `margin` blocks so the waterline's see-through edge is inside, then
+ * merged into as few rectangles as a row-by-row, then column-wise merge finds. [{minX, minZ, maxX, maxZ}] in world metres,
+ * clipped to the level.
+ */
+export function inlandWaterRects(level, surfaceY = 0, block = 8, margin = 1) {
+  const { nx, nz, cell, data } = level.height;
+  const bx = Math.max(1, Math.ceil(level.width / block)), bz = Math.max(1, Math.ceil(level.depth / block));
+  const wet = new Uint8Array(bx * bz);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      if (data[j * nx + i] >= surfaceY + 0.02) continue;
+      const ix = Math.min(bx - 1, Math.floor((i * cell) / block)), iz = Math.min(bz - 1, Math.floor((j * cell) / block));
+      for (let dz = -margin; dz <= margin; dz++) {
+        for (let dx = -margin; dx <= margin; dx++) {
+          const x = ix + dx, z = iz + dz;
+          if (x >= 0 && z >= 0 && x < bx && z < bz) wet[z * bx + x] = 1;
+        }
+      }
+    }
+  }
+  const rects = [];
+  const used = new Uint8Array(bx * bz);
+  for (let z = 0; z < bz; z++) {
+    for (let x = 0; x < bx; x++) {
+      if (!wet[z * bx + x] || used[z * bx + x]) continue;
+      let x1 = x;
+      while (x1 + 1 < bx && wet[z * bx + x1 + 1] && !used[z * bx + x1 + 1]) x1++;
+      let z1 = z;
+      grow: while (z1 + 1 < bz) {
+        for (let k = x; k <= x1; k++) if (!wet[(z1 + 1) * bx + k] || used[(z1 + 1) * bx + k]) break grow;
+        z1++;
+      }
+      for (let j = z; j <= z1; j++) for (let k = x; k <= x1; k++) used[j * bx + k] = 1;
+      rects.push({ minX: level.minX + x * block, minZ: level.minZ + z * block, maxX: Math.min(level.minX + (x1 + 1) * block, level.minX + level.width), maxZ: Math.min(level.minZ + (z1 + 1) * block, level.minZ + level.depth) });
+    }
+  }
+  return rects;
 }

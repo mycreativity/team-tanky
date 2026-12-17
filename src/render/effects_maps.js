@@ -23,7 +23,8 @@
 // see the Task 15 report. effects.js scales the veil down for points nearer than the focus.
 //
 // Glow: a gentle warm brightening that rises towards the edge of the screen in the sun's
-// screen direction (upper right with the level's sun and the fixed camera).
+// screen direction (upper right with the islands' sun and a camera along -Z; effects.js makes the
+// map again when the view turns).
 
 export const TILT_SHIFT = {
   topStart: 0.6, // v where the top blur starts

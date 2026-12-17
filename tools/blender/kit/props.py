@@ -86,7 +86,7 @@ UP = Vector((0.0, 0.0, 1.0))
 # point are the near model's. From the game camera (50 degrees down) the underside is mostly
 # hidden by the rim: on a phone at 130-300 m the mid wood measured the near wood's mean
 # lightness within 0.5 % and read the same in 2x crops (report). Triangle limit: MID_LIMIT.
-MID_KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]  # = props_layout.js MID_KINDS
+MID_KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]  # = props_layout.js PINE_KINDS; other kinds' mid models: desert.py, mids.py
 MID_LIMIT = 1800
 
 # Triangle limits (near, far); keyed by the kind prefix.
@@ -2275,11 +2275,13 @@ def verify_all(names, full=True):
     print("\n%-16s %6s %6s %8s %8s  %s" % ("file", "tris", "limit", "ymin", "ymax", "meshes / _PART values"))
     ok = True
     import structures  # noqa: E402  (the ruin and the bridge: structures.py builds, checks and exports them)
+    import desert  # noqa: E402  (island_04's props: desert.py builds them; kept here)
+    import mids  # noqa: E402  (mid models made from exported near models: mids.py; kept here)
     import tanks  # noqa: E402  (the tanks: tanks.py builds, checks and exports them; kept here)
     import base_hq  # noqa: E402  (the base building: base_hq.py builds it; kept here)
     import scrap  # noqa: E402  (the neutral scrap: scrap.py builds it; kept here)
     import buildings  # noqa: E402  (the placed buildings, the Workshop: buildings.py builds them; kept here)
-    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES + scrap.NAMES + buildings.NAMES)
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + scrap.NAMES + desert.NAMES + mids.NAMES)  # the units' and buildings' files are in folders (model_files.py): not flat, not listed
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -2710,12 +2712,14 @@ def main():
     jobs = ([(k, False, False) for k in KINDS] + [(k, True, False) for k in KINDS] + [(k, False, False) for k in SINGLE]
             + [(k, False, True) for k in MID_KINDS])
     import structures  # noqa: E402  (imports this file as the module `props` for its helpers)
+    import desert  # noqa: E402  (island_04's props, built by desert.py: kept, not built here)
+    import mids  # noqa: E402  (mid models of existing kinds, made by mids.py: kept, not built here)
     import tanks  # noqa: E402  (the tanks, built by tanks.py: kept, not built here)
     import base_hq  # noqa: E402  (the base building, built by base_hq.py: kept, not built here)
     import scrap  # noqa: E402  (the neutral scrap, built by scrap.py: kept, not built here)
     import buildings  # noqa: E402  (the placed buildings, built by buildings.py: kept, not built here)
     keep = sorted([job_name(*job) + ".glb" for job in jobs]
-                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES + scrap.NAMES + buildings.NAMES])
+                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + scrap.NAMES + desert.NAMES + mids.NAMES])  # the units' and buildings' files are in folders: the clean below lists only flat files
     built_here = [k for k in structures.KINDS if not ONLY or k in ONLY]
     if ONLY:  # just these kinds (near and far); nothing else is written or removed
         jobs = [job for job in jobs if job[0] in ONLY]
