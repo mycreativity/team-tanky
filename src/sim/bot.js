@@ -165,6 +165,7 @@ export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy t
 export const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
 const THREAT_R = 60; // metres from the own HQ: an enemy seen this close is a threat (a fact for the policy)
 const PLACE_DROPPED = 3; // seconds after which an unreported placement counts as dropped by the driver
+const SAME_PLACE = 2; // metres within which two places for a building are the same one
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
 const TANK_WORKS_SPARE = 100000; // money left after ordering the Tank Works (a Hare or two, issue #233)
@@ -237,6 +238,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let placeAt = -Infinity, upgradeAt = -Infinity; // match times before which no placement / upgrade is tried again
   let wsHadAt = -Infinity; // the last think its Workshop stood (or rose)
   let siteAt = -Infinity; // match time before which baseStep looks for no site
+  const tried = []; // the places {x, z} it ordered a building on where none has started: not taken again (siteFor)
   let siteless = false; // the last placement try found no site: no saving until one is found
   let lastWsHp = null, wsId = null; // its Workshop's health at the previous think, and which Workshop that was
   let defendAt = null; // the building {x, z} whose hit started the defence
@@ -317,7 +319,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (!geo) setup(match);
     if (!hqOf(match, side) && !ordered(match, 'hq') && match.time >= hqAt && hasMule(match, side) && match.money[side] >= placeTerms(match, side, 'hq').cost) { // before anything else, from the first step on
       hqAt = match.time + HQ_RETRY;
-      const o = hqSite(match, side);
+      const o = siteFor(match, (skip) => hqSite(match, side, skip));
       if (o) { decisions++; return [{ ...o, why: 'build' }]; }
     }
     if (match.time + 1e-9 < nextAt) return [];
@@ -398,6 +400,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (now + 1e-9 >= macroAt) {
       const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
+      f.owed += spent; // what baseStep orders in this think is not there to spend
       const mask = maskOf(f), obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
@@ -550,11 +553,24 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       : ws?.built >= 1 && !capCount(match.structures, side, 'tankWorks') && !ordered(match, 'tankWorks') && free >= RULES.structure.tankWorks.cost + TANK_WORKS_SPARE && 'tankWorks';
     if (!want) return null;
     siteAt = now + PLACE_RETRY;
-    const o = pickSite(match, side, want, 'behind');
+    const o = siteFor(match, (skip) => pickSite(match, side, want, 'behind', skip));
     if (want === 'workshop') siteless = !o;
     if (!o) return null;
     placingAt = now;
     return { ...o, why: 'build' };
+  }
+
+  /**
+   * The place `find(skip)` gives, not one where an earlier job ended without a building: what stopped it there may be something this side
+   * cannot see (structures.js startStructure), so canPlace would offer the place for ever. With nothing else left it starts over.
+   */
+  function siteFor(match, find) {
+    const on = (p) => (s) => Math.hypot(s.x - p.x, s.z - p.z) < SAME_PLACE;
+    for (let i = tried.length - 1; i >= 0; i--) if (match.structures.some((s) => s.side === side && on(tried[i])(s))) tried.splice(i, 1);
+    const o = find((s) => tried.some(on(s)));
+    if (o || !tried.length) return o;
+    tried.length = 0;
+    return find(() => false);
   }
 
   /** Whether a placement was ordered and not yet carried out: an unsent order is dropped at the next think (createBotDriver). */
@@ -724,7 +740,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (a === 'fire_volley') { arty.active = true; return null; } // "use the Scorpion": from now on artyStep places it (ARTY_MAX: one)
     if (a === 'place_workshop' || TURRET_OF[a]) {
       placeAt = now + PLACE_RETRY;
-      const o = pickSite(match, side, TURRET_OF[a] ?? 'workshop', TURRET_OF[a] ? 'front' : 'behind'); // the Workshop away from the enemy, turrets towards it
+      const o = siteFor(match, (skip) => pickSite(match, side, TURRET_OF[a] ?? 'workshop', TURRET_OF[a] ? 'front' : 'behind', skip)); // the Workshop away from the enemy, turrets towards it
       if (a === 'place_workshop') siteless = !o;
       if (o) placingAt = now; // ordered, not yet carried out (report clears it)
       return o ? { ...o, why: 'build' } : null;
@@ -902,11 +918,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   }
 
   /** What the own tank in the repair bay still costs to finish: kept back so it never waits for money. Tanks only queued are not held back: that starved the bot's buying (the base-kill balance test dropped from 5 to 2 of 12). */
-  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'in' ? repairCost(t) : 0), 0);
+  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'in' ? repairCost(t) : 0), 0)
+    + plannedOf(match, side).reduce((s, j) => s + (j.terms ? 0 : placeTerms(match, side, j.kind).cost), 0); // and a building ordered: paid when its Mule sets off
 
   /** How an order this bot returned was carried out (orderMove / orderAttack's result). */
   function report(order, result, match) {
-    if (order.type === 'place') placingAt = null;
+    if (order.type === 'place') { placingAt = null; if (result?.ok) tried.push({ x: order.x, z: order.z }); }
     if (order.type !== 'move') return;
     const now = match ? match.time : 0;
     for (const id of order.ids) {

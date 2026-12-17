@@ -227,6 +227,24 @@ for (const when of ['before', 'after']) test(`an unseen enemy building on the pl
   assert.deepEqual(ended(ev).map((e) => [e.reason, e.why, e.refund]), [['blocked', 'blocked', 150000]]);
 });
 
+test('an unseen enemy building in one gap of a wall, the job in the other: off after 5 s with the money back, the building stays unseen', () => {
+  const x = 205, gaps = [101, 181], wall = (z0, z1) => ({ x0: x - 5, z0, x1: x + 5, z1 });
+  const walled = fixtureLevel({ cliffs: [wall(0, gaps[0] - 7), wall(gaps[0] + 7, gaps[1] - 7), wall(gaps[1] + 7, 400)] });
+  const m = createMatch(walled, buildNavGrid(walled), { mode: 'sandbox', seed: 3, scrap: false });
+  giveHq(m, 0); giveHq(m, 1);
+  m.money = [1e6, 1e6]; m.combat = false;
+  const foe = giveBuilding(m, 1, 'gunTurret', x, gaps[0], 0), sight = RULES.vision.salvage;
+  foe.seen[0] = false;
+  RULES.vision.salvage = 20;
+  try {
+    assert.ok(orderBuild(m, 0, null, 'gunTurret', x, gaps[1]).ok, 'the order tells nothing');
+    const ev = until(m, () => !mule(m).jobs.length);
+    assert.deepEqual(ended(ev).map((e) => [e.reason, e.why, e.refund]), [['blocked', 'cut', 150000]]);
+    assert.equal(foe.seen[0], false);
+    assert.equal(m.money[0], 1e6);
+  } finally { RULES.vision.salvage = sight; }
+});
+
 test('a place that comes free within the 5 s is built on', () => {
   const m = based(), t = mule(m), [x, z] = near(50, 20);
   m.combat = false;

@@ -430,9 +430,9 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   assert.equal(ownedOf('artillery', units, 0), 1);
   assert.equal(ownedOf('artillery', [], 0, { workshop: { queue: ['artillery'], ready: 0 } }), 1, 'queued at the Workshop');
   assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { workshop: 2 }, 1).state, 'locked');
-  assert.equal(lockNote('artillery', 2, true, 1), 'Max 1');
-  assert.equal(lockNote('artillery', 1, true, 1), 'Needs Workshop upgrade', 'the Workshop first');
-  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, 2, true, 0).state, 'ready');
+  assert.equal(lockNote('artillery', { workshop: 2 }, 1), 'Max 1');
+  assert.equal(lockNote('artillery', { workshop: 1 }, 1), 'Needs Workshop upgrade', 'the Workshop first');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { workshop: 2 }, 0).state, 'ready');
 });
 
 // The bot's Scorpion (issue #231): fire_volley means "use the Scorpion"; the code then places it behind the front.

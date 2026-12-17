@@ -8,7 +8,7 @@ const END = { winner: 0, reason: 'base' };
 test('the opening names your team and side of the island, in the string table', () => {
   assert.deepEqual(openingText(0), { name: 'Blue · west end', goal: TEXTS.goal });
   assert.deepEqual(openingText(1), { name: 'White · east end', goal: TEXTS.goal });
-  assert.equal(TEXTS.goal, 'Destroy the enemy HQ and Workshop.');
+  assert.equal(TEXTS.goal, 'Destroy the enemy HQ, Workshop and Tank Works.');
   assert.equal(openingText(null), null);
   const all = JSON.stringify(TEXTS).toLowerCase();
   for (const word of ['computer', 'bot', 'ai ']) assert.ok(!all.includes(word), `no "${word}" anywhere`);

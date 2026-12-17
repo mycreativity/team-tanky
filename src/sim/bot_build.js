@@ -23,31 +23,31 @@ function lattice(c, reach, step) {
   return out;
 }
 
-/** The place order of the first of `sites` ({x, z, score}, lowest first) that canPlace passes in full, or null. */
-function firstFit(match, side, kind, sites, dir, rules) {
+/** The place order of the first of `sites` ({x, z, score}, lowest first) that canPlace passes in full, or null; not at one `skip(site)` says no to. */
+function firstFit(match, side, kind, sites, dir, rules, skip) {
   const opts = { ...rules, planned: plannedOf(match, side) };
-  const open = sites.filter((s) => canPlace(match, side, kind, s.x, s.z, dir, { ...opts, connect: false }).ok).sort((a, b) => a.score - b.score); // a stable sort: ties by lattice order
+  const open = sites.filter((s) => !skip(s) && canPlace(match, side, kind, s.x, s.z, dir, { ...opts, connect: false }).ok).sort((a, b) => a.score - b.score); // a stable sort: ties by lattice order
   for (const s of open.slice(0, FULL_CHECKS)) if (canPlace(match, side, kind, s.x, s.z, dir, opts).ok) return { type: 'place', kind, x: s.x, z: s.z, dir };
   return null;
 }
 
 /** {type: 'place', kind, x, z, dir} for the best site of `kind` for `side`, or null when there is none. */
-export function pickSite(match, side, kind, prefer = 'behind') {
+export function pickSite(match, side, kind, prefer = 'behind', skip = () => false) {
   const enemy = baseOf(match.level, 1 - side), anchors = [hqOf(match, side) ?? plannedOf(match, side).find((j) => j.kind === 'hq'), prefer === 'front' ? finishedOf(match, side, 'workshop') : null].filter(Boolean);
   const sites = anchors.flatMap((a) => lattice(a, REACH, STEP)).map((c) => {
     const d = Math.hypot(c.x - enemy.x, c.z - enemy.z);
     return { ...c, score: prefer === 'front' ? d - HIGH_GROUND * sampleHeight(match.level, c.x, c.z) : -d };
   });
-  return firstFit(match, side, kind, sites, frontDir(match.level, side), { strict: true });
+  return firstFit(match, side, kind, sites, frontDir(match.level, side), { strict: true }, skip);
 }
 
 /** The place order for the HQ of `side` near its start point, on level ground without trees when there is some; null when there is no room. */
-export function hqSite(match, side) {
+export function hqSite(match, side, skip = () => false) {
   const base = baseOf(match.level, side), front = frontDir(match.level, side), h = front * Math.PI / 2;
   const want = { x: base.x - Math.cos(h) * HQ_BACK, z: base.z - Math.sin(h) * HQ_BACK };
   const sites = lattice(want, HQ_REACH, HQ_STEP).map((c) => ({ ...c, score: Math.hypot(c.x - want.x, c.z - want.z) }));
   for (const opts of [{ strict: true }, {}]) for (const turn of [0, 1, 3, 2]) {
-    const o = firstFit(match, side, 'hq', sites, (front + turn) % 4, opts);
+    const o = firstFit(match, side, 'hq', sites, (front + turn) % 4, opts, skip);
     if (o) return o;
   }
   return null;
