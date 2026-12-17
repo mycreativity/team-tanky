@@ -1,7 +1,7 @@
 """The power economy's buildings (#240): the Tank Works and the Plant, from their Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/power_buildings.py -- \\
-        [--only tank_works|plant] [--no-render] [--save-blend shots/blend/<id>/NN-<step>.blend]
+        [--only tank_works|plant] [--ruins] [--no-render] [--save-blend shots/blend/<id>/NN-<step>.blend]
 
 Sculta makes the shapes: one file per node and per level, tools/sculta/buildings/<id>/lod<N>/<id>_<node>.sculta (lod2 and lod3:
 <id>_<node>_lod<N>), at the node's own origin. This script adds what Sculta cannot: _PART per vertex (from the material's name,
@@ -20,6 +20,8 @@ Nodes (flat, as loadKitModel gives them; src/render/power_look.js says how the g
     flag            pivot on the pole: the cloth (_PART 6, the player's colour) and a sticker plate on each side (_PART 0, TEXCOORD_1 u 4..5:
                     the player's emblem, not mirrored). The cloth's TEXCOORD_0 runs 0..1 across it, the same way up and not mirrored on
                     both sides, for the flag designs of #124 (a _PART 6 face never reads the mask, so the channel is free).
+The ruin (#255) is a model of its own: tools/sculta/buildings/<id>/ruin/<id>_ruin.sculta (near) and _ruin_lod3 (far), one node `base`, written
+to <id>_ruin_lod1.glb, <id>_ruin_lod3.glb and <id>_ruin_lod1_mask.png (512 px, for both). No player's colour, no flag, no lights.
 Colours: muted, weathered industrial tones; the player's colour is _PART 6 (bands, door frames, a hatch), 2 to 5 % of what is seen.
 """
 
@@ -44,6 +46,7 @@ FLOOR, FOOT_DROP = bk.FLOOR, bk.FOOT_DROP
 P_PAINT, P_GROUND, P_METAL, P_FLAG, P_MARKED = 0, 1, 5, 6, paint_mask.MARKED_PART
 NONE_G, LINE_G, RIM_G, SLAT_G, SIGN_G = bk.NONE_G, bk.LINE_G, bk.RIM_G, bk.SLAT_G, bk.SIGN_G
 
+RUIN_LIMITS = {"tank_works": {1: 2200, 3: 520}, "plant": {1: 2000, 3: 520}}  # #255: near under a third of lod1, far about half of lod3
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "buildings")
 LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0)}  # the footprints (the spec)
@@ -91,15 +94,36 @@ TONES = {
 }
 
 
+def burnt(tone, dust=0.35, soot=0.7, broken=None, seed=9):
+    """A ruin's material: its own tone, pale dust on what faces up, soot in soft patches and in the deep corners; `broken` the colour of the
+    faces of a wall's broken top."""
+    ash = hexc("#a79b87")
+
+    def sh(c):
+        col = broken if broken is not None and c.fn.z > 0.22 and c.p.z > 0.5 else kit.lerp3(tone, ash, dust * kit.smooth(0.25, 0.9, c.fn.z))
+        n = kit.vnoise(Vector((c.p.x * 0.45, c.p.y * 0.45, c.p.z * 0.35)), 1.0, seed)
+        f = (1.0 - soot * kit.smooth(0.52, 0.8, n)) * kit.lerp(0.4, 1.05, kit.smooth(0.05, 0.6, c.ao))
+        return mul3(col, f * (0.8 if c.fn.z < -0.4 else 1.0))
+    return sh
+
+
+TONES.update({  # the ruins' (#255)
+    "wallbreak": burnt(hexc("#8b8375"), broken=hexc("#c6bda9")), "break": burnt(hexc("#b3a996"), soot=0.55, seed=4), "debris": burnt(hexc("#766c5d"), soot=0.45),
+    "scorch": metal(hexc("#1c1a18"), 0.7), "rust": burnt(hexc("#7a4527"), dust=0.1, soot=0.4), "burnt": burnt(hexc("#6d6c68"), dust=0.25), "sheetrust": burnt(hexc("#74604f"), dust=0.2),
+    "deadsteel": burnt(hexc("#4b4e4a"), dust=0.3, soot=0.5), "burntyellow": burnt(hexc("#97763a"), dust=0.1, soot=0.5), "burntprimer": burnt(hexc("#6b4032"), dust=0.2, soot=0.5),
+    "burntred": burnt(hexc("#86453a"), dust=0.15, soot=0.4), "burntpale": burnt(hexc("#b6ae9f"), dust=0.0, soot=0.4),
+})
+
+
 # ---------------------------------------------------------------------------
 # From Sculta to the kit
 # ---------------------------------------------------------------------------
 
 
-def place(geo, model, node, lod, at=Vector((0, 0, 0))):
+def place(geo, model, node, lod, at=Vector((0, 0, 0)), folder=None):
     """Add the Sculta part of `node` at level `lod` to `geo`, moved to `at`."""
     name = "%s_%s%s" % (model, node, "" if lod == 1 else "_lod%d" % lod)
-    for mat, pos, tris in tanks.sculta_part(name, os.path.join(PARTS, model, "lod%d" % lod)):
+    for mat, pos, tris in tanks.sculta_part(name, os.path.join(PARTS, model, folder or "lod%d" % lod)):
         part, _, tone = mat.partition("_")
         ids = [geo.vert(at + p, int(part[1:])) for p in pos]
         for a, b, c in tris:
@@ -108,15 +132,18 @@ def place(geo, model, node, lod, at=Vector((0, 0, 0))):
     return geo
 
 
-def cull_buried(geo, reach=0.35):
+def cull_buried(geo, reach=0.35, below=-2.0):
     """Drop the faces no one can ever see: every ray from several points of the face hits the same node within `reach` (a box's foot in
-    the slab it stands on, a pipe's end in a wall). Sculta's parts are closed, so there are many. Returns how many went."""
+    the slab it stands on, a pipe's end in a wall). Sculta's parts are closed, so there are many. Faces whose normal
+    points down past `below` go too (a far model: the camera always looks down). Returns how many went."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     keep = []
     dirs = kit._ao_dirs()
     for i, f in enumerate(geo.f):
         n = paint_mask._face_normal(geo, i)
+        if n.z < below:
+            continue
         rot = n.to_track_quat("Z", "Y").to_matrix()
         p = [geo.v[k] for k in f]
         c = (p[0] + p[1] + p[2]) / 3.0
@@ -385,6 +412,73 @@ def bake(model):
     paint_mask.write_preview(os.path.join(SHOT_DIR, model + "_mask_channels.png"), img, MASK_SIZE)
 
 
+# ---------------------------------------------------------------------------
+# The ruin (#255): one node, two levels, one small mask of its own
+# ---------------------------------------------------------------------------
+
+RUIN_LEVELS = (1, 3)
+RUIN_MASK_SIZE = 512
+
+
+def _ruin_marks(p, n, part, texel):
+    """Cracks: the thin line where a smooth noise passes its middle, in two sizes."""
+    for scale, half, seed in ((0.8, 0.035, 11), (1.7, 0.05, 12)):
+        if abs(kit.vnoise(p * scale, 1.0, seed) - 0.5) < max(half, 0.35 * texel * scale):
+            return SLAT_G if kit.vnoise(p * 0.6, 1.0, seed + 5) > 0.35 else NONE_G
+    return NONE_G
+
+
+_RUINS = {}
+
+
+def ruin_key(model):
+    return model + "_ruin"
+
+
+def ruin_built(model):
+    """{1: geo, 3: geo}, once: near in the top three quarters of the ruin's mask, far in the rest."""
+    if model not in _RUINS:
+        key = ruin_key(model)
+        paint_mask.NO_CAMO.add(key)
+        paint_mask.MARKS[key] = _ruin_marks
+        paint_mask.WEAR[key] = (0.1, 0.5)
+        _RUINS[model] = {}
+        for lod, region in zip(RUIN_LEVELS, paint_mask.level_regions(RUIN_MASK_SIZE)):
+            g = Geo()
+            plinth(g, model, 3)
+            place(g, model, "ruin", lod, folder="ruin")
+            cull_buried(g, *((0.35,) if lod == 1 else (1.0, -0.35)))
+            kit.finalize([g], FLOOR, 2.0)
+            tanks.unjitter(g, every=True)
+            bk.skip_unseen(g, bk.underside)
+            paint_mask.unwrap([g], region, RUIN_MASK_SIZE)
+            _RUINS[model][lod] = g
+    return _RUINS[model]
+
+
+def ruin_files(model):
+    """Bakes the ruin's mask and writes its two models; returns True when they pass."""
+    geos, n = ruin_built(model), RUIN_MASK_SIZE
+    img, owner = [paint_mask.EMPTY] * (n * n), [None] * (n * n)
+    for lod in RUIN_LEVELS:
+        if paint_mask._raster([geos[lod]], ruin_key(model), n, img, owner):
+            raise SystemExit("power_buildings: ruin mask texels claimed by two faces (%s lod%d)" % (model, lod))
+    paint_mask._dilate(img, owner, n, paint_mask.DILATE)
+    paint_mask.write_png(mf.out(os.path.join(mf.MODELS, mf.ruin_name(model, 1) + "_mask.png")), n, n, img, channels=3)
+    ok = True
+    for lod in RUIN_LEVELS:
+        path = mf.glb(mf.ruin_name(model, lod))
+        o = kit.make_object("base", geos[lod], Vector((0, 0, 0)))
+        o.name = "base"
+        kit.export([o], path, texcoords=True)
+        kit.remove_objects([o])
+        tris, limit = kit.inspect_glb(path)["tris"], RUIN_LIMITS[model][lod]
+        top = max(v.z for v in geos[lod].v)
+        print("%-24s %5d of %5d triangles, %.1f m high%s" % (os.path.basename(path), tris, limit, top, "" if tris <= limit else "  !! over the limit"))
+        ok = ok and tris <= limit
+    return ok
+
+
 def objects(model, lod, colours=None, skip=()):
     out = []
     for node, (g, pivot) in built(model, lod).items():
@@ -482,6 +576,10 @@ def save_blend(path, models):
                 o.name = "%s_lod%d_%s" % (model, n, o.name)
                 o.location.x += x
             x += 20.0
+        for n in RUIN_LEVELS:
+            o = kit.make_object("base", ruin_built(model)[n], Vector((x, 0, 0)))
+            o.name = "%s_ruin_lod%d" % (model, n)
+            x += 20.0
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path))
 
@@ -489,13 +587,16 @@ def save_blend(path, models):
 def main():
     models = [m for m in MODELS if not kit.ONLY or m in kit.ONLY]
     cam = kit.setup_scene()
+    fine = [ruin_files(m) for m in models]
+    if "--ruins" in kit.ARGS:  # the ruins alone (#255)
+        raise SystemExit(0 if all(fine) else 1)
     for model in models:
         bake(model)
         for n in levels():
             objs = objects(model, n)
             kit.export(objs, glb(model, n), texcoords=True)
             kit.remove_objects(objs)
-    ok = verify(models)
+    ok = verify(models) and all(fine)
     if kit.RENDER:
         pictures(cam, models)
     if "--save-blend" in kit.ARGS:

@@ -26,6 +26,15 @@ SHARED = "units/_shared"
 LOD3 = {"buildings/tank_works": 1000, "buildings/plant": 900}
 
 
+# The buildings with a ruin model of their own (#255): the twin of src/render/model_files.js RUINS.
+RUINS = ("tank_works", "plant")
+
+
+def ruin_name(ident, lod):
+    """`buildings/plant/plant_ruin_lod1`: a building's ruin, near (1) or far (3); its one mask is `..._ruin_lod1_mask`."""
+    return "%s/%s/%s_ruin_lod%d" % (BUILDINGS, ident, ident, lod)
+
+
 def has_lod3(group, ident):
     """True when the model `ident` of `group` declares an lod3."""
     return "%s/%s" % (group, ident) in LOD3
