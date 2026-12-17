@@ -883,7 +883,7 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uHeight: u.uHeight, uHeightOffset: u.uHeightOffset, uGrid: u.uGrid, uGridSize: u.uGridSize,
-      uPlace: u.uPlace, uRings: u.uRings,
+      uPlace: u.uPlace, uRings: u.uRings, uStripRect: u.uStripRect, uStripStep: u.uStripStep, uStripN: u.uStripN,
       uBlobFade: { value: new THREE.Vector2() },
     },
     vertexShader: TERRAIN_GLSL.vertexPars + BLOB_VERTEX,

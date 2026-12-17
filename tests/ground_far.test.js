@@ -248,3 +248,19 @@ test('the terrain view: the shader until the bake arrives, then the bake where a
   assert.equal(high.mesh.material, high.material);
   assert.equal(high.prewarmVariants.length, 2);
 });
+
+test('a bake that does not fit the level (origin, size or texel) is refused before its download', async () => {
+  const { bakeMisfit } = await import('../src/render/ground_far.js');
+  const meta = JSON.parse(read('levels/valley_01/ground_far.json'));
+  const level = { minX: meta.minX, minZ: meta.minZ, width: meta.width * meta.texel, depth: meta.height * (meta.texelZ ?? meta.texel) };
+  assert.equal(bakeMisfit(meta, level), null);
+  assert.match(bakeMisfit(meta, { ...level, minX: level.minX + 2 }), /origin/);
+  assert.match(bakeMisfit(meta, { ...level, depth: level.depth + 4 }), /covers/);
+  assert.match(bakeMisfit({ ...meta, texel: meta.texel * 2 }, level), /covers/);
+  assert.match(bakeMisfit({ ...meta, texel: 0 }, level), /no size or texel/);
+  const asked = [];
+  const fetchFn = async (url, o) => { asked.push(url); return server()(url, o); };
+  await assert.rejects(loadGroundFar('valley_01', { level: { ...level, minZ: level.minZ + 1 }, fetchFn }), /does not fit valley_01/);
+  assert.deepEqual(asked.map((u) => u.split('.').pop()), ['json']);
+  assert.ok((await loadGroundFar('valley_01', { level, fetchFn: server() })).compressed.width === meta.width, 'a fitting bake loads');
+});

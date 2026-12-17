@@ -77,12 +77,12 @@ test('placement: spacing 0.5 m for a nearby reach, coarser for a far one, origin
   assert.equal(low.spacing, 1);
 });
 
-test('a level with a field (#228): medium and low draw a quarter of the triangles, on the same ring rules', async () => {
+test('a level with a field (#228): medium draws half and low a quarter of the triangles, on the same ring rules', async () => {
   const { TERRAIN_DETAIL, TERRAIN_DETAIL_FIELD } = await import('../src/render/terrain_grid.js');
   for (const [name, plain] of [['low', 107], ['off', 27]]) {
     const d = TERRAIN_DETAIL_FIELD[name], g = buildTerrainGrid(d.quads, d.levels);
-    assert.ok(g.indices.length / 3 <= (name === 'low' ? 28000 : 28000), `${name}: ${g.indices.length / 3} triangles`);
-    assert.ok(g.indices.length / 3 < plain * 1000 * 0.3 + 1 || name === 'off');
+    assert.ok(g.indices.length / 3 <= (name === 'low' ? 61000 : 28000), `${name}: ${g.indices.length / 3} triangles`);
+    assert.ok(g.indices.length / 3 < plain * 1000 * 0.6 + 1 || name === 'off');
     assert.ok(d.quads % 2 === 0 && d.levels >= 2 && d.cells === TERRAIN_DETAIL[name].cells, 'the same cells and even rings');
   }
   assert.equal(TERRAIN_DETAIL_FIELD.high, undefined, 'the high preset keeps its own grid');

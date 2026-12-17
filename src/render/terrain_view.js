@@ -47,7 +47,7 @@ import * as THREE from 'three';
 import { applyHaze, fogOfWar, GROUND_LIGHT, LIVE_SHADOW_GLSL, GROUND_SHADOW_GLSL, GROUND_SHADOW_PARS } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL, TERRAIN_DETAIL_FIELD } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
-import { rimStripData, RIM_OUT, RIM_IN } from './rim_strips.js';
+import { rimStripData, stripRects, featurePatches, RIM_OUT, RIM_IN, PATCH_RAMP, MAX_PATCHES } from './rim_strips.js';
 import { viewAxes } from './view_yaw.js';
 import { buildWaterField } from './water_field.js';
 import { PATH_BINS } from '../world/path_dir.js';
@@ -95,6 +95,7 @@ const WATER_FRESNEL = [0.5, 0.75]; // share of the reflection looking down and a
 // stays darker than the mud (the board's wet ruts are 0.53-0.73x the ground beside them).
 const RUT_WATER_UNDER = 0.5, RUT_WATER_FRESNEL = [0.12, 0.3];
 
+const MAX_STRIP_RECTS = 4 + MAX_PATCHES;
 const VERTEX_PARS = /* glsl */ `
 uniform sampler2D uHeight;
 uniform float uHeightOffset;
@@ -102,6 +103,9 @@ uniform vec4 uGrid;      // minX, minZ, cell, lowest height (used outside the le
 uniform vec2 uGridSize;  // nodes along x and z
 uniform vec3 uPlace;     // world x and z of the grid's (0, 0), spacing of ring 0
 uniform vec2 uRings;     // half-size of ring 0 in quads, number of rings
+uniform vec4 uStripRect[${MAX_STRIP_RECTS}]; // the strips' rects (rim_strips.js stripRects): minX, minZ, maxX, maxZ
+uniform vec2 uStripStep[${MAX_STRIP_RECTS}];  // their lattice steps (quad size along x and z)
+uniform float uStripN;                        // how many there are (0: no strips, the clipmap is all)
 varying vec3 vTerrain;
 
 float terrainNode(vec2 node) {
@@ -128,6 +132,21 @@ float terrainNodeAt(vec2 wxz) { return terrainNode(floor((wxz - uGrid.xy) / uGri
 // on it (decals): the ring that covers the point, its cell, and the triangle of that cell
 // (cells are split along the (1, 0)-(0, 1) diagonal, as buildTerrainGrid does).
 float terrainSurface(vec2 wxz) {
+  // Inside a strip (rim, patch) the ground drawn is the strip's: its lattice, split along the same diagonal
+  for (int i = 0; i < ${MAX_STRIP_RECTS}; i++) {
+    if (float(i) >= uStripN) break;
+    vec4 r = uStripRect[i];
+    if (wxz.x < r.x || wxz.x > r.z || wxz.y < r.y || wxz.y > r.w) continue;
+    vec2 st = uStripStep[i], c = (wxz - r.xy) / st, c0 = min(floor(c), floor((r.zw - r.xy) / st + 0.5) - 1.0), f = c - c0;
+    vec2 p = r.xy + c0 * st;
+    float h10 = terrainNodeAt(p + vec2(st.x, 0.0)), h01 = terrainNodeAt(p + vec2(0.0, st.y));
+    if (f.x + f.y <= 1.0) {
+      float h00 = terrainNodeAt(p);
+      return h00 + (h10 - h00) * f.x + (h01 - h00) * f.y;
+    }
+    float h11 = terrainNodeAt(p + st);
+    return h11 + (h01 - h11) * (1.0 - f.x) + (h10 - h11) * (1.0 - f.y);
+  }
   vec2 u = (wxz - uPlace.xy) / uPlace.z;
   float r = max(abs(u.x), abs(u.y)), step = 1.0;
   for (int l = 1; l < 8; l++) {
@@ -667,9 +686,14 @@ const FIELD_FLAT = 0.5;
 // the true ground at the strip's borders, so no seam shows. Rocks and trees on the rim then stand on what they were placed on.
 const RIM_DROP = 4;
 const RIM_DROP_GLSL = /* glsl */ `
-  { // the clipmap under the rim strip (RIM_DROP)
+  { // the clipmap under the rim strips and the patches (RIM_DROP)
     float rimIn = min(min(wxz.x - uLevelRectV.x, uLevelRectV.z - wxz.x), min(wxz.y - uLevelRectV.y, uLevelRectV.w - wxz.y));
-    transformed.y -= ${RIM_DROP.toFixed(1)} * smoothstep(${(-RIM_OUT).toFixed(1)}, ${(-RIM_OUT / 2).toFixed(1)}, rimIn) * (1.0 - smoothstep(${(RIM_IN - 4).toFixed(1)}, ${RIM_IN.toFixed(1)}, rimIn));
+    float sink = smoothstep(${(-RIM_OUT).toFixed(1)}, ${(-RIM_OUT / 2).toFixed(1)}, rimIn) * (1.0 - smoothstep(${(RIM_IN - 4).toFixed(1)}, ${RIM_IN.toFixed(1)}, rimIn));
+    for (int i = 4; i < ${MAX_STRIP_RECTS}; i++) {
+      vec4 r = uStripRect[i];
+      sink = max(sink, smoothstep(0.0, ${PATCH_RAMP.toFixed(1)}, min(min(wxz.x - r.x, r.z - wxz.x), min(wxz.y - r.y, r.w - wxz.y))));
+    }
+    transformed.y -= ${RIM_DROP.toFixed(1)} * sink;
     vTerrain = transformed;
   }
 `;
@@ -1198,8 +1222,8 @@ function dataTexture(data, width, height, format, type) {
 }
 
 /** The meshes of the rim (rim_strips.js): four strips round the level, at its own heights. */
-function rimStrips(level, material) {
-  return rimStripData(level).map(({ positions, indices }, k) => {
+function rimStrips(level, material, patches) {
+  return rimStripData(level, patches).map(({ positions, indices }, k) => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
@@ -1304,6 +1328,9 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     uCoolShadow: { value: new THREE.Color(GROUND_LIGHT.coolShadow) },
     uGroundColors: { value: GROUND.map((name) => new THREE.Color(groundColorsOf(level)[name])) },
     uRings: { value: new THREE.Vector2() },
+    uStripRect: { value: Array.from({ length: MAX_STRIP_RECTS }, () => new THREE.Vector4(1e9, 1e9, -1e9, -1e9)) },
+    uStripStep: { value: Array.from({ length: MAX_STRIP_RECTS }, () => new THREE.Vector2(1, 1)) },
+    uStripN: { value: 0 },
   };
   const gridOverlay = createGridOverlay(level); // the debug grid (?grid), built when first switched on
   Object.assign(uniforms, gridOverlay.uniforms);
@@ -1384,7 +1411,15 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   }
   const detail = (field && TERRAIN_DETAIL_FIELD[quality.detail]) || TERRAIN_DETAIL[quality.detail] || TERRAIN_DETAIL.high;
   const rimOn = field && detail === TERRAIN_DETAIL_FIELD[quality.detail]; // the coarse clipmap: the rim has a mesh of its own
-  if (rimOn) uniforms.uLevelRectV = uniforms.uLevelRect;
+  const patches = rimOn ? featurePatches(level) : [];
+  if (rimOn) {
+    uniforms.uLevelRectV = uniforms.uLevelRect;
+    stripRects(level, patches).forEach(([ax, az, bx, bz, sx, sz], k) => { // the lattice steps as rimStripData lays them
+      uniforms.uStripRect.value[k].set(ax, az, bx, bz);
+      uniforms.uStripStep.value[k].set((bx - ax) / Math.max(1, Math.round((bx - ax) / sx)), (bz - az) / Math.max(1, Math.round((bz - az) / sz)));
+      uniforms.uStripN.value = k + 1;
+    });
+  }
   const material = makeMaterial(false, rimOn ? 'sunk' : null);
   const farMaterial = farOn ? makeMaterial(true, rimOn ? 'sunk' : null) : null;
   const rimMaterial = rimOn ? makeMaterial(false, 'strip') : null;
@@ -1404,7 +1439,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   const group = new THREE.Group();
   group.name = 'terrain';
   group.add(mesh); // the sea is water_view.js
-  const rimMeshes = rimOn ? rimStrips(level, rimMaterial) : [];
+  const rimMeshes = rimOn ? rimStrips(level, rimMaterial, patches) : [];
   for (const r of rimMeshes) group.add(r);
 
   const minSpacing = h.cell * detail.cells;

@@ -350,7 +350,7 @@ async function main() {
   const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far: wantsGroundFar(quality), groundShadow: stage.groundShadow });
   // The far bake (#213, render/ground_far.js) loads after the first frame, so a slow or stalled download never holds up
   // the start; until it is there (or for good, with a console note) the ground shader draws every zoom.
-  let farWhy = 'not loaded yet', farSide = null, farSerial = 0; // farSide: the side whose bake is loaded or on its way
+  let farWhy = 'not loaded yet', farSide = null, farSerial = 0, farRetry = false; // farSide: the side whose bake is loaded or on its way
   /**
    * The far bake of the view's side: a level with a turned camera has one bake per yaw (#221, groundFarFile), the page loads
    * only its own. Called after the first frame (the seat is not known online: side 0's view, which an onlooker keeps), and
@@ -367,9 +367,11 @@ async function main() {
     if (side === farSide) return;
     farSide = side;
     const mine = ++farSerial;
+    let asked = false;
     try {
       if (!stage.renderer.extensions.has('WEBGL_compressed_texture_astc')) throw new Error('this GPU has no ASTC');
-      const far = await loadGroundFar(levelName, { side, maxTexture: stage.renderer.capabilities.maxTextureSize });
+      asked = true;
+      const far = await loadGroundFar(levelName, { side, level, maxTexture: stage.renderer.capabilities.maxTextureSize });
       if (!far) throw new Error(`${levelName} has none`);
       const gl = stage.renderer.getContext();
       for (;;) { // a context lost now or during the upload: again once three.js has set itself up anew
@@ -388,6 +390,7 @@ async function main() {
       }
     } catch (err) {
       farWhy = err.message || String(err);
+      if (asked && mine === farSerial) { farSide = null; farRetry = true; } // a failed download: again at the next match start (turnView)
       console.warn(`groundFar:baked: no far bake (${farWhy}), the ground shader draws at every zoom`);
     }
   }
@@ -602,12 +605,14 @@ async function main() {
   });
   /** The view from behind `side`'s start (null: an onlooker's) on a level that asks for it (render/view_yaw.js, #226). */
   function turnView(side) {
-    const yaw = viewYaw(level, side);
-    if (yaw === rig.yaw) return;
-    rig.setYaw(yaw);
-    terrain.setViewYaw(yaw);
-    if (farSide !== null && farWanted()) loadFar(); // the bake of this yaw (only once the first one was asked for: after the first frame)
-    requestRender();
+    const yaw = viewYaw(level, side), turned = yaw !== rig.yaw;
+    if (turned) {
+      rig.setYaw(yaw);
+      terrain.setViewYaw(yaw);
+    }
+    // the bake of this yaw (only once the first one was asked for: after the first frame), or the one that failed to download
+    if (((turned && farSide !== null) || farRetry) && farWanted()) { farRetry = false; loadFar(); }
+    if (turned) requestRender();
   }
   terrain.setViewYaw(rig.yaw);
   if (sandbox) { // whoever switches the side (the West / East switch, tanky.sandbox.setSide): the view turns with it

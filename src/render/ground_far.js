@@ -64,13 +64,28 @@ export function createFarSwitch({ on, off }) {
  * anything else. One attempt, `timeoutMs` for both files together, outside the art's fetch slots (textures.js) and the
  * loading bar: main.js starts it after the first frame and nothing waits for it.
  */
-export async function loadGroundFar(levelName, { side = 0, maxTexture = Infinity, base = 'levels/', fetchFn = globalThis.fetch.bind(globalThis), timeoutMs = GROUND_FAR_TIMEOUT_MS } = {}) {
+/**
+ * Why a bake's sidecar does not fit the level (a different origin, size or texel: the level changed after the bake), or
+ * null. The runtime draws the shader instead of a bake that would sit shifted or stretched on the ground.
+ */
+export function bakeMisfit(meta, level) {
+  const near = (a, b) => Math.abs(a - b) < 1e-3;
+  if (!(meta.texel > 0) || !(meta.width > 0) || !(meta.height > 0)) return 'its sidecar has no size or texel';
+  if (!near(meta.minX, level.minX) || !near(meta.minZ, level.minZ)) return `its origin (${meta.minX}, ${meta.minZ}) is not the level's (${level.minX}, ${level.minZ})`;
+  const w = meta.width * meta.texel, d = meta.height * (meta.texelZ ?? meta.texel);
+  if (!near(w, level.width) || !near(d, level.depth)) return `it covers ${w} x ${d} m, the level is ${level.width} x ${level.depth} m`;
+  return null;
+}
+
+export async function loadGroundFar(levelName, { side = 0, level = null, maxTexture = Infinity, base = 'levels/', fetchFn = globalThis.fetch.bind(globalThis), timeoutMs = GROUND_FAR_TIMEOUT_MS } = {}) {
   const path = `${base}${levelName}/${groundFarFile(side)}`;
   const opts = { signal: AbortSignal.timeout(timeoutMs), priority: 'low' };
   const head = await fetchFn(`${path}.json`, opts);
   if (head.status === 404) return null;
   if (!head.ok) throw new Error(`${path}.json: HTTP ${head.status}`);
   const meta = await head.json();
+  const misfit = level ? bakeMisfit(meta, level) : null;
+  if (misfit) throw new Error(`${path} does not fit ${levelName}: ${misfit}`); // before the 7 MB download
   if (Math.max(meta.width, meta.height) > maxTexture) throw new Error(`${path} needs a ${Math.max(meta.width, meta.height)} texel texture, this GPU's largest is ${maxTexture}`); // before the 7 MB download
   const file = await fetchFn(`${path}.tktx`, opts);
   if (!file.ok) throw new Error(`${path}.tktx: HTTP ${file.status}`);
