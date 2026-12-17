@@ -105,6 +105,8 @@ TRACK_WIDTH = 2.2  # footpaths to the places beside the roads
 TRACKS = {
     "hut": [(88, 177), (80, 186), (74, 196)],
     "woodcutter": [(79, 100), (70, 88), (59, 73)],
+    "east yard": [(370, 170), (350, 164), (331, 158)],
+    "dunes": [(362, 162), (351, 134), (328, 101)],
     "oasis": [(388, 82), (378, 84), (368, 83)],
 }
 
@@ -126,11 +128,11 @@ WIND = (-0.62, 0.78)  # the way the wind blows: the dunes' steep side faces away
 DUNE_LENGTH, DUNE_HEIGHT = 50.0, 2.7
 DUNE_CALM = (45.0, 115.0, 0.46)  # metres from the east HQ, and the share of their height nearer by
 RIPPLE_LENGTH, RIPPLE_HEIGHT = 2.5, 0.02
-DESERT_SAND = (0.3, 0.78)  # the share of sand in the hollows and on the crests; the rest is earth
-HOME_SAND = (0.42, 0.6)  # the same within HOME_REACH of the east start: as fast on the whole, but no broad slow crests
+DESERT_SAND = (0.2, 0.68)  # the share of sand in the hollows and on the crests; the rest is earth
+HOME_SAND = (0.32, 0.5)  # the same within HOME_REACH of the east start: no broad slow crests
 HOME_REACH = (70.0, 120.0)  # metres
-SALT_FIRM = 0.32  # the salt's share of path: a hard crust, or the whole pan beside the east start drives like loose sand
-DESERT_FIRM = 0.18  # and a share of path, hard-blown sand: too little to see, enough to drive like grass
+SALT_FIRM = 0.37  # the salt's share of path: a hard crust, or the whole pan beside the east start drives like loose sand
+DESERT_FIRM = 0.28  # and a share of path, hard-blown sand: too little to see, enough to drive like grass
 
 # -- props (by hand; every kind and tint of the level stands here) ---------------------------------
 # The village's old fields, furrows still showing: (x, z, half length, half width, rot).
@@ -151,7 +153,7 @@ ROCK_LARGE = ("rock_tor_b", 0.7, (2.0, 1.25, 0.6))
 ROCK_TALL = ("rock_tor_c", 0.75, (2.05, 1.28, 0.62))
 ROCK_FLAT = ("rock_coast_a", 0.85, (2.1, 1.3, 0.63))
 DESERT_ROCKS = [(290, 96, 0.5, ROCK_LARGE), (300, 103, 1.9, ROCK_SMALL), (422, 211, 2.6, ROCK_LARGE), (419, 222, 0.3, ROCK_SMALL),
-                (306, 203, 0.9, ROCK_FLAT), (270, 254, 2.8, ROCK_TALL), (417, 76, 0.2, ROCK_LARGE), (425, 88, 1.2, ROCK_FLAT),
+                (290, 205, 0.9, ROCK_FLAT), (270, 254, 2.8, ROCK_TALL), (419, 66, 0.2, ROCK_LARGE), (426, 91, 1.2, ROCK_SMALL),
                 (409, 254, 1.0, ROCK_TALL), (399, 50, 2.2, ROCK_SMALL)]
 DESERT_TINT = (2.05, 1.3, 0.64)  # loose stones and boulders in the desert
 BED_TINT = (2.2, 1.45, 0.74)  # the riverbed's stones: the same, paler
@@ -184,8 +186,9 @@ ROCKFALL = [(1.2, 2.6, 4, lf.BOULDERS, (1.4, 2.0)), (5.0, 6.6, 4, ["rock_coast_a
 # The small props that stay: every one at least so large, and this share of the rest (World.worth).
 KEEP = {"stone": (1.1, 0.34), "boulder": (0.9, 0.35), "pebbles": (9.0, 0.35), "tuft": (9.0, 0.5), "bush": (0.6, 0.85)}
 # One bush or stone in each stretch that this leaves bare (no 20 x 20 m of open land is empty).
-LONE = [(386, 45, "bush_b"), (128, 115, "bush_a"), (167, 124, "bush_c"), (355, 136, "stone_b"), (153, 123, "bush_b"), (159, 180, "bush_b"), (315, 224, "stone_a"), (342, 232, "stone_c"), (283, 160, "bush_a"), (360, 219, "stone_b"), (390, 244, "bush_c"),
-        (91, 41, "bush_b"), (183, 131, "stone_b"), (371, 225, "bush_a"), (90, 232, "bush_c"), (125, 156, "bush_a"), (44, 216, "bush_c"), (354, 231, "stone_c")]
+LONE = [(386, 45, "bush_b"), (128, 115, "bush_a"), (167, 124, "bush_c"), (361, 138, "stone_b"), (153, 123, "bush_b"), (159, 180, "bush_b"), (315, 224, "stone_a"), (342, 232, "stone_c"), (283, 160, "bush_a"), (360, 219, "stone_b"), (390, 244, "bush_c"),
+        (91, 41, "bush_b"), (183, 131, "stone_b"), (371, 225, "bush_a"), (90, 232, "bush_c"), (125, 156, "bush_a"), (44, 216, "bush_c"), (354, 231, "stone_c"), (284, 74, "stone_a"),
+        (272, 81, "bush_a"), (68, 233, "bush_b"), (413, 50, "bush_c"), (329, 232, "stone_b")]
 YARD = 15.0  # metres of packed earth round an HQ, where no ripples lie
 
 OPENING_VIEW = (236.0, 136.0, 150.0)
@@ -277,6 +280,8 @@ class World:
         for x, z in KNOLLS:  # the bridge's ends
             k = 1.0 - smoothstep(7.0, 40.0, np.hypot(X - x, (Z - z) * 1.15))
             level.raise_grid(level.height + (BRIDGE_DECK - level.height) * k, "set")
+        k = 1.0 - smoothstep(4.0, 22.0, self.near((288, 142)))  # the middle road's rise beside the riverbed, worn down
+        level.raise_grid(level.height + (3.1 - level.height) * k, "set")
         k = 1.0 - smoothstep(5.0, 27.0, self.near((374, 41)))  # the watchtower's rise
         level.raise_grid(1.9 * k * smoothstep(0.0, 10.0, s))
 
@@ -477,7 +482,7 @@ class World:
         level.paint_grid("sand", 0.5 * crust * ridge)
         level.paint_grid("sand", 0.5 * crust * smoothstep(-0.02, 0.3, self.noise("salt veil", 12.0, 3)))
         level.raise_grid(0.04 * crust * ridge)
-        level.paint_grid("path", SALT_FIRM * crust)
+        level.paint_grid("path", np.maximum(SALT_FIRM * crust, 0.2 * (1.0 - smoothstep(0.95, 1.25, edge))))
 
     def polygons(self, size):
         """1 on the borders of a warped Voronoi pattern of cells about `size` metres, 0 inside them."""
@@ -573,7 +578,7 @@ class World:
 
     def roads(self):
         for i, (name, pts) in enumerate(ROADS.items()):
-            lf.path(self.level, pts, ROAD_WIDTH, seed=4440 + i)
+            lf.path(self.level, pts, ROAD_WIDTH + (0.6 if name == "middle east" else 0.0), seed=4440 + i)
         for i, (name, pts) in enumerate(TRACKS.items()):
             lf.path(self.level, pts, TRACK_WIDTH, seed=4460 + i)
         # The kit's path edges have a green lip: not in the desert.

@@ -9,9 +9,9 @@
     {"kind":"heap","x":241,"z":222,"heading":2.576,"group":"yard"},
     {"kind":"bars","x":244,"z":246,"heading":-2.074,"group":"yard"},
     {"kind":"heap","x":231,"z":36,"heading":1.1,"group":"yard"},
-    {"kind":"bars","x":241,"z":166,"heading":-1.2,"group":"yard"},
+    {"kind":"bars","x":236,"z":166,"heading":-1.2,"group":"yard"},
     {"kind":"car","x":126,"z":128,"heading":0.537,"group":"route","pair":1},
-    {"kind":"car","x":336,"z":136,"heading":1.883,"group":"route","pair":1},
+    {"kind":"car","x":333,"z":135,"heading":1.883,"group":"route","pair":1},
     {"kind":"bars","x":136,"z":128,"heading":-0.853,"group":"route","pair":2},
     {"kind":"bars","x":314,"z":166,"heading":-2.09,"group":"route","pair":2},
     {"kind":"car","x":110,"z":64,"heading":0.66,"group":"scout","pair":3},
@@ -21,6 +21,6 @@
     {"kind":"heap","x":186,"z":216,"heading":2.46,"group":"scout","pair":5},
     {"kind":"heap","x":300,"z":219,"heading":-2.925,"group":"scout","pair":5},
     {"kind":"car","x":172,"z":66,"heading":0.471,"group":"scout","pair":6},
-    {"kind":"car","x":286,"z":72,"heading":1.397,"group":"scout","pair":6}
+    {"kind":"car","x":278,"z":69,"heading":1.397,"group":"scout","pair":6}
   ]
 }
