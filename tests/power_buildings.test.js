@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { BUILDINGS, modelName, maskName } from '../src/render/model_files.js';
-import { CRANE, POWER_MODELS, craneAt, powerLook } from '../src/render/power_look.js';
+import { CRANE, LAMP, POWER_MODELS, craneAt, lampPulse, powerLook, worldOf } from '../src/render/power_look.js';
+import { FX_PRESET, K, createFx, emitChimney, setThin, stepFx } from '../src/render/combat_fx.js';
 import { nodeTriangles, readGlb, readMask } from './helpers/glb.js';
 
 const LIMITS = { tank_works: [7000, 2500, 1000], plant: [6000, 2500, 900] };
@@ -85,11 +86,56 @@ test('the crane stays on its runway, stops without power, and starts and ends ev
   assert.ok(fastest < CRANE.speed * 1.6, `${fastest} m/s`);
 });
 
-test('what a power building shows: rising, at work, without power, a ruin', () => {
-  assert.deepEqual(powerLook({ built: 0.4 }), { lights: false, moving: false, flag: true, drop: 0 });
-  assert.deepEqual(powerLook({ built: 1 }), { lights: true, moving: true, flag: true, drop: 0 });
-  assert.deepEqual(powerLook({ built: 1, powered: false }), { lights: false, moving: false, flag: true, drop: 0 });
-  const ruin = powerLook({ built: 1, ruin: true, powered: true });
-  assert.equal(ruin.lights || ruin.moving || ruin.flag, false);
-  assert.ok(ruin.drop > 0);
+test('what a power building shows: a Plant works only while it feeds a building, a Tank Works while it has power; never rising or as a ruin', () => {
+  const off = { works: false, lights: false, flag: true, drop: 0 }, on = { ...off, works: true, lights: true };
+  assert.deepEqual(powerLook('plant', { built: 1, feeds: 2 }), on);
+  assert.deepEqual(powerLook('plant', { built: 1, feeds: 0 }), off, 'no cable, or a cut one');
+  assert.deepEqual(powerLook('plant', { built: 1 }), off, 'nothing known: not at work');
+  assert.deepEqual(powerLook('plant', { built: 0.9, feeds: 1 }), off);
+  assert.deepEqual(powerLook('tank_works', { built: 1, powered: true }), on);
+  assert.deepEqual(powerLook('tank_works', { built: 1, powered: false }), off);
+  assert.deepEqual(powerLook('tank_works', { built: 0.4, powered: true }), off);
+  for (const id of ['plant', 'tank_works']) {
+    const ruin = powerLook(id, { built: 1, ruin: true, powered: true, feeds: 3 });
+    assert.deepEqual([ruin.works, ruin.lights, ruin.flag], [false, false, false]);
+    assert.ok(ruin.drop > 0);
+  }
+});
+
+test('the working lamp: about once in two seconds, never quite dark, over its glass in every level; no red lamps', () => {
+  const levels = Array.from({ length: 200 }, (_, k) => lampPulse(k * LAMP.period / 200));
+  assert.ok(Math.max(...levels) > 0.99 && Math.min(...levels) >= LAMP.low - 1e-9 && Math.min(...levels) < LAMP.low + 0.02);
+  assert.ok(Math.abs(lampPulse(0.3) - lampPulse(0.3 + LAMP.period)) < 1e-9);
+  for (const [id, m] of Object.entries(POWER_MODELS)) {
+    for (const lod of [1, 2, 3]) { // the glass stands where the light is drawn, and nothing of the base but its own cap is higher there
+      const near = nodeTriangles(name(id, lod), 'base').flatMap((t) => t.p).filter((p) => Math.hypot(p[0] - m.lamp.u, p[2] - m.lamp.v) < 0.35 && p[1] > m.lamp.y - 1);
+      const top = Math.max(...near.map((p) => p[1]));
+      assert.ok(top > m.lamp.y && top < m.lamp.y + 0.35, `${id} lod${lod}: ${top}`);
+    }
+  }
+});
+
+test('worldOf: u along the heading, v to its right, y over the floor', () => {
+  const p = worldOf({ u: 2, v: 1, y: 3 }, { x: 10, z: 20, heading: Math.PI / 2 }, 5);
+  for (const [k, v] of Object.entries({ x: 9, y: 8, z: 22 })) assert.ok(Math.abs(p[k] - v) < 1e-9, k);
+});
+
+test('a chimney: six Plants and six Tank Works at once stay inside the lane on every preset, the steam rises well over the rim and drifts with the wind', () => {
+  const rng = (s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (const preset of Object.values(FX_PRESET)) {
+    const fx = createFx({ scale: preset.scale }), rand = rng(7), lane = fx.matte.lanes.chimney;
+    setThin(fx, preset.thinFloor);
+    let most = 0;
+    for (let t = 0; t < 30; t += 0.05) {
+      for (let k = 0; k < 6; k++) { emitChimney(fx, { x: k * 100, y: 6.1, z: 0, r: 1.35, tone: 'steam' }, 0, 0.05, rand); emitChimney(fx, { x: k * 100, y: 12, z: 50, r: 0.66, tone: 'stack' }, 0, 0.05, rand); }
+      stepFx(fx, 0.05, rand);
+      most = Math.max(most, fx.matte.kind.slice(lane.start, lane.start + lane.size).filter((k) => k >= 0).length);
+    }
+    assert.ok(most < lane.size, `${most} of ${lane.size}`);
+    if (preset.scale < 1) continue;
+    let top = 0, drift = 0;
+    for (let i = lane.start; i < lane.start + lane.size; i++) if (fx.matte.kind[i] === K.steam) { top = Math.max(top, fx.matte.y[i]); drift = Math.max(drift, fx.matte.x[i] - Math.round(fx.matte.x[i] / 100) * 100); }
+    assert.ok(top > 14 && top < 30, `${top} m high`);
+    assert.ok(drift > 2, `${drift} m with the wind`);
+  }
 });

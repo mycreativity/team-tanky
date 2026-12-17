@@ -70,15 +70,51 @@ export function tankLodDistanceFor(mode, heightPx) {
   if (mode !== 'screen' || !(heightPx > 0)) return LOD_DISTANCE;
   return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
 }
+// Units and buildings with a third level (#238, model_files.js LOD3): near, medium, far. The valley zooms from 50 to
+// 200 m of view width (#229), so on a phone (852 x 393) the camera is 43 to 172 m from the focus and the old 300 m
+// switch would never show a far model. The switches are therefore set by size on screen, as screenDistanceFor does:
+// the pixels per metre a model has on the phone (a drawing buffer PHONE_DRAW_HEIGHT high) at LOD3_PHONE_MID and
+// LOD3_PHONE_FAR, on any other canvas at the distance that gives the same pixels per metre. So a laptop keeps the
+// near and medium models longer. On medium and low the far switch is never later than the distance of the widest
+// view (LOD3_CAP_VIEW_WIDTH, 200 m), so the far model is used; on high it may lie beyond it, out of use.
+// Models without an lod3 keep the 300 m switch (tankLodDistanceFor) and are not touched by any of this.
+export const PHONE_DRAW_HEIGHT = 786; // drawing-buffer pixels of a phone in landscape: 393 CSS px at the medium preset's pixel ratio of 2
+export const LOD3_PHONE_MID = 80, LOD3_PHONE_FAR = 140; // metres from the camera on that phone: near to medium, medium to far
+export const LOD3_CAP_VIEW_WIDTH = 200; // metres of view width: the widest view of the valley (zoomLimits, #229)
+export const MID_BEFORE_FAR = 0.8; // the medium switch is at most this share of the far switch
+const TAN_HALF_VFOV = Math.tan(15 * Math.PI / 180); // camera_rig.js: the vertical field of view is 30 degrees
+
+/** The camera's distance (m) for a view `width` metres wide on a canvas of `aspect` (camera_rig.js viewDistance). */
+export function viewDistanceFor(width, aspect) {
+  return width / (2 * aspect * TAN_HALF_VFOV);
+}
+
+/**
+ * The near-to-medium and medium-to-far switches {mid, far} (m from the camera) of a model with an lod3, for `geometry`
+ * ('screen': medium and low, 'full': high), the drawing height `heightPx` (the canvas's CSS height times the preset's
+ * pixel-ratio cap) and the canvas's `aspect` (width / height). See above.
+ */
+export function lod3DistancesFor(geometry, heightPx, aspect) {
+  const k = heightPx > 0 ? heightPx / PHONE_DRAW_HEIGHT : 1;
+  let far = LOD3_PHONE_FAR * k;
+  if (geometry === 'screen' && aspect > 0) far = Math.min(far, viewDistanceFor(LOD3_CAP_VIEW_WIDTH, aspect));
+  return { mid: Math.min(LOD3_PHONE_MID * k, far * MID_BEFORE_FAR), far };
+}
+
 /**
  * The level of detail at camera distance `d` (m), for the frame-rate readout (#211): {trees: 'near'|'mid'|'far'|'imp',
  * rocks: 'near'|'mid'|'far', units: 'near'|'far'}, against the switches main.js sets: `mid` (screenDistanceFor; since #217
  * the big rocks and the buildings in MID_KINDS switch there with the trees; what has no mid model, such as the small stones,
- * stays near), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank` (tankLodDistanceFor). It says what a prop or unit at that distance shows; further ones can already be one level on.
+ * stays near), `far` (farDistanceFor), `imp` (impostorDistanceFor; Infinity without impostors) and `tank` (tankLodDistanceFor).
+ * It says what a prop or unit at that distance shows; further ones can already be one level on. `units` is what a unit
+ * with two levels shows. With `lod3` ({mid, far}, lod3DistancesFor; only while some model has an lod3) the result also has
+ * `units3`: 'near'|'mid'|'far', what a unit or building with three levels shows.
  */
-export function lodLevelsAt(d, { mid = Infinity, far = LOD_DISTANCE, imp = Infinity, tank = LOD_DISTANCE } = {}) {
+export function lodLevelsAt(d, { mid = Infinity, far = LOD_DISTANCE, imp = Infinity, tank = LOD_DISTANCE, lod3 = null } = {}) {
   const rocks = d >= far ? 'far' : d >= mid ? 'mid' : 'near';
-  return { trees: d >= imp ? 'imp' : rocks, rocks, units: d >= tank ? 'far' : 'near' };
+  const out = { trees: d >= imp ? 'imp' : rocks, rocks, units: d >= tank ? 'far' : 'near' };
+  if (lod3) out.units3 = d >= lod3.far ? 'far' : d >= lod3.mid ? 'mid' : 'near';
+  return out;
 }
 export const CLEAR_SOFT = 0.75; // metres either side of the sun-clear height
 export const DETAIL_CELL = 32; // metres; detail props are gathered in cells of this size

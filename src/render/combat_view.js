@@ -51,7 +51,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -90,6 +90,8 @@ const COLORS = {
   wisp: ['#b4b0aa', '#d2cfca'], // light grey
   dsmoke: ['#1d1a18', '#55504b'], // thick, near black
   puff: ['#9a958d', '#c4c0b9'], // the grey smoke hanging after a Beetle's shot (#143) or a cannon tank's (#146)
+  steam: ['#ffffff', '#f3f6f7'], // a Plant's cooling tower (#240)
+  stack: ['#7d7a75', '#a5a29c'], // a Tank Works' chimney
   spark: ['#ffd890', '#ff7a28'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
@@ -487,6 +489,7 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  let chimneys = []; // #240: the mouths that give steam or smoke now
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
   const _dir = new THREE.Vector3();
@@ -530,6 +533,7 @@ export function createCombatView(stage, level, opts = {}) {
     if (dt > 0) {
       markLanes();
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
+      for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();
     }
@@ -571,9 +575,12 @@ export function createCombatView(stage, level, opts = {}) {
     syncSoot(list) {
       for (let k = 0; k < list.length; k++) stampSoot(list[k].x, list[k].z, list[k].r);
     },
+    /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
+    setChimneys(list) { chimneys = list; },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
+      chimneys = [];
       smoking = 0;
       stamped.clear();
       sooted.clear();
@@ -585,6 +592,6 @@ export function createCombatView(stage, level, opts = {}) {
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a wreck smokes or a hurt tank smokes (the page keeps drawing). */
-    get active() { return smoking > 0 || fxActive(fx); },
+    get active() { return smoking > 0 || chimneys.length > 0 || fxActive(fx); },
   };
 }

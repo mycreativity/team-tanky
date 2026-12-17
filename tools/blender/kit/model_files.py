@@ -6,7 +6,8 @@ One folder per unit and per building under assets/models/, every file named afte
     assets/models/units/<id>/<id>_lod<N>_mask.png    a mask is named after the level it was baked for (lod2 uses lod1's)
     assets/models/buildings/<id>/...                 the same for buildings
     assets/ui/units/<id>.png, assets/ui/buildings/<id>.png   the buy pictures
-lod0 is the most detailed (hub), lod1 the match model, lod2 the far one. A "name" is the path under assets/models/ without
+lod0 is the most detailed (hub), lod1 the match model, lod2 the far one; a model in LOD3 (#238) has a third match level: lod1 near,
+lod2 medium, lod3 far, the last with its own triangle limit. A "name" is the path under assets/models/ without
 its extension (`units/heavy/heavy_lod1`), as in the game. The scripts in this folder keep their own kind names (`tank_heavy`,
 `base_hq`, `workshop`); `unit_id` turns `tank_heavy` into the id `heavy`.
 """
@@ -14,10 +15,25 @@ its extension (`units/heavy/heavy_lod1`), as in the game. The scripts in this fo
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-MODELS = os.path.join(ROOT, "assets", "models")
+MODELS = os.environ.get("TANKY_MODELS_DIR") or os.path.join(ROOT, "assets", "models")  # TANKY_MODELS_DIR: write somewhere else (a try-out, never the committed files)
 UI = os.path.join(ROOT, "assets", "ui")
 UNITS, BUILDINGS = "units", "buildings"
 SHARED = "units/_shared"
+
+# The models with a third match level (#238), as "<group>/<id>": its triangle limit. The twin of src/render/model_files.js LOD3
+# (tests/model_files.test.js keeps the two equal): the game asks for an lod3 file only for these, and the exporters write,
+# limit and verify one only for these.
+LOD3 = {"buildings/tank_works": 1000, "buildings/plant": 900}
+
+
+def has_lod3(group, ident):
+    """True when the model `ident` of `group` declares an lod3."""
+    return "%s/%s" % (group, ident) in LOD3
+
+
+def lod3_limit(group, ident):
+    """The triangle limit of a model's lod3 (KeyError when it declares none)."""
+    return LOD3["%s/%s" % (group, ident)]
 
 
 # The path helpers below are for the exporters, which write: each makes the file's folder as it returns the path.
@@ -64,6 +80,16 @@ def buy_picture(group, ident):
 
 
 def building_glb(name):
-    """The .glb of a building's exported name as base_hq.py and buildings.py write it: `workshop` is lod1, `workshop_far` lod2."""
-    far = name.endswith("_far")
-    return glb(model_name(BUILDINGS, name[:-4] if far else name, 2 if far else 1))
+    """The .glb of a building's exported name as base_hq.py and buildings.py write it: `workshop` is lod1, `workshop_far` lod2,
+    `workshop_far3` lod3 (a model that declares one, LOD3)."""
+    return glb(model_name(BUILDINGS, building_base(name), building_lod(name)))
+
+
+def building_lod(name):
+    """The level of a building's exported name: `workshop` 1, `workshop_far` 2, `workshop_far3` 3."""
+    return 3 if name.endswith("_far3") else 2 if name.endswith("_far") else 1
+
+
+def building_base(name):
+    """`workshop_far3` -> `workshop`."""
+    return name[:-5] if name.endswith("_far3") else name[:-4] if name.endswith("_far") else name

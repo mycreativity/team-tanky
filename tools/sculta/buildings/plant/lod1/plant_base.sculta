@@ -56,3 +56,6 @@ p5_fence = [box(0.06, 0.06, 1.2, at=(x, y, 0.7)) for (x, y) in [(4.9, -4.0), (4.
 p7_switch = box(1.0, 0.7, 1.3, at=(-0.35, -2.1, 0.75)) | bevel(top_rim, 0.06) | mat("p7_xformer", color=(0.42, 0.45, 0.43))
 p6_switch_panel = box(0.7, 0.05, 0.7, at=(-0.35, -2.47, 0.85)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
 p6_vent_band = cyl(0.29, 0.7, segs=10, at=(-0.85, 4.15, 7.9)) | smooth(40) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the working lamp: green glass on a short mast; the game lights it (src/render/signal_lamps.js at POWER_MODELS.lamp)
+p5_signal_mast = [cyl(0.09, 0.4, segs=8, at=(1.5, 1.5, 8.6)), cyl(0.26, 0.08, segs=10, at=(1.5, 1.5, 8.82)), cyl(0.26, 0.08, segs=10, at=(1.5, 1.5, 9.32))] | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_signal = cyl(0.21, 0.44, segs=10, at=(1.5, 1.5, 9.07)) | smooth(40) | mat("p5_signal", color=(0.12, 0.23, 0.16))

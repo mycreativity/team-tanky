@@ -17,12 +17,13 @@ import { cross, mix, nodeTriangles, readGlb, readMask, sampleMask } from './help
 const near = (id) => modelName(GROUP, id, 1), far = (id) => modelName(GROUP, id, 2), maskOf = (id) => maskName(GROUP, id, 1); // models/buildings/<id>/<id>_lod1, _lod2, _lod1_mask
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
-const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq'];
-const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024 };
+const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq', 'tank_works', 'plant'];
+const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024, tank_works: 1024, plant: 1024 };
 const PAINTED = new Set([0, 2, 3]);
 const MARKED_METAL = 7;
 
-const meshNodes = (name) => readGlb(name).json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name);
+// Without the flag (#240): its cloth (_PART 6, never masked) has UVs of its own and its sticker plates a TEXCOORD_1: tests/power_buildings.test.js
+const meshNodes = (name) => readGlb(name).json.nodes.filter((n) => n.mesh !== undefined && n.name !== 'flag').map((n) => n.name);
 const normalOf = (t) => {
   const c = cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]));
   const len = Math.hypot(...c);
@@ -74,7 +75,7 @@ for (const model of BUILDINGS) {
   test(`paint: ${model} (near and far): every mesh carries TEXCOORD_0 and TEXCOORD_1, (-1, -1) everywhere (no number plates); _PART 0..7`, () => {
     for (const name of [near(model), far(model)]) {
       const { json } = readGlb(name);
-      for (const node of json.nodes.filter((n) => n.mesh !== undefined)) {
+      for (const node of json.nodes.filter((n) => meshNodes(name).includes(n.name))) {
         for (const prim of json.meshes[node.mesh].primitives) assert.deepEqual(Object.keys(prim.attributes).sort(), ATTRIBUTES_MASKED, `${name} ${node.name} attributes`);
         for (const t of nodeTriangles(name, node.name)) {
           assert.ok(t.part >= 0 && t.part <= 7, `${name} ${node.name} _PART ${t.part}`);

@@ -149,7 +149,7 @@ test('friendly splash: own units take friendly x the splash; auto-fire never pic
   const scene = (own) => {
     const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
     k.tanks = [
-      createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), // the Scorpion and its spotter
+      createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), // the Scorpion and its spotter
       createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 }), // the nearer enemy, with ...
       createTank({ id: 3, side: 1, kind: 'light', x: 262, z: 120 }), // ... the same price as this one
       ...(own ? [createTank({ id: 4, side: 0, kind: 'heavy', x: 200.5, z: 230 })] : []), // an own Bison right beside the nearer one
@@ -182,7 +182,7 @@ test('friendly splash: own units take friendly x the splash; auto-fire never pic
 test('a kept auto pick is scored again: own units that walk into its blast while the pod turns make it pick again, not fire (friendly share > 0)', () => {
   const run = (share) => {
     const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
-    k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }),
+    k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }),
       createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 }), createTank({ id: 4, side: 0, kind: 'heavy', x: 120, z: 180 })];
     k.nextId = 1000;
     const t = k.tanks[0];
@@ -210,7 +210,7 @@ test('a kept auto pick is scored again: own units that walk into its blast while
 
 test('auto-fire never picks a point that scores 0, whatever the friendly share (a damage factor of 0 against every target)', () => {
   const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
-  k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 })];
+  k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 })];
   const t = k.tanks[0];
   t.deploy = 2; t.unfold = 1;
   assert.equal(autoAim(k, t).id, 2);

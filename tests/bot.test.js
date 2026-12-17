@@ -56,8 +56,7 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
-        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' || o.type === 'fire' ? { x: o.x, z: o.z } : o.type === 'auto' || o.type === 'deploy' ? { on: o.on } : o.type === 'repair' ? {} : { target: o.target }) };
-        if (o.type === 'fire') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind === 'artillery'), 'fire orders list only Scorpions');
+        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'auto' || o.type === 'deploy' ? { on: o.on } : o.type === 'repair' ? {} : { target: o.target }) };
         if (o.type === 'attack') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind !== 'salvage'), 'attack orders list no salvage ids');
         assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);
         for (const id of o.ids) {

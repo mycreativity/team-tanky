@@ -1,6 +1,5 @@
 // Experience ranks (issue #169, part of #159). Every unit counts the value it destroyed (`killValue`): a unit at its price
-// (RULES.cost), a placed building at its cost (RULES.structure.<kind>.cost), the HQ at RULES.artillery.hqValue (valueOf, the same
-// worth the Scorpion's auto-fire weighs). The shooter of the last hit gets it all: a direct hit, a splash (a Beetle's shell, a
+// (RULES.cost), a placed building at its cost (RULES.structure.<kind>.cost), the HQ at RULES.rank.hqValue (valueOf). The shooter of the last hit gets it all: a direct hit, a splash (a Beetle's shell, a
 // Scorpion rocket), whichever shell took the last hit point (combat.js `dead` with `by`, hq.js damageHq, structures.js
 // damageStructure). Only a unit of the other side is credited, alive or dying in the same step (a mutual kill counts; it raises
 // no 'rank' event); a turret or the HQ launcher has no rank, a shooter dead before this step gets nothing, and an own unit killed
@@ -14,9 +13,9 @@ import { RULES } from './rules.js';
 
 export const RANK_MAX = 3;
 
-/** What destroying `o` is worth: a unit's price, a placed building's cost, the HQ's RULES.artillery.hqValue. */
+/** What destroying `o` is worth: a unit's price, a placed building's cost, the HQ's RULES.rank.hqValue. */
 export function valueOf(o) {
-  if (o.id < 0) return RULES.artillery.hqValue;
+  if (o.id < 0) return RULES.rank.hqValue;
   return RULES.structure[o.kind]?.cost ?? RULES.cost[o.kind] ?? 0;
 }
 
