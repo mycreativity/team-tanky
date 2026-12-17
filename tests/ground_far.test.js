@@ -51,7 +51,12 @@ for (const name of baked) for (const [side, stem] of bakesOf(name)) {
     const level = JSON.parse(read(`levels/${name}/level.json`));
     assert.deepEqual([meta.minX, meta.minZ], level.origin);
     assert.ok(Math.abs(meta.width * meta.texel - level.size[0]) < 1e-6 && Math.abs(meta.height * (meta.texelZ ?? meta.texel) - level.size[1]) < 1e-6, 'the bake covers the level exactly');
+    // what the bake tool writes by itself (bake_ground_far.mjs): metres over texels, as it divides them, z apart only when it differs
     const t = parseTktx(read(`levels/${name}/${stem}.tktx`));
+    assert.ok(Math.abs(meta.texel - level.size[0] / t.width) < 1e-12, 'texel is the level width over the image width');
+    const texelZ = level.size[1] / t.height;
+    if (Math.abs(texelZ - meta.texel) > 1e-9) assert.ok(Math.abs(meta.texelZ - texelZ) < 1e-12, 'texelZ is the level depth over the image height');
+    else assert.equal(meta.texelZ, undefined, 'no texelZ where the texels are square');
     assert.deepEqual([t.width, t.height, t.layers, t.srgb], [meta.width, meta.height, 1, true]);
     assert.deepEqual([t.blockX, t.blockY], meta.block);
   });

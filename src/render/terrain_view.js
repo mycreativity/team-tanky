@@ -641,6 +641,7 @@ export function turnedGround() {
 const FIELD_FADE = 22, FIELD_FOG_DIM = 0.6; // metres; how dark the haze is before the fog of war's treatment
 const FIELD_PARS = /* glsl */ `
 uniform vec4 uLevelRect; // minX, minZ, maxX, maxZ
+uniform vec3 uEdgeColor; // the level's own edge ground as one flat colour (edgeColour)
 float fieldOutside() { // 0 on the level, 1 from FIELD_FADE metres outside it
   return min(length(max(max(uLevelRect.xy - vTerrain.xz, vTerrain.xz - uLevelRect.zw), 0.0)) / ${FIELD_FADE.toFixed(1)}, 1.0);
 }
@@ -654,6 +655,19 @@ vec3 fieldHaze() {
   }
   return haze;
 }
+`;
+// Beside the level the ground is a calm continuation, a plateau in the haze: flat (no slope shading), and one flat colour,
+// the mean of the level's own edge (edgeColour), not the level's maps mirrored (mirrored rock faces, mirrored shading).
+// The weight goes 0 to 1 within FIELD_FLAT metres of the edge. After ALBEDO_BEGIN and the albedo, before the wear albedo.
+const FIELD_FLAT = 4.0;
+const FIELD_NORMAL = /* glsl */ `
+  float flatness = smoothstep(0.0, ${FIELD_FLAT.toFixed(1)} / ${FIELD_FADE.toFixed(1)}, fieldOutside());
+  terrainN = normalize(mix(terrainN, vec3(0.0, 1.0, 0.0), flatness));
+`;
+const FIELD_ALBEDO = /* glsl */ `
+  diffuseColor.rgb = mix(diffuseColor.rgb, uEdgeColor, flatness);
+  waterMask *= 1.0 - flatness;
+  gWet *= 1.0 - flatness;
 `;
 const FIELD_SKIP = /* glsl */ `
   float outside = fieldOutside();
@@ -1161,6 +1175,25 @@ function dataTexture(data, width, height, format, type) {
   return t;
 }
 
+/** The mean paint of the level's outermost EDGE_RING metres, as one colour (FIELD_ALBEDO): the ground's flat colours by its weights. */
+const EDGE_RING = 6;
+export function edgeColour(level, colours) {
+  const g = level.ground, w = Math.max(1, Math.round(EDGE_RING / g.cell));
+  const rgb = GROUND.map((n) => new THREE.Color(colours[n]));
+  const sum = new Float64Array(8);
+  let n = 0;
+  for (let z = 0; z < g.nz; z++) {
+    for (let x = 0; x < g.nx; x++) {
+      if (x >= w && x < g.nx - w && z >= w && z < g.nz - w) { x = g.nx - w - 1; continue; } // the middle: next to the right edge
+      for (let k = 0; k < 8; k++) sum[k] += g.data[(z * g.nx + x) * 8 + k];
+      n++;
+    }
+  }
+  const total = sum.reduce((a, b) => a + b, 0) || 1, out = new THREE.Color(0, 0, 0);
+  rgb.forEach((c, k) => { out.r += c.r * sum[k] / total; out.g += c.g * sum[k] / total; out.b += c.b * sum[k] / total; });
+  return out;
+}
+
 /** On a level with a `field`: the ground's maps go on mirrored beside the level (FIELD_PARS). Before their first upload. */
 function mirrorOutside(uniforms) {
   for (const k of ['uHeight', 'uGroundA', 'uGroundB', 'uBake', 'uWater', 'uPathDir']) {
@@ -1280,6 +1313,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
 
   const turned = !!level.camera, field = !!level.field; // a turned view, and ground beside the level (above)
   if (turned) uniforms.uViewTurn = { value: new THREE.Vector2(1, 0) };
+  if (field) uniforms.uEdgeColor = { value: level.ground ? edgeColour(level, groundColorsOf(level)) : new THREE.Color(0.4, 0.4, 0.3) };
   if (field) uniforms.uLevelRect = { value: new THREE.Vector4(level.minX, level.minZ, level.minX + level.width, level.minZ + level.depth) };
   if (field) mirrorOutside(uniforms);
 
@@ -1296,7 +1330,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
         : (ground && (quality.textures === 'lite' || light) ? '#define GROUND_LITE\n' : '') + (ground && light ? '#define GROUND_LIGHT\n' : '') + (ground ? TEXTURE_PARS : '');
       const albedo = farAlbedo ? (turned ? turnedGround().far : ALBEDO_FAR) : ground ? (turned ? turnedGround().painted : ALBEDO_PAINTED) : ALBEDO_FLAT;
       shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + (groundShadow ? GROUND_SHADOW_PARS : '') + FLAT_PARS + (turned ? TURN_PARS : '') + pars + (field ? FIELD_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
-        .replace('#include <color_fragment>', ALBEDO_BEGIN + albedo + (wear ? (light ? WEAR_ALBEDO_LIGHT : wearAlbedo(!!ground)) : ''))
+        .replace('#include <color_fragment>', ALBEDO_BEGIN + (field ? FIELD_NORMAL : '') + albedo + (field ? FIELD_ALBEDO : '') + (wear ? (light ? WEAR_ALBEDO_LIGHT : wearAlbedo(!!ground)) : ''))
         .replace('#include <lights_fragment_begin>', (groundShadow ? TERRAIN_GLSL.lightMask : LIGHT) + (ground ? (turned ? turnedGround().water : WATER) : '') + (wear && !light ? WEAR_LIGHT : ''))
         .replace('#include <lights_fragment_maps>', '')
         .replace('#include <lights_fragment_end>', '')

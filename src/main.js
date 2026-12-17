@@ -354,8 +354,13 @@ async function main() {
   /**
    * The far bake of the view's side: a level with a turned camera has one bake per yaw (#221, groundFarFile), the page loads
    * only its own. Called after the first frame (the seat is not known online: side 0's view, which an onlooker keeps), and
-   * again by turnView when the seat turns the view; the old bake draws until the new one is there.
+   * again by turnView when the seat turns the view (farWanted: not before the seat is known); the old bake draws until the new one is there.
    */
+  /**
+   * A level with one bake per side (a turned camera) loads none for the start screen, and online waits until a match is
+   * up, so the seat (or the onlooker's side 0) is known: a page never downloads both sides' bakes. Other levels: always.
+   */
+  const farWanted = () => sandbox || !level.camera || !play || play.lobbyState === 'playing' || play.lobbyState === 'ended';
   async function loadFar() {
     if (!terrain.farMaterial) return;
     const side = level.camera && rig.yaw === viewYaw(level, 1) && rig.yaw !== viewYaw(level, 0) ? 1 : 0;
@@ -601,7 +606,7 @@ async function main() {
     if (yaw === rig.yaw) return;
     rig.setYaw(yaw);
     terrain.setViewYaw(yaw);
-    if (farSide !== null) loadFar(); // the bake of this yaw (only once the first one was asked for: after the first frame)
+    if (farSide !== null && farWanted()) loadFar(); // the bake of this yaw (only once the first one was asked for: after the first frame)
     requestRender();
   }
   terrain.setViewYaw(rig.yaw);
@@ -817,7 +822,7 @@ async function main() {
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
-    loadFar(); // likewise
+    if (farWanted()) loadFar(); // likewise
     updateHud(performance.now());
     if (panelOpen) {
       const info = stage.renderer.info.render;
