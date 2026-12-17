@@ -59,6 +59,9 @@ export function createJourney({
   }
   const pushPlayer = (player, except) => push(player.id, { type: 'player', player }, except);
 
+  /** What comes after an answer or a welcome has gone out: a failure must not reach take(), or the lobby would get the message. */
+  function safely(what, fn) { try { fn(); } catch (err) { log(`journey: after ${what}: ${err.message}`); } }
+
   function welcome(conn, c, resume = null) {
     let player = null, battle = null, results = [];
     c.off = !players || c.old;
@@ -84,7 +87,7 @@ export function createJourney({
       type: 'welcome', token: c.token, protocol: PROTOCOL_VERSION, side: null, state: c.off ? MAINTENANCE : HUB, level: null, ...(info && { rules: info }),
       player, catalog: catalog(), battle, results,
     });
-    if (!c.off) manager?.hello(conn, c.id, resume);
+    if (!c.off) safely('a hello', () => manager?.hello(conn, c.id, resume));
   }
 
   const newToken = () => crypto.randomBytes(24).toString('base64url');
@@ -101,7 +104,7 @@ export function createJourney({
     const { changed, after, ...rest } = out;
     send(conn, { type: 'answer', id: msg.id, ok: !out.error, ...rest });
     if (changed) pushPlayer(out.player, conn);
-    after?.();
+    if (after) safely(msg.do, after);
   }
 
   return {

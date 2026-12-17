@@ -211,13 +211,12 @@ export function createManager({
   /** Ends the battles in `list` (b.over: what is known of the end; no winner and nobody left: the server's doing, no defeat). */
   function end(list) {
     const entries = [];
+    for (const b of list) { battles.delete(b.id); for (const s of humans(b)) battleOf.delete(s.player); } // first: nobody may stay stuck in it
     for (const b of list) {
-      battles.delete(b.id);
       const { match: m, result: r, left } = b.over;
       const winner = r ? r.winner : left !== null ? 1 - left : null;
       const reason = left !== null ? 'left' : r ? REASONS[r.reason] ?? 'buildings' : 'server';
       for (const s of humans(b)) {
-        battleOf.delete(s.player);
         for (const conn of s.conns) {
           const w = rooms.get(conn)?.welcome;
           rooms.delete(conn);

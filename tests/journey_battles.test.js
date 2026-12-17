@@ -486,6 +486,18 @@ test('a store that fails: the result is stored and sent later, once', async (t) 
   assert.deepEqual(size(env), nothing);
 });
 
+test('a store that fails while an opponent is looked for: the ask is still ours, and the search goes on when it works again', async (t) => {
+  const env = await setup(t);
+  const a = env.join('Marten');
+  env.players.db.exec('ALTER TABLE computers RENAME TO away');
+  env.search(a, 'computer'); // say() must not throw: server/main.js would then hand the message to today's lobby
+  assert.equal(count(a, 'found'), 0);
+  assert.ok(env.logs.length > 0);
+  env.players.db.exec('ALTER TABLE away RENAME TO computers');
+  env.pass(0.3);
+  assert.equal(count(a, 'found'), 1);
+});
+
 test('a battle that breaks ends without a defeat, and the others go on', async (t) => {
   const env = await setup(t);
   const [a, b, c, d] = NAMES.map((n) => env.join(n));
