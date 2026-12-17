@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
-import { UNIT_KINDS } from '../src/sim/kinds.js';
+import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { allows, botLoadout } from '../src/sim/loadout.js';
@@ -59,13 +59,15 @@ test('maskOf: a buy outside the loadout, a Workshop with nothing to make there, 
   for (const [i, a] of ACTIONS.entries()) {
     if (BUY_KIND[a]) assert.equal(kept[i], free[i] && ['buggy', 'lynx', 'salvage'].includes(BUY_KIND[a]), a);
   }
+  // Which building makes what comes from kinds.js (main: the HQ makes the Lynx; base building #224: the Tank Works), never typed here.
   const at = (a) => ACTIONS.indexOf(a);
   assert.equal(free[at('place_workshop')], true);
-  assert.equal(kept[at('place_workshop')], false, 'nothing of the loadout is made at the Workshop');
-  assert.equal(maskOf({ ...f, loadout: ['heavy'] })[at('place_workshop')], true);
+  for (const kind of UNIT_KINDS.filter((k) => KINDS[k].level)) {
+    assert.equal(maskOf({ ...f, loadout: [kind] })[at('place_workshop')], KINDS[kind].buyAt === 'workshop', `place_workshop with only ${kind}`);
+  }
   const ws = { built: 1, level: 1, upgrade: 0 };
   assert.equal(maskOf({ ...f, ws, loadout: null })[at('upgrade_workshop')], true);
-  assert.equal(maskOf({ ...f, ws, loadout: ['heavy'] })[at('upgrade_workshop')], false, 'no level-2 unit in the loadout');
+  assert.equal(maskOf({ ...f, ws, loadout: ['heavy', 'light'] })[at('upgrade_workshop')], false, 'no level-2 unit in the loadout');
   assert.equal(maskOf({ ...f, ws, loadout: ['artillery'] })[at('upgrade_workshop')], true);
 });
 
@@ -83,6 +85,8 @@ test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no bu
       for (const [k, n] of Object.entries(match.stats[s].boughtBy)) if (n) assert.ok(allows(match.loadouts[s], k), `${name}: side ${s} got ${k}`);
       assert.equal(drivers[s].stats.invalid, 0, `${name}: side ${s}: no invalid order ${JSON.stringify(drivers[s].stats.invalidWhy)}`);
       assert.ok(drivers[s].stats.orders >= 5, `${name}: side ${s} gives orders`);
+      assert.equal(drivers[s].stats.refused, 0, `${name}: side ${s}: no move refused`);
+      assert.ok(match.stats[s].shots > 0, `${name}: side ${s} fires`);
     }
     assert.equal(refusedLoadout, 0, `${name}: the match never had to refuse a buy for the loadout`);
     assert.ok(events.some((e) => e.type === 'destroyed'), `${name}: units are destroyed`);

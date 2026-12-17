@@ -16,6 +16,20 @@ const clone = (o) => structuredClone(o);
 const J04A = ['buggy', 'mortar', 'lynx', 'light'];
 const J04B = ['buggy', 'light', 'heavy', 'rhino', 'artillery'];
 
+// Today's main (before base building): the HQ makes the Hare, Beetle, Lynx and Jackal and stands from the start; a 300K Workshop the
+// Bison, at level 2 (200K more) the Scorpion. Written out, so the test holds on either side of the base-building merge.
+function mainTables() {
+  const kinds = clone(KINDS), rules = clone(RULES);
+  for (const k of ['light', 'buggy', 'mortar', 'lynx']) Object.assign(kinds[k], { buyAt: 'hq', needLevel: 1 });
+  Object.assign(kinds.heavy, { buyAt: 'workshop', needLevel: 1 });
+  Object.assign(kinds.artillery, { buyAt: 'workshop', needLevel: 2 });
+  rules.structure = { workshop: { hp: 900, cost: 300000, buildTime: 30, upgradeCost: 200000 } };
+  rules.cost = { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000 };
+  rules.startMoney = 200000;
+  return { kinds, rules };
+}
+const BASE = !!RULES.structure.tankWorks; // base building (#224) is in this tree
+
 // Base building's tables (origin/feat/t224-base-building, src/sim/kinds.js buyAt/needLevel and src/sim/rules.js structure, startMoney).
 function baseBuilding() {
   const kinds = clone(KINDS), rules = clone(RULES);
@@ -79,16 +93,27 @@ test('allows: everything without a loadout; the Mule always; else only the kinds
   assert.ok(!allows([], 'buggy'));
 });
 
-test('today\'s main: the HQ makes the Hare, Beetle, Lynx and Jackal (nothing needed), the Workshop the Bison and at level 2 the Scorpion', () => {
-  const a = loadoutSummary(normalLoadout(J04A));
+test('main\'s tables: the HQ makes the Hare, Beetle, Lynx and Jackal (nothing needed), the Workshop the Bison and at level 2 the Scorpion', () => {
+  const opts = mainTables();
+  const a = loadoutSummary(normalLoadout(J04A, opts.kinds), opts);
   assert.deepEqual(a.needs, []);
-  assert.deepEqual(a.first, { kind: 'buggy', cost: RULES.cost.buggy, building: 'hq', level: 1 });
-  const b = loadoutSummary(normalLoadout(['heavy', 'artillery']));
+  assert.equal(needsLine(a.needs, nameOf), '');
+  assert.deepEqual(a.first, { kind: 'buggy', cost: 60000, building: 'hq', level: 1 });
+  assert.equal(a.mark, 300000, 'not twice main\'s own 200K');
+  const b = loadoutSummary(normalLoadout(['heavy', 'artillery'], opts.kinds), opts);
   assert.deepEqual(b.needs, [{ building: 'workshop', level: 2 }]);
   assert.equal(needsLine(b.needs, nameOf), 'Workshop level 2');
-  assert.deepEqual(b.first, { kind: 'heavy', cost: RULES.cost.heavy + RULES.structure.workshop.cost, building: 'workshop', level: 1 });
-  const s = firstUnitOf(normalLoadout(['artillery']));
-  assert.equal(s.cost, RULES.cost.artillery + RULES.structure.workshop.cost + RULES.structure.workshop.upgradeCost, 'level 2 included');
+  assert.deepEqual(b.first, { kind: 'heavy', cost: 550000, building: 'workshop', level: 1 });
+  assert.equal(b.marked, true);
+  assert.equal(firstUnitOf(normalLoadout(['artillery'], opts.kinds), opts).cost, 450000 + 300000 + 200000, 'level 2 included');
+});
+
+test('the real tables of this tree: every first-unit cost is the unit plus its building (and level 2), as the formula says', () => {
+  for (const kind of UNIT_KINDS.filter((k) => KINDS[k].level)) {
+    const k = KINDS[kind], s = RULES.structure[k.buyAt];
+    const building = k.buyAt === 'hq' ? s?.firstCost ?? 0 : s.cost;
+    assert.equal(firstUnitOf([kind]).cost, RULES.cost[kind] + building + (k.needLevel >= 2 ? s.upgradeCost ?? 0 : 0), kind);
+  }
 });
 
 test('base building (#224): J04a needs the Workshop and the Tank Works, first unit 160K building included (Hare 60K + Workshop 100K)', () => {
@@ -122,10 +147,10 @@ test('the first-unit cost follows RULES: a dearer Workshop or Hare changes it, a
   assert.equal(firstUnitOf(l, opts).cost, 210000);
   opts.rules.structure.tankWorks.cost = 50000; // Lynx 90K + Tank Works 50K
   assert.deepEqual(firstUnitOf(l, opts), { kind: 'lynx', cost: 140000, building: 'tankWorks', level: 1 });
-  const main = clone(RULES);
-  main.cost.buggy = 70000;
-  assert.equal(firstUnitOf(normalLoadout(J04A), { rules: main }).cost, 70000);
-  assert.equal(buildingCost('hq', 1, main), 0, 'main has no HQ entry');
+  const main = mainTables();
+  main.rules.cost.buggy = 70000;
+  assert.equal(firstUnitOf(normalLoadout(J04A, main.kinds), main).cost, 70000);
+  assert.equal(buildingCost('hq', 1, main.rules), 0, 'main has no HQ entry');
   assert.equal(firstUnitOf([], opts), null);
 });
 
@@ -205,22 +230,32 @@ test('orderBuy: a unit outside the loadout is refused with reason \'loadout\' (a
   assert.deepEqual(orderBuy(m, 0, msg.kind), { ok: false, reason: 'loadout' });
   assert.equal(m.money[0], money, 'nothing paid');
   assert.equal(m.stats[0].bought, 0, 'nothing bought');
-  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'loadout' }, 'before \'locked\': no Workshop either');
+  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'loadout' }, 'before \'locked\': no building for it either');
   assert.deepEqual(orderBuy(m, 0, 'artillery'), { ok: false, reason: 'loadout' });
+  assert.deepEqual(orderBuy(m, 1, 'light'), { ok: false, reason: 'loadout' });
+  assert.deepEqual(orderBuy(m, 0, 'nonsense'), { ok: false, reason: 'kind' }, 'an unknown kind stays \'kind\'');
+  // In the loadout, and the Mule: never 'loadout'. Whether they are bought then depends on the buildings standing (main: the HQ does
+  // from the start; base building: nothing stands yet, so 'locked'), as without a loadout.
+  for (const [side, kind] of [[0, 'buggy'], [0, 'lynx'], [0, 'salvage'], [1, 'heavy'], [1, 'salvage']]) {
+    const plain = duelOn();
+    plain.money = [5e6, 5e6];
+    assert.deepEqual(orderBuy(duelOn({ loadouts: [['buggy', 'lynx'], ['heavy']] }), side, kind).reason, orderBuy(plain, side, kind).reason, `${kind}: as without a loadout`);
+  }
+  if (BASE) return; // the rest uses main's HQ and Workshop
   assert.ok(orderBuy(m, 0, 'buggy').ok, 'in the loadout');
   assert.ok(orderBuy(m, 0, 'salvage').ok, 'the Mule always');
-  assert.deepEqual(orderBuy(m, 0, 'nonsense'), { ok: false, reason: 'kind' }, 'an unknown kind stays \'kind\'');
-  // Side 1: only the Bison. Without a Workshop it is 'locked', as before; the Jackal is outside.
-  assert.deepEqual(orderBuy(m, 1, 'heavy'), { ok: false, reason: 'locked' });
-  assert.deepEqual(orderBuy(m, 1, 'light'), { ok: false, reason: 'loadout' });
+  assert.deepEqual(orderBuy(m, 1, 'heavy'), { ok: false, reason: 'locked' }, 'in the loadout, no Workshop: \'locked\' as before');
   giveWorkshop(m, 1);
   assert.ok(orderBuy(m, 1, 'heavy').ok);
   assert.ok(orderBuy(m, 1, 'salvage').ok);
 });
 
-test('orderBuy without a loadout: every unit as before', () => {
+test('orderBuy without a loadout: no unit is ever refused for a loadout', () => {
   const m = duelOn();
   m.money = [5e6, 5e6];
-  for (const k of ['light', 'buggy', 'mortar', 'lynx', 'salvage']) assert.ok(orderBuy(m, 0, k).ok, k);
-  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'locked' });
+  for (const k of UNIT_KINDS) assert.notEqual(orderBuy(m, 0, k).reason, 'loadout', k);
+  if (BASE) return;
+  const n = duelOn();
+  n.money = [5e6, 5e6];
+  for (const k of ['light', 'buggy', 'mortar', 'lynx', 'salvage']) assert.ok(orderBuy(n, 0, k).ok, k);
 });
