@@ -2,6 +2,15 @@
 // src/ui/hints_view.js writes it into the page. One hint at a time, each shown until the thing is done
 // or its time (shown time only) is up, then remembered as seen on this device (onSeen gets the list to
 // store). A new match starts the per-match counters afresh; the seen list stays.
+// The opening (issue #236) comes first. Each step is a state of the match, not of the hint: it shows while that thing is not done, and goes the moment it is,
+// so a player who jumps ahead, or knows it from another match (the seen list), never sees it. They need `game` (the last argument of frame):
+//   hq        "Place your HQ: it is free"          until an HQ is ordered, rising or standing
+//   workshop  "Tap your Mule, then the Workshop"   while a Mule is not selected, from the HQ's order until a Workshop (or a Tank Works) is ordered
+//   pick      "Pick the Workshop"                  the same while a Mule is selected
+//   buy       "Tap your Workshop to buy a Hare"    once a Workshop stands, until a unit is bought
+//   mule      "Tap your HQ to buy a second Mule"   once a unit is bought, until there are two Mules
+//   plant     "Build a Plant for more power"       when the power of the HQ's network is used up, until a Plant is ordered
+//   scorpion  a Scorpion on its own never fires (it sees 30 m, hits nothing nearer than 40 m): shows while one stands without another unit
 //   noRoute  "No route there"    the first time a red ring appears (event 'refused'); over any other hint
 //   select   until a tank is selected
 //   move     while something is selected, until a move order (an attack order ends it too)
@@ -11,27 +20,35 @@
 //   hills    "Hills slow you down", once a tank of yours drives up a grade of HILL_GRADE or more
 //            (event 'uphill', from groundEvent)
 //   base     "Destroy the enemy HQ, Workshop and Tank Works to win", once BASE_AFTER_S seconds of the match have passed
-//   salvage  "Tap your HQ to buy a Mule ...", while a wreck lies on the map and you have no salvage tank
+//   salvage  "Wrecks are money: tap a Mule, then Automatic ...", while a wreck lies on the map and no Mule is on Automatic
 //   tips     after the third single selection of the match
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
 // Events: 'select' (one tank selected), 'selectMany' ([Box], a double tap), 'move', 'attack', 'refused',
 // 'noSight', 'uphill'.
-// frame(now ms, selected count, enemy in view, wrecks lying, you have a salvage tank, match time s) once per drawn frame
+// frame(now ms, selected count, enemy in view, wrecks lying, a Mule is automatic, match time s, game (mule_ui.js createOpening; the opening steps)) once per drawn frame
 // allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
 
 import { gradeAt } from '../sim/drive.js';
 import { UNIT_NAMES as U } from './names.js';
-export const HINT_ORDER = ['noRoute', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'salvage', 'tips'];
+import { RULES } from '../sim/rules.js';
+export const HINT_ORDER = ['noRoute', 'hq', 'workshop', 'pick', 'buy', 'mule', 'plant', 'scorpion', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'salvage', 'tips'];
 export const HINTS = {
   noRoute: { text: 'No route there', ms: 4000 },
+  hq: { text: 'Place your HQ: tap the HQ tile, it is free', ms: 60000 },
+  workshop: { text: `Tap your ${U.salvage}, then the Workshop`, ms: 60000 },
+  pick: { text: 'Pick the Workshop, then tap where it goes', ms: 60000 },
+  buy: { text: `Tap your Workshop to buy a ${U.buggy}`, ms: 60000 },
+  mule: { text: `Tap your HQ to buy a second ${U.salvage}`, ms: 45000 },
+  plant: { text: 'Power is used up: build a Plant with a Mule', ms: 60000 },
+  scorpion: { text: `A ${U.artillery} alone never fires: it sees ${RULES.vision.artillery} m, hits nothing nearer than ${RULES.artillery.minRange} m`, ms: 12000 },
   select: { text: 'Tap one of your tanks to select it', ms: 30000 },
   move: { text: 'Tap the ground to send it there', ms: 20000 },
   attack: { text: 'Tap an enemy to attack it', ms: 20000 },
   sight: { text: 'You can only hit what you can see', ms: 6000 },
   hills: { text: 'Hills slow you down', ms: 5000 },
   base: { text: 'Destroy the enemy HQ, Workshop and Tank Works to win', ms: 8000 },
-  salvage: { text: `Tap your HQ to buy a ${U.salvage}: it tows wrecks home`, ms: 8000 },
+  salvage: { text: `Wrecks are money: tap a ${U.salvage}, then Automatic`, ms: 8000 },
   tips: { text: 'Double tap a tank: its kind. Double tap ground: let go', ms: 8000 },
 };
 export const TIPS_AFTER_SINGLES = 3;
@@ -62,6 +79,12 @@ export function haveSalvage(units, side) {
   return false;
 }
 
+/** Whether a live Mule of `side` is on Automatic (nothing allocated): the salvage hint is for a player who has not turned it on. */
+export function anyAuto(units, side) {
+  for (const u of units) if (u.side === side && u.kind === 'salvage' && u.hp > 0 && u.auto) return true;
+  return false;
+}
+
 /** Whether a live tank of the other side than `side` is within `view` {x, z, radius} (nothing allocated). */
 export function enemyInView(units, side, view) {
   for (const u of units) {
@@ -74,19 +97,27 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
   const done = new Set(seen.filter((id) => HINTS[id]));
   const shown = {}; // id -> ms shown this match
   let running = false, current = null, last = null;
-  let selected = 0, enemy = false, wrecks = false, salvager = false, matchTime = 0;
+  let selected = 0, enemy = false, wrecks = false, salvager = false, matchTime = 0, game = null;
   let singles = 0, refused = false, noSight = false, uphill = false;
 
   const eligible = (id) => {
+    const selFighters = game ? game.selectedFighters : selected; // a Mule is no tank: tapping it is not the select, move or attack of the first match
     switch (id) {
       case 'noRoute': return refused;
-      case 'select': return selected === 0;
-      case 'move': return selected > 0;
-      case 'attack': return enemy && selected > 0;
+      case 'hq': return !!game && !game.hq;
+      case 'workshop': return !!game && game.hq && !game.workshop && !game.muleSelected;
+      case 'pick': return !!game && game.hq && !game.workshop && game.muleSelected;
+      case 'buy': return !!game && game.workshopDone && !game.bought;
+      case 'mule': return !!game && game.hqDone && game.bought && game.mules < 2;
+      case 'plant': return !!game && game.powerFull && !game.plant;
+      case 'scorpion': return !!game && game.lonelyScorpion;
+      case 'select': return selected === 0 && (!game || game.fighters > 0);
+      case 'move': return selFighters > 0;
+      case 'attack': return enemy && selFighters > 0;
       case 'sight': return noSight;
       case 'hills': return uphill;
       case 'base': return matchTime >= BASE_AFTER_S;
-      case 'salvage': return wrecks && !salvager;
+      case 'salvage': return wrecks && !salvager && (!game || game.mules > 0);
       default: return singles >= TIPS_AFTER_SINGLES;
     }
   };
@@ -110,31 +141,38 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
     get current() { return current; },
     /** A match this player plays begins: counters afresh, the seen list kept. */
     start() {
-      running = true; last = null; selected = 0; enemy = false; wrecks = false; salvager = false; matchTime = 0; singles = 0; refused = false; noSight = false; uphill = false;
+      running = true; last = null; selected = 0; enemy = false; wrecks = false; salvager = false; matchTime = 0; game = null; singles = 0; refused = false; noSight = false; uphill = false;
       for (const id of HINT_ORDER) shown[id] = 0;
       evaluate();
     },
     stop() { running = false; last = null; evaluate(); },
     event(name) {
       if (!running) return;
-      if (name === 'select') { singles++; selected = Math.max(selected, 1); markSeen('select'); }
-      else if (name === 'selectMany') { selected = Math.max(selected, 2); markSeen('select'); }
-      else if (name === 'move') markSeen('move');
+      if (name === 'select') { singles++; selected = Math.max(selected, 1); if (!game) markSeen('select'); }
+      else if (name === 'selectMany') { selected = Math.max(selected, 2); if (!game) markSeen('select'); }
+      else if (name === 'move') { if (!game || game.selectedFighters > 0) markSeen('move'); }
       else if (name === 'attack') { markSeen('attack'); markSeen('move'); }
       else if (name === 'refused') refused = !done.has('noRoute');
       else if (name === 'noSight') noSight = true;
       else if (name === 'uphill') uphill = true;
       evaluate();
     },
-    frame(now, selectedCount, enemyVisible, wrecksLying, haveSalvageTank, time) {
+    frame(now, selectedCount, enemyVisible, wrecksLying, haveSalvageTank, time, state = null) {
       if (!running) return null;
       const dt = last === null ? 0 : Math.min(now - last, MAX_GAP_MS);
       last = now;
       selected = selectedCount;
-      wrecks = wrecksLying; salvager = haveSalvageTank; matchTime = time;
+      wrecks = wrecksLying; salvager = haveSalvageTank; matchTime = time; game = state;
+      if (game) { // the opening's steps are done by the state of the match, whoever did them and whenever
+        if (game.hq) markSeen('hq');
+        if (game.workshop) { markSeen('workshop'); markSeen('pick'); }
+        if (game.bought) markSeen('buy');
+        if (game.mules >= 2) markSeen('mule');
+        if (game.plant) markSeen('plant');
+      }
       if (salvager) markSeen('salvage'); // it knows
       if (enemyVisible) enemy = true; // once seen, kept for the match
-      if (selected > 0) markSeen('select');
+      if (game ? game.selectedFighters > 0 : selected > 0) markSeen('select');
       if (current && enabled() && (shown[current] += dt) >= HINTS[current].ms) {
         markSeen(current);
         if (current === 'noRoute') refused = false;

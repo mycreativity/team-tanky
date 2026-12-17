@@ -2042,3 +2042,37 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
   #android-guide .guide-buttons { margin-top: var(--space-3); }
   #android-guide .guide-version { margin-top: var(--space-2); }
 }
+
+/* ---- Issue #236: the Mule menu, the start tile, power, the Mule button and the marks on buildings ---- */
+/* While no HQ stands or is ordered the HQ tile is the one thing in the dock: wide, with a ring that breathes. */
+#build-sheet[data-start="true"] .build-card:not([hidden]) { width: calc(var(--tile) * 2.4); box-shadow: inset 0 0 0 2px var(--accent); animation: start-ring 1.6s ease-in-out infinite alternate; }
+#build-sheet[data-start="true"] .build-card .build-picture { left: calc(var(--tile) * 0.55); }
+@keyframes start-ring { from { box-shadow: inset 0 0 0 2px var(--accent); } to { box-shadow: inset 0 0 0 2px var(--accent), 0 0 12px var(--accent); } }
+#controls .cable-card .tile-picture { display: flex; align-items: center; justify-content: center; color: var(--glass-solid); }
+#controls .cable-card[data-state="locked"] .tile-picture { opacity: 0.25; }
+#controls .cable-card[data-state="locked"] .build-price { display: none; }
+#controls .cable-card .build-price[hidden] { display: none; }
+#controls .cable-card .build-note { display: block; }
+#controls .cable-card .build-note:empty { display: none; }
+#controls #build-sheet:not([data-start="true"]) .cable-card { margin-left: 0; }
+/* Power: the bolt and "used / made" in the top dock, left of the money. */
+#controls #power { position: absolute; right: max(var(--edge), env(safe-area-inset-right)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-2)); padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); background: var(--glass); pointer-events: none; display: flex; align-items: center; gap: var(--space-1); color: var(--on-glass); font: var(--weight-number) calc(var(--text-l) * 8 / 9)/1 var(--font-mono); white-space: nowrap; }
+#power[hidden] { display: none; }
+#power .icon { color: var(--accent); }
+#power[data-state="full"], #power[data-state="full"] .icon { color: var(--alert); }
+#power[data-state="none"] { color: var(--on-glass-dim); }
+#power[data-state="none"] .icon { color: var(--on-glass-dim); }
+/* The Mule button: on the left edge under [Box], the Mules that are not building as its number. */
+#controls #mule-button { position: absolute; left: max(var(--edge), env(safe-area-inset-left)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
+#controls #mule-button .mule-count { position: absolute; top: 1px; right: 3px; font: var(--weight-number) var(--text-tile-label)/1 var(--font-mono); color: var(--accent); }
+#controls #mule-button[hidden] { display: none; }
+#controls #power[hidden] { display: none; }
+#controls .build-card[hidden] { display: none; }
+#controls .build-card .tile-picture:has(svg) { display: flex; align-items: center; justify-content: center; color: var(--glass-solid); }
+#build-sheet[data-start="true"] .build-card .tile-picture:has(svg) { justify-content: flex-start; padding-left: calc(var(--tile) * 0.55 - 17px); }
+#controls #mule-button[data-free="0"] .mule-count { color: var(--on-glass-dim); }
+html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display: none; }
+/* The marks over a building: "Paused" (a rising one no Mule works on) and "No power". */
+#health-bars .health-tag { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); padding: 1px 6px; border-radius: var(--radius-xs); background: var(--glass); color: var(--alert); font: var(--weight-label) var(--text-tile-label)/1.3 var(--font-body); text-transform: uppercase; white-space: nowrap; }
+#health-bars .health-tag[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #build-sheet[data-start="true"] .build-card:not([hidden]) { animation: none; } }

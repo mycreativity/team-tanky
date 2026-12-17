@@ -181,3 +181,12 @@ test('issue #169: a ranked unit keeps a slot at full health (chevrons only), a d
     globalThis.addEventListener = saved.addEventListener;
   }
 });
+
+test('issue #236: the end card says when the loser never had an HQ', () => {
+  const lost = { winner: 1, reason: 'base' }, dmg = { winner: 1, reason: 'damage' };
+  assert.equal(reasonText(lost, 0, 100, undefined, [null, 800]), 'You lost your last Mule before your HQ stood.');
+  assert.equal(reasonText({ winner: 0, reason: 'base' }, 0, 100, undefined, [800, null]), 'The enemy lost its last Mule before its HQ stood.');
+  assert.equal(reasonText(dmg, 0, 100, undefined, [null, 800]), 'Time ran out; you never built an HQ.');
+  assert.equal(reasonText({ winner: 0, reason: 'damage' }, 0, 100, undefined, [800, null]), 'Time ran out; the enemy never built an HQ.');
+  assert.equal(reasonText(lost, 0, 100, undefined, [0, 800]), 'Your base is destroyed.', 'an HQ that fell is the usual text');
+});

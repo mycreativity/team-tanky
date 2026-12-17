@@ -141,14 +141,18 @@ export function resultKicker(time, matchTime = RULES.matchTime) {
 }
 
 /** The reason of a result in plain words, from `side`'s view (the reason tells the two draws apart: 'draw' the wipe, 'damage' with no winner the clock; `time` is unused since story 11). */
-export function reasonText(result, side, time, matchTime = RULES.matchTime) {
+export function reasonText(result, side, time, matchTime = RULES.matchTime, hq = null) {
   if (!result) return '';
   const won = result.winner === side;
+  // Issue #236: `hq` [hp0, hp1] (hqLeftInto) is null for a side that never had an HQ: it lost its last Mule before the first one stood, or never built one.
+  const never = (result.winner === 0 || result.winner === 1) && hq?.[won ? 1 - side : side] === null;
   switch (result.reason) {
     case 'base':
+      if (never) return won ? 'The enemy lost its last Mule before its HQ stood.' : 'You lost your last Mule before your HQ stood.';
       return won ? 'The enemy base is destroyed.' : 'Your base is destroyed.'; // story 11: the HQ, the Workshop and the Tank Works
     case 'damage': // story 11: the damage to every building that counts (HQ, Workshop, Tank Works); no winner: equal
       if (result.winner !== 0 && result.winner !== 1) return 'Time ran out with equal damage on both sides.';
+      if (never) return won ? 'Time ran out; the enemy never built an HQ.' : 'Time ran out; you never built an HQ.';
       return won
         ? 'Time ran out; the enemy buildings had taken more damage.'
         : 'Time ran out; your buildings had taken more damage.';
@@ -302,7 +306,7 @@ export function createMatchHud({ onRematch } = {}) {
         if (result) {
           kicker.textContent = resultKicker(time);
           title.textContent = resultTitle(result, side);
-          reason.textContent = reasonText(result, side, time);
+          reason.textContent = reasonText(result, side, time, undefined, hq);
           end.dataset.outcome = result.winner === side ? 'win' : result.winner === 0 || result.winner === 1 ? 'lose' : 'draw';
           const rows = endStats(stats, side);
           table.hidden = !rows;

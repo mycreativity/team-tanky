@@ -19,7 +19,7 @@ const PAUSE_MS = 400; // silence after a line before the next
 // the order of a batch: what matters most speaks first, the rest is dropped while it plays
 // a waiting warning gives way to a weightier one (the end of the match is said once and must not be lost)
 const RANK = { last_minute: 1, base_attack: 2, win: 3, lose: 3 };
-const ORDER = ['base_attack', 'unit_lost', 'structure_done', 'unit_ready', 'building_placed', 'build_started'];
+const ORDER = ['base_attack', 'unit_lost', 'structure_done', 'unit_ready', 'building_placed', 'build_started', 'funds_low'];
 
 /**
  * @param {{play(name: string): boolean, length?(name: string): number, enabled?: () => boolean, now?: () => number,
@@ -71,6 +71,7 @@ export function createVoice({ play, length = () => 2, enabled = () => true, now 
         if (e.side !== side) continue;
         if (e.type === 'queued') got.add('build_started');
         else if (e.type === 'built') got.add('unit_ready');
+        else if (e.type === 'jobWaits' && e.reason === 'money') got.add('funds_low'); // #236: a Mule cannot pay its building yet
         else if (e.type === 'placed') got.add('building_placed');
         else if (e.type === 'finished' || e.type === 'upgraded') got.add('structure_done');
         else if (e.type === 'destroyed' && KINDS[e.kind]) got.add('unit_lost'); // a vehicle: a lost building is not "unit down"

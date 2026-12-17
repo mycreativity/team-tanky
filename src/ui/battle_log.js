@@ -33,6 +33,7 @@ export function clockText(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+const WAITS = { money: 'money', needs: 'the HQ', power: 'power' };
 const owner = (own) => (own ? 'Your' : 'Enemy');
 const article = (name) => (/^(HQ|[AEIOU])/i.test(name) ? 'an' : 'a');
 
@@ -55,6 +56,23 @@ export function lineOf(e, side, structures, kindOf) {
       return { actor: `${owner(by.own)} ${by.name}`, text: `destroyed ${own ? 'your' : `${article(victim)}`} ${victim}` };
     }
     case 'finished': return { actor: `${owner(own)} ${structureName(e.kind)}`, text: 'is built' };
+    case 'placed': return { actor: `${owner(own)} ${structureName(e.kind)}`, text: e.kind === 'hq' && own ? 'is placed' : 'is started' };
+    case 'jobWaits': return { actor: 'Your Mule', text: `waits for ${WAITS[e.reason] ?? 'a moment'}` };
+    case 'jobEnded': {
+      const what = e.kind === 'cable' || e.job === 'cable' || e.job === 'mend' ? 'cable' : structureName(e.kind);
+      switch (e.reason) {
+        case 'order': return { actor: 'Your Mule', text: `stopped the ${what}${e.refund > 0 ? ', money back' : ''}` };
+        case 'blocked': return { actor: 'Your Mule', text: `cannot build the ${what} there` };
+        case 'unreachable': return { actor: 'Your Mule', text: `cannot reach the ${what}` };
+        case 'locked': return { actor: 'Your Mule', text: `cannot build the ${what} yet` };
+        case 'power': return { actor: 'Your Mule', text: `stopped the ${what}: no power` };
+        case 'gone': return { actor: 'Your Mule', text: `stopped the ${what}: it fell` };
+        default: return null; // 'dead': the unit's loss has its own line
+      }
+    }
+    case 'cableCut': return { actor: `${owner(own)} cable`, text: 'was cut' };
+    case 'cableMended': return { actor: `${owner(own)} cable`, text: 'is mended' };
+    case 'cableLaid': return { actor: `${owner(own)} cable`, text: 'is laid' };
     case 'upgraded': return { actor: `${owner(own)} Workshop`, text: `is upgraded to level ${e.level}` };
     case 'built': return { actor: own ? 'You' : 'Enemy', text: `built ${article(unitName(e.kind))} ${unitName(e.kind)}` };
     default: return null;
@@ -68,6 +86,7 @@ function attacked(e, side) {
 }
 
 const NO_STRUCTURES = Object.freeze([]);
+const SOURCES = new Set(['hq', 'plant']); // give power, never lose it
 
 /**
  * The log's model. feed(events, ctx) per drawn frame with ctx {side, now (seconds, any steady clock), time (match
@@ -78,10 +97,26 @@ export function createLogModel() {
   const lines = [];
   const lastAttack = new Map(); // building key -> `now` of its last line
   let version = 0;
+  const wasOn = new Map(); // own finished building id -> true while it had power
   return {
     get lines() { return lines; },
     get version() { return version; },
-    reset() { if (lines.length) version++; lines.length = 0; lastAttack.clear(); },
+    reset() { if (lines.length) version++; lines.length = 0; lastAttack.clear(); wasOn.clear(); },
+    /** "no power" lines (#236): an own finished building that had power and has none now. No event says it, so the page's list is watched. True when a line came. */
+    power({ side, now, time, structures = NO_STRUCTURES }) {
+      let changed = false;
+      for (const s of structures) {
+        if (s.side !== side || SOURCES.has(s.kind) || !(s.built >= 1) || s.ruin) continue;
+        if (s.powered) { wasOn.set(s.id, true); continue; }
+        if (!wasOn.get(s.id)) continue;
+        wasOn.set(s.id, false);
+        lines.push({ at: now, time: clockText(RULES.matchTime - time), actor: `Your ${structureName(s.kind)}`, text: 'has no power' });
+        changed = true;
+      }
+      if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+      if (changed) version++;
+      return changed;
+    },
     /** Drops the lines older than LINE_TTL at `now`; true when any went. */
     expire(now) {
       let n = 0;
@@ -137,6 +172,7 @@ export function createLogController({ isOn }) {
       if (!active) { model.reset(); lastSide = null; } else {
         if (lastSide !== null && ctx.side !== lastSide) model.reset();
         lastSide = ctx.side;
+        if (!ctx.ended) model.power(ctx);
         if (events.length) model.feed(events, ctx); else if (!ctx.ended) model.expire(ctx.now);
       }
       max = maxLines(size.width, size.height);

@@ -16,22 +16,23 @@ export const LONG_MS = 450;
 export const ROLE = {
   light: 'Fast tank: strikes up close and from the side.',
   heavy: 'Heavy tank: long range, holds ground. Built at the Tank Works.',
-  salvage: 'Builds every building, and tows wrecks and scrap home for money. Starts in Automatic.',
+  salvage: `Builds every building and lays the cables, and tows wrecks and scrap home for money once an HQ stands. Automatic is on until you give it a job. Lose your last one before the first HQ stands and you lose the match.`,
   buggy: 'Scout: very fast, sees far ahead, light gun.',
   mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
   lynx: 'Light tracked tank: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
-  artillery: 'Rocket artillery that supports the front from behind it: 150 m range, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. Sees little; the enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
+  artillery: 'Rocket artillery that supports the front from behind it: 150 m range, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. It sees only 30 m and cannot hit anything nearer than 40 m, so on its own it never fires: another unit has to spot for it. The enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
 };
 export const STRUCTURE_ROLE = {
-  hq: 'Your main building: it makes Mules, takes in wrecks and has a rocket launcher. The first one is free; a new one after it fell costs money.',
-  workshop: 'Builds and repairs the wheeled units: Hare, Jackal and Beetle; upgrade it for the Scorpion.',
-  tankWorks: 'Builds and repairs the tracked tanks: Lynx and Bison.',
-  plant: 'Makes power for 6 buildings. Without power a building stops.',
-  gunTurret: 'Gun turret: guards the ground around it.',
-  rocketTurret: 'Rocket turret: long range, hits groups.',
+  hq: `Your main building: it makes Mules only, takes in wrecks, gives ${RULES.power.hq} power and has a rocket launcher. The first one is free and a Mule places it first, nothing else can be bought before; a new one after it fell costs money. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
+  workshop: `Builds and repairs the wheeled units: Hare, Jackal and Beetle; upgrade it for the Scorpion. Uses ${RULES.power.use} power.`,
+  tankWorks: `Builds and repairs the tracked tanks: Lynx and Bison. Uses ${RULES.power.use} power.`,
+  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings. Its cables carry it; an enemy can cut a cable or destroy the Plant, and what it fed stops. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
+  gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  rocketTurret: `Rocket turret: long range, hits groups. Uses ${RULES.power.use} power; without it, it does not fire.`,
 };
 const OPTION = {
-  auto: 'Automatic: the salvage tank finds wrecks and tows them home by itself. Tap again to give orders yourself.',
+  auto: 'Automatic: the Mule finds wrecks and tows them home by itself. A building job or a move order stops it; tap again to give orders yourself.',
+  cable: () => `Cable: tap two of your buildings and a Mule lays a cable between them, so one cut does not switch everything off. The first ${RULES.power.freeCable} m are free, then ${formatPrice(RULES.power.cost)} a metre. Cables come by themselves when a Mule builds. An enemy can cut a piece; tap it and a Mule mends it for its price.`,
   repair: () => `Repair: the tank drives to its repair door and is mended there, then stays by the door. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp).`,
   upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
   rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.salvo}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
@@ -81,7 +82,9 @@ export function helpText(key, table = RULES.damageTable) {
   }
   if (type === 'structure' && STRUCTURES[id]) {
     const r = RULES.structure?.[id] ?? {}, gun = r.range ? `, range ${r.range} m, damage ${r.damage}` : '';
-    return `${structureName(id)}. ${STRUCTURE_ROLE[id] ?? ''} Cost ${formatPrice(r.cost)}, hp ${r.hp}${gun}, builds in ${r.buildTime} s.${tail(counterText(id, table))} Buildings cannot be repaired.`;
+    const role = typeof STRUCTURE_ROLE[id] === 'function' ? STRUCTURE_ROLE[id]() : STRUCTURE_ROLE[id] ?? '';
+    const price = id === 'hq' ? `Cost ${formatPrice(r.firstCost)} the first time (${r.firstBuildTime} s), then ${formatPrice(r.cost)}` : `Cost ${formatPrice(r.cost)}`;
+    return `${structureName(id)}. ${role} ${price}, hp ${r.hp}${gun}, builds in ${id === 'hq' ? r.buildTime : r.buildTime} s.${tail(counterText(id, table))} Buildings cannot be repaired; one that falls stays as a ruin that nobody can clear or build on.`;
   }
   if (type === 'option' && OPTION[id]) return typeof OPTION[id] === 'function' ? OPTION[id]() : OPTION[id];
   if (type === 'close') return 'Close this menu (Esc). A tap on the ground closes it too.';

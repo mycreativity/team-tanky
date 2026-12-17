@@ -148,6 +148,7 @@ import { createLeaveRow } from './ui/leave_match.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
+import { plannedOf } from './sim/jobs.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
@@ -164,6 +165,8 @@ import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js'
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
+import { createMuleHud } from './ui/mule_hud.js';
+import { createOpening, createPowerSampler, muleCounts, pickMule } from './ui/mule_ui.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
 import { orderDeploy } from './sim/artillery.js';
@@ -183,7 +186,7 @@ import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
-import { enemyInView, groundEvent, haveSalvage } from './ui/hints.js';
+import { anyAuto, enemyInView, groundEvent } from './ui/hints.js';
 import { ownHqHit, ownBuildingHit, workshopNews } from './ui/moments.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
@@ -944,7 +947,12 @@ async function main() {
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
       onClose() { play.openMenu(null); requestRender(); },
-      onOption(id) { if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade(); requestRender(); },
+      onOption(id, o) { // the building's [Upgrade] / [Rocket rack]; the Mule menu's Automatic and Repair act on the selected Mules (issue #236)
+        if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
+        else if (id === 'auto' && o) play.auto(o.ids, !o.on);
+        else if (id === 'repair' && o) play.repair(o.ids);
+        requestRender();
+      },
     });
     const MENU_KEY = { h: 'hq', w: 'workshop', t: 'tankWorks' };
     // Keyboard (story 15): H the HQ menu, W the Workshop menu, T the Tank Works menu, Escape closes it (and leaves placement mode).
@@ -964,7 +972,9 @@ async function main() {
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
         onTurn() { play.buildTurn(); requestRender(); },
+        onCable() { play.cable(); requestRender(); },
       });
+      play.muleHud = createMuleHud(controls.element, { onMule() { audio.unlock(); const at = play.muleJump(); if (at) glideTo(at.x, at.z); requestRender(); } });
       play.env = placeEnv;
     }
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
@@ -1342,6 +1352,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
+  const _mc = { total: 0, free: 0 }, powerNow = createPowerSampler(), opening = createOpening(); // the Mule button's counts, the power readout (issue #236)
   const cables = createCableView(level), cableFeed = createCableFeed(cables); // the power cables (issue #234)
   stage.scene.add(cables.group);
   let cableRuns = [], cablePower = null, cablesKnown = null; // the runs the page's side knows of, and what they were made from
@@ -1384,11 +1395,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const hintSelect = (ids) => { if (ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
   function hintFrame(now, view) {
     const on = !match.result;
-    if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
+    if (on !== hinting) { hinting = on; if (on) { opening.reset(); hints.start(); } else hints.stop(); }
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(shown, side, view), match.wrecks.length > 0, haveSalvage(match.tanks, side), match.time);
+      const g = opening.update({ units: match.tanks, structures: build.known, planned: plannedOf(match, side), side, build: buyArgs.build, selected: selection.has, hqNet: (powerNow.read(match, side, match.time), powerNow.hq) });
+      hints.frame(now, selection.count(), enemyInView(shown, side, view), match.wrecks.length > 0, anyAuto(match.tanks, side), match.time, g);
     }
   }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
@@ -1414,7 +1426,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     for (const u of match.tanks) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
-      it.progress = null; it.wide = false; // the slot may have held a building's
+      it.progress = null; it.wide = false; it.tag = null; // the slot may have held a building's
       if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
       if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
       const c = tanks.centreOf(u.id);
@@ -1454,6 +1466,16 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** Opens the menu of the own building `which` or closes it (null), story 15. */
     openMenu(which) { build.openMenu(which); },
     buildPick(kind) { build.pick(kind); },
+    /** The Cable tile (issue #236). */
+    cable() { return build.cable(); },
+    muleHud: null, // the Mule button and the power readout (main.js sets it)
+    /** The Mule button: selects the Mule mule_ui.js pickMule names; its place, or null without a Mule. */
+    muleJump() {
+      const u = pickMule(match.tanks, side, (id) => selection.has(id));
+      if (!u) return null;
+      build.openMenu(null); selection.set([u.id]); showSelection(); hintSelect([u.id]); cues.fire('button');
+      return { x: u.x, z: u.z };
+    },
     buildConfirm() { return build.confirm(); },
     buildCancel() { build.cancel(); },
     buildTurn() { build.turn(); },
@@ -1582,6 +1604,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (open) buyArgs.status = withPower(buyArgs.status, open, networkOf(match, open));
         play.buyPanel.update(buyArgs);
       }
+      if (play.muleHud) play.muleHud.update(muleCounts(match.tanks, side, _mc), match.result ? null : powerNow.read(match, side, match.time));
       hintFrame(time, view);
       cues.clock(match.time, match.result, side); // the last minute, and the end phrase with the end card
       if (size) drawBars(camera, size);
@@ -1637,6 +1660,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       for (const w of wrecksShown()) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
+      if (!match.result && build.tapCable(x, y, project, units.some((u) => hitAt(screen.get(u.id))), cableRuns)) { showSelection(); return; } // a piece of cable: mend it, or attack it (issue #236)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: wrecksShown(), wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
