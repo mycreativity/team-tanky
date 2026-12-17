@@ -1,0 +1,90 @@
+# The Rhino (id breaker, #180), hub: the node hull, in the vehicle's frame (Z up, metres, the ground at z = 0, the front +X).
+# A wide low hull between two fat tracks, hung with thick armour slabs; the engine deck with louvres, exhausts and stowage behind the turret.
+# The ram with its arms and cylinders, the turret and the gun are nodes (and files) of their own.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+# ---- tracks: a belt with pads where they show, wheels behind the skirts (no sprocket: no one can see it) ----
+p1_belts = [extrude2d([(-3.3, 0.05), (2.0, 0.05), (2.75, 0.42), (2.9, 0.8), (2.76, 1.12), (2.5, 1.24), (-3.7, 1.24), (-4.02, 1.08), (-4.15, 0.78), (-3.97, 0.42)], -s * 1.52 - 0.36, -s * 1.52 + 0.36, holes=[[(-3.26, 0.13), (1.98, 0.13), (2.68, 0.48), (2.8, 0.8), (2.7, 1.04), (2.47, 1.14), (-3.67, 1.14), (-3.95, 1.02), (-4.05, 0.78), (-3.89, 0.48)]]) | rot(90, 0, 0) for s in [1, -1]] | mat("p1_track", color=(0.23, 0.22, 0.20))
+_pad = [box(0.21, 0.3, 0.09, at=(0, -0.19, -0.01)), box(0.21, 0.3, 0.09, at=(0, 0.19, -0.01)), box(0.07, 0.72, 0.11, at=(0.07, 0, -0.015)), cyl(0.03, 0.8, segs=6, axis="y", at=(-0.13, 0, 0.01))] | mat("p1_track", color=(0.23, 0.22, 0.20))
+def pads(y) = inst(_pad, at=[(2.0 - 0.3 * i, y, 0.035) for i in range(18)] + [(2.26, y, 0.14), (2.52, y, 0.27), (2.77, y, 0.46), (2.87, y, 0.72), (2.86, y, 0.97), (-3.52, y, 0.15), (-3.76, y, 0.28), (-3.99, y, 0.45), (-4.11, y, 0.7), (-4.12, y, 0.96)], rot=[(0, 0, 0) for i in range(18)] + [(0, -26, 0), (0, -26, 0), (0, -55, 0), (0, -70, 0), (0, -110, 0), (0, 30, 0), (0, 30, 0), (0, 55, 0), (0, 70, 0), (0, 112, 0)])
+pads_l = pads(1.52)
+pads_r = pads(-1.52)
+_wheel = revolve([(0, 0.0), (0.4, 0.0), (0.4, 0.27), (0.385, 0.3), (0.31, 0.3), (0.29, 0.27), (0.26, 0.2), (0.14, 0.2), (0, 0.28)], segs=14) | smooth(30) | rot(-90, 0, 0) | mat("p1_wheel", color=(0.29, 0.30, 0.25))
+wheels = inst(_wheel, at=[(x, 1.52, 0.53) for x in [-3.1, -2.12, -1.14, -0.16, 0.82, 1.8]] + [(x, -1.52, 0.53) for x in [-3.1, -2.12, -1.14, -0.16, 0.82, 1.8]], rot=[(0, 0, 0) for i in range(6)] + [(0, 0, 180) for i in range(6)])
+# ---- the hull ----
+p0_belly = slab_y([(-4.2, 0.75), (-4.2, 1.5), (2.75, 1.5), (3.0, 1.1), (2.6, 0.5), (-3.8, 0.5)], -1.12, 1.12) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_upper = slab_y([(-4.35, 1.32), (-4.35, 1.82), (-4.15, 1.98), (1.75, 1.98), (2.85, 1.5), (2.85, 1.32)], -1.98, 1.98) | bevel(sharp, 0.035) | mat("p0_army", color=(0.27, 0.33, 0.23))
+# the skirts: five slabs at each side, each hung on two brackets, with gaps; the front one is cut back for the ram
+def skirt(x0, x1, f) = loft([(0, [(x0, 0.64 + f), (x0 + 0.16, 0.5), (x1 - 0.16, 0.5), (x1, 0.64), (x1, 1.74), (x0, 1.74)]), (0.14, [(x0, 0.64 + f), (x0 + 0.16, 0.5), (x1 - 0.16, 0.5), (x1, 0.64), (x1, 1.74), (x0, 1.74)]), (0.19, [(x0 + 0.05, 0.67 + f), (x0 + 0.19, 0.55), (x1 - 0.19, 0.55), (x1 - 0.05, 0.67), (x1 - 0.05, 1.69), (x0 + 0.05, 1.69)])]) | rot(90, 0, 0)
+_l = [skirt(x - 0.67, x + 0.67, 0) | mirror(y) | move(0, 2.0, 0) for x in [-3.55, -2.13, -0.71, 0.71, 2.13]]
+p0_skirts_l = _l | mat("p0_block", color=(0.32, 0.36, 0.26))
+p0_skirts_r = [skirt(x - 0.67, x + 0.67, 0) | move(0, -2.0, 0) for x in [-3.55, -2.13, -0.71, 0.71, 2.13]] | mat("p0_block", color=(0.32, 0.36, 0.26))
+_br = [box(0.2, 0.22, 0.05, at=(0, 0, 0.02)) | bevel(top_rim, 0.015), cyl(0.03, 0.03, segs=6, at=(-0.06, -0.04, 0.055)), cyl(0.03, 0.03, segs=6, at=(0.06, -0.04, 0.055)), box(0.16, 0.04, 0.1, at=(0, 0.1, 0.0))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+brackets_l = inst(_br, at=[(x + d, 2.03, 1.755) for (x, d) in [(-3.55, -0.36), (-3.55, 0.36), (-2.13, -0.36), (-2.13, 0.36), (-0.71, -0.36), (-0.71, 0.36), (0.71, -0.36), (0.71, 0.36), (2.13, -0.36)]])
+brackets_r = inst(_br, at=[(x + d, -2.03, 1.755) for (x, d) in [(-3.55, -0.36), (-3.55, 0.36), (-2.13, -0.36), (-2.13, 0.36), (-0.71, -0.36), (-0.71, 0.36), (0.71, -0.36), (0.71, 0.36), (2.13, -0.36)]], rot=[(0, 0, 180) for i in range(9)])
+# ---- the glacis: bolted blocks, a wide one in the middle for the number, small ones under them ----
+def gblock(w, d, h) = box(d, w, h) | bevel(top_rim, 0.04)
+p0_glacis = [gblock(0.66, 1.0, 0.2) | rot(0, 23.6, 0) | move(2.3, y, 1.82) for y in [-1.57, 1.57]] | mat("p0_block", color=(0.32, 0.36, 0.26))
+p0_glacis_wide = [gblock(1.08, 1.0, 0.2) | rot(0, 23.6, 0) | move(2.3, y, 1.82) for y in [-0.64, 0.64]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_nose_eyes = [slab_y([(2.8, 1.32), (3.02, 1.34), (3.06, 1.46), (2.98, 1.56), (2.8, 1.54)], y - 0.04, y + 0.04) for y in [-0.64, -0.46, 0.46, 0.64]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# lamps in guards of bar, the horn of the siren
+p5_lampbox = [box(0.16, 0.26, 0.2, at=(1.7, y, 2.06)) for y in [-1.72, 1.72]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_lamps = [cyl(0.085, 0.05, segs=14, axis="x", at=(1.79, y, 2.07)) for y in [-1.72, 1.72]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+p5_lampguards = [tube([(1.66, y + d, 1.98), (1.86, y + d, 1.98), (1.86, y + d, 2.2), (1.66, y + d, 2.2)], r=0.013, segs=5) for (y, d) in [(-1.72, -0.16), (-1.72, 0), (-1.72, 0.16), (1.72, -0.16), (1.72, 0), (1.72, 0.16)]] + [cyl(0.013, 0.34, segs=6, axis="y", at=(1.86, y, z)) for (y, z) in [(-1.72, 2.02), (-1.72, 2.2), (1.72, 2.02), (1.72, 2.2)]] | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_lamprims = [pipe(0.1, 0.083, 0.06, segs=16) | rot(0, 90, 0) | move(1.77, y, 2.07) for y in [-1.72, 1.72]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# the driver's hatch left in front of the turret: a raised rim, the lid with its hinge, three periscopes
+p0_driver = cyl(0.36, 0.08, segs=20, at=(1.3, 1.22, 2.01)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_driver_lid = cyl(0.28, 0.07, segs=20, at=(1.3, 1.22, 2.07)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_driver_hinge = [box(0.1, 0.3, 0.07, at=(0.98, 1.22, 2.05)), box(0.12, 0.05, 0.05, at=(1.3, 1.22, 2.125))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_periscopes = [box(0.09, 0.16, 0.11, at=(x, y, 2.04), rot=(0, 0, a)) for (x, y, a) in [(1.71, 1.22, 0), (1.63, 1.5, 35), (1.63, 0.94, -35)]] | mat("p5_glass", color=(0.16, 0.21, 0.22))
+# ---- the side decks: tools on the right, a bin and a tow cable on the left ----
+p0_bins = [box(1.0, 0.34, 0.26, at=(x, -1.78, 2.09)) | bevel(top_rim, 0.03) for x in [-2.0]] + [box(1.2, 0.34, 0.26, at=(-2.1, 1.78, 2.09)) | bevel(top_rim, 0.03)] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_latches = [box(0.05, 0.03, 0.09, at=(x, s * 1.96, 2.1)) for (x, s) in [(-2.3, -1), (-1.7, -1), (-2.5, 1), (-1.7, 1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_shovel = [cyl(0.022, 1.1, segs=8, axis="x", at=(-0.55, -1.86, 2.03))] | mat("p5_wood", color=(0.44, 0.35, 0.24))
+p5_shovel_blade = [box(0.3, 0.2, 0.03, at=(0.13, -1.85, 2.02)), box(0.08, 0.14, 0.04, at=(-1.12, -1.86, 2.03))] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_axe = cyl(0.022, 0.85, segs=8, axis="x", at=(0.75, -1.86, 2.03)) | mat("p5_wood", color=(0.44, 0.35, 0.24))
+p5_axe_head = box(0.1, 0.26, 0.05, at=(1.14, -1.84, 2.03)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_clamps = [box(0.05, 0.14, 0.07, at=(x, -1.86, 2.03)) for x in [-0.8, -0.2, 0.55, 0.95]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_cable = tube([(1.25, 1.84, 2.02), (0.8, 1.9, 2.03), (-0.4, 1.86, 2.03), (-1.3, 1.9, 2.03), (-1.38, 1.76, 2.03), (-0.6, 1.72, 2.03), (0.7, 1.74, 2.03)], r=0.032, segs=8) | smooth(60) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_cable_eyes = [box(0.2, 0.12, 0.06, at=(x, y, 2.03)) for (x, y) in [(1.32, 1.84), (0.78, 1.74)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- the engine deck: two banks of louvres in frames, a filler cap, the exhausts with their shields, a rail of armour at each edge ----
+p0_deck_frames = [box(1.0, 1.06, 0.07, at=(-3.15, y, 2.0)) for y in [-0.62, 0.62]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_deck_rails = [box(1.0, 0.06, 0.12, at=(-3.15, y, 2.04)) for y in [-1.12, -0.12, 0.12, 1.12]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_louvre_beds = [box(0.86, 0.92, 0.02, at=(-3.15, y, 2.035)) for y in [-0.62, 0.62]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_louvres_a = [box(0.07, 0.92, 0.012, at=(-3.54 + 0.071 * i, -0.62, 2.06), rot=(0, -36, 0)) for i in range(12)] | mat("p5_grille", color=(0.18, 0.20, 0.21))
+p5_louvres_b = [box(0.07, 0.92, 0.012, at=(-3.54 + 0.071 * i, 0.62, 2.06), rot=(0, -36, 0)) for i in range(12)] | mat("p5_grille", color=(0.18, 0.20, 0.21))
+p5_louvre_bars = [box(0.9, 0.02, 0.02, at=(-3.15, y, 2.085)) for y in [-0.92, -0.62, -0.32, 0.32, 0.62, 0.92]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_fan = revolve([(0, 0), (0.3, 0), (0.3, 0.1), (0.24, 0.1), (0.22, 0.03), (0, 0.03)], segs=20) | smooth(30) | move(-3.92, 0, 1.97) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_fan_blades = [box(0.2, 0.09, 0.012, at=(-3.92 + 0.13 * cos(a), 0.13 * sin(a), 2.02), rot=(28, 0, a * 57.3)) for a in [0, 0.785, 1.57, 2.356, 3.142, 3.927, 4.712, 5.498]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_fan_hub = cyl(0.06, 0.08, segs=10, at=(-3.92, 0, 2.03)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_fan_bars = [box(0.5, 0.018, 0.018, at=(-3.92, y, 2.07)) for y in [-0.15, -0.075, 0, 0.075, 0.15]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_caps = [cyl(0.09, 0.07, segs=14, at=(-3.9, y, 2.0)) for y in [-0.6, 0.6]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_stacks = [revolve([(0, 0), (0.17, 0), (0.17, 0.5), (0.14, 0.53), (0.14, 0.62), (0.1, 0.62), (0.1, 0.45), (0, 0.45)], segs=14) | smooth(35) | rot(0, -14, 0) | move(-3.85, y, 1.94) for y in [-1.42, 1.42]] | mat("p7_exhaust", color=(0.36, 0.27, 0.23))
+p5_heatshields = [box(0.36, 0.03, 0.3, at=(-3.92, y, 2.22)) for y in [-1.64, 1.64]] + [box(0.03, 0.36, 0.3, at=(-3.68, y, 2.2)) for y in [-1.42, 1.42]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_edge_blocks = [box(0.62, 0.36, 0.17, at=(-3.02, y, 2.03)) | bevel(top_rim, 0.03) for y in [-1.78, 1.78]] | mat("p0_block", color=(0.32, 0.36, 0.26))
+# ---- the rear plate: two armour blocks, spare track links, jerrycans in a rack, lamps, hooks with a shackle, mud flaps ----
+p0_rear_blocks = [box(0.2, 0.96, 0.5, at=(-4.42, y, 1.56)) | bevel(outer_rim, 0.035) for y in [-0.52, 0.52]] | mat("p0_block", color=(0.32, 0.36, 0.26))
+def link(y, z) = [box(0.07, 0.31, 0.2, at=(-4.39, y, z)) | bevel(all, 0.015), box(0.05, 0.1, 0.05, at=(-4.44, y, z)), cyl(0.028, 0.36, segs=6, axis="y", at=(-4.4, y, z - 0.11))]
+p1_spare_links = (link(-1.22, 1.46) + link(-1.22, 1.71) + link(-1.57, 1.46) + link(-1.57, 1.71)) | mat("p1_track", color=(0.23, 0.22, 0.20))
+def can(x, y, z) = [box(0.2, 0.15, 0.4, at=(x, y, z)) | bevel(all, 0.025), tube([(x, y - 0.05, z + 0.19), (x, y - 0.05, z + 0.25), (x, y + 0.05, z + 0.25), (x, y + 0.05, z + 0.19)], r=0.012, segs=5)]
+p4_cans = (can(-4.5, 1.18, 1.62) + can(-4.5, 1.36, 1.62) + can(-4.5, 1.54, 1.62)) | mat("p4_can", color=(0.42, 0.42, 0.30))
+p5_can_caps = [cyl(0.03, 0.04, segs=7, at=(-4.56, y, 1.83)) for y in [1.18, 1.36, 1.54]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_can_rack = [box(0.28, 0.66, 0.04, at=(-4.48, 1.36, 1.39)), box(0.03, 0.66, 0.06, at=(-4.62, 1.36, 1.6))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_tail = [box(0.06, 0.2, 0.11, at=(-4.37, y, 1.5)) for y in [-1.84, 1.84]] | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
+p5_hooks = [slab_y([(-4.18, 0.78), (-4.42, 0.8), (-4.5, 0.92), (-4.42, 1.04), (-4.18, 1.06)], y - 0.05, y + 0.05) for y in [-0.8, 0.8]] + [box(0.2, 0.3, 0.2, at=(-4.28, 0, 0.92))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_flaps = [box(0.04, 0.74, 0.52, at=(-4.3, y, 1.06)) for y in [-1.54, 1.54]] | mat("p5_rubber", color=(0.15, 0.15, 0.16))
+def ubolt(w, h, r) = tube([(0, -w, 0), (0, -w, h), (0, w, h), (0, w, 0)], r=r, segs=6) | smooth(50)
+
+# ---- only in the hub: what a close look wants to see ----
+p5_skirt_eyes = [ubolt(0.07, 0.07, 0.014) | rot(s * -90, 0, 0) | rot(0, 90, 0) | move(x, s * 2.18, 1.42) for (x, s) in [(-3.55, 1), (-2.13, 1), (-0.71, 1), (0.71, 1), (2.13, 1), (-3.55, -1), (-2.13, -1), (-0.71, -1), (0.71, -1), (2.13, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_glacis_bolts = [cyl(0.032, 0.03, segs=6, at=(dx, y, 0.115)) | rot(0, 23.6, 0) | move(2.3, 0, 1.82) for (dx, y) in [(-0.4, 0.2), (0.4, 0.2), (-0.4, 1.08), (0.4, 1.08), (-0.4, 1.34), (0.4, 1.34), (-0.4, 1.8), (0.4, 1.8), (-0.4, -0.2), (0.4, -0.2), (-0.4, -1.08), (0.4, -1.08), (-0.4, -1.34), (0.4, -1.34), (-0.4, -1.8), (0.4, -1.8)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rear_bolts = [cyl(0.032, 0.03, segs=6, axis="x", at=(-4.53, s * 0.52 + dy, z)) for (s, dy, z) in [(1, -0.39, 1.39), (1, 0.39, 1.39), (1, -0.39, 1.73), (1, 0.39, 1.73), (-1, -0.39, 1.39), (-1, 0.39, 1.39), (-1, -0.39, 1.73), (-1, 0.39, 1.73)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_shackles = [tube([(-4.44, y - 0.07, 0.92), (-4.56, y - 0.09, 0.86), (-4.63, y, 0.8), (-4.56, y + 0.09, 0.86), (-4.44, y + 0.07, 0.92)], r=0.024, segs=7) for y in [-0.8, 0.8]] | smooth(60) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_coupling = [cyl(0.09, 0.2, segs=14, axis="x", at=(-4.42, 0, 0.92)), cyl(0.12, 0.04, segs=14, axis="x", at=(-4.5, 0, 0.92))] | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_hoses = [tube([(2.4, y, 1.46), (2.9, y, 1.42), (3.02, y * 1.1, 1.32), (2.98, y * 1.2, 1.2), (2.86, y * 1.25, 1.1)], r=0.022, segs=7) for y in [-0.7, -0.62, 0.62, 0.7]] | smooth(60) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_grab_rails = [tube([(-1.5 + dx, s * 1.62, 1.98), (-1.5 + dx, s * 1.62, 2.08), (-1.1 + dx, s * 1.62, 2.08), (-1.1 + dx, s * 1.62, 1.98)], r=0.014, segs=6) for (dx, s) in [(-2.2, 1), (2.4, 1), (-2.2, -1), (2.4, -1)]] | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_flaps = [cyl(0.15, 0.025, segs=14) | rot(0, 38, 0) | move(-4.04, y, 2.64) for y in [-1.42, 1.42]] | mat("p7_exhaust", color=(0.36, 0.27, 0.23))
+p5_hammer = [cyl(0.02, 0.8, segs=7, axis="x", at=(0.3, 1.64, 2.02))] | mat("p5_wood", color=(0.44, 0.35, 0.24))
+p5_hammer_head = box(0.1, 0.24, 0.09, at=(0.7, 1.64, 2.03)) | bevel(all, 0.012) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_extinguisher = [cyl(0.06, 0.34, segs=12, axis="x", at=(-1.1, 1.66, 2.06))] | smooth(40) | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
+p5_mudguards = [box(0.5, 0.6, 0.03, at=(2.98, s * 1.6, 1.36), rot=(0, 14, 0)) for s in [1, -1]] | mat("p5_rubber", color=(0.15, 0.15, 0.16))

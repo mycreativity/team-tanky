@@ -61,3 +61,17 @@ test('every level has the nodes the pose moves, at the kit\'s pivots', () => {
     for (const [n, [x, y, z]] of Object.entries(pivot)) at(names.indexOf(n)).forEach((v, k) => near(v, [x, z, -y][k], `lod${lod} ${n}`, 1e-4));
   }
 });
+
+test('the ram is wider than the hull with its tracks and skirts, at every level: it clears the way for them (#257)', () => {
+  for (const lod of [0, 1, 2, 3]) {
+    const url = new URL(`../assets/models/${modelName(UNITS, 'breaker', lod)}.glb`, import.meta.url);
+    if (!existsSync(url)) continue;
+    const data = readFileSync(url), json = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)).toString('utf8'));
+    const side = (name) => { // the node's reach to the left and to the right, m (the blade and the hull both stand on the middle line)
+      const boxes = json.meshes[json.nodes.find((n) => n.name === name).mesh].primitives.map((p) => json.accessors[p.attributes.POSITION]);
+      return [-Math.min(...boxes.map((b) => b.min[2])), Math.max(...boxes.map((b) => b.max[2]))];
+    };
+    const ram = side('blade'), hull = side('hull');
+    for (const k of [0, 1]) assert.ok(ram[k] >= hull[k] + 0.1, `lod${lod}: the ram reaches ${ram[k].toFixed(3)} m, the hull ${hull[k].toFixed(3)} m`);
+  }
+});

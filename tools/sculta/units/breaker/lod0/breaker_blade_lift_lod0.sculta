@@ -1,0 +1,8 @@
+# The Rhino (id breaker, #180), hub: the node blade_lift: the ram's two cylinders, along +X from their feet on the nose (at the origin, 0.69 m to the pin).
+p5_tubes = [cyl(0.085, 0.42, segs=16, axis="x", at=(0.22, y, 0)) for y in [-0.55, 0.55]] | smooth(45) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_caps = [cyl(0.1, 0.05, segs=16, axis="x", at=(0.42, y, 0)) for y in [-0.55, 0.55]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_rods = [cyl(0.045, 0.3, segs=12, axis="x", at=(0.56, y, 0)) for y in [-0.55, 0.55]] | smooth(50) | mat("p5_chrome", color=(0.61, 0.62, 0.62))
+p5_pins = [cyl(0.05, 0.2, segs=10, axis="y", at=(x, y, 0)) for (x, y) in [(0, -0.55), (0, 0.55), (0.69, -0.55), (0.69, 0.55)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- only in the hub ----
+p5_glands = [cyl(0.095, 0.03, segs=14, axis="x", at=(x, y, 0)) for (x, y) in [(0.06, -0.55), (0.06, 0.55), (0.2, -0.55), (0.2, 0.55)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_pipes = [tube([(0.08, y, 0.08), (0.12, y, 0.13), (0.34, y, 0.13), (0.38, y, 0.08)], r=0.014, segs=6) for y in [-0.55, 0.55]] | smooth(50) | mat("p5_galv", color=(0.55, 0.57, 0.57))
