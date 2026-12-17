@@ -144,3 +144,4 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Calls: 6 times 9:16, 1K, 2 references each (1: the person's cell; 2: img/raw/rookie-final-c.png, framing, pose and light only). Same text for all, one paragraph about the person.
 - Prediction: the same faces at the Rookie's size. Likely drift: the spy's coat cut off at the knees; the white gloves or hair take a pink tint; the rope crosses the frame's edge; a holster on the marine.
 - Guards: as for the Sergeant; hands and the lower half described per person.
+- Result: all six as predicted: the right faces, full length, no badges, no weapons, no pink in the gloves. The final ladder uses cell 6 of ranks-ladder-sheet for the Captain and ranks-special-sheet for the Marine, Spy, Colonel and General.

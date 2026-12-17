@@ -34,6 +34,9 @@ the player's look, with `--samples 160`:
 | `loadout-hare-rear.jpg` | none since 2/2/2 | `--unit buggy --lod 0 --spin 140 --number 31` |
 | `loadout-lift.jpg` | J04h | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0 --lift 1.5` |
 | `loadout-scorpion.jpg` | J04i | `--unit artillery --lod 1 --spin 15 --number 52` |
+| `look-jackal.jpg` | J02b | `--unit light --lod 0 --spin 28 --turret -10 --number 12`, 128 samples |
+| `look-wolf.jpg` | J05a, J05c | `--unit heavy --lod 0 --back 0.42 --spin 12 --turret 0 --logo "#f1ece2:3" --flag art/brand-v2/img/flag-wolf.png`, 128 samples |
+| `look-desert.jpg` | J05b | as look-wolf with `--camo "#b09a6e,#8d7148,#5f4c36" --logo "#f1ece2:0"` and the anchor flag, 128 samples |
 | `hub-parked-new-b.jpg` | J03a | `--unit light --lod 0 --spin 28 --turret -10 --number 12 --park salvage:1:17.2,15.8,180:0:14 --park mortar:1:15.4,9.8,180:0:64 --park lynx:1:13.9,4.3,180:0:31`, 128 samples |
 | `hub-arrival-b.jpg` | J03d | `--unit light --lod 0 --no-unit --park light:0:5.3,22,-90:-8:12` and the same parked units, 128 samples |
 
@@ -41,3 +44,9 @@ The loadout pictures are cut from x 611, y 194, 1905 x 880 (1.22 x closer than t
 
 The platform's radius is 4.60 m instead of the model's 4.22 (#208): the Bison's gun reaches 4.80 m from the hull's middle.
 Standing 0.42 m back, the whole tank turns within 4.40 m and can go down through the hole with 0.20 m to spare.
+
+## Pictures of the battle (#259)
+
+`match-*.jpg` (J06 to J09) are screenshots of the real game, 1688 x 780, without the HUD, from branch `feat/t235-placing-screen`
+with the building models of `feat/t246-mantis-model`. They show the valley and base building before both are live.
+`match-hq-tile.jpg` is cut from `match-mule.jpg`. `camo-1..12.jpg` are `camo-woodland.png` in other tones.
