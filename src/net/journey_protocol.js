@@ -21,6 +21,26 @@
 //   look.set       sticker?, camo?     -> player. 'locked', 'unknown'
 //   setup.done     what: 'name'|'look' -> player. That step of the first start is done: 'name' keeps the name as it is
 //   news.seen      what: 'loadout'|'look' -> player
+// The asks of #269 (what happens: server/journey/manager.js):
+//   search.start   vs: 'any'|'computer' -> {}, then `search`. Again: the same search goes on, on the connection that asked last.
+//                                         'in-battle' (with `battle`: Running), 'restarting'
+//   search.stop                        -> {}; also while found. 'started': the countdown runs, the battle comes
+//   battle.ready   battle              -> {}; the level is there and drawn. 'over'
+//   battle.back    battle              -> {}, then the room's welcome and full state. 'over': there is a result
+//   battle.giveUp  battle              -> {}, then `result` (a defeat). 'over'
+//   result.seen    id                  -> {}; until then every welcome brings it again
+// The pushes of #269:
+//   {type: 'search', state: 'searching'|'busy'|'stopped', elapsed, place?}   `place` in the line while 'busy', 1 is first. 'stopped' without
+//                                         a search.stop: another device took it over, or the server goes down
+//   {type: 'found', battle, level, side, me: Person, foe: Person}             may come twice (after a break): the same `battle`
+//   {type: 'countdown', battle, ms}
+//   {type: 'result', ...Result}
+//   A room also sends the battle's own welcome (state 'playing' | 'ended', no `token`), full, snap and refused of protocol.js. The match id
+//   in `full` is the battle's id, so a hello with `resume.match` = `battle` goes straight back into it.
+// Person {name, rank, sticker, camo}   Running {id, level, side, foe: Person, elapsed}
+// Result {id, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
+//        'left' with a win: the other one gave up. 'server' is always a 'draw': the server went down for an update, nobody lost.
+// Numbers {damage, destroyed, lost, shots, hits, buildingsLost: [kind]}   `damage`: health taken off enemy units and buildings
 // Any ask can also end with 'no-player' (make one first), 'bad' (malformed: a wrong type, or a field that ask does not have, so nobody
 // can send points or parts along), 'unknown-ask', 'server' (the store failed; nothing changed); on the page also 'timeout' and 'offline'.
 
@@ -50,6 +70,12 @@ export const ASKS = {
   'look.set': { may: { sticker: isText, camo: isText } },
   'setup.done': { need: { what: oneOf('name', 'look') } },
   'news.seen': { need: { what: oneOf('loadout', 'look') } },
+  'search.start': { need: { vs: oneOf('any', 'computer') } },
+  'search.stop': {},
+  'battle.ready': { need: { battle: isText } },
+  'battle.back': { need: { battle: isText } },
+  'battle.giveUp': { need: { battle: isText } },
+  'result.seen': { need: { id: isText } },
 };
 
 /** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */

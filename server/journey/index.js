@@ -12,16 +12,17 @@
 
 import crypto from 'node:crypto';
 import { HUB, MAINTENANCE, parseJourneyMessage } from '../../src/net/journey_protocol.js';
-import { PROTOCOL_VERSION } from '../../src/net/protocol.js';
+import { PROTOCOL_VERSION, parseClientMessage } from '../../src/net/protocol.js';
 import { catalogOf } from '../../src/journey/data/progress.js';
 import { createAnswers, toPlayer } from './ask.js';
+import { createManager } from './manager.js';
 import { openPlayers } from './players.js';
+import { createComputers, createResults } from './results.js';
 
 export const BACKUP_CHECK_MS = 3600e3; // how often the server looks whether today's copy is there
 const MIN_TOKEN = 18; // what today's lobby makes (108 random bits); a shorter one could be guessed, so it never gets a player
 
-/** What another player may see. */
-export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
+export { person } from './results.js';
 
 /**
  * The address a request comes from, for the limits: behind the proxy (Traefik, a private address) the last hop of X-Forwarded-For, which
@@ -37,15 +38,19 @@ export function addressOf(req) {
 
 /**
  * `send(conn, message)` as for the lobby, `now()` seconds, `rules()` the published rules {version, diff} or null, `catalog()` the ranks,
- * prices and rewards that count now. `more`: the answers of later parts (ask.js). `battleOf(id)` and `resultsOf(id)`: what the welcome
- * says of a running battle and of results not seen yet (#269).
+ * prices and rewards that count now. `more`: the answers of later parts (ask.js). `battles`: what the battles need of the server
+ * (manager.js: createMatch, createBot, rules, level, cap, ...), null for a server without them; `reward`: results.js (#270).
  */
 export function createJourney({
   players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = () => catalogOf(), limits, more,
-  battleOf = () => null, resultsOf = () => [],
+  battles = null, reward = null,
 }) {
-  const conns = new Map(); // conn -> {token, id: the player's or null, address, off: no store or an old page}
-  const answer = players && createAnswers({ players, now, random, limits, more });
+  const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page}
+  const manager = players && battles && createManager({
+    send, log, now, random, ...battles, players, results: createResults(players, { reward }), computers: createComputers(players, { random }),
+    push, changed: (id) => pushPlayer(toPlayer(players.read(id))),
+  });
+  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...more } });
 
   /** The same message to every connection of player `id`, but `except`. */
   function push(id, message, except = null) {
@@ -54,8 +59,8 @@ export function createJourney({
   }
   const pushPlayer = (player, except) => push(player.id, { type: 'player', player }, except);
 
-  function welcome(conn, c) {
-    let player = null;
+  function welcome(conn, c, resume = null) {
+    let player = null, battle = null, results = [];
     c.off = !players || c.old;
     if (!c.off) {
       try {
@@ -65,18 +70,21 @@ export function createJourney({
           const out = players.change(c.id); // a rank that gives more than when the player was last here
           player = toPlayer(out.player);
           if (out.changed) pushPlayer(player, conn);
+          if (manager) { battle = manager.battleOf(c.id); results = manager.resultsOf(c.id); }
         }
       } catch (err) {
         c.off = true;
-        player = null;
+        player = battle = null;
+        results = [];
         log(`journey: a hello failed: ${err.message}`);
       }
     }
     const info = rules();
     send(conn, {
       type: 'welcome', token: c.token, protocol: PROTOCOL_VERSION, side: null, state: c.off ? MAINTENANCE : HUB, level: null, ...(info && { rules: info }),
-      player, catalog: catalog(), battle: player ? battleOf(c.id) : null, results: player ? resultsOf(c.id) : [],
+      player, catalog: catalog(), battle, results,
     });
+    if (!c.off) manager?.hello(conn, c.id, resume);
   }
 
   const newToken = () => crypto.randomBytes(24).toString('base64url');
@@ -90,9 +98,10 @@ export function createJourney({
         out = { error: 'server' };
       }
     }
-    const { changed, ...rest } = out;
+    const { changed, after, ...rest } = out;
     send(conn, { type: 'answer', id: msg.id, ok: !out.error, ...rest });
     if (changed) pushPlayer(out.player, conn);
+    after?.();
   }
 
   return {
@@ -102,14 +111,17 @@ export function createJourney({
       let c = conns.get(conn);
       if (!c) {
         if (msg?.type !== 'hello') return false;
-        c = { token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION };
+        c = { conn, token: msg.token ?? newToken(), id: null, address, off: false, old: msg.v !== PROTOCOL_VERSION };
         conns.set(conn, c);
-        welcome(conn, c);
+        welcome(conn, c, msg.resume ?? null);
       } else if (msg?.type === 'hello') welcome(conn, c); // known already: its standing again, as in the lobby
       else if (msg) ask(conn, c, msg);
-      return true; // anything else: the orders of a battle, for its room (#269)
+      else manager?.message(conn, parseClientMessage(text)); // an order in a battle
+      return true;
     },
-    close(conn) { conns.delete(conn); },
+    close(conn) { conns.delete(conn); manager?.close(conn); },
+    /** The battles (manager.js), or null. */
+    battles: manager,
     push,
     /** The player `id` was changed outside an ask (a battle's rewards): all its connections get it. */
     changed(id) { pushPlayer(toPlayer(players.read(id))); },
