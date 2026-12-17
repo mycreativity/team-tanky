@@ -74,7 +74,7 @@
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
 // - Health bars: unitBarInto(unit, out) decides which tanks get one (damaged, or ranked: issue #169), as in the sandbox.
 // Spray is not drawn online: it needs the navigation grid's mud on the client.
-// - The Workshop (story 06): the buy panel gets the own Workshop's queue (buildWs) and level; a tap on a locked buy button flashes
+// - The Workshop (story 06): the buy panel gets the own queues by building (build) and those buildings' levels; a tap on a locked buy button flashes
 //   [Build] (no Workshop) or selects the Workshop (one of too low a level), so [Upgrade · 200] shows in the options bar. A selected
 //   own Workshop feeds the options bar (Upgrade, and its line: what it builds, or the upgrade's progress); [Upgrade] sends
 //   {type: 'upgrade'} (a refusal answers {type: 'refused', upgrade}). Its doors roll from doorWanted's per-building flags.
@@ -112,7 +112,7 @@ import { ownBuildingHit, workshopNews } from '../ui/moments.js';
 import { doorWanted } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { optionButtons, structureStatus } from '../ui/options_bar.js';
-import { isLocked, ownedOf } from '../ui/buy_panel.js';
+import { isLocked, isProducer, levelsInto, ownedOf } from '../ui/buy_panel.js';
 import { createProfileStore } from '../ui/profile_store.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
@@ -120,7 +120,6 @@ const DOUBLE_TAP_MS = 350;
 const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
 const REFUSED_FOR = 0.6; // seconds a refused ghost stays red
-const isWs = (kind) => KINDS[kind]?.buyAt === 'workshop';
 const NO_SHAPE = { length: 8, width: 8, height: 4 }; // a kind this page does not know (an older page): drawn as a box of this size
 
 const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
@@ -428,20 +427,18 @@ export function createOnline(level, stage, terrain, models, wear, {
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
   let events = [], newMatch = false, matchT = 0; // the last frame's, for the edge markers
   let money = [0, 0];
-  let build = null; // the own side's build queue (online_view.js)
-  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, buildWs: null, wsLevel: 0, hqUp: true }; // reused every frame
-  let buildWs = null; // the own Workshop's build queue (story 06)
+  let build = null; // the own side's build queues by building (online_view.js)
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, levels: {} }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
   const known = { structures: [] }; // the known buildings as structures.js reads them from a match
   /** The own finished building of `kind` on the picture, or null. */
   const own = (kind) => finishedOf(known, side, kind);
-  const wsLevel = () => own('workshop')?.level ?? 0; // for the buy buttons
-  /** The open building menu (story 15): 'hq', 'workshop' or null. Without an HQ and with nothing selected it is 'hq': its build sheet places one. */
+  /** The open building menu (story 15): the kind of the selected own building that makes units, or null. Without an HQ and with nothing selected it is 'hq': its build sheet places one. */
   const menu = () => {
     if (placing || !seated() || state !== 'playing' || result) return null;
     if (selStructure === null) return view.hasMatch && !hqOf(known, side) && !selection.count() ? 'hq' : null;
     const kind = structures.find((k) => k.id === selStructure)?.kind;
-    return kind === 'hq' || kind === 'workshop' ? kind : null;
+    return kind && isProducer(kind) ? kind : null;
   };
   const _buy = { state: 'short', fill: 0 };
   const _v = new THREE.Vector3();
@@ -530,7 +527,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The options bar's Upgrade (story 06): sends {type: 'upgrade'} when the picture says it can pay, else the refused cue. */
     upgrade() {
       if (!seated() || state !== 'playing' || result) return;
-      const ok = (money[side] ?? 0) >= upgradeCostAt(wsLevel()) && client.send({ type: 'upgrade' }); // level 1: Upgrade, level 2: Rocket rack (story 01)
+      const ok = (money[side] ?? 0) >= upgradeCostAt(own('workshop')?.level ?? 0) && client.send({ type: 'upgrade' }); // level 1: Upgrade, level 2: Rocket rack (story 01)
       cues?.fire(ok ? 'button' : 'refused');
     },
     /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */
@@ -558,7 +555,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get structures() { return structures; },
     /** The build sheet and placement controls (main.js sets them: ui/build_mode.js). */
     buildMode: null,
-    /** Opens the building menu `which` ('hq' | 'workshop', when this side has it) or closes it (null), story 15. */
+    /** Opens the building menu `which` (a building that makes units, when this side has it) or closes it (null), story 15. */
     openMenu(which) {
       if (!seated() || state !== 'playing' || result || placing) return;
       selStructure = which ? own(which)?.id ?? null : null;
@@ -661,20 +658,20 @@ export function createOnline(level, stage, terrain, models, wear, {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
         hud.update(hudArgs);
       }
-      money = f.money; build = f.build; buildWs = f.buildWs ?? null;
+      money = f.money; build = f.build;
       if (play.optionsBar) {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
-        const line = sel && sel.kind !== 'workshop' && sel.kind !== 'hq';
-        if (line) selUnits.push({ ...sel, building: true }); // a selected own turret: its line (the HQ and the Workshop have their menus, story 15)
+        const line = sel && !isProducer(sel.kind);
+        if (line) selUnits.push({ ...sel, building: true }); // a selected own turret: its line (a building that makes units has its menu, story 15)
         if (play.optionsBar.update(selUnits, money[side] ?? Infinity, line ? structureStatus(sel) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
       }
       if (play.buyPanel && seated()) {
-        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; buyArgs.buildWs = buildWs; buyArgs.wsLevel = wsLevel(); buyArgs.hqUp = !!own('hq');
-        const open = menu(), ws = open === 'workshop' ? own('workshop') : null; // story 15: the open menu and its header
-        buyArgs.menu = open; buyArgs.status = open === 'hq' ? structureStatus({ kind: 'hq' }, build) : ws ? structureStatus(ws, buildWs) : '';
-        buyArgs.options = ws ? optionButtons([{ ...ws, building: true }]) : [];
+        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; levelsInto(buyArgs.levels, own);
+        const open = menu(), s = open && own(open); // story 15: the open menu and its header
+        buyArgs.menu = open; buyArgs.status = s ? structureStatus(s, build?.[open]) : '';
+        buyArgs.options = s ? optionButtons([{ ...s, building: true }]) : [];
         play.buyPanel.update(buyArgs);
       }
       if (hints) hintFrame(time, viewRect, f.t);
@@ -706,9 +703,12 @@ export function createOnline(level, stage, terrain, models, wear, {
       for (const w of wrecks) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       // An own finished building under the tap (and no own unit on it): selected (its outline and bar), the unit selection dropped.
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
-      const tapped = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin && k.built >= 1
+      const tapped = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin
         && hitAt(project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2)));
-      if (tapped && !result) {
+      if (tapped && !result && tapped.built < 1) { // an unfinished one: a selected Mule goes on with it (#233)
+        const ids = units.filter((u) => u.side === side && u.kind === 'salvage' && selection.has(u.id)).map((u) => u.id);
+        if (ids.length) { cues?.fire(client.send({ type: 'continue', id: tapped.id, ids }) ? 'move' : 'refused'); return; }
+      } else if (tapped && !result) {
         selStructure = selStructure === tapped.id ? null : tapped.id;
         if (selection.count()) { selection.clear(); showSelection(); }
         cues?.fire('button');
@@ -753,10 +753,10 @@ export function createOnline(level, stage, terrain, models, wear, {
      */
     buy(kind) {
       if (!seated() || state !== 'playing' || result) return;
-      const lv = wsLevel();
-      if (isLocked(kind, lv, !!own('hq'), ownedOf(kind, units, side, build, buildWs))) { cues?.fire('refused'); return; } // story 06, 01 (one Scorpion): the reason is on the button
-      const queued = (isWs(kind) ? buildWs : build)?.queue.length ?? 0;
-      const bought = buyStateInto(money[side], liveOf(units, side) + pendingOf(build, buildWs), kind, _buy, queued, lv, !!own('hq')).state;
+      const levels = levelsInto(buyArgs.levels, own);
+      if (isLocked(kind, levels, ownedOf(kind, units, side, build))) { cues?.fire('refused'); return; } // story 06, 01 (one Scorpion): the reason is on the button
+      const queued = build?.[KINDS[kind].buyAt]?.queue.length ?? 0;
+      const bought = buyStateInto(money[side], liveOf(units, side) + pendingOf(build), kind, _buy, queued, levels).state;
       const ok = bought === 'ready' && client.send({ type: 'buy', kind });
       cues?.fire(ok ? 'buy' : 'refused');
       if (bought === 'short') cues?.voice?.say('funds_low'); // not enough money (the other refusals explain themselves on the button)

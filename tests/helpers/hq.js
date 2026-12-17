@@ -1,6 +1,7 @@
 // HQs for tests: the game starts without one, most rules need one standing.
-import { STRUCTURES, addStructure, damageStructure, footprint, frontDir, hqOf, structureMaxHp } from '../../src/sim/structures.js';
-import { baseOf, createMatch } from '../../src/sim/match.js';
+import { STRUCTURES, addStructure, damageStructure, footprint, frontDir, hqOf, rise, structureMaxHp } from '../../src/sim/structures.js';
+import { baseOf, createMatch, stepMatch } from '../../src/sim/match.js';
+import { createTank } from '../../src/sim/drive.js';
 import { nextSerial } from '../../src/sim/unit_numbers.js';
 
 export { hqOf };
@@ -35,6 +36,12 @@ export function hqMatch(level, nav, { hqs = true, back, ...opts } = {}) {
   return match;
 }
 
+/** One match step in which every unfinished building rises as if a Mule worked on it, for tests that are not about the Mules. */
+export function stepRising(match) {
+  for (const s of match.structures) if (!s.ruin && s.built < 1 && s.builder === null) rise(match, s);
+  stepMatch(match);
+}
+
 /** The HQ of `side` falls (its whole health as damage, by unit `by`); returns the ruin. */
 export function killHq(match, side, by = null) {
   const hq = hqOf(match, side);
@@ -49,4 +56,12 @@ export const hqsOf = (match) => [hqOf(match, 0), hqOf(match, 1)];
 export function beside(b, ahead, across = 0) {
   const c = Math.cos(b.heading), s = Math.sin(b.heading);
   return { x: b.x + c * ahead - s * across, z: b.z + s * ahead + c * across };
+}
+
+/** A Mule for `side`, standing 12 m ahead of its start point (or at (x, z)); returns it. */
+export function giveMule(match, side, at = null) {
+  const b = baseOf(match.level, side), h = frontDir(match.level, side) * Math.PI / 2;
+  const t = createTank({ id: match.nextId++, side, kind: 'salvage', x: at?.x ?? b.x + 12 * Math.cos(h), z: at?.z ?? b.z + 12 * Math.sin(h), heading: h });
+  match.tanks.push(t);
+  return t;
 }

@@ -40,8 +40,8 @@ const home = (side) => baseOf(level, side);
 const near = (side, dx = 30, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : -dx), z: home(side).z + dz });
 const salvageAt = (side, p, extra = {}) => ({ side, kind: 'salvage', x: p.x, z: p.z, heading: side === 0 ? 0 : Math.PI, ...extra });
 
-test('RULES.salvage values: cost 150K, ownShare 0.35, enemyShare 0.25, towSpeedFactor < 1, hp equals light hp', () => {
-  assert.equal(RULES.cost.salvage, 150000);
+test('RULES.salvage values: cost 75K, ownShare 0.35, enemyShare 0.25, towSpeedFactor < 1, hp equals light hp', () => {
+  assert.equal(RULES.cost.salvage, 75000);
   assert.equal(RULES.salvage.ownShare, 0.35);
   assert.equal(RULES.salvage.enemyShare, 0.25);
   assert.ok(RULES.salvage.towSpeedFactor < 1);
@@ -49,11 +49,11 @@ test('RULES.salvage values: cost 150K, ownShare 0.35, enemyShare 0.25, towSpeedF
   assert.equal(RULES.salvage.range, 0);
 });
 
-test('orderBuy salvage: costs 150K, counts toward unitCap (cap refused at 8), spawns at the HQ', () => {
+test('orderBuy salvage: costs 75K, counts toward unitCap (cap refused at 8), spawns at the HQ', () => {
   const m = setup([]);
-  m.money[0] = 150000;
+  m.money[0] = 75000;
   const t = buyOut(m, 0, 'salvage');
-  assert.ok(m.money[0] < 150000, "paid 150K when queued (only the income since is left)");
+  assert.ok(m.money[0] < 75000, "paid 75K when queued (only the income since is left)");
   assert.equal(t.kind, 'salvage');
   assert.ok(Math.hypot(t.x - home(0).x, t.z - home(0).z) < 40, 'spawns at the base');
   assert.equal(orderBuy(m, 0, 'salvage').reason, 'money');

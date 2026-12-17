@@ -11,10 +11,10 @@ import { STRUCTURE_ID, footprint } from '../src/sim/structures.js';
 import { hqGap } from '../src/sim/hq.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
-test('the Lynx is an HQ kind with the spec values', () => {
+test('the Lynx is a Tank Works kind with the spec values', () => {
   assert.equal(KINDS.lynx.code, 7);
   assert.equal(KINDS.lynx.class, 'vehicle');
-  assert.equal(KINDS.lynx.buyAt, 'hq');
+  assert.equal(KINDS.lynx.buyAt, 'tankWorks');
   assert.equal(KINDS.lynx.needLevel, 1);
   assert.equal(KINDS.lynx.gun, 'cannon');
   assert.equal(KINDS.lynx.engine, 'heavy');

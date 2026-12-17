@@ -8,7 +8,7 @@
 // Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
 // frames are asked for.
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
-import { UNIT_NAMES as U } from './names.js';
+import { UNIT_NAMES as U, structureName } from './names.js';
 import { icon } from './icons.js';
 import { UNITS, buyPicture } from '../render/model_files.js';
 import { ROLE, counterText } from './help.js';
@@ -23,10 +23,10 @@ const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hi
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
 export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair to send it through your base\'s repair door.';
-export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck from the HQ that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank from the HQ with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${REPAIR_NOTE}`;
+export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${REPAIR_NOTE}`;
 
 /** The goal line under the title. */
-export const GOAL = 'Destroy the enemy HQ and its Workshop. If 15 minutes run out first, the side whose buildings took more damage loses.';
+export const GOAL = 'Destroy the enemy HQ, Workshop and Tank Works. If 15 minutes run out first, the side whose buildings took more damage loses.';
 /** The ring legend: the Controls tab's last card ("Rings: " is its title). */
 export const RINGS_NOTE = 'Rings: yellow, on its way. Orange, attacking (dashed: no sight). Red, no route there.'; // the colours the island draws (src/ui/sides.js SELECT_COLOR, TARGET_COLOR)
 const RINGS_CARD = {
@@ -39,11 +39,10 @@ const RINGS_CARD = {
 export function builtAt(kind) {
   const k = KINDS[kind];
   if (!k) return '';
-  if (k.buyAt === 'workshop') return k.needLevel > 1 ? 'Built at an upgraded Workshop' : 'Built at the Workshop';
-  return 'Built at the HQ';
+  return k.needLevel > 1 ? `Built at an upgraded ${structureName(k.buyAt)}` : `Built at the ${structureName(k.buyAt)}`;
 }
 /** The Tanks tab: a card per unit kind in the buy order. */
-export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the Workshop\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.') })); // the card says where it is built
+export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the [\w ]+\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.') })); // the card says where it is built
 
 const BASE_ART = (x, y, cls) => `<g class="htp-base ${cls}"><rect x="${x - 17}" y="${y - 10}" width="34" height="20" rx="2"/><path d="M${x - 17} ${y - 3}H${x + 17}"/></g>`;
 const WRECK = (x, y) => `<g class="htp-wreck" transform="translate(${x} ${y}) scale(1.15 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><path d="M-5 -3L5 3M5 -3L-5 3"/></g>`;
@@ -72,7 +71,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Buy and build',
-    text: 'Tap your HQ to buy units and place buildings. Tap your Workshop for its tanks and its upgrade. Keys: H, W, Esc.',
+    text: 'Tap your HQ to buy Mules and place buildings; a Mule drives there and builds. Tap your Workshop or Tank Works for tanks. Keys: H, W, T, Esc.',
     art: svg(`${BASE_ART(60, 40, 'htp-you')}${TAP(70, 44)}`),
   },
   {

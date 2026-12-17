@@ -25,4 +25,8 @@ export const DIGITS_HUB_NAME = 'units/_shared/digits_lod0';
 export const EMBLEMS_NAME = 'units/_shared/emblems';
 
 /** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ's is drawn by base_view.js, the others' by structure_view.js. */
-export const STRUCTURE_MODEL = { hq: 'base_hq', workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' };
+export const STRUCTURE_MODEL = {
+  hq: 'base_hq', workshop: 'workshop',
+  tankWorks: 'workshop', // PLACEHOLDER until #240 is merged: its own model's folder is 'tank_works'
+  gunTurret: 'turret_gun', rocketTurret: 'turret_rocket',
+};

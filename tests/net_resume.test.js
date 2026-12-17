@@ -17,7 +17,7 @@ import { landBounds, wearLayout, createWearGrid, stampNewTracks, restampAllTrack
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { SIM_DT, STAMP_FLOATS } from '../src/sim/drive.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { giveMule, hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
 const wire = (msg) => JSON.parse(JSON.stringify(msg)); // as it arrives
@@ -292,7 +292,7 @@ test('a backed-up connection is sent the stamps after its last snap, and ends up
   const f = page.draw(env.wall), g = fresh.draw(env.wall);
   assert.equal(page.restamps, r, 'the wear map is added to, not drawn again');
   assert.equal(page.grid.stamped, count);
-  for (const k of ['wrecks', 'craters', 'soot', 'felled', 'money', 'rate', 'build', 'buildWs', 'result', 'ghosts']) assert.deepEqual(wire(f[k]), wire(g[k]), k);
+  for (const k of ['wrecks', 'craters', 'soot', 'felled', 'money', 'rate', 'build', 'result', 'ghosts']) assert.deepEqual(wire(f[k]), wire(g[k]), k);
   assert.deepEqual(wire(f.units), wire(g.units));
   // After it: snaps again, from the full's stamps on, with only what changes.
   env.run(2);
@@ -350,23 +350,23 @@ test('a connection stale across a rematch gets every stamp of the new match', ()
 
 test('snaps send routes, structures and build queues only on a change, and a page ends up with exactly what the whole snap tells', () => {
   const env = setup();
-  const state = new Map(); // conn -> {side, routes, structures, build, buildWs}: what a page holds
-  const seen = { routesChanged: 0, structures: 0, build: 0, buildWs: 0, snaps: 0, whole: 0, sent: 0 };
+  const state = new Map(); // conn -> {side, routes, structures, build}: what a page holds
+  const seen = { routesChanged: 0, structures: 0, build: 0, snaps: 0, whole: 0, sent: 0 };
   env.onSend = (conn, raw) => {
     const msg = wire(raw);
-    if (msg.type === 'full') { state.set(conn, { side: msg.side, routes: msg.routes, structures: msg.structures, build: msg.build, buildWs: msg.buildWs }); return; }
+    if (msg.type === 'full') { state.set(conn, { side: msg.side, routes: msg.routes, structures: msg.structures, build: msg.build }); return; }
     if (msg.type !== 'snap') return;
     const s = state.get(conn);
     assert.equal(msg.routes, undefined, 'never every route in a snap');
-    for (const k of ['routesChanged', 'structures', 'build', 'buildWs']) if (k in msg) seen[k]++;
+    for (const k of ['routesChanged', 'structures', 'build']) if (k in msg) seen[k]++;
     Object.assign(s.routes, msg.routesChanged);
     for (const id of Object.keys(s.routes)) if (!msg.tanks.some((t) => String(t[0]) === id)) delete s.routes[id];
-    for (const k of ['structures', 'build', 'buildWs']) if (k in msg) s[k] = msg[k];
+    for (const k of ['structures', 'build']) if (k in msg) s[k] = msg[k];
     // The whole snap, as it was sent before issue #114 (and as the fog rules make it): encoded again for this side at this moment.
     const whole = wire(encodeSnap(env.lobby.match, [], 0, s.side, env.lobby.memories[s.side]));
-    assert.deepEqual({ routes: s.routes, structures: s.structures, build: s.build, buildWs: s.buildWs }, { routes: whole.routes, structures: whole.structures, build: whole.build, buildWs: whole.buildWs });
+    assert.deepEqual({ routes: s.routes, structures: s.structures, build: s.build }, { routes: whole.routes, structures: whole.structures, build: whole.build });
     for (const k of Object.keys(msg)) if (!['routesChanged', 'events', 'stamps'].includes(k)) assert.deepEqual(msg[k], whole[k], `${k} as in the whole snap`);
-    for (const k of Object.keys(whole)) if (!['routes', 'structures', 'build', 'buildWs'].includes(k)) assert.ok(k in msg, `${k} in every snap`);
+    for (const k of Object.keys(whole)) if (!['routes', 'structures', 'build'].includes(k)) assert.ok(k in msg, `${k} in every snap`);
     seen.snaps++;
     seen.sent += JSON.stringify(msg).length;
     seen.whole += JSON.stringify({ ...whole, events: msg.events, stamps: msg.stamps }).length;
@@ -375,13 +375,14 @@ test('snaps send routes, structures and build queues only on a change, and a pag
   const { a, b, tokenA, m } = env.match([page]);
   m.money = [900000, 900000];
   const hq = hqOf(m, 0);
+  if (!m.tanks.some((t) => t.kind === 'salvage' && t.side === 0)) for (const side of [0, 1]) giveMule(m, side);
   env.run(60);
-  env.lobby.message(a, { type: 'buy', kind: 'light' });
+  env.lobby.message(a, { type: 'buy', kind: 'salvage' });
   env.lobby.message(a, { type: 'place', kind: 'gunTurret', x: hq.x + 20, z: hq.z + 20, dir: 0 });
   env.lobby.message(b, { type: 'place', kind: 'workshop', x: hqOf(m, 1).x - 30, z: hqOf(m, 1).z - 20, dir: 2 });
   env.run(300);
   assert.equal(m.structures.length, 4, 'both buildings were placed');
-  env.lobby.message(a, { type: 'buy', kind: 'light' });
+  env.lobby.message(a, { type: 'buy', kind: 'salvage' });
   env.lobby.message(a, { type: 'move', ids: [m.tanks.find((t) => t.side === 0).id], x: 150, z: 200 });
   env.run(300);
   // A second connection of the same player mid-match starts from its own full; a refused snap starts again from a full.
@@ -394,7 +395,7 @@ test('snaps send routes, structures and build queues only on a change, and a pag
   strike(m, m.tanks.find((t) => t.side === 0 && t.hp > 0).id); // a tank is destroyed: its route goes
   env.run(120);
   assert.ok(seen.snaps > 1000, `${seen.snaps} snaps checked`);
-  for (const k of ['routesChanged', 'build', 'buildWs']) assert.ok(seen[k] > 0 && seen[k] < seen.snaps / 2, `${k} in ${seen[k]} of ${seen.snaps} snaps`);
+  for (const k of ['routesChanged', 'build']) assert.ok(seen[k] > 0 && seen[k] < seen.snaps / 2, `${k} in ${seen[k]} of ${seen.snaps} snaps`);
   assert.ok(seen.structures > 0 && seen.structures < seen.snaps, `structures in ${seen.structures} of ${seen.snaps} snaps (a turret under construction and its turning head change them often here)`);
   assert.ok(seen.sent < seen.whole * 0.8, `${seen.sent} bytes sent, ${seen.whole} as whole snaps`);
   assert.ok(env.sent.get(a).filter((x) => x.type === 'full').length >= 2, 'the refused connection got a full');
@@ -404,7 +405,7 @@ test('snaps send routes, structures and build queues only on a change, and a pag
   const f = page.draw(env.wall);
   assert.deepEqual(wire(f.units.filter((u) => u.side === 0).map((u) => [u.id, u.dest ?? null, u.path ?? null, u.target ?? null])), Object.entries(s.routes).map(([id, r]) => [Number(id), r.dest, r.path, r.target]));
   assert.deepEqual(wire(f.structures.map((x) => x.id)), s.structures.map((x) => x[0]));
-  assert.deepEqual(wire([f.build, f.buildWs]), [s.build, s.buildWs]);
+  assert.deepEqual(wire(f.build), s.build);
 });
 
 test('encodeSnap with a connection\'s known: unchanged fields are left out, a new known sends all, without one the snap is whole', () => {
@@ -412,14 +413,14 @@ test('encodeSnap with a connection\'s known: unchanged fields are left out, a ne
   const mem = createFogMemory(0);
   mem.update(m);
   const whole = encodeSnap(m, [], 0, 0, mem);
-  for (const k of ['routes', 'structures', 'build', 'buildWs']) assert.ok(k in whole, `${k} without a known`);
+  for (const k of ['routes', 'structures', 'build']) assert.ok(k in whole, `${k} without a known`);
   assert.equal(whole.routesChanged, undefined);
   const known = createKnown();
   const first = encodeSnap(m, [], 0, 0, mem, known);
   assert.deepEqual(first.routesChanged, whole.routes, 'nothing known: every route');
-  assert.deepEqual([first.structures, first.build, first.buildWs], [whole.structures, whole.build, whole.buildWs]);
+  assert.deepEqual([first.structures, first.build], [whole.structures, whole.build]);
   const second = encodeSnap(m, [], 0, 0, mem, known);
-  for (const k of ['routes', 'routesChanged', 'structures', 'build', 'buildWs']) assert.ok(!(k in second), `${k} unchanged: not sent`);
+  for (const k of ['routes', 'routesChanged', 'structures', 'build']) assert.ok(!(k in second), `${k} unchanged: not sent`);
   const own = m.tanks.filter((t) => t.side === 0);
   own[0].dest = { x: 200, z: 141 };
   const third = encodeSnap(m, [], 0, 0, mem, known);
@@ -429,9 +430,9 @@ test('encodeSnap with a connection\'s known: unchanged fields are left out, a ne
   const k2 = createKnown();
   const full = encodeFull(m, 0, 'playing', null, mem, { known: k2 });
   assert.deepEqual(Object.keys(full.routes).sort(), own.map((t) => String(t.id)).sort(), 'a full always carries every route');
-  assert.ok(full.structures && full.build !== undefined && 'buildWs' in full);
+  assert.ok(full.structures && full.build !== undefined);
   const after = encodeSnap(m, [], 0, 0, mem, k2);
-  for (const k of ['routesChanged', 'structures', 'build', 'buildWs']) assert.ok(!(k in after), `${k} after a full`);
+  for (const k of ['routesChanged', 'structures', 'build']) assert.ok(!(k in after), `${k} after a full`);
   assert.equal(stampLog(m, 0, mem), 's0');
   assert.equal(stampLog(m, 1, createFogMemory(1)), 's1');
   assert.equal(stampLog(m, null, null), 'all');

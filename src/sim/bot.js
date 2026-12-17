@@ -59,7 +59,11 @@
 // from lives on as the teacher in tools/ai/teacher.mjs (recording only). Without a model it plays bot_brain.js fallbackPolicy.
 // A new salvage tank gets {type: 'auto'} at the next think.
 // The HQ (issue #232): without one, a living Mule and the money, it places one near its start point at once (bot_build.js hqSite), before any
-// think. The enemy's HQ is where it has seen it; until then a strike drives to the enemy's start point (enemyHq).
+// think. Its Mule drives there and builds it (jobs.js).
+// Building by rule (issue #233, baseStep, each think; issue #237 gives it play of its own): an own building nobody works on gets a Mule
+// without a job; the Workshop is ordered as soon as the HQ is (nothing that fights comes from the HQ), the Tank Works once the Workshop
+// stands and the money pays it and TANK_WORKS_SPARE; with no Mule left it buys one. The model still chooses everything else, also a
+// Workshop after it lost one. The enemy's HQ is where it has seen it; until then a strike drives to the enemy's start point (enemyHq).
 // Scouts (story 04): the recon buggy ("buggy") is not a combat tank: it never strikes, holds or attacks the HQ. Sent out (scout), it visits the watch points (the scrapyard edge, the middle of the road, SCOUT_FRONT m in front of the enemy HQ), holding each SCOUT_HOLD s;
 // hit, or with an enemy gun unit within SCOUT_FLEE m, it drives back to the previous watch point (the retreat point before the first).
 // The strike (attack_enemy) goes for the enemy Workshop instead of the HQ STRIKE_WORKSHOP_SHARE of the time when it has seen it and it lies
@@ -108,11 +112,12 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderDeploy } from './match.js';
+import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { hqSite, pickSite } from './bot_build.js';
 import { pendingCount } from './build.js';
+import { onJob, plannedOf } from './jobs.js';
 import { navOf, orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { orderRepair, repairCost } from './repair.js';
 
@@ -130,7 +135,7 @@ import { hqGap } from './hq.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
-import { STRUCTURES, finishedOf, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
+import { STRUCTURES, finishedOf, capCount, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
@@ -160,8 +165,10 @@ export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy t
 export const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
 const THREAT_R = 60; // metres from the own HQ: an enemy seen this close is a threat (a fact for the policy)
 const PLACE_DROPPED = 3; // seconds after which an unreported placement counts as dropped by the driver
+const SAME_PLACE = 2; // metres within which two places for a building are the same one
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
+const TANK_WORKS_SPARE = 100000; // money left after ordering the Tank Works (a Hare or two, issue #233)
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
 export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the Workshop)
 const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy Workshop counts as on the way
@@ -223,13 +230,15 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let striking = false; // the base attack is on
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   let hqAt = 0; // match time from which it tries to place an HQ while it has none
-  let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Workshop kind (Bison) in sight (story 05)
+  let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Bison in sight (story 05)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let everSalvage = false; // a salvage tank of its own has been seen
   let everBuggy = false; // a scout of its own has been seen
   let threatAt = -Infinity; // the last match time an enemy was seen within THREAT_R of its HQ
   let placeAt = -Infinity, upgradeAt = -Infinity; // match times before which no placement / upgrade is tried again
   let wsHadAt = -Infinity; // the last think its Workshop stood (or rose)
+  let siteAt = -Infinity; // match time before which baseStep looks for no site
+  const tried = []; // the places {x, z} it ordered a building on where none has started: not taken again (siteFor)
   let siteless = false; // the last placement try found no site: no saving until one is found
   let lastWsHp = null, wsId = null; // its Workshop's health at the previous think, and which Workshop that was
   let defendAt = null; // the building {x, z} whose hit started the defence
@@ -308,9 +317,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   function think(match) {
     if (match.result) return [];
     if (!geo) setup(match);
-    if (!hqOf(match, side) && match.time >= hqAt && hasMule(match, side) && match.money[side] >= placeTerms(match, side, 'hq').cost) { // before anything else, from the first step on
+    if (!hqOf(match, side) && !ordered(match, 'hq') && match.time >= hqAt && hasMule(match, side) && match.money[side] >= placeTerms(match, side, 'hq').cost) { // before anything else, from the first step on
       hqAt = match.time + HQ_RETRY;
-      const o = hqSite(match, side);
+      const o = siteFor(match, (skip) => hqSite(match, side, skip));
       if (o) { decisions++; return [{ ...o, why: 'build' }]; }
     }
     if (match.time + 1e-9 < nextAt) return [];
@@ -339,7 +348,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     prev = seenNow;
     // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their wreck
     // (public, it keeps the tank's id) or a sight of them back in their bay.
-    for (const e of seenNow) { lastSeen.set(e.id, e); if (KINDS[e.kind]?.buyAt === 'workshop' && !KINDS[e.kind].manual) heavySeenAt = now; } // a Bison (not a Scorpion: no turret answers it)
+    for (const e of seenNow) { lastSeen.set(e.id, e); if (e.kind === 'heavy') heavySeenAt = now; } // a Bison
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const w of match.wrecks) lastSeen.delete(w.id);
     for (const t of match.tanks) if (t.side === foe && t.exit && !t.exit.arrived && seesTank(match, side, t)) lastSeen.delete(t.id);
@@ -384,10 +393,14 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
     }
 
+    const built = baseStep(match, ws, now);
+    if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
+
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
       const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
+      f.owed += spent; // what baseStep orders in this think is not there to spend
       const mask = maskOf(f), obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
@@ -395,7 +408,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
-      spent = o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(ws?.level ?? 1) : 0;
+      spent += o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(ws?.level ?? 1) : 0;
     }
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); } // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
     // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
@@ -524,6 +537,44 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     beetleStep(match, mine, seenNow, now, false); // issue #139: escort, siege or hold, only with orders to spare (never before a fight's)
     return orders.splice(0, MAX_ORDERS);
   }
+
+  /** Whether the side has ordered a building of `kind` that has not started. */
+  const ordered = (match, kind) => plannedOf(match, side).some((j) => j.kind === kind);
+
+  /** The building rules the model has no action for (see the header): one order, or null. `ws`: its Workshop, rising or finished. */
+  function baseStep(match, ws, now) {
+    const mules = match.tanks.filter((t) => t.side === side && t.kind === 'salvage' && t.hp > 0);
+    if (!mules.length) return finishedOf(match, side, 'hq') && pendingCount(match, side) === 0 && match.money[side] >= RULES.cost.salvage ? { type: 'buy', kind: 'salvage', why: 'mule' } : null;
+    const left = match.structures.find((s) => s.side === side && !s.ruin && s.built < 1 && !mules.some((t) => t.jobs.some((j) => j.structure === s.id)));
+    if (left && mules.some((t) => !onJob(t))) return { type: 'continue', structure: left.id, why: 'continue' };
+    if (placing(now) || now < siteAt || !hqOf(match, side) && !ordered(match, 'hq')) return null;
+    const free = match.money[side] - owed(match);
+    const want = !ws && !ordered(match, 'workshop') ? wsHadAt === -Infinity && free >= RULES.structure.workshop.cost && 'workshop'
+      : ws?.built >= 1 && !capCount(match.structures, side, 'tankWorks') && !ordered(match, 'tankWorks') && free >= RULES.structure.tankWorks.cost + TANK_WORKS_SPARE && 'tankWorks';
+    if (!want) return null;
+    siteAt = now + PLACE_RETRY;
+    const o = siteFor(match, (skip) => pickSite(match, side, want, 'behind', skip));
+    if (want === 'workshop') siteless = !o;
+    if (!o) return null;
+    placingAt = now;
+    return { ...o, why: 'build' };
+  }
+
+  /**
+   * The place `find(skip)` gives, not one where an earlier job ended without a building: what stopped it there may be something this side
+   * cannot see (structures.js startStructure), so canPlace would offer the place for ever. With nothing else left it starts over.
+   */
+  function siteFor(match, find) {
+    const on = (p) => (s) => Math.hypot(s.x - p.x, s.z - p.z) < SAME_PLACE;
+    for (let i = tried.length - 1; i >= 0; i--) if (match.structures.some((s) => s.side === side && on(tried[i])(s))) tried.splice(i, 1);
+    const o = find((s) => tried.some(on(s)));
+    if (o || !tried.length) return o;
+    tried.length = 0;
+    return find(() => false);
+  }
+
+  /** Whether a placement was ordered and not yet carried out: an unsent order is dropped at the next think (createBotDriver). */
+  const placing = (now) => placingAt !== null && now - placingAt < PLACE_DROPPED;
 
   /** The Scorpion rules the model has no action for (see the header): its flight from enemy guns and the hunt for the enemy's Scorpion. */
   function artyGuard(match, { mine, seenNow, fighting, used, now }) {
@@ -674,7 +725,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       foeWsSeen, foeBuildingsSeen, foeBadgerSeen, threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, lastMacroAt, defendUntil, striking,
       strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq), heavySeenAt, everSalvage, wrecks: match.wrecks.filter(salvageable).length,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length, placeAt, upgradeAt,
-      placing: placingAt !== null && now - placingAt < PLACE_DROPPED, // an unsent order is dropped at the next think (createBotDriver)
+      placing: placing(now) || plannedOf(match, side).length > 0, // one building ordered at a time
+      tankWorks: !!finishedOf(match, side, 'tankWorks'),
       needsLevel2: Object.values(BUY_KIND).some((k) => KINDS[k].needLevel >= 2 && (artillery || k !== 'artillery')), // the upgrade unlocks something the model buys (story 01: the Scorpion)
       noArtillery: !artillery, artyReady: ready.length, artyGroup: ready.some((r) => r.group),
       mortars: ownedCount(match, side, 'mortar'), // issue #139: own Beetles live or queued (own_mortar)
@@ -688,7 +740,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (a === 'fire_volley') { arty.active = true; return null; } // "use the Scorpion": from now on artyStep places it (ARTY_MAX: one)
     if (a === 'place_workshop' || TURRET_OF[a]) {
       placeAt = now + PLACE_RETRY;
-      const o = pickSite(match, side, TURRET_OF[a] ?? 'workshop', TURRET_OF[a] ? 'front' : 'behind'); // the Workshop away from the enemy, turrets towards it
+      const o = siteFor(match, (skip) => pickSite(match, side, TURRET_OF[a] ?? 'workshop', TURRET_OF[a] ? 'front' : 'behind', skip)); // the Workshop away from the enemy, turrets towards it
       if (a === 'place_workshop') siteless = !o;
       if (o) placingAt = now; // ordered, not yet carried out (report clears it)
       return o ? { ...o, why: 'build' } : null;
@@ -866,11 +918,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   }
 
   /** What the own tank in the repair bay still costs to finish: kept back so it never waits for money. Tanks only queued are not held back: that starved the bot's buying (the base-kill balance test dropped from 5 to 2 of 12). */
-  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'in' ? repairCost(t) : 0), 0);
+  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'in' ? repairCost(t) : 0), 0)
+    + plannedOf(match, side).reduce((s, j) => s + (j.terms ? 0 : placeTerms(match, side, j.kind).cost), 0); // and a building ordered: paid when its Mule sets off
 
   /** How an order this bot returned was carried out (orderMove / orderAttack's result). */
   function report(order, result, match) {
-    if (order.type === 'place') placingAt = null;
+    if (order.type === 'place') { placingAt = null; if (result?.ok) tried.push({ x: order.x, z: order.z }); }
     if (order.type !== 'move') return;
     const now = match ? match.time : 0;
     for (const id of order.ids) {
@@ -919,7 +972,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'buy' ? orderBuy(match, bot.side, o.kind)
       : o.type === 'salvage' ? orderSalvage(match, bot.side, o.ids, o.wreck)
       : o.type === 'auto' ? orderAuto(match, bot.side, o.ids, o.on)
-      : o.type === 'place' ? orderPlace(match, bot.side, o.kind, o.x, o.z, o.dir) // a site from bot_build.js pickSite
+      : o.type === 'place' ? orderBuild(match, bot.side, null, o.kind, o.x, o.z, o.dir) // a site from bot_build.js; any of its Mules
+      : o.type === 'continue' ? orderContinue(match, bot.side, null, o.structure)
       : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);

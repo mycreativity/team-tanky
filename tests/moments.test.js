@@ -8,7 +8,7 @@ const END = { winner: 0, reason: 'base' };
 test('the opening names your team and side of the island, in the string table', () => {
   assert.deepEqual(openingText(0), { name: 'Blue · west end', goal: TEXTS.goal });
   assert.deepEqual(openingText(1), { name: 'White · east end', goal: TEXTS.goal });
-  assert.equal(TEXTS.goal, 'Destroy the enemy HQ and Workshop.');
+  assert.equal(TEXTS.goal, 'Destroy the enemy HQ, Workshop and Tank Works.');
   assert.equal(openingText(null), null);
   const all = JSON.stringify(TEXTS).toLowerCase();
   for (const word of ['computer', 'bot', 'ai ']) assert.ok(!all.includes(word), `no "${word}" anywhere`);
@@ -149,4 +149,14 @@ test('issue #169: an own unit ranking up raises the rank-up line with its name; 
   s = m.update(12, 0, null, true, null, workshopNews([rank], 0));
   assert.equal(s.line, 'hqHit', 'an attack on the base wins');
   assert.equal(s.seq, seq + 1);
+});
+
+test('issue #233: a Mule\'s job that found no place, or waits for money, is told to its own side only; the Tank Works says when it stands', () => {
+  const ended = (reason, side = 0) => ({ type: 'jobEnded', side, kind: 'workshop', reason });
+  assert.deepEqual(workshopNews([ended('blocked')], 0), { line: 'jobBlocked', name: 'Workshop' });
+  assert.deepEqual(workshopNews([ended('unreachable')], 0), { line: 'jobBlocked', name: 'Workshop' });
+  assert.equal(workshopNews([ended('order'), ended('blocked', 1)], 0), null, 'your own order says nothing, nor do the enemy\'s jobs');
+  assert.deepEqual(workshopNews([{ type: 'jobWaits', side: 0, kind: 'gunTurret', reason: 'money' }], 0), { line: 'jobMoney', name: 'Badger' });
+  assert.equal(workshopNews([{ type: 'jobWaits', side: 0, kind: 'gunTurret', reason: 'needs' }], 0), null);
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'tankWorks' }], 0), 'tankWorksReady');
 });

@@ -53,8 +53,8 @@ test('the turret kinds, rules and cap group: both kinds share RULES.turretCap, t
     assert.equal(STRUCTURES[k].needs, 'hq');
     assert.equal(STRUCTURES[k].length, 4); assert.equal(STRUCTURES[k].width, 4);
   }
-  assert.equal(RULES.turretCap, 4);
-  assert.equal(capOf('gunTurret'), 4); assert.equal(capOf('workshop'), 1);
+  assert.equal(RULES.turretCap, 10);
+  assert.equal(capOf('gunTurret'), 10); assert.equal(capOf('workshop'), 1);
   assert.equal(RULES.structure.gunTurret.cost, 150000); assert.equal(RULES.structure.rocketTurret.cost, 200000);
 });
 
@@ -143,7 +143,7 @@ test('placement: at any distance from the HQ; the cap counts both kinds and come
   const m = matchWith(fixtureLevel({ island: [700, 200] }));
   const hq = hqOf(m, 0), at = (d) => ({ x: hq.x + hq.length / 2 + d, z: hq.z + 6 });
   for (const d of [30, 105, 200]) assert.ok(canPlace(m, 0, 'gunTurret', at(d).x, at(d).z).ok, `${d} m`);
-  ['gunTurret', 'rocketTurret', 'gunTurret', 'rocketTurret'].forEach((kind, i) => turret(m, kind, { at: at(40 + 20 * i) }));
+  for (let i = 0; i < RULES.turretCap; i++) turret(m, i % 2 ? 'rocketTurret' : 'gunTurret', { at: at(40 + 8 * i) });
   m.money[0] = 0;
   for (const kind of ['gunTurret', 'rocketTurret']) assert.deepEqual(orderPlace(m, 0, kind, at(40).x, at(40).z), { ok: false, reason: 'cap' });
   damageStructure(m, m.structures.find((k) => k.kind === 'rocketTurret'), 1e6, null);
@@ -254,10 +254,10 @@ test('the HQ\'s Hornet fires exactly as recorded (a seeded comparison, hash of t
   assert.equal(h.digest('hex'), 'c0f441dcb4ebcbecea6edc901d66b6fa0ffc8775');
 });
 
-test('the build cards: both turret cards say "Max 4" when the group is full, the selected line shows name and health', () => {
-  const list = ['gunTurret', 'rocketTurret', 'rocketTurret', 'gunTurret'].map((kind, i) => ({ id: STRUCTURE_ID + i, side: 0, kind, ruin: false }));
-  assert.equal(capCount(list, 0, 'gunTurret'), 4); assert.equal(capCount(list, 1, 'gunTurret'), 0);
-  assert.deepEqual(cardStateInto('rocketTurret', 1000, capCount(list, 0, 'rocketTurret'), {}), { state: 'full', note: 'Max 4' });
+test('the build cards: both turret cards say "Max 10" when the group is full, the selected line shows name and health', () => {
+  const list = Array.from({ length: RULES.turretCap }, (_, i) => (i % 2 ? 'rocketTurret' : 'gunTurret')).map((kind, i) => ({ id: STRUCTURE_ID + i, side: 0, kind, ruin: false }));
+  assert.equal(capCount(list, 0, 'gunTurret'), 10); assert.equal(capCount(list, 1, 'gunTurret'), 0);
+  assert.deepEqual(cardStateInto('rocketTurret', 1000, capCount(list, 0, 'rocketTurret'), {}), { state: 'full', note: 'Max 10' });
   list[0].ruin = true;
   assert.equal(cardStateInto('gunTurret', 1e6, capCount(list, 0, 'gunTurret'), {}).state, 'ready');
   assert.equal(cardStateInto('gunTurret', 100000, 0, {}).state, 'short');

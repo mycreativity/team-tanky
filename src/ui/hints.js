@@ -10,7 +10,7 @@
 //            cannot see (event 'noSight', from groundEvent; line of sight, polish task 18)
 //   hills    "Hills slow you down", once a tank of yours drives up a grade of HILL_GRADE or more
 //            (event 'uphill', from groundEvent)
-//   base     "Destroy the enemy HQ and Workshop to win", once BASE_AFTER_S seconds of the match have passed
+//   base     "Destroy the enemy HQ, Workshop and Tank Works to win", once BASE_AFTER_S seconds of the match have passed
 //   salvage  "Tap your HQ to buy a Mule ...", while a wreck lies on the map and you have no salvage tank
 //   tips     after the third single selection of the match
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
@@ -30,7 +30,7 @@ export const HINTS = {
   attack: { text: 'Tap an enemy to attack it', ms: 20000 },
   sight: { text: 'You can only hit what you can see', ms: 6000 },
   hills: { text: 'Hills slow you down', ms: 5000 },
-  base: { text: 'Destroy the enemy HQ and Workshop to win', ms: 8000 },
+  base: { text: 'Destroy the enemy HQ, Workshop and Tank Works to win', ms: 8000 },
   salvage: { text: `Tap your HQ to buy a ${U.salvage}: it tows wrecks home`, ms: 8000 },
   tips: { text: 'Double tap a tank: its kind. Double tap ground: let go', ms: 8000 },
 };

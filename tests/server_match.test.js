@@ -905,21 +905,22 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(fa.money, [RULES.startMoney, null]);
       assert.deepEqual(fb.money, [null, RULES.startMoney]);
       assert.deepEqual(fa.rate, [RULES.income, null]);
-      assert.deepEqual([fa.build, fb.build], [null, null], 'no HQ yet: no queue');
+      const none = { hq: null, workshop: null, tankWorks: null };
+      assert.deepEqual([fa.build, fb.build], [none, none], 'no HQ yet: no queue');
       giveHq(match, 0); giveHq(match, 1);
-      const queue = { queue: [], left: 0, ready: 0 };
-      assert.deepEqual((await a.snap((m) => m.build, 'the HQ\'s queue')).build, queue, 'an empty queue once it stands');
-      assert.deepEqual((await b.snap((m) => m.build, 'the HQ\'s queue')).build, queue);
-      match.money = [200000, 200000]; // the start holds no money: give both sides enough for a salvage tank
+      const queue = { ...none, hq: { queue: [], left: 0, ready: 0 } };
+      assert.deepEqual((await a.snap((m) => m.build?.hq, 'the HQ\'s queue')).build, queue, 'an empty queue once it stands');
+      assert.deepEqual((await b.snap((m) => m.build?.hq, 'the HQ\'s queue')).build, queue);
+      match.money = [100000, 100000]; // the start holds no money: give both sides enough for a salvage tank
       // a buys a heavy: it is queued (not spawned); a sees its money drop and the queue, b neither.
       a.send({ type: 'buy', kind: 'salvage' });
-      const sa = await a.snap((m) => m.build?.queue.length === 1, 'the queue on a');
+      const sa = await a.snap((m) => m.build?.hq?.queue.length === 1, 'the queue on a');
       const sb = await b.snap(() => true, 'a snap on b');
-      assert.deepEqual(sa.build.queue, ['salvage']);
-      assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
-      assert.ok(b.msgs.every((x) => !x.build || x.build.queue.length === 0), 'the enemy sees nothing of the queue'); // b's own (empty) queue did not change: no snap sends it again (issue #114)
+      assert.deepEqual(sa.build.hq.queue, ['salvage']);
+      assert.ok(sa.build.hq.left > 0 && sa.build.hq.left <= 2, `time left ${sa.build.hq.left}`);
+      assert.ok(b.msgs.every((x) => !x.build?.hq || x.build.hq.queue.length === 0), 'the enemy sees nothing of the queue'); // b's own (empty) queue did not change: no snap sends it again (issue #114)
       assert.equal(sb.build, undefined);
-      assert.ok(sa.money[0] < 200000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
+      assert.ok(sa.money[0] < 100000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
       assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
       // Refused: not enough money left for a second one.
       a.send({ type: 'buy', kind: 'salvage' });
@@ -931,14 +932,14 @@ test('buying online: the unit is queued and built; each page sees only its own m
       a2.send({ type: 'hello', token: tokenA });
       await a2.welcome('playing');
       const f = await a2.full();
-      assert.equal(f.build.queue[0], 'salvage', 'the queue is restored');
+      assert.equal(f.build.hq.queue[0], 'salvage', 'the queue is restored');
       assert.deepEqual(f.money, [Math.round(match.money[0] * 100) / 100, null]);
       assert.equal(f.stats[0].bought, 1);
       // Built: the tank drives out of the bay (an `exit` in its tuple while it does) and takes orders after.
       const built = (await a2.snap((m) => m.events.some((e) => e.type === 'built' && e.side === 0 && e.kind === 'salvage'), 'the unit is built')).events.find((e) => e.type === 'built' && e.kind === 'salvage');
       assert.ok(!f.tanks.some((t) => t[0] === built.id), 'a new id');
       await a2.snap((m) => m.tanks.some((t) => t[0] === built.id), 'the tank is in the snaps');
-      assert.equal(a2.msgs.filter((m) => m.build).at(-1).build.queue.length, 0, 'the queue is empty again'); // the last build a2 was sent: only sent when it changed (issue #114)
+      assert.equal(a2.msgs.filter((m) => m.build).at(-1).build.hq.queue.length, 0, 'the queue is empty again'); // the last build a2 was sent: only sent when it changed (issue #114)
       // An onlooker's buy is dropped.
       const c = await Client.open(server.port);
       c.send({ type: 'hello' });
