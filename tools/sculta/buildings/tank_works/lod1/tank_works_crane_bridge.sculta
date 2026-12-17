@@ -1,0 +1,10 @@
+# The Tank Works' overhead crane (#240), near: the bridge, at its own origin = the node crane_bridge's pivot (rest: 3, -4, 6.74 in the building).
+# It rides along X on the runway beams; the trolley (tank_works_crane_trolley) rides along Y on it. Weathered industrial yellow.
+# Tones: muted, weathered industrial colours (the owner, 17 December 2026); "p6_accent" is the player's colour (2 to 5 % of what is seen).
+p7_girders = [box(0.36, 3.9, 0.62, at=(x, 0, 0.42)) for x in [-0.95, 0.95]] | bevel(top_rim, 0.05) | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+p7_endcars = [box(2.9, 0.44, 0.42, at=(0, y, 0.26)) for y in [-1.75, 1.6]] | bevel(vertical, 0.08) | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+p5_wheels = [cyl(0.2, 0.2, segs=10, axis="y", at=(x, y, 0.16)) for (x, y) in [(-1.2, -1.99), (1.2, -1.99), (-1.2, 1.84), (1.2, 1.84)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_walk = [box(0.5, 3.7, 0.06, at=(1.42, -0.05, 0.5))] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_rail = [box(0.05, 0.05, 0.9, at=(1.64, y, 0.95)) for y in [-1.8, -0.65, 0.5, 1.7]] + [box(0.05, 3.6, 0.05, at=(1.64, -0.05, z)) for z in [0.98, 1.4]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p7_cab = box(0.9, 0.8, 1.0, at=(-1.35, -1.35, -0.35)) | bevel(vertical, 0.08) | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+p5_cab_glass = [box(0.06, 0.6, 0.5, at=(-1.82, -1.35, -0.2)), box(0.7, 0.06, 0.5, at=(-1.35, -1.77, -0.2))] | mat("p5_glass", color=(0.20, 0.25, 0.27))

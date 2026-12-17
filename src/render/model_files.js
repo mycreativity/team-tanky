@@ -4,7 +4,8 @@
 //   assets/models/units/<id>/<id>_lod<N>_mask.png    a mask is named after the level it was baked for (lod2 uses lod1's)
 //   assets/models/buildings/<id>/...                 the same for buildings
 //   assets/ui/units/<id>.png, assets/ui/buildings/<id>.png   the buy pictures
-// lod0 is the most detailed (hub), lod1 the match model, lod2 the far one. The tools/blender/kit scripts write the same
+// lod0 is the most detailed (hub), lod1 the match model, lod2 the far one; a model in LOD3 (below) has a third match level
+// (#238): lod1 near, lod2 medium, lod3 far. The tools/blender/kit scripts write the same
 // paths (kit/model_files.py). A "name" below is the path under assets/models/ without its extension: the key of the
 // loaded models and masks, and `assets/models/${name}.glb` / `.png` the file.
 
@@ -12,8 +13,28 @@
 export const UNITS = 'units';
 export const BUILDINGS = 'buildings';
 
-/** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1 or 2. */
+/**
+ * The models with a third match level (#238): lod1 near, lod2 medium, lod3 far. The one place that says so, so the game never
+ * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `workshop`, `turret_gun`); the kit's
+ * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal).
+ */
+export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['heavy', 'light', 'buggy', 'mortar', 'lynx', 'artillery']), [BUILDINGS]: Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket']) });
+/** True when the model `id` of `group` has an lod3. `declared` is LOD3's shape; only the tests give another. */
+export const hasLod3 = (group, id, declared = LOD3) => (declared[group] ?? []).includes(id);
+/** The match levels of a model, near first: [1, 2], or [1, 2, 3] with an lod3. */
+export const matchLevels = (group, id, declared = LOD3) => (hasLod3(group, id, declared) ? [1, 2, 3] : [1, 2]);
+/** The names of the match models (near, medium or far, ...) of a model: what the loader fetches. */
+export const matchModelNames = (group, id, declared = LOD3) => matchLevels(group, id, declared).map((lod) => modelName(group, id, lod));
+
+/** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1, 2 or 3. */
 export const modelName = (group, id, lod) => `${group}/${id}/${id}_lod${lod}`;
+/** The buildings with a ruin model of their own (#255); any other's ruin is its standing model, burnt. The kit's twin: model_files.py RUINS. */
+export const RUINS = Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket']);
+export const hasRuin = (id) => RUINS.includes(id);
+/** The name of a building's ruin model: `buildings/plant/plant_ruin_lod1` (near, also in the medium band) or `_lod3` (far). */
+export const ruinName = (id, lod) => `${BUILDINGS}/${id}/${id}_ruin_lod${lod}`;
+/** The ruin's one small mask, for both levels: `buildings/plant/plant_ruin_lod1_mask`. */
+export const ruinMaskName = (id) => `${ruinName(id, 1)}_mask`;
 /** The name of the mask baked for a level: `units/heavy/heavy_lod1_mask`. */
 export const maskName = (group, id, lod) => `${modelName(group, id, lod)}_mask`;
 /** The site path of a buy picture: `assets/ui/units/heavy.png`. */
@@ -27,6 +48,6 @@ export const EMBLEMS_NAME = 'units/_shared/emblems';
 /** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ's is drawn by base_view.js, the others' by structure_view.js. */
 export const STRUCTURE_MODEL = {
   hq: 'base_hq', workshop: 'workshop',
-  tankWorks: 'workshop', // PLACEHOLDER until #240 is merged: its own model's folder is 'tank_works'
+  tankWorks: 'tank_works', plant: 'plant',
   gunTurret: 'turret_gun', rocketTurret: 'turret_rocket',
 };

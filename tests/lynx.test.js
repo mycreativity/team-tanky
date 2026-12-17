@@ -9,7 +9,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { STRUCTURE_ID, footprint } from '../src/sim/structures.js';
 import { hqGap } from '../src/sim/hq.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { hqMatch, hqOf, link } from './helpers/hq.js';
 
 test('the Lynx is a Tank Works kind with the spec values', () => {
   assert.equal(KINDS.lynx.code, 7);
@@ -39,7 +39,7 @@ function setup({ seed = 1, tanks = [], structures = [] } = {}) {
   m.money = [10000000, 10000000];
   hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
   m.tanks = tanks.map((t) => createTank(t));
-  m.structures.push(...structures);
+  for (const s of structures) { m.structures.push(s); link(m, s); }
   m.nextId = 1000;
   return m;
 }

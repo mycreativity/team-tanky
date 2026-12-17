@@ -11,7 +11,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { createTankView } = await import('../src/render/tank_view.js');
 
-function setup(shadows = 'high', withHook = false, buildings = []) {
+function setup(shadows = 'high', withHook = false, opts = {}) {
   const level = fixtureLevel();
   const moverCam = new THREE.OrthographicCamera(), sunCam = new THREE.OrthographicCamera();
   const movers = new Set();
@@ -22,7 +22,7 @@ function setup(shadows = 'high', withHook = false, buildings = []) {
   const hooks = [];
   if (withHook) stage.onRender = (fn) => { hooks.push(fn); return () => hooks.splice(hooks.indexOf(fn), 1); };
   const render = (camera) => { camera.updateMatrixWorld(); for (const fn of hooks) fn(camera); }; // as stage.js: at the start of a render
-  const view = createTankView(stage, level, null, { buildings: () => buildings });
+  const view = createTankView(stage, level, null, opts);
   const x0 = level.minX + 60, z0 = level.minZ + 60;
   const units = (n) => Array.from({ length: n }, (_, i) => {
     const x = x0 + (i % 10) * 9, z = z0 + Math.floor(i / 10) * 9;
@@ -49,7 +49,7 @@ test('pools: the same draw objects for 10 and 60 tanks; every part of every tank
 
 test('the outline with an HQ placed (#232): a frame after a render looks for what hides each unit, one standing in the HQ too', () => {
   const hq = { id: 200000, side: 0, kind: 'hq', x: 0, z: 0, heading: 0, length: 12, width: 16, height: 3.6, built: 1, ruin: false };
-  const { view, units, render, x0, z0 } = setup('high', true, [hq]);
+  const { view, units, render, x0, z0 } = setup('high', true, { buildings: () => [hq] });
   hq.x = x0; hq.z = z0; // the first unit stands in it
   const camera = new THREE.PerspectiveCamera(50, 1.5, 0.5, 2000);
   camera.position.set(x0 + 40, 120, z0 + 140);
@@ -154,4 +154,46 @@ test('soot rows: a live tank has its own (read only once it has soot), a tank th
   view.update([list[0], list[2], fresh], 1);
   assert.deepEqual([...new Set(rows())].sort(), [-1, 0, 2], 'repaired: clean again');
   view.dispose();
+});
+
+// #238: a kind that declares an lod3 shows near, medium and far; a kind without one is as before (near and far).
+test('LOD with an lod3: near, medium and far at their distances, each switch with a band; a kind without one has no medium level', () => {
+  const lod3 = { units: ['light'], buildings: [] };
+  const { view, units, drawn, render, x0, z0 } = setup('off', true, { lod3 });
+  view.setLodDistance(300); // the two-level kinds' switch
+  view.setLod3Distances(130, 220);
+  const list = units(4).map((u, i) => ({ ...u, kind: i < 2 ? 'light' : 'heavy' })); // two with three levels, two with two
+  view.update(list, 1);
+  const cam = new THREE.PerspectiveCamera(30, 1, 1, 5000);
+  const levelsAt = (d) => { // the camera d metres from the first unit, straight above it, and the pools drawn by kind
+    cam.position.set(x0, d + 1.5, z0 + 0.01); cam.lookAt(x0, 1.5, z0); // 1.5: the ground there
+    render(cam);
+    const by = {};
+    for (const m of drawn()) if (m.count) { const [, kind, , level] = m.name.split(' '); (by[kind] ??= new Set()).add(level); }
+    return Object.fromEntries(Object.entries(by).map(([k, v]) => [k, [...v].sort().join()]));
+  };
+  const first = (d) => levelsAt(d).light;
+  assert.equal(first(700), 'far', 'the first frame far away: far');
+  assert.equal(first(50), 'near');
+  assert.equal(first(129), 'near', 'just under the first switch');
+  assert.equal(first(131), 'mid');
+  assert.equal(first(125), 'mid', 'the medium level stays inside its 5 % band');
+  assert.equal(first(120), 'near', 'and goes back to near beyond it');
+  assert.equal(first(219), 'mid');
+  assert.equal(first(225), 'far');
+  assert.equal(first(215), 'far', 'far stays inside its band');
+  assert.equal(first(200), 'mid', 'and returns to medium, not to near');
+  assert.equal(levelsAt(250).heavy, 'near', 'a kind without an lod3 keeps its own switch (300 m): no medium level, not the lod3 far one');
+  assert.equal(levelsAt(310).heavy, 'far');
+  // the debug switches: far only (0), near only (Infinity)
+  view.setLodDistance(0); assert.equal(first(50), 'far');
+  view.setLodDistance(Infinity); assert.equal(first(2000), 'near');
+  view.dispose();
+});
+
+test('draw objects with an lod3: one more pool per part, only for the kind that has one; none without', () => {
+  const count = (opts) => { const { view } = setup('off', false, opts); const n = view.group.children.filter((o) => o.isInstancedMesh).length; view.dispose(); return n; };
+  const none = { units: [], buildings: [] }, base = count({ lod3: none }), withLod3 = count({ lod3: { units: ['light'], buildings: [] } });
+  assert.ok(withLod3 > base, `${withLod3} against ${base}`);
+  assert.equal(count({ lod3: none }), base, 'declared nowhere: as without');
 });

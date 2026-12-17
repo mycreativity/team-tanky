@@ -19,7 +19,7 @@ import { structureStatus } from '../src/ui/options_bar.js';
 import { capCount } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { hqMatch, hqOf, orderPlace } from './helpers/hq.js';
+import { hqMatch, hqOf, link, orderPlace } from './helpers/hq.js';
 
 const matchWith = (level, specs = []) => {
   const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false, back: 30 });
@@ -36,7 +36,7 @@ function turret(m, kind = 'gunTurret', { built = true, at = SPOT } = {}) {
   assert.ok(r.ok, `placed (${r.reason})`);
   const s = m.structures.find((k) => k.id === r.id);
   if (built) { s.built = 1; s.hp = structureMaxHp(s); }
-  return s;
+  return link(m, s);
 }
 /** An enemy unit without a gun (so it never shoots back) `gap` metres east of the turret's footprint edge. */
 const target = (m, s, gap, z = 0, kind = 'salvage') => {

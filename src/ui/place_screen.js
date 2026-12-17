@@ -46,7 +46,7 @@ export function createPlaceScreen(placing, structView) {
           squarePx = placing.box.squarePx;
           view.safe.x0 = 8; view.safe.y0 = DOCK_TOP; view.safe.x1 = env.width - 8; view.safe.y1 = env.height - 8; // the dock stays under the HUD bar
           dockAt(view, placing.box, hadDock ? dock : null, dock);
-          buildMode?.setPlacement(dock, placing.text, placing.result.ok, placing.kind);
+          buildMode?.setPlacement(dock, placing.text || placing.note, placing.result.ok, placing.kind, placing.tone);
           hadDock = true;
           if (buildMode?.setHintSpot) buildMode.setHintSpot(hintBottom(env, placing.box, buildMode));
         }

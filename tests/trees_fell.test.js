@@ -14,7 +14,7 @@ import { fellAt, fellableIds, isFellable, shellFells } from '../src/sim/trees.js
 import { salvageNav } from '../src/sim/salvage.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
-import { hqMatch, hqOf, orderPlace } from './helpers/hq.js';
+import { hqMatch, hqOf, link, orderPlace } from './helpers/hq.js';
 
 const PINE = 'pine_dense_a';
 const HEAVY = { uphillK: RULES.heavy.uphillK, waterFactor: 1, fell: true };
@@ -288,6 +288,7 @@ test('a real miss in the step (#175): a gun turret, a rocket turret or the HQ la
     assert.ok(r.ok, `${kind} placed (${r.reason})`);
     const s = match.structures.find((k) => k.id === r.id);
     s.built = 1; s.hp = structureMaxHp(s);
+    link(match, s);
     dummy(match, s.x + s.length / 2 + (RULES.structure[kind].minRange ?? 0) + 10, s.z); // outside the Hornet's minRange
     assert.equal(missBeside(match, s.id), 0, kind);
   }

@@ -54,11 +54,11 @@ export function pendingCount(match, side) {
   return n;
 }
 
-const busyRecord = (b) => b.queue.length > 0 || b.exitId !== null || b.dockId !== null || b.repairId !== null;
+const busyRecord = ({ build: b, powered }) => (b.queue.length > 0 && powered) || b.ready.length > 0 || b.exitId !== null || b.dockId !== null || b.repairId !== null;
 
 /** True while either side is building a unit or has one driving out (the page keeps stepping for it). */
 export function buildBusy(match) {
-  return producers(match).some((s) => busyRecord(s.build));
+  return producers(match).some((s) => busyRecord(s));
 }
 
 /** Puts `kind` at the end of the queue of its building (recordFor); the caller has checked the limits. */
@@ -77,7 +77,7 @@ export function stepBuild(match, spawnSpot, makeRoom) {
 /** One step of the record of `building`. A ruin only finishes its trips. */
 function stepBuildRecord(match, building, spawnSpot, makeRoom) {
   const b = building.build, working = !building.ruin;
-  if (working && b.queue.length) {
+  if (working && building.powered && b.queue.length) { // without power (power.js) the unit stays as far as it is; one that is ready drives out
     b.left -= SIM_DT;
     if (b.left <= 1e-9) {
       b.ready.push(b.queue.shift());

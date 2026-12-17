@@ -6,10 +6,12 @@
 // RULES.soot.factor x its bodyRadius; an HQ's RULES.soot.hq, another building's RULES.soot.structure), each with a {type: 'soot'} event.
 
 import { baseDistance } from '../world/level.js';
+import { isPieceId, pieceGap, pieceOf } from './power.js';
 import { isBuildingId, liveStructure } from './structures.js';
 
-/** Metres from (x, z) to the footprint of building `b` (0 on or inside it). */
+/** Metres from (x, z) to the footprint of building `b` (0 on or inside it), or to the line of a piece of cable. */
 export function hqGap(b, x, z) {
+  if (isPieceId(b.id)) return pieceGap(b, x, z);
   return baseDistance(b, x, z);
 }
 
@@ -19,9 +21,10 @@ export function addSoot(match, x, z, r) {
   match.events.push({ type: 'soot', x, z, r });
 }
 
-/** A live tank, or a live (not ruined) building (structures.js); else null. */
+/** A live tank, a live (not ruined) building (structures.js), or a piece of cable that is not cut (power.js); else null. */
 export function targetOf(match, id) {
   if (isBuildingId(id)) return liveStructure(match, id);
+  if (isPieceId(id)) { const p = pieceOf(match, id); return p?.hp > 0 ? p : null; }
   for (const t of match.tanks) if (t.id === id) return t.hp > 0 && !(t.exit && !t.exit.arrived) ? t : null; // not while it drives out of the bay
   return null;
 }

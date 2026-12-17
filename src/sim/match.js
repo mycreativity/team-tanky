@@ -119,12 +119,13 @@ import { finishedOf, hqOf, stepStructures } from './structures.js';
 import { isManual } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './artillery.js';
 import { endJobs, onJob, stepJobs } from './jobs.js';
+import { updatePower } from './power.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
 import { relabelRegions } from '../world/navgrid.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 export { orderUpgrade } from './structures.js';
-export { orderBuild, orderContinue } from './jobs.js';
+export { orderBuild, orderContinue, orderJoin, orderMend } from './jobs.js';
 export { orderDeploy } from './artillery.js';
 
 const HOME_R = 20; // metres round a side's HQ or start point that tell its region (homeRegion): beyond an HQ standing on the very point
@@ -170,6 +171,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     level, nav, mode, combat, seed, time: 0,
     tanks: [], wrecks: [], shells: [], craters: [], soot: [], // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
+    cables: [], nextCable: 0, nextPiece: 0, cableRev: 0, power: null, // the cables between them and who gets power (src/sim/power.js)
     result: null,
     vitalDamage: [0, 0], // per side: hit points its vital buildings lost so far (structures.js damageStructure; result.js)
     money: [RULES.startMoney, RULES.startMoney], // per side (money.js)
@@ -449,6 +451,7 @@ const bodyGrid = createBodyGrid(); // stepMatch's body grid, filled again every 
 export function stepMatch(match) {
   if (match.result) return;
   const from = match.events.length; // this step's events, for the statistics
+  updatePower(match); // what was built, cut or lost since the last step (power.js; cheap when nothing was)
   stepBuild(match, spawnSpot, makeRoom);
   stepTrees(match); // felled pines that are down open their cells, the tanks waiting for them drive on (trees.js)
   startPlans(match);
@@ -486,6 +489,7 @@ export function stepMatch(match) {
   stepSalvage(match);
   if (match.combat) stepCombat(match);
   endPlans(match);
+  updatePower(match); // so the page and the snapshots see what this step changed
   match.time += SIM_DT;
   if (match.mode === 'duel') {
     stepMoney(match);

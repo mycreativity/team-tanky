@@ -79,8 +79,9 @@ P_MARKED = paint_mask.MARKED_PART  # 7: metal in its own colour that takes the m
 OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 TURRETS = {"turret_gun": "gunTurret", "turret_rocket": "rocketTurret"}  # model -> structure kind (the card picture is assets/ui/buildings/<model>.png)
-NAMES = ["workshop", "workshop_far"] + [n + sfx for n in TURRETS for sfx in ("", "_far")]
-LIMITS = {"near": 6000, "lvl2": 1800, "far": 1000, "turret": 2700, "turret_far": 400}  # triangles: level 1 near (base, doors, arm), lvl2 near, the whole far
+LOD3_MODELS = [m for m in ["workshop"] + list(TURRETS) if mf.has_lod3(mf.BUILDINGS, m)]  # #238: models with a third match level (`<model>_far3`; limit: model_files.py LOD3)
+NAMES = ["workshop", "workshop_far"] + [n + sfx for n in TURRETS for sfx in ("", "_far")] + [m + "_far3" for m in LOD3_MODELS]
+LIMITS = {"near": 6000, "lvl2": 1800, "far": 1000, "turret": 2700, "turret_mid": 1100}  # triangles: level 1 near (base, doors, arm), lvl2 near, the whole far; a turret: near, medium (lod2, #252; its lod3 has its limit in model_files.py LOD3)
 LENGTH, WIDTH, HEIGHT = 14.0, 12.0, 5.0  # structures.js STRUCTURES.workshop
 L = LENGTH / 2
 FOOT_DROP = 1.2  # as base_hq.py: the plinth reaches this far below the floor (structures.js MAX_TILT 1 m)
@@ -468,7 +469,9 @@ def built(far):
     """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap)."""
     if far not in _BUILT:
         size = MASK_SIZE["workshop"]
-        for f, region in zip((False, True), paint_mask.regions(size)):
+        if far == 3 and "workshop" not in LOD3_MODELS:
+            raise ValueError("workshop declares no lod3 (model_files.py LOD3)")
+        for f, region in zip((False, True) + ((3,) if "workshop" in LOD3_MODELS else ()), paint_mask.level_regions(size, "workshop" in LOD3_MODELS)):
             b = _BUILT[f] = build(f)
             skip_unseen(b["base"], underside)
             # the annex roof's underside, its wall against the hangar's (inside both); the pennant in plain paint (no camo on a flag)
@@ -535,10 +538,10 @@ def sandbag(g, c, d, length, width, height, part, shader, ring=6):
     return shapes.loft(g, secs, part, shader, crease=set())
 
 
-def turret_base(g, far, rocket):
+def turret_base(g, far, rocket, mid=False):
     """The round concrete drum on its earth skirt, a ring of sandbags round its foot (open at the back, -x, where the crew steps
-    in), the turntable, and for the rocket turret the Hornet's pedestal."""
-    n = 12 if far else TURRET_SIDES
+    in), the turntable, and for the rocket turret the Hornet's pedestal. `mid` (#252, medium): 16 sides, a box for each sandbag."""
+    n = 12 if far else 14 if mid else TURRET_SIDES
     o = Vector((0.0, 0.0, 0.0))
     shapes.revolve(g, o, UP, [(T_R + 0.72, -FOOT_DROP - 0.1), (DRUM_R + 0.06, -0.04)], n, P_GROUND, concrete(EARTH, 0.6), cap_top=False)
     if far:
@@ -554,9 +557,10 @@ def turret_base(g, far, rocket):
             shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.46, 1.9 - T_TOP - 0.35)], 8, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
             shapes.revolve(g, (0, 0, 1.9), UP, [(0.85, 0.0), (0.85, 0.15)], 10, P_METAL, lite)
         else:
-            shapes.revolve(g, (0, 0, T_TOP + 0.1), UP, [(0.95, 0.0), (0.95, 0.2), (0.88, 0.25, True), (0.52, 0.27)], 16, P_METAL, lite, cap_top=False)
-            shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.46, 1.9 - T_TOP - 0.35)], 12, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
-            shapes.revolve(g, (0, 0, 1.9), UP, [(0.78, 0.0), (0.85, 0.05), (0.85, 0.12), (0.8, 0.15)], 16, P_METAL, lite)
+            m = 12 if mid else 16
+            shapes.revolve(g, (0, 0, T_TOP + 0.1), UP, [(0.95, 0.0), (0.95, 0.2), (0.88, 0.25, True), (0.52, 0.27)], m, P_METAL, lite, cap_top=False)
+            shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.46, 1.9 - T_TOP - 0.35)], 12 if not mid else 10, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
+            shapes.revolve(g, (0, 0, 1.9), UP, [(0.78, 0.0), (0.85, 0.05), (0.85, 0.12), (0.8, 0.15)], m, P_METAL, lite)
     if far:
         return
     sb = concrete(SANDBAG, 0.45)
@@ -566,22 +570,25 @@ def turret_base(g, far, rocket):
         for i in range(k):
             a = math.radians(-150 + 300 * (i + 0.5 * row + 0.5) / 14)
             c = Vector((math.cos(a) * r, math.sin(a) * r, FLOOR + 0.13 + row * 0.24))
-            sandbag(g, c, (-math.sin(a), math.cos(a), 0.0), 0.68, 0.32, 0.27, P_GROUND, sb)
+            if mid:  # a box lying along the ring
+                box_at(g, c, (0.68, 0.32, 0.27), P_GROUND, sb, rot=Matrix.Rotation(a + math.pi / 2, 3, "Z"))
+            else:
+                sandbag(g, c, (-math.sin(a), math.cos(a), 0.0), 0.68, 0.32, 0.27, P_GROUND, sb)
 
 
-def gun_head(far):
+def gun_head(far, mid=False):
     """The Badger's head (in base coordinates, pivot GUN_PIVOT): a collar on the turntable, a rounded cast turret lofted along x,
     a round mantlet and one barrel with a thickened root and a muzzle brake; a hatch, a sight and a stowage box at the back."""
     g = Geo()
     p = Vector(GUN_PIVOT)
     pt = paint(grime=0.0, ao_lo=0.5)
     steel = metal(STEEL, 0.9)
-    shapes.revolve(g, p, UP, [(1.06, 0.0), (1.06, 0.18), (1.0, 0.26)], 12 if far else 24, P_PAINT, pt)
+    shapes.revolve(g, p, UP, [(1.06, 0.0), (1.06, 0.18), (1.0, 0.26)], 12 if far else 12 if mid else 24, P_PAINT, pt)
     rows = [(-1.32, 0.5, 0.3, 0.8), (-1.2, 0.86, 0.5, 0.82), (-0.75, 1.0, 0.62, 0.86), (0.15, 1.02, 0.64, 0.86),
             (0.75, 0.88, 0.56, 0.93), (1.0, 0.62, 0.42, 1.0)]
     if far:
         rows = [rows[k] for k in (0, 2, 4, 5)]
-    shapes.loft(g, x_rings(rows, 8 if far else 20, 2.6, p), P_PAINT, pt, crease=set())
+    shapes.loft(g, x_rings(rows, 8 if far else 10 if mid else 20, 2.6, p), P_PAINT, pt, crease=set())
     gz = p.z + 1.3  # the barrel's axis (sim muzzle height 2.4 above the floor)
     ax = Vector((1.0, 0.0, 0.0))
     if far:
@@ -589,8 +596,8 @@ def gun_head(far):
         shapes.tube(g, (p.x + 1.2, 0, gz), (p.x + 3.16, 0, gz), 0.13, 6, P_METAL, steel)
         shapes.tube(g, (p.x + 3.15, 0, gz), (p.x + 3.5, 0, gz), 0.18, 6, P_METAL, metal(DOOR_DARK, 0.9))
         return g
-    shapes.revolve(g, (p.x + 0.9, 0, gz), ax, [(0.3, 0.0), (0.34, 0.1), (0.33, 0.26), (0.24, 0.38)], 16, P_PAINT, pt)
-    n = 16
+    n = 8 if mid else 16
+    shapes.revolve(g, (p.x + 0.9, 0, gz), ax, [(0.3, 0.0), (0.34, 0.1), (0.33, 0.26), (0.24, 0.38)], 10 if mid else 16, P_PAINT, pt)
     shapes.loft(g, [[Vector((p.x + x, math.cos(math.tau * i / n) * r, gz + math.sin(math.tau * i / n) * r)) for i in range(n)]
                     for x, r in ((1.24, 0.17), (1.62, 0.155), (1.78, 0.12))], P_METAL, steel, crease=set())
     shapes.tube(g, (p.x + 1.76, 0, gz), (p.x + 3.12, 0, gz), 0.115, n, P_METAL, steel)
@@ -598,14 +605,14 @@ def gun_head(far):
                    metal(DOOR_DARK, 0.9), cap_top=False)
     shapes.revolve(g, (p.x + 3.1, 0, gz), ax, [(0.085, 0.4)], n, P_METAL, metal(hexc("#0c0c0d"), 1.0))  # the bore
     # the commander's hatch, the gunner's sight, a stowage box across the back
-    shapes.revolve(g, (p.x - 0.35, 0.34, p.z + 1.42), UP, [(0.3, 0.0), (0.3, 0.07), (0.26, 0.11)], 16, P_PAINT, pt)
-    shapes.bevel_box(g, (p.x + 0.05, -0.42, p.z + 1.55), (0.42, 0.26, 0.24), P_PAINT, pt, bevel=0.05)
+    shapes.revolve(g, (p.x - 0.35, 0.34, p.z + 1.42), UP, [(0.3, 0.0), (0.3, 0.07), (0.26, 0.11)], 8 if mid else 16, P_PAINT, pt)
+    (box_at if mid else shapes.bevel_box)(g, (p.x + 0.05, -0.42, p.z + 1.55), (0.42, 0.26, 0.24), P_PAINT, pt, **({} if mid else {"bevel": 0.05}))
     box_at(g, (p.x + 0.265, -0.42, p.z + 1.58), (0.02, 0.2, 0.1), P_METAL, glow(tanks.GLASS))
-    shapes.bevel_box(g, (p.x - 1.3, 0.0, p.z + 0.74), (0.34, 1.3, 0.42), P_FIT, paint(grime=0.0, ao_lo=0.5), bevel=0.05)
+    (box_at if mid else shapes.bevel_box)(g, (p.x - 1.3, 0.0, p.z + 0.74), (0.34, 1.3, 0.42), P_FIT, paint(grime=0.0, ao_lo=0.5), **({} if mid else {"bevel": 0.05}))
     return g
 
 
-def rocket_head(far):
+def rocket_head(far, mid=False):
     """The Hornet head (base_view.js hornetGeometry, pivot ROCKET_PIVOT = the trunnion): a cradle with yoke arms and trunnion caps,
     the rounded pod, six tubes standing out of its front with dark mouths, a sight."""
     g = Geo()
@@ -622,17 +629,23 @@ def rocket_head(far):
         shapes.loft(g, x_rings([pod[1], (2.26, 0.98, 0.72, 0.45)], 8, 3.0, p), P_PAINT, pt)
         for y, z in tubes:
             shapes.revolve(g, (p.x + 2.27, y, p.z + z), ax, [(0.2, 0.0)], 6, P_METAL, mouth)
+        if far == 3:  # #252: the lod3 reaches the near model's box: the sight (its top is the head's highest point, 3.69 m) and the yoke arms (1.22 m out)
+            box_at(g, (p.x - 0.3, 0.55, p.z + 1.28), (0.5, 0.44, 0.32), P_PAINT, pt)
+            for s in (-1, 1):
+                box_at(g, (p.x - 0.1, s * 1.1, p.z + 0.04), (0.44, 0.24, 0.6), P_METAL, metal(tanks.METAL))
         return g
-    shapes.bevel_box(g, (p.x - 0.1, p.y, p.z - 0.12), (1.2, 1.6, 0.36), P_METAL, metal(tanks.METAL), bevel=0.06)  # the cradle
+    bev = box_at if mid else shapes.bevel_box  # medium (#252): plain boxes, 8 to 12 sides
+    kw = (lambda b: {}) if mid else (lambda b: {"bevel": b})
+    bev(g, (p.x - 0.1, p.y, p.z - 0.12), (1.2, 1.6, 0.36), P_METAL, metal(tanks.METAL), **kw(0.06))  # the cradle
     for s in (-1, 1):  # yoke arms up the pod's sides, round trunnion caps
-        shapes.bevel_box(g, (p.x - 0.1, s * 1.06, p.z + 0.02), (0.6, 0.14, 0.62), P_METAL, metal(tanks.METAL), bevel=0.04)
-        shapes.revolve(g, (p.x - 0.1, s * 1.12, p.z + 0.1), (0, s, 0), [(0.22, 0.0), (0.22, 0.06), (0.17, 0.1)], 12, P_METAL, steel)
-    shapes.loft(g, x_rings(pod, 16, 3.0, p), P_PAINT, pt, crease=set())
+        bev(g, (p.x - 0.1, s * 1.06, p.z + 0.02), (0.6, 0.14, 0.62), P_METAL, metal(tanks.METAL), **kw(0.04))
+        shapes.revolve(g, (p.x - 0.1, s * 1.12, p.z + 0.1), (0, s, 0), [(0.22, 0.0), (0.22, 0.06), (0.17, 0.1)], 8 if mid else 12, P_METAL, steel)
+    shapes.loft(g, x_rings(pod, 10 if mid else 16, 3.0, p), P_PAINT, pt, crease=set())
     for y, z in tubes:
         c = (p.x + 1.5, y, p.z + z)
-        shapes.revolve(g, c, ax, [(0.26, 0.0), (0.26, 0.72), (0.19, 0.77, True)], 12, P_METAL, steel, cap_top=False)
-        shapes.revolve(g, c, ax, [(0.19, 0.77)], 12, P_METAL, mouth)
-    shapes.bevel_box(g, (p.x - 0.3, 0.55, p.z + 1.28), (0.5, 0.44, 0.32), P_PAINT, pt, bevel=0.06)  # the sight
+        shapes.revolve(g, c, ax, [(0.26, 0.0), (0.26, 0.72), (0.19, 0.77, True)], 6 if mid else 12, P_METAL, steel, cap_top=False)
+        shapes.revolve(g, c, ax, [(0.19, 0.77)], 6 if mid else 12, P_METAL, mouth)
+    bev(g, (p.x - 0.3, 0.55, p.z + 1.28), (0.5, 0.44, 0.32), P_PAINT, pt, **kw(0.06))  # the sight
     box_at(g, (p.x - 0.04, 0.55, p.z + 1.3), (0.02, 0.34, 0.14), P_METAL, glow(tanks.GLASS))
     return g
 
@@ -797,20 +810,26 @@ _TBUILT = {}
 
 
 def turret_built(name):
-    """(base, head, pivot) geometries of the model `turret_gun` / `turret_rocket` (with a `_far` suffix for the lump)."""
+    """(base, head, pivot) geometries of the model `turret_gun` / `turret_rocket` (with a `_far` suffix for the lump, `_far3` for the lod3 of a model in LOD3_MODELS)."""
     if name not in _TBUILT:  # near and far together, unwrapped into the mask's two regions
-        model = name.replace("_far", "")
+        model = mf.building_base(name)
         rocket = model == "turret_rocket"
         size = MASK_SIZE[model]
-        for far, region in zip((False, True), paint_mask.regions(size)):
+        has3 = model in LOD3_MODELS
+        if name.endswith("_far3") and not has3:
+            raise ValueError("%s declares no lod3 (model_files.py LOD3)" % model)
+        for far, region in zip((False, True) + ((3,) if has3 else ()), paint_mask.level_regions(size, has3)):
+            # #252: with an lod3 the second level (`far` True) is the medium model, built from the near shapes with `mid`; `far` 3 is the far one
+            mid = bool(far is True and has3)
+            lvl = False if mid else far  # 3: the lod3 (the Hornet's head reads it)
             base = Geo()
-            turret_base(base, far, rocket)
-            head = (rocket_head if rocket else gun_head)(far)
+            turret_base(base, lvl, rocket, mid=mid)
+            head = (rocket_head if rocket else gun_head)(lvl, mid=mid)
             kit.finalize([base, head], FLOOR, 2.0)
             for x in (base, head):
                 tanks.unjitter(x, every=True)
             paint_mask.unwrap([base, head], region, size)
-            _TBUILT[model + ("_far" if far else "")] = (base, head, Vector(ROCKET_PIVOT if rocket else GUN_PIVOT))
+            _TBUILT[model + ("_far3" if far == 3 else "_far" if far else "")] = (base, head, Vector(ROCKET_PIVOT if rocket else GUN_PIVOT))
     return _TBUILT[name]
 
 
@@ -843,17 +862,19 @@ def verify(names=None):
     print("\n%-16s %6s  %s" % ("file", "tris", "meshes"))
     for name in NAMES if names is None else names:
         info = kit.inspect_glb(mf.building_glb(name))
-        far = name.endswith("_far")
+        far3 = name.endswith("_far3")
+        far = name.endswith("_far") or far3
         turret = name.startswith("turret_")
         problems = []
         meshes = info["meshes"]
+        l3 = mf.lod3_limit(mf.BUILDINGS, mf.building_base(name)) if far3 else None
         want = {"base", "head"} if turret else {"base", "lvl2"} if far else {"base", "lvl2", "crane_arm", "door_build", "door_repair"}
         if set(meshes) != want:
             problems.append("meshes %s" % sorted(meshes))
         if turret:
-            if info["tris"] > (LIMITS["turret_far"] if far else LIMITS["turret"]):
+            if info["tris"] > (l3 if far3 else LIMITS["turret_mid"] if far else LIMITS["turret"]):
                 problems.append("over the triangle limit")
-        elif far and info["tris"] > LIMITS["far"]:
+        elif far and info["tris"] > (l3 if far3 else LIMITS["far"]):
             problems.append("over the far limit")
         if not far and not turret:
             l2 = meshes.get("lvl2", {}).get("tris", 0)
@@ -1028,7 +1049,7 @@ def model_geos(model, far):
     """The unwrapped geometries of `model` (workshop, turret_gun, turret_rocket), near or far."""
     if model == "workshop":
         return workshop_geos(built(far))
-    base, head, _ = turret_built(model + ("_far" if far else ""))
+    base, head, _ = turret_built(model + ("_far3" if far == 3 else "_far" if far else ""))
     return [base, head]
 
 
@@ -1038,7 +1059,8 @@ def bake_masks(models):
     os.makedirs(SHOT_DIR, exist_ok=True)
     for model in models:
         size = MASK_SIZE[model]
-        img = paint_mask.bake_mask(model_geos(model, False), model_geos(model, True), model, mask_path(model), size)
+        img = paint_mask.bake_mask(model_geos(model, False), model_geos(model, True), model, mask_path(model), size,
+                                   far3=model_geos(model, 3) if model in LOD3_MODELS else ())
         paint_mask.write_preview(os.path.join(SHOT_DIR, model + "_mask_channels.png"), img, size)
 
 
@@ -1048,16 +1070,16 @@ def run(cam=None, render=None, models=None):
     os.makedirs(OUT_DIR, exist_ok=True)
     bake_masks(models)
     if "workshop" in models:
-        for far in (False, True):
+        for far in (False, True) + ((3,) if "workshop" in LOD3_MODELS else ()):
             objs = objects(far)
-            kit.export(objs, mf.building_glb("workshop_far" if far else "workshop"), texcoords=True)
+            kit.export(objs, mf.building_glb("workshop_far3" if far == 3 else "workshop_far" if far else "workshop"), texcoords=True)
             kit.remove_objects(objs)
     for name in NAMES:
-        if name.startswith("turret_") and name.replace("_far", "") in models:
+        if name.startswith("turret_") and mf.building_base(name) in models:
             objs = turret_objects(name)
             kit.export(objs, mf.building_glb(name), texcoords=True)
             kit.remove_objects(objs)
-    ok = verify([n for n in NAMES if n.replace("_far", "") in models])
+    ok = verify([n for n in NAMES if mf.building_base(n) in models])
     if render:
         cam = cam if cam is not None else kit.setup_scene()
         if "workshop" in models:

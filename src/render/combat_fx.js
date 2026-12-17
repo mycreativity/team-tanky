@@ -53,6 +53,7 @@
 //   dsmoke  thick dark smoke of a tank below a quarter of them
 //   puff    grey smoke that curls up after a shot and hangs one to two seconds: out of a Beetle's tube
 //           (emitMortarShot, #143) and from the muzzle of a Bison, Jackal or Lynx (emitShotSmoke, #146); its own lane, faded in slowly so it reads as coming after the flash
+//   steam   the white plume of a working Plant's cooling tower; stack: the thin grey smoke of a working Tank Works (#240, emitChimney)
 //   spark   glow: hot bits thrown out by a destruction, falling back
 //
 // Columns (one emitter each, at most COLUMN_MAX, the oldest reused): an explosion's smoke or
@@ -83,7 +84,7 @@
 import { shellAt } from '../sim/combat.js';
 import { shotOf } from '../sim/kinds.js';
 
-export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'dirt', 'metal', 'drop', 'spark'];
+export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'steam', 'stack', 'dirt', 'metal', 'drop', 'spark'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 export const SOLID_FROM = K.dirt; // kinds from here on are firm lumps
 const GRAVITY = 9.8;
@@ -98,7 +99,8 @@ export const LANES = {
   // puff: 40 tanks firing about once a second at two puffs of up to 2 s each (#146): 160, the rest for the Beetles' (#143).
   // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
   // together never reach the cap (a full lane would drop the columns' tops).
-  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['trail', 256], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160], ['puff', 192]],
+  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['trail', 256], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160], ['puff', 192],
+    ['chimney', 192]], // #240: six Plants (CHIMNEY.steam: 21 live puffs each) and six Tank Works (6 each) at once; past that the oldest go,
 };
 
 // Per kind: lane, life (s), size (m), growth (m/s, slowing to nothing at the end of its life),
@@ -124,6 +126,8 @@ export const SPEC = {
   wisp: { pool: 'matte', lane: 'damage', life: [2.4, 3.6], size: [1.0, 1.6], grow: 1.5, drag: 0.8, falls: false, lift: 0.8, alpha: 0.34 },
   dsmoke: { pool: 'matte', lane: 'damage', life: [2.8, 4.0], size: [1.3, 2.0], grow: 1.6, drag: 0.7, falls: false, lift: 1.1, alpha: 0.7 },
   puff: { pool: 'matte', lane: 'puff', life: [1.2, 2.0], size: [0.5, 0.8], grow: 1.1, drag: 1.6, falls: false, lift: 0.6, alpha: 0.6, fadeIn: 0.3, fadeOut: 1 }, // the grey smoke that hangs after a Beetle's shot (#143) or a Bison's, Jackal's or Lynx's (#146)
+  steam: { pool: 'matte', lane: 'chimney', life: [4.5, 6], size: [2.2, 2.9], grow: 1.4, drag: 0.5, falls: false, lift: 1.6, alpha: 0.44, fadeIn: 0.35, fadeOut: 0.8 }, // #240
+  stack: { pool: 'matte', lane: 'chimney', life: [3, 4.4], size: [1.1, 1.6], grow: 1.1, drag: 0.6, falls: false, lift: 0.4, alpha: 0.32, fadeIn: 0.3 },
   spark: { pool: 'glow', lane: 'spark', life: [0.5, 1.1], size: [0.14, 0.26], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
 };
 
@@ -450,6 +454,31 @@ export function emitBlast(fx, type, x, y, z, floor, rand, scale = 1) {
   if (COLUMN[type]) startColumn(fx, type, x, Math.max(floor, y - 0.5), z, floor, scale);
 }
 
+/** A falling building's dust (#255), besides its 'destroyed' blast: [kind, puffs per 100 m2 of footprint, size factor, speed out, speed up, height they start at, as shares of the building's]. */
+export const COLLAPSE = [['haze', 40, 2.3, 1.5, 1.2, 0.1, 1], ['dust', 14, 2, 9, 0.5, 0, 0.05], ['dirt', 9, 2, 6, 8, 0, 0.5], ['metal', 7, 2, 7, 10, 0, 0.6]];
+
+/**
+ * A building that falls: dust that fills its whole footprint up to its height, thick enough to change the model in (ruin_fall.js), rolling out
+ * over the ground, and some flying pieces. `s`: {x, z, heading, length, width, height}, over ground `floor`. Counts times the preset's
+ * scale and the view's thin. Returns the particles born.
+ */
+export function emitCollapse(fx, s, floor, rand) {
+  const c = Math.cos(s.heading), n = Math.sin(s.heading), area = (s.length * s.width) / 100;
+  let born = 0;
+  for (const [kind, per, size, out, up, low, high] of COLLAPSE) {
+    const soft = K[kind] < SOLID_FROM;
+    for (let k = Math.max(1, Math.round(per * area * fx.scale * fx.thin)); k > 0; k--) {
+      let u = rand() * 2 - 1, v = rand() * 2 - 1;
+      if (kind === 'dust') { const edge = Math.max(Math.abs(u), Math.abs(v)) || 1; u /= edge; v /= edge; } // from the foot of the walls, outwards
+      const x = (u * s.length) / 2, z = (v * s.width) / 2, l = Math.hypot(x, z) || 1, o = out * lerp(rand(), 0.4, 1);
+      spawn(fx, kind, s.x + x * c - z * n, floor + 0.3 + lerp(rand(), low, high) * s.height, s.z + x * n + z * c,
+        ((x * c - z * n) / l) * o, up * lerp(rand(), 0.35, 1), ((x * n + z * c) / l) * o, floor, rand, size * (soft ? fx.thinSize : 1));
+      born++;
+    }
+  }
+  return born;
+}
+
 const COLUMN_TYPES = Object.keys(COLUMN);
 
 /** An explosion's column of `type` (COLUMN) rising from (x, y, z) over ground `floor`. Returns its emitter. */
@@ -521,6 +550,20 @@ export function emitDamageSmoke(fx, level, x, floor, z, heading, dt, rand) {
       spawn(fx, thick ? 'dsmoke' : 'wisp', px + Math.cos(a) * r, py, pz + Math.sin(a) * r, Math.cos(a) * 0.15, lerp(rand(), 0.6, thick ? 1.8 : 1.1), Math.sin(a) * 0.15, floor, rand, fx.thinSize);
     }
     n -= 1;
+  }
+}
+
+/** What comes out of a chimney at work (#240), per tone: puffs a second, m/s up at the mouth. Steam: 4 x 5.25 s = about 21 live puffs. */
+export const CHIMNEY = { steam: { rate: 4, rise: [2.6, 3.6] }, stack: { rate: 1.6, rise: [1, 1.5] } };
+
+/** The puffs of `dt` seconds out of the chimney `c`: {x, y, z (the middle of its mouth, world metres), r (the mouth's radius), tone ('steam' | 'stack')}
+ * over ground `floor`. The count is drawn each call (no state per chimney). */
+export function emitChimney(fx, c, floor, dt, rand) {
+  const s = CHIMNEY[c.tone];
+  for (let n = s.rate * fx.thin * dt; n > 0; n -= 1) {
+    if (n < 1 && rand() >= n) continue;
+    const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * c.r * 0.6;
+    spawn(fx, c.tone, c.x + Math.cos(a) * r, c.y, c.z + Math.sin(a) * r, Math.cos(a) * 0.15, lerp(rand(), s.rise[0], s.rise[1]), Math.sin(a) * 0.15, floor, rand, fx.thinSize);
   }
 }
 

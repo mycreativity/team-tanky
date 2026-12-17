@@ -14,6 +14,8 @@
 // the chevrons with the bar itself hidden (unitBarInto: `bar` false; data-bar="off"). Units the receiver does not see have no slot at all.
 
 import { RULES } from '../sim/rules.js';
+import { POWER_MODELS } from '../render/power_look.js';
+import { STRUCTURE_MODEL } from '../render/model_files.js';
 
 export const BAR_MAX = 64; // tanks and damaged buildings
 const LOW = 0.5, CRITICAL = 0.25; // fill below which the tone says 'low', 'critical'
@@ -149,7 +151,7 @@ export function smokePoints(list, maxOf, out = []) {
   for (const s of list) {
     const max = maxOf(s.kind, s); // the structure too: a level-2 Workshop has more (story 06)
     if (s.ruin || (s.built ?? 1) < 1 || !(max > 0) || s.hp >= max) continue; // no smoke while it is built (its hit points are still rising)
-    const c = Math.cos(s.heading), n = Math.sin(s.heading), lift = s.height;
+    const c = Math.cos(s.heading), n = Math.sin(s.heading), lift = POWER_MODELS[STRUCTURE_MODEL[s.kind]]?.roof ?? s.height; // not the top of a stack
     const pts = s.length * s.width > 80 ? [[-0.25, 0.2], [0.2, -0.25], [0.05, 0.3]] : [[-0.2, 0.15], [0.2, -0.15]];
     for (const [u, v] of pts) out.push({ x: s.x + u * s.length * c - v * s.width * n, z: s.z + u * s.length * n + v * s.width * c, lift, heading: s.heading, hp: s.hp, maxHp: max });
   }

@@ -26,6 +26,7 @@ export const STRUCTURE_ROLE = {
   hq: 'Your main building: it makes Mules, takes in wrecks and has a rocket launcher. The first one is free; a new one after it fell costs money.',
   workshop: 'Builds and repairs the wheeled units: Hare, Jackal and Beetle; upgrade it for the Scorpion.',
   tankWorks: 'Builds and repairs the tracked tanks: Lynx and Bison.',
+  plant: 'Makes power for 6 buildings. Without power a building stops.',
   gunTurret: 'Gun turret: guards the ground around it.',
   rocketTurret: 'Rocket turret: long range, hits groups.',
 };

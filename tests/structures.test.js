@@ -276,7 +276,7 @@ test('protocol: place parses, bad numbers and unknown kinds are null; the tuple 
   const s = placedIn(m);
   s.level = 2; s.upgrade = 0.25;
   const full = decodeFull(JSON.parse(JSON.stringify(encodeFull(m, 0))));
-  assert.deepEqual(full.structures.find((k) => k.id === s.id), { id: s.id, side: 0, kind: 'test', x: Math.round(s.x * 100) / 100, z: Math.round(s.z * 100) / 100, dir: 0, heading: 0, hp: 40, built: 0, ruin: false, level: 2, upgrade: 0.25 });
+  assert.deepEqual(full.structures.find((k) => k.id === s.id), { id: s.id, side: 0, kind: 'test', x: Math.round(s.x * 100) / 100, z: Math.round(s.z * 100) / 100, dir: 0, heading: 0, hp: 40, built: 0, ruin: false, level: 2, upgrade: 0.25, powered: false });
   const placed = drainEvents(m);
   assert.equal(decodeSnap(JSON.parse(JSON.stringify(encodeSnap(m, placed, 0, 1)))).structures.filter((k) => k.kind === 'test').length, 0, 'unseen: not in the enemy snap');
   assert.ok(!encodeSnap(m, placed, 0, 1).events.some((e) => e.type === 'placed'), 'nor its placed event');

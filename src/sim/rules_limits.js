@@ -42,9 +42,11 @@ export const LIMITS = {
   'trees.chainMax': { min: 0, max: 10, integer: true }, 'trees.shellFell': NONNEG, 'trees.cannonShells': { min: 0, max: 1, integer: true }, 'trees.mortarShells': { min: 0, max: 1, integer: true },
   'structure.hq.hp': POS, 'structure.hq.firstCost': NONNEG, 'structure.hq.firstBuildTime': { min: 0.5 }, 'structure.hq.cost': NONNEG, 'structure.hq.buildTime': { min: 0.5 },
   'structure.workshop.hp': POS, 'structure.workshop.cost': POS, 'structure.workshop.buildTime': { min: 0.5 },
-  'structure.tankWorks.hp': POS, 'structure.tankWorks.cost': POS, 'structure.tankWorks.buildTime': { min: 0.5 }, 'vision.tankWorks': NONNEG,
+  'structure.tankWorks.hp': POS, 'structure.tankWorks.cost': POS, 'structure.tankWorks.buildTime': { min: 0.5 }, 'structure.tankWorks.ruinHeight': NONNEG, 'vision.tankWorks': NONNEG,
+  'structure.plant.hp': POS, 'structure.plant.cost': POS, 'structure.plant.buildTime': { min: 0.5 }, 'structure.plant.ruinHeight': NONNEG, 'vision.plant': NONNEG,
+  'power.hq': { min: 0, integer: true }, 'power.plant': { min: 0, integer: true }, 'power.use': { min: 0, integer: true }, 'power.freeCable': NONNEG, 'power.cost': NONNEG, 'power.pieceHp': POS, 'power.mendTime': NONNEG, // issue #234
   'structure.workshop.upgradeCost': POS, 'structure.workshop.upgradeTime': { min: 0.5 }, 'structure.workshop.upgradeHp': NONNEG, 'structure.workshop.rackCost': POS, 'structure.workshop.rackTime': { min: 0.5 },
-  ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),
+  ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG, ruinHeight: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),
   'structure.gunTurret.splash': NONNEG, 'structure.gunTurret.splashShare': SHARE, 'hq.defence.splash': NONNEG, 'hq.defence.splashShare': SHARE,
   ...Object.fromEntries(WEAPONS.flatMap((w) => ARMOURS.map((a) => [`damageTable.${w}.${a}`, { min: 0, max: 10 }]))), // issue #164
   'structure.rocketTurret.minRange': NONNEG, 'structure.rocketTurret.arc': { min: 0, max: 1 }, 'structure.rocketTurret.splash': NONNEG, 'structure.rocketTurret.splashShare': SHARE,

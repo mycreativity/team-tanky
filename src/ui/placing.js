@@ -16,6 +16,7 @@
 import { sampleHeight } from '../world/level.js';
 import { SQUARE, STRUCTURES, footprint } from '../sim/structures.js';
 import { RULES } from '../sim/rules.js';
+import { formatPrice } from './money_format.js';
 
 export const SETTLE_S = 0.15; // seconds an outline must rest before the full check
 const GRAB_MIN_PX = 32; // radius of the grab area round the outline's centre, so a small one can be hit with a thumb
@@ -42,6 +43,8 @@ export const REASONS = {
   cap: 'No more of these allowed',
   money: 'Not enough money',
   offline: 'Not connected',
+  power: 'No power: build a Plant',
+  cable: 'No way for a cable to here',
 };
 /** The line for `reason` ('' for none); a reason this file does not know still says something. */
 export const reasonText = (reason) => (reason ? REASONS[reason] ?? REASONS.kind : '');
@@ -51,6 +54,14 @@ export const TURNABLE = (kind) => !!STRUCTURES[kind] && STRUCTURES[kind].group !
 
 /** A number for what an order's refusal depends on: bit 0 money enough, 1 room under the cap, 2 unlocked, 3 a Mule alive (`syncRefusal`). */
 export const orderState = (moneyOk, roomOk, unlocked, mule) => (moneyOk ? 1 : 0) | (roomOk ? 2 : 0) | (unlocked ? 4 : 0) | (mule ? 8 : 0);
+
+/** A key of what the cable of an outline depends on (issue #234): when it changes the outline is checked again (recheck). `cables` any value that changes with a cable,
+ * `ordered` the places ordered (jobs.js orderedOf): one whose Mule sets off takes its power from another building than it would now. */
+export function powerKey(cables, structures, side, ordered) {
+  let up = 0, rising = 0, ruins = 0;
+  for (const s of structures) if (s.side === side) { if (s.ruin) ruins++; else if (s.built >= 1) up++; else rising++; }
+  return `${cables}|${up}|${rising}|${ruins}|${ordered.map((j) => j.from ?? '')}`;
+}
 
 /** The dock beside the outline: a chip with the reason on top, [turn] [cancel] [OK] under it. CSS px (style.css #build-dock). */
 export const DOCK = { button: 48, gap: 8, w: 208, h: 92 };
@@ -93,28 +104,39 @@ export function dockAt(view, box, prev, out = { x: 0, y: 0 }) {
 }
 
 /**
- * @param {{level, check(kind, x, z, dir, connect) -> {ok, reason, cells}}} o
+ * @param {{level, check(kind, x, z, dir, connect) -> {ok, reason, cells}, cable?(kind, fp, whole), cost?(kind) -> number}} o
+ *   `cable`: power.js cablePreview for the outline (issue #234), asked with every check: the straight line while it moves (`whole` false), its real
+ *   way once it rests on a place that is free. Without power, or a way, the place is refused: a note, no square turns rust.
  */
-export function createPlacing({ level, check }) {
+export function createPlacing({ level, check, cable = () => null, cost = () => 0 }) {
   let kind = null, rawX = 0, rawZ = 0, dir = 0, fp = null, result = NONE, settled = true;
   let asked = null, askedState = 0; // the answer before an order's refusal was put over it, and the state (money, cap...) that refusal came from
   let revision = 0, changedAt = 0, now = 0, drag = null;
   const pts = new Float64Array(16), _p = { x: 0, y: 0 }, view = { x0: 0, y0: 0, x1: 0, y1: 0, squarePx: 0 };
-  const model = { fp: null, kind: null, cells: NONE.cells, limits: null }; // what placement_view.js draws; the same object, rewritten on a change
+  const model = { fp: null, kind: null, cells: NONE.cells, limits: null, cable: null }; // what placement_view.js draws; the same object, rewritten on a change
   let touched = false; // the player has dragged or tapped in this placing: the hint line has done its job
+  let note = ''; // the price, and that of its cable
+  /** The place's own answer, then the cable's. */
+  function ask(whole) {
+    const place = check(kind, fp.x, fp.z, fp.dir, whole), wire = cable(kind, fp, whole && place.ok);
+    asked = null; model.cable = wire;
+    result = place.ok && wire && !wire.ok ? { ok: false, reason: wire.reason === 'power' ? 'power' : 'cable', cells: NONE.cells } : place;
+    const price = cost(kind);
+    note = `${price > 0 ? formatPrice(price) : 'Free'}${wire?.whole && wire.cost > 0 ? ` + ${formatPrice(wire.cost)} cable` : ''}`;
+  }
   const bump = () => { revision++; model.fp = fp; model.kind = kind; model.cells = result.cells; model.limits = kind && !result.ok && result.reason === 'edge' ? edgeLimits(level, kind) : null; };
 
   function refresh() {
     const next = footprint(level, kind, rawX, rawZ, dir);
     if (fp && next.x === fp.x && next.z === fp.z && next.dir === fp.dir) return false;
-    fp = next; asked = null;
-    result = check(kind, fp.x, fp.z, fp.dir, false);
+    fp = next;
+    ask(false);
     settled = false; changedAt = now; bump();
     return true;
   }
   function settle() {
     if (!kind || settled) return;
-    result = check(kind, fp.x, fp.z, fp.dir, true); asked = null;
+    ask(true);
     settled = true; bump();
   }
 
@@ -184,10 +206,14 @@ export function createPlacing({ level, check }) {
     get revision() { return revision; },
     /** The short line for what is in the way ('' when nothing is). */
     get text() { return result.ok ? '' : reasonText(result.reason); },
+    /** What it costs: the building, and once the outline rests its cable: '100K + 12.5K cable'. */
+    get note() { return note; },
+    /** How the dock's line looks: 'refused', 'calm' (no power: nothing is wrong with the place) or 'price'. */
+    get tone() { return result.ok ? 'price' : result.reason === 'power' ? 'calm' : 'refused'; },
     get dragging() { return drag !== null; },
     /** True once the player has dragged or tapped in this placing (the hint line goes then). */
     get touched() { return touched; },
-    /** {fp, kind, cells}: what the ground view draws (one object, rewritten when `revision` changes). */
+    /** {fp, kind, cells, cable}: what the ground view draws (one object, rewritten when `revision` changes). */
     get model() { return model; },
     /** The outline's box on the screen as of the last measure() or down(). */
     get box() { return view; },
@@ -198,7 +224,7 @@ export function createPlacing({ level, check }) {
       refresh();
       settle(); // the first answer is a full one
     },
-    stop() { kind = null; fp = null; result = NONE; settled = true; drag = null; bump(); },
+    stop() { kind = null; fp = null; result = NONE; settled = true; drag = null; model.cable = null; bump(); },
 
     /** The outline goes to the ground point (x, z) (snapped to squares); true when it changed squares. */
     aim(x, z) { if (!kind) return false; rawX = x; rawZ = z; return refresh(); },
@@ -219,7 +245,7 @@ export function createPlacing({ level, check }) {
     /** [OK]: a fresh full check, then whether the outline may be sent. */
     confirmable() {
       if (!kind) return false;
-      result = check(kind, fp.x, fp.z, fp.dir, true); asked = null;
+      ask(true);
       settled = true; bump();
       return result.ok;
     },
@@ -231,7 +257,7 @@ export function createPlacing({ level, check }) {
      */
     syncRefusal(state) { if (asked && state !== askedState) { result = asked; asked = null; bump(); } },
     /** The squares or the units under the outline may have changed (the page's grid is new): the check again. */
-    recheck() { if (kind && fp) { asked = null; result = check(kind, fp.x, fp.z, fp.dir, false); settled = false; changedAt = now; bump(); } },
+    recheck() { if (kind && fp) { ask(false); settled = false; changedAt = now; bump(); } },
 
     /** The outline's box on the screen into `box`; false when it cannot be projected. */
     measure(env) { return fp ? project(env) : false; },

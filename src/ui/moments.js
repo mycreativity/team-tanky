@@ -51,6 +51,8 @@ export const TEXTS = {
     tankWorksReady: 'Tank Works ready',
     jobBlocked: '{name} not built, money back', // issue #233: a Mule found the place blocked ('jobEnded')
     jobMoney: 'Mule waits for money: {name}', // and one that cannot pay its building yet ('jobWaits')
+    jobPower: 'Mule waits for power: {name}', // issue #234: a Plant that gives it is still rising ('jobWaits')
+    jobNoPower: 'No power for it, money back: {name}', // and one no Plant gives it ('jobEnded')
     workshopUpgraded: 'Workshop upgraded: Scorpion ready',
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
     hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // story 11: the match goes on while a Workshop or a Tank Works stands
@@ -97,6 +99,8 @@ export function workshopNews(events, side) {
     if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
     if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
     if (e.type === 'jobEnded' && (e.reason === 'blocked' || e.reason === 'unreachable')) news = { line: 'jobBlocked', name: structureName(e.kind) };
+    if (e.type === 'jobEnded' && e.reason === 'power') news = { line: 'jobNoPower', name: structureName(e.kind) };
+    if (e.type === 'jobWaits' && e.reason === 'power' && !news) news = { line: 'jobPower', name: structureName(e.kind) };
     if (e.type === 'jobWaits' && e.reason === 'money' && !news) news = { line: 'jobMoney', name: structureName(e.kind) };
     if (e.type === 'rank' && (!news || news.line === 'rankUp')) news = { line: 'rankUp', name: rankName(e) }; // the last rank-up of the frame
   }

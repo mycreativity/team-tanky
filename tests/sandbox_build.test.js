@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
+import { RULES } from '../src/sim/rules.js';
 import { structureMaxHp } from '../src/sim/structures.js';
 import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -230,4 +231,26 @@ test('sandbox: an ordered place stays drawn until its Mule begins it (#235); the
   other.jobs[0].structure = 12345; // the Mule has begun: it is no longer a place
   b.frame(0.2, null);
   assert.equal(planned.at(-1), 0, 'and it goes when the job starts');
+});
+
+test('sandbox: the outline has its cable, no power is told on the spot, and a Plant that comes lifts it while the outline rests', () => {
+  const { match, b } = setup(), was = RULES.power.hq, shown = [];
+  match.money[0] = 1e6;
+  const dom = { update() {}, setPlacement: (p, text, ok, kind, tone) => { if (p) shown.push([text, ok, tone]); } };
+  b.env = { width: 852, height: 393, safe: { x0: 16, y0: 56, x1: 836, y1: 377 }, project: (x, y, z, o) => { o.x = 426; o.y = 200; return true; }, ground: () => null };
+  try {
+    RULES.power.hq = 0;
+    b.frame(0.1, dom);
+    b.pick('workshop');
+    const h = pickSite(match, 0, 'workshop');
+    b.placeAt(h.x, h.z);
+    b.frame(0.1, dom);
+    assert.deepEqual(shown.at(-1), ['No power: build a Plant', false, 'calm']);
+    assert.equal(b.confirm().reason, 'power');
+    RULES.power.hq = 2; match.cableRev++; // as when a source comes
+    for (let i = 0; i < 4; i++) b.frame(0.1, dom);
+    assert.deepEqual(shown.at(-1).slice(1), [true, 'price']);
+    assert.match(shown.at(-1)[0], /^100K( \+ [\d.]+K cable)?$/);
+    assert.equal(b.confirm().ok, true);
+  } finally { RULES.power.hq = was; }
 });

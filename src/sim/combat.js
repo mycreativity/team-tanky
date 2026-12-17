@@ -172,6 +172,7 @@ import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hur
 import { KINDS, armourOf, isIndirect, isManual, weaponOf } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, hqGap, targetOf } from './hq.js';
+import { damagePiece, isPieceId, nearestOnLine, pieceGap, pieceLine, pieceOf } from './power.js';
 import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
@@ -180,9 +181,13 @@ import { fellNear, shellFells, treesFalling } from './trees.js';
 import { endJobs, jobsBusy } from './jobs.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 
+/** Whether `id` is of something that stands still and is hit by every shell: a building or a piece of cable. */
+const isFixed = (id) => isBuildingId(id) || isPieceId(id);
+
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
+const CABLE_HEIGHT = 0.3; // the same for a cable on the ground
 const MISS_CLEAR = 1; // metres beyond the target's body radius a miss lands at least
 const MISS_SPREAD = 5; // metres; a miss lands up to this much farther out
 const CRATER_RADIUS = 1.5; // metres, a crater of a shell that carries no radius of its own
@@ -207,7 +212,7 @@ export function hasGun(kind) {
 }
 
 /**
- * Orders the side's tanks `ids` to attack the enemy tank or building `targetId`. Ids that are not live
+ * Orders the side's tanks `ids` to attack the enemy tank, building or piece of cable `targetId`. Ids that are not live
  * tanks of that side are ignored (as are repeats). Returns {ok: true}, or {ok: false, reason}:
  * 'ended' once match.result is set, 'invalid' when no id is a live tank with a gun of the side or the
  * target is not a live tank or building of another side; nothing changes then. See the header for what
@@ -219,7 +224,7 @@ export function orderAttack(match, side, ids, targetId) {
   if (!Array.isArray(ids)) return invalid;
   const target = targetOf(match, targetId);
   if (!target || target.side === side) return invalid;
-  if (isBuildingId(target.id) && !target.seen?.[side]) return invalid; // no fog leak: only a building the side has seen
+  if (isFixed(target.id) && !target.seen?.[side]) return invalid; // no fog leak: only a building or a piece of cable the side has seen
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
@@ -261,7 +266,7 @@ function ring(target, range) {
 
 /** Metres from `from` to `target`: to the footprint for a building, to the centre for a tank. */
 function gap(target, from) {
-  return isBuildingId(target.id) ? hqGap(target, from.x, from.z) : Math.hypot(target.x - from.x, target.z - from.z);
+  return isFixed(target.id) ? hqGap(target, from.x, from.z) : Math.hypot(target.x - from.x, target.z - from.z);
 }
 
 function wrapAngle(a) {
@@ -417,7 +422,7 @@ export function looks(match, t, o) {
 
 /** Whether the side of `t` sees `o` now (vision.js; a building at its centre): never the fog memory `b.seen`, never cached. */
 function sideSees(match, t, o) {
-  return isBuildingId(o.id) ? visibleTo(match, t.side, o.x, o.z) : seesTank(match, t.side, o);
+  return isFixed(o.id) ? visibleTo(match, t.side, o.x, o.z) : seesTank(match, t.side, o);
 }
 
 const KEY_SHIFT = 2 ** 21, KEY_OFFSET = 2 ** 20; // ids from -2^20 to 2^20 - 1 (HQs, tanks, structures, mines) fit one key
@@ -498,8 +503,8 @@ export function stepCombat(match) {
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (d < best) { aim = o; best = d; }
     }
-    // An ordered building: in range and in sight it is the target before any tank.
-    const hq = t.target !== null && isBuildingId(t.target) ? targetOf(match, t.target) : null;
+    // An ordered building or piece of cable: in range and in sight it is the target before any tank.
+    const hq = t.target !== null && isFixed(t.target) ? targetOf(match, t.target) : null;
     if (hq) {
       ordered = hq;
       const d = gap(hq, t);
@@ -540,7 +545,7 @@ export function stepCombat(match) {
       if (pick) { t.pick = { id: pick.id, time: -Infinity }; t.home ??= { x: t.x, z: t.z }; }
     }
     if (t.burst && aim?.id !== t.burst.target) { // a burst keeps its own target while that stays valid (alive, in range and sight); a nearer pick does not cut it
-      const j = index.get(t.burst.target), b = j !== undefined ? live[j] : isBuildingId(t.burst.target) ? targetOf(match, t.burst.target) : null;
+      const j = index.get(t.burst.target), b = j !== undefined ? live[j] : isFixed(t.burst.target) ? targetOf(match, t.burst.target) : null;
       const d = b ? gap(b, t) : Infinity;
       if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && looks(match, t, b)) aim = b;
     }
@@ -594,7 +599,7 @@ function land(match, s, dead) {
  * door take nothing; a unit with RULES[kind].coverShare among trees takes that share of it. Destroyed units go on
  * `dead` with `by`. Buildings take `buildingShare` of their amount (the Scorpion's rockets: half, story 01).
  * Every amount is times damageFactor(weapon, the victim's armour) (issue #164; no weapon: 1).
- * Order: match.tanks, then match.structures. No rng. Returns the damage done in all.
+ * Order: match.tanks, then match.structures, then the enemy's pieces of cable (power.js; a building's share and armour). No rng. Returns the damage done in all.
  */
 export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1, weapon = null, friendly = RULES.splashFriendly) {
   const { level, events } = match;
@@ -626,6 +631,17 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead, building
     const p = nearestOnFootprint(b, x, z), dl = Math.hypot(p.x - x, p.z - z) || 1; // the spark lands on the building, pointing away from the blast
     events.push({ type: 'hit', id: b.id, side: b.side, kind: b.kind, x: p.x, y: sampleHeight(level, p.x, p.z) + HIT_HEIGHT, z: p.z, dx: (p.x - x) / dl, dz: (p.z - z) / dl, damage: amount, hp: b.hp, splash: true });
   }
+  for (const c of match.cables ?? []) { // the enemy's cables; the own ones take nothing
+    if (c.side === side) continue;
+    for (const p of c.pieces) {
+      if (p.hp <= 0 || p.id === skip || Math.abs(p.x - x) > r + p.length || Math.abs(p.z - z) > r + p.length) continue;
+      const d = pieceGap(p, x, z), amount = d >= r ? 0 : dmg * share * (1 - d / r) * buildingShare * damageFactor(weapon, 'building');
+      if (amount <= 0) continue;
+      done += damagePiece(match, p, amount);
+      const q = nearestOnLine(pieceLine(p), x, z), dl = Math.hypot(q.x - x, q.z - z) || 1;
+      events.push({ type: 'hit', id: p.id, side: p.side, kind: 'cable', x: q.x, y: sampleHeight(level, q.x, q.z) + CABLE_HEIGHT, z: q.z, dx: (q.x - x) / dl, dz: (q.z - z) / dl, damage: amount, hp: p.hp, splash: true });
+    }
+  }
   return done;
 }
 
@@ -638,6 +654,11 @@ function nearestOnFootprint(b, x, z) {
 
 function landOne(match, s, dead) {
   const { level, events } = match;
+  if (s.hit && isPieceId(s.target)) { // a piece of cable (power.js); one that was cut meanwhile takes nothing more
+    const p = pieceOf(match, s.target), damage = damagePiece(match, p, s.damage * damageFactor(s.weapon, 'building'));
+    events.push({ type: 'hit', id: p.id, side: p.side, kind: 'cable', shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: p.hp, ...(s.splash > 0 && { blast: s.splash }) });
+    return;
+  }
   if (s.hit && isBuildingId(s.target)) {
     const b = match.structures.find((k) => k.id === s.target);
     const dmg = s.damage * damageFactor(s.weapon, 'building'), damage = b.hp > 0 ? dmg : 0; // a shell landing after the building fell strikes the ruin
@@ -681,8 +702,8 @@ function landOne(match, s, dead) {
  */
 export function fireShell(match, shooter, target, rule = RULES[shooter.kind], from = null) {
   const { level } = match;
-  const atHq = isBuildingId(target.id);
-  const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at a building hits, no draw
+  const cable = isPieceId(target.id), atHq = cable || isBuildingId(target.id);
+  const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at a building or a cable hits, no draw
   // `rule` and `from` are the HQ launcher's (hq_defence.js): its own numbers and muzzle point.
   from ??= {
     x: shooter.x + Math.cos(shooter.turret) * rule.muzzleForward,
@@ -691,10 +712,10 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   };
   // Where the target will be when the shell gets there, at its speed over the last step (an HQ stands still: its aim point).
   const lead = atHq ? 0 : Math.hypot(target.x - from.x, target.z - from.z) / rule.shellSpeed / SIM_DT;
-  const aimed = atHq ? baseAimPoint(target, shooter.x, shooter.z) : target;
+  const aimed = atHq && !cable ? baseAimPoint(target, shooter.x, shooter.z) : target; // a piece of cable: its middle
   const ax = aimed.x + (atHq ? 0 : (target.x - target.prevX) * lead), az = aimed.z + (atHq ? 0 : (target.z - target.prevZ) * lead);
   let to;
-  if (hit) to = { x: ax, y: sampleHeight(level, ax, az) + HIT_HEIGHT, z: az };
+  if (hit) to = { x: ax, y: sampleHeight(level, ax, az) + (cable ? CABLE_HEIGHT : HIT_HEIGHT), z: az };
   else {
     const angle = match.rng() * 2 * Math.PI, r = bodyRadius(target) + MISS_CLEAR + match.rng() * MISS_SPREAD;
     const x = ax + Math.cos(angle) * r, z = az + Math.sin(angle) * r;

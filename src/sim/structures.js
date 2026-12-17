@@ -27,7 +27,7 @@
 // the side's Scorpions fire volleys of RULES.artillery.rackVolley. Level 3 adds no health; losing the Workshop loses it too.
 //
 // match.structures = [{id, side, kind, x, z, dir, heading, length, width, height, hp, built, buildTime, level, upgrade,
-// ruin, seen, hitAt, build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
+// ruin, seen, hitAt, powered, feeds (a Plant), build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
 // built 0..1 (1 = done) over `buildTime` seconds, hp grows with it from RULES.build.startShare of the full health (damage
 // taken during construction stays taken). seen [side 0, side 1]: has that side ever seen it (own side
 // at once; the enemy's checked every SEEN_EVERY s on its centre and four corners with vision.js
@@ -41,7 +41,7 @@
 // {x, z} (centres) in the way, `reason` the first rule that refuses:
 //   - 'kind': no such kind, side or direction, or a point that is no number;
 //   - 'edge': off the level's grid;
-//   - 'start': a kind with `awayFromEnemy` (the HQ) within RULES.build.enemyStart metres of the enemy's start point;
+//   - 'start': a kind with `awayFromEnemy` (the HQ and the Plant) within RULES.build.enemyStart metres of the enemy's start point;
 //   - every nav cell within RULES.build.minGap of the footprint drivable now, else 'water' (nav.dry: fords and ponds; nav.sea: the sea and
 //     its beach), 'steep' (too steep or rock), 'blocked' (a prop, wreck or building) or 'unreachable' (not joined to the own home, homeRegion);
 //   - 'steep': more than RULES.build.maxTilt metres of ground height under the footprint (level.js baseGroundRange; the view levels a pad);
@@ -70,12 +70,13 @@ import { RULES, bodyRadiusOf } from './rules.js';
 import { creditKill } from './rank.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planStart } from './drive.js';
 import { baseOf, homeRegion, startRegion } from './match.js';
-import { navOf, reblockWrecks } from './salvage.js';
+import { navOf, reblockWrecks, salvageNav } from './salvage.js';
 import { addSoot } from './hq.js';
 import { refreshFellable } from './trees.js';
 import { clearTree } from './destruction.js'; // destruction.js imports circlesNear from here: safe, both are only used inside functions
 import { DOORS_OF, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
+import { seeCables } from './power.js'; // power.js imports from here too: safe for the same reason
 import { seesTank, visibleTo } from './vision.js';
 import { baseDistance, baseGroundRange, isTreeKind, propColliders } from '../world/level.js';
 import { NAV_CELL, TANK_RADIUS, blockBases, blockCircle, cellIndex, cellsOnce, forEachCellInCircle, passChanges, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
@@ -98,6 +99,8 @@ export const STRUCTURES = {
   workshop: { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true, vital: true },
   // The Tank Works (issue #233): the Workshop's size and doors, with a tall stack (its model, #240, is 12.8 m high).
   tankWorks: { length: 14, width: 12, height: 12.8, cap: 1, needs: 'hq', vision: true, vital: true },
+  // The Plant (issue #234): 5 x 5 squares, makes power (power.js), no doors. Never vital.
+  plant: { length: 10, width: 10, height: 9.8, cap: Infinity, needs: 'hq', vision: true, awayFromEnemy: true },
   // The turrets (story 05, RULES.structure.gunTurret / rocketTurret): a 4 x 4 m base (tools/blender/kit/buildings.py), 3 m high; `group: 'turret'`
   // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never vital.
   gunTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true },
@@ -412,9 +415,9 @@ function outsideCells(nav, kind, fp) {
 }
 
 /** Whether `side` knows of structure `b`: its own, or seen. The page's structures have no `seen`: it only holds what its side knows. */
-const isKnown = (b, side) => b.side === side || (b.seen?.[side] ?? true);
+export const isKnown = (b, side) => b.side === side || (b.seen?.[side] ?? true);
 
-const knownGrids = new WeakMap(); // match -> [side 0's, side 1's] {key, nav}, the last grid knownTo made
+const knownGrids = new WeakMap(); // match -> [side 0's, side 1's] {key, nav, navS}, the last grid knownTo made, and the same without wrecks once asked for
 
 /**
  * The match as `side` knows it, for canPlace: `structures` without the enemy buildings it has not seen, and `nav` with the ground under
@@ -427,7 +430,7 @@ function knownTo(match, side) {
   const key = `${hidden.map((b) => b.id)}|${structures.length}|${nav.felled?.size}|${match.wrecks.map((w) => `${w.id}@${w.x},${w.z}`)}`;
   if (!knownGrids.has(match)) knownGrids.set(match, [null, null]);
   const grids = knownGrids.get(match);
-  if (grids[side]?.key === key) return { ...match, structures, nav: grids[side].nav };
+  if (grids[side]?.key === key) return { ...match, structures, nav: grids[side].nav, navS: null };
   const under = (list) => list.flatMap((b) => propsUnder(level, b).trees), kept = new Set(under(structures).map((t) => t.id));
   const trees = under(hidden).filter((t) => !kept.has(t.id) && !match.fallen?.has(t.id)), up = new Set(trees.map((t) => t.id));
   const felled = new Set([...(nav.felled ?? [])].filter((id) => !up.has(id)));
@@ -442,8 +445,25 @@ function knownTo(match, side) {
     return true;
   });
   relabelRegions(grid);
-  grids[side] = { key, nav: grid };
-  return { ...match, structures, nav: grid };
+  grids[side] = { key, nav: grid, navS: null };
+  return { ...match, structures, nav: grid, navS: null };
+}
+
+/** The grid without wrecks as `side` knows it (knownTo): what its cables are planned on. salvageNav's own when no building is hidden from it. */
+export function knownSalvageNav(match, side) {
+  const known = knownTo(match, side);
+  return known === match ? salvageNav(match) : knownGrids.get(match)[side].navS ??= salvageNav(known);
+}
+
+/** The buildings of `list` that block ground on the way `points` ([{x, z}]). */
+export function onWay(match, points, list) {
+  const { nav } = match, cells = new Set();
+  if (!list.length) return [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (nav.cell / 4)));
+    for (let k = 0; k <= n; k++) cells.add(cellIndex(nav, a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n));
+  }
+  return list.filter((b) => [...cells].some((o) => o >= 0 && blocksCell(nav, b, o)));
 }
 
 /** Whether building `b` blocks nav cell `o` (navgrid.js blockBases). */
@@ -523,9 +543,11 @@ export function addStructure(match, side, kind, fp, { cost, buildTime }) {
   const s = {
     id: STRUCTURE_ID + match.nextStructure++, side, kind, ...fp,
     hp: RULES.build.startShare * RULES.structure[kind].hp, built: 0, buildTime, level: 1, upgrade: 0, ruin: false, seen: [side === 0, side === 1], hitAt: null,
+    powered: false, // whether it gets power (power.js updatePower)
     builder: null, // the Mule at work on it in this step (jobs.js), null: it does not rise
   };
   if (STRUCTURES[kind].gun) { s.turret = s.heading; s.reload = 0; s.lock = null; } // a turret's head angle (world, as a tank's), reload and locked target (hq_defence.js)
+  if (kind === 'plant') s.feeds = 0; // how many buildings it feeds (power.js)
   if (DOORS_OF[kind]) s.build = createRecord(); // its own build queue, exits and repair door (build.js)
   const { trees } = propsUnder(match.level, fp);
   if (trees.length) fellTrees(match, trees);
@@ -652,7 +674,7 @@ export function stepStructures(match) {
   const list = match.structures;
   if (!list?.length) return;
   for (const s of list) {
-    if (!s.ruin && s.upgrade > 0) stepUpgrade(match, s);
+    if (!s.ruin && s.upgrade > 0 && s.powered) stepUpgrade(match, s); // without power it waits where it is (power.js)
     if (!s.ruin && s.built < 1 && s.builder !== null) rise(match, s);
   }
   if (match.time + 1e-9 < (match.seenAt ?? 0)) return;
@@ -661,6 +683,7 @@ export function stepStructures(match) {
   for (const s of list) {
     for (const side of [0, 1]) if (!s.seen[side] && ((shown[s.side] && !s.ruin && STRUCTURES[s.kind]?.vital) || footprintSeen(match, side, s))) s.seen[side] = true;
   }
+  seeCables(match);
 }
 
 /** Whether `side` sees the centre or a corner of the footprint of `s` (also the fog memory's test, fog_memory.js). */
@@ -674,16 +697,20 @@ export function footprintSeen(match, side, s) {
 }
 
 const NO_BOXES = [];
-const boxCache = new WeakMap(); // match.structures -> its sight boxes (structures never move; the list only grows)
+const boxCache = new WeakMap(); // match.structures -> {boxes, ruins} (structures never move; the list only grows, and a building falls once)
 
-/** The structures as sight.js boxes {x, z, hw, hd, rot, top}: the footprint, its top `height` above the highest ground under it. Ruins keep blocking. */
+/** The structures as sight.js boxes {x, z, hw, hd, rot, top}: the footprint, its top `height` above the highest ground under it. A ruin keeps blocking: at its
+ * kind's RULES.structure.ruinHeight (the kinds with a ruin model of their own, issue #255), else at its full height. */
 export function sightBoxes(match) {
   const list = match.structures;
   if (!list?.length) return NO_BOXES;
-  let boxes = boxCache.get(list);
-  if (!boxes || boxes.length !== list.length) {
-    boxes = list.map((s) => ({ x: s.x, z: s.z, hw: s.length / 2, hd: s.width / 2, rot: -s.heading, top: baseGroundRange(match.level, s)[1] + s.height }));
-    boxCache.set(list, boxes);
+  let ruins = 0;
+  for (const s of list) if (s.ruin) ruins++;
+  let kept = boxCache.get(list);
+  if (!kept || kept.boxes.length !== list.length || kept.ruins !== ruins) {
+    const top = (s) => (s.ruin ? RULES.structure[s.kind]?.ruinHeight ?? s.height : s.height);
+    kept = { ruins, boxes: list.map((s) => ({ x: s.x, z: s.z, hw: s.length / 2, hd: s.width / 2, rot: -s.heading, top: baseGroundRange(match.level, s)[1] + top(s) })) };
+    boxCache.set(list, kept);
   }
-  return boxes;
+  return kept.boxes;
 }

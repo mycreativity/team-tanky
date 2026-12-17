@@ -104,11 +104,14 @@ import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../u
 import { hqLeftInto, workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
+import { createCableView } from '../render/cable_view.js';
+import { createCableFeed } from '../render/cable_feed.js';
+import { cablePreview, networkOf } from '../sim/power.js';
 import { upgradeCostAt } from '../sim/structures.js';
-import { createPlacing, orderState } from '../ui/placing.js';
+import { createPlacing, orderState, powerKey } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
-import { MAX_IDS } from './protocol.js';
+import { MAX_IDS, decodePlanned } from './protocol.js';
 import { STRUCTURES, footprint, capCount, canPlace, capOf, finishedOf, frontDir, hqOf, missingUnlock, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
@@ -124,6 +127,7 @@ const DOUBLE_TAP_MS = 350;
 const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
 const AHEAD = 12; // metres in front of the own Mule (or the start point) the outline first appears (#235)
+const POWER_EVERY = 0.15; // seconds between looks at what the cable of an outline depends on
 const NO_SHAPE = { length: 8, width: 8, height: 4 }; // a kind this page does not know (an older page): drawn as a box of this size
 
 const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
@@ -172,13 +176,16 @@ export function createOnline(level, stage, terrain, models, wear, {
   // Placed buildings (story 09): the known ones (the snapshot's, with their shapes), the build sheet, placement mode.
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
+  const cables = createCableView(level), cableFeed = createCableFeed(cables); // the power cables (issue #234)
+  stage.scene.add(cables.group);
   let structures = [];
   let selStructure = null, wantKind = null, penv = null; // wantKind: a card picked, the outline starts in the next frame (it needs the page's grid); penv: the screen (main.js)
   let placeMatch = null; // set below
-  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect, planned: plannedFps }) });
+  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect, planned: plannedFps }),
+    cable: (kind, fp, whole) => cablePreview(placeMatch, side, kind, fp, plannedFps, whole), cost: (kind) => costOf(kind) });
   const placeScreen = createPlaceScreen(spot, structView);
   let gridKey = null, pristine = null, gridChanged = false;
-  placeMatch = { level, nav: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
+  placeMatch = { level, nav: null, structures: [], cables: [], tanks: [], wrecks: [] }; // what canPlace and cablePreview read on the page (it runs no match)
   const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
   // Issue #118: the buildings with their shape, rebuilt only when the view hands out a new object for one (a message brought it);
   // between messages the same object stays and only `built` and `hp` (the view's easing, online_view.js) are copied. One array, reused.
@@ -188,7 +195,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let plannedFrom = null, plannedFps = NO_STRUCTURES;
   const plannedFootprints = (list, result) => {
     if (!list || result) return NO_STRUCTURES;
-    if (list !== plannedFrom) { plannedFrom = list; plannedFps = list.map(([kind, x, z, dir]) => ({ kind, ...footprint(level, kind, x, z, dir) })); }
+    if (list !== plannedFrom) { plannedFrom = list; plannedFps = decodePlanned(level, list); }
     return plannedFps;
   };
   function shapedStructures(list) {
@@ -295,6 +302,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   const seated = () => side === 0 || side === 1;
+  let cablesSeen = 0, powerSeen = '', powerAt = 0; // counts the cable lists the server sent; placing.js powerKey of the last check (issue #234)
   let fromStart = false; // the start screen was up when the match began: the camera glides to the base (task 13), it does not jump
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
@@ -382,7 +390,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       joining = false;
       if (!inMatch() && view.hasMatch) { // the match is gone (the lobby reset, no seat, or Leave match): nothing of it stays on the start screen
         view.clear(); result = null;
-        leavePlacement(); structView.reset(); bases?.reset(); selStructure = null; gridKey = null;
+        leavePlacement(); structView.reset(); cableFeed.reset(); bases?.reset(); selStructure = null; gridKey = null;
         selection.clear(); tanks.setSelection([]);
       }
       if (overlay.model?.start && seated() && (state === 'playing' || state === 'ended')) fromStart = true; // the start screen leaves now
@@ -444,7 +452,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let build = null; // the own side's build queues by building (online_view.js)
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, levels: {} }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
-  const known = { structures: [] }; // the known buildings as structures.js reads them from a match
+  const known = { structures: [], cables: [] }; // the known buildings and runs of cable as structures.js and power.js read them from a match
   /** The own finished building of `kind` on the picture, or null. */
   const own = (kind) => finishedOf(known, side, kind);
   /** The open building menu (story 15): the kind of the selected own building that makes units, or null. Without an HQ and with nothing selected it is 'hq': its build sheet places one. */
@@ -470,10 +478,11 @@ export function createOnline(level, stage, terrain, models, wear, {
   /** While placing: the page's grid in step with the known buildings and wrecks, for canPlace. */
   function placementFrame(f) {
     if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
+    if (placeMatch.cables !== known.cables) { placeMatch.cables = known.cables; cablesSeen++; }
     placeMatch.structures = structures; placeMatch.tanks = units; placeMatch.wrecks = f.wrecks;
     const down = fallenIds(f); // the pines felled by tanks and shells that are down (issue #33): their ground is open
     const key = structures.map((k) => k.id).join() + '|' + f.wrecks.map((w) => `${w.id}@${w.x},${w.z}`).join() + '|' + down.join();
-    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level, down); gridChanged = true; }
+    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level, down); placeMatch.navS = null; gridChanged = true; } // navS: the grid without wrecks (salvage.js), made again for the next cable
   }
 
   const _smoke = [], _hurt = [];
@@ -529,7 +538,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   const play = {
-    tanks, selection, view, client, combat,
+    tanks, structView, selection, view, client, combat,
     /** The match HUD (main.js sets it): shown or put away by the lobby state from then on. */
     get hud() { return hud; },
     set hud(h) { hud = h; showLobby(); },
@@ -570,6 +579,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     get units() { return units; },
     /** The placed buildings this side knows of, for the edge markers. */
     get structures() { return structures; },
+    /** The runs of cable it knows of (cable_feed.js); hook for #236. */
+    get cables() { return known.cables; },
     /** The build sheet and placement controls (main.js sets them: ui/build_mode.js). */
     buildMode: null,
     /** Opens the building menu `which` (a building that makes units, when this side has it) or closes it (null), story 15. */
@@ -639,7 +650,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     startView() { return null; },
     busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
-    ambient() { return combat.active; },
+    ambient() { return combat.active || cables.animating; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
@@ -656,12 +667,16 @@ export function createOnline(level, stage, terrain, models, wear, {
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
       tanks.showRoutes(routeUnits);
-      if (f.newMatch) { fade.reset(); structView.reset(); bases?.reset(); leavePlacement(); selStructure = null; gridKey = null; }
+      if (f.newMatch) { fade.reset(); structView.reset(); cableFeed.reset(); bases?.reset(); leavePlacement(); selStructure = null; gridKey = null; }
       structures = known.structures = shapedStructures(f.structures ?? NO_STRUCTURES);
+      known.cables = f.cables ?? NO_STRUCTURES;
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       doorWanted(units, doors);
       structView.update(structures, selStructure, dt, doors);
+      structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
+      cableFeed.update(known.cables);
+      cables.update(dt);
       structView.setPlanned(plannedFootprints(f.planned, f.result)); // the own ordered places no Mule has begun; the server tells the own side's only
       bases?.onEvents(events); // an HQ's shot snaps its launcher onto the target and kicks it
       bases?.update(structures, dt, doors, units);
@@ -678,7 +693,15 @@ export function createOnline(level, stage, terrain, models, wear, {
         }
       }
       structView.setGhost(spot.active ? spot.fp : null, side ?? 0);
-      if (spot.active && gridChanged) { gridChanged = false; spot.recheck(); }
+      if (spot.active) {
+        let again = gridChanged;
+        if (nowS() - powerAt >= POWER_EVERY) { // a Plant came, a cable was cut: the outline's cable again
+          powerAt = nowS();
+          const key = powerKey(cablesSeen, structures, side, plannedFps);
+          if (key !== powerSeen) { powerSeen = key; again = true; }
+        }
+        if (again) { gridChanged = false; spot.recheck(); }
+      }
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(nowS(), penv, play.buildMode);
       play.buildMode?.update({ open: menu() === 'hq', placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
@@ -697,12 +720,12 @@ export function createOnline(level, stage, terrain, models, wear, {
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         const line = sel && !isProducer(sel.kind);
         if (line) selUnits.push({ ...sel, building: true }); // a selected own turret: its line (a building that makes units has its menu, story 15)
-        if (play.optionsBar.update(selUnits, money[side] ?? Infinity, line ? structureStatus(sel) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
+        if (play.optionsBar.update(selUnits, money[side] ?? Infinity, line ? structureStatus(sel, null, networkOf(known, sel)) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
       }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; levelsInto(buyArgs.levels, own);
         const open = menu(), s = open && own(open); // story 15: the open menu and its header
-        buyArgs.menu = open; buyArgs.status = s ? structureStatus(s, build?.[open]) : '';
+        buyArgs.menu = open; buyArgs.status = s ? structureStatus(s, build?.[open], networkOf(known, s)) : '';
         buyArgs.options = s ? optionButtons([{ ...s, building: true }]) : [];
         play.buyPanel.update(buyArgs);
       }
