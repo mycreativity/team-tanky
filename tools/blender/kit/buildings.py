@@ -79,7 +79,8 @@ P_MARKED = paint_mask.MARKED_PART  # 7: metal in its own colour that takes the m
 OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 TURRETS = {"turret_gun": "gunTurret", "turret_rocket": "rocketTurret"}  # model -> structure kind (the card picture is assets/ui/buildings/<model>.png)
-NAMES = ["workshop", "workshop_far"] + [n + sfx for n in TURRETS for sfx in ("", "_far")]
+LOD3_MODELS = [m for m in ["workshop"] + list(TURRETS) if mf.has_lod3(mf.BUILDINGS, m)]  # #238: models with a third match level (`<model>_far3`; limit: model_files.py LOD3)
+NAMES = ["workshop", "workshop_far"] + [n + sfx for n in TURRETS for sfx in ("", "_far")] + [m + "_far3" for m in LOD3_MODELS]
 LIMITS = {"near": 6000, "lvl2": 1800, "far": 1000, "turret": 2700, "turret_far": 400}  # triangles: level 1 near (base, doors, arm), lvl2 near, the whole far
 LENGTH, WIDTH, HEIGHT = 14.0, 12.0, 5.0  # structures.js STRUCTURES.workshop
 L = LENGTH / 2
@@ -468,7 +469,10 @@ def built(far):
     """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap)."""
     if far not in _BUILT:
         size = MASK_SIZE["workshop"]
-        for f, region in zip((False, True), paint_mask.regions(size)):
+        regions = paint_mask.regions(size)
+        if far == 3 and "workshop" not in LOD3_MODELS:
+            raise ValueError("workshop declares no lod3 (model_files.py LOD3)")
+        for f, region in zip((False, True) + ((3,) if "workshop" in LOD3_MODELS else ()), regions + regions[1:] * (1 if "workshop" in LOD3_MODELS else 0)):
             b = _BUILT[f] = build(f)
             skip_unseen(b["base"], underside)
             # the annex roof's underside, its wall against the hangar's (inside both); the pennant in plain paint (no camo on a flag)
@@ -797,12 +801,16 @@ _TBUILT = {}
 
 
 def turret_built(name):
-    """(base, head, pivot) geometries of the model `turret_gun` / `turret_rocket` (with a `_far` suffix for the lump)."""
+    """(base, head, pivot) geometries of the model `turret_gun` / `turret_rocket` (with a `_far` suffix for the lump, `_far3` for the lod3 of a model in LOD3_MODELS)."""
     if name not in _TBUILT:  # near and far together, unwrapped into the mask's two regions
-        model = name.replace("_far", "")
+        model = mf.building_base(name)
         rocket = model == "turret_rocket"
         size = MASK_SIZE[model]
-        for far, region in zip((False, True), paint_mask.regions(size)):
+        regions = paint_mask.regions(size)
+        has3 = model in LOD3_MODELS
+        if name.endswith("_far3") and not has3:
+            raise ValueError("%s declares no lod3 (model_files.py LOD3)" % model)
+        for far, region in zip((False, True) + ((3,) if has3 else ()), regions + regions[1:] * (1 if has3 else 0)):
             base = Geo()
             turret_base(base, far, rocket)
             head = (rocket_head if rocket else gun_head)(far)
@@ -810,7 +818,7 @@ def turret_built(name):
             for x in (base, head):
                 tanks.unjitter(x, every=True)
             paint_mask.unwrap([base, head], region, size)
-            _TBUILT[model + ("_far" if far else "")] = (base, head, Vector(ROCKET_PIVOT if rocket else GUN_PIVOT))
+            _TBUILT[model + ("_far3" if far == 3 else "_far" if far else "")] = (base, head, Vector(ROCKET_PIVOT if rocket else GUN_PIVOT))
     return _TBUILT[name]
 
 
@@ -843,17 +851,19 @@ def verify(names=None):
     print("\n%-16s %6s  %s" % ("file", "tris", "meshes"))
     for name in NAMES if names is None else names:
         info = kit.inspect_glb(mf.building_glb(name))
-        far = name.endswith("_far")
+        far3 = name.endswith("_far3")
+        far = name.endswith("_far") or far3
         turret = name.startswith("turret_")
         problems = []
         meshes = info["meshes"]
+        l3 = mf.lod3_limit(mf.BUILDINGS, mf.building_base(name)) if far3 else None
         want = {"base", "head"} if turret else {"base", "lvl2"} if far else {"base", "lvl2", "crane_arm", "door_build", "door_repair"}
         if set(meshes) != want:
             problems.append("meshes %s" % sorted(meshes))
         if turret:
-            if info["tris"] > (LIMITS["turret_far"] if far else LIMITS["turret"]):
+            if info["tris"] > (l3 if far3 else LIMITS["turret_far"] if far else LIMITS["turret"]):
                 problems.append("over the triangle limit")
-        elif far and info["tris"] > LIMITS["far"]:
+        elif far and info["tris"] > (l3 if far3 else LIMITS["far"]):
             problems.append("over the far limit")
         if not far and not turret:
             l2 = meshes.get("lvl2", {}).get("tris", 0)
@@ -1028,7 +1038,7 @@ def model_geos(model, far):
     """The unwrapped geometries of `model` (workshop, turret_gun, turret_rocket), near or far."""
     if model == "workshop":
         return workshop_geos(built(far))
-    base, head, _ = turret_built(model + ("_far" if far else ""))
+    base, head, _ = turret_built(model + ("_far3" if far == 3 else "_far" if far else ""))
     return [base, head]
 
 
@@ -1048,16 +1058,16 @@ def run(cam=None, render=None, models=None):
     os.makedirs(OUT_DIR, exist_ok=True)
     bake_masks(models)
     if "workshop" in models:
-        for far in (False, True):
+        for far in (False, True) + ((3,) if "workshop" in LOD3_MODELS else ()):
             objs = objects(far)
-            kit.export(objs, mf.building_glb("workshop_far" if far else "workshop"), texcoords=True)
+            kit.export(objs, mf.building_glb("workshop_far3" if far == 3 else "workshop_far" if far else "workshop"), texcoords=True)
             kit.remove_objects(objs)
     for name in NAMES:
-        if name.startswith("turret_") and name.replace("_far", "") in models:
+        if name.startswith("turret_") and mf.building_base(name) in models:
             objs = turret_objects(name)
             kit.export(objs, mf.building_glb(name), texcoords=True)
             kit.remove_objects(objs)
-    ok = verify([n for n in NAMES if n.replace("_far", "") in models])
+    ok = verify([n for n in NAMES if mf.building_base(n) in models])
     if render:
         cam = cam if cam is not None else kit.setup_scene()
         if "workshop" in models:

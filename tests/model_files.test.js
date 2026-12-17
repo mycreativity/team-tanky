@@ -1,7 +1,8 @@
 // Issue #238: the one declaration of the models with a third match level (src/render/model_files.js LOD3), and its twin in the kit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { UNITS, BUILDINGS, LOD3, hasLod3, matchLevels, matchModelNames, modelName } from '../src/render/model_files.js';
 
 const kitSource = readFileSync(new URL('../tools/blender/kit/model_files.py', import.meta.url), 'utf8');
@@ -27,4 +28,25 @@ test('the kit declares the same lod3 models as the game (model_files.py LOD3 = m
   const kit = [...m[1].matchAll(/"([a-z_]+\/[a-z_0-9]+)"\s*:\s*(\d+)/g)].map((x) => x[1]).sort();
   const game = Object.entries(LOD3).flatMap(([g, ids]) => ids.map((id) => `${g}/${id}`)).sort();
   assert.deepEqual(kit, game);
+});
+
+test('a model has an lod3 file exactly when it is declared in LOD3 (no file nobody loads, no declaration without a file)', () => {
+  const root = fileURLToPath(new URL('../assets/models/', import.meta.url));
+  for (const group of [UNITS, BUILDINGS]) {
+    for (const id of readdirSync(`${root}${group}`).filter((d) => !d.startsWith('_'))) {
+      assert.equal(existsSync(`${root}${modelName(group, id, 3)}.glb`), hasLod3(group, id), `${group}/${id}`);
+    }
+    for (const id of LOD3[group]) assert.ok(existsSync(`${root}${modelName(group, id, 3)}.glb`), `${group}/${id} is declared but has no lod3.glb`);
+  }
+});
+
+test('the kit exporters write, limit and verify an lod3 for a declared model (tanks.py, base_hq.py, buildings.py)', () => {
+  const kit = (f) => readFileSync(new URL(`../tools/blender/kit/${f}`, import.meta.url), 'utf8');
+  for (const f of ['tanks.py', 'base_hq.py', 'buildings.py']) {
+    const src = kit(f);
+    assert.match(src, /_far3/, `${f} names the lod3`);
+    assert.match(src, /lod3_limit/, `${f} checks the lod3's own limit`);
+    assert.match(src, /has_lod3/, `${f} writes one only for a declared model`);
+  }
+  assert.match(kit('model_files.py'), /def lod3_limit/);
 });

@@ -66,7 +66,8 @@ P_MARKED = paint_mask.MARKED_PART  # 7: metal in its own colour with the mask's 
 OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "base")
 KINDS = ["base_hq"]
-NAMES = KINDS + [k + "_far" for k in KINDS]
+LOD3 = mf.has_lod3(mf.BUILDINGS, "base_hq")  # #238: a third match level (`base_hq_far3`, lod3; then `_far` is the medium model), limit model_files.py LOD3
+NAMES = KINDS + [k + "_far" for k in KINDS] + ([k + "_far3" for k in KINDS] if LOD3 else [])
 LIMITS = (5250, 700)  # triangles, near and far (near 1.5 times the blocky shape's 3500)
 LENGTH, WIDTH, ROOF = 12.0, 16.0, 4.6  # level.js BASE_HQ (width, length); the roof is raised (story 13) so the tallest unit, the Mule with its jib up (4.4 m), fits the salvage door
 BAY_BACK, BAY_FRONT_TOP = 5.0, 4.7  # the bay roof slab's underside at its back and its front: clear of that unit above the floor
@@ -411,7 +412,7 @@ def verify(names):
     boxes = {}
     for name in names:
         info = kit.inspect_glb(mf.building_glb(name))
-        lim = LIMITS[1 if name.endswith("_far") else 0]
+        lim = mf.lod3_limit(mf.BUILDINGS, "base_hq") if name.endswith("_far3") else LIMITS[1 if name.endswith("_far") else 0]
         problems = []
         if info["tris"] > lim:
             problems.append("over triangle limit")
@@ -486,9 +487,13 @@ _BUILT = {}
 
 
 def built(far):
-    """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap)."""
+    """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap). `far` 3
+    (#238, LOD3): the lod3, built with `far` 3 (any true `far` is far to the builders until one checks `far == 3`) into the far region."""
+    if far == 3 and not LOD3:
+        raise ValueError("base_hq declares no lod3 (model_files.py LOD3)")
     if far not in _BUILT:
-        for f, region in zip((False, True), paint_mask.regions(MASK_SIZE)):
+        regions = paint_mask.regions(MASK_SIZE)
+        for f, region in zip((False, True) + ((3,) if LOD3 else ()), regions + regions[1:] * (1 if LOD3 else 0)):
             geos = _BUILT[f] = build(f)
             bk.skip_unseen(geos[0], bk.underside)
             paint_mask.unwrap(list(geos), region, MASK_SIZE)
@@ -510,9 +515,9 @@ def run(cam=None, render=None):
     render = kit.RENDER if render is None else render
     os.makedirs(OUT_DIR, exist_ok=True)
     bake_mask()
-    for far in (False, True):
+    for far in (False, True) + ((3,) if LOD3 else ()):
         objs = hq_objects(far)
-        kit.export(objs, mf.building_glb("base_hq_far" if far else "base_hq"), texcoords=True)
+        kit.export(objs, mf.building_glb("base_hq_far3" if far == 3 else "base_hq_far" if far else "base_hq"), texcoords=True)
         kit.remove_objects(objs)
     ok = verify(NAMES)
     if render:
