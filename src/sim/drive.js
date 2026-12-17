@@ -173,6 +173,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
     overWrecks: false, // its route was planned on the grid without wrecks (salvage.js walled, #147; 'push': without those it can push, push.js): it drives over them until the route ends
+    lane: null, // a group order it had no route for yet, behind wrecks a stronger unit pushes aside: {x, z, group, at, until} (match.js stepLanes, #257)
     jam: null, // the id of a wreck it can push that has nowhere to go: it stops the tank (push.js, #257)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)

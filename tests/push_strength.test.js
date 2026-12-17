@@ -11,7 +11,7 @@ import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { LIMITS, describeLimit, limitError } from '../src/sim/rules_limits.js';
 import { EXPLAIN } from '../src/admin/groups.js';
 import { createTank } from '../src/sim/drive.js';
-import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
+import { LANE_WAIT, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { orderSalvage, reblockWrecks } from '../src/sim/salvage.js';
 import { orderBuild } from '../src/sim/jobs.js';
@@ -290,4 +290,34 @@ test('the same orders give the same match, and wreckMoved tells where every push
     return JSON.stringify([m.wrecks, m.tanks.map((t) => [t.x, t.z, t.heading])]);
   });
   assert.equal(play(), play());
+});
+
+test('a group through wrecks: the units too weak to push wait and go by themselves once the strong one has opened the lane', () => {
+  const play = () => {
+    const m = setup([{ kind: 'heavy', x: 200, z: 140 }, { kind: 'light', x: 190, z: 135 }, { kind: 'light', x: 190, z: 145 }], wall('heavy', 240), pass);
+    const [bison, a, b] = m.tanks, r = orderMove(m, 0, m.tanks.map((t) => t.id), 290, 140);
+    assert.equal(r.ok, true);
+    assert.deepEqual(Object.keys(r.dests).map(Number), [bison.id], 'only the Bison has a route now');
+    assert.deepEqual(r.waiting, [a.id, b.id], 'the Jackals wait for the lane');
+    const t = until(m, () => [bison, a, b].every((k) => k.x > 270 && !k.path), 90);
+    assert.ok(t < 90, `all three across (${[bison, a, b].map((k) => k.x.toFixed(0))})`);
+    assert.ok(drainEvents(m).every((e) => e.type !== 'halted'), 'nobody gave up');
+    return m.tanks.map((k) => [k.x, k.z]);
+  };
+  assert.deepEqual(play(), play(), 'the same every time');
+});
+
+test('a unit waiting for a lane stops waiting at a new order, and gives up when the lane never opens', () => {
+  const m = setup([{ kind: 'heavy', x: 200, z: 140 }, { kind: 'light', x: 190, z: 135 }, { kind: 'light', x: 190, z: 145 }], wall('heavy', 240), pass);
+  const [bison, a, b] = m.tanks;
+  orderMove(m, 0, m.tanks.map((t) => t.id), 290, 140);
+  assert.ok(a.lane && b.lane);
+  assert.equal(orderMove(m, 0, [a.id], 170, 135).ok, true);
+  assert.equal(a.lane, null, 'a new order ends the wait');
+  m.tanks.splice(m.tanks.indexOf(bison), 1); // nobody opens the lane
+  const events = [];
+  for (let i = 0; i < (LANE_WAIT + 3) * 30; i++) { stepMatch(m); events.push(...drainEvents(m)); }
+  assert.equal(b.lane, null);
+  assert.ok(b.x < 230 && !b.path, 'it stays on its side');
+  assert.ok(events.some((e) => e.type === 'halted' && e.id === b.id), 'and says it gave up');
 });
