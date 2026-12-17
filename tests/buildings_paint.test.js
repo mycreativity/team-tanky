@@ -1,4 +1,4 @@
-// The paint masks of the buildings (Task 12; tools/blender/kit/buildings.py and base_hq.py through paint_mask.py): one
+// The paint masks of the buildings (Task 12; tools/blender/kit/buildings.py and power_buildings.py through paint_mask.py): one
 // square opaque RGB PNG per model (no alpha: a premultiplying decoder would wipe RGB under A 0), assets/models/buildings/<id>/<id>_lod1_mask.png (512 px a side as the tanks'; 1024 for the big Workshop and HQ,
 // so their texels are not four times coarser), covering its near model (the top three quarters of the rows) and its far
 // one (the bottom quarter). R 0 everywhere (owner, 10 December 2026: camo only on the Bison, the Scorpion and the Jackal;

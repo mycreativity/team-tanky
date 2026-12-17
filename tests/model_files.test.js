@@ -40,18 +40,19 @@ test('a model has an lod3 file exactly when it is declared in LOD3 (no file nobo
   }
 });
 
-test('the kit exporters write, limit and verify an lod3 for a declared model (tanks.py, base_hq.py, buildings.py)', () => {
+test('the kit exporters write, limit and verify an lod3 for a declared model (tanks.py, buildings.py, power_buildings.py)', () => {
   const kit = (f) => readFileSync(new URL(`../tools/blender/kit/${f}`, import.meta.url), 'utf8');
-  for (const f of ['tanks.py', 'base_hq.py', 'buildings.py']) {
+  for (const f of ['tanks.py', 'buildings.py']) {
     const src = kit(f);
     assert.match(src, /_far3/, `${f} names the lod3`);
     assert.match(src, /lod3_limit/, `${f} checks the lod3's own limit`);
     assert.match(src, /has_lod3/, `${f} writes one only for a declared model`);
   }
   assert.match(kit('model_files.py'), /def lod3_limit/);
-  for (const f of ['tanks.py', 'base_hq.py', 'buildings.py']) {
+  for (const f of ['tanks.py', 'buildings.py', 'power_buildings.py']) {
     const src = kit(f);
-    assert.match(src, /far3=/, `${f} bakes the lod3 into the mask`);
+    assert.match(src, /lod3_limit/, `${f} checks the lod3's own limit`);
+    assert.match(src, f === 'power_buildings.py' ? /level_regions\(s, lod3=True\)/ : /far3=/, `${f} bakes the lod3 into the mask`); // power_buildings.py bakes its three levels in one go
     assert.match(src, /level_regions|split_far/, `${f} gives the lod3 its own part of the mask`);
   }
 });

@@ -5,7 +5,7 @@
 // tooltip does not click the button; letting go closes it. Pure part (helpText, HELP_KEYS) has Node tests.
 
 import { formatPrice } from './money_format.js';
-import { RULES } from '../sim/rules.js';
+import { RULES, pushOf, pushesAll } from '../sim/rules.js';
 import { ARMOURS, KINDS, UNIT_KINDS, weaponOf } from '../sim/kinds.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { UNIT_NAMES, structureName } from './names.js';
@@ -62,6 +62,13 @@ export function counterText(kind, table = RULES.damageTable, names = true) {
   return [line('Strong', strong), line('Weak', weak)].filter(Boolean).join(' ');
 }
 
+/** "Pushes wrecks: none / light / heavy / all." (issue #257), from the kind's strength: heavy from what moves a Bison's wreck, all from what drives straight through every wreck. */
+export function pushText(kind) {
+  const s = pushOf(kind);
+  const word = pushesAll(kind) ? 'all' : !(s > 0) ? 'none' : s < RULES.heavy.weight ? 'light' : 'heavy';
+  return `Pushes wrecks: ${word}.`;
+}
+
 /** Every key a button may have (for the test that each one has a text). */
 export const HELP_KEYS = [...UNIT_KINDS.map((k) => `unit:${k}`), ...Object.keys(STRUCTURES).map((k) => `structure:${k}`), ...Object.keys(OPTION).map((k) => `option:${k}`), 'close'];
 
@@ -70,7 +77,7 @@ export function helpText(key, table = RULES.damageTable) {
   const [type, id] = String(key).split(':');
   if (type === 'unit' && KINDS[id]) {
     const r = RULES[id], gun = r.damage > 0 ? `, range ${r.range} m, damage ${r.damage}` : '';
-    return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}.${tail(counterText(id, table))}`;
+    return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}. ${pushText(id)}${tail(counterText(id, table))}`;
   }
   if (type === 'structure' && STRUCTURES[id]) {
     const r = RULES.structure?.[id] ?? {}, gun = r.range ? `, range ${r.range} m, damage ${r.damage}` : '';

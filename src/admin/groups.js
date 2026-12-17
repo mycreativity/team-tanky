@@ -9,7 +9,7 @@ export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])),
 export const BY_KEY = {
   income: 'Money and buying', incomeEnd: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', repair: 'Repair', exitSpeed: 'Build queue',
-  scrap: 'Scrap', scrapRadius: 'Scrap',
+  scrap: 'Scrap', scrapRadius: 'Scrap', scrapWeight: 'Scrap',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover', chaseLeash: 'Dodge and cover',
   damageSlow: 'Damage', splashFriendly: 'Damage', damageTable: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
@@ -52,6 +52,8 @@ const TANK = {
   wreckOwn: 'Share of this unit\'s price paid when its wreck is delivered by its own side (0.35 = 35 %). Higher: recovering a lost unit of this kind pays more. Salvage.ownShare is only the default.',
   wreckEnemy: 'Share of this unit\'s price paid when its wreck is delivered by the enemy (0.25 = 25 %). Higher: stealing this wreck pays more, so a fight round it is worth having. Salvage.enemyShare is only the default.',
   stealth: 'Factor on the enemy\'s vision radius at which this unit is seen (1 = as before, 0.8 = only within 80 % of a viewer\'s sight, 1.2 = from 20 % further). Lower: a scout that sees before it is seen, an ambusher; 0: never seen unless revealed by firing.',
+  push: 'Strength for pushing wrecks aside. Below a wreck\'s weight it stays put; from 1 time: at half speed; from 2 times: hardly any delay. At 2 times the heaviest wreck of all, routes go straight through wrecks. 0: it moves nothing.',
+  weight: 'What its own wreck weighs against the push strength of the unit that comes by. Higher: only heavy units get its wreck out of the way, so it is a better road block.',
   repairRate: 'Hit points this tank gets back every second inside the repair door (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
 };
 const SALVAGE = {
@@ -70,6 +72,7 @@ const SALVAGE = {
   liftTime: 'Seconds, at least, the crane takes to hoist a wreck and swing it behind the tank (a long swing takes longer). Higher: slower, more exposed pickups; lower: quicker ones.',
   hookReach: 'Metres behind the hull\'s rear edge where the crane hook hangs. It moves where the tow starts and how the load trails; it does not change income.',
   pushSpeed: `Speed in m/s at which the ${U.salvage} shoves aside a wreck its body overlaps (wrecks never block it). Higher: wrecks are pushed away faster.`,
+  push: `Always 24: the ${U.salvage} pushes every wreck whatever it weighs, at pushSpeed.`,
   pushSlow: 'Share of its speed it keeps while shoving a wreck (0.5 = half). Higher: shoving barely slows it; lower: it crawls through wrecks.',
 };
 // The Scorpion (story 01): rocket artillery that supports the front; its own lines where the tank line does not fit.
@@ -251,6 +254,9 @@ const E = {
   'scrapRadius.heap': `Body radius in metres of a scrap heap: the ground it blocks and how close a ${U.salvage} must come to lift it.`,
   'scrapRadius.car': `Body radius in metres of a scrap car wreck: the ground it blocks and how close a ${U.salvage} must come to lift it.`,
   'scrapRadius.bars': `Body radius in metres of a bundle of steel bars: the ground it blocks and how close a ${U.salvage} must come to lift it.`,
+  'scrapWeight.heap': 'What a scrap heap weighs against a unit\'s push strength. Higher: only heavy units push it aside.',
+  'scrapWeight.car': 'What a scrap car wreck weighs against a unit\'s push strength. Higher: only heavy units push it aside.',
+  'scrapWeight.bars': 'What a bundle of steel bars weighs against a unit\'s push strength. Higher: only heavy units push it aside.',
   'cost.buggy': `Price of a ${U.buggy}. Higher: fewer scouts; lower: more of them.`,
   'cost.salvage': `Price of a ${U.salvage}. Higher: fewer ${U.salvage}s, so wrecks stay on the field longer.`,
   unitCap: 'Most tanks a side may have, live plus queued (wrecks do not count). Higher: bigger armies; lower: smaller, more tactical fights.',

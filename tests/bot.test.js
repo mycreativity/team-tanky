@@ -211,7 +211,8 @@ test('the Workshop (story 06): the bot places one behind its HQ on valley_01, bu
   const level = await loadLevelFromDisk(ROOT, 'valley_01');
   // Issue #138 (unitCap 20): seed 3 now gives side 1 eleven lights and no Bison (unit_room reads the cap, the model was trained at 8); seed 4 buys both kinds.
   // #221 (valley_01): seeds 1-3 and 4-5 leave a side without a Bison or Scorpion in 800 s; seed 6 (as 7 and 8) gives both sides both, so the same checks hold on it.
-  const { match, events, logs } = duel(level, 6, { maxTime: 800 });
+  // #257 (wrecks give way): seed 6 leaves side 1 without one; over seeds 1-16 28 of 32 sides buy one (26 before), seed 8 both.
+  const { match, events, logs } = duel(level, 8, { maxTime: 800 });
   for (const side of [0, 1]) {
     const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'workshop');
     const finished = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'workshop');
@@ -229,7 +230,7 @@ test('the Workshop (story 06): the bot places one behind its HQ on valley_01, bu
   // Issue #140 (schema version 4): the model still buys the Beetle, and the Lynx.
   for (const kind of ['mortar', 'lynx']) assert.ok(logs.flat().some((l) => l.order.type === 'buy' && l.order.kind === kind), `the model buys a ${kind}`);
   // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200K would buy nothing).
-  const { logs: plain } = duel(level, 6, { maxTime: 800, botOpts: { artillery: false } });
+  const { logs: plain } = duel(level, 8, { maxTime: 800, botOpts: { artillery: false } });
   assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'without the Scorpion it never upgrades');
 });
 
@@ -689,6 +690,35 @@ test('strike: an enemy HQ its side has not found yet (#232): the strike drives t
   let strike = null;
   for (let i = 0; i < 5 && !strike; i++) strike = nextThink(m, bot).find((o) => o.type === 'attack' && o.target === foeHq.id);
   assert.ok(strike, 'found: an attack on it');
+});
+
+test('#257: through a field of wrecks the heavy units go first; the lighter ones wait until those will be there before them, and not for ever', () => {
+  const stage = (wrecks, kinds = ['heavy', 'light', 'light']) => {
+    const m = staged([...kinds.map((kind, i) => ({ side: 0, kind, x: 110 + 4 * i, z: 130 + 12 * i })), { side: 1, kind: 'light', x: 380, z: 141 }], 1);
+    const hq = hqOf(m, 1);
+    for (let i = 0; i < wrecks; i++) m.wrecks.push({ id: 800 + i, side: 0, kind: 'heavy', x: hq.x - 40 + 7 * (i % 2), z: hq.z - 18 + 7 * i, heading: 0, turret: 0 });
+    return m;
+  };
+  const strikes = (m, bot) => nextThink(m, bot).filter((o) => o.type === 'attack' && o.target === hqOf(m, 1).id);
+  const first = (m, bot) => { for (let i = 0; i < 6; i++) { const o = strikes(m, bot); if (o.length) return o[0]; } return null; };
+  { // no wrecks: all together, as before
+    const m = stage(0); assert.equal(first(m, createBot(0, { seed: 1 })).ids.length, 3);
+  }
+  { // only equals: nobody waits
+    const m = stage(6, ['light', 'light', 'light']); assert.equal(first(m, createBot(0, { seed: 1 })).ids.length, 3);
+  }
+  const m = stage(6), bot = createBot(0, { seed: 1 }), [bison, a, b] = m.tanks;
+  const o = first(m, bot);
+  assert.deepEqual(o.ids, [bison.id], 'the Bison goes first'); carryOut(m, [o]);
+  assert.deepEqual(strikes(m, bot), [], 'the Jackals wait');
+  bison.x = 300; // well on its way: it will be at the wrecks before them
+  assert.deepEqual(strikes(m, bot)[0]?.ids, [a.id, b.id], 'now the Jackals follow');
+  { // a Bison that does not get on: they go after a while all the same
+    const n = stage(6), slow = createBot(0, { seed: 1 }), t0 = first(n, slow); carryOut(n, [t0]);
+    let at = null; const from = n.time;
+    for (let i = 0; i < 120 && at === null; i++) if (strikes(n, slow).some((k) => k.ids.includes(n.tanks[1].id))) at = n.time - from;
+    assert.ok(at !== null && at > 5 && at <= 45, `after ${at} s`);
+  }
 });
 
 /** A finished Workshop of `side` 20 m behind its HQ on the open fixture (no placement site there): only what the bot reads. */

@@ -26,6 +26,8 @@
 //     a tank that has nothing to do: never to one still on its way, or one that already has the
 //     HQ as its target). Once started it goes on while STRIKE_LEFT of its units are left.
 //     One target for all: there is no split into groups. Every striker gets the same target (the enemy HQ, or the Workshop when STRIKE_WORKSHOP_SHARE picks it, then the next vital building), so the whole force goes to the same enemy structure; focus fire only pulls a tank aside for an enemy in range. (Forgejo #53: the old "both groups to the same enemy point" is gone with the capture points, commit eb19581.)
+//     Through a field of wrecks before that goal (issue #257) the strikers that can push most of them go first; the lighter ones wait until those
+//     will be at the wrecks before them (heavyFirst), LEAD_WAIT s of a strike at most.
 //   - Defence: when the policy chose defend_base (its HQ or Workshop was hit), for DEFEND_FOR seconds every
 //     combat tank attacks the enemy tank nearest to its HQ within HQ_DEFEND_R (none left: the
 //     tanks that hold go back to a slot), then the strike goes on.
@@ -115,7 +117,7 @@
 // player order carried out and no chase waiting in the match's route-search queue
 // (src/sim/plans.js), and with the same order credit as a player (3 a second).
 
-import { RULES } from './rules.js';
+import { RULES, pushOf, topSpeedOf, weightOf } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
@@ -186,6 +188,8 @@ const PLACE_RETRY = 10; // seconds before a placement that found no site (or was
 const SITE_RETRY = 60; // seconds before the base rules look for a place again after none was found
 const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
 const PLANT_NEAR = 14; // metres from an own building at most where it puts a Plant: well inside RULES.power.freeCable, so its cable comes by itself
+const FIELD_WRECKS = 4, FIELD_WIDE = 12, FIELD_DEEP = 90; // issue #257: wrecks that make a field, metres off the line to the strike's goal and metres before it within which they count
+const LEAD_WAIT = 40; // seconds at most of one strike that the lighter units wait for the heavy ones to go first through such a field
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
 export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the Workshop)
 const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy Workshop counts as on the way
@@ -266,6 +270,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let siteless = false; // the last placement try found no site: no saving until one is found
   let lastWsHp = null, wsId = null; // its Workshop's health at the previous think, and which Workshop that was
   let defendAt = null; // the building {x, z} whose hit started the defence
+  let leadFrom = null; // match time from which this strike's lighter units wait for the heavy ones (heavyFirst, issue #257)
   let strikeTarget = null; // the strike's goal: the id of the enemy HQ or Workshop, null: the enemy's start point while its HQ is not found
   let lastAction = null, macros = 0; // the macro action of the last tick (ACTIONS), and the macro ticks so far
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
@@ -474,6 +479,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const strikers = fighting.filter((t) => mem.get(t.id).role === 'strike').length;
     striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2 && (begun || strikers >= STRIKE_LEFT); // started by attack_enemy, on while enough of those that went fight
     begun = false;
+    if (!striking) leadFrom = null;
     if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? foeHq.id : lastBuilding(match, foeHq).id; // story 11: the HQ down, its Workshop next
     lookAtPower(match, side, told);
     const plant = striking ? plantGoal(match, side, told) : null;
@@ -522,6 +528,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         if (p) { orders.push({ type: 'move', ids: beside, x: round(p.x), z: round(p.z), why: 'flank', kind: 'strike' }); for (const id of beside) used.add(id); }
         else via = null;
       }
+      if (ids.length) heavyFirst(match, ids, fighting, now);
       if (ids.length) {
         const p = strikeTarget === null ? usable(match, match.tanks.find((t) => t.id === ids[0]), foeHq, SEARCH_R) : null; // not found yet: to where it should be
         if (strikeTarget !== null) orders.push({ type: 'attack', ids, target: strikeTarget, why: 'strike' });
@@ -580,6 +587,30 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     }
     beetleStep(match, mine, seenNow, now, false); // issue #139: escort, siege or hold, only with orders to spare (never before a fight's)
     return orders.splice(0, MAX_ORDERS);
+  }
+
+  /**
+   * A field of wrecks before the strike's goal (issue #257): takes out of `ids` the units that can push fewer of those wrecks than the strongest
+   * strikers can, until the first of these will be at the wrecks before them, or LEAD_WAIT s are over.
+   */
+  function heavyFirst(match, ids, fighting, now) {
+    if (leadFrom !== null && now - leadFrom >= LEAD_WAIT) return;
+    const goal = liveStructure(match, strikeTarget) ?? enemyHq(match), strikers = fighting.filter((t) => mem.get(t.id).role === 'strike');
+    const far = strikers.reduce((a, t) => (distTo(t, goal) > distTo(a, goal) ? t : a)), len = distTo(far, goal) || 1;
+    const ux = (goal.x - far.x) / len, uz = (goal.z - far.z) / len;
+    const field = match.wrecks.filter((w) => {
+      const dx = w.x - far.x, dz = w.z - far.z, along = dx * ux + dz * uz;
+      return along > Math.max(0, len - FIELD_DEEP) && along < len && Math.abs(dz * ux - dx * uz) <= FIELD_WIDE;
+    });
+    if (field.length < FIELD_WRECKS) return;
+    const moves = (t) => field.reduce((n, w) => n + (pushOf(t.kind) >= weightOf(w.kind) ? 1 : 0), 0);
+    const most = Math.max(...strikers.map(moves)), edge = Math.max(...field.map((w) => distTo(w, goal)));
+    const eta = (t) => Math.max(0, distTo(t, goal) - edge) / topSpeedOf(t.kind);
+    const lead = Math.min(...strikers.filter((t) => moves(t) === most).map(eta));
+    const go = ids.filter((id) => { const t = strikers.find((k) => k.id === id); return moves(t) === most || eta(t) > lead; });
+    if (go.length === ids.length) return;
+    leadFrom ??= now;
+    ids.splice(0, ids.length, ...go);
   }
 
   /** Whether the side has ordered a building of `kind` that has not started. */

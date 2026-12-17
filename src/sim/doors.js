@@ -4,7 +4,7 @@
 // mesh stands inside the plane (negative: proud of the wall). To add a door: one entry here, then a
 // trip that sets tank.exit.door to its index and tank.exit.building to the structure's id (build.js stepExit moves it, doorWanted opens it).
 // The HQ (footprint 12 x 16):
-//   build    the vehicle bay's front (tools/blender/kit/base_hq.py: the bay's lane at v -4.9, its door plane 0.6 ahead)
+//   build    the vehicle bay's front (tools/blender/kit/power_buildings.py: the bay's lane at v -4.9, its door plane 0.6 ahead)
 //   salvage  the command block's outer side wall (v +7.6, the footprint is v +-8), near its back: wreck deliveries
 //   repair   the vehicle bay's outer side wall (v -7.6), behind its front: damaged tanks (repair.js)
 // The Workshop (story 06; tools/blender/kit/buildings.py: footprint 14 x 12, the hangar on v -6..+2, the yard strip v +2..+6):
@@ -13,7 +13,7 @@
 //   repair   the hangar's outer side wall (v -6), behind the middle (u -2): damaged units that are built there
 // The Tank Works (issue #233): the same size and the same doors.
 
-export const BAY_V = -4.9; // metres, the bay lane's offset along the building's local z, as base_hq.py's bay (blender y 4.9)
+export const BAY_V = -4.9; // metres, the bay lane's offset along the building's local z, the HQ model's yard (blender y 4.9)
 export const BAY_FRONT = 0.6; // metres, the bay's door plane along the heading from the building centre
 export const DOORS = [
   { name: 'build', u: BAY_FRONT, v: BAY_V, face: 0, width: 4.6, inset: 0.15 },

@@ -131,10 +131,6 @@ export function kitLimits(tree, group, id) {
   const b = 'tools/blender/kit/buildings.py', one = (k) => Number(tree.text(b).match(new RegExp(`^LIMITS = \\{.*"${k}": (\\d+)`, 'm'))?.[1]) || null;
   if (id === 'workshop') { out[1] ??= one('near') + one('lvl2'); out.nodes.lvl2 = one('lvl2'); out[2] ??= one('far'); out.at ??= tree.at(b, /^LIMITS = /m); }
   if (/^turret_(gun|rocket)$/.test(id)) { out[1] ??= one('turret'); out[2] ??= one('turret_mid'); out.at ??= tree.at(b, /^LIMITS = /m); }
-  if (id === 'base_hq') {
-    const h = 'tools/blender/kit/base_hq.py', row = tree.text(h).match(/^LIMITS = \(([^)]*)\)/m);
-    if (row) { numbers(row[1]).forEach((v, i) => { out[i + 1] ??= v; }); out.at ??= tree.at(h, /^LIMITS = /m); }
-  }
   const lod3 = tree.text('tools/blender/kit/model_files.py').match(new RegExp(`^LOD3 = \\{[^}]*"${group}/${id}": *(\\d+)`, 'm'));
   if (lod3) out[3] = Number(lod3[1]);
   for (const file of tree.kit) for (const n of names) {
@@ -152,7 +148,7 @@ const kb = (n) => `${Math.round(n / 1024)} KB`;
 /** The nodes the renderer looks up by name in a match model of this unit or building, at level `lod`. */
 export function neededNodes(tree, { group, id, kind }, lod) {
   if (group === tree.m.files.UNITS) return ['hull', 'turret', 'gun', 'muzzle', ...(id === 'artillery' ? ['leg_fl', 'leg_fr', 'leg_rl', 'leg_rr'] : [])];
-  if (id === 'base_hq') return ['base', 'launcher', 'launcher_head'];
+  if (id === 'base_hq') return ['base', 'gantry', 'radar', 'new_mule', 'launcher', 'launcher_head', 'lights', 'flag', ...(lod < 2 ? ['opening_repair', ...(tree.m.doors?.DOORS_OF.hq ?? []).map((d) => `door_${d.name}`)] : [])];
   const out = ['base'];
   if (tree.m.structures?.STRUCTURES[kind]?.gun) out.push('head');
   if (id === 'workshop') out.push('lvl2', ...(lod < 2 ? ['crane_arm'] : []));
@@ -274,8 +270,8 @@ function unitRows(tree, id, must, add) {
   add('rules', 'track code', K.code >= 1 && K.code <= 15 && same.length === 1 ? 'ok' : 'WRONG', `${K.code}, 1 to 15, its own`);
   must('rules', `numbers in RULES.${id}`, !!R[id], at('src/sim/rules.js', new RegExp(R[id] ? `^ +${id}: \\{|^const ${id} =` : 'export const RULES =', 'm')));
   for (const t of ['cost', 'buildTime', 'vision']) must('rules', `RULES.${t}.${id}`, typeof R[t]?.[id] === 'number', at('src/sim/rules.js', new RegExp(`^  ${t}: \\{`, 'm')));
-  const gone = ['wreckOwn', 'wreckEnemy', 'repairRate', 'stealth', 'size'].filter((f) => typeof R[id]?.[f] !== 'number');
-  must('rules', 'its own wreck value, repair rate, stealth and size', !gone.length, at('src/sim/rules.js', /wreckOwn, wreckEnemy/), gone.join(', '));
+  const gone = ['wreckOwn', 'wreckEnemy', 'repairRate', 'stealth', 'size', 'push', 'weight'].filter((f) => typeof R[id]?.[f] !== 'number');
+  must('rules', 'its own wreck value, repair rate, stealth, size, push strength and weight', !gone.length, at('src/sim/rules.js', /wreckOwn, wreckEnemy/), gone.join(', '));
   rulesRows(tree, [...leaves(R[id], id), ...['cost', 'buildTime', 'vision'].map((t) => `${t}.${id}`)], must);
 
   must('screen', 'display name', !!m.names?.UNIT_NAMES[id], at('src/ui/names.js', /UNIT_NAMES =/), m.names?.UNIT_NAMES[id] ?? '');

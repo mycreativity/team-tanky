@@ -103,13 +103,14 @@ import { mainRegion, regionAt, segmentClear, speedAt, nearestDrivable } from '..
 import { baseDistance } from '../world/level.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { nextSerial } from './unit_numbers.js';
-import { RULES, damageSlowOf, hurtShare } from './rules.js';
+import { RULES, damageSlowOf, hurtShare, pushOf, pushesAll } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
 import { attackInRange, dropPick, isSoft, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
+import { canPushAny, pushNav, shovesWreck } from './push.js';
 import { driveNav, navOf, planOut, salvageNav, stepSalvage, lifted, isLifting, reblockWrecks } from './salvage.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
@@ -247,7 +248,8 @@ export function orderMove(match, side, ids, x, z) {
   let cx = 0, cz = 0;
   for (const t of tanks) { cx += t.x / tanks.length; cz += t.z / tanks.length; }
   const facing = Math.atan2(z - cz, x - cx);
-  const slots = groupSlots(nav, region, x, z, tanks.length, facing);
+  let slots = groupSlots(nav, region, x, z, tanks.length, facing);
+  if (!slots.ok && nav === match.nav) slots = slotsThrough(match, tanks, x, z, facing) ?? slots; // issue #257
   if (!slots.ok) return { ok: false, reason: slots.reason };
 
   // Far slots first, each to the nearest tank without one; tanks left over share the nearest slot.
@@ -287,6 +289,16 @@ export function orderMove(match, side, ids, x, z) {
     } else refused ??= r.reason;
   }
   return any ? { ok: true, dests } : { ok: false, reason: refused };
+}
+
+/** The slots of a group that wrecks keep from (x, z), as its strongest unit reaches it through them (push.js, issue #257); null when none can. The units too weak for it get no route. */
+function slotsThrough(match, tanks, x, z, facing) {
+  let best = null;
+  for (const t of tanks) if (canPushAny(match, t) && (!best || pushOf(t.kind) > pushOf(best.kind))) best = t;
+  if (!best) return null;
+  const nav = pushesAll(best.kind) ? salvageNav(match) : pushNav(match, best), from = planStart(nav, best);
+  const slots = groupSlots(nav, from ? regionAt(nav, from.x, from.z) : 0, x, z, tanks.length, facing);
+  return slots.ok ? slots : null;
 }
 
 /**
@@ -472,9 +484,9 @@ export function stepMatch(match) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (isManual(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
-    const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
+    const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing || 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
     const nav = driveNav(match, t);
-    const halted = stepDrive(nav, t, speedFactor, nav !== match.nav ? grid.tankView : grid, match.tracks, mayPlan, fell);
+    const halted = stepDrive(nav, t, speedFactor, nav !== match.nav && t.overWrecks !== 'push' ? grid.tankView : grid, match.tracks, mayPlan, fell, shovesWreck);
     grid.move(bi); // into its new cell, for the tanks after it
     if (halted) {
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while

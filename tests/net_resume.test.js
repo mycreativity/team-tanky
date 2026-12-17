@@ -16,7 +16,9 @@ import { createCraterLedger } from '../src/render/combat_fx.js';
 import { landBounds, wearLayout, createWearGrid, stampNewTracks, restampAllTracks, stampCraterNow, stampSootNow, clearWear } from '../src/render/wear_stamp.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { SIM_DT, STAMP_FLOATS } from '../src/sim/drive.js';
+import { SIM_DT, STAMP_FLOATS, createTank } from '../src/sim/drive.js';
+import { RULES } from '../src/sim/rules.js';
+import { reblockWrecks } from '../src/sim/salvage.js';
 import { giveMule, hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
@@ -484,4 +486,30 @@ test('a connection that stops reading is refused after about 128 KiB of snaps, n
   assert.deepEqual([conn.unsent, conn.fulls], [0, 0]);
   const closed = { ws: { ...slowSocket(), readyState: 3 }, unsent: 0, fulls: 0 };
   assert.equal(send(closed, snapOf(100)), false);
+});
+
+test('#257: pushed wrecks lie on both pages where they lie on the server, and a page that comes back later sees the same', () => {
+  const env = setup(), own = createPage();
+  const { b, tokenB, m } = env.match([own]);
+  const keep = { push: RULES.heavy.push, weight: RULES.heavy.weight };
+  Object.assign(RULES.heavy, { push: 24, weight: 12 }); // the Rhino's numbers: straight through
+  try {
+    m.tanks = m.tanks.filter((t) => t.kind === 'salvage');
+    for (const t of m.tanks) t.path = null;
+    const tank = createTank({ id: m.nextId++, side: 0, kind: 'heavy', x: 190, z: 141, heading: 0 });
+    m.tanks.push(tank);
+    const wrecks = [134, 141, 148].flatMap((z, i) => [0, 1].map((k) => ({ id: 900 + 2 * i + k, side: k, kind: 'light', x: 215 + 8 * k, z, heading: i, turret: 0 })));
+    m.wrecks.push(...wrecks); reblockWrecks(m);
+    const was = wrecks.map((w) => ({ x: w.x, z: w.z }));
+    env.lobby.message([...env.sent.keys()][0], { type: 'move', ids: [tank.id], x: 250, z: 141 });
+    for (let i = 0; i < 24 * 30; i += 2) { env.run(2); own.draw(env.wall); }
+    const pushed = wrecks.filter((w, i) => Math.hypot(w.x - was[i].x, w.z - was[i].z) > 0.5);
+    assert.ok(pushed.length >= 2, `${pushed.length} wrecks pushed`);
+    const far = (page) => Math.max(...wrecks.map((w) => { const s = page.wrecks.find((k) => k.id === w.id); return s ? Math.hypot((s.sx ?? s.x) - w.x, (s.sz ?? s.z) - w.z) : Infinity; }));
+    assert.ok(far(own) < 0.06, `own page: ${far(own).toFixed(3)} m off`);
+    env.lobby.close(b);
+    const back = createPage(), other = env.lobby.memories[1];
+    env.join(tokenB, { pages: [back] }); env.run(2); back.draw(env.wall);
+    for (const w of other.wrecks) { const s = back.wrecks.find((k) => k.id === w.id); assert.ok(s && Math.hypot(s.x - w.x, s.z - w.z) < 0.06, `wreck ${w.id} as side 1 last saw it`); }
+  } finally { Object.assign(RULES.heavy, keep); }
 });
