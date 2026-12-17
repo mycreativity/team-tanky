@@ -72,15 +72,15 @@ const SALVAGE = {
   pushSpeed: `Speed in m/s at which the ${U.salvage} shoves aside a wreck its body overlaps (wrecks never block it). Higher: wrecks are pushed away faster.`,
   pushSlow: 'Share of its speed it keeps while shoving a wreck (0.5 = half). Higher: shoving barely slows it; lower: it crawls through wrecks.',
 };
-// The Scorpion (story 01): manual rocket artillery; its own lines where the tank line does not fit.
+// The Scorpion (story 01): rocket artillery that supports the front; its own lines where the tank line does not fit.
 const ARTILLERY = {
   accuracy: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
   accuracyFalloff: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
-  salvo: `Rockets in one volley (the ${U.artillery}'s burst). Owner: 2. Higher: each fire order does more.`,
+  salvo: `Rockets in one volley (the ${U.artillery}'s burst). Owner: 2. Higher: each volley does more.`,
   salvoGap: 'Seconds between two rockets of a volley. Higher: a slower ripple; 0: all at once.',
   moveFire: `Not used: the ${U.artillery} fires only deployed, standing still.`,
   hp: `Health of the ${U.artillery}. Weaker than a ${U.light}: it must stay behind the line, escorted.`,
-  range: `How far the ${U.artillery} can fire, in metres (1000: the whole level, owner). Deployed, it fires by itself at the best seen target in range, or at the one the player taps.`,
+  range: `How far the ${U.artillery} can fire, in metres (150: it supports the front from behind it). Deployed, it fires by itself at the best seen target in range.`,
   minRange: `Metres round the ${U.artillery} inside which it cannot fire (a safety distance). Higher: easier to rush; 0: it may fire at its own feet.`,
   damage: `Health one rocket takes off a unit right where it lands (splashShare 1); it falls to 0 at the edge of the splash. Higher: deadlier volleys.`,
   rackVolley: `Rockets in one volley once the side's Workshop has the Rocket rack (level 3). Owner: 3.`,
@@ -88,7 +88,7 @@ const ARTILLERY = {
   shellSpeed: 'Speed of the rockets in m/s along their high curve. Higher: shorter flights, harder to dodge; lower: time to drive out of the way.',
   arc: 'How high the rockets arc, as a share of the distance (the apex above the straight line). Higher: steeper, longer flights. Looks and flight time.',
   spreadBase: 'Metres round the aim point a rocket may land at any distance. Higher: less precise.',
-  spreadPerM: 'Extra metres of spread per metre of distance to the aim point (0.02: 8 m more at 400 m). Higher: far volleys scatter more.',
+  spreadPerM: 'Extra metres of spread per metre of distance to the aim point (0.02: 3 m more at 150 m). Higher: far volleys scatter more.',
   splash: 'Radius in metres round a landing rocket within which enemy units and buildings take damage. Higher: hits more of a group.',
   splashShare: 'Share of the rocket damage at the very centre of the splash (it falls to 0 at the edge). 1: the full damage.',
   buildingShare: 'Share of its damage a rocket does to buildings and the HQ (owner: half). Higher: sieges are quicker.',
@@ -96,7 +96,7 @@ const ARTILLERY = {
   foldTime: `Seconds it takes to fold back (pod down, legs in) before it can drive. Higher: harder to get away after a volley.`,
   revealTime: `Seconds the enemy sees the ${U.artillery} after each volley, wherever it stands (a launch is hard to hide). 0: it stays hidden in the fog.`,
   crater: 'Radius in metres of the crater a rocket digs. Looks only.',
-  hqValue: `What a hit on the enemy HQ is worth when the ${U.artillery} picks its own target (units and buildings count their price). Higher: it prefers the HQ over groups of units.`,
+  hqValue: `What the enemy HQ is worth when the ${U.artillery} picks its target (units count their price, buildings their cost; a building counts for its building share of that). Higher: it prefers the HQ over groups of units.`,
 };
 
 // The Beetle (issue #139): indirect-fire mortar truck.
@@ -245,9 +245,10 @@ const E = {
   'bot.easy': 'Sampling temperature of the easy computer player (its learned choices, ai/rts_bot.onnx). Higher: more random, weaker play; lower: closer to the model\'s best choice.',
   'bot.normal': 'Sampling temperature of the normal computer player (the default). Higher: more random; lower: more like its best choice.',
   'bot.hard': 'Sampling temperature of the hard computer player. Lower: nearly always the model\'s best choice; higher: more random.',
-  'rank.at.1': 'Rank 1 comes when a unit has destroyed this many times its own price in value (units at their price, buildings at their cost, the HQ at artillery.hqValue; the last hit counts). Higher: rank 1 takes more kills.',
+  'rank.at.1': 'Rank 1 comes when a unit has destroyed this many times its own price in value (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts). Higher: rank 1 takes more kills.',
   'rank.at.2': 'Rank 2 comes at this many times the unit\'s own price destroyed (2 = twice its price). Higher: rank 2 takes more kills.',
   'rank.at.3': 'Rank 3 (the highest) comes at this many times the unit\'s own price destroyed (4 = four times). Higher: a veteran is rarer.',
+  'rank.hqValue': 'What destroying the enemy HQ counts for the rank of the unit that does it. Higher: more ranks for the last hit on an HQ.',
   'rank.hit': 'Factor on a unit\'s hit chance per rank (1.1: rank 2 hits 1.21 times as often). 1 = ranks change no fight, as now. Higher: a veteran is worth repairing instead of replacing.',
   'rank.reload': 'Factor on a unit\'s reload per rank (0.92: rank 3 reloads in 0.78 of the time). 1 = ranks change no fight, as now. Lower: a veteran fires faster.',
   abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',

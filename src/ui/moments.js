@@ -50,8 +50,6 @@ export const TEXTS = {
     workshopReady: 'Workshop ready',
     workshopUpgraded: 'Workshop upgraded: Scorpion ready',
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
-    fireLost: 'Scorpion target lost from sight: back on Auto', // story 01, issue #160: its manual target fell into the fog (artillery.js 'fireLost')
-    fireEnded: 'Scorpion target gone: back on Auto', // issue #160: its manual target destroyed or out of range (artillery.js 'fireEnded')
     hqLostFoe: 'Enemy HQ destroyed: destroy the Workshop to win', // story 11: the match goes on while a Workshop stands
     hqLostOwn: 'Your HQ is destroyed: defend the Workshop',
     rankUp: '{name}', // issue #169: one of your units ranked up ('rank' event): "Jackal #14 reached rank 2" (rankName)
@@ -84,7 +82,7 @@ export function rankName(e) {
   return `${unitName(e.kind)}${n ? ` #${n}` : ''} reached rank ${e.rank}`;
 }
 
-/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else 'fireLost' / 'fireEnded' (story 01, issue #160: its Scorpion's manual target fell into the fog / is gone), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
+/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
@@ -93,7 +91,6 @@ export function workshopNews(events, side) {
     if (e.side !== side) continue;
     if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
     if (e.type === 'finished' && e.kind === 'workshop') news = 'workshopReady';
-    if ((e.type === 'fireLost' || e.type === 'fireEnded') && !news) news = e.type;
     if (e.type === 'rank' && (!news || news.line === 'rankUp')) news = { line: 'rankUp', name: rankName(e) }; // the last rank-up of the frame
   }
   return news;

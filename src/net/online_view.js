@@ -324,10 +324,10 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       due.data = log.data;
       for (const u of units) {
         const r = routes[u.id];
-        if (r) { // a Scorpion's reload and fire point (story 01)
+        if (r) { // a Scorpion's reload and why it holds its fire (story 01, issue #231)
           u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null;
-          if (r.reload !== undefined) { u.reload = r.reload; u.fire = r.fire; } else if ('reload' in u) { delete u.reload; delete u.fire; }
-        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.fire; } // pooled unit: no route keys from an earlier frame
+          if (r.reload !== undefined) { u.reload = r.reload; u.wait = r.wait ?? null; } else if ('reload' in u) { delete u.reload; delete u.wait; }
+        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; } // pooled unit: no route keys from an earlier frame
         const lt = lastTurret.get(u.id);
         if (lt) lt.turret = u.turret; else lastTurret.set(u.id, { turret: u.turret });
       }

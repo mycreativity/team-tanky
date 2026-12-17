@@ -13,7 +13,7 @@ export const MAX_MONEY = 1e9; // the same for a money amount (issue #32: money i
  * or another rule's `cost` and `...Cost` (structure.workshop.upgradeCost, a later rackCost or mine.cost). Shares (repair.costShare)
  * and seconds (trees.fellCost) are not. Money amounts are whole numbers; a diff stored on the old scale is scaled by migrateDiff.
  */
-export const isMoneyPath = (path) => path === 'income' || path === 'incomeEnd' || path === 'startMoney' || path === 'artillery.hqValue' || /^(cost|scrap)\.\w+$/.test(path)
+export const isMoneyPath = (path) => path === 'income' || path === 'incomeEnd' || path === 'startMoney' || path === 'artillery.hqValue' || path === 'rank.hqValue' || /^(cost|scrap)\.\w+$/.test(path)
   || /^structure\.\w+\.\w*(cost|Cost)$/.test(path) || /^\w+\.cost$/.test(path);
 
 const POS = { min: 0, exclusiveMin: true }; // > 0: speeds, sizes, times and hit points that something divides by
@@ -54,7 +54,7 @@ export const LIMITS = {
   unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, 'buildTime.buggy': { min: 0.5 }, 'buildTime.mortar': { min: 0.5 }, 'buildTime.lynx': { min: 0.5 }, 'buildTime.artillery': { min: 0.5 }, buildQueueMax: COUNT,
   'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
-  'rank.at.1': POS, 'rank.at.2': POS, 'rank.at.3': POS, 'rank.hit': { min: 0.5, max: 2 }, 'rank.reload': { min: 0.25, max: 2 }, // issue #169
+  'rank.at.1': POS, 'rank.at.2': POS, 'rank.at.3': POS, 'rank.hqValue': NONNEG, 'rank.hit': { min: 0.5, max: 2 }, 'rank.reload': { min: 0.25, max: 2 }, // issue #169
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },
 };
 

@@ -28,9 +28,7 @@
 //                                  (src/sim/match.js orderBuy: it queues the unit, src/sim/build.js)
 //   {type: 'salvage', ids, wreck}  the sender's salvage tanks `ids` fetch the wreck `wreck` (a positive
 //                                  id; src/sim/salvage.js orderSalvage)
-//   {type: 'auto', ids, on}        the sender's salvage tanks `ids` go automatic (`on` true) or not (false); with `on` true its
-//                                  Scorpions among `ids` also drop their manual target and fire by themselves again ([Auto], issue #160:
-//                                  src/sim/artillery.js orderAutoFire)
+//   {type: 'auto', ids, on}        the sender's salvage tanks `ids` go automatic (`on` true) or not (false)
 //   {type: 'repair', ids}          the sender's damaged tanks `ids` go for repair (src/sim/repair.js)
 //   {type: 'place', kind, x, z, dir}  the sender's side places a building of `kind` (a structures.js STRUCTURES kind)
 //                                  at (x, z), its front `dir` quarter turns (0..3) from +x (src/sim/structures.js orderPlace; snapped
@@ -39,11 +37,6 @@
 //   {type: 'upgrade'}              the sender's side upgrades its Workshop: to level 2, or at level 2 the Rocket rack to level 3 (story 01)
 //                                  (src/sim/structures.js orderUpgrade; no fields: a side has one Workshop). Refused 'invalid' | 'max' |
 //                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
-//   {type: 'fire', ids, x, z}      the sender's Scorpions `ids` take the ground point (x, z) as their manual target (issue #160: it
-//   {type: 'fire', ids, target}    holds across volleys), or the enemy unit or building `target` (an id); only where the side sees now
-//                                  (src/sim/artillery.js orderFire: a packed one unfolds first). Refused 'island' | 'fog' | 'range':
-//                                  {type: 'refused', reason, fire: true, x, z} for a point, {type: 'refused', reason, fire: true, target}
-//                                  for a target
 //   {type: 'deploy', ids, on}      the sender's Scorpions `ids` unfold (`on` true) or fold (false) (artillery.js orderDeploy)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
@@ -125,8 +118,8 @@
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
 //            target and whether the tank sees it (combat.js; the ring is dashed while false); a Scorpion's also
-//            `reload` (seconds left, 1/100) and `fire` (its manual target: {x, z} a ground point, {id, kind} an enemy unit or building,
-//            null on auto-fire; issue #160): own only, never the enemy's (it would tell what it aims at)
+//            `reload` (seconds left, 1/100) and `wait` (why a deployed one holds its fire: 'none' nothing in range, 'fast' only
+//            fast drivers in range, else null; issue #231): own only, never the enemy's (it would tell what it sees)
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash, lob] (lob: 1 for a Beetle shell lobbed over cover, else 0) per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
@@ -175,6 +168,7 @@
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
 import { isKind } from '../sim/kinds.js';
+import { waitOf } from '../sim/artillery.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
 import { STRUCTURES, finishedOf } from '../sim/structures.js';
@@ -182,20 +176,22 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
 
 /**
  * The version of these messages. 2 (issue #32): money is x1000 (a Jackal 100000, shown as 100K). 3 (feat/smooth-units, merged
- * with #32): also the Scorpion (story 01: the tank tuple's deploy and unfold, routes' reload and fire, the 'fire' and 'deploy'
- * orders) and the tank tuple's serial (Task 9, the number on the plates). Bump it whenever a page from before the change would
+ * with #32): also the Scorpion (story 01: the tank tuple's deploy and unfold, routes' reload, the 'deploy'
+ * order) and the tank tuple's serial (Task 9, the number on the plates). Bump it whenever a page from before the change would
  * misread a message; the server seats only a hello with the same `v`, and a page welcomed by another reloads. 4 (story 01, owner
- * decision of 9 December 2026): a fire order at fogged ground is refused 'fog' and a pending one dropped with the event 'fireLost';
+ * decision of 9 December 2026): a fire order at fogged ground was refused 'fog' (since gone: 9);
  * a page of 3 would aim anywhere and not say why, so it reloads. 5 (issue #114): a snap carries routes, structures and build queues
  * only when they changed, and a full may hold only the stamps from `stamps.from` on (after a backed-up connection); a page of 4
  * would show no buildings after the first snap without them and an empty track log after such a full. 6 (issue #139): the shell
  * tuple ends with the `lob` flag (a Beetle's mortar round); a page of 5 would draw it as a rocket. 7 (issue #160): the Scorpion fires by
  * itself; its fire order may name a target id and its route's `fire` may be {id, kind}; a page of 6 would still wait for [Fire].
  * 8 (issue #169): the tank tuple ends with the unit's rank and the event 'rank' tells its side of a rank-up; a page of 7 would show no chevrons.
- * 9 (issue #232): the HQ is a building in `structures` (no `hq` field, no negative ids), a structure tuple carries `dir` in place of its
- * heading, and `place` needs `dir`; a page of 8 would show no HQ.
+ * 9 (issue #231): the Scorpion no longer takes a target: the 'fire' order and the events 'fireLost' and 'fireEnded' are gone, a route's `fire` is
+ * replaced by `wait`, and its range is 150 m; a page of 8 would still show the aiming view and send orders the server no longer knows.
+ * 10 (issue #232): the HQ is a building in `structures` (no `hq` field, no negative ids), a structure tuple carries `dir` in place of its
+ * heading, and `place` needs `dir`; a page of 9 would show no HQ.
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -260,9 +256,6 @@ export function parseClientMessage(text) {
       return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) && Number.isInteger(m.dir) && m.dir >= 0 && m.dir < 4 ? { type: 'place', kind: m.kind, x: m.x, z: m.z, dir: m.dir } : null;
     case 'upgrade':
       return { type: 'upgrade' };
-    case 'fire':
-      if (validIds(m.ids) && Number.isSafeInteger(m.target)) return { type: 'fire', ids: [...m.ids], target: m.target };
-      return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'fire', ids: [...m.ids], x: m.x, z: m.z } : null;
     case 'deploy':
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'deploy', ids: [...m.ids], on: m.on } : null;
     default:
@@ -298,7 +291,7 @@ function routesOf(match, side) {
       path: t.path ? thin(t.path).map((p) => ({ x: r2(p.x), z: r2(p.z) })) : null,
       target: t.target ?? null,
       sight: t.sight ?? null,
-      ...(t.fire !== undefined && { reload: r2(t.reload), fire: !t.fire ? null : t.fire.id !== undefined ? { id: t.fire.id, kind: t.fire.kind } : { x: r2(t.fire.x), z: r2(t.fire.z) } }), // a Scorpion (story 01; issue #160)
+      ...(t.wantDeploy !== undefined && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
     };
   }
   return routes;

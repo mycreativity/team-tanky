@@ -515,7 +515,7 @@ test('fog of war: an attack order on a tank the side cannot see is refused', () 
   assert.equal(own.target ?? null, null, 'refused'); // a hidden target's route: tests/vision.test.js
 });
 
-test('the Scorpion over the lobby (story 01): deploy and fire are carried out, an off-island or fogged point is refused with its spot, the enemy is sent the launcher only for the reveal, reload and fire in own routes only', () => {
+test('the Scorpion over the lobby (story 01, issue #231): deploy is carried out, it fires by itself at a seen enemy, the enemy is sent the launcher only for the reveal, reload and wait in own routes only, the fire order is gone', () => {
   const env = setup({ botWait: null });
   const a = env.join(), b = env.join();
   env.lobby.message(a, parseClientMessage(JSON.stringify({ type: 'play' })));
@@ -532,23 +532,15 @@ test('the Scorpion over the lobby (story 01): deploy and fire are carried out, a
   assert.equal(tuples(a)[0][13], 2, 'its own side sees deploy 2');
   assert.equal(tuples(b).length, 0, 'the enemy is not sent it');
   const own = env.route(a, s.id);
-  assert.ok(own && 'reload' in own && 'fire' in own, 'reload and fire in own routes');
+  assert.ok(own && 'reload' in own && 'wait' in own && !('fire' in own), 'reload and wait in own routes');
   assert.ok(!env.route(b, s.id), 'never in the enemy\'s');
-  say(a, { type: 'fire', ids: [s.id], x: -40, z: 60 });
-  env.lobby.step();
-  const refused = env.last(a, 'refused');
-  assert.deepEqual(refused, { type: 'refused', reason: 'island', fire: true, x: -40, z: 60 });
-  say(a, { type: 'fire', ids: [s.id], x: 360, z: 60 });
-  env.lobby.step();
-  assert.deepEqual(env.last(a, 'refused'), { type: 'refused', reason: 'fog', fire: true, x: 360, z: 60 }, 'ground its side does not see (owner, 9 December 2026)');
-  m.tanks.push(createTank({ id: m.nextId++, side: sa, kind: 'buggy', x: 345, z: 60 })); // a Hare spots it
-  say(b, { type: 'fire', ids: [s.id], x: 360, z: 60 });
-  env.lobby.step();
-  assert.equal(s.fire, null, 'the other side cannot order it');
-  say(a, { type: 'fire', ids: [s.id], x: 360, z: 60 });
+  assert.equal(parseClientMessage(JSON.stringify({ type: 'fire', ids: [s.id], x: 340, z: 60 })), null, 'the fire order is gone');
+  m.tanks.push(createTank({ id: m.nextId++, side: sa, kind: 'buggy', x: 330, z: 60 })); // a Hare spots the target
+  const foe = createTank({ id: m.nextId++, side: sb, kind: 'heavy', x: 340, z: 60 });
+  m.tanks.push(foe); // standing 100 m away
   let seen = false;
-  for (let i = 0; i < 60 && !seen; i++) { env.lobby.step(); seen = tuples(b).length > 0; }
-  assert.ok(seen && m.stats[sa].volleys === 1, 'the volley reveals it to the enemy');
+  for (let i = 0; i < 400 && !seen; i++) { env.lobby.step(); seen = tuples(b).length > 0; }
+  assert.ok(seen && m.stats[sa].volleys === 1, 'its own volley reveals it to the enemy');
   assert.equal(tuples(b)[0][13], 2);
   for (let i = 0; i < Math.round((RULES.artillery.revealTime + 0.5) / SIM_DT); i++) env.lobby.step();
   assert.equal(tuples(b).length, 0, 'hidden again after the reveal');
