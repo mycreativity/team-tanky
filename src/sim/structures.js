@@ -370,10 +370,13 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
     const o = cellIndex(nav, d.x + d.nx * out, d.z + d.nz * out);
     if (!(nav.baseSpeed[o] > 0)) return no('door');
     outside.push(o);
-    if (match.structures.some((b) => (b.side === side || b.ruin || b.seen[side]) && apron(b, d))) return no('door');
+    if (match.structures.some((b) => isKnown(b, side) && apron(b, d))) return no('door');
   }
   return !connect || staysConnected(match, side, fp, trees, outside) ? { ok: true, reason: null, cells: [] } : no('cut');
 }
+
+/** Whether `side` knows of structure `b`: its own, a ruin, or seen. The page's structures have no `seen`: it only holds what its side knows. */
+const isKnown = (b, side) => b.side === side || b.ruin || (b.seen?.[side] ?? true);
 
 /** Why nav cell `o` carries no building joined to `region`: 'water' | 'steep' | 'blocked' | 'unreachable', or null when it does. */
 function groundReason(nav, o, region) {
