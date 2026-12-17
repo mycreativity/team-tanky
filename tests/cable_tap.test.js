@@ -31,7 +31,7 @@ test('a tap within 22 px of a piece finds it, the nearest first; none when a uni
   const runs = [{ id: 1, pieces: [piece(400000, 0, 0, 0, 0, 100, 0), piece(400001, 0, 120, 0, 40, 100, 40)] }];
   assert.equal(cableAt(runs, 50, 10, flat).piece.id, 400000);
   assert.equal(cableAt(runs, 50, 30, flat).piece.id, 400001, 'the nearer of two');
-  assert.equal(cableAt(runs, 50, 12 + CABLE_TAP_PX, flat), null, 'too far');
+  assert.equal(cableAt(runs, 50, -CABLE_TAP_PX - 1, flat), null, 'too far');
   assert.equal(cableAt(runs, 50, 10, flat, true), null, 'a unit or building is under the tap');
   assert.equal(cableAt(runs, 50, 10, () => null), null, 'off the screen');
 });
