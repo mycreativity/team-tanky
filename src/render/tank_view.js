@@ -786,7 +786,7 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uHeight: u.uHeight, uHeightOffset: u.uHeightOffset, uGrid: u.uGrid, uGridSize: u.uGridSize,
-      uPlace: u.uPlace, uRings: u.uRings, uPxWorld: { value: 0.001 },
+      uPlace: u.uPlace, uRings: u.uRings, uStripRect: u.uStripRect, uStripStep: u.uStripStep, uStripN: u.uStripN, uPxWorld: { value: 0.001 },
     },
     vertexShader: TERRAIN_GLSL.vertexPars + MARK_VERTEX,
     fragmentShader: MARK_FRAGMENT,
@@ -990,7 +990,7 @@ function createBlobs(terrainUniforms, capacity) {
   geometry.instanceCount = 0;
   const u = terrainUniforms;
   const material = new THREE.ShaderMaterial({
-    uniforms: { uHeight: u.uHeight, uHeightOffset: u.uHeightOffset, uGrid: u.uGrid, uGridSize: u.uGridSize, uPlace: u.uPlace, uRings: u.uRings },
+    uniforms: { uHeight: u.uHeight, uHeightOffset: u.uHeightOffset, uGrid: u.uGrid, uGridSize: u.uGridSize, uPlace: u.uPlace, uRings: u.uRings, uStripRect: u.uStripRect, uStripStep: u.uStripStep, uStripN: u.uStripN },
     vertexShader: TERRAIN_GLSL.vertexPars + BLOB_VERTEX,
     fragmentShader: BLOB_FRAGMENT,
     transparent: true,
