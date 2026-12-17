@@ -105,7 +105,7 @@ TRACK_WIDTH = 2.2  # footpaths to the places beside the roads
 TRACKS = {
     "hut": [(88, 177), (80, 186), (74, 196)],
     "woodcutter": [(79, 100), (70, 88), (59, 73)],
-    "east yard": [(370, 170), (350, 164), (331, 158)],
+    "west yard": [(98, 171), (113, 168), (129, 164)],  # from the salvage door; the east one opens on the road
     "dunes": [(362, 162), (351, 134), (328, 101)],
     "oasis": [(388, 82), (378, 84), (368, 83)],
 }
