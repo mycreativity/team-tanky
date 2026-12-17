@@ -122,6 +122,12 @@ export const finishedOf = (match, side, kind) => match.structures.find((s) => s.
 /** Whether work on an HQ of `side` ever started (a ruin counts). */
 export const everHq = (match, side) => match.structures.some((s) => s.side === side && s.kind === 'hq');
 
+/** How the HQ of `side` stands: 'none' (never placed), 'rising', 'standing' or 'fallen' (and not placed again). */
+export function hqState(match, side) {
+  const hq = hqOf(match, side);
+  return hq ? (hq.built >= 1 ? 'standing' : 'rising') : everHq(match, side) ? 'fallen' : 'none';
+}
+
 /** Whether an HQ of `side` fell and no finished one stands: the enemy is shown its vital structures. */
 const hqFell = (match, side) => !finishedOf(match, side, 'hq') && match.structures.some((s) => s.side === side && s.kind === 'hq' && s.ruin);
 

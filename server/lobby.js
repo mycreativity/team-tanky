@@ -131,7 +131,7 @@ import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
-import { hqOf } from '../src/sim/structures.js';
+import { hqOf, hqState } from '../src/sim/structures.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 import { randomProfile } from '../src/net/profile.js';
 
@@ -320,7 +320,7 @@ export function createLobby({
         seed: match.seed, duration: Math.round(match.time * 10) / 10, moneyScale: MONEY_SCALE, // issue #32: money fields x1000 since this marker (older records: 1)
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
-          player: seats[s]?.bot ? 'bot' : 'human', hq: hqOf(match, s)?.hp ?? 0, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
+          player: seats[s]?.bot ? 'bot' : 'human', hq: hqOf(match, s)?.hp ?? 0, hqState: hqState(match, s), bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
           salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0, turretKills: st[s].turretKills ?? 0,
           workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null, hqLostAt: st[s].hqLostAt ?? null,
