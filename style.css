@@ -2071,6 +2071,10 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #controls #mule-button { position: absolute; left: max(var(--edge), env(safe-area-inset-left)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
 #controls #mule-button .mule-count { position: absolute; top: 1px; right: 3px; font: var(--weight-number) var(--text-tile-label)/1 var(--font-mono); color: var(--accent); }
 #controls #mule-button[hidden] { display: none; }
+#controls #power[hidden] { display: none; }
+#controls .build-card[hidden] { display: none; }
+#controls .build-card .tile-picture:has(svg) { display: flex; align-items: center; justify-content: center; color: var(--glass-solid); }
+#build-sheet[data-start="true"] .build-card .tile-picture:has(svg) { justify-content: flex-start; padding-left: calc(var(--tile) * 0.55 - 17px); }
 #controls #mule-button[data-free="0"] .mule-count { color: var(--on-glass-dim); }
 html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display: none; }
 /* The marks over a building: "Paused" (a rising one no Mule works on) and "No power". */

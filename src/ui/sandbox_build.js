@@ -81,7 +81,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (spot.active || !playing()) return null;
       if (selStructure === null) {
         if (!comesNow('hq') && muleSelection()) return 'start';
-        return selection.count() && muleSelection() ? 'mule' : null;
+        return selectedUnits().length && muleSelection() ? 'mule' : null;
       }
       const kind = known.find((k) => k.id === selStructure)?.kind;
       return kind && isProducer(kind) ? kind : null;
@@ -251,7 +251,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(clock, env, buildMode);
       const menu = api.menu();
-      buildMode?.update({ open: menu === 'start' || menu === 'mule', start: menu === 'start', cableOn: tool.on, buildings: api.buildingCount, line: api.line, placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
+      buildMode?.update({ open: menu === 'start' || menu === 'mule', start: menu === 'start', cableOn: tool.on, buildings: api.buildingCount, toolLine: api.line, placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },
     /** Health bar slots for the known buildings (damaged, building up, upgrading) via `place(s) -> slot | null`. */
     barsInto(place) {

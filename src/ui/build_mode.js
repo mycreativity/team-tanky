@@ -80,8 +80,8 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
       b.type = 'button';
       b.className = 'build-card';
       b.dataset.ownCue = '';
-      b.innerHTML = `<span class="tile-picture" aria-hidden="true"><img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"></span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price"></span><span class="build-note"></span></span>`;
-      b.querySelector('.build-picture').addEventListener('error', (e) => { e.target.hidden = true; });
+      b.innerHTML = `<span class="tile-picture" aria-hidden="true">${kind === 'hq' ? icon('hq', 34) : `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false">`}</span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price"></span><span class="build-note"></span></span>`;
+      b.querySelector('.build-picture')?.addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
       describe(b, `structure:${kind}`); // the long-press tooltip (help.js)
       sheet.appendChild(b);
@@ -106,7 +106,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
      * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null),
      * `cost(kind)` its price for this side now. Writes the DOM only on change.
      */
-    update({ open = false, placing = null, hint: wantHint = true, money = 0, live = () => 0, missing = () => null, cost = priceOf, start = false, showHq = false, cableOn = false, buildings = 0, line = '' }) {
+    update({ open = false, placing = null, hint: wantHint = true, money = 0, live = () => 0, missing = () => null, cost = priceOf, start = false, showHq = false, cableOn = false, buildings = 0, toolLine = '' }) {
       const key = Object.keys(STRUCTURES).join();
       if (key !== kindsKey) { kindsKey = key; buildCards(); }
       const sheetOn = cards.length > 0 && open && !placing;
@@ -131,7 +131,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
         if (cableTile.dataset.state !== st) { cableTile.dataset.state = st; cableTile.setAttribute('aria-disabled', String(few)); cableTile.querySelector('.build-note').textContent = few ? CABLE_NOTE : ''; cableTile.querySelector('.build-price').hidden = few; cableTile.setAttribute('aria-label', few ? `Cable: ${CABLE_NOTE.toLowerCase()}` : 'Cable: join two of your buildings'); }
         if (cableTile.getAttribute('aria-pressed') !== String(cableOn)) { cableTile.setAttribute('aria-pressed', String(cableOn)); cableTile.classList.toggle('is-selected', cableOn); }
       }
-      const hint = placing ? (wantHint ? placeHint(placing) : '') : line; // until the first drag or tap of this placing; else the Cable tool's line
+      const hint = placing ? (wantHint ? placeHint(placing) : '') : toolLine; // until the first drag or tap of this placing; else the Cable tool's line
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
     /** The hint line at the top of the screen (default) or at the bottom centre, where the outline is not: the caller decides from the outline's box. */

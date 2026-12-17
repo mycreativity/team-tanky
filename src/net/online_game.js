@@ -478,7 +478,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (spot.active || wantKind || !seated() || state !== 'playing' || result || !view.hasMatch) return null;
     if (selStructure === null) {
       if (!comesNow('hq') && muleSelection()) return 'start';
-      return selection.count() && muleSelection() ? 'mule' : null;
+      return selectedUnits().length && muleSelection() ? 'mule' : null;
     }
     const kind = structures.find((k) => k.id === selStructure)?.kind;
     return kind && isProducer(kind) ? kind : null;
@@ -745,7 +745,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       placeScreen.frame(nowS(), penv, play.buildMode);
       const shownMenu = menu();
       if (tool.on && shownMenu !== 'mule') tool.cancel(); // the Mule was let go, or an HQ ordered meanwhile: the tool goes
-      play.buildMode?.update({ open: shownMenu === 'start' || shownMenu === 'mule', start: shownMenu === 'start', cableOn: tool.on, buildings: ownBuildings().length, line: nowS() < noticeUntil ? notice : tool.line, placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
+      play.buildMode?.update({ open: shownMenu === 'start' || shownMenu === 'mule', start: shownMenu === 'start', cableOn: tool.on, buildings: ownBuildings().length, toolLine: nowS() < noticeUntil ? notice : tool.line, placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       tanks.update(drawn, 1, viewRect);
