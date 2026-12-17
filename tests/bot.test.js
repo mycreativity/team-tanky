@@ -198,7 +198,9 @@ test('bot against bot on valley_01 (the level played): duels end, no side favour
   // measured minimum of both platforms, at least 1 (the ruling of #145 and #140). Over 864 duels: 2.7 % base kills (4.9 % on the narrow
   // valley) and 57 / 43 for the west side, which this check on 48 seeds does not catch. #237 measures the sides again with the
   // base-building rules, #251 retrains the model and raises this bar.
-  const MODEL_BASE_BAR = 1;
+  // #237 (the base, the opening and the strikes by rule; the Beetles shell the strike's goal): 20 / 26 (2 draws) with 3 base kills on arm64 and
+  // in the x86 CI image, so the bar goes from 1 to 2, the least the issue asks. Over 864 duels from the game's own start: 7.5 % base kills, 47 / 53.
+  const MODEL_BASE_BAR = 2;
   const model = botMatches(level, N, 'valley_01 model');
   const base = (r) => r.reasons.base ?? 0;
   // #232 (the HQ is placed, the start is one Mule; the model is not retrained): 17 / 16 with 1 base kill, 47 by damage, on arm64.
