@@ -24,7 +24,7 @@ function report(name, wrong, text) {
   console.log(`${wrong.length ? 'FAIL' : 'ok  '} ${name}: ${text}${wrong.map((w) => `\n       ${w}`).join('')}`);
 }
 
-const kit = run('kit', 'kit=journey', '844,390', "import('/src/journey/debug/measure.js').then((m) => m.measureKit())");
+const kit = run('kit', 'kit=journey', '852,390', /* the widest stage: in a narrower window the kit draws it smaller */ "import('/src/journey/debug/measure.js').then((m) => m.measureKit())");
 if (kit) { report('kit', kit.wrong, `${kit.parts} parts, ${kit.count} buttons`); for (const s of kit.stages) console.log(`       ${s}`); }
 for (const code of Object.keys(STATES)) {
   for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', '852,393', '&insets=0,59,21,59']]) {
