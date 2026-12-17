@@ -14,7 +14,7 @@ export const BY_KEY = {
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover', chaseLeash: 'Dodge and cover',
   damageSlow: 'Damage', splashFriendly: 'Damage', damageTable: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
-  trees: 'Trees', build: 'Buildings', structure: 'Workshop', turretCap: 'Turrets',
+  trees: 'Trees', build: 'Buildings', structure: 'Production buildings', turretCap: 'Turrets',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player', rank: 'Ranks',
 };
 /** The group of a top-level RULES key; `sub` (the second part of the path) puts the turret kinds of `structure` in 'Turrets'. */
@@ -169,14 +169,20 @@ const E = {
   'structure.workshop.rackTime': 'Seconds the Rocket rack upgrade takes. The Workshop keeps working meanwhile.',
   'vision.hq': 'Metres round a finished HQ that its side sees. Higher: attackers are spotted further out.',
   'vision.workshop': 'Metres round a finished Workshop that its side sees (both levels). Higher: a Workshop doubles as a watch post.',
-  'structure.hq.hp': 'Health of the HQ. A side is out when its HQ and Workshop are all gone. Higher: bases last longer and fights run longer; lower: quicker rushes win.',
+  'structure.hq.hp': 'Health of the HQ. A side is out when its HQ, Workshop and Tank Works are all gone. Higher: bases last longer and fights run longer; lower: quicker rushes win.',
   'structure.hq.firstCost': 'Price of the first HQ a side places. 0: free.',
   'structure.hq.firstBuildTime': 'Seconds the first HQ a side places takes to rise. Higher: a slower start.',
   'structure.hq.cost': 'Price of a new HQ after the old one fell. Higher: losing the HQ hurts more.',
   'structure.hq.buildTime': 'Seconds a new HQ takes to rise after the old one fell. Higher: the side is longer without Mules and units.',
   'structure.workshop.hp': 'Health of the Workshop at level 1 (the upgrade adds structure.workshop.upgradeHp). The HQ has 1500. Higher: harder to raid.',
-  'structure.workshop.cost': `Price to place the Workshop, which unlocks the ${U.heavy}. With 150K to start and 2.5K a second, the first one comes after about 60 s of saving. Higher: a later ${U.heavy}.`,
-  'structure.workshop.buildTime': 'Seconds the Workshop takes to rise after it is placed. Higher: a longer window to raid it.',
+  'structure.workshop.cost': `Price of the Workshop, which makes the wheeled units (${U.buggy}, ${U.light}, ${U.mortar}, ${U.artillery}). The 150K of the start pays it at once. Higher: a later first unit.`,
+  'structure.workshop.buildTime': 'Seconds a Mule works on the Workshop. Higher: a longer window to raid it.',
+  'structure.tankWorks.hp': 'Health of the Tank Works. The HQ has 1500. Higher: harder to raid.',
+  'structure.tankWorks.cost': `Price of the Tank Works, which makes the tracked units (${U.lynx}, ${U.heavy}). Higher: later ${U.heavy}s.`,
+  'structure.tankWorks.buildTime': 'Seconds a Mule works on the Tank Works. Higher: a longer window to raid it.',
+  'vision.tankWorks': 'Metres round a finished Tank Works that its side sees. Higher: it doubles as a watch post.',
+  'build.queueMax': 'Jobs a Mule may hold after the one it is doing. Higher: more can be planned ahead; 0: one at a time.',
+  'build.blockedFor': 'Seconds a Mule waits at a blocked building place before it gives up and the money comes back. Higher: more patience.',
   'structure.workshop.upgradeCost': 'Price of the Workshop upgrade to level 2 (the Scorpion unlock). Higher: the Scorpion comes later.',
   'structure.workshop.upgradeTime': 'Seconds the Workshop upgrade takes. The Workshop keeps building and repairing meanwhile. Higher: a longer wait for the Scorpion.',
   'structure.workshop.upgradeHp': 'Health the upgrade adds to the Workshop (to its maximum and its current health; damage taken stays taken). Higher: a level-2 Workshop is harder to raid.',
@@ -210,7 +216,7 @@ const E = {
   'structure.rocketTurret.crater': 'Radius in metres of the crater a missed rocket digs. Looks only.',
   'vision.gunTurret': `Metres round a finished Badger gun turret that its side sees. Higher: a turret doubles as a watch post.`,
   'vision.rocketTurret': `Metres round a finished ${H} turret that its side sees. Higher: a turret doubles as a watch post.`,
-  turretCap: 'Most turrets (both kinds together) a side may have standing. Owner: 4. Higher: a base can bristle with guns; 0: no turrets at all.',
+  turretCap: 'Most turrets (both kinds together) a side may have standing. Owner: 10. Higher: a base can bristle with guns; 0: no turrets at all.',
   'hq.defence.minRange': `Metres from the base footprint inside which its ${H} rocket launcher cannot hit (rockets need room to arc). Higher: a bigger blind spot to dive into; 0: it may fire at its own wall.`,
   'hq.defence.range': `Metres from the base footprint within which its ${H} rocket launcher shoots enemy tanks it can see. Higher: bases are harder to approach; lower: tanks can come closer.`,
   'hq.defence.damage': `Hit points a ${H} rocket takes off a tank per hit. Higher: bases punish raiders harder; lower: they only annoy.`,
@@ -235,9 +241,9 @@ const E = {
   unitCap: 'Most tanks a side may have, live plus queued (wrecks do not count). Higher: bigger armies; lower: smaller, more tactical fights.',
   'buildTime.light': `Seconds the base needs to build one ${U.light}. Higher: slower reinforcements; lower: faster.`,
   'buildTime.salvage': `Seconds the base needs to build one ${U.salvage}. Higher: slower; lower: faster.`,
-  'buildTime.heavy': `Seconds the Workshop needs to build one ${U.heavy}. Higher: ${U.heavy}s arrive slowly; lower: faster.`,
+  'buildTime.heavy': `Seconds the Tank Works needs to build one ${U.heavy}. Higher: ${U.heavy}s arrive slowly; lower: faster.`,
   'buildTime.buggy': `Seconds the base needs to build one ${U.buggy}. Higher: slower; lower: faster.`,
-  buildQueueMax: 'Units a building (the HQ, the Workshop) may have in its build queue (the one being built plus those waiting). Higher: more can be queued ahead; lower: buying must be paced.',
+  buildQueueMax: 'Units a building (the HQ, the Workshop, the Tank Works) may have in its build queue (the one being built plus those waiting). Higher: more can be queued ahead; lower: buying must be paced.',
   doorTime: 'Seconds the garage door takes to open, and again to close. Higher: a longer wait before each unit rolls out; lower: quicker exits.',
   exitSpeed: 'Speed in m/s at which a finished unit rolls out of the bay across the apron. Higher: units clear the door sooner; lower: a longer traffic jam.',
   'repair.rate': 'Hit points a tank gets back every second inside the repair door (paid per hp, see repair.costShare). Only the default: each kind has its own repairRate, which wins. Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
@@ -259,7 +265,7 @@ const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercin
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
 const ARMOUR_TEXT = { light: 'light armour', medium: 'medium armour', heavy: 'heavy armour', building: 'buildings' };
-const victims = (a) => (a === 'building' ? 'the HQ, the Workshop, the turrets' : who((k) => KINDS[k].armour === a));
+const victims = (a) => (a === 'building' ? 'the HQ, the Workshop, the Tank Works, the turrets' : who((k) => KINDS[k].armour === a));
 for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit and by splash. Above 1: strong against it; below 1: weak (shown in the tooltips and How to play).`;
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
