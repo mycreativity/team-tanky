@@ -3,28 +3,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { stepMatch } from '../src/sim/match.js';
+import { orderMove, stepMatch } from '../src/sim/match.js';
 import { structureMaxHp, orderPlace } from '../src/sim/structures.js';
 import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { hqMatch, hqOf, killHq } from './helpers/hq.js';
+import { giveMule, hqMatch, hqOf, killHq } from './helpers/hq.js';
 
 function setup(remembered = null) {
   const level = fixtureLevel();
   const match = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const fired = [], views = [];
   const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, reset() {} };
-  const selection = { count: () => 0, clear() {} };
+  const selected = new Set(), selection = { count: () => selected.size, has: (id) => selected.has(id), clear() { selected.clear(); } };
+  const mule = giveMule(match, 0);
   const b = createSandboxBuild({ level, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {}, remembered });
-  return { match, b, fired, views };
+  return { match, b, fired, views, selected, mule };
 }
 
-test('sandbox: the HQ menu, the Workshop card, a spot and [✓] place a Workshop on the match; the Bison unlocks when it stands', () => {
-  const { match, b, fired } = setup();
+test('sandbox: the HQ menu, the Workshop card, a spot and [✓] order a Workshop from a Mule; the Jackal unlocks when it stands', () => {
+  const { match, b, fired, selected, mule } = setup();
   match.money[0] = 1000000;
-  assert.equal(b.lockedBuy('heavy'), true, 'the Bison is locked');
+  assert.equal(b.lockedBuy('light'), true, 'the Jackal is locked');
   assert.deepEqual(fired.slice(-1), ['refused']);
   b.frame(0.1, null);
   assert.ok(b.tapOwn((k) => k.kind === 'hq', false), 'a tap on the own HQ is used');
@@ -41,12 +42,21 @@ test('sandbox: the HQ menu, the Workshop card, a spot and [✓] place a Workshop
   const r = b.confirm();
   assert.ok(r.ok, JSON.stringify(r));
   assert.equal(b.placing, null);
-  assert.equal(match.money[0], 700000);
-  const ws = match.structures.find((k) => k.kind === 'workshop');
-  assert.equal(b.wsLevel(), 0, 'still rising');
-  ws.built = 1;
-  assert.equal(b.wsLevel(), 1);
-  assert.equal(b.lockedBuy('heavy'), false, 'the Bison unlocks');
+  const ws = () => match.structures.find((k) => k.kind === 'workshop');
+  for (let i = 0; i < 900 && !ws(); i++) stepMatch(match);
+  assert.equal(mule.jobs[0].structure, ws().id, 'its Mule drove there and started it');
+  assert.equal(b.levels().workshop, 0, 'still rising');
+  orderMove(match, 0, [mule.id], mule.x, mule.z + 20);
+  b.frame(0.1, null);
+  const half = (k) => k.id === ws().id;
+  assert.equal(b.tapOwn(half, false), false, 'an unfinished building with no Mule selected: nothing');
+  selected.add(mule.id);
+  assert.equal(b.tapOwn(half, false), true, 'with one selected: it goes on with it');
+  assert.deepEqual(mule.jobs.map((j) => [j.type, j.structure]), [['continue', ws().id]]);
+  selected.clear();
+  ws().built = 1;
+  assert.equal(b.levels().workshop, 1);
+  assert.equal(b.lockedBuy('light'), false, 'the Jackal unlocks');
   b.frame(0.1, null);
   b.openMenu('workshop');
   assert.equal(b.menu(), 'workshop', 'W opens the Workshop menu');
@@ -54,7 +64,7 @@ test('sandbox: the HQ menu, the Workshop card, a spot and [✓] place a Workshop
   assert.deepEqual(b.optionsInto([]), '', 'not in the options bar');
   b.openMenu('hq');
   assert.equal(b.menu(), 'hq', 'one menu at a time: the HQ menu replaces the Workshop menu');
-  assert.ok(b.tapOwn((k) => k.id === ws.id, false));
+  assert.ok(b.tapOwn((k) => k.id === ws().id, false));
   assert.equal(b.menu(), 'workshop', 'and a tap on the Workshop replaces it again');
   b.openMenu(null);
   assert.equal(b.menu(), null, '[✕] / Escape closes it');

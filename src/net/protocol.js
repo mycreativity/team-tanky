@@ -133,7 +133,7 @@
 //   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
 //   build    the receiver's own build queues by the building that makes them, {hq, workshop, tankWorks}: each {queue: [kind, ...] (first is
 //            being built), left: seconds left of the first, ready: units finished and waiting to drive out} (src/sim/build.js), null without
-//            that building finished (or a side). The enemy's are not sent
+//            that building finished; `build` itself is null without a side. The enemy's are not sent
 //   structures  [id, side, kind, x, z, dir, hp, built, ruin, level, upgrade[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
 //            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
@@ -388,7 +388,7 @@ function statsOf(match, side = null) {
 const recordOf = (b) => (b ? { queue: [...b.queue], left: r2(b.left), ready: b.ready.length } : null);
 
 /** The receiver's own build queues (the header's `build`): by each kind of building that makes units. */
-const buildOf = (match, side) => Object.fromEntries(Object.keys(DOORS_OF).map((kind) => [kind, recordOf(finishedOf(match, side, kind)?.build)]));
+const buildOf = (match, side) => (side !== 0 && side !== 1 ? null : Object.fromEntries(Object.keys(DOORS_OF).map((kind) => [kind, recordOf(finishedOf(match, side, kind)?.build)])));
 
 /** [side 0, side 1] of `f(value)`, the enemy's null for a player (a spectator, side null, gets both). */
 const ownOnly = (arr, side, f) => arr.map((v, i) => (side === 0 || side === 1) && i !== side ? null : f(v));

@@ -14,7 +14,7 @@ import { STRUCTURES, STRUCTURE_ID, canPlace, footprint, missingUnlock, orderPlac
 import { buildVisionGrid, createVisionGrid, eventVisibleTo } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { hqMatch, hqOf, stepRising } from './helpers/hq.js';
 
 const TEST = { length: 8, width: 8, height: 4, cap: 2, needs: 'hq', vision: false };
 const saved = {};
@@ -45,7 +45,7 @@ function matchWith(level, specs = []) {
 
 /** The first building of the match that is no HQ. */
 const placedIn = (m) => m.structures.find((s) => s.kind !== 'hq');
-const run = (m, n) => { const ev = []; for (let i = 0; i < n; i++) { stepMatch(m); ev.push(...drainEvents(m)); } return ev; };
+const run = (m, n) => { const ev = []; for (let i = 0; i < n; i++) { stepRising(m); ev.push(...drainEvents(m)); } return ev; };
 
 // HQ 0 stands at about (60, 141) facing east; a free spot 50 m east of it, clear of its doors (the snapped centre of a TEST building).
 const SPOT = { x: 112, z: 150 };
@@ -99,7 +99,9 @@ test('canPlace refuses steep or wet ground, a tank or a wreck, another building 
   const hq = hqOf(m, 0);
   assert.equal(why(hq.x + 14, hq.z - 5), 'door', 'in front of the bay door');
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'light', x: c.x + 3, z: c.z }));
-  assert.equal(why(SPOT.x, SPOT.z), 'unit', 'a tank stands there');
+  assert.equal(why(SPOT.x, SPOT.z), null, 'an own unit steps aside (jobs.js)');
+  m.tanks[0].side = 1;
+  assert.equal(why(SPOT.x, SPOT.z), 'unit', 'an enemy tank stands there');
   m.tanks.length = 0;
   m.wrecks.push({ id: 99, side: 1, kind: 'light', x: c.x, z: c.z + 6, heading: 0, turret: 0 });
   assert.equal(why(SPOT.x, SPOT.z), 'unit', 'a wreck lies there');

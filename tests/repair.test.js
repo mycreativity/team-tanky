@@ -11,7 +11,7 @@ import { RULES } from '../src/sim/rules.js';
 import { orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { DOORS, doorPlane, doorWanted } from '../src/sim/doors.js';
 import { hqSite } from '../src/sim/bot_build.js';
-import { giveWorkshop } from './helpers/workshop.js';
+import { giveTankWorks } from './helpers/workshop.js';
 import { orderRepair, repairDoorFor, repairCostPerHp } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { beside, giveBuilding, hqMatch, hqOf, killHq } from './helpers/hq.js';
@@ -22,8 +22,8 @@ const levels = {};
 before(async () => { for (const n of LEVELS) levels[n] = await loadLevelFromDisk(ROOT, n); });
 const secs = (n) => Math.round(n / SIM_DT);
 
-/** A duel on `name` with `hps` hit points of side-0 light tanks standing 25 m in front of the base. */
-function setup(hps = [40], { name = 'valley_01', side = 0, kind = 'light' } = {}) {
+/** A duel on `name` with `hps` hit points of side-0 Mules (mended at the HQ, as they are built there) standing 25 m in front of the base. */
+function setup(hps = [40], { name = 'valley_01', side = 0, kind = 'salvage' } = {}) {
   const level = levels[name], m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), hq = hqOf(m, side);
   m.tanks = [];
   hps.forEach((hp, i) => {
@@ -41,7 +41,7 @@ test('RULES.repair: 5 hp/s, costShare 0.65', () => {
 
 test('a repair takes money per hp: heavy from 100 to 200 hp costs 81.2K (812 a hp, whole numbers); a full repair costs about costShare x price for every kind', () => {
   const m = setup([100], { kind: 'heavy' });
-  giveWorkshop(m, 0); // story 06: a Bison is mended at the Workshop
+  giveTankWorks(m, 0); // a Bison is mended where it is built
   const t = m.tanks[0];
   m.money[0] = 500000; m.rate[0] = 0;
   const { income, incomeEnd } = RULES;
@@ -116,10 +116,10 @@ test('a damaged tank drives in, hides, is mended at 5 hp/s to full hp, drives ou
     if (t.exit?.fix) assert.ok(hq.build.repairId === t.id);
   }
   assert.ok(hidAt !== null && openSeen, 'went in through an open door');
-  assert.equal(t.hp, RULES.light.hp, 'full');
+  assert.equal(t.hp, RULES.salvage.hp, 'full');
   assert.equal(t.repair, null);
   assert.equal(hq.build.repairId, null);
-  const took = (RULES.light.hp - hp0) / RULES.repair.rate;
+  const took = (RULES.salvage.hp - hp0) / RULES.repair.rate;
   assert.ok(took > 5 && took < 20);
   const after = { x: t.x, z: t.z }, door = repairDoorFor(m, t);
   run(m, 20);
@@ -137,9 +137,9 @@ test('the rate is RULES.repair.rate: 10 s of mending give 50 hp', () => {
   run(m, 10);
   assert.ok(Math.abs(t.hp - h - 50) < 0.5, `got ${t.hp - h}`);
   // The global rate is the default of a kind without its own repairRate (issue #163); a changed rule is used at once.
-  const own = RULES.light.repairRate;
-  delete RULES.light.repairRate; RULES.repair.rate = 10;
-  try { const g = t.hp; run(m, 2); assert.ok(Math.abs(t.hp - g - 20) < 0.5); } finally { RULES.repair.rate = 5; RULES.light.repairRate = own; }
+  const own = RULES.salvage.repairRate;
+  delete RULES.salvage.repairRate; RULES.repair.rate = 10;
+  try { const g = t.hp; run(m, 2); assert.ok(Math.abs(t.hp - g - 20) < 0.5); } finally { RULES.repair.rate = 5; RULES.salvage.repairRate = own; }
 });
 
 test('one tank at a time: the second waits outside until the first has cleared the door, then goes in', () => {
@@ -154,7 +154,7 @@ test('one tank at a time: the second waits outside until the first has cleared t
   }
   assert.equal(both, 0, 'never both in the door');
   assert.equal(order.length, 2);
-  assert.equal(a.hp, RULES.light.hp); assert.equal(b.hp, RULES.light.hp);
+  assert.equal(a.hp, RULES.salvage.hp); assert.equal(b.hp, RULES.salvage.hp);
   assert.equal(order[0], a.id, 'the more hurt tank first');
 });
 
@@ -205,7 +205,7 @@ test('repairs work for both sides on every level (or are refused cleanly)', () =
     const t = m.tanks[0], r = orderRepair(m, side, [t.id]);
     if (!r.ok) { assert.ok(['blocked', 'unreachable'].includes(r.reason), `${name} ${side}: ${r.reason}`); continue; }
     run(m, 200, () => !t.repair && !t.exit);
-    assert.equal(t.hp, RULES.light.hp, `${name} side ${side} was repaired`);
+    assert.equal(t.hp, RULES.salvage.hp, `${name} side ${side} was repaired`);
   }
 });
 
@@ -263,8 +263,8 @@ test('story 15: two repaired tanks stay by the door without standing on each oth
   run(m, 120, () => m.tanks.every((t) => !t.repair && !t.exit));
   run(m, 10);
   const [a, b] = m.tanks;
-  assert.ok(!a.repair && !b.repair && a.hp === RULES.light.hp && b.hp === RULES.light.hp, 'both mended');
-  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 2 * RULES.light.bodyRadius - 0.3, `apart: ${Math.hypot(a.x - b.x, a.z - b.z).toFixed(2)} m`);
+  assert.ok(!a.repair && !b.repair && a.hp === RULES.salvage.hp && b.hp === RULES.salvage.hp, 'both mended');
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 2 * RULES.salvage.bodyRadius - 0.3, `apart: ${Math.hypot(a.x - b.x, a.z - b.z).toFixed(2)} m`);
 });
 
 test('story 15: a tank that comes out onto another drives to a free spot near the door (the relocation)', () => {
@@ -273,21 +273,21 @@ test('story 15: a tank that comes out onto another drives to a free spot near th
   m.money[0] = 1000000;
   orderRepair(m, 0, [t.id]);
   run(m, 60, () => t.exit?.fix);
-  const p = t.exit.plane, d = RULES.light.bodyRadius + 3; // where it will come out (repair.js driveOut: OUT_SIDE -5 m along the wall)
-  const blocker = createTank({ id: m.nextId++, side: 0, kind: 'light', x: p.x + p.nx * d - p.tx * 5, z: p.z + p.nz * d - p.tz * 5, heading: 0 });
+  const p = t.exit.plane, d = RULES.salvage.bodyRadius + 3; // where it will come out (repair.js driveOut: OUT_SIDE -5 m along the wall)
+  const blocker = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: p.x + p.nx * d - p.tx * 5, z: p.z + p.nz * d - p.tz * 5, heading: 0 });
   m.tanks.push(blocker);
   run(m, 60, () => !t.repair && !t.exit);
   assert.equal(t.repair, null);
   assert.ok(t.path, `it drives off to a free spot: ${Math.hypot(t.x - blocker.x, t.z - blocker.z).toFixed(2)} m apart, blocker ${blocker.path ? 'moving' : 'still'}`);
   run(m, 15);
-  assert.ok(Math.hypot(t.x - blocker.x, t.z - blocker.z) >= 2 * RULES.light.bodyRadius - 0.3, 'not on the other tank');
+  assert.ok(Math.hypot(t.x - blocker.x, t.z - blocker.z) >= 2 * RULES.salvage.bodyRadius - 0.3, 'not on the other tank');
   const door = repairDoorFor(m, t);
   assert.ok(Math.hypot(t.x - door.x, t.z - door.z) < 30, 'still near the door');
 });
 
-test('story 15: a Bison repaired at the Workshop stays by the Workshop\'s repair door', () => {
+test('story 15: a Bison repaired at the Tank Works stays by the Tank Works\' repair door', () => {
   const m = setup([100], { kind: 'heavy' });
-  giveWorkshop(m, 0);
+  giveTankWorks(m, 0);
   const t = m.tanks[0];
   m.money[0] = 1000000;
   const door = repairDoorFor(m, t);
@@ -296,7 +296,7 @@ test('story 15: a Bison repaired at the Workshop stays by the Workshop\'s repair
   run(m, 10);
   assert.equal(t.hp, RULES.heavy.hp);
   assert.ok(!t.path, 'parked');
-  assert.ok(Math.hypot(t.x - door.x, t.z - door.z) < 14, `by the Workshop door: ${Math.hypot(t.x - door.x, t.z - door.z).toFixed(1)} m`);
+  assert.ok(Math.hypot(t.x - door.x, t.z - door.z) < 14, `by the Tank Works door: ${Math.hypot(t.x - door.x, t.z - door.z).toFixed(1)} m`);
 });
 
 test('story 15: units parked by the repair door do not stop a queued unit from leaving the bay', () => {
@@ -305,11 +305,11 @@ test('story 15: units parked by the repair door do not stop a queued unit from l
   orderRepair(m, 0, m.tanks.map((t) => t.id));
   run(m, 200, () => m.tanks.every((t) => !t.repair && !t.exit));
   const before = m.tanks.length;
-  assert.equal(orderBuy(m, 0, 'light').ok, true);
-  run(m, RULES.buildTime.light + 15, () => m.tanks.length > before && !m.tanks.at(-1).exit);
+  assert.equal(orderBuy(m, 0, 'salvage').ok, true);
+  run(m, RULES.buildTime.salvage + 15, () => m.tanks.length > before && !m.tanks.at(-1).exit);
   const u = m.tanks.at(-1);
   assert.ok(m.tanks.length > before && !u.exit, 'the new unit is out');
-  for (const o of m.tanks) if (o !== u) assert.ok(Math.hypot(o.x - u.x, o.z - u.z) >= RULES.light.bodyRadius * 2 - 0.3, 'no overlap with a parked tank');
+  for (const o of m.tanks) if (o !== u) assert.ok(Math.hypot(o.x - u.x, o.z - u.z) >= RULES.salvage.bodyRadius * 2 - 0.3, 'no overlap with a parked tank');
 });
 
 test('issue #169: a repair keeps the unit\'s rank and the value it destroyed', () => {
@@ -318,7 +318,7 @@ test('issue #169: a repair keeps the unit\'s rank and the value it destroyed', (
   t.rank = 2; t.killValue = 250000;
   assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
   run(m, 120, () => !t.repair && !t.exit);
-  assert.equal(t.hp, RULES.light.hp, 'mended');
+  assert.equal(t.hp, RULES.salvage.hp, 'mended');
   assert.ok(m.tanks.includes(t), 'the same unit');
   assert.deepEqual([t.rank, t.killValue], [2, 250000]);
 });

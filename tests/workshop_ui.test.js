@@ -12,27 +12,30 @@ import { workshopLook } from '../src/render/workshop_look.js';
 
 afterEach(() => { delete KINDS.testArty; });
 
-test('the Bison is locked without a Workshop, "Needs Workshop"; a level-2 kind says "Needs Workshop upgrade" at level 1', () => {
+test('a kind is locked without the building that makes it: the Jackal "Needs Workshop", the Bison "Needs Tank Works"; a level-2 kind says "Needs Workshop upgrade" at level 1', () => {
   const out = {};
-  assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, 0).state, 'locked');
+  assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, { hq: 1, workshop: 2, tankWorks: 0 }).state, 'locked');
   assert.equal(out.fill, 1);
-  assert.equal(lockNote('heavy', 0), 'Needs Workshop');
-  assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, 1).state, 'ready');
-  assert.equal(lockNote('heavy', 1), '');
-  assert.equal(buyStateInto(5e6, 0, 'light', out, 0, 0).state, 'ready', 'an HQ kind is never locked');
-  KINDS.testArty = { ...KINDS.heavy, needLevel: 2 };
-  assert.ok(isLocked('testArty', 1));
-  assert.equal(lockNote('testArty', 1), 'Needs Workshop upgrade');
-  assert.ok(!isLocked('testArty', 2));
+  assert.equal(lockNote('heavy', { hq: 1, workshop: 2, tankWorks: 0 }), 'Needs Tank Works');
+  assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, { tankWorks: 1 }).state, 'ready');
+  assert.equal(lockNote('heavy', { tankWorks: 1 }), '');
+  assert.equal(lockNote('light', { hq: 1, workshop: 0, tankWorks: 1 }), 'Needs Workshop');
+  assert.equal(lockNote('salvage', { hq: 0, workshop: 1, tankWorks: 1 }), 'Needs HQ');
+  assert.equal(lockNote('light'), '', 'without levels nothing is locked');
+  KINDS.testArty = { ...KINDS.light, needLevel: 2 };
+  assert.ok(isLocked('testArty', { workshop: 1 }));
+  assert.equal(lockNote('testArty', { workshop: 1 }), 'Needs Workshop upgrade');
+  assert.ok(!isLocked('testArty', { workshop: 2 }));
   assert.ok(existsSync(new URL('../assets/ui/buildings/workshop.png', import.meta.url)), 'the build card picture');
 });
 
-test('both queues count against the cap and show their own head', () => {
-  const build = { queue: ['light'], left: RULES.buildTime.light / 2, ready: [] }, ws = { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy, ready: 1 };
-  assert.equal(pendingOf(build, ws), 4);
-  const q = queueInfoInto(build, {}, ws);
-  assert.equal(q.heavy, 2); assert.equal(q.head, 'light'); assert.equal(q.wsHead, 'heavy');
-  assert.equal(q.progress, 0.5); assert.equal(q.wsProgress, 0);
+test('every queue counts against the cap; a building\'s own queue shows its head', () => {
+  const build = { hq: null, workshop: { queue: ['light'], left: RULES.buildTime.light / 2, ready: [] }, tankWorks: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy, ready: 1 } };
+  assert.equal(pendingOf(build), 4);
+  const q = queueInfoInto(build.workshop, {});
+  assert.deepEqual([q.light, q.heavy, q.head, q.progress], [1, 0, 'light', 0.5]);
+  queueInfoInto(build.tankWorks, q);
+  assert.deepEqual([q.light, q.heavy, q.head, q.progress], [0, 2, 'heavy', 0]);
 });
 
 test('Upgrade · 200K only for a finished level-1 Workshop (greyed while upgrading), at level 2 the Rocket rack instead (story 01), none at level 3; no Repair for a building', () => {

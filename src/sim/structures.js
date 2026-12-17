@@ -410,7 +410,7 @@ function staysConnected(match, side, fp, trees, outside) {
   const homeBefore = homeRegion(match, before, side);
   for (const t of match.tanks) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue;
-    if (t.side === side && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS) continue; // it steps aside (jobs.js)
+    if (baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS) continue; // an own one steps aside (jobs.js); an enemy's that got here is not seen: no oracle
     const now = planStart(before, t);
     if (!now || regionAt(before, now.x, now.z) !== homeBefore) continue; // cut off by the ground itself: not this building's doing
     const after = planStart(scratch, t);
@@ -558,20 +558,23 @@ function stepUpgrade(match, s) {
   match.events.push({ type: 'upgraded', id: s.id, side: s.side, level: s.level });
 }
 
+/** One step of work on the unfinished building `s`. */
+export function rise(match, s) {
+  const { hp } = RULES.structure[s.kind], k = Math.min(1 - s.built, SIM_DT / s.buildTime);
+  s.built += k;
+  s.hp = Math.min(hp, s.hp + k * hp * (1 - RULES.build.startShare));
+  if (s.built < 1 - 1e-9) return;
+  s.built = 1;
+  match.events.push({ type: 'finished', id: s.id, side: s.side, kind: s.kind });
+}
+
 /** One step: construction where a Mule works (`builder`, jobs.js; hp grows with progress, 'finished' at 1), upgrades and, every SEEN_EVERY s, what each side has seen. */
 export function stepStructures(match) {
   const list = match.structures;
   if (!list?.length) return;
   for (const s of list) {
     if (!s.ruin && s.upgrade > 0) stepUpgrade(match, s);
-    if (s.ruin || s.built >= 1 || s.builder === null) continue;
-    const rule = RULES.structure[s.kind], k = Math.min(1 - s.built, SIM_DT / s.buildTime);
-    s.built += k;
-    s.hp = Math.min(rule.hp, s.hp + k * rule.hp * (1 - RULES.build.startShare));
-    if (s.built >= 1 - 1e-9) {
-      s.built = 1;
-      match.events.push({ type: 'finished', id: s.id, side: s.side, kind: s.kind });
-    }
+    if (!s.ruin && s.built < 1 && s.builder !== null) rise(match, s);
   }
   if (match.time + 1e-9 < (match.seenAt ?? 0)) return;
   match.seenAt = match.time + SEEN_EVERY;
