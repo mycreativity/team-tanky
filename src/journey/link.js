@@ -14,6 +14,10 @@
 //                                   was known), every push by its type ('player', 'search', 'found', 'countdown', 'result', 'catalog': the
 //                                   message), 'restart' (welcomed after an update: reload), 'outdated' (the server's protocol: reload)
 //   link.connect(opts)              for the battle, in place of connectGame (the same options and the same object back)
+//   link.battle                     the id of the battle this page is in (or loads), from `found` or battle.back until its result. A connection
+//                                   lost meanwhile comes straight back to it. A search that was on goes on by itself after a break too; a page
+//                                   that was in a battle or search that is no more gets 'search' with state 'stopped'
+//   link.leaveBattle()              the page went to the hangar without its battle (J08j): after the next break the server does not seat it
 //   link.retry()                    try again now ([Try again] on J00c)
 //   link.close()
 
@@ -40,6 +44,9 @@ export function createLink({
   let battle = null; // the battle's options while it is connected
   let room = null; // the last welcome of a battle's room, for a battle that connects after it
   let missed = false; // the room sent its match to nobody
+  let current = null; // {id, side}: the battle the page is in (#269)
+  let searching = null; // 'any' | 'computer' while a search is on
+  let lastVs = 'any';
   let closed = false;
   let first = true; // no connection has been lost or refused yet
 
@@ -100,6 +107,7 @@ export function createLink({
       missed = false;
       emit('welcome', msg); // before 'conn': whoever hears 'online' finds the player there
       setConn('online');
+      if (searching) api.ask('search.start', { vs: searching }); // the server kept its place for a while (manager.js AWAY)
       return;
     }
     setConn('online');
@@ -107,26 +115,47 @@ export function createLink({
     battle?.onWelcome(msg);
   }
 
+  /** The hello's `resume`: the stamps the battle holds, or only which battle it is while that is still loading. */
+  function resume() {
+    if (!current) return null;
+    const have = battle?.resume() ?? null;
+    return have?.match === current.id ? have : { match: current.id, log: `s${current.side}`, count: 0 };
+  }
+
+  /** What a push says of the search and the battle, before the listeners hear it. */
+  function follow(msg) {
+    if (msg.type === 'found') {
+      if (current?.id !== msg.battle) { room = null; missed = false; } // what an earlier battle left
+      current = { id: msg.battle, side: msg.side };
+      searching = null;
+    } else if (msg.type === 'search') {
+      if (msg.state === 'stopped') searching = null;
+      else if (current) searching = lastVs; // the other one left after `found`: the search goes on
+      current = null;
+    } else if (msg.type === 'result' && current?.id === msg.id) current = null;
+  }
+
   const toBattle = (name) => (msg) => { heard++; if (battle) battle[name](msg); else missed = true; };
 
   const net = open({
     ...rest, url, journey: true, WebSocket: Socket, setTimeout: later, clearTimeout: cancel,
-    resume: () => battle?.resume() ?? null,
-    onConnection, onWelcome,
-    onFull: toBattle('onFull'), onSnap: toBattle('onSnap'), onRefused: toBattle('onRefused'),
+    resume, onConnection, onWelcome,
+    onFull(msg) { if (current && msg.match === current.id) current.side = msg.side; toBattle('onFull')(msg); }, onSnap: toBattle('onSnap'), onRefused: toBattle('onRefused'),
     onRestart() { goingDown = false; emit('restart'); },
     onOutdated(protocol) { emit('outdated', protocol); },
     onOther(msg) {
       heard++;
-      if (msg.type !== 'answer') { if (typeof msg.type === 'string') emit(msg.type, msg); return; }
+      if (msg.type !== 'answer') { if (typeof msg.type === 'string') { follow(msg); emit(msg.type, msg); } return; }
       const { type, id, ...answer } = msg;
       settle(id, answer);
     },
   });
   if (conn === 'connecting' && connTimer === null) offlineIn(firstMs);
 
-  return {
+  const api = {
     get conn() { return conn; },
+    get battle() { return current?.id ?? null; },
+    leaveBattle() { current = null; },
     on(type, fn) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type).add(fn);
@@ -134,7 +163,15 @@ export function createLink({
     },
     ask(what, fields = {}) {
       const id = ++lastId;
-      return new Promise((resolve) => {
+      if (what === 'search.start') searching = lastVs = fields.vs;
+      if (what === 'search.stop') searching = null;
+      return new Promise((done) => {
+        const resolve = (answer) => {
+          if (what === 'search.start' && !answer.ok && answer.error !== 'offline' && answer.error !== 'timeout') searching = null;
+          if (what === 'search.stop' && answer.ok) current = null;
+          if (what === 'battle.back' && answer.ok) current = { id: fields.battle, side: 0 }; // the side comes with its first full state
+          done(answer);
+        };
         if (conn !== 'online' || !net.send({ ...fields, type: 'ask', id, do: what })) { resolve({ ok: false, error: 'offline' }); return; }
         const before = heard;
         const timer = later(() => {
@@ -198,4 +235,5 @@ export function createLink({
       };
     },
   };
+  return api;
 }

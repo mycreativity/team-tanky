@@ -333,6 +333,7 @@ export function createManager({
     hello(conn, player, resume = null) {
       live.add(conn);
       const b = player === null ? null : battleOf.get(player);
+      if (resume && b?.id !== resume.match && player !== null && !results.unseen(player).some((r) => r.id === resume.match)) stopped(conn); // it waits for a battle that did not come
       if (!b || rooms.has(conn)) return;
       if (b.stage === 'running') { if (resume?.match === b.id) seat(b, player, conn, resume); return; }
       const s = seatOf(b, player);
