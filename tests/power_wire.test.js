@@ -12,6 +12,9 @@ import { PIECE, damagePiece, joinCable, layTo, mendPiece, networkOf, sidePower, 
 import { decodeFull, decodeSnap, createKnown, encodeFull, encodeSnap, parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createOnlineView } from '../src/net/online_view.js';
 import { createLobby } from '../server/lobby.js';
+import { structureStatus } from '../src/ui/options_bar.js';
+import { workshopNews } from '../src/ui/moments.js';
+import { smokePoints } from '../src/ui/health_bars.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { REAL_HQ_POWER } from './helpers/hq.js';
 
@@ -252,4 +255,26 @@ test('two full bases and 600 m of cable: the size of a full state and of the par
   const full = encodeFull(m, 0), all = JSON.stringify(full).length, cables = JSON.stringify(full.cables).length;
   t.diagnostic(`${m.structures.length} buildings, ${m.cables.length} cables, ${Math.round(laid)} m: full ${all} characters, its cables ${cables} (${bare} with one cable of ${was})`);
   assert.ok(cables < 2000, `${cables} characters`);
+});
+
+test('the panel says what the network uses and makes, or why a building stands still; a Mule without power is told', () => {
+  const { m, hq, ws, c } = based(), line = (s) => structureStatus(s, s.build ?? null, networkOf(m, s));
+  assert.deepEqual([line(hq), line(ws)], ['Power: 1 of 2 used', 'Power: 1 of 2 used']);
+  ws.build.queue.push('light'); ws.build.left = RULES.buildTime.light;
+  assert.match(line(ws), /^Building: .* 0 % · Power: 1 of 2 used$/);
+  damagePiece(m, c.pieces[0], 1e3); updatePower(m);
+  assert.match(line(ws), / · No power: no cable to a source$/);
+  mendPiece(m, c.pieces[0]);
+  const guns = [0, 1].map((i) => put(m, 'gunTurret', b0.x + 20 + i * 12, b0.z + 30));
+  guns.forEach((g) => cable(m, ws, g)); updatePower(m);
+  assert.match(line(guns[1]), / · No power: 3 needed, 2 made$/);
+  assert.match(line(put(m, 'plant', b0.x + 44, b0.z - 30)), /^Plant · \d+\/\d+ · Power: 0 of 6 used$/);
+  assert.equal(structureStatus(ws), structureStatus(ws, null, null), 'without a network: as before');
+  assert.deepEqual(workshopNews([{ type: 'jobWaits', side: 0, reason: 'power', kind: 'gunTurret' }], 0), { line: 'jobPower', name: 'Badger' });
+  assert.deepEqual(workshopNews([{ type: 'jobEnded', side: 0, reason: 'power', kind: 'gunTurret' }], 0), { line: 'jobNoPower', name: 'Badger' });
+});
+
+test('a damaged Tank Works smokes from its roof, not from the top of its stack', () => {
+  const s = { kind: 'tankWorks', x: 0, z: 0, heading: 0, length: 14, width: 12, height: 12.8, hp: 10, built: 1 };
+  assert.ok(smokePoints([s], () => 900).every((p) => p.lift < 9));
 });
