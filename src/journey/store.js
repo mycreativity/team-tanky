@@ -1,0 +1,114 @@
+// The page's one state of the player journey (#267). Pure: no DOM, no socket; screens read it and never the socket.
+//
+//   store.get()          frozen {conn, player, catalog, search, battle, results, busy}
+//   store.on(pick, fn)   fn(value, state) when pick(state) is another value than before; returns off()
+//
+//   conn      'connecting' | 'online' | 'offline' | 'maintenance'
+//   player    the server's Player with the open changes on top; null: none (J01), or not known yet (conn 'connecting')
+//   search    null | {state: 'searching' | 'busy', elapsed, at}: `at` is this page's clock when it came
+//   battle    null | {phase: 'found' | 'countdown' | 'running', id, ...}: 'countdown' has `endsAt`
+//   results   the results not seen yet, oldest first
+//   busy      null | the name of the action that waits for the server ('name', 'buy:heavy', 'search')
+//
+// An open change (change) shows at once and lies on top of the server's player until its answer (settle): an error drops it
+// and the old state is back. A player with an older `rev` than the one here is ignored.
+// The last player is kept on the device, so the hangar can draw before the socket answers. It is a picture only: buttons wait for 'online'.
+//
+// followLink(store, link) fills it from the socket. `link` (link.js, #268; debug/fake_link.js for made-up states):
+//   link.ask(do, args)   Promise of the answer {ok: true, ...} | {ok: false, error, ...}; never rejects ('timeout', 'offline')
+//   link.on(type, fn)    'conn' (fn(conn)) and every message by its type: 'welcome', 'player', 'catalog', 'search', 'found', 'countdown', 'result'
+
+const KEY = 'tanky.player';
+
+const isNumber = Number.isFinite, isText = (v) => typeof v === 'string', isList = (v) => Array.isArray(v) && v.every(isText);
+const hasAll = (o, keys, is) => !!o && typeof o === 'object' && keys.every((k) => is(o[k]));
+
+/** Whether `p` has every field of a Player that a screen reads (src/net/journey_protocol.js): one kept by an older page may miss one. */
+export const isPlayer = (p) => hasAll(p, ['rev', 'rp', 'rank', 'parts'], isNumber) && hasAll(p, ['name', 'setup', 'sticker', 'camo'], isText)
+  && (isText(p.id) || isNumber(p.id)) && hasAll(p, ['units', 'stickers', 'camos'], isList)
+  && Array.isArray(p.loadout) && p.loadout.length === 6 && p.loadout.every((k) => k === null || isText(k))
+  && hasAll(p.stats, ['battles', 'won', 'destroyed', 'parts'], isNumber) && Array.isArray(p.lastParts) && p.lastParts.every(isNumber)
+  && hasAll(p.news, ['loadout', 'look'], (v) => typeof v === 'boolean') && 'account' in p;
+
+const readPlayer = (storage) => {
+  try { const p = JSON.parse(storage?.getItem(KEY) ?? 'null'); return isPlayer(p) ? p : null; } catch { return null; }
+};
+
+export function createStore({ storage = null, initial = {} } = {}) {
+  let base = initial.player ?? readPlayer(storage); // the server's player
+  let changes = []; // [{id, apply}] in the order of the taps
+  let lastId = 0;
+  const listeners = new Set();
+  const shown = () => (base ? Object.freeze(changes.reduce((p, c) => ({ ...p, ...c.apply(p) }), base)) : null);
+  let state = Object.freeze({ conn: 'connecting', catalog: null, search: null, battle: null, results: [], busy: null, ...initial, player: shown() });
+
+  function set(patch) {
+    state = Object.freeze({ ...state, ...patch });
+    for (const l of [...listeners]) {
+      if (!listeners.has(l)) continue; // taken off by one before it
+      const value = l.pick(state);
+      if (Object.is(value, l.last)) continue;
+      l.last = value;
+      l.fn(value, state);
+    }
+  }
+  function keep() {
+    try { if (base) storage?.setItem(KEY, JSON.stringify(base)); else storage?.removeItem(KEY); } catch { /* no storage: the hangar draws after the welcome */ }
+  }
+  /** The server's player; false when it is older than the one here. */
+  function take(player) {
+    if (player && base && player.id === base.id && player.rev < base.rev) return false;
+    if (player?.id !== base?.id) changes = []; // another player: nothing open belongs to it
+    base = player;
+    keep();
+    return true;
+  }
+  return {
+    get: () => state,
+    on(pick, fn) {
+      const l = { pick, fn, last: pick(state) };
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    set,
+    setPlayer(player) { if (take(player)) set({ player: shown() }); },
+    /** Shows `apply(player)` (the changed fields) at once; returns the id for settle. */
+    change(apply) {
+      changes = [...changes, { id: ++lastId, apply }];
+      set({ player: shown() });
+      return lastId;
+    },
+    /** The answer to change `id`: the server's player, or nothing after an error. */
+    settle(id, player = null) {
+      changes = changes.filter((c) => c.id !== id);
+      if (player) take(player);
+      set({ player: shown() });
+    },
+  };
+}
+
+/** Keeps the store up to date with what the link says; returns off(). */
+export function followLink(store, link, { now = () => performance.now() } = {}) {
+  const offs = [
+    link.on('conn', (conn) => store.set({ conn, ...(conn === 'online' ? null : { search: null }) })), // the server forgets a search with its connection
+    link.on('welcome', (m) => {
+      if (m.state === 'maintenance') { store.set({ conn: 'maintenance' }); return; } // says nothing about the player: never J01 on it
+      store.setPlayer(m.player ?? null);
+      store.set({ conn: 'online', catalog: m.catalog ?? store.get().catalog, battle: m.battle ? { ...m.battle, phase: 'running' } : null, results: m.results ?? [], search: null });
+    }),
+    link.on('player', (m) => store.setPlayer(m.player)),
+    link.on('catalog', (m) => store.set({ catalog: m.catalog })),
+    link.on('search', (m) => store.set({ search: m.state === 'stopped' ? null : { state: m.state, elapsed: m.elapsed ?? 0, at: now() } })),
+    link.on('found', ({ type, battle, ...rest }) => store.set({ search: null, battle: { ...rest, id: battle, phase: 'found' } })),
+    link.on('countdown', (m) => {
+      const b = store.get().battle;
+      if (b?.id === m.battle) store.set({ battle: { ...b, phase: 'countdown', endsAt: now() + m.ms } });
+    }),
+    link.on('result', (m) => {
+      const { results, battle } = store.get();
+      const result = m.result ?? m;
+      store.set({ results: [...results.filter((r) => r.id !== result.id), result], battle: battle?.id === result.id ? null : battle });
+    }),
+  ];
+  return () => { for (const off of offs) off(); };
+}

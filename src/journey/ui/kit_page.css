@@ -1,0 +1,15 @@
+/* ?kit's journey section (#267). */
+#journey-kit { margin: 48px -18px 0; /* #kit's own padding */ padding: 24px; background: var(--j-dialog-foot); color: var(--on-glass); }
+.jk-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 22px; margin: 0 0 26px; }
+.jk-row > h3 { width: 100%; margin: 0; font-size: var(--text-s); color: var(--j-dim); }
+.jk-row figure { margin: 0; }
+.jk-row figcaption { margin-top: 8px; font-size: var(--text-xs); color: var(--j-dim); }
+.jk-wide { margin-inline: -24px; } .jk-wide > h3 { padding-inline: 24px; } /* a whole screen: the page's full width, and smaller when that is not enough (kit_page.js) */
+.jk-stage { position: relative; flex: none; overflow: hidden; transform: translateZ(0); }
+.jk-unsafe { position: absolute; inset: 0; border: solid rgba(var(--alert-rgb), 0.22); border-width: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); pointer-events: none; }
+.jk-rack { display: flex; gap: 6px; padding: 8px; }
+.jk-tabs { width: 270px; } .jk-tabs + .jk-tabs { width: 440px; }
+.jk-panel { width: 260px; padding: 20px; }
+.jk-bar { display: grid; gap: 10px; width: 590px; }
+.jk-badge { position: relative; width: 60px; height: 14px; }
+.jk-looks { display: flex; flex-wrap: wrap; gap: 6px; width: 800px; }

@@ -1,0 +1,15 @@
+A 9:16 full-figure character render of a rookie tank crew member for a game hangar screen, made to be cut out and placed over a hangar background.
+
+The subject is a new person: a young man of about twenty, just out of training, clean-shaven, with short dark brown hair that is mostly hidden by his helmet, brown eyes and a medium, light-brown olive skin tone, halfway between light and dark. He has an open, honest face, eager and determined but still a little unsure. His kit is new and barely worn.
+
+He wears a padded tanker helmet, properly on his head: soft olive-brown canvas with thick raised padded ribs running from front to back over the crown, a padded band across the forehead, round padded ear covers and a chin strap that hangs open at one side. It is a soft padded tanker helmet, not a steel helmet. Take only the shape and material of this helmet from image 2, without the goggles; do not take the face, the moustache or the dark grey background from image 2.
+
+Below the helmet he wears a plain olive field jacket, buttoned halfway over a dark grey-green t-shirt, an olive canvas belt with two pouches, and clean olive cargo trousers. He stands upright in a three-quarter view with his arms relaxed at his sides, chin slightly up, looking at the viewer.
+
+Keep the rendering style, the light, the framing and the scale of the figure of image 1 exactly: a realistic painted film-still look, soft painterly edges with no outlines, real skin texture, real fabric, muted natural colours, warm low evening light from the left with a soft warm rim on his shoulder. Take only the style, the light and the framing from image 1, not the man, his age, his beard, his eye patch, his cap, his leather jacket, his headphones or his crossed arms.
+
+The full figure shows from the top of the helmet down to just below the knees. He is centred, with a clear margin above the helmet and at both sides; the lower edge of the image cuts just below the knees.
+
+The whole background is one flat, even, pure magenta (#FF00FF), with no gradient, no ground shadow, no haze and no glow spilling onto it. There is no magenta or pink on the man himself. The helmet, jacket and pouches are blank and unmarked, with no badge and no patches.
+
+No text, no lettering, no numbers, no logos, no insignia, no badges, no flags, no rank marks, no watermark, no interface, no border.
