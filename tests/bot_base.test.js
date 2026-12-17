@@ -209,6 +209,44 @@ test('a Plant it has seen is the first goal of a strike when its fall switches s
   assert.ok(!goals(hidden).includes(hidden.plant.id), 'never seen: never named');
 });
 
+test('strikes do not all take the same road: some go round the middle to each side, some straight', () => {
+  const sides = new Set();
+  for (let seed = 1; seed <= 12; seed++) {
+    const m = staged();
+    for (const z of [132, 141, 150]) m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'light', x: 120, z, heading: 0 }));
+    const o = orders(m, 4, createBot(0, { seed })).find((k) => k.why === 'flank' || k.why === 'strike');
+    assert.ok(o, `seed ${seed}: they go`);
+    sides.add(o.why === 'strike' ? 'straight' : Math.sign(o.z - 141));
+  }
+  assert.deepEqual([...sides].sort(), [-1, 1, 'straight']);
+});
+
+test('money does not lie idle: where the model waits with more than 150K in hand, a Lynx or a Bison is bought', () => {
+  const m = staged({ time: 500 });
+  giveWorkshop(m, 0); giveTankWorks(m, 0); giveBuilding(m, 0, 'plant', hqOf(m, 0).x - 26, hqOf(m, 0).z);
+  ['mortar', 'mortar', 'light', 'lynx', 'buggy', 'buggy', 'salvage', 'light', 'lynx'].forEach((kind, k) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 112 + 6 * k, z: 141, heading: 0 })));
+  const bot = createBot(0, { seed: 1 });
+  let bought = null;
+  for (let i = 0; i < 30 * 30 && !bought; i++) { m.money[0] = 250000; m.time += SIM_DT; bought = bot.think(m).find((o) => o.type === 'buy' && (o.kind === 'lynx' || o.kind === 'heavy')) ?? null; }
+  assert.ok(bought && m.time < 510, `${bought?.kind} after ${(m.time - 500).toFixed(0)} s`);
+});
+
+test('a Jackal at half health that holds near home goes for repair, and not while an enemy is near', () => {
+  const at = (foe) => {
+    const m = staged({ money: 1e6, time: 420 }); // past the raids: one alone holds
+    giveWorkshop(m, 0); giveTankWorks(m, 0); giveBuilding(m, 0, 'plant', hqOf(m, 0).x - 26, hqOf(m, 0).z);
+    const t = createTank({ id: m.nextId++, side: 0, kind: 'light', x: 130, z: 141, heading: 0 });
+    t.hp = 0.5 * RULES.light.hp;
+    m.tanks.push(t);
+    if (foe) m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'salvage', x: 150, z: 141, heading: 0 })); // a Mule: near, and it does not shoot
+    let sent = false;
+    play(m, 15, () => sent ||= !!t.repair);
+    return sent;
+  };
+  assert.ok(at(false), 'sent for repair');
+  assert.ok(!at(true), 'not with an enemy beside it');
+});
+
 test('on a strike the Beetle shells the building the strike goes for, out of reach of the HQ\'s launcher', () => {
   const m = staged();
   const foe = hqOf(m, 1);
