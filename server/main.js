@@ -92,7 +92,9 @@ const defaultMonotonic = () => performance.now() / 1000;
  * null and so are the figures.
  */
 export function handleLoadRequest(req, res, battles) {
-  if (new URL(req.url, 'http://x').pathname !== '/load.json') return false;
+  let pathname;
+  try { pathname = new URL(req.url, 'http://x').pathname; } catch { return false; }
+  if (pathname !== '/load.json') return false;
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return true; }
   const body = JSON.stringify({ simDt: SIM_DT, budgetMs: Math.round(SIM_DT * 5e4) / 100, ...(battles ? battles.load() : { cap: 0, rooms: 0, windowSeconds: 0, byBattles: [] }) });
   res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });

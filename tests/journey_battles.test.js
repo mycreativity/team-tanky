@@ -344,7 +344,7 @@ test('one player, two devices: the search is on the one that asked last, and nev
   const a3 = env.join('Marten');
   assert.deepEqual(last(a3, 'found'), last(a2, 'found'), 'a reload or another device is never left behind');
   env.search(a3);
-  assert.deepEqual(last(a3, 'found'), last(a2, 'found'));
+  assert.deepEqual([last(a3, 'found'), last(a2, 'search')?.state], [last(a2, 'found'), 'stopped']);
   const { battle } = last(a3, 'found');
   for (const c of [a3, b]) env.ask(c, 'battle.ready', { battle });
   env.pass(3.1);
@@ -689,13 +689,16 @@ test('the result goes to every device of the player that is online', async (t) =
 });
 
 test('step times by the number of battles: kept in a ring of a fixed size, and only figures', async (t) => {
-  const load = createLoad(5);
-  for (const [n, ms] of [[1, 1], [1, 3], [2, 4], [1, 2], [2, 6], [2, 8], [3, 9]]) load.add(n, ms); // the first two fall out
-  assert.deepEqual(load.report(), [
+  const load = createLoad(5, 60);
+  for (const [n, ms] of [[1, 1], [1, 3], [2, 4], [1, 2], [2, 6], [2, 8], [3, 9]]) load.add(n, ms, 10); // the first two fall out
+  assert.deepEqual(load.report(70), [
     { battles: 1, steps: 1, meanMs: 2, p99Ms: 2, maxMs: 2 },
     { battles: 2, steps: 3, meanMs: 6, p99Ms: 8, maxMs: 8 },
     { battles: 3, steps: 1, meanMs: 9, p99Ms: 9, maxMs: 9 },
   ]);
+  load.add(1, 5, 69);
+  assert.deepEqual(load.report(71), [{ battles: 1, steps: 1, meanMs: 5, p99Ms: 5, maxMs: 5 }], 'only the last minutes');
+  assert.deepEqual(load.report(200), []);
   let clock = 0;
   const env = await setup(t, { clock: () => (clock += 0.5) });
   assert.deepEqual(env.m.load(), { cap: 20, rooms: 0, windowSeconds: 300, byBattles: [] });
@@ -707,4 +710,26 @@ test('step times by the number of battles: kept in a ring of a fixed size, and o
   assert.equal(figures.rooms, 2);
   assert.deepEqual(figures.byBattles.map((x) => [x.battles, x.meanMs, x.maxMs]), [[1, 0.5, 0.5], [2, 0.5, 0.5]]);
   assert.ok(figures.byBattles[1].steps >= 29);
+  env.win(last(a, 'full').match, 0);
+  env.pass(301);
+  assert.deepEqual(env.m.load().byBattles.map((x) => x.battles), [1], 'the steps of more than 5 minutes ago are gone');
+});
+
+test('two devices on one seat when the battle starts: both in the room on the same side; one drops, the seat is still there', async (t) => {
+  const env = await setup(t, { cap: 1 });
+  const a = env.join('Marten'), b = env.join('Raven');
+  env.search(a); env.search(b);
+  const a2 = env.join('Marten');
+  const { battle, side } = last(a, 'found');
+  assert.equal(last(a2, 'found').battle, battle);
+  for (const c of [a, b]) env.ask(c, 'battle.ready', { battle });
+  env.pass(COUNTDOWN_MS / 1000 + 0.1);
+  assert.deepEqual([last(a, 'full')?.side, last(a2, 'full')?.side, last(b, 'full')?.side], [side, side, 1 - side]);
+  env.drop(a);
+  env.pass(ABANDONED + 5);
+  const c = env.join('Otter');
+  env.search(c, 'computer');
+  env.pass(0.5);
+  assert.equal(last(c, 'search').state, 'busy', 'a2 is still there: the battle keeps its place');
+  assert.equal(env.m.battles[0].id, battle);
 });

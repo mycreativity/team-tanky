@@ -19,7 +19,8 @@
 // Countdown: nobody can stop it. At zero both are seated (also one who just dropped) and the first full state starts them together.
 // Running. A seat stays the player's until the battle ends; the battle goes on without its players (no RULES.abandonTime). A hello whose
 //   `resume.match` is the battle (the id of `found` is also the match's id) is seated at once; any other hears of it in its welcome
-//   (Running) and asks battle.back. A new connection of a player in 'found' or 'countdown' gets `found` (and `countdown`) after its welcome. Two devices of one player may both be seated. Giving up or leaving: a defeat, reason 'left'.
+//   (Running) and asks battle.back. A new connection of a player in 'found' or 'countdown' gets `found` (and `countdown`) after
+//   its welcome. Two devices of one player may both be seated. Giving up or leaving: a defeat, reason 'left'.
 // Over. `result` goes to every connection of the player that is online, and in every welcome until result.seen (the newest MAX_RESULTS;
 //   older ones count as seen). A store that fails is tried again every second; meanwhile nothing is sent.
 // stop() (the server goes down): every running battle ends as a draw with reason 'server', stored before the sockets close.
@@ -283,7 +284,7 @@ export function createManager({
     });
   }
   const live = new Set(); // the connections the journey has now
-  const load = createLoad(Math.round(LOAD_WINDOW * 30));
+  const load = createLoad(Math.round(LOAD_WINDOW * 30) + 300); // 30 steps a second, and room for a loop that catches up
 
   function tick() {
     const t = now();
@@ -399,10 +400,10 @@ export function createManager({
       const t0 = clock();
       let n = 0;
       for (const b of [...battles.values()]) if (b.stage === 'running') { n++; inRoom(b, (lobby) => lobby.step()); }
-      if (n) load.add(n, clock() - t0);
+      if (n) load.add(n, clock() - t0, now());
     },
     /** The step times by the number of battles that ran in them (/load.json). */
-    load: () => ({ cap, rooms: [...battles.values()].filter((b) => b.stage === 'running').length, windowSeconds: LOAD_WINDOW, byBattles: load.report() }),
+    load: () => ({ cap, rooms: [...battles.values()].filter((b) => b.stage === 'running').length, windowSeconds: LOAD_WINDOW, byBattles: load.report(now()) }),
     tick,
 
     /** The server goes down: no search, no new battle; what runs ends without a defeat and is stored. Then close the sockets. */
@@ -430,17 +431,21 @@ export function createManager({
 }
 
 /**
- * The last `size` step times with the number of battles of each step, in a ring: nothing is made per step. report() groups them by that
- * number: [{battles, steps, meanMs, p99Ms, maxMs}].
+ * The last `size` step times with the number of battles of each step and when it was (seconds), in a ring: nothing is made per step.
+ * report(t) groups the steps of the last `window` seconds before `t` by that number: [{battles, steps, meanMs, p99Ms, maxMs}].
  */
-export function createLoad(size) {
-  const ms = new Float32Array(size), count = new Uint16Array(size);
+export function createLoad(size, window = LOAD_WINDOW) {
+  const ms = new Float32Array(size), count = new Uint16Array(size), at = new Float64Array(size);
   let next = 0, filled = 0;
   return {
-    add(battles, time) { ms[next] = time; count[next] = Math.min(65535, battles); next = (next + 1) % size; filled = Math.min(size, filled + 1); },
-    report() {
+    add(battles, time, t) { ms[next] = time; count[next] = Math.min(65535, battles); at[next] = t; next = (next + 1) % size; filled = Math.min(size, filled + 1); },
+    report(t) {
       const by = new Map();
-      for (let i = 0; i < filled; i++) { if (!by.has(count[i])) by.set(count[i], []); by.get(count[i]).push(ms[i]); }
+      for (let i = 0; i < filled; i++) {
+        if (t - at[i] > window) continue;
+        if (!by.has(count[i])) by.set(count[i], []);
+        by.get(count[i]).push(ms[i]);
+      }
       const r2 = (v) => Math.round(v * 100) / 100;
       return [...by].sort((a, b) => a[0] - b[0]).map(([battles, list]) => {
         list.sort((a, b) => a - b);
