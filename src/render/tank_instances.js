@@ -13,7 +13,7 @@
 // the nearest few to the camera focus stay in the casters; the rest keep their blob. A tank keeps its slot until it is
 // clearly farther than the cut-off, and the cap switches on above the threshold and off a little below it.
 //
-// LOD (lodLevel): THREE.LOD's choice for a near and a far level (LOD.update, three r160), with its hysteresis: the far
+// LOD (lodLevel; lodLevels for a model with a medium level, #238): THREE.LOD's choice for a near and a far level (LOD.update, three r160), with its hysteresis: the far
 // model is taken at `distance` from the camera (divided by the camera's zoom) and kept until 5 % nearer than that.
 
 /** Stable slots, lowest free first: alloc() -> index, free(index), `capacity` (the highest index handed out + 1), `used`. */
@@ -73,6 +73,20 @@ export function lodLevel(cameraDistance, current, distance, hysteresis = 0.05) {
   let d = distance;
   if (current === 1) d -= d * hysteresis;
   return cameraDistance >= d ? 1 : 0;
+}
+
+/**
+ * The level of a model with three levels or more (#238): near 0, medium 1, far 2. `edges` are the distances (ascending)
+ * where level 1, 2, ... start; each has its own hysteresis band as lodLevel's: a level is kept until `hysteresis` nearer than
+ * its edge. One edge is lodLevel. No edges: level 0.
+ */
+export function lodLevels(cameraDistance, current, edges, hysteresis = 0.05) {
+  let level = 0;
+  for (let i = 0; i < edges.length; i++) {
+    const edge = current > i ? edges[i] - edges[i] * hysteresis : edges[i];
+    if (cameraDistance >= edge) level = i + 1; else break;
+  }
+  return level;
 }
 
 /** Live tanks above `threshold` cap the casters; the cap lifts again at `threshold - COUNT_MARGIN`. */

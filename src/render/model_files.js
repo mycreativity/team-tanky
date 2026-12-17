@@ -4,7 +4,8 @@
 //   assets/models/units/<id>/<id>_lod<N>_mask.png    a mask is named after the level it was baked for (lod2 uses lod1's)
 //   assets/models/buildings/<id>/...                 the same for buildings
 //   assets/ui/units/<id>.png, assets/ui/buildings/<id>.png   the buy pictures
-// lod0 is the most detailed (hub), lod1 the match model, lod2 the far one. The tools/blender/kit scripts write the same
+// lod0 is the most detailed (hub), lod1 the match model, lod2 the far one; a model in LOD3 (below) has a third match level
+// (#238): lod1 near, lod2 medium, lod3 far. The tools/blender/kit scripts write the same
 // paths (kit/model_files.py). A "name" below is the path under assets/models/ without its extension: the key of the
 // loaded models and masks, and `assets/models/${name}.glb` / `.png` the file.
 
@@ -12,7 +13,20 @@
 export const UNITS = 'units';
 export const BUILDINGS = 'buildings';
 
-/** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1 or 2. */
+/**
+ * The models with a third match level (#238): lod1 near, lod2 medium, lod3 far. The one place that says so, so the game never
+ * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `workshop`, `turret_gun`); the kit's
+ * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal). None yet.
+ */
+export const LOD3 = Object.freeze({ [UNITS]: Object.freeze([]), [BUILDINGS]: Object.freeze([]) });
+/** True when the model `id` of `group` has an lod3. `declared` is LOD3's shape; only the tests give another. */
+export const hasLod3 = (group, id, declared = LOD3) => (declared[group] ?? []).includes(id);
+/** The match levels of a model, near first: [1, 2], or [1, 2, 3] with an lod3. */
+export const matchLevels = (group, id, declared = LOD3) => (hasLod3(group, id, declared) ? [1, 2, 3] : [1, 2]);
+/** The names of the match models (near, medium or far, ...) of a model: what the loader fetches. */
+export const matchModelNames = (group, id, declared = LOD3) => matchLevels(group, id, declared).map((lod) => modelName(group, id, lod));
+
+/** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1, 2 or 3. */
 export const modelName = (group, id, lod) => `${group}/${id}/${id}_lod${lod}`;
 /** The name of the mask baked for a level: `units/heavy/heavy_lod1_mask`. */
 export const maskName = (group, id, lod) => `${modelName(group, id, lod)}_mask`;

@@ -279,12 +279,13 @@ SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
 
 
 def lod_of(name):
-    """The level of an exported name: `tank_x_hub` 0, `tank_x` 1, `tank_x_far` 2 (this file's own names; the files are models/units/<id>/<id>_lod<N>)."""
-    return 0 if name.endswith("_hub") else 2 if name.endswith("_far") else 1
+    """The level of an exported name: `tank_x_hub` 0, `tank_x` 1, `tank_x_far` 2, `tank_x_far3` 3 (this file's own names; the files are
+    models/units/<id>/<id>_lod<N>). A kind has a `_far3` only when it declares an lod3 (model_files.py LOD3; then `_far` is its medium model)."""
+    return 0 if name.endswith("_hub") else 3 if name.endswith("_far3") else 2 if name.endswith("_far") else 1
 
 
 def kind_of(name):
-    return name[:-4] if name.endswith(("_hub", "_far")) else name
+    return name[:-5] if name.endswith("_far3") else name[:-4] if name.endswith(("_hub", "_far")) else name
 
 
 def unit_glb(name):
@@ -297,7 +298,8 @@ HUB_KINDS = ["tank_heavy"]  # #196: kinds with a third, hub level of detail (<id
 HUB_DIGITS_SCALE = 4  # #196: units/_shared/digits_lod0.png, the digit atlas 4 times larger (1024 x 128), for the hub screens
 HUB_LIMITS = {"tank_heavy": 16000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: 16 000, was 12 000)
 HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
-NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
+LOD3_KINDS = [k for k in KINDS if mf.has_lod3(mf.UNITS, mf.unit_id(k))]  # #238: kinds with a third match level, `_far3` (its limit: model_files.py LOD3)
+NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
           "tank_lynx": (4000, 800), "tank_artillery": (4000, 800)}
@@ -2726,7 +2728,9 @@ _BUILT = {}
 
 def built(kind, far=False, hub=False):
     """build_kind, once per (kind, far); a kind in MASKED is built near and far together and
-    unwrapped into its mask's two regions (paint_mask.unwrap). `hub` (a kind in HUB_KINDS): the hub model, built on
+    unwrapped into its mask's two regions (paint_mask.unwrap). `far` 3 (#238, a kind in LOD3_KINDS): the lod3, built with `far` 3 (the
+    builders read any true `far` as far, so until a builder checks `far == 3` it is the lod2 shape; their limit says whether it is
+    small enough) and unwrapped into its own half of the far region (paint_mask.split_far; lod2 gets the other half), so lod3 reads lod1's mask with its own marks. `hub` (a kind in HUB_KINDS): the hub model, built on
     its own and unwrapped into the whole of its own mask (paint_mask.HUB_REGION, HUB_MASK_SIZE px)."""
     if hub:
         if (kind, "hub") not in _BUILT:
@@ -2734,9 +2738,12 @@ def built(kind, far=False, hub=False):
             paint_mask.unwrap([geo for _, geo, _ in _BUILT[(kind, "hub")][0]], paint_mask.HUB_REGION, HUB_MASK_SIZE,
                               pack=paint_mask.pack_skyline)
         return _BUILT[(kind, "hub")]
+    if far == 3 and kind not in LOD3_KINDS:
+        raise ValueError("%s declares no lod3 (model_files.py LOD3)" % kind)
     if (kind, far) not in _BUILT:
         if kind in MASKED:
-            for f, region in ((False, paint_mask.NEAR_REGION), (True, paint_mask.FAR_REGION)):
+            far_region, far3_region = paint_mask.split_far(paint_mask.FAR_REGION) if kind in LOD3_KINDS else (paint_mask.FAR_REGION, None)
+            for f, region in ((False, paint_mask.NEAR_REGION), (True, far_region), *(((3, far3_region),) if kind in LOD3_KINDS else ())):
                 _BUILT[(kind, f)] = build_kind(kind, f)
                 paint_mask.unwrap([geo for _, geo, _ in _BUILT[(kind, f)][0]], region)
         else:
@@ -2765,12 +2772,13 @@ def bake_masks(kinds):
         if kind not in MASKED:
             continue
         near, far = ([geo for _, geo, _ in built(kind, f)[0]] for f in (False, True))
-        img = paint_mask.bake_mask(near, far, kind, mask_path(kind))
+        far3 = [geo for _, geo, _ in built(kind, 3)[0]] if kind in LOD3_KINDS else ()  # #238: its own half of the far region
+        img = paint_mask.bake_mask(near, far, kind, mask_path(kind), far3=far3)
         os.makedirs(SHOT_DIR, exist_ok=True)
         paint_mask.write_preview(os.path.join(SHOT_DIR, kind + "_mask_channels.png"), img)
 
 
-def make_tank(kind, far=False, prefix="", colours=None, hub=False):
+def make_tank(kind, far=False, prefix="", colours=None, hub=False):  # far: False near, True lod2, 3 lod3 (#238)
     """Blender objects for one tank: hull, turret (child of hull), gun (child of turret), muzzle
     (an empty, child of gun). `colours` paints it for a side (check images only); `hub` the hub model. Returns (root, objects)."""
     parts, tip = built(kind, far, hub)
@@ -2804,15 +2812,25 @@ def remove_tank(objs):
     kit.remove_objects(meshes)
 
 
+def limit_of(name):
+    """The triangle limit of an exported name: the hub's, the lod3's (model_files.py LOD3), or LIMITS' near or far."""
+    kind, lod = kind_of(name), lod_of(name)
+    if lod == 0:
+        return HUB_LIMITS[kind]
+    if lod == 3:
+        return mf.lod3_limit(mf.UNITS, mf.unit_id(kind))
+    return LIMITS[kind][1 if lod == 2 else 0]
+
+
 def verify(names):
     print("\n%-22s %6s %6s  %s" % ("file", "tris", "limit", "size (glTF x, y, z) / nodes"))
     ok = True
     for name in names:
-        far, hub = name.endswith("_far"), name.endswith("_hub")
+        hub = name.endswith("_hub")
         js, _ = kit.read_glb(unit_glb(name))
         info = kit.inspect_glb(unit_glb(name))
         problems = []
-        lim = HUB_LIMITS[name[:-4]] if hub else LIMITS[name[:-4] if far else name][1 if far else 0]
+        lim = limit_of(name)
         if info["tris"] > lim:
             problems.append("over triangle limit")
         if info["materials"] != 1:
@@ -2820,7 +2838,7 @@ def verify(names):
         if info["textures"]:
             problems.append("has textures")
         names_ = sorted(n.get("name") for n in js["nodes"])
-        kind = name[:-4] if far or hub else name
+        kind = kind_of(name)
         if names_ != sorted(["gun", "hull", "muzzle", "turret"] + list(EXTRA.get(kind, {}))):
             problems.append("nodes %s" % names_)
         for mname, mi in sorted(info["meshes"].items()):
@@ -3129,6 +3147,12 @@ def run(kinds, cam=None, render=None):
             kit.export(objs, unit_glb(name), texcoords=kind in MASKED)
             remove_tank(objs)
             names.append(name)
+    for kind in kinds:  # #238: the third match level of the kinds that declare one
+        if kind in LOD3_KINDS:
+            _, objs = make_tank(kind, 3)
+            kit.export(objs, unit_glb(kind + "_far3"), texcoords=kind in MASKED)
+            remove_tank(objs)
+            names.append(kind + "_far3")
     # #196: the hub models last, after every match file, so nothing they add changes those
     if any(kind in HUB_KINDS for kind in kinds):
         paint_mask.bake_digits(mf.shared_png("digits_lod0.png"), scale=HUB_DIGITS_SCALE)
@@ -3162,8 +3186,14 @@ def save_blend(path, kinds, cam=None):
                 for o in row:
                     if o.type == "MESH":
                         o.data.materials[0] = mask_material(kind, "west")
+            if kind in LOD3_KINDS:  # #238: the lod3 beside the far one, with the same mask
+                l3 = place(kind, (15, i * 9, 0), math.radians(212), far=3, prefix="rl3%d_" % i, colours=tint)
+                for o in l3:
+                    if o.type == "MESH":
+                        o.data.materials[0] = mask_material(kind, "west")
+                row += l3
             if kind in HUB_KINDS:  # #196: the hub model at the row's right end, with its own mask
-                hub_row = place(kind, (15, i * 9, 0), math.radians(212), prefix="rh%d_" % i, colours=tint, hub=True)
+                hub_row = place(kind, (25 if kind in LOD3_KINDS else 15, i * 9, 0), math.radians(212), prefix="rh%d_" % i, colours=tint, hub=True)
                 for o in hub_row:
                     if o.type == "MESH":
                         o.data.materials[0] = mask_material(kind, "west", hub=True)
