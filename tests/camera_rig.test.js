@@ -19,7 +19,7 @@ import {
   createCameraGround, propShapes, shapeHeightAt, radialProfile, MOVER_HEIGHT, PROFILE_STEP,
 } from '../src/render/camera_ground.js';
 import {
-  focusBlend, focusRange, cameraClearance, clearanceDisc, solveDistance, FOLLOW_FULL, FOLLOW_NONE, FIELD_OVERHANG, FIELD_MARGIN,
+  focusBlend, focusRange, cameraClearance, clearanceDisc, solveDistance, FOLLOW_FULL, FOLLOW_NONE, FIELD_OVERHANG,
 } from '../src/render/camera_math.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -540,41 +540,33 @@ test('the clearance looks at the ground the turned view has behind and before it
 const VALLEY = { minX: 0, minZ: 0, maxX: 460, maxZ: 295 }, FIELD = { minX: 25, maxX: 435, minZ: 25, maxZ: 270 };
 const valleyRig = (aspect, yaw, phone = true) => {
   const zoom = zoomLimits(phone, { field: FIELD });
-  return createCameraRig(aspect, VALLEY, { focusY: 3, focusBounds: FIELD, overhang: FIELD_OVERHANG, margin: FIELD_MARGIN, minViewWidth: zoom.min, maxViewWidth: zoom.max, yaw });
+  return createCameraRig(aspect, VALLEY, { focusY: 3, focusBounds: FIELD, overhang: FIELD_OVERHANG, minViewWidth: zoom.min, maxViewWidth: zoom.max, yaw });
 };
 
-test('focusRange: the whole field close in, less of it as the view widens, its middle when the view is wider than that', () => {
-  assert.deepEqual(focusRange(25, 270, 60, 60), [25, 270]);
-  assert.deepEqual(focusRange(25, 270, 120, 60), [25, 270]);
-  assert.deepEqual(focusRange(25, 270, 130, 60), [30, 265]);
-  assert.deepEqual(focusRange(25, 270, 280, 60), [105, 190]);
-  assert.deepEqual(focusRange(25, 270, 800, 60), [147.5, 147.5]);
+test('focusRange: room for the view on both sides, the focus stays on the field, a view too long shows as much past both ends', () => {
+  assert.deepEqual(focusRange(25, 270, -3, -3), [25, 270]);
+  assert.deepEqual(focusRange(25, 270, 57, 57), [82, 213]);
+  assert.deepEqual(focusRange(25, 435, 22, 42), [47, 393]);
+  assert.deepEqual(focusRange(25, 270, 400, 400), [147.5, 147.5]);
+  const [mid] = focusRange(0, 100, 50, 90);
+  assert.equal(0 - (mid - 50), (mid + 90) - 100);
 });
 
-test('the focus range on a field at 60, 130 and 280 m, from both sides: at most 60 m beside the field on the centre line', () => {
-  assert.equal(FIELD_OVERHANG, 60);
-  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
-    for (const [width, z0, z1] of [[60, 25, 270], [130, 30, 265], [280, 105, 190]]) {
-      const rig = valleyRig(PHONE, yaw);
-      place(rig, -1000, -1000, width);
-      assert.deepEqual([rig.focus.x, rig.focus.z], [25, z0], `${width} m at yaw ${yaw}`);
-      place(rig, 1000, 1000, width);
-      assert.deepEqual([rig.focus.x, rig.focus.z], [435, z1], `${width} m at yaw ${yaw}`);
-    }
-  }
-});
-
-test('a tall phone (2.4 : 1) at the widest zoom beside the border: the centre line ends at most 60 m outside the field', () => {
-  for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
-    const rig = valleyRig(WIDE_PHONE, yaw);
-    rig.zoomAt(1e-3, null);
-    assert.equal(rig.viewWidth, 280);
-    for (const way of [-1, 1]) {
-      for (let i = 0; i < 60; i++) rig.panByPixels(40 * way, 0, 936, 390);
-      for (const px of [0, 936]) {
-        const p = rig.focusPlanePoint(px, 195, 936, 390);
-        assert.ok(p.z >= FIELD.minZ - 60 - 1e-6 && p.z <= FIELD.maxZ + 60 + 1e-6, `yaw ${yaw}, pan ${way}: the centre line reaches z ${p.z}`);
-      }
+test('panning a field into any corner, at any zoom, from both sides: the screen\'s middle row and column end at most 8 m outside it, 1 m at the bottom (#229)', () => {
+  assert.deepEqual(FIELD_OVERHANG, { side: 8, ahead: 8, behind: 1 });
+  for (const aspect of [PHONE, WIDE_PHONE, LAPTOP]) for (const yaw of [-Math.PI / 2, Math.PI / 2]) for (const width of [50, 90, 130, 200]) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const rig = valleyRig(aspect, yaw);
+      place(rig, 1000 * sx, 1000 * sz, width);
+      const ends = [[0, 0.5], [1, 0.5], [0.5, 0], [0.5, 1]].map(([u, v]) => rig.focusPlanePoint(u * 1000, v * 1000, 1000, 1000));
+      const bottom = ends[3].x, past = yaw < 0 ? FIELD.minX - bottom : bottom - FIELD.maxX; // -PI/2 looks east: the bottom is west
+      assert.ok(past <= 1 + 1e-6, `${width} m, yaw ${yaw}: ${past} m past the field at the bottom`);
+      const x = ends.map((p) => p.x), z = ends.map((p) => p.z), at = `${width} m, yaw ${yaw}, aspect ${aspect}, corner ${sx} ${sz}`;
+      assert.ok(Math.min(...x) >= FIELD.minX - 8 - 1e-6 && Math.max(...x) <= FIELD.maxX + 8 + 1e-6, `${at}: x ${Math.min(...x)} to ${Math.max(...x)}`);
+      assert.ok(Math.min(...z) >= FIELD.minZ - 8 - 1e-6 && Math.max(...z) <= FIELD.maxZ + 8 + 1e-6, `${at}: z ${Math.min(...z)} to ${Math.max(...z)}`);
+      // and no closer than the edge itself: the rim can be brought into view on every side
+      assert.ok(sx < 0 ? Math.min(...x) <= FIELD.minX : Math.max(...x) >= FIELD.maxX, `${at}: the end of x in view`);
+      assert.ok(sz < 0 ? Math.min(...z) <= FIELD.minZ : Math.max(...z) >= FIELD.maxZ, `${at}: the side in view`);
     }
   }
 });
@@ -584,7 +576,7 @@ test('zooming in beside the border of a field keeps the ground under the fingers
     for (const [fx, fz] of [[25, 25], [435, 270], [230, 25], [230, 270]]) {
       for (const [px, py] of [[422, 195], [600, 120], [200, 300]]) {
         const rig = valleyRig(PHONE, yaw);
-        place(rig, fx, fz, 240);
+        place(rig, fx, fz, 190);
         const p = rig.focusPlanePoint(px, py, SIZE.w, SIZE.h);
         if (p.x < FIELD.minX || p.x > FIELD.maxX || p.z < FIELD.minZ || p.z > FIELD.maxZ) continue;
         rig.zoomAt(1.5, p);
@@ -595,54 +587,45 @@ test('zooming in beside the border of a field keeps the ground under the fingers
   }
 });
 
-test('zoomLimits: a phone sees at most 280 m on a level with a field, 350 m on any other', () => {
-  assert.deepEqual(zoomLimits(true, { field: FIELD }), { min: 30, max: 280 });
+test('zoomLimits: 50 to 200 m on a level with a field, on every device (#229)', () => {
+  for (const phone of [true, false]) assert.deepEqual(zoomLimits(phone, { field: FIELD }), { min: 50, max: 200 });
   assert.equal(zoomLimits(true, { field: null }), ZOOM_LIMITS.phone);
-  assert.equal(zoomLimits(false, { field: FIELD }), ZOOM_LIMITS.desktop);
+  assert.equal(zoomLimits(false, { field: null }), ZOOM_LIMITS.desktop);
 });
 
-test('the widest zoom on a desktop is the field across the screen plus 200 m, at either yaw; a level without a field keeps its own', async () => {
-  assert.equal(FIELD_MARGIN, 200);
-  for (const aspect of [LAPTOP, PHONE]) {
-    const rig = valleyRig(aspect, -Math.PI / 2, false);
-    for (const [yaw, width] of [[-Math.PI / 2, 445], [Math.PI / 2, 445], [0, Math.min(610, valleyWhole(aspect))]]) {
-      rig.setYaw(yaw);
-      assert.ok(Math.abs(rig.maxViewWidth - width) < 1e-6, `yaw ${yaw}: ${rig.maxViewWidth}`);
-      rig.setAspect(aspect);
-      rig.zoomAt(1e-3, null);
-      assert.ok(Math.abs(rig.viewWidth - width) < 1e-6);
-    }
-    rig.setYaw(Math.PI / 2);
+test('the zoom on a field ends at 50 and 200 m at any yaw and aspect; aiming lifts the widest to the whole level', () => {
+  for (const aspect of [LAPTOP, PHONE]) for (const yaw of [-Math.PI / 2, Math.PI / 2, 0]) {
+    const rig = valleyRig(aspect, yaw, false);
+    rig.zoomAt(1e-3, null);
+    assert.equal(rig.viewWidth, 200);
+    rig.zoomAt(1e3, null);
+    assert.equal(rig.viewWidth, 50);
     rig.liftWidthCap(true); // a Scorpion aims: the whole level
-    assert.ok(rig.maxViewWidth > 445);
+    assert.ok(rig.maxViewWidth > 300);
     rig.liftWidthCap(false);
-    assert.ok(Math.abs(rig.maxViewWidth - 445) < 1e-6);
+    assert.equal(rig.maxViewWidth, 200);
   }
-  assert.equal(valleyRig(PHONE, Math.PI / 2).maxViewWidth, 280);
 });
-/** The width that shows all of VALLEY along -Z: what limits a level without a margin. */
-function valleyWhole(aspect) { return createCameraRig(aspect, VALLEY, { focusY: 3 }).maxViewWidth; }
 
-test('on purpose: pinching out beside the border of a field slides the view towards the field, without a jump, and not at all far from the border', () => {
+test('on purpose: pinching out beside the border of a field slides the view inwards, without a jump, and not at all far from the border', () => {
   for (const yaw of [-Math.PI / 2, Math.PI / 2]) {
     /** Pinches out from 60 m to the widest in steps of 1 % about the screen centre; how far the focus slid in each step. */
     const slides = (z) => {
       const rig = valleyRig(PHONE, yaw);
       place(rig, 230, z, 60);
       const out = [];
-      while (rig.viewWidth < 280 - 1e-6) {
+      while (rig.viewWidth < 200 - 1e-6) {
         const before = { ...rig.focus }, w = rig.viewWidth;
         rig.zoomAt(1 / 1.01, rig.focusPlanePoint(SIZE.w / 2, SIZE.h / 2, SIZE.w, SIZE.h));
-        assert.ok(Math.abs(rig.focus.x - before.x) < 1e-6, 'never along the view');
         out.push({ by: rig.focus.z - before.z, wider: rig.viewWidth - w });
       }
       return { out, end: rig.focus.z };
     };
-    for (const [z, inward, end] of [[25, 1, 105], [60, 1, 105], [270, -1, 190]]) {
+    for (const [z, inward, end] of [[25, 1, 117], [60, 1, 117], [270, -1, 178]]) {
       const s = slides(z);
       assert.ok(Math.abs(s.end - end) < 1e-6, `from z ${z} to ${s.end}`);
       for (const { by, wider } of s.out) assert.ok(by * inward >= -1e-6 && Math.abs(by) <= wider / 2 + 1e-6, `from z ${z}: a step ${wider} m wider slid ${by} m`);
     }
-    for (const z of [105, 147, 190]) for (const { by } of slides(z).out) assert.ok(Math.abs(by) < 1e-6, `from z ${z}: slid ${by} m`);
+    for (const z of [117, 147, 178]) for (const { by } of slides(z).out) assert.ok(Math.abs(by) < 1e-6, `from z ${z}: slid ${by} m`);
   }
 });

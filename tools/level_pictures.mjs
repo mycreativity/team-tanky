@@ -27,6 +27,10 @@ const HIDE = `(async () => {
   document.head.append(style);
   if (tanky.sandbox?.tanks?.group) tanky.sandbox.tanks.group.visible = false;
   if (tanky.sandbox?.combat?.group) tanky.sandbox.combat.group.visible = false;
+  const at = new URLSearchParams(location.search).get('view').split(',').map(Number);
+  tanky.rig.liftWidthCap(true); // wider than a player may zoom
+  tanky.rig.viewWidth = at[2]; tanky.rig.focus.x = at[0]; tanky.rig.focus.z = at[1];
+  tanky.rig.update();
   (await import('/src/render/stage.js')).hazeUniforms.uFogAmt.value = 0; // no fog of war on a card
   tanky.render();
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
