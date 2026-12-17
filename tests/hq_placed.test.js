@@ -91,7 +91,7 @@ test('canPlace: {ok, reason, cells}; the cells are the squares in the way', () =
   assert.equal(canPlace(m, 0, 'hq', x, z, 4).reason, 'kind');
   const turret = giveBuilding(m, 0, 'gunTurret', x + 4, z, 0);
   const r = canPlace(m, 0, 'hq', x, z, 0);
-  assert.equal(r.ok, false); assert.equal(r.reason, 'blocked');
+  assert.equal(r.ok, false); assert.equal(r.reason, 'building', 'an own building: its own reason (#236)');
   assert.ok(r.cells.length > 0 && r.cells.length < 48, 'only the squares in the way');
   for (const c of r.cells) assert.ok(baseDistance(turret, c.x, c.z) <= 2, 'each by the turret');
   assert.equal(canPlace(m, 0, 'hq', 32, z, 0).reason, 'water', 'the beach');
