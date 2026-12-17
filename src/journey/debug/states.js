@@ -31,9 +31,21 @@ export const COMMANDER = player({
 
 const online = (p, over = {}) => ({ conn: 'online', catalog: CATALOG, player: p, ...over });
 
+// The hangar's units as in the design's pictures (art/brand-v2/render/README.md): `stage` (stage/parking.js applyMadeStage).
+const NEW_BAYS = KNOWN(['buggy', 'salvage', 'mortar', 'lynx']), FULL_BAYS = KNOWN(['salvage', 'artillery', 'light', 'lynx']);
+const ANCHOR = { sticker: 'anchor', camo: 'woodland' };
+const stageOnly = (stage, p = COMMANDER) => ({ route: 'stage', state: online(p), stage });
+
 export const STATES = {
-  J03a: { route: 'hangar', state: online(ROOKIE) },
-  J03b: { route: 'hangar', state: online(COMMANDER) },
+  J03a: { route: 'hangar', state: online(ROOKIE), stage: { show: 'light', parked: NEW_BAYS, look: ANCHOR } },
+  J03b: { route: 'hangar', state: online(COMMANDER), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
+  J03d: { route: 'hangar', state: online(ROOKIE), stage: { show: 'light', by: 'drive', at: 1014, parked: NEW_BAYS, look: ANCHOR } },
+  'J03a-stage': stageOnly({ show: 'light', parked: NEW_BAYS, look: ANCHOR }, ROOKIE),
+  'J03b-stage': stageOnly({ show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
+  'J03d-stage': stageOnly({ show: 'light', by: 'drive', at: 1014, parked: NEW_BAYS, look: ANCHOR }, ROOKIE),
+  'J04e-stage': stageOnly({ frame: 'unit', show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
+  'J04h-stage': stageOnly({ frame: 'unit', from: 'heavy', show: 'mortar', by: 'lift', at: 170, parked: FULL_BAYS, look: ANCHOR }),
+  'J05a-stage': stageOnly({ frame: 'look', show: 'heavy', parked: FULL_BAYS, look: { sticker: 'wolf', camo: 'woodland' } }),
   J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })) },
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
 };

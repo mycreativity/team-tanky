@@ -14,6 +14,8 @@ import { createView } from './view.js';
 import { createHost } from './host.js';
 import { SCREENS } from './screens/index.js';
 import { pickStage } from './stage/index.js';
+import { hangarUnits, readLast, applyMadeStage } from './stage/parking.js';
+import { PIXEL_RATIO_CAP } from '../render/quality.js';
 import { h, strip, createToast } from './ui/index.js';
 import * as ui from './ui/index.js';
 import { createLoadingScreen } from '../ui/loading_screen.js';
@@ -47,6 +49,7 @@ let host = null, loading = null; // made for the first battle
 let fighting = false;
 let held = false; // a server bundle that is broken, or on another protocol: no battle
 let link = null;
+let theStage = null;
 
 // The app (platform/live_update.js). A bundle that never says it works is rolled back by the plugin, so that is said only once the first
 // screen shows (`shown`), never by a page that fails before it. With or without a connection, so well inside the plugin's 30 s.
@@ -113,7 +116,14 @@ async function boot() {
     link.on('restart', () => renew(false));
     link.on('outdated', () => renew(true));
   }
-  const stage = await pickStage({ root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still: params.get('stage') === 'placeholder' });
+  const still = params.get('stage') === 'placeholder';
+  if (!still && !host) { try { makeHost({ stage: null }); } catch (err) { console.warn('no renderer:', err); } } // the hangar draws with the battle's renderer (#272)
+  const stage = await pickStage({
+    root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still,
+    renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches,
+    maxRatio: host ? PIXEL_RATIO_CAP[host.page.quality.resolution] ?? 2 : 2,
+  });
+  theStage = stage;
   const actions = createActions({ store, link, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.') });
   if (!made) newPlayers({ store, actions, toast });
   const router = createRouter({
@@ -137,14 +147,25 @@ async function boot() {
   notes.append(lost);
   if (code || params.has('debug')) window.tankyJourney = { store, router, stage, link, actions, get host() { return host ?? makeHost({ stage }); } };
 
-  const firstUnit = (s) => s.player?.loadout.find(Boolean) ?? 'light'; // provisional: #274 turns the whole loadout round
-  stage.show(firstUnit(store.get()), { by: 'stand' });
-  store.on(firstUnit, (kind) => stage.show(kind, { by: 'stand' }));
   const route = made?.route ?? 'hangar';
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
+  // Provisional until #274: the turntable and the bays from the loadout (stage/parking.js), the look from the player.
+  const hangar = (s) => hangarUnits(s.player?.loadout ?? [], readLast());
+  const first = made?.stage ?? null;
+  const stageShown = first ? applyMadeStage(stage, first) : stage.show(hangar(store.get()).table, { by: 'drive' });
+  if (!first) {
+    stage.setParked(hangar(store.get()).parked);
+    store.on((s) => hangar(s).parked.join(), () => stage.setParked(hangar(store.get()).parked));
+    store.on((s) => hangar(s).table, (kind) => stage.show(kind, { by: 'stand' }));
+    const lookOf = (s) => `${s.player?.sticker}|${s.player?.camo}`;
+    const setLook = () => { const p = store.get().player; if (p) stage.setLook({ sticker: p.sticker, camo: p.camo }); };
+    setLook();
+    store.on(lookOf, setLook);
+  }
   shown();
   if (made?.over) router.dialog(made.over.route, made.over.params);
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  if (made) await stageShown; // a picture of a made-up screen shows the units
   loadingEl.hidden = true;
   html.dataset.state = 'ready'; // tools/screenshot.sh waits for a state
   guideForAndroid(made);
@@ -176,7 +197,7 @@ function makeHost({ stage }) {
     onRestart: () => renew(false), onOutdated: () => renew(true),
     onResult: () => setTimeout(() => host.battle.play.leave(), AFTER_RESULT_MS),
   });
-  host.back = () => { host.park(); stage.resume(); };
+  host.back = () => { host.park(); (stage ?? theStage).resume(); };
   return host;
 }
 

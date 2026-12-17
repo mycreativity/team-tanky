@@ -215,6 +215,13 @@ export function loadKitModel(name) {
   return modelCache.get(name);
 }
 
+/** Forgets a model loaded by loadKitModel and frees its geometry (the hub's lod0 models, #272: at most three are kept). */
+export function dropKitModel(name) {
+  const p = modelCache.get(name);
+  modelCache.delete(name);
+  p?.then((m) => m?.parts.forEach((part) => part.geometry.dispose()));
+}
+
 /** Loads every model the level needs (opts as kitModelNames): Map(name -> model|null). */
 export async function loadKitModels(level, opts = {}) {
   const names = kitModelNames(level, opts);
