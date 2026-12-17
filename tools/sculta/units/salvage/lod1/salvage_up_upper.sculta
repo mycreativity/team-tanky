@@ -1,0 +1,5 @@
+# The upgrade of the Mule (#242), near: nodes up_torch_upper and up_gripper_upper, on the upper arm's origin (the shoulder). A thicker sleeve round the beam,
+# a bigger elbow and a second ram: the same arm, sturdier. Hidden until the upgrade.
+p3_sleeve = extrude2d([(-0.22, 0.12), (0.22, 0.08), (0.35, 0.74), (0.27, 0.82), (0.02, 0.86), (-0.06, 0.8)], -0.185, 0.185) | rot(90, 0, 0) | bevel(outer_rim, 0.035) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p5_elbow = cyl(0.25, 0.5, segs=12, axis=y, at=(0.2, 0, 1.01)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_shoulder = cyl(0.22, 0.56, segs=12, axis=y) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))

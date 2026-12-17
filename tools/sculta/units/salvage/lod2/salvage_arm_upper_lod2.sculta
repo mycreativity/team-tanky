@@ -1,0 +1,4 @@
+# The upper part of a robot arm of the Mule (#241), medium: the near one is lod1/salvage_arm_upper.sculta.
+p3_beam = extrude2d([(-0.17, -0.12), (0.15, -0.16), (0.32, 0.86), (0.28, 1.06), (0.12, 1.08), (0.04, 0.92)], -0.13, 0.13) | rot(90, 0, 0) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p5_elbow = cyl(0.19, 0.42, segs=6, axis=y, at=(0.2, 0, 1.01)) | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_ram = box(0.1, 0.1, 0.9, at=(-0.14, 0, 0.56)) | rot(0, 10, 0) | mat("p5_dark", color=(0.10, 0.11, 0.11))
