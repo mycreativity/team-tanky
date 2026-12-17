@@ -1,0 +1,103 @@
+// What the screen says of the Mules and of what they build (issue #236). Pure, so the sandbox (src/ui/sandbox_build.js, main.js) and the online page
+// (src/net/online_game.js) read the same: both hand in plain units ({id, side, kind, hp, auto, tow, jobs}) and buildings ({id, side, kind, built, powered,
+// ruin}); a Mule's `jobs` are the match's own (the sandbox) or the server's `routes[id].jobs` (online, protocol.js): {type, state, wait, structure, kind}.
+//
+//   muleTask      'free' (no job, not collecting) | 'collecting' (automatic, or towing a load) | 'building' (has a job, even one that waits)
+//   muleCounts    the Mule button's number: the Mules that are not building (of all the side's live Mules)
+//   pickMule      the Mule the button jumps to: one without a job first, then one collecting scrap, then one that is building; again and it moves on
+//   jobLine       what one Mule is doing, in a few words
+//   buildingTag   'paused' (a rising building no Mule works on) | 'nopower' (a finished one the network cannot feed) | null
+//   startLine     the line beside the menu while no HQ stands or is ordered: why nothing else can be bought yet
+//   comes         whether a building of `kind` stands, rises or is ordered (the rules' `needs`: orderBuild takes the HQ ordered as enough)
+
+import { structureName } from './names.js';
+
+export const isMule = (u) => u.kind === 'salvage' && u.hp > 0;
+
+/** 'free' | 'collecting' | 'building' */
+export function muleTask(u) {
+  if (u.jobs?.length) return 'building';
+  return u.auto || u.tow ? 'collecting' : 'free';
+}
+
+const RANK = { free: 0, collecting: 1, building: 2 };
+
+/** Into `out` {total, free}: the side's live Mules and those without a job (the Mule button's number: Mules that are not building). Allocates nothing. */
+export function muleCounts(units, side, out) {
+  out.total = 0; out.free = 0;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u.side !== side || !isMule(u)) continue;
+    out.total++;
+    if (!u.jobs?.length) out.free++;
+  }
+  return out;
+}
+
+/**
+ * The Mule the button jumps to, or null without one: the idle first, then the collecting, then the building ones, the lowest id first among equals. When
+ * exactly one Mule is selected and it is the first of them, the next one: a second tap goes on round the Mules. `selected(id)` is the page's selection.
+ */
+export function pickMule(units, side, selected = () => false) {
+  const list = units.filter((u) => u.side === side && isMule(u)).sort((a, b) => RANK[muleTask(a)] - RANK[muleTask(b)] || a.id - b.id);
+  if (!list.length) return null;
+  const chosen = list.filter((u) => selected(u.id));
+  if (chosen.length === 1 && list.length > 1) { const at = list.indexOf(chosen[0]); return list[(at + 1) % list.length]; }
+  return list[0];
+}
+
+/** The ids of the buildings a Mule of `side` is working on now (a job in state 'work'), into `out` (a Set, cleared first). */
+export function workingInto(units, side, out) {
+  out.clear();
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u.side !== side || !u.jobs?.length) continue;
+    const j = u.jobs[0];
+    if (j.state === 'work' && j.structure != null) out.add(j.structure);
+  }
+  return out;
+}
+
+/** 'paused' for an own building that is rising and no Mule works on, 'nopower' for a finished one that has no power (a source never lacks it), else null. */
+export function buildingTag(s, side, working) {
+  if (s.side !== side || s.ruin) return null;
+  if (s.built < 1) return working.has(s.id) ? null : 'paused';
+  return s.powered === false && s.kind !== 'hq' && s.kind !== 'plant' ? 'nopower' : null;
+}
+export const TAG_TEXT = { paused: 'Paused', nopower: 'No power' };
+
+const WAITS = { money: 'Waits for money', needs: 'Waits for the HQ', power: 'Waits for power', blocked: 'Place is blocked' };
+
+/** What a Mule is doing, in a few words; '' when it has no job. */
+export function jobLine(u) {
+  const j = u.jobs?.[0];
+  if (!j) return u.auto || u.tow ? 'Collecting scrap' : '';
+  const name = j.kind ? structureName(j.kind) : '';
+  const more = u.jobs.length > 1 ? ` · ${u.jobs.length - 1} more` : '';
+  let line;
+  if (j.state === 'wait') line = `${WAITS[j.wait] ?? 'Waiting'}${name ? `: ${name}` : ''}`;
+  else if (j.type === 'cable') line = 'Laying a cable';
+  else if (j.type === 'mend') line = 'Mending a cable';
+  else if (j.state === 'work') line = `Building ${name}`;
+  else if (j.state === 'lay') line = `Laying cable for ${name}`;
+  else line = j.type === 'continue' ? `Going to finish ${name}` : `Going to build ${name}`;
+  return line + more;
+}
+
+/** Whether a building of `kind` of `side` stands, rises or is ordered: `structures` the known buildings, `planned` the own ordered places ({kind}). */
+export function comes(structures, planned, side, kind) {
+  for (const s of structures) if (s.side === side && s.kind === kind && !s.ruin) return true;
+  for (const j of planned) if (j.kind === kind) return true;
+  return false;
+}
+
+/** The line beside the menu while the side has no HQ: `first` when it never had one (the first is free). */
+export const startLine = (first) => (first
+  ? 'Place your HQ first, it is free. Nothing else can be bought until it stands.'
+  : 'Your HQ fell. Place a new one: Mules and power need it.');
+
+/** The power readout's text: "2 / 8" (used of made). */
+export const powerText = (p) => `${p.used} / ${p.made}`;
+
+/** The mood of the readout: 'none' (nothing made yet), 'full' (all of it used: the next building waits), 'ok'. */
+export const powerState = (p) => (p.made <= 0 ? 'none' : p.used >= p.made ? 'full' : 'ok');
