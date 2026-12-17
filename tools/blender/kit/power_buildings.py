@@ -20,6 +20,8 @@ Nodes (flat, as loadKitModel gives them; src/render/power_look.js says how the g
     flag            pivot on the pole: the cloth (_PART 6, the player's colour) and a sticker plate on each side (_PART 0, TEXCOORD_1 u 4..5:
                     the player's emblem, not mirrored). The cloth's TEXCOORD_0 runs 0..1 across it, the same way up and not mirrored on
                     both sides, for the flag designs of #124 (a _PART 6 face never reads the mask, so the channel is free).
+The ruin (#255) is a model of its own: tools/sculta/buildings/<id>/ruin/<id>_ruin.sculta (near) and _ruin_lod3 (far), one node `base`, written
+to <id>_ruin_lod1.glb, <id>_ruin_lod3.glb and <id>_ruin_lod1_mask.png (512 px, for both). No player's colour, no flag, no lights.
 Colours: muted, weathered industrial tones; the player's colour is _PART 6 (bands, door frames, a hatch), 2 to 5 % of what is seen.
 """
 
@@ -44,7 +46,7 @@ FLOOR, FOOT_DROP = bk.FLOOR, bk.FOOT_DROP
 P_PAINT, P_GROUND, P_METAL, P_FLAG, P_MARKED = 0, 1, 5, 6, paint_mask.MARKED_PART
 NONE_G, LINE_G, RIM_G, SLAT_G, SIGN_G = bk.NONE_G, bk.LINE_G, bk.RIM_G, bk.SLAT_G, bk.SIGN_G
 
-RUIN_LIMITS = {"tank_works": {1: 2700, 3: 450}, "plant": {1: 2200, 3: 450}}  # #255: near at most 40 % of lod1
+RUIN_LIMITS = {"tank_works": {1: 2200, 3: 520}, "plant": {1: 2000, 3: 520}}  # #255: near under a third of lod1, far about half of lod3
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "buildings")
 LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0)}  # the footprints (the spec)
@@ -130,15 +132,18 @@ def place(geo, model, node, lod, at=Vector((0, 0, 0)), folder=None):
     return geo
 
 
-def cull_buried(geo, reach=0.35):
+def cull_buried(geo, reach=0.35, below=-2.0):
     """Drop the faces no one can ever see: every ray from several points of the face hits the same node within `reach` (a box's foot in
-    the slab it stands on, a pipe's end in a wall). Sculta's parts are closed, so there are many. Returns how many went."""
+    the slab it stands on, a pipe's end in a wall). Sculta's parts are closed, so there are many. Faces whose normal
+    points down past `below` go too (a far model: the camera always looks down). Returns how many went."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     keep = []
     dirs = kit._ao_dirs()
     for i, f in enumerate(geo.f):
         n = paint_mask._face_normal(geo, i)
+        if n.z < below:
+            continue
         rot = n.to_track_quat("Z", "Y").to_matrix()
         p = [geo.v[k] for k in f]
         c = (p[0] + p[1] + p[2]) / 3.0
@@ -417,9 +422,9 @@ RUIN_MASK_SIZE = 512
 
 def _ruin_marks(p, n, part, texel):
     """Cracks: the thin line where a smooth noise passes its middle, in two sizes."""
-    for scale, half, seed in ((0.8, 0.02, 11), (1.9, 0.03, 12)):
+    for scale, half, seed in ((0.8, 0.035, 11), (1.7, 0.05, 12)):
         if abs(kit.vnoise(p * scale, 1.0, seed) - 0.5) < max(half, 0.35 * texel * scale):
-            return LINE_G if kit.vnoise(p * 0.6, 1.0, seed + 5) > 0.45 else NONE_G
+            return SLAT_G if kit.vnoise(p * 0.6, 1.0, seed + 5) > 0.35 else NONE_G
     return NONE_G
 
 
@@ -442,7 +447,7 @@ def ruin_built(model):
             g = Geo()
             plinth(g, model, 3)
             place(g, model, "ruin", lod, folder="ruin")
-            cull_buried(g, 0.35 if lod == 1 else 1.0)
+            cull_buried(g, *((0.35,) if lod == 1 else (1.0, -0.35)))
             kit.finalize([g], FLOOR, 2.0)
             tanks.unjitter(g, every=True)
             bk.skip_unseen(g, bk.underside)
