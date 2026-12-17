@@ -44,3 +44,9 @@ export function killHq(match, side, by = null) {
 
 /** Both sides' HQs, [side 0's, side 1's]. */
 export const hqsOf = (match) => [hqOf(match, 0), hqOf(match, 1)];
+
+/** The point `ahead` metres before the centre of building `b`, `across` metres to its right (its local frame: u, v). */
+export function beside(b, ahead, across = 0) {
+  const c = Math.cos(b.heading), s = Math.sin(b.heading);
+  return { x: b.x + c * ahead - s * across, z: b.z + s * ahead + c * across };
+}

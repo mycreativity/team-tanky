@@ -8,7 +8,8 @@ import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { effectiveRange, hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
-import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, stepSalvage, towPoint, walled, wreckValue } from '../src/sim/salvage.js';
+import { APPROACH, dropTow, orderAuto, orderSalvage, reblockWrecks, salvageDoor, stepSalvage, towPoint, walled, wreckValue } from '../src/sim/salvage.js';
+import { hqGap } from '../src/sim/hq.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buyOut } from './helpers/queue.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
@@ -133,16 +134,15 @@ test('after pickup it drives home itself and delivers: money += 35K for an own l
     assert.equal(ev.filter((x) => x.type === 'salvaged').length, 1, 'paid once');
     // It waits at the base: no path, inside the zone.
     assert.equal(s.path, null);
-    assert.ok(Math.hypot(s.x - hqOf(m, 0).x, s.z - hqOf(m, 0).z) <= RULES.salvage.deliverRadius);
+    assert.ok(hqGap(hqOf(m, 0), s.x, s.z) < 20, 'at the HQ');
   }
 });
 
-test('the delivery point lies inside deliverRadius of the HQ, on drivable ground', () => {
+test('the point in front of the salvage door where a loaded Mule turns in is drivable ground', () => {
   const m = setup([]);
   for (const side of [0, 1]) {
-    const p = deliveryPoint(m, side);
-    assert.ok(speedAt(m.nav, p.x, p.z) > 0);
-    assert.ok(Math.hypot(p.x - hqOf(m, side).x, p.z - hqOf(m, side).z) <= RULES.salvage.deliverRadius);
+    const d = salvageDoor(m, side);
+    assert.ok(speedAt(m.nav, d.x + d.nx * APPROACH, d.z + d.nz * APPROACH) > 0);
   }
 });
 
@@ -259,7 +259,7 @@ test('killed while towing at the foot of a slope: the load stays in the region o
       const x = nav.minX + (o % nav.nx) * nav.cell;
       if (x < p.x - 3 && x > p.x - 9) nav.speed[o] = nav.baseSpeed[o] = 0;
     }
-    relabelRegions(nav);
+    relabelRegions(nav); m.navS = null; // the grid without wrecks is made again from the changed ground
     if (among) { blockCircle(nav, p.x + 4, p.z, 8); relabelRegions(nav); }
     const own = regionAt(nav, p.x + 16, p.z), above = regionAt(nav, p.x - 12, p.z);
     assert.ok(own && above && own !== above, 'the slope parts the level');
@@ -293,7 +293,7 @@ test('auto skips a wreck with an enemy tank within dangerRange and waits at the 
   run(m, 30 * 12);
   assert.equal(s.fetch, null, 'the wreck is guarded');
   assert.equal(s.path, null);
-  assert.ok(Math.hypot(s.x - hqOf(m, 0).x, s.z - hqOf(m, 0).z) <= RULES.salvage.deliverRadius + 15, 'at the base');
+  assert.ok(Math.hypot(s.x - hqOf(m, 0).x, s.z - hqOf(m, 0).z) <= 40, 'at the base');
 });
 
 test('a manual move turns auto off; orderAuto true switches it on; orderAuto ignores non-salvage and enemy tanks', () => {

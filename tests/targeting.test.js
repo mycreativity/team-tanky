@@ -2,28 +2,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { BASE_HQ } from '../src/world/level.js';
 import { RULES } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
 import { baseOf, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
-import { createHqs } from '../src/sim/hq.js';
 import { isSoft } from '../src/sim/combat.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf, hqsOf } from './helpers/hq.js';
 
-const sited = () => {
-  const l = fixtureLevel();
-  l.baseSites = [
-    { side: 0, x: baseOf(l, 0).x - 30, z: baseOf(l, 0).z, heading: 0, ...BASE_HQ },
-    { side: 1, x: baseOf(l, 1).x + 30, z: baseOf(l, 1).z, heading: Math.PI, ...BASE_HQ },
-  ];
-  return l;
-};
 const TOUGH = 1e6;
 /** Side 1's HQ with side 0 tanks `gaps` metres in front of it (and side 1 tanks via `foes` offsets in z). */
 function setup(gaps, seed = 1) {
-  const l = sited(), hq = createHqs(l)[1];
-  const m = hqMatch(l, buildNavGrid(l), { mode: 'sandbox', seed });
+  const l = fixtureLevel(), m = hqMatch(l, buildNavGrid(l), { mode: 'sandbox', seed, back: 30 }), hq = hqOf(m, 1);
   m.tanks = gaps.map((g, i) => ({ ...createTank({ id: m.nextId++, side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - g, z: hq.z + i * 6 }), hp: TOUGH }));
   return m;
 }

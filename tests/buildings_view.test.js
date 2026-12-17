@@ -41,7 +41,7 @@ test('base view: the HQ draws its model\'s launcher (yaw) and launcher_head (pit
   const near = lod(1), far = lod(2);
   const mask = new THREE.Texture();
   const models = new Map([[modelName(BUILDINGS, 'base_hq', 1), near], [modelName(BUILDINGS, 'base_hq', 2), far], [maskName(BUILDINGS, 'base_hq', 1), mask]]);
-  const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {}, addMover() {}, removeMover() {} };
+  const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {}, dropCaster() {}, addMover: () => () => {} };
   const view = createBaseView(stage, level, models);
   view.update([hq]);
   const meshes = [];
@@ -58,7 +58,7 @@ test('base view: the HQ draws its model\'s launcher (yaw) and launcher_head (pit
     assert.ok(head.parent.position.distanceTo(trunnion.clone().sub(pivot)) < 1e-6, 'the trunnion at the head node, relative to the pivot');
   }
   // its shot snaps the launcher onto the target and kicks it; it tips to the launch pitch, the kick eases back to the trunnion
-  view.onEvents([{ type: 'shot', id: hq.id, x: 100, y: 5, z: 140, to: { x: 100, y: 0, z: 180 }, flight: 1 }]);
+  view.onEvents([{ type: 'shot', id: hq.id, x: 100, y: 5, z: 140, to: { x: 100, y: 0, z: 180 }, flight: 1, arc: 8 }]);
   view.update([hq], 0.05);
   const [yaw] = byGeometry(near.parts[1].geometry), [head] = byGeometry(near.parts[2].geometry);
   assert.ok(Math.abs(yaw.parent.rotation.y + Math.PI / 2) < 1e-6, `yaw ${yaw.parent.rotation.y}`);

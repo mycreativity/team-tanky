@@ -11,10 +11,11 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { incomeAt } from '../src/sim/money.js';
-import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
+import { DOORS, doorPlane, doorWanted } from '../src/sim/doors.js';
 import { orderAuto, orderSalvage, salvageDoor } from '../src/sim/salvage.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { giveWorkshop } from './helpers/workshop.js';
+import { beside, giveBuilding, hqMatch, hqOf, killHq } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEVELS = ['island_01', 'island_02', 'valley_01'];
@@ -23,12 +24,11 @@ before(async () => { for (const n of LEVELS) levels[n] = await loadLevelFromDisk
 
 /** A duel on `name` with one side-0 salvage tank 30 m in front of its base heading for a wreck 20 m further on. */
 function setup(name = 'valley_01', { side = 0, tanks = 1 } = {}) {
-  const level = levels[name], site = level.baseSites[side], dir = side ? -1 : 1;
-  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
+  const level = levels[name], m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), hq = hqOf(m, side);
   m.tanks = [];
-  for (let i = 0; i < tanks; i++) m.tanks.push(createTank({ id: m.nextId++, side, kind: 'salvage', x: site.x + dir * 30, z: site.z + i * 9, heading: side ? Math.PI : 0 }));
-  m.wrecks.push({ id: 900, side: 1 - side, kind: 'light', x: site.x + dir * 50, z: site.z, heading: 0.5, turret: 1 });
-  for (let i = 1; i < tanks; i++) m.wrecks.push({ id: 900 + i, side: 1 - side, kind: 'light', x: site.x + dir * 50, z: site.z + i * 9, heading: 0.5, turret: 1 });
+  for (let i = 0; i < tanks; i++) m.tanks.push(createTank({ id: m.nextId++, side, kind: 'salvage', ...beside(hq, 30, i * 9), heading: hq.heading }));
+  m.wrecks.push({ id: 900, side: 1 - side, kind: 'light', ...beside(hq, 50), heading: 0.5, turret: 1 });
+  for (let i = 1; i < tanks; i++) m.wrecks.push({ id: 900 + i, side: 1 - side, kind: 'light', ...beside(hq, 50, i * 9), heading: 0.5, turret: 1 });
   return m;
 }
 const secs = (n) => Math.round(n / SIM_DT);
@@ -90,11 +90,10 @@ test('lift and the door state ride in snapshots and full state: a reconnect mid-
 });
 
 test('the salvage door is on another face than the build door, off the footprint, reachable on every level and side', () => {
-  assert.equal(DOOR_COUNT, DOORS.length);
   assert.deepEqual(DOORS.map((d) => d.name), ['build', 'salvage', 'repair']);
   for (const name of LEVELS) {
-    const level = levels[name], nav = buildNavGrid(level);
-    for (const site of level.baseSites) {
+    const { nav, structures } = hqMatch(levels[name], buildNavGrid(levels[name]), { mode: 'duel', seed: 1 });
+    for (const site of structures) {
       const b = doorPlane(site, 0), p = doorPlane(site, 1);
       assert.ok(b.nx * p.nx + b.nz * p.nz < 0.1, 'a different face');
       assert.ok(baseDistance(site, p.x + p.nx * 4, p.z + p.nz * 4) > 0, 'outside the footprint');
@@ -124,13 +123,13 @@ test('delivery goes through the salvage door: the door opens first, the pay come
     m.money = [0, 0];
     orderSalvage(m, side, [s.id], 900);
     const door = salvageDoor(m, side);
-    const flags = newDoorFlags();
+    const flags = new Map();
     let opened = false, paidAt = null, moneyBefore = null;
     for (let i = 0; i < secs(90) && paidAt === null; i++) {
       const income = m.money[side], tow = s.tow && { x: s.tow.x, z: s.tow.z };
       stepMatch(m);
       doorWanted(m.tanks, flags);
-      if (flags[side * DOOR_COUNT + 1]) opened = true;
+      if (flags.get(hqOf(m, side).id)?.[1]) opened = true;
       if (drainEvents(m).some((e) => e.type === 'salvaged')) { paidAt = i; moneyBefore = income; assert.ok(-((tow.x - door.x) * door.nx + (tow.z - door.z) * door.nz) >= RULES.light.bodyRadius, `${name}: paid with the wreck wholly inside`); }
       else if (s.tow && !s.exit?.hid) assert.ok(m.money[side] - income <= Math.ceil(incomeAt(m.time) * SIM_DT), 'no pay on the way (a step of income is the rate / 30: 83 or 84 at 2.5K/s)');
     }
@@ -146,20 +145,19 @@ test('delivery goes through the salvage door: the door opens first, the pay come
 
 test('afterwards the tank drives out, the door closes, and automatic mode carries on with the next wreck', () => {
   const m = setup('valley_01');
-  const s = m.tanks[0], site = levels.valley_01.baseSites[0];
+  const s = m.tanks[0], hq = hqOf(m, 0);
   s.auto = true;
   m.wrecks.length = 0;
-  m.wrecks.push({ id: 900, side: 1, kind: 'light', x: site.x + 50, z: site.z, heading: 0.5, turret: 1 });
+  m.wrecks.push({ id: 900, side: 1, kind: 'light', ...beside(hq, 50), heading: 0.5, turret: 1 });
   orderSalvage(m, 0, [s.id], 900);
   s.auto = true;
   deliver(m);
-  m.wrecks.push({ id: 901, side: 1, kind: 'light', x: site.x + 60, z: site.z + 4, heading: 0, turret: 0 });
-  const flags = newDoorFlags();
+  m.wrecks.push({ id: 901, side: 1, kind: 'light', ...beside(hq, 60, 4), heading: 0, turret: 0 });
   for (let i = 0; i < secs(20) && s.exit; i++) stepMatch(m);
   assert.equal(s.exit, null, 'out and the door shut');
-  assert.deepEqual(doorWanted(m.tanks, flags), [0, 0, 0, 0, 0, 0]);
-  assert.ok(baseDistance(site, s.x, s.z) > 0, 'outside the footprint');
-  assert.equal(m.build[0].dockId, null);
+  assert.equal(doorWanted(m.tanks, new Map()).size, 0);
+  assert.ok(baseDistance(hq, s.x, s.z) > 0, 'outside the footprint');
+  assert.equal(hq.build.dockId, null);
   let again = false;
   for (let i = 0; i < secs(30) && !again; i++) { stepMatch(m); again = s.fetch === 901 || s.tow?.id === 901; }
   assert.ok(again, 'auto fetched the next wreck');
@@ -192,15 +190,16 @@ test('the lift and the delivery are deterministic', () => {
   assert.equal(run(), run());
 });
 
-test('without a base building a load is still paid within deliverRadius of the HQ', async () => {
-  const level = { ...levels.valley_01, baseSites: [] };
-  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-  const hq = hqOf(m, 0);
-  m.tanks = [createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: hq.x + 30, z: hq.z, heading: 0 })];
-  m.wrecks.push({ id: 900, side: 1, kind: 'light', x: hq.x + 50, z: hq.z, heading: 0, turret: 0 });
-  orderSalvage(m, 0, [m.tanks[0].id], 900);
-  const log = deliver(m);
-  assert.ok(log[log.length - 1].paid && !log[log.length - 1].exit, 'paid at the HQ, no door');
+test('without an HQ a load stays on the Mule; it is delivered once a new one stands, wherever that is', () => {
+  const m = setup(), s = m.tanks[0];
+  giveWorkshop(m, 0); // the side stays in the match without its HQ
+  orderSalvage(m, 0, [s.id], 900);
+  for (let i = 0; i < secs(60) && !(s.tow && !s.tow.lift); i++) stepMatch(m);
+  const old = killHq(m, 0);
+  assert.ok(!deliver(m, secs(30)).some((l) => l.paid) && s.tow, 'it keeps the load');
+  const at = beside(old, 90);
+  giveBuilding(m, 0, 'hq', at.x, at.z);
+  assert.ok(deliver(m).at(-1).paid, 'paid at the new one');
 });
 
 test('a lifting tank refuses move, salvage and auto orders as busy', () => {
