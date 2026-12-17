@@ -51,7 +51,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitScrape, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -452,6 +452,9 @@ export function createCombatView(stage, level, opts = {}) {
         case 'miss':
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
           else emitBlast(fx, lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
+          break;
+        case 'wreckMoved': // pushed aside (#257)
+          emitScrape(fx, e.x, e.z, 2.9, groundAt(e.x, e.z), Math.random);
           break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);

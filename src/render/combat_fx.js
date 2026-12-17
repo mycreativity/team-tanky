@@ -312,6 +312,18 @@ export function emitBackblast(fx, x, z, dx, dz, floor, rand) {
   return n;
 }
 
+export const SCRAPE = { count: 5, out: 1.6, size: 1.1 }; // a wreck pushed over the ground (issue #257): puffs an event (4 a second), m/s outwards
+
+/** Low dust round a wreck of radius `r` pushed to (x, z), over ground at height `floor`; counts as emitBackblast. Returns how many were born. */
+export function emitScrape(fx, x, z, r, floor, rand) {
+  const n = Math.max(1, Math.round(SCRAPE.count * fx.scale * fx.thin));
+  for (let k = 0; k < n; k++) {
+    const a = rand() * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), d = r * lerp(rand(), 0.6, 1.1), v = lerp(rand(), 0.4, 1) * SCRAPE.out;
+    spawn(fx, 'dust', x + c * d, floor + 0.3, z + s * d, c * v, lerp(rand(), 0.2, 0.7), s * v, floor, rand, SCRAPE.size * fx.thinSize);
+  }
+  return n;
+}
+
 // The Beetle's mortar shot (issue #143; owner, 11 December 2026): a small, short flame out of the tube's mouth, up along the
 // tube (the shell's launch direction), smaller than a cannon's flash; then a little grey smoke that curls up out of the tube and
 // hangs one to two seconds ('puff'). No backblast, no smoke pushed forward. flash: the cannon flash's scale; puffs: count at
