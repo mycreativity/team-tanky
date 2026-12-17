@@ -1,0 +1,48 @@
+# Block-out of the new Workshop (#239, part of #224): the wheeled units' workshop on 14 x 12 m. Replaces today's shape (workshop_lod1.glb).
+# Frame: Z up, metres, the floor at z = 0.12, centred on the origin, the front (the big door) +X; Sculta y = -v of the sim.
+# Doors as today (src/sim/doors.js WORKSHOP_DOORS): build in the front wall (u 7, v -2, 5 m wide), repair in the hangar's outer side wall
+# (u -2, v -6, 5 m wide); each door's pivot is the middle of its top edge.
+# The idea: the light one. A low round (barrel) roof with two big fans, an open bay with a wheeled chassis on a lift, and big tyres everywhere.
+# Level 2 is the group "lvl2" (hidden at level 1): the annex at the front of the yard strip, its flat roof at z 4.0 where the Rocket rack
+# stands (structure_view.js RACK, u 1.5), the rocket tubes, the mast; the group "crane_arm" has today's pivot on the mast top.
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+# a tyre is a plain drum with a pale hub disc on its face; the top one of a flat stack has its hole
+def tyre(r, w) = cyl(r, w, segs=10)
+def hub(r, w) = cyl(0.5 * r, 0.1, segs=8, at=(0, 0, 0.5 * w))
+def open_tyre(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, w / 2), (0.5 * r, w / 2), (0.5 * r, 0), (0, 0)], segs=10)
+
+p1_plinth = box(14, 12, 1.32, at=(0, 0, -0.54)) | mat("p1_cdark", color=(0.50, 0.49, 0.46))
+# the hangar: walls and a round roof along X
+p0_hangar = slab_x([(-2, 0.1), (5.9, 0.1), (5.9, 4.8), (-2, 4.8)], -5.5, 6.9) | mat("p0_paint", color=(0.49, 0.48, 0.41))
+p0_roof = slab_x([(6.1, 4.7), (6.1, 5.0), (5.2, 5.75), (4.0, 6.3), (2.7, 6.6), (1.2, 6.6), (-0.1, 6.3), (-1.3, 5.75), (-2.2, 5.0), (-2.2, 4.7)], -5.7, 7.0) | mat("p0_roof", color=(0.42, 0.42, 0.36)) | smooth(35)
+p5_skylights = [slab_x([(5.25, 5.6), (5.3, 5.8), (4.05, 6.4), (2.75, 6.7), (1.15, 6.7), (-0.15, 6.4), (-1.4, 5.8), (-1.35, 5.6)], x, x + 0.8) for x in [-1.2, 1.7]] | mat("p5_glass", color=(0.58, 0.69, 0.72))
+# two big roof fans: drums with dark mouths and pale blades
+p5_fans = cyl(1.35, 1.0, segs=14, at=[(-3.6, 1.95, 6.75), (4.9, 1.95, 6.75)]) | mat("p5_light", color=(0.54, 0.56, 0.57)) | smooth(40)
+p5_fan_mouths = cyl(1.1, 0.1, segs=14, at=[(-3.6, 1.95, 7.24), (4.9, 1.95, 7.24)]) | mat("p5_dark", color=(0.09, 0.10, 0.11))
+p5_fan_blades = [box(1.0, 0.42, 0.1, at=(0.52, 0, 0)) | radial(3, r=0) | move(x, 1.95, 7.32) for x in [-3.6, 4.9]] | mat("p5_light", color=(0.54, 0.56, 0.57))
+# the doors and their steel frames
+p5_build_frame = [box(0.3, 0.35, 4.7, at=(7.0, -0.7, 2.45)), box(0.3, 0.35, 4.7, at=(7.0, 4.7, 2.45)), box(0.4, 5.8, 0.4, at=(7.0, 2, 4.95))] | mat("p5_steel", color=(0.30, 0.31, 0.33))
+p0_door_build = box(0.2, 5, 4.6, at=(7.0, 2, 2.42)) | mat("p0_door", color=(0.55, 0.54, 0.46)) | pivot((7.1, 2, 4.72))
+p0_door_repair = box(5, 0.2, 4.6, at=(-2, 5.95, 2.42)) | mat("p0_door", color=(0.55, 0.54, 0.46)) | pivot((-2, 6.1, 4.72))
+# the tyre rack along the back wall: two rows of big tyres on end, facing the back (the own side's camera)
+p5_tyre_rack = [box(1.2, 7.9, 0.15, at=(-6.2, 1.95, z)) for z in [0.3, 2.15]] + [box(1.2, 0.15, 3.6, at=(-6.2, y, 1.9)) for y in [-1.95, 5.85]] | mat("p7_yellow", color=(0.85, 0.64, 0.15))
+p1_rack_tyres = [tyre(0.85, 0.7) | rot(0, -90, 0) | move(-6.35, y, z) for (y, z) in [(-0.95, 1.22), (0.98, 1.22), (2.91, 1.22), (4.84, 1.22), (-0.95, 3.07), (0.98, 3.07), (2.91, 3.07), (4.84, 3.07)]] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p5_rack_hubs = [hub(0.85, 0.7) | rot(0, -90, 0) | move(-6.35, y, z) for (y, z) in [(-0.95, 1.22), (0.98, 1.22), (2.91, 1.22), (4.84, 1.22), (-0.95, 3.07), (0.98, 3.07), (2.91, 3.07), (4.84, 3.07)]] | mat("p5_hub", color=(0.73, 0.70, 0.61))
+# the open bay at the back of the yard strip: a wheeled chassis up on a two-post lift
+p1_bay = box(13.4, 3.6, 0.06, at=(0, -4.0, 0.14)) | mat("p1_concrete", color=(0.71, 0.69, 0.65))
+p5_lift = [box(0.5, 0.45, 3.4, at=(-4.2, y, 1.8)) for y in [-5.7, -2.4]] + [box(0.4, 3.4, 0.25, at=(-4.2, -4.05, 1.75))] | mat("p7_yellow", color=(0.85, 0.64, 0.15))
+p5_chassis = [box(4.6, 1.1, 0.4, at=(-4.2, -4.05, 2.1)), box(1.5, 1.9, 0.9, at=(-2.7, -4.05, 2.65)), box(0.8, 1.7, 0.6, at=(-6.1, -4.05, 2.4))] | mat("p5_grey", color=(0.54, 0.59, 0.62))
+p1_chassis_tyres = [tyre(0.62, 0.45) | rot(s * -90, 0, 0) | move(x, -4.05 + s * 1.05, 1.95) for (x, s) in [(-5.9, 1), (-5.9, -1), (-2.6, 1), (-2.6, -1)]] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p5_chassis_hubs = [hub(0.62, 0.45) | rot(s * -90, 0, 0) | move(x, -4.05 + s * 1.05, 1.95) for (x, s) in [(-5.9, 1), (-5.9, -1), (-2.6, 1), (-2.6, -1)]] | mat("p5_hub", color=(0.73, 0.70, 0.61))
+# flat stacks of tyres at the front of the strip (level 1; level 2's annex stands over them)
+p1_tyre_stacks = [cyl(0.95, h, segs=10, at=(x, -4.9, 0.17 + h / 2)) for (x, h) in [(0.6, 1.25), (2.7, 0.62), (4.8, 1.25)]] + [open_tyre(0.98, 0.6) | move(x, -4.9, z) for (x, z) in [(0.6, 1.75), (2.7, 1.12), (4.8, 1.75)]] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p5_stack_hubs = cyl(0.49, 0.06, segs=8, at=[(0.6, -4.9, 1.76), (2.7, -4.9, 1.13), (4.8, -4.9, 1.76)]) | mat("p5_hub", color=(0.73, 0.70, 0.61))
+# ---- level 2 ----
+p0_annex = box(8.3, 3.9, 3.8, at=(2.75, -4.0, 2.0)) | mat("p0_paint", color=(0.49, 0.48, 0.41)) | group("lvl2")
+p0_annex_roof = box(8.5, 4.0, 0.25, at=(2.75, -4.0, 3.88)) | mat("p0_roof", color=(0.42, 0.42, 0.36)) | group("lvl2")
+p0_annex_door = box(0.2, 2.8, 2.6, at=(6.95, -4.0, 1.42)) | mat("p0_door", color=(0.55, 0.54, 0.46)) | group("lvl2")
+p5_rockets = [cyl(0.3, 2.4, segs=8) | rot(0, 20, 0) | move(0.75, y, 7.6) for y in [0.8, 1.95, 3.1]] | mat("p5_light", color=(0.54, 0.56, 0.57)) | group("lvl2")
+p5_rocket_tips = [cone(0.3, 0.02, 0.6, segs=8) | rot(0, 20, 0) | move(1.26, y, 9.0) for y in [0.8, 1.95, 3.1]] | mat("p5_red", color=(0.72, 0.20, 0.16)) | group("lvl2")
+p7_mast = box(0.45, 0.45, 8.3, at=(-6.3, -5.5, 4.25)) | mat("p7_yellow", color=(0.85, 0.64, 0.15)) | group("lvl2")
+p7_crane_arm = [box(10.7, 0.35, 0.35, at=(-2.5, -5.5, 8.9)), box(1.0, 0.9, 0.8, at=(-6.3, -5.5, 8.9))] | mat("p7_yellow", color=(0.85, 0.64, 0.15)) | group("crane_arm", pivot=(-6.3, -5.5, 8.4))
+p5_crane_weight = box(0.8, 0.8, 0.9, at=(-7.6, -5.5, 8.7)) | mat("p1_cdark", color=(0.50, 0.49, 0.46)) | group("crane_arm")
