@@ -1,0 +1,96 @@
+--- a/tools/blender/render/render_unit.py
++++ b/tools/blender/render/render_unit.py
+@@ -86,6 +86,9 @@
+     ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
+     ap.add_argument("--turntable", action="store_true", help="hangar: the unit on the turntable set into the floor (#208)")
+     ap.add_argument("--spin", type=float, default=0.0, help="hangar --turntable: the turntable's (and the unit's) turn in degrees")
++    ap.add_argument("--park", action="append", default=[], metavar="ID:LOD:X,Y,DEG[:TURRET[:NN]]",
++                    help="hangar: one more unit standing on the floor (repeat per unit); (x, y) is the middle of its length and width (#244)")
++    ap.add_argument("--no-unit", action="store_true", help="hangar: leave --unit itself out (the empty turntable, with the parked units)")
+     ap.add_argument("--haze", type=float, default=None, help="hangar: share of the plate's haze over the unit (default 0.04 day, 0.10 night)")
+     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+     a = ap.parse_args(argv)
+@@ -738,6 +741,44 @@
+     out.pixels = np.concatenate([rgb, alpha], axis=2)[::-1].ravel().tolist()
+     out.filepath_raw = os.path.join(OUT, "turntable_top.png"); out.file_format = "PNG"; out.save()
+     print("WROTE", out.filepath_raw)
++
++
++def park(spec):
++    """One more unit on the hangar floor: its own model, mask and paint. Returns the middle of its footprint."""
++    global MASK, DIGITS, NUMBER
++    f = spec.split(":")
++    ident, lod = MF.unit_id(f[0]), int(f[1])
++    x, y, deg = (float(v) for v in f[2].split(","))
++    turret = float(f[3]) if len(f) > 3 and f[3] else 0.0
++    keep = MASK, DIGITS, NUMBER
++    MASK = os.path.join(MF.MODELS, MF.mask_name(MF.UNITS, ident, 1 if lod == 2 else lod) + ".png")
++    DIGITS = os.path.join(MF.MODELS, MF.SHARED, "digits_lod0.png" if lod == 0 else "digits_lod1.png")
++    NUMBER = int(f[4]) if len(f) > 4 else NUMBER
++    before = set(bpy.data.objects)
++    bpy.ops.import_scene.gltf(filepath=os.path.join(MF.MODELS, MF.model_name(MF.UNITS, ident, lod) + ".glb"))
++    new = [o for o in bpy.data.objects if o not in before]
++    mat = tank_material()
++    MASK, DIGITS, NUMBER = keep
++    for o in new:
++        if o.type == "MESH":
++            o.data.materials.clear(); o.data.materials.append(mat)
++            for p in o.data.polygons:
++                p.use_smooth = True
++        if o.name.split(".")[0] == "turret":
++            o.rotation_mode = "XYZ"; o.rotation_euler = (0, 0, math.radians(turret))
++    bpy.context.view_layer.update()
++    body = [o for o in new if o.type == "MESH" and o.name.split(".")[0] not in ("turret", "gun", "muzzle")]
++    pts = [o.matrix_world @ Vector(c) for o in body for c in o.bound_box]
++    lo = [min(p[i] for p in pts) for i in range(3)]; hi = [max(p[i] for p in pts) for i in range(3)]
++    print("PARK", ident, "size", [round(hi[i] - lo[i], 2) for i in range(3)], "foot", round(lo[2], 3))
++    rig = bpy.data.objects.new("rig_" + ident, None); sc.collection.objects.link(rig)
++    for o in new:
++        if o.parent is None:
++            o.parent = rig
++    a = math.radians(deg); cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
++    rig.location = (x - cx * math.cos(a) + cy * math.sin(a), y - cx * math.sin(a) - cy * math.cos(a), -lo[2])
++    rig.rotation_euler = (0, 0, a)
++    return x, y
+ 
+ 
+ def render_hangar():
+@@ -757,6 +798,11 @@
+     rig.rotation_euler = (0, 0, math.radians(ARGS.tyaw + (ARGS.spin if TT else 0.0)))
+     set_pose(ARGS.turret, 0)
+ 
++    parked = [park(spec) for spec in ARGS.park]
++    if ARGS.no_unit:
++        for o in [rig] + list(rig.children_recursive):
++            o.hide_render = True
++
+     # ---- camera: the painting's
+     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+     cam.data.sensor_fit = "HORIZONTAL"; cam.data.sensor_width = 36.0
+@@ -768,7 +814,7 @@
+     cam.data.dof.use_dof = False
+ 
+     # ---- floor: a shadow catcher (shadows and the unit's light on the painted concrete)
+-    bpy.ops.mesh.primitive_plane_add(size=22, location=(TANK_AT[0], TANK_AT[1], 0))
++    bpy.ops.mesh.primitive_plane_add(size=60 if parked else 22, location=(TANK_AT[0], TANK_AT[1], 0))
+     floor = bpy.context.active_object
+     floor.is_shadow_catcher = True
+     fm = bpy.data.materials.new("floor"); fm.use_nodes = True
+@@ -800,7 +846,7 @@
+     # day: the plate's own wall and roof greys (linear 0.15-0.21, roof 0.12-0.16)
+     wall, roof = ((0.15, 0.18, 0.21, 1), (0.10, 0.12, 0.15, 1)) if DAY else ((0.05, 0.06, 0.07, 1), (0.03, 0.035, 0.04, 1))
+     hidden_box("back_wall", (0, 34, 6), (80, 0.5, 12), wall)
+-    hidden_box("right_wall", (17, 15, 6), (0.5, 60, 12), wall)
++    hidden_box("right_wall", (22.6 if parked else 17, 15, 6), (0.5, 60, 12), wall)
+     hidden_box("left_wall", (-14, 15, 6), (0.5, 60, 12), wall)
+     hidden_box("roof", (0, 15, 12.5), (80, 60, 0.5), roof)
+ 
+@@ -834,6 +880,8 @@
+         light("AREA", "hall", (TANK_AT[0] + 3.0, TANK_AT[1] + 6.0, 11.5), 450, (0.85, 0.9, 1.0), size=(6, 10))
+         light("AREA", "floor_bounce", (TANK_AT[0], TANK_AT[1] + 2.0, 0.05), 25, (0.95, 0.92, 0.86), size=(10, 12),
+               rot=(math.radians(180), 0, 0))
++        for i, (px, py) in enumerate(parked):  # the same hall daylight from above over each parked unit
++            light("AREA", "hall_%d" % i, (px - 2.0, py - 1.0, 9.0), 260, (0.85, 0.9, 1.0), size=(5, 5))
+         light("AREA", "fill", (0.0, -4.0, 3.0), 90, (0.85, 0.9, 1.0), size=(8, 5), rot=(math.radians(75), 0, 0))
+     else:
+         night_lights(light, TANK_AT, COOL, SODIUM)
