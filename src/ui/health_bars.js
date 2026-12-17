@@ -14,6 +14,7 @@
 // the chevrons with the bar itself hidden (unitBarInto: `bar` false; data-bar="off"). Units the receiver does not see have no slot at all.
 
 import { RULES } from '../sim/rules.js';
+import { TAG_TEXT } from './mule_ui.js';
 import { POWER_MODELS } from '../render/power_look.js';
 import { STRUCTURE_MODEL } from '../render/model_files.js';
 
@@ -100,9 +101,12 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     const rank = document.createElement('div'); // issue #169: the unit's chevrons, over the bar
     rank.className = 'health-rank';
     rank.appendChild(document.createElement('i'));
-    bar.appendChild(fill); bar.appendChild(prog); bar.appendChild(rank);
+    const tag = document.createElement('div'); // issue #236: "Paused" / "No power" under a building's bar (mule_ui.js buildingTag)
+    tag.className = 'health-tag';
+    tag.hidden = true;
+    bar.appendChild(fill); bar.appendChild(prog); bar.appendChild(rank); bar.appendChild(tag);
     element.appendChild(bar);
-    bars.push({ bar, fill, prog, rank, x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false, wide: false });
+    bars.push({ bar, fill, prog, rank, tag, tagText: '', x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false, wide: false });
   }
   parent.appendChild(element);
   // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
@@ -133,6 +137,8 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         if (it.tone !== b.tone) { b.tone = it.tone; b.bar.dataset.tone = it.tone; }
         const col = it.tone === 'repair' ? '' : barColour(it.fill); // the repair tone keeps its CSS colour
         if (col !== b.col) { b.col = col; b.fill.style.background = col; }
+        const tg = it.tag ? TAG_TEXT[it.tag] ?? '' : '';
+        if (tg !== b.tagText) { b.tagText = tg; b.tag.hidden = !tg; b.tag.textContent = tg; }
         const r = it.rank > 0 ? String(it.rank) : ''; // issue #169 (unitBarInto); a building's item has none
         if (r !== b.r) { b.r = r; if (r) b.bar.dataset.rank = r; else delete b.bar.dataset.rank; }
         const off = it.bar === false; // a ranked unit at full health: only its chevrons

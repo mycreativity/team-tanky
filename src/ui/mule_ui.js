@@ -11,6 +11,8 @@
 //   comes         whether a building of `kind` stands, rises or is ordered (the rules' `needs`: orderBuild takes the HQ ordered as enough)
 
 import { structureName } from './names.js';
+import { sidePower } from '../sim/power.js';
+import { optionButtons, selectionLabel } from './options_bar.js';
 
 export const isMule = (u) => u.kind === 'salvage' && u.hp > 0;
 
@@ -101,3 +103,35 @@ export const powerText = (p) => `${p.used} / ${p.made}`;
 
 /** The mood of the readout: 'none' (nothing made yet), 'full' (all of it used: the next building waits), 'ok'. */
 export const powerState = (p) => (p.made <= 0 ? 'none' : p.used >= p.made ? 'full' : 'ok');
+
+/** Why a cable order was refused, in words, by the reason jobs.js orderJoin and orderMend give. */
+export const REFUSALS = {
+  join: { joined: 'Those two are joined already', invalid: 'Pick two of your buildings', mule: 'You need a Mule for that', queue: 'Your Mules have too much to do', unreachable: 'No Mule can get there', ended: '' },
+  mend: { invalid: 'Nothing to mend there', mule: 'You need a Mule for that', queue: 'Your Mules have too much to do', unreachable: 'No Mule can get there', ended: '' },
+};
+
+/** The header of the Mule menu into `out`: {status, options}: "Mule #12 · Building Workshop" and the Mules' Automatic and Repair tiles (options_bar.js optionButtons). */
+export function muleHeader(selected, out) {
+  out.status = [selectionLabel(selected) || (selected.length === 1 ? 'Mule' : `${selected.length} Mules`), selected.length === 1 ? jobLine(selected[0]) : ''].filter(Boolean).join(' · ');
+  out.options = optionButtons(selected);
+  return out;
+}
+
+/**
+ * The power of a side for the readout, looked at four times a second only (powerOf builds lists): `read(known, side, t)` with `known` {structures, cables} the
+ * match's or the page's, `t` seconds on any steady clock. null while the side has no building. The same object each call.
+ */
+export function createPowerSampler(every = 0.25) {
+  const out = { made: 0, used: 0 };
+  let at = -Infinity, was = null, none = true;
+  return {
+    read(known, side, t) {
+      if (t - at >= every || side !== was) {
+        at = t; was = side;
+        none = !known.structures.some((s) => s.side === side && !s.ruin);
+        if (!none) { const p = sidePower(known, side); out.made = p.made; out.used = p.used; }
+      }
+      return none ? null : out;
+    },
+  };
+}

@@ -11,7 +11,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { plannedOf } from '../src/sim/jobs.js';
-import { giveMule, hqMatch, hqOf, killHq, orderPlace } from './helpers/hq.js';
+import { giveMule, hqMatch, hqOf, killHq, link, orderPlace } from './helpers/hq.js';
 
 function setup(remembered = null) {
   const level = fixtureLevel();
@@ -74,7 +74,7 @@ test('sandbox: the HQ menu, the Workshop card, a spot and [✓] order a Workshop
   killHq(match, 0);
   b.frame(0.1, null);
   assert.equal(b.selected, null, 'a fallen HQ is no longer selected');
-  assert.equal(b.menu(), 'hq', 'and without an HQ the build sheet stands open, to place a new one');
+  assert.equal(b.menu(), 'start', 'and without an HQ the one large HQ tile stands open, to place a new one (#236)');
   b.pick('workshop');
   assert.equal(b.placing, null, 'the Workshop is locked without an HQ');
   b.pick('hq');
@@ -136,6 +136,7 @@ test('sandbox: a damaged gun and rocket turret each get a bar (#173)', () => {
     assert.ok(r.ok, r.reason);
     const k = match.structures.find((x) => x.id === r.id);
     k.built = 1; k.hp = structureMaxHp(k);
+    link(match, k); // on a cable: a turret without power gets the mark "No power" (#236), not a bar of health
     return k;
   });
   b.frame(0.1, null);

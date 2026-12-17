@@ -23,6 +23,10 @@ import { DOCK, TURNABLE } from './placing.js';
 
 
 const priceOf = (kind) => RULES.structure?.[kind]?.cost ?? Infinity;
+/** The order of the tiles in a Mule's menu (the design's "On the screen"); the HQ's tile is there only while the side has none (issue #236). */
+const CARD_ORDER = ['hq', 'workshop', 'tankWorks', 'plant', 'gunTurret', 'rocketTurret'];
+const orderOf = (kind) => { const i = CARD_ORDER.indexOf(kind); return i < 0 ? CARD_ORDER.length : i; };
+export const CABLE_NOTE = 'Needs 2 buildings';
 
 /**
  * A card's look into `out`: `state` 'ready' | 'short' | 'full' | 'locked' and `note` ('Max N' when full, 'Needs <name>'
@@ -42,7 +46,7 @@ export const placeHint = (kind) => `Drag the ${structureName(kind)}, or tap the 
  * @param {HTMLElement} menu the building menu (buy_panel.js #build-menu): the sheet goes in it, under the units row
  * @param {HTMLElement} layer the buttons' layer (#controls): the line and [✓] [✗]
  */
-export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTurn = () => {} }) {
+export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTurn = () => {}, onCable = () => {} }) {
   const sheet = document.createElement('div');
   sheet.id = 'build-sheet';
   sheet.setAttribute('role', 'group');
@@ -71,7 +75,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
 
   function buildCards() {
     sheet.textContent = '';
-    cards = Object.keys(STRUCTURES).sort((a, b) => (b === 'hq') - (a === 'hq') || priceOf(a) - priceOf(b)).map((kind) => { // the HQ, then cheap to expensive
+    cards = Object.keys(STRUCTURES).sort((a, b) => orderOf(a) - orderOf(b) || priceOf(a) - priceOf(b)).map((kind) => { // the HQ, then the design's order
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'build-card';
@@ -81,9 +85,19 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
       b.addEventListener('click', () => onPick(kind));
       describe(b, `structure:${kind}`); // the long-press tooltip (help.js)
       sheet.appendChild(b);
-      return { kind, b, note: b.querySelector('.build-note'), price: b.querySelector('.build-price'), state: null, cost: null };
+      return { kind, b, note: b.querySelector('.build-note'), price: b.querySelector('.build-price'), state: null, cost: null, hidden: null };
     });
+    cableTile.hidden = true;
+    sheet.appendChild(cableTile);
   }
+  // The Cable tile (issue #236): tap it, then two own buildings; a Mule lays a cable between them.
+  const cableTile = document.createElement('button');
+  cableTile.type = 'button';
+  cableTile.className = 'build-card cable-card';
+  cableTile.dataset.ownCue = '';
+  cableTile.innerHTML = `<span class="tile-picture" aria-hidden="true">${icon('cable', 30)}</span><span class="tile-foot"><span class="build-price">Join</span><span class="build-note"></span></span>`;
+  cableTile.addEventListener('click', () => onCable());
+  describe(cableTile, 'option:cable');
 
   return {
     sheet,
@@ -92,12 +106,15 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
      * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null),
      * `cost(kind)` its price for this side now. Writes the DOM only on change.
      */
-    update({ open = false, placing = null, hint: wantHint = true, money = 0, live = () => 0, missing = () => null, cost = priceOf }) {
+    update({ open = false, placing = null, hint: wantHint = true, money = 0, live = () => 0, missing = () => null, cost = priceOf, start = false, showHq = false, cableOn = false, buildings = 0, line = '' }) {
       const key = Object.keys(STRUCTURES).join();
       if (key !== kindsKey) { kindsKey = key; buildCards(); }
       const sheetOn = cards.length > 0 && open && !placing;
       if (sheetOn !== shown.sheet) { shown.sheet = sheetOn; sheet.hidden = !sheetOn; }
       if (sheetOn) for (const c of cards) {
+        const gone = start ? c.kind !== 'hq' : c.kind === 'hq' && !showHq; // no HQ yet: only its tile; later: no tile for the one that stands
+        if (gone !== c.hidden) { c.hidden = gone; c.b.hidden = gone; }
+        if (gone) continue;
         const price = cost(c.kind);
         cardStateInto(c.kind, money, live(c.kind), _c, missing(c.kind), price);
         if (_c.state !== c.state || price !== c.cost) {
@@ -106,7 +123,15 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
           c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one ${price > 0 ? `for ${formatPrice(price)}` : 'for free'}`}`);
         }
       }
-      const hint = placing && wantHint ? placeHint(placing) : ''; // until the first drag or tap of this placing
+      if (sheet.dataset.start !== String(start)) sheet.dataset.start = String(start);
+      const cableHidden = start || !sheetOn;
+      if (cableHidden !== cableTile.hidden) cableTile.hidden = cableHidden;
+      if (!cableHidden) {
+        const few = buildings < 2, st = few ? 'locked' : 'ready';
+        if (cableTile.dataset.state !== st) { cableTile.dataset.state = st; cableTile.setAttribute('aria-disabled', String(few)); cableTile.querySelector('.build-note').textContent = few ? CABLE_NOTE : ''; cableTile.querySelector('.build-price').hidden = few; cableTile.setAttribute('aria-label', few ? `Cable: ${CABLE_NOTE.toLowerCase()}` : 'Cable: join two of your buildings'); }
+        if (cableTile.getAttribute('aria-pressed') !== String(cableOn)) { cableTile.setAttribute('aria-pressed', String(cableOn)); cableTile.classList.toggle('is-selected', cableOn); }
+      }
+      const hint = placing ? (wantHint ? placeHint(placing) : '') : line; // until the first drag or tap of this placing; else the Cable tool's line
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
     /** The hint line at the top of the screen (default) or at the bottom centre, where the outline is not: the caller decides from the outline's box. */

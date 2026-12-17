@@ -43,6 +43,8 @@ import { fillOptionTile } from './options_bar.js';
 
 export const BUY_KINDS = UNIT_KINDS.slice().sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive
 const FILL_STEPS = 50; // the bar moves in 2 % steps
+/** The menus that are no building's (issue #236): a selected Mule's, and the one tile of a side that has no HQ yet. */
+const MENU_TITLE = { mule: 'Mule', start: 'HQ' };
 const LABEL = UNIT_NAMES;
 export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, buyPicture(UNITS, k)])); // rendered by tools/blender/kit/tanks.py
 
@@ -220,15 +222,15 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
         menu.hidden = !open;
         hideHelp(); // no tooltip left over a closed or changed menu
         menu.dataset.menu = open ?? '';
-        titleEl.textContent = open ? structureName(open) : '';
-        menu.setAttribute('aria-label', open ? `${structureName(open)} menu` : 'Menu');
+        titleEl.textContent = open ? MENU_TITLE[open] ?? structureName(open) : '';
+        menu.setAttribute('aria-label', open ? `${MENU_TITLE[open] ?? structureName(open)} menu` : 'Menu');
         for (const k of buttons) k.b.hidden = k.at !== open;
         if (open) queueMicrotask(() => menu.querySelector('.buy-button:not([hidden]), .build-card')?.focus({ preventScroll: true })); // after the build sheet's own update this frame
       }
       if (!open) { if (!statusBox.hidden) statusBox.hidden = true; return; }
       if (status !== shown.status) { shown.status = status; statusEl.textContent = status; }
       let key = '';
-      for (const o of options) key += `${o.id}|${o.label}|${o.busy || (o.short && cash < o.price)};`;
+      for (const o of options) key += `${o.id}|${o.label}|${o.on}|${o.busy || (o.short && cash < o.price)};`;
       if (key !== shown.options) {
         shown.options = key;
         const focused = optionsEl.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild
@@ -240,7 +242,8 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           el.dataset.option = o.id;
           fillOptionTile(el, o); // an action tile: an icon and a short word or the price (the whole label is its name)
           if (o.busy || (o.short && cash < o.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the line or the money
-          el.addEventListener('click', () => onOption(o.id));
+          if (o.toggle) el.setAttribute('aria-pressed', String(!!o.on));
+          el.addEventListener('click', () => onOption(o.id, o)); // o.ids, o.on: the Mule menu's Automatic and Repair act on the selected Mules
           describe(el, `option:${o.id}`);
           return el;
         }));
@@ -272,7 +275,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
         const step = Math.round(s.fill * FILL_STEPS);
         if (step !== k.fillStep) { k.fillStep = step; k.fill.style.transform = `scaleX(${step / FILL_STEPS})`; }
       }
-      const text = live >= RULES.unitCap ? 'Unit limit' : queued >= RULES.buildQueueMax ? 'Build queue full' : '';
+      const text = !isProducer(open) ? '' : live >= RULES.unitCap ? 'Unit limit' : queued >= RULES.buildQueueMax ? 'Build queue full' : '';
       if (text !== noteText) { noteText = text; note.textContent = text; }
       const quiet = !status && !text; // no line and no note: nothing left of the dock
       if (statusBox.hidden !== quiet) statusBox.hidden = quiet;
