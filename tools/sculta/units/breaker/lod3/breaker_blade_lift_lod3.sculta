@@ -1,0 +1,2 @@
+# The Rhino (id breaker, #180), far: the node blade_lift.
+p5_tubes = [box(0.69, 0.14, 0.14, at=(0.345, y, 0)) for y in [-0.55, 0.55]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

@@ -1,0 +1,4 @@
+# The Rhino (id breaker, #180), near: the node barrel, which slides back 0.45 m when it fires. 0.98 m thick at the muzzle, with a real bore, half a metre
+# deep; the kit darkens it.
+p7_barrel = revolve([(0, 1.3), (0.325, 1.3), (0.335, 1.8), (0.42, 1.82), (0.49, 1.74), (0.49, 1.46), (0.43, 1.39), (0.43, 1.06), (0.47, 1.02), (0.47, 0.8), (0.42, 0.75), (0.42, 0.0), (0, 0.0)], segs=16) | smooth(35) | rot(0, 90, 0) | move(1.2, 0, 2.68) | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
+p6_ring = cyl(0.45, 0.09, segs=16, axis="x", at=(2.42, 0, 2.68)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

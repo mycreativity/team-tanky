@@ -51,6 +51,7 @@ and seams line up where they show. Deterministic: no randomness but hashes of fi
 the PNG is written by hand (zlib, no timestamps or other metadata).
 """
 
+import functools
 import math
 import struct
 import zlib
@@ -441,6 +442,8 @@ CAMO = {
                     "turn": (0.5, 0.2, -0.14)},
     "tank_lynx": {"style": "bands", "cell": 1.45, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 24,
                   "turn": (-0.5, 0.2, 0.14)},
+    "tank_breaker": {"style": "bands", "cell": 2.0, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 71, "turn": (0.6, 0.2, -0.1)},
+    "tank_howitzer": {"style": "bands", "cell": 1.9, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 117, "turn": (0.5, -0.2, 0.14)},
     # outside tanks.CAMO_KINDS (NO_CAMO): kept for the record, unused
     "tank_salvage": {"style": "blotch", "freq": 0.66, "warp": 0.5, "t2": 0.411, "t3": 0.406, "ring": 0.03, "seed": 97},
     "tank_buggy": {"style": "blotch", "freq": 0.9, "warp": 0.4, "t2": 0.286, "t3": 0.534, "ring": 0.03, "seed": 113},
@@ -460,6 +463,13 @@ def _field(q, c, seed):
     return 0.72 * kit.vnoise(q, f, seed) + 0.28 * kit.vnoise(q, 2.1 * f, seed + 5)
 
 
+@functools.lru_cache(maxsize=None)
+def _cell(ix, iy, iz, s, cell):
+    """A band cell's jittered point and the hash that picks its tone (a model has a few hundred cells, a bake asks for them millions of times)."""
+    return (Vector(((ix + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s)) * cell, (iy + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s + 1)) * cell,
+                    (iz + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s + 2)) * cell)), kit.hash01(ix, iy, iz, s + 3))
+
+
 def _bands(p, c):
     """The "bands" zone at `p`: the nearest of jittered points on a grid of `cell` metres in a turned, stretched frame."""
     tz, tx, ty = c["turn"]
@@ -473,12 +483,10 @@ def _bands(p, c):
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
             for dz in (-1, 0, 1):
-                ix, iy, iz = gx + dx, gy + dy, gz + dz
-                fp = Vector(((ix + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s)) * cell, (iy + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s + 1)) * cell,
-                             (iz + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s + 2)) * cell))
+                fp, h = _cell(gx + dx, gy + dy, gz + dz, s, cell)
                 d = (q - fp).length_squared
                 if d < best:
-                    best, pick = d, kit.hash01(ix, iy, iz, s + 3)
+                    best, pick = d, h
     a, b = c["share"]
     return 0 if pick < a else 1 if pick < a + b else 2
 

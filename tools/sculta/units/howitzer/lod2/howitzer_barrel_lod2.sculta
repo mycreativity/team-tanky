@@ -1,0 +1,10 @@
+# The Heron (id howitzer, #179), medium: the node barrel.
+p7_barrel = revolve([(0, 0.6), (0.25, 0.6), (0.25, 2.2), (0.205, 2.32), (0.15, 5.8), (0, 5.8)], segs=8) | smooth(50) | rot(0, 90, 0) | move(0, 0, 2.42) | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
+p7_extractor = revolve([(0, 3.76), (0.23, 3.8), (0.285, 3.94), (0.285, 4.54), (0.2, 4.7), (0, 4.7)], segs=9) | smooth(50) | rot(0, 90, 0) | move(0, 0, 2.42) | mat("p7_gunlight", color=(0.35, 0.38, 0.29))
+p7_baffles = [box(0.14, 0.76, 0.5, at=(x, 0, 2.42)) for x in [6.08, 6.44]] | mat("p7_gundark", color=(0.18, 0.19, 0.20))
+p7_plates = [box(1.0, 0.32, 0.09, at=(6.3, 0, 2.42 + s * 0.2)) for s in [1, -1]] | mat("p7_gundark", color=(0.18, 0.19, 0.20))
+p7_mouth = [cyl(0.21, 0.18, segs=8, axis="x", at=(6.71, 0, 2.42)), cyl(0.21, 0.2, segs=8, axis="x", at=(5.82, 0, 2.42))] | mat("p7_gundark", color=(0.18, 0.19, 0.20))
+p7_bore = box(1.0, 0.16, 0.16, at=(6.31, 0, 2.42)) | mat("p7_bore", color=(0.04, 0.04, 0.04))
+p6_ring = cyl(0.235, 0.16, segs=8, axis="x", at=(3.42, 0, 2.42)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p7_lug = [box(0.12, 0.56, 0.2, at=(2.3, 0, 2.15)), box(0.12, 0.2, 0.24, at=(2.3, 0, 2.76))] | mat("p7_gundark", color=(0.18, 0.19, 0.20))
+p5_rods = [box(0.95, 0.07, 0.07, at=(1.82, y, z)) for (y, z) in [(-0.2, 2.13), (0.2, 2.13), (0, 2.82)]] | mat("p5_chrome", color=(0.61, 0.62, 0.62))

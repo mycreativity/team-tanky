@@ -1,0 +1,4 @@
+# The Heron (id howitzer, #179), medium: the node travel_lock.
+p5_legs = [box(0.12, 0.12, 1.0) | rot(s * 24, 0, 0) | move(2.62, s * 0.36, 1.7) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_saddle = [box(0.22, 0.6, 0.1, at=(2.62, 0, 2.17)), box(0.22, 0.09, 0.36, at=(2.62, 0.29, 2.35)), box(0.22, 0.09, 0.36, at=(2.62, -0.29, 2.35))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p6_tips = [box(0.24, 0.11, 0.06, at=(2.62, s * 0.29, 2.55)) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
