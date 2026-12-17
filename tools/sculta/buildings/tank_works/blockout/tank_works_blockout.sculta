@@ -1,0 +1,41 @@
+# Block-out of the Tank Works (#239, part of #224): the tracked units' workshop on 14 x 12 m. New building.
+# Frame: Z up, metres, the floor at z = 0.12, centred on the origin, the front (the big door) +X; Sculta y = -v of the sim.
+# Doors as the Workshop's (src/sim/doors.js WORKSHOP_DOORS): build in the front wall (u 7, v -2, 5 m wide), repair in the hall's outer side
+# wall (u -2, v -6, 5 m wide); each door's pivot is the middle of its top edge, as today's workshop_lod1.glb.
+# The idea: the heavy one. A saw-tooth roof with three tall teeth, one fat stack far above everything, and a crane with a red primer hull.
+# Movers: crane_bridge (runs along X) > crane_trolley (runs along Y, carries the hull).
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+
+p1_plinth = box(14, 12, 1.32, at=(0, 0, -0.54)) | mat("p1_cdark", color=(0.50, 0.49, 0.46))
+# the hall with its three teeth: the glass faces the back (the own side's camera), the slopes the front
+p0_hall = slab_y([(-6.9, 0.1), (6.9, 0.1), (6.9, 5.5), (2.4, 8.2), (2.3, 8.2), (2.3, 5.5), (-2.2, 8.2), (-2.3, 8.2), (-2.3, 5.5), (-6.8, 8.2), (-6.9, 8.2)], -2, 5.9) | mat("p0_paint", color=(0.49, 0.48, 0.41))
+p0_roof = [slab_y([(x + 4.68, 5.48), (x + 4.68, 5.7), (x + 0.1, 8.45), (x - 0.15, 8.45), (x - 0.15, 8.2), (x + 0.1, 8.2)], -2.15, 6.0) for x in [-6.9, -2.3, 2.3]] | mat("p0_roof", color=(0.42, 0.42, 0.36))
+p5_ridges = [box(0.45, 8.25, 0.3, at=(x, 1.95, 8.45)) for x in [-6.85, -2.25, 2.35]] | mat("p5_light", color=(0.54, 0.56, 0.57))
+p5_teeth_glass = [box(0.16, 7.0, 1.9, at=(x, 1.95, 7.0)) for x in [-6.95, -2.35, 2.25]] | mat("p5_glass", color=(0.58, 0.69, 0.72))
+# thick concrete piers and a concrete foot: the walls look heavier than the Workshop's
+p1_piers = [box(0.5, 0.8, 5.2, at=(-6.85, y, 2.7)) for y in [-1.5, 1.95, 5.5]] + [box(0.8, 0.5, 5.2, at=(x, 5.75, 2.7)) for x in [-5.2, 1.2, 3.9, 6.4]] | mat("p1_concrete", color=(0.71, 0.69, 0.65))
+# the doors and their concrete frames
+p1_build_frame = [box(0.5, 0.7, 5.2, at=(6.85, -0.85, 2.7)), box(0.5, 0.7, 5.2, at=(6.85, 4.85, 2.7)), box(0.6, 6.4, 0.7, at=(6.85, 2, 5.15))] | mat("p1_concrete", color=(0.71, 0.69, 0.65))
+p0_door_build = box(0.2, 5, 4.6, at=(7.0, 2, 2.42)) | mat("p0_door", color=(0.55, 0.54, 0.46)) | pivot((7.1, 2, 4.72))
+p0_door_repair = box(5, 0.2, 4.6, at=(-2, 5.95, 2.42)) | mat("p0_door", color=(0.55, 0.54, 0.46)) | pivot((-2, 6.1, 4.72))
+# the stack: a fat base on the hall's back corner, two red bands, a dark mouth
+p1_stack_foot = box(2.3, 2.3, 7.6, at=(-5.7, 4.75, 3.9)) | mat("p1_concrete", color=(0.71, 0.69, 0.65))
+p1_stack = cone(0.95, 0.72, 8.6, segs=14, at=(-5.7, 4.75, 11.9)) | mat("p1_concrete", color=(0.71, 0.69, 0.65)) | smooth(40)
+p5_stack_bands = [cyl(0.86, 0.9, segs=14, at=(-5.7, 4.75, 13.2)), cyl(0.8, 0.9, segs=14, at=(-5.7, 4.75, 15.2))] | mat("p5_red", color=(0.72, 0.20, 0.16))
+p5_stack_mouth = cyl(0.6, 0.1, segs=14, at=(-5.7, 4.75, 16.2)) | mat("p5_dark", color=(0.09, 0.10, 0.11))
+# the crane yard (v 2..6): runway beams on columns, open to the sky
+p1_yard = box(13.4, 3.5, 0.06, at=(0, -4.0, 0.14)) | mat("p1_concrete", color=(0.71, 0.69, 0.65))
+p5_runway = [box(0.4, 0.4, 6.2, at=(x, -5.75, 3.2)) for x in [-6.6, 0, 6.6]] + [box(13.8, 0.4, 0.5, at=(0, -5.75, 6.45)), box(13.8, 0.4, 0.5, at=(0, -2.3, 6.45))] | mat("p5_steel", color=(0.30, 0.31, 0.33))
+# the overhead crane and the hull it carries
+p5_crane_bridge = [box(0.45, 4.2, 0.7, at=(x, -4.0, 7.0)) for x in [2.2, 3.8]] | mat("p5_light", color=(0.54, 0.56, 0.57)) | group("crane_bridge", pivot=(3, -4, 6.7))
+p5_crane_trolley = box(2.3, 1.3, 0.6, at=(3, -4, 7.6)) | mat("p5_steel", color=(0.30, 0.31, 0.33)) | group("crane_bridge/crane_trolley", pivot=(3, -4, 7.3))
+p5_crane_cables = [box(0.1, 0.1, 3.4, at=(x, -4, 5.6)) for x in [1.2, 4.8]] + [box(4.2, 0.3, 0.3, at=(3, -4, 4.6))] | mat("p5_dark", color=(0.09, 0.10, 0.11)) | group("crane_bridge/crane_trolley")
+p7_hull = slab_y([(-0.5, 2.9), (0.0, 2.3), (5.2, 2.3), (6.4, 3.0), (6.4, 3.3), (4.9, 3.9), (-0.5, 3.9)], -5.0, -3.0) | mat("p7_primer", color=(0.60, 0.29, 0.19)) | group("crane_bridge/crane_trolley")
+p7_hull_tracks = [slab_y([(-0.4, 3.3), (-0.2, 2.2), (0.5, 1.8), (5.3, 1.8), (6.1, 2.4), (6.2, 3.1), (5.6, 3.5), (-0.2, 3.5)], y, y + 0.6) for y in [-5.6, -3.0]] | mat("p5_dark", color=(0.09, 0.10, 0.11)) | group("crane_bridge/crane_trolley")
+p5_hull_wheels = cyl(0.36, 0.1, segs=8, axis=y, at=[(0.5, -5.62, 2.3), (1.6, -5.62, 2.3), (2.7, -5.62, 2.3), (3.8, -5.62, 2.3), (4.9, -5.62, 2.3)]) | mat("p5_light", color=(0.54, 0.56, 0.57)) | group("crane_bridge/crane_trolley")
+p5_hull_ring = cyl(0.95, 0.12, segs=14, at=(2.2, -4, 3.93)) | mat("p5_dark", color=(0.09, 0.10, 0.11)) | group("crane_bridge/crane_trolley")
+# a finished turret waiting at the back of the yard, and track links laid out beside it
+p7_turret = loft([(0.5, [(-6.2, -5.0), (-3.6, -4.7), (-3.6, -3.3), (-6.2, -3.0)]), (1.0, [(-6.3, -5.1), (-3.3, -4.5), (-3.3, -3.5), (-6.3, -2.9)]), (1.5, [(-6.1, -4.8), (-4.2, -4.5), (-4.2, -3.5), (-6.1, -3.2)])]) | mat("p7_primer", color=(0.60, 0.29, 0.19))
+p5_turret_gun = cyl(0.15, 3.6, segs=8, axis=x, at=(-1.7, -4, 1.0)) | mat("p5_steel", color=(0.30, 0.31, 0.33))
+p5_turret_stand = box(1.6, 1.4, 0.4, at=(-4.9, -4, 0.35)) | mat("p5_steel", color=(0.30, 0.31, 0.33))
+p5_track_links = [box(4.6, 0.6, 0.22, at=(3.6, y, 0.3)) for y in [-5.2, -4.4, -3.6, -2.8]] | mat("p5_dark", color=(0.09, 0.10, 0.11))

@@ -520,6 +520,40 @@
       ]
     },
     {
+      "id": "wreck.scrape.a1",
+      "name": "Wreck pushed aside: Steel scraping over earth, synthesised (variant 1)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "wreck_scrape",
+      "candidate": "a",
+      "file": "wreck_scrape_a1.m4a",
+      "duration": 1.04,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a unit pushes a wreck aside: steel dragged over the ground"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "wreck.scrape.a2",
+      "name": "Wreck pushed aside: Steel scraping over earth, synthesised (variant 2)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "wreck_scrape",
+      "candidate": "a",
+      "file": "wreck_scrape_a2.m4a",
+      "duration": 1.07,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a unit pushes a wreck aside: steel dragged over the ground"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
       "id": "miss.land.a1",
       "name": "Miss on land: HE shell on gravel with thrown earth",
       "group": "Combat",

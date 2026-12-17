@@ -6,16 +6,17 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
-import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { matchBusy } from '../src/sim/combat.js';
 import { MONEY_SCALE } from '../src/sim/rules.js';
 import { applyDiff, validateDiff, migrateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 /** A light shooter at x = 220 facing a heavy at 220 + d, turret aimed already. */
 function duel(d = 20, hp = 200) {
   const level = fixtureLevel();
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
   m.tanks = [{ side: 0, kind: 'light', x: 220, z: 141 }, { side: 1, kind: 'heavy', x: 220 + d, z: 141, hp }].map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   m.tanks[0].reload = 0;
   return { m, a: m.tanks[0], b: m.tanks[1] };

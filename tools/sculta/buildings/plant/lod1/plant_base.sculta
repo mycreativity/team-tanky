@@ -1,0 +1,61 @@
+# The Plant (#240), near model: everything that stands still (node base). A compact nuclear plant on 10 x 10 m, the floor at z = 0.12, centred,
+# the front +X; Sculta y = -v of the sim. The plinth and the flag come from the kit (tools/blender/kit/power_buildings.py).
+# One big pale reactor dome and one small waisted cooling tower: both round, next to each other, like no other building.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+# Tones: muted, weathered industrial colours (the owner, 17 December 2026); "p6_accent" is the player's colour (2 to 5 % of what is seen).
+# --- the reactor housing: a foot ring, the drum between buttresses, the tension ring, the dome with its vent
+p7_foot = revolve([(0, 0.1), (3.36, 0.1), (3.36, 0.75), (3.2, 0.95), (0, 0.95)], segs=32) | move(1.5, 1.5, 0) | smooth(30) | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p7_drum = revolve([(0, 0.9), (3.0, 0.9), (3.0, 4.6), (0, 4.6)], segs=32) | move(1.5, 1.5, 0) | smooth(30) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p7_ring = revolve([(0, 4.55), (3.12, 4.55), (3.2, 4.65), (3.2, 5.1), (3.08, 5.22), (0, 5.22)], segs=32) | move(1.5, 1.5, 0) | smooth(30) | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p6_ring = revolve([(0, 4.7), (3.24, 4.7), (3.24, 5.06), (0, 5.06)], segs=32) | move(1.5, 1.5, 0) | smooth(30) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p7_dome = revolve([(0, 5.1), (2.96, 5.1), (2.93, 5.5), (2.8, 6.0), (2.56, 6.55), (2.2, 7.05), (1.74, 7.46), (1.2, 7.76), (0.6, 7.93), (0, 7.97)], segs=32) | move(1.5, 1.5, 0) | smooth(50) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p7_buttress = [slab_y([(2.9, 0.1), (3.55, 0.1), (3.4, 3.9), (3.15, 4.6), (2.9, 4.6)], -0.35, 0.35) | rot(0, 0, 22.5 + 45 * i) | move(1.5, 1.5, 0) for i in range(8)] | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p5_cap = revolve([(0, 7.85), (0.62, 7.85), (0.62, 8.1), (0.5, 8.2), (0.3, 8.2), (0.3, 8.42), (0, 8.42)], segs=16) | move(1.5, 1.5, 0) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_walk = [tube([(1.5 + 2.24, 1.5 + 2.24, 5.2), (1.5 + 2.0, 1.5 + 2.0, 6.45), (1.5 + 1.5, 1.5 + 1.5, 7.25), (1.5 + 0.5, 1.5 + 0.5, 8.0)], r=0.06, segs=5), tube([(1.5 + 1.95, 1.5 + 2.5, 5.2), (1.5 + 1.75, 1.5 + 2.25, 6.45), (1.5 + 1.28, 1.5 + 1.75, 7.25), (1.5 + 0.35, 1.5 + 0.65, 8.0)], r=0.06, segs=5)] | smooth(50) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# the equipment lock in the front, with its hatch
+p7_lock = box(1.6, 2.2, 2.5, at=(4.1, 2.0, 1.3)) | bevel(top_rim, 0.12) | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p5_lock_door = box(0.1, 1.5, 1.8, at=(4.92, 2.0, 1.05)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p6_lock_frame = [box(0.1, 0.18, 2.0, at=(4.94, y, 1.15)) for y in [1.16, 2.84]] + [box(0.1, 1.86, 0.2, at=(4.94, 2.0, 2.15))] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the vent stack against the drum: thin, galvanised
+p5_vent_stack = revolve([(0, 0.1), (0.24, 0.1), (0.24, 8.9), (0.15, 8.9), (0.15, 8.7), (0, 8.7)], segs=10) | move(-0.85, 4.15, 0) | smooth(40) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_stays = [box(0.9, 0.08, 0.08, at=(-0.5, 3.9, z)) | rot(0, 0, 0) for z in [2.4, 4.9]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# --- the cooling tower: waisted, on a ring of raking legs over a dark inlet, open at the top, dark inside
+p7_tower = revolve([(0, 1.0), (1.86, 1.0), (1.68, 1.6), (1.48, 2.4), (1.35, 3.2), (1.3, 4.0), (1.33, 4.8), (1.43, 5.5), (1.51, 5.84), (1.66, 5.88), (1.66, 6.12), (1.4, 6.12), (1.28, 5.5), (1.18, 4.9), (0, 4.9)], segs=28) | move(-2.75, -2.75, 0) | smooth(40) | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p5_tower_inside = cyl(1.24, 0.06, segs=24, at=(-2.75, -2.75, 4.95)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_tower_inlet = cyl(1.66, 1.0, segs=20, at=(-2.75, -2.75, 0.55)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p7_tower_basin = pipe(2.15, 1.95, 0.35) | move(-2.75, -2.75, 0.28) | mat("p7_concdark", color=(0.50, 0.49, 0.45))
+p7_tower_legs = [slab_y([(1.9, 0.1), (2.12, 0.1), (1.9, 1.1), (1.68, 1.1)], -0.11, 0.11) | rot(0, 0, 30 * i) | move(-2.75, -2.75, 0) for i in range(12)] | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+# --- the turbine house: sheet metal walls on a concrete foot, a galvanised roof with a skylight, vents, doors
+p7_house_foot = box(2.9, 4.6, 0.6, at=(-3.35, 2.5, 0.4)) | bevel(vertical, 0.08) | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p0_house = slab_y([(-4.7, 0.6), (-2.0, 0.6), (-2.0, 2.75), (-4.7, 2.75)], 0.3, 4.7) | mat("p0_wall", color=(0.49, 0.48, 0.41))
+p0_gables = slab_y([(-4.7, 2.7), (-2.0, 2.7), (-3.05, 3.4), (-3.65, 3.4)], 0.3, 4.7) | mat("p0_wall", color=(0.49, 0.48, 0.41))
+p7_house_roof = [slab_y([(-4.86, 2.62), (-4.86, 2.8), (-3.75, 3.52), (-3.6, 3.52), (-3.6, 3.38)], 0.14, 4.86), slab_y([(-1.84, 2.62), (-1.84, 2.8), (-2.95, 3.52), (-3.1, 3.52), (-3.1, 3.38)], 0.14, 4.86)] | mat("p7_sheet", color=(0.50, 0.52, 0.50))
+p5_skylight = box(0.72, 4.3, 0.3, at=(-3.35, 2.5, 3.42)) | mat("p5_glass", color=(0.20, 0.25, 0.27))
+p5_sky_bars = [box(0.8, 0.1, 0.36, at=(-3.35, y, 3.42)) for y in [0.35, 1.425, 2.5, 3.575, 4.65]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p6_house_band = [box(0.06, 4.4, 0.34, at=(-4.72, 2.5, 2.42))] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_windows = box(0.06, 3.7, 0.62, at=(-4.71, 2.5, 1.85)) | mat("p5_glass", color=(0.20, 0.25, 0.27))
+p5_win_bars = [box(0.12, 0.1, 0.72, at=(-4.73, y, 1.85)) for y in [0.6, 1.55, 2.5, 3.45, 4.4]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_house_door = box(1.1, 0.08, 1.9, at=(-3.35, 4.72, 1.1)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_house_vents = [box(0.5, 0.5, 0.5, at=(-2.35, y, 3.25)) for y in [1.2, 3.8]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# --- pipes: steam lines reactor to turbine house with a valve block, cooling mains to the tower
+p5_steam = [tube([(-0.9, y, 2.5), (-2.1, y, 2.5)], r=0.24, segs=10) for y in [1.2, 2.0]] | smooth(50) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_flanges = [cyl(0.34, 0.12, segs=10, axis="x", at=(-1.75, y, 2.5)) for y in [1.2, 2.0]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_mains = [tube([(x, 0.4, 0.55), (x, -0.5, 0.55), (x, -1.2, 0.75)], r=0.27, segs=10) for x in [-3.7, -2.9]] | smooth(50) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_main_saddles = [box(1.5, 0.2, 0.35, at=(-3.3, -0.2, 0.25))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# --- the transformer yard, where the cables leave: a pad, three finned transformers with pale insulators, a portal, a fence
+p1_yard = box(4.9, 2.6, 0.06, at=(2.3, -3.4, 0.14)) | mat("p1_pad", color=(0.50, 0.49, 0.46))
+p7_transformers = [box(0.8, 1.2, 1.15, at=(x, -3.5, 0.85)) | bevel(top_rim, 0.08) for x in [0.7, 2.3, 3.9]] | mat("p7_xformer", color=(0.42, 0.45, 0.43))
+p5_fins = [box(0.1, 1.0, 0.85, at=(x, -3.5, 0.8)) for x in [0.17, 1.23, 1.77, 2.83, 3.37, 4.43]] + [box(0.1, 0.86, 0.7, at=(x, -3.5, 0.8)) for x in [0.05, 1.35, 1.65, 2.95, 3.25, 4.55]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_conservators = [cyl(0.18, 0.9, segs=10, axis="y", at=(x - 0.18, -3.5, 1.68)) for x in [0.7, 2.3, 3.9]] | smooth(40) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_insulators = [revolve([(0, 0), (0.13, 0), (0.07, 0.12), (0.13, 0.2), (0.07, 0.32), (0.11, 0.4), (0.05, 0.55), (0, 0.55)], segs=8) | move(x + 0.2, y, 1.4) for (x, y) in [(0.7, -3.1), (0.7, -3.9), (2.3, -3.1), (2.3, -3.9), (3.9, -3.1), (3.9, -3.9)]] | smooth(50) | mat("p5_ceramic", color=(0.62, 0.60, 0.54))
+p5_portal = [box(0.2, 0.2, 3.7, at=(x, -4.72, 1.95)) for x in [-0.05, 2.3, 4.65]] + [box(4.9, 0.26, 0.26, at=(2.3, -4.72, 3.75))] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_strings = [tube([(x, -4.72, 3.62), (x, -4.72, 3.2)], r=0.07, segs=6) for x in [0.75, 1.55, 3.1, 3.9]] | mat("p5_ceramic", color=(0.62, 0.60, 0.54))
+p5_drops = [tube([(x, -4.72, 3.2), (x, -4.5, 2.4), (x2, -3.9, 1.95)], r=0.035, segs=4) for (x, x2) in [(0.75, 0.9), (1.55, 2.5), (3.1, 2.5), (3.9, 4.1)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_cable_heads = [cyl(0.2, 0.5, segs=8, at=(x, -4.72, 0.4)) for x in [0.75, 1.55, 3.1, 3.9]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_fence = [box(0.06, 0.06, 1.2, at=(x, y, 0.7)) for (x, y) in [(4.9, -4.0), (4.9, -3.0), (4.9, -2.1), (3.3, -2.0)]] + [box(0.05, 2.7, 0.05, at=(4.9, -3.4, z)) for z in [0.7, 1.25]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p7_switch = box(1.0, 0.7, 1.3, at=(-0.35, -2.1, 0.75)) | bevel(top_rim, 0.06) | mat("p7_xformer", color=(0.42, 0.45, 0.43))
+p6_switch_panel = box(0.7, 0.05, 0.7, at=(-0.35, -2.47, 0.85)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p6_vent_band = cyl(0.29, 0.7, segs=10, at=(-0.85, 4.15, 7.9)) | smooth(40) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the working lamp: green glass on a short mast; the game lights it (src/render/signal_lamps.js at POWER_MODELS.lamp)
+p5_signal_mast = [cyl(0.09, 0.4, segs=8, at=(1.5, 1.5, 8.6)), cyl(0.26, 0.08, segs=10, at=(1.5, 1.5, 8.82)), cyl(0.26, 0.08, segs=10, at=(1.5, 1.5, 9.32))] | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_signal = cyl(0.21, 0.44, segs=10, at=(1.5, 1.5, 9.07)) | smooth(40) | mat("p5_signal", color=(0.12, 0.23, 0.16))

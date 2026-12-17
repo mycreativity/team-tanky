@@ -23,7 +23,7 @@
 import { RULES } from '../../src/sim/rules.js';
 import { KINDS } from '../../src/sim/kinds.js';
 import { canAfford } from '../../src/sim/money.js';
-import { ACTION, ARTY_MAX, BUGGY_MAX, RECENT, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR } from '../../src/sim/bot_brain.js';
+import { ACTION, ARTY_MAX, BUGGY_MAX, RECENT, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR, canMake } from '../../src/sim/bot_brain.js';
 
 export const SALVAGE_AFTER = 20; // seconds into the match: the earliest first salvage buy
 const SALVAGE_WRECKS = 3; // wrecks that must lie on the map for a second salvage tank
@@ -74,7 +74,7 @@ export function teacher(f, mask) {
 function buyChoice(f, calm, hqUp) {
   if (f.live + f.pending >= RULES.unitCap || f.pending > 0) return null;
   const money = f.money, free = money - f.owed, now = f.now;
-  if (!hqUp) return 'heavy'; // story 11: no HQ, only the Workshop builds (the mask checks its level and the money)
+  if (!hqUp) return canMake(f, 'heavy') ? 'heavy' : 'light'; // story 11: no HQ, the Tank Works and the Workshop still build (the mask checks the money)
   const saving = !f.ws && f.everSalvage && calm && now >= f.defendUntil && f.foeGuns <= f.combat && !f.siteless
     && !(f.wsHadAt > -Infinity && now - f.wsHadAt > SAVE_HOLD);
   let rush = false;
@@ -96,7 +96,7 @@ function buyChoice(f, calm, hqUp) {
   if (!rush && !saving && calm && f.everSalvage && buggies < (f.combat >= STRIKE_MIN ? BUGGY_MAX : 1) && now >= f.buggyAt && canAfford(free, 'buggy')) return 'buggy';
   const heavies = f.own.heavy ?? 0, lights = f.own.light ?? 0;
   let kind = heavies * (f.hp < LOSING * f.foeHp ? 1 : MIX) < lights ? 'heavy' : 'light';
-  if (KINDS[kind].buyAt === 'workshop' && f.wsLevel < KINDS[kind].needLevel) kind = 'light';
+  if (!canMake(f, kind)) kind = 'light';
   if (rush || (!f.combat && !canAfford(money, kind))) kind = 'light';
   if (saving && !rush && f.combat) return null;
   if (kind === 'heavy' && !rush && holdForScorpion(f, calm)) return null;

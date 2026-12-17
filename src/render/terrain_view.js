@@ -1549,7 +1549,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     return { inUse: farSwitch.inUse, ratio: farSwitch.texels, bytes: c.mipmaps.reduce((n, l) => n + l.data.length, 0), block: `${c.blockX}x${c.blockY}`, width: c.width, height: c.height };
   }
 
-  /** Turns a define (TERRAIN_GRID, TERRAIN_PLACE) on or off on `m`, recompiling only on a change. */
+  /** Turns a define (TERRAIN_GRID) on or off on `m`, recompiling only on a change. */
   function setDefineOn(m, name, on) {
     // The define's value is '' (falsy), so test for the key, not the value: reading the value
     // made a grid that was on look off, and switching it off then did nothing.
@@ -1566,22 +1566,11 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     for (const m of [rimMaterial, rimFarMaterial]) if (m) setDefineOn(m, name, on);
   }
 
-  /**
-   * The match's define variants (placement) for prewarm.js (#117): each {root, on(), off()} switches the define
-   * on and back without touching the overlay's state, so the programs can be compiled before they are needed. With a
-   * far bake, the far material plain and placing too, drawn on the mesh while compiled.
-   */
+  /** The variants prewarm.js (#117) compiles before they are needed, each {root, on(), off()}: with a far bake, the far material, drawn on the mesh while compiled. */
   const prewarmVariants = [];
-  for (const m of farMaterial ? [material, farMaterial] : [material]) {
-    for (const name of [null, 'TERRAIN_PLACE']) {
-      if (m === material && !name) continue; // the scene's own compile covers it (the mesh draws `material` then)
-      let had = false, drawn = null;
-      prewarmVariants.push({
-        root: mesh,
-        on() { drawn = mesh.material; mesh.material = m; if (name) { had = name in (m.defines ?? {}); setDefineOn(m, name, true); } },
-        off() { if (name) setDefineOn(m, name, had); mesh.material = drawn; },
-      });
-    }
+  if (farMaterial) { // the far program, compiled before the bake is there: the mesh draws it while compiled
+    let drawn = null;
+    prewarmVariants.push({ root: mesh, on() { drawn = mesh.material; mesh.material = farMaterial; }, off() { mesh.material = drawn; } });
   }
 
   for (const m of [rimFarMaterial].filter(Boolean)) { // the strips' far program, compiled behind the loading screen too
@@ -1602,16 +1591,6 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     if (on) gridOverlay.prepare();
     setDefine('TERRAIN_GRID', on);
   }
-
-  /** The placement hexes [{q, r, ok}] (story 09, grid_overlay.js setPlacement); null or [] turns the mode off. */
-  function setPlacement(list) {
-    gridOverlay.setPlacement(list);
-    setDefine('TERRAIN_PLACE', !!list?.length);
-  }
-
-
-  /** The ghost's x, z (null: none), where the placement hexes show strongest (grid_overlay.js). */
-  function setPlacementFocus(x, z) { gridOverlay.setPlacementFocus(x, z); }
 
   /** Remakes every texture from the Level arrays (after a lost WebGL context). */
   function rebuildTextures() {
@@ -1636,5 +1615,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setViewYaw, setGrid, setPlacement, setPlacementFocus, heightRange: range, wear, groundShadow, prewarmVariants, setFar, farSwitch, farInfo };
+  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setViewYaw, setGrid, heightRange: range, wear, groundShadow, prewarmVariants, setFar, farSwitch, farInfo };
 }

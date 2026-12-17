@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES, hurtShare } from '../src/sim/rules.js';
-import { createMatch, orderMove, stepMatch } from '../src/sim/match.js';
+import { orderMove, stepMatch } from '../src/sim/match.js';
 import { fireShell } from '../src/sim/combat.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 const KINDS = ['light', 'heavy', 'salvage'];
 
 function matchWith(specs) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }

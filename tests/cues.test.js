@@ -157,7 +157,7 @@ test('the end phrase is not held back by the repeat guard of an earlier cue, and
 test('own HQ hit fires hq_hit once per 10 s; an enemy HQ hit and a destroyed hq do not fire tank_lost', () => {
   assert.deepEqual([CUES.hq_hit.sound, CUES.hq_hit.haptic], ['cue_plateau_lost', 'long']);
   const r = rig();
-  const own = [{ type: 'hit', id: -1, damage: 5 }];
+  const own = [{ type: 'hit', id: 100001, side: 0, kind: 'hq', damage: 5 }];
   r.cues.onEvents(own, 0);
   assert.deepEqual(r.played, ['cue_plateau_lost']);
   r.advance(9000);
@@ -167,9 +167,9 @@ test('own HQ hit fires hq_hit once per 10 s; an enemy HQ hit and a destroyed hq 
   r.cues.onEvents(own, 0);
   assert.equal(r.played.length, 2, 'after 10 s');
   r.advance(20000);
-  r.cues.onEvents([{ type: 'hit', id: -2, damage: 5 }], 0);
-  r.cues.onEvents([{ type: 'hit', id: -1, damage: 0 }], 0);
-  r.cues.onEvents([{ type: 'destroyed', id: -1, side: 0, kind: 'hq' }], 0);
+  r.cues.onEvents([{ type: 'hit', id: 100002, side: 1, kind: 'hq', damage: 5 }], 0);
+  r.cues.onEvents([{ type: 'hit', id: 100001, side: 0, kind: 'hq', damage: 0 }], 0);
+  r.cues.onEvents([{ type: 'destroyed', id: 100001, side: 0, kind: 'hq' }], 0);
   assert.equal(r.played.length, 2, 'enemy HQ, ruin hit and destroyed hq: silent');
   assert.ok(!r.played.includes('cue_tank_lost'));
 });

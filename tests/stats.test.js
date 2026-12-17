@@ -7,12 +7,13 @@ import { createMatch, drainEvents, orderAttack, stepMatch } from '../src/sim/mat
 import { countDamage, createStats } from '../src/sim/stats.js';
 import { blast } from '../src/sim/combat.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
 /** A match with the tanks `specs` in place of the starting ones (combat on). */
 function matchWith(specs, { mode = 'duel', seed = 3 } = {}) {
-  const m = createMatch(level, buildNavGrid(level), { mode, opening: false, seed });
+  const m = hqMatch(level, buildNavGrid(level), { mode, seed });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -65,7 +66,7 @@ function fromEvents(events, sideOf) {
 }
 
 test('a new match starts with zero statistics for both sides', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel' , opening: false});
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel' });
   const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0 };
   assert.deepEqual(m.stats, [zero, zero]);
   assert.deepEqual(createStats(), [zero, zero]);
@@ -112,7 +113,7 @@ test('a sandbox match counts shots, hits and losses the same way', () => {
 test('damageDone is the health taken off the enemy, never more than there was, and nothing for own units (#269)', () => {
   const { m } = scriptedDuel();
   const gone = (side) => m.tanks.filter((t) => t.side === side).reduce((n, t) => n + RULES[t.kind].hp - t.hp, 0)
-    + m.wrecks.filter((w) => w.side === side).reduce((n, w) => n + RULES[w.kind].hp, 0) + RULES.hq.hp - m.hqs[side].hp;
+    + m.wrecks.filter((w) => w.side === side).reduce((n, w) => n + RULES[w.kind].hp, 0) + m.structures.filter((b) => b.side === side).reduce((n, b) => n + RULES.structure[b.kind].hp - b.hp, 0); // the HQ is a building (#232)
   for (const side of [0, 1]) {
     assert.ok(m.stats[side].damageDone > 0);
     assert.ok(Math.abs(m.stats[side].damageDone - gone(1 - side)) < 1e-6, `side ${side}: ${m.stats[side].damageDone} of ${gone(1 - side)}`);

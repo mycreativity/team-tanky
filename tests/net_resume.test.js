@@ -16,7 +16,10 @@ import { createCraterLedger } from '../src/render/combat_fx.js';
 import { landBounds, wearLayout, createWearGrid, stampNewTracks, restampAllTracks, stampCraterNow, stampSootNow, clearWear } from '../src/render/wear_stamp.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { SIM_DT, STAMP_FLOATS } from '../src/sim/drive.js';
+import { SIM_DT, STAMP_FLOATS, createTank } from '../src/sim/drive.js';
+import { RULES } from '../src/sim/rules.js';
+import { reblockWrecks } from '../src/sim/salvage.js';
+import { giveMule, hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
 const wire = (msg) => JSON.parse(JSON.stringify(msg)); // as it arrives
@@ -74,7 +77,7 @@ function setup() {
     return true;
   };
   env.lobby = createLobby({
-    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }), now: () => env.t, send, random: () => 0,
+    createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => env.t, send, random: () => 0,
     newMatchId: () => `match_id_${++env.n}`,
   });
   /** A new connection saying hello through parseClientMessage, with `pages` reading it. */
@@ -291,7 +294,7 @@ test('a backed-up connection is sent the stamps after its last snap, and ends up
   const f = page.draw(env.wall), g = fresh.draw(env.wall);
   assert.equal(page.restamps, r, 'the wear map is added to, not drawn again');
   assert.equal(page.grid.stamped, count);
-  for (const k of ['wrecks', 'craters', 'soot', 'felled', 'hq', 'money', 'rate', 'build', 'buildWs', 'result', 'ghosts']) assert.deepEqual(wire(f[k]), wire(g[k]), k);
+  for (const k of ['wrecks', 'craters', 'soot', 'felled', 'money', 'rate', 'build', 'result', 'ghosts']) assert.deepEqual(wire(f[k]), wire(g[k]), k);
   assert.deepEqual(wire(f.units), wire(g.units));
   // After it: snaps again, from the full's stamps on, with only what changes.
   env.run(2);
@@ -347,25 +350,26 @@ test('a connection stale across a rematch gets every stamp of the new match', ()
   assert.deepEqual([f.match, f.stamps.from, stampCount(f)], ['match_id_2', 0, count]);
 });
 
-test('snaps send routes, structures and build queues only on a change, and a page ends up with exactly what the whole snap tells', () => {
+test('snaps send routes, structures, cables and build queues only on a change, and a page ends up with exactly what the whole snap tells', () => {
   const env = setup();
-  const state = new Map(); // conn -> {side, routes, structures, build, buildWs}: what a page holds
-  const seen = { routesChanged: 0, structures: 0, build: 0, buildWs: 0, snaps: 0, whole: 0, sent: 0 };
+  const state = new Map(); // conn -> {side, routes, structures, cables, build}: what a page holds
+  const seen = { routesChanged: 0, structures: 0, build: 0, snaps: 0, whole: 0, sent: 0 };
   env.onSend = (conn, raw) => {
     const msg = wire(raw);
-    if (msg.type === 'full') { state.set(conn, { side: msg.side, routes: msg.routes, structures: msg.structures, build: msg.build, buildWs: msg.buildWs }); return; }
+    if (msg.type === 'full') { state.set(conn, { side: msg.side, routes: msg.routes, structures: msg.structures, cables: msg.cables, build: msg.build, planned: msg.planned }); return; }
     if (msg.type !== 'snap') return;
     const s = state.get(conn);
     assert.equal(msg.routes, undefined, 'never every route in a snap');
-    for (const k of ['routesChanged', 'structures', 'build', 'buildWs']) if (k in msg) seen[k]++;
+    for (const k of ['routesChanged', 'structures', 'build']) if (k in msg) seen[k]++;
+    if ('planned' in msg) s.planned = msg.planned; // sent only on a change (issue #235)
     Object.assign(s.routes, msg.routesChanged);
     for (const id of Object.keys(s.routes)) if (!msg.tanks.some((t) => String(t[0]) === id)) delete s.routes[id];
-    for (const k of ['structures', 'build', 'buildWs']) if (k in msg) s[k] = msg[k];
+    for (const k of ['structures', 'cables', 'build']) if (k in msg) s[k] = msg[k];
     // The whole snap, as it was sent before issue #114 (and as the fog rules make it): encoded again for this side at this moment.
     const whole = wire(encodeSnap(env.lobby.match, [], 0, s.side, env.lobby.memories[s.side]));
-    assert.deepEqual({ routes: s.routes, structures: s.structures, build: s.build, buildWs: s.buildWs }, { routes: whole.routes, structures: whole.structures, build: whole.build, buildWs: whole.buildWs });
+    assert.deepEqual({ routes: s.routes, structures: s.structures, cables: s.cables, build: s.build, planned: s.planned }, { routes: whole.routes, structures: whole.structures, cables: whole.cables, build: whole.build, planned: whole.planned });
     for (const k of Object.keys(msg)) if (!['routesChanged', 'events', 'stamps'].includes(k)) assert.deepEqual(msg[k], whole[k], `${k} as in the whole snap`);
-    for (const k of Object.keys(whole)) if (!['routes', 'structures', 'build', 'buildWs'].includes(k)) assert.ok(k in msg, `${k} in every snap`);
+    for (const k of Object.keys(whole)) if (!['routes', 'structures', 'cables', 'build', 'planned'].includes(k)) assert.ok(k in msg, `${k} in every snap`);
     seen.snaps++;
     seen.sent += JSON.stringify(msg).length;
     seen.whole += JSON.stringify({ ...whole, events: msg.events, stamps: msg.stamps }).length;
@@ -373,14 +377,15 @@ test('snaps send routes, structures and build queues only on a change, and a pag
   const page = createPage();
   const { a, b, tokenA, m } = env.match([page]);
   m.money = [900000, 900000];
-  const hq = m.hqs[0];
+  const hq = hqOf(m, 0);
+  if (!m.tanks.some((t) => t.kind === 'salvage' && t.side === 0)) for (const side of [0, 1]) giveMule(m, side);
   env.run(60);
-  env.lobby.message(a, { type: 'buy', kind: 'light' });
-  env.lobby.message(a, { type: 'place', kind: 'gunTurret', x: hq.x + 20, z: hq.z - 20 });
-  env.lobby.message(b, { type: 'place', kind: 'workshop', x: m.hqs[1].x - 20, z: m.hqs[1].z + 20 });
+  env.lobby.message(a, { type: 'buy', kind: 'salvage' });
+  env.lobby.message(a, { type: 'place', kind: 'gunTurret', x: hq.x + 20, z: hq.z + 20, dir: 0 });
+  env.lobby.message(b, { type: 'place', kind: 'workshop', x: hqOf(m, 1).x - 30, z: hqOf(m, 1).z - 20, dir: 2 });
   env.run(300);
-  assert.equal(m.structures.length, 2, 'both buildings were placed');
-  env.lobby.message(a, { type: 'buy', kind: 'light' });
+  assert.equal(m.structures.length, 4, 'both buildings were placed');
+  env.lobby.message(a, { type: 'buy', kind: 'salvage' });
   env.lobby.message(a, { type: 'move', ids: [m.tanks.find((t) => t.side === 0).id], x: 150, z: 200 });
   env.run(300);
   // A second connection of the same player mid-match starts from its own full; a refused snap starts again from a full.
@@ -393,7 +398,7 @@ test('snaps send routes, structures and build queues only on a change, and a pag
   strike(m, m.tanks.find((t) => t.side === 0 && t.hp > 0).id); // a tank is destroyed: its route goes
   env.run(120);
   assert.ok(seen.snaps > 1000, `${seen.snaps} snaps checked`);
-  for (const k of ['routesChanged', 'build', 'buildWs']) assert.ok(seen[k] > 0 && seen[k] < seen.snaps / 2, `${k} in ${seen[k]} of ${seen.snaps} snaps`);
+  for (const k of ['routesChanged', 'build']) assert.ok(seen[k] > 0 && seen[k] < seen.snaps / 2, `${k} in ${seen[k]} of ${seen.snaps} snaps`);
   assert.ok(seen.structures > 0 && seen.structures < seen.snaps, `structures in ${seen.structures} of ${seen.snaps} snaps (a turret under construction and its turning head change them often here)`);
   assert.ok(seen.sent < seen.whole * 0.8, `${seen.sent} bytes sent, ${seen.whole} as whole snaps`);
   assert.ok(env.sent.get(a).filter((x) => x.type === 'full').length >= 2, 'the refused connection got a full');
@@ -403,22 +408,22 @@ test('snaps send routes, structures and build queues only on a change, and a pag
   const f = page.draw(env.wall);
   assert.deepEqual(wire(f.units.filter((u) => u.side === 0).map((u) => [u.id, u.dest ?? null, u.path ?? null, u.target ?? null])), Object.entries(s.routes).map(([id, r]) => [Number(id), r.dest, r.path, r.target]));
   assert.deepEqual(wire(f.structures.map((x) => x.id)), s.structures.map((x) => x[0]));
-  assert.deepEqual(wire([f.build, f.buildWs]), [s.build, s.buildWs]);
+  assert.deepEqual(wire(f.build), s.build);
 });
 
 test('encodeSnap with a connection\'s known: unchanged fields are left out, a new known sends all, without one the snap is whole', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const mem = createFogMemory(0);
   mem.update(m);
   const whole = encodeSnap(m, [], 0, 0, mem);
-  for (const k of ['routes', 'structures', 'build', 'buildWs']) assert.ok(k in whole, `${k} without a known`);
+  for (const k of ['routes', 'structures', 'build']) assert.ok(k in whole, `${k} without a known`);
   assert.equal(whole.routesChanged, undefined);
   const known = createKnown();
   const first = encodeSnap(m, [], 0, 0, mem, known);
   assert.deepEqual(first.routesChanged, whole.routes, 'nothing known: every route');
-  assert.deepEqual([first.structures, first.build, first.buildWs], [whole.structures, whole.build, whole.buildWs]);
+  assert.deepEqual([first.structures, first.build], [whole.structures, whole.build]);
   const second = encodeSnap(m, [], 0, 0, mem, known);
-  for (const k of ['routes', 'routesChanged', 'structures', 'build', 'buildWs']) assert.ok(!(k in second), `${k} unchanged: not sent`);
+  for (const k of ['routes', 'routesChanged', 'structures', 'build']) assert.ok(!(k in second), `${k} unchanged: not sent`);
   const own = m.tanks.filter((t) => t.side === 0);
   own[0].dest = { x: 200, z: 141 };
   const third = encodeSnap(m, [], 0, 0, mem, known);
@@ -428,9 +433,9 @@ test('encodeSnap with a connection\'s known: unchanged fields are left out, a ne
   const k2 = createKnown();
   const full = encodeFull(m, 0, 'playing', null, mem, { known: k2 });
   assert.deepEqual(Object.keys(full.routes).sort(), own.map((t) => String(t.id)).sort(), 'a full always carries every route');
-  assert.ok(full.structures && full.build !== undefined && 'buildWs' in full);
+  assert.ok(full.structures && full.build !== undefined);
   const after = encodeSnap(m, [], 0, 0, mem, k2);
-  for (const k of ['routesChanged', 'structures', 'build', 'buildWs']) assert.ok(!(k in after), `${k} after a full`);
+  for (const k of ['routesChanged', 'structures', 'build']) assert.ok(!(k in after), `${k} after a full`);
   assert.equal(stampLog(m, 0, mem), 's0');
   assert.equal(stampLog(m, 1, createFogMemory(1)), 's1');
   assert.equal(stampLog(m, null, null), 'all');
@@ -481,4 +486,30 @@ test('a connection that stops reading is refused after about 128 KiB of snaps, n
   assert.deepEqual([conn.unsent, conn.fulls], [0, 0]);
   const closed = { ws: { ...slowSocket(), readyState: 3 }, unsent: 0, fulls: 0 };
   assert.equal(send(closed, snapOf(100)), false);
+});
+
+test('#257: pushed wrecks lie on both pages where they lie on the server, and a page that comes back later sees the same', () => {
+  const env = setup(), own = createPage();
+  const { b, tokenB, m } = env.match([own]);
+  const keep = { push: RULES.heavy.push, weight: RULES.heavy.weight };
+  Object.assign(RULES.heavy, { push: 24, weight: 12 }); // the Rhino's numbers: straight through
+  try {
+    m.tanks = m.tanks.filter((t) => t.kind === 'salvage');
+    for (const t of m.tanks) t.path = null;
+    const tank = createTank({ id: m.nextId++, side: 0, kind: 'heavy', x: 190, z: 141, heading: 0 });
+    m.tanks.push(tank);
+    const wrecks = [134, 141, 148].flatMap((z, i) => [0, 1].map((k) => ({ id: 900 + 2 * i + k, side: k, kind: 'light', x: 215 + 8 * k, z, heading: i, turret: 0 })));
+    m.wrecks.push(...wrecks); reblockWrecks(m);
+    const was = wrecks.map((w) => ({ x: w.x, z: w.z }));
+    env.lobby.message([...env.sent.keys()][0], { type: 'move', ids: [tank.id], x: 250, z: 141 });
+    for (let i = 0; i < 24 * 30; i += 2) { env.run(2); own.draw(env.wall); }
+    const pushed = wrecks.filter((w, i) => Math.hypot(w.x - was[i].x, w.z - was[i].z) > 0.5);
+    assert.ok(pushed.length >= 2, `${pushed.length} wrecks pushed`);
+    const far = (page) => Math.max(...wrecks.map((w) => { const s = page.wrecks.find((k) => k.id === w.id); return s ? Math.hypot((s.sx ?? s.x) - w.x, (s.sz ?? s.z) - w.z) : Infinity; }));
+    assert.ok(far(own) < 0.06, `own page: ${far(own).toFixed(3)} m off`);
+    env.lobby.close(b);
+    const back = createPage(), other = env.lobby.memories[1];
+    env.join(tokenB, { pages: [back] }); env.run(2); back.draw(env.wall);
+    for (const w of other.wrecks) { const s = back.wrecks.find((k) => k.id === w.id); assert.ok(s && Math.hypot(s.x - w.x, s.z - w.z) < 0.06, `wreck ${w.id} as side 1 last saw it`); }
+  } finally { Object.assign(RULES.heavy, keep); }
 });

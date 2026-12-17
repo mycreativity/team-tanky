@@ -51,7 +51,7 @@ export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx'];
 
 /** The other kinds' paint per side [west, east]: [paint (R 0), second tone (R 128), third tone (R 255)]. */
 export const KIND_PAINT = {
-  salvage: [['#46533a', '#6a7072', '#d9a227'], ['#74603f', '#74716b', '#d9a227']],
+  salvage: [['#46533a', '#6a7072', '#b08f45'], ['#74603f', '#74716b', '#b08f45']],
   buggy: [['#8a979e', '#8a979e', '#2b2d2b'], ['#a89e8b', '#a89e8b', '#2b2d2b']],
 };
 

@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid, regionAt } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { BODY_GRID, createBodyGrid, fillBodyGrid } from '../src/sim/body_grid.js';
 import { mulberry32 } from '../src/sim/rng.js';
+import { hqMatch } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -84,7 +85,7 @@ const level = await loadLevelFromDisk(ROOT, 'valley_01');
 
 function setUp(n, spots, facings) {
   const nav = buildNavGrid(level);
-  const m = createMatch(level, nav, { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, nav, { mode: 'sandbox', seed: 1 });
   m.tanks = [];
   for (const side of [0, 1]) {
     const { x, z } = spots[side];
@@ -106,7 +107,7 @@ const SCENES = {
     return m;
   },
   march() {
-    const b = Object.fromEntries(level.baseSites.map((s) => [s.side, s]));
+    const b = [0, 1].map((s) => baseOf(level, s));
     const toward = (from, to) => Math.atan2(to.z - from.z, to.x - from.x);
     const spot = (from, to) => ({ x: from.x + Math.cos(toward(from, to)) * 40, z: from.z + Math.sin(toward(from, to)) * 40 });
     const m = setUp(40, [spot(b[0], b[1]), spot(b[1], b[0])], [toward(b[0], b[1]), toward(b[1], b[0])]);

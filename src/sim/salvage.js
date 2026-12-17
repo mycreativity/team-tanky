@@ -5,11 +5,12 @@
 // Pickup is a timed phase (RULES.salvage.liftTime): the tank stops, its crane turns to the wreck, then `tow.lift` (0..1,
 // absent once done) runs: the wreck leaves match.wrecks at once, hangs from the hook and swings round the tank (the shorter way, never through the hull) from where it lay to the tow
 // point behind the tank (smoothstep over the middle LIFT_SWING of the time), so its pose never jumps; the view draws the
-// hook going down, the cable and the rise from `lift`. Delivery goes through the base's salvage door (doors.js) when the
-// level has a base building: the loaded tank drives to the point APPROACH m in front of it, the door opens, the tank rolls
+// hook going down, the cable and the rise from `lift`. Delivery goes through the HQ's salvage door
+// (doors.js): the loaded tank drives to the point APPROACH m in front of it, the door opens, the tank rolls
 // in with its wreck (build.js stepExit moves it, `tank.exit.door`, `enter`), the side is paid when the wreck is wholly
 // inside (finishDock), the wreck is gone, the tank (hidden inside) turns round and drives out sideways, the door closes.
-// One tank at a time (build[side].dockId); the others wait outside. Without a base building: paid within deliverRadius of the HQ as before.
+// One tank at a time (the HQ record's dockId); the others wait outside. Without a finished HQ there is nowhere to bring
+// scrap: no Mule fetches any (orderSalvage refuses 'locked', auto mode waits) and one with a load keeps it until an HQ stands.
 //
 // A salvage tank (kind 'salvage') takes three orders: orderSalvage (fetch this wreck), orderAuto
 // (switch automatic mode) and a plain move order (which turns auto off and drops the claim).
@@ -17,18 +18,18 @@
 //     the wreck leaves match.wrecks (the grid cells it blocked drive again) and becomes the tank's
 //     `tow`: a wreck record that trails the tank like a trailer (towPoint at pick-up, then `trail`: pulled after the crane's hook at a fixed distance, so it lags in turns). The tank then drives to the
 //     delivery point at the front of its HQ by itself, at towSpeedFactor of its speed.
-//   - Delivery: loaded and within deliverRadius of the own HQ centre, the side is paid
+//   - Delivery: inside the HQ, the side is paid
 //     wreckValue (the wreck kind's wreckOwn share of its price for an own wreck, wreckEnemy for an enemy's; default ownShare, enemyShare),
 //     match.stats counts it and the tank is free. A free tank at the base waits there. A loaded
 //     tank that stands idle outside the zone (a move order, a give-up) drives home again.
 //   - Killed while loaded: the load drops where it hung (dropTow), a wreck again, nobody is paid.
 //   - A wreck that is gone (taken by the other side's salvage tank first) clears the claim.
-//   - HQ ruins are never wrecks to salvage (id < 0 or a kind without a price: refused, skipped).
 // Wrecks do not stop a salvage tank (salvageNav: the grid without wrecks, for its routes and its
 // driving; other tanks still see them as blocking). A driving salvage tank whose body overlaps a
 // wreck (not the one it fetches) shoves it away at RULES.salvage.pushSpeed and slows to pushSlow of
 // its speed (`pushing`); a wreck never goes onto blocked ground or a base, and is re-blocked on the
 // grid and announced every PUSH_EVERY s: {type: 'wreckMoved', wreck, x, z}.
+// Every other unit pushes aside what it is strong enough for: src/sim/push.js (issue #257).
 // Issue #147: a tank that wrecks alone cut off from its own base (walled) drives and shoves like a salvage tank until it is out.
 // Events: {type: 'towed', id, wreck, side, kind} (id: the salvage tank, side its side, kind the
 // wreck's), {type: 'salvaged', id, side, wreck, kind, value}, {type: 'dropped', id, wreck, x, z, wreckSide, kind, heading, turret}
@@ -42,13 +43,17 @@
 // waits at the base. While fetching, the claim is dropped (and the tank goes home) when an enemy
 // comes within dangerRange of the wreck.
 
-import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, speedAt, cellIndex } from '../world/navgrid.js';
-import { baseOf } from './match.js';
+import { baseDistance } from '../world/level.js';
+import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, segmentClear, speedAt, cellIndex } from '../world/navgrid.js';
+import { homePoint, homeRegion } from './match.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
 import { askPlan } from './plans.js';
-import { RULES, bodyRadiusOf, damageSlowOf, hurtShare, wreckShareOf } from './rules.js';
+import { RULES, bodyRadiusOf, damageSlowOf, hurtShare, pushesAll, wreckShareOf } from './rules.js';
+import { canPushAny, onPlan, plough, pushGround, pushNav } from './push.js';
 import { LANE_CLEAR } from './build.js';
-import { doorPlane } from './doors.js';
+import { doorIndex, doorPlane } from './doors.js';
+import { finishedOf } from './structures.js';
+import { endJobs } from './jobs.js';
 
 export const AUTO_EVERY = 0.5; // seconds of match time between two automatic decisions of a tank
 const VALUE_DISTANCE = 20; // metres added to a wreck's distance when auto mode ranks wrecks by value per distance (so a wreck at the tank's feet does not win by dividing by almost nothing)
@@ -56,7 +61,8 @@ const MAX_SEARCHES = 3; // route searches in one automatic decision
 const TOW_GAP = 0.6; // metres between the tank's body and its load
 const PUSH_EVERY = 0.25; // seconds of match time between two re-blocks of the grid and 'wreckMoved' events
 const DROP_SNAP = 6; // metres a dropped wreck may move to reach drivable ground
-const SALVAGE_DOOR = 1; // index in doors.js
+const SALVAGE_DOOR = doorIndex('hq', 'salvage');
+const HOME_NEAR = 12; // metres from the HQ's centre within which a Mule without a load is home
 export const APPROACH = 8; // metres in front of the salvage door where a loaded tank turns in
 const DOCK_NEAR = 6; // metres from that point at which a loaded tank may start its trip through the door
 const UNLOAD_WAIT = 0.6; // seconds a tank stands inside before it drives out
@@ -89,9 +95,8 @@ export function salvageNav(match) {
  * tank (driveNav, the body view without wrecks, push), so it does not switch grids halfway when one gap opens.
  */
 export function walled(match, t) {
-  if (t.kind === 'salvage' || !match.level.bases?.length) return false;
+  if (pushesAll(t.kind) || !match.level.bases?.length) return false;
   const bs = baseStarts(match, t.side);
-  if (!bs) return false;
   const reg = (nav, p) => (p ? regionAt(nav, p.x, p.z) : 0);
   const a = reg(match.nav, planStart(match.nav, t));
   if (!bs.b || a === bs.b) return false;
@@ -99,42 +104,54 @@ export function walled(match, t) {
   return as !== 0 && as === bs.bs;
 }
 
-/** The regions of side's base start on both grids, {b, bs}, once per match step (match.wallBase: not state, never sent), or null without a base. */
+/** The regions of side's home (match.js homeRegion) on both grids, {b, bs}, once per match step (match.wallBase: not state, never sent). */
 function baseStarts(match, side) {
   if (match.wallBase?.time !== match.time) match.wallBase = { time: match.time, sides: {} };
   const c = match.wallBase.sides;
   if (!(side in c)) {
-    const base = baseOf(match.level, side), s = salvageNav(match);
-    const reg = (nav) => { const p = base && planStart(nav, base); return p ? regionAt(nav, p.x, p.z) : 0; };
-    c[side] = base ? { b: reg(match.nav), bs: reg(s) } : null;
+    c[side] = { b: homeRegion(match, match.nav, side), bs: homeRegion(match, salvageNav(match), side) };
   }
   return c[side];
 }
 
-const YARD_R = 40; // metres round its own base within which a tank whose way out only wrecks block may plan over them (#147)
+const YARD_R = 40; // metres round its own home within which a tank whose way out only wrecks block may plan over them (#147)
 
 /**
  * Plans tank t to (x, z) on `nav` (navOf); a tank in its own yard whose goal only wrecks cut off (the base mouth sealed,
  * the tank and the base on the same side of it, so not walled) plans over the wrecks instead (#147). planRoute's result.
  */
 export function planOut(match, t, x, z, nav = navOf(match, t)) {
+  const pushes = nav === match.nav && !pushesAll(t.kind) && canPushAny(match, t); // issue #257; its grid (pushNav) is only made when it is needed
+  const onto = pushes && speedAt(nav, x, z) <= 0 && speedAt(salvageNav(match), x, z) > 0 && speedAt(pushNav(match, t), x, z) > 0; // sent onto a wreck it can push
   const r = planRoute(nav, t, x, z);
-  if (r.ok || r.reason !== 'unreachable' || nav !== match.nav || t.kind === 'salvage') return r;
-  const base = match.level.bases?.length ? baseOf(match.level, t.side) : null;
-  if (!base || Math.hypot(t.x - base.x, t.z - base.z) > YARD_R) return r;
+  if (r.ok && onto && pushOnto(pushNav(match, t), t, x, z)) return { ok: true, dest: { x, z } };
+  if (r.ok || nav !== match.nav || pushesAll(t.kind)) return r;
+  if (pushes) { const p = planRoute(pushNav(match, t), t, x, z); if (p.ok) return p; }
+  if (r.reason !== 'unreachable') return r;
+  if (!match.level.bases?.length) return r;
+  const home = homePoint(match, t.side);
+  if (Math.hypot(t.x - home.x, t.z - home.z) > YARD_R) return r;
   const o = planRoute(salvageNav(match), t, x, z);
   return o.ok ? o : r;
 }
 
-/** The grid tank `t` plans on (an order, a chase): the grid without wrecks for a salvage tank and a walled one. */
-export const navOf = (match, t) => (t.kind === 'salvage' || walled(match, t) ? salvageNav(match) : match.nav);
+/** The route `t` just got ends beside the wreck at (x, z): on to it in a straight line over `over` (push.js pushNav), or a route through wrecks there. Whether it goes. */
+function pushOnto(over, t, x, z) {
+  const last = t.path?.[t.path.length - 1];
+  if (!last || !segmentClear(over, last, { x, z })) return planRoute(over, t, x, z).ok;
+  t.path.push({ x, z }); t.dest = { x, z }; t.overWrecks = 'push';
+  return true;
+}
+
+/** The grid tank `t` plans on (an order, a chase): the grid without wrecks for a kind that pushes them all (the Mule, the Rhino) and a walled one. */
+export const navOf = (match, t) => (pushesAll(t.kind) || walled(match, t) ? salvageNav(match) : match.nav);
 
 /** The grid tank `t` drives on this step: that of its route (overWrecks, see walled). */
-export const driveNav = (match, t) => (t.kind === 'salvage' || (t.overWrecks && t.path) ? salvageNav(match) : match.nav);
+export const driveNav = (match, t) => (t.overWrecks === 'push' && t.path ? pushNav(match, t) : pushesAll(t.kind) || (t.overWrecks && t.path) ? salvageNav(match) : match.nav);
 
-/** True for a wreck a salvage tank may claim: a tank's wreck or neutral scrap (side null), never an HQ ruin (negative id, kind 'hq'). */
+/** True for a wreck a salvage tank may claim: a tank's wreck or neutral scrap (side null). */
 export function salvageable(w) {
-  return w.id > 0 && (Number.isFinite(RULES.cost[w.kind]) || w.kind in RULES.scrap);
+  return Number.isFinite(RULES.cost[w.kind]) || w.kind in RULES.scrap;
 }
 
 /** Where the load hangs at pick-up: straight behind the tank, its front a TOW_GAP behind the hook (see towing). */
@@ -149,17 +166,13 @@ export function wreckValue(wreck, side) {
   return Math.round(RULES.cost[wreck.kind] * wreckShareOf(wreck.kind, wreck.side === side));
 }
 
-/** Where a load is taken to: in front of the side's HQ, on drivable ground of its region, inside deliverRadius. */
-export function deliveryPoint(match, side) {
-  const hq = match.hqs[side], { nav } = match;
-  const front = (hq.length ?? 0) / 2 + 4;
+/** Where a Mule without a load waits: in front of the HQ `hq`, on drivable ground of its region. */
+function waitPoint(match, hq) {
+  const { nav } = match, front = hq.length / 2 + 4;
   const fx = hq.x + Math.cos(hq.heading) * front, fz = hq.z + Math.sin(hq.heading) * front;
-  const start = planStart(nav, baseOf(match.level, side));
-  const region = start ? regionAt(nav, start.x, start.z) : 0;
-  return nearestDrivable(nav, fx, fz, 8, region) ?? nearestDrivable(nav, fx, fz, 8) ?? { x: fx, z: fz };
+  return nearestDrivable(nav, fx, fz, 8, homeRegion(match, nav, hq.side)) ?? nearestDrivable(nav, fx, fz, 8) ?? { x: fx, z: fz };
 }
 
-const homeGap = (match, t) => Math.hypot(t.x - match.hqs[t.side].x, t.z - match.hqs[t.side].z);
 const liveSalvage = (match, side, id) => {
   const t = match.tanks.find((k) => k.id === id);
   return t && t.side === side && t.hp > 0 && t.kind === 'salvage' && !(t.exit && !t.exit.arrived) ? t : null; // not while it drives out
@@ -176,7 +189,7 @@ export const isLifting = (match, side, id) => {
 /**
  * The side's salvage tanks `ids` without a load fetch wreck `wreckId`. {ok: true}, or
  * {ok: false, reason}: 'ended' once match.result is set, 'invalid' (no such tank, or the wreck is
- * not a wreck to salvage), else the reason of the first route refused ('blocked' | 'unreachable').
+ * not a wreck to salvage), 'locked' (the side has no finished HQ to bring it to), else the reason of the first route refused ('blocked' | 'unreachable').
  */
 export function orderSalvage(match, side, ids, wreckId) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -189,10 +202,11 @@ export function orderSalvage(match, side, ids, wreckId) {
   const wreck = match.wrecks.find((w) => w.id === wreckId);
   if (!tanks.length && ids.some((id) => isLifting(match, side, id))) return { ok: false, reason: 'busy' };
   if (!tanks.length || !wreck || !salvageable(wreck)) return { ok: false, reason: 'invalid' };
+  if (!finishedOf(match, side, 'hq')) return { ok: false, reason: 'locked' };
   let refused = null, any = false;
   for (const t of tanks) {
     const r = planRoute(salvageNav(match), t, wreck.x, wreck.z);
-    if (r.ok) { t.fetch = wreckId; t.auto = false; any = true; t.back = null; t.backTried = false;
+    if (r.ok) { endJobs(match, t); t.fetch = wreckId; t.auto = false; any = true; t.back = null; t.backTried = false;
       if (t.repair) t.repair = null; } else refused ??= r.reason;
   }
   return any ? { ok: true } : { ok: false, reason: refused };
@@ -254,18 +268,21 @@ export function stepSalvage(match) {
     if (t.fetch === null || (t.path && !t.backTried)) t.back = null; // a new order ends the reverse
     if (t.fetch !== null) fetching(match, t);
     if (t.tow) towing(match, t);
-    else if (t.auto && t.fetch === null && !t.repair) automatic(match, t);
+    else if (t.auto && t.fetch === null && !t.repair && !t.jobs?.length) automatic(match, t);
     push(match, t);
   }
-  for (const t of match.tanks) { // issue #147: a tank on a route over wrecks shoves them; any other loses `pushing`
+  const ground = pushGround(match);
+  for (const t of match.tanks) { // issue #147: a tank on a route over wrecks shoves them; any other pushes what it is strong enough for (push.js)
     if (t.kind === 'salvage') continue;
-    if (t.hp > 0 && !(t.exit && !t.exit.arrived) && t.overWrecks && t.path) push(match, t); else t.pushing = false;
+    if (t.hp <= 0 || (t.exit && !t.exit.arrived)) t.pushing = false;
+    else if (t.overWrecks === true && t.path && !pushesAll(t.kind)) push(match, t);
+    else plough(ground, t); // issue #257
   }
   const moved = match.wreckMoved;
   if (moved?.size && match.time >= (match.pushAt ?? 0)) {
     match.pushAt = match.time + PUSH_EVERY;
     reblockWrecks(match);
-    for (const k of match.tanks) if (k.hp > 0 && k.kind !== 'salvage') leaveBlocked(navOf(match, k), k); // a footprint may have grown under it
+    for (const k of match.tanks) if (k.hp > 0 && !pushesAll(k.kind)) leaveBlocked(navOf(match, k), k); // a footprint may have grown under it
     for (const w of moved) if (match.wrecks.includes(w)) match.events.push({ type: 'wreckMoved', wreck: w.id, x: w.x, z: w.z });
     moved.clear();
   }
@@ -278,7 +295,7 @@ function push(match, t) {
   for (const w of match.wrecks) {
     const dx = w.x - t.x, dz = w.z - t.z, d = Math.hypot(dx, dz);
     if (w.id === t.fetch || d >= bodyRadius(t) + bodyRadius(w)) continue;
-    t.pushing = true;
+    t.pushing = RULES.salvage.pushSlow;
     shove(match, w, d > 1e-6 ? Math.atan2(dz, dx) : t.heading, t);
   }
 }
@@ -287,14 +304,15 @@ const SHOVE_TURNS = [0, 0.9, -0.9, Math.PI / 2, -Math.PI / 2]; // radians off st
 
 /** Moves wreck w one step along `away` (or round it): onto drivable ground, preferably clear of the other wrecks. */
 function shove(match, w, away, pusher) {
-  const nav = salvageNav(match), step = RULES.salvage.pushSpeed * SIM_DT, r = bodyRadius(w);
+  const ground = pushGround(match), nav = ground.nav, step = RULES.salvage.pushSpeed * SIM_DT, r = bodyRadius(w);
   const free = (x, z) => match.wrecks.every((o) => o === w || Math.hypot(x - o.x, z - o.z) >= (r + bodyRadius(o)) * 0.8);
-  const onTank = (x, z) => match.tanks.some((k) => k !== pusher && k.hp > 0 && k.kind !== 'salvage' && Math.hypot(x - k.x, z - k.z) < r + bodyRadius(k));
+  const onTank = (x, z) => match.tanks.some((k) => k !== pusher && k.hp > 0 && !pushesAll(k.kind) && Math.hypot(x - k.x, z - k.z) < r + bodyRadius(k));
   const wet = (x, z) => nav.mud[cellIndex(nav, x, z)] === 255; // ponds and standing water
+  const walls = (x, z) => match.structures.some((b) => { const d = baseDistance(b, x, z); return d < r && d < baseDistance(b, w.x, w.z); }); // further into a building or a ruin (#257)
   let fallback = null;
   for (const a of SHOVE_TURNS) {
     const x = w.x + Math.cos(away + a) * step, z = w.z + Math.sin(away + a) * step;
-    if (speedAt(nav, x, z) <= 0 || wet(x, z) || onTank(x, z)) continue;
+    if (speedAt(nav, x, z) <= 0 || wet(x, z) || onTank(x, z) || walls(x, z) || onPlan(ground.planned, w, x, z)) continue;
     if (free(x, z)) { fallback = { x, z }; break; }
     fallback ??= { x, z }; // a crowd: overlapping wrecks beat a deadlock
   }
@@ -339,7 +357,7 @@ function backUp(match, t, w, dTow) {
   const turn = Math.max(-BACK_TURN * SIM_DT, Math.min(BACK_TURN * SIM_DT, diff));
   t.heading = angDiff(t.heading + turn, 0); t.turret = angDiff(t.turret + turn, 0);
   if (Math.abs(diff - turn) > BACK_ALIGNED) return true;
-  const nav = salvageNav(match), ground = speedAt(nav, t.x, t.z, RULES.salvage.waterFactor) * RULES.salvage.speedFactor * Math.max(0, 1 - damageSlowOf('salvage') * hurtShare('salvage', t.hp)) * (t.pushing ? RULES.salvage.pushSlow : 1);
+  const nav = salvageNav(match), ground = speedAt(nav, t.x, t.z, RULES.salvage.waterFactor) * RULES.salvage.speedFactor * Math.max(0, 1 - damageSlowOf('salvage') * hurtShare('salvage', t.hp)) * (t.pushing || 1);
   const step = Math.min(BACK_SHARE * ground * SIM_DT, Math.hypot(w.x - t.x, w.z - t.z) - dTow);
   const nx = t.x - Math.cos(t.heading) * step, nz = t.z - Math.sin(t.heading) * step;
   if (ground <= 0 || speedAt(nav, nx, nz) <= 0) return false;
@@ -351,15 +369,10 @@ function backUp(match, t, w, dTow) {
 function towing(match, t) {
   if (lifted(t)) { lifting(match, t); return; }
   trail(t);
-  if (dockSite(match, t.side)) {
-    if (canDock(match, t)) startDock(match, t);
-    else if (!t.path && match.time >= t.autoAt && askPlan(match, t)) { t.autoAt = match.time + AUTO_EVERY; goHome(match, t); }
-  } else if (homeGap(match, t) <= RULES.salvage.deliverRadius) {
-    pay(match, t);
-  } else if (!t.path && match.time >= t.autoAt && askPlan(match, t)) {
-    t.autoAt = match.time + AUTO_EVERY;
-    goHome(match, t);
-  }
+  const door = salvageDoor(match, t.side);
+  if (!door) return; // nowhere to bring it: it stands with its load
+  if (canDock(match, t, door)) startDock(match, t, door);
+  else if (!t.path && match.time >= t.autoAt && askPlan(match, t)) { t.autoAt = match.time + AUTO_EVERY; goHome(match, t); }
 }
 
 /** The side's money for the load in tow; the load is gone. */
@@ -398,25 +411,18 @@ function lifting(match, t) {
   }
 }
 
-/** The base building of `side` when it has a salvage door (a footprint) and stands, else null (a fallen HQ: the load is dropped at the ruin, story 11). */
-function dockSite(match, side) {
-  if (match.hqs?.[side]?.hp <= 0) return null;
-  const site = (match.level.baseSites ?? []).find((s) => s.side === side);
-  return site?.length ? site : null;
-}
-
-/** The salvage door's plane of `side` {x, z, nx, nz, tx, tz} (doors.js), or null without a base building. */
+/** The salvage door of the side's finished HQ: its plane {x, z, nx, nz, tx, tz} (doors.js) and the HQ as `hq`, or null without one. */
 export function salvageDoor(match, side) {
-  const site = dockSite(match, side);
-  return site ? doorPlane(site, SALVAGE_DOOR) : null;
+  const hq = finishedOf(match, side, 'hq');
+  return hq && { ...doorPlane(hq, SALVAGE_DOOR), hq };
 }
 
 const approachRaw = (p) => ({ x: p.x + p.nx * APPROACH, z: p.z + p.nz * APPROACH });
 
 /** A loaded tank may start its trip: near the point in front of the door, on the outer side of it, and the door is free. */
-function canDock(match, t) {
-  if (match.build[t.side].dockId !== null || t.exit) return false;
-  const p = salvageDoor(match, t.side), a = approachRaw(p);
+function canDock(match, t, p) {
+  if (p.hq.build.dockId !== null || t.exit) return false;
+  const a = approachRaw(p);
   return Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t);
 }
 
@@ -424,14 +430,14 @@ function canDock(match, t) {
 const outerSide = (p, t) => (t.x - p.x) * p.nx + (t.z - p.z) * p.nz >= 3;
 
 /** Starts the trip through the door: the tank turns to it while the door opens, then rolls in until its load is wholly inside. */
-function startDock(match, t) {
-  const p = salvageDoor(match, t.side), r = bodyRadius(t), wr = bodyRadiusOf(t.tow.kind);
+function startDock(match, t, { hq, ...p }) {
+  const r = bodyRadius(t), wr = bodyRadiusOf(t.tow.kind);
   const at = (d) => ({ x: p.x + p.nx * d, z: p.z + p.nz * d });
   const from = { x: t.x, z: t.z }, via = at(r + 1), to = at(-(r + RULES.salvage.hookReach + 2 * wr + TOW_GAP + 4)); // the load is wholly inside well before this: the trip ends when it is (build.js stepExit), this is only the limit
   const len = Math.hypot(via.x - from.x, via.z - from.z) + Math.hypot(to.x - via.x, to.z - via.z);
   t.path = null; t.dest = null; t.speed = 0; t.stranded = null;
-  t.exit = { door: SALVAGE_DOOR, enter: true, plane: p, t: 0, go: RULES.doorTime, clear: 1e6, arrived: false, from, via, to, len, hid: 0 };
-  match.build[t.side].dockId = t.id;
+  t.exit = { building: hq.id, door: SALVAGE_DOOR, enter: true, plane: p, t: 0, go: RULES.doorTime, clear: 1e6, arrived: false, from, via, to, len, hid: 0 };
+  hq.build.dockId = t.id;
 }
 
 /** The load is wholly inside: pay it, drop it, and let the tank (inside, hidden) turn round and drive out along the wall. */
@@ -444,7 +450,7 @@ export function finishDock(match, t) {
   t.x = t.prevX = from.x; t.z = t.prevZ = from.z;
   t.heading = t.prevHeading = t.turret = t.prevTurret = Math.atan2(p.nz, p.nx);
   const len = Math.hypot(via.x - from.x, via.z - from.z) + Math.hypot(to.x - via.x, to.z - via.z);
-  t.exit = { door: e.door, enter: false, plane: p, t: 0, go, clear: go + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len, hid: 1 };
+  t.exit = { building: e.building, door: e.door, enter: false, plane: p, t: 0, go, clear: go + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len, hid: 1 };
 }
 
 /**
@@ -465,19 +471,22 @@ function trail(t) {
   w.turret = w.heading;
 }
 
-/** A loaded tank drives to the point in front of the salvage door; any other (or a level without a base building) to the delivery point at the HQ. */
+/** A loaded tank drives to the point in front of the salvage door, any other to a spot in front of the HQ; without a finished HQ it stays. */
 function goHome(match, t) {
-  if (t.tow && dockSite(match, t.side)) {
-    const p = salvageDoor(match, t.side), a = approachRaw(p);
-    if (Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t)) { if (t.path) stopSoon(salvageNav(match), t); return; }
-    const nav = salvageNav(match), start = planStart(nav, t), region = start ? regionAt(nav, start.x, start.z) : 0;
+  const p = salvageDoor(match, t.side);
+  if (!p) return;
+  const nav = salvageNav(match);
+  if (t.tow) {
+    const a = approachRaw(p);
+    if (Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t)) { if (t.path) stopSoon(nav, t); return; }
+    const start = planStart(nav, t), region = start ? regionAt(nav, start.x, start.z) : 0;
     const q = nearestDrivable(nav, a.x, a.z, 6, region) ?? a;
     planRoute(nav, t, q.x, q.z);
     return;
   }
-  if (homeGap(match, t) <= RULES.salvage.deliverRadius) { if (t.path) stopSoon(salvageNav(match), t); return; }
-  const p = deliveryPoint(match, t.side);
-  planRoute(salvageNav(match), t, p.x, p.z);
+  if (Math.hypot(t.x - p.hq.x, t.z - p.hq.z) <= HOME_NEAR) { if (t.path) stopSoon(nav, t); return; }
+  const w = waitPoint(match, p.hq);
+  planRoute(nav, t, w.x, w.z);
 }
 
 function enemyNear(match, side, w) {
@@ -488,7 +497,7 @@ function enemyNear(match, side, w) {
 }
 
 function automatic(match, t) {
-  if (t.path || match.time < t.autoAt) return;
+  if (t.path || match.time < t.autoAt || !finishedOf(match, t.side, 'hq')) return;
   const claimed = new Set();
   for (const o of match.tanks) if (o !== t && o.side === t.side && o.hp > 0 && o.kind === 'salvage' && o.fetch !== null) claimed.add(o.fetch);
   for (const id of Object.keys(t.skip)) if (t.skip[id] <= match.time || !match.wrecks.some((w) => w.id === +id)) delete t.skip[id];

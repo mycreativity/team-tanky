@@ -111,7 +111,7 @@ function hurtAt(o, d, rule, weapon, flight) {
   const r = d + Math.abs(o.speed ?? 0) * flight;
   if (r >= rule.splash) return 0;
   const building = isBuildingId(o.id);
-  return (o.id < 0 ? rule.hqValue : valueOf(o)) * (building ? rule.buildingShare : 1) * (1 - r / rule.splash) * damageFactor(weapon, building ? 'building' : armourOf(o.kind));
+  return (o.kind === 'hq' ? rule.hqValue : valueOf(o)) * (building ? rule.buildingShare : 1) * (1 - r / rule.splash) * damageFactor(weapon, building ? 'building' : armourOf(o.kind));
 }
 
 /**
@@ -168,7 +168,6 @@ function aimScene(match, t) {
   const near = (o, scale = 1) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi && (o.revealUntil > match.time || nearSight(match, side, o.x, o.z, 0, scale)); };
   const enemies = [];
   for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && near(o, stealthOf(o.kind)) && seesTank(match, side, o)) enemies.push(o); // a unit at its stealth (#167)
-  for (const b of match.hqs ?? []) if (b.side === foe && b.hp > 0 && near(b) && visibleTo(match, side, b.x, b.z)) enemies.push(b);
   for (const b of match.structures ?? []) if (b.side === foe && b.hp > 0 && !b.ruin && near(b) && visibleTo(match, side, b.x, b.z)) enemies.push(b);
   const own = [];
   if (splashFriendlyOf(t.kind) > 0) for (const o of match.tanks) if (o.side === side && o.hp > 0 && !(o.exit && !o.exit.arrived)) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d >= lo && d <= hi) own.push(o); }

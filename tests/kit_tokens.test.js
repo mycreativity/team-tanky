@@ -72,10 +72,10 @@ test('the marks drawn in WebGL are mirrored in the block', () => {
   assert.equal(token('--enemy'), SIDE_COLOR[1]);
   assert.equal(token('--select'), SELECT_COLOR);
   assert.equal(token('--target'), TARGET_COLOR);
-  const view = fs.readFileSync(new URL('../src/render/structure_view.js', import.meta.url), 'utf8');
-  const [, ok, no] = view.match(/GREEN = new THREE\.Color\('(#[0-9a-f]{6})'\), RED = new THREE\.Color\('(#[0-9a-f]{6})'\)/);
-  assert.equal(token('--place-ok'), ok);
-  assert.equal(token('--place-no'), no);
+  const view = fs.readFileSync(new URL('../src/render/placement_view.js', import.meta.url), 'utf8');
+  const [, pale] = view.match(/pale: '(#[0-9a-f]{6})'/), [, rust] = view.match(/rust: '(#[0-9a-f]{6})'/);
+  assert.equal(token('--place-pale'), pale);
+  assert.equal(token('--place-rust'), rust);
 });
 
 test('text contrast is at least 4.5:1 on its own ground, over the lightest and the darkest of the island', () => {

@@ -46,12 +46,12 @@
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
 // half its size), so a big puff is not cut straight by the ground or a hull it overlaps.
 
-import { STRUCTURE_ID, isBuildingId, isStructureId } from '../sim/structures.js';
+import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitScrape, emitChimney, emitCollapse, emitWeld, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -90,7 +90,11 @@ const COLORS = {
   wisp: ['#b4b0aa', '#d2cfca'], // light grey
   dsmoke: ['#1d1a18', '#55504b'], // thick, near black
   puff: ['#9a958d', '#c4c0b9'], // the grey smoke hanging after a Beetle's shot (#143) or a cannon tank's (#146)
+  steam: ['#ffffff', '#f3f6f7'], // a Plant's cooling tower (#240)
+  stack: ['#7d7a75', '#a5a29c'], // a Tank Works' chimney
   spark: ['#ffd890', '#ff7a28'],
+  weld: ['#fff1c4', '#ffa038'],
+  arc: ['#e8f4ff', '#9fd0ff'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
 const blastScale = (splash) => 1 + (splash ?? 0) / 4; // a splash shell's landing blast grows with its radius (1 for a plain shell)
@@ -358,7 +362,7 @@ export function createCombatView(stage, level, opts = {}) {
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
-  const shooterOf = (id) => (id < 0 ? 'hq' : isStructureId(id) ? kindOf(id) : null); // the building kind that fired
+  const shooterOf = (id) => (isBuildingId(id) ? kindOf(id) : null); // the building kind that fired
   const tipOf = (sh) => {
     if (!isBuildingId(sh.shooter)) return null;
     let t = tips.get(sh.id);
@@ -451,6 +455,9 @@ export function createCombatView(stage, level, opts = {}) {
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
           else emitBlast(fx, lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
+        case 'wreckMoved': // pushed aside (#257)
+          emitScrape(fx, e.x, e.z, 2.9, groundAt(e.x, e.z), Math.random);
+          break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);
           break;
@@ -487,6 +494,8 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  let welds = []; // #241: the Mules' torches that burn now
+  let chimneys = []; // #240: the mouths that give steam or smoke now
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
   const _dir = new THREE.Vector3();
@@ -530,6 +539,8 @@ export function createCombatView(stage, level, opts = {}) {
     if (dt > 0) {
       markLanes();
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
+      for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
+      for (let k = 0; k < welds.length; k++) emitWeld(fx, welds[k], dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();
     }
@@ -571,9 +582,22 @@ export function createCombatView(stage, level, opts = {}) {
     syncSoot(list) {
       for (let k = 0; k < list.length; k++) stampSoot(list[k].x, list[k].z, list[k].r);
     },
+    /** A building falls now (#255, ruin_fall.js `burst`): `s` a structure with its length, width and height; with `blast` (a size, 1 a tank's) it also explodes, `lift` metres up. */
+    collapse(s) {
+      const y = groundAt(s.x, s.z);
+      markLanes();
+      emitCollapse(fx, s, y, Math.random);
+      if (s.blast) emitBlast(fx, 'destroyed', s.x, y + (s.lift ?? 1.6), s.z, y, Math.random, s.blast);
+      lightNew();
+    },
+    /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
+    setChimneys(list) { chimneys = list; },
+    /** The Mules' torches (#241): tank_view.js `welds`, its own live list, given once. */
+    setWelds(list) { welds = list; },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
+      chimneys = [];
       smoking = 0;
       stamped.clear();
       sooted.clear();
@@ -585,6 +609,6 @@ export function createCombatView(stage, level, opts = {}) {
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a wreck smokes or a hurt tank smokes (the page keeps drawing). */
-    get active() { return smoking > 0 || fxActive(fx); },
+    get active() { return smoking > 0 || chimneys.length > 0 || fxActive(fx); },
   };
 }

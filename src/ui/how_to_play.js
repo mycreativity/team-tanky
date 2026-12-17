@@ -8,12 +8,14 @@
 // Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
 // frames are asked for.
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" and "Battle log" on/off switches and "Show hints again", which only resets the seen list.
-import { UNIT_NAMES as U } from './names.js';
+import { UNIT_NAMES as U, structureName } from './names.js';
 import { icon } from './icons.js';
 import { UNITS, buyPicture } from '../render/model_files.js';
 import { ROLE, counterText } from './help.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { createTabs } from './sheet_tabs.js';
+import { RULES } from '../sim/rules.js';
+import { formatPrice } from './money_format.js';
 import { legendInto } from './unit_symbols.js';
 
 const TANK = (cls, x, y, flip = 1) =>
@@ -23,11 +25,11 @@ const RING = (cls, x, y, r) => `<ellipse class="htp-ring ${cls}" cx="${x}" cy="$
 const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${body}</svg>`;
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
-export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair to send it through your base\'s repair door.';
-export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck from the HQ that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank from the HQ with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${REPAIR_NOTE}`;
+export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair and it goes to the building that makes it, is mended at its repair door and costs money per hp.';
+export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${REPAIR_NOTE}`;
 
 /** The goal line under the title. */
-export const GOAL = 'Destroy the enemy HQ and its Workshop. If 15 minutes run out first, the side whose buildings took more damage loses.';
+export const GOAL = 'You start with one Mule and no base. Once your HQ stands, you lose when your HQ, Workshop and Tank Works are all gone, so destroy the enemy\'s. Lose your last Mule before your first HQ stands and you lose at once. If 15 minutes run out first, the side whose HQ, Workshop and Tank Works took more damage loses.';
 /** The Tanks tab's line over the symbol list. */
 export const SYMBOLS_NOTE = 'Symbols over the units when zoomed out (Settings, Display, Unit symbols when zoomed out):';
 /** The ring legend: the Controls tab's last card ("Rings: " is its title). */
@@ -42,13 +44,13 @@ const RINGS_CARD = {
 export function builtAt(kind) {
   const k = KINDS[kind];
   if (!k) return '';
-  if (k.buyAt === 'workshop') return k.needLevel > 1 ? 'Built at an upgraded Workshop' : 'Built at the Workshop';
-  return 'Built at the HQ';
+  return k.needLevel > 1 ? `Built at an upgraded ${structureName(k.buyAt)}` : `Built at the ${structureName(k.buyAt)}`;
 }
 /** The Tanks tab: a card per unit kind in the buy order. */
-export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the Workshop\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.') })); // the card says where it is built
+export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the [\w ]+\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.') })); // the card says where it is built
 
 const BASE_ART = (x, y, cls) => `<g class="htp-base ${cls}"><rect x="${x - 17}" y="${y - 10}" width="34" height="20" rx="2"/><path d="M${x - 17} ${y - 3}H${x + 17}"/></g>`;
+const MULE_ART = (x, y) => `<g class="htp-tank htp-you" transform="translate(${x} ${y}) scale(1.15 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><rect x="-6" y="-9" width="8" height="5"/></g>`;
 const WRECK = (x, y) => `<g class="htp-wreck" transform="translate(${x} ${y}) scale(1.15 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><path d="M-5 -3L5 3M5 -3L-5 3"/></g>`;
 
 export const HOW_TO_PLAY = [
@@ -74,9 +76,24 @@ export const HOW_TO_PLAY = [
       + `<g class="htp-tap"><circle cx="76" cy="44" r="6"/><circle cx="76" cy="44" r="10"/></g>`),
   },
   {
-    title: 'Buy and build',
-    text: 'Tap your HQ to buy units and place buildings. Tap your Workshop for its tanks and its upgrade. Keys: H, W, Esc.',
-    art: svg(`${BASE_ART(60, 40, 'htp-you')}${TAP(70, 44)}`),
+    title: 'Start with one Mule',
+    text: `You begin with one Mule, ${formatPrice(RULES.startMoney)} and no base. Tap the HQ tile and place your HQ: the first one is free. Nothing else can be bought before it stands.`,
+    art: svg(`${MULE_ART(34, 40)}<path class="htp-route" d="M48 40H70"/>${BASE_ART(92, 40, 'htp-you')}${TAP(92, 44)}`),
+  },
+  {
+    title: 'Build with the Mule',
+    text: `Select the Mule and pick a building: you pay the whole price (and any cable) when the Mule sets off, and get it back only if you stop the job before the work starts; the Mule drives there and builds. Buy more Mules at the HQ: every Mule builds, each on its own job. A building that falls leaves a ruin for good: nobody builds there again. Keep ${RULES.build.enemyStart} m from the enemy start with the HQ and a Plant.`,
+    art: svg(`${MULE_ART(26, 44)}<path class="htp-route" d="M40 44H62"/>${BASE_ART(86, 34, 'htp-you')}${TAP(86, 38)}`),
+  },
+  {
+    title: 'Power and cables',
+    text: `Buildings need power. Your HQ gives ${RULES.power.hq}, a Plant ${RULES.power.plant}, and each building uses ${RULES.power.use}. Power runs along cables a Mule lays; the enemy can cut a cable or destroy a Plant. Tap a cut cable to send a Mule to mend it. The Cable tile joins two buildings so one cut does not stop everything.`,
+    art: svg(`${BASE_ART(22, 40, 'htp-you')}<path class="htp-route" d="M42 40H56M64 40H78"/>${BASE_ART(98, 40, 'htp-you')}${TAP(60, 44)}`),
+  },
+  {
+    title: 'Who makes what',
+    text: `The HQ makes Mules. The Workshop makes wheeled units: Hare, Jackal, Beetle and, upgraded, the Scorpion. The Tank Works makes tracked tanks: Lynx and Bison. Tap a building to buy.`,
+    art: svg(`${BASE_ART(24, 40, 'htp-you')}${BASE_ART(60, 40, 'htp-you')}${BASE_ART(96, 40, 'htp-you')}`),
   },
   {
     title: 'The base',
@@ -90,7 +107,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Salvage',
-    text: `Wrecks and scrap are worth money. A ${U.salvage} tows one home to your base. The scrapyard in the middle belongs to nobody: fight for it. Tap Automatic to let it work alone.`,
+    text: `Wrecks and scrap are worth money. A ${U.salvage} tows one home to your HQ. The scrapyard in the middle belongs to nobody: fight for it. Tap Automatic to let a Mule work alone; a building job or a move order stops it.`,
     art: svg(`${WRECK(100, 40)}${TANK('htp-you', 52, 40)}<path class="htp-route" d="M64 40H88"/>${BASE_ART(18, 40, 'htp-you')}<path class="htp-route" d="M38 40H42"/>`),
   },
 ];

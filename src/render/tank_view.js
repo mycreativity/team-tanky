@@ -97,6 +97,10 @@
 // The Scorpion (story 01, tank_artillery): its `gun` node is the launcher pod, a mesh of its own pitching about its rear end, and
 // its four leg_* nodes are meshes on the hull turning about the length axis at their hinges; both follow the unit's `unfold`
 // (artillery_pose.js: legs out first, then the pod up). A missing `unfold` (an older page, a wreck) is packed.
+//
+// The Mule (#241, kind salvage): its two robot arms and its cable reel move while it builds or lays cable (mule_pose.js says when and how, mule_view.js
+// draws them); at rest they are part of the hull's geometry, so it costs three draws as before. Its jib comes down for a tow only once the crane has swung past
+// the cab and the arms (jibRoom). `welds` lists the torches that burn, for combat_view.js's sparks.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -106,6 +110,8 @@ import { bakeAt, CLEAR_SOFT, LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from
 import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
+import { isUpgraded, jibRoom } from './mule_pose.js';
+import { buildMule, muleGeometries, muleParts, poseMule, showUpgrade } from './mule_view.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
@@ -357,7 +363,8 @@ function tankParts(model, jib = false) {
   gunGeometry.dispose();
   if (!top) return null;
   top.computeBoundingSphere();
-  return { hull: hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null, legs };
+  const mule = jib ? muleParts(model, turretAt) : null; // the Mule's arms and reel (#241): merged into the hull while they rest
+  return { hull: mule ? mule.rest.geometry : hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null, legs, mule };
 }
 
 /** Hull length and width (x and z extent of the hull mesh, tracks included). */
@@ -1061,7 +1068,7 @@ const PALM_CROWNS = {
 };
 /**
  * What hides a unit from the camera: the props of the level (trees and bushes, by canopy circle and height; boulders, rocks and
- * cliffs) in a grid, and the buildings (the bases, `buildings()` = the structures, ruins low) as oriented boxes.
+ * cliffs) in a grid, and the buildings (`buildings()` = the structures, ruins low) as oriented boxes.
  * between(...) walks the line from the unit to the camera and returns 1 for the first tree or bush, 2 for a building or rock, 0 for nothing.
  */
 export function createOccluders(level, buildings) {
@@ -1091,7 +1098,6 @@ export function createOccluders(level, buildings) {
       const steps = Math.ceil(reach / 1.5), list = buildings();
       for (let i = 1; i <= steps; i++) {
         const f = i / steps, px = x + dx * f, py = y + dy * f, pz = z + dz * f;
-        for (const b of level.baseSites ?? []) if (inBox(b, px, pz) && py < baseGroundRange(level, b)[1] + 5.2) return 2;
         for (const b of list) if (inBox(b, px, pz) && py < baseGroundRange(level, b)[1] + (b.ruin ? 1.5 : b.height ?? 3)) return 2;
         const cx0 = Math.floor(px / OCC_CELL), cz0 = Math.floor(pz / OCC_CELL);
         for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
@@ -1115,16 +1121,24 @@ export function createTankView(stage, level, models, opts = {}) {
   claim();
   const shadows = stage.shadows !== 'off';
   const outline = opts.outline ?? shadows;
+  const buildings = opts.buildings ?? (() => []);
   let frameNo = 0;
   const camPos = new THREE.Vector3();
-  const occluders = outline ? createOccluders(level, opts.buildings ?? (() => [])) : null;
+  const occluders = outline ? createOccluders(level, buildings) : null;
   /** 1 trees / bushes, 2 buildings / rocks: what stands between the camera and the point (x, y, z), 0 for nothing. */
   const occluderOf = (x, y, z) => occluders.between(x, y, z, camPos.x, camPos.y, camPos.z); // the outline of a hidden unit costs one more draw per part: off with the shadows (the low-end switch)
-  // A unit driving out of its base's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
-  const floors = (level.baseSites ?? []).map((b) => ({ b, y: baseGroundRange(level, b)[1] }));
+  // A unit driving out of an HQ's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
+  const floors = new Map(); // HQ id -> {x, z, y}
+  const floorOf = (b) => {
+    let f = floors.get(b.id);
+    if (!f || f.x !== b.x || f.z !== b.z) floors.set(b.id, f = { x: b.x, z: b.z, y: baseGroundRange(level, b)[1] });
+    return f.y;
+  };
+  /** The HQ (or its ruin) over (x, z), or undefined. */
+  const hqAt = (x, z) => buildings().find((b) => b.kind === 'hq' && baseDistance(b, x, z) === 0);
   const heightAt = (x, z) => {
-    for (const f of floors) if (baseDistance(f.b, x, z) === 0) return f.y;
-    return sampleHeight(level, x, z);
+    const hq = hqAt(x, z);
+    return hq ? floorOf(hq) : sampleHeight(level, x, z);
   };
 
   // Per kind: its levels' parts (models or boxes, near first: near and far, or near, medium and far for a kind with an lod3) and the hull size.
@@ -1280,12 +1294,13 @@ export function createTankView(stage, level, models, opts = {}) {
     for (const [name, size] of pool.attrs) pool.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(pool.cap * size), size).setUsage(THREE.DynamicDrawUsage));
     pool.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(pool.cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
   }
-  /** The geometries of a level's parts, in the order buildTank lists their nodes: hull, top, jib or pod, legs. */
+  /** The geometries of a level's parts, in the order buildTank lists their nodes: hull, top, jib or pod, legs, the Mule's pieces. */
   function partGeometries(parts) {
     const list = [parts.hull];
     if (parts.top) list.push(parts.top);
     if (parts.jib) list.push(parts.jib);
     for (const l of parts.legs ?? []) list.push(l.geometry);
+    if (parts.mule) list.push(...muleGeometries(parts.mule));
     return list;
   }
   /** The material and pools of a kit's kind, side and look (made once). */
@@ -1324,7 +1339,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (t.removeMover && t.casts) {
       for (let k = 0; k < nodes.length; k++) {
         const c = pls[k].caster;
-        if (!c) continue;
+        if (!c || nodes[k].userData.off) continue;
         const i = pack.put(c, c.cap);
         if (i >= 0) c.mesh.instanceMatrix.array.set(nodes[k].matrixWorld.elements, i * 16);
       }
@@ -1332,6 +1347,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (!shown) return;
     const occ = t.occ > 0 ? TINTS[t.occ] : null;
     for (let k = 0; k < nodes.length; k++) {
+      if (nodes[k].userData.off) continue; // a Mule's piece that is not drawn now (mule_view.js)
       const pool = pls[k], i = pack.put(pool, pool.cap);
       if (i < 0) continue;
       const a = pool.geometry.attributes;
@@ -1382,7 +1398,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const pivots = [];
     const meshes = [];
     const levels = [];
-    const jibs = [], hooks = [], pods = [], legs = [];
+    const jibs = [], hooks = [], pods = [], legs = [], mules = [];
     for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
@@ -1414,19 +1430,21 @@ export function createTankView(stage, level, models, opts = {}) {
         hull.add(leg);
         legs.push(leg); nodes.push(leg);
       }
+      if (parts.mule) mules.push(buildMule(parts.mule, hull, top, nodes, hiddenMaterial));
       meshes.push(...nodes);
       if (top) pivots.push(top);
       lod.add(hull);
       levels.push(nodes);
     }
+    if (mules.length) showUpgrade(mules, isUpgraded(unit));
     lod.updateMatrixWorld(true);
     if (!kit.bounds) { // the kind's bounding sphere in the hull's frame, wide enough for the turret, jib, pod and legs to turn
       const box = new THREE.Box3().setFromObject(lod.children[0]);
       kit.bounds = box.getBoundingSphere(new THREE.Sphere());
-      kit.bounds.radius += 1.5;
+      kit.bounds.radius += 1.5; // (the Mule's arms reach 2 m out over the side: within it, its crane makes the sphere)
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, mules, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
@@ -1468,7 +1486,10 @@ export function createTankView(stage, level, models, opts = {}) {
    */
   function update(units, alpha, view = null) {
     frameNo++;
-    const wall = performance.now() / 1000; // a Beetle's recoil dip runs on the wall clock (view only)
+    const wall = performance.now() / 1000; // a Beetle's recoil dip and a Mule's arms run on the wall clock (view only)
+    const dt = Math.min(0.1, Math.max(0, wall - lastWall));
+    lastWall = wall;
+    welds.length = 0; working = false;
     const seen = _seen; // reused
     seen.clear();
     for (const u of units) {
@@ -1490,12 +1511,17 @@ export function createTankView(stage, level, models, opts = {}) {
       const align = tp ? (lifting ? Math.min(1, tp.lift / LIFT_LAG) : Math.max(0, Math.cos(pose.turret - Math.atan2(tp.z - pose.z, tp.x - pose.x)))) : 0;
       t.lod.visible = !(u.exit && (u.exit.hid & 1));
       if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
-      if (t.jibs.length) for (const j of t.jibs) j.rotation.z = -TOW_JIB * align; // the crane: the jib hangs down over the load while towing
+      if (t.jibs.length) { const droop = -TOW_JIB * align * (align ? jibRoom(pose.turret - pose.heading) : 0); for (const j of t.jibs) j.rotation.z = droop; } // the crane: the jib hangs down over the load while towing (not while it still swings over the cab and the arms)
+      if (t.mules.length) poseMule(t, u, pose.x, pose.z, pose.heading, dt); // its arms and reel (#241)
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
+      if (t.mules.length && !t.mulePose.rest) {
+        working = true;
+        if (t.mulePose.spark > 0 && t.lod.visible) welds.push(weldOf(t));
+      }
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
       if (outline && camRef && ((frameNo + t.id) & 3) === 0) { // what is in front of it, a few times a second: the outline is drawn only behind a tree, bush, rock or building
-        const inBay = !!u.exit || floors.some((f) => baseDistance(f.b, pose.x, pose.z) === 0);
+        const inBay = !!u.exit || !!hqAt(pose.x, pose.z);
         camPos.setFromMatrixPosition(camRef.matrixWorld);
         t.occ = inBay ? 0 : occluderOf(pose.x, pose.y + 1.5, pose.z);
       }
@@ -1537,6 +1563,16 @@ export function createTankView(stage, level, models, opts = {}) {
     selectCasters(view);
     repack();
     drawGround();
+  }
+
+  const welds = []; // the torches that burn now (welds below)
+  let working = false, lastWall = 0; // a Mule's arms or reel moved in the last update
+  /** A burning torch's record {x, y, z, k, floor}: its tip in the world, how hard it burns, the ground under it. One per tank, reused. */
+  function weldOf(t) {
+    const w = t.weld ?? (t.weld = { x: 0, y: 0, z: 0, k: 0, floor: 0 });
+    t.mules[0].tip.getWorldPosition(_at);
+    w.x = _at.x; w.y = _at.y; w.z = _at.z; w.k = t.mulePose.spark; w.floor = t.lod.position.y;
+    return w;
   }
 
   const _art = {};
@@ -1688,7 +1724,7 @@ export function createTankView(stage, level, models, opts = {}) {
 
   /** (Re)poses a wreck mesh at `w` (once for a wreck on the ground, every frame for one in tow). */
   function poseWreck(t, w, lift, blend = 1, rise = 0) {
-    _wu.x = w.x; _wu.z = w.z; _wu.heading = w.heading ?? 0; _wu.turret = w.turret ?? w.heading ?? 0;
+    _wu.x = w.sx ?? w.x; _wu.z = w.sz ?? w.z; _wu.heading = w.heading ?? 0; // sx, sz: sliding after a push (online_view.js) _wu.turret = w.turret ?? w.heading ?? 0;
     const pose = tankPose(_wu, 1, heightAt, t.size, _wp);
     const sink = t.scrap ? SCRAP_SINK : WRECK.sink;
     t.lod.position.set(pose.x, pose.y - sink + rise, pose.z);
@@ -1718,7 +1754,8 @@ export function createTankView(stage, level, models, opts = {}) {
       for (let i = 0; i < list.length && same; i++) {
         const t = wrecks.get(list[i].id);
         same = !!t;
-        if (t && (t.wx !== list[i].x || t.wz !== list[i].z)) { poseWreck(t, list[i]); t.wx = list[i].x; t.wz = list[i].z; shoved = true; }
+        const x = list[i].sx ?? list[i].x, z = list[i].sz ?? list[i].z;
+        if (t && (t.wx !== x || t.wz !== z)) { poseWreck(t, list[i]); t.wx = x; t.wz = z; shoved = true; }
       }
       if (same) { if (shoved) { updateMovers(); repack(); drawGround(); } return; }
     }
@@ -1887,8 +1924,10 @@ export function createTankView(stage, level, models, opts = {}) {
       const t = tanks.get(id);
       return t ? t.drawn : null;
     },
-    /** True while a mark animates or a Beetle dips from its recoil (the page keeps drawing). */
-    get animating() { return orders.length > 0 || performance.now() / 1000 < recoilUntil; },
+    /** The Mules' torches that burn in this frame (#241): [{x, y, z, k: 0..1, floor}], for combat_view.js setWelds. The list is the view's own: read it, do not keep it. */
+    welds,
+    /** True while a mark animates, a Beetle dips from its recoil or a Mule's arms or reel move (the page keeps drawing). */
+    get animating() { return working || orders.length > 0 || performance.now() / 1000 < recoilUntil; },
     scorch, onHits, clearSoot,
     dispose() {
       for (const t of tanks.values()) disposeTank(t);

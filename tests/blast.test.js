@@ -4,18 +4,19 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, stepMatch } from '../src/sim/match.js';
+import { stepMatch } from '../src/sim/match.js';
 import { blast, fireShell } from '../src/sim/combat.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { encodeFull, decodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const flat = fixtureLevel();
 const ring = (n, cx, cz) => Array.from({ length: n }, (_, i) => ({ kind: 'pine_dense_a', x: cx + 3 * Math.cos(i), z: cz + 3 * Math.sin(i) }));
 
 function matchWith(specs, level = flat) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -76,8 +77,8 @@ test('a splash shell: the wreck and stats credit the shooter, hits stay at the o
     m.tanks[2].hp = 3;
     fireShell(m, m.tanks[0], m.tanks[1], rule);
     for (const t of m.tanks) t.reload = 1000; // nobody else fires
-    m.hqs[1].x = 133; m.hqs[1].z = 141 + 8; // its footprint reaches into the blast
-    const hq = m.hqs[1], hp0 = hq.hp;
+    hqOf(m, 1).x = 133; hqOf(m, 1).z = 141 + 8; // its footprint reaches into the blast
+    const hq = hqOf(m, 1), hp0 = hq.hp;
     const victim = m.tanks[2].id;
     for (let i = 0; i < 200; i++) stepMatch(m);
     return { m, hq, hp0, victim };
@@ -95,7 +96,7 @@ test('a splash shell: the wreck and stats credit the shooter, hits stay at the o
 
 test('blast: a structure in range is damaged, a kill makes a ruin with by, the ruin is skipped by a second blast; the event sits on the footprint', () => {
   const m = matchWith([]);
-  const w = { id: STRUCTURE_ID, side: 1, kind: 'workshop', x: 200, z: 141, heading: 0, length: 10, width: 10, hp: 100, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
+  const w = { id: STRUCTURE_ID + 5, side: 1, kind: 'workshop', x: 200, z: 141, heading: 0, length: 10, width: 10, hp: 100, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
   m.structures.push(w);
   const dead = [];
   blast(m, 190, 141, 8, 40, 0.5, 0, 77, null, dead); // 5 m from the footprint edge (x 195)
@@ -106,7 +107,7 @@ test('blast: a structure in range is damaged, a kill makes a ruin with by, the r
   assert.equal(e.dx, 1); assert.equal(e.dz, 0);
   const own = matchWith([]); own.structures.push({ ...w, side: 0, hp: 100 });
   blast(own, 190, 141, 8, 40, 0.5, 0, 77, null, []);
-  assert.equal(own.structures[0].hp, 100, 'own building takes nothing');
+  assert.equal(own.structures.at(-1).hp, 100, 'own building takes nothing');
   m.events.length = 0;
   blast(m, 195, 141, 8, 1000, 1, 0, 77, null, dead);
   assert.ok(w.ruin && w.hp === 0);
@@ -119,7 +120,7 @@ test('blast: a structure in range is damaged, a kill makes a ruin with by, the r
 
 test('an HQ owner is always told of splash hits on its own HQ; the wire keeps a shell splash', () => {
   const m = matchWith([]);
-  const hq = m.hqs[1];
+  const hq = hqOf(m, 1);
   blast(m, hq.x, hq.z, 8, 40, 0.5, 0, 1, null, []);
   const e = splashEvents(m).find((x) => x.id === hq.id);
   assert.ok(e);
