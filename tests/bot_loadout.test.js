@@ -85,7 +85,9 @@ test('maskOf and fallbackPolicy: the Scorpion alone with artillery off places no
   // No Jackal in the loadout: the first unit of it that it can buy; the facts come along with the mask through observe().
   const hl = { ...f, loadout: ['heavy', 'lynx'] }, mask = maskOf(hl);
   observe(hl, mask);
-  assert.equal(fallbackPolicy(mask), ACTION[Object.keys(BUY_KIND).find((a) => BUY_KIND[a] === (mask[ACTION.buy_heavy] ? 'heavy' : 'lynx'))]);
+  const first = ['buy_heavy', 'buy_lynx'].map((a) => ACTION[a]).find((i) => mask[i]); // which the facts let it buy depends on the buildings (main or #224)
+  assert.ok(first !== undefined || KINDS.lynx.buyAt !== 'hq', 'on main the HQ makes the Lynx');
+  assert.equal(fallbackPolicy(mask), first ?? ACTION.wait);
   // Only a unit made at the Workshop, none standing: it places the Workshop (main) or waits for what makes it (base building).
   const ho = { ...f, loadout: ['heavy'] }, hm = maskOf(ho);
   assert.equal(fallbackPolicy(hm, ho), hm[ACTION.buy_heavy] ? ACTION.buy_heavy : KINDS.heavy.buyAt === 'workshop' ? ACTION.place_workshop : ACTION.wait);
