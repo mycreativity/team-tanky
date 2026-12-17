@@ -35,6 +35,8 @@
 //                                  to the 2 m squares) from one of its Mules: of `ids` when sent, else any. The HQ is ordered the same way.
 //                                  Buildings are never repaired: there is no message for it
 //   {type: 'continue', id, ids?}   one of the sender's Mules (of `ids`, else any) goes on with its unfinished building `id` (jobs.js orderContinue)
+//   {type: 'join', a, b, ids?}     one of the sender's Mules lays a cable between its buildings `a` and `b` (issue #234, jobs.js orderJoin)
+//   {type: 'mend', piece, ids?}    one of the sender's Mules mends its cut piece of cable `piece` (jobs.js orderMend). An 'attack' may name an enemy piece
 //   {type: 'upgrade'}              the sender's side upgrades its Workshop: to level 2, or at level 2 the Rocket rack to level 3 (story 01)
 //                                  (src/sim/structures.js orderUpgrade; no fields: a side has one Workshop). Refused 'invalid' | 'max' |
 //                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
@@ -75,13 +77,13 @@
 //       only those from `stamps.from` on, for a page that still holds the ones before (its hello's
 //       `resume`, or the stamps this connection was sent before it backed up): the page then keeps
 //       its log and adds them. Everything else is always whole. `level` as in the welcome.
-//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, structures?, build?, time, events, stamps}
+//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, structures?, cables?, build?, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
-//       Since protocol 5 (issue #114) routes, `structures` and `build` are sent only when
+//       Since protocol 5 (issue #114) routes, `structures`, `cables` (protocol 12) and `build` are sent only when
 //       they changed for that connection since its last full or snap: `routesChanged` holds the routes
 //       (as in `routes`) of only the tanks whose route changed (the page keeps the others, and drops a
-//       tank's when it is no longer among the snap's `tanks`), the other three are whole when present
+//       tank's when it is no longer among the snap's `tanks`), the others are whole when present
 //       and unchanged when absent. A snap with `routes` (every own route, as a full's; encodeSnap
 //       without `known`) is still read: it replaces them all.
 //   {type: 'refused', reason, x, z}
@@ -96,6 +98,8 @@
 //   {type: 'refused', reason, place, x, z, dir}
 //       A building order the match refused (orderBuild): `place` the kind, `reason` one of orderBuild's or canPlace's
 //       (src/sim/jobs.js, structures.js), x, z and dir as ordered, so the page shows it at the spot.
+//   {type: 'refused', reason, join: [a, b]} | {type: 'refused', reason, mend: piece}
+//       A cable order the match refused (orderJoin, orderMend), the ids as ordered.
 //
 // The fields:
 //   t        match time in seconds (match.time), for interpolating between snaps
@@ -134,10 +138,15 @@
 //   build    the receiver's own build queues by the building that makes them, {hq, workshop, tankWorks}: each {queue: [kind, ...] (first is
 //            being built), left: seconds left of the first, ready: units finished and waiting to drive out} (src/sim/build.js), null without
 //            that building finished; `build` itself is null without a side. The enemy's are not sent
-//   structures  [id, side, kind, x, z, dir, hp, built, ruin, level, upgrade[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
+//   structures  [id, side, kind, x, z, dir, hp, built, ruin, level, upgrade, power[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
 //            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
-//            upgrade to 1/1000, ruin 0 | 1. Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
+//            upgrade to 1/1000, ruin 0 | 1; power (issue #234) 1 with power, 0 without (src/sim/power.js), a Plant's how many buildings it
+//            feeds (the enemy's: 1 for any). Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
+//   cables   (issue #234) [cable id, side, a, b, first piece id, states, x, z, x, z, ...] per run of pieces (power.js runsOf) the receiver may know of: all that
+//            lies of its own cables, and the enemy's pieces as last seen (fog memory; none that was never seen; without a memory those ever seen). `a` and
+//            `b` the buildings it joins (b null while it is being laid; both null for the enemy's), `states` one digit per piece: 0 cut, 1 no current, 2
+//            current; x and z the corners of its way in tenths of a metre. In full, and in a snap when anything in it changed
 //   felled   [id, t, dx, dz] per pine felled by a tank, a chain or a shell (issue #33, src/sim/trees.js match.felled): the prop's
 //            id, the match time it began (or begins: a chain's next pine) to fall, t to 1/1000, and the unit direction it falls in,
 //            to 1/1000. Full state only; a snap brings new ones as {type: 'felled', id, t, dx, dz, x, z} events. Like craters,
@@ -159,8 +168,8 @@
 // Positions are rounded to the centimetre and angles and other fractions to 1/1000 to keep
 // the text short (a full state can carry tens of thousands of stamps).
 // Fog memory (story 14, src/sim/fog_memory.js; the server keeps one per side and passes it as `memory`): for a
-// player, `structures` are the own live and the enemy's as last seen (a remembered tuple: index 11 the turret
-// or null, index 12 = 1), `wrecks`, `craters` and `soot` are as last seen, `stamps` come
+// player, `structures` are the own live and the enemy's as last seen (a remembered tuple: index 12 the turret
+// or null, index 13 = 1), `wrecks`, `craters` and `soot` are as last seen, `stamps` come
 // from the side's own track log (stamps made in the fog are appended once seen), `ghosts` (full and snap) are
 // tank tuples of the remembered enemy units, a snap carries `wrecks` only when the side's known wrecks changed,
 // and 'crater' / 'soot' / 'felled' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
@@ -174,6 +183,7 @@ import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
 import { STRUCTURES, finishedOf } from '../sim/structures.js';
+import { PIECE, isPieceId, isSource, partOf, pieceShape, runsOf, wayLength } from '../sim/power.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from '../sim/vision.js';
 
 /**
@@ -194,8 +204,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * heading, and `place` needs `dir`; a page of 9 would show no HQ.
  * 11 (issue #233): `build` holds the queues of every building that makes units (no `buildWs`), a Mule builds what `place` orders, new
  * 'continue' and the events 'jobWaits' and 'jobEnded'; a page of 10 would show no queue and no Tank Works.
+ * 12 (issue #234): `cables`, a structure tuple's `power` (before the turret's angle), the orders 'join' and 'mend' and the events 'cableLaid',
+ * 'cableCut' and 'cableMended'; a page of 11 would read a turret's power as its angle and show no cable.
  */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -260,6 +272,10 @@ export function parseClientMessage(text) {
       return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) && Number.isInteger(m.dir) && m.dir >= 0 && m.dir < 4 && (m.ids === undefined || validIds(m.ids)) ? { type: 'place', kind: m.kind, x: m.x, z: m.z, dir: m.dir, ...(m.ids && { ids: [...m.ids] }) } : null;
     case 'continue':
       return Number.isSafeInteger(m.id) && (m.ids === undefined || validIds(m.ids)) ? { type: 'continue', id: m.id, ...(m.ids && { ids: [...m.ids] }) } : null;
+    case 'join':
+      return Number.isSafeInteger(m.a) && Number.isSafeInteger(m.b) && (m.ids === undefined || validIds(m.ids)) ? { type: 'join', a: m.a, b: m.b, ...(m.ids && { ids: [...m.ids] }) } : null;
+    case 'mend':
+      return isPieceId(m.piece) && Number.isSafeInteger(m.piece) && (m.ids === undefined || validIds(m.ids)) ? { type: 'mend', piece: m.piece, ...(m.ids && { ids: [...m.ids] }) } : null;
     case 'upgrade':
       return { type: 'upgrade' };
     case 'deploy':
@@ -345,7 +361,7 @@ export function stampLog(match, side, memory = null) {
  * whenever a message made with it was not sent.
  */
 export function createKnown() {
-  return { routes: new Map(), structures: null, build: null };
+  return { routes: new Map(), structures: null, cables: null, build: null };
 }
 
 /** `routes` as sent to a connection that knows `known`: only the changed ones (null: none); `known` then holds them all. */
@@ -401,7 +417,10 @@ function rateOf(match, side) {
   return ownOnly(match.rate ?? [0, 0], side, r3);
 }
 
-const structureTuple = (s) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), s.dir, r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0,
+/** A building's power as sent to one who `owns` it (or may know all). */
+const powerField = (s, owns) => (s.kind === 'plant' ? (owns ? s.feeds ?? 0 : s.feeds > 0 ? 1 : 0) : s.powered ? 1 : 0);
+
+const structureTuple = (s, owns) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), s.dir, r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0, powerField(s, owns),
   ...(s.memory ? [s.turret !== undefined ? Math.round(s.turret * 1000) : null, 1] : s.turret !== undefined ? [Math.round(s.turret * 1000)] : [])];
 
 /** The placed buildings `side` may know of (see the header), as tuples: with a fog memory the own live and the enemy's as remembered (story 14). */
@@ -409,19 +428,47 @@ function structuresFor(match, side, memory = null) {
   const out = [];
   for (const s of match.structures ?? []) {
     if ((side === 0 || side === 1) && !match.result && s.side !== side && (memory || !s.seen[side])) continue; // the end screen: all, as the sandbox's
-    out.push(structureTuple(s));
+    out.push(structureTuple(s, s.side === side || match.result || (side !== 0 && side !== 1)));
   }
-  if (memory) for (const s of memory.structures) out.push(structureTuple(s));
+  if (memory) for (const s of memory.structures) out.push(structureTuple(s, false));
   return out;
+}
+
+const cableTuple = (r) => [r.id, r.side, r.a, r.b, r.pieces[0].id, r.pieces.map((p) => (p.hp <= 0 ? 0 : p.live ? 2 : 1)).join(''), ...r.points.flatMap((p) => [Math.round(p.x * 10), Math.round(p.z * 10)])];
+
+/** The cables `side` may know of (see the header), as tuples. */
+function cablesFor(match, side, memory = null) {
+  const all = match.result || (side !== 0 && side !== 1), out = [];
+  for (const c of match.cables ?? []) {
+    if (all || c.side === side) out.push(...runsOf(c));
+    else if (!memory) out.push(...runsOf({ ...c, a: null, b: null }, c.pieces.filter((p) => p.seen[side])));
+  }
+  if (memory) out.push(...memory.cables);
+  return out.map(cableTuple);
+}
+
+/**
+ * A cable tuple as an object like a cable of the match: {id, side, a, b, points, pieces: [{id, cable, side, kind, k, x0, z0, x1, z1, via, x, z, length, hp,
+ * live}]}, `k` counted from the run's first piece, `hp` full or 0. The pieces' ends are within a decimetre of the match's where a run begins inside a cable.
+ */
+export function decodeCable(a) {
+  const states = a[5], points = [];
+  for (let i = 6; i < a.length; i += 2) points.push({ x: a[i] / 10, z: a[i + 1] / 10 });
+  const way = wayLength(points), length = Math.min(way, states.length * PIECE); // rounded ends can make it a hair longer than its pieces
+  return {
+    id: a[0], side: a[1], a: a[2], b: a[3], points: length < way ? partOf(points, 0, length) : points,
+    pieces: [...states].map((s, k) => ({ id: a[4] + k, cable: a[0], side: a[1], kind: 'cable', k, ...pieceShape(points, length, k), hp: s === '0' ? 0 : RULES.power.pieceHp, live: s === '2' })),
+  };
 }
 
 const felledTuple = (f) => [f.id, r3(f.t), r3(f.dx), r3(f.dz)];
 const wreckTuple = (w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)];
 const markTuple = (c) => [r3(c.x), r3(c.z), r3(c.r)]; // as their 'crater' / 'soot' events: the page's ledger matches the two by position
 
-/** A structure tuple as an object {id, side, kind, x, z, dir, heading, hp, built, ruin, level, upgrade[, turret]}. */
+/** A structure tuple as an object {id, side, kind, x, z, dir, heading, hp, built, ruin, level, upgrade, powered[, feeds][, turret]}. */
 export function decodeStructure(a) {
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], dir: a[5], heading: a[5] * Math.PI / 2, hp: a[6], built: a[7], ruin: a[8] === 1, level: a[9] ?? 1, upgrade: a[10] ?? 0, ...(a[11] != null && { turret: a[11] / 1000 }), ...(a[12] === 1 && { memory: true }) };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], dir: a[5], heading: a[5] * Math.PI / 2, hp: a[6], built: a[7], ruin: a[8] === 1, level: a[9] ?? 1, upgrade: a[10] ?? 0,
+    powered: isSource(a[2]) ? a[7] >= 1 && a[8] !== 1 : a[11] > 0, ...(a[2] === 'plant' && { feeds: a[11] ?? 0 }), ...(a[12] != null && { turret: a[12] / 1000 }), ...(a[13] === 1 && { memory: true }) };
 }
 
 /** Numbers rounded to 1/1000 all through an event (events are plain JSON data). */
@@ -444,8 +491,8 @@ function roundDeep(v) {
  */
 export function encodeFull(match, side = null, state = null, level = null, memory = null, { from = 0, known = null } = {}) {
   const mem = (side === 0 || side === 1) && !match.result ? memory : null; // after the result all is live (the end screen)
-  const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem);
-  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); changed(known, 'build', build); }
+  const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), cables = cablesFor(match, side, mem);
+  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); changed(known, 'cables', cables); changed(known, 'build', build); }
   return {
     type: 'full',
     side, state, level, mode: match.mode,
@@ -461,6 +508,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     rate: rateOf(match, side),
     build,
     structures,
+    cables,
     felled: (mem ? mem.felled : match.felled ?? []).map(felledTuple),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match, side),
@@ -480,7 +528,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
     (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
-  const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem);
+  const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), cables = cablesFor(match, side, mem);
   const routesChanged = known ? changedRoutes(all, known) : null;
   return {
     type: 'snap',
@@ -494,6 +542,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
     rate: rateOf(match, side),
     ...((!known || changed(known, 'build', build)) && { build }),
     ...((!known || changed(known, 'structures', structures)) && { structures }),
+    ...((!known || changed(known, 'cables', cables)) && { cables }),
     events: told,
     stamps: stampsFrom(seat ? seat.tracks : match.tracks, fromStamp),
   };
@@ -513,9 +562,9 @@ const decodeWreck = (a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4]
 /** Remembered enemy units (story 14): tank objects marked `memory`. */
 const decodeGhosts = (list) => (list ?? []).map((a) => ({ ...decodeTank(a), memory: true }));
 
-/** A received snap with its tanks and shells as objects (ghosts always a list; wrecks and structures only when sent). */
+/** A received snap with its tanks and shells as objects (ghosts always a list; wrecks, structures and cables only when sent). */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: msg.tanks.map(decodeTank), ghosts: decodeGhosts(msg.ghosts), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
+  return { ...msg, tanks: msg.tanks.map(decodeTank), ghosts: decodeGhosts(msg.ghosts), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.cables && { cables: msg.cables.map(decodeCable) }), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
 }
 
 /** A received full state with its tanks, shells, wrecks and craters as objects. */
@@ -526,6 +575,7 @@ export function decodeFull(msg) {
     shells: msg.shells.map(decodeShell),
     ghosts: decodeGhosts(msg.ghosts),
     structures: (msg.structures ?? []).map(decodeStructure),
+    cables: (msg.cables ?? []).map(decodeCable),
     wrecks: msg.wrecks.map(decodeWreck),
     craters: msg.craters.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
     soot: msg.soot.map((a) => ({ x: a[0], z: a[1], r: a[2] })),

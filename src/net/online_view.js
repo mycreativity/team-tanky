@@ -26,6 +26,8 @@
 //   soot      [{x, z, r}] the permanent soot marks, likewise
 //   felled    [{id, t, dx, dz}] the pines felled by tanks, chains and shells (issue #33; protocol.js `felled`), from the full
 //             state and the due 'felled' events; a new array whenever one is added
+//   structures  the buildings this side knows of (protocol.js decodeStructure: with `powered`, a Plant `feeds`), `built` and `hp` eased
+//   cables    the runs of cable it knows of (protocol.js decodeCable; issue #234), the newest message's: a new array when anything in it changed
 //   result    null | {winner, reason}
 //   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, bought},
 //             src/net/protocol.js) from the last full state or the 'ended' event; null without
@@ -117,9 +119,10 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, cables: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
+  let cables = []; // the cables this side knows of (protocol.js), the newest message's
   const eased = new Map(); // id -> {built, hp} as last drawn, the message `src` it was made from and its drawn copy `o`
   const easedOut = []; // easeStructures' result, reused
   const easedAt = new Float64Array(1).fill(NaN); // when the buildings were last eased (NaN: not yet); an array so that writing it boxes no number
@@ -152,6 +155,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     felled = [];
     ghosts = [];
     structures = [];
+    cables = [];
     eased.clear(); easedAt[0] = NaN;
     routes = {};
     money = [0, 0];
@@ -271,6 +275,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       felled = f.felled;
       ghosts = f.ghosts;
       structures = f.structures;
+      cables = f.cables;
       routes = { ...f.routes };
       money = f.money ?? money;
       rate = f.rate ?? rate;
@@ -295,6 +300,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       log.append(msg.stamps);
       for (const sh of s.shells) shells.set(sh.id, sh);
       if (s.structures) structures = s.structures; // absent: unchanged (protocol 5, issue #114)
+      if (s.cables) cables = s.cables; // the same
       if (s.routes) routes = { ...s.routes }; // all of them (a snap made without a connection's `known`)
       if (s.routesChanged) for (const id of Object.keys(s.routesChanged)) routes[id] = s.routesChanged[id]; // only the changed ones are sent
       for (const id of Object.keys(routes)) if (!s.tanks.some((t) => String(t.id) === id)) delete routes[id]; // a tank that is gone: as a full state, own live tanks only
@@ -340,7 +346,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       const view = viewOut; // one object, rewritten (every field every frame)
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
       view.build = build; view.shells = flying; view.wrecks = wrecks; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.result = result; view.stats = stats; view.events = events;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;

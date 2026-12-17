@@ -215,6 +215,21 @@ export function nearestOnLine(points, x, z, from = 0, to = Infinity) {
 /** Metres from (x, z) to piece `p`. */
 export const pieceGap = (p, x, z) => nearestOnLine(pieceLine(p), x, z).d;
 
+/**
+ * What can be told or drawn of cable `c` from the pieces `known` (some of its own pieces, or copies, in order): one run for each row of pieces that follow
+ * one another, {id, side, a, b, points (from the start of its first piece to the end of its last), pieces}. All that lies: one run, or none.
+ */
+export function runsOf(c, known = c.pieces) {
+  const out = [];
+  let run = null;
+  for (const p of known) {
+    if (!run || run.pieces[run.pieces.length - 1].k + 1 !== p.k) out.push(run = { id: c.id, side: c.side, a: c.a, b: c.b, points: null, pieces: [] });
+    run.pieces.push(p);
+  }
+  for (const r of out) { const end = r.pieces[r.pieces.length - 1]; r.points = partOf(c.points, r.pieces[0].k * PIECE, end.k * PIECE + end.length); }
+  return out;
+}
+
 // ---------- Laying
 
 /** A cable of `side` from building `a` along `points` begins: nothing lies yet. `b` null: it is being laid. Returns it. */

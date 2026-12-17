@@ -10,6 +10,8 @@
 //   structures  the enemy buildings last seen (a copy each, `memory` true while not seen now): state frozen
 //               (built, hp, ruin, level, upgrade, turret). Seen = centre or a corner (structures.js footprintSeen); one the side is
 //               shown without seeing it (what is left once its HQ fell: structures.js `seen`) is added as it stands then.
+//   cables      the enemy's pieces of cable last seen (issue #234), as runs (power.js runsOf; `a` and `b` null: what they join is not told), each piece a
+//               copy with its health and whether current ran through it then. A new array when anything in it changed. Never sent while never seen.
 //   wrecks      every wreck and scrap pile as last seen; a gone or moved one changes once its spot is seen.
 //               An own unit's wreck is known where it fell. `wrecksChanged`: the list should be sent again (since
 //               settle(): one added or gone at once, moves at most every WRECK_MOVE_S).
@@ -30,6 +32,7 @@ import { stealthOf } from './rules.js';
 import { footprintSeen } from './structures.js';
 import { KIND_CODE, STAMP_FLOATS, STAMP_SIDE1 } from './drive.js';
 import { UNIT_KINDS } from './kinds.js';
+import { pieceSeen, runsOf } from './power.js';
 
 export const RECHECK_S = 0.5;
 export const WRECK_MOVE_S = 1; // seconds of match time between two wreck lists sent for moves alone (a shove moves a pile every 0.25 s; the page's own 'wreckMoved' events move the seen ones meanwhile)
@@ -44,6 +47,8 @@ export function createFogMemory(side) {
   const ghosts = [];
   const structs = new Map(); // enemy building id -> its last seen copy
   const structList = [];
+  const pieces = new Map(); // enemy cable -> Map(k -> its last seen piece)
+  let cables = [], cablesAt = -Infinity, cablePower = null; // `cablePower`: the match's power when last looked (power.js: a new object whenever a cable or its current changed)
   const wrecks = new Map(); // id -> copy
   const wreckList = [];
   const met = new Set(); // wreck ids ever in match.wrecks (an own wreck is learnt once, where it fell)
@@ -94,6 +99,24 @@ export function createFogMemory(side) {
     hidden.length = k;
   }
 
+  /** The enemy's cables: the pieces seen now as they are, the others as they were. */
+  function learnCables(match) {
+    let dirty = false;
+    for (const c of match.cables ?? []) {
+      if (c.side === side) continue;
+      let known = pieces.get(c);
+      for (const p of c.pieces) {
+        const was = known?.get(p.k);
+        if (was && was.live === p.live && (was.hp > 0) === (p.hp > 0)) continue;
+        if (!pieceSeen(match, side, p)) continue;
+        if (!known) pieces.set(c, known = new Map());
+        known.set(p.k, { ...p, seen: null });
+        dirty = true;
+      }
+    }
+    if (dirty) cables = [...pieces].flatMap(([c, known]) => runsOf({ ...c, a: null, b: null }, [...known.values()].sort((a, b) => a.k - b.k)));
+  }
+
   function update(match) {
     if (!started) {
       started = true;
@@ -131,6 +154,7 @@ export function createFogMemory(side) {
       if (!liveIds.has(id) && footprintSeen(match, side, c)) { structs.delete(id); continue; } // gone, and its spot is seen
       structList.push(c);
     }
+    if (match.time >= cablesAt || match.power !== cablePower) { cablesAt = match.time + RECHECK_S; cablePower = match.power; learnCables(match); }
     // Wrecks and scrap.
     liveWrecks.clear();
     for (const w of match.wrecks) {
@@ -210,6 +234,7 @@ export function createFogMemory(side) {
     settle() { fresh.length = 0; wrecksChanged = false; },
     get ghosts() { return ghosts; },
     get structures() { return structList; },
+    get cables() { return cables; },
     get wrecks() { return wreckList; },
     get wrecksChanged() { return wrecksChanged; },
     get fresh() { return fresh; },
