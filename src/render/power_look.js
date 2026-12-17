@@ -29,6 +29,9 @@ export const POWER_MODELS = {
   },
 };
 
+/** The Workshop's green lamp (#241), on its front gable: it burns while the Workshop has power, as POWER_MODELS' `lamp`. */
+export const WORKSHOP_LAMP = { u: 6.95, v: -1.95, y: 7.02 };
+
 /** The point `p` ({u, v, y}) of a building {x, z, heading} standing on `floor`, in world metres: {x, y, z}. */
 export function worldOf(p, s, floor) {
   const c = Math.cos(s.heading), n = Math.sin(s.heading);

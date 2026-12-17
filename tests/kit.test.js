@@ -332,12 +332,12 @@ test('kit: the mid files are exactly MID_KINDS, the Python lists agree, and ever
 
 test('kit: the Workshop has its moving nodes, fits round its footprint (14 x 12 m, a metre or so of plinth, fence and lamps beyond) and stays under its triangle budget', () => {
   const nodes = (name) => readGlb(`${MODELS}${name}.glb`).json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name).sort();
-  assert.deepEqual(nodes(modelName(BUILDINGS, 'workshop', 1)), ['base', 'crane_arm', 'door_build', 'door_repair', 'lvl2']);
-  assert.deepEqual(nodes(modelName(BUILDINGS, 'workshop', 2)), ['base', 'lvl2']);
+  const all = ['base', 'crane_arm', 'flag', 'lights', 'lights_lvl2', 'lvl2', 'opening_repair'], doors = ['door_build', 'door_repair'];
+  for (const lod of [1, 2, 3]) assert.deepEqual(nodes(modelName(BUILDINGS, 'workshop', lod)), [...all, ...(lod < 3 ? doors : [])].sort(), `lod${lod}`);
   const m = model(modelName(BUILDINGS, 'workshop', 1));
   assert.ok(m.min[0] >= -8.6 && m.max[0] <= 8.6 && m.min[2] >= -7.2 && m.max[2] <= 7.2, `footprint ${m.min} .. ${m.max}`);
   assert.ok(m.min[1] >= -1.3 && m.min[1] < 0, 'the plinth reaches below the floor');
-  assert.ok(m.tris <= 7800 && model(modelName(BUILDINGS, 'workshop', 2)).tris <= 1000); // buildings.py LIMITS: level 1 near 6000 + lvl2 1800
+  [7800, 2500, 1000].forEach((limit, i) => assert.ok(model(modelName(BUILDINGS, 'workshop', i + 1)).tris <= limit, `lod${i + 1}`)); // power_buildings.py LIMITS: level 1 near 6000 + level 2 1800
 });
 
 /** Triangles per mesh node of a GLB, by node name. */
@@ -359,9 +359,9 @@ function nodeTris(name) {
 // (buildings.py LIMITS, 1.5 times the old ones; the HQ of #241: power_buildings.py).
 test('kit: the Workshop, the turrets and the HQ are rebuilt in the smooth shape (near triangles over the old budgets, under the new)', () => {
   const ws = nodeTris(modelName(BUILDINGS, 'workshop', 1));
-  const level1 = Object.values(ws).reduce((a, b) => a + b, 0) - ws.lvl2;
+  const level2 = ws.lvl2 + ws.lights_lvl2 + ws.crane_arm, level1 = Object.values(ws).reduce((a, b) => a + b, 0) - level2; // what the upgrade adds, what level 1 draws
   assert.ok(level1 > 4000 && level1 <= 6000, `workshop level 1: ${level1} triangles`);
-  assert.ok(ws.lvl2 <= 1800, `workshop lvl2: ${ws.lvl2} triangles`);
+  assert.ok(level2 <= 1800, `workshop level 2 (annex, crane arm, their lights): ${level2} triangles`);
   for (const name of ['turret_gun', 'turret_rocket']) {
     const tris = model(modelName(BUILDINGS, name, 1)).tris;
     assert.ok(tris > 1800 && tris <= 2700, `${name}: ${tris} triangles`);

@@ -141,10 +141,13 @@ test('paint: the Workshop\'s roller doors are painted slats in G (dark lines acr
   }
 });
 
-test('paint: the Workshop\'s crane mast and jib carry their lattice in G (marked metal, _PART 7), near', async () => {
+test('the Workshop\'s crane mast and jib are a modelled lattice of marked metal (_PART 7), near: many thin members, none of it painted on a solid bar', async () => {
   for (const node of ['lvl2', 'crane_arm']) {
-    const g = await gSamples(near('workshop'), node, (t, n) => t.part === MARKED_METAL && Math.abs(n[1]) < 0.3);
-    assert.ok(g.slat > 50 && g.gap > 50, `${node}: lattice samples ${g.slat}, between ${g.gap}`);
+    const steep = nodeTriangles(near('workshop'), node).filter((t) => t.part === MARKED_METAL);
+    assert.ok(steep.length > 250, `${node}: ${steep.length} triangles of marked metal`);
+    // the mast stands at Blender (-6.3, -5.5), glTF (x, z) = (-6.3, 5.5); the annex's seams, door ribs and grilles round it are marked metal too
+    const g = await gSamples(near('workshop'), node, (t) => t.part === MARKED_METAL, (p) => node === 'crane_arm' || Math.hypot(p[0] + 6.3, p[2] - 5.5) < 0.5);
+    assert.ok(g.n > 1000 && g.slat === 0, `${node}: ${g.n} samples, ${g.slat} painted gaps`);
   }
 });
 

@@ -1,15 +1,17 @@
 // Placed buildings on the page (story 09): the structures this side knows of, the placement ghost and the selection
 // outline (the placement squares: placement_view.js).
-// Driven by plain data each frame (online_game.js). A kind with a model (STRUCTURE_MODEL: the Workshop, story 06, and the turrets,
-// story 05, tools/blender/kit/buildings.py) is drawn with it in the tank material (the neutral building paint, issue #111; uChar for the ruin); any other kind,
+// Driven by plain data each frame (online_game.js). A kind with a model (STRUCTURE_MODEL: the Workshop, #241, power_buildings.py, and the turrets,
+// story 05, buildings.py, both in tools/blender/kit) is drawn with it in the tank material (the neutral building paint, issue #111; uChar for the ruin); any other kind,
 // and a model kind until its model has arrived, is a box of its footprint and height in the building paint (the item is
 // made again when the model arrives).
 //   - Workshop (workshopLook): node `lvl2` (the annex, rocket rack, crane mast) shows at level 2 and while upgrading,
-//     cut by its own clip plane rising with `upgrade`; `crane_arm` shows with it and swings (peak ARM_RATE rad/s) while
-//     upgrading; a second scaffold stands over the yard strip with dust at its foot while upgrading; the cached sun map
+//     cut by its own clip plane rising with `upgrade`; `crane_arm` shows, in every level, once lvl2 stands, and swings (peak ARM_RATE rad/s) while
+//     the Rocket rack is bought; a second scaffold stands over the yard strip with dust at its foot while upgrading; the cached sun map
 //     is drawn again once at level 2 (lvl2 then casts). The roller doors `door_build` and `door_repair` roll up
 //     (scale along y from their top edge) in RULES.doorTime from update's `doors` (Map id -> [build, repair] flags, as
-//     doors.js doorWanted). Doors, arm and the upgrade scaffold cast no shadow.
+//     doors.js doorWanted). `lights` (the lit glass) shows while it has power (power_look.js powerLook), with its green lamp, `lights_lvl2` too once level 2
+//     stands; `flag` as the Tank Works'. `opening_repair` is the repair door's dark opening on a whole wall: a model without it and without
+//     door_repair shows no hole (#242). Doors and the upgrade scaffold cast no shadow; arm and flag are movers (a live shadow).
 //     Story 01, the Rocket rack (Workshop level 3, bought from level 2 with the same `upgrade` 0..1): a code-made frame with three
 //     launcher pods on the annex roof (rackGeometry), rising out of it (scale in y) with the crane swinging and the yard scaffold up;
 //     on both models (the far one gets rackGeometry(true): the frame and the pods, no posts or tube faces), so it shows at every LOD.
@@ -52,7 +54,7 @@ import { bakeAt } from './props_layout.js';
 import { createTankMaterial, createGroundMarks, loadTankEmblems, loadTankMasks } from './tank_view.js';
 import { applyHaze } from './stage.js';
 import { BUILDINGS, STRUCTURE_MODEL, LOD3, hasRuin, matchModelNames, maskName, ruinMaskName, ruinName } from './model_files.js';
-import { POWER_MODELS, craneAt, flagSwing, lampPulse, powerLook, worldOf } from './power_look.js';
+import { POWER_MODELS, WORKSHOP_LAMP, craneAt, flagSwing, lampPulse, powerLook, worldOf } from './power_look.js';
 import { createFalls } from './ruin_fall.js';
 import { createSignalLamps } from './signal_lamps.js';
 import { RULES } from '../sim/rules.js';
@@ -72,14 +74,15 @@ const RUBBLE = 5; // rubble props round a ruin
 const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
-const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
-const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (buildings.py ANNEX_TOP 4 m) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
+const YARD = { v: 4, length: 14, width: 4, height: 6 }; // the Workshop's bay: the strip (v +2..+6) the annex rises on; its scaffold
+const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (z 4 m in tools/sculta/buildings/workshop/lod1/workshop_lvl2.sculta) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
 const LOD_HYSTERESIS = 0.05; // as tank_view.js: the band of a model with three levels
-const CASTS = new Set(['base', 'lvl2', 'head', 'flag', 'crane_bridge', 'crane_trolley']); // the nodes with a shadow
+const DRAWN_TOP = { workshop: 8.9 }, LVL2_TOP = 9.6; // metres over the floor a model reaches where the sim's height is the walls' only (the Workshop's flag pole; its rockets): the rising cuts go that far
+const CASTS = new Set(['base', 'lvl2', 'head', 'flag', 'crane_bridge', 'crane_trolley', 'crane_arm']); // the nodes with a shadow
 
 const MODEL_FILES = Object.entries(STRUCTURE_MODEL).filter(([kind]) => kind !== 'hq'); // [kind, building id] of the models loaded here
 
-/** The paint masks the structures load (tools/blender/kit/buildings.py, paint_mask.py): `<model>_mask` per model kind (camo, markings, wear), and those of the ruins that are models of their own. */
+/** The paint masks the structures load (tools/blender/kit, paint_mask.py): `<model>_mask` per model kind (camo, markings, wear), and those of the ruins that are models of their own. */
 export function structureMaskNames() {
   return [...new Set(MODEL_FILES.flatMap(([, id]) => [maskName(BUILDINGS, id, 1), ...(hasRuin(id) ? [ruinMaskName(id)] : [])]))]; // two kinds may share a model
 }
@@ -188,7 +191,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   let emblems = null; // the logos' atlas, for the flags
   loadTankEmblems().then((t) => {
     emblems = t;
-    if (t) for (const it of items.values()) if (it.pw) { const own = it.pw.flagMat.userData.own; own.uEmblems.value = t; own.uLogoOn.value = 1; }
+    if (t) for (const it of items.values()) if (it.pw || it.ws) { const own = (it.pw ?? it.ws).flagMat.userData.own; own.uEmblems.value = t; own.uLogoOn.value = 1; }
   }).catch(() => {});
   const litMat = applyHaze(new THREE.MeshBasicMaterial({ vertexColors: true })); // the lit glass: it reads as light in the shade too
   const falls = createFalls(), bursts = [], chimneys = [], lampList = [];
@@ -208,7 +211,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     obj.rotation.set(0, -f.heading, tilt);
   }
 
-  /** The Workshop's parts from its models (node names as buildings.py), in materials `base` and `l2` (lvl2). */
+  /** The Workshop's parts from its models (node names as power_buildings.py), in materials `base` and `l2` (lvl2). */
   function modelParts(model, base, l2) {
     const byName = {}, group = new THREE.Group();
     for (const part of model.parts) {
@@ -251,11 +254,11 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       // the building's and lvl2's (masked), and the code-made Rocket rack's (no texture coordinates: the plain paint), on lvl2's clip planes
       materials = [createTankMaterial(shared, s.side, model.mask), createTankMaterial(shared, s.side, model.mask), createTankMaterial(shared, s.side)];
       materials.forEach((m, i) => { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = i ? [plane, plane2] : [plane]; m.clipShadows = true; });
-      const lv = model.levels.map((m) => modelParts(m, materials[0], materials[1])), n = lv[0];
-      near = n.group; farNode = lv[lv.length - 1].group; mids = lv.slice(1, -1).map((p) => p.group);
-      casters = lv.map((p) => p.byName.base).filter(Boolean);
+      const lv = model.levels.map((m) => modelParts(m, materials[0], materials[1])), all = (name) => lv.map((p) => p.byName[name]).filter(Boolean);
+      near = lv[0].group; farNode = lv[lv.length - 1].group; mids = lv.slice(1, -1).map((p) => p.group);
+      casters = all('base');
       if (STRUCTURES[s.kind]?.gun) { // a turret: its head turns (a mover, never in the cached sun map)
-        const heads = lv.map((p) => p.byName.head).filter(Boolean);
+        const heads = all('head');
         tu = { heads, base: heads.map((h) => h.position.clone()), yaw: s.turret ?? s.heading, pitch: IDLE_PITCH, wantPitch: IDLE_PITCH, shotAt: -Infinity, recoil: 0, rocket: s.kind === 'rocketTurret' };
       } else {
         const yard = new THREE.Mesh(scaffoldGeometry(YARD.length, YARD.width, YARD.height).translate(0, 0, YARD.v), scaffoldMat);
@@ -268,8 +271,13 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
           p.group.add(m);
           return m;
         });
-        ws = { plane2, lvl2: lv.map((p) => p.byName.lvl2).filter(Boolean), arm: n.byName.crane_arm ?? null, yard, rack, look: '',
-          doors: DOOR_PARTS.map((name) => ({ meshes: n.byName[name] ? [n.byName[name]] : [], open: 0 })), swingT: 0 };
+        const flagMat = createTankMaterial(shared, s.side, model.mask, null, { emblems });
+        flagMat.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); flagMat.clippingPlanes = [plane]; flagMat.clipShadows = true;
+        materials.push(flagMat);
+        for (const m of all('flag')) m.material = flagMat;
+        for (const m of [...all('lights'), ...all('lights_lvl2')]) { m.material = litMat; m.visible = false; m.receiveShadow = false; }
+        ws = { plane2, lvl2: all('lvl2'), arms: all('crane_arm'), lights: all('lights'), lights2: all('lights_lvl2'), flags: all('flag'), flagMat, yard, rack, look: '',
+          doors: DOOR_PARTS.map((name) => ({ meshes: all(name), open: 0 })), swingT: 0 };
       }
     } else {
       const mat = new THREE.MeshLambertMaterial({ color: BUILDING_PAINT, clippingPlanes: [plane], clipShadows: true });
@@ -313,7 +321,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     if (it.unmove) { it.unmove(); it.unmove = null; }
     for (const m of it.casters) { m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
     // What goes on moving keeps its live shadow: a turret's head, a flag, a crane.
-    it.movers = (it.tu ? it.tu.heads : it.pw ? [...it.pw.flags, ...[...it.pw.bridge, ...it.pw.trolley].map((k) => k.m)] : []).map((m) => stage.addMover(m));
+    it.movers = (it.tu ? it.tu.heads : it.ws ? [...it.ws.flags, ...it.ws.arms] : it.pw ? [...it.pw.flags, ...[...it.pw.bridge, ...it.pw.trolley].map((k) => k.m)] : []).map((m) => stage.addMover(m));
     stage.invalidateShadow();
   }
 
@@ -439,13 +447,13 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   /** A Workshop's level-2 parts, crane arm, yard scaffold and roller doors for structure `s` (workshopLook). */
   function workshop(it, s, dt, want) {
     const w = it.ws, look = workshopLook(s);
-    w.plane2.constant = it.floor + (look.cut >= 1 ? 100 : s.height * 1.6 * look.cut); // the annex and mast reach above the roof
+    w.plane2.constant = it.floor + (look.cut >= 1 ? 100 : LVL2_TOP * look.cut); // the mast and the rockets reach above the roof
     const key = `${look.lvl2}|${look.cut >= 1}|${look.scaffold}`;
     if (key !== w.look) {
       const was = w.look;
       w.look = key;
       for (const m of w.lvl2) { m.visible = look.lvl2; m.castShadow = shadows && look.cut >= 1; }
-      if (w.arm) w.arm.visible = look.arm;
+      for (const m of w.arms) m.visible = look.arm && look.cut >= 1; // only once the mast stands: it swings while the Rocket rack is bought
       w.yard.visible = look.scaffold;
       if (look.cut >= 1 && it.done && stage) {
         for (const m of w.lvl2) if (!it.casters.includes(m)) { it.casters.push(m); m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
@@ -453,10 +461,16 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       }
     }
     for (const r of w.rack) { r.visible = look.rack > 0; r.scale.y = Math.max(0.02, look.rack); } // the Rocket rack rises out of the annex roof while it is bought (story 01), at every LOD
-    if (w.arm) {
-      if (look.swing) w.swingT += dt; else w.swingT = 0;
-      const yaw = ARM_SWING * Math.sin((w.swingT * ARM_RATE) / ARM_SWING); // peak rate ARM_RATE
-      w.arm.quaternion.setFromAxisAngle(_up, yaw).multiply(w.arm.userData.q0);
+    if (look.swing) w.swingT += dt; else w.swingT = 0;
+    const yaw = ARM_SWING * Math.sin((w.swingT * ARM_RATE) / ARM_SWING); // peak rate ARM_RATE
+    for (const m of w.arms) m.quaternion.setFromAxisAngle(_up, yaw).multiply(m.userData.q0);
+    const lit = powerLook('workshop', s).lights;
+    for (const m of w.lights) m.visible = lit;
+    if (lit && !s.memory) lampList.push({ ...worldOf(WORKSHOP_LAMP, s, it.floor), level: lampPulse(dustTime, s.id) });
+    for (const m of w.lights2) m.visible = lit && look.cut >= 1;
+    for (const m of w.flags) {
+      m.visible = !s.ruin;
+      if (!s.memory) m.quaternion.setFromAxisAngle(_up, flagSwing(dustTime, s.id)).multiply(m.userData.q0);
     }
     rollDoors(w.doors, s, dt, want);
   }
@@ -529,7 +543,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         if (!it) { it = make(s); items.set(s.id, it); }
         const done = s.built >= 1;
         if (it.model) for (const m of it.materials) m.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog (shortcut: a box kind without a model keeps its paint, until it has a model)
-        it.plane.constant = it.floor + s.height * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : done ? 1 : 0);
+        it.plane.constant = it.floor + ((it.ws && DRAWN_TOP[s.kind]) || s.height) * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : done ? 1 : 0);
         const f = it.fall ? falls.step(s, dustTime) : null, own = !!f && s.ruin && (!!it.fall.ruin || (!!ruins[s.kind] && !it.ruin)); // a ruin of its own (ruin_fall.js)
         if (f) it.fall.fell = f.falling && own;
         if (own) {
