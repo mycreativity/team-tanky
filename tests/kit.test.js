@@ -375,8 +375,8 @@ test('kit: the turrets have a base and a head node (the head yaws), stay under t
   for (const name of ['turret_gun', 'turret_rocket']) {
     assert.deepEqual(nodes(modelName(BUILDINGS, name, 1)), ['base', 'head'], name);
     assert.deepEqual(nodes(modelName(BUILDINGS, name, 2)), ['base', 'head'], modelName(BUILDINGS, name, 2));
-    const m = model(modelName(BUILDINGS, name, 1)), far = model(modelName(BUILDINGS, name, 2));
-    assert.ok(m.tris <= 2700 && far.tris <= 400, `${name}: ${m.tris} / ${far.tris} triangles`);
+    const m = model(modelName(BUILDINGS, name, 1)), far = model(modelName(BUILDINGS, name, 2)), far3 = model(modelName(BUILDINGS, name, 3));
+    assert.ok(m.tris <= 2700 && far.tris <= 1100 && far3.tris <= 400, `${name}: ${m.tris} / ${far.tris} / ${far3.tris} triangles (near, medium, far)`);
     assert.ok(m.min[0] >= -2.9 && m.max[2] <= 2.9 && m.min[2] >= -2.9, `${name} footprint ${m.min} .. ${m.max}`);
     assert.ok(m.min[1] >= -1.4 && m.min[1] < 0, 'the foot reaches below the floor');
     assert.ok(m.max[1] > 2.5 && m.max[1] <= 4, `${name}: about 3 m high (${m.max[1]})`);
