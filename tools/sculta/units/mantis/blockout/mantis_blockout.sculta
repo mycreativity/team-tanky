@@ -1,4 +1,4 @@
-# Block-out of the Mantis (#250, part of #223; design: wiki Spec-2026-12-17-air-defence-design): the air defence truck with its trailer, 11 x 3.1 m. New unit.
+# Block-out of the Mantis (#250, part of #223; design: wiki Spec-2026-12-17-air-defence-design): the air defence truck with its trailer, 11 x 3.3 m. New unit.
 # Frame: Z up, metres, the ground at z = 0, centred on the origin, the front +X; Sculta y = -v of the sim. Drawn as it drives.
 # The idea: a road train of two bodies: an 8 x 8 truck with a big flat radar, and a trailer with four separate round tubes side by side.
 # Movers, and how it deploys:
