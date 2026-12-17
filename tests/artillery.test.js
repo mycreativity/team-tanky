@@ -18,7 +18,7 @@ import { eventVisibleTo, seesTank } from '../src/sim/vision.js';
 import { decodeFull, encodeFull, encodeSnap, parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createSelection } from '../src/input/selection.js';
 import { matchBusy } from '../src/sim/combat.js';
-import { applyDiff, validateDiff, migrateDiff, STALE_ARTILLERY } from '../src/sim/rules_diff.js';
+import { applyDiff, validateDiff, migrateDiff } from '../src/sim/rules_diff.js';
 
 const R = RULES.artillery;
 const level = fixtureLevel();
@@ -392,20 +392,13 @@ test('a tap with a Scorpion selected: the ground is a move order (deployed too),
   assert.deepEqual(sel.tap({ x: 700, y: 100, units, side: 0, screenOf, visibleIds: [1, 2], ground: { x: 40, z: 50 }, now: 5000 }), { move: { ids: [1], x: 40, z: 50 } }, 'packed: a move as well');
 });
 
-test('published overrides for the old numbers do not break the load and do not bring the old numbers back (issue #231)', () => {
-  const defaults = JSON.parse(JSON.stringify(RULES));
-  const old = { artillery: { range: 1000, minRange: 100, reload: 30, shellSpeed: 100, hqValue: 1000000, damage: 70 }, light: { hp: 100 } };
-  const migrated = migrateDiff(old, 1000);
-  assert.deepEqual(migrated, { artillery: { damage: 70 }, light: { hp: 100 } }, 'a copy of the old default is dropped, a real change stays');
-  assert.equal(validateDiff(migrated, defaults).error, undefined);
+test('a published override of the Scorpion loads and stays, also when it is one of the old numbers (issue #231)', () => {
+  const defaults = JSON.parse(JSON.stringify(RULES)), diff = { artillery: { range: 1000, reload: 30, damage: 70 } };
+  assert.deepEqual(migrateDiff(diff, 1000), diff);
+  assert.equal(validateDiff(diff, defaults).error, undefined);
   const live = JSON.parse(JSON.stringify(RULES));
-  applyDiff(live, defaults, migrated);
-  assert.deepEqual([live.artillery.range, live.artillery.minRange, live.artillery.reload], [150, 40, 20], 'the new defaults apply');
-  assert.equal(live.artillery.damage, 70);
-  assert.deepEqual(migrateDiff({ artillery: { range: 1000 } }, 1000), {}, 'nothing left of it');
-  assert.deepEqual(migrateDiff({ artillery: { range: 200, reload: 10 } }, 1000), { artillery: { range: 200, reload: 10 } }, 'a deliberate value still loads');
-  assert.equal(STALE_ARTILLERY.range, 1000);
-  assert.equal(validateDiff({ artillery: { range: 1000 } }, defaults).error, undefined, 'a diff with 1000 is still valid to check; the load drops it');
+  applyDiff(live, defaults, diff);
+  assert.deepEqual([live.artillery.range, live.artillery.minRange, live.artillery.reload, live.artillery.damage], [1000, 40, 30, 70]);
 });
 
 test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' while one is queued, waiting or alive; the buy button says "Max 1"', async () => {

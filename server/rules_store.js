@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
-import { validateDiff, checkDiff, isObj, migrateDiff, STALE_ARTILLERY } from '../src/sim/rules_diff.js';
+import { validateDiff, checkDiff, isObj, migrateDiff } from '../src/sim/rules_diff.js';
 
 export const MAX_VERSIONS = 500;
 /** The 409 answer to a publish without the current money scale (an admin page loaded before a money-scale change). */
@@ -45,7 +45,6 @@ export function createRulesStore({ dir = null, log = () => {} } = {}) {
             const scale = v.moneyScale ?? 1;
             const raw = migrateDiff(v.diff, scale); // also renames old leaves (rules_diff.js)
             if (scale !== MONEY_SCALE && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in v.diff ? ' (its income override dropped: the default applies)' : ''}`);
-            if (JSON.stringify(raw.artillery ?? {}) !== JSON.stringify(v.diff.artillery ?? {}) && Object.keys(STALE_ARTILLERY).some((k) => v.diff.artillery?.[k] === STALE_ARTILLERY[k] || (scale !== MONEY_SCALE && k === 'hqValue' && v.diff.artillery?.[k] * (MONEY_SCALE / scale) === STALE_ARTILLERY[k]))) log(`rules history: version ${v.id}: the Scorpion's old default values (range 1000, minRange 100, reload 30, shellSpeed 100, hqValue 1M) dropped: the new defaults apply (issue #231)`);
             const { diff, problems } = checkDiff(raw, DEFAULTS);
             if (problems.length) log(`rules history: version ${v.id}: stripped ${problems.join('; ')}`);
             versions.push({ ...v, moneyScale: MONEY_SCALE, diff });

@@ -783,7 +783,7 @@ async function main() {
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
-    if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures) } // after the units moved: the island's materials read it when drawns out
+    if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); } // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     if (play) logFrame();

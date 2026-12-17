@@ -111,7 +111,7 @@ function hurtAt(o, d, rule, weapon, flight) {
   const r = d + Math.abs(o.speed ?? 0) * flight;
   if (r >= rule.splash) return 0;
   const building = isBuildingId(o.id);
-  return valueOf(o) * (building ? rule.buildingShare : 1) * (1 - r / rule.splash) * damageFactor(weapon, building ? 'building' : armourOf(o.kind));
+  return (o.id < 0 ? rule.hqValue : valueOf(o)) * (building ? rule.buildingShare : 1) * (1 - r / rule.splash) * damageFactor(weapon, building ? 'building' : armourOf(o.kind));
 }
 
 /**

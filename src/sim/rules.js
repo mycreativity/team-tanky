@@ -176,11 +176,10 @@ export const RULES = {
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and its HQ; enemy tanks outside that are not shown (the server does not send them).
   vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, base: 80, workshop: 40, gunTurret: 50, rocketTurret: 60 },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
-  // (units at their price, buildings at their cost, the HQ at artillery.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
+  // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
   // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. Today both are 1, so a rank changes no
-  // fight yet (the ranks are counted and shown); #170 sets the proposed 1.1 and 0.92 (wiki Research-2026-12-12-unit-balance) and gives the
-  // HQ a rank value of its own: today an HQ kill counts artillery.hqValue (400K since #231, was 1M): rank 3 for a 100K light, rank 1 for a 250K heavy.
-  rank: { at: { 1: 1, 2: 2, 3: 4 }, hit: 1, reload: 1 },
+  // fight yet (the ranks are counted and shown); #170 sets the proposed 1.1 and 0.92 (wiki Research-2026-12-12-unit-balance).
+  rank: { at: { 1: 1, 2: 2, 3: 4 }, hqValue: 1000000, hit: 1, reload: 1 },
   abandonTime: 120, // seconds with both players gone before a match ends
   // The computer player's macro policy (story 12, src/sim/bot_brain.js): the sampling temperature per difficulty (low: it nearly always takes the model's top choice).
   bot: { easy: 1.2, normal: 0.5, hard: 0.2 },
