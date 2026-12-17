@@ -7,7 +7,7 @@
 //   2. No HQ: bot.js places it, before any think; here its price is kept back.
 //   3. A building nobody works on goes on, the one the side misses most first (NEED). Not while an enemy gun stands near it.
 //   4. A cut cable is mended, one Mule each, the first laid first.
-//   5. The next building (wanted): the Workshop, the Tank Works, a Plant once the power is used up, then turrets by the clock. One that fell is
+//   5. The next building (wanted): the Workshop, the Tank Works, a Plant once the power is used up, then a gun turret for each raid it had, TURRETS_MAX at most. One that fell is
 //      wanted again at once, on another place (its ruin stays). New places keep clear of enemy guns seen lately.
 //   6. A second way for the power (secondRoute): once a Plant stands, a free Mule joins two buildings that stand near each other, where one cut would
 //      otherwise switch something off.
@@ -23,8 +23,7 @@ import { capCount, finishedOf, hqOf, liveStructure, placeTerms } from './structu
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
 const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the Tank Works at the latest: before that, as soon as a first gun unit is bought
-const TURRETS_AT = JSON.parse(globalThis.process?.env?.BOTT ?? '[330, 480]');
-const RAID_GAP = 60, TURRETS_MAX = 4; // seconds into the match from which it wants one turret, two, ...
+const TURRETS_MAX = 2, RAID_GAP = 60; // gun turrets it builds by rule at most, one for each raid on its HQ or Workshop; hits closer together in seconds are one raid
 const DANGER_R = 50; // metres from an enemy gun seen lately within which no Mule is sent to build
 const DANGER_FOR = 8; // seconds such an enemy counts after it left sight
 const ROUTE_MAX = 30; // metres between two buildings a second cable may join
@@ -92,7 +91,7 @@ function wanted(match, side, now, ordered, state) {
   if (!has('tankWorks')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'workshop') ? 'tankWorks' : null;
   if (powerFor(match, side, 'plant', hqOf(match, side) ?? match.structures[0]).spare < RULES.power.use) return ordered('plant') ? null : 'plant';
   const turrets = capCount(match.structures, side, 'gunTurret');
-  return !ordered('gunTurret') && turrets < (TURRETS_AT.raids ? Math.min(TURRETS_AT.raids, state.raids) : TURRETS_AT.filter((at) => now >= at).length) ? 'gunTurret' : null;
+  return !ordered('gunTurret') && turrets < Math.min(TURRETS_MAX, state.raids) ? 'gunTurret' : null;
 }
 
 /** The money kept back for `kind`, wanted since `state.since` (see the header); `calm`: no enemy near its base lately. */

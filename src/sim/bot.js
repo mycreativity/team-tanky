@@ -24,7 +24,7 @@
 //   - Strike: once the policy chose attack_enemy (with at least 2 fighting tanks)
 //     all but the GUARD tanks nearest the HQ get an attack order on the enemy HQ (re-sent only to
 //     a tank that has nothing to do: never to one still on its way, or one that already has the
-//     HQ as its target). Once started it goes on while at least 2 combat tanks are left.
+//     HQ as its target). Once started it goes on while STRIKE_LEFT of its units are left.
 //     One target for all: there is no split into groups. Every striker gets the same target (the enemy HQ, or the Workshop when STRIKE_WORKSHOP_SHARE picks it, then the next vital building), so the whole force goes to the same enemy structure; focus fire only pulls a tank aside for an enemy in range. (Forgejo #53: the old "both groups to the same enemy point" is gone with the capture points, commit eb19581.)
 //   - Defence: when the policy chose defend_base (its HQ or Workshop was hit), for DEFEND_FOR seconds every
 //     combat tank attacks the enemy tank nearest to its HQ within HQ_DEFEND_R (none left: the
@@ -60,18 +60,22 @@
 // A new salvage tank gets {type: 'auto'} at the next think.
 // The HQ (issue #232): without one, a living Mule and the money, it places one near its start point at once (bot_build.js hqSite), before any
 // think. Its Mule drives there and builds it (jobs.js).
-// Building by rule (issue #233, baseStep, each think; issue #237 gives it play of its own): an own building nobody works on gets a Mule
-// without a job; the Workshop is ordered as soon as the HQ is (nothing that fights comes from the HQ), the Tank Works once the Workshop
-// stands and the money pays it and TANK_WORKS_SPARE; a Plant near its own buildings once its power is used up (issue #234), and a Mule without a job
-// mends a cut cable; with no Mule left it buys one. The model still chooses everything else, also a
-// Workshop after it lost one. The enemy's HQ is where it has seen it; until then a strike drives to the enemy's start point (enemyHq).
+// The base (issue #237): the trained model played the rules of before the base building, so rules decide there. bot_base.js, each think: the HQ, the
+// Workshop, the Tank Works, the Plant and a turret after a raid, in that order, what waits or fell, cut cables and a second way for the power. What it saves
+// for is in the model's facts as owed, so the model spends the rest on units. Where things stand: bot_build.js.
+// With the model (not with an injected policy, the teacher) two more rules hold:
+//   - it strikes as soon as forceAt(now) units fight, and not with fewer: units, power and money go to waste in a long wait;
+//   - where the model waits with more than SPARE in hand, a unit is bought (spareBuy);
+// and for both: FLANK_SHARE of the strikes drive round the middle (pickVia), else the two armies only ever meet there. A strike takes the enemy Plant first
+// when its fall switches something off, and cuts the one cable a turret in its way hangs on (bot_raid.js).
+// The enemy's HQ is where it has seen it; until then a strike drives to the enemy's start point (enemyHq).
 // Scouts (story 04): the recon buggy ("buggy") is not a combat tank: it never strikes, holds or attacks the HQ. Sent out (scout), it visits the watch points (the scrapyard edge, the middle of the road, SCOUT_FRONT m in front of the enemy HQ), holding each SCOUT_HOLD s;
 // hit, or with an enemy gun unit within SCOUT_FLEE m, it drives back to the previous watch point (the retreat point before the first).
 // The strike (attack_enemy) goes for the enemy Workshop instead of the HQ STRIKE_WORKSHOP_SHARE of the time when it has seen it and it lies
 // within WS_ON_PATH m of the way from its muster to the enemy HQ; else the HQ. Story 11 (a side is out only with its HQ and every Workshop
 // down): once the enemy HQ fell the strike goes on against its seen, standing vital building nearest the muster (lastBuilding). A hit on
 // its HQ or Workshop is a fact the policy sees; defend_base sends the fighting tanks at the raider nearest the building that was hit.
-// Repair (t40): a retreated tank below REPAIR_BELOW of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen), and only when the money pays a full repair plus REPAIR_RESERVE, gets
+// Repair (t40): a tank that pulled back, or holds within REPAIR_NEAR m of home, below REPAIR_BELOW of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen), and only when the money pays a full repair plus REPAIR_RESERVE, gets
 // {type: 'repair'} (the player's Repair button); it is then left alone until it is back, and is not asked again for REPAIR_RETRY s.
 // The Scorpion (story 01, issue #231; kinds.js `manual`): a support unit with 150 m range that fires by itself at what its side sees. The
 // macro model plays it (schema version 2, bot_brain.js): upgrade_workshop (level 2 unlocks it; at level 2 with a Scorpion the Rocket rack),
@@ -95,7 +99,7 @@
 // The Beetle (issue #139, schema version 3; kinds.js `indirect`): the model buys it (buy_mortar); bot.js drives it (beetleStep), and it
 // is no combat tank here (no muster slot, strike, focus or defence order, not in the `combat` / `fighting` / `foeGuns` facts): it fires
 // by itself at what its side sees. Each think, in this order: an enemy unit or building within RULES.mortar.minRange + BEETLE_FLEE m (it
-// never fires that close) sends it away to BEETLE_CLEAR m from it; else, with a Mule out, it escorts the nearest one, holding
+// never fires that close) sends it away to BEETLE_CLEAR m from it; else, with a Mule out and no strike on, it escorts the nearest one, holding
 // BEETLE_ESCORT m behind it (on the Mule's home side); else, with an enemy Badger (gun turret) seen, it holds BEETLE_SIEGE m from it behind its own
 // unit nearest the turret, never within a seen Hornet's or the enemy HQ launcher's reach (the spotter: its side must see the turret for it to fire); else it holds BEHIND_MUSTER m behind the muster.
 // The Lynx (issue #140, schema version 4): the model buys it (buy_lynx); it is a combat tank like the Jackal (muster, strike, focus,
@@ -132,7 +136,8 @@ const SCOUT_FLEE = 40; // metres: an enemy gun unit this close sends a scout bac
 const SCOUT_FRONT = 70; // metres in front of the enemy HQ (outside the Hornet's 35 m)
 const SCOUT_YARD = 15; // metres from the scrapyard's middle towards the own base: its edge
 const REPAIR_SAFE = 25; // metres past its range no enemy may be for the bot to send a hurt tank home
-const REPAIR_BELOW = 0.4; // health share below which a retreated tank is sent for repair
+const REPAIR_BELOW = 0.6; // health share below which a tank that pulled back, or holds near home, is sent for repair
+const REPAIR_NEAR = 80; // metres from the own HQ within which a holding tank is sent
 const REPAIR_RETRY = 10; // seconds before a refused or finished trip is asked for again
 import { effectiveRange, hasGun, isSoft, orderAttack, rangeOver } from './combat.js';
 import { hqGap, targetOf } from './hq.js';
@@ -144,8 +149,11 @@ import { seesTank, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
-const P = { ...{ w0: 3, w1: 6, t1: 600, join: 3, quit: 2, beetle: 1, auto: 1, spend: 150000, mend: 0.6, waves: 0, gate: 1, flank: 0.67, span: 0.33, plant: 1, cable: 1 }, ...JSON.parse(globalThis.process?.env?.BOTP ?? '{}') }; // TEMPORARY tuning knobs
-const forceAt = (now) => Math.round(P.w0 + (P.w1 - P.w0) * Math.min(1, now / P.t1));
+const FORCE = [3, 6], FORCE_AT = 600; // fighting units it strikes with by rule: the first at the start, growing to the second at FORCE_AT seconds
+const forceAt = (now) => Math.round(FORCE[0] + (FORCE[1] - FORCE[0]) * Math.min(1, now / FORCE_AT));
+const STRIKE_LEFT = 2; // a strike ends with fewer of its units left
+const SPARE = 150000; // money it does not leave idle (spareBuy)
+const FLANK_SHARE = 0.67, FLANK_OFF = 0.33; // share of its strikes that go round the middle, and how far beside it (of the metres between the start points)
 const BISON_EVERY = 3; // Lynxes for each Bison it buys with idle money
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
 const FIRST_THINK = [1, 3]; // seconds into the match of the first think (drawn)
@@ -239,7 +247,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let geo = null; // per match: site (the muster point), own base
   let decisions = 0; // thinks that decided (the others returned [] at once)
   let striking = false; // the base attack is on
-  let wave = false; // it began in this think: all that fight go
+  let begun = false; // it began in this think: nobody is on the way yet
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   let hqAt = 0; // match time from which it tries to place an HQ while it has none
   let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Bison in sight (story 05)
@@ -418,12 +426,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
       f.owed += Math.max(spent, reserve); // what the base rules order in this think or save for is not there to spend
       const mask = maskOf(f);
-      if (!policy && P.gate && f.fighting < forceAt(now)) mask[ACTION.attack_enemy] = false;
+      if (!policy && f.fighting < forceAt(now)) mask[ACTION.attack_enemy] = false;
       const obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
-      if (!policy && P.auto && f.fighting >= forceAt(now) && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
-      else if (!policy && P.spend && (a === ACTION.wait) && f.money - f.owed >= P.spend) a = spareBuy(f, mask) ?? a;
+      if (!policy && f.fighting >= forceAt(now) && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
+      else if (!policy && a === ACTION.wait && f.money - f.owed >= SPARE) a = spareBuy(f, mask) ?? a;
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
@@ -433,7 +441,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); } // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
     // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
-    const hurt = combat.filter((t) => (mem.get(t.id).role === 'retreat' || P.mend && mem.get(t.id).role === 'hold' && distTo(t, home) < 80) && !used.has(t.id) && finishedOf(match, side, KINDS[t.kind].buyAt) && t.hp < (P.mend || REPAIR_BELOW) * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
+    const hurt = combat.filter((t) => (mem.get(t.id).role === 'retreat' || mem.get(t.id).role === 'hold' && distTo(t, home) < REPAIR_NEAR) && !used.has(t.id) && finishedOf(match, side, KINDS[t.kind].buyAt) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
       let purse = match.money[side] - REPAIR_RESERVE - owed(match) - Math.max(spent, reserve); // each repair ordered takes its share, so the bay never waits for money
       const pay = [];
@@ -463,18 +471,17 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     // 3. Strike or muster: who goes for the enemy HQ.
     const goalUp = (id) => (id === null ? foeHq.hp > 0 && foeHq.id === null : !!liveStructure(match, id));
-    const strikers = fighting.filter((t) => mem.get(t.id).role === 'strike').length, fresh_ = fighting.length - strikers;
-    const was = striking;
-    striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2 && (wave || strikers >= P.quit); // started by attack_enemy, on while enough of the wave fight
-    const allIn = !P.waves || wave || fresh_ >= P.join; wave = false;
+    const strikers = fighting.filter((t) => mem.get(t.id).role === 'strike').length;
+    striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2 && (begun || strikers >= STRIKE_LEFT); // started by attack_enemy, on while enough of those that went fight
+    begun = false;
     if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? foeHq.id : lastBuilding(match, foeHq).id; // story 11: the HQ down, its Workshop next
     lookAtPower(match, side, told);
-    const plant = striking && P.plant ? plantGoal(match, side, told) : null;
+    const plant = striking ? plantGoal(match, side, told) : null;
     if (plant) strikeTarget = plant.id; // what feeds its base first (issue #237)
     const byHome = [...fighting].sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
     byHome.forEach((t, i) => {
       const m = mem.get(t.id);
-      const role = striking && i >= GUARD && (allIn || m.role === 'strike') ? 'strike' : 'hold';
+      const role = striking && i >= GUARD ? 'strike' : 'hold';
       if (m.role !== role) { m.role = role; m.goal = null; m.fails = 0; }
     });
 
@@ -495,24 +502,24 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     // 5. The strike: tanks with nothing else to do (no enemy in range, not on their way) go for the HQ.
     if (striking && !defending) {
-      if (P.cable) cutCables(match, fighting, used);
-      const ids = [], round_ = [];
+      cutCables(match, fighting, used);
+      const ids = [], beside = []; // those that go for the goal, and those that take the road beside the middle first
       for (const t of fighting) {
         if (used.has(t.id) || mem.get(t.id).role !== 'strike') continue;
         const cur = t.target, m = mem.get(t.id);
         if (via && m.past !== via) { // first along its road round the middle
           if (distTo(t, via) <= VIA_AT || distTo(t, foeHq) < distTo(via, foeHq) || m.viaAt && m.viaOf === via && now - m.viaAt > VIA_FOR) m.past = via;
           else if (m.viaOf === via && (t.path || now - m.viaAt < 3)) continue;
-          else { round_.push(t.id); if (m.viaOf !== via) { m.viaOf = via; m.viaAt = now; } continue; }
+          else { beside.push(t.id); if (m.viaOf !== via) { m.viaOf = via; m.viaAt = now; } continue; }
         }
         if (strikeTarget === null && (mem.get(t.id).kind === 'strike' && t.path || distTo(t, foeHq) <= SEARCH_R)) continue; // on its way to where the HQ should be, or there
         const engaged = cur !== null && cur !== strikeTarget && foes.some((e) => e.id === cur && inRange(t, e));
         if ((strikeTarget !== null && cur === strikeTarget) || engaged) continue;
         ids.push(t.id);
       }
-      if (round_.length) {
-        const p = usable(match, match.tanks.find((t) => t.id === round_[0]), via, SEARCH_R);
-        if (p) { orders.push({ type: 'move', ids: round_, x: round(p.x), z: round(p.z), why: 'flank', kind: 'strike' }); for (const id of round_) used.add(id); }
+      if (beside.length) {
+        const p = usable(match, match.tanks.find((t) => t.id === beside[0]), via, SEARCH_R);
+        if (p) { orders.push({ type: 'move', ids: beside, x: round(p.x), z: round(p.z), why: 'flank', kind: 'strike' }); for (const id of beside) used.add(id); }
         else via = null;
       }
       if (ids.length) {
@@ -759,8 +766,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   /** The point this strike drives through first: to the left or the right of the straight road, or null for the straight one. */
   function pickVia(match) {
     const k = planRng(), { own, enemy, nx, nz } = geo;
-    if (k >= P.flank) return null;
-    const off = Math.hypot(enemy.x - own.x, enemy.z - own.z) * P.span * (k < P.flank / 2 ? 1 : -1);
+    if (k >= FLANK_SHARE) return null;
+    const off = Math.hypot(enemy.x - own.x, enemy.z - own.z) * FLANK_OFF * (k < FLANK_SHARE / 2 ? 1 : -1);
     return { x: (own.x + enemy.x) / 2 + nx * off, z: (own.z + enemy.z) / 2 + nz * off };
   }
 
@@ -814,7 +821,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     }
     if (a === 'upgrade_workshop') { upgradeAt = now + UPGRADE_RETRY; return { type: 'upgrade', why: ws?.level >= 2 ? 'rack' : 'upgrade' }; }
     if (a === 'defend_base') defendUntil = lastHit({ hqHurtAt, wsHurtAt }) + DEFEND_FOR; // DEFEND_FOR from the last hit (each further hit extends it)
-    if (a === 'attack_enemy') { striking = true; wave = true; via = pickVia(match); for (const m of mem.values()) m.past = null; strikeTarget = pickStrikeTarget(match, foeHq); }
+    if (a === 'attack_enemy') { striking = true; begun = true; via = pickVia(match); for (const m of mem.values()) m.past = null; strikeTarget = pickStrikeTarget(match, foeHq); }
     if (a === 'scout') for (const t of scouts) toured.add(t.id);
     return null;
   }
@@ -906,7 +913,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       if (flee) return;
       let goal = null, why = null, inBand = false;
       const mule = nearestOf(mules, t);
-      if (mule && !(P.beetle && striking)) {
+      if (mule && !striking) {
         // Escort: behind the Mule, on its home side, a few metres apart per Beetle.
         const back = unit(home.x - mule.x, home.z - mule.z, 1, 0);
         const mid = (BEETLE_ESCORT[0] + BEETLE_ESCORT[1]) / 2;

@@ -931,7 +931,7 @@ test('Beetle (F3): it besieges a seen Badger from 50 to 58 m, but never holds wh
 });
 
 // Issue #140 (the Lynx, schema version 4): the teacher buys it as the Mule's escort and against a seen Badger; bot.js holds it outside a Badger's reach.
-test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still a Beetle), the first only after its Workshop is placed, within 150 s of it', (t) => {
+test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still a Beetle), the first only after its Workshop is placed, within 200 s of it', (t) => {
   const yard = { ...fixture, scrap: [['heap', 240, 130], ['car', 236, 152], ['bars', 246, 141]].map(([kind, x, z]) => ({ kind, x, z, heading: 0 })) };
   gameStart(t);
   for (const seed of [1, 2]) {
@@ -943,7 +943,7 @@ test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still 
       assert.ok(beetle, `seed ${seed} side ${s}: a Beetle bought (${buys.map((l) => l.order.kind).join(' ')})`);
       assert.ok(lynx, `seed ${seed} side ${s}: a Lynx bought (${buys.map((l) => l.order.kind).join(' ')})`);
       console.log(`# seed ${seed} side ${s}: Workshop placed ${ws?.time.toFixed(0)} s, first Beetle ${beetle.time.toFixed(0)} s, first Lynx ${lynx.time.toFixed(0)} s`);
-      assert.ok(ws && lynx.time > ws.time && lynx.time <= ws.time + 150, `seed ${seed} side ${s}: the first Lynx after the Workshop saving, within 150 s of it`);
+      assert.ok(ws && lynx.time > ws.time && lynx.time <= ws.time + 200, `seed ${seed} side ${s}: the first Lynx after the Workshop, within 200 s of it: the Tank Works and the Plant come first (150 s before the base building)`);
     }
   }
 });

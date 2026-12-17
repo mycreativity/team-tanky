@@ -8,14 +8,16 @@
 // The HQ goes near the start point (hqSite), its front towards the enemy. What is built when: bot_base.js and the model.
 
 import { sampleHeight } from '../world/level.js';
+import { speedAt } from '../world/navgrid.js';
+import { doorIndex, doorPlane } from './doors.js';
 import { baseOf } from './match.js';
 import { plannedOf } from './jobs.js';
-import { canPlace, frontDir, hqOf } from './structures.js';
+import { canPlace, footprint, frontDir, hqOf } from './structures.js';
 
 export const FULL_CHECKS = 10; // candidates checked with the 'cut' check per call at most
 const REACH = 60, STEP = 4; // metres from the HQ, and between two places of the lattice
 const HQ_REACH = 48, HQ_STEP = 4; // the same for the HQ
-const HQ_BACK = 16; // metres behind the start point where the HQ stands by preference: its units come out on open ground
+const HQ_BACK = 6; // metres behind the start point where the HQ stands by preference: with room behind it for the Plant, also a second one, on both sides of valley_01 (#237; 16 left one of them none)
 const HIGH_GROUND = 3; // metres nearer to its place one metre of height is worth for a turret
 const PLACES = { // [metres ahead of the HQ, metres to its right]; a kind without a row takes the Workshop's or the turrets'
   workshop: [[-8, 32]],
@@ -62,13 +64,19 @@ export function pickSite(match, side, kind, prefer = 'behind', skip = () => fals
   return firstFit(match, side, kind, sites, dir, { strict: true }, skip) ?? firstFit(match, side, kind, rest, dir, {}, skip);
 }
 
+/** Whether a hurt unit gets in and out of the repair door of an HQ at `p` with front `dir`: the ground before it and to both sides is drivable. */
+function doorFree(match, p, dir) {
+  const d = doorPlane({ kind: 'hq', ...footprint(match.level, 'hq', p.x, p.z, dir) }, doorIndex('hq', 'repair'));
+  return [[4, 0], [5, 5], [6, -5]].every(([out, off]) => speedAt(match.nav, d.x + d.nx * out + d.tx * off, d.z + d.nz * out + d.tz * off) > 0);
+}
+
 /** The place order for the HQ of `side` near its start point, on level ground without trees when there is some; null when there is no room. */
 export function hqSite(match, side, skip = () => false) {
   const base = baseOf(match.level, side), front = frontDir(match.level, side), h = front * Math.PI / 2;
   const want = { x: base.x - Math.cos(h) * HQ_BACK, z: base.z - Math.sin(h) * HQ_BACK };
   const sites = lattice(want, HQ_REACH, HQ_STEP).map((c) => ({ ...c, score: Math.hypot(c.x - want.x, c.z - want.z) }));
   for (const opts of [{ strict: true }, {}]) for (const turn of [0, 1, 3, 2]) {
-    const o = firstFit(match, side, 'hq', sites, (front + turn) % 4, opts, skip);
+    const dir = (front + turn) % 4, o = firstFit(match, side, 'hq', sites, dir, opts, (s) => skip(s) || (opts.strict && !doorFree(match, s, dir)));
     if (o) return o;
   }
   return null;
