@@ -1,9 +1,9 @@
 {
   "items": [
-    {"kind":"heap","x":239,"z":205,"heading":0.88,"group":"yard"},
+    {"kind":"heap","x":239,"z":209,"heading":0.88,"group":"yard"},
     {"kind":"car","x":240,"z":186,"heading":-1.896,"group":"yard"},
     {"kind":"bars","x":238,"z":234,"heading":-0.759,"group":"yard"},
-    {"kind":"heap","x":229,"z":71,"heading":-2.778,"group":"yard"},
+    {"kind":"heap","x":229,"z":65,"heading":-2.778,"group":"yard"},
     {"kind":"car","x":228,"z":95,"heading":-0.602,"group":"yard"},
     {"kind":"bars","x":230,"z":49,"heading":2.353,"group":"yard"},
     {"kind":"heap","x":239,"z":264,"heading":2.576,"group":"yard"},
