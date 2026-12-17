@@ -53,7 +53,13 @@ export function createJourney({
     push, changed: (id) => pushPlayer(toPlayer(players.read(id))),
   });
   const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...progress?.asks, ...more } });
-  progress?.onChange((c) => { for (const [conn, x] of conns) if (!x.old) send(conn, { type: 'catalog', catalog: c }); });
+  // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
+  progress?.onChange((c) => {
+    for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });
+    for (const id of new Set([...conns.values()].filter((x) => !x.off && x.id !== null).map((x) => x.id))) {
+      safely('a new catalog', () => { const out = players.change(id); if (out.changed) pushPlayer(toPlayer(out.player)); });
+    }
+  });
 
   /** The same message to every connection of player `id`, but `except`. */
   function push(id, message, except = null) {
