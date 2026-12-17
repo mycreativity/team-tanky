@@ -47,7 +47,7 @@ test('base view: the HQ draws its model\'s launcher (yaw) and launcher_head (pit
   const mask = new THREE.Texture();
   const models = new Map([[modelName(BUILDINGS, 'base_hq', 1), near], [modelName(BUILDINGS, 'base_hq', 2), far], [maskName(BUILDINGS, 'base_hq', 1), mask]]);
   const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {} };
-  const view = createBaseView(stage, level, models);
+  const view = createBaseView(stage, level, models, { lod3: { units: [], buildings: [] } });
   const meshes = [];
   view.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
   const byGeometry = (g) => meshes.filter((m) => m.geometry === g);
@@ -130,7 +130,9 @@ test('base view: an HQ model with an lod3 has near, medium and far in its LOD; t
   const model = (name) => ({ name, parts: [{ name: 'base', geometry: box(10), matrix: new THREE.Matrix4() }] });
   const names = baseModelNames(level, lod3);
   assert.deepEqual(names, [1, 2, 3].map((l) => modelName(BUILDINGS, 'base_hq', l)));
-  assert.deepEqual(baseModelNames(level), [1, 2].map((l) => modelName(BUILDINGS, 'base_hq', l)), 'no lod3 declared: the two files it has');
+  const none = { units: [], buildings: [] };
+  assert.deepEqual(baseModelNames(level, none), [1, 2].map((l) => modelName(BUILDINGS, 'base_hq', l)), 'no lod3 declared: the two files it has');
+  assert.deepEqual(baseModelNames(level), names, 'the HQ declares one (#241)');
   const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {} };
   const view = createBaseView(stage, level, new Map(names.map((n) => [n, model(n)])), { lod3 });
   const lod = view.group.children.find((o) => o.isLOD);
@@ -140,6 +142,6 @@ test('base view: an HQ model with an lod3 has near, medium and far in its LOD; t
   const asPhone = (w) => { const c = new THREE.PerspectiveCamera(30, 852 / 393, 1, 5000), h = new THREE.Vector3().setFromMatrixPosition(lod.matrixWorld); c.position.set(h.x, h.y + viewDistanceFor(w, 852 / 393), h.z + 0.01); c.lookAt(h); c.updateMatrixWorld(true); lod.update(c); return lod.getCurrentLevel(); };
   assert.deepEqual([50, 90, 130, 200].map(asPhone), [0, 0, 1, 2]);
   // without it (as today): two levels
-  const two = createBaseView(stage, level, new Map(baseModelNames(level).map((n) => [n, model(n)])));
+  const two = createBaseView(stage, level, new Map(baseModelNames(level, none).map((n) => [n, model(n)])), { lod3: none });
   assert.deepEqual(two.group.children.find((o) => o.isLOD).levels.map((l) => l.distance), [0, 300]);
 });

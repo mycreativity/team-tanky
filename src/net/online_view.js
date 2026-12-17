@@ -388,8 +388,9 @@ const NO_EVENTS = Object.freeze([]);
  *   combat view's ledger stamps each mark once. `bases` (base_view.js update(hq)) shows a destroyed HQ's ruin.
  * - Wrecks: setWrecks every frame (it returns at once when the ids are unchanged).
  */
-export function createSceneSync({ wear, combat, tanks, bases = null, audio = null, kindOf = () => 'light', onEvents = null }) {
+export function createSceneSync({ wear, combat, tanks, bases = null, audio = null, kindOf = () => 'light', onEvents = null, sideOf = () => null }) {
   const doors = newDoorFlags(); // reused every frame
+  const builds = [null, null]; // bases.update: the receiver's own build record (the enemy's is not sent)
   let craterCount = -1;
   let sootCount = -1;
   return {
@@ -409,7 +410,9 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
       if (bases) {
         for (const e of f.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
-        bases.update(f.hq, dt, doorWanted(f.units, doors), f.units);
+        const own = sideOf();
+        for (let s = 0; s < 2; s++) builds[s] = s === own ? f.build ?? null : null;
+        bases.update(f.hq, dt, doorWanted(f.units, doors), f.units, builds);
       }
       tanks.setWrecks(f.wrecks); // returns at once when the ids are the same (a pick-up and a new wreck can keep the count)
     },

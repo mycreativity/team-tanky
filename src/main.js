@@ -412,7 +412,7 @@ async function main() {
   // Their masks (camo, markings, wear) load with them, into the same map (maskName(UNITS, kind, 1); a missing one is null: plain paint),
   // and the unit numbers' digit atlas (model_files.js DIGITS_NAME; null: no numbers) and the emblem atlas (EMBLEMS_NAME, #111; null: no emblems).
   const tankModels = Promise.all([loadModels(tankModelNames()), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, [DIGITS_NAME, digits], [EMBLEMS_NAME, emblems]]));
-  const baseModels = Promise.all([loadModels(baseModelNames(level)), loadTankMasks(baseMaskNames(level))]).then(([m, masks]) => new Map([...m, ...masks])); // the base buildings (base_sites.json), with any match, and their paint mask
+  const baseModels = Promise.all([loadModels(baseModelNames(level)), loadTankMasks(baseMaskNames(level)), tankModels]).then(([m, masks, units]) => new Map([...m, ...masks, [EMBLEMS_NAME, units.get(EMBLEMS_NAME)]])); // the base buildings (base_sites.json), with any match, and their paint mask
   const kitModels = await models;
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
@@ -1308,6 +1308,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const isSeen = (u) => seesTank(match, side, u); // a revealed Scorpion too (story 01)
   const shellsSeen = []; // the shells in flight the player may see, reused every frame
   const tanksSeen = []; // the tanks the player may see, reused every frame (hurt smoke)
+  const builds = [null, null]; // bases.update: the own HQ's build record
   const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
@@ -1485,7 +1486,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanks.update(drawn, alpha, view);
       tanks.setWrecks(wrecksShown());
       for (let s = 0; s < 2; s++) hqHp[s] = match.result || s === side ? match.hqs[s].hp : memory.hq[s];
-      bases.update(hqHp, dt, doorWanted(shown, doors, build.wsDoors), shown); // shown: fog-filtered, so the Hornet only pre-aims at tanks this side sees
+      builds[side] = match.build?.[side] ?? null; builds[1 - side] = null; // the enemy's queue is not shown, as online
+      bases.update(hqHp, dt, doorWanted(shown, doors, build.wsDoors), shown, builds); // shown: fog-filtered, so the Hornet only pre-aims at tanks this side sees
       build.frame(dt, play.buildMode, (g) => { // the buildings, placement mode, the sheet; [✓] beside the ghost
         if (!camera || !size) return null;
         _p.x = g.x; _p.y = sampleHeight(level, g.x, g.z) + g.height / 2; _p.z = g.z;

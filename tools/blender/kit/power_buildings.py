@@ -1,7 +1,7 @@
-"""The power economy's buildings (#240): the Tank Works and the Plant, from their Sculta parts to the game's files.
+"""The base's buildings made of Sculta parts: the Tank Works and the Plant (#240), the HQ (#241), from their parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/power_buildings.py -- \\
-        [--only tank_works|plant] [--no-render] [--save-blend shots/blend/<id>/NN-<step>.blend]
+        [--only tank_works|plant|base_hq] [--no-render] [--save-blend shots/blend/<id>/NN-<step>.blend]
 
 Sculta makes the shapes: one file per node and per level, tools/sculta/buildings/<id>/lod<N>/<id>_<node>.sculta (lod2 and lod3:
 <id>_<node>_lod<N>), at the node's own origin. This script adds what Sculta cannot: _PART per vertex (from the material's name,
@@ -17,6 +17,10 @@ Nodes (flat, as loadKitModel gives them; src/render/power_look.js says how the g
                     the bridge's x)
     lights          the lit glass and lamps, hidden without power (dark glass lies behind each). The green working lamp is glass in the base
                     (tone `signal`); src/render/signal_lamps.js lights it
+    launcher > launcher_head   (HQ) the rocket launcher of base_hq.py, unchanged: the pivot hq_defence.js MOUNT, the trunnion 1.05 m above it
+    door_build, door_salvage, door_repair, opening_repair   (HQ, lod1 only: base_view.js draws the near doors at every distance) the roller doors and
+                    the repair door's dark opening with its frame on a whole wall: leave the two `_repair` nodes out and no hole is left (#242)
+    gantry, radar, new_mule   (HQ) the crane over the yard, the radar on the tower, the Mule on the stocks (src/render/hq_look.js)
     flag            pivot on the pole: the cloth (_PART 6, the player's colour) and a sticker plate on each side (_PART 0, TEXCOORD_1 u 4..5:
                     the player's emblem, not mirrored). The cloth's TEXCOORD_0 runs 0..1 across it, the same way up and not mirrored on
                     both sides, for the flag designs of #124 (a _PART 6 face never reads the mask, so the channel is free).
@@ -31,7 +35,8 @@ import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import buildings as bk  # noqa: E402  (its helpers; nothing in it is changed)
+import base_hq as hqk  # noqa: E402  (the HQ's rocket launcher)
+import buildings as bk  # noqa: E402  (its helpers)
 import model_files as mf  # noqa: E402
 import paint_mask  # noqa: E402
 import props as kit  # noqa: E402
@@ -46,15 +51,22 @@ NONE_G, LINE_G, RIM_G, SLAT_G, SIGN_G = bk.NONE_G, bk.LINE_G, bk.RIM_G, bk.SLAT_
 
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "buildings")
-LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0)}  # the footprints (the spec)
-LIMITS = {m: (*near, mf.lod3_limit(mf.BUILDINGS, m)) for m, near in {"tank_works": (7000, 2500), "plant": (6000, 2500)}.items()}  # triangles: lod1, lod2, lod3 (#240)
-NODES = {"tank_works": ["base", "crane_bridge", "crane_trolley", "lights"], "plant": ["base", "lights"]}  # the Sculta nodes
-LOD3_NODES = ["base", "lights"]  # the far model stands still: the crane is part of its base
-PIVOTS = {"crane_bridge": Vector((3.0, -4.0, 6.74)), "crane_trolley": Vector((3.0, -4.0, 7.5))}  # at rest, in the building
-DOORS = {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLOOR + 4.6))), "door_repair": ("y", bk.REPAIR_DOOR, Vector((-2.0, 6.0, FLOOR + 4.6)))}
+LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0), "base_hq": (12.0, 16.0)}  # the footprints (the spec)
+LIMITS = {m: (*near, mf.lod3_limit(mf.BUILDINGS, m)) for m, near in {"tank_works": (7000, 2500), "plant": (6000, 2500), "base_hq": (8000, 3000)}.items()}  # triangles: lod1, lod2, lod3 (the spec)
+NODES = {"tank_works": ["base", "crane_bridge", "crane_trolley", "lights"], "plant": ["base", "lights"],
+         "base_hq": ["base", "gantry", "radar", "new_mule", "opening_repair"]}  # the Sculta nodes
+LOD2_NODES = {"base_hq": ["base", "gantry", "radar", "new_mule"]}  # where they differ from NODES
+LOD3_NODES = {"tank_works": ["base", "lights"], "plant": ["base", "lights"], "base_hq": LOD2_NODES["base_hq"]}  # the Tank Works' far crane stands still in its base
+PIVOTS = {"crane_bridge": Vector((3.0, -4.0, 6.74)), "crane_trolley": Vector((3.0, -4.0, 7.5)),
+          "gantry": Vector((-2.7, 4.8, FLOOR)), "radar": Vector((-3.0, -4.9, 12.4))}  # at rest, in the building
+# per model, name: (the axis it faces, {w, h} of the leaf, the middle of its top edge, the levels that have it)
+DOORS = {"tank_works": {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLOOR + 4.6)), (1, 2)), "door_repair": ("y", bk.REPAIR_DOOR, Vector((-2.0, 6.0, FLOOR + 4.6)), (1, 2))},
+         "base_hq": {"door_build": ("x", {"w": 4.6, "h": 4.56}, Vector((0.45, 4.9, 4.68)), (1,)), "door_salvage": ("-y", {"w": 4.0, "h": 4.4}, Vector((-3.4, -7.73, FLOOR + 4.4)), (1,)),
+                     "door_repair": ("y", {"w": 4.0, "h": 4.4}, Vector((-3.0, 7.72, FLOOR + 4.4)), (1,))}}
 MASK_SIZE = 1024
 # the flag: the pole's foot (x, y, z), its top, the cloth (length, height); it flies along -y or +y, square to the player's view from behind
-FLAGS = {"tank_works": {"foot": (2.2, 5.6, 8.5), "top": 12.6, "cloth": (4.0, 2.5), "dir": -1}, "plant": {"foot": (-4.75, 4.75, 0.1), "top": 9.6, "cloth": (3.6, 2.3), "dir": -1}}
+FLAGS = {"tank_works": {"foot": (2.2, 5.6, 8.5), "top": 12.6, "cloth": (4.0, 2.5), "dir": -1}, "plant": {"foot": (-4.75, 4.75, 0.1), "top": 9.6, "cloth": (3.6, 2.3), "dir": -1},
+         "base_hq": {"foot": (5.5, 0.6, 0.1), "top": 9.2, "cloth": (3.6, 2.3), "dir": 1}}
 STICKER = 0.86  # the sticker's side over the cloth's height
 
 
@@ -87,6 +99,8 @@ TONES = {
     "yellow": metal(hexc("#a98a45")), "xformer": metal(hexc("#6b736d")), "pad": bk.concrete(hexc("#857f74")),
     "galv": metal(hexc("#8b9090")), "steel": metal(tanks.METAL), "dark": metal(hexc("#191b1c"), 0.8), "glass": glow(hexc("#33403f")),
     "lampglass": glow(hexc("#59544a")), "ceramic": metal(hexc("#9c978a")), "crate": paint(grime=0.0, ao_lo=0.5),
+    "teal": streaked(hexc("#4d6161"), dirt=0.2), "rust": streaked(hexc("#754c3b"), dirt=0.2), "drab": streaked(hexc("#736e54"), dirt=0.2), "mark": metal(hexc("#b8b29e"), 0.8),
+    "rubber": metal(hexc("#212122"), 0.8), "hub": metal(hexc("#94907f")),
     "accent": accent, "lit": lit(hexc("#f0cb86")), "signal": glow(hexc("#24402f")),
 }
 
@@ -267,7 +281,65 @@ def _plant_marks(p, n, part, texel):
     return _concrete_joints(along, z, texel) if abs(n.z) < 0.3 else NONE_G
 
 
-_MARKS_OF = {"tank_works": _tank_works_marks, "plant": _plant_marks}
+def _in_door(model, p, n):
+    """Whether `p` (normal `n`) is on the outer face of one of the model's roller doors."""
+    for axis, d, at, _ in DOORS.get(model, {}).values():
+        u, out, facing = (p.y - at.y, p.x - at.x, n.x) if axis == "x" else (p.x - at.x, (p.y - at.y) * (-1 if axis == "-y" else 1), n.y * (-1 if axis == "-y" else 1))
+        if facing > 0.9 and 0.02 < out < 0.12 and abs(u) < d["w"] / 2 and -d["h"] < p.z - at.z < 0:
+            return True
+    return False
+
+
+def _door_ribs(z):
+    t = (z - FLOOR) / 0.23
+    return bk.SLAT_DOOR if t - math.floor(t) < 0.3 else NONE_G
+
+
+def _louvres(v, pitch=0.16):
+    t = v / pitch
+    return SLAT_G if t - math.floor(t) < 0.45 else NONE_G
+
+
+def _hq_marks(p, n, part, texel):
+    """The HQ's G: the doors' ribs, plate seams on the block, the yard's sheet wall, the containers' corrugation, the air units' louvres, shutter joints."""
+    x, y, z = p.x, p.y, p.z
+    along = x if abs(n.y) > abs(n.x) else y
+    if part == P_PAINT:
+        if _in_door("base_hq", p, n):
+            return _door_ribs(z)
+        lx, lz = hqk.LAUNCHER[0], hqk.LAUNCHER[2] + hqk.TRUNNION
+        if abs(x - lx) < 0.8 and abs(y) < 0.9 and z > hqk.LAUNCHER[2] + 0.3:  # the launcher: its housing's seam, a chevron each side
+            if abs(n.y) > 0.8 and abs(y) < 0.62:
+                g = bk._chevron_g(x - lx + 0.05, z - lz, half=0.18, depth=0.12, arm=0.035)
+                if g is not None:
+                    return g
+            return LINE_G if bk._line(x - lx + 0.2, texel) and abs(y) < 0.62 else NONE_G
+        if y > 7.0:
+            return _wall_marks(along, z, 4.8, texel) if abs(n.z) < 0.3 else NONE_G
+        if z < 4.7 and y < 1.7:  # the block: armour plates with a bolt by each corner
+            if n.z > 0.9:
+                return LINE_G if _grid(y, 1.55, texel, 0.02) or _grid(x + 5.6, 1.6, texel, 0.02) else NONE_G
+            return LINE_G if _grid(along + 0.35, 1.9, texel, 0.02) or bk._line(z - 2.35, texel, 0.02) else NONE_G
+        return NONE_G
+    if part != P_MARKED:
+        return NONE_G
+    if x > 0.58 and y < -3.2 and z < 4.6:  # the containers: corrugated sides and roofs, a seam between the doors
+        if n.x > 0.9:
+            return LINE_G if _grid(y + 0.55, 1.1, texel, 0.02) and abs(n.z) < 0.3 else NONE_G
+        t = x / 0.36
+        return (96 if t - math.floor(t) < 0.42 else NONE_G) if texel < 0.12 else NONE_G
+    if x < -5.4 and 0.95 < z < 2.25 and y > -3.4 and abs(n.z) < 0.3:  # the air units on the back wall
+        return _louvres(z) if abs(n.x) > 0.9 else NONE_G
+    if abs(x + 4.6) < 0.7 and abs(y + 2.75) < 0.65 and 4.55 < z < 5.1 and abs(n.z) < 0.3:  # the roof's vent unit
+        return _louvres(z)
+    if y > 1.6 and z > 5.2:  # the gantry: the girders' stiffeners
+        return LINE_G if abs(n.x) > 0.9 and _grid(y - 4.8, 0.75, texel, 0.025) else NONE_G
+    if x < -1.5 and y < -3.3 and 4.4 < z < 9.2:  # the tower's shaft: lift joints
+        return LINE_G if _grid(z - 4.6, 1.15, texel, 0.02) else NONE_G
+    return _concrete_joints(along, z, texel) if abs(n.z) < 0.3 and z < 5.4 else NONE_G
+
+
+_MARKS_OF = {"tank_works": _tank_works_marks, "plant": _plant_marks, "base_hq": _hq_marks}
 MODELS = list(NODES)
 paint_mask.NO_CAMO.update(MODELS)
 paint_mask.MARKS.update(_MARKS_OF)
@@ -282,17 +354,26 @@ tanks.mask_path = lambda kind, hub=False: mf.mask_png(mf.BUILDINGS, kind, 1) if 
 
 
 def levels():
-    """The levels whose Sculta parts are there (lod1 always)."""
-    return [1] + [n for n in (2, 3) if all(os.path.isdir(os.path.join(PARTS, m, "lod%d" % n)) for m in MODELS)]
+    """The match levels of every building here."""
+    return [1, 2, 3]
 
 
 _BUILT = {}
 
 
+def nodes_of(model, lod):
+    """The Sculta nodes of a level."""
+    return LOD3_NODES[model] if lod == 3 else LOD2_NODES.get(model, NODES[model]) if lod == 2 else NODES[model]
+
+
+def doors_of(model, lod):
+    return {name: d for name, d in DOORS.get(model, {}).items() if lod in d[3]}
+
+
 def build(model, lod):
     """{node: (geo in the building's frame, pivot)} of `model` at level 1, 2 or 3."""
     out = {}
-    for node in (NODES[model] if lod < 3 else LOD3_NODES):
+    for node in nodes_of(model, lod):
         g = Geo()
         pivot = PIVOTS.get(node, Vector((0, 0, 0)))
         if node == "base":
@@ -302,18 +383,19 @@ def build(model, lod):
         if node != "lights":
             cull_buried(g)
         out[node] = (g, pivot)
-    if model == "tank_works":
-        for name, (axis, door, pivot) in DOORS.items():
-            if lod == 1:
-                g = bk.door_geo(axis, door["w"], door["h"])
-            elif lod == 2:
-                g = Geo()
-                size = (0.18, door["w"], door["h"]) if axis == "x" else (door["w"], 0.18, door["h"])
-                kit.box_at(g, (0, 0, -door["h"] / 2), size, P_PAINT, paint(grime=0.1, ao_lo=0.6))
-            else:
-                continue
-            g.v = [v + pivot for v in g.v]
-            out[name] = (g, pivot)
+    for name, (axis, door, pivot, _) in doors_of(model, lod).items():
+        axis = axis[-1]
+        if lod == 1:
+            g = bk.door_geo(axis, door["w"], door["h"])
+        else:
+            g = Geo()
+            size = (0.18, door["w"], door["h"]) if axis == "x" else (door["w"], 0.18, door["h"])
+            kit.box_at(g, (0, 0, -door["h"] / 2), size, P_PAINT, paint(grime=0.1, ao_lo=0.6))
+        g.v = [v + pivot for v in g.v]
+        out[name] = (g, pivot)
+    if model == "base_hq":
+        out["launcher"] = (hqk.launcher(lod > 1), Vector(hqk.LAUNCHER))
+        out["launcher_head"] = (hqk.launcher_head(lod > 1), Vector(hqk.LAUNCHER) + Vector((0, 0, hqk.TRUNNION)))
     out["flag"] = flag(model, lod)
     geos = [g for g, _ in out.values()]
     kit.finalize(geos, FLOOR, 2.0)
@@ -369,6 +451,11 @@ def objects(model, lod, colours=None, skip=()):
         o = tanks.make_object_painted(node, g, pivot, colours) if colours else kit.make_object(node, g, pivot)
         o.name = node
         out.append(o)
+    head, yaw = ([o for o in out if o.name == n] for n in ("launcher_head", "launcher"))
+    if head and yaw:  # what tips hangs on what turns
+        head[0].location -= yaw[0].location
+        head[0].parent = yaw[0]
+        bpy.context.view_layer.update()
     return out
 
 
@@ -382,7 +469,7 @@ def verify(models):
     for model in models:
         for n in levels():
             info = kit.inspect_glb(glb(model, n))
-            want = set(NODES[model] if n < 3 else LOD3_NODES) | {"flag"} | (set(DOORS) if model == "tank_works" and n < 3 else set())
+            want = set(nodes_of(model, n)) | {"flag"} | set(doors_of(model, n)) | ({"launcher", "launcher_head"} if model == "base_hq" else set())
             problems = []
             if set(info["meshes"]) != want:
                 problems.append("meshes %s" % sorted(info["meshes"]))

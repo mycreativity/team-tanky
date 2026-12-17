@@ -163,7 +163,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
   combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
-  const sync = createSceneSync({ wear, combat, tanks, bases, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
+  const sync = createSceneSync({ wear, combat, tanks, bases, audio, kindOf, sideOf: () => side, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
