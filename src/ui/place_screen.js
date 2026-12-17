@@ -9,6 +9,14 @@ import { dockAt } from './placing.js';
  * @param {object} placing createPlacing(...)
  * @param {{setPlacement(model, revision, squarePx)}|null} structView
  */
+const HINT_W = 280, HINT_H = 42, TOP_Y = 83, BOTTOM_UP = 117; // px: the hint line's size, where it sits at the top and how high above the bottom edge
+const area = (b, x0, y0, x1, y1) => Math.max(0, Math.min(b.x1, x1) - Math.max(b.x0, x0)) * Math.max(0, Math.min(b.y1, y1) - Math.max(b.y0, y0));
+/** Whether the hint line goes to the bottom centre: when the outline's box covers less of the line there than at the top. */
+export function hintBottom(env, box) {
+  const x0 = env.width / 2 - HINT_W / 2, x1 = x0 + HINT_W, yb = env.height - BOTTOM_UP;
+  return area(box, x0, yb, x1, yb + HINT_H) < area(box, x0, TOP_Y, x1, TOP_Y + HINT_H);
+}
+
 export function createPlaceScreen(placing, structView) {
   const dock = { x: 0, y: 0 }, view = { safe: null };
   let hadDock = false, shown = false;
@@ -30,6 +38,7 @@ export function createPlaceScreen(placing, structView) {
           dockAt(view, placing.box, hadDock ? dock : null, dock);
           buildMode?.setPlacement(dock, placing.text, placing.result.ok, placing.kind);
           hadDock = true;
+          if (buildMode?.setHintSpot) buildMode.setHintSpot(hintBottom(env, placing.box, buildMode));
         }
       } else if (buildMode) { buildMode.setPlacement(null); hadDock = false; }
       shown = true;

@@ -67,7 +67,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
 
   let cards = [], kindsKey = null;
   const _c = { state: 'ready', note: '' };
-  const shown = { sheet: false, hint: '', dock: false, x: NaN, y: NaN, text: null, ok: null, turn: null };
+  const shown = { sheet: false, hint: '', bottom: false, dock: false, x: NaN, y: NaN, text: null, ok: null, turn: null };
 
   function buildCards() {
     sheet.textContent = '';
@@ -92,7 +92,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
      * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null),
      * `cost(kind)` its price for this side now. Writes the DOM only on change.
      */
-    update({ open = false, placing = null, money = 0, live = () => 0, missing = () => null, cost = priceOf }) {
+    update({ open = false, placing = null, hint: wantHint = true, money = 0, live = () => 0, missing = () => null, cost = priceOf }) {
       const key = Object.keys(STRUCTURES).join();
       if (key !== kindsKey) { kindsKey = key; buildCards(); }
       const sheetOn = cards.length > 0 && open && !placing;
@@ -106,9 +106,11 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
           c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one ${price > 0 ? `for ${formatPrice(price)}` : 'for free'}`}`);
         }
       }
-      const hint = placing ? placeHint(placing) : '';
+      const hint = placing && wantHint ? placeHint(placing) : ''; // until the first drag or tap of this placing
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
+    /** The hint line at the top of the screen (default) or at the bottom centre, where the outline is not: the caller decides from the outline's box. */
+    setHintSpot(bottom) { if (bottom !== shown.bottom) { shown.bottom = bottom; line.classList.toggle('hint-bottom', bottom); } },
     /**
      * The dock at `p` ({x, y} CSS px, its top left; null hides it): `text` the reason the spot is refused ('' when it is fine),
      * `ok` whether [OK] may be pressed (it dims otherwise, still tappable: the refused cue), `kind` the kind placed

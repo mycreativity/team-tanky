@@ -104,7 +104,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     /** In placement mode a tap puts the outline there, whether it fits or not (the squares say why) (true: the tap is used). */
     tapPlace(ground) {
       if (!spot.active) return false;
-      if (ground) spot.aim(ground.x, ground.z);
+      if (ground) spot.tapAim(ground.x, ground.z);
       return true;
     },
     /** The outline is grabbed / dragged / let go (input/gestures.js claim): see ui/placing.js. */
@@ -150,7 +150,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (!playing()) selStructure = null;
       structView?.setGhost(spot.active ? spot.fp : null, s);
       placeScreen.frame(clock, env, buildMode);
-      buildMode?.update({ open: api.menu() === 'hq', placing: spot.kind, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
+      buildMode?.update({ open: api.menu() === 'hq', placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },
     /** Health bar slots for the known buildings (damaged, building up, upgrading) via `place(s) -> slot | null`. */
     barsInto(place) {

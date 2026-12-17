@@ -54,6 +54,11 @@ export function createPlacementView(terrainUniforms) {
       const i = Math.round((c.x - SQUARE / 2 - x0) / SQUARE), j = Math.round((c.z - SQUARE / 2 - z0) / SQUARE);
       if (i >= 0 && j >= 0 && i < nx && j < nz) bad.add(j * nx + i);
     }
+    const lim = model.limits; // 'edge': the squares whose centre is closer to the map edge than this building may be
+    if (lim) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const cx = x0 + (i + 0.5) * SQUARE, cz = z0 + (j + 0.5) * SQUARE;
+      if (cx < lim.x0 || cx > lim.x1 || cz < lim.z0 || cz > lim.z1) bad.add(j * nx + i);
+    }
     for (const k of bad) {
       const i = k % nx, j = (k - i) / nx;
       _f.x = x0 + (i + 0.5) * SQUARE; _f.z = z0 + (j + 0.5) * SQUARE;

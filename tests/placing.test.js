@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { baseOf } from '../src/sim/match.js';
 import { canPlace, footprint, STRUCTURES } from '../src/sim/structures.js';
-import { createPlacing, dockAt, REASONS, reasonText, DOCK, TURNABLE } from '../src/ui/placing.js';
+import { hintBottom } from '../src/ui/place_screen.js';
+import { createPlacing, dockAt, edgeLimits, REASONS, reasonText, DOCK, TURNABLE } from '../src/ui/placing.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch } from './helpers/hq.js';
 
@@ -221,4 +222,43 @@ test('the check on a move is cheap enough for every move of a finger (measured o
     assert.ok(ms < 2, `${kind}: ${ms.toFixed(3)} ms`);
   }
   assert.ok(level);
+});
+
+test('the hint line is for the first drag or tap of a placing only', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  assert.equal(placing.touched, false);
+  placing.aim(base.x + 30, base.z); // the page's own moves (keep in view, the start) are not the player's
+  assert.equal(placing.touched, false);
+  placing.tapAim(base.x + 24, base.z);
+  assert.equal(placing.touched, true);
+  placing.start('workshop', base.x + 20, base.z, 0, 1);
+  assert.equal(placing.touched, false, 'a new placing shows it again');
+  const env = envAt(placing.fp.x, placing.fp.z);
+  placing.down(W / 2, H / 2, 'mouse', env, 0);
+  assert.equal(placing.touched, true);
+});
+
+test("'edge': the squares really too close are the ones outside the centre limits, from the same rule as canPlace", () => {
+  const { placing, level, match } = setup();
+  const lim = edgeLimits(level, 'workshop');
+  for (const [x, z] of [[level.minX + 9, 150], [level.minX + 12.5, 150], [level.minX + 30, 150], [200, level.minZ + 10], [200, level.minZ + 40]]) {
+    const r = canPlace(match, 0, 'workshop', x, z, 0, { connect: false });
+    const fp = footprint(level, 'workshop', x, z, 0);
+    const outside = fp.x < lim.x0 || fp.x > lim.x1 || fp.z < lim.z0 || fp.z > lim.z1;
+    assert.equal(r.reason === 'edge', outside, `centre (${fp.x}, ${fp.z})`);
+  }
+  placing.start('workshop', level.minX + 9, 150, 0, 0);
+  assert.equal(placing.result.reason, 'edge');
+  assert.ok(placing.model.limits, 'the view gets the limits');
+  placing.aim(level.minX + 60, 150);
+  assert.equal(placing.model.limits, null);
+});
+
+test('the hint line goes to the bottom where the outline covers less of it', () => {
+  const env = { width: W, height: H };
+  assert.equal(hintBottom(env, { x0: 300, y0: 40, x1: 560, y1: 200 }), true);
+  assert.equal(hintBottom(env, { x0: 300, y0: 150, x1: 560, y1: 300 }), false, 'clear of the top: stays there');
+  assert.equal(hintBottom(env, { x0: 100, y0: 0, x1: 760, y1: H }), false, 'under both alike: stays at the top');
+  assert.equal(hintBottom(env, { x0: 290, y0: 56, x1: 600, y1: 270 }), true, 'a 50 m outline: the bottom is freer');
 });

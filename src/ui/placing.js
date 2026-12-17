@@ -15,6 +15,7 @@
 
 import { sampleHeight } from '../world/level.js';
 import { SQUARE, STRUCTURES, footprint } from '../sim/structures.js';
+import { RULES } from '../sim/rules.js';
 
 export const SETTLE_S = 0.15; // seconds an outline must rest before the full check
 const GRAB_MIN_PX = 32; // radius of the grab area round the outline's centre, so a small one can be hit with a thumb
@@ -50,6 +51,17 @@ export const TURNABLE = (kind) => !!STRUCTURES[kind] && STRUCTURES[kind].group !
 /** The dock beside the outline: a chip with the reason on top, [turn] [cancel] [OK] under it. CSS px (style.css #build-dock). */
 export const DOCK = { button: 48, gap: 8, w: 208, h: 92 };
 
+/**
+ * The centres a building of `kind` may have for canPlace's 'edge' rule (the same arithmetic as structures.js: the centre must lie
+ * `hypot(length, width) / 2 + minGap` inside the grid's edges): {x0, x1, z0, z1}. A square whose centre is outside it is one
+ * that is really too close, in whatever direction the building is turned.
+ */
+export function edgeLimits(level, kind) {
+  const { length, width } = STRUCTURES[kind], round = Math.hypot(length, width) / 2 + RULES.build.minGap;
+  const maxX = level.minX + Math.floor(level.width / SQUARE + 1e-9) * SQUARE, maxZ = level.minZ + Math.floor(level.depth / SQUARE + 1e-9) * SQUARE;
+  return { x0: level.minX + round, x1: maxX - round, z0: level.minZ + round, z1: maxZ - round };
+}
+
 const NONE = Object.freeze({ ok: true, reason: null, cells: Object.freeze([]) });
 const _a = { x: 0, y: 0 };
 
@@ -83,8 +95,9 @@ export function createPlacing({ level, check }) {
   let kind = null, rawX = 0, rawZ = 0, dir = 0, fp = null, result = NONE, settled = true;
   let revision = 0, changedAt = 0, now = 0, drag = null;
   const pts = new Float64Array(16), _p = { x: 0, y: 0 }, view = { x0: 0, y0: 0, x1: 0, y1: 0, squarePx: 0 };
-  const model = { fp: null, kind: null, cells: NONE.cells }; // what placement_view.js draws; the same object, rewritten on a change
-  const bump = () => { revision++; model.fp = fp; model.kind = kind; model.cells = result.cells; };
+  const model = { fp: null, kind: null, cells: NONE.cells, limits: null }; // what placement_view.js draws; the same object, rewritten on a change
+  let touched = false; // the player has dragged or tapped in this placing: the hint line has done its job
+  const bump = () => { revision++; model.fp = fp; model.kind = kind; model.cells = result.cells; model.limits = kind && !result.ok && result.reason === 'edge' ? edgeLimits(level, kind) : null; };
 
   function refresh() {
     const next = footprint(level, kind, rawX, rawZ, dir);
@@ -146,6 +159,8 @@ export function createPlacing({ level, check }) {
     /** The short line for what is in the way ('' when nothing is). */
     get text() { return result.ok ? '' : reasonText(result.reason); },
     get dragging() { return drag !== null; },
+    /** True once the player has dragged or tapped in this placing (the hint line goes then). */
+    get touched() { return touched; },
     /** {fp, kind, cells}: what the ground view draws (one object, rewritten when `revision` changes). */
     get model() { return model; },
     /** The outline's box on the screen as of the last measure() or down(). */
@@ -153,7 +168,7 @@ export function createPlacing({ level, check }) {
 
     /** A card was picked: the outline at (x, z) with its front to `d`; `t` the clock in seconds. */
     start(k, x, z, d = 0, t = 0) {
-      kind = k; rawX = x; rawZ = z; dir = d; fp = null; drag = null; now = t;
+      kind = k; rawX = x; rawZ = z; dir = d; fp = null; drag = null; now = t; touched = false;
       refresh();
       settle(); // the first answer is a full one
     },
@@ -161,6 +176,8 @@ export function createPlacing({ level, check }) {
 
     /** The outline goes to the ground point (x, z) (snapped to squares); true when it changed squares. */
     aim(x, z) { if (!kind) return false; rawX = x; rawZ = z; return refresh(); },
+    /** The same for a tap of the player's. */
+    tapAim(x, z) { touched = true; return api.aim(x, z); },
     /** A quarter turn (the squares follow, about the same centre); false for a kind that does not turn. */
     turn() {
       if (!kind || !TURNABLE(kind)) return false;
@@ -206,6 +223,7 @@ export function createPlacing({ level, check }) {
         || inQuad(0, 1, 5, 4, x, y) || inQuad(1, 2, 6, 5, x, y) || inQuad(2, 3, 7, 6, x, y) || inQuad(3, 0, 4, 7, x, y);
       if (!hit) return false;
       const touch = type === 'touch', h = view.y1 - view.y0;
+      touched = true;
       drag = { gx: _a.x - x, gy: _a.y - y, lift: touch && h < SMALL_PX ? _a.y - view.y0 + LIFT_GAP : 0, t0: t };
       return true;
     },

@@ -668,7 +668,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       structView.setGhost(spot.active ? spot.fp : null, side ?? 0);
       if (spot.active && gridChanged) { gridChanged = false; spot.recheck(); }
       placeScreen.frame(nowS(), penv, play.buildMode);
-      play.buildMode?.update({ open: menu() === 'hq', placing: spot.kind ?? wantKind, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
+      play.buildMode?.update({ open: menu() === 'hq', placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       tanks.update(drawn, 1, viewRect);
@@ -705,7 +705,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     tap(x, y, now, project, ground) {
       if (!seated() || state !== 'playing') return;
       if (spot.active) { // placement mode: a tap puts the outline there, whether it fits or not (the squares say why)
-        if (ground && placeMatch.nav) spot.aim(ground.x, ground.z);
+        if (ground && placeMatch.nav) spot.tapAim(ground.x, ground.z);
         return;
       }
       if (wantKind) return;
