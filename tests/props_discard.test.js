@@ -43,5 +43,5 @@ test('createPropsView: band draws the solid material from the main mesh and the 
   assert.match(view, /fillDither\(dith, out \? 0 : n, pins \? keptPinned : keptInRange\)/);
   assert.match(view, /if \(kept\(i\) && !solidInRange\(i\)\) scratchDither/);
   // the fade-in bands the solid test needs, as the materials have them
-  assert.match(view, /FADE_IN = \{ mid: MID_BAND, far: LOD_BAND, farT: LOD_BAND \}/);
+  assert.match(view, /FADE_IN = \{ mid: MID_BAND, far: LOD_BAND, farT: LOD_BAND, farK: LOD_BAND \}/);
 });

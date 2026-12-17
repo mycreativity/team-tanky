@@ -137,6 +137,14 @@ export function isSmallFarKind(kind) {
 }
 
 /**
+ * farProps:screen: a loose stone is not drawn beyond that same distance: a stone of a metre is a few
+ * pixels there, as it is on the laptop at 300 m, and it leaves with the cross-fade band the bushes have.
+ */
+export function isSmallVanishKind(kind) {
+  return kind.startsWith('stone_'); 
+}
+
+/**
  * The model files a level needs: every prop kind, plus `<kind>_far` where the kit has one, and
  * with `mid` (geometry:screen) `<kind>_mid` where the kit has one.
  */

@@ -80,7 +80,7 @@ import { CROWN_AT, fallAngle, fallSettled, restAngle } from './tree_fall.js';
 import { RULES } from '../sim/rules.js';
 import { radialProfile } from './camera_ground.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, isSmallFarKind, kitModelNames, LOD_BAND, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, isSmallFarKind, isSmallVanishKind, kitModelNames, LOD_BAND, LOD_DISTANCE, PART_MASK_ALL, propFamily,
   SECTOR_SIZE, SECTOR_SIZES,
 } from './props_layout.js';
 export { kitModelNames }; // moved to props_layout.js (Node can read it); kept here for callers
@@ -1094,7 +1094,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       batch.cells = buildCells(batch.foot, batch.sphere, n, s.minX, s.minZ, SECTOR_SIZE);
       const small = smallKinds && far && isSmallFarKind(kind); // farProps:screen: the bushes switch where they are as small as on the laptop at 300 m
       const farRole = far && impostorKind(kind) ? 'farT' : small ? 'farK' : 'far';
-      const lods = mid ? [[near, 'nearS'], [mid, 'mid'], [far, farRole]] : far ? [[near, small ? 'nearK' : 'near'], [far, farRole]] : [[near, 'always']];
+      const vanish = smallKinds && !mid && isSmallVanishKind(kind); // farProps:screen: a loose stone is gone where it is that small (isSmallVanishKind)
+      const lods = vanish ? [[near, 'nearK']] : mid ? [[near, 'nearS'], [mid, 'mid'], [far, farRole]] : far ? [[near, small ? 'nearK' : 'near'], [far, farRole]] : [[near, 'always']];
       for (const [model, role] of lods) {
         const side = ROLE_SIDE[role];
         const lod = { role, side, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };

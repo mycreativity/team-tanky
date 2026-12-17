@@ -122,7 +122,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
-import { screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lodLevelsAt } from './render/props_layout.js';
+import { LOD_DISTANCE, screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lodLevelsAt } from './render/props_layout.js';
 import { atlasFilesFor, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
@@ -572,6 +572,7 @@ async function main() {
     lodSwitch.imp = impostorDistanceFor(quality.trees, h, lodSwitch.far);
     lodSwitch.tank = tankLodDistanceFor(params.get('tanklod'), h); // #117: 300 m unless ?tanklod=screen
     props.setScreenDistance(lodSwitch.mid);
+    if (quality.geometry === 'screen') detail.setFadeScale(Math.min(1, lodSwitch.mid / LOD_DISTANCE)); // small things go as soon as they are as small as on the laptop at 300 m
     props.setLodDistance(lodSwitch.far);
     props.setImpostorDistance(lodSwitch.imp);
     play?.tanks?.setLodDistance?.(lodSwitch.tank);
