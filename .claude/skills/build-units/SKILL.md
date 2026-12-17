@@ -19,7 +19,7 @@ It cannot see looks, speed or what goes over the wire.
 
 Stop at every **owner** line and wait for the answer. Show pictures.
 
-1. Issue, worktree, `node tools/check_unit.mjs <id>`.
+1. Read the Forgejo issue (API in AGENTS.md; not `gh`) and the design page it names; make one only if there is none. Worktree, `node tools/check_unit.mjs <id>`.
 2. Design page in the wiki (`Spec-<date>-<name>-design`): role, numbers, states, moving parts, what the computer does with it, the triangle limit per level. **Owner approves.**
 3. Block-out in Sculta, beside a Bison for size. **Owner approves the shape.**
 4. Near model (lod1) with its mask, then rules, screens and sound on it.
@@ -64,7 +64,7 @@ A unit has no such model: its wreck is the unit itself, burnt.
 - **Building:** the kind is camelCase (`tankWorks`), the folder snake_case (`tank_works`); `STRUCTURE_MODEL` in `src/render/model_files.js` links them. One word is the same in both (`plant`).
 - An id is used once over units and buildings together, and is not a key that `RULES` already has.
 - **Files:** `assets/models/{units,buildings}/<id>/<id>_lod<0-3>.glb`, `<id>_lod0_mask.png`, `<id>_lod1_mask.png`; `assets/ui/{units,buildings}/<id>.png`. Ask `model_files.js` or `model_files.py` for a path.
-- **Nodes:** unit `hull` > `turret` > `gun` > `muzzle`; building `base`, `lvl2`, `head`, `door_build`, `door_repair`. A new moving part gets a plain snake_case name that says what it is (`crane_bridge`), equal in every level.
+- **Nodes:** unit `hull` > `turret` > `gun` > `muzzle`; building `base`, `lvl2`, `head`, `door_build`, `door_repair`. A new moving part gets a plain snake_case name that says what it is (`crane_bridge`), equal in every level. A trailer is one more node (`trailer`) in the same model, pivot on the hitch; the rules see one body, and the wreck includes it.
 - **Sculta:** `tools/sculta/{units,buildings}/<id>/`, with the id and never the display name.
 - **Branch:** `feat/tNN-<name>`. **Sheets:** `shots/sheets/` (not committed).
 
@@ -86,7 +86,7 @@ Judge each level at the size it is seen, never enlarged.
 PORT=8254 node server/main.js & pid=$!
 PORT=8254 node tools/unit_sheet.mjs <id> --beside <the two or three units most alike>
 PORT=8254 node tools/unit_sheet.mjs <id> --jumps
-PORT=8254 node tools/unit_sheet.mjs <id> --crowd 50      # a unit; run it for heavy too, to compare
+PORT=8254 node tools/unit_sheet.mjs <id> --crowd 50      # a unit; then the same with `heavy`, to compare
 kill $pid
 ```
 
