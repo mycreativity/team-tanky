@@ -92,7 +92,7 @@ test('the tank material draws marked metal (_part 7, the buildings): the mask\'s
 // one without has the two it had, the far one with no band.
 test('structure view: a model with an lod3 has near, medium and far in its LOD, the medium switch settable; without one two levels as before', async () => {
   const { createStructureView } = await import('../src/render/structure_view.js');
-  const { LOD_DISTANCE, UNIT_MID_FULL } = await import('../src/render/props_layout.js');
+  const { LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR, lod3DistancesFor, viewDistanceFor } = await import('../src/render/props_layout.js');
   const fake = (name) => ({ name, parts: [{ name: 'base', geometry: box(4), matrix: new THREE.Matrix4() }, { name: 'head', geometry: box(1), matrix: new THREE.Matrix4() }] });
   const loadModel = async (name) => fake(name);
   const turret = { id: 7, side: 0, kind: 'gunTurret', x: 100, z: 140, heading: 0, hp: 100, built: 1, ruin: false, level: 1, upgrade: 0, length: 4, width: 4, height: 3 };
@@ -105,24 +105,24 @@ test('structure view: a model with an lod3 has near, medium and far in its LOD, 
   };
   const two = await levelsOf({ units: [], buildings: [] });
   assert.deepEqual(two.lod.levels.map((l) => [l.distance, l.hysteresis]), [[0, 0], [LOD_DISTANCE, 0]]);
-  two.view.setMidDistance(120); // no effect without an lod3
-  assert.equal(two.lod.levels.length, 2);
+  two.view.setLod3Distances(120, 200); // no effect without an lod3
+  assert.deepEqual(two.lod.levels.map((l) => l.distance), [0, LOD_DISTANCE]);
   const three = await levelsOf({ units: [], buildings: ['turret_gun'] });
-  assert.deepEqual(three.lod.levels.map((l) => [l.distance, l.hysteresis]), [[0, 0], [UNIT_MID_FULL, 0.05], [LOD_DISTANCE, 0.05]]);
+  assert.deepEqual(three.lod.levels.map((l) => [l.distance, l.hysteresis]), [[0, 0], [LOD3_PHONE_MID, 0.05], [LOD3_PHONE_FAR, 0.05]]);
   assert.ok(three.lod.levels.every((l) => l.object.children.length > 0), 'every level draws its own model');
-  three.view.setMidDistance(120);
-  assert.equal(three.lod.levels[1].distance, 120);
-  three.view.setMidDistance(1000); // kept under the far switch
-  assert.ok(three.lod.levels[1].distance < LOD_DISTANCE);
-  // LOD.update picks by the camera distance: near, medium, far
-  const cam = new THREE.PerspectiveCamera(30, 1, 1, 5000);
+  // the phone (852 x 393, pixel ratio 2) in the valley's views 50, 90, 130 and 200 m wide: near, near or medium, medium, far
+  const aspect = 852 / 393, phone = lod3DistancesFor('screen', 786, aspect);
+  three.view.setLod3Distances(phone.mid, phone.far);
+  assert.deepEqual(three.lod.levels.map((l) => l.distance), [0, 80, 140]);
   const here = new THREE.Vector3().setFromMatrixPosition(three.lod.matrixWorld);
+  const cam = new THREE.PerspectiveCamera(30, aspect, 1, 5000);
   const at = (d) => { cam.position.set(here.x, here.y + d, here.z + 0.01); cam.lookAt(here); cam.updateMatrixWorld(true); three.lod.update(cam); return three.lod.getCurrentLevel(); };
-  three.view.setMidDistance(120);
-  assert.deepEqual([at(50), at(130), at(310)], [0, 1, 2]);
+  const picked = [50, 90, 130, 200].map((w) => at(viewDistanceFor(w, aspect)));
+  assert.deepEqual(picked.map((l) => (l === 0 ? 'near' : l === 1 ? 'mid' : 'far')), ['near', 'near', 'mid', 'far']);
 });
 
-test('base view: an HQ model with an lod3 has near, medium and far in its LOD; the medium switch is settable', () => {
+test('base view: an HQ model with an lod3 has near, medium and far in its LOD; the switches are settable', async () => {
+  const { viewDistanceFor } = await import('../src/render/props_layout.js');
   const level = fixtureLevel();
   level.baseSites = [{ side: 0, x: 100, z: 140, heading: 0, length: 12, width: 16 }];
   const lod3 = { units: [], buildings: ['base_hq'] };
@@ -134,8 +134,10 @@ test('base view: an HQ model with an lod3 has near, medium and far in its LOD; t
   const view = createBaseView(stage, level, new Map(names.map((n) => [n, model(n)])), { lod3 });
   const lod = view.group.children.find((o) => o.isLOD);
   assert.deepEqual(lod.levels.map((l) => l.hysteresis), [0, 0.05, 0.05]);
-  view.setMidDistance(120);
-  assert.deepEqual(lod.levels.map((l) => l.distance), [0, 120, 300]);
+  view.setLod3Distances(80, 140);
+  assert.deepEqual(lod.levels.map((l) => l.distance), [0, 80, 140]);
+  const asPhone = (w) => { const c = new THREE.PerspectiveCamera(30, 852 / 393, 1, 5000), h = new THREE.Vector3().setFromMatrixPosition(lod.matrixWorld); c.position.set(h.x, h.y + viewDistanceFor(w, 852 / 393), h.z + 0.01); c.lookAt(h); c.updateMatrixWorld(true); lod.update(c); return lod.getCurrentLevel(); };
+  assert.deepEqual([50, 90, 130, 200].map(asPhone), [0, 0, 1, 2]);
   // without it (as today): two levels
   const two = createBaseView(stage, level, new Map(baseModelNames(level).map((n) => [n, model(n)])));
   assert.deepEqual(two.group.children.find((o) => o.isLOD).levels.map((l) => l.distance), [0, 300]);

@@ -298,17 +298,32 @@ test('lodLevelsAt: the level of detail a tree, rock and unit shows at a camera d
   assert.deepEqual(lodLevelsAt(350, phone), { trees: 'imp', rocks: 'far', units: 'far' });
 });
 
-test('unitMidDistanceFor (#238): where a unit with an lod3 goes to its medium model', async () => {
-  const { unitMidDistanceFor, lodLevelsAt, UNIT_MID_FULL, screenDistanceFor, LOD_DISTANCE } = await import('../src/render/props_layout.js');
-  assert.equal(unitMidDistanceFor('full', 1800), UNIT_MID_FULL, 'the laptop: a fixed distance (its rocks have no mid model)');
-  assert.equal(unitMidDistanceFor('screen', 790), screenDistanceFor('screen', 790), 'a phone: where the rocks and trees go to mid');
-  assert.ok(unitMidDistanceFor('screen', 790) < LOD_DISTANCE);
-  assert.equal(unitMidDistanceFor('screen', 1800), 240, 'never beyond 0.8 of the far switch');
-  assert.equal(unitMidDistanceFor('full', 1800, 100), 80, 'a far switch set nearer (?tanklod=screen) takes the medium one with it');
-  assert.equal(unitMidDistanceFor('full', 1800, 0), 0);
-  assert.equal(unitMidDistanceFor('full', 1800, Infinity), Infinity, 'near only stays near only');
-  // the readout: units read mid between the two switches, and as before while no model has an lod3 (unitMid Infinity)
-  assert.deepEqual(lodLevelsAt(150, { tank: 300, unitMid: 131 }), { trees: 'near', rocks: 'near', units: 'mid' });
-  assert.deepEqual(lodLevelsAt(310, { tank: 300, unitMid: 131 }).units, 'far');
-  assert.equal(lodLevelsAt(250).units, 'near');
+test('lod3DistancesFor (#238): by size on screen, from the phone at 80 m and 140 m; the far switch capped at the widest view on medium and low', async () => {
+  const { lod3DistancesFor, viewDistanceFor, lodLevelsAt, PHONE_DRAW_HEIGHT, LOD3_PHONE_MID, LOD3_PHONE_FAR } = await import('../src/render/props_layout.js');
+  const near = (a, b, tol = 0.5) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
+  // the phone, 852 x 393 at the medium preset's pixel ratio 2: 80 and 140 m
+  const phone = lod3DistancesFor('screen', 393 * 2, 852 / 393);
+  assert.equal(PHONE_DRAW_HEIGHT, 786);
+  assert.deepEqual(phone, { mid: LOD3_PHONE_MID, far: LOD3_PHONE_FAR });
+  // the valley's views on that phone (#229: 50 to 200 m wide): 43, 78, 112 and 172 m from the focus
+  const aspect = 852 / 393;
+  const d = [50, 90, 130, 200].map((w) => viewDistanceFor(w, aspect));
+  near(d[0], 43, 0.6); near(d[3], 172, 0.6);
+  const level = (dist, sw) => lodLevelsAt(dist, { lod3: sw }).units3;
+  assert.deepEqual(d.map((x) => level(x, phone)), ['near', 'near', 'mid', 'far']);
+  // low (pixel ratio 1.5): the same pixels per metre, so nearer
+  const low = lod3DistancesFor('screen', 393 * 1.5, aspect);
+  near(low.mid, 60); near(low.far, 105);
+  // a laptop (1600 x 900, ratio 2): the same pixels per metre, further out; on medium the far switch stops at the 200 m view, on high it may lie beyond
+  const lapMedium = lod3DistancesFor('screen', 1800, 16 / 9), lapHigh = lod3DistancesFor('full', 1800, 16 / 9);
+  near(lapMedium.far, viewDistanceFor(200, 16 / 9));
+  assert.ok(lapMedium.mid < lapMedium.far && lapMedium.mid > LOD3_PHONE_MID);
+  near(lapHigh.mid, 80 * 1800 / 786, 0.01); near(lapHigh.far, 140 * 1800 / 786, 0.01);
+  assert.ok(lapHigh.far > viewDistanceFor(200, 16 / 9), 'high: the far model may stay out of use');
+  for (const w of [50, 90, 130, 200]) assert.ok(level(viewDistanceFor(w, 16 / 9), lapMedium) !== undefined);
+  assert.equal(level(viewDistanceFor(200, 16 / 9) + 0.1, lapMedium), 'far', 'medium on a laptop: the widest view shows the far model');
+  assert.equal(level(viewDistanceFor(50, 16 / 9), lapMedium), 'near');
+  // the readout: without lod3 the result is as before (units near or far only), with it units3 as well
+  assert.deepEqual(lodLevelsAt(100), { trees: 'near', rocks: 'near', units: 'near' });
+  assert.deepEqual(lodLevelsAt(100, { lod3: phone }), { trees: 'near', rocks: 'near', units: 'near', units3: 'mid' });
 });

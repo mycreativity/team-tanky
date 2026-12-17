@@ -32,12 +32,12 @@
 // moves, so the page asks for frames only then (it draws every frame during a match anyway).
 //
 // A three.js LOD swaps the near and the far model at LOD_DISTANCE (300 m), as the props and the
-// tanks do; with an lod3 (model_files.js LOD3, #238) it has a medium level from setMidDistance on. The buildings never move, so they cast into the cached sun map (stage.staticCaster)
+// tanks do; with an lod3 (model_files.js LOD3, #238) it has a medium level, switching at setLod3Distances. The buildings never move, so they cast into the cached sun map (stage.staticCaster)
 // and the stage redraws that map once they are in place.
 
 import * as THREE from 'three';
 import { lightUniforms } from './props_view.js';
-import { bakeAt, LOD_DISTANCE, UNIT_MID_FULL, midBelowFar } from './props_layout.js';
+import { bakeAt, LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from './props_layout.js';
 import { createTankMaterial } from './tank_view.js';
 import { BUILDINGS, LOD3, matchModelNames, maskName } from './model_files.js';
 
@@ -76,7 +76,7 @@ export function baseMaskNames(level) {
  * @param {object} level the Level (baseSites, heights, bake)
  * @param {Map<string, object|null>} models loadKitModel results by name (baseModelNames()), and the mask textures (baseMaskNames(); null: plain paint)
  * @param {object} [opts] `lod3`: model_files.js LOD3's shape, whether base_hq has a third level (only the tests give another)
- * @returns {{group: THREE.Group, setRuin(side, on): void, aim(side, angle): void, setMidDistance(d): void, update(hqHp, dt?, doors?): void, animating: boolean, dispose(): void}}
+ * @returns {{group: THREE.Group, setRuin(side, on): void, aim(side, angle): void, setLod3Distances(mid, far): void, update(hqHp, dt?, doors?): void, animating: boolean, dispose(): void}}
  */
 export function createBaseView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
@@ -86,8 +86,8 @@ export function createBaseView(stage, level, models, opts = {}) {
   const names = matchModelNames(BUILDINGS, HQ, opts.lod3 ?? LOD3); // near, far; or near, medium, far
   const bases = names.map((n) => part(n, 'base')?.geometry);
   if (level.baseSites?.length && !bases.every(Boolean)) console.warn('bases: model base_hq is not available; the base buildings are not drawn');
-  if (!bases.every(Boolean)) return { group, setRuin() {}, aim() {}, setMidDistance() {}, update() {}, animating: false, dispose() {} };
-  let midDistance = UNIT_MID_FULL; // near to medium with an lod3 (setMidDistance); far stays LOD_DISTANCE
+  if (!bases.every(Boolean)) return { group, setRuin() {}, aim() {}, setLod3Distances() {}, update() {}, animating: false, dispose() {} };
+  let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // the switches with an lod3 (setLod3Distances); with two levels far is LOD_DISTANCE
   const mask = models.get(HQ_MASK) ?? null;
   /** The launcher of one LOD level: the yaw part at its pivot, the head at the trunnion relative to it (model frame); null parts are left out. */
   const launcherOf = (name) => {
@@ -109,7 +109,7 @@ export function createBaseView(stage, level, models, opts = {}) {
     lod.name = `base ${b.side}`;
     const pivots = [];
     const heads = [];
-    const levels = names.map((name, i) => [bases[i], i === 0 ? 0 : i === names.length - 1 ? LOD_DISTANCE : midBelowFar(midDistance, LOD_DISTANCE), name]);
+    const levels = names.map((name, i) => [bases[i], i === 0 ? 0 : i === names.length - 1 ? (names.length === 3 ? lod3Far : LOD_DISTANCE) : lod3Mid, name]);
     for (const [geometry, distance, name] of levels) {
       const l = launcherOf(name);
       const node = new THREE.Group();
@@ -208,10 +208,10 @@ export function createBaseView(stage, level, models, opts = {}) {
     group,
     setRuin,
     aim,
-    /** The near-to-medium switch in metres of an HQ model with an lod3 (#238; main.js sets props_layout.js unitMidDistanceFor), for every base now and later. */
-    setMidDistance(d) {
-      midDistance = d;
-      if (names.length === 3) for (const b of bySide) if (b) b.lod.levels[1].distance = midBelowFar(d, LOD_DISTANCE);
+    /** The switches in metres of an HQ model with an lod3 (#238; main.js sets props_layout.js lod3DistancesFor), for every base now and later. */
+    setLod3Distances(mid, far) {
+      lod3Mid = mid; lod3Far = far;
+      if (names.length === 3) for (const b of bySide) if (b) { b.lod.levels[1].distance = mid; b.lod.levels[2].distance = far; }
     },
     /** True while a garage door is still moving: the page must draw frames. */
     get animating() { return moving; },

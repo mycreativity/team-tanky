@@ -25,7 +25,7 @@
 //   - Ruin: the paint darkened (x RUIN_DARK), sunk RUIN_SINK and tilted RUIN_TILT, with a few rubble props
 //     (assets/models/rubble_a, rubble_b) round it; the soot mark is the soot map's.
 //   - LOD at LOD_DISTANCE (300 m), as the props and the bases: beyond it only the box (no scaffold, dust or rubble). A model with an
-//     lod3 (model_files.js LOD3, #238) has a medium level from setMidDistance to LOD_DISTANCE, each switch with a 5 % band.
+//     lod3 (model_files.js LOD3, #238) has a medium level from setLod3Distances' mid to its far (by size on screen), each switch with a 5 % band, at setLod3Distances.
 //   - Ghost: the same box in the side colour, see-through (GHOST_OPACITY), unlit; its footprint outline on the ground
 //     (green, red while refused).
 //   - Selected: the footprint outline in white.
@@ -36,7 +36,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { propsUnder } from '../sim/structures.js';
 import { createHiddenProps } from './hidden_props.js';
-import { LOD_DISTANCE, UNIT_MID_FULL, midBelowFar } from './props_layout.js';
+import { LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from './props_layout.js';
 import { loadKitModel } from './props_view.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
@@ -159,7 +159,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   const padMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#5e5242' })); // the levelled pad (t69): packed earth under a building on a slope
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
-  let midDistance = UNIT_MID_FULL; // near to medium of a model with an lod3 (setMidDistance); the far switch stays LOD_DISTANCE
+  let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // near to medium and medium to far of a model with an lod3 (setLod3Distances); a model with two levels switches at LOD_DISTANCE
   const models = {}; // kind -> {levels: [near, far] or [near, medium, far], mask} once all its models have loaded (a mask that cannot be loaded is null: the plain paint)
   for (const [k, file] of Object.entries(STRUCTURE_MODEL)) {
     Promise.all([...matchModelNames(BUILDINGS, file, opts.lod3 ?? LOD3).map((n) => (opts.loadModel ?? loadKitModel)(n)), loadTankMasks([maskName(BUILDINGS, file, 1)])])
@@ -255,8 +255,8 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     near.add(scaffold);
     const lod = new THREE.LOD();
     lod.addLevel(near, 0);
-    for (const m of mids) lod.addLevel(m, midBelowFar(midDistance, LOD_DISTANCE), LOD_HYSTERESIS); // an lod3: near, medium, far, each switch with a band
-    lod.addLevel(farNode, LOD_DISTANCE, mids.length ? LOD_HYSTERESIS : 0);
+    for (const m of mids) lod.addLevel(m, lod3Mid, LOD_HYSTERESIS); // an lod3: near, medium, far, each switch with a band
+    lod.addLevel(farNode, mids.length ? lod3Far : LOD_DISTANCE, mids.length ? LOD_HYSTERESIS : 0);
     frame(lod, s, floor);
     group.add(lod, dust);
     // The ground it clears (t69): the felled trees and small props under it are hidden, a pad of earth fills the slope below its floor.
@@ -474,10 +474,10 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       ghostMat.color.set(bad ? '#e0503c' : SIDES[side]?.mark ?? '#ffffff');
       drawOutline(ghostLine, f, bad ? RED : GREEN);
     },
-    /** The near-to-medium switch in metres of a model with an lod3 (#238; main.js sets props_layout.js unitMidDistanceFor), for every building now and later. */
-    setMidDistance(d) {
-      midDistance = d;
-      for (const it of items.values()) if (it.mid) it.lod.levels[1].distance = midBelowFar(d, LOD_DISTANCE);
+    /** The switches in metres of a model with an lod3 (#238; main.js sets props_layout.js lod3DistancesFor), for every building now and later. */
+    setLod3Distances(mid, far) {
+      lod3Mid = mid; lod3Far = far;
+      for (const it of items.values()) if (it.mid) { it.lod.levels[1].distance = mid; it.lod.levels[2].distance = far; }
     },
     /** Empties everything (a new match: ids repeat). */
     reset() {

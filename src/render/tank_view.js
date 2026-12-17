@@ -10,7 +10,7 @@
 // LOD rule, tank_instances.js lodLevel); their boxes match (tanks_kit.test.js), so the switch does
 // not jump. The switch can be set (setLodDistance, #117: main.js sets props_layout.js tankLodDistanceFor, 300 m
 // unless ?tanklod=screen); the hidden-unit outline (story 13) is on every level. A kind with an lod3 (model_files.js LOD3, #238)
-// has three: lod1 near, lod2 medium from setMidDistance (props_layout.js unitMidDistanceFor), lod3 far from setLodDistance, each
+// has three: lod1 near, lod2 medium, lod3 far, switching at setLod3Distances (props_layout.js lod3DistancesFor, by size on screen), each
 // switch with its own 5 % band (tank_instances.js lodLevels); kinds without one are as before. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
 // tracks, turret, gun) in the same neutral paint and parts, so they take the side colours too.
 //
@@ -102,7 +102,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyHaze, LIVE_SHADOW_GLSL } from './stage.js';
 import { lightUniforms } from './props_view.js';
-import { bakeAt, CLEAR_SOFT, LOD_DISTANCE, UNIT_MID_FULL, midBelowFar } from './props_layout.js';
+import { bakeAt, CLEAR_SOFT, LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from './props_layout.js';
 import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
@@ -1157,7 +1157,7 @@ export function createTankView(stage, level, models, opts = {}) {
 
   let warmRoot = null; // prewarmRoot
   let lodDistance = LOD_DISTANCE; // the (medium-)to-far switch (setLodDistance; props_layout.js tankLodDistanceFor)
-  let midDistance = UNIT_MID_FULL; // the near-to-medium switch of a kind with an lod3 (setMidDistance; props_layout.js unitMidDistanceFor); no model has one yet
+  let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // the switches of a kind with an lod3 (setLod3Distances; props_layout.js lod3DistancesFor); no model has one yet
   const tanks = new Map(); // id -> tank object (below)
   const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
   const towed = new Map(); // wreck id -> a burnt wreck mesh hanging behind a salvage tank (update), reposed every frame
@@ -1318,7 +1318,8 @@ export function createTankView(stage, level, models, opts = {}) {
       _at.setFromMatrixPosition(t.lod.matrixWorld);
       const d = _cam.distanceTo(_at) / camRef.zoom;
       if (t.levels.length === 3) { // an lod3: near, medium, far (#238), each switch with its own band
-        _edges[0] = midBelowFar(midDistance, lodDistance); _edges[1] = lodDistance;
+        const debug = lodDistance === 0 || lodDistance === Infinity; // setLodDistance(0 | Infinity): far only, near only, for every kind
+        _edges[0] = debug ? lodDistance : lod3Mid; _edges[1] = debug ? lodDistance : lod3Far;
         t.level = lodLevels(d, t.level, _edges, LOD_HYSTERESIS);
       } else t.level = lodLevel(d, t.level, lodDistance, LOD_HYSTERESIS);
     }
@@ -1836,14 +1837,14 @@ export function createTankView(stage, level, models, opts = {}) {
     },
     get lodDistance() { return lodDistance; },
     /**
-     * The near-to-medium switch in metres of a kind with an lod3 (#238; main.js sets it with the far one, props_layout.js unitMidDistanceFor);
-     * kept under the far switch. Kinds with two levels ignore it. Until it is set: UNIT_MID_FULL.
+     * The switches in metres of a kind with an lod3 (#238; main.js sets them, props_layout.js lod3DistancesFor, by size on
+     * screen): near to medium at `mid`, medium to far at `far`, `mid` < `far`. Kinds with two levels ignore them (setLodDistance).
      */
-    setMidDistance(d) {
-      midDistance = d;
+    setLod3Distances(mid, far) {
+      lod3Mid = mid; lod3Far = far;
       repack();
     },
-    get midDistance() { return midDistance; },
+    get lod3Distances() { return { mid: lod3Mid, far: lod3Far }; },
     /**
      * For prewarm.js (#117): nothing to add since #131. Every pool (each kind, side, look and LOD level, and the
      * outline pools) is made with the view and stays in `group`, hidden while empty, so compiling the scene compiles

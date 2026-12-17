@@ -146,8 +146,8 @@ test('soot rows: a live tank has its own (read only once it has soot), a tank th
 test('LOD with an lod3: near, medium and far at their distances, each switch with a band; a kind without one has no medium level', () => {
   const lod3 = { units: ['light'], buildings: [] };
   const { view, units, drawn, render, x0, z0 } = setup('off', true, { lod3 });
-  view.setLodDistance(300);
-  view.setMidDistance(130);
+  view.setLodDistance(300); // the two-level kinds' switch
+  view.setLod3Distances(130, 220);
   const list = units(4).map((u, i) => ({ ...u, kind: i < 2 ? 'light' : 'heavy' })); // two with three levels, two with two
   view.update(list, 1);
   const cam = new THREE.PerspectiveCamera(30, 1, 1, 5000);
@@ -165,12 +165,12 @@ test('LOD with an lod3: near, medium and far at their distances, each switch wit
   assert.equal(first(131), 'mid');
   assert.equal(first(125), 'mid', 'the medium level stays inside its 5 % band');
   assert.equal(first(120), 'near', 'and goes back to near beyond it');
-  assert.equal(first(299), 'mid');
-  assert.equal(first(305), 'far');
-  assert.equal(first(290), 'far', 'far stays inside its band');
-  assert.equal(first(270), 'mid', 'and returns to medium, not to near');
-  const heavy = levelsAt(200).heavy;
-  assert.ok(heavy === 'near' || heavy === 'far', `a kind without an lod3 never shows a medium level (${heavy})`);
+  assert.equal(first(219), 'mid');
+  assert.equal(first(225), 'far');
+  assert.equal(first(215), 'far', 'far stays inside its band');
+  assert.equal(first(200), 'mid', 'and returns to medium, not to near');
+  assert.equal(levelsAt(250).heavy, 'near', 'a kind without an lod3 keeps its own switch (300 m): no medium level, not the lod3 far one');
+  assert.equal(levelsAt(310).heavy, 'far');
   // the debug switches: far only (0), near only (Infinity)
   view.setLodDistance(0); assert.equal(first(50), 'far');
   view.setLodDistance(Infinity); assert.equal(first(2000), 'near');
