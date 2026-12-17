@@ -608,9 +608,11 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     const down = (e) => {
       if (id !== null) return;
       skip();
+      const control = e.target?.closest?.('button, a, input, [role="button"]');
+      if (control && control !== target_ && target_.contains(control)) return; // the buttons over the hangar stay buttons
       sound.unlock?.();
       id = e.pointerId; last = e.clientX; lastT = e.timeStamp; v = 0; speed = 0; angleTo = null; dragging = true;
-      target_.setPointerCapture?.(id);
+      try { target_.setPointerCapture?.(id); } catch { /* a pointer that is gone already */ }
     };
     const moveH = (e) => {
       if (e.pointerId !== id || move) return;
@@ -628,12 +630,15 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       speed = reduced || e.timeStamp - lastT > 80 ? 0 : v;
       wake();
     };
+    const touch = target_.style.touchAction;
+    target_.style.touchAction = 'none'; // a finger turns the unit; the page does not scroll or zoom under it
     target_.addEventListener('pointerdown', down);
     target_.addEventListener('pointermove', moveH);
     target_.addEventListener('pointerup', up);
     target_.addEventListener('pointercancel', up);
     return () => {
       offAngle();
+      target_.style.touchAction = touch;
       target_.removeEventListener('pointerdown', down);
       target_.removeEventListener('pointermove', moveH);
       target_.removeEventListener('pointerup', up);

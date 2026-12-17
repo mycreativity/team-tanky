@@ -5,10 +5,13 @@ import { rankInfo } from '../../data/ranks.js';
 
 export default {
   route: 'hangar', kind: 'screen', css: new URL('./hangar.css', import.meta.url).href, stage: { frame: 'hub', quiet: false },
-  create({ router, battle, retry }) {
+  create({ router, battle, retry, stage }) {
     const el = h('section', { class: 'hangar', 'aria-label': 'Hangar' });
+    let offTurn = null;
     return {
       el,
+      mount() { offTurn = stage?.turnable?.(el) ?? null; }, // drag the hangar to turn the unit (J03a)
+      unmount() { offTurn?.(); offTurn = null; },
       refresh({ player, conn, busy }) {
         if (!player) { // the first visit, before the server has answered; without a connection this is the first screen (#273 makes J00c)
           el.replaceChildren(h('div', { class: 'j-safe' }, h('div', { class: 'hangar-none' },
