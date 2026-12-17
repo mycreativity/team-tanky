@@ -113,13 +113,14 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderMend, orderUpgrade, orderDeploy } from './match.js';
+import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
+import { baseRules, createBase, danger } from './bot_base.js';
 import { hqSite, pickSite } from './bot_build.js';
 import { pendingCount } from './build.js';
-import { onJob, plannedOf, powerFor } from './jobs.js';
-import { gapOf, mendCost } from './power.js';
+import { plannedOf, powerFor } from './jobs.js';
+import { gapOf, isPieceId } from './power.js';
 import { navOf, orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { orderRepair, repairCost } from './repair.js';
 
@@ -133,7 +134,7 @@ const REPAIR_SAFE = 25; // metres past its range no enemy may be for the bot to 
 const REPAIR_BELOW = 0.4; // health share below which a retreated tank is sent for repair
 const REPAIR_RETRY = 10; // seconds before a refused or finished trip is asked for again
 import { effectiveRange, hasGun, isSoft, orderAttack, rangeOver } from './combat.js';
-import { hqGap } from './hq.js';
+import { hqGap, targetOf } from './hq.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
@@ -170,7 +171,6 @@ const PLACE_DROPPED = 3; // seconds after which an unreported placement counts a
 const SAME_PLACE = 2; // metres within which two places for a building are the same one
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
-const TANK_WORKS_SPARE = 100000; // money left after ordering the Tank Works (a Hare or two, issue #233)
 const PLANT_NEAR = 14; // metres from an own building at most where it puts a Plant: well inside RULES.power.freeCable, so its cable comes by itself
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
 export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the Workshop)
@@ -242,6 +242,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let wsHadAt = -Infinity; // the last think its Workshop stood (or rose)
   let siteAt = -Infinity; // match time before which baseStep looks for no site
   const tried = []; // the places {x, z} it ordered a building on where none has started: not taken again (siteFor)
+  const base = createBase(); // the state of the base rules (bot_base.js, issue #237)
+  let reserve = 0; // money the base rules keep back in this think
   let siteless = false; // the last placement try found no site: no saving until one is found
   let lastWsHp = null, wsId = null; // its Workshop's health at the previous think, and which Workshop that was
   let defendAt = null; // the building {x, z} whose hit started the defence
@@ -322,7 +324,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (!geo) setup(match);
     if (!hqOf(match, side) && !ordered(match, 'hq') && match.time >= hqAt && hasMule(match, side) && match.money[side] >= placeTerms(match, side, 'hq').cost) { // before anything else, from the first step on
       hqAt = match.time + HQ_RETRY;
-      const o = siteFor(match, (skip) => hqSite(match, side, skip));
+      const o = siteFor(match, (skip) => hqSite(match, side, (s) => skip(s) || threatened(match, s)));
       if (o) { decisions++; return [{ ...o, why: 'build' }]; }
     }
     if (match.time + 1e-9 < nextAt) return [];
@@ -396,14 +398,14 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
     }
 
-    const built = baseStep(match, ws, now);
+    const built = baseStep(match, known, now);
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
       const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
-      f.owed += spent; // what baseStep orders in this think is not there to spend
+      f.owed += Math.max(spent, reserve); // what the base rules order in this think or save for is not there to spend
       const mask = maskOf(f), obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
@@ -418,7 +420,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
     const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && finishedOf(match, side, KINDS[t.kind].buyAt) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
-      let purse = match.money[side] - REPAIR_RESERVE - owed(match) - spent; // each repair ordered takes its share, so the bay never waits for money
+      let purse = match.money[side] - REPAIR_RESERVE - owed(match) - Math.max(spent, reserve); // each repair ordered takes its share, so the bay never waits for money
       const pay = [];
       for (const t of hurt) { const c = repairCost(t); if (purse >= c) { purse -= c; pay.push(t); repairRetryAt.set(t.id, now + REPAIR_RETRY); used.add(t.id); } }
       if (pay.length) orders.push({ type: 'repair', ids: pay.map((t) => t.id), why: 'repair' });
@@ -544,31 +546,23 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   /** Whether the side has ordered a building of `kind` that has not started. */
   const ordered = (match, kind) => plannedOf(match, side).some((j) => j.kind === kind);
 
-  /** The building rules the model has no action for (see the header): one order, or null. `ws`: its Workshop, rising or finished. */
-  function baseStep(match, ws, now) {
-    const mules = match.tanks.filter((t) => t.side === side && t.kind === 'salvage' && t.hp > 0);
-    if (!mules.length) return finishedOf(match, side, 'hq') && pendingCount(match, side) === 0 && match.money[side] >= RULES.cost.salvage ? { type: 'buy', kind: 'salvage', why: 'mule' } : null;
-    const left = match.structures.find((s) => s.side === side && !s.ruin && s.built < 1 && !mules.some((t) => t.jobs.some((j) => j.structure === s.id)));
-    if (left && mules.some((t) => !onJob(t))) return { type: 'continue', structure: left.id, why: 'continue' };
-    if (mules.some((t) => !t.jobs.length)) { // a cut cable (issue #234), the first one laid first, one Mule each
-      const cut = match.cables.filter((c) => c.side === side && c.b !== null && liveStructure(match, c.a) && liveStructure(match, c.b)).flatMap((c) => c.pieces)
-        .find((p) => p.hp <= 0 && !mules.some((t) => t.jobs.some((j) => j.type === 'mend' && j.piece === p.id)));
-      if (cut && match.money[side] >= mendCost(cut)) return { type: 'mend', piece: cut.id, why: 'mend' };
+  /** The base rules (bot_base.js) in this think: one order, or null. */
+  function baseStep(match, known, now) {
+    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), canTry: now >= siteAt, site: (kind) => {
+      const far = (s) => kind === 'plant' && !match.structures.some((b) => b.side === side && !b.ruin && gapOf(b, footprint(match.level, kind, s.x, s.z)) <= PLANT_NEAR); // near enough to be joined by itself
+      return siteFor(match, (skip) => pickSite(match, side, kind, STRUCTURES[kind].group === 'turret' ? 'front' : 'behind', (s) => skip(s) || far(s) || danger(known, s, now)));
+    } });
+    reserve = r.reserve;
+    if (r.tried) {
+      siteAt = now + PLACE_RETRY;
+      if (r.tried === 'workshop') siteless = !r.order;
+      if (r.order) placingAt = now;
     }
-    if (placing(now) || now < siteAt || !hqOf(match, side) && !ordered(match, 'hq')) return null;
-    const free = match.money[side] - owed(match);
-    const want = ws && spareOf(match) < RULES.power.use ? !ordered(match, 'plant') && free >= RULES.structure.plant.cost && 'plant' // its power is used up
-      : !ws && !ordered(match, 'workshop') ? wsHadAt === -Infinity && free >= RULES.structure.workshop.cost && 'workshop'
-      : ws?.built >= 1 && !capCount(match.structures, side, 'tankWorks') && !ordered(match, 'tankWorks') && free >= RULES.structure.tankWorks.cost + TANK_WORKS_SPARE && 'tankWorks';
-    if (!want) return null;
-    siteAt = now + PLACE_RETRY;
-    const far = (s) => want === 'plant' && !match.structures.some((b) => b.side === side && !b.ruin && gapOf(b, footprint(match.level, want, s.x, s.z)) <= PLANT_NEAR); // near enough to be joined by itself
-    const o = siteFor(match, (skip) => pickSite(match, side, want, 'behind', (s) => skip(s) || far(s)));
-    if (want === 'workshop') siteless = !o;
-    if (!o) return null;
-    placingAt = now;
-    return { ...o, why: 'build' };
+    return r.order;
   }
+
+  /** Whether an enemy gun it remembers stands near `p`: no place for a building now. */
+  const threatened = (match, p) => danger([...lastSeen.values()], p, match.time);
 
   /** The power to spare for one more building (a Plant that rises or is ordered counts). */
   const spareOf = (match) => powerFor(match, side, 'plant', ownHq(match)).spare;
@@ -988,6 +982,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'place' ? orderBuild(match, bot.side, null, o.kind, o.x, o.z, o.dir) // a site from bot_build.js; any of its Mules
       : o.type === 'continue' ? orderContinue(match, bot.side, null, o.structure)
       : o.type === 'mend' ? orderMend(match, bot.side, null, o.piece)
+      : o.type === 'join' ? orderJoin(match, bot.side, null, o.a, o.b)
       : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
@@ -1030,8 +1025,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       // So is an attack on a tank that left the side's vision since (a player could not order it: lobby.js refuses it).
       const gone = (id) => !match.tanks.some((t) => t.id === id && t.hp > 0);
       const unseen = (id) => { const t = match.tanks.find((k) => k.id === id); return !t || !seesTank(match, bot.side, t); };
-      const targetGone = (id) => (isBuildingId(id) ? !liveStructure(match, id) : gone(id) || unseen(id));
-      const forMule = (o) => o.type === 'place' || o.type === 'continue' || o.type === 'mend'; // its last Mule died: nobody to do it
+      const targetGone = (id) => (isBuildingId(id) || isPieceId(id) ? !targetOf(match, id) : gone(id) || unseen(id));
+      const forMule = (o) => o.type === 'place' || o.type === 'continue' || o.type === 'mend' || o.type === 'join'; // its last Mule died: nobody to do it
       while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (forMule(queue[0]) && !hasMule(match, bot.side)) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
@@ -1049,7 +1044,8 @@ function segDist(p, a, b) {
   const k = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
   return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k);
 }
-function round(v) { return Math.round(v * 100) / 100; }
+/** To the centimetre; never -0, which JSON would send as 0. */
+function round(v) { return Math.round(v * 100) / 100 + 0; }
 /** The unit vector (dx, dz), or (fx, fz) scaled by `sign` when it has no length. */
 function unit(dx, dz, fx, fz, sign = 1) {
   const l = Math.hypot(dx, dz);
