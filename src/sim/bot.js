@@ -230,7 +230,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let defendAt = null; // the building {x, z} whose hit started the defence
   let strikeTarget = null; // the strike's goal: the enemy HQ's id, or the enemy Workshop's
   let lastAction = null, macros = 0; // the macro action of the last tick (ACTIONS), and the macro ticks so far
-  const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity }; // the Scorpion's plan state (artyStep)
+  const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
@@ -376,7 +376,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
-      const ready = artillery ? readyScorpions(match, mine, seenNow, foeHq, fighting) : [];
+      const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
       const mask = maskOf(f), obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
@@ -536,8 +536,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   const artyThreat = (t, seenNow) => seenNow.some((e) => (hasGun(e.kind) || e.kind === 'artillery') && distTo(e, t) <= ARTY_FLEE);
 
   /** The own Scorpions fire_volley would put to work now (see the header): packed, not about to unfold, with a spot to go to, each with its plan. */
-  function readyScorpions(match, mine, seenNow, foeHq, fighting) {
+  function readyScorpions(match, mine, seenNow, fighting) {
     const out = [];
+    if (arty.active) return out; // fire_volley is already in use: artyStep drives it, the mask offers nothing more
     for (const t of mine) {
       if (t.kind !== 'artillery' || t.deploy !== 0 || t.wantDeploy || t.volley || t.path || match.time < arty.fleeUntil || artyThreat(t, seenNow)) continue;
       const plan = artyPlan(match, t, seenNow, fighting);
@@ -595,15 +596,15 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (t.deploy === 0) {
       if (t.wantDeploy || !plan) return;
       const inRange = !!bestAim(match, 'artillery', t, artyFoes(match, seenNow));
-      if (inRange || distTo(t, plan.spot) <= ARTY_AT) { orders.push({ type: 'deploy', ids: [t.id], on: true, why: 'volley' }); arty.deployedAt = now; arty.idleSince = null; }
-      else if (now - arty.sentAt >= ARTY_RESEND) { arty.sentAt = now; orders.push({ type: 'move', ids: [t.id], x: round(plan.spot.x), z: round(plan.spot.z), why: 'arty-spot', kind: 'arty' }); }
+      if (inRange || distTo(t, plan.spot) <= ARTY_AT || (arty.goal && distTo(t, arty.goal) <= ARTY_AT)) { orders.push({ type: 'deploy', ids: [t.id], on: true, why: 'volley' }); arty.deployedAt = now; arty.idleSince = null; arty.goal = null; }
+      else if (now - arty.sentAt >= ARTY_RESEND) { arty.sentAt = now; arty.goal = plan.spot; orders.push({ type: 'move', ids: [t.id], x: round(plan.spot.x), z: round(plan.spot.z), why: 'arty-spot', kind: 'arty' }); }
       return;
     }
     const pick = t.autoPick;
     if (!pick || pick.id !== null || pick.wait !== 'none') { arty.idleSince = null; return; } // a target, or fast ones that may stop: it stays
     arty.idleSince ??= now;
     if (now - arty.idleSince >= ARTY_IDLE && now - arty.deployedAt >= ARTY_SETTLE && plan && distTo(t, plan.spot) > ARTY_MOVE && now - arty.sentAt >= ARTY_RESEND) {
-      arty.sentAt = now; arty.idleSince = null;
+      arty.sentAt = now; arty.idleSince = null; arty.goal = plan.spot;
       orders.push({ type: 'move', ids: [t.id], x: round(plan.spot.x), z: round(plan.spot.z), why: 'arty-spot', kind: 'arty' }); // the route folds it first
     }
   }

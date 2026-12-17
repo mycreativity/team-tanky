@@ -77,7 +77,7 @@ const SALVAGE = {
 const ARTILLERY = {
   accuracy: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
   accuracyFalloff: `Not used: the ${U.artillery}'s rockets do not roll a hit chance, they scatter (spreadBase, spreadPerM).`,
-  salvo: `Rockets in one volley (the ${U.artillery}'s burst). Owner: 2. Higher: each fire order does more.`,
+  salvo: `Rockets in one volley (the ${U.artillery}'s burst). Owner: 2. Higher: each volley does more.`,
   salvoGap: 'Seconds between two rockets of a volley. Higher: a slower ripple; 0: all at once.',
   moveFire: `Not used: the ${U.artillery} fires only deployed, standing still.`,
   hp: `Health of the ${U.artillery}. Weaker than a ${U.light}: it must stay behind the line, escorted.`,
