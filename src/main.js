@@ -112,7 +112,7 @@ import { createCameraRig } from './render/camera_rig.js';
 import { createDrift, driftPath, driftStops } from './render/drift.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { viewYaw } from './render/view_yaw.js';
-import { FIELD_OVERHANG, FIELD_MARGIN } from './render/camera_math.js';
+import { FIELD_OVERHANG } from './render/camera_math.js';
 import { projectInto, projectToScreen } from './render/screen_point.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
@@ -597,9 +597,8 @@ async function main() {
   const rig = createCameraRig(size.width / size.height, bounds, {
     focusY: meanLandHeight(level),
     focusBounds: level.field ?? bounds, // the focus stays on the level, or on its field
-    overhang: level.field ? FIELD_OVERHANG : undefined, // and a wide view is filled with the field
+    overhang: level.field ? FIELD_OVERHANG : undefined, // and the view stops just past the field's edge
     minViewWidth: zoom.min, maxViewWidth: zoom.max,
-    margin: level.field ? FIELD_MARGIN : undefined, // nor does it get much wider than the field
     yaw: viewYaw(level, sandbox ? play.side : null), // online the seat is not known yet (turnView)
     ground: createCameraGround(level, propShapes(level.props, profileOf)),
   });
@@ -669,7 +668,7 @@ async function main() {
     if (on) {
       if (!aimView.returning) { aimView.x = rig.focus.x; aimView.z = rig.focus.z; aimView.w = rig.viewWidth; }
       aimView.returning = false;
-      rig.liftWidthCap(true); // a phone's 350 m limit is lifted while aiming: the whole island (camera_rig.js)
+      rig.liftWidthCap(true); // the widest zoom is lifted while aiming: the whole island (camera_rig.js)
       glideTo(level.minX + level.width / 2, level.minZ + level.depth / 2, rig.maxViewWidth, AIM_GLIDE_S);
     } else {
       aimView.returning = true; // the limit stays lifted until the glide back ends: the view it left was inside it

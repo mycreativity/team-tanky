@@ -7,8 +7,8 @@
 // Limits: viewWidth from MIN_VIEW_WIDTH (or opts.minViewWidth) to whatever shows all of
 // `bounds` at the current aspect ratio, but never more than opts.maxViewWidth (a phone: 350 m,
 // quality.js ZOOM_LIMITS); the focus stays inside `focusBounds` (the bounding rectangle of the
-// land), or inside `bounds` when that is not given; with opts.overhang its range across the screen
-// also shrinks as the view widens (camera_math.js focusRange), so a wide view is filled with the field. The limits are on viewWidth as set by
+// land), or inside `bounds` when that is not given; with opts.overhang its range also shrinks as the view widens, on all four
+// sides (camera_math.js focusRange), so panning stops where the screen's edge is just past the field's. The limits are on viewWidth as set by
 // panning, zooming and ?view=; the clearance below never changes it.
 //
 // Focus height and clearance (with opts.ground, camera_ground.js): from FOLLOW_NONE (130 m,
@@ -44,12 +44,11 @@ const CLEARANCE_STEPS = 6; // rounds of backing away (each one can only move the
  * @param {number} aspect width / height of the viewport
  * @param {{minX, minZ, maxX, maxZ}} bounds the area the overview shows in full
  * @param {{focusY?: number, focusBounds?: {minX, minZ, maxX, maxZ}, minViewWidth?: number,
- *   maxViewWidth?: number, overhang?: number, margin?: number, yaw?: number, ground?: {height(x, z, r): number, ceiling(x, z, r): number, top: number}}} [opts]
+ *   maxViewWidth?: number, overhang?: {side: number, ahead: number, behind: number}, yaw?: number, ground?: {height(x, z, r): number, ceiling(x, z, r): number, top: number}}} [opts]
  *   height of the focus plane at wide zoom (default 0), the rectangle the focus stays in
  *   (default bounds), the zoom limits in metres of view width (default MIN_VIEW_WIDTH and the
- *   width that shows all of bounds), how far beside focusBounds
- *   the view's centre line may reach (metres; default: no limit), how much wider than focusBounds' extent across the screen
- *   the view may get (metres; default: no limit), the yaw at the start (default 0), and the level's ground (camera_ground.js; without it the
+ *   width that shows all of bounds), how far past focusBounds
+ *   the view may reach on each side (metres, on the screen's middle row and column; default: no limit), the yaw at the start (default 0), and the level's ground (camera_ground.js; without it the
  *   focus plane is always focusY and nothing keeps the camera clear of the ground)
  */
 export function createCameraRig(aspect, bounds, opts = {}) {
@@ -57,25 +56,26 @@ export function createCameraRig(aspect, bounds, opts = {}) {
   const ground = opts.ground ?? null;
   const fb = opts.focusBounds ?? bounds;
   const minWidth = opts.minViewWidth > 0 ? opts.minViewWidth : MIN_VIEW_WIDTH;
-  const overhang = opts.overhang ?? Infinity;
+  const overhang = opts.overhang ?? null;
   const widthCap = opts.maxViewWidth > 0 ? opts.maxViewWidth : Infinity;
   const camera = new THREE.PerspectiveCamera(VFOV, aspect, 1, 1000);
   let yaw = opts.yaw ?? 0;
   let axes = viewAxes(yaw); // forward (fx, fz) and screen right (rx, rz) on the ground
   camera.rotation.set(-TILT, yaw, 0, 'YXZ');
-  const margin = opts.margin ?? Infinity;
   let maxViewWidth = DEFAULT_VIEW_WIDTH;
   let capLifted = false; // liftWidthCap
   let focusY = baseY; // the focus height of the current placement
   let liftedDistance = 0; // the camera's real distance from the focus (at least viewDistance())
 
-  /** True when the screen's width runs along x, false when it runs along z. */
-  const acrossX = () => Math.abs(axes.rx) > Math.abs(axes.rz);
+  /** How far ahead of and behind the focus the ground shows on the screen's middle column, with the camera at distance d. */
+  function groundReach(d) {
+    const up = d * SIN_T, back = d * COS_T, half = (VFOV / 2) * Math.PI / 180;
+    return { ahead: up / Math.tan(TILT - half) - back, behind: back - up / Math.tan(TILT + half) };
+  }
   /** The widest view at the current aspect and yaw. */
   function widest() {
     if (capLifted) return fitWidth();
-    const extent = acrossX() ? fb.maxX - fb.minX : fb.maxZ - fb.minZ;
-    return Math.max(minWidth, Math.min(fitWidth(), widthCap, extent + margin));
+    return Math.max(minWidth, Math.min(fitWidth(), widthCap));
   }
   /** Metres of view width per metre of distance at the current aspect. */
   const widthPerDistance = () => 2 * camera.aspect * TAN_HALF_VFOV;
@@ -121,7 +121,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
     },
 
     /**
-     * Lifts opts.maxViewWidth (a phone's 350 m) and opts.margin while `on`, so the whole of `bounds` fits: a Scorpion aiming (story 01, owner
+     * Lifts opts.maxViewWidth while `on`, so the whole of `bounds` fits: a Scorpion aiming (story 01, owner
      * 10 December 2026: the whole island in view). Off again, the view is clamped back at the next update().
      */
     liftWidthCap(on) {
@@ -195,12 +195,19 @@ export function createCameraRig(aspect, bounds, opts = {}) {
     /** Applies the limits and moves the camera. */
     update() {
       rig.viewWidth = clamp(rig.viewWidth, minWidth, maxViewWidth);
-      const across = acrossX();
-      const w = rig.viewWidth;
-      const [x0, x1] = across && overhang < Infinity ? focusRange(fb.minX, fb.maxX, w, overhang) : [fb.minX, fb.maxX];
-      const [z0, z1] = !across && overhang < Infinity ? focusRange(fb.minZ, fb.maxZ, w, overhang) : [fb.minZ, fb.maxZ];
-      rig.focus.x = clamp(rig.focus.x, x0, x1);
-      rig.focus.z = clamp(rig.focus.z, z0, z1);
+      if (overhang) {
+        const reached = groundReach(rig.viewDistance());
+        const half = rig.viewWidth / 2 - overhang.side, ahead = reached.ahead - overhang.ahead, behind = reached.behind - overhang.behind;
+        // Towards the lower and the higher end of each axis: half the width across the screen, the reach along the view.
+        const reach = (f) => (Math.abs(f) < 0.5 ? [half, half] : f > 0 ? [behind, ahead] : [ahead, behind]);
+        const [x0, x1] = focusRange(fb.minX, fb.maxX, ...reach(axes.fx));
+        const [z0, z1] = focusRange(fb.minZ, fb.maxZ, ...reach(axes.fz));
+        rig.focus.x = clamp(rig.focus.x, x0, x1);
+        rig.focus.z = clamp(rig.focus.z, z0, z1);
+      } else {
+        rig.focus.x = clamp(rig.focus.x, fb.minX, fb.maxX);
+        rig.focus.z = clamp(rig.focus.z, fb.minZ, fb.maxZ);
+      }
       focusY = focusHeightAt(rig.focus.x, rig.focus.z, rig.viewWidth);
       liftedDistance = clearDistance(rig.viewDistance());
       placeCamera(liftedDistance, focusY);
