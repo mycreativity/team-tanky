@@ -2,12 +2,12 @@
 Spec-2026-12-16-mule-builder-design, "The field"). Made from island_04's script (issue #219): the same land, every
 coordinate moved by SHIFT, its coast and sea replaced by slopes.
 
-A field of about 410 x 245 m in a level of 436 x 272 m that begins at (14, 12). All round it stands a narrow rim, a slope too
-steep to drive (RIM_TAN, at least 2.1; navigation's limit is 0.95): that is the border, nothing else closes the valley. It
-rises 7.8 to about 12 m, lowest behind each start, and drops again on its far side, so that it is a ridge of bare rock from
-both sides; 10 to 12 m beyond its foot the level ends (more where the field bends inwards).
-A dry riverbed runs from a gully in the
-north slope to one in the south slope and divides grassland with mud pools in the west from desert with an oasis and
+A field of about 410 x 245 m in a level of 420 x 256 m that begins at (24, 20). Its rim is an edge, not a part of the
+field: 4 to 5.5 m from the foot, the level ends. One steep face (RIM_LEAST metres, at least three times as steep as
+navigation's limit of 0.95) goes up to a flat top of bare rock; the page draws the ground beyond the level on at that height.
+The face closes the valley, nothing else does; the rock paint keeps every unit off the top.
+A dry riverbed runs across it, narrows and rises at both ends and
+stops there under a rockfall; it divides grassland with mud pools in the west from desert with an oasis and
 a salt flat in the east. Everything in the field can be driven over, except props, buildings and the parapet of the
 Old Bridge. Nothing is symmetric; the two sides are kept equal by measuring (tests/valley_01.test.js).
 
@@ -51,10 +51,10 @@ import numpy as np
 
 from kit import landforms as lf
 from level_lib import HEIGHT_CELL, smoothstep
-from island_lib import closed_spline, land_mask, signed_distance, wander
+from island_lib import land_mask, signed_distance, wander
 
-SIZE = (436, 272)
-ORIGIN = (14, 12)  # even: the navigation nodes stay on even metres
+SIZE = (420, 256)
+ORIGIN = (24, 20)  # even: the navigation nodes stay on even metres
 NAME = "valley_01"
 SHIFT = (40.0, 16.0)  # metres: a place here + SHIFT is the same place on island_04
 FIELD = (25, 435, 25, 270)  # level.json "field": the drivable rectangle, min x, max x, min z, max z
@@ -63,26 +63,14 @@ PLAIN = 3.1  # metres above the water level, under the swells and the dunes
 HQ_WEST, HQ_EAST = (72.0, 136.0), (390.0, 156.0)  # the start points
 VILLAGE = (231.0, 144.0)
 
-# The foot of the slopes, walked with the field on the left (west side southwards). Bays and spurs, no straight side;
-# the two tongues at the riverbed's ends are its gullies.
-OUTLINE = [
-    (33, 116), (28, 150), (34, 184), (27, 216), (38, 246), (66, 262), (104, 258), (142, 270), (182, 263), (212, 266),
-    (226, 274), (232, 280), (242, 280), (250, 271), (288, 261), (326, 271), (366, 263), (402, 267), (427, 247),
-    (438, 214), (431, 182), (438, 152), (433, 122), (438, 90), (427, 57), (400, 36), (366, 24), (328, 32), (292, 23),
-    (254, 29), (234, 23), (227, 14), (215, 14), (207, 25), (176, 29), (140, 22), (102, 31), (64, 27), (39, 47), (27, 80),
-]
-
 # -- the slopes -------------------------------------------------------------------------------
-RIM_WIDTH = (10.5, 12.5)  # metres from the foot to the level's edge where the field comes nearest to it
-RIM_TAN = (2.1, 2.8)  # metres up per metre from foot to crest. Navigation stops at 0.95, on ground smoothed over 6 m; the ground
-# shader draws rock from about 1.5 upwards whatever the paint (terrain_view.js)
-RIM_FOOT, RIM_CREST = 0.8, 0.8  # metres over which the face begins, metres of height over which it rounds off
-RIM_LEAST = 7.8  # metres of rise, nowhere less: a lower face is too thin for navigation's smoothing to see
-RIM_VARY = 2.6  # metres it rises more, at most: none behind the starts, half in the north and the east (the low sun throws their shadow on the field)
-RIM_CLEFT = 1.8  # metres the face steps back in its clefts
+RIM_WIDTH = (4.2, 5.4)  # metres from the foot to the level's edge, wandering: the rim is an edge, not a part of the field
+RIM_CORNER = 15.0  # metres: the field's corners are round
+RIM_RUN = (1.5, 1.9)  # metres from foot to crest
+RIM_LEAST = 5.8  # metres of rise, nowhere less: a lower face is too thin for navigation's smoothing (a 4 m box) to see
+RIM_FLAT = (12, 10)  # metres along the edge over which the top takes the highest foot, and over which that is smoothed
 RIM_APRON = 1.2  # metres the field rises to the foot, over its last 13 m
-FAN = (2.8, 9.0)  # metres the scree fans rise, and over how many
-RIDGE, RIDGE_DROP = 3.2, 4.5  # metres from the crest to the rim's far side, metres it drops there
+MOUTH = (15.0, 1.7, 3.2)  # the riverbed's ends: over how many metres it rises and narrows, metres it rises, half its width at the foot
 
 # -- the riverbed, north to south ------------------------------------------------------------
 BRIDGE = (236.0, 58.0)  # the deck's middle; the deck runs along x (rot 0), 22 m long
@@ -189,10 +177,15 @@ GROUND_CONTRAST = {"sand_wet": 0.06, "rock": 0.6}  # its texture is long straigh
 RIPPLES = [(364.0, 123.0, 15.0, 9.0, 0.5, 1.9), (424.0, 122.0, 10.0, 17.0, -0.5, 3.1), (326.0, 190.0, 17.0, 8.0, 0.15, 2.2),
            (292.0, 76.0, 13.0, 8.0, -0.3, 2.0), (358.0, 195.0, 9.0, 6.0, 1.1, 1.7), (412.0, 238.0, 13.0, 9.0, 0.7, 2.3),
            (394.0, 48.0, 12.0, 8.0, -0.4, 2.1)]
+# The rockfall at each end of the riverbed: metres from the level's edge, how many, kinds, scale.
+ROCKFALL = [(1.2, 2.6, 4, lf.BOULDERS, (1.4, 2.0)), (5.0, 6.6, 4, ["rock_coast_a", "rock_tor_c"], (0.55, 0.75)),
+            (7.5, 9.0, 2, ["rock_coast_b", "rock_coast_a"], (0.55, 0.7)), (6.0, 12.0, 6, lf.BOULDERS, (1.3, 2.0)),
+            (12.0, 21.0, 5, lf.BOULDERS, (0.9, 1.5))]
 # The small props that stay: every one at least so large, and this share of the rest (World.worth).
 KEEP = {"stone": (1.1, 0.34), "boulder": (0.9, 0.35), "pebbles": (9.0, 0.35), "tuft": (9.0, 0.5), "bush": (0.6, 0.85)}
 # One bush or stone in each stretch that this leaves bare (no 20 x 20 m of open land is empty).
-LONE = [(386, 45, "bush_b"), (128, 115, "bush_a"), (167, 124, "bush_c"), (355, 136, "stone_b"), (153, 123, "bush_b"), (159, 180, "bush_b"), (315, 224, "stone_a"), (342, 232, "stone_c"), (283, 160, "bush_a"), (360, 219, "stone_b"), (390, 244, "bush_c")]
+LONE = [(386, 45, "bush_b"), (128, 115, "bush_a"), (167, 124, "bush_c"), (355, 136, "stone_b"), (153, 123, "bush_b"), (159, 180, "bush_b"), (315, 224, "stone_a"), (342, 232, "stone_c"), (283, 160, "bush_a"), (360, 219, "stone_b"), (390, 244, "bush_c"),
+        (91, 41, "bush_b"), (183, 131, "stone_b"), (371, 225, "bush_a"), (90, 232, "bush_c"), (125, 156, "bush_a"), (44, 216, "bush_c"), (354, 231, "stone_c")]
 YARD = 15.0  # metres of packed earth round an HQ, where no ripples lie
 
 OPENING_VIEW = (236.0, 136.0, 150.0)
@@ -227,8 +220,7 @@ class World:
         self.level = level
         self.X, self.Z = level.grid_xz()
         self.PX, self.PZ = self.X + SHIFT[0], self.Z + SHIFT[1]  # where the patterns are read (see the header)
-        loop = wander(closed_spline(OUTLINE, 1.0), seed=2270, slow=4.4, fast=2.0, slow_size=34.0, fast_size=12.0)
-        self.loop = loop = self.inset(loop)
+        self.loop = loop = self.outline()
         self.s = signed_distance(level, land_mask(level, loop))  # metres inside the field's edge, negative on the slopes
         line = lf.smooth_line(RIVER, 1.0)
         patch = lf._Patch(level, *ORIGIN, ORIGIN[0] + SIZE[0], ORIGIN[1] + SIZE[1])
@@ -237,16 +229,22 @@ class World:
         self.des = self.desert_share()
 
     @staticmethod
-    def inset(loop):
-        """The outline, nowhere nearer to the level's edge than the rim is wide (RIM_WIDTH, wandering a little), a point a metre."""
-        wide = RIM_WIDTH[0] + (RIM_WIDTH[1] - RIM_WIDTH[0]) * (0.5 + 0.5 * np.sin(0.11 * np.arange(len(loop)) + 2.0 * np.sin(0.037 * np.arange(len(loop)))))
-        lo, hi = np.array(ORIGIN), np.array(ORIGIN) + np.array(SIZE)
-        loop = np.clip(loop, lo + wide[:, None], hi - wide[:, None])
-        loop = loop[np.hypot(*(loop - np.roll(loop, 1, axis=0)).T) > 1e-6]
-        ring = np.vstack([loop, loop[:1]])
+    def outline():
+        """The foot of the rim, a point a metre, the field on the left (the west side southwards): the level's edge, RIM_WIDTH
+        inside it, with round corners."""
+        (x0, z0), (w, d), c, m = ORIGIN, SIZE, RIM_CORNER, sum(RIM_WIDTH) / 2.0
+        x0, z0, x1, z1 = x0 + m, z0 + m, x0 + w - m, z0 + d - m
+        turn = np.linspace(0.0, math.pi / 2.0, 25)
+        ring = np.vstack([np.stack([x + c * np.cos(turn * -1.0 + a), z + c * np.sin(turn * -1.0 + a)], axis=1) for x, z, a in
+                          ((x0 + c, z1 - c, math.pi), (x1 - c, z1 - c, math.pi / 2.0), (x1 - c, z0 + c, 0.0), (x0 + c, z0 + c, -math.pi / 2.0))])
+        ring = np.vstack([ring, ring[:1]])
         t = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(ring, axis=0).T))])
         at = np.linspace(0.0, t[-1], int(t[-1]), endpoint=False)
-        return np.stack([np.interp(at, t, ring[:, 0]), np.interp(at, t, ring[:, 1])], axis=1)
+        loop = np.stack([np.interp(at, t, ring[:, 0]), np.interp(at, t, ring[:, 1])], axis=1)
+        half = (RIM_WIDTH[1] - RIM_WIDTH[0]) / 2.0
+        loop = wander(loop, seed=2270, slow=1.1 * half, fast=1.1 * half, slow_size=30.0, fast_size=7.0)
+        lo, hi = np.array(ORIGIN) + RIM_WIDTH[0], np.array(ORIGIN) + np.array(SIZE) - RIM_WIDTH[0]
+        return np.clip(loop, lo, hi)
 
     def near(self, p):
         return np.hypot(self.X - p[0], self.Z - p[1])
@@ -501,99 +499,45 @@ class World:
     # -- the slopes ------------------------------------------------------------------------------------
 
     def rim(self):
-        """The border: from the outline outwards the ground rises at RIM_TAN to a crest, with broken ground beyond it to
-        the level's edge. The outline wanders, the face does not: its height is a function of the true distance to the
-        outline, so it is nowhere flatter than RIM_TAN's lower end. Ribs and clefts only shift it along its own normal, and
-        the first step alone is RIM_LEAST high. tests/valley_01.test.js holds it shut for slopes up to 1.4."""
+        """The border: one steep face from the outline up to a flat top at the level's edge, a few metres further. The page
+        draws the edge's height on beyond it, so that is the plateau. The top is level over long stretches: the highest
+        foot near by plus RIM_LEAST. No unit fits on it (the face is too steep, the top is bare rock to navigation)."""
         level = self.level
-        e = -self.s
-        # The noise along the face is read on a smoothed outline: on the wandering one the nearest point jumps close behind
-        # every small bay, and the jump shows as a straight crack.
-        even = sum(np.roll(self.loop, k, axis=0) for k in range(-13, 14)) / 27.0
-        closed = np.vstack([even, even[:1]])
-        F = lf._LineField(lf._Patch(level, *ORIGIN, ORIGIN[0] + SIZE[0], ORIGIN[1] + SIZE[1]), closed, 70.0, blur=False)
+        line = np.vstack([self.loop, self.loop[:1]])
+        F = lf._LineField(lf._Patch(level, *ORIGIN, ORIGIN[0] + SIZE[0], ORIGIN[1] + SIZE[1]), line, 60.0, blur=False)
+        e = self.rim_e = -self.s
+        self.rim_start = 1.0 - np.minimum(smoothstep(45.0, 105.0, np.hypot(self.X - 25.0, self.Z - HQ_WEST[1])),
+                                          smoothstep(45.0, 105.0, np.hypot(self.X - 435.0, self.Z - HQ_EAST[1])))
+        # The riverbed runs out: it rises and narrows between its banks over its last metres.
+        long, lift, half = MOUTH
+        end = smoothstep(long, 0.0, self.s)
+        across = np.abs(self.R.s)
+        wide = half + (RIVER_HALF + 1.0 - half) * (1.0 - end)
+        bank = smoothstep(wide, wide + 4.0, across + 1.2 * self.noise("mouth", 5.0, 2)) * smoothstep(24.0, 13.0, across)
+        near = smoothstep(24.0, 15.0, across)
+        ground = level.height + RIM_APRON * smoothstep(13.0, 0.0, self.s) + end * near * (lift + 1.2 * bank)
+        foot = np.array([ground[node(x, z)] for x, z in self.loop])
+        most = np.max([np.roll(foot, k) for k in range(-RIM_FLAT[0], RIM_FLAT[0] + 1)], axis=0)
+        top = np.mean([np.roll(most, k) for k in range(-RIM_FLAT[1], RIM_FLAT[1] + 1)], axis=0) + RIM_LEAST
+        top = np.interp(F.t, F.cum, np.append(top, top[0]))
+        run = RIM_RUN[0] + (RIM_RUN[1] - RIM_RUN[0]) * (0.5 + 0.5 * np.sin(F.t / 5.0 + 2.5 * np.sin(F.t / 13.0)))
+        k = np.clip(e / run, 0.0, 1.0)
+        level.raise_grid(ground + (top - ground) * k, "set")
+        self.rim_run = run
+        self.rim_paint(e - run)
 
-        def along(name, size, octaves=2):  # noise that is constant from foot to crest
-            return lf.fbm(F.qx + SHIFT[0], F.qz + SHIFT[1], lf.Rand(2271, name).seed(), size, octaves)
-
-        ribs = np.clip(0.5 + 1.4 * along("ribs", 7.0) + 0.7 * along("ribs fine", 3.0), 0.0, 1.6)
-        gully = np.exp(-(self.R.s / 9.0) ** 2)
-        start = 1.0 - np.minimum(smoothstep(45.0, 105.0, np.hypot(self.X - 25.0, self.Z - HQ_WEST[1])),
-                                 smoothstep(45.0, 105.0, np.hypot(self.X - 435.0, self.Z - HQ_EAST[1])))
-        shade = smoothstep(0.5, 0.85, np.maximum((147.0 - self.Z) / 122.0, (self.X - 230.0) / 205.0))
-        # Clefts: the whole profile steps back there, which only makes it steeper.
-        cleft = RIM_CLEFT * smoothstep(0.04, 0.4, along("clefts", 14.0)) * (1.0 - gully)
-        e = e - cleft
-        bare = smoothstep(-0.12, 0.16, along("bare", 34.0))  # 0 soft, 1 bare rock
-        tan = RIM_TAN[0] + (RIM_TAN[1] - RIM_TAN[0]) * bare
-        more = RIM_VARY * (0.5 + 0.5 * np.tanh((along("rim", 46.0) + 0.5 * along("rim 2", 17.0)) / 0.22))
-        more = more * (1.0 - 0.5 * shade) * (1.0 - start) * (1.0 - gully)
-        block, seam = self.blocks(3.2)
-        top = RIM_LEAST + more + 1.3 * block * smoothstep(-0.25, 0.05, along("broken", 21.0))
-        run = np.clip(e, 0.0, None)
-        run = np.where(run < RIM_FOOT, run * run / (2.0 * RIM_FOOT), run - RIM_FOOT / 2.0)
-        face = tan * (run + ribs * smoothstep(0.0, 3.0, e))
-        width = (RIM_LEAST + more) / tan
-        # A ridge, not a plateau: it drops again on its far side, which is what the players behind it look at.
-        back = np.clip(e - width, 0.0, None)
-        edge = RIDGE + 3.0 * self.noise("ridge", 9.0, 2)
-        low = RIM_LEAST - RIDGE_DROP + 0.8 * self.noise("rim far", 30.0, 2)
-        # Low along the whole of the level's edge: the page draws the edge's height on beyond it.
-        brink = np.minimum(np.minimum(self.X - ORIGIN[0], ORIGIN[0] + SIZE[0] - self.X), np.minimum(self.Z - ORIGIN[1], ORIGIN[1] + SIZE[1] - self.Z))
-        crest = top + (low - top) * np.maximum(smoothstep(edge, edge + 3.0, back), smoothstep(3.6, 0.6, brink))
-        h = np.clip(0.5 + 0.5 * (crest - face) / RIM_CREST, 0.0, 1.0)  # the lower of the two, rounded off
-        rise = crest * (1.0 - h) + face * h - RIM_CREST * h * (1.0 - h)
-        dry = 1.0 - smoothstep(0.1, 0.6, self.in_bed)
-        # Scree fans lie on the field in front of the face and lift it, so they make no way up.
-        self.fan = smoothstep(0.08, 0.4, along("fans", 24.0)) * dry * (1.0 - gully)
-        fan = FAN[0] * self.fan * smoothstep(FAN[1], 0.0, self.s + cleft)
-        apron = RIM_APRON * smoothstep(13.0, 0.0, self.s) * dry
-        level.raise_grid(apron + fan + np.where(e > 0.0, rise, 0.0))
-        self.rim_e, self.rim_width, self.rim_start, self.rim_cleft = e, width, start, cleft
-        self.rim_paint(e, width, bare, gully, shade, ribs, seam)
-
-    def blocks(self, size):
-        """Broken slabs about `size` metres across: (0..1 for every slab, 1 in the seams between them)."""
-        x = (self.PX + 1.2 * self.noise("slabs x", 5.0, 2)) / size
-        z = (self.PZ + 1.2 * self.noise("slabs z", 5.0, 2)) / size
-        i, j = np.floor(x), np.floor(z)
-        a, b, v = np.full(x.shape, 9.0), np.full(x.shape, 9.0), np.zeros(x.shape)
-        for dj in (-1, 0, 1):
-            for di in (-1, 0, 1):
-                ci, cj = (i + di).astype(np.int64), (j + dj).astype(np.int64)
-                d = np.hypot(x - ci - 0.5 - 0.42 * lf._lattice(ci, cj, 4473), z - cj - 0.5 - 0.42 * lf._lattice(ci, cj, 4474))
-                v = np.where(d < a, 0.5 + 0.5 * lf._lattice(ci, cj, 4475), v)
-                b = np.where(d < a, a, np.minimum(b, d))
-                a = np.minimum(a, d)
-        return np.clip(v, 0.0, 1.0), 1.0 - smoothstep(0.04, 0.16, b - a)
-
-    def rim_paint(self, e, width, bare, gully, shade, ribs, seam):
-        """Rock where the face is bare, earth in its runnels, scree at its foot; from the crest to the
-        level's edge rock in slabs with bare earth in the seams, not the field's own grass or sand."""
+    def rim_paint(self, up):
+        """Bare rock from the foot to the level's edge, over it dry grass and earth in the west, sand and earth in the east; loose
+        earth at the foot."""
         level = self.level
         n, fine = self.noise("rim paint", 13.0, 3), self.noise("rim fine", 3.5, 3)
-        broad = self.noise("rim broad", 30.0, 2)
-        up = e - width
-        # Bare earth on the face and in patches round it, not as a seam along its edges.
-        face = smoothstep(-1.0, 1.2, e + 2.0 * n + 1.2 * fine) * (1.0 - smoothstep(-1.5, 1.5, up + 4.0 * n + 1.6 * fine))
-        loose = smoothstep(-7.0, 0.0, e) * (1.0 - smoothstep(0.0, 8.0, up)) * smoothstep(0.02, 0.24, broad + 0.6 * n)
-        level.paint_grid("earth", np.maximum(0.8 * face, 0.75 * loose))
-        # Rock on the ribs and in broad bare stretches; between them dry grass in the west, slid sand in the east.
-        rock = smoothstep(0.35, 0.65, bare + 0.8 * n + 0.5 * fine + 0.2 * (ribs - 0.75)) * (1.0 - 0.6 * gully)
-        soft = face * (1.0 - rock)
-        level.paint_grid("grass_dry", 0.8 * soft * (1.0 - self.des) * smoothstep(-0.2, 0.15, fine - 0.5 * n))
-        level.paint_grid("sand", 0.7 * soft * self.des * smoothstep(-0.2, 0.15, fine - 0.5 * n))
-        level.paint_grid("rock", face * (0.08 + 0.84 * rock))
-        # The faces in shade: bands of pale sand and dust, or they come out nearly black.
-        self.light_face = face * shade * smoothstep(-0.3, 0.05, fine + 0.4 * n)
-        self.soft_face = np.maximum(soft, self.light_face)
-        # Scree.
-        scree = self.fan * smoothstep(FAN[1], 3.0, -e + 2.5 * n) * (1.0 - smoothstep(0.0, 3.0, e))
-        level.paint_grid("earth", 0.75 * scree)
-        level.paint_grid("rock", 0.36 * scree * smoothstep(-0.1, 0.15, fine))
-        over = smoothstep(-1.2, 0.3, up + 1.5 * fine)
-        level.paint_grid("earth", 0.95 * over)
-        level.paint_grid("rock", 0.92 * over * (1.0 - 0.85 * seam) * np.maximum(self.rim_start, smoothstep(-0.35, -0.05, broad + 0.5 * n)))
+        level.paint_grid("earth", 0.8 * smoothstep(-2.6, -0.2, self.rim_e + 2.2 * n + 1.5 * fine))
+        on = self.rim_e > 0.4
+        rock = 0.68 + 0.24 * (1.0 - smoothstep(-0.3, 0.7, up + 2.0 * fine))  # over half of it: a rock floor stops every unit
+        dry = (1.0 - rock) * np.clip(0.5 + 1.2 * n, 0.15, 0.85)
+        paint = np.zeros_like(level.ground)
+        paint[..., 7], paint[..., 1], paint[..., 5], paint[..., 2] = rock, dry * (1.0 - self.des), dry * self.des, 1.0 - rock - dry
+        level.ground[...] = np.where(on[..., None], paint, level.ground)
 
     # -- village, bridge, roads --------------------------------------------------------------------------------
 
@@ -681,27 +625,32 @@ class World:
             self.put(kind, x, z, rot, scale, tint)
 
     def rim_stones(self):
-        """Large rocks on the crest and some at the foot, few and far between: the ground draws the rest of the rim."""
+        """Some large rocks on the crest, more behind the starts, and a rockfall at both ends of the riverbed."""
         level, r, loop = self.level, lf.Rand(2272, "rim stones"), self.loop
         out = np.roll(loop, -3, axis=0) - np.roll(loop, 3, axis=0)
-        out = np.stack([-out[:, 1], out[:, 0]], axis=1) / np.maximum(np.hypot(out[:, 0], out[:, 1]), 1e-6)[:, None]
+        out = np.stack([-out[:, 1], out[:, 0]], axis=1) / np.hypot(out[:, 0], out[:, 1])[:, None]
 
-        def put(kinds, t, off, scale, clear, lift):
-            k = int(round(t)) % len(loop)
-            x, z = loop[k] + out[k] * off
-            if level.inside(x, z) and lf._free(level, x, z, clear):
-                level.place(r.choice(kinds), x, z, r.angle(), scale, DESERT_TINT if self.warm(x, z) > 0.4 else None, lift=lift)
+        def put(kinds, x, z, scale):
+            if level.inside(x, z):
+                kind = r.choice(kinds)
+                level.place(kind, x, z, r.angle(), scale, DESERT_TINT if self.warm(x, z) > 0.4 else None, lift=-0.4 if kind.startswith("rock") else -0.3)
 
         t = 6.0
         while t < len(loop) - 8.0:
-            at = node(*loop[int(t)])
-            first = self.rim_cleft[at] + self.rim_width[at]
-            put(lf.COAST_ROCKS + ["rock_tor_c"], t, first + r.uniform(1.8, 3.2), r.uniform(0.45, 0.7), 1.0, -0.4)
-            if r.random() < 0.4:
-                put(lf.BOULDERS, t + r.uniform(3.0, 6.0), first + r.uniform(0.8, 2.5), r.uniform(1.2, 1.8), 0.5, -0.3)
-            if r.random() < 0.4:
-                put(lf.BOULDERS, t + r.uniform(-6.0, 6.0), r.uniform(-3.5, -0.5), r.uniform(1.1, 1.7), 0.8, 0.0)
-            t += r.choice((r.uniform(14.0, 22.0), r.uniform(30.0, 55.0)))
+            k = int(t)
+            (x, z), at = loop[k] + out[k] * r.uniform(2.7, 3.7), node(*loop[k])
+            if abs(self.R.s[at]) > 16.0:
+                put(lf.BOULDERS, x, z, 1.1 + 1.2 * r.random() ** 1.5)  # single rocks: a group's outer stones would hang before the face
+            t += (r.uniform(5.0, 9.0) if r.random() < 0.35 else r.uniform(16.0, 34.0)) if self.rim_start[at] > 0.4 else r.uniform(28.0, 60.0)
+        for end in (0, 1):
+            edge = ORIGIN[1] + SIZE[1] * end
+            for s0, s1, n, kinds, scale in ROCKFALL:  # from the crest down into the bed, thinning out
+                for i in range(n):
+                    z = edge + (1 - 2 * end) * r.uniform(s0, s1)
+                    row = self.R.s[node(0.0, z)[0]]
+                    middle = ORIGIN[0] + HEIGHT_CELL * float(np.argmin(np.abs(row)))
+                    side = (i + 0.5) / n * 2.0 - 1.0
+                    put(kinds, middle + side * (4.0 + 0.12 * s1) + r.uniform(-0.8, 0.8), z, r.uniform(*scale))
 
     def village(self):
         level = self.level
@@ -995,20 +944,30 @@ class World:
 
     # -- the last repaint ------------------------------------------------------------------------------
 
+    def bare_top(self, gb):
+        """The rim's top stays rock where a stone stands in its own earth: over half rock stops every unit (navgrid.js)."""
+        weak = (self.rim_e > 0.4) & (gb[..., 7] < 160)
+        out = gb.astype(np.int64)
+        rest = np.maximum(255 - out[..., 7], 1)
+        small = out * (255 - 160) // rest[..., None]
+        small[..., 7] = 0
+        small[..., 7] = 255 - small.sum(axis=2)
+        return np.where(weak[..., None], small, out).astype(gb.dtype)
+
     def repaint(self, gb):
         """The looks of the riverbed, the salt and the wind ripples, painted on the exported bytes
         without changing how fast a tank drives on any texel (navgrid.js: the mean of the channels'
         speeds), so that the look and the fairness (#220) can be worked on apart. See same_speed."""
         speed = np.array([7, 7, 8, 9, 2.5, 5, 5, 0])
         height = self.level.height
-        gb = old = self.soft_faces(self.meadows(gb))
+        gb = old = self.meadows(self.bare_top(gb))
         flat = smoothstep(-2.5, 0.5, self.s)  # 0 on the slopes: the bed and the bands stay in the field
         in_bed = smoothstep(0.6, -0.6, self.bed_edge) * smoothstep(0.35, 0.6, height)
         slow, fast = gb[..., 5:7].sum(axis=2) / 255.0, gb[..., 2:4].sum(axis=2) / 255.0
         grassy = gb[..., 0:2].sum(axis=2) / 255.0
         ground = lf._box_blur(slow - fast, 5)
         firm = lf._box_blur((gb * speed).sum(axis=2) / np.maximum(255.0 - gb[..., 7], 1.0), 2)  # m/s: what the paint can be
-        desert = smoothstep(0.55, 0.9, self.des) * (1.0 - smoothstep(0.25, 0.5, grassy)) * smoothstep(0.35, 0.8, height) * smoothstep(1.2, 1.5, self.salt_q)
+        desert = flat * smoothstep(0.55, 0.9, self.des) * (1.0 - smoothstep(0.25, 0.5, grassy)) * smoothstep(0.35, 0.8, height) * smoothstep(1.2, 1.5, self.salt_q)
         # Broad bands along the dunes: dark ochre where earth shows, pale sand on the crests, light gravel flats.
         ux, uz = WIND
         u, v = self.PX * ux + self.PZ * uz, -self.PX * uz + self.PZ * ux
@@ -1111,20 +1070,6 @@ class World:
             i = np.clip(np.rint(ii + k * sx / flat / HEIGHT_CELL).astype(int), 0, h.shape[1] - 1)
             out = np.maximum(out, h[j, i] > h + k * sy / flat + 0.1)
         return out
-
-    def soft_faces(self, gb):
-        """erode() lays rock on every steep face: in the soft stretches of the slopes (rim_paint) dry grass and earth
-        take its place in the west, sand and earth in the east. Nobody drives there, so the speed does not matter."""
-        out = gb.astype(np.int64)
-        k = np.floor(out[..., 7] * smoothstep(0.2, 0.55, self.soft_face)).astype(np.int64)
-        light = np.clip(self.light_face * 1.4, 0.0, 1.0)
-        warm = (k * np.maximum(self.des, light)).astype(np.int64)
-        half = (k - warm) // 2
-        out[..., 7] -= k
-        out[..., 5] += warm
-        out[..., 1] += half
-        out[..., 2] += k - warm - half
-        return out.astype(np.uint8)
 
     def meadows(self, gb):
         """The west's grass: the same patches with softer edges and less contrast, small bare spots grown over, and
