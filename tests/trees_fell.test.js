@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid, cellIndex, fellRegions, regionAt, relabelRegions } from '../src/world/navgrid.js';
 import { stepMatch, drainEvents, orderMove } from '../src/sim/match.js';
-import { orderPlace, structureMaxHp } from '../src/sim/structures.js';
+import { structureMaxHp } from '../src/sim/structures.js';
 import { createTank, planRoute, SIM_DT } from '../src/sim/drive.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { amongTrees, fireShell, matchBusy } from '../src/sim/combat.js';
@@ -14,7 +14,7 @@ import { fellAt, fellableIds, isFellable, shellFells } from '../src/sim/trees.js
 import { salvageNav } from '../src/sim/salvage.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
-import { hqMatch, hqOf, link } from './helpers/hq.js';
+import { hqMatch, hqOf, link, orderPlace } from './helpers/hq.js';
 
 const PINE = 'pine_dense_a';
 const HEAVY = { uphillK: RULES.heavy.uphillK, waterFactor: 1, fell: true };

@@ -13,11 +13,11 @@ import { orderAttack, sightKey, sightKeyIds } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { reblockWrecks } from '../src/sim/salvage.js';
 import { lineClear } from '../src/sim/sight.js';
-import { STRUCTURES, STRUCTURE_ID, canPlace, footprint, missingUnlock, orderPlace, sightBoxes, startStructure, syncPlacementGrid } from '../src/sim/structures.js';
+import { STRUCTURES, STRUCTURE_ID, canPlace, footprint, missingUnlock, sightBoxes, startStructure, syncPlacementGrid } from '../src/sim/structures.js';
 import { buildVisionGrid, createVisionGrid, eventVisibleTo } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { giveBuilding, giveHq, hqMatch, hqOf, stepRising } from './helpers/hq.js';
+import { giveBuilding, giveHq, hqMatch, hqOf, stepRising, orderPlace } from './helpers/hq.js';
 
 const TEST = { length: 8, width: 8, height: 4, cap: 2, needs: 'hq', vision: false };
 const saved = {};
@@ -53,7 +53,7 @@ const run = (m, n) => { const ev = []; for (let i = 0; i < n; i++) { stepRising(
 // HQ 0 stands at about (60, 141) facing east; a free spot 50 m east of it, clear of its doors (the snapped centre of a TEST building).
 const SPOT = { x: 112, z: 150 };
 
-test('orderPlace refuses in order (ended, kind, cap, money, spot) and changes nothing on a refusal', () => {
+test('orderPlace refuses in order (ended, kind, cap, spot) and changes nothing on a refusal', () => {
   const m = matchWith(fixtureLevel());
   const before = () => JSON.stringify({ money: m.money, list: m.structures, speed: Array.from(m.nav.speed.slice(0, 0)), base: m.nav.baseSpeed.reduce((a, v) => a + v, 0) });
   m.result = { winner: 0, reason: 'test' };
@@ -62,15 +62,11 @@ test('orderPlace refuses in order (ended, kind, cap, money, spot) and changes no
   const snap = before();
   assert.deepEqual(orderPlace(m, 0, 'nope', SPOT.x, SPOT.z), { ok: false, reason: 'kind' });
   assert.deepEqual(orderPlace(m, 0, 'toString', SPOT.x, SPOT.z), { ok: false, reason: 'kind' });
-  m.money[0] = 50;
-  assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: false, reason: 'money' });
-  m.money[0] = 10000;
   assert.deepEqual(orderPlace(m, 0, 'test', 2000, 2000), { ok: false, reason: 'edge' });
   assert.equal(before(), snap, 'nothing changed');
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z - 30).ok);
-  m.money[0] = 0;
-  assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z + 30), { ok: false, reason: 'cap' }, 'cap before money');
+  assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z + 30), { ok: false, reason: 'cap' });
 });
 
 test('a placed structure snaps to the squares, faces where it is told, is paid and counted', () => {
@@ -280,7 +276,7 @@ test('protocol: place parses, bad numbers and unknown kinds are null; the tuple 
   const s = placedIn(m);
   s.level = 2; s.upgrade = 0.25;
   const full = decodeFull(JSON.parse(JSON.stringify(encodeFull(m, 0))));
-  assert.deepEqual(full.structures.find((k) => k.id === s.id), { id: s.id, side: 0, kind: 'test', x: Math.round(s.x * 100) / 100, z: Math.round(s.z * 100) / 100, dir: 0, heading: 0, hp: 40, built: 0, ruin: false, level: 2, upgrade: 0.25 });
+  assert.deepEqual(full.structures.find((k) => k.id === s.id), { id: s.id, side: 0, kind: 'test', x: Math.round(s.x * 100) / 100, z: Math.round(s.z * 100) / 100, dir: 0, heading: 0, hp: 40, built: 0, ruin: false, level: 2, upgrade: 0.25, powered: false });
   const placed = drainEvents(m);
   assert.equal(decodeSnap(JSON.parse(JSON.stringify(encodeSnap(m, placed, 0, 1)))).structures.filter((k) => k.kind === 'test').length, 0, 'unseen: not in the enemy snap');
   assert.ok(!encodeSnap(m, placed, 0, 1).events.some((e) => e.type === 'placed'), 'nor its placed event');

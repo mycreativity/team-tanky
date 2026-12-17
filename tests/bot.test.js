@@ -19,12 +19,12 @@ import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; //
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 import { orderAttack, orderBuild } from '../src/sim/match.js';
 import { hqGap } from '../src/sim/hq.js';
-import { STRUCTURES, damageStructure, orderPlace } from '../src/sim/structures.js';
+import { STRUCTURES, damageStructure } from '../src/sim/structures.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { REAL_HQ_POWER, hqMatch, hqOf } from './helpers/hq.js';
+import { REAL_HQ_POWER, hqMatch, hqOf, orderPlace } from './helpers/hq.js';
 import { damagePiece, networkOf } from '../src/sim/power.js';
 
 RULES.power.hq = REAL_HQ_POWER; // the game's own power: these duels are the real thing

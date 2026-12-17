@@ -1,7 +1,7 @@
 // Gives a side of a test match a finished Workshop or Tank Works, placed where the bot would put it.
 import { pickSite } from '../../src/sim/bot_build.js';
-import { orderPlace, structureMaxHp } from '../../src/sim/structures.js';
-import { link } from './hq.js';
+import { structureMaxHp } from '../../src/sim/structures.js';
+import { link, orderPlace } from './hq.js';
 
 /** Places and finishes a Workshop (or another `kind`), joined by cable, for `side` (level `level`); returns the structure. Money is left as it was. */
 export function giveWorkshop(m, side, { level = 1, prefer = 'behind', kind = 'workshop' } = {}) {

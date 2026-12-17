@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blockBases, buildNavGrid, relabelRegions } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
-import { canPlace, footprint, orderPlace, propsUnder, syncPlacementGrid } from '../src/sim/structures.js';
+import { canPlace, footprint, propsUnder, syncPlacementGrid } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch } from './helpers/hq.js';
+import { hqMatch, orderPlace } from './helpers/hq.js';
 
 const SPOT = { x: 112, z: 150 }; // free ground 50 m east of HQ 0
 

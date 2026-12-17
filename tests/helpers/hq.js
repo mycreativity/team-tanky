@@ -1,5 +1,5 @@
 // HQs for tests: the game starts without one, most rules need one standing.
-import { STRUCTURES, addStructure, damageStructure, footprint, frontDir, hqOf, rise, structureMaxHp } from '../../src/sim/structures.js';
+import { STRUCTURES, addStructure, damageStructure, footprint, frontDir, hqOf, orderPlace as placeStep, placeTerms, rise, structureMaxHp } from '../../src/sim/structures.js';
 import { baseOf, createMatch, stepMatch } from '../../src/sim/match.js';
 import { createTank } from '../../src/sim/drive.js';
 import { nextSerial } from '../../src/sim/unit_numbers.js';
@@ -82,4 +82,12 @@ export function giveMule(match, side, at = null) {
   const t = createTank({ id: match.nextId++, side, kind: 'salvage', x: at?.x ?? b.x + 12 * Math.cos(h), z: at?.z ?? b.z + 12 * Math.sin(h), heading: h });
   match.tanks.push(t);
   return t;
+}
+
+/** A building placed and paid at once, without a Mule: structures.js orderPlace (the step at the end of a Mule's way) on the terms of now; its result. */
+export function orderPlace(match, side, kind, x, z, dir = 0) {
+  const terms = Object.hasOwn(STRUCTURES, kind) ? placeTerms(match, side, kind) : null;
+  const r = placeStep(match, side, kind, x, z, dir, terms);
+  if (r.ok) match.money[side] -= terms.cost;
+  return r;
 }

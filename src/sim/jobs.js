@@ -2,7 +2,7 @@
 // part of the match (src/sim/match.js), no randomness: the page and the server agree step for step.
 //
 // tank.jobs (a Mule's only): the current job first, at most RULES.build.queueMax after it. A job is
-//   {type, state, wait, structure, tries, retryAt, checkAt, blockedAt} and what its type needs:
+//   {type, state, wait, structure, tries, retryAt, checkAt, blockedAt, heldAt, arrived, sent} and what its type needs:
 //   'build'     a new building: {kind, ...its footprint (x, z, dir, heading, length, width, height), terms}; `terms` {cost, buildTime}
 //               what was paid for it, null until the Mule sets off; `structure` the building's id once its work started
 //   'continue'  an own building that is not finished: {structure}
@@ -25,7 +25,8 @@
 //     the building the cable comes from falls before the work starts, the job ends ('power').
 //   - The place: it drives to a point WORK_AT metres beside the building, clear of doors, other plans and bodies (workSpot). Own idle
 //     units on the place are sent aside when it comes near. Then canPlace again: the building starts (structures.js orderPlace), or the
-//     place is blocked, and after RULES.build.blockedFor seconds of that the job ends.
+//     place is blocked, and after RULES.build.blockedFor seconds of that the job ends. Own units still driving off do not count as that,
+//     for MOVING_FOR seconds at most (WORKING_FOR for a Mule on a job): then the job ends as well.
 //   - Work: the building rises in every step in which a Mule stands by it (`structure.builder`, its id, set anew each step; structures.js
 //     stepStructures). A second Mule on the same building adds nothing.
 //   - The end (endJob, the one way out): a building that was paid and has not started is paid back. After the start nothing is.
@@ -52,7 +53,10 @@ const WORK_AT = 4; // metres from the building where its Mule stands: clear of t
 const WORK_MIN = 3.4, WORK_REACH = 6; // metres from the building between which a standing Mule works
 const LANE = 10, LANE_HALF = 6; // metres in front of a door, and to its sides, where no Mule stands to work
 const ASIDE_AT = 25; // metres from the place at which the Mule has own idle units cleared off it
-const ASIDE_RINGS = [1, 4, 8, 12]; // metres beyond the nearest clear distance where a unit sent aside may go
+const ASIDE_FREE = 1; // metres kept free round the Mule's way and between two units sent aside
+const ASIDE_RINGS = [0, 4, 8, 12, 16, 24]; // metres beyond the Mule's lane round the building where a unit sent aside may go
+const HELD_FOR = 0.8, SAME_WAY = 6; // seconds a unit sent aside is held up before it goes elsewhere, and metres from its last goal that count as elsewhere
+const MOVING_FOR = 15, WORKING_FOR = 30; // seconds in all the Mule waits at the place for own units that drive off, and for an own Mule on a job
 const CHECK_EVERY = 0.25; // seconds between two looks at the place
 const RETRY = 1.5; // seconds between two tries to reach the place
 const MAX_TRIES = 6; // tries after which the place counts as out of reach
@@ -163,7 +167,7 @@ function takeCable(match, t, job, b) {
 
 const cableOf = (match, job) => match.cables.find((c) => c.id === job.cable.id);
 
-const newJob = (type, fields) => ({ type, state: 'wait', wait: null, structure: null, tries: 0, retryAt: 0, checkAt: 0, blockedAt: null, cable: null, plan: null, planRev: null, ...fields });
+const newJob = (type, fields) => ({ type, state: 'wait', wait: null, structure: null, tries: 0, retryAt: 0, checkAt: 0, blockedAt: null, heldAt: null, arrived: false, sent: {}, cable: null, plan: null, planRev: null, ...fields });
 
 /** Whether Mule `t` is on a job it set off for: it gives way to nobody and takes no scrap. */
 export const onJob = (t) => !!t.jobs?.length && t.jobs[0].state !== 'wait';
@@ -326,14 +330,15 @@ function stepJob(match, t) {
   const at = type.at(match, t, job);
   if (type.done(match, t, job)) { t.jobs.shift(); return; } // finished
   if (job.cable && job.structure === null && !liveStructure(match, job.cable.a)) { endJob(match, t, job, 'power'); return; } // where its power comes from is gone
-  if (type.lays(job)) { lay(match, t, job); return; }
-  if (t.path) { // under way
-    job.state = 'go';
-    if (startsNew(job) && baseDistance(at, t.x, t.z) <= ASIDE_AT && due(match, job)) clearPlace(match, t, job);
+  const laying = type.lays(job);
+  if (laying) lay(match, t, job);
+  if (laying || t.path) { // under way
+    if (!laying) job.state = 'go';
+    if (t.path && t.jobs[0] === job && startsNew(job) && baseDistance(at, t.x, t.z) <= ASIDE_AT && due(match, job)) clearPlace(match, t, job);
     return;
   }
   if (!standsBy(match, t, at, job)) { approach(match, t, at, job); return; }
-  if (job.state !== 'work') { job.state = 'work'; job.checkAt = 0; }
+  if (job.state !== 'work') { job.state = 'work'; job.checkAt = 0; job.arrived = true; job.tries = 0; } // pushed off later, it has all its tries again
   type.work(match, t, job);
 }
 
@@ -411,10 +416,10 @@ function due(match, job) {
   return true;
 }
 
-/** Whether the Mule stands where it can work on `at`; on its first try it also keeps out of lanes and plans. */
+/** Whether the Mule stands where it can work on `at`; before it set out for a spot of its own choice it also keeps out of lanes and plans. */
 function standsBy(match, t, at, job) {
   const d = baseDistance(at, t.x, t.z);
-  return d >= WORK_MIN && d <= WORK_REACH && (job.tries > 0 || spotCost(match, t, at, job, t) === 0);
+  return d >= WORK_MIN && d <= WORK_REACH && (job.arrived || job.tries > 0 || spotCost(match, t, at, job, t) === 0);
 }
 
 /** Sends the Mule to its working place, or ends the job when it cannot get there. */
@@ -485,40 +490,68 @@ const ownInWay = (match, t, at) => match.tanks.filter((o) => o !== t && o.side =
 /** Whether unit `o` has nothing to do: no order, no target, no job; a Scorpion that stands deployed is on duty. */
 const idle = (o) => (!o.path || isSoft(o)) && o.target === null && !o.exit && !o.repair && !onJob(o) && !lifted(o) && !o.fetch && !o.back && !o.deploy && !o.volley;
 
-/** Sends the own idle units on the place aside; returns the own units still there. */
+/** Metres from `o` to the nearest side of footprint `f` it stands on. */
+function edge(f, o) {
+  const c = Math.cos(f.heading), s = Math.sin(f.heading), dx = o.x - f.x, dz = o.z - f.z;
+  return Math.min(f.length / 2 - Math.abs(dx * c + dz * s), f.width / 2 - Math.abs(dz * c - dx * s));
+}
+
+/** Sends the own idle units on the place aside, the outer ones first and no two across each other; returns the own units still there. */
 function clearPlace(match, t, job) {
   const there = ownInWay(match, t, job);
+  const stuck = (o) => !!job.sent[o.id] && o.path && o.held > HELD_FOR && o.target === null; // held up by another: it tries another way
   let grid = null;
-  for (const o of there) {
-    if (!idle(o)) continue;
+  for (const o of there.filter((o) => idle(o) || stuck(o)).sort((a, b) => baseDistance(job, b.x, b.z) - baseDistance(job, a.x, a.z) || edge(job, a) - edge(job, b) || a.id - b.id)) {
     grid ??= gridWith(match, job, job);
     const p = asidePoint(match, o, t, job, grid);
-    if (p) planRoute(navOf(match, o), o, p.x, p.z);
+    if (!p) continue; // it goes once the others are out of its way
+    o.held = 0;
+    if (planRoute(navOf(match, o), o, p.x, p.z).ok) job.sent[o.id] = { x: p.x, z: p.z };
   }
   return there;
 }
 
-/** Where `o` goes to leave the place of `job` free: the nearest clear point round it, else any drivable one. */
+/**
+ * Where `o` goes to leave the place of `job` free: the nearest point off the Mule's lane round it and off its way there, clear of the
+ * other units and of where they are going, with as few bodies as can be on the straight way to it; else any drivable one.
+ */
 function asidePoint(match, o, t, job, grid) {
   const r = bodyRadius(o), home = homeRegion(match, grid, t.side), nav = navOf(match, o);
+  const lane = WORK_AT + bodyRadius(t) + r + ASIDE_FREE, to = t.dest ?? t;
+  const taken = (p) => match.tanks.some((k) => k !== o && k !== t && k.hp > 0 && k.path && k.dest && Math.hypot(k.dest.x - p.x, k.dest.z - p.z) < bodyRadius(k) + r + ASIDE_FREE);
+  const others = match.tanks.filter((k) => k !== o && k !== t && k.hp > 0);
+  const last = job.sent[o.id]; // where it did not get to
+  const near = (c, k, p) => (c.x - o.x) * (p.x - o.x) + (c.z - o.z) * (p.z - o.z) > 0 && segmentDistance(c, o, p) < bodyRadius(k) + r; // one it only touches and leaves behind is not in its way
+  const inTheWay = (p) => +near(to, t, p) + +(to !== t && near(t, t, p)) + others.filter((k) => near(k, k, p)).length; // bodies on the straight way there
+  let best = null, least = Infinity;
   for (const more of ASIDE_RINGS) {
-    let best = null, least = Infinity;
-    for (const p of around(job, r + TANK_RADIUS + more)) {
-      if (!(speedAt(nav, p.x, p.z) > 0) || regionAt(grid, p.x, p.z) !== home) continue;
-      const far = Math.hypot(p.x - o.x, p.z - o.z);
-      if (far >= least || spotCost(match, o, job, job, p) > 0) continue;
+    for (const p of around(job, lane + more)) {
+      const far = Math.hypot(p.x - o.x, p.z - o.z) + BAD_BODY * (inTheWay(p) + (last && Math.hypot(p.x - last.x, p.z - last.z) < SAME_WAY ? 2 : 0));
+      if (far >= least || !(speedAt(nav, p.x, p.z) > 0) || regionAt(grid, p.x, p.z) !== home) continue;
+      if (segmentDistance(p, t, to) < bodyRadius(t) + r + ASIDE_FREE || taken(p) || spotCost(match, o, job, job, p) > 0) continue;
       best = p; least = far;
     }
-    if (best) return best;
   }
-  return nearestDrivable(grid, o.x, o.z, Math.hypot(job.length, job.width) + r, home);
+  return best ?? nearestDrivable(grid, o.x, o.z, Math.hypot(job.length, job.width) + r, home);
+}
+
+/** Metres from `p` to the segment `a`-`b`. */
+function segmentDistance(p, a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z, len = dx * dx + dz * dz;
+  const k = len > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len)) : 0;
+  return Math.hypot(p.x - a.x - k * dx, p.z - a.z - k * dz);
 }
 
 /** At the place, the building not started: it starts, or the place is blocked (see the header). */
 function begin(match, t, job) {
   if (!due(match, job)) return;
   const own = clearPlace(match, t, job);
-  if (own.some(onJob)) { job.blockedAt = null; return; } // an own Mule builds beside it, or passes: it will leave
+  if (own.length) { // own units that will leave do not count as a blocked place, up to a limit
+    job.heldAt ??= match.time;
+    const limit = own.some(onJob) ? WORKING_FOR : own.some((o) => o.path) ? MOVING_FOR : 0;
+    if (match.time - job.heldAt < limit - 1e-6) { job.blockedAt = null; return; }
+    if (limit) { endJob(match, t, job, 'blocked', 'unit'); return; }
+  }
   const r = own.length ? { ok: false, reason: 'unit' } : orderPlace(match, t.side, job.kind, job.x, job.z, job.dir, job.terms);
   if (r.ok) {
     if (job.cable) joinCable(match, job.cable.id === null ? startCable(match, t.side, job.cable.a, job.cable.points) : cableOf(match, job), r.id);
