@@ -303,7 +303,7 @@ NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] 
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
           "tank_lynx": (4000, 800), "tank_artillery": (4000, 800)}
-CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx: the kinds with camo
+CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx", "tank_airdefence"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx: the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
 paint_mask.NO_CAMO.update(k for k in KINDS if k not in CAMO_KINDS)
 MASKED = set(KINDS)  # kinds with a paint mask (assets/models/units/<id>/<id>_lod1_mask.png) and TEXCOORD_0/1 in their GLBs

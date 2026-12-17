@@ -1,0 +1,5 @@
+# The Mantis' radar cylinder (#246), near: the node mast_lift, from its pin on the turntable (the origin) along +X to its pin on the
+# raised mast: LENGTH m, as deployed. The pose stretches it along X (airdefence_pose.js), so it is drawn with the rod out.
+p5_barrel = cyl(0.085, 0.86, segs=8, axis=x, at=(0.45, 0, 0)) | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_collar = cyl(0.105, 0.07, segs=8, axis=x, at=(0.88, 0, 0)) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_rod = cyl(0.048, 0.65, segs=7, axis=x, at=(1.205, 0, 0)) | smooth(60) | mat("p5_chrome", color=(0.66, 0.68, 0.67))

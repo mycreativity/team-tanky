@@ -1,0 +1,19 @@
+# The Mantis' four launch tubes on their cradle (#246), near: the node gun (about Y, up 60 degrees), drawn lying level over the trailer.
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+# a tube from its rear cap to the front flange, along +X; one rib in the middle; the front cap is a part of its own
+_tube = revolve([(0, 0), (0.22, 0), (0.305, 0.06), (0.305, 0.17), (0.28, 0.19), (0.28, 1.64), (0.308, 1.7), (0.28, 1.76), (0.28, 3.24), (0.315, 3.26), (0.315, 3.42), (0, 3.42)], segs=12) | smooth(35) | rot(0, 90, 0) | mat("p3_tube", color=(0.54, 0.55, 0.42))
+_cap = revolve([(0, 0), (0.27, 0), (0.19, 0.1), (0, 0.1)], segs=12) | smooth(35) | rot(0, 90, 0) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+tubes = inst(_tube, at=[(-5.46, 0.99, 1.98), (-5.46, 0.33, 1.98), (-5.46, -0.33, 1.98), (-5.46, -0.99, 1.98)])
+caps = inst(_cap, at=[(-2.05, 0.99, 1.98), (-2.05, 0.33, 1.98), (-2.05, -0.33, 1.98), (-2.05, -0.99, 1.98)])
+# the cradle: two beams between the tubes, two clamp frames round them with a hinge line, cross ties
+p3_beams = [box(2.7, 0.1, 0.16, at=(-3.85, y, 1.72)) for y in [-0.66, 0.66]] | mat("p3_army", color=(0.27, 0.33, 0.23))
+p5_pivots = [box(0.34, 0.12, 0.3, at=(-5.0, y, 1.66)) for y in [-0.66, 0.66]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+def frame(x) = slab_x([(-1.26, 1.64), (1.26, 1.64), (1.335, 1.72), (1.335, 2.22), (1.24, 2.31), (-1.24, 2.31), (-1.335, 2.22), (-1.335, 1.72)], x - 0.09, x + 0.09)
+p3_clamp_a = frame(-2.7) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p3_clamp_b = frame(-4.4) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p5_latches = [box(0.1, 0.12, 0.1, at=(x, y, 2.34)) for (x, y) in [(-2.7, -0.66), (-2.7, 0.66), (-4.4, -0.66), (-4.4, 0.66)]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p6_bands = [box(0.07, 0.4, 0.02, at=(-4.4, y, 2.315)) for y in [-0.33, 0.33, -0.99, 0.99]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_crosstie = box(0.12, 1.3, 0.1, at=(-3.9, 0, 1.69)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# the cable trunk along the middle, with a lead to every tube's rear
+p5_trunk = box(2.3, 0.14, 0.08, at=(-3.9, 0, 2.2)) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_leads = [tube([(-5.0, 0.03 * y, 2.21), (-5.3, 0.7 * y, 2.31), (-5.5, y, 2.12)], r=0.026, segs=4) for y in [-0.99, -0.33, 0.33, 0.99]] | smooth(60) | mat("p5_dark", color=(0.10, 0.11, 0.11))
