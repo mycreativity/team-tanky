@@ -5,11 +5,12 @@ import { RULES } from '../src/sim/rules.js';
 
 const END = { winner: 0, reason: 'base' };
 
-test('the opening names your team and side of the island, in the string table', () => {
-  assert.deepEqual(openingText(0), { name: 'Blue · west end', goal: TEXTS.goal });
-  assert.deepEqual(openingText(1), { name: 'White · east end', goal: TEXTS.goal });
-  assert.equal(TEXTS.goal, 'Destroy the enemy HQ and Workshop.');
+test('the opening names the two players and the goal, never a colour or a place (#186)', () => {
+  assert.deepEqual(openingText(0, 'Marten', 'Kestrel_77'), { name: 'Marten vs Kestrel_77', goal: TEXTS.goal });
+  assert.deepEqual(openingText(1), { name: 'You vs Enemy', goal: TEXTS.goal }, 'the sandbox: the names the dock shows');
   assert.equal(openingText(null), null);
+  assert.doesNotMatch(JSON.stringify(TEXTS), /Blue|White|west|east/i);
+  assert.equal(TEXTS.goal, 'Destroy the enemy HQ and Workshop.');
   const all = JSON.stringify(TEXTS).toLowerCase();
   for (const word of ['computer', 'bot', 'ai ']) assert.ok(!all.includes(word), `no "${word}" anywhere`);
 });

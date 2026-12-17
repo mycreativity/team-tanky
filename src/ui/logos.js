@@ -11,7 +11,7 @@
 // EMBLEMS: the 24 emblem ids in the atlas's order (assets/models/units/_shared/emblems.png: 6 x 4 cells of 64 px, row by row
 //   from the top left; R the emblem's ink, G its keyline area; tools/images/emblem_atlas.py makes it from the generated
 //   art in art/emblems). Original shapes, no real nation's or army's insignia.
-// LOGO_COLOURS: the palette a player picks from. Each entry: `id`, `name` (the banner's team name, "Blue · west end"),
+// LOGO_COLOURS: the palette a player picks from. Each entry: `id`,
 //   `hex` (the decal and the pennant), `keyline` (KEYLINE_DARK, or KEYLINE_LIGHT round a dark colour) and `mark` (the
 //   screen colour: the hex where it reads on the island's ground, else a lighter tint of it). None near the selection
 //   yellow, the target orange or the refused red (tests/logos.test.js), and every decal clears its keyline by a
@@ -35,13 +35,13 @@ export const KEYLINE_DARK = '#1c2117';
 export const KEYLINE_LIGHT = '#ebe7da';
 
 export const LOGO_COLOURS = [
-  { id: 'sky', name: 'Blue', hex: '#4fb8f5', keyline: KEYLINE_DARK, mark: '#38a6ee' },
-  { id: 'white', name: 'White', hex: '#ece6d6', keyline: KEYLINE_DARK, mark: '#eef0f3' },
-  { id: 'cobalt', name: 'Cobalt', hex: '#4a74ec', keyline: KEYLINE_DARK, mark: '#8eaaf7' },
-  { id: 'teal', name: 'Teal', hex: '#22c2a8', keyline: KEYLINE_DARK, mark: '#3fd6bc' },
-  { id: 'violet', name: 'Violet', hex: '#a57ae8', keyline: KEYLINE_DARK, mark: '#c3a6f5' },
-  { id: 'magenta', name: 'Magenta', hex: '#cf5fe8', keyline: KEYLINE_DARK, mark: '#d46ef0' },
-  { id: 'black', name: 'Black', hex: '#1e211d', keyline: KEYLINE_LIGHT, mark: '#c4c8cc' },
+  { id: 'sky', hex: '#4fb8f5', keyline: KEYLINE_DARK, mark: '#38a6ee' },
+  { id: 'white', hex: '#ece6d6', keyline: KEYLINE_DARK, mark: '#eef0f3' },
+  { id: 'cobalt', hex: '#4a74ec', keyline: KEYLINE_DARK, mark: '#8eaaf7' },
+  { id: 'teal', hex: '#22c2a8', keyline: KEYLINE_DARK, mark: '#3fd6bc' },
+  { id: 'violet', hex: '#a57ae8', keyline: KEYLINE_DARK, mark: '#c3a6f5' },
+  { id: 'magenta', hex: '#cf5fe8', keyline: KEYLINE_DARK, mark: '#d46ef0' },
+  { id: 'black', hex: '#1e211d', keyline: KEYLINE_LIGHT, mark: '#c4c8cc' },
 ];
 
 /** Side 0 and side 1 when no player has picked (and until #124). */
