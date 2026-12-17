@@ -180,9 +180,10 @@ def flag_pole(g, model, lod):
         shapes.revolve(g, (x, y, f["top"]), UP, [(0.08, 0.0), (0.11, 0.07), (0.05, 0.17)], 8, P_METAL, TONES["galv"])
 
 
-def flag(model, lod):
+def flag(model, lod, follow=False):
     """The flag (its own node, pivot on the pole at the cloth's top): the cloth's two faces with TEXCOORD_0 0..1 across each, read from its own
-    side, and a sticker plate 2 cm in front of each face (TEXCOORD_1 u 4..5). In the building's frame; returns (geo, pivot)."""
+    side, and a sticker plate 2 cm in front of each face (TEXCOORD_1 u 4..5). In the building's frame; returns (geo, pivot). `follow` bends the
+    sticker where the cloth bends; without it the cloth comes through the sticker at lod2 (the Tank Works and the Plant still have that)."""
     g = Geo()
     f = FLAGS[model]
     x, y, _ = f["foot"]
@@ -195,10 +196,17 @@ def flag(model, lod):
         a = s / length
         return Vector((x + off + 0.2 * a ** 0.5 * math.sin(a * math.pi * 1.7) * (lod < 3), y + d * (0.07 + s), 0.0))
 
+    def on_cloth(s, off):  # the same on the cloth's straight pieces
+        k = min(int(s / length * n), n - 1)
+        return wave(length * k / n, off).lerp(wave(length * (k + 1) / n, off), s / length * n - k)
+
     def sheet(s0, s1, z0, z1, off, face, part, nmode, steps, uv2):
-        for k in range(steps):
-            t0, t1 = k / steps, (k + 1) / steps
-            a, b = wave(s0 + (s1 - s0) * t0, off), wave(s0 + (s1 - s0) * t1, off)
+        at, cuts = wave, [k / steps for k in range(steps + 1)]
+        if uv2 and follow:
+            bends = [(length * k / n - s0) / (s1 - s0) for k in range(n + 1)]
+            at, cuts = on_cloth, [0.0] + [t for t in bends if 1e-3 < t < 1 - 1e-3] + [1.0]
+        for t0, t1 in zip(cuts, cuts[1:]):
+            a, b = at(s0 + (s1 - s0) * t0, off), at(s0 + (s1 - s0) * t1, off)
             pts = [a + Vector((0, 0, z0)), b + Vector((0, 0, z0)), b + Vector((0, 0, z1)), a + Vector((0, 0, z1))]
             # u runs to the right as seen from the face's own side: +x looks at it from the front (right is +y), -x from behind (right is -y)
             right = 1 if face > 0 else -1

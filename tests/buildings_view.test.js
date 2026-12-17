@@ -14,7 +14,7 @@ const { structureMaskNames } = await import('../src/render/structure_view.js');
 const { createBaseView, baseMaskNames, baseModelNames } = await import('../src/render/base_view.js');
 
 test('the building masks the views load (structureMaskNames, baseMaskNames) are exactly the building mask files there are', () => {
-  const waiting = ['tank_works', 'plant']; // #240: their models are in the repository, the power task puts the two kinds in the game (then this line goes)
+  const waiting = ['tank_works', 'plant', 'repair_bay']; // #240, #242: their models are in the repository, the power task puts the kinds in the game (then this line goes)
   // the ruins' masks (#255) are left out until the power task's structureMaskNames loads them too (then the `_ruin_` test below goes)
   const level = fixtureLevel();
   level.baseSites = [{ side: 0, x: 100, z: 140, heading: 0, length: 12, width: 16 }];

@@ -1,7 +1,7 @@
 """The repair bay (structure kind repairBay, folder repair_bay, #242), from its Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/repair_bay.py -- \\
-        [--no-render] [--save-blend shots/blend/repair_bay/NN-<step>.blend]
+        [--ruin] [--no-render] [--save-blend shots/blend/repair_bay/NN-<step>.blend]
 
 Made as the Tank Works and the Plant (power_buildings.py, whose tones, flag and culling it uses); a module of its own because its arms nest. Sculta
 makes the shapes, tools/sculta/buildings/repair_bay/lod<N>/repair_bay_<part>.sculta (lod0, lod2, lod3: _lod<N>): base, lights, and one arm in three
@@ -15,6 +15,8 @@ Nodes (how the arms move: src/render/repair_arms.js, whose numbers are the twins
         arm_*_fore                    the fore arm and the torch, about X at the elbow; at rest 25 degrees in; the tip is 2.45 m from the elbow
     lights      the lit glass of the work lamps, hidden without power (dark glass lies behind it)
     flag        as the Tank Works': pivot on the pole, the cloth _PART 6 and a sticker plate on both sides
+
+The ruin (--ruin makes it alone) goes the way of #255: tools/sculta/buildings/repair_bay/ruin/, power_buildings.py's ruin steps, one node `base`.
 """
 
 import math
@@ -57,7 +59,10 @@ TONES = dict(pb.TONES, **{
     "floor": streaked(hexc("#74787a"), dirt=0.12), "grate": metal(hexc("#565a5b"), 0.7), "concrete": streaked(hexc("#a39e92")), "robot": streaked(hexc("#ae8a42"), dirt=0.06),
     "yellow": streaked(hexc("#a98a45"), dirt=0.08), "hazard": streaked(hexc("#b08f45"), dirt=0.05), "timber": metal(hexc("#7d6a4c")), "plate": streaked(hexc("#8d9191"), dirt=0.05),
     "primer": streaked(hexc("#70493b"), dirt=0.0), "frame": metal(hexc("#565c60")), "cloth": metal(hexc("#4d5548")),
+    "framedim": metal(hexc("#3f4446")), "cables": metal(hexc("#303334")), "pit": metal(hexc("#34373a"), 0.7),  # medium and far, as the near model looks from afar: the grating over its pit, the beams' shaded webs and the cables in their tray, in one tone
 })
+pb.RUIN_LIMITS[ID] = {1: 2200, 3: 520}  # near under 40 % of lod1, far under the standing lod3
+pb.RUIN_GROUND[ID] = lambda g, model, lod: None  # it stands on no plinth: its floor is in the Sculta part
 
 
 def suffix(lod):
@@ -95,6 +100,8 @@ def _marks(p, n, part, texel):
     rect, row = ad._rect, ad._row
     if n.z > 0.6 and z < 0.32 and ay < 2.75:  # the lane: plates, the grating, wheel marks
         if abs(x) < 3.82 and ay < 0.53:
+            if texel > 0.04:  # medium and far: the bars are thinner than a texel, the pit stays the dark strip it is near
+                return 40
             return SLAT_G if (x / max(0.12, 2.6 * texel)) % 1.0 < 0.5 or (y / 0.26) % 1.0 < 0.12 else 112
         if abs(x) < 4.7 and (pb._grid(x + 0.0, 1.88, texel, 0.015) or abs(ay - 1.62) < w / 2):
             return LINE_G
@@ -183,7 +190,7 @@ def build(lod):
         if node != "lights":
             pb.cull_buried(g)
         out[node] = (g, Vector(pivot))
-    out["flag"] = pb.flag(ID, max(1, lod))
+    out["flag"] = pb.flag(ID, max(1, lod), follow=True)
     kit.finalize([out["base"][0]], 0.0, 1.6)
     for corner in ARMS:
         for part in ("", "_upper", "_fore"):
@@ -305,12 +312,17 @@ def save_blend(path, lods):
         for o in objects(n, tanks.side_colours()[0], "lod%d_" % n).values():
             if o.parent is None:
                 o.location.x += i * 18.0
+    for i, n in enumerate(pb.RUIN_LEVELS):
+        kit.make_object("%s_ruin_lod%d" % (ID, n), pb.ruin_built(ID)[n], Vector(((len(lods) + i) * 18.0, 0, 0)))
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path))
 
 
 def main():
     cam = kit.setup_scene()
+    fine = pb.ruin_files(ID)
+    if "--ruin" in kit.ARGS:
+        raise SystemExit(0 if fine else 1)
     hub = has_hub()
     lods = levels() + ([0] if hub else [])
     bake(levels())
@@ -320,7 +332,7 @@ def main():
         objs = objects(n)
         kit.export(list(objs.values()), glb(n), texcoords=True)
         kit.remove_objects(list(objs.values()))
-    ok = verify(lods)
+    ok = verify(lods) and fine
     if kit.RENDER:
         buy_picture(cam)
     if "--save-blend" in kit.ARGS:

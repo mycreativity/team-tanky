@@ -29,7 +29,7 @@ export const matchModelNames = (group, id, declared = LOD3) => matchLevels(group
 /** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1, 2 or 3. */
 export const modelName = (group, id, lod) => `${group}/${id}/${id}_lod${lod}`;
 /** The buildings with a ruin model of their own (#255); any other's ruin is its standing model, burnt. The kit's twin: model_files.py RUINS. */
-export const RUINS = Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket']);
+export const RUINS = Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket', 'repair_bay']);
 export const hasRuin = (id) => RUINS.includes(id);
 /** The name of a building's ruin model: `buildings/plant/plant_ruin_lod1` (near, also in the medium band) or `_lod3` (far). */
 export const ruinName = (id, lod) => `${BUILDINGS}/${id}/${id}_ruin_lod${lod}`;
