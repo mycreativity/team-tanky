@@ -20,6 +20,7 @@ export function createView({ root, store, stage = null }) {
       if (fresh) entry.screen.refresh?.(store.get());
       if (!isTop) return;
       root.classList.toggle('has-over', entry.kind !== 'screen');
+      root.classList.toggle('has-sheet', entry.kind === 'sheet');
       if (entry.kind === 'screen' && entry.module.stage) {
         stage?.frame(entry.module.stage.frame ?? 'hub');
         stage?.quiet(!!entry.module.stage.quiet);
@@ -43,7 +44,7 @@ export function createView({ root, store, stage = null }) {
       entry.screen.el.remove();
       if (entry.kind === 'screen') return;
       from = entry.from ?? null; // show() of what is under it gives it back: until then that is inert
-      root.classList.remove('has-over');
+      root.classList.remove('has-over', 'has-sheet');
     },
   };
 }

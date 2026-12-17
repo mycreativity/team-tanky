@@ -4,24 +4,19 @@
 import { h, sheet, tabs, iconButton } from '../../ui/index.js';
 import { getSetting, setSetting } from '../../../ui/settings.js';
 import { fullscreenActive, fullscreenSupported, toggleFullscreen } from '../../../ui/fullscreen.js';
-import { createHowToPlay } from '../../../ui/how_to_play.js';
 import { SEEN_KEY, HINTS_RESET_EVENT } from '../../../ui/hints_view.js';
 import { pageQuality, storePreset, storeAutoTextures } from '../../../render/preset_choice.js';
 import { isApp } from '../../../platform/app.js';
+import { SAY } from '../hangar/model.js';
 import { TABS, rowsOf, versionLine, oldGameUrl, presetUrl } from './model.js';
 
-let card = null; // How to play: one card for the page, in the journey's top layer
-const howToPlay = () => {
-  if (!card) { card = createHowToPlay(); document.querySelector('#journey .j-over')?.append(card.element); }
-  return card;
-};
 let version = null;
 const versionText = () => (version ??= fetch('version.txt', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.text() : 'dev')).catch(() => 'dev'));
 const TAB_KEY = 'tanky.tab.settings';
 
 export default {
   route: 'settings', kind: 'sheet', css: new URL('./settings.css', import.meta.url).href,
-  create({ store, battle, close, params: given = {} }) {
+  create({ store, battle, close, router, toast = () => {}, params: given = {} }) {
     const params = new URLSearchParams(location.search);
     const preset = pageQuality(params).preset;
     const env = () => ({
@@ -36,12 +31,13 @@ export default {
     const list = h('div', { class: 'settings-rows' });
     const foot = h('p', { class: 'settings-version' });
     const bar = tabs({ items: TABS.map((t) => ({ id: t, label: t })), selected, label: 'Settings', onChange(id) { selected = id; try { sessionStorage.setItem(TAB_KEY, id); } catch { /* kept for this tab only */ } draw(); } });
-    const el = sheet({ title: 'Settings', body: [bar, list, foot], onClose: () => close() });
+    const el = sheet({ title: 'Settings', body: [list, foot], onClose: () => close() });
+    el.querySelector('.sheet-body').before(bar); // the tabs stay in sight; the rows and the version line scroll under them
     el.classList.add('settings');
     versionText().then((t) => { foot.textContent = versionLine(t); });
 
     const label = (row) => h('span', { class: 'row-label' }, row.label, row.note && h('small', {}, row.note));
-    const action = (row, onTap) => h('button', { type: 'button', class: 'row row-action', disabled: row.disabled, onclick: onTap }, label(row), h('span', { class: 'row-value' }, row.value));
+    const action = (row, onTap) => h('button', { type: 'button', class: `row row-action${row.disabled ? ' is-off' : ''}`, 'aria-disabled': row.disabled ? 'true' : null, 'data-row': row.id, onclick: onTap }, label(row), h('span', { class: 'row-value' }, row.value));
     function make(row) {
       if (row.type === 'slider') {
         const input = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(getSetting(row.key)), 'aria-label': row.label });
@@ -65,8 +61,8 @@ export default {
           ...row.choices.map((c) => h('button', { type: 'button', 'aria-pressed': String(c.pressed), onclick: c.pressed ? null : () => choose(c.id) }, c.label))));
       }
       const tap = {
-        howto: () => { close(); howToPlay().open(); },
-        ai: () => { close(); battle?.({ vs: 'computer' }); }, // gives parts, no rank points; today's lobby path until #279 makes the search
+        howto: () => { close(); router.open('howto'); }, // the card is a router entry: back closes it
+        ai: () => { if (store.get().conn !== 'online') { toast(SAY[store.get().conn === 'maintenance' ? 'maintenance' : 'offline']); return; } close(); battle?.({ vs: 'computer' }); }, // gives parts, no rank points; today's lobby path until #279 makes the search
         hintsAgain: () => { try { localStorage.setItem(SEEN_KEY, '[]'); } catch { /* private mode */ } dispatchEvent(new Event(HINTS_RESET_EVENT)); b2.querySelector('.row-value').textContent = 'Done'; },
         oldGame: () => location.replace(oldGameUrl(location.href)),
       }[row.id];
@@ -84,7 +80,14 @@ export default {
     draw();
     return {
       el,
-      refresh() { if (!el.hidden) draw(); },
+      // Not drawn again: a slider that is being dragged and the key that has the focus stay. Only what depends on the connection changes.
+      refresh() {
+        const ai = list.querySelector('[data-row="ai"]');
+        if (!ai) return;
+        const off = store.get().conn !== 'online';
+        ai.classList.toggle('is-off', off);
+        if (off) ai.setAttribute('aria-disabled', 'true'); else ai.removeAttribute('aria-disabled');
+      },
     };
   },
 };
