@@ -27,17 +27,19 @@ export function cameraClearance(d) {
   return nearPlane(d) + CLEARANCE_MARGIN;
 }
 
-export const FIELD_OVERHANG = 60; // metres beside the field at most, at either end of the screen's horizontal centre line (camera_rig.js)
-export const FIELD_MARGIN = 200; // metres the widest view may be wider than the field is across the screen (camera_rig.js)
+// Metres past the field's edge that a pan may bring in (camera_rig.js, #229): least at the bottom of the screen, where nothing hides
+// the empty ground behind the rim; more at the sides, whose bottom corners show less than the middle row, and at the top, under the status bar.
+export const FIELD_OVERHANG = Object.freeze({ side: 8, ahead: 8, behind: 1 });
 
 /**
- * The range [from, to] of the focus across the screen on a field from `lo` to `hi`, for a view `width` metres wide: at most
- * `overhang` metres beside the field show at either end of the screen's horizontal centre line, and the focus stays on
- * the field. A view too wide for that stays on the field's middle.
+ * The range [from, to] of the focus along one axis of a field from `lo` to `hi`, for a view that needs `toLo` metres of
+ * room between the focus and lo and `toHi` to hi; the focus stays on the field. A view too long for that stays where it shows as much past one end as past the other.
  */
-export function focusRange(lo, hi, width, overhang) {
-  const from = Math.max(lo, lo + width / 2 - overhang), to = Math.min(hi, hi - width / 2 + overhang);
-  return from <= to ? [from, to] : [(lo + hi) / 2, (lo + hi) / 2];
+export function focusRange(lo, hi, toLo, toHi) {
+  const from = Math.max(lo, lo + toLo), to = Math.min(hi, hi - toHi);
+  if (from <= to) return [from, to];
+  const mid = Math.max(lo, Math.min(hi, (lo + toLo + hi - toHi) / 2));
+  return [mid, mid];
 }
 
 /**
