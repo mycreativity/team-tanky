@@ -2,6 +2,7 @@
 
 export function createView({ root, store, stage = null }) {
   let from = null; // what had the focus before the dialog that has just gone
+  let last = null; // ... before the screen that has just come on top: show() of that one runs before hide() of this one
   const layer = (kind) => root.querySelector(kind === 'screen' ? '.j-screens' : '.j-over');
   return {
     add(entry) {
@@ -27,6 +28,7 @@ export function createView({ root, store, stage = null }) {
       if (fresh && entry.kind !== 'screen') entry.from = active;
       const back = entry.focus ?? from;
       entry.focus = from = null;
+      last = active;
       if (active && active !== document.body && !root.contains(active)) return; // the install guide, the page's own notices
       if (back?.isConnected && el.contains(back)) back.focus({ preventScroll: true }); // where the player was
       if (!el.contains(document.activeElement)) { el.tabIndex = -1; el.focus({ preventScroll: true }); } // a new screen: its name is read, Tab starts in it
@@ -34,7 +36,7 @@ export function createView({ root, store, stage = null }) {
     hide(entry) {
       if (entry.hidden) return;
       const { el } = entry.screen;
-      entry.focus = el.contains(document.activeElement) ? document.activeElement : null;
+      entry.focus = el.contains(last) ? last : null;
       entry.hidden = el.hidden = true;
     },
     remove(entry) {

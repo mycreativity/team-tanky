@@ -9,3 +9,4 @@
 .hangar-battle { right: 0; bottom: 0; }
 .hangar .hangar-none { inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-shadow: var(--j-words-steel); }
 .hangar-none .plate { width: 200px; }
+.hangar-none p:not(:empty) { margin: 0; padding: 10px 16px; background: var(--j-panel); }

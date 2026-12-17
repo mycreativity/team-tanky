@@ -137,7 +137,9 @@ async function boot() {
   notes.append(lost);
   if (code || params.has('debug')) window.tankyJourney = { store, router, stage, link, actions, get host() { return host ?? makeHost({ stage }); } };
 
-  stage.show(store.get().player?.loadout.find(Boolean) ?? 'light', { by: 'stand' });
+  const firstUnit = (s) => s.player?.loadout.find(Boolean) ?? 'light'; // provisional: #274 turns the whole loadout round
+  stage.show(firstUnit(store.get()), { by: 'stand' });
+  store.on(firstUnit, (kind) => stage.show(kind, { by: 'stand' }));
   const route = made?.route ?? 'hangar';
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   shown();

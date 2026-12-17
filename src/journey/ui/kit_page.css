@@ -1,5 +1,5 @@
 /* ?kit's journey section (#267). */
-#journey-kit { margin: 48px -24px 0; padding: 24px; background: var(--j-dialog-foot); color: var(--on-glass); }
+#journey-kit { margin: 48px -18px 0; /* #kit's own padding */ padding: 24px; background: var(--j-dialog-foot); color: var(--on-glass); }
 .jk-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 22px; margin: 0 0 26px; }
 .jk-row > h3 { width: 100%; margin: 0; font-size: var(--text-s); color: var(--j-dim); }
 .jk-row figure { margin: 0; }
