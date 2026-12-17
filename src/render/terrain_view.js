@@ -108,7 +108,16 @@ float terrainNode(vec2 node) {
     return texelFetch(uHeight, ivec2(node), 0).r + uHeightOffset;
   }
 #ifdef TERRAIN_FIELD
-  return texelFetch(uHeight, ivec2(clamp(node, vec2(0.0), uGridSize - 1.0)), 0).r + uHeightOffset;
+  // The edge row drawn on and on would be straight ridges and trenches; they spread with the distance, as taps along the
+  // edge that widen (the clamped corner taps), so the ground outside is smooth and goes on from the edge's height
+  vec2 hi = uGridSize - 1.0;
+  float s = 0.7 * length(max(max(-node, node - hi), 0.0)) + 0.5;
+  float sum = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 o = vec2(k < 2 ? -s : s, (k & 1) == 0 ? -s : s);
+    sum += texelFetch(uHeight, ivec2(clamp(floor(node + o + 0.5), vec2(0.0), hi)), 0).r;
+  }
+  return 0.25 * sum + uHeightOffset;
 #endif
   return uGrid.w;
 }
@@ -651,7 +660,7 @@ const FIELD_SKIP = /* glsl */ `
   if (outside >= 1.0) { gl_FragColor = vec4(fieldHaze(), 1.0); return; }
 `;
 const FIELD_END = /* glsl */ `
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fieldHaze(), smoothstep(0.0, 1.0, outside));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fieldHaze(), smoothstep(0.0, 0.8, outside)); // full a little before FIELD_SKIP's, so no ground detail shows through at the end
 `;
 
 /**
@@ -1259,7 +1268,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
 
   if (groundShadow) {
     Object.assign(uniforms, groundShadow.uniforms);
-    groundShadow.setGround(uniforms);
+    groundShadow.setGround(uniforms, !!level.field);
   }
   if (wear) Object.assign(uniforms, wearUniforms(wear));
   const farOn = !!(far && ground); // the bake is the painted ground's albedo: nothing to stand in for with flat colours
