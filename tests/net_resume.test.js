@@ -292,7 +292,7 @@ test('a backed-up connection is sent the stamps after its last snap, and ends up
   const f = page.draw(env.wall), g = fresh.draw(env.wall);
   assert.equal(page.restamps, r, 'the wear map is added to, not drawn again');
   assert.equal(page.grid.stamped, count);
-  for (const k of ['wrecks', 'craters', 'soot', 'felled', 'hq', 'money', 'rate', 'build', 'buildWs', 'result', 'ghosts']) assert.deepEqual(wire(f[k]), wire(g[k]), k);
+  for (const k of ['wrecks', 'craters', 'soot', 'felled', 'money', 'rate', 'build', 'buildWs', 'result', 'ghosts']) assert.deepEqual(wire(f[k]), wire(g[k]), k);
   assert.deepEqual(wire(f.units), wire(g.units));
   // After it: snaps again, from the full's stamps on, with only what changes.
   env.run(2);
@@ -377,10 +377,10 @@ test('snaps send routes, structures and build queues only on a change, and a pag
   const hq = hqOf(m, 0);
   env.run(60);
   env.lobby.message(a, { type: 'buy', kind: 'light' });
-  env.lobby.message(a, { type: 'place', kind: 'gunTurret', x: hq.x + 20, z: hq.z - 20 });
-  env.lobby.message(b, { type: 'place', kind: 'workshop', x: hqOf(m, 1).x - 20, z: hqOf(m, 1).z + 20 });
+  env.lobby.message(a, { type: 'place', kind: 'gunTurret', x: hq.x + 20, z: hq.z + 20, dir: 0 });
+  env.lobby.message(b, { type: 'place', kind: 'workshop', x: hqOf(m, 1).x - 30, z: hqOf(m, 1).z - 20, dir: 2 });
   env.run(300);
-  assert.equal(m.structures.length, 2, 'both buildings were placed');
+  assert.equal(m.structures.length, 4, 'both buildings were placed');
   env.lobby.message(a, { type: 'buy', kind: 'light' });
   env.lobby.message(a, { type: 'move', ids: [m.tanks.find((t) => t.side === 0).id], x: 150, z: 200 });
   env.run(300);

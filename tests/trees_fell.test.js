@@ -5,9 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid, cellIndex, fellRegions, regionAt, relabelRegions } from '../src/world/navgrid.js';
-import { baseOf, stepMatch, drainEvents, orderMove } from '../src/sim/match.js';
+import { stepMatch, drainEvents, orderMove } from '../src/sim/match.js';
 import { orderPlace, structureMaxHp } from '../src/sim/structures.js';
-import { BASE_HQ } from '../src/world/level.js';
 import { createTank, planRoute, SIM_DT } from '../src/sim/drive.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { amongTrees, fireShell, matchBusy } from '../src/sim/combat.js';
@@ -259,11 +258,7 @@ function missBeside(match, shooterId) {
 /** A fixture with bases a little apart (as tests/turrets.test.js) and the lone pine; no units but the given ones. */
 function shootingMatch() {
   const level = fixtureLevel({ props: [LONE] });
-  level.baseSites = [
-    { side: 0, x: baseOf(level, 0).x - 30, z: baseOf(level, 0).z, heading: 0, ...BASE_HQ },
-    { side: 1, x: baseOf(level, 1).x + 30, z: baseOf(level, 1).z, heading: Math.PI, ...BASE_HQ },
-  ];
-  const match = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false });
+  const match = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false, back: 30 });
   match.tanks = [];
   match.money = [1e8, 1e8];
   return match;
@@ -299,7 +294,7 @@ test('a real miss in the step (#175): a gun turret, a rocket turret or the HQ la
   const match = shootingMatch();
   const hq = hqOf(match, 0);
   dummy(match, hq.x + RULES.hq.defence.minRange + 12, hq.z);
-  assert.equal(missBeside(match, -1), 0, 'the HQ launcher'); // HQ 0's shots carry id -1 (combat.js)
+  assert.equal(missBeside(match, hq.id), 0, 'the HQ launcher');
   assert.equal(shellFells('artillery'), false, 'the Scorpion: rockets (artillery.js\'s shells carry no fells)');
 });
 

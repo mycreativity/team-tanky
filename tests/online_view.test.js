@@ -11,7 +11,7 @@ const full = (o = {}) => ({
   type: 'full', side: 0, state: 'playing', mode: 'duel', t: 5, time: 595,
   tanks: [T(1, 0, 10, 10), T(6, 1, 50, 50)],
   routes: { 1: { dest: { x: 20, z: 10 }, path: [{ x: 15, z: 10 }, { x: 20, z: 10 }], target: null } },
-  wrecks: [[3, 0, 'heavy', 30, 30, 1, 1.5]], shells: [], craters: [[40, 40, 2.5]], soot: [], hq: [1500, 1500],
+  wrecks: [[3, 0, 'heavy', 30, 30, 1, 1.5]], shells: [], craters: [[40, 40, 2.5]], soot: [],
   result: null, stamps: stamps(0, 3), ...o,
 });
 const snap = (t, o = {}) => ({
@@ -392,36 +392,27 @@ test('a soot event stamps once, and a full state afterwards does not stamp it ag
   assert.equal(wear.soot.length, 1);
 });
 
-test('a destroyed HQ is a ruin, never a tank wreck; its side shows as 0 hp, also from a full state; a rematch restores it', () => {
+const HQ = (hp, ruin = 0, side = 1) => [200000 + side, side, 'hq', 90, 90, 0, hp, 1, ruin, 1, 0]; // a structure tuple (protocol.js)
+
+test('a destroyed HQ is a ruin among the buildings, never a tank wreck, also from a full state; a rematch forgets it', () => {
   const v = createOnlineView();
   const { wear, combat, tanks } = fakeViews();
-  const shown = [];
-  const bases = { update(hq) { shown.push([hq[0], hq[1]]); } };
-  const sync = createSceneSync({ wear, combat, tanks, bases });
-  v.applyFull(full(), 100);
-  sync.apply(v.frame(100.1));
-  assert.deepEqual(shown.at(-1), [1500, 1500]);
-  v.applySnap(snap(5.1, { events: [{ type: 'destroyed', id: -2, side: 1, kind: 'hq', x: 90, z: 90, heading: 0, by: 1 }], tanks: [T(1, 0, 11, 10)] }), 100.1);
-  const f = v.frame(100.21);
+  const sync = createSceneSync({ wear, combat, tanks });
+  const shown = (f) => f.structures.map((s) => [s.side, s.hp, s.ruin]);
+  v.applyFull(full({ structures: [HQ(1500)] }), 100);
+  let f = v.frame(100.1);
   sync.apply(f);
-  assert.deepEqual(shown.at(-1), [1500, 0]);
+  assert.deepEqual(shown(f), [[1, 1500, false]]);
+  v.applySnap(snap(5.1, { structures: [HQ(0, 1)], events: [{ type: 'destroyed', id: 200001, side: 1, kind: 'hq', x: 90, z: 90, heading: 0, by: 1 }], tanks: [T(1, 0, 11, 10)] }), 100.1);
+  f = v.frame(100.21);
+  sync.apply(f);
+  assert.deepEqual(shown(f), [[1, 0, true]]);
   assert.deepEqual(tanks.wrecks, [3], 'no wreck for the HQ');
   assert.equal(f.wrecks.some((w) => w.kind === 'hq'), false);
-  v.applyFull(full({ t: 8, stamps: stamps(0, 9), hq: [1500, 0] }), 103);
-  sync.apply(v.frame(103.1));
-  assert.deepEqual(shown.at(-1), [1500, 0], 'a reconnect restores the ruin');
+  v.applyFull(full({ t: 8, stamps: stamps(0, 9), structures: [HQ(0, 1)] }), 103);
+  assert.deepEqual(shown(v.frame(103.1)), [[1, 0, true]], 'a reconnect restores the ruin');
   v.applyFull(full({ t: 0, stamps: stamps(0, 0) }), 110);
-  sync.apply(v.frame(110.1));
-  assert.deepEqual(shown.at(-1), [1500, 1500]);
-});
-
-test('HQ hit points follow the snapshots as they fall due', () => {
-  const v = createOnlineView();
-  v.applyFull(full(), 100);
-  assert.deepEqual([...v.frame(100.1).hq], [1500, 1500]);
-  v.applySnap(snap(5.1, { hq: [1500, 1230], tanks: [T(1, 0, 11, 10)] }), 100.1);
-  assert.deepEqual([...v.frame(100.11).hq], [1500, 1500], 'not due yet');
-  assert.deepEqual([...v.frame(100.4).hq], [1500, 1230]);
+  assert.deepEqual(shown(v.frame(110.1)), []);
 });
 
 test('a wreck picked up for tow leaves the ground list, and a dropped load comes back where it fell', () => {
@@ -437,22 +428,6 @@ test('a wreck picked up for tow leaves the ground list, and a dropped load comes
   assert.deepEqual(w, { id: 3, side: 0, kind: 'heavy', x: 33, z: 34, heading: 0.4, turret: 0.6 });
   v.applySnap(snap(5.3, { events: [{ type: 'dropped', id: 1, wreck: 3, x: 33, z: 34, wreckSide: 0, kind: 'heavy', heading: 0.4, turret: 0.6 }] }), 100.3);
   assert.equal(v.frame(100.41).wrecks.filter((x) => x.id === 3).length, 1, 'a repeated drop adds no second wreck');
-});
-
-test('an HQ shot aims that HQ\'s launcher at the target and update gets the frame dt', () => {
-  const v = createOnlineView();
-  const { wear, combat, tanks } = fakeViews();
-  const aims = [], dts = [];
-  const bases = { aim(side, angle) { aims.push([side, angle]); }, update(hq, dt) { dts.push(dt); } };
-  const sync = createSceneSync({ wear, combat, tanks, bases });
-  v.applyFull(full(), 100);
-  v.applySnap(snap(5.1, { events: [
-    { type: 'shot', id: -2, shell: 9, target: 1, x: 10, y: 3, z: 20, to: { x: 10, y: 0, z: 50 }, flight: 1 },
-    { type: 'shot', id: 1, shell: 10, target: 2, x: 0, y: 1, z: 0, to: { x: 5, y: 0, z: 5 }, flight: 1 },
-  ], tanks: [T(1, 0, 11, 10)] }), 100.1);
-  sync.apply(v.frame(100.21), 0.016);
-  assert.deepEqual(aims, [[1, Math.PI / 2]], 'only the HQ shot (id -2 is HQ 1) aims');
-  assert.equal(dts.at(-1), 0.016);
 });
 
 test('a building\'s build progress and hit points ease towards the newest message\'s; a ruin snaps', () => {

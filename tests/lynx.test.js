@@ -66,10 +66,10 @@ test('a Lynx loses to two Jackals', () => {
   }
 });
 
-/** A built, firing enemy Badger as orderPlace makes one (structures.js: the hex footprint, and turret, reload and lock), finished, at full health. */
+/** A built, firing enemy Badger as orderPlace makes one (structures.js: the footprint, and turret, reload and lock), finished, at full health. */
 function builtBadger(x, z) {
   const fp = footprint(level, 'gunTurret', x, z);
-  return { id: STRUCTURE_ID, side: 1, kind: 'gunTurret', ...fp, hp: RULES.structure.gunTurret.hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null, turret: fp.heading, reload: 0, lock: null };
+  return { id: STRUCTURE_ID + 50, side: 1, kind: 'gunTurret', ...fp, hp: RULES.structure.gunTurret.hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null, turret: fp.heading, reload: 0, lock: null };
 }
 /** The point `gap` metres from `b`'s footprint edge (hqGap, the measure both guns use), due west of it. */
 function westOf(b, gap) {

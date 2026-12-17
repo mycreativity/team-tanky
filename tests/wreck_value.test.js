@@ -11,10 +11,10 @@ import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { orderAuto, orderSalvage, wreckValue } from '../src/sim/salvage.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch } from './helpers/hq.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
-const home = (side) => hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 }).hqs[side];
+const home = (side) => hqOf(hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 }), side);
 const near = (side, dx = 30, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : -dx), z: home(side).z + dz });
 function setup(wrecks) {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });

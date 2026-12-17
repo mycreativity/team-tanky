@@ -81,7 +81,7 @@ test('the wait: a lone player plays the computer after 15 s, not before, and is 
   assert.ok(env.lobby.bot.stats.orders > 0);
   const snap = env.last(a, 'snap');
   const ON_CHANGE = ['wrecks', 'routesChanged', 'structures', 'build', 'buildWs']; // wrecks: only when the fog memory's changed (story 14); the others only when they changed for this connection (issue #114)
-  assert.deepEqual(Object.keys(snap).filter((k) => !ON_CHANGE.includes(k)).sort(), ['events', 'ghosts', 'hq', 'money', 'rate', 'shells', 'stamps', 't', 'tanks', 'time', 'type']);
+  assert.deepEqual(Object.keys(snap).filter((k) => !ON_CHANGE.includes(k)).sort(), ['events', 'ghosts', 'money', 'rate', 'shells', 'stamps', 't', 'tanks', 'time', 'type']);
   for (const m of env.sent.get(a)) for (const id of Object.keys(m.routes ?? m.routesChanged ?? {})) assert.equal(env.lobby.match.tanks.find((t) => t.id === Number(id)).side, 0, 'own routes only');
 });
 
@@ -456,7 +456,7 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   env.lobby.match.stats[0].boughtBy.light = 2;
   env.lobby.match.stats[0].spent = 200;
   env.lobby.match.result = { winner: 0, reason: 'base' };
-  env.hqOf(lobby.match, 1).hp = 0;
+  hqOf(env.lobby.match, 1).hp = 0;
   env.lobby.step();
   assert.equal(env.games.length, 1);
   const g = env.games[0];

@@ -100,12 +100,13 @@ test('hqHit raises the line, and not again within 10 s', () => {
 });
 
 test('ownHqHit: only a damaging hit on your own HQ counts', () => {
-  const hit = (id, damage) => ({ type: 'hit', id, damage });
-  assert.equal(ownHqHit([hit(-1, 10)], 0), true);
-  assert.equal(ownHqHit([hit(-2, 10)], 0), false, 'the enemy HQ');
-  assert.equal(ownHqHit([hit(-2, 10)], 1), true, 'side 1 owns -2');
-  assert.equal(ownHqHit([hit(-1, 0)], 0), false, 'a shell on the ruin');
-  assert.equal(ownHqHit([hit(5, 10)], 0), false);
+  const hit = (side, damage, kind = 'hq') => ({ type: 'hit', id: 200000 + side, side, kind, damage });
+  assert.equal(ownHqHit([hit(0, 10)], 0), true);
+  assert.equal(ownHqHit([hit(1, 10)], 0), false, 'the enemy HQ');
+  assert.equal(ownHqHit([hit(1, 10)], 1), true);
+  assert.equal(ownHqHit([hit(0, 0)], 0), false, 'a shell on the ruin');
+  assert.equal(ownHqHit([hit(0, 10, 'workshop')], 0), false, 'another building');
+  assert.equal(ownHqHit([{ type: 'hit', id: 5, damage: 10 }], 0), false, 'a tank');
   assert.equal(ownHqHit([], 0), false);
 });
 

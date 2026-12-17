@@ -11,8 +11,7 @@ import { RULES } from '../src/sim/rules.js';
 import { stepMatch, orderBuy } from '../src/sim/match.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { createBot } from '../src/sim/bot.js';
-import { hqId } from '../src/sim/hq.js';
-import { hqMatch } from './helpers/hq.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 // a strip of water 20 m wide and 90 m long: a light tank is quicker round its end, the buggy across
 const Z = 141, POND = { x: 240, half: 10, len: 45 };
@@ -106,5 +105,5 @@ test('the bot buys a buggy after its salvage tank, and no scout is ever ordered 
   for (let i = 0; i < 30 * 120; i++) { seen.push(...bot.think(m)); m.time += 1 / 30; }
   assert.ok(seen.some((o) => o.type === 'move' && o.ids.includes(scout.id)), 'the scout is sent to watch points');
   assert.ok(!seen.some((o) => o.type === 'attack' && o.ids.includes(scout.id)), 'never an attack order');
-  assert.ok(!seen.some((o) => o.target === hqId(1) && o.ids?.includes(scout.id)));
+  assert.ok(!seen.some((o) => o.target === hqOf(m, 1).id && o.ids?.includes(scout.id)));
 });

@@ -8,7 +8,7 @@ import { VISION_CELL, buildVisionGrid, createVisionGrid, eventVisibleTo, seesTan
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { createUnitFade, FADE_S } from '../src/render/unit_fade.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { hqMatch, hqOf, killHq } from './helpers/hq.js';
 
 // flat land all over, so only the tests' own hills hide anything
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) });
@@ -37,8 +37,8 @@ test('visibleTo: a circle round each own live tank and the HQ, by kind', () => {
   m.tanks[0].kind = 'salvage';
   assert.equal(visibleTo(m, 0, 100 + RULES.vision.salvage - 1, 100), true);
   hqOf(m, 0).x = 200; hqOf(m, 0).z = 200;
-  assert.equal(visibleTo(m, 0, 200 + RULES.vision.base - 1, 200), true, 'the HQ sees too');
-  hqOf(m, 0).hp = 0;
+  assert.equal(visibleTo(m, 0, 200 + RULES.vision.hq - 1, 200), true, 'the HQ sees too');
+  killHq(m, 0);
   assert.equal(visibleTo(m, 0, 200, 200), false, 'not a destroyed one');
   m.tanks[0].hp = 0;
   assert.equal(visibleTo(m, 0, 100, 100), false, 'a dead tank sees nothing');
@@ -126,12 +126,14 @@ test('the protocol sends an enemy tank, its shells and events only inside the re
   assert.deepEqual(Object.keys(encodeSnap(m, [], 0, 0).routes).map(Number), [a.id]);
 });
 
-test('without a fog memory the enemy HQ and wrecks are sent as they are; an attack on the own base reaches its owner', () => {
+test('without a fog memory wrecks are sent as they are, an HQ once seen; an attack on the own base reaches its owner', () => {
   const m = duel({ x: 100, z: 100 }, { x: 300, z: 100 });
   m.wrecks.push({ id: 77, side: 1, kind: 'light', x: 350, z: 100, heading: 0, turret: 0 });
   const f = encodeFull(m, 0);
   assert.deepEqual(f.wrecks.map((w) => w[0]), [77]);
-  assert.equal(f.hq.length, 2);
+  assert.deepEqual(decodeFull(wire(f)).structures.map((s) => s.side), [0], 'the own HQ only');
+  hqOf(m, 1).seen[0] = true;
+  assert.deepEqual(decodeFull(wire(encodeFull(m, 0))).structures.map((s) => s.side), [0, 1]);
   // an enemy rocket from far away landing on our base's vision: the receiver learns of it
   hqOf(m, 0).x = 100; hqOf(m, 0).z = 100; hqOf(m, 0).hp = 100;
   const hit = { type: 'hit', id: hqOf(m, 0).id, shell: 1, x: 100, y: 1, z: 100, damage: 5, hp: 95 };
@@ -205,8 +207,10 @@ test('fog review (#167 decision): a hidden shooter shows neither its id nor its 
   assert.deepEqual([s.x, s.y, s.z], [undefined, undefined, undefined], 'and no muzzle position');
   assert.deepEqual(s.to, { x: 105, y: 1, z: 100 }, 'the impact end stays');
   assert.equal(encodeSnap(m, [shot], 0, 1).events[0].id, b.id, 'its own side keeps it');
-  const hq = { ...shot, id: -2 };
-  assert.equal(encodeSnap(m, [hq], 0, 0).events[0].id, -2, 'an HQ launcher is public');
+  const hq = hqOf(m, 1), rocket = { ...shot, id: hq.id, x: hq.x, z: hq.z };
+  assert.equal(encodeSnap(m, [rocket], 0, 0).events[0].id, undefined, 'an unseen HQ launcher neither');
+  hq.seen[0] = true;
+  assert.equal(encodeSnap(m, [rocket], 0, 0).events[0].id, hq.id, 'a known building is named');
   const kill = { type: 'destroyed', id: a.id, side: 0, kind: 'light', x: 100, z: 100, heading: 0, by: b.id };
   assert.equal('by' in encodeSnap(m, [kill], 0, 0).events[0], false);
   assert.equal(encodeSnap(m, [kill], 0, 1).events.length, 0, 'a kill in the fog is not told to the killer\'s side (story 14)');
