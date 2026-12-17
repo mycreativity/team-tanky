@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
-import { validateDiff, checkDiff, isObj, migrateDiff } from '../src/sim/rules_diff.js';
+import { checkDiff, isObj, migrateDiff } from '../src/sim/rules_diff.js';
 
 export const MAX_VERSIONS = 500;
 /** The 409 answer to a publish without the current money scale (an admin page loaded before a money-scale change). */
@@ -25,9 +25,17 @@ export const MAX_BODY_BYTES = 16 * 1024;
 export const MIN_TOKEN_LENGTH = 32;
 export const DEFAULTS = structuredClone(RULES); // the file is loaded before any match changes RULES
 
-/** The store in `dir` (null: kept in memory only). */
-export function createRulesStore({ dir = null, log = () => {} } = {}) {
-  const file = dir ? path.join(dir, 'history.json') : null;
+/**
+ * The store in `dir` (null: kept in memory only). The same store keeps the journey's progress numbers (#270, server/journey/progress.js):
+ * `name` its file, `defaults` what a diff changes, `check(diff, defaults)` -> {diff, problems} its own limits, `migrate` false (no money scale).
+ */
+export function createRulesStore({ dir = null, log = () => {}, name = 'history.json', defaults = DEFAULTS, check = checkDiff, migrate = true } = {}) {
+  const file = dir ? path.join(dir, name) : null;
+  const validate = (diff) => {
+    if (!isObj(diff)) return { error: 'the diff must be an object' };
+    const out = check(diff, defaults);
+    return out.problems.length ? { error: out.problems[0] } : { diff: out.diff };
+  };
   let versions = [];
   let lastId = 0; // the highest id ever seen: ids are never reused, not even after a version was dropped or the file renamed
   if (file) {
@@ -43,9 +51,9 @@ export function createRulesStore({ dir = null, log = () => {} } = {}) {
             lastId = Math.max(lastId, v.id);
             if (!isObj(v.diff)) { log(`rules history: version ${v.id} dropped (its diff is not an object)`); continue; }
             const scale = v.moneyScale ?? 1;
-            const raw = migrateDiff(v.diff, scale); // also renames old leaves (rules_diff.js)
-            if (scale !== MONEY_SCALE && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in v.diff ? ' (its income override dropped: the default applies)' : ''}`);
-            const { diff, problems } = checkDiff(raw, DEFAULTS);
+            const raw = migrate ? migrateDiff(v.diff, scale) : v.diff; // also renames old leaves (rules_diff.js)
+            if (migrate && scale !== MONEY_SCALE && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in v.diff ? ' (its income override dropped: the default applies)' : ''}`);
+            const { diff, problems } = check(raw, defaults);
             if (problems.length) log(`rules history: version ${v.id}: stripped ${problems.join('; ')}`);
             versions.push({ ...v, moneyScale: MONEY_SCALE, diff });
           }
@@ -67,7 +75,7 @@ export function createRulesStore({ dir = null, log = () => {} } = {}) {
     current: () => versions.at(-1) ?? null,
     /** Validates and stores a new version. Returns {version} or {error}. */
     publish(diff, note = '') {
-      const checked = validateDiff(diff, DEFAULTS);
+      const checked = validate(diff);
       if (checked.error) return { error: checked.error };
       const v = {
         id: lastId + 1,
@@ -105,11 +113,12 @@ export const tokenOk = (header, token) => !!token && typeof header === 'string' 
  * The HTTP side of /admin/api/rules: handles `req` and returns true when the path is ours.
  * GET: {enabled, current, history} (no token). POST {diff, note, moneyScale} with `Authorization: Bearer <token>`; a missing or
  * other moneyScale than MONEY_SCALE is refused with 409 (STALE_ADMIN), so an old admin tab never publishes old-scale prices.
+ * `at` another path (the journey's progress: /admin/api/progress), `scaled` false: no money scale asked.
  */
-export function handleRulesRequest(req, res, { store, token, onPublish = () => {} }) {
+export function handleRulesRequest(req, res, { store, token, onPublish = () => {}, at = '/admin/api/rules', scaled = true }) {
   let pathname;
   try { pathname = new URL(req.url, 'http://x').pathname; } catch { return false; }
-  if (pathname !== '/admin/api/rules') return false;
+  if (pathname !== at) return false;
   const reply = (status, body) => {
     const text = JSON.stringify(body);
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(text) });
@@ -140,7 +149,7 @@ export function handleRulesRequest(req, res, { store, token, onPublish = () => {
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return reply(400, { error: 'not JSON' }); }
     if (!body || typeof body !== 'object') return reply(400, { error: 'expected {diff, note, moneyScale}' });
     // Issue #32: an admin tab opened before the money went x1000 sends no scale (or another one): its prices are 1000 times too low.
-    if (body.moneyScale !== MONEY_SCALE) return reply(409, { error: STALE_ADMIN });
+    if (scaled && body.moneyScale !== MONEY_SCALE) return reply(409, { error: STALE_ADMIN });
     const out = store.publish(body.diff, body.note);
     if (out.error) return reply(out.error.startsWith('the server') ? 500 : 400, { error: out.error });
     onPublish(out.version);

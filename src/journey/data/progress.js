@@ -1,44 +1,101 @@
-// The numbers of a player's progress (#268): the defaults of ranks, prices and rewards, and the sums on them. Pure, shared by the page
-// and the server. The server decides: it sends its values as `catalog` (the welcome, and the push 'catalog' from #270) and the screens
-// read only that; these are the defaults it starts from.
-//   Catalog {rev, ranks: [{id, points, units, stickers, camos}], prices: {kind: parts}, rewards: {win, draw, rpPer, partsPer}}
+// The numbers of a player's progress (#268, #270): the defaults of ranks, prices, unlocks and rewards, and the sums on them. Pure, shared
+// by the page and the server. The server decides: it sends its values as `catalog` (the welcome, and the push 'catalog' after a change in
+// /admin) and the screens read only that; these are the defaults it starts from.
+//   Catalog {rev, ranks: [{id, points, units, stickers, camos}], prices: {kind: parts}, opens: {kind: rank}, rewards: {win, draw, rpPer, partsPer}}
+//     ranks[].units   given free at that rank, once and for good (never put in the loadout by themselves)
+//     prices          units bought with parts; `opens[kind]` is the rank from which one may be bought (1: at once)
+//     rewards         `win` and `draw`: rank points for the result; `rpPer` and `partsPer`: damage done for one rank point and one part
 // A catalog names only kinds the game has (src/sim/kinds.js). The design also gives the Rhino (rank 5) and sells the Heron and the
-// Mantis: they are named below under the kind they are expected to get and come into the catalog by themselves once the kind exists. A
-// player who passed rank 5 before that gets the Rhino then (server/journey/players.js settle).
+// Mantis: they are named in TUNING under the kind they are expected to get and come into the catalog by themselves once the kind exists.
+// A player who passed rank 5 before that gets the Rhino then (server/journey/players.js settle).
 // The Mule ('salvage') is in no list: everybody has it, it takes no place and is never in `units`.
+//
+// TUNING is what /admin changes (server/journey/progress.js): numbers only, in objects, so the diff of src/sim/rules_diff.js works on it.
+//   points.<rank>    rank points needed for rank 2 to 10 (rank 1 is 0)
+//   opens.<kind>     the rank that opens the kind: free when its price is 0, for sale from then on when it has one; 0 = not opened
+//   prices.<kind>    parts; 0 = not for sale
+//   rewards          as in the catalog
+// The rates come from a measurement of 54 bot battles on valley_01 (wiki: Spec-2026-12-17-player-journey, "Rates, measured"): a side does
+// about 2 450 damage in a battle, so 30 damage a part gives some 80 parts (a Bison after about 12 battles) and 900 damage a rank point
+// some 2 score points (Commander after about 80 wins for a player who wins half). Base building (#224) changes the damage: measure again
+// with tools/reward_rates.mjs and set the two numbers in /admin.
 
-import { isKind } from '../../sim/kinds.js';
+import { isKind, UNIT_KINDS } from '../../sim/kinds.js';
 import { STICKERS, CAMOS, looksAtRank, lookMet } from './looks.js';
 
 export const MULE = 'salvage';
 export const LOADOUT_PLACES = 6;
+export const RANK_COUNT = 10;
+/** Units the design names that are not kinds yet: their numbers wait in TUNING until the kind exists. */
+export const FUTURE_KINDS = ['heron', 'mantis', 'rhino'];
 
-export const PROGRESS = {
-  ranks: [ // src/journey/data/ranks.js has their names
-    { id: 1, points: 0, units: ['buggy', 'mortar', 'lynx', 'light'] }, // a new player: Hare, Beetle, Lynx and Jackal (J04a), in this order in the loadout
-    { id: 2, points: 100, units: [] },
-    { id: 3, points: 350, units: [] },
-    { id: 4, points: 900, units: [] },
-    { id: 5, points: 2000, units: ['artillery', 'rhino'] },
-    { id: 6, points: 3500, units: [] },
-    { id: 7, points: 5500, units: [] },
-    { id: 8, points: 8000, units: [] },
-    { id: 9, points: 12000, units: [] },
-    { id: 10, points: 17000, units: [] },
-  ],
-  prices: { heron: 600, heavy: 1000, mantis: 1000 }, // parts
-  // `win` and `draw`: rank points; `rpPer` and `partsPer`: damage done for one rank point and for one part. Those two are the example
-  // of J10a (12.4K damage: 5 points, 124 parts) until #270 has measured real battles.
-  rewards: { win: 20, draw: 10, rpPer: 2500, partsPer: 100 },
-};
+const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'rhino', 'heavy', 'heron', 'mantis']; // a new player's loadout: the first four, in this order
+const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])].filter((k) => k !== MULE);
+
+export const TUNING = Object.freeze({
+  rewards: { win: 20, draw: 10, rpPer: 900, partsPer: 30 },
+  points: { 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000 },
+  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, rhino: 5, heavy: 1, heron: 1, mantis: 1 }[k] ?? 0])),
+  prices: Object.fromEntries(KINDS.map((k) => [k, { heron: 600, heavy: 1000, mantis: 1000 }[k] ?? 0])),
+});
+
+/** The limits of each part of TUNING: [min, max], whole numbers. */
+export const TUNING_LIMITS = { 'rewards.win': [0, 1000], 'rewards.draw': [0, 1000], 'rewards.rpPer': [1, 1e7], 'rewards.partsPer': [1, 1e7], points: [1, 1e7], opens: [0, RANK_COUNT], prices: [0, 1e6] };
+
+/** The defaults with `diff` (a checked one: checkTuning) laid over them. */
+export function tuningOf(diff = {}) {
+  const t = structuredClone(TUNING);
+  for (const [group, values] of Object.entries(diff ?? {})) if (t[group]) for (const [k, v] of Object.entries(values)) if (k in t[group]) t[group][k] = v;
+  return t;
+}
+
+/** The values of a tuning: {ranks: [{id, points, units}], prices, opens, rewards}, with every kind, also those still to come. */
+export function progressOf(tuning = TUNING) {
+  const priced = KINDS.filter((k) => tuning.prices[k] > 0 && tuning.opens[k] > 0);
+  return {
+    ranks: Array.from({ length: RANK_COUNT }, (_, i) => ({
+      id: i + 1, points: i ? tuning.points[i + 1] : 0, units: KINDS.filter((k) => tuning.opens[k] === i + 1 && !(tuning.prices[k] > 0)),
+    })),
+    prices: Object.fromEntries(priced.map((k) => [k, tuning.prices[k]])),
+    opens: Object.fromEntries(priced.map((k) => [k, tuning.opens[k]])),
+    rewards: { ...tuning.rewards },
+  };
+}
+
+export const PROGRESS = progressOf();
+
+/**
+ * What is wrong in a diff of TUNING: {diff, problems}, `diff` with the good numbers only (equal to the default: left out). Also across
+ * fields: the points of the ladder rise from rank to rank.
+ */
+export function checkTuning(diff, defaults = TUNING) {
+  const problems = [], out = {};
+  if (diff === null || typeof diff !== 'object' || Array.isArray(diff)) return { diff: {}, problems: ['the diff must be an object'] };
+  for (const [group, values] of Object.entries(diff)) {
+    if (!Object.hasOwn(defaults, group)) { problems.push(`unknown rule ${group}`); continue; }
+    if (values === null || typeof values !== 'object' || Array.isArray(values)) { problems.push(`${group} must be an object`); continue; }
+    for (const [k, v] of Object.entries(values)) {
+      const where = `${group}.${k}`;
+      if (!Object.hasOwn(defaults[group], k)) { problems.push(`unknown rule ${where}`); continue; }
+      const [min, max] = TUNING_LIMITS[where] ?? TUNING_LIMITS[group];
+      if (!Number.isInteger(v) || v < min || v > max) { problems.push(`${where} must be a whole number from ${min} to ${max}`); continue; }
+      if (v !== defaults[group][k]) (out[group] ??= {})[k] = v;
+    }
+  }
+  const points = tuningOf(out).points;
+  for (let r = 3; r <= RANK_COUNT; r++) if (points[r] <= points[r - 1]) problems.push(`points.${r} must be more than points.${r - 1}`);
+  return { diff: out, problems };
+}
 
 /** The catalog for `values` (PROGRESS, or that with the server's changes): only kinds that exist, and the looks of each rank. */
 export function catalogOf(values = PROGRESS, rev = 1) {
   const real = (kind) => isKind(kind) && kind !== MULE;
+  const only = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([kind]) => real(kind)));
   return {
     rev,
     ranks: values.ranks.map((r) => ({ id: r.id, points: r.points, units: r.units.filter(real), stickers: looksAtRank(STICKERS, r.id), camos: looksAtRank(CAMOS, r.id) })),
-    prices: Object.fromEntries(Object.entries(values.prices).filter(([kind]) => real(kind))),
+    prices: only(values.prices),
+    opens: only(values.opens ?? Object.fromEntries(Object.keys(values.prices).map((k) => [k, 1]))),
     rewards: { ...values.rewards },
   };
 }
@@ -55,4 +112,35 @@ export function earned({ rp, stats }, ranks) {
   const rank = rankOf(rp, ranks);
   const open = (list) => list.filter((l) => lookMet(l, { rank, stats })).map((l) => l.id);
   return { rank, units: ranks.filter((r) => r.id <= rank).flatMap((r) => r.units), stickers: open(STICKERS), camos: open(CAMOS) };
+}
+
+/**
+ * The rewards of one battle for one player (#270), as plain numbers: {rp: {result, score}, parts, damage, counts}. `result` is a Result
+ * (src/net/journey_protocol.js), `rates` the catalog's `rewards` of when the battle began, `vs` 'person' | 'stand-in' | 'computer'.
+ *   - parts: every battle, from the damage done (floor(damage / partsPer)); also when the player left or the server went down
+ *   - rank points: `win` for a win, `draw` for a draw, plus floor(damage / rpPer) as the score; never for the computer by choice, and
+ *     none at all for a player who left (gave up, or away when the battle had to make room); a draw because the server went down gives
+ *     the score points but not the draw points; a stand-in counts as a person
+ *   - counts for the stats: every battle; `won` and `destroyed` not for the computer by choice (deeds open stickers and camos)
+ */
+export function rewardOf(result, rates, vs) {
+  const damage = Math.max(0, Math.floor(result.me?.damage ?? 0));
+  const parts = Math.floor(damage / Math.max(1, rates.partsPer));
+  const chosen = vs === 'computer', left = result.reason === 'left' && result.outcome === 'loss';
+  const ranked = !chosen && !left;
+  const points = result.reason === 'server' ? 0 : result.outcome === 'win' ? rates.win : result.outcome === 'draw' ? rates.draw : 0;
+  return {
+    rp: { result: ranked ? points : 0, score: ranked ? Math.floor(damage / Math.max(1, rates.rpPer)) : 0 },
+    parts,
+    damage,
+    counts: { battles: 1, won: !chosen && result.outcome === 'win' ? 1 : 0, destroyed: chosen ? 0 : Math.max(0, Math.floor(result.me?.destroyed ?? 0)) },
+  };
+}
+
+/** About how many battles `need` more parts take with the parts of the last battles (J04l); null without any. */
+export function battlesFor(need, lastParts) {
+  const got = (lastParts ?? []).filter((n) => Number.isFinite(n));
+  if (need <= 0) return 0;
+  const mean = got.reduce((a, b) => a + b, 0) / (got.length || 1);
+  return mean > 0 ? Math.ceil(need / mean) : null;
 }
