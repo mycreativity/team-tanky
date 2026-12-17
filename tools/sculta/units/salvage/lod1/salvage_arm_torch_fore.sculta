@@ -1,7 +1,7 @@
 # The fore arm with the welding torch (#241), near: node arm_torch_fore, at its own origin on the elbow. At rest it points back and 30 degrees down; the torch's
 # tip is TIP metres from the elbow, bent down a little; the wire feed and its hose on the outside, clear of the crane's jib (mule_pose.js MULE_ARM: tip (-1.60, 0, -1.10)).
 def along(m) = m | rot(0, -30, 0)
-p3_beam = along(extrude2d([(0.22, -0.13), (0.22, 0.13), (-0.2, 0.15), (-1.1, 0.09), (-1.1, -0.09), (-0.2, -0.15)], -0.12, 0.12) | rot(90, 0, 0) | bevel(outer_rim, 0.025)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p3_beam = along(extrude2d([(0.22, -0.13), (0.22, 0.13), (-0.2, 0.15), (-1.1, 0.09), (-1.1, -0.09), (-0.2, -0.15)], -0.145, 0.145) | rot(90, 0, 0) | bevel(outer_rim, 0.025)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
 p5_wrist = along(cyl(0.12, 0.3, segs=10, axis=y, at=(-1.16, 0, 0))) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_feed = along(box(0.3, 0.12, 0.2, at=(-0.35, 0.2, 0))) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p5_hose = along(tube([(-0.48, 0.2, 0), (-0.75, 0.22, 0.06), (-1.05, 0.2, 0.0), (-1.26, 0.06, -0.06)], r=0.03, segs=6)) | mat("p5_dark", color=(0.10, 0.11, 0.11))

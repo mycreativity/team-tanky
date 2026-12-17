@@ -1,6 +1,6 @@
 # The fore arm with the gripper (#241), near: node arm_gripper_fore, at its own origin on the elbow. As the torch's; the two fingers stand side by side (along Y), open.
 def along(m) = m | rot(0, -30, 0)
-p3_beam = along(extrude2d([(0.22, -0.13), (0.22, 0.13), (-0.2, 0.15), (-1.1, 0.09), (-1.1, -0.09), (-0.2, -0.15)], -0.12, 0.12) | rot(90, 0, 0) | bevel(outer_rim, 0.025)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p3_beam = along(extrude2d([(0.22, -0.13), (0.22, 0.13), (-0.2, 0.15), (-1.1, 0.09), (-1.1, -0.09), (-0.2, -0.15)], -0.145, 0.145) | rot(90, 0, 0) | bevel(outer_rim, 0.025)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
 p5_wrist = along(cyl(0.12, 0.3, segs=10, axis=y, at=(-1.16, 0, 0))) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_hose = along(tube([(-0.2, -0.16, 0.04), (-0.55, -0.21, 0.06), (-0.95, -0.19, 0.0), (-1.24, -0.08, 0.0)], r=0.03, segs=6)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p5_palm = along(box(0.16, 0.46, 0.2, at=(-1.32, 0, 0))) | mat("p5_tool", color=(0.60, 0.58, 0.53))

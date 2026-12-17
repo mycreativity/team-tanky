@@ -164,7 +164,7 @@ test('the crane swings round without meeting an arm, the cab or the second beaco
   }
   assert.ok(least > 0, `${least.toFixed(2)} m at ${where}`);
   // the counterweight's sweep: nothing of the hull or the arms inside it at its height
-  const weight = points(find('turret')).filter((p) => p.x < ring.x - 0.5);
+  const weight = points(find('turret')).filter((p) => p.x < ring.x - 0.5 && p.y > ring.y + 0.6); // without the slewing ring under it
   const r = Math.max(...weight.map((p) => Math.hypot(p.x - ring.x, p.z - ring.z))), lo = Math.min(...weight.map((p) => p.y));
   for (const p of [...still, ...points(find('reel'))]) if (p.y > lo) assert.ok(Math.hypot(p.x - ring.x, p.z - ring.z) > r, `${p.x} ${p.y} ${p.z}`);
 });

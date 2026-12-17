@@ -1,0 +1,5 @@
+# The HQ's radar (#241), near: node radar, at its own origin on its foot (the building's (-3.0, -4.9, 12.4)). It turns about z all the time (hq_look.js).
+p7_dish = sheet([[(0.42 - 0.5 * (y * y) / 3.0 - 0.18 * z, y, z) for y in [-1.8, -0.9, 0.0, 0.9, 1.8]] for z in [0.12, 0.65, 1.2]], t=0.1) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p5_frame = [box(0.12, 3.0, 0.1, at=(-0.02, 0, 0.5)), box(0.5, 0.12, 0.12, at=(0.1, 0, 0.5)), cyl(0.2, 0.6, segs=10, at=(-0.05, 0, 0.25)), box(0.12, 0.12, 1.0, at=(-0.02, 0, 0.6))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_horn = [tube([(0.1, 0, 0.1), (0.75, 0, 0.12), (1.05, 0, 0.45)], r=0.04, segs=5), box(0.16, 0.5, 0.2, at=(1.05, 0, 0.55))] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p6_stripe = sheet([[(0.47 - 0.5 * (y * y) / 3.0 - 0.18 * z, y, z) for y in [-1.8, -0.9, 0.0, 0.9, 1.8]] for z in [0.52, 0.78]], t=0.06) | mat("p6_accent", color=(0.31, 0.72, 0.96))

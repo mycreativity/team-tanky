@@ -1,3 +1,3 @@
 # The Mule's upgrade, the sleeve round a fore arm (#241), medium: the near one is lod1/salvage_up_fore.sculta.
 def along(m) = m | rot(0, -30, 0)
-p3_sleeve = along(extrude2d([(-0.22, -0.2), (-0.22, 0.2), (-0.86, 0.16), (-0.94, 0.1), (-0.94, -0.1), (-0.86, -0.16)], -0.175, 0.175) | rot(90, 0, 0)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p3_sleeve = along(extrude2d([(-0.22, -0.2), (-0.22, 0.16), (-0.86, 0.11), (-0.94, 0.06), (-0.94, -0.1), (-0.86, -0.16)], -0.2, 0.2) | rot(90, 0, 0)) | mat("p3_arm", color=(0.66, 0.53, 0.25))

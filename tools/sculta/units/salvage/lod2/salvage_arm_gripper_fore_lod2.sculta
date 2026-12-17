@@ -1,6 +1,6 @@
 # The Mule's fore arm with the gripper (#241), medium: the near one is lod1/salvage_arm_gripper_fore.sculta.
 def along(m) = m | rot(0, -30, 0)
-p3_beam = along(extrude2d([(0.22, -0.13), (0.22, 0.13), (-0.2, 0.15), (-1.1, 0.09), (-1.1, -0.09), (-0.2, -0.15)], -0.12, 0.12) | rot(90, 0, 0)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p3_beam = along(extrude2d([(0.22, -0.13), (0.22, 0.13), (-0.2, 0.15), (-1.1, 0.09), (-1.1, -0.09), (-0.2, -0.15)], -0.145, 0.145) | rot(90, 0, 0)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
 p5_wrist = along(cyl(0.12, 0.3, segs=6, axis=y, at=(-1.16, 0, 0))) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_palm = along(box(0.16, 0.46, 0.2, at=(-1.32, 0, 0))) | mat("p5_tool", color=(0.60, 0.58, 0.53))
 p5_fingers = along([extrude2d([(-1.36, s * 0.12), (-1.36, s * 0.23), (-1.55, s * 0.26), (-1.82, s * 0.12), (-1.82, s * 0.05), (-1.56, s * 0.16)], -0.07, 0.07) for s in [-1, 1]]) | mat("p5_tool", color=(0.60, 0.58, 0.53))

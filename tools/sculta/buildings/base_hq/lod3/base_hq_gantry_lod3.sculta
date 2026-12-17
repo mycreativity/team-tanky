@@ -1,0 +1,4 @@
+# The HQ's gantry crane (#241), far: node gantry, at its own origin on the floor; the near one is lod1/base_hq_gantry.sculta.
+legs = [box(0.36, 0.36, 6.2, at=(x, -2.7, 3.2)) for x in [-0.9, 0.9]] + [box(2.2, 0.36, 1.2, at=(0, 2.62, 5.7))] | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+girders = [box(0.46, 6.0, 0.74, at=(x, 0, 6.64)) for x in [-0.9, 0.9]] | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+trolley = [box(1.9, 1.1, 0.8, at=(0, -0.2, 7.4)), box(0.4, 0.3, 1.9, at=(0, -0.2, 5.8))] | mat("p5_steel", color=(0.28, 0.29, 0.30))

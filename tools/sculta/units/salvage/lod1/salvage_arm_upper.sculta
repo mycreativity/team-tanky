@@ -1,5 +1,5 @@
 # The upper part of a robot arm of the Mule (#241), near: nodes arm_torch_upper and arm_gripper_upper, at its own origin on the shoulder (0.42 m over the foot).
 # At rest it stands up, leaning 0.2 forward, the elbow at (0.2, 0, 1.01): src/render/mule_pose.js MULE_ARM has the same numbers.
-p3_beam = extrude2d([(-0.17, -0.12), (0.15, -0.16), (0.32, 0.86), (0.28, 1.06), (0.12, 1.08), (0.04, 0.92)], -0.13, 0.13) | rot(90, 0, 0) | bevel(outer_rim, 0.03) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p3_beam = extrude2d([(-0.17, -0.12), (0.15, -0.16), (0.32, 0.86), (0.28, 1.06), (0.12, 1.08), (0.04, 0.92)], -0.155, 0.155) | rot(90, 0, 0) | bevel(outer_rim, 0.03) | mat("p3_arm", color=(0.66, 0.53, 0.25))
 p5_elbow = cyl(0.19, 0.42, segs=12, axis=y, at=(0.2, 0, 1.01)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_ram = [cyl(0.06, 0.62, segs=7, at=(-0.14, 0, 0.42)), cyl(0.035, 0.4, segs=6, at=(-0.14, 0, 0.82))] | rot(0, 10, 0) | mat("p5_dark", color=(0.10, 0.11, 0.11))
