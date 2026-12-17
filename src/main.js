@@ -991,12 +991,18 @@ async function main() {
       panel = createDebugPanel({
         quality, preset: preset.name, presetSource: preset.source, grid,
         onGrid: setGrid, onQuality: reloadWithQuality, onPreset: reloadWithPreset, onClose: () => setPanel(false),
+        journey: host ? 'on' : 'off', onJourney: reloadWithJourney,
       });
     }
     panelOpen = on;
     if (panel) panel.element.hidden = !on;
     requestRender();
   };
+  function reloadWithJourney(to) { // the switch in index.html reads it
+    const url = new URL(location.href);
+    url.searchParams.set('journey', to === 'on' ? '1' : '0');
+    location.replace(url);
+  }
   // The menu button (top left) opens the settings sheet (ui/settings_sheet.js).
   const sheet = createSettingsSheet({
     settings: { getSetting, setSetting, onSettingChange }, preset,

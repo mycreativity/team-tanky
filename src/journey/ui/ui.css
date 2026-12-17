@@ -49,7 +49,7 @@
 .plate-l .plate-face { gap: 18px; }
 .plate-note { display: block; margin-top: 2px; font-size: var(--text-xs); line-height: 1.1; }
 .plate-yellow .plate-face { color: var(--j-ink); text-shadow: var(--j-words-yellow); }
-.plate-gunmetal .plate-face { flex-direction: column; gap: 5px; padding: 3px 0 0; }
+.plate-gunmetal .plate-face { flex-direction: column; gap: 7px; padding: 3px 0 0; }
 .plate-gunmetal .j-icon { height: 16px; align-items: center; } /* the tank fills the middle of its 34 px square */
 .plate-gunmetal .j-icon svg { margin: -9px 0; }
 
