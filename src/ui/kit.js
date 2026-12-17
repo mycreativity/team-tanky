@@ -50,7 +50,7 @@ const el = (tag, className = '', html = '') => {
 };
 
 const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--accent', '--accent-press', '--alert', '--warn', '--you', '--enemy',
-  '--select', '--target', '--place-ok', '--place-no', '--team-blue', '--team-brood', '--team-strays'];
+  '--select', '--target', '--place-pale', '--place-rust', '--team-blue', '--team-brood', '--team-strays'];
 const TYPE = [
   ['kit-title', '--text-wordmark', 'Team Tanky', 'Big Shoulders Display 800: wordmark, titles, the primary button. Tall capitals.'],
   ['kit-title', '--text-banner', 'Victory · Defeat · Stalemate', ''],
@@ -321,13 +321,13 @@ function menus(root) {
   menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
     options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   for (const ground of ['light', 'dark']) {
-    box = stage(grid, `Placement: the line, [build here] and [cancel] beside the ghost, the hexes and the selection marks (${ground} ground)`, ground);
+    box = stage(grid, `Placement: the line, [turn] [cancel] [build here] and the reason beside the outline, the squares and the selection marks (${ground} ground)`, ground);
     const { mode } = menuIn(box, { money: 300000, rate: 2500, units: units(2, 0), menu: null }, { open: false, placing: 'gunTurret' });
-    mode.setConfirmAt({ x: 470, y: 150 });
+    mode.setPlacement({ x: 440, y: 120 }, 'Too steep', false, 'workshop');
     box.append(el('div', 'kit-marks', `
-      <span class="kit-hex kit-hex-ok"></span><span class="kit-hex kit-hex-ok"></span><span class="kit-hex kit-hex-no"></span>
+      <span class="kit-square"></span><span class="kit-square"></span><span class="kit-square kit-square-no"></span>
       <span class="kit-ring kit-ring-select"></span><span class="kit-ring kit-ring-target"></span><span class="kit-box-select"></span>`));
-    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: free hex ${'--place-ok'}, blocked hex ${'--place-no'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your side’s colour ${SIDE_COLOR[0]}.`));
+    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: squares ${'--place-pale'} (thin, fading out), a square in the way ${'--place-rust'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your side’s colour ${SIDE_COLOR[0]}.`));
   }
 }
 

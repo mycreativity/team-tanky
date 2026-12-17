@@ -1,5 +1,5 @@
 // Placed buildings on the page (story 09): the structures this side knows of, the placement ghost and the selection
-// outline (the placement hexes are drawn by the ground: grid_overlay.js placement mode, terrain_view.js setPlacement).
+// outline (the placement squares: placement_view.js).
 // Driven by plain data each frame (online_game.js). A kind with a model (STRUCTURE_MODEL: the Workshop, story 06, and the turrets,
 // story 05, tools/blender/kit/buildings.py) is drawn with it in the tank material (the neutral building paint, issue #111; uChar for the ruin); any other kind,
 // and a model kind until its model has arrived, is a box of its footprint and height in the building paint (the item is
@@ -27,8 +27,8 @@
 //   - LOD at LOD_DISTANCE (300 m), as the props and the bases: beyond it only the box (no scaffold, dust or rubble).
 //   - HQ: its model, doors and launcher are drawn by base_view.js; here only what stands round it (scaffold, dust, rubble, the pad and
 //     the cleared props), its ghost and its selection.
-//   - Ghost: the same box in the side colour, see-through (GHOST_OPACITY), unlit; its footprint outline on the ground
-//     (green, red while refused).
+//   - Ghost: the same box in the side colour, see-through (GHOST_OPACITY), unlit; its squares are placement_view.js's
+//     (pale squares, rust where in the way).
 //   - Selected: the footprint outline in white.
 // Damage smoke comes from the combat view (health_bars.js smokePoints: 2 or 3 roof points per damaged building).
 
@@ -49,11 +49,11 @@ import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
 import { workshopLook } from './workshop_look.js';
 import { rangeRings } from './range_rings.js';
+import { createPlacementView } from './placement_view.js';
 import { SIDES, SELECT_COLOR, BUILDING_PAINT } from '../ui/sides.js';
 
-export const GHOST_OPACITY = 0.5;
+export const GHOST_OPACITY = 0.3; // #235: a quiet shape in the side colour; the squares on the ground say whether it fits
 const RUIN_DARK = 0.25, RUIN_SINK = 0.3, RUIN_TILT = (3 * Math.PI) / 180;
-const OUTLINE_LIFT = 0.25;
 const SEL_GROW = 0.4; // metres the selection outline stands off the footprint
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
@@ -63,7 +63,6 @@ const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // door
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
 const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
 const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (buildings.py ANNEX_TOP 4 m) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
-const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
 
 const MODEL_FILES = Object.entries(STRUCTURE_MODEL).filter(([kind]) => kind !== 'hq'); // [kind, building id] of the models loaded here
 
@@ -174,20 +173,6 @@ export function createStructureView(level, stage = null, terrain = null) {
   function frame(obj, f, floor, sink = 0, tilt = 0) {
     obj.position.set(f.x, floor - sink, f.z);
     obj.rotation.set(0, -f.heading, tilt);
-  }
-
-  function outline(colour) {
-    const line = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial({ color: colour, depthTest: false }));
-    line.renderOrder = 5; line.visible = false; line.frustumCulled = false;
-    group.add(line);
-    return line;
-  }
-  function drawOutline(line, f, colour) {
-    const p = line.geometry.getAttribute('position');
-    corners(f, 0.4).forEach((c, i) => p.setXYZ(i, c.x, sampleHeight(level, c.x, c.z) + OUTLINE_LIFT, c.z));
-    p.needsUpdate = true;
-    line.material.color.copy(colour);
-    line.visible = true;
   }
 
   /** The Workshop's parts from its models (node names as buildings.py), in materials `base` and `l2` (lvl2). */
@@ -373,7 +358,8 @@ export function createStructureView(level, stage = null, terrain = null) {
   const ghost = new THREE.Mesh(unit, ghostMat);
   ghost.visible = false; ghost.renderOrder = 4;
   group.add(ghost);
-  const ghostLine = outline(GREEN);
+  const placing = terrain ? createPlacementView(terrain.uniforms) : null; // #235: the squares under and round the ghost, the squares in the way, the exit arrow
+  if (placing) group.add(placing.mesh);
   // Story 19: the selection (outline, hatched fill, range ring) is drawn as ground marks, draped on the drawn terrain like a tank's ring.
   const marks = terrain ? createGroundMarks(terrain.uniforms, 4096) : null;
   if (marks) group.add(marks.mesh);
@@ -462,21 +448,25 @@ export function createStructureView(level, stage = null, terrain = null) {
         if (it.tu.rocket) it.tu.launch = launchPitch(e);
       }
     },
-    /** The ghost at footprint `f` ({x, z, heading, length, width, height}) in `side`'s colour, `bad` red; null hides it. */
-    setGhost(f, side = 0, bad = false) {
+    /** The ghost at footprint `f` ({x, z, heading, length, width, height}) in `side`'s colour; null hides it. Its squares: setPlacement. */
+    setGhost(f, side = 0) {
       ghost.visible = !!f;
-      if (!f) { ghostLine.visible = false; return; }
+      if (!f) return;
       ghost.scale.set(f.length, f.height, f.width);
       frame(ghost, f, baseGroundRange(level, f)[1]);
-      ghostMat.color.set(bad ? '#e0503c' : SIDES[side]?.mark ?? '#ffffff');
-      drawOutline(ghostLine, f, bad ? RED : GREEN);
+      ghostMat.color.set(SIDES[side]?.mark ?? '#ffffff');
     },
+    /**
+     * The placing squares (#235): `model` {fp, kind, cells in the way} from ui/placing.js, redrawn only when `revision` or the
+     * lines' state (`squarePx`: one square's size on the screen) changes; null hides them.
+     */
+    setPlacement(model, revision = 0, squarePx = 99) { placing?.show(model, revision, squarePx); },
     /** Empties everything (a new match: ids repeat). */
     reset() {
       hidden.reset();
       for (const it of items.values()) drop(it);
       items.clear();
-      ghost.visible = ghostLine.visible = false; selKey = 'x'; drawSelection(null);
+      ghost.visible = false; placing?.hide(); selKey = 'x'; drawSelection(null);
     },
   };
 }

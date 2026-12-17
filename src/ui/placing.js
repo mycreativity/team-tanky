@@ -14,7 +14,7 @@
 // never covers what it moves; a big outline is only covered a little, so it stays under the finger.
 
 import { sampleHeight } from '../world/level.js';
-import { STRUCTURES, footprint } from '../sim/structures.js';
+import { SQUARE, STRUCTURES, footprint } from '../sim/structures.js';
 
 export const SETTLE_S = 0.15; // seconds an outline must rest before the full check
 const GRAB_MIN_PX = 32; // radius of the grab area round the outline's centre, so a small one can be hit with a thumb
@@ -82,20 +82,22 @@ export function dockAt(view, box, prev, out = { x: 0, y: 0 }) {
 export function createPlacing({ level, check }) {
   let kind = null, rawX = 0, rawZ = 0, dir = 0, fp = null, result = NONE, settled = true;
   let revision = 0, changedAt = 0, now = 0, drag = null;
-  const pts = new Float64Array(16), _p = { x: 0, y: 0 }, view = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  const pts = new Float64Array(16), _p = { x: 0, y: 0 }, view = { x0: 0, y0: 0, x1: 0, y1: 0, squarePx: 0 };
+  const model = { fp: null, kind: null, cells: NONE.cells }; // what placement_view.js draws; the same object, rewritten on a change
+  const bump = () => { revision++; model.fp = fp; model.kind = kind; model.cells = result.cells; };
 
   function refresh() {
     const next = footprint(level, kind, rawX, rawZ, dir);
     if (fp && next.x === fp.x && next.z === fp.z && next.dir === fp.dir) return false;
     fp = next;
     result = check(kind, fp.x, fp.z, fp.dir, false);
-    settled = false; changedAt = now; revision++;
+    settled = false; changedAt = now; bump();
     return true;
   }
   function settle() {
     if (!kind || settled) return;
     result = check(kind, fp.x, fp.z, fp.dir, true);
-    settled = true; revision++;
+    settled = true; bump();
   }
 
   /** The eight corners of the outline's box on the screen into `pts`, and its screen box into `view`; false when one cannot be projected. */
@@ -114,6 +116,9 @@ export function createPlacing({ level, check }) {
         if (_p.y > view.y1) view.y1 = _p.y;
       }
     }
+    // one square's size on the screen: the longer of the two bottom edges, per metre, times a square
+    const e01 = Math.hypot(pts[0] - pts[2], pts[1] - pts[3]) / fp.width, e12 = Math.hypot(pts[2] - pts[4], pts[3] - pts[5]) / fp.length;
+    view.squarePx = Math.max(e01, e12) * SQUARE;
     return true;
   }
   const inQuad = (a, b, c, d, x, y) => {
@@ -141,6 +146,8 @@ export function createPlacing({ level, check }) {
     /** The short line for what is in the way ('' when nothing is). */
     get text() { return result.ok ? '' : reasonText(result.reason); },
     get dragging() { return drag !== null; },
+    /** {fp, kind, cells}: what the ground view draws (one object, rewritten when `revision` changes). */
+    get model() { return model; },
     /** The outline's box on the screen as of the last measure() or down(). */
     get box() { return view; },
 
@@ -150,7 +157,7 @@ export function createPlacing({ level, check }) {
       refresh();
       settle(); // the first answer is a full one
     },
-    stop() { kind = null; fp = null; result = NONE; settled = true; drag = null; revision++; },
+    stop() { kind = null; fp = null; result = NONE; settled = true; drag = null; bump(); },
 
     /** The outline goes to the ground point (x, z) (snapped to squares); true when it changed squares. */
     aim(x, z) { if (!kind) return false; rawX = x; rawZ = z; return refresh(); },
@@ -168,13 +175,13 @@ export function createPlacing({ level, check }) {
     confirmable() {
       if (!kind) return false;
       result = check(kind, fp.x, fp.z, fp.dir, true);
-      settled = true; revision++;
+      settled = true; bump();
       return result.ok;
     },
     /** The order or the server refused with `reason`: shown as the outline's line, the squares stay as they were. */
-    refused(reason) { if (kind) { result = { ok: false, reason, cells: result.cells }; revision++; } },
+    refused(reason) { if (kind) { result = { ok: false, reason, cells: result.cells }; bump(); } },
     /** The squares or the units under the outline may have changed (the page's grid is new): the check again. */
-    recheck() { if (kind && fp) { result = check(kind, fp.x, fp.z, fp.dir, false); settled = false; changedAt = now; revision++; } },
+    recheck() { if (kind && fp) { result = check(kind, fp.x, fp.z, fp.dir, false); settled = false; changedAt = now; bump(); } },
 
     /** The outline's box on the screen into `box`; false when it cannot be projected. */
     measure(env) { return fp ? project(env) : false; },

@@ -15,7 +15,7 @@ function setup(remembered = null) {
   const level = fixtureLevel();
   const match = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const fired = [], views = [];
-  const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, reset() {} };
+  const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, setPlacement() {}, reset() {} };
   const selection = { count: () => 0, clear() {} };
   const b = createSandboxBuild({ level, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {}, remembered });
   return { match, b, fired, views };
@@ -159,4 +159,25 @@ test('sandbox: an own full-health building that is upgrading shows its progress 
   assert.equal(got.length, 1);
   assert.equal(got[0].progress, 0.4);
   assert.equal(got[0].fill, 1);
+});
+
+test('sandbox placing (#235): the outline is there at the pick, a tap on a bad spot moves it, [turn] turns it, [OK] there pays nothing', () => {
+  const { match, b, fired } = setup();
+  match.money[0] = 1000000;
+  b.pick('workshop');
+  assert.ok(b.ghost, 'an outline from the start, no tap needed');
+  assert.ok(b.ghost.dir === 0 || b.ghost.dir === 2 || b.ghost.dir === 1 || b.ghost.dir === 3);
+  const dir = b.ghost.dir;
+  b.turn();
+  assert.equal(b.ghost.dir, (dir + 1) % 4);
+  b.tapPlace({ x: -300, z: -300 }); // out in the sea
+  assert.equal(b.ghost.x < 0, true, 'the outline went there although it does not fit');
+  const r = b.confirm();
+  assert.equal(r.ok, false);
+  assert.ok(r.reason);
+  assert.deepEqual(fired.slice(-1), ['refused']);
+  assert.equal(match.money[0], 1000000, 'nothing paid');
+  assert.equal(b.placing, 'workshop', 'still placing');
+  b.cancel();
+  assert.equal(b.ghost, null);
 });
