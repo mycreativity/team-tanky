@@ -179,7 +179,7 @@ test('LOD with an lod3: near, medium and far at their distances, each switch wit
 
 test('draw objects with an lod3: one more pool per part, only for the kind that has one; none without', () => {
   const count = (opts) => { const { view } = setup('off', false, opts); const n = view.group.children.filter((o) => o.isInstancedMesh).length; view.dispose(); return n; };
-  const base = count({}), withLod3 = count({ lod3: { units: ['light'], buildings: [] } });
+  const none = { units: [], buildings: [] }, base = count({ lod3: none }), withLod3 = count({ lod3: { units: ['light'], buildings: [] } });
   assert.ok(withLod3 > base, `${withLod3} against ${base}`);
-  assert.equal(count({ lod3: { units: [], buildings: [] } }), base, 'declared nowhere: as without');
+  assert.equal(count({ lod3: none }), base, 'declared nowhere: as without');
 });
