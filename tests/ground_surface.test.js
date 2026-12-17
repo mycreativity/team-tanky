@@ -46,7 +46,7 @@ async function measure(width) {
   const low = heights[Math.floor(heights.length * 0.1)]; // the riverbed: the lowest tenth
   const foci = [];
   for (let fx = x0 + 30; fx < x1; fx += 60) for (let fz = z0 + 30; fz < z1; fz += 50) foci.push([fx, fz]);
-  foci.push([236, 58], [x0 + 8, 150], [x1 - 8, 150], [230, z0 + 6], [230, z1 - 6], [100, z0 + 10]); // the bridge, the rim, the ends
+  foci.push([236, 14], [x0 + 8, 150], [x1 - 8, 150], [230, z0 + 6], [230, z1 - 6], [100, z0 + 10]); // the bridge, the rim, the ends
   const m = { tot: 0, bad: 0, bad1: 0, up: 0, dn: 0, rim: [0, 0], river: [0, 0], bridge: [0, 0], decals: [0, 0] };
   for (const yaw of [0, 1]) {
     const c = cams[`${width}_${yaw}`], M = c.mwi, P = c.proj, dx = c.pos[0] - c.focus[0], cy = c.pos[1];
@@ -73,7 +73,7 @@ async function measure(width) {
           const tally = (t) => { t[0]++; if (bad) t[1]++; };
           if (rim < RIM_IN) tally(m.rim);
           if (yy < low) tally(m.river);
-          if (Math.abs(x - 236) < 22 && Math.abs(z - 58) < 22) tally(m.bridge);
+          if (Math.abs(x - 236) < 22 && Math.abs(z - 14) < 22) tally(m.bridge);
           // decals, contact blobs and tank shadows sit on terrainSurface(): the strip where there is one, else the clipmap unsunk
           const surf = strip ?? clip(pl, x, z) + sink(x, z); m.decals[0]++; if (Math.abs(surf - yy) > 0.3) m.decals[1]++;
         }
@@ -88,7 +88,7 @@ test('the level has one feature patch: the bridge, inside the field and away fro
   const level = await loadLevelFromDisk(ROOT, 'valley_01');
   const p = featurePatches(level);
   assert.equal(p.length, 1);
-  assert.ok(p[0][0] <= 236 && p[0][2] >= 236 && p[0][1] <= 58 && p[0][3] >= 58, 'it holds the bridge');
+  assert.ok(p[0][0] <= 236 && p[0][2] >= 236 && p[0][1] <= 14 && p[0][3] >= 14, 'it holds the bridge');
 });
 
 for (const [width, limit] of [[60, 0.1], [130, 0.1], [280, 1]]) {
