@@ -5,7 +5,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderAttack, orderBuild, orderBuy, orderContinue, orderJoin, orderMend, orderMove, orderUpgrade, stepMatch } from '../src/sim/match.js';
-import { addStructure, damageStructure, footprint, hqOf, sightBoxes, structureMaxHp } from '../src/sim/structures.js';
+import { STRUCTURES, addStructure, damageStructure, footprint, hqOf, sightBoxes, structureMaxHp } from '../src/sim/structures.js';
 import { CABLE_ID, PIECE, cableCost, damagePiece, joinCable, mendCost, networkOf, pieceGap, pieceLine, pieceOf, powered, startCable, updatePower, wayLength } from '../src/sim/power.js';
 import { blast } from '../src/sim/combat.js';
 import { eventVisibleTo, visibleTo } from '../src/sim/vision.js';
@@ -375,12 +375,13 @@ test('the events of a cable: its owner always hears, the enemy only where it see
   assert.deepEqual([eventVisibleTo(m, 1, cut), eventVisibleTo(m, 1, { type: 'cableLaid', id: 1, side: 0, a: 1, b: 2, x: cut.x, z: cut.z })], [true, false]);
 });
 
-test('a ruin of a Plant or a Tank Works stops the sight at its own height, other ruins at the whole one', () => {
+test('a ruin with a model of its own stops the sight at its own height, other ruins at the whole one', () => {
   const m = based(), ws = put(m, 'workshop', 40, 0), tw = put(m, 'tankWorks', 70, 0), plant = put(m, 'plant', 100, 0);
+  const gun = put(m, 'gunTurret', 40, 40), rocket = put(m, 'rocketTurret', 70, 40), up = [STRUCTURES.gunTurret.height, STRUCTURES.rocketTurret.height];
   const tops = () => sightBoxes(m).map((b) => +b.top.toFixed(2)), floor = tops()[0] - 3.6;
-  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 12.8, 9.8]);
-  for (const s of [ws, tw, plant]) damageStructure(m, s, 1e5, null);
-  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 5.3, 5.3]);
+  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 12.8, 9.8, ...up]);
+  for (const s of [ws, tw, plant, gun, rocket]) damageStructure(m, s, 1e5, null);
+  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 5.3, 5.3, 2.1, 2.5]);
 });
 
 test('the sandbox sleeps with a queue that has no power, and wakes for a mend', () => {

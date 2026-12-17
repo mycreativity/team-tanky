@@ -17,8 +17,7 @@
 //     that swings), on the Tank Works the roller doors as the Workshop's and the crane (`crane_bridge`, `crane_trolley`, movers), which rolls while it has
 //     power and stops where it is without. dress(combat, camera) hands what stands apart from the model on: the steam or smoke of every one at work, its
 //     green lamp (signal_lamps.js) and the burst of one that falls. Remembered under the fog: the lights as last seen, nothing that moves.
-//     Their ruin is a model of its own (ruin_fall.js): the standing model sinks into it inside the burst, its shadow with it. Until that model has loaded
-//     they get the ruin below. Their height in the sim's table is the models', so the rising cut reaches the top.
+//     Their height in the sim's table is the models', so the rising cut reaches the top.
 //   - Turrets (STRUCTURES gun; models turret_gun / turret_rocket, nodes `base` and `head`): the head yaws about its node origin to the sim's
 //     `turret` angle (a world angle, as a tank's), eased at TURN_VIEW rad/s so the snapshots' steps do not show; a 'shot' event of the turret
 //     (onEvents) kicks the head back (RECOIL metres, easing out in RECOIL_TIME) and a rocket head tips to the launch pitch (launchPitch) and
@@ -28,7 +27,9 @@
 //     its foot until it is done. While it is built it is a mover (stage.addMover: the cached sun map is not redrawn
 //     every frame); at `finished` it becomes a static caster and the cached map is drawn again, once, and again once
 //     at `destroyed`.
-//   - Ruin: the paint darkened (x RUIN_DARK), sunk RUIN_SINK and tilted RUIN_TILT, with a few rubble props
+//   - Ruin, a kind with a ruin model (model_files.js RUINS: the Plant, the Tank Works, the turrets): the standing model sinks into it inside the burst
+//     (ruin_fall.js), its shadow with it. Until that model has loaded, and for every other kind, the ruin is:
+//     the paint darkened (x RUIN_DARK), sunk RUIN_SINK and tilted RUIN_TILT, with a few rubble props
 //     (assets/models/rubble_a, rubble_b) round it; the soot mark is the soot map's.
 //   - LOD at LOD_DISTANCE (300 m), as the props and the bases: beyond it only the box (no scaffold, dust or rubble). A model with an
 //     lod3 (model_files.js LOD3, #238) has a medium level from setLod3Distances' mid to its far (by size on screen), each switch with a 5 % band, at setLod3Distances.
@@ -258,7 +259,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       for (const m of all('lights')) { m.material = litMat; m.visible = false; m.receiveShadow = false; }
       const rest = (m) => ({ m, at: m.position.clone() });
       pw = { id: STRUCTURE_MODEL[s.kind], flagMat, lights: all('lights'), flags: all('flag'), bridge: all('crane_bridge').map(rest), trolley: all('crane_trolley').map(rest),
-        doors: DOOR_PARTS.map((name) => ({ meshes: all(name), open: 0 })).filter((d) => d.meshes.length), craneT: 0, ruin: null, falling: false };
+        doors: DOOR_PARTS.map((name) => ({ meshes: all(name), open: 0 })).filter((d) => d.meshes.length), craneT: 0 };
     } else if (model) {
       const plane2 = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor); // lvl2's own rising cut
       const bake = bakeAt(level, s.x, s.z);
@@ -316,7 +317,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       pad.receiveShadow = true;
       group.add(pad);
     }
-    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu, pw, movers: [] };
+    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu, pw, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, falling: false, fell: false } : null, movers: [] };
     if (stage) it.unmove = stage.addMover(lod);
     return it;
   }
@@ -352,7 +353,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   function drop(it) {
     if (it.unmove) it.unmove();
     for (const u of it.movers) u();
-    if (it.pw?.ruin) dropRuin(it);
+    if (it.fall?.ruin) dropRuin(it);
     if (it.done && stage) for (const m of it.casters) stage.dropCaster(m);
     group.remove(it.lod, it.dust);
     if (it.pad) group.remove(it.pad);
@@ -373,16 +374,16 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     group.add(lod);
     const casters = parts.map((p) => p.byName.base).filter(Boolean);
     if (stage) { for (const m of casters) stage.staticCaster(m); stage.invalidateShadow(); }
-    it.pw.ruin = { lod, material, casters };
+    it.fall.ruin = { lod, material, casters };
     it.materials.push(material);
   }
   function dropRuin(it) {
-    group.remove(it.pw.ruin.lod);
-    if (stage) for (const m of it.pw.ruin.casters) stage.dropCaster(m);
+    group.remove(it.fall.ruin.lod);
+    if (stage) for (const m of it.fall.ruin.casters) stage.dropCaster(m);
   }
-  /** A Plant or Tank Works that is a ruin with a model of its own: `f` ruin_fall.js's state now. */
+  /** A building that is a ruin with a model of its own: `f` ruin_fall.js's state now. */
   function fallFrame(it, s, f) {
-    const p = it.pw;
+    const p = it.fall;
     if (f.falling && f.sink > 0 && !p.falling) { // it comes down: its shadow with it, so it leaves the cached map
       p.falling = true;
       if (stage) {
@@ -524,7 +525,8 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       for (const it of items.values()) {
         if (it.tu && !it.ruin && (it.tu.moving || it.tu.recoil > 0 || (it.tu.rocket && it.tu.pitch !== it.tu.wantPitch))) return true;
         if (!it.done && !it.ruin) return true;
-        if (it.pw && (it.pw.fell || it.pw.doors.some((d) => d.open !== d.want && d.want !== undefined))) return true;
+        if (it.fall?.fell) return true;
+        if (it.pw?.doors.some((d) => d.open !== d.want && d.want !== undefined)) return true;
         if (it.ws && (it.ws.yard.visible || it.ws.doors.some((d) => d.open !== d.want && d.want !== undefined))) return true;
       }
       return false;
@@ -537,13 +539,13 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       for (const s of list) {
         keep.add(s.id);
         let it = items.get(s.id);
-        if (it && ((!it.model && models[s.kind]) || (it.pw && it.ruin && !it.pw.ruin && ruins[s.kind]))) { drop(it); items.delete(s.id); it = null; } // its model has arrived
+        if (it && ((!it.model && models[s.kind]) || (it.fall && it.ruin && !it.fall.ruin && ruins[s.kind]))) { drop(it); items.delete(s.id); it = null; } // its model has arrived
         if (!it) { it = make(s); items.set(s.id, it); }
         const done = s.built >= 1;
         if (it.model) for (const m of it.materials) m.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog (shortcut: a box kind without a model keeps its paint, until it has a model)
         it.plane.constant = it.floor + s.height * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : done ? 1 : 0);
-        const f = it.pw ? falls.step(s, dustTime) : null, own = !!f && s.ruin && (!!it.pw.ruin || (!!ruins[s.kind] && !it.ruin)); // a ruin of its own (ruin_fall.js)
-        if (f) it.pw.fell = f.falling && own;
+        const f = it.fall ? falls.step(s, dustTime) : null, own = !!f && s.ruin && (!!it.fall.ruin || (!!ruins[s.kind] && !it.ruin)); // a ruin of its own (ruin_fall.js)
+        if (f) it.fall.fell = f.falling && own;
         if (own) {
           it.scaffold.visible = false;
           if (f.burst) bursts.push(s);
@@ -611,7 +613,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     /** The switches in metres of a model with an lod3 (#238; main.js sets props_layout.js lod3DistancesFor), for every building now and later. */
     setLod3Distances(mid, far) {
       lod3Mid = mid; lod3Far = far;
-      for (const it of items.values()) if (it.mid) { it.lod.levels[1].distance = mid; it.lod.levels[2].distance = far; if (it.pw?.ruin) it.pw.ruin.lod.levels[1].distance = far; }
+      for (const it of items.values()) if (it.mid) { it.lod.levels[1].distance = mid; it.lod.levels[2].distance = far; if (it.fall?.ruin) it.fall.ruin.lod.levels[1].distance = far; }
     },
     /** Empties everything (a new match: ids repeat). */
     reset() {

@@ -2,17 +2,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUILDINGS, RUINS, hasRuin, modelName, ruinMaskName, ruinName } from '../src/render/model_files.js';
+import { BUILDINGS, RUINS, hasLod3, hasRuin, modelName, ruinMaskName, ruinName } from '../src/render/model_files.js';
 import { FALL, createFalls, ownRuin } from '../src/render/ruin_fall.js';
 import { COLLAPSE, FX_PRESET, createFx, emitCollapse, setThin, stepFx } from '../src/render/combat_fx.js';
 import { INTERP_DELAY } from '../src/net/interp.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { nodeTriangles, readGlb, readMask } from './helpers/glb.js';
 
-const HALF = { tank_works: [7, 6], plant: [5, 5] };
+const HALF = { tank_works: [7, 6], plant: [5, 5], turret_gun: [2, 2], turret_rocket: [2, 2] };
+const turret = (id) => id.startsWith('turret_'); // small: the head lies on its drum, so less low than a building, and a far model with less to leave out
+const standing = (id, lod) => all(modelName(BUILDINGS, id, lod === 3 && !hasLod3(BUILDINGS, id) ? 2 : lod)); // without an lod3, lod2 is the far model
 const nodes = (n) => readGlb(n).json.nodes.filter((x) => x.mesh !== undefined).map((x) => x.name);
 const all = (n) => nodes(n).flatMap((x) => nodeTriangles(n, x));
 const top = (tris) => Math.max(...tris.flatMap((t) => t.p.map((p) => p[1])));
+
+/** The near standing model's highest point, with each node at its own place (a turret's head sits on a pivot). */
+const standingTop = (id) => { const n = modelName(BUILDINGS, id, 1); return Math.max(...readGlb(n).json.nodes.filter((x) => x.mesh !== undefined).map((x) => top(nodeTriangles(n, x.name)) + (x.translation?.[1] ?? 0))); };
 
 test('the kit names the same ruins as the game', () => {
   const kit = readFileSync(new URL('../tools/blender/kit/model_files.py', import.meta.url), 'utf8').match(/^RUINS = \(([^)]*)\)/m)[1];
@@ -39,24 +44,24 @@ function heights(tris) {
 
 for (const id of RUINS) {
   const [hx, hz] = HALF[id];
-  test(`${id}: the ruin has one node, no player's colour, at most 40 % of the near model's triangles near and 60 % of the far one's far`, () => {
-    for (const [lod, share] of [[1, 0.4], [3, 0.6]]) {
-      const tris = all(ruinName(id, lod)), whole = all(modelName(BUILDINGS, id, lod));
+  test(`${id}: the ruin has one node, no player's colour, at most 40 % of the near model's triangles near and clearly fewer than the far one's far`, () => {
+    for (const [lod, share] of [[1, 0.4], [3, turret(id) ? 0.8 : 0.6]]) {
+      const tris = all(ruinName(id, lod)), whole = standing(id, lod);
       assert.deepEqual(nodes(ruinName(id, lod)), ['base']);
       assert.ok(tris.length <= whole.length * share, `lod${lod}: ${tris.length} of ${whole.length}`);
       assert.ok(tris.every((t) => t.part !== 6 && t.part !== 0), 'no player\'s colour, no side paint');
     }
   });
 
-  test(`${id}: the ruin is at most about half as high, and stands inside its footprint with loose rubble up to 1 m outside it`, () => {
+  test(`${id}: the ruin is clearly lower (a building about half as high), and stands inside its footprint with loose rubble up to 1 m outside it`, () => {
     for (const lod of [1, 3]) {
       const tris = all(ruinName(id, lod));
-      assert.ok(top(tris) <= top(all(modelName(BUILDINGS, id, lod))) * 0.56, `${top(tris)} m`);
+      assert.ok(top(tris) <= standingTop(id) * (turret(id) ? 0.8 : 0.56), `${top(tris)} m`);
       for (const t of tris) for (const p of t.p) if (p[1] > 0.15) assert.ok(Math.abs(p[0]) <= hx + 1 && Math.abs(p[2]) <= hz + 1, `${p}`);
     }
   });
 
-  test(`${id}: what the rules block looks blocked: hardly any bare floor to drive over, and no gap to shoot through straight across at a gun's height`, () => {
+  if (!turret(id)) test(`${id}: what the rules block looks blocked: hardly any bare floor to drive over, and no gap to shoot through straight across at a gun's height`, () => {
     for (const lod of [1, 3]) {
       const h = heights(all(ruinName(id, lod)));
       let bare = 0, cells = 0, open = 0, lines = 0;
@@ -65,6 +70,14 @@ for (const id of RUINS) {
       const across = (at, reach, half) => { for (let o = -reach + 0.5; o <= reach - 0.5; o += 0.2) { lines++; let m = 0; for (let s = -half; s < half; s += 0.1) m = Math.max(m, at(s, o)); if (m < 1.8) open++; } };
       across((s, o) => h(s, o), hz, hx); across((s, o) => h(o, s), hx, hz);
       assert.ok(open / lines < 0.03, `lod${lod}: ${open} of ${lines} lines open`);
+    }
+  });
+
+  if (turret(id)) test(`${id}: what the rules block looks blocked: hardly any bare floor in the 4 x 4 m`, () => {
+    for (const lod of [1, 3]) { // a shot passes over it at a gun's height, in the rules too: they use the ruin's height (#234)
+      const h = heights(all(ruinName(id, lod))); let bare = 0, cells = 0;
+      for (let x = -1.9; x < 2; x += 0.2) for (let z = -1.9; z < 2; z += 0.2) { cells++; if (h(x, z) < 0.15) bare++; }
+      assert.ok(bare / cells < (lod === 1 ? 0.22 : 0.3), `lod${lod}: ${(100 * bare / cells).toFixed(0)} % bare`);
     }
   });
 
@@ -121,7 +134,7 @@ test('a ruin found later, remembered under the fog or after a reconnect: no burs
 });
 
 test('a building without a ruin model, or whose model is not here yet, keeps the burnt one', () => {
-  assert.deepEqual(['plant', 'tank_works', 'workshop', 'base_hq', 'turret_gun'].map((id) => ownRuin(id)), [true, true, false, false, false]);
+  assert.deepEqual(['plant', 'tank_works', 'workshop', 'base_hq', 'turret_gun'].map((id) => ownRuin(id)), [true, true, false, false, true]);
   assert.equal(ownRuin('plant', false), false);
   assert.equal(hasRuin('workshop'), false);
 });
