@@ -656,7 +656,10 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       frameName = name;
       el.dataset.frame = name;
       rectFrom = rect; rectTo = frameRect(name, width / height); glideAt = performance.now(); parkedFrom = parkedFade.value;
-      if (now) glideAt -= GLIDE_MS; // no glide: the next frame stands there
+      if (now) { // no glide: the next frame stands there
+        rect = rectTo; glideAt = -1;
+        parkedFade.value = PARKED_IN.has(name) ? 1 : 0; parkedRoot.visible = parkedFade.value > 0;
+      }
       if (current && !move) { const p = standing(name, current.back); angleTo = p.spin; turretDeg = p.turret; }
       wake();
     },
@@ -700,7 +703,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       wake();
     },
     /** For tests and measurements. */
-    debug: { tableShadow, parkedShadow, get frames() { return frames; }, get angle() { return angle; }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); } },
+    debug: { tableShadow, parkedShadow, get frames() { return frames; }, get rect() { return rect.slice(); }, get glide() { return glideAt; }, get angle() { return angle; }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); } },
     get kind() { return current?.kind ?? null; },
     get busy() { return busy(); },
     dispose() {
