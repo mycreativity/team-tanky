@@ -1,8 +1,11 @@
 // Placed buildings (story 09): src/sim/structures.js and its hooks in combat, sight, vision, stats and the protocol.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid, cellIndex, forEachCellInCircle, relabelRegions, TANK_RADIUS } from '../src/world/navgrid.js';
-import { baseDistance } from '../src/world/level.js';
+import { baseDistance, isTreeKind } from '../src/world/level.js';
 import { RULES } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
 import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
@@ -10,7 +13,7 @@ import { orderAttack, sightKey, sightKeyIds } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { reblockWrecks } from '../src/sim/salvage.js';
 import { lineClear } from '../src/sim/sight.js';
-import { STRUCTURES, STRUCTURE_ID, canPlace, footprint, missingUnlock, orderPlace, sightBoxes, syncPlacementGrid } from '../src/sim/structures.js';
+import { STRUCTURES, STRUCTURE_ID, canPlace, footprint, missingUnlock, orderPlace, sightBoxes, startStructure, syncPlacementGrid } from '../src/sim/structures.js';
 import { buildVisionGrid, createVisionGrid, eventVisibleTo } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -361,7 +364,7 @@ test('a unit cut off only by wrecks still counts: a building may not seal its po
   assert.equal(canPlace(m, 0, 'test', p.x, p.z).reason, 'cut', 'still refused: the wrecks go, the building stays');
 });
 
-test('placing through the fog: an unseen enemy unit does not refuse the spot (it is nudged out); an unseen enemy building refuses as ground does', () => {
+test('placing through the fog: an unseen enemy unit does not refuse the spot (it is nudged out); an unseen enemy building counts as free ground until work starts there', () => {
   RULES.vision.hq = 1; // the HQ sees nothing, side 0 has no units: everything of side 1 is hidden
   const m = matchWith(fixtureLevel(), [{ side: 1, kind: 'light', x: SPOT.x, z: SPOT.z }]);
   assert.equal(canPlace(m, 0, 'test', SPOT.x, SPOT.z).reason, null, 'the hidden unit gives nothing away');
@@ -370,8 +373,14 @@ test('placing through the fog: an unseen enemy unit does not refuse the spot (it
   RULES.vision.hq = 1;
   m.tanks = [];
   assert.ok(orderPlace(m, 1, 'test', SPOT.x, SPOT.z).ok);
-  assert.equal(placedIn(m).seen[0], false);
-  assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: false, reason: 'blocked' }, 'the same reason as blocked ground');
+  const foe = placedIn(m), money = m.money[0], count = m.structures.length;
+  assert.equal(foe.seen[0], false);
+  assert.deepEqual(canPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: true, reason: null, cells: [] }, 'nothing tells of it');
+  assert.equal(canPlace(m, 1, 'test', SPOT.x, SPOT.z).reason, 'blocked', 'its own side knows');
+  assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: false, reason: 'blocked' }, 'the work cannot start');
+  assert.deepEqual([m.money[0], m.structures.length], [money, count], 'nothing paid or built');
+  assert.equal(foe.seen[0], true, 'found');
+  assert.equal(canPlace(m, 0, 'test', SPOT.x, SPOT.z).reason, 'blocked', 'known from now on');
 });
 
 test('the owner always hears of hits on its building, even a scaffold that sees nothing; the enemy only where it sees', () => {
@@ -440,4 +449,53 @@ test('the page: canPlace for a building with doors works with an enemy building 
     assert.equal(canPlace(page, 0, kind, foe.x - 20, foe.z, 0).reason, 'door', `${kind}: its door opens onto the known enemy HQ`);
     assert.deepEqual(canPlace(m, 0, kind, foe.x - 20, foe.z, 0), canPlace(page, 0, kind, foe.x - 20, foe.z, 0), 'the server says the same');
   }
+});
+
+test('canPlace gives the server and the page the same answer everywhere round a hidden enemy building, trees it cleared included', async () => {
+  Object.assign(STRUCTURES, REAL);
+  RULES.structure = saved.structure;
+  const level = await loadLevelFromDisk(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'valley_01');
+  const m = hqMatch(level, buildNavGrid(level), { seed: 1 });
+  const pine = level.props.filter((p) => p.blocks && isTreeKind(p.kind)).find((p) => canPlace(m, 1, 'gunTurret', p.x, p.z, 0).ok);
+  const foe = giveBuilding(m, 1, 'gunTurret', pine.x, pine.z, 0), page = pageOf(m, 0);
+  assert.ok(m.nav.felled.size > 0, 'it stands where trees stood');
+  assert.ok(!page.structures.some((b) => b.id === foe.id), 'the page knows nothing of it');
+  const wrecks = [{ id: 900, side: 1, kind: 'light', x: foe.x + 6, z: foe.z + 6, heading: 0, turret: 0 }];
+  m.wrecks = page.wrecks = wrecks;
+  reblockWrecks(m);
+  syncPlacementGrid(page.nav, Float32Array.from(buildNavGrid(level).baseSpeed), page.structures, wrecks, level);
+  const reasons = new Set();
+  for (let dx = -30; dx <= 30; dx += 4) for (let dz = -30; dz <= 30; dz += 4) for (const kind of ['gunTurret', 'workshop']) {
+    const at = [0, kind, foe.x + dx, foe.z + dz, 1, { connect: (dx + dz) % 24 === 0 }], a = canPlace(m, ...at);
+    assert.deepEqual(a, canPlace(page, ...at), `${kind} ${dx}, ${dz}`);
+    reasons.add(a.reason);
+  }
+  assert.ok(reasons.has(null) && reasons.size > 1, [...reasons].join());
+});
+
+test('startStructure: an unseen enemy building in front of its doors stops it as well', () => {
+  Object.assign(STRUCTURES, REAL);
+  RULES.structure = saved.structure;
+  const level = fixtureLevel();
+  const m = hqMatch(level, buildNavGrid(level), { seed: 1, hqs: false });
+  giveHq(m, 0);
+  const at = footprint(level, 'workshop', 200, 141, 0), doorstep = giveBuilding(m, 1, 'gunTurret', at.x + at.length / 2 + 6, at.z, 2);
+  doorstep.seen[0] = false;
+  assert.equal(canPlace(m, 0, 'workshop', 200, 141, 0).ok, true);
+  assert.deepEqual(startStructure(m, 0, 'workshop', at, { cost: 0, buildTime: 1 }), { ok: false, reason: 'blocked' });
+  assert.equal(doorstep.seen[0], true);
+});
+
+test('startStructure: with a hidden enemy building in one of the two gaps, filling the other is cut; nothing is shown', () => {
+  const x = 205, gaps = [101, 181], wall = (z0, z1) => ({ x0: x - 5, z0, x1: x + 5, z1 });
+  const m = matchWith(fixtureLevel({ cliffs: [wall(0, gaps[0] - 9), wall(gaps[0] + 9, gaps[1] - 9), wall(gaps[1] + 9, 400)] }));
+  const [a, b] = gaps.map((z) => fillGap(m, x, z));
+  const foe = giveBuilding(m, 1, 'test', a.x, a.z, 0);
+  foe.seen[0] = false;
+  RULES.vision.hq = 1;
+  assert.equal(canPlace(m, 0, 'test', b.x, b.z).ok, true, 'as the side knows it, the other gap is open');
+  assert.deepEqual(orderPlace(m, 0, 'test', b.x, b.z), { ok: false, reason: 'cut' });
+  assert.equal(foe.seen[0], false);
+  foe.seen[0] = true;
+  assert.equal(canPlace(m, 0, 'test', b.x, b.z).reason, 'cut', 'known: canPlace says it');
 });
