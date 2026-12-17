@@ -8,7 +8,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { matchBusy } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
-import { STRUCTURES, STRUCTURE_ID, canPlace, capOf, damageStructure, orderPlace, structureMaxHp } from '../src/sim/structures.js';
+import { STRUCTURES, STRUCTURE_ID, canPlace, capOf, damageStructure, structureMaxHp } from '../src/sim/structures.js';
 import { createStats, tallyStep } from '../src/sim/stats.js';
 import { maskEvent } from '../src/sim/vision.js';
 import { decodeSnap, encodeSnap } from '../src/net/protocol.js';
@@ -19,7 +19,7 @@ import { structureStatus } from '../src/ui/options_bar.js';
 import { capCount } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { hqMatch, hqOf, orderPlace } from './helpers/hq.js';
 
 const matchWith = (level, specs = []) => {
   const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false, back: 30 });

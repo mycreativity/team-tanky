@@ -272,6 +272,41 @@ test('own idle units step aside, also the Mule itself and the whole start on an 
   until(n, () => hqOf(n, 0)?.built === 1, 25);
 });
 
+test('many own idle units on the place clear it: none stands in the Mule\'s way, and the time they drive does not count as blocked', () => {
+  for (const [n, seed] of [[8, 1], [8, 2], [12, 1], [12, 2], [12, 3]]) {
+    const m = based(1e6, { seed }), t = mule(m), [x, z] = near(50, 24);
+    t.x = x - 10; t.z = z - 24;
+    for (let i = 0; i < n; i++) addUnit(m, ['light', 'heavy', 'buggy', 'lynx', 'mortar'][i % 5], x - 7.5 + (i % 4) * 5, z - 5 + Math.floor(i / 4) * 5);
+    assert.ok(orderBuild(m, 0, [t.id], 'workshop', x, z).ok);
+    const ev = until(m, () => of(m, 'workshop').length || !t.jobs.length, 25);
+    assert.deepEqual([of(m, 'workshop').length, ended(ev).length], [1, 0], `${n} units, seed ${seed}`);
+  }
+});
+
+test('own units that keep moving on the place, or a Mule on a job there, hold the Mule up for a limited time', () => {
+  for (const [busy, limit] of [[(u) => { u.path = [{ x: u.x, z: u.z }]; u.dest = { x: u.x, z: u.z }; u.target = null; u.held = 0; }, 15], [(u) => { u.jobs = [{ type: 'build', state: 'work', kind: 'gunTurret', structure: -1 }]; }, 30]]) {
+    const m = based(), t = mule(m), [x, z] = near(50, 24);
+    m.combat = false;
+    orderBuild(m, 0, [t.id], 'workshop', x, z);
+    const u = addMule(m, x, z);
+    const pin = () => { busy(u); u.x = x; u.z = z; };
+    let from = null; // it stands at the place
+    const ev = until(m, () => { if (!t.jobs.length) return true; pin(); if (t.jobs[0].state === 'work') from ??= m.time; return false; }, 60).filter((e) => e.id === t.id);
+    assert.ok(Math.abs(m.time - from - limit) < 1, `${(m.time - from).toFixed(1)} s, limit ${limit}`);
+    assert.deepEqual(ended(ev).map((e) => [e.reason, e.why, e.refund]), [['blocked', 'unit', 100000]]);
+  }
+});
+
+test('a Mule that arrived has all its tries again when it is pushed away later', () => {
+  const m = based(), t = mule(m);
+  orderBuild(m, 0, null, 'workshop', ...near(50, 24));
+  t.jobs[0].tries = 4;
+  until(m, () => of(m, 'workshop').length);
+  assert.equal(t.jobs[0].tries, 0);
+  t.x -= 20;
+  until(m, () => of(m, 'workshop')[0].built === 1);
+});
+
 // ---------- The queue and the choice of the Mule
 
 test('the queue: three jobs after the current one, built in order; waiting jobs count against the maximum', () => {
