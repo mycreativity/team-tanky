@@ -1,0 +1,35 @@
+# Block-out of the Viper, id atgm (#262, part of #223): a small 4x4 that hunts tanks with guided missiles. 4.75 m long, 3.3 m wide over the tubes, 1.75 m high at the cab. New unit.
+# Frame: Z up, metres, the ground at z = 0, the hull centred on the origin, the front +X. Drawn as it drives: the arm lies back, the launcher on the rear deck.
+# The idea: everything below is low, small and flat; the one big thing is a crosswise bar of four fat tubes that rises to 4.05 m: a hammerhead.
+# Movers:
+#   arm (about Y, 0 = lying back, 84 degrees = up) > head (about Y, turns back by the arm's angle so the tubes stay level) > yaw (about Z, aims)
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+
+# ---- the hull ----
+p0_hull = slab_y([(-2.3, 0.62), (-2.3, 1.12), (-0.62, 1.12), (0.95, 1.2), (2.2, 0.92), (2.35, 0.66), (2.0, 0.42), (-2.1, 0.42)], -0.82, 0.82) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_cab = slab_y([(-0.66, 1.1), (-0.5, 1.74), (0.66, 1.74), (1.05, 1.1)], -0.8, 0.8) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_roof = box(1.06, 1.36, 0.1, at=(0.18, 0, 1.76)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_glass = [box(0.06, 1.22, 0.36) | rot(0, -31, 0) | move(0.88, 0, 1.42), box(0.7, 1.64, 0.28, at=(0.2, 0, 1.46))] | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p0_fenders = [box(1.16, 0.4, 0.14, at=(x, s * 0.96, 1.04)) for (x, s) in [(1.42, 1), (1.42, -1), (-1.42, 1), (-1.42, -1)]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p1_tyres = cyl(0.46, 0.34, segs=14, axis=y, at=[(1.42, 0.96, 0.46), (1.42, -0.96, 0.46), (-1.42, 0.96, 0.46), (-1.42, -0.96, 0.46)]) | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p5_rims = cyl(0.24, 0.38, segs=10, axis=y, at=[(1.42, 0.96, 0.46), (1.42, -0.96, 0.46), (-1.42, 0.96, 0.46), (-1.42, -0.96, 0.46)]) | mat("p4_fit", color=(0.52, 0.48, 0.33))
+p5_sills = box(1.5, 0.3, 0.2, at=[(0, 0.92, 0.66), (0, -0.92, 0.66)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_grille = box(0.7, 0.9, 0.06) | rot(0, 12.6, 0) | move(1.55, 0, 1.09) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_bumper = [box(0.16, 1.7, 0.22, at=(2.34, 0, 0.6)), box(0.1, 0.1, 0.34, at=[(2.4, 0.5, 0.72), (2.4, -0.5, 0.72)]), box(0.1, 1.1, 0.08, at=(2.4, 0, 0.9))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_lamps = box(0.1, 0.26, 0.16, at=[(2.2, 0.66, 0.86), (2.2, -0.66, 0.86)]) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p5_deck = box(1.56, 1.5, 0.06, at=(-1.46, 0, 1.14)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p4_side_boxes = box(0.5, 0.24, 0.3, at=[(-0.42, 0.98, 0.92), (-0.42, -0.98, 0.92)]) | mat("p4_fit", color=(0.52, 0.48, 0.33))
+p5_aerial = cyl(0.025, 1.0, segs=4, at=(0.6, -0.6, 2.28)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p6_bonnet_band = box(0.3, 1.5, 0.05) | rot(0, 12.6, 0) | move(1.98, 0, 1.0) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_foot = box(0.46, 0.66, 0.3, at=(-0.82, 0, 1.28)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+
+# ---- the arm: hinged behind the cab at (-0.85, 1.4), 1.95 m long, lying back ----
+p5_arm = [box(1.95, 0.16, 0.22, at=[(-1.82, 0.2, 1.4), (-1.82, -0.2, 1.4)]), cyl(0.17, 0.7, segs=10, axis=y, at=(-0.85, 0, 1.4)), box(0.3, 0.36, 0.14, at=(-1.7, 0, 1.4))] | mat("p0_army2", color=(0.35, 0.39, 0.29)) | group("arm", pivot=(-0.85, 0, 1.4))
+p5_knuckle = cyl(0.17, 0.66, segs=10, axis=y, at=(-2.75, 0, 1.4)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("arm/head", pivot=(-2.75, 0, 1.4))
+p5_post = cyl(0.16, 0.3, segs=10, at=(-2.75, 0, 1.52)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("arm/head/yaw", pivot=(-2.75, 0, 1.4))
+p0_bar = box(0.6, 3.0, 0.2, at=(-2.6, 0, 1.58)) | mat("p0_army", color=(0.27, 0.33, 0.23)) | group("arm/head/yaw")
+p0_tubes = cyl(0.27, 1.8, segs=10, axis=x, at=[(-2.45, 0.78, 1.86), (-2.45, 1.36, 1.86), (-2.45, -0.78, 1.86), (-2.45, -1.36, 1.86)]) | mat("p0_tube", color=(0.54, 0.55, 0.42)) | group("arm/head/yaw")
+p5_caps = cyl(0.3, 0.16, segs=10, axis=x, at=[(x, y, 1.86) for (x, y) in [(-1.58, 0.78), (-1.58, 1.36), (-1.58, -0.78), (-1.58, -1.36), (-3.32, 0.78), (-3.32, 1.36), (-3.32, -0.78), (-3.32, -1.36)]]) | mat("p5_dark", color=(0.10, 0.11, 0.11)) | group("arm/head/yaw")
+p5_sight = [box(0.8, 0.56, 0.5, at=(-2.5, 0, 1.9))] | mat("p0_army2", color=(0.35, 0.39, 0.29)) | group("arm/head/yaw")
+p5_lens = [cyl(0.17, 0.1, segs=10, axis=x, at=(-2.08, 0, 1.92))] | mat("p5_glass", color=(0.12, 0.15, 0.17)) | group("arm/head/yaw")
+p6_tube_bands = box(0.26, 1.2, 0.05, at=[(-2.75, 1.07, 2.14), (-2.75, -1.07, 2.14)]) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("arm/head/yaw")
