@@ -22,8 +22,8 @@ import shapes  # noqa: E402
 MODELS = ("turret_gun", "turret_rocket")
 pb.RUIN_LIMITS.update({m: {1: 1000, 3: 280} for m in MODELS})  # near under 40 % of lod1
 pb.TONES.update({
-    "burntpaint": pb.burnt(kit.hexc("#73766f"), dust=0.3, soot=0.6, seed=7),
-    "burntbag": pb.burnt(kit.mul3(bk.SANDBAG, 0.85), dust=0.1, soot=0.5),
+    "burntpaint": pb.burnt(kit.hexc("#73766f"), dust=0.3, soot=0.65, seed=7),
+    "burntbag": pb.burnt(bk.SANDBAG, dust=0.1, soot=0.2),
 })
 
 

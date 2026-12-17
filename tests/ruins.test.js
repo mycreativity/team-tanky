@@ -16,6 +16,9 @@ const nodes = (n) => readGlb(n).json.nodes.filter((x) => x.mesh !== undefined).m
 const all = (n) => nodes(n).flatMap((x) => nodeTriangles(n, x));
 const top = (tris) => Math.max(...tris.flatMap((t) => t.p.map((p) => p[1])));
 
+/** The near standing model's highest point, with each node at its own place (a turret's head sits on a pivot). */
+const standingTop = (id) => { const n = modelName(BUILDINGS, id, 1); return Math.max(...readGlb(n).json.nodes.filter((x) => x.mesh !== undefined).map((x) => top(nodeTriangles(n, x.name)) + (x.translation?.[1] ?? 0))); };
+
 test('the kit names the same ruins as the game', () => {
   const kit = readFileSync(new URL('../tools/blender/kit/model_files.py', import.meta.url), 'utf8').match(/^RUINS = \(([^)]*)\)/m)[1];
   assert.deepEqual([...kit.matchAll(/"(\w+)"/g)].map((m) => m[1]), [...RUINS]);
@@ -53,7 +56,7 @@ for (const id of RUINS) {
   test(`${id}: the ruin is clearly lower (a building about half as high), and stands inside its footprint with loose rubble up to 1 m outside it`, () => {
     for (const lod of [1, 3]) {
       const tris = all(ruinName(id, lod));
-      assert.ok(top(tris) <= top(standing(id, lod)) * (turret(id) ? 0.8 : 0.56), `${top(tris)} m`);
+      assert.ok(top(tris) <= standingTop(id) * (turret(id) ? 0.8 : 0.56), `${top(tris)} m`);
       for (const t of tris) for (const p of t.p) if (p[1] > 0.15) assert.ok(Math.abs(p[0]) <= hx + 1 && Math.abs(p[2]) <= hz + 1, `${p}`);
     }
   });
