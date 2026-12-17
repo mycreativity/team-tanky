@@ -73,7 +73,7 @@ LEVEL2_NODES, LEVEL2_LIMIT = {"workshop": ("lvl2", "crane_arm", "lights_lvl2")},
 # the flag: the pole's foot (x, y, z), its top, the cloth (length, height); it flies along -y or +y, square to the player's view from behind
 FLAGS = {"tank_works": {"foot": (2.2, 5.6, 8.5), "top": 12.6, "cloth": (4.0, 2.5), "dir": -1}, "plant": {"foot": (-4.75, 4.75, 0.1), "top": 9.6, "cloth": (3.6, 2.3), "dir": -1},
          "base_hq": {"foot": (5.5, 0.6, 0.1), "top": 9.2, "cloth": (3.6, 2.3), "dir": 1},
-         "workshop": {"foot": (2.2, 5.6, 5.0), "top": 10.2, "cloth": (3.8, 2.4), "dir": -1}}
+         "workshop": {"foot": (6.75, -1.8, 0.1), "top": 8.8, "cloth": (3.4, 2.2), "dir": -1}}  # on the plinth by the big door, flying over the bay
 STICKER = 0.86  # the sticker's side over the cloth's height
 
 

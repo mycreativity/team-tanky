@@ -247,10 +247,11 @@ test('structure view: a Workshop shows its lit glass and green lamp with power o
   assert.deepEqual(lamps(base), [true, false, false, true], 'level 1 with power');
   assert.deepEqual(lamps({ ...base, powered: false }), [false, false, false, true], 'no power');
   assert.deepEqual(lamps({ ...base, built: 0.5 }), [false, false, false, true], 'rising');
-  assert.deepEqual(lamps({ ...base, upgrade: 0.5 }), [true, false, true, true], 'being upgraded');
-  const turn = meshes('crane_arm').map((m) => m.quaternion.y);
-  assert.ok(turn.every((y) => y !== 0 && y === turn[0]), 'the arm swings alike in every level');
+  assert.deepEqual(lamps({ ...base, upgrade: 0.5 }), [true, false, false, true], 'being upgraded: no arm until the mast stands');
   assert.deepEqual(lamps({ ...base, level: 2 }), [true, true, true, true], 'level 2');
+  assert.deepEqual(lamps({ ...base, level: 2, upgrade: 0.5 }), [true, true, true, true], 'buying the Rocket rack');
+  const turn = meshes('crane_arm').map((m) => m.quaternion.y);
+  assert.ok(turn.every((y) => y !== 0 && y === turn[0]), 'the arm swings alike in every level while the rack is bought');
   assert.deepEqual(lamps({ ...base, level: 2, ruin: true, hp: 0 }), [false, false, true, false], 'a ruin');
 });
 

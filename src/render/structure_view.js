@@ -5,8 +5,8 @@
 // and a model kind until its model has arrived, is a box of its footprint and height in the building paint (the item is
 // made again when the model arrives).
 //   - Workshop (workshopLook): node `lvl2` (the annex, rocket rack, crane mast) shows at level 2 and while upgrading,
-//     cut by its own clip plane rising with `upgrade`; `crane_arm` shows with it, in every level, and swings (peak ARM_RATE rad/s) while
-//     upgrading; a second scaffold stands over the yard strip with dust at its foot while upgrading; the cached sun map
+//     cut by its own clip plane rising with `upgrade`; `crane_arm` shows, in every level, once lvl2 stands, and swings (peak ARM_RATE rad/s) while
+//     the Rocket rack is bought; a second scaffold stands over the yard strip with dust at its foot while upgrading; the cached sun map
 //     is drawn again once at level 2 (lvl2 then casts). The roller doors `door_build` and `door_repair` roll up
 //     (scale along y from their top edge) in RULES.doorTime from update's `doors` (Map id -> [build, repair] flags, as
 //     doors.js doorWanted). `lights` (the lit glass) shows while it has power (power_look.js powerLook), with its green lamp, `lights_lvl2` too once level 2
@@ -77,7 +77,7 @@ const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either wa
 const YARD = { v: 4, length: 14, width: 4, height: 6 }; // the Workshop's bay: the strip (v +2..+6) the annex rises on; its scaffold
 const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (z 4 m in tools/sculta/buildings/workshop/lod1/workshop_lvl2.sculta) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
 const LOD_HYSTERESIS = 0.05; // as tank_view.js: the band of a model with three levels
-const DRAWN_TOP = { workshop: 10.3 }, LVL2_TOP = 9.6; // metres over the floor a model reaches where the sim's height is the walls' only (the Workshop's flag pole; its rockets): the rising cuts go that far
+const DRAWN_TOP = { workshop: 8.9 }, LVL2_TOP = 9.6; // metres over the floor a model reaches where the sim's height is the walls' only (the Workshop's flag pole; its rockets): the rising cuts go that far
 const CASTS = new Set(['base', 'lvl2', 'head', 'flag', 'crane_bridge', 'crane_trolley', 'crane_arm']); // the nodes with a shadow
 
 const MODEL_FILES = Object.entries(STRUCTURE_MODEL).filter(([kind]) => kind !== 'hq'); // [kind, building id] of the models loaded here
@@ -453,7 +453,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       const was = w.look;
       w.look = key;
       for (const m of w.lvl2) { m.visible = look.lvl2; m.castShadow = shadows && look.cut >= 1; }
-      for (const m of w.arms) m.visible = look.arm;
+      for (const m of w.arms) m.visible = look.arm && look.cut >= 1; // only once the mast stands: it swings while the Rocket rack is bought
       w.yard.visible = look.scaffold;
       if (look.cut >= 1 && it.done && stage) {
         for (const m of w.lvl2) if (!it.casters.includes(m)) { it.casters.push(m); m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
