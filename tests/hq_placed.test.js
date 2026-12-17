@@ -1,14 +1,14 @@
 // Issue #232: buildings on 2 m squares in four directions, the HQ as a placed building, the start with one Mule, the win rule around it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNavGrid, cellIndex } from '../src/world/navgrid.js';
+import { TANK_RADIUS, buildNavGrid, cellIndex } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderSalvage } from '../src/sim/salvage.js';
 import { damageTaken } from '../src/sim/result.js';
-import { STRUCTURES, canPlace, damageStructure, footprint, frontDir, hqOf } from '../src/sim/structures.js';
+import { STRUCTURES, SQUARE, canPlace, damageStructure, footprint, frontDir, hqOf } from '../src/sim/structures.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { targetOf } from '../src/sim/hq.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -93,7 +93,8 @@ test('canPlace: {ok, reason, cells}; the cells are the squares in the way', () =
   const r = canPlace(m, 0, 'hq', x, z, 0);
   assert.equal(r.ok, false); assert.equal(r.reason, 'building', 'an own building: its own reason (#236)');
   assert.ok(r.cells.length > 0 && r.cells.length < 48, 'only the squares in the way');
-  for (const c of r.cells) assert.ok(baseDistance(turret, c.x, c.z) <= 2, 'each by the turret');
+  const by = footprint(l, 'gunTurret', turret.x, turret.z, turret.dir ?? 0);
+  for (const c of r.cells) assert.ok(baseDistance(by, c.x, c.z) < RULES.build.minGap + TANK_RADIUS + SQUARE, 'each by the turret');
   assert.equal(canPlace(m, 0, 'hq', 32, z, 0).reason, 'water', 'the beach');
   assert.equal(canPlace(m, 0, 'hq', 1, 1, 0).reason, 'edge');
   const t = mule(m, 1);
