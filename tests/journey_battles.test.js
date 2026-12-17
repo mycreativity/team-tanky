@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createJourney } from '../server/journey/index.js';
 import { openPlayers } from '../server/journey/players.js';
-import { ANY_RANK, AWAY, COUNTDOWN_MS, GRACE, avatarOf } from '../server/journey/manager.js';
+import { ABANDONED, ANY_RANK, AWAY, COUNTDOWN_MS, GRACE, MAX_RESULTS, avatarOf, botReady, createLoad } from '../server/journey/manager.js';
 import { DEFAULTS } from '../server/rules_store.js';
 import { RULES } from '../src/sim/rules.js';
 import { setRules } from '../src/sim/rules_diff.js';
@@ -188,7 +188,7 @@ test('nothing tells the computer from a person: the same messages with the same 
   assert.deepEqual(avatar, { name: foe.name, avatar: avatarOf(foe.name) });
   for (const [c, m] of env.all) if (c === solo) assert.ok(!/bot|computer|stand.?in|\bai\b/i.test(JSON.stringify(m)), JSON.stringify(m).slice(0, 200));
   assert.equal(env.ask(a, 'name.check', { name: foe.name }).error, 'taken', 'also after the battle: a free name would tell');
-  // ready: the countdown never comes at once, as with a person who still loads
+  // ready: after a while, as with a phone that loads: from half a second on, never the same
   const waits = [];
   for (let i = 0; i < 10; i++) {
     solo.got.length = 0;
@@ -203,7 +203,11 @@ test('nothing tells the computer from a person: the same messages with the same 
     env.pass(3.1);
     env.ask(solo, 'battle.giveUp', { battle });
   }
-  assert.ok(Math.min(...waits) > 2 && Math.max(...waits) < 9.5 && Math.max(...waits) - Math.min(...waits) > 1, waits.join(' '));
+  assert.ok(Math.min(...waits) >= 0.5 && Math.max(...waits) < GRACE && Math.max(...waits) - Math.min(...waits) > 1, waits.join(' '));
+  const random = mulberry32(3), times = Array.from({ length: 4000 }, () => botReady(random)).sort((x, y) => x - y);
+  const at = (q) => times[Math.floor(q * times.length)];
+  assert.ok(times[0] >= 0.5 && times.at(-1) < GRACE - 1, `${times[0]} ${times.at(-1)}`);
+  assert.ok(at(0.1) < 1 && at(0.5) > 1.2 && at(0.5) < 4 && at(0.9) > 6, [0.1, 0.5, 0.9].map(at).join(' '));
   assert.deepEqual(env.games.map((g) => g.mode).slice(0, 2), ['online', 'auto-bot'], 'the server\'s own log knows');
 });
 
@@ -338,9 +342,9 @@ test('one player, two devices: the search is on the one that asked last, and nev
   env.search(b);
   assert.deepEqual([count(a, 'found'), count(a2, 'found')], [0, 1]);
   const a3 = env.join('Marten');
-  assert.equal(count(a3, 'found'), 0, 'the hangar on another device is left alone');
+  assert.deepEqual(last(a3, 'found'), last(a2, 'found'), 'a reload or another device is never left behind');
   env.search(a3);
-  assert.deepEqual([last(a3, 'found'), last(a2, 'search').state], [last(a2, 'found'), 'stopped']);
+  assert.deepEqual(last(a3, 'found'), last(a2, 'found'));
   const { battle } = last(a3, 'found');
   for (const c of [a3, b]) env.ask(c, 'battle.ready', { battle });
   env.pass(3.1);
@@ -593,4 +597,114 @@ test('each room on the rules it started with: two versions side by side give wha
   swaps = 0;
   assert.deepEqual(await play(['x.1', 'x.2']), alone);
   assert.ok(swaps > 4000, `${swaps} swaps`);
+});
+
+test('a battle nobody of its own has been connected to for 2 minutes gives up its place, but only to somebody in line: the longest empty first, a defeat for who walked away', async (t) => {
+  const env = await setup(t, { cap: 2 });
+  const [a, b, c, d, e] = NAMES.map((n) => env.join(n));
+  const pvp = env.fight(a, b), solo = env.solo(c);
+  env.drop(a); env.drop(b);
+  env.pass(ABANDONED + 5);
+  assert.equal(env.m.battles.length, 2, 'nobody waits: the seats stay free until the battle ends');
+  env.search(d, 'computer');
+  env.pass(0.5);
+  assert.ok(last(d, 'found'), 'a place for the one in line');
+  assert.deepEqual(env.m.battles.map((x) => x.id).sort(), [solo, last(d, 'found').battle].sort());
+  for (const name of ['Marten', 'Raven']) {
+    const [r] = env.join(name).welcome.results;
+    assert.deepEqual([r.id, r.outcome, r.reason], [pvp, 'loss', 'left'], name);
+  }
+  env.search(e, 'computer');
+  env.pass(ABANDONED + 5);
+  assert.equal(last(e, 'search').state, 'busy', 'somebody is still in it: it stays');
+  assert.equal(count(e, 'found'), 0);
+  env.drop(c);
+  env.pass(ABANDONED - 5);
+  assert.equal(count(e, 'found'), 0, 'not before 2 minutes');
+  env.pass(10);
+  assert.equal(count(e, 'found'), 1);
+  const [r] = env.join('Otter').welcome.results;
+  assert.deepEqual([r.id, r.outcome, r.reason], [solo, 'loss', 'left']);
+});
+
+test('the longest empty battle goes first, and one comes back in time: its battle stays', async (t) => {
+  const env = await setup(t, { cap: 3 });
+  const [a, b, c, d] = NAMES.map((n) => env.join(n));
+  const first = env.solo(a);
+  const second = env.solo(b);
+  const third = env.solo(c);
+  env.drop(b);
+  env.pass(10);
+  env.drop(a);
+  env.pass(ABANDONED + 1);
+  const a2 = env.join('Marten', { match: first, log: 's0', count: 0 });
+  env.ask(a2, 'battle.back', { battle: first });
+  env.search(d, 'computer');
+  env.pass(0.5);
+  assert.ok(last(d, 'found'));
+  assert.deepEqual(env.m.battles.map((x) => x.id).sort(), [first, third, last(d, 'found').battle].sort(), 'the empty one went, not the one somebody came back to');
+  assert.ok(!env.m.battles.some((x) => x.id === second));
+});
+
+test('a reload in found or in the countdown gets found again after its welcome, and the time that is left', async (t) => {
+  const env = await setup(t);
+  const a = env.join('Marten'), b = env.join('Raven');
+  env.search(a); env.search(b);
+  const found = last(a, 'found');
+  env.drop(a);
+  const a2 = env.join('Marten');
+  assert.deepEqual(a2.got.map((m) => m.type), ['welcome', 'found']);
+  assert.deepEqual(last(a2, 'found'), found);
+  for (const c of [a2, b]) env.ask(c, 'battle.ready', { battle: found.battle });
+  env.pass(1);
+  env.drop(a2);
+  const a3 = env.join('Marten');
+  assert.deepEqual(a3.got.map((m) => m.type), ['welcome', 'found', 'countdown']);
+  const { ms } = last(a3, 'countdown');
+  assert.ok(ms > COUNTDOWN_MS - 1100 && ms < COUNTDOWN_MS - 900, `${ms}`);
+});
+
+test('a welcome holds the 10 newest results that were not seen; the older ones count as seen', async (t) => {
+  const env = await setup(t);
+  const a = env.join('Marten');
+  const ids = [];
+  for (let i = 0; i < MAX_RESULTS + 3; i++) { const battle = env.solo(a); env.win(battle, 1 - last(a, 'full').side); ids.push(battle); }
+  const w = env.join('Marten').welcome;
+  assert.deepEqual(w.results.map((r) => r.id), ids.slice(-MAX_RESULTS));
+  assert.deepEqual(env.join('Marten').welcome.results.map((r) => r.id), ids.slice(-MAX_RESULTS));
+  env.ask(a, 'result.seen', { battle: ids.at(-1) });
+  assert.equal(env.join('Marten').welcome.results.length, MAX_RESULTS - 1, 'the older ones do not come back');
+});
+
+test('the result goes to every device of the player that is online', async (t) => {
+  const env = await setup(t);
+  const a = env.join('Marten'), b = env.join('Raven');
+  const battle = env.fight(a, b);
+  const other = env.join('Marten'), gone = env.join('Marten');
+  env.drop(gone);
+  gone.got.length = 0;
+  env.win(battle, last(a, 'full').side);
+  assert.deepEqual([count(a, 'result'), count(other, 'result'), count(gone, 'result'), count(b, 'result')], [1, 1, 0, 1]);
+  assert.equal(last(other, 'result').id, battle);
+});
+
+test('step times by the number of battles: kept in a ring of a fixed size, and only figures', async (t) => {
+  const load = createLoad(5);
+  for (const [n, ms] of [[1, 1], [1, 3], [2, 4], [1, 2], [2, 6], [2, 8], [3, 9]]) load.add(n, ms); // the first two fall out
+  assert.deepEqual(load.report(), [
+    { battles: 1, steps: 1, meanMs: 2, p99Ms: 2, maxMs: 2 },
+    { battles: 2, steps: 3, meanMs: 6, p99Ms: 8, maxMs: 8 },
+    { battles: 3, steps: 1, meanMs: 9, p99Ms: 9, maxMs: 9 },
+  ]);
+  let clock = 0;
+  const env = await setup(t, { clock: () => (clock += 0.5) });
+  assert.deepEqual(env.m.load(), { cap: 20, rooms: 0, windowSeconds: 300, byBattles: [] });
+  const [a, b, c] = NAMES.map((n) => env.join(n));
+  env.fight(a, b);
+  env.solo(c);
+  env.pass(1);
+  const figures = env.m.load();
+  assert.equal(figures.rooms, 2);
+  assert.deepEqual(figures.byBattles.map((x) => [x.battles, x.meanMs, x.maxMs]), [[1, 0.5, 0.5], [2, 0.5, 0.5]]);
+  assert.ok(figures.byBattles[1].steps >= 29);
 });

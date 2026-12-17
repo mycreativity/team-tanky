@@ -86,6 +86,21 @@ const KEEP_ALIVE_MS = 95000; // HTTP keep-alive: longer than Traefik keeps idle 
 const defaultMonotonic = () => performance.now() / 1000;
 
 /**
+ * GET /load.json (#269): how long a step of the battles takes, by the number of battles running in it, over the last minutes
+ * (manager.load()), with the cap, SIM_DT and the budget of the battles in ms: half a step, the rest is for today's lobby, the sockets
+ * and the garbage collector. Figures only: no names, ids or secrets. Without the journey `battles` is
+ * null and so are the figures.
+ */
+export function handleLoadRequest(req, res, battles) {
+  if (new URL(req.url, 'http://x').pathname !== '/load.json') return false;
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return true; }
+  const body = JSON.stringify({ simDt: SIM_DT, budgetMs: Math.round(SIM_DT * 5e4) / 100, ...(battles ? battles.load() : { cap: 0, rooms: 0, windowSeconds: 0, byBattles: [] }) });
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(req.method === 'HEAD' ? undefined : body);
+  return true;
+}
+
+/**
  * The match loop: steps `lobby` at SIM_DT by the clock `monotonic()` (seconds) through
  * createClock (at most MAX_CATCHUP_STEPS per wake-up, the rest of a backlog dropped), and
  * calls lobby.tick() on every wake-up. `schedule(fn, ms)` arranges the next wake-up
@@ -256,6 +271,7 @@ export async function startServer({
     try { if (handleRulesRequest(req, res, rulesApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (handleGamesRequest(req, res, { file: gameLogFile, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
+    if (handleLoadRequest(req, res, journey.battles)) return;
     serveStatic(req, res, root);
   });
   server.keepAliveTimeout = KEEP_ALIVE_MS;

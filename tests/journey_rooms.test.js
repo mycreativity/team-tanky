@@ -72,6 +72,14 @@ test('two pages: search, found, countdown, the battle, a lost connection, the re
   await pages[0].next('snap');
   assert.equal(pages[0].storage.getItem('tanky.token'), secret, 'the player\'s own token stays');
 
+  const res = await fetch(`http://127.0.0.1:${server.port}/load.json`);
+  assert.deepEqual([res.status, res.headers.get('content-type'), res.headers.get('cache-control')], [200, 'application/json', 'no-store']);
+  const text = await res.text(), load = JSON.parse(text);
+  assert.deepEqual(Object.keys(load).sort(), ['budgetMs', 'byBattles', 'cap', 'rooms', 'simDt', 'windowSeconds']);
+  assert.deepEqual([load.cap, load.rooms, load.budgetMs], [4, 1, 16.67]);
+  assert.ok(load.byBattles.length === 1 && load.byBattles[0].battles === 1 && load.byBattles[0].steps > 0, text);
+  for (const word of ['Marten', 'Raven', fa.battle, secret]) assert.ok(!text.includes(word), 'figures only');
+
   pages[0].link.retry(); // the connection breaks: back on the same side without a word of ours
   assert.equal((await pages[0].next('welcome')).battle.id, fa.battle);
   const back = await pages[0].next('full');

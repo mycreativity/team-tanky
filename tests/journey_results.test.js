@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { openPlayers } from '../server/journey/players.js';
 import { KEEP_SEEN, PER_RANK, createComputers, createResults } from '../server/journey/results.js';
+import { judge, personaName } from '../server/journey/names.js';
+import { mulberry32 } from '../src/sim/rng.js';
 import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
 
 const TOKEN = 'secret_token_of_marten';
@@ -32,7 +34,6 @@ test('a result stays until it was seen, also after a restart; each player has it
   for (let i = 0; i < 2; i++) b.results.seen(b.id, 'battle_1');
   assert.deepEqual(b.results.unseen(b.id).map((r) => r.id), ['battle_2']);
   assert.deepEqual(b.results.unseen(other).map((r) => r.outcome), ['loss']);
-  assert.deepEqual(b.results.lastFoes(b.id), ['Raven', 'Kestrel_77']);
   assert.equal(b.results.save({ player: 'nobody', side: 0, vs: 'person', result: result('battle_3') }), null);
 });
 
@@ -56,22 +57,39 @@ test('only results that were seen are ever cleared away', async (t) => {
   assert.ok(players.db.prepare('SELECT count(*) n FROM results').get().n <= KEEP_SEEN + 6);
 });
 
-test('the computer\'s people: near the rank, looks of that rank, they come back, and their names are taken for good', async (t) => {
+test('the computer\'s people: about the rank as a person found after a while, looks of that rank, they come back, and their names are taken for good', async (t) => {
   const { players } = await store(t);
   const computers = createComputers(players);
-  const seen = new Map();
+  const seen = new Map(), ranks = [0, 0, 0, 0, 0];
   for (let i = 0; i < 400; i++) {
     const p = computers.pick({ rank: 1, not: ['Marten'] });
-    assert.ok(p.rank === 1 || p.rank === 2);
+    assert.ok(p.rank >= 1 && p.rank <= 4, `rank ${p.rank}`);
+    ranks[p.rank]++;
     if (seen.has(p.name)) assert.deepEqual(p, seen.get(p.name), 'the same one as before');
     seen.set(p.name, p);
     for (const [look, all] of [[p.sticker, STICKERS], [p.camo, CAMOS]]) { const { get } = all.find((l) => l.id === look); assert.ok(get.start || get.rank <= p.rank, look); }
   }
-  assert.equal(seen.size, 2 * PER_RANK);
+  assert.ok(ranks[1] > 160 && ranks[2] > 40 && ranks[3] + ranks[4] > 10, `mostly near, sometimes 2 or 3 away: ${ranks}`);
+  assert.ok(seen.size >= 3 * PER_RANK && seen.size <= 4 * PER_RANK, `${seen.size}`);
   const [name] = seen.keys();
   assert.equal(players.idByName(name.toUpperCase()), 'computer');
   assert.deepEqual(players.create({ token: 'secret_token_of_raven_', name, setup: 'look' }), { error: 'taken' });
   const not = [...seen.keys()];
   assert.ok(!not.includes(computers.pick({ rank: 1, not }).name), 'all met or busy: a new one');
-  assert.equal(computers.pick({ rank: 10 }).rank >= 9, true);
+  for (let i = 0; i < 100; i++) { const { rank } = computers.pick({ rank: 10 }); assert.ok(rank >= 7 && rank <= 10, `rank ${rank}`); }
+  const around = new Map();
+  for (let i = 0; i < 2000; i++) { const d = computers.pick({ rank: 5 }).rank - 5; around.set(d, (around.get(d) ?? 0) + 1); }
+  assert.deepEqual([...around.keys()].sort((x, y) => x - y), [-3, -2, -1, 0, 1, 2, 3]);
+  assert.ok(around.get(0) > 600 && around.get(3) + around.get(-3) < 250, JSON.stringify([...around]));
+});
+
+test('the names of the computer\'s people come in the forms people use, and every one is a name a person may take', () => {
+  const random = mulberry32(7), names = Array.from({ length: 2000 }, () => personaName(random));
+  for (const n of names) assert.equal(judge(n).name, n, n);
+  const share = (re) => names.filter((n) => re.test(n)).length / names.length;
+  assert.ok(share(/_/) > 0.15 && share(/_/) < 0.6, 'with and without _');
+  assert.ok(share(/\d/) > 0.15 && share(/\d/) < 0.7, 'with and without digits');
+  assert.ok(share(/^[a-z_\d]+$/) > 0.1 && share(/^[A-Z\d_]+$/) > 0.03 && share(/^[A-Z][a-z]+[A-Z]/) > 0.05, 'lower case, capitals, both');
+  assert.ok(share(/\d{4}$/) > 0.02 && share(/^[A-Za-z]+$/) > 0.15, 'years, plain words');
+  assert.ok(new Set(names).size > 1500, 'hardly the same twice');
 });

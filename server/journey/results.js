@@ -9,11 +9,10 @@
 
 import { STICKERS, CAMOS, looksAtRank } from '../../src/journey/data/looks.js';
 import { PROGRESS } from '../../src/journey/data/progress.js';
-import { callSign } from './names.js';
+import { personaName } from './names.js';
 
 export const KEEP_SEEN = 50; // results a player has seen that stay in the file
 export const PER_RANK = 12; // computer people per rank before they only come back
-const LAST_FOES = 5; // a player does not meet the computer's people of these battles again
 
 /** What another player may see of a player. */
 export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
@@ -32,7 +31,6 @@ export function createResults(players, { now = Date.now, reward = null } = {}) {
     seen: db.prepare('UPDATE results SET seen = ? WHERE player = ? AND battle = ? AND seen IS NULL'),
     prune: db.prepare(`DELETE FROM results WHERE player = ?1 AND seen IS NOT NULL AND battle NOT IN
       (SELECT battle FROM results WHERE player = ?1 AND seen IS NOT NULL ORDER BY at DESC, battle LIMIT ${KEEP_SEEN})`),
-    foes: db.prepare(`SELECT foe FROM results WHERE player = ? ORDER BY at DESC LIMIT ${LAST_FOES}`),
   };
   const toResult = (row) => ({ ...JSON.parse(row.result), ...(row.rewards && { rewards: JSON.parse(row.rewards) }) });
 
@@ -54,11 +52,16 @@ export function createResults(players, { now = Date.now, reward = null } = {}) {
     /** The results this player has not seen yet, the oldest first. */
     unseen: (player) => sql.open.all(player).map(toResult),
     seen(player, battle) { sql.seen.run(new Date(now()).toISOString(), player, battle); },
-    lastFoes: (player) => sql.foes.all(player).map((r) => r.foe),
   };
 }
 
-/** pick({rank, not}): a Person for the computer, of about this rank and with a name outside `not` (an array). */
+/**
+ * How far from the searcher's rank the computer's person is: what a person found after some 10 seconds of searching could be. Mostly the
+ * same or one apart, sometimes two or three. [rank difference, weight].
+ */
+export const RANK_SPREAD = [[0, 40], [1, 20], [-1, 20], [2, 7], [-2, 7], [3, 3], [-3, 3]];
+
+/** pick({rank, not}): a Person for the computer, about this rank (RANK_SPREAD, always 1 to 10), with a name outside `not` (the busy ones). */
 export function createComputers(players, { random = Math.random } = {}) {
   const { db } = players;
   const ofRank = db.prepare('SELECT name, rank, sticker, camo FROM computers WHERE rank = ?');
@@ -66,12 +69,16 @@ export function createComputers(players, { random = Math.random } = {}) {
   const any = (list) => list[Math.floor(random() * list.length)];
   return {
     pick({ rank, not = [] }) {
-      const near = Math.max(1, Math.min(PROGRESS.ranks.length, rank + any([-1, 0, 0, 1])));
+      const top = PROGRESS.ranks.length, spread = RANK_SPREAD.filter(([d]) => rank + d >= 1 && rank + d <= top);
+      let roll = random() * spread.reduce((n, [, w]) => n + w, 0), near = rank;
+      for (const [d, w] of spread) if ((roll -= w) < 0) { near = rank + d; break; }
       const known = ofRank.all(near);
       const free = known.filter((p) => !not.includes(p.name));
       if (free.length && known.length >= PER_RANK) return { ...any(free) };
       const open = (looks) => any(PROGRESS.ranks.filter((r) => r.id <= near).flatMap((r) => looksAtRank(looks, r.id)));
-      const made = { name: callSign((n) => players.idByName(n) === null, random), rank: near, sticker: open(STICKERS), camo: open(CAMOS) };
+      let name = personaName(random);
+      for (let i = 0; players.idByName(name) !== null; i++) name = i < 20 ? personaName(random) : `${personaName(random).slice(0, 11)}${Math.floor(random() * 1e5)}`;
+      const made = { name, rank: near, sticker: open(STICKERS), camo: open(CAMOS) };
       add.run(made.name.toLowerCase(), made.name, made.rank, made.sticker, made.camo);
       return made;
     },
