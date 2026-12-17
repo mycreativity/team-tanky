@@ -162,7 +162,7 @@ test('a new match starts the once-per-match counters afresh', () => {
 });
 
 test('every text is one short line', () => {
-  for (const id of HINT_ORDER) assert.ok(HINTS[id].text.length <= 56, id);
+  for (const id of HINT_ORDER) assert.ok(HINTS[id].text.length <= (id === 'scorpion' ? 80 : 56), id); // the Scorpion's carries its two numbers
   assert.equal(HINTS.noRoute.text, 'No route there');
 });
 
@@ -209,7 +209,7 @@ test('groundEvent: a tank of yours holding fire without sight, or driving up a h
 test('base hint after 120 s, salvage hint only with a wreck lying and no salvage tank', () => {
   assert.equal(BASE_AFTER_S, 120);
   assert.equal(HINTS.base.text, 'Destroy the enemy HQ, Workshop and Tank Works to win');
-  assert.equal(HINTS.salvage.text, 'Tap your HQ to buy a Mule: it tows wrecks home');
+  assert.equal(HINTS.salvage.text, 'Wrecks are money: tap a Mule, then Automatic');
   const a = make({ seen: ['select', 'move', 'attack'] });
   a.h.start();
   assert.equal(a.f(0, { selected: 1, time: 119 }), null, 'too early');
@@ -237,9 +237,9 @@ test('"Show hints again" resets the seen list and leaves the hints setting alone
     const settings = fakeSettings(startOn);
     const { h } = make({ seen: ['select', 'move', 'attack'], enabled: () => settings.getSetting('hints') });
     const act = hintActions({ settings, hints: h });
-    assert.equal(h.remaining(), 6);
+    assert.equal(h.remaining(), HINT_ORDER.length - 3);
     act.showAgain();
-    assert.equal(h.remaining(), 9, 'every hint is back');
+    assert.equal(h.remaining(), HINT_ORDER.length, 'every hint is back');
     assert.deepEqual(settings.writes, [], 'no write to the settings');
     assert.equal(settings.getSetting('hints'), startOn);
   }
@@ -283,4 +283,79 @@ test('a ring refused only while hints are off shows once hints are turned on (#4
   assert.equal(h.current, null, 'shown for its time, then gone');
   h.event('refused');
   assert.equal(h.current, null, 'seen on this device: not again');
+});
+
+// ---- Issue #236: the opening explains itself
+
+import { createOpening } from '../src/ui/mule_ui.js';
+const OPEN = ['noRoute', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'salvage', 'tips'];
+/** A model with the hints of the old first match marked seen, and a frame that takes the opening's state `g`. */
+function opening() {
+  const log = [];
+  const h = createHints({ seen: OPEN, onChange: (id) => log.push(id) });
+  h.start();
+  const f = (g, at = 0, selected = 0) => h.frame(at, selected, false, false, false, 0, { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 1, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false, ...g });
+  return { h, f, log };
+}
+
+test('the opening: HQ, Workshop (the Mule first, then the card), buy a unit, a second Mule, a Plant; each goes when it is done', () => {
+  const { h, f } = opening();
+  assert.equal(f({}), 'hq');
+  assert.equal(f({ hq: true }, 16), 'workshop', 'the HQ is ordered: now the Workshop, by tapping the Mule');
+  assert.equal(f({ hq: true, muleSelected: true }, 32, 1), 'pick', 'the Mule is selected: pick the card');
+  assert.equal(f({ hq: true, workshop: true }, 48), null, 'a Workshop ordered: nothing until it stands');
+  assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true }, 64), 'buy');
+  assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1 }, 80), 'mule');
+  assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2 }, 96), null);
+  assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2, powerFull: true }, 112), 'plant');
+  assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2, powerFull: true, plant: true }, 128), null);
+  assert.equal(h.remaining(), 1, 'all but the Scorpion\'s are done');
+});
+
+test('a player who jumps ahead never sees the steps he skipped, and they stay seen', () => {
+  const { h, f, log } = opening();
+  assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2 }), null);
+  assert.deepEqual(h.seenIds().filter((id) => !OPEN.includes(id)).sort(), ['buy', 'hq', 'mule', 'pick', 'workshop']);
+  assert.deepEqual(log.filter(Boolean), [], 'not shown even once');
+});
+
+test('the Mule is not a tank: selecting it gives no "move" hint, and "select" waits for a tank to exist', () => {
+  const h = createHints({ seen: ['hq', 'workshop', 'pick', 'buy', 'mule', 'plant', 'scorpion'] });
+  h.start();
+  const game = { hq: true, hqDone: true, workshop: true, workshopDone: true, bought: false, mules: 1, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: true };
+  assert.equal(h.frame(0, 1, false, false, false, 0, game), null, 'a Mule selected, no tank yet: no "move"');
+  assert.equal(h.frame(16, 0, false, false, false, 0, game), null, 'no tank to select yet');
+  assert.equal(h.frame(32, 0, false, false, false, 0, { ...game, fighters: 1 }), 'select');
+  assert.equal(h.frame(48, 1, false, false, false, 0, { ...game, fighters: 1, selectedFighters: 1 }), 'move');
+});
+
+test('a Scorpion without another unit gets the hint with its two numbers; with company it does not', () => {
+  const h = createHints({ seen: ['hq', 'workshop', 'pick', 'buy', 'mule', 'plant', 'select', 'move', 'attack'] });
+  h.start();
+  const game = { hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, mules: 2, lonelyScorpion: true, fighters: 1, selectedFighters: 0 };
+  assert.equal(h.frame(0, 0, false, false, false, 0, game), 'scorpion');
+  assert.match(HINTS.scorpion.text, /30 m/);
+  assert.match(HINTS.scorpion.text, /40 m/);
+  assert.equal(h.frame(16, 0, false, false, false, 0, { ...game, lonelyScorpion: false, fighters: 2 }), null);
+});
+
+test('createOpening reads the match: the HQ ordered counts, the second Mule queued counts, a unit bought stays bought, the HQ network decides the power', () => {
+  const o = createOpening();
+  const base = { units: [], structures: [], planned: [], side: 0, build: null, selected: () => false, hqNet: { made: 0, used: 0 } };
+  assert.equal(o.update(base).hq, false);
+  assert.equal(o.update({ ...base, planned: [{ kind: 'hq' }] }).hq, true);
+  const hq = { side: 0, kind: 'hq', built: 1, ruin: false }, w = { side: 0, kind: 'workshop', built: 1, ruin: false };
+  const mule = { id: 1, side: 0, kind: 'salvage', hp: 50 }, hare = { id: 2, side: 0, kind: 'buggy', hp: 50 };
+  let g = o.update({ ...base, structures: [hq, w], units: [mule], build: { hq: { queue: ['salvage'] }, workshop: { queue: [] } }, hqNet: { made: 2, used: 1 } });
+  assert.deepEqual([g.hqDone, g.workshopDone, g.mules, g.bought, g.powerFull], [true, true, 2, false, false], 'a Mule in the queue counts as the second one');
+  g = o.update({ ...base, structures: [hq, w], units: [mule, hare], selected: (id) => id === 1, hqNet: { made: 2, used: 2 } });
+  assert.deepEqual([g.bought, g.fighters, g.selectedFighters, g.muleSelected, g.powerFull], [true, 1, 0, true, true]);
+  g = o.update({ ...base, structures: [hq, w], units: [mule], hqNet: { made: 2, used: 2 } });
+  assert.equal(g.bought, true, 'the unit died: it was still bought');
+  o.reset();
+  assert.equal(o.state.bought, false);
+  g = o.update({ ...base, structures: [hq], units: [mule, { id: 3, side: 0, kind: 'artillery', hp: 9 }] });
+  assert.equal(g.lonelyScorpion, true);
+  g = o.update({ ...base, structures: [hq], units: [mule, { id: 3, side: 0, kind: 'artillery', hp: 9 }, hare] });
+  assert.equal(g.lonelyScorpion, false);
 });

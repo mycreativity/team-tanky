@@ -83,3 +83,15 @@ test('the Hare (buggy) against the Jackal: the light tank wins most 1-on-1 fight
   assert.ok(one.win[1] >= 90, `1 buggy v 1 light: the light wins ${one.win[1]} %`);
   assert.ok(two.win[1] >= 60, `2 buggies v 1 light: the light wins ${two.win[1]} %`);
 });
+
+test('every unit that can shoot is in a field fight (issue #256), and a Scorpion fight ends with the Scorpion having fired', async () => {
+  const { UNIT_KINDS, KINDS } = await import('../src/sim/kinds.js');
+  const shooters = UNIT_KINDS.filter((k) => RULES[k].range > 0 && KINDS[k].gun);
+  const fought = new Set(CASES.flatMap((c) => c.sides.flat()));
+  for (const k of shooters) assert.ok(fought.has(k), `${k} shoots but has no field fight`);
+  const c = byName('1 Scorpion + Hare v 1L');
+  assert.deepEqual(c.still, ['buggy']);
+  const wins = measure(arena, c, 10).win[0];
+  assert.ok(wins > 0, 'with its spotter the Scorpion wins some fights (alone it is blind, vision 30 m under its minRange)');
+  assert.deepEqual(fight(arena, c, 3), fight(arena, c, 3));
+});

@@ -56,8 +56,12 @@
 //   revealTime  (issue #167) seconds the enemy sees this kind wherever it stands after it fires (`revealUntil`, vision.js seesTank): each shot for a gun
 //               (combat.js fireShell), each volley for the Scorpion (artillery.js). 0: firing shows nothing. Every direct-fire kind starts at 0, the Beetle
 //               and the Scorpion at 6 (as before); the salvage tank has no gun and so no revealTime.
+//   push, weight  (issue #257; src/sim/push.js) the kind's strength for pushing wrecks aside and what its own wreck weighs: the table PUSH_WEIGHT below.
+//               Strength under the weight: the wreck stays and blocks. From 1 to 2 times it: pushed aside at about half the unit's speed. From 2 times: with
+//               hardly any delay. A kind at 2 times the heaviest wreck there is (pushesAll) and the Mule route straight through wrecks; the others round them.
 
 import { GROUND_SPEED } from '../world/level.js';
+import { UNIT_KINDS } from './kinds.js';
 
 // The light tank, "Jackal", named here so RULES.dodgeSpeed can be derived from its speed below.
 const light = { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 };
@@ -93,6 +97,7 @@ export const RULES = {
   // `scrap` is the money a delivery pays whichever side tows it (a fixed value, not a share), `scrapRadius` metres the body radius of the kind (blocks the grid and sets the pick-up distance like a hull's bodyRadius).
   scrap: { heap: 30000, car: 20000, bars: 15000 },
   scrapRadius: { heap: 2.4, car: 2.2, bars: 1.7 },
+  scrapWeight: { heap: 6, car: 2, bars: 3 }, // what it weighs to push aside, as a kind's `weight` (issue #257)
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -193,6 +198,33 @@ export const RULES = {
   // The computer player's macro policy (story 12, src/sim/bot_brain.js): the sampling temperature per difficulty (low: it nearly always takes the model's top choice).
   bot: { easy: 1.2, normal: 0.5, hard: 0.2 },
 };
+
+// Pushing wrecks aside (issue #257): kind -> [push, weight] (see the header), one line a kind. To come with their kinds: the Rhino
+// (breaker) [24, 12], the Heron (howitzer) [6, 7], the Mantis (airdefence) [2, 6]. The Mule pushes every wreck whatever its number (pushesAll).
+const PUSH_WEIGHT = {
+  light: [3, 3],
+  heavy: [8, 8],
+  buggy: [0, 1],
+  mortar: [3, 3],
+  lynx: [4, 4],
+  artillery: [2, 6],
+  salvage: [24, 4],
+};
+for (const [kind, [push, weight]] of Object.entries(PUSH_WEIGHT)) Object.assign(RULES[kind], { push, weight });
+
+/** The strength of a unit kind for pushing wrecks (0: none), and the weight of a kind's wreck or of scrap (Infinity for anything else: nothing pushes it). */
+export const pushOf = (kind) => RULES[kind]?.push ?? 0;
+export const weightOf = (kind) => RULES.scrapWeight[kind] ?? RULES[kind]?.weight ?? Infinity;
+export const EASY_PUSH = 2; // times the weight: from this strength on a wreck hardly delays a unit
+/** Whether a kind routes straight through wrecks (issue #257): the Mule, and one strong enough to push the heaviest wreck there is with ease (the Rhino). */
+export function pushesAll(kind) {
+  if (kind === 'salvage') return true;
+  const s = pushOf(kind);
+  if (!(s > 0)) return false;
+  for (const k of UNIT_KINDS) if (s < EASY_PUSH * (RULES[k].weight ?? 0)) return false;
+  for (const k in RULES.scrapWeight) if (s < EASY_PUSH * RULES.scrapWeight[k]) return false;
+  return true;
+}
 
 /**
  * The scale of every money amount in RULES (issue #32): 1000 since the money went x1000 (100K for a Jackal). A published diff and a

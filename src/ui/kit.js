@@ -245,7 +245,7 @@ function match(root) {
     edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
   }
 
-  let box = stage(grid, 'The opening banner (3 s), your side’s stripe', 'light');
+  let box = stage(grid, 'The opening banner (3 s): the players’ names and the goal, words on the island', 'light');
   hudIn(box, { time: 1 });
   controlsIn(box, 0, undefined, false);
   box = stage(grid, 'The last minute: the clock and the alert line; your base meter low', 'dark');
@@ -271,8 +271,9 @@ function match(root) {
   const hurt = (id, kind, extra = {}) => ({ id, side: 0, kind, hp: RULES[kind].hp * 0.4, ...extra });
   ({ box } = actionsIn('Three Bisons selected, hurt: [Repair] with its price; [Box] held; no side switch (online)', 'dark', [hurt(1, 'heavy'), hurt(2, 'heavy'), hurt(3, 'heavy')], 500000));
   box.querySelector('#select-box').dataset.held = '';
-  actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; the sandbox\'s side switch', 'light',
-    [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true);
+  ({ box } = actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; [Box] held on the light ground; the sandbox\'s side switch', 'light',
+    [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true));
+  box.querySelector('#select-box').dataset.held = '';
   const scorpion = (extra) => [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, reload: 0, ...extra }];
   actionsIn('A Scorpion packed: [Deploy] only (a tap on the ground drives it)', 'dark', scorpion({ deploy: 0 }), 500000);
   actionsIn('A Scorpion deploying: [Fold] on, its line', 'dark', scorpion({ deploy: 1, unfold: 0.4 }), 500000);
@@ -402,7 +403,7 @@ function sheets(root) {
 
   // The settings sheet, one stage per tab (issue #107); the Game tab with the Leave match row (online, seated),
   // once plain and once asking.
-  const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true };
+  const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true };
   const settings = { getSetting: (k) => values[k], setSetting: (k, v) => { values[k] = v; }, onSettingChange() {} };
   const settingsIn = (caption, tab, asking = false) => {
     const box = stage(grid, caption, 'light');

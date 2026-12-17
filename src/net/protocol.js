@@ -119,7 +119,9 @@
 //            plates (tank.serial: the shown tactical number 10..99 since #111, offset per match by unitNumber in
 //            src/sim/unit_numbers.js, wrapping after 90 units of a side; 0 none), then (issue #169, appended) rank 0..3 (src/sim/rank.js: own units
 //            and seen enemy units only, as every field here; a fog-memory ghost carries 0)
-//   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
+//   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null[, jobs]}}; `jobs` (issue #236, a Mule's, in
+//            the order it works them) [{type: 'build' | 'continue' | 'cable' | 'mend', state: 'wait' | 'go' | 'lay' | 'work', wait: null | 'money' |
+//            'needs' | 'power' | 'blocked', structure: id | null, kind}], absent without a job
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
 //            target and whether the tank sees it (combat.js; the ring is dashed while false); a Scorpion's also
@@ -306,6 +308,9 @@ function tankTuple(t) {
   return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0];
 }
 
+/** What the page needs of a Mule's job (jobs.js): {type, state, wait, structure, kind}; the way, the cable and the money stay on the server. */
+const jobTuple = (j) => ({ type: j.type, state: j.state, wait: j.wait ?? null, structure: j.structure ?? null, kind: j.kind ?? null });
+
 /** The routes of the `side`'s own live tanks (none for side null). */
 function routesOf(match, side) {
   const routes = {};
@@ -320,6 +325,7 @@ function routesOf(match, side) {
       target: t.target ?? null,
       sight: t.sight ?? null,
       ...(t.wantDeploy !== undefined && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
+      ...(t.jobs?.length && { jobs: t.jobs.map(jobTuple) }), // a Mule's jobs (issue #236): the Mule button, "paused", the hints
     };
   }
   return routes;

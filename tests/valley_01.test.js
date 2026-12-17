@@ -14,14 +14,14 @@ import { createTank, createTrackLog, leaveBlocked, planRoute, stepDrive } from '
 import { baseOf, createMatch, orderMove, spawnSpot, stepMatch } from '../src/sim/match.js';
 import { dropTow, towPoint } from '../src/sim/salvage.js';
 import { findNavPath } from '../src/sim/navpath.js';
-import { pickSite } from '../src/sim/bot_build.js';
+import { hqSite, pickSite } from '../src/sim/bot_build.js';
 import { RULES } from '../src/sim/rules.js';
 import { frontDir } from '../src/sim/structures.js';
 import { checkLayout, context } from '../tools/scrap_layout.mjs';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
 import { spotsOf } from './helpers/spots.js';
 import { checkInlandWater } from './helpers/water_bodies.js';
-import { hqMatch } from './helpers/hq.js';
+import { giveBuilding, hqMatch } from './helpers/hq.js';
 
 const NAME = 'valley_01', ROOT = new URL('..', import.meta.url).pathname;
 const VILLAGE = { x: 231, z: 144 }, BRIDGE = { x: 236, z: 14 }, OASIS = { x: 352, z: 40 };
@@ -312,11 +312,21 @@ test('valley_01: as many spots to build on for both sides, within 7 %', () => {
   }
 });
 
-test('valley_01: the computer\'s Workshops are as far from the enemy\'s start for both sides', { skip: '#237: the bot picks its sites anew' }, () => {
+test('valley_01: the computer\'s Workshops are as far from the enemy\'s start for both sides', () => {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const w = [0, 1].map((s) => pickSite(m, s, 'workshop', 'behind')), t = [0, 1].map((s) => time(baseOf(level, 1 - s), w[s]));
   console.log(`# the computer's Workshops at ${w.map((p) => `(${p.x.toFixed(0)}, ${p.z.toFixed(0)})`).join(' and ')}, ${t.map((v) => v.toFixed(1)).join(' and ')} s from the enemy's start`);
   assert.ok(off(...t) <= FAIR, `${t}`);
+});
+
+test('valley_01: the computer\'s HQ, Workshop, Tank Works and Plant stand on twin places for both sides, close together', () => {
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, hqs: false });
+  const bases = [0, 1].map((s) => baseOf(level, s)), c = { x: (bases[0].x + bases[1].x) / 2, z: (bases[0].z + bases[1].z) / 2 };
+  for (const kind of ['hq', 'workshop', 'tankWorks', 'plant']) {
+    const [a, b] = [0, 1].map((s) => { const o = kind === 'hq' ? hqSite(m, s) : pickSite(m, s, kind, 'behind'); return giveBuilding(m, s, kind, o.x, o.z, o.dir); });
+    const gap = Math.hypot(2 * c.x - a.x - b.x, 2 * c.z - a.z - b.z);
+    assert.ok(gap <= 8, `${kind}: (${a.x}, ${a.z}) and (${b.x}, ${b.z}), ${gap.toFixed(1)} m from twins`); // the lattice the buildings stand on is not turned round the middle
+  }
 });
 
 test('valley_01: the rim is an edge of 4 to 6 m with few props, and level where the page draws the ground on', () => {

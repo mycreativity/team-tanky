@@ -96,7 +96,7 @@ test('the bot buys a buggy after its salvage tank, and no scout is ever ordered 
   const add = (kind, x, z) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x, z }));
   add('light', 120, 150); add('salvage', 120, 160);
   giveWorkshop(m, 0); // story 06: the scout comes after the Workshop
-  m.money[0] = 1000000; m.time = 30;
+  m.money[0] = 1000000; m.time = 250; // after the opening of #237, in which the Jackals come first
   let bought = null;
   for (let i = 0; i < 400 && !bought; i++) { bought = bot.think(m).find((o) => o.type === 'buy'); m.time += 1 / 30; }
   assert.equal(bought?.kind, 'buggy');

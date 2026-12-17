@@ -225,7 +225,7 @@ test('the model plays both bots, and the same seed gives the same duel twice (va
   assert.deepEqual(a, b);
 });
 
-test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', { skip: '#237: the model was trained on the start with an HQ; it is trained again for the new start' }, async () => {
+test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', { skip: '#251: the model learned the rules of before the base building; measured in #237: 0.916 of the ticks, 0.380 of the actions; trained again there' }, async () => {
   const { teacher } = await import('../tools/ai/teacher.mjs');
   const level = await loadLevelFromDisk(ROOT, 'island_03'); // #221: on valley_01 the agreement on actions is 0.775 (the model learned island_03's duels): kept on island_03, reported
   let agree = 0, n = 0, acts = 0, actsAgree = 0;

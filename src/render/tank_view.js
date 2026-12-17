@@ -1723,7 +1723,7 @@ export function createTankView(stage, level, models, opts = {}) {
 
   /** (Re)poses a wreck mesh at `w` (once for a wreck on the ground, every frame for one in tow). */
   function poseWreck(t, w, lift, blend = 1, rise = 0) {
-    _wu.x = w.x; _wu.z = w.z; _wu.heading = w.heading ?? 0; _wu.turret = w.turret ?? w.heading ?? 0;
+    _wu.x = w.sx ?? w.x; _wu.z = w.sz ?? w.z; _wu.heading = w.heading ?? 0; // sx, sz: sliding after a push (online_view.js) _wu.turret = w.turret ?? w.heading ?? 0;
     const pose = tankPose(_wu, 1, heightAt, t.size, _wp);
     const sink = t.scrap ? SCRAP_SINK : WRECK.sink;
     t.lod.position.set(pose.x, pose.y - sink + rise, pose.z);
@@ -1753,7 +1753,8 @@ export function createTankView(stage, level, models, opts = {}) {
       for (let i = 0; i < list.length && same; i++) {
         const t = wrecks.get(list[i].id);
         same = !!t;
-        if (t && (t.wx !== list[i].x || t.wz !== list[i].z)) { poseWreck(t, list[i]); t.wx = list[i].x; t.wz = list[i].z; shoved = true; }
+        const x = list[i].sx ?? list[i].x, z = list[i].sz ?? list[i].z;
+        if (t && (t.wx !== x || t.wz !== z)) { poseWreck(t, list[i]); t.wx = x; t.wz = z; shoved = true; }
       }
       if (same) { if (shoved) { updateMovers(); repack(); drawGround(); } return; }
     }

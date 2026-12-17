@@ -20,7 +20,7 @@ import { eventVisibleTo } from '../src/sim/vision.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { stepUntil } from './helpers/queue.js';
-import { beside, hqMatch, hqOf, giveMule } from './helpers/hq.js';
+import { beside, giveBuilding, hqMatch, hqOf, giveMule } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -205,7 +205,7 @@ test('repair: a damaged Jackal goes to the Workshop\'s repair door, a Mule to th
 
 test('the door apron: a building cannot stand in front of the Workshop\'s build or repair door', () => {
   const m = fresh();
-  const ws = giveWorkshop(m, 0);
+  const hq = hqOf(m, 0), ws = giveBuilding(m, 0, 'workshop', hq.x + 40, hq.z); // away from the HQ, whose own doors look at the yard between them
   STRUCTURES.test = { length: 4, width: 4, height: 3, cap: 4, needs: 'hq', vision: false };
   RULES.structure.test = { hp: 100, cost: 10, buildTime: 1 };
   try {

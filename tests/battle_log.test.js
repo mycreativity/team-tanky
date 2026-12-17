@@ -2,7 +2,7 @@
 // killer once the event lost its `by`, nothing without a side), the "under attack" throttle, expiry and the cap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineOf, createLogModel, createLogController, isSwipe, swipeMayStart, SWIPE_PX, clockText, maxLines, lineOpacity, LINE_TTL, ATTACK_GAP, MAX_LINES } from '../src/ui/battle_log.js';
+import { lineOf, createLogModel, createLogController, clockText, maxLines, lineOpacity, LINE_TTL, ATTACK_GAP, MAX_LINES } from '../src/ui/battle_log.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { maskEvent } from '../src/sim/vision.js';
 import { RULES } from '../src/sim/rules.js';
@@ -38,7 +38,7 @@ test('a building destroyed, finished, upgraded; a unit built', () => {
 
 test('fog and noise: no side, no line; events with no line say nothing', () => {
   assert.equal(lineOf({ type: 'built', side: 0, kind: 'light' }, null, structures, kindOf), null);
-  for (const type of ['shot', 'hit', 'miss', 'queued', 'placed', 'upgrading', 'crater', 'felled', 'ended']) assert.equal(lineOf({ type, side: 0 }, 0, structures, kindOf), null, type);
+  for (const type of ['shot', 'hit', 'miss', 'queued', 'upgrading', 'crater', 'felled', 'ended']) assert.equal(lineOf({ type, side: 0 }, 0, structures, kindOf), null, type);
   const m = createLogModel();
   assert.equal(m.feed([{ type: 'built', side: 0, kind: 'light' }], { side: null, now: 0, time: 0 }), false);
   assert.equal(m.lines.length, 0);
@@ -93,26 +93,21 @@ test('fog: a killer the side cannot see is not named (vision.js maskEvent drops 
 // ---- the controller (what the view draws) ----
 const built = (side = 0) => ({ type: 'built', side, kind: 'light', id: 1 });
 const big = { width: 844, height: 390 };
-const mk = (isOpen = true) => { const saved = []; const c = createLogController({ open: () => isOpen, setOpen: (v) => { isOpen = v; saved.push(v); } }); return { c, saved }; };
+const mk = (on = true) => { const sw = { on }; const c = createLogController({ isOn: () => sw.on }); return { c, sw }; };
 const cx = (o = {}) => ({ side: 0, ended: false, now: 0, time: 0, structures: [], ...o });
 
-test('the tab and the lines show only in a match: idle outside one, open or closed inside', () => {
-  const { c } = mk(false);
+test('the lines show only in a match: idle outside one, open or off inside', () => {
+  const { c, sw } = mk(false);
   c.update([], cx({ side: null }), big);
   assert.equal(c.state, 'idle');
   c.update([], cx(), big);
   assert.equal(c.state, 'closed');
-  c.choose(true);
+  sw.on = true;
   assert.equal(c.state, 'open');
   c.update([], cx({ side: null }), big);
   assert.equal(c.state, 'idle');
 });
 
-test('choose is remembered once, and only when it changes', () => {
-  const { c, saved } = mk(true);
-  c.choose(true); c.choose(false); c.choose(false); c.choose(true);
-  assert.deepEqual(saved, [false, true]);
-});
 
 test('the lines reset on a side change, a new match, and when the match is left', () => {
   const { c } = mk();
@@ -156,14 +151,44 @@ test('a quiet frame changes nothing: same lines array, same version; expiry and 
   assert.equal(c.shown.length, 5, 'a short screen shows the newest 5');
 });
 
-test('swipe threshold: far enough, more sideways than vertical, the right way; buttons do not start it', () => {
-  assert.equal(isSwipe(-SWIPE_PX, 5, -1), true);
-  assert.equal(isSwipe(-SWIPE_PX + 1, 0, -1), false);
-  assert.equal(isSwipe(-SWIPE_PX, SWIPE_PX + 1, -1), false, 'mostly vertical');
-  assert.equal(isSwipe(SWIPE_PX, 0, -1), false, 'the wrong way');
-  assert.equal(isSwipe(SWIPE_PX, 3, 1), true);
-  const el = (hit) => ({ closest: (sel) => (hit && sel.includes('button') ? {} : null) });
-  assert.equal(swipeMayStart(el(true)), false);
-  assert.equal(swipeMayStart(el(false)), true);
-  assert.equal(swipeMayStart(null), true);
+test('the log has no swipe and no tab: the Settings switch alone decides, read at once', () => {
+  const { c, sw } = mk(true);
+  c.update([], cx(), big);
+  assert.equal(c.state, 'open');
+  sw.on = false;
+  assert.equal(c.state, 'closed', 'off: nothing is drawn');
+  sw.on = true;
+  assert.equal(c.state, 'open');
+});
+
+// Issue #236: the new events of the Mule rules.
+test('placed, job and cable events have lines', () => {
+  assert.equal(text({ type: 'placed', id: W, side: 0, kind: 'hq' }), 'Your HQ is placed');
+  assert.equal(text({ type: 'placed', id: W, side: 0, kind: 'workshop' }), 'Your Workshop is started');
+  assert.equal(text({ type: 'placed', id: W + 1, side: 1, kind: 'gunTurret' }), 'Enemy Badger is started');
+  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'workshop', reason: 'money' }), 'Your Mule waits for money');
+  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'workshop', reason: 'needs' }), 'Your Mule waits for the HQ');
+  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'cable', reason: 'power' }), 'Your Mule waits for power');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'workshop', reason: 'order', refund: 5 }), 'Your Mule stopped the Workshop, money back');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'workshop', reason: 'order', refund: 0 }), 'Your Mule stopped the Workshop');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'plant', reason: 'blocked', refund: 0 }), 'Your Mule cannot build the Plant there');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'cable', kind: 'cable', reason: 'power', refund: 0 }), 'Your Mule stopped the cable: no power');
+  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'plant', reason: 'dead', refund: 0 }), null, 'its loss has its own line');
+  assert.equal(text({ type: 'cableCut', id: 1, cable: 1, side: 0 }), 'Your cable was cut');
+  assert.equal(text({ type: 'cableCut', id: 1, cable: 1, side: 1 }), 'Enemy cable was cut');
+  assert.equal(text({ type: 'cableMended', id: 1, cable: 1, side: 0 }), 'Your cable is mended');
+  assert.equal(text({ type: 'cableLaid', id: 1, side: 0 }), 'Your cable is laid');
+});
+
+test('a building that loses its power says so once', () => {
+  const m = createLogModel();
+  const ctx = (powered, built = 1) => ({ side: 0, now: 1, time: 5, kindOf, structures: [{ id: W, side: 0, kind: 'workshop', built, powered }, { id: HQ[0], side: 0, kind: 'hq', built: 1, powered: true }, { id: W + 1, side: 1, kind: 'gunTurret', built: 1, powered: false }] });
+  assert.equal(m.power(ctx(true)), false);
+  assert.equal(m.power(ctx(false)), true);
+  assert.equal(`${m.lines.at(-1).actor} ${m.lines.at(-1).text}`, 'Your Workshop has no power');
+  assert.equal(m.power(ctx(false)), false, 'not again while it stays off');
+  assert.equal(m.power(ctx(true)), false);
+  assert.equal(m.power(ctx(false)), true, 'again after it came back');
+  const n = createLogModel();
+  n.power(ctx(true, 0.5)); assert.equal(n.power(ctx(false, 0.5)), false, 'a building that is not finished has no power to lose');
 });
