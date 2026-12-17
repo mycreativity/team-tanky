@@ -9,7 +9,8 @@
 //   'cable'     a cable between two own buildings: {a, b}
 //   'mend'      a cut piece of cable: {piece, paid, left (seconds of work)}
 // Each type is a row of JOBS below. The cable of a 'build' or 'cable' job (power.js; issue #234) is `cable`, null until it sets off and for a
-// building that needs none: {a (the building it starts at), b, points, length, cost, id (the cable's, null before it starts), laid (metres), tries, retryAt}.
+// building that needs none: {a (the building it starts at), b, points, length, cost, id (the cable's, null before it starts), laid (metres), tries, retryAt,
+// blocks (the enemy buildings on its way that it was not planned round), looked (how many of match.structures were looked at for that)}.
 //   state  'wait' until the Mule sets off, 'go' on its way, 'lay' along the way of its cable, 'work' at the place
 //   wait   why nothing happens now, null when something does: 'money' | 'needs' (its HQ is not finished yet) | 'power' (none to spare, but a source
 //          is coming) | 'blocked' (the place)
@@ -23,6 +24,9 @@
 //     when the work on the building starts. A longer one: the Mule drives to the building it starts at and from there along its way, and each piece lies
 //     once the Mule has passed its end. A 'cable' job always lays it so. Cut on the way, it goes on; the building then has no power until it is mended. When
 //     the building the cable comes from falls before the work starts, the job ends ('power').
+//     The way is planned on what the side knows (power.js cableWay). When an enemy building turns out to stand on the part still to lay, seen from afar
+//     or met by the Mule (then its side has seen it from now on), that part alone is planned again from where the Mule lays (meets); with no way
+//     left the job ends ('unreachable'). The price stays what was paid when it set off, however much longer the way gets.
 //   - The place: it drives to a point WORK_AT metres beside the building, clear of doors, other plans and bodies (workSpot). Own idle
 //     units on the place are sent aside when it comes near. Then canPlace again: the building starts (structures.js orderPlace), or the
 //     place is blocked, and after RULES.build.blockedFor seconds of that the job ends. Own units still driving off do not count as that,
@@ -30,7 +34,7 @@
 //   - Work: the building rises in every step in which a Mule stands by it (`structure.builder`, its id, set anew each step; structures.js
 //     stepStructures). A second Mule on the same building adds nothing.
 //   - The end (endJob, the one way out): a building that was paid and has not started is paid back. After the start nothing is.
-//     What was paid for a cable comes back but for the metres that lie; those stay, without current.
+//     What was paid for a cable comes back but for the price of the metres that lie (never less than nothing); those stay, without current.
 // A move, salvage or repair order, and the Mule's death, end all its jobs (endJobs). Automatic mode waits while a Mule has jobs.
 //
 // Events, told to the own side only: {type: 'jobWaits', id, side, kind, reason} when a job begins to wait for 'money', 'needs' or 'power' (`kind` 'cable' for a cable or a cut);
@@ -44,10 +48,10 @@ import { DOORS_OF, doorPlane } from './doors.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart } from './drive.js';
 import { homeRegion } from './match.js';
 import { askPlan } from './plans.js';
-import { cableCost, cablePlan, cableWay, isPieceId, isSource, joinCable, laidOf, layTo, makes, mendCost, mendPiece, nearestOnLine, pieceOf, spareFor, startCable, wayLength } from './power.js';
+import { cableCost, cablePlan, cableWay, isPieceId, isSource, joinCable, laidOf, layTo, makes, mendCost, mendPiece, nearestOnLine, partOf, pieceOf, spareFor, startCable, turnCable, wayLength } from './power.js';
 import { RULES } from './rules.js';
 import { dropTow, lifted, navOf, salvageNav } from './salvage.js';
-import { STRUCTURES, canPlace, capCount, capOf, finishedOf, footprint, liveStructure, orderPlace, placeTerms } from './structures.js';
+import { STRUCTURES, canPlace, capCount, capOf, finishedOf, footprint, isKnown, knownSalvageNav, liveStructure, onWay, orderPlace, placeTerms } from './structures.js';
 
 const WORK_AT = 4; // metres from the building where its Mule stands: clear of the ground it blocks (TANK_RADIUS)
 const WORK_MIN = 3.4, WORK_REACH = 6; // metres from the building between which a standing Mule works
@@ -62,6 +66,7 @@ const RETRY = 1.5; // seconds between two tries to reach the place
 const MAX_TRIES = 6; // tries after which the place counts as out of reach
 const LAY_REACH = 4; // metres from its way within which a Mule lays cable
 const LAY_AHEAD = 12; // metres further along its way at most that it may be in one step (a way that comes back on itself is not skipped)
+const MEET_AT = 6; // metres from a building nobody of its side has seen at which the Mule that lays a cable has run into it
 const SHORT_REACH = 8; // metres from a cable without a way of its own (two buildings close together) at which the Mule lays it
 const BAD_LANE = 1000, BAD_PLAN = 500, BAD_BODY = 200; // metres of detour a spot in a lane, on a plan or on a body counts as
 
@@ -130,7 +135,8 @@ const JOBS = {
 
 /** The cable of `job` is worked out with `plan()`, again when a building or cable changed since: null once `job.plan` is there, else what the job waits for. */
 function planned(match, t, job, plan) {
-  const rev = `${match.cableRev}|${match.structures.length}|${match.structures.filter((s) => s.built >= 1).length}|${match.structures.filter((s) => s.ruin).length}|${underway(match, t.side, job)}`;
+  const known = match.structures.filter((s) => isKnown(s, t.side)); // what it does not know changes nothing it could notice
+  const rev = `${match.cableRev}|${known.length}|${known.filter((s) => s.built >= 1).length}|${known.filter((s) => s.ruin).length}|${underway(match, t.side, job)}`;
   if (job.plan && job.planRev === rev) return null;
   if (job.planRev === rev && job.wait === 'power') return powerComes(match, t) ? 'power' : { end: 'power' }; // nothing changed here: still none
   if (!askPlan(match, t)) return LOOKING;
@@ -151,7 +157,7 @@ const underway = (match, side, job) => plannedOf(match, side).filter((j) => j !=
 function joinPlan(match, t, job) {
   const ends = [job.a, job.b].map((id) => liveStructure(match, id));
   if (baseDistance(ends[1], t.x, t.z) < baseDistance(ends[0], t.x, t.z)) ends.reverse();
-  const points = cableWay(match, ends[0], ends[1]);
+  const points = cableWay(match, t.side, ends[0], ends[1]);
   if (!points) return { ok: false, reason: 'unreachable' };
   const length = wayLength(points);
   return { ok: true, a: ends[0].id, b: ends[1].id, points, length, cost: cableCost(length) };
@@ -161,8 +167,15 @@ function joinPlan(match, t, job) {
 function takeCable(match, t, job, b) {
   const { a, points, length, cost } = job.plan;
   match.money[t.side] -= cost;
-  job.cable = a === null ? null : { a, b, points, length, cost, id: null, laid: 0, tries: 0, retryAt: 0 };
+  job.cable = a === null ? null : { a, b, points, length, cost, id: null, laid: 0, tries: 0, retryAt: 0, blocks: [], looked: 0 };
+  if (job.cable) lookAhead(match, t, job.cable);
   job.plan = null;
+}
+
+/** The enemy buildings on the way of cable `c` still to lay that its side does not know: its Mule will meet them. */
+function lookAhead(match, t, c) {
+  c.blocks = onWay(match, partOf(c.points, c.laid, c.length), match.structures.filter((b) => !isKnown(b, t.side)));
+  c.looked = match.structures.length;
 }
 
 const cableOf = (match, job) => match.cables.find((c) => c.id === job.cable.id);
@@ -190,10 +203,10 @@ export function capUsed(match, side, kind) {
 /** Whether a building of `kind` of `side` is rising or ordered. */
 const comes = (match, side, kind) => match.structures.some((s) => s.side === side && s.kind === kind && !s.ruin) || plannedOf(match, side).some((j) => j.kind === kind);
 
-/** Whether Mule `t` can drive to the side's home ground; one in a door comes out on it. */
-function canReach(match, t, home) {
+/** Whether Mule `t` can drive to the side's home ground on `nav`, the ground its side knows; one in a door comes out on it. */
+function canReach(nav, t, home) {
   if (t.exit && !t.exit.arrived) return true;
-  const nav = salvageNav(match), p = planStart(nav, t);
+  const p = planStart(nav, t);
   return !!p && regionAt(nav, p.x, p.z) === home;
 }
 
@@ -202,7 +215,7 @@ function pickMule(match, side, mules, fp, full) {
   if (!mules.length) return { reason: 'mule' };
   const open = mules.filter((t) => t.jobs.length < full);
   if (!open.length) return { reason: 'queue' };
-  const home = homeRegion(match, salvageNav(match), side), able = open.filter((t) => canReach(match, t, home));
+  const nav = knownSalvageNav(match, side), home = homeRegion(match, nav, side), able = open.filter((t) => canReach(nav, t, home));
   if (!able.length) return { reason: 'unreachable' };
   const d = new Map(able.map((t) => [t, baseDistance(fp, t.x, t.z)]));
   return { t: able.sort((a, b) => a.jobs.length - b.jobs.length || d.get(a) - d.get(b) || a.id - b.id)[0] };
@@ -304,7 +317,7 @@ export function orderContinue(match, side, ids, structureId) {
 /** The job is over without its end reached (see the header): the money of a building that has not started comes back, and of a cable or a cut what is not done. */
 function endJob(match, t, job, reason, why = null) {
   t.jobs.splice(t.jobs.indexOf(job), 1);
-  const at = JOBS[job.type].at(match, t, job) ?? t, cable = job.cable && job.structure === null ? job.cable.cost - cableCost(job.cable.id === null ? 0 : laidOf(cableOf(match, job))) : 0;
+  const at = JOBS[job.type].at(match, t, job) ?? t, cable = job.cable && job.structure === null ? Math.max(0, job.cable.cost - cableCost(job.cable.id === null ? 0 : laidOf(cableOf(match, job)))) : 0;
   const refund = (job.structure === null ? job.terms?.cost ?? 0 : 0) + (job.paid ?? 0) + cable;
   match.money[t.side] += refund;
   match.events.push({ type: 'jobEnded', id: t.id, side: t.side, job: job.type, kind: job.kind, reason, why, refund, x: at.x, z: at.z });
@@ -328,9 +341,9 @@ function stepJob(match, t) {
   if ((t.exit && !t.exit.arrived) || lifted(t)) return; // in a door, or a wreck in the air: after that
   const job = t.jobs[0], type = JOBS[job.type];
   if (!type.at(match, t, job)) { endJob(match, t, job, 'gone'); return; }
+  if (type.done(match, t, job)) { t.jobs.shift(); return; } // finished; also by another Mule while this one waits
   if (job.state === 'wait' && !setOff(match, t, job, type)) return;
   const at = type.at(match, t, job);
-  if (type.done(match, t, job)) { t.jobs.shift(); return; } // finished
   if (job.cable && job.structure === null && !liveStructure(match, job.cable.a)) { endJob(match, t, job, 'power'); return; } // where its power comes from is gone
   const laying = type.lays(job);
   if (laying) lay(match, t, job);
@@ -371,6 +384,7 @@ const startsNew = (job) => job.type === 'build' && job.structure === null;
 function lay(match, t, job) {
   const c = job.cable, way = c.points.slice(1, -1), short = !way.length, from = way[0] ?? c.points[0], to = way[way.length - 1] ?? c.points[1];
   const near = (p) => Math.hypot(p.x - t.x, p.z - t.z) <= (short ? SHORT_REACH : LAY_REACH);
+  if (meets(match, t, job, job.state === 'lay' && !t.path && near(to))) return;
   if (job.state === 'lay') {
     const p = nearestOnLine(c.points, t.x, t.z, c.laid, c.laid + LAY_AHEAD);
     if (p.d <= LAY_REACH) c.laid = Math.max(c.laid, p.s);
@@ -388,10 +402,47 @@ function lay(match, t, job) {
   job.state = 'lay';
   c.id = startCable(match, t.side, c.a, c.points).id;
   c.tries = 0; c.retryAt = 0;
-  if (way.length > 1) { // its way is the cable's, corner by corner (found on the grid without wrecks, as a Mule drives)
-    t.path = way.slice(1).map((p) => ({ x: p.x, z: p.z })); t.dest = { x: to.x, z: to.z };
-    t.pathFells = false; t.overWrecks = true; t.held = 0;
+  follow(t, way.slice(1));
+}
+
+/** The Mule drives along its cable, corner by corner (found on a grid without wrecks, as a Mule drives). */
+function follow(t, corners) {
+  if (!corners.length) return;
+  const to = corners[corners.length - 1];
+  t.path = corners.map((p) => ({ x: p.x, z: p.z })); t.dest = { x: to.x, z: to.z };
+  t.pathFells = false; t.overWrecks = true; t.held = 0;
+}
+
+/**
+ * Whether an enemy building stands on the part of the job's cable still to lay, now that its side knows of it or the Mule has run into it (`there`: the
+ * Mule is where it must be found): then that part is planned again (see the header), and nothing else happens in this step.
+ */
+function meets(match, t, job, there = false) {
+  const c = job.cable, left = () => partOf(c.points, c.laid, c.length);
+  if (c.looked < match.structures.length) { // built since
+    c.blocks.push(...onWay(match, left(), match.structures.slice(c.looked).filter((b) => b.side !== t.side)));
+    c.looked = match.structures.length;
   }
+  const met = c.blocks.filter((b) => there || isKnown(b, t.side) || baseDistance(b, t.x, t.z) <= MEET_AT);
+  if (!met.length) return false;
+  if (!onWay(match, left(), met).length) { c.blocks = c.blocks.filter((b) => !met.includes(b)); return false; } // the Mule is past it
+  for (const b of met) b.seen[t.side] = true;
+  if (askPlan(match, t)) turn(match, t, job);
+  return true;
+}
+
+/** The rest of the job's cable gets another way, from where the Mule lays; all of it when nothing is laid yet. */
+function turn(match, t, job) {
+  const c = job.cable, begun = c.id !== null, there = begun ? partOf(c.points, 0, c.laid) : [], end = there[there.length - 1];
+  const way = cableWay(match, t.side, begun ? { ...end, heading: 0, length: 0, width: 0 } : liveStructure(match, c.a), c.b === null ? job : liveStructure(match, c.b), c.b === null ? [job] : []);
+  if (!way) { endJob(match, t, job, 'unreachable'); return; }
+  c.points = begun ? [...there, ...way.slice(1)].filter((p, i, all) => !i || p.x !== all[i - 1].x || p.z !== all[i - 1].z) : way;
+  c.length = wayLength(c.points); c.tries = 0; c.retryAt = 0;
+  lookAhead(match, t, c);
+  t.path = null; t.dest = null;
+  if (!begun) return;
+  turnCable(match, cableOf(match, job), c.points);
+  follow(t, way.slice(1, -1));
 }
 
 /** Sends the Mule of a cable to `p`, or ends the job when it cannot get there. */
@@ -554,6 +605,7 @@ function begin(match, t, job) {
     if (match.time - job.heldAt < limit - 1e-6) { job.blockedAt = null; return; }
     if (limit) { endJob(match, t, job, 'blocked', 'unit'); return; }
   }
+  if (!own.length && job.cable?.id === null && meets(match, t, job, true)) return; // a short cable, laid at once: the Mule finds what stands on its way
   const r = own.length ? { ok: false, reason: 'unit' } : orderPlace(match, t.side, job.kind, job.x, job.z, job.dir, job.terms);
   if (r.ok) {
     if (job.cable) joinCable(match, job.cable.id === null ? startCable(match, t.side, job.cable.a, job.cable.points) : cableOf(match, job), r.id);

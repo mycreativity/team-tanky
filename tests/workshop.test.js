@@ -211,8 +211,13 @@ test('the door apron: a building cannot stand in front of the Workshop\'s build 
   try {
     for (let i = 0; i < WORKSHOP_DOORS.length; i++) {
       const d = doorPlane(ws, i);
-      const x = d.x + d.nx * (DOOR_OUT + 4), z = d.z + d.nz * (DOOR_OUT + 4);
-      assert.equal(canPlace(m, 0, 'test', x, z).reason, 'door', `door ${WORKSHOP_DOORS[i].name}`);
+      // in front of the door, as near to its middle as the ground is free (a hut stands beside one): without the Workshop's doors it could stand there
+      const all = m.structures, u = DOOR_OUT + 4, spots = [0, -2, 2, -4, 4].map((v) => ({ x: d.x + d.nx * u - d.nz * v, z: d.z + d.nz * u + d.nx * v }));
+      m.structures = all.filter((s) => s !== ws);
+      const spot = spots.find((p) => canPlace(m, 0, 'test', p.x, p.z).ok);
+      m.structures = all;
+      assert.ok(spot, `free ground in front of door ${WORKSHOP_DOORS[i].name}`);
+      assert.equal(canPlace(m, 0, 'test', spot.x, spot.z).reason, 'door', `door ${WORKSHOP_DOORS[i].name}`);
     }
     assert.ok(APRON > 0);
   } finally { delete STRUCTURES.test; delete RULES.structure.test; }

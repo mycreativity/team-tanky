@@ -138,7 +138,7 @@
 //   build    the receiver's own build queues by the building that makes them, {hq, workshop, tankWorks}: each {queue: [kind, ...] (first is
 //            being built), left: seconds left of the first, ready: units finished and waiting to drive out} (src/sim/build.js), null without
 //            that building finished; `build` itself is null without a side. The enemy's are not sent
-//   planned  [[kind, x, z, dir], ...] the receiver's own ordered, not yet begun buildings (jobs.js plannedOf); the other side's never; seats only (protocol 13)
+//   planned  [[kind, x, z, dir, from], ...] the receiver's own ordered, not yet begun buildings (jobs.js orderedOf; `from` the id of the building its cable starts at, null: not set off, or none); the other side's never; seats only (protocol 13)
 //   structures  [id, side, kind, x, z, dir, hp, built, ruin, level, upgrade, power[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
 //            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
@@ -183,9 +183,9 @@ import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
-import { STRUCTURES, finishedOf } from '../sim/structures.js';
+import { STRUCTURES, finishedOf, footprint } from '../sim/structures.js';
 import { PIECE, isPieceId, isSource, partOf, pieceShape, runsOf, wayLength } from '../sim/power.js';
-import { plannedOf } from '../sim/jobs.js';
+import { orderedOf } from '../sim/jobs.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from '../sim/vision.js';
 
 /**
@@ -211,7 +211,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 13 (issue #235): a snap and a full of a seated player carry `planned`, the buildings that player's Mules have ordered and not begun (the
  * other side's are never sent); a page of 11 would show no outline of an ordered place.
  * 14 (issues #234 and #235 together): the first one with both `cables` and `planned`; 12 and 13 never went live, each was without
- * the other's field.
+ * the other's field. An entry of `planned` says where its cable starts.
  */
 export const PROTOCOL_VERSION = 14;
 
@@ -467,11 +467,14 @@ export function decodeCable(a) {
   };
 }
 
-/** The buildings `side` has ordered and not begun (jobs.js plannedOf) as [kind, x, z, dir]; the other side's are never told. Seats only. */
+/** The buildings `side` has ordered and not begun (jobs.js orderedOf) as [kind, x, z, dir, from]; the other side's are never told. Seats only. */
 function plannedFor(match, side) {
   if (side !== 0 && side !== 1) return [];
-  return plannedOf(match, side).map((j) => [j.kind, r2(j.x), r2(j.z), j.dir]);
+  return orderedOf(match, side).map((j) => [j.kind, r2(j.x), r2(j.z), j.dir, j.from]);
 }
+
+/** The tuples of `planned` as the buildings spareFor, cablePreview and canPlace want: {kind, from, ...footprint}. */
+export const decodePlanned = (level, list) => list.map(([kind, x, z, dir, from = null]) => ({ kind, from, ...footprint(level, kind, x, z, dir) }));
 
 const felledTuple = (f) => [f.id, r3(f.t), r3(f.dx), r3(f.dz)];
 const wreckTuple = (w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)];
