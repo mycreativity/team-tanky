@@ -1,7 +1,7 @@
 // Money and the building menu (polish task 17, story 15, issue #106; style.css #money, #build-menu, #buy), driven by plain data so the
 // sandbox and the online game use it alike:
 //   - story 15: the buy tiles live in a context dock (#build-menu, flush with the bottom right corner, issue #106) that is open only
-//     while the own HQ ('hq') or the own Workshop ('workshop') is selected: the units row (#buy: only the kinds bought at that
+//     while an own building that makes units ('hq', 'workshop', 'tankWorks'; isProducer) is selected: the units row (#buy: only the kinds bought at that
 //     building, cheap to expensive), for the HQ the buildings row (ui/build_mode.js #build-sheet), and the building's options as
 //     action tiles (options_bar.js optionTile: [Upgrade], [Rocket rack] with its price). The building's line (the queue or the
 //     upgrade) and the dock's note sit left of the dock with no panel (.context-status). A tap on the map or Escape closes it
@@ -17,17 +17,14 @@
 //   - the build queue (t33; src/sim/build.js): a small count on a tile says how many units of its kind
 //     wait in the queue, and the tile of the kind being built is ringed in yellow with a thin bar along its top that shows how
 //     far it is. With RULES.buildQueueMax units queued all tiles look greyed (data-state 'queue') and the note beside the dock
-//     says "Build queue full" (a full unit limit says "Unit limit"). `build` is the own side's {queue, left, ready}.
-//   - the Workshop (story 06): a kind bought there (kinds.js buyAt 'workshop': the Bison, the Scorpion) is queued in the
-//     Workshop's own queue (`buildWs`, same shape; its count and build bar show on the kind's tile as the HQ's do, its 'queue'
-//     state counts that queue only). Without a finished Workshop of the kind's needLevel (`wsLevel`: 0 none, 1, 2; an upgrade
-//     under way counts as 1) the tile is 'locked': greyed, a lock and "Needs Workshop" (or "Needs Workshop upgrade" with a
-//     level-1 Workshop) on its foot in place of the price; still tappable (the caller gives the refused cue).
+//     says "Build queue full" (a full unit limit says "Unit limit"). `build` is the own side's queues by building, {hq, workshop, tankWorks} of {queue, left, ready} or null: a kind waits
+//     in the queue of the building that makes it (kinds.js buyAt), and its 'queue' state counts that queue only.
+//   - `levels` (levelsInto): the level of each of those buildings, 0 without a finished one (an upgrade under way does not count). A kind
+//     whose building is missing, or of too low a level (kinds.js needLevel), is 'locked': greyed, a lock and "Needs Workshop" (or "Needs
+//     Workshop upgrade") on its foot in place of the price; still tappable (the caller gives the refused cue).
 //   - story 01 (owner, 9 December 2026): a kind with a per-side maximum (kinds.js `max`: the Scorpion, 1) is 'locked' too while the side
 //     has that many alive or in a build queue (ownedOf: the page's own units and queues; the server counts those waiting to drive out
 //     as well and refuses 'max'), its line "Max 1".
-//   - story 11: with the own HQ destroyed (`hqUp` false) a kind bought at the HQ is 'locked' too, its line "Needs HQ" (the match goes
-//     on while a Workshop stands; the sim refuses those buys 'locked').
 // The DOM is written only when a shown value changes (whole money, the rate, a tile's state or
 // its bar in steps of FILL_STEPS); a frame allocates nothing unless one of them changed. The pure
 // helpers (moneyText, buyStateInto, liveOf) have Node tests; the DOM is made only by
@@ -37,7 +34,8 @@ import { RULES } from '../sim/rules.js';
 import { canAfford } from '../sim/money.js';
 import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { UNITS, buyPicture } from '../render/model_files.js';
-import { UNIT_NAMES } from './names.js';
+import { UNIT_NAMES, structureName } from './names.js';
+import { DOORS_OF } from '../sim/doors.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { describe, hideHelp } from './help.js';
 import { icon } from './icons.js';
@@ -45,6 +43,8 @@ import { fillOptionTile } from './options_bar.js';
 
 export const BUY_KINDS = UNIT_KINDS.slice().sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive
 const FILL_STEPS = 50; // the bar moves in 2 % steps
+/** The menus that are no building's (issue #236): a selected Mule's, and the one tile of a side that has no HQ yet. */
+const MENU_TITLE = { mule: 'Mule', start: 'HQ' };
 const LABEL = UNIT_NAMES;
 export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, buyPicture(UNITS, k)])); // rendered by tools/blender/kit/tanks.py
 
@@ -79,62 +79,70 @@ export function liveOf(units, side) {
 /** Whether the side is at `kind`'s per-side maximum (kinds.js `max`) with `owned` of them alive or queued. */
 export const atMax = (kind, owned = 0) => !!KINDS[kind]?.max && owned >= KINDS[kind].max;
 
-/** Whether `kind` is locked with a Workshop of level `wsLevel` (0: none; Infinity: never locked), the own HQ up or not (`hqUp`) and `owned` of the kind (its max). */
-export const isLocked = (kind, wsLevel = Infinity, hqUp = true, owned = 0) => (KINDS[kind]?.buyAt === 'workshop' ? wsLevel < KINDS[kind].needLevel : !hqUp) || atMax(kind, owned);
+/** The kinds of building that make units, each with a menu of its own. */
+export const PRODUCERS = Object.keys(DOORS_OF);
+export const isProducer = (kind) => Object.hasOwn(DOORS_OF, kind);
 
-/** The locked button's line: "Needs Workshop" without one, "Needs Workshop upgrade" with one of too low a level, "Needs HQ" for an HQ kind with the HQ down, "Max 1" at its maximum; '' when not locked. */
-export function lockNote(kind, wsLevel = Infinity, hqUp = true, owned = 0) {
-  if (!isLocked(kind, wsLevel, hqUp, owned)) return '';
-  if (KINDS[kind]?.buyAt !== 'workshop') return hqUp ? `Max ${KINDS[kind].max}` : 'Needs HQ';
-  if (wsLevel < KINDS[kind].needLevel) return wsLevel >= 1 ? 'Needs Workshop upgrade' : 'Needs Workshop';
-  return `Max ${KINDS[kind].max}`;
+/** The level of each own building that makes units into `out` (0 without a finished one); `own(kind)` gives the finished building or null. */
+export function levelsInto(out, own) {
+  for (const k of PRODUCERS) out[k] = own(k)?.level ?? 0;
+  return out;
 }
 
-/** Units of `kind` of `side` the page knows of: alive among `units`, and in the queues `build` / `buildWs` (the server's ownedCount also counts those waiting to drive out). */
-export function ownedOf(kind, units, side, build = null, buildWs = null) {
+/** Whether the building that makes `kind` is missing in `levels` (null: never), or of too low a level. */
+const lacks = (kind, levels) => !!levels && !((levels[KINDS[kind].buyAt] ?? 0) >= KINDS[kind].needLevel);
+
+/** Whether `kind` is locked with the side's buildings `levels` (levelsInto; null: never for that) and `owned` of the kind (its max). */
+export const isLocked = (kind, levels = null, owned = 0) => lacks(kind, levels) || atMax(kind, owned);
+
+/** The locked button's line: "Needs Workshop" without the building that makes it, "Needs Workshop upgrade" with one of too low a level, "Max 1" at its maximum; '' when not locked. */
+export function lockNote(kind, levels = null, owned = 0) {
+  const at = KINDS[kind].buyAt;
+  if (lacks(kind, levels)) return `Needs ${structureName(at)}${levels[at] >= 1 ? ' upgrade' : ''}`;
+  return atMax(kind, owned) ? `Max ${KINDS[kind].max}` : '';
+}
+
+/** Units of `kind` of `side` the page knows of: alive among `units`, and in its queues `build` (the server's ownedCount also counts those waiting to drive out). */
+export function ownedOf(kind, units, side, build = null) {
   let n = 0;
   for (let i = 0; i < (units?.length ?? 0); i++) if (units[i].side === side && units[i].hp > 0 && units[i].kind === kind) n++;
-  for (const b of [build, buildWs]) if (b) for (const q of b.queue) if (q === kind) n++;
+  for (const q of build?.[KINDS[kind].buyAt]?.queue ?? []) if (q === kind) n++;
   return n;
 }
 
 /**
  * A buy button's look into `out`: `state` 'locked' | 'full' | 'queue' | 'ready' | 'short' and `fill` (0 to 1, how
- * much of the price `money` covers; 1 when ready or full). `queued`: the queue of the kind's own building; `wsLevel` see the header.
+ * much of the price `money` covers; 1 when ready or full). `queued`: the queue of the kind's own building; `levels` see the header.
  */
-export function buyStateInto(money, live, kind, out, queued = 0, wsLevel = Infinity, hqUp = true, owned = 0) {
+export function buyStateInto(money, live, kind, out, queued = 0, levels = null, owned = 0) {
   const cost = RULES.cost[kind];
-  out.state = isLocked(kind, wsLevel, hqUp, owned) ? 'locked' : live >= RULES.unitCap ? 'full' : queued >= RULES.buildQueueMax ? 'queue' : canAfford(money, kind) ? 'ready' : 'short';
+  out.state = isLocked(kind, levels, owned) ? 'locked' : live >= RULES.unitCap ? 'full' : queued >= RULES.buildQueueMax ? 'queue' : canAfford(money, kind) ? 'ready' : 'short';
   out.fill = out.state === 'short' ? Math.max(0, Math.min(1, (Number.isFinite(money) ? money : 0) / cost)) : 1;
   return out;
 }
 
-/** Units waiting to drive out plus those in the queue: what counts with the live tanks against RULES.unitCap. `buildWs`: the Workshop's, added. */
-export function pendingOf(build, buildWs = null) {
-  const one = (b) => (b ? b.queue.length + (Array.isArray(b.ready) ? b.ready.length : b.ready) : 0); // the match's `ready` is a list, the protocol's a count
-  return one(build) + one(buildWs);
+/** Units waiting to drive out plus those in the queue: what counts with the live tanks against RULES.unitCap, over all the side's queues. */
+export function pendingOf(build) {
+  let n = 0;
+  if (build) for (const k of PRODUCERS) { const b = build[k]; if (b) n += b.queue.length + (Array.isArray(b.ready) ? b.ready.length : b.ready); } // the match's `ready` is a list, the protocol's a count
+  return n;
 }
 
 /**
- * The queue's look into `out`: every kind's key the queued units of each kind (both buildings), `head` the kind
- * being built at the HQ (or null) and `progress` how much of it is done (0 to 1); `wsHead`, `wsProgress` the same at the Workshop.
+ * The queue `b` ({queue, left} or null) of one building into `out`: every kind's key the units of it queued there, `head` the kind being
+ * built (or null) and `progress` how much of it is done (0 to 1).
  */
-export function queueInfoInto(build, out, buildWs = null) {
+export function queueInfoInto(b, out) {
   for (const k of UNIT_KINDS) out[k] = 0;
-  out.head = null; out.progress = 0; out.wsHead = null; out.wsProgress = 0;
-  for (const [b, head, prog] of [[build, 'head', 'progress'], [buildWs, 'wsHead', 'wsProgress']]) {
-    if (!b) continue;
-    for (const k of b.queue) out[k] = (out[k] ?? 0) + 1;
-    if (b.queue.length) {
-      out[head] = b.queue[0];
-      out[prog] = Math.max(0, Math.min(1, 1 - b.left / RULES.buildTime[out[head]]));
-    }
-  }
+  out.head = null; out.progress = 0;
+  if (!b?.queue.length) return out;
+  for (const k of b.queue) out[k]++;
+  out.head = b.queue[0];
+  out.progress = Math.max(0, Math.min(1, 1 - b.left / RULES.buildTime[out.head]));
   return out;
 }
 
 const LOCK = icon('lock', 16);
-const TITLE = { hq: 'HQ', workshop: 'Workshop' };
 
 /**
  * @param {HTMLElement} parent the game's buttons layer (ui/hud.js #controls)
@@ -172,7 +180,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
     b.className = 'buy-button';
     b.dataset.kind = kind;
     b.dataset.ownCue = ''; // the caller gives the buy or refused cue, not the plain button click
-    const at = KINDS[kind].buyAt === 'workshop' ? 'workshop' : 'hq';
+    const at = KINDS[kind].buyAt;
     b.dataset.at = at;
     b.hidden = true;
     b.innerHTML = `<span class="tile-picture" aria-hidden="true"><img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"></span><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="tile-foot"><span class="buy-price"></span><span class="buy-lock" aria-hidden="true">${LOCK}<span class="buy-lock-note"></span></span></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
@@ -191,7 +199,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
 
   const shown = { money: -1, rate: -1, live: -1, menu: null, status: '', options: '' };
   const _s = { state: 'short', fill: 0 };
-  const _q = { head: null, progress: 0, wsHead: null, wsProgress: 0 };
+  const _q = { head: null, progress: 0 };
   let noteText = '';
   return {
     money,
@@ -200,30 +208,29 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
     /** The button of `kind` (for tests and the caller's flashes). */
     button: (kind) => buttons.find((k) => k.kind === kind)?.b ?? null,
     /**
-     * `menu` 'hq' | 'workshop' | null: the open menu; `status` its line; `options` the building's option buttons
+     * `menu` a building that makes units (isProducer) or null: the open menu; `status` its line; `options` the building's option buttons
      * (options_bar.js optionButtons: [Upgrade]). The rest: the money and the buttons' states (see the header).
      */
-    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity, hqUp = true, menu: open = null, status = '', options = [] } = {}) {
+    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, levels = null, menu: open = null, status = '', options = [] } = {}) {
       const whole = formatMoney(wholeMoney(cash)), r = formatRate(rate);
       if (whole !== shown.money) { shown.money = whole; amount.textContent = whole; }
       if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; money.title = rateTitle(r); }
-      const live = liveOf(units, side) + pendingOf(build, buildWs);
-      const queued = build ? build.queue.length : 0, queuedWs = buildWs ? buildWs.queue.length : 0;
+      const live = liveOf(units, side) + pendingOf(build);
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); countBox.classList.toggle('at-cap', live >= RULES.unitCap); }
       if (open !== shown.menu) {
         shown.menu = open;
         menu.hidden = !open;
         hideHelp(); // no tooltip left over a closed or changed menu
         menu.dataset.menu = open ?? '';
-        titleEl.textContent = TITLE[open] ?? '';
-        menu.setAttribute('aria-label', `${TITLE[open] ?? ''} menu`);
+        titleEl.textContent = open ? MENU_TITLE[open] ?? structureName(open) : '';
+        menu.setAttribute('aria-label', open ? `${MENU_TITLE[open] ?? structureName(open)} menu` : 'Menu');
         for (const k of buttons) k.b.hidden = k.at !== open;
         if (open) queueMicrotask(() => menu.querySelector('.buy-button:not([hidden]), .build-card')?.focus({ preventScroll: true })); // after the build sheet's own update this frame
       }
       if (!open) { if (!statusBox.hidden) statusBox.hidden = true; return; }
       if (status !== shown.status) { shown.status = status; statusEl.textContent = status; }
       let key = '';
-      for (const o of options) key += `${o.id}|${o.label}|${o.busy || (o.short && cash < o.price)};`;
+      for (const o of options) key += `${o.id}|${o.label}|${o.on}|${o.busy || (o.short && cash < o.price)};`;
       if (key !== shown.options) {
         shown.options = key;
         const focused = optionsEl.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild
@@ -235,18 +242,20 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           el.dataset.option = o.id;
           fillOptionTile(el, o); // an action tile: an icon and a short word or the price (the whole label is its name)
           if (o.busy || (o.short && cash < o.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the line or the money
-          el.addEventListener('click', () => onOption(o.id));
+          if (o.toggle) el.setAttribute('aria-pressed', String(!!o.on));
+          el.addEventListener('click', () => onOption(o.id, o)); // o.ids, o.on: the Mule menu's Automatic and Repair act on the selected Mules
           describe(el, `option:${o.id}`);
           return el;
         }));
         if (focused) optionsEl.querySelector(`[data-option="${focused}"]`)?.focus({ preventScroll: true });
       }
-      queueInfoInto(build, _q, buildWs);
+      const at = build?.[open] ?? null, queued = at ? at.queue.length : 0; // the open building's own queue
+      queueInfoInto(at, _q);
       for (const k of buttons) {
         if (k.at !== open) continue;
-        const owned = KINDS[k.kind].max ? ownedOf(k.kind, units, side, build, buildWs) : 0; // story 01: one Scorpion a side
-        const s = buyStateInto(cash, live, k.kind, _s, k.at === 'workshop' ? queuedWs : queued, wsLevel, hqUp, owned);
-        const note = lockNote(k.kind, wsLevel, hqUp, owned);
+        const owned = KINDS[k.kind].max ? ownedOf(k.kind, units, side, build) : 0; // story 01: one Scorpion a side
+        const s = buyStateInto(cash, live, k.kind, _s, queued, levels, owned);
+        const note = lockNote(k.kind, levels, owned);
         if (s.state !== k.state || note !== k.note) {
           k.state = s.state; k.note = note;
           k.b.dataset.state = s.state;
@@ -257,7 +266,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           k.b.setAttribute('aria-label', s.state === 'locked' ? `${LABEL[k.kind]}: ${note.startsWith('Max') ? `at most ${KINDS[k.kind].max} at a time` : note.toLowerCase()}` : s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${formatPrice(RULES.cost[k.kind])}`);
         }
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `×${k.count}` : ''; }
-        const p = _q.head === k.kind ? _q.progress : _q.wsHead === k.kind ? _q.wsProgress : -1;
+        const p = _q.head === k.kind ? _q.progress : -1;
         const bstep = p >= 0 ? Math.round(p * FILL_STEPS) + 1 : 0; // 0: not a head; 1..: progress
         if (bstep !== k.buildStep) {
           if ((bstep > 0) !== (k.buildStep > 0)) k.b.classList.toggle('is-building', !!bstep); // the kind being built: ringed in yellow
@@ -266,8 +275,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
         const step = Math.round(s.fill * FILL_STEPS);
         if (step !== k.fillStep) { k.fillStep = step; k.fill.style.transform = `scaleX(${step / FILL_STEPS})`; }
       }
-      const q = open === 'workshop' ? queuedWs : queued;
-      const text = live >= RULES.unitCap ? 'Unit limit' : q >= RULES.buildQueueMax ? 'Build queue full' : '';
+      const text = !isProducer(open) ? '' : live >= RULES.unitCap ? 'Unit limit' : queued >= RULES.buildQueueMax ? 'Build queue full' : '';
       if (text !== noteText) { noteText = text; note.textContent = text; }
       const quiet = !status && !text; // no line and no note: nothing left of the dock
       if (statusBox.hidden !== quiet) statusBox.hidden = quiet;

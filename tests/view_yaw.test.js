@@ -60,15 +60,12 @@ test('online_game.js turns the view where the camera goes to the own base, never
   assert.ok(!body('\n    frame(time, viewRect', '\n    },').includes('seatView'));
 });
 
-test('the opening view: ahead of the own HQ on a level seen from behind, the start point elsewhere', () => {
+test('the opening view: ahead of the start point on a level seen from behind, the start point elsewhere', () => {
   const level = behind({ x: 100, z: 50 }, { x: 400, z: 60 });
-  level.baseSites = [{ side: 0, x: 124, z: 70 }, { side: 1, x: 390, z: 72 }];
-  for (const [side, x, z] of [[0, 124 + 5, 70], [1, 390 - 5, 72]]) {
+  for (const [side, x, z] of [[0, 100 + 5, 50], [1, 400 - 5, 60]]) {
     const p = openingFocus(level, side, 100);
     near(p.x, x); near(p.z, z);
   }
-  level.baseSites = null; // no HQ site: ahead of the start point
-  near(openingFocus(level, 1, 100).x, 400 - 5);
   delete level.camera;
   assert.deepEqual(openingFocus(level, 0, 100), { x: 100, z: 50 });
   assert.equal(openingFocus({ bases: [] }, 0, 100), null);

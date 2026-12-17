@@ -36,6 +36,7 @@ export const DEFEND_FOR = 15; // seconds the fighting units answer a hit on the 
 export const SPARE = 50000; // money the `spare_*` inputs keep back (50K; issue #32: money x1000)
 export const PHASES = [20, 60, 240, 300]; // seconds into the match: the phase inputs
 export const MORTAR_SCALE = 4; // Beetle counts (own_mortar, enemy_mortar) are divided by this (issue #139)
+export const TURRET_MAX = 4; // turrets it has at most, and what the `turrets` input is divided by (fixed, not RULES.turretCap: the model learned with 4; issue #237)
 export const LYNX_SCALE = 4; // Lynx counts (own_lynx) are divided by this (issue #140)
 export const COUNT_SCALE = 10; // unit counts are divided by this (fixed, not RULES.unitCap: a changed cap must not shift what the model sees)
 
@@ -76,7 +77,7 @@ const FEATURES = [
   ['ws_upgrading', '1 while the own Workshop is being upgraded', (f) => +!!(f.ws && f.ws.upgrade > 0)],
   ['ws_lost_long', '1 when its Workshop fell more than SAVE_HOLD s ago and none stands', (f) => +(!f.ws && f.wsHadAt > -Infinity && f.now - f.wsHadAt > SAVE_HOLD)],
   ['siteless', '1 when the last Workshop placement found no site', (f) => +f.siteless],
-  ['turrets', 'own turrets / RULES.turretCap', (f) => (RULES.turretCap ? f.turrets / RULES.turretCap : 1)],
+  ['turrets', 'own turrets / TURRET_MAX', (f) => f.turrets / TURRET_MAX],
   ['enemy_ws_seen', '1 when a standing enemy Workshop was seen', (f) => +f.foeWsSeen],
   ['enemy_buildings_seen', 'standing enemy buildings seen (not the HQ) / 5', (f) => f.foeBuildingsSeen / 5],
   ['threat_near_hq', 'enemy seen near the own HQ: 1 just now, 0 after THREAT_FOR s', (f) => recent(f.now, f.threatAt, THREAT_FOR)],
@@ -137,16 +138,25 @@ export function observe(f, mask = maskOf(f)) {
   return v;
 }
 
+/** The level of the own finished building a kind is bought at, by that building (kinds.js buyAt); 0: none stands. */
+const LEVEL_AT = {
+  hq: (f) => +(f.hqHp > 0),
+  workshop: (f) => (f.ws?.built >= 1 ? f.ws.level : 0),
+  tankWorks: (f) => +!!f.tankWorks,
+};
+/** Whether facts `f` show a finished building that makes `kind`. */
+export const canMake = (f, kind) => LEVEL_AT[KINDS[kind].buyAt](f) >= KINDS[kind].needLevel;
+
 /** Which actions are valid now (impossible or a no-op are not): an array of booleans in ACTIONS order. `wait` always is. */
 export function maskOf(f) {
   const free = f.money - f.owed, s = STRUCT();
   const room = f.pending === 0 && f.live + f.pending < RULES.unitCap; // one unit in the queue at a time, and the cap
-  const buy = (k) => room && canAfford(free, k) && (KINDS[k].buyAt === 'workshop' ? (f.ws?.built >= 1 ? f.ws.level : 0) >= KINDS[k].needLevel : f.hqHp > 0)
+  const buy = (k) => room && canAfford(free, k) && canMake(f, k)
     && !(k === 'salvage' && (f.own.salvage ?? 0) >= SALVAGE_MAX) && !(k === 'buggy' && ((f.own.buggy ?? 0) >= BUGGY_MAX || f.now < f.buggyAt)) // a lost scout is replaced only after the cooldown
     && !(k === 'artillery' && (f.noArtillery || (f.own.artillery ?? 0) >= ARTY_MAX))
     && !(k === 'mortar' && KINDS.mortar.max && (f.mortars ?? f.own.mortar ?? 0) >= KINDS.mortar.max); // kinds.js max (issue #139: the sim refuses more)
   const w = f.ws, upgradable = !!(w && w.built >= 1 && !(w.upgrade > 0)) && f.now >= f.upgradeAt && f.now >= UPGRADE_FROM;
-  const turret = (k) => f.hqHp > 0 && f.turrets < RULES.turretCap && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
+  const turret = (k) => f.hqHp > 0 && f.turrets < Math.min(TURRET_MAX, RULES.turretCap) && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
   return ACTIONS.map((a) => {
     if (a === 'wait') return true;
     if (BUY_KIND[a]) return buy(BUY_KIND[a]);

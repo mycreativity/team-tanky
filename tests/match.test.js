@@ -7,6 +7,7 @@ import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { unitNumber } from '../src/sim/unit_numbers.js';
 import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -34,7 +35,7 @@ function baseOf(level, side) {
  * each other pass {combat: false}, so nobody shoots (combat has its own tests).
  */
 function matchWith(level, specs, opts = {}) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1, ...opts });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1, ...opts });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -58,7 +59,7 @@ function run(m, seconds) {
 test('duel start places RULES.duelStart per side on drivable ground near their base', () => {
   for (const level of [flatLevel, bridgeLevel]) {
     const nav = buildNavGrid(level);
-    const m = createMatch(level, nav, { mode: 'duel', opening: false, seed: 3 });
+    const m = hqMatch(level, nav, { mode: 'duel', seed: 3 });
     assert.equal(m.level, level); assert.equal(m.nav, nav); assert.equal(m.mode, 'duel'); assert.equal(m.time, 0);
     assert.deepEqual(m.wrecks, []); assert.deepEqual(m.shells, []); assert.deepEqual(m.craters, []);
     assert.equal(m.result, null);
@@ -86,7 +87,7 @@ test('duel start places RULES.duelStart per side on drivable ground near their b
       }
     }
     assertApart(m, level.name);
-    const sandbox = createMatch(level, nav, { mode: 'sandbox', opening: false, seed: 3 });
+    const sandbox = hqMatch(level, nav, { mode: 'sandbox', seed: 3 });
     assert.equal(sandbox.mode, 'sandbox');
     assert.deepEqual(sandbox.tanks, m.tanks);
   }
@@ -392,7 +393,7 @@ test('a tank that gives up its order is halted: an event, no path, no destinatio
 // Orders and events
 
 test('orders for the other side\'s or unknown ids are ignored', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'duel', opening: false, seed: 1 });
+  const m = hqMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'duel', seed: 1 });
   const mine = m.tanks.filter((t) => t.side === 0), theirs = m.tanks.filter((t) => t.side === 1);
   const P = { x: 240, z: 141 };
   assert.equal(orderMove(m, 0, [theirs[0].id], P.x, P.z).ok, false);
@@ -412,7 +413,7 @@ test('orders for the other side\'s or unknown ids are ignored', () => {
 });
 
 test('drainEvents returns the events and empties the list', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1 });
   m.events.push({ type: 'test', n: 1 }, { type: 'test', n: 2 });
   assert.deepEqual(drainEvents(m), [{ type: 'test', n: 1 }, { type: 'test', n: 2 }]);
   assert.deepEqual(m.events, []);
@@ -422,7 +423,7 @@ test('drainEvents returns the events and empties the list', () => {
 test('the same seed and orders give exactly the same match', () => {
   const play = () => {
     const level = bridgeLevel;
-    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 42 });
+    const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 42 });
     const ids = (side) => m.tanks.filter((t) => t.side === side).map((t) => t.id);
     orderMove(m, 0, ids(0), BRIDGE.x - 30, BRIDGE.z); orderMove(m, 1, ids(1), BRIDGE.x + 30, BRIDGE.z);
     run(m, 15);
@@ -444,7 +445,7 @@ test('the same seed and orders give exactly the same match', () => {
 // within a side in a match
 
 test('serials: a new match numbers its start block 1..n per side (offset per match: unitNumber), unique within the side', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1 });
   for (const side of [0, 1]) {
     const serials = m.tanks.filter((t) => t.side === side).map((t) => t.serial);
     assert.ok(serials.length > 0);

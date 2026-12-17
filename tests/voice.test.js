@@ -41,7 +41,7 @@ const EVENTS = {
   unit_ready: { type: 'built', side: ME, kind: 'light', id: 5 },
   building_placed: { type: 'placed', side: ME, kind: 'turret', id: 9 },
   structure_done: { type: 'finished', side: ME, kind: 'turret', id: 9 },
-  base_attack: { type: 'hit', id: -1 - ME, damage: 5 },
+  base_attack: { type: 'hit', id: 200000, side: ME, kind: 'hq', damage: 5 },
   unit_lost: { type: 'destroyed', side: ME, kind: 'light', id: 5 },
 };
 
@@ -85,7 +85,7 @@ test('one line at a time: a line while one plays is dropped, a warning waits for
   r.advance(500);
   r.voice.onEvents([EVENTS.building_placed], ME); // dropped
   r.voice.onEvents([EVENTS.base_attack], ME); // waits
-  r.voice.onEvents([{ type: 'hit', id: -1 - ME, damage: 1 }], ME); // the one waiting place is taken
+  r.voice.onEvents([{ ...EVENTS.base_attack, damage: 1 }], ME); // the one waiting place is taken
   assert.equal(r.played.length, 1);
   r.advance(2000);
   assert.equal(r.played.length, 2);
@@ -119,8 +119,8 @@ test('the other side, hits that do no damage, hits on other things and a batch t
     { type: 'queued', side: THEM, kind: 'light' }, { type: 'built', side: THEM, kind: 'light', id: 1 },
     { type: 'placed', side: THEM, kind: 'turret', id: 2 }, { type: 'finished', side: THEM, kind: 'turret', id: 2 },
     { type: 'upgraded', side: THEM, id: 2, level: 2 }, { type: 'destroyed', side: THEM, kind: 'light', id: 3 },
-    { type: 'hit', id: -1 - THEM, damage: 9 }, { type: 'hit', id: -1 - ME, damage: 0 }, { type: 'hit', id: 4, damage: 9 },
-    { type: 'destroyed', side: ME, kind: 'hq', id: -1 },
+    { ...EVENTS.base_attack, side: THEM }, { ...EVENTS.base_attack, damage: 0 }, { type: 'hit', id: 4, damage: 9 },
+    { type: 'destroyed', side: ME, kind: 'hq', id: 200000 },
     { type: 'shot', id: 4 }, { type: 'move' },
   ], ME);
   r.voice.onEvents([EVENTS.unit_lost, { type: 'ended' }], ME);
@@ -194,4 +194,14 @@ test('review: reset drops the old match\'s waiting warning, cooldowns and busy l
   assert.equal(voice.say('build_started'), true, 'no cooldown or busy line from the old match');
   advance(10000);
   assert.ok(!played.some((n) => n.startsWith('vo_lose_')), 'the old warning never speaks');
+});
+
+test('issue #236: a Mule that waits for money says "funds low"; waiting for power says nothing new', () => {
+  const r = rig();
+  r.voice.onEvents([{ type: 'jobWaits', side: ME, id: 4, kind: 'workshop', reason: 'money' }], ME);
+  assert.equal(r.played.length, 1);
+  assert.ok(MOMENTS.funds_low.lines.includes(r.played[0]));
+  const q = rig();
+  q.voice.onEvents([{ type: 'jobWaits', side: ME, id: 4, kind: 'workshop', reason: 'power' }, { type: 'cableCut', side: ME, id: 1 }], ME);
+  assert.equal(q.played.length, 0);
 });

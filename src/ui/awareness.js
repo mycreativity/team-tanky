@@ -4,7 +4,7 @@
 // Sources, in priority order (KINDS):
 //   'hit'       one of your tanks hit in the last HIT_LINGER seconds (a 'hit' event on it); the
 //               marker follows the tank and pulses once per hit (marker.pulse in that frame)
-//   'hq'        your HQ or one of your placed buildings hit (a 'hit' event on it with damage > 0; `structures` the known ones): at the hit, lingers HIT_LINGER
+//   'hq'        your HQ or one of your placed buildings hit (a 'hit' event on it with damage > 0): at the hit, lingers HIT_LINGER
 //               seconds and pulses once per hit; one spot, so a barrage is one marker
 //   'lost'      one of your tanks destroyed (a 'destroyed' event of your side): where it died,
 //               for LOSS_LINGER seconds
@@ -236,14 +236,14 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
     /** Test hook (?debug): a source of `kind` at (x, z) from `now` for `seconds` ('hit' pulses once). */
     inject(kind, x, z, now, seconds = LOSS_LINGER) { addSpot(kind, x, z, now + seconds, kind === 'hit'); },
 
-    update({ now, side, units = [], structures = [], events = [], selected = null, matrix, width, height, ring, keepouts = [], keepCount = keepouts.length }) {
+    update({ now, side, units = [], events = [], selected = null, matrix, width, height, ring, keepouts = [], keepCount = keepouts.length }) {
       if (side !== lastSide) { reset(); lastSide = side; }
       if ((side !== 0 && side !== 1) || !matrix || !ring) return 0;
       // This frame's events: hits on your live tanks, losses of yours.
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
-        if (e.type === 'hit' && (e.id < 0 || e.id >= STRUCTURE_ID)) { // an HQ hit (ids are negative) or a placed building's: only your own, only while it still takes damage
-          if (!(e.damage > 0) || (e.id < 0 ? e.id !== -1 - side : !structures.some((s) => s.id === e.id && s.side === side))) continue;
+        if (e.type === 'hit' && e.id >= STRUCTURE_ID) { // a building's: only your own, only while it still takes damage
+          if (!(e.damage > 0) || e.side !== side) continue;
           let s = null;
           for (let j = 0; j < spots.length; j++) if (spots[j].kind === 'hq') { s = spots[j]; break; }
           if (!s) { addSpot('hq', e.x, e.z, now + HIT_LINGER, true); continue; }

@@ -12,6 +12,7 @@ import { createLobby } from '../server/lobby.js';
 import { parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 // A welcome without its `players` (issue #109: both seats' names and avatars, checked in tests/profile.test.js): the standing alone.
 const standing = (m) => { const { players, ...rest } = m; return rest; };
@@ -22,7 +23,7 @@ function setup({ botWait = 15, ...more } = {}) {
   const env = { t: 0, sent: new Map(), games: [] };
   const send = (conn, msg) => { env.sent.get(conn)?.push(msg); return true; };
   env.lobby = createLobby({
-    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }),
+    createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
     random: () => 0, now: () => env.t, send, botWait, createBot: (side) => createBot(side, { seed: 1 }), gameLog: (r) => env.games.push(r), defaultLevel: 'fixture',
     hasLevel: (name) => name === 'fixture' || name === 'other', // a second name for the rematch-level case (createMatch ignores it)
     ...more,

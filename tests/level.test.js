@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { decodePng } from '../src/world/png.js';
 import {
   LEVEL_FORMAT, LEVEL_VERSION, GROUND, GROUND_SPEED, parseLevelJson, buildLevel, propBlocks,
-  propColliders, sampleHeight, sampleNormal, raycastLevel,
+  baseDistance, propColliders, sampleHeight, sampleNormal, raycastLevel,
 } from '../src/world/level.js';
 import { TANK_RADIUS, buildNavGrid, segmentClear, speedAt, regionAt, mudAt } from '../src/world/navgrid.js';
 import { inflateNode, writePng, splitIdat } from '../tools/png_node.js';
@@ -384,4 +384,15 @@ test('trees and rock formations block, bushes and stones do not', () => {
     }
   }
   assert.deepEqual(L.props.map((p) => p.blocks), [true, true, true, true, false, false, false, false, false, false]);
+});
+
+test('baseDistance: 0 inside the footprint, metres to its edge outside, turned by the heading', () => {
+  const b = { x: 10, z: 20, heading: 0, length: 12, width: 16 }; // 12 m along x, 16 m along z
+  assert.equal(baseDistance(b, 10, 20), 0);
+  assert.equal(baseDistance(b, 15.9, 27.9), 0);
+  assert.ok(Math.abs(baseDistance(b, 10 + 6 + 2, 20) - 2) < 1e-9);
+  assert.ok(Math.abs(baseDistance(b, 10, 20 + 8 + 3) - 3) < 1e-9);
+  const t = { ...b, heading: Math.PI / 2 }; // now 12 m along z, 16 m along x
+  assert.ok(Math.abs(baseDistance(t, 10 + 8 + 1, 20) - 1) < 1e-9);
+  assert.equal(baseDistance(t, 10, 20 + 5.9), 0);
 });

@@ -85,6 +85,15 @@
       "gain": 0.45
     },
     {
+      "name": "wreck_scrape/a",
+      "files": [
+        "wreck_scrape_a1.m4a",
+        "wreck_scrape_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.4
+    },
+    {
       "name": "miss_land/a",
       "files": [
         "miss_land_a1.m4a"
@@ -1104,6 +1113,44 @@
               "len": 1.3,
               "centroid": 337,
               "kb": 14.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "wreck_scrape",
+      "when": "a unit pushes a wreck aside: steel dragged over the ground",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Steel scraping over earth, synthesised",
+          "line": {
+            "name": "wreck_scrape",
+            "files": [
+              "wreck_scrape_a1.m4a",
+              "wreck_scrape_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.4
+          },
+          "measured": [
+            {
+              "lufs": -20,
+              "tp": -3.6,
+              "limited": 0,
+              "len": 1.04,
+              "centroid": 1332,
+              "kb": 12.5
+            },
+            {
+              "lufs": -20,
+              "tp": -3.5,
+              "limited": 0.3,
+              "len": 1.07,
+              "centroid": 1350,
+              "kb": 12.5
             }
           ]
         }

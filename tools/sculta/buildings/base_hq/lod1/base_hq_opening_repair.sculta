@@ -1,0 +1,4 @@
+# The HQ's repair door's surround (#241), near: node opening_repair, in the building's frame: the dark opening and its frame on the yard's whole outer wall.
+# With the door's own node (door_repair) it can be left out once units are repaired elsewhere (#242): a plain wall stays.
+p5_dark = box(4, 0.06, 4.4, at=(-3, 7.6, 2.32)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_frame = [box(0.24, 0.36, 4.5, at=(x, 7.68, 2.37)) for x in [-5.1, -0.9]] + [box(4.44, 0.36, 0.2, at=(-3, 7.68, 4.62))] | mat("p5_steel", color=(0.28, 0.29, 0.30))

@@ -47,7 +47,7 @@ All levels have the same origin, pivots and outer box, and every node the render
 
 ### The ruin of a building (#255)
 
-Every building also has a ruin model: `<id>_ruin_lod1.glb` near and `<id>_ruin_lod3.glb` far. (#255 may still change the names: `RUIN` in `tools/check_unit.mjs`.)
+Every building also has a ruin model: `<id>_ruin_lod1.glb` near (also in the medium band) and `<id>_ruin_lod3.glb` far, one node `base`, with one mask of its own for both: `<id>_ruin_lod1_mask.png`, 512 px. Declare the id in `RUINS` in `src/render/model_files.js` and in `tools/blender/kit/model_files.py`; until then the game shows the standing model, burnt. The Plant and the Tank Works are the example (`tools/sculta/buildings/<id>/ruin/`, `power_buildings.py`).
 
 - It has really collapsed: roof fallen in, walls broken at different heights, rubble in and round it, and clearly lower. One broken thing still tells what it was.
 - It is not black all over: its own materials, broken and dusty, with soot where it burnt.

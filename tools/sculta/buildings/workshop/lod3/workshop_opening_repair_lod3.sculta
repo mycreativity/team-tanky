@@ -1,0 +1,2 @@
+# The Workshop (#241), far: node opening_repair: the repair door, shut.
+door = box(5.0, 0.6, 4.6, at=(-2, 5.8, 2.42)) | mat("p0_trim", color=(0.40, 0.40, 0.34))

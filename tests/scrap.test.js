@@ -24,7 +24,7 @@ const spot = (side, dx = 40, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : 
 /** A duel on the fixture level with `items` of scrap and one salvage tank per entry of `tanks` ({side, dx}). */
 function setup(items, tanks = [], extra = {}) {
   const level = { ...base, scrap: items };
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1, ...extra });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, ...extra });
   m.tanks = tanks.map((t) => createTank({ id: m.nextId++, side: t.side, kind: 'salvage', ...spot(t.side, t.dx ?? 20, t.dz ?? 0), heading: t.side === 0 ? 0 : Math.PI, }));
   tanks.forEach((t, i) => { if (t.auto) orderAuto(m, t.side, [m.tanks[i].id], true); });
   return m;
@@ -166,13 +166,14 @@ test('the layout check flags a bad layout: the plateau, the sea, a base apron, a
   const why = (items) => checkLayout(ctx, items).problems.join('\n');
   assert.match(why([yard(200, 135)]), /plateau/);
   assert.match(why([yard(10, 10)]), /blocked ground|water|off the level/);
-  assert.match(why([yard(level.baseSites[0].x + 14, level.baseSites[0].z + 14)]), /too near a base|blocked/);
+  assert.match(why([yard(ctx.sites[0].x + 14, ctx.sites[0].z + 14)]), /too near a base|blocked/);
   const lopsided = level.scrap.find((i) => i.kind === 'car' && i.x < 100);
   assert.match(why([{ ...lopsided, group: 'yard' }]), /differ by/);
   assert.match(why([{ ...lopsided, pair: 1, group: 'route' }, { ...lopsided, x: lopsided.x + 6, pair: 1, group: 'route' }]), /pair 1/);
 });
 
 import fs from 'node:fs';
+import { hqMatch } from './helpers/hq.js';
 function fsRead(rel) { return fs.readFileSync(`${ROOT}${rel}`, 'utf8'); }
 
 test('scrap_layout.mjs keeps an existing scrap.json unless --force (island_03\'s is set by hand, story 17 t68)', () => {

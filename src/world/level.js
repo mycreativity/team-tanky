@@ -63,15 +63,6 @@
 //              level script's fill_detail() adds by rule (tufts, pebbles, stones): the game
 //              draws them near the camera only (src/render/detail_view.js).
 // decals.json  {"decals": [{"id", "kind", "x", "z", "rot", "w", "d"}]}.
-// base_sites.json (optional, not exported by Blender: tools/base_sites.mjs writes it and the
-//              owner may edit it) {"bases": [{"side", "x", "z", "heading"}, x2]}: where each
-//              side's base building (base_hq, BASE_HQ metres) stands, one per side (0 and 1);
-//              heading in radians as a tank's (atan2(dz, dx); the building's front, its apron,
-//              points that way). The level's `baseSites` are then [side 0's, side 1's] with the
-//              building's size added; without the file [] (no base building: the test levels).
-//              The footprint blocks driving (navgrid.js); baseDistance measures to it. Props
-//              that do not block (bushes, loose boulders, tufts...) under a footprint are left
-//              out of the level's props, so they never poke through the building.
 // scrap.json (optional, not exported by Blender: tools/scrap_layout.mjs writes it and the owner may edit it)
 //              {"items": [{"kind", "x", "z", "heading"}]}: the neutral scrap lying on the island from the
 //              start (kind in SCRAP_KINDS, the same as RULES.scrap; heading in radians). The level's `scrap` is
@@ -91,14 +82,8 @@ export const BAKE_CELL = 0.5, BAKE_CLEAR_STEP = 0.1;
 export const SHORE_CELL = 1, SHORE_UNIT = 0.5;
 export const PATH_DIR_CELL = 1;
 export const SITE_KINDS = ['build_pad', 'capture', 'resource'];
-export const BASE_SITES = 'base_sites.json'; // the optional file of the base buildings
 export const SCRAP_FILE = 'scrap.json'; // the optional file of the neutral scrap
 export const SCRAP_KINDS = ['heap', 'car', 'bars'];
-/**
- * The base building (tools/blender/kit/base_hq.py), metres: `length` along its heading (front to
- * back), `width` across, `height` of its collider (the command block's roof; for line of sight).
- */
-export const BASE_HQ = { length: 12, width: 16, height: 3.6 };
 
 /**
  * Prop kinds that are obstacles when props.json leaves `blocks` out: trees, cliff pieces, rock
@@ -340,9 +325,8 @@ function readDecal(d, i) {
  *   pathDir: {cell, nx, nz, data: Uint8Array RGBA} or null when the level has none,
  *   props: Prop[], decals: Decal[], bases: [{kind, x, z, startRadius}, ...],
  *   view: {x, z, width} or null, sites: [{kind, x, z, r}, ...] (empty when level.json has none),
- * *   baseSites: [{side, x, z, heading, length, width, height}, ...] (see base_sites.json above)}
- * files.baseSites: the parsed base_sites.json, or null / undefined when there is none.
- * files.scrap: the parsed scrap.json, or null / undefined; level.scrap: [{kind, x, z, heading}, ...].
+ *   scrap: [{kind, x, z, heading}, ...]}
+ * files.scrap: the parsed scrap.json, or null / undefined when there is none.
  */
 export function buildLevel(meta, files) {
   if (!isObject(files)) invalid('no level files');
@@ -376,9 +360,7 @@ export function buildLevel(meta, files) {
     pathDir = { cell: p.cell, nx: p.nx, nz: p.nz, data: image(files.pathDir, p, p.file).slice() };
   }
 
-  const bases = baseSites(files.baseSites, meta);
-  const props = list(files.props, 'props', 'props.json').map(readProp)
-    .filter((p) => p.blocks || !bases.some((b) => propColliders(p).some((c) => baseDistance(b, c.x, c.z) <= c.r)));
+  const props = list(files.props, 'props', 'props.json').map(readProp);
   const sites = (meta.sites ?? []).map((s) => ({ kind: s.kind, x: s.x, z: s.z, r: s.r }));
   const decals = list(files.decals, 'decals', 'decals.json').map(readDecal);
   const sl = Math.hypot(...meta.sun);
@@ -399,7 +381,6 @@ export function buildLevel(meta, files) {
     groundContrast: meta.groundContrast ?? null,
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,
     sites,
-    baseSites: bases,
     scrap: scrapItems(files.scrap, meta),
   };
 }
@@ -417,25 +398,8 @@ function scrapItems(file, meta) {
   });
 }
 
-/** The level's base buildings from base_sites.json (see the header). */
-function baseSites(file, meta) {
-  if (file === null || file === undefined) return [];
-  const where = BASE_SITES;
-  const items = list(file, 'bases', where);
-  if (items.length !== 2) invalid(`${where} must hold 2 bases, not ${items.length}`);
-  const out = items.map((b, i) => {
-    if (!isObject(b)) invalid(`${where} base ${i} is not an object`);
-    if (b.side !== 0 && b.side !== 1) invalid(`${where} base ${i} side must be 0 or 1`);
-    num(b.x, `${where} base ${i} x`); num(b.z, `${where} base ${i} z`); num(b.heading, `${where} base ${i} heading`);
-    if (b.x < meta.origin[0] || b.x > meta.origin[0] + meta.size[0] || b.z < meta.origin[1] || b.z > meta.origin[1] + meta.size[1]) invalid(`${where} base ${i} lies off the level`);
-    return { side: b.side, x: b.x, z: b.z, heading: b.heading, ...BASE_HQ };
-  });
-  if (out[0].side === out[1].side) invalid(`${where} needs one base per side`);
-  return out.sort((a, b) => a.side - b.side);
-}
-
 /**
- * [lowest, highest] ground (sampleHeight) under the footprint of base site `b`, sampled every
+ * [lowest, highest] ground (sampleHeight) under the footprint of building `b`, sampled every
  * 1 m and at the edges. The view stands the building on the highest (its plinth reaches below).
  */
 export function baseGroundRange(level, b) {
@@ -452,7 +416,7 @@ export function baseGroundRange(level, b) {
 }
 
 /**
- * Metres from (x, z) to the footprint of base site `b` ({x, z, heading, length, width}): 0 on
+ * Metres from (x, z) to the footprint of building `b` ({x, z, heading, length, width}): 0 on
  * or inside it. Local x runs along the heading (the front at +length / 2).
  */
 export function baseDistance(b, x, z) {

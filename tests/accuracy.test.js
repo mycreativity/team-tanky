@@ -6,16 +6,16 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { RULES, accuracyOf, topSpeedOf } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
-import { createMatch } from '../src/sim/match.js';
 import { hitChance } from '../src/sim/combat.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const ring = Array.from({ length: 4 }, (_, k) => ({ kind: 'pine_dense_a', x: 240 + 5 * Math.cos((k * Math.PI) / 2), z: 141 + 5 * Math.sin((k * Math.PI) / 2) }));
 /** A heavy at x = 220 and a light at 220 + d; with `trees` the light stands among pines (at 240, so d = 20). */
 function duel(d = 20, trees = false) {
   const level = fixtureLevel(trees ? { props: ring } : {});
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
   m.tanks = [{ side: 0, kind: 'heavy', x: 220, z: 141 }, { side: 1, kind: 'light', x: 220 + d, z: 141 }].map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return { m, a: m.tanks[0], b: m.tanks[1] };
 }

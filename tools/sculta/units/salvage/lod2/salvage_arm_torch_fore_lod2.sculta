@@ -1,0 +1,5 @@
+# The Mule's fore arm with the welding torch (#241), medium: the near one is lod1/salvage_arm_torch_fore.sculta.
+def along(m) = m | rot(0, -30, 0)
+p3_beam = along(extrude2d([(0.22, -0.13), (0.22, 0.13), (-0.2, 0.15), (-1.1, 0.09), (-1.1, -0.09), (-0.2, -0.15)], -0.145, 0.145) | rot(90, 0, 0)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p5_wrist = along(cyl(0.12, 0.3, segs=6, axis=y, at=(-1.16, 0, 0))) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_torch = [box(0.5, 0.14, 0.14) | rot(0, -36, 0) | move(-1.22, 0, -0.74), box(0.34, 0.08, 0.08) | rot(0, -47, 0) | move(-1.49, 0, -0.98)] | mat("p5_tool", color=(0.60, 0.58, 0.53))

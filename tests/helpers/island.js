@@ -4,7 +4,7 @@
 // scan. Not a test file itself.
 
 import { findNavPath } from '../../src/sim/navpath.js';
-import { baseDistance, propColliders, sampleHeight, sampleNormal } from '../../src/world/level.js';
+import { propColliders, sampleHeight, sampleNormal } from '../../src/world/level.js';
 import { regionAt, relabelRegions } from '../../src/world/navgrid.js';
 
 /** Ground weight 0..1 of channel c (GROUND order) at the nearest texel to (x, z). */
@@ -156,10 +156,6 @@ export function emptyWindows(level) {
       const r = 0.7 * c.r;
       for (let z = c.z - r; z <= c.z + r; z += 1) for (let x = c.x - r; x <= c.x + r; x += 1) mark(x, z);
     }
-  }
-  // An HQ is something to see too (and level.js leaves out the small props under it); the levels' baseSites, when loaded.
-  for (const b of level.baseSites ?? []) {
-    for (let z = b.z - b.width; z <= b.z + b.width; z += 1) for (let x = b.x - b.width; x <= b.x + b.width; x += 1) if (baseDistance(b, x, z) <= 0) mark(x, z);
   }
   const table = (a) => {
     const s = new Float64Array((W + 1) * (D + 1));

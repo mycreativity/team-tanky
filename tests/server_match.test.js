@@ -18,17 +18,19 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { SIM_DT, STAMP_FLOATS, STAMP_SIDE1, MAX_CATCHUP_STEPS } from '../src/sim/drive.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
+import { pendingCount } from '../src/sim/build.js';
 import { buyOut } from './helpers/queue.js';
 import { ORDER_EVERY, createLobby } from '../server/lobby.js';
 import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
+import { giveHq, hqMatch } from './helpers/hq.js';
 
 // A welcome without its `players` (issue #109: both seats' names and avatars, checked in tests/profile.test.js): the standing alone.
 const standing = (m) => { const { players, ...rest } = m; return rest; };
 
-const START_TANKS = 2 * (RULES.duelStart.light + RULES.duelStart.heavy); // both sides at the start
+const START_TANKS = 2 * (RULES.duelStart.salvage + RULES.duelStart.light + RULES.duelStart.heavy); // both sides at the start
 const OWN_TANKS = START_TANKS / 2; // what one player is sent at the start: the enemy's tanks are out of its vision (fog of war)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,7 +66,7 @@ async function loopRuns(server, n = 3) {
 
 /** Runs `fn(server)` against a fresh server; always closes it. */
 async function withServer(opts, fn) {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'island_01', seed: 1, log: () => {}, random: () => 0, ...opts });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, levelName: 'island_01', seed: 1, log: () => {}, random: () => 0, ...opts });
   try {
     await fn(server);
   } finally {
@@ -253,7 +255,7 @@ test('orders for the other side\'s or dead or unknown tanks change nothing', asy
     const { a, b, fa } = await twoPlayers(server);
     const match = server.lobby.match;
     const own = fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]);
-    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
+    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1 && t.kind === 'light').map((t) => t.id); // the page is not sent them (fog), the server knows
     // One of a's own tanks is destroyed (a dead tank: a wreck now).
     const dead = own[own.length - 1];
     strike(match, dead);
@@ -316,7 +318,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     const { a, b, tokenA, tokenB, fa } = await twoPlayers(server);
     const match = server.lobby.match;
     const own = fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]);
-    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
+    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1 && t.kind === 'light').map((t) => t.id); // the page is not sent them (fog), the server knows
     a.send({ type: 'move', ids: own, x: 200, z: 298 });
     await a.snap((m) => m.stamps.data.length > 0, 'stamps', 8000);
     const victim = match.tanks.find((t) => t.id === enemy[0]);
@@ -425,7 +427,7 @@ test('a client joining mid-match receives the soot of earlier explosions in its 
   await withServer({}, async (server) => {
     const { a, b, tokenA, fa } = await twoPlayers(server);
     const match = server.lobby.match;
-    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
+    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1 && t.kind === 'light').map((t) => t.id); // the page is not sent them (fog), the server knows
     inSight(match, [enemy[0]]);
     strike(match, enemy[0]);
     await a.snap((m) => m.events.some((e) => e.type === 'soot'), 'the soot event');
@@ -566,7 +568,7 @@ test('rematch when both ask', async () => {
   await withServer({}, async (server) => {
     const { a, b, fa } = await twoPlayers(server);
     const old = server.lobby.match;
-    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
+    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1 && t.kind === 'light').map((t) => t.id); // the page is not sent them (fog), the server knows
     inSight(old, [enemy[0]]);
     const victim = { ...old.tanks.find((t) => t.id === enemy[0]) };
     strike(old, enemy[0]);
@@ -614,7 +616,7 @@ test('a backed-up connection gets the full state again instead of its next snap'
     sent.get(conn).push(msg);
     return true;
   };
-  const lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }), now: () => 0, send, random: () => 0 });
+  const lobby = createLobby({ createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => 0, send, random: () => 0 });
   const a = {}, b = {};
   for (const c of [a, b]) { sent.set(c, []); lobby.open(c); lobby.message(c, { type: 'hello', token: null }); lobby.message(c, { type: 'play' }); }
   assert.equal(lobby.state, 'playing');
@@ -660,7 +662,7 @@ function pureLobby() {
     env.sent.get(conn).push(msg);
     return true;
   };
-  env.lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }), now: () => env.t, send, random: () => 0 });
+  env.lobby = createLobby({ createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => env.t, send, random: () => 0 });
   /** A new connection that says hello (with `token`, or as a first visit). */
   env.join = (token = null) => {
     const c = {};
@@ -852,7 +854,7 @@ test('a match started by tick() (the bot after the wait): one step on the next w
 });
 
 test('shutdown closes clients with 1001 going away; HTTP keep-alive outlasts Traefik\'s idle pool', async () => {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, seed: 1, log: () => {} });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, seed: 1, log: () => {} });
   let closedServer = false;
   try {
     const agent = new http.Agent({ keepAlive: true });
@@ -903,18 +905,22 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(fa.money, [RULES.startMoney, null]);
       assert.deepEqual(fb.money, [null, RULES.startMoney]);
       assert.deepEqual(fa.rate, [RULES.income, null]);
-      assert.deepEqual(fa.build, { queue: [], left: 0, ready: 0 }, 'an empty queue in the full state');
-      match.money = [200000, 200000]; // the start holds no money: give both sides enough for a salvage tank
+      const none = { hq: null, workshop: null, tankWorks: null };
+      assert.deepEqual([fa.build, fb.build], [none, none], 'no HQ yet: no queue');
+      giveHq(match, 0); giveHq(match, 1);
+      const queue = { ...none, hq: { queue: [], left: 0, ready: 0 } };
+      assert.deepEqual((await a.snap((m) => m.build?.hq, 'the HQ\'s queue')).build, queue, 'an empty queue once it stands');
+      assert.deepEqual((await b.snap((m) => m.build?.hq, 'the HQ\'s queue')).build, queue);
+      match.money = [100000, 100000]; // the start holds no money: give both sides enough for a salvage tank
       // a buys a heavy: it is queued (not spawned); a sees its money drop and the queue, b neither.
       a.send({ type: 'buy', kind: 'salvage' });
-      const sa = await a.snap((m) => m.build?.queue.length === 1, 'the queue on a');
+      const sa = await a.snap((m) => m.build?.hq?.queue.length === 1, 'the queue on a');
       const sb = await b.snap(() => true, 'a snap on b');
-      assert.deepEqual(sa.build.queue, ['salvage']);
-      assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
-      assert.deepEqual(fb.build.queue, []);
-      assert.ok(b.msgs.every((x) => !x.build || x.build.queue.length === 0), 'the enemy sees nothing of the queue'); // b's own (empty) queue did not change: no snap sends it again (issue #114)
+      assert.deepEqual(sa.build.hq.queue, ['salvage']);
+      assert.ok(sa.build.hq.left > 0 && sa.build.hq.left <= 2, `time left ${sa.build.hq.left}`);
+      assert.ok(b.msgs.every((x) => !x.build?.hq || x.build.hq.queue.length === 0), 'the enemy sees nothing of the queue'); // b's own (empty) queue did not change: no snap sends it again (issue #114)
       assert.equal(sb.build, undefined);
-      assert.ok(sa.money[0] < 200000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
+      assert.ok(sa.money[0] < 100000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
       assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
       // Refused: not enough money left for a second one.
       a.send({ type: 'buy', kind: 'salvage' });
@@ -926,23 +932,23 @@ test('buying online: the unit is queued and built; each page sees only its own m
       a2.send({ type: 'hello', token: tokenA });
       await a2.welcome('playing');
       const f = await a2.full();
-      assert.equal(f.build.queue[0], 'salvage', 'the queue is restored');
+      assert.equal(f.build.hq.queue[0], 'salvage', 'the queue is restored');
       assert.deepEqual(f.money, [Math.round(match.money[0] * 100) / 100, null]);
       assert.equal(f.stats[0].bought, 1);
       // Built: the tank drives out of the bay (an `exit` in its tuple while it does) and takes orders after.
       const built = (await a2.snap((m) => m.events.some((e) => e.type === 'built' && e.side === 0 && e.kind === 'salvage'), 'the unit is built')).events.find((e) => e.type === 'built' && e.kind === 'salvage');
       assert.ok(!f.tanks.some((t) => t[0] === built.id), 'a new id');
       await a2.snap((m) => m.tanks.some((t) => t[0] === built.id), 'the tank is in the snaps');
-      assert.equal(a2.msgs.filter((m) => m.build).at(-1).build.queue.length, 0, 'the queue is empty again'); // the last build a2 was sent: only sent when it changed (issue #114)
+      assert.equal(a2.msgs.filter((m) => m.build).at(-1).build.hq.queue.length, 0, 'the queue is empty again'); // the last build a2 was sent: only sent when it changed (issue #114)
       // An onlooker's buy is dropped.
       const c = await Client.open(server.port);
       c.send({ type: 'hello' });
       await c.welcome('full');
-      const queued = match.build[0].queue.length + match.build[1].queue.length;
+      const queued = pendingCount(match, 0) + pendingCount(match, 1);
       c.send({ type: 'buy', kind: 'light' });
       c.send({ type: 'buy', kind: 'light' });
       await a2.snap(); await a2.snap();
-      assert.equal(match.build[0].queue.length + match.build[1].queue.length, queued, 'the onlooker bought nothing');
+      assert.equal(pendingCount(match, 0) + pendingCount(match, 1), queued, 'the onlooker bought nothing');
       a2.close(); b.close(); c.close();
     });
   } finally {

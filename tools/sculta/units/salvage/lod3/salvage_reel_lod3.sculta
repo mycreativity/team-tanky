@@ -1,0 +1,2 @@
+# The Mule's cable reel (#241), far: node reel (lod1/salvage_reel.sculta).
+p5_reel = cyl(0.62, 1.28, segs=6, axis=y) | mat("p5_reel", color=(0.61, 0.59, 0.54))

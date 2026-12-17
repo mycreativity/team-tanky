@@ -14,18 +14,22 @@
 // - Box mode (setBoxHeld(true), or shift on the pointer's down): a pointer that goes down then
 //   drags a rectangle instead of panning: onBox({x0, y0, x1, y1}, done) on every move and once
 //   more with done = true when it lifts or box mode ends (null rectangle when cancelled). No tap.
+// - claim(x, y, type, t) -> bool, asked at every pointer down while no pointer is claimed: true gives that pointer to
+//   onClaim('move' | 'end', x, y, t) for its whole life (decided once, so a thumb sliding off an outline at the screen's
+//   edge never starts to pan); no pan, tap or pinch, and other pointers are ignored meanwhile (#235).
 // - The wheel zooms around the cursor: scrolling up (deltaY < 0) zooms in.
 
 const TAP_SLOP = 10; // pixels
 const TAP_MAX_MS = 500;
 const WHEEL_SCALE = 0.0015; // zoom factor per wheel delta unit, as an exponent
 
-export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {} }) {
+export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}, claim = null, onClaim = () => {} }) {
   const pointers = new Map(); // id -> {x, y, startX, startY, startT}
   let multi = false; // a second pointer has been down since the last time all were up
   let moved = false; // the single pointer went beyond the tap slop
   let boxHeld = false;
   let box = null; // {id, x0, y0, x1, y1} while a rectangle is dragged
+  let claimed = null; // the id of a pointer that holds something (placing: the outline), decided once when it went down
   let pinchDist = 0, pinchMidX = 0, pinchMidY = 0;
 
   function startPinch() {
@@ -49,14 +53,16 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
       if (!on && box) { const b = box; box = null; onBox(b, true); }
     },
 
-    pointerDown(id, x, y, timeMs, shift = false) {
-      if (box) return; // one rectangle at a time
+    pointerDown(id, x, y, timeMs, shift = false, type = 'mouse') {
+      if (box || claimed !== null) return; // one rectangle at a time; and nothing else while a pointer holds the outline
+      if (claim && claim(x, y, type, timeMs)) { claimed = id; pointers.clear(); multi = false; moved = false; return; }
       if (boxHeld || shift) { pointers.clear(); multi = false; moved = false; box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
       pointers.set(id, { x, y, startX: x, startY: y, startT: timeMs });
       if (pointers.size >= 2) { multi = true; startPinch(); }
     },
 
     pointerMove(id, x, y, timeMs) {
+      if (claimed !== null) { if (id === claimed) onClaim('move', x, y, timeMs); return; }
       if (box) {
         if (id === box.id) { box.x1 = x; box.y1 = y; onBox(box, false); }
         return;
@@ -91,6 +97,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
     },
 
     pointerUp(id, x, y, timeMs) {
+      if (claimed !== null) { if (id === claimed) { claimed = null; onClaim('end', x, y, timeMs); } return; }
       if (box) {
         if (id === box.id) { box.x1 = x; box.y1 = y; const b = box; box = null; onBox(b, true); }
         return;
@@ -104,6 +111,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
     },
 
     pointerCancel(id) {
+      if (claimed !== null) { if (id === claimed) { claimed = null; onClaim('end', 0, 0, 0); } return; }
       if (box) {
         if (id === box.id) { box = null; onBox(null, true); }
         return;

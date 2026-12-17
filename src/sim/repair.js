@@ -8,28 +8,27 @@
 //   phase 'in'   in the door's trip (tank.exit.door is the repair door): rolling in, then mending, hidden, the door shut; the tank cannot be
 //                ordered (those orders are refused 'busy') and cannot be targeted or hit (exit set and not arrived: as in any door)
 //   phase 'out'  driving out; once it has cleared the door the trip is over and the tank stays there, by the door (story 15: no way back)
-// build[side].repairId is the tank in the door (one at a time; the next may start once the door has closed behind the last).
+// The building record's repairId is the tank in the door (one at a time; the next may start once the door has closed behind the last).
 // seq numbers the trips of a side: the queue is in seq order. A move, attack or salvage order given to a tank in phase 'go' cancels the trip.
 //
 // Orders: orderRepair only (the options bar's Repair, or the bot's own order); a unit never goes by itself.
-// A level without a base building has no repair door: orders are refused 'invalid'.
 //
-// Per building (story 06): a kind bought at the Workshop (kinds.js buyAt 'workshop': the Bison, the Scorpion) is mended at the
-// side's finished, live Workshop's repair door (doors.js WORKSHOP_DOORS), never at the HQ's; with no Workshop it cannot be repaired
-// (refused 'invalid'). Every other kind uses the HQ's door. The queue is per door: tank.repair.building is the structure id (null for
-// the HQ), the place in the queue counts only the tanks bound for the same door, and repairSeq / repairId live on that building's
-// record (build.js). A Workshop that falls cancels the trips to it; a tank inside its door is put out at once, unmended further.
+// A unit is mended at the repair door of the side's finished, live building that makes its kind (kinds.js buyAt: the HQ or the
+// Workshop); without one the order is refused 'invalid'. The place in the queue counts only the tanks bound for the same door,
+// and repairSeq / repairId live on that building's record (build.js). A building that falls cancels the trips to it; a tank inside
+// its door is put out at once, unmended further.
 
 import { regionAt, nearestDrivable, speedAt } from '../world/navgrid.js';
 import { SIM_DT, bodyRadius, planRoute, planStart } from './drive.js';
 import { askPlan } from './plans.js';
 import { RULES, repairRateOf } from './rules.js';
-import { DOORS, doorIndex, doorPlane } from './doors.js';
+import { doorIndex, doorPlane } from './doors.js';
 import { KINDS } from './kinds.js';
 import { LANE_CLEAR } from './build.js';
 import { lifted, navOf } from './salvage.js';
+import { finishedOf, liveStructure } from './structures.js';
+import { endJobs } from './jobs.js';
 
-const REPAIR_DOOR = DOORS.findIndex((d) => d.name === 'repair');
 const APPROACH = 5; // metres in front of the door where the first tank of the queue stands
 const DOCK_NEAR = 6; // metres from that point at which a tank may start its trip through the door
 const IN_DEPTH = 3; // metres past 'wholly inside' the trip's limit lies
@@ -42,32 +41,15 @@ const maxHp = (t) => RULES[t.kind].hp;
 const inDoor = (t) => !!t.exit && !t.exit.arrived;
 const hidden = (t) => inDoor(t); // a tank in a door cannot be ordered
 
-function site(match, side) {
-  const s = (match.level.baseSites ?? []).find((k) => k.side === side);
-  return s?.length ? s : null;
-}
-
-/** The HQ repair door's plane of `side` {x, z, nx, nz, tx, tz}, or null without a base building. */
-export function repairDoor(match, side) {
-  const s = site(match, side);
-  return s ? doorPlane(s, REPAIR_DOOR) : null;
-}
-
-const WS_REPAIR = doorIndex('workshop', 'repair');
-/** The side's finished, live workshop (structures.js workshopOf, without the import cycle). */
-const workshop = (match, side) => (match.structures ?? []).find((s) => s.side === side && s.build && s.built >= 1 && !s.ruin) ?? null;
-
-/** The repair door tank `t` uses (see the header): {p (the plane), rec (the building's build record), id (structure id, null for the HQ), door}, or null when it has none. */
+/** The repair door tank `t` uses (see the header): {p (the plane), rec (the building's build record), id (the structure's), door}, or null when it has none. */
 function doorOf(match, t) {
-  if (KINDS[t.kind]?.buyAt === 'workshop') {
-    const w = workshop(match, t.side);
-    return w ? { p: doorPlane(w, WS_REPAIR, 'workshop'), rec: w.build, id: w.id, door: WS_REPAIR } : null;
-  }
-  const p = match.hqs[t.side].hp > 0 ? repairDoor(match, t.side) : null; // a fallen HQ has no repair door (story 11)
-  return p ? { p, rec: match.build[t.side], id: null, door: REPAIR_DOOR } : null;
+  const b = finishedOf(match, t.side, KINDS[t.kind].buyAt);
+  if (!b) return null;
+  const door = doorIndex(b.kind, 'repair');
+  return { p: doorPlane(b, door), rec: b.build, id: b.id, door };
 }
 
-/** The plane of the repair door tank `t` uses (the Workshop's for a kind bought there, else the HQ's), or null when it has none. */
+/** The plane of the repair door tank `t` uses, or null when it has none. */
 export function repairDoorFor(match, t) {
   return doorOf(match, t)?.p ?? null;
 }
@@ -104,13 +86,13 @@ function send(match, t, door) {
   t.repair.k = queueIndex(match, t);
   const { q } = slot(match, t, p, t.repair.k);
   const r = Math.hypot(t.x - q.x, t.z - q.z) < 1.5 ? { ok: true } : planRoute(navOf(match, t), t, q.x, q.z);
-  if (r.ok) { t.target = null; t.attackAngle = null; t.chase = null; t.pick = null; t.home = null; t.sight = null; t.fetch = null; } else t.repair = null;
+  if (r.ok) { endJobs(match, t); t.target = null; t.attackAngle = null; t.chase = null; t.pick = null; t.home = null; t.sight = null; t.fetch = null; } else t.repair = null;
   return r;
 }
 
 /**
- * The side's tanks `ids` go for repair. {ok: true}, or {ok: false, reason}: 'ended' once match.result is set, 'invalid' (no such tank, or the
- * level has no repair door), 'busy' (every one is in a door, lifting a wreck, loaded, or already on its way), 'full' (nobody is damaged),
+ * The side's tanks `ids` go for repair. {ok: true}, or {ok: false, reason}: 'ended' once match.result is set, 'invalid' (no such tank, or no
+ * building with its repair door), 'busy' (every one is in a door, lifting a wreck, loaded, or already on its way), 'full' (nobody is damaged),
  * 'money' (the side cannot pay one second of repair), else the first route's reason ('blocked' | 'unreachable').
  */
 export function orderRepair(match, side, ids) {
@@ -161,7 +143,7 @@ export function stepRepair(match) {
     if (r.phase === 'out') { if (!t.exit || t.exit.arrived) park(match, t); continue; }
     if (r.phase !== 'go' || t.exit) continue;
     const door = doorOf(match, t);
-    if (!door || door.id !== (r.building ?? null)) { t.repair = null; continue; } // its door is gone (the Workshop fell)
+    if (!door || door.id !== r.building) { t.repair = null; continue; } // its building fell
     const p = door.p;
     const k = queueIndex(match, t), a = slot(match, t, p, 0).raw;
     if (k === 0 && door.rec.repairId === null && Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t)) { startDock(match, t, door); continue; }
@@ -178,8 +160,7 @@ function startDock(match, t, door) {
   const from = { x: t.x, z: t.z }, via = at(r + 1), to = at(-(r + IN_DEPTH));
   const len = Math.hypot(via.x - from.x, via.z - from.z) + Math.hypot(to.x - via.x, to.z - via.z);
   t.path = null; t.dest = null; t.speed = 0; t.stranded = null;
-  t.exit = { door: door.door, enter: true, repair: true, plane: p, t: 0, go: RULES.doorTime, clear: 1e6, arrived: false, from, via, to, len, hid: 0 };
-  if (door.id) t.exit.building = door.id;
+  t.exit = { building: door.id, door: door.door, enter: true, repair: true, plane: p, t: 0, go: RULES.doorTime, clear: 1e6, arrived: false, from, via, to, len, hid: 0 };
   t.repair.phase = 'in';
   door.rec.repairId = t.id;
 }
@@ -191,10 +172,10 @@ export function beginFix(t) {
   t.speed = 0;
 }
 
-/** One step of mending; at full hp the tank turns round and drives out along the wall, the door opening for it. In a fallen Workshop or HQ: out at once. */
+/** One step of mending; at full hp the tank turns round and drives out along the wall, the door opening for it. In a fallen building: out at once. */
 export function stepFix(match, t) {
   const e = t.exit;
-  if (e.building ? !(match.structures ?? []).some((s) => s.id === e.building && !s.ruin) : match.hqs[t.side].hp <= 0) { driveOut(t); return; }
+  if (!liveStructure(match, e.building)) { driveOut(t); return; }
   const max = maxHp(t), dHp = Math.min(repairRateOf(t.kind) * SIM_DT, max - t.hp), cost = repairCharge(t.kind, t.hp, t.hp + dHp);
   if (match.money[t.side] < cost) return; // no money: it holds its place in the bay
   match.money[t.side] -= cost;
@@ -214,8 +195,7 @@ function driveOut(t) {
   t.x = t.prevX = from.x; t.z = t.prevZ = from.z;
   t.heading = t.prevHeading = t.turret = t.prevTurret = Math.atan2(p.nz, p.nx);
   const len = Math.hypot(via.x - from.x, via.z - from.z) + Math.hypot(to.x - via.x, to.z - via.z);
-  t.exit = { door: e.door, enter: false, plane: p, t: 0, go, clear: go + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len, hid: 1 };
-  if (e.building) t.exit.building = e.building;
+  t.exit = { building: e.building, door: e.door, enter: false, plane: p, t: 0, go, clear: go + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len, hid: 1 };
   if (t.repair) t.repair.phase = 'out';
 }
 

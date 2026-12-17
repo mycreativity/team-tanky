@@ -13,7 +13,7 @@ The structures `ruin_tower` and `bridge_old` are built by tools/blender/kit/stru
 their metadata, see there); this script runs it for them, in a full run or with `--only`.
 
 Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py, the
-tanks of tanks.py, the base building of base_hq.py, the placed buildings of buildings.py and the neutral scrap of scrap.py):
+tanks of tanks.py, the HQ and the other Sculta-made buildings of power_buildings.py, the turrets of buildings.py and the neutral scrap of scrap.py):
     near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter,
                  ruin_tower and bridge_old (from structures.py, with ruin_tower.json, bridge_old.json)
     _mid:        pine_tall_a..c, pine_dense_a..c (the phone presets draw them between the screen
@@ -2278,7 +2278,6 @@ def verify_all(names, full=True):
     import desert  # noqa: E402  (island_04's props: desert.py builds them; kept here)
     import mids  # noqa: E402  (mid models made from exported near models: mids.py; kept here)
     import tanks  # noqa: E402  (the tanks: tanks.py builds, checks and exports them; kept here)
-    import base_hq  # noqa: E402  (the base building: base_hq.py builds it; kept here)
     import scrap  # noqa: E402  (the neutral scrap: scrap.py builds it; kept here)
     import buildings  # noqa: E402  (the placed buildings, the Workshop: buildings.py builds them; kept here)
     expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + scrap.NAMES + desert.NAMES + mids.NAMES)  # the units' and buildings' files are in folders (model_files.py): not flat, not listed
@@ -2715,7 +2714,6 @@ def main():
     import desert  # noqa: E402  (island_04's props, built by desert.py: kept, not built here)
     import mids  # noqa: E402  (mid models of existing kinds, made by mids.py: kept, not built here)
     import tanks  # noqa: E402  (the tanks, built by tanks.py: kept, not built here)
-    import base_hq  # noqa: E402  (the base building, built by base_hq.py: kept, not built here)
     import scrap  # noqa: E402  (the neutral scrap, built by scrap.py: kept, not built here)
     import buildings  # noqa: E402  (the placed buildings, built by buildings.py: kept, not built here)
     keep = sorted([job_name(*job) + ".glb" for job in jobs]
