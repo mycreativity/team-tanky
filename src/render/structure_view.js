@@ -359,7 +359,7 @@ export function createStructureView(level, stage = null, terrain = null) {
   ghost.visible = false; ghost.renderOrder = 4;
   group.add(ghost);
   const placing = terrain ? createPlacementView(terrain.uniforms) : null; // #235: the squares under and round the ghost, the squares in the way, the exit arrow
-  if (placing) group.add(placing.mesh);
+  if (placing) { group.add(placing.mesh); group.add(placing.plannedMesh); }
   // Story 19: the selection (outline, hatched fill, range ring) is drawn as ground marks, draped on the drawn terrain like a tank's ring.
   const marks = terrain ? createGroundMarks(terrain.uniforms, 4096) : null;
   if (marks) group.add(marks.mesh);
@@ -461,12 +461,14 @@ export function createStructureView(level, stage = null, terrain = null) {
      * lines' state (`squarePx`: one square's size on the screen) changes; null hides them.
      */
     setPlacement(model, revision = 0, squarePx = 99) { placing?.show(model, revision, squarePx); },
+    /** The own ordered places no Mule has begun (#235): footprints {x, z, heading, length, width, dir}; an outline each, redrawn only on a change. */
+    setPlanned(list) { placing?.showPlanned(list); },
     /** Empties everything (a new match: ids repeat). */
     reset() {
       hidden.reset();
       for (const it of items.values()) drop(it);
       items.clear();
-      ghost.visible = false; placing?.hide(); selKey = 'x'; drawSelection(null);
+      ghost.visible = false; placing?.hide(); placing?.showPlanned([]); selKey = 'x'; drawSelection(null);
     },
   };
 }

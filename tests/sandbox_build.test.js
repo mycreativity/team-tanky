@@ -9,17 +9,18 @@ import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
+import { plannedOf } from '../src/sim/jobs.js';
 import { giveMule, hqMatch, hqOf, killHq, orderPlace } from './helpers/hq.js';
 
 function setup(remembered = null) {
   const level = fixtureLevel();
   const match = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-  const fired = [], views = [];
-  const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, setPlacement() {}, reset() {} };
+  const fired = [], views = [], planned = [];
+  const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, setPlacement() {}, setPlanned(list) { planned.push(list.length); }, reset() {} };
   const selected = new Set(), selection = { count: () => selected.size, has: (id) => selected.has(id), clear() { selected.clear(); } };
   const mule = giveMule(match, 0);
   const b = createSandboxBuild({ level, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {}, remembered });
-  return { match, b, fired, views, selected, mule };
+  return { match, b, fired, views, selected, mule, planned };
 }
 
 test('sandbox: the HQ menu, the Workshop card, a spot and [✓] order a Workshop from a Mule; the Jackal unlocks when it stands', () => {
@@ -207,4 +208,26 @@ test('sandbox placing (#235): the second tap of a double tap on [OK] does not re
   assert.equal(b.placeSwallow(p.x + 30, p.y + 30, t0 + 100), true, 'a tap on the dock\'s place just after [OK]');
   assert.equal(b.placeSwallow(p.x + 30, p.y + 30, t0 + 600), false, 'later it is a tap');
   assert.equal(b.placeSwallow(5, 5, t0 + 100), false, 'elsewhere it is a tap');
+});
+
+test('sandbox: an ordered place stays drawn until its Mule begins it (#235); the selected Mule takes the job', () => {
+  const { match, b, selected, mule, planned } = setup();
+  match.money[0] = 1000000;
+  const other = giveMule(match, 0); // a second Mule, not selected... the first is
+  selected.add(other.id);
+  b.pick('workshop');
+  b.frame(0.2, null);
+  const h = pickSite(match, 0, 'workshop');
+  b.placeAt(h.x, h.z, 0);
+  b.frame(0.2, null);
+  assert.equal(b.confirm().ok, true);
+  assert.equal(plannedOf(match, 0).length, 1);
+  assert.equal(other.jobs.length, 1, 'the selected Mule has the job, the other has none');
+  assert.equal(mule.jobs.length, 0);
+  planned.length = 0;
+  b.frame(0.2, null);
+  assert.deepEqual(planned, [1], 'one outline is told to the view');
+  other.jobs[0].structure = 12345; // the Mule has begun: it is no longer a place
+  b.frame(0.2, null);
+  assert.equal(planned.at(-1), 0, 'and it goes when the job starts');
 });

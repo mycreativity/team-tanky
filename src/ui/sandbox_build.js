@@ -16,14 +16,16 @@ import { optionButtons, structureStatus } from './options_bar.js';
 import { isLocked, isProducer, levelsInto } from './buy_panel.js';
 import { smokePoints } from './health_bars.js';
 
+const NONE = [];
+const PLANNED_EVERY = 0.15; // seconds between looks at the ordered places
 const AHEAD = 12; // metres in front of the Mule (or the start point) the outline first appears
 
 /**
  * @param {{level, structView, cues, match(): object, side(): number, wake(): void, selection, showSelection(): void, requestRender?(): void}} o
  */
 export function createSandboxBuild({ level, structView, cues, match, side, wake, selection, showSelection, requestRender = () => {}, remembered = null }) {
-  let selStructure = null, clock = 0, env = null;
-  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(match(), side(), kind, x, z, dir, { connect }) });
+  let selStructure = null, clock = 0, env = null, plannedAt = -1;
+  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(match(), side(), kind, x, z, dir, { connect, planned: plannedOf(match(), side()) }) });
   const placeScreen = createPlaceScreen(spot, structView);
   const known = [], _card = { state: 'ready', note: '' }, _hurt = [], _levels = {};
   const maxOf = (kind, k) => structureMaxHp(k);
@@ -83,7 +85,8 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (!spot.active) return null;
       const kind = spot.kind, fp = spot.fp;
       if (!spot.confirmable()) { cues?.fire('refused'); return { ok: false, reason: spot.result.reason }; }
-      const r = orderBuild(match(), side(), null, kind, fp.x, fp.z, fp.dir);
+      const ids = mules(); // the selected Mules do the job; none selected: any
+      const r = orderBuild(match(), side(), ids.length ? ids : null, kind, fp.x, fp.z, fp.dir);
       cues?.fire(r.ok ? 'move' : 'refused');
       if (r.ok) { leave(); wake(); } else spot.refused(r.reason, stateNow());
       return r;
@@ -163,6 +166,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (!playing() && spot.active) leave();
       if (!playing()) selStructure = null;
       structView?.setGhost(spot.active ? spot.fp : null, s);
+      if (clock - plannedAt >= PLANNED_EVERY) { plannedAt = clock; structView?.setPlanned(m.result ? NONE : plannedOf(m, s)); } // the own ordered places no Mule has begun
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(clock, env, buildMode);
       buildMode?.update({ open: api.menu() === 'hq', placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });

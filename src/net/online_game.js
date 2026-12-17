@@ -108,7 +108,8 @@ import { upgradeCostAt } from '../sim/structures.js';
 import { createPlacing, orderState } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
-import { STRUCTURES, capCount, canPlace, capOf, finishedOf, frontDir, hqOf, missingUnlock, placeTerms, syncPlacementGrid } from '../sim/structures.js';
+import { MAX_IDS } from './protocol.js';
+import { STRUCTURES, footprint, capCount, canPlace, capOf, finishedOf, frontDir, hqOf, missingUnlock, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews } from '../ui/moments.js';
@@ -174,7 +175,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let structures = [];
   let selStructure = null, wantKind = null, penv = null; // wantKind: a card picked, the outline starts in the next frame (it needs the page's grid); penv: the screen (main.js)
   let placeMatch = null; // set below
-  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect }) });
+  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect, planned: plannedFps }) });
   const placeScreen = createPlaceScreen(spot, structView);
   let gridKey = null, pristine = null, gridChanged = false;
   placeMatch = { level, nav: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
@@ -183,6 +184,13 @@ export function createOnline(level, stage, terrain, models, wear, {
   // between messages the same object stays and only `built` and `hp` (the view's easing, online_view.js) are copied. One array, reused.
   const shaped = new Map(), shapedOut = [], routeUnits = []; // id -> {src, o}
   const NO_STRUCTURES = [];
+  // The own ordered places as footprints, made again only when the server's list (the same array until it changes) is another.
+  let plannedFrom = null, plannedFps = NO_STRUCTURES;
+  const plannedFootprints = (list, result) => {
+    if (!list || result) return NO_STRUCTURES;
+    if (list !== plannedFrom) { plannedFrom = list; plannedFps = list.map(([kind, x, z, dir]) => ({ kind, ...footprint(level, kind, x, z, dir) })); }
+    return plannedFps;
+  };
   function shapedStructures(list) {
     shapedOut.length = 0;
     for (const s of list) {
@@ -583,7 +591,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     buildConfirm() {
       if (!spot.active) return;
       if (!spot.confirmable()) { cues?.fire('refused'); requestRender(); return; } // the full check; its reason is on the dock
-      const sent = client.send({ type: 'place', kind: spot.kind, x: spot.fp.x, z: spot.fp.z, dir: spot.fp.dir });
+      const ids = units.filter((u) => u.side === side && u.kind === 'salvage' && u.hp > 0 && selection.has(u.id)).map((u) => u.id).slice(0, MAX_IDS); // the selected Mules do the job; none selected: any
+      const sent = client.send({ type: 'place', kind: spot.kind, x: spot.fp.x, z: spot.fp.z, dir: spot.fp.dir, ...(ids.length && { ids }) });
       cues?.fire(sent ? 'move' : 'refused');
       if (sent) leavePlacement(); else spot.refused('offline', stateNow());
       requestRender();
@@ -653,6 +662,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       doorWanted(units, doors);
       structView.update(structures, selStructure, dt, doors);
+      structView.setPlanned(plannedFootprints(f.planned, f.result)); // the own ordered places no Mule has begun; the server tells the own side's only
       bases?.onEvents(events); // an HQ's shot snaps its launcher onto the target and kicks it
       bases?.update(structures, dt, doors, units);
       structView.onEvents(events); // a turret's shot kicks its head

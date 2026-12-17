@@ -20,6 +20,7 @@ export const PLACE_LOOK = {
   rustFill: 0.34, rustLine: 0.8,
   linePx: 0.5, outlinePx: 1.1, arrowPx: 1.3, // half widths, CSS px
   minLinePx: 6, // a square narrower than this on the screen has no lines: only the outline stays
+  plannedAlpha: 0.7, plannedFill: 0.1, plannedPx: 1.0, // an ordered place that no Mule has begun: a calm outline, nothing more
   capacity: 8192, // vertices (an HQ with its ring is about 2500)
 };
 
@@ -101,8 +102,29 @@ export function createPlacementView(terrainUniforms) {
     builder.end();
   }
 
+  // the own ordered places (jobs.js plannedOf): an outline and a faint fill each, redrawn only when the list changes
+  const plan = createGroundMarks(terrainUniforms, 2048);
+  plan.mesh.name = 'planned places'; plan.mesh.visible = false;
+  let planKey = '';
+  function showPlanned(list) {
+    let key = '';
+    for (const f of list) key += `${f.x},${f.z},${f.dir};`;
+    if (key === planKey) return;
+    planKey = key;
+    plan.mesh.visible = list.length > 0;
+    plan.builder.begin();
+    for (const f of list) {
+      plan.builder.fillRect(f, -0.05, PLACE_LOOK.pale, PLACE_LOOK.plannedFill);
+      plan.builder.outlineRect(f, 0, PLACE_LOOK.plannedPx, PLACE_LOOK.pale, PLACE_LOOK.plannedAlpha);
+    }
+    plan.builder.end();
+  }
+
   return {
     mesh,
+    plannedMesh: plan.mesh,
+    /** The own ordered places: footprints {x, z, heading, length, width, dir}; the same list draws nothing again. */
+    showPlanned,
     /**
      * The marks for `model` ({fp, kind, cells}); redrawn only when `revision` or the lines' state (`squarePx`, the size of
      * one square on the screen) changed. null hides everything.
