@@ -35,7 +35,8 @@ export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_B
 export const HQ_BAR_ABOVE = 7; // metres above the HQ's ground
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
-export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2 };
+export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3 };
+// The Bison clears its model top (3.89 m) by 0.31 m; the Beetle (3.92 m), Lynx (3.36 m) and Scorpion (3.97 m) get the same, rounded to 0.1 m (#256, tests/health_bar_heights.test.js).
 
 /**
  * Whether a tank {kind, hp} shows a bar, and how: null (at full health), or
