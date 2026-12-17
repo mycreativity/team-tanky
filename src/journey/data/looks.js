@@ -6,7 +6,8 @@
 // Fixed by the design: the six start stickers and the first camo, Desert at rank 2, Wolf and Swamp at rank 4, Eagle at rank 8. The rest
 // is spread so that something opens every 5 to 15 battles at first and every 50 to 100 later, and the last ones take over a thousand
 // battles. The comments give the battle it opens at for a player who wins half of them, earns 15 rank points and destroys 8 units in
-// each. The 8 is a guess until #270 measures it.
+// each. The 8 was a guess: #270 measured about 19 per side in a 15-minute battle of the computer against itself (people may end sooner);
+// the `destroyed` numbers were left as they are, for the owner to decide (wiki: Spec-2026-12-17-player-journey).
 
 const look = (id, name, file, get) => Object.freeze({ id, name, file, get: Object.freeze(get) });
 
