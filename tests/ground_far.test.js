@@ -190,16 +190,17 @@ test('the field level has its own, earlier switch, and a bake wider than the GPU
   const asked = [];
   const fetchFn = async (url, o) => { asked.push(url); return server()(url, o); };
   await assert.rejects(loadGroundFar('valley_01', { maxTexture: 4096, fetchFn }), /largest is 4096/);
-  assert.deepEqual(asked.map((u) => u.split('.').pop()), ['json'], 'the 7 MB file was not asked for');
+  assert.deepEqual(asked.map((u) => u.split('.').pop()), ['json'], 'the bake was not asked for');
   assert.ok(fs.statSync(path.join(ROOT, 'levels/valley_01/ground_far.tktx')).size <= 10 * 1048576, 'at most 10 MB to download');
-  assert.ok((await loadGroundFar('valley_01', { maxTexture: 16384, fetchFn: server() })).compressed.width === 5750);
+  assert.ok((await loadGroundFar('valley_01', { maxTexture: 16384, fetchFn: server() })).compressed.width === meta.width);
 });
 
 test('the download of a turned level: the side picks the file, and a sidecar of the other side is refused', async () => {
+  const meta0 = JSON.parse(read('levels/valley_01/ground_far.json'));
   const one = await loadGroundFar('valley_01', { side: 1, fetchFn: server() });
   const zero = await loadGroundFar('valley_01', { fetchFn: server() });
   assert.deepEqual([zero.meta.side, one.meta.side], [0, 1]);
-  assert.deepEqual([zero.compressed.width, one.compressed.width], [5750, 5750]);
+  assert.deepEqual([zero.compressed.width, one.compressed.width], [meta0.width, meta0.width]);
   assert.notDeepEqual(zero.compressed.mipmaps[0].data, one.compressed.mipmaps[0].data, 'a bake of its own yaw');
   const meta1 = JSON.parse(read('levels/valley_01/ground_far_1.json'));
   await assert.rejects(loadGroundFar('valley_01', { side: 0, fetchFn: server({ 'ground_far.json': new Response(JSON.stringify(meta1)) }) }), /does not match/);

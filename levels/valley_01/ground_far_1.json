@@ -1,8 +1,8 @@
 {
- "width": 5750,
- "height": 3688,
- "minX": 0,
- "minZ": 0,
+ "width": 5250,
+ "height": 3200,
+ "minX": 24,
+ "minZ": 20,
  "texel": 0.08,
  "block": [
   8,
@@ -10,18 +10,17 @@
  ],
  "shaderLevels": 6,
  "inputs": {
-  "height": "93d850619e17f114e96a019921116212cabc45f39498a9da08ccc768cb53f481",
-  "ground_a": "6162870713c866d83f58717b80436693a89aea88f6cd19d40efa31727c7bc47d",
-  "ground_b": "6cb27266c36e0be6092a195b76e3ba348c40a4f403ab924bf92e1c01126676e2",
+  "height": "a746114fbf4810084479fdba4265fa350a63cf991482bcbfcff3f7a80ecb4130",
+  "ground_a": "52c13f34e41faefdefc856a2a3fda335fcef98b3d7969dfaa0fa189a7f14b61f",
+  "ground_b": "17b2eda75025c37a13862e73b634c2df80b21fafeea95f6d493574c519b34622",
   "decals": "c5b3d9811eb1406f1ae283511707c93d4bc99f2c66e48781505f2b393b00c8a0",
-  "frame": "2ec8ca641f4aa5f95a3bfc86b741706179f10e29a5010ab1ba1dbb5779b210ff",
+  "frame": "3964731104bc1dbbd87977f348ea9b0e61bba2c791014ee662de90c3a619b388",
   "water_field": "9d28348a703507759084f7af7281917015f5bcda9b8c0436e1d366a63e0c9dc2",
   "encoding": "38e250a2e6e9c7e3a038ac83cebb988b86e0bb07f541991f368cb167e5611d94",
   "albedoShader": "20ef9c0b842c3a24395eeaf30ab91e6d710fe25c60592c028ee3e6fdd73f4c6e",
-  "path_dir": "9f65c24f751ff1df44a2ca7d8dda5b822965d1094b69c7f0e60fc16f421be471",
+  "path_dir": "2b69eb166463dc950919bacced24effdf2e476dc262a4e5afeaedc329c0f0a9f",
   "textures": "1cf57bab4340282089d19f548319bb676c85002de0633ee7a47956f251a796d3"
  },
  "side": 1,
- "yaw": 1.5707963267948966,
- "texelZ": 0.07998915401301518
+ "yaw": 1.5707963267948966
 }
