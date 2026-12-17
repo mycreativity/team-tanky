@@ -11,7 +11,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { BUILDINGS, modelName, maskName } = await import('../src/render/model_files.js');
 const { structureMaskNames } = await import('../src/render/structure_view.js');
-const { createBaseView, baseMaskNames } = await import('../src/render/base_view.js');
+const { createBaseView, baseMaskNames, baseModelNames } = await import('../src/render/base_view.js');
 
 test('the building masks the views load (structureMaskNames, baseMaskNames) are exactly the building mask files there are', () => {
   const level = fixtureLevel();
@@ -86,4 +86,57 @@ test('the tank material draws marked metal (_part 7, the buildings): the mask\'s
   const mask = f.indexOf('if (uHasMask > 0.5)'), g = f.indexOf('markedG = mix('), use = f.indexOf('if (vTankMarked > 0.5)');
   assert.ok(mask >= 0 && g > mask && use > g, 'G and B read inside the mask branch, applied to marked metal after the paint');
   assert.match(f, /float markedG = 1\.0, markedWear = 0\.0/, 'without a mask: no change');
+});
+
+// #238: a building with an lod3 has three levels in its THREE.LOD (near, medium from the mid switch, far at 300 m), each switch with a band;
+// one without has the two it had, the far one with no band.
+test('structure view: a model with an lod3 has near, medium and far in its LOD, the medium switch settable; without one two levels as before', async () => {
+  const { createStructureView } = await import('../src/render/structure_view.js');
+  const { LOD_DISTANCE, UNIT_MID_FULL } = await import('../src/render/props_layout.js');
+  const fake = (name) => ({ name, parts: [{ name: 'base', geometry: box(4), matrix: new THREE.Matrix4() }, { name: 'head', geometry: box(1), matrix: new THREE.Matrix4() }] });
+  const loadModel = async (name) => fake(name);
+  const turret = { id: 7, side: 0, kind: 'gunTurret', x: 100, z: 140, heading: 0, hp: 100, built: 1, ruin: false, level: 1, upgrade: 0, length: 4, width: 4, height: 3 };
+  const levelsOf = async (lod3) => {
+    const view = createStructureView(fixtureLevel(), null, { uniforms: {} }, { lod3, loadModel });
+    await new Promise((r) => setTimeout(r, 20)); // the models and masks load
+    view.update([turret], null, 0);
+    const lod = view.group.children.find((o) => o.isLOD);
+    return { view, lod };
+  };
+  const two = await levelsOf({ units: [], buildings: [] });
+  assert.deepEqual(two.lod.levels.map((l) => [l.distance, l.hysteresis]), [[0, 0], [LOD_DISTANCE, 0]]);
+  two.view.setMidDistance(120); // no effect without an lod3
+  assert.equal(two.lod.levels.length, 2);
+  const three = await levelsOf({ units: [], buildings: ['turret_gun'] });
+  assert.deepEqual(three.lod.levels.map((l) => [l.distance, l.hysteresis]), [[0, 0], [UNIT_MID_FULL, 0.05], [LOD_DISTANCE, 0.05]]);
+  assert.ok(three.lod.levels.every((l) => l.object.children.length > 0), 'every level draws its own model');
+  three.view.setMidDistance(120);
+  assert.equal(three.lod.levels[1].distance, 120);
+  three.view.setMidDistance(1000); // kept under the far switch
+  assert.ok(three.lod.levels[1].distance < LOD_DISTANCE);
+  // LOD.update picks by the camera distance: near, medium, far
+  const cam = new THREE.PerspectiveCamera(30, 1, 1, 5000);
+  const here = new THREE.Vector3().setFromMatrixPosition(three.lod.matrixWorld);
+  const at = (d) => { cam.position.set(here.x, here.y + d, here.z + 0.01); cam.lookAt(here); cam.updateMatrixWorld(true); three.lod.update(cam); return three.lod.getCurrentLevel(); };
+  three.view.setMidDistance(120);
+  assert.deepEqual([at(50), at(130), at(310)], [0, 1, 2]);
+});
+
+test('base view: an HQ model with an lod3 has near, medium and far in its LOD; the medium switch is settable', () => {
+  const level = fixtureLevel();
+  level.baseSites = [{ side: 0, x: 100, z: 140, heading: 0, length: 12, width: 16 }];
+  const lod3 = { units: [], buildings: ['base_hq'] };
+  const model = (name) => ({ name, parts: [{ name: 'base', geometry: box(10), matrix: new THREE.Matrix4() }] });
+  const names = baseModelNames(level, lod3);
+  assert.deepEqual(names, [1, 2, 3].map((l) => modelName(BUILDINGS, 'base_hq', l)));
+  assert.deepEqual(baseModelNames(level), [1, 2].map((l) => modelName(BUILDINGS, 'base_hq', l)), 'no lod3 declared: the two files it has');
+  const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {} };
+  const view = createBaseView(stage, level, new Map(names.map((n) => [n, model(n)])), { lod3 });
+  const lod = view.group.children.find((o) => o.isLOD);
+  assert.deepEqual(lod.levels.map((l) => l.hysteresis), [0, 0.05, 0.05]);
+  view.setMidDistance(120);
+  assert.deepEqual(lod.levels.map((l) => l.distance), [0, 120, 300]);
+  // without it (as today): two levels
+  const two = createBaseView(stage, level, new Map(baseModelNames(level).map((n) => [n, model(n)])));
+  assert.deepEqual(two.group.children.find((o) => o.isLOD).levels.map((l) => l.distance), [0, 300]);
 });

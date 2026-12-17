@@ -30,8 +30,10 @@ Sculta is a tool, never a game dependency (GPL-3.0): nothing in `package.json`; 
 | lod0 | hub screens before a match, ~800 px wide on a phone or tablet, turning camera | `assets/models/units/<id>/<id>_lod0.glb` | `<id>_lod0_mask.png`, 1024 px | `HUB_LIMITS` in `tanks.py` (16 000 for the Bison; for a new unit, propose a limit to the owner before you set it) |
 | lod1 | the match model | `<id>_lod1.glb` | `<id>_lod1_mask.png`, 512 px | `LIMITS[kind][0]` |
 | lod2 | far zoom | `<id>_lod2.glb` | uses lod1's mask | `LIMITS[kind][1]` |
+| lod3 | far zoom of a model that declares one (#238); then lod2 is the medium model | `<id>_lod3.glb` | uses lod1's mask | the limit in `LOD3` of `tools/blender/kit/model_files.py` |
 
 - Buildings: the same under `assets/models/buildings/<id>/`, limits in `buildings.py` / `base_hq.py`.
+- **A third level (lod3, #238):** a model has one only when it is declared in two places that `tests/model_files.test.js` keeps equal: `LOD3` in `src/render/model_files.js` (ids per group; the game then loads `lod1`, `lod2`, `lod3` as near, medium, far, and no request is made for a model that is not listed) and `LOD3` in `tools/blender/kit/model_files.py` (`"units/<id>"` or `"buildings/<id>"`: its triangle limit). Then `tanks.py`, `base_hq.py` and `buildings.py` also write and verify `<kind>_far3` (`tank_x_far3`, `base_hq_far3`, `workshop_far3`, `turret_gun_far3`) against that limit. The builders get `far` = 3 for it (any true `far` is the far shape until a builder checks `far == 3`); it is unwrapped into lod2's mask region. Switch distances: `props_layout.js` `unitMidDistanceFor` (medium) and the tanks' switch (far).
 - Shared atlases: `assets/models/units/_shared/digits_lod0.png`, `digits_lod1.png`, `emblems.png`.
 - Buy pictures: `assets/ui/units/<id>.png`, `assets/ui/buildings/<id>.png`.
 - Paths come from `tools/blender/kit/model_files.py` (Python) and `src/render/model_files.js` (game). Do not build paths by hand.

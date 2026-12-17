@@ -32,17 +32,17 @@
 // moves, so the page asks for frames only then (it draws every frame during a match anyway).
 //
 // A three.js LOD swaps the near and the far model at LOD_DISTANCE (300 m), as the props and the
-// tanks do. The buildings never move, so they cast into the cached sun map (stage.staticCaster)
+// tanks do; with an lod3 (model_files.js LOD3, #238) it has a medium level from setMidDistance on. The buildings never move, so they cast into the cached sun map (stage.staticCaster)
 // and the stage redraws that map once they are in place.
 
 import * as THREE from 'three';
 import { lightUniforms } from './props_view.js';
-import { bakeAt, LOD_DISTANCE } from './props_layout.js';
+import { bakeAt, LOD_DISTANCE, UNIT_MID_FULL, midBelowFar } from './props_layout.js';
 import { createTankMaterial } from './tank_view.js';
-import { BUILDINGS, modelName, maskName } from './model_files.js';
+import { BUILDINGS, LOD3, matchModelNames, maskName } from './model_files.js';
 
 const HQ = 'base_hq';
-const HQ_NEAR = modelName(BUILDINGS, HQ, 1), HQ_FAR = modelName(BUILDINGS, HQ, 2), HQ_MASK = maskName(BUILDINGS, HQ, 1);
+const HQ_MASK = maskName(BUILDINGS, HQ, 1);
 import { baseGroundRange, baseDistance } from '../world/level.js';
 import { DOORS, DOOR_COUNT, doorPlane } from '../sim/doors.js';
 import { RULES } from '../sim/rules.js';
@@ -61,9 +61,9 @@ const PANEL_THICK = 0.06, PANEL_COLOUR = 0x1b1d1f; // the dark opening behind a 
 const DOOR_OPEN_SCALE = 0.04; // the rolled-up door's share of its height
 const doorGeometry = (width) => new THREE.BoxGeometry(DOOR_THICK, DOOR_H, width).translate(0, -DOOR_H / 2, 0); // top edge at the origin
 
-/** The models the level's base buildings need: base_hq near and far, or none without base sites. */
-export function baseModelNames(level) {
-  return level.baseSites?.length ? [HQ_NEAR, HQ_FAR] : [];
+/** The models the level's base buildings need: base_hq near and far (and medium with an lod3), or none without base sites. */
+export function baseModelNames(level, lod3 = LOD3) {
+  return level.baseSites?.length ? matchModelNames(BUILDINGS, HQ, lod3) : [];
 }
 
 /** Their paint mask (tools/blender/kit/base_hq.py, load with tank_view.js loadTankMasks): base_hq_mask, or none without base sites. */
@@ -75,16 +75,19 @@ export function baseMaskNames(level) {
  * @param {object} stage createStage's stage (staticCaster, invalidateShadow)
  * @param {object} level the Level (baseSites, heights, bake)
  * @param {Map<string, object|null>} models loadKitModel results by name (baseModelNames()), and the mask textures (baseMaskNames(); null: plain paint)
- * @returns {{group: THREE.Group, setRuin(side, on): void, aim(side, angle): void, update(hqHp, dt?, doors?): void, animating: boolean, dispose(): void}}
+ * @param {object} [opts] `lod3`: model_files.js LOD3's shape, whether base_hq has a third level (only the tests give another)
+ * @returns {{group: THREE.Group, setRuin(side, on): void, aim(side, angle): void, setMidDistance(d): void, update(hqHp, dt?, doors?): void, animating: boolean, dispose(): void}}
  */
-export function createBaseView(stage, level, models) {
+export function createBaseView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'bases';
   const materials = [];
   const part = (name, node) => models.get(name)?.parts.find((p) => p.name === node) ?? null;
-  const near = part(HQ_NEAR, 'base')?.geometry, far = part(HQ_FAR, 'base')?.geometry;
-  if (level.baseSites?.length && (!near || !far)) console.warn('bases: model base_hq is not available; the base buildings are not drawn');
-  if (!near || !far) return { group, setRuin() {}, aim() {}, update() {}, animating: false, dispose() {} };
+  const names = matchModelNames(BUILDINGS, HQ, opts.lod3 ?? LOD3); // near, far; or near, medium, far
+  const bases = names.map((n) => part(n, 'base')?.geometry);
+  if (level.baseSites?.length && !bases.every(Boolean)) console.warn('bases: model base_hq is not available; the base buildings are not drawn');
+  if (!bases.every(Boolean)) return { group, setRuin() {}, aim() {}, setMidDistance() {}, update() {}, animating: false, dispose() {} };
+  let midDistance = UNIT_MID_FULL; // near to medium with an lod3 (setMidDistance); far stays LOD_DISTANCE
   const mask = models.get(HQ_MASK) ?? null;
   /** The launcher of one LOD level: the yaw part at its pivot, the head at the trunnion relative to it (model frame); null parts are left out. */
   const launcherOf = (name) => {
@@ -106,7 +109,8 @@ export function createBaseView(stage, level, models) {
     lod.name = `base ${b.side}`;
     const pivots = [];
     const heads = [];
-    for (const [geometry, distance, name] of [[near, 0, HQ_NEAR], [far, LOD_DISTANCE, HQ_FAR]]) {
+    const levels = names.map((name, i) => [bases[i], i === 0 ? 0 : i === names.length - 1 ? LOD_DISTANCE : midBelowFar(midDistance, LOD_DISTANCE), name]);
+    for (const [geometry, distance, name] of levels) {
       const l = launcherOf(name);
       const node = new THREE.Group();
       const mesh = new THREE.Mesh(geometry, material);
@@ -204,6 +208,11 @@ export function createBaseView(stage, level, models) {
     group,
     setRuin,
     aim,
+    /** The near-to-medium switch in metres of an HQ model with an lod3 (#238; main.js sets props_layout.js unitMidDistanceFor), for every base now and later. */
+    setMidDistance(d) {
+      midDistance = d;
+      if (names.length === 3) for (const b of bySide) if (b) b.lod.levels[1].distance = midBelowFar(d, LOD_DISTANCE);
+    },
     /** True while a garage door is still moving: the page must draw frames. */
     get animating() { return moving; },
     /**

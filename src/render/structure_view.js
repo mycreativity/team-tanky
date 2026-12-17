@@ -24,7 +24,8 @@
 //     at `destroyed`.
 //   - Ruin: the paint darkened (x RUIN_DARK), sunk RUIN_SINK and tilted RUIN_TILT, with a few rubble props
 //     (assets/models/rubble_a, rubble_b) round it; the soot mark is the soot map's.
-//   - LOD at LOD_DISTANCE (300 m), as the props and the bases: beyond it only the box (no scaffold, dust or rubble).
+//   - LOD at LOD_DISTANCE (300 m), as the props and the bases: beyond it only the box (no scaffold, dust or rubble). A model with an
+//     lod3 (model_files.js LOD3, #238) has a medium level from setMidDistance to LOD_DISTANCE, each switch with a 5 % band.
 //   - Ghost: the same box in the side colour, see-through (GHOST_OPACITY), unlit; its footprint outline on the ground
 //     (green, red while refused).
 //   - Selected: the footprint outline in white.
@@ -35,13 +36,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { propsUnder } from '../sim/structures.js';
 import { createHiddenProps } from './hidden_props.js';
-import { LOD_DISTANCE } from './props_layout.js';
+import { LOD_DISTANCE, UNIT_MID_FULL, midBelowFar } from './props_layout.js';
 import { loadKitModel } from './props_view.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
 import { createTankMaterial, createGroundMarks, loadTankMasks } from './tank_view.js';
 import { applyHaze } from './stage.js';
-import { BUILDINGS, STRUCTURE_MODEL, modelName, maskName } from './model_files.js';
+import { BUILDINGS, STRUCTURE_MODEL, LOD3, matchModelNames, maskName } from './model_files.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
@@ -61,6 +62,7 @@ const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // door
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
 const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
 const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (buildings.py ANNEX_TOP 4 m) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
+const LOD_HYSTERESIS = 0.05; // as tank_view.js: the band of a model with three levels
 const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
 
 /** The paint masks the structures load (tools/blender/kit/buildings.py, paint_mask.py): `<model>_mask` per model kind (camo, markings, wear). */
@@ -143,7 +145,11 @@ function mergeAll(list) {
   return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)).setAttribute('normal', new THREE.BufferAttribute(nor, 3)).setIndex(new THREE.BufferAttribute(idx, 1));
 }
 
-export function createStructureView(level, stage = null, terrain = null) {
+/**
+ * @param {object} [opts] `lod3`: model_files.js LOD3's shape, which models have a third level, and `loadModel`: props_view.js loadKitModel's
+ *   shape (only the tests give others)
+ */
+export function createStructureView(level, stage = null, terrain = null, opts = {}) {
   const group = new THREE.Group();
   group.name = 'structures';
   const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -153,10 +159,11 @@ export function createStructureView(level, stage = null, terrain = null) {
   const padMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#5e5242' })); // the levelled pad (t69): packed earth under a building on a slope
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
-  const models = {}; // kind -> {near, far, mask} once both models have loaded (a mask that cannot be loaded is null: the plain paint)
+  let midDistance = UNIT_MID_FULL; // near to medium of a model with an lod3 (setMidDistance); the far switch stays LOD_DISTANCE
+  const models = {}; // kind -> {levels: [near, far] or [near, medium, far], mask} once all its models have loaded (a mask that cannot be loaded is null: the plain paint)
   for (const [k, file] of Object.entries(STRUCTURE_MODEL)) {
-    Promise.all([loadKitModel(modelName(BUILDINGS, file, 1)), loadKitModel(modelName(BUILDINGS, file, 2)), loadTankMasks([maskName(BUILDINGS, file, 1)])])
-      .then(([near, far, masks]) => { if (near && far) models[k] = { near, far, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {});
+    Promise.all([...matchModelNames(BUILDINGS, file, opts.lod3 ?? LOD3).map((n) => (opts.loadModel ?? loadKitModel)(n)), loadTankMasks([maskName(BUILDINGS, file, 1)])])
+      .then((all) => { const masks = all.pop(); if (all.every(Boolean)) models[k] = { levels: all, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {});
   }
   const shared = lightUniforms(level);
   const hidden = createHiddenProps((id, h) => stage?.setPropHidden?.(id, h)); // every prop id hidden through the stage (the items come and go, a drop keeps them hidden)
@@ -206,30 +213,31 @@ export function createStructureView(level, stage = null, terrain = null) {
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor + s.height); // keeps what lies below the rising cut
     const model = models[s.kind];
     let near, farNode, mesh, far, casters, materials, ws = null, tu = null;
+    let mids = []; // the medium level's group of a model with an lod3
     if (model) {
       const plane2 = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor); // lvl2's own rising cut
       const bake = bakeAt(level, s.x, s.z);
       // the building's and lvl2's (masked), and the code-made Rocket rack's (no texture coordinates: the plain paint), on lvl2's clip planes
       materials = [createTankMaterial(shared, s.side, model.mask), createTankMaterial(shared, s.side, model.mask), createTankMaterial(shared, s.side)];
       materials.forEach((m, i) => { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = i ? [plane, plane2] : [plane]; m.clipShadows = true; });
-      const n = modelParts(model.near, materials[0], materials[1]), f = modelParts(model.far, materials[0], materials[1]);
-      near = n.group; farNode = f.group;
-      casters = [n.byName.base, f.byName.base].filter(Boolean);
+      const lv = model.levels.map((m) => modelParts(m, materials[0], materials[1])), n = lv[0];
+      near = n.group; farNode = lv[lv.length - 1].group; mids = lv.slice(1, -1).map((p) => p.group);
+      casters = lv.map((p) => p.byName.base).filter(Boolean);
       if (STRUCTURES[s.kind]?.gun) { // a turret: its head turns (a mover, never in the cached sun map)
-        const heads = [n.byName.head, f.byName.head].filter(Boolean);
+        const heads = lv.map((p) => p.byName.head).filter(Boolean);
         tu = { heads, base: heads.map((h) => h.position.clone()), yaw: s.turret ?? s.heading, pitch: IDLE_PITCH, wantPitch: IDLE_PITCH, shotAt: -Infinity, recoil: 0, rocket: s.kind === 'rocketTurret', movers: [] };
       } else {
         const yard = new THREE.Mesh(scaffoldGeometry(YARD.length, YARD.width, YARD.height).translate(0, 0, YARD.v), scaffoldMat);
         yard.visible = false;
         near.add(yard);
-        const rack = [false, true].map((isFar) => { // story 01: the Rocket rack (level 3), on both models
-          const m = new THREE.Mesh(rackGeo(isFar), materials[2]); // the plain paint (no mask)
+        const rack = lv.map((p, i) => { // story 01: the Rocket rack (level 3), on every model (the far one's: the frame and the pods)
+          const m = new THREE.Mesh(rackGeo(i > 0), materials[2]); // the plain paint (no mask)
           m.position.set(RACK.u, RACK.y, YARD.v);
           m.visible = false; m.castShadow = false; m.receiveShadow = true;
-          (isFar ? farNode : near).add(m);
+          p.group.add(m);
           return m;
         });
-        ws = { plane2, lvl2: [n.byName.lvl2, f.byName.lvl2].filter(Boolean), arm: n.byName.crane_arm ?? null, yard, rack, look: '',
+        ws = { plane2, lvl2: lv.map((p) => p.byName.lvl2).filter(Boolean), arm: n.byName.crane_arm ?? null, yard, rack, look: '',
           doors: DOOR_PARTS.map((name) => ({ mesh: n.byName[name] ?? null, open: 0 })), swingT: 0 };
       }
     } else {
@@ -246,7 +254,9 @@ export function createStructureView(level, stage = null, terrain = null) {
     dust.frustumCulled = false;
     near.add(scaffold);
     const lod = new THREE.LOD();
-    lod.addLevel(near, 0); lod.addLevel(farNode, LOD_DISTANCE);
+    lod.addLevel(near, 0);
+    for (const m of mids) lod.addLevel(m, midBelowFar(midDistance, LOD_DISTANCE), LOD_HYSTERESIS); // an lod3: near, medium, far, each switch with a band
+    lod.addLevel(farNode, LOD_DISTANCE, mids.length ? LOD_HYSTERESIS : 0);
     frame(lod, s, floor);
     group.add(lod, dust);
     // The ground it clears (t69): the felled trees and small props under it are hidden, a pad of earth fills the slope below its floor.
@@ -261,7 +271,7 @@ export function createStructureView(level, stage = null, terrain = null) {
       pad.receiveShadow = true;
       group.add(pad);
     }
-    const it = { pad, cleared, lod, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu };
+    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu };
     if (stage) it.unmove = stage.addMover(lod);
     return it;
   }
@@ -463,6 +473,11 @@ export function createStructureView(level, stage = null, terrain = null) {
       frame(ghost, f, baseGroundRange(level, f)[1]);
       ghostMat.color.set(bad ? '#e0503c' : SIDES[side]?.mark ?? '#ffffff');
       drawOutline(ghostLine, f, bad ? RED : GREEN);
+    },
+    /** The near-to-medium switch in metres of a model with an lod3 (#238; main.js sets props_layout.js unitMidDistanceFor), for every building now and later. */
+    setMidDistance(d) {
+      midDistance = d;
+      for (const it of items.values()) if (it.mid) it.lod.levels[1].distance = midBelowFar(d, LOD_DISTANCE);
     },
     /** Empties everything (a new match: ids repeat). */
     reset() {

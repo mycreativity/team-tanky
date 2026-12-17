@@ -539,7 +539,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   const play = {
-    tanks, selection, view, client, combat,
+    tanks, structView, selection, view, client, combat,
     /** The match HUD (main.js sets it): shown or put away by the lobby state from then on. */
     get hud() { return hud; },
     set hud(h) { hud = h; showLobby(); },
