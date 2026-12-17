@@ -209,6 +209,18 @@ test('a Plant it has seen is the first goal of a strike when its fall switches s
   assert.ok(!goals(hidden).includes(hidden.plant.id), 'never seen: never named');
 });
 
+test('on a strike the Beetle shells the building the strike goes for, out of reach of the HQ\'s launcher', () => {
+  const m = staged();
+  const foe = hqOf(m, 1);
+  foe.seen[0] = true;
+  for (const [kind, x, z] of [['mortar', 250, 141], ['light', 330, 150], ['light', 330, 132], ['light', 326, 141]]) m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x, z, heading: 0 }));
+  const beetle = m.tanks.find((t) => t.kind === 'mortar');
+  let nearest = Infinity, hit = false;
+  play(m, 60, () => { nearest = Math.min(nearest, Math.hypot(beetle.x - foe.x, beetle.z - foe.z)); hit ||= beetle.hp < RULES.mortar.hp; return false; }, createBotDriver(createBot(0, { seed: 3 })));
+  assert.ok(nearest >= 45 && nearest <= 62, `the Beetle came to ${nearest.toFixed(0)} m from the enemy HQ`);
+  assert.ok(!hit, 'and was never hit there');
+});
+
 test('a Badger in the way that hangs on one cable in sight: the Jackals cut the cable, and it falls silent', () => {
   const at = enemyBase();
   const { m, badger } = at;

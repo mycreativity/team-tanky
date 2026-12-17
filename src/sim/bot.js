@@ -103,7 +103,7 @@
 // is no combat tank here (no muster slot, strike, focus or defence order, not in the `combat` / `fighting` / `foeGuns` facts): it fires
 // by itself at what its side sees. Each think, in this order: an enemy unit or building within RULES.mortar.minRange + BEETLE_FLEE m (it
 // never fires that close) sends it away to BEETLE_CLEAR m from it; else, with a Mule out and no strike on, it escorts the nearest one, holding
-// BEETLE_ESCORT m behind it (on the Mule's home side); else, with an enemy Badger (gun turret) seen, it holds BEETLE_SIEGE m from it behind its own
+// BEETLE_ESCORT m behind it (on the Mule's home side); else, with an enemy Badger (gun turret) seen, or the building a strike goes for, it holds BEETLE_SIEGE m from it behind its own
 // unit nearest the turret, never within a seen Hornet's or the enemy HQ launcher's reach (the spotter: its side must see the turret for it to fire); else it holds BEHIND_MUSTER m behind the muster.
 // The Lynx (issue #140, schema version 4): the model buys it (buy_lynx); it is a combat tank like the Jackal (muster, strike, focus,
 // defence, retreat), with one rule of its own (lynxHold): it outranges a Badger (48 m against 45 m, both measured from the turret's
@@ -153,7 +153,7 @@ import { aimScorer, bestAim } from './artillery.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
 const OPENING = 2, OPENING_FOR = 240; // Jackals it buys before anything else the Workshop makes, and the seconds of the match in which it holds to that
-const FORCE = [2, 6], FORCE_AT = [240, 600]; // fighting units it strikes with by rule: the first number until the first time (raids), growing to the second at the second
+const FORCE = [2, 6], FORCE_AT = [240, 450]; // fighting units it strikes with by rule: the first number until the first time (raids), growing to the second at the second
 const forceAt = (now) => Math.round(FORCE[0] + (FORCE[1] - FORCE[0]) * Math.max(0, Math.min(1, (now - FORCE_AT[0]) / (FORCE_AT[1] - FORCE_AT[0]))));
 const STRIKE_LEFT = 2; // a strike ends with fewer of its units left
 const SPARE = 150000; // money it does not leave idle (spareBuy)
@@ -958,10 +958,11 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         inBand = d >= BEETLE_ESCORT[0] && d <= BEETLE_ESCORT[1] && behind > 0.5 * d;
         why = 'beetle-escort';
       }
-      if (!goal && badgers.length) {
-        // Siege: out of a Badger's reach, behind its own unit nearest the turret (the spotter), so its side sees what it shells; never
+      const prey = striking ? liveStructure(match, strikeTarget) : null, besieged = badgers.length ? badgers : prey ? [prey] : [];
+      if (!goal && besieged.length) {
+        // Siege of a turret, or of the strike's goal (issue #237: without it few strikes end a match): out of a Badger's reach, behind its own unit nearest the turret (the spotter), so its side sees what it shells; never
         // where a seen Hornet or the enemy HQ's launcher reaches (range plus the full height bonus).
-        const k = nearestOf(badgers, t), spot = nearestOf(helpers, k);
+        const k = nearestOf(besieged, t), spot = nearestOf(helpers, k);
         const dir = spot && distTo(spot, k) > 1 ? unit(spot.x - k.x, spot.z - k.z, 1, 0) : unit(home.x - k.x, home.z - k.z, 1, 0);
         const mid = (BEETLE_SIEGE[0] + BEETLE_SIEGE[1]) / 2;
         const g = { x: k.x + dir.x * mid - dir.z * off, z: k.z + dir.z * mid + dir.x * off };
