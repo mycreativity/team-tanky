@@ -253,8 +253,8 @@ export function createMatchHud({ onRematch } = {}) {
         end.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]); // the statistics' column marks
         end.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
       });
-      set('goalSide', side === 1 ? 1 : 0, (v) => { // a number key: nothing allocated per frame
-        const o = openingText(v);
+      set('opening', who.you.name + '\n' + who.enemy.name + (side === 1 ? 1 : 0), () => { // a string key, built only here: the names change rarely
+        const o = openingText(side === 1 ? 1 : 0, who.you.name, who.enemy.name);
         bannerName.textContent = o.name;
         bannerGoal.textContent = o.goal;
       });
