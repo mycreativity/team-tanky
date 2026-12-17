@@ -22,6 +22,9 @@
 //   - 'destroyed': one lost for the victim's side and one destroyed for the other. Counted from
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
 //     other's lost;
+// `damageDone` (#269) is the health the side really took off enemy units and buildings: no more than was left, nothing for hits on
+// its own units. combat.js counts it where the health goes down (countDamage), as a 'hit' event does not say how much was left. It
+// never goes to a page before the result (protocol.js statsOf): it would tell of hits in the fog.
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result.
 
 import { UNIT_KINDS } from './kinds.js';
@@ -31,7 +34,13 @@ const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0 }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0 }));
+}
+
+/** `side` is about to take `amount` off the health of `victim` (a unit or a building). */
+export function countDamage(match, side, victim, amount) {
+  if (!match.stats?.[side] || victim.side === side) return;
+  match.stats[side].damageDone = (match.stats[side].damageDone ?? 0) + Math.max(0, Math.min(amount, victim.hp));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */

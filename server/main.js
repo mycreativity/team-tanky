@@ -10,6 +10,7 @@
 //
 // The players of the journey (#268, server/journey/): PLAYERS_DB (default <repo>/data/players.db; 'off': none) is their file, on the same
 // persistent volume in production (PLAYERS_DB=/data/players.db, set in the Dockerfile).
+// Their battles (#269, server/journey/manager.js) run next to the lobby's match, each in a room of its own: at most BATTLE_CAP at once.
 //
 // A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
 // (src/sim/bot.js, seeded like the match), see server/lobby.js.
@@ -46,7 +47,8 @@
 // connection would get nothing but fulls.)
 // SIGTERM and SIGINT close every WebSocket with 1001 'going away' (a redeploy, not a network
 // blip: the client reloads once the server is back), then exit (node runs as PID 1 in the
-// container).
+// container). Before that the battles of the journey end without a defeat and their results are stored (#269), in the first
+// moments of close(): `docker stop` kills after 10 s, Coolify after 30 s by default, and we force the exit after 3 s.
 
 import http from 'node:http';
 import path from 'node:path';
@@ -56,6 +58,7 @@ import { serveStatic } from './static.js';
 import { handleAppRequest, lazyManifest } from './app_bundle.js';
 import { createLobby } from './lobby.js';
 import { addressOf, createJourney, openStore } from './journey/index.js';
+import { CAP } from './journey/manager.js';
 import { createGameLog, gameLogPath, handleGamesRequest } from './game_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import crypto from 'node:crypto';
@@ -81,6 +84,23 @@ const CLOSE_GRACE_MS = 500; // on shutdown, how long clients get to answer the c
 const KEEP_ALIVE_MS = 95000; // HTTP keep-alive: longer than Traefik keeps idle connections (90 s)
 
 const defaultMonotonic = () => performance.now() / 1000;
+
+/**
+ * GET /load.json (#269): how long a step of the battles takes, by the number of battles running in it, over the last minutes
+ * (manager.load()), with the cap, SIM_DT and the budget of the battles in ms: half a step, the rest is for today's lobby, the sockets
+ * and the garbage collector. Figures only: no names, ids or secrets. Without the journey `battles` is
+ * null and so are the figures.
+ */
+export function handleLoadRequest(req, res, battles) {
+  let pathname;
+  try { pathname = new URL(req.url, 'http://x').pathname; } catch { return false; }
+  if (pathname !== '/load.json') return false;
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return true; }
+  const body = JSON.stringify({ simDt: SIM_DT, budgetMs: Math.round(SIM_DT * 5e4) / 100, ...(battles ? battles.load() : { cap: 0, rooms: 0, windowSeconds: 0, byBattles: [] }) });
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(req.method === 'HEAD' ? undefined : body);
+  return true;
+}
 
 /**
  * The match loop: steps `lobby` at SIM_DT by the clock `monotonic()` (seconds) through
@@ -176,21 +196,23 @@ export function createSend(log = () => {}) {
  * `mode` ('duel'), `seed` (a number for every match; else random per match), `now` (seconds,
  * for the leaving rule; monotonic by default), `monotonic` (seconds, for the match loop and
  * the rate limit), `heartbeatMs`, `botWait` (seconds before a lone player plays the computer;
- * null: never), `log`, `random` (the first player's side: < 0.5 is west).
+ * null: never), `battles` (options for server/journey/manager.js: `cap`, `botAfter`), `log`, `random` (the first player's side: < 0.5 is west).
  * Resolves {port, lobby, close()} once listening.
  */
 export async function startServer({
   port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null, opening = true,
   monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random, gameLogFile = null,
-  rulesDir = null, adminToken = null, playersFile = null,
+  rulesDir = null, adminToken = null, playersFile = null, battles = {},
 } = {}) {
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
   const makeBot = (side) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
   // Published rules (t39, server/rules_store.js): a new match gets RULES = defaults + the latest published diff;
   // `applied` stays what the running match was made with, whatever is published meanwhile. Off (the tests'
-  // default) when no rulesDir is given: RULES is then left alone. RULES is process-global, so this only works
-  // because the lobby holds one match at a time: a second concurrent match would share the first's rules.
+  // default) when no rulesDir is given: RULES is then left alone. RULES is one object for the whole process and several
+  // matches run in it (#269), each on the version it started with: useRules() puts a version into RULES before anything of its match
+  // runs (a step, a message, a tick). All of that is synchronous, so nothing comes in between; it costs something only while two
+  // versions are in play. `inUse` is the version in RULES now; nothing else on the server may write to RULES.
   // `version` is "<boot id>.<id>": ids restart from the history on a new boot, the boot id keeps clients from
   // mistaking a different history for the one they already applied.
   const store = rulesDir ? createRulesStore({ dir: rulesDir, log }) : null;
@@ -201,21 +223,33 @@ export async function startServer({
     token = null;
   }
   let applied = null;
+  let inUse = null;
+  const useRules = (v) => {
+    if (!v || v.version === inUse) return;
+    inUse = null; // a setRules that fails half way leaves neither
+    setRules(RULES, DEFAULTS, v.diff);
+    inUse = v.version;
+  };
   const rulesOf = (v) => ({ version: `${boot}.${v?.id ?? 0}`, diff: v?.diff ?? {} });
   const rulesInfo = store ? () => (lobby.state === 'idle' || !applied ? rulesOf(store.current()) : applied) : null;
-  const makeMatch = (name) => {
+  /** A match on the rules that are in RULES now. */
+  const newMatch = (name) => {
     const lvl = all.get(name);
     if (!lvl) throw new Error(`no level ${name} on this server`); // the lobby checks names with hasLevel
+    return createMatch(lvl, buildNavGrid(lvl), { mode, opening, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+  };
+  const makeMatch = (name) => {
     const next = store ? rulesOf(store.current()) : null;
-    if (next) setRules(RULES, DEFAULTS, next.diff);
-    const match = createMatch(lvl, buildNavGrid(lvl), { mode, opening, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+    useRules(next);
+    const match = newMatch(name);
     if (next) applied = next; // only once the match exists: a failed createMatch leaves the previous `applied`
     return match;
   };
 
   const send = createSend(log);
+  const gameLog = createGameLog(gameLogFile, log);
   const lobby = createLobby({
-    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog: createGameLog(gameLogFile, log), random, defaultLevel: levelName, hasLevel: (name) => all.has(name), rulesInfo,
+    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog, random, defaultLevel: levelName, hasLevel: (name) => all.has(name), rulesInfo,
     closeConn: (conn) => { try { conn.ws.close(1001, 'new version'); } catch { conn.ws.terminate(); } }, // an old page reloads (lobby.js, issue #32)
   });
   const guard = (what, fn) => {
@@ -227,7 +261,11 @@ export async function startServer({
   };
 
   const playerStore = await openStore(playersFile, { log }); // #268: never throws; without a store only the journey is off
-  const journey = createJourney({ players: playerStore.players, send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null });
+  const journey = createJourney({ players: playerStore.players, send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
+    battles: {
+      createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, others: () => (lobby.state === 'playing' ? 1 : 0),
+      rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,
+    } });
 
   const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
@@ -235,6 +273,7 @@ export async function startServer({
     try { if (handleRulesRequest(req, res, rulesApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (handleGamesRequest(req, res, { file: gameLogFile, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
+    if (handleLoadRequest(req, res, journey.battles)) return;
     serveStatic(req, res, root);
   });
   server.keepAliveTimeout = KEEP_ALIVE_MS;
@@ -268,7 +307,7 @@ export async function startServer({
         if (taken) { if (!conn.inJourney) { conn.inJourney = true; lobby.close(conn); } return; }
       }
       const msg = parseClientMessage(text);
-      if (msg) { conn.inLobby = true; guard('message', () => lobby.message(conn, msg)); }
+      if (msg) { conn.inLobby = true; guard('message', () => { useRules(applied); lobby.message(conn, msg); }); }
     });
     ws.on('close', () => guard('close', () => { if (conn.inJourney) journey.close(conn); else lobby.close(conn); }));
     guard('open', () => lobby.open(conn));
@@ -283,7 +322,13 @@ export async function startServer({
     }
   }, heartbeatMs);
 
-  const stopLoop = startLoop(lobby, { monotonic, guard });
+  // Two loops: today's lobby, and all the rooms of the journey together. Each puts its own rules into RULES first.
+  const stopLoop = startLoop({
+    get state() { return lobby.state; },
+    step() { useRules(applied); lobby.step(); },
+    tick() { useRules(applied); lobby.tick(); },
+  }, { monotonic, guard });
+  const stopBattles = journey.battles ? startLoop(journey.battles, { monotonic, guard }) : () => {};
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -300,7 +345,9 @@ export async function startServer({
     levels: all,
     async close() {
       stopLoop();
+      stopBattles();
       clearInterval(heartbeat);
+      guard('stop', () => journey.battles?.stop()); // first of all: results are stored and sent before any socket closes
       // 1001 'going away' first, so a client can tell a restart from a dropped network; who
       // has not answered within CLOSE_GRACE_MS is cut off.
       const open = [...wss.clients];
@@ -336,8 +383,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       console.error(`BOT_WAIT must be seconds or 'off', not ${wait}`);
       process.exit(1);
     }
+    const cap = process.env.BATTLE_CAP ? Number(process.env.BATTLE_CAP) : CAP;
+    if (!Number.isInteger(cap) || cap < 1) {
+      console.error(`BATTLE_CAP must be a whole number from 1, not ${process.env.BATTLE_CAP}`);
+      process.exit(1);
+    }
     const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait, gameLogFile: gameLogPath(),
       rulesDir: process.env.RULES_DIR || path.join(ROOT, 'data', 'rules'), adminToken: process.env.ADMIN_TOKEN || null,
+      battles: { cap },
       playersFile: process.env.PLAYERS_DB === 'off' ? null : process.env.PLAYERS_DB || path.join(ROOT, 'data', 'players.db') });
     let closing = false;
     const shutdown = (signal) => {
