@@ -1,0 +1,135 @@
+// The answers to the asks of the player journey (#268; the messages: src/net/journey_protocol.js). An ask only says what a player wants;
+// what may be is decided here, from the store and the catalog. #269, #270 and #282 add their own to `answers` (createAnswers `more`).
+
+import { loadoutError } from '../../src/net/journey_protocol.js';
+import { stickerOf, camoOf } from '../../src/journey/data/looks.js';
+import { callSign, judge, suggest } from './names.js';
+
+/**
+ * How often: each is {burst, per: seconds for one more}. `conn` counts for one connection, `address` for everybody behind one address
+ * (a house, a school), so that is wide. Typing a name sends a check per pause: some 10 for one name.
+ */
+export const LIMITS = {
+  create: { conn: { burst: 3, per: 60 }, address: { burst: 20, per: 180 } }, // 20 new players at once, then 20 an hour
+  name: { conn: { burst: 20, per: 1 }, address: { burst: 60, per: 0.25 } },
+  write: { conn: { burst: 20, per: 0.3 } }, // a write waits for the disk, and the battles run in the same process
+};
+
+/** A store of allowances by key: take(key, {burst, per}) is false when there is none left. `now()` in seconds. Full ones are forgotten. */
+export function createLimiter(now, max = 20000) {
+  const left = new Map(); // key -> {n, at}
+  return {
+    take(key, { burst, per }) {
+      const t = now();
+      const was = left.get(key);
+      const n = was ? Math.min(burst, was.n + (t - was.at) / per) : burst;
+      if (n < 1) return false;
+      left.delete(key); // to the end: the first in the map was used longest ago
+      left.set(key, { n: n - 1, at: t });
+      if (left.size > max) left.delete(left.keys().next().value);
+      return true;
+    },
+    get size() { return left.size; },
+  };
+}
+
+/** The player as the page gets it (journey_protocol.js Player): what is kept but not used on any screen yet stays here. */
+export function toPlayer({ stickerColour, settings, ...player }) { return player; }
+
+/**
+ * answer(c, msg): carries out a parsed ask of connection `c` {id: the player's id or null, token, address} and returns the answer without
+ * type and id. `c.id` is set by player.create. `changed` in it (taken off by server/journey/index.js) says that the player is new to its
+ * other connections. `more`: {do: (c, args, tools) => answer} for the parts after #268.
+ */
+export function createAnswers({ players, now, random = Math.random, limits = LIMITS, more = {} }) {
+  const limiter = createLimiter(now);
+  const allowed = (c, what) => {
+    const { conn, address } = limits[what];
+    c.allow ??= createLimiter(now, 100);
+    return c.allow.take(what, conn) && (!address || limiter.take(`${what} ${c.address}`, address));
+  };
+  const isFree = (name) => players.idByName(name) === null;
+  const taken = (name) => ({ error: 'taken', names: suggest(name, isFree, random) });
+  /** players.change as an answer. */
+  const change = (c, fn) => {
+    if (!allowed(c, 'write')) return { error: 'rate' };
+    const out = players.change(c.id, fn);
+    return out.error ? out : { player: toPlayer(out.player), changed: out.changed };
+  };
+  const tools = { players, change, allowed, toPlayer };
+
+  const answers = {
+    'player.get': (c) => ({ player: toPlayer(players.read(c.id)) }),
+
+    'player.create': (c, { name }) => {
+      if (c.id !== null) return { error: 'exists', player: toPlayer(players.read(c.id)) };
+      let good = null;
+      if (name !== undefined) {
+        good = judge(name);
+        if (good.error) return good;
+        if (!isFree(good.name)) return allowed(c, 'name') ? taken(good.name) : { error: 'rate' };
+      }
+      if (!allowed(c, 'create')) return { error: 'rate' };
+      const out = players.create({ token: c.token, name: good?.name ?? callSign(isFree, random), setup: good ? 'look' : 'name' });
+      if (out.error === 'taken') return good ? taken(good.name) : { error: 'server' };
+      c.id = out.player?.id ?? players.idOf(c.token); // 'exists': another connection with this token was first
+      return { ...(out.error && { error: out.error }), player: toPlayer(players.read(c.id)), changed: !out.error };
+    },
+
+    'name.check': (c, { name }) => {
+      if (!allowed(c, 'name')) return { error: 'rate' };
+      const good = judge(name);
+      if (good.error) return good;
+      const owner = players.idByName(good.name);
+      return owner === null || owner === c.id ? { free: true } : taken(good.name);
+    },
+
+    'name.set': (c, { name }) => {
+      if (!allowed(c, 'name')) return { error: 'rate' };
+      const good = judge(name);
+      if (good.error) return good;
+      return change(c, (p) => {
+        const owner = players.idByName(good.name);
+        if (owner !== null && owner !== p.id) return taken(good.name);
+        p.name = good.name;
+        if (p.setup === 'name') p.setup = 'look';
+        return null;
+      });
+    },
+
+    'loadout.set': (c, { loadout }) => change(c, (p) => {
+      const error = loadoutError(loadout, p.units);
+      if (error) return { error };
+      p.loadout = [...loadout];
+      return null;
+    }),
+
+    'look.set': (c, { sticker, camo }) => {
+      if (sticker === undefined && camo === undefined) return { error: 'bad' };
+      if ((sticker !== undefined && !stickerOf(sticker)) || (camo !== undefined && !camoOf(camo))) return { error: 'unknown' };
+      return change(c, (p) => {
+        if ((sticker !== undefined && !p.stickers.includes(sticker)) || (camo !== undefined && !p.camos.includes(camo))) return { error: 'locked' };
+        if (sticker !== undefined) p.sticker = sticker;
+        if (camo !== undefined) p.camo = camo;
+        return null;
+      });
+    },
+
+    'setup.done': (c, { what }) => change(c, (p) => {
+      if (what === 'look') p.setup = 'done';
+      else if (p.setup === 'name') p.setup = 'look';
+    }),
+
+    'news.seen': (c, { what }) => change(c, (p) => { p.news[what] = false; }),
+    ...more,
+  };
+  const WITHOUT_PLAYER = new Set(['player.create', 'name.check']);
+
+  return (c, msg) => {
+    if (msg.error) return { error: msg.error };
+    if (!Object.hasOwn(answers, msg.do)) return { error: 'unknown-ask' };
+    if (c.id === null) c.id = players.idOf(c.token); // made on another connection since this one's hello
+    if (c.id === null && !WITHOUT_PLAYER.has(msg.do)) return { error: 'no-player' };
+    return answers[msg.do](c, msg.args, tools);
+  };
+}
