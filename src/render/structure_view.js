@@ -69,7 +69,7 @@ const MODEL_FILES = Object.entries(STRUCTURE_MODEL).filter(([kind]) => kind !== 
 
 /** The paint masks the structures load (tools/blender/kit/buildings.py, paint_mask.py): `<model>_mask` per model kind (camo, markings, wear). */
 export function structureMaskNames() {
-  return MODEL_FILES.map(([, id]) => maskName(BUILDINGS, id, 1));
+  return [...new Set(MODEL_FILES.map(([, id]) => maskName(BUILDINGS, id, 1)))]; // two kinds may share a model
 }
 
 /** The four corners {x, z} of footprint `f` ({x, z, heading, length, width}), grown by `grow` metres. */
