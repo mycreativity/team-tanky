@@ -1,0 +1,56 @@
+# Block-out of the upgraded Mule (#250, part of #223; design: wiki Spec-2026-12-17-repair-platform-design): the Mule that may build turrets.
+# The plain Mule (mule_blockout.sculta, #239) with every part and pivot the same, except the two arms, and more on top: all that the upgrade changes
+# stands under "the upgrade" at the end. 6.2 x 3.9 m. Frame: Z up, metres, the ground at z = 0, the front +X. Colours muted after #240.
+# The idea: the same truck with shoulders: two arms about 1.5 times as thick, each behind a big pale slab of armour with a hood, that stands out over the side, and a
+# second, higher set of beacons.
+# Movers as on the plain one: arm_torch, arm_gripper (yaw at the foot, the shield turns with it: at work the shields face forward) > *_upper > *_fore.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def tyre(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, 0.3 * w), (0.86 * r, w / 2), (0, w / 2)], segs=12)
+
+# six big wheels, hubs outward
+p1_wheels = [tyre(0.56, 0.5) | rot(s * -90, 0, 0) | move(x, s * 1.33, 0.56) for (x, s) in [(2.1, 1), (2.1, -1), (-0.95, 1), (-0.95, -1), (-2.25, 1), (-2.25, -1)]] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p5_hubs = cyl(0.27, 0.3, segs=8, axis=y, at=[(2.1, 1.45, 0.56), (2.1, -1.45, 0.56), (-0.95, 1.45, 0.56), (-0.95, -1.45, 0.56), (-2.25, 1.45, 0.56), (-2.25, -1.45, 0.56)]) | mat("p5_hub", color=(0.56, 0.55, 0.47))
+# the frame and the steel load bed; the tool lockers between the wheels
+p5_frame = [box(4.9, 1.7, 0.5, at=(0.45, 0, 0.8)), box(1.1, 0.25, 0.4, at=(-2.5, 0.83, 0.9)), box(1.1, 0.25, 0.4, at=(-2.5, -0.83, 0.9))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_bed = box(2.9, 3.1, 0.18, at=(-0.55, 0, 1.21)) | mat("p0_bed", color=(0.38, 0.40, 0.42))
+p0_bed_rear = box(1.1, 0.75, 0.18, at=[(-2.5, 1.17, 1.21), (-2.5, -1.17, 1.21)]) | mat("p0_bed", color=(0.38, 0.40, 0.42))
+p4_lockers = box(1.5, 0.5, 0.75, at=[(0.6, 1.3, 0.72), (0.6, -1.3, 0.72)]) | mat("p4_fit", color=(0.52, 0.48, 0.33))
+# the armoured cab
+p0_cab = slab_y([(0.95, 1.15), (3.0, 1.15), (3.1, 1.4), (2.85, 1.65), (2.3, 2.45), (2.15, 2.55), (1.05, 2.55), (0.95, 2.45)], -1.45, 1.45) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_nose = slab_y([(1.6, 0.6), (2.85, 0.6), (3.05, 0.9), (3.0, 1.2), (1.6, 1.2)], -1.02, 1.02) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_windscreen = slab_y([(2.84, 1.72), (2.88, 1.75), (2.4, 2.45), (2.34, 2.43)], -1.2, 1.2) | mat("p5_cglass", color=(0.16, 0.21, 0.22))
+p5_side_glass = box(0.8, 2.96, 0.45, at=(1.65, 0, 2.15)) | mat("p5_cglass", color=(0.16, 0.21, 0.22))
+p5_lamps = box(0.12, 0.35, 0.2, at=[(3.06, 1.1, 1.3), (3.06, -1.1, 1.3)]) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p5_beacon_bar = box(0.3, 1.5, 0.1, at=(1.3, 0, 2.6)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_beacons = cyl(0.15, 0.26, segs=8, at=[(1.3, 0.6, 2.76), (1.3, -0.6, 2.76)]) | mat("p5_amber", color=(0.88, 0.58, 0.16))
+# the cable drum at the rear: dark cable between two pale flanges
+p1_reel_cable = cyl(0.52, 1.2, segs=14, axis=y, at=(-2.54, 0, 1.28)) | mat("p1_rubber", color=(0.13, 0.13, 0.13)) | group("reel", pivot=(-2.54, 0, 1.28))
+p5_reel_flanges = cyl(0.64, 0.1, segs=14, axis=y, at=[(-2.54, 0.62, 1.28), (-2.54, -0.62, 1.28)]) | mat("p7_pale", color=(0.75, 0.73, 0.68)) | group("reel")
+# the crane: a slim post on its turntable, a counterweight just clear of the drum; the jib, the cable and the hook block
+p7_crane_post = [cyl(0.63, 0.2, segs=12, at=(-1.25, 0, 1.4)), box(0.8, 0.95, 0.85, at=(-1.2, 0, 1.9))] | mat("p7_yellow", color=(0.66, 0.53, 0.25)) | group("turret", pivot=(-1.25, 0, 1.3))
+p5_crane_weight = box(0.5, 1.25, 0.46, at=(-1.83, 0, 2.2)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret")
+p7_jib = [slab_y([(-1.1, 1.75), (-0.85, 1.62), (1.95, 4.08), (1.95, 4.32), (1.75, 4.34)], y, y + 0.16) for y in [-0.36, 0.2]] + [box(0.2, 0.5, 0.2, at=(x, 0, z)) for (x, z) in [(-0.3, 2.36), (0.7, 3.25), (1.75, 4.2)]] | mat("p7_yellow", color=(0.66, 0.53, 0.25)) | group("turret/gun", pivot=(-0.95, 0, 1.85))
+p5_hook_cable = box(0.07, 0.07, 1.0, at=(2.0, 0, 3.75)) | mat("p5_dark", color=(0.10, 0.11, 0.11)) | group("turret/gun")
+p5_hook_block = box(0.3, 0.34, 0.36, at=(2.0, 0, 3.2)) | mat("p7_red", color=(0.55, 0.27, 0.22)) | group("turret/gun")
+# ---- the upgrade ----
+# the second beacon: a bar with two lamps on a mast on the crane's counterweight
+p5_beacon2_mast = [box(0.14, 0.14, 0.8, at=(-1.83, 0, 2.8)), box(0.3, 1.3, 0.12, at=(-1.83, 0, 3.22))] | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("turret")
+p5_beacons2 = cyl(0.22, 0.36, segs=8, at=[(-1.83, 0.48, 3.46), (-1.83, -0.48, 3.46)]) | mat("p5_amber", color=(0.88, 0.58, 0.16)) | group("turret")
+# the torch arm, heavy
+p5_arm_torch_foot = cyl(0.44, 0.5, segs=10, at=(0.4, 1.08, 1.53)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("arm_torch", pivot=(0.4, 1.08, 1.3))
+p7_arm_torch_upper = box(0.56, 0.5, 1.55, at=(0, 0, 0.55)) | rot(0, 8, 0) | move(0.4, 1.08, 1.8) | mat("p7_yellow", color=(0.66, 0.53, 0.25)) | group("arm_torch/arm_torch_upper", pivot=(0.4, 1.08, 1.8))
+p5_arm_torch_elbow = cyl(0.34, 0.66, segs=10, axis=y, at=(0.59, 1.08, 3.05)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("arm_torch/arm_torch_upper")
+p7_arm_torch_fore = box(1.9, 0.48, 0.5, at=(-0.9, 0, 0)) | rot(0, -30, 0) | move(0.59, 1.08, 3.05) | mat("p7_yellow", color=(0.66, 0.53, 0.25)) | group("arm_torch/arm_torch_upper/arm_torch_fore", pivot=(0.59, 1.08, 3.05))
+p0_arm_torch_shield = [slab_y([(-0.75, 1.3), (0.8, 1.3), (1.05, 1.6), (1.05, 3.1), (0.85, 3.35), (-0.55, 3.35), (-1.05, 2.85), (-1.05, 1.75)], 1.72, 1.92), box(0.5, 0.6, 0.2, at=(0.4, 1.5, 1.5))] | mat("p0_armour", color=(0.58, 0.59, 0.50)) | group("arm_torch")
+p0_arm_torch_hood = extrude2d([(1.96, 3.2), (1.96, 3.34), (1.45, 3.82), (0.74, 3.82), (0.74, 3.66), (1.38, 3.66), (1.8, 3.2)], -0.75, 0.98) | rot(90, 0, 90) | mat("p0_armour", color=(0.58, 0.59, 0.50)) | group("arm_torch")
+p6_arm_torch_mark = box(0.32, 0.68, 0.06, at=(-0.45, 1.1, 3.83)) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("arm_torch")
+# the gripper arm, heavy
+p5_arm_gripper_foot = cyl(0.44, 0.5, segs=10, at=(0.4, -1.08, 1.53)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("arm_gripper", pivot=(0.4, -1.08, 1.3))
+p7_arm_gripper_upper = box(0.56, 0.5, 1.55, at=(0, 0, 0.55)) | rot(0, 8, 0) | move(0.4, -1.08, 1.8) | mat("p7_yellow", color=(0.66, 0.53, 0.25)) | group("arm_gripper/arm_gripper_upper", pivot=(0.4, -1.08, 1.8))
+p5_arm_gripper_elbow = cyl(0.34, 0.66, segs=10, axis=y, at=(0.59, -1.08, 3.05)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("arm_gripper/arm_gripper_upper")
+p7_arm_gripper_fore = box(1.9, 0.48, 0.5, at=(-0.9, 0, 0)) | rot(0, -30, 0) | move(0.59, -1.08, 3.05) | mat("p7_yellow", color=(0.66, 0.53, 0.25)) | group("arm_gripper/arm_gripper_upper/arm_gripper_fore", pivot=(0.59, -1.08, 3.05))
+p0_arm_gripper_shield = [slab_y([(-0.75, 1.3), (0.8, 1.3), (1.05, 1.6), (1.05, 3.1), (0.85, 3.35), (-0.55, 3.35), (-1.05, 2.85), (-1.05, 1.75)], -1.92, -1.72), box(0.5, 0.6, 0.2, at=(0.4, -1.5, 1.5))] | mat("p0_armour", color=(0.58, 0.59, 0.50)) | group("arm_gripper")
+p0_arm_gripper_hood = extrude2d([(-1.96, 3.2), (-1.96, 3.34), (-1.45, 3.82), (-0.74, 3.82), (-0.74, 3.66), (-1.38, 3.66), (-1.8, 3.2)], -0.75, 0.98) | rot(90, 0, 90) | mat("p0_armour", color=(0.58, 0.59, 0.50)) | group("arm_gripper")
+p6_arm_gripper_mark = box(0.32, 0.68, 0.06, at=(-0.45, -1.1, 3.83)) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("arm_gripper")
+p5_torch = cone(0.07, 0.22, 0.6, segs=8, at=(-0.94, 1.08, 1.83)) | mat("p7_pale", color=(0.75, 0.73, 0.68)) | group("arm_torch/arm_torch_upper/arm_torch_fore")
+p5_gripper = [box(0.2, 0.7, 0.2, at=(-0.94, -1.08, 1.95)), box(0.2, 0.18, 0.5, at=(-0.94, -0.82, 1.68)), box(0.2, 0.18, 0.5, at=(-0.94, -1.34, 1.68))] | mat("p7_pale", color=(0.75, 0.73, 0.68)) | group("arm_gripper/arm_gripper_upper/arm_gripper_fore")
