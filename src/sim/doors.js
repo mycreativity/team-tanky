@@ -7,7 +7,7 @@
 //   build    the vehicle bay's front (tools/blender/kit/power_buildings.py: the bay's lane at v -4.9, its door plane 0.6 ahead)
 //   salvage  the command block's outer side wall (v +7.6, the footprint is v +-8), near its back: wreck deliveries
 //   repair   the vehicle bay's outer side wall (v -7.6), behind its front: damaged tanks (repair.js)
-// The Workshop (story 06; tools/blender/kit/buildings.py: footprint 14 x 12, the hangar on v -6..+2, the yard strip v +2..+6):
+// The Workshop (story 06; tools/sculta/buildings/workshop: footprint 14 x 12, the hangar on v -6..+2, the yard strip v +2..+6):
 //   build    the hangar's big front roller door (u +7, centred on the hangar at v -2, not v 0 as the story sketched: a door at
 //            v 0 would run into the yard strip); a Bison or Scorpion bought at the Workshop drives out of it
 //   repair   the hangar's outer side wall (v -6), behind the middle (u -2): damaged units that are built there
