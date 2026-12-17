@@ -11,7 +11,7 @@ import { RULES } from '../src/sim/rules.js';
 import { KINDS, isManual } from '../src/sim/kinds.js';
 import { drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
 import { AUTO_EVERY, autoAim, orderAutoFire, orderDeploy, orderFire, spreadAt, volleySize } from '../src/sim/artillery.js';
-import { orderUpgrade, structureMaxHp } from '../src/sim/structures.js';
+import { STRUCTURE_ID, orderUpgrade, structureMaxHp } from '../src/sim/structures.js';
 import { eventVisibleTo, seesTank, visibleTo } from '../src/sim/vision.js';
 import { decodeFull, encodeFull, encodeSnap, parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createSelection } from '../src/input/selection.js';
@@ -290,11 +290,11 @@ test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is
   assert.equal(t.deploy, 0);
 });
 
-test('the wire: protocol 8, the fire (a point or a target) and deploy orders parse; bad ones do not', () => {
-  assert.equal(PROTOCOL_VERSION, 8); // 3: the tank tuple's serial (Task 9); 4: fire only at seen ground (story 01); 5: snaps send routes, structures and build queues only on a change (issue #114); 6: the lob flag (#139); 7: auto-fire and target ids (#160); 8: the tank tuple's rank (#169)
+test('the wire: protocol 9, the fire (a point or a target) and deploy orders parse; bad ones do not', () => {
+  assert.equal(PROTOCOL_VERSION, 9); // 3: the tank tuple's serial (Task 9); 4: fire only at seen ground (story 01); 5: snaps send routes, structures and build queues only on a change (issue #114); 6: the lob flag (#139); 7: auto-fire and target ids (#160); 8: the tank tuple's rank (#169); 9: the HQ as a building (#232)
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1, 2], x: 10.5, z: 20 })), { type: 'fire', ids: [1, 2], x: 10.5, z: 20 });
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], target: 7 })), { type: 'fire', ids: [1], target: 7 });
-  assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], target: -2 })), { type: 'fire', ids: [1], target: -2 }, 'the enemy HQ');
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], target: STRUCTURE_ID })), { type: 'fire', ids: [1], target: STRUCTURE_ID }, 'a building');
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'deploy', ids: [3], on: false })), { type: 'deploy', ids: [3], on: false });
   for (const bad of [{ type: 'fire', ids: [1], x: 'a', z: 0 }, { type: 'fire', ids: 'x', x: 1, z: 1 }, { type: 'fire', ids: [1], target: 1.5 }, { type: 'deploy', ids: [1], on: 'yes' }]) {
     assert.equal(parseClientMessage(JSON.stringify(bad)), null, JSON.stringify(bad));
@@ -456,8 +456,8 @@ test('auto-fire (issue #160): deployed with no manual target it fires at the hig
   assert.equal(autoAim(same.m, same.t).id, 7, 'equal value and distance: the lower id');
   // buildings count at their price: the enemy HQ at RULES.artillery.hqValue
   const hq = deployedScene([]);
-  hq.m.tanks.find((k) => k.id === 9).x = hq.hqOf(m, 1).x - 60; // the Hare sees the enemy HQ
-  assert.equal(autoAim(hq.m, hq.t).id, hq.hqOf(m, 1).id);
+  hq.m.tanks.find((k) => k.id === 9).x = hqOf(hq.m, 1).x - 60; // the Hare sees the enemy HQ
+  assert.equal(autoAim(hq.m, hq.t).id, hqOf(hq.m, 1).id);
   assert.ok(R.hqValue > 0 && R.hqValue > RULES.cost.artillery, 'the HQ outweighs any single unit');
 });
 
@@ -487,6 +487,7 @@ test('auto-fire only aims at a point its side sees now, from minRange to range, 
   assert.equal(autoAim(fog.m, fog.t), null, 'in the fog');
   assert.equal(shotsOf(run(fog.m, 6)).length, 0);
   const near = deployedScene([{ id: 2, side: 1, kind: 'heavy', x: 160, z: 140 }]);
+  near.m.tanks.find((k) => k.id === 9).x = 170; near.m.tanks.find((k) => k.id === 9).z = 150;
   assert.ok(visibleTo(near.m, 0, 160, 140));
   assert.equal(autoAim(near.m, near.t), null, 'nearer than minRange');
   const far = deployedScene([{ id: 2, side: 1, kind: 'heavy', x: 260, z: 120 }]);

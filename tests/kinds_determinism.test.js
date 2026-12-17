@@ -1,6 +1,5 @@
 // The kinds refactor (story 08) changed no behaviour: a seeded bot-vs-bot match reproduces the stats and
 // the final hp list recorded on feat/polish before it.
-import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';

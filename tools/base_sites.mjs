@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // Picks where each side's base building (base_hq, level.js BASE_HQ: 12 m deep, 16 m wide) stands
 // on a level and writes levels/<name>/base_sites.json (polish task 16). The exported level files
-// are never touched. The game loads the file with the level (src/world/level.js), draws the
-// building (src/render/base_view.js) and blocks its footprint for driving (navgrid.js); the owner
-// may move a base by editing the JSON, and `--check` re-runs the checks on the file as it stands.
+// are never touched. No rule of a match reads it any more: a side places its own HQ (issue #232).
+// The scrap generator (tools/scrap_layout.mjs) measures from these sites; `--check` re-runs the checks on the file as it stands.
 //
 //   node tools/base_sites.mjs [--check] [level ...]     default: island_01 island_02 island_03
 //
@@ -16,10 +15,8 @@
 //     floor; the view stands it on the highest ground under it). Props that do not block (bushes,
 //     loose boulders, tufts) may stand there: level.js leaves out those under a base;
 //   - start: the level's base point (the start point, planStart's source) stays MARGIN +
-//     TANK_RADIUS metres off the footprint, and every tank of the start block (createMatch, on the
-//     grid with both bases) stands MARGIN metres clear of it with its body (RULES bodyRadius), in
-//     the same place as without the bases (the buildings move no start slot);
-//   - routes: on the grid with both bases, there is a route from each side's start point to the
+//     TANK_RADIUS metres off the footprint;
+//   - routes: there is a route from each side's start point to the
 //     other side's start point.
 // Search: per side, round the start point, every 2 m, from BEHIND metres back (away from the
 // island centre, the midpoint of the bases) to AHEAD metres forward and up to SIDEWAYS metres to
@@ -39,8 +36,7 @@ import { buildNavGrid, regionAt, speedAt, mudAt, TANK_RADIUS, WATER_LEVEL } from
 import { sampleHeight, sampleNormal, baseDistance, baseGroundRange as groundRange, BASE_HQ, BASE_SITES } from '../src/world/level.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { planStart } from '../src/sim/drive.js';
-import { baseOf, createMatch, islandCentre } from '../src/sim/match.js';
-import { RULES } from '../src/sim/rules.js';
+import { baseOf, islandCentre } from '../src/sim/match.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const MARGIN = 3; // metres of open ground round the footprint
@@ -111,39 +107,11 @@ export function checkSites(level, sites) {
     const d = baseDistance(b, start.x, start.z);
     if (d < MARGIN + TANK_RADIUS) problems.push(`base ${b.side}: the start point is ${d.toFixed(1)} m from the footprint (need ${MARGIN + TANK_RADIUS})`);
   }
-  problems.push(...startProblems(level, sites), ...routeProblems(level, sites));
+  problems.push(...routeProblems(level, sites));
   if (TWINNED.includes(level.name) && sites.length === 2) {
     const [a, b] = sites, t = twinSite(level, a);
     if (Math.hypot(t.x - b.x, t.z - b.z) > 0.01 || Math.abs(Math.sin(t.heading - b.heading)) > 1e-3) problems.push(`base 1 at (${b.x}, ${b.z}) is not the twin of base 0 (${t.x}, ${t.z}): the level is point-symmetric`);
   }
-  return problems;
-}
-
-/** Start-block problems: a tank too close to a footprint, or moved by the buildings. */
-export function startProblems(level, sites) {
-  const problems = [];
-  const own = RULES.duelStart;
-  RULES.duelStart = { light: 2, heavy: 0 }; // the default start is one Mule, so check the block of two lights as before
-  try { return startProblemsOf(level, sites, problems); } finally { RULES.duelStart = own; }
-}
-
-function startProblemsOf(level, sites, problems) {
-  const before = createMatch(withSites(level, []), buildNavGrid(withSites(level, [])), { mode: 'duel', seed: 1 }).tanks;
-  let after;
-  try {
-    const l = withSites(level, sites);
-    after = createMatch(l, buildNavGrid(l), { mode: 'duel', seed: 1 }).tanks;
-  } catch (err) {
-    return [`the start block does not fit: ${err.message}`];
-  }
-  after.forEach((t, i) => {
-    for (const b of sites) {
-      const d = baseDistance(b, t.x, t.z) - RULES[t.kind].bodyRadius;
-      if (d < MARGIN) problems.push(`start tank ${t.id} (side ${t.side}) is ${d.toFixed(1)} m from base ${b.side} (need ${MARGIN})`);
-    }
-    const o = before[i];
-    if (!o || Math.hypot(o.x - t.x, o.z - t.z) > 1e-6) problems.push(`start tank ${t.id} moves with the bases`);
-  });
   return problems;
 }
 
@@ -194,7 +162,6 @@ export function pickSite(level, side, twin = false) {
     const b = siteAt(level, side, p.x, p.z);
     if (baseDistance(b, start.x, start.z) < MARGIN + TANK_RADIUS) continue;
     if (groundProblem(level, nav0, region, b)) continue;
-    if (startProblems(level, [b]).length) continue;
     if (twin && checkSites(level, [b, twinSite(level, b)]).length) continue;
     return b;
   }

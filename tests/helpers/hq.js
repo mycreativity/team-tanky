@@ -1,8 +1,8 @@
 // HQs for tests: the game starts without one, most rules need one standing.
-import { STRUCTURES, addStructure, footprint, frontDir, hqOf } from '../../src/sim/structures.js';
-export { hqOf };
-import { structureMaxHp } from '../../src/sim/structures.js';
+import { STRUCTURES, addStructure, damageStructure, footprint, frontDir, hqOf, structureMaxHp } from '../../src/sim/structures.js';
 import { baseOf, createMatch } from '../../src/sim/match.js';
+
+export { hqOf };
 
 /**
  * A finished building of `kind` for `side` with its centre at (x, z) (snapped), front `dir` (default: towards the enemy's start).
@@ -22,15 +22,22 @@ export function giveHq(match, side, { back = 16, dir = frontDir(match.level, sid
   return giveBuilding(match, side, 'hq', base.x - Math.cos(h) * back, base.z - Math.sin(h) * back, dir);
 }
 
-/** createMatch without the Mules of the start, both sides with a finished HQ (hqs: false: none). The other start units keep ids from 1. */
-export function hqMatch(level, nav, { hqs = true, ...opts } = {}) {
+/** createMatch without the Mules of the start, both sides with a finished HQ `back` metres behind the start point (giveHq; hqs: false: none). The other start units keep ids from 1. */
+export function hqMatch(level, nav, { hqs = true, back, ...opts } = {}) {
   const match = createMatch(level, nav, opts);
   match.tanks = match.tanks.filter((t) => t.kind !== 'salvage');
   match.serials = [0, 0];
   match.tanks.forEach((t, i) => { t.id = i + 1; t.serial = ++match.serials[t.side]; });
   match.nextId = match.tanks.length + 1;
-  if (hqs && STRUCTURES.hq) for (const side of [0, 1]) giveHq(match, side);
+  if (hqs && STRUCTURES.hq) for (const side of [0, 1]) giveHq(match, side, { back });
   return match;
+}
+
+/** The HQ of `side` falls (its whole health as damage, by unit `by`); returns the ruin. */
+export function killHq(match, side, by = null) {
+  const hq = hqOf(match, side);
+  damageStructure(match, hq, hq.hp, by);
+  return hq;
 }
 
 /** Both sides' HQs, [side 0's, side 1's]. */

@@ -96,7 +96,7 @@ test('a splash shell: the wreck and stats credit the shooter, hits stay at the o
 
 test('blast: a structure in range is damaged, a kill makes a ruin with by, the ruin is skipped by a second blast; the event sits on the footprint', () => {
   const m = matchWith([]);
-  const w = { id: STRUCTURE_ID, side: 1, kind: 'workshop', x: 200, z: 141, heading: 0, length: 10, width: 10, hp: 100, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
+  const w = { id: STRUCTURE_ID + 5, side: 1, kind: 'workshop', x: 200, z: 141, heading: 0, length: 10, width: 10, hp: 100, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
   m.structures.push(w);
   const dead = [];
   blast(m, 190, 141, 8, 40, 0.5, 0, 77, null, dead); // 5 m from the footprint edge (x 195)
@@ -107,7 +107,7 @@ test('blast: a structure in range is damaged, a kill makes a ruin with by, the r
   assert.equal(e.dx, 1); assert.equal(e.dz, 0);
   const own = matchWith([]); own.structures.push({ ...w, side: 0, hp: 100 });
   blast(own, 190, 141, 8, 40, 0.5, 0, 77, null, []);
-  assert.equal(own.structures[0].hp, 100, 'own building takes nothing');
+  assert.equal(own.structures.at(-1).hp, 100, 'own building takes nothing');
   m.events.length = 0;
   blast(m, 195, 141, 8, 1000, 1, 0, 77, null, dead);
   assert.ok(w.ruin && w.hp === 0);

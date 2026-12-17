@@ -8,7 +8,8 @@ import { maskEvent } from '../src/sim/vision.js';
 import { RULES } from '../src/sim/rules.js';
 
 const W = STRUCTURE_ID + 1;
-const structures = [{ id: W, side: 0, kind: 'workshop' }, { id: W + 1, side: 1, kind: 'gunTurret' }];
+const HQ = [STRUCTURE_ID + 8, STRUCTURE_ID + 9];
+const structures = [{ id: HQ[0], side: 0, kind: 'hq' }, { id: HQ[1], side: 1, kind: 'hq' }, { id: W, side: 0, kind: 'workshop' }, { id: W + 1, side: 1, kind: 'gunTurret' }];
 const kinds = { 7: 'heavy', 8: 'buggy' };
 const kindOf = (id) => kinds[id];
 const text = (e, side = 0, s = structures) => { const l = lineOf(e, side, s, kindOf); return l && `${l.actor} ${l.text}`; };
@@ -18,16 +19,16 @@ test('a unit destroyed: by whom, for either side', () => {
   assert.equal(text({ type: 'destroyed', id: 8, side: 0, kind: 'buggy', by: 7 }, 1), 'Your Bison destroyed a Hare', 'the other side reads it the same way round');
   assert.equal(text({ type: 'destroyed', id: 7, side: 0, kind: 'buggy', by: 9 }), 'Your Hare was destroyed', 'killer unknown to this page');
   assert.equal(text({ type: 'destroyed', id: 7, side: 0, kind: 'buggy', by: 7 }), 'Enemy Bison destroyed your Hare');
-  assert.equal(text({ type: 'destroyed', id: 5, side: 0, kind: 'artillery', by: -2 }), 'Enemy Hornet destroyed your Scorpion');
-  assert.equal(text({ type: 'destroyed', id: 5, side: 1, kind: 'artillery', by: -1 }), 'Your Hornet destroyed a Scorpion');
+  assert.equal(text({ type: 'destroyed', id: 5, side: 0, kind: 'artillery', by: HQ[1] }), 'Enemy Hornet destroyed your Scorpion');
+  assert.equal(text({ type: 'destroyed', id: 5, side: 1, kind: 'artillery', by: HQ[0] }), 'Your Hornet destroyed a Scorpion');
 });
 
 test('a building destroyed, finished, upgraded; a unit built', () => {
   assert.equal(text({ type: 'destroyed', id: W + 1, side: 1, kind: 'gunTurret', by: 7 }), 'Your Bison destroyed a Badger');
   assert.equal(text({ type: 'destroyed', id: W, side: 0, kind: 'workshop' }), 'Your Workshop was destroyed');
-  assert.equal(text({ type: 'destroyed', id: -2, side: 1, kind: 'hq' }), 'Enemy HQ was destroyed');
+  assert.equal(text({ type: 'destroyed', id: HQ[1], side: 1, kind: 'hq' }), 'Enemy HQ was destroyed');
   assert.equal(text({ type: 'destroyed', id: W + 1, side: 1, kind: 'gunTurret', by: W }), 'Your Workshop destroyed a Badger');
-  assert.equal(text({ type: 'destroyed', id: -2, side: 1, kind: 'hq', by: -1 }), 'Your Hornet destroyed an HQ');
+  assert.equal(text({ type: 'destroyed', id: HQ[1], side: 1, kind: 'hq', by: HQ[0] }), 'Your Hornet destroyed an HQ');
   assert.equal(text({ type: 'finished', id: W, side: 0, kind: 'workshop' }), 'Your Workshop is built');
   assert.equal(text({ type: 'finished', id: W + 1, side: 1, kind: 'gunTurret' }), 'Enemy Badger is built');
   assert.equal(text({ type: 'upgraded', id: W, side: 0, level: 2 }), 'Your Workshop is upgraded to level 2');
@@ -46,12 +47,12 @@ test('fog and noise: no side, no line; events with no line say nothing', () => {
 test('under attack: your HQ and Workshop only, one line per building per ATTACK_GAP', () => {
   const m = createLogModel();
   const ctx = (now) => ({ side: 0, now, time: 60, structures });
-  const hit = (id, damage = 5) => ({ type: 'hit', id, damage });
-  m.feed([hit(-1), hit(-1), hit(W), hit(W + 1), hit(-2), hit(W, 0)], ctx(0));
+  const hit = (id, damage = 5) => { const s = structures.find((k) => k.id === id); return { type: 'hit', id, side: s.side, kind: s.kind, damage }; };
+  m.feed([hit(HQ[0]), hit(HQ[0]), hit(W), hit(W + 1), hit(HQ[1]), hit(W, 0)], ctx(0));
   assert.deepEqual(m.lines.map((l) => `${l.actor} ${l.text}`), ['Your HQ is under attack', 'Your Workshop is under attack']);
-  m.feed([hit(-1)], ctx(ATTACK_GAP - 1));
+  m.feed([hit(HQ[0])], ctx(ATTACK_GAP - 1));
   assert.equal(m.lines.length, 2, 'inside the gap');
-  m.feed([hit(-1)], ctx(ATTACK_GAP + 0.5));
+  m.feed([hit(HQ[0])], ctx(ATTACK_GAP + 0.5));
   assert.equal(m.lines.length, 3);
   assert.equal(m.lines[0].time, clockText(RULES.matchTime - 60));
 });
@@ -131,7 +132,7 @@ test('the lines reset on a side change, a new match, and when the match is left'
 test('after the result the lines stay, with no expiry, and the HQ line lands; a rematch clears them', () => {
   const { c } = mk();
   c.update([built(0)], cx({ now: 0 }), big);
-  c.update([{ type: 'destroyed', id: -2, side: 1, kind: 'hq' }], cx({ now: 1, ended: true }), big);
+  c.update([{ type: 'destroyed', id: HQ[1], side: 1, kind: 'hq' }], cx({ now: 1, ended: true }), big);
   c.update([], cx({ now: 1000, ended: true }), big);
   assert.deepEqual(c.shown.map((l) => `${l.actor} ${l.text}`), ['You built a Jackal', 'Enemy HQ was destroyed']);
   c.reset();

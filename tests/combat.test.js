@@ -9,6 +9,7 @@ import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match
 import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
 import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
+import { damageStructure } from '../src/sim/structures.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
 // ---------------------------------------------------------------------------
@@ -821,7 +822,7 @@ test('same seed, same orders gives the same match', () => {
     const enemy = m.tanks.find((t) => t.side === 1);
     if (enemy) orderAttack(m, 0, ids(0), enemy.id);
     events.push(...run(m, 40, 900));
-    hqOf(m, 0).hp = 100; hqOf(m, 1).hp = 50; m.time = RULES.matchTime - SIM_DT; // the clock decides: the more damaged base loses
+    damageStructure(m, hqOf(m, 1), 900, null); m.time = RULES.matchTime - SIM_DT; // the clock decides: the side whose buildings took more damage loses
     events.push(...run(m, 0.1, 2000));
     return { m, events };
   };

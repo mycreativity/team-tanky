@@ -35,7 +35,7 @@ function withTable(table, fn) {
 }
 /** Lands every shell in flight (nobody fires meanwhile). */
 function landAll(m) {
-  for (let i = 0; i < 400 && m.shells.length; i++) { for (const t of m.tanks) t.reload = 1000; for (const h of hqsOf(m)) h.reload = 1000; stepMatch(m); }
+  for (let i = 0; i < 600 && m.shells.length; i++) { for (const t of m.tanks) t.reload = 1000; for (const h of hqsOf(m)) h.reload = 1000; stepMatch(m); }
   assert.equal(m.shells.length, 0);
 }
 
