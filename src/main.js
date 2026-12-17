@@ -1123,6 +1123,7 @@ async function main() {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, bases, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
+      gestures, // issue #265: tanky.gestures.pointerDown / pointerUp drive a real tap (the screenshots of the Dragonfly trial)
       frameCap, // #117: frameCap.hz (the measured display rate, 0 until known), frameCap.divisor (draws every n-th display frame)
       cues, // cues.fire(name): any interface cue (sound and haptic)
       hints, howToPlay, // hints.event('select' | 'move' | 'attack' | 'refused' | 'selectMany'), hints.reset(); howToPlay.open()
@@ -1433,16 +1434,16 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       _p.x = k.x; _p.y = sampleHeight(level, k.x, k.z) + k.height + 2; _p.z = k.z;
       if (!projectInto(camera, _p, size, _s) || !_s.onScreen) return null;
       const it = barItems[n++];
-      it.x = _s.x; it.y = _s.y; it.rank = 0; it.bar = true; it.fuel = null; // the slot may have held a ranked unit's (issue #169)
+      it.x = _s.x; it.y = _s.y; it.rank = 0; it.bar = true; it.fuel = null; it.fuelLow = false; // the slot may have held a ranked unit's (issue #169)
       return it;
     });
     for (const u of match.tanks) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
       it.progress = null; it.wide = false; it.tag = null; // the slot may have held a building's
-      it.fuel = null;
+      it.fuel = null; it.fuelLow = false;
       if (!unitBarInto(u, it) && !isAir(u.kind)) continue; // fill, tone and rank (issue #169) straight into the slot
-      if (isAir(u.kind)) { it.fuel = fuelShare(u); it.bar = true; } // issue #265: a helicopter always shows its health and its fuel
+      if (isAir(u.kind)) { it.fuel = fuelShare(u); it.fuelLow = !!u.low; it.bar = true; } // issue #265: a helicopter always shows its health and its fuel
       if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
       const c = centreOf(u.id);
       if (!c) continue;

@@ -36,7 +36,7 @@ export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_B
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
 export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3, dragonfly: 3.4 };
-// The Dragonfly trial (issue #265): an item with `fuel` (0..1) shows a thin fuel bar under its health bar, amber, red at or below FUEL_LOW, always (its slot
+// The Dragonfly trial (issue #265): an item with `fuel` (0..1) shows a thin fuel bar under its health bar, amber, red at or below FUEL_LOW or while `fuelLow` (it turned back for fuel, or is down dry), always (its slot
 // stays even at full health). style.css .health-fuel.
 export const FUEL_LOW = 0.2;
 // The Bison clears its model top (3.89 m) by 0.31 m; the Beetle (3.92 m), Lynx (3.36 m) and Scorpion (3.97 m) get the same, rounded to 0.1 m (#256, tests/health_bar_heights.test.js).
@@ -142,8 +142,9 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         if (f !== b.f) { b.f = f; b.fill.style.transform = `scaleX(${f / 100})`; }
         const p = it.progress == null ? -1 : Math.round(it.progress * 100);
         if (p !== b.p) { b.p = p; b.prog.hidden = p < 0; if (p >= 0) b.prog.style.transform = `scaleX(${p / 100})`; }
-        const fu = it.fuel == null ? -1 : Math.round(it.fuel * 100);
-        if (fu !== b.fu) { b.fu = fu; b.fuel.hidden = fu < 0; if (fu >= 0) { b.fuel.firstChild.style.transform = `scaleX(${fu / 100})`; b.fuel.dataset.low = String(fu <= FUEL_LOW * 100); } }
+        const share = it.fuel == null ? -1 : Math.round(it.fuel * 100);
+        const fu = share < 0 ? -1 : share + (it.fuelLow || share <= FUEL_LOW * 100 ? 1000 : 0); // + 1000: red
+        if (fu !== b.fu) { b.fu = fu; b.fuel.hidden = fu < 0; if (fu >= 0) { b.fuel.firstChild.style.transform = `scaleX(${share / 100})`; b.fuel.dataset.low = String(fu >= 1000); } }
         if (it.tone !== b.tone) { b.tone = it.tone; b.bar.dataset.tone = it.tone; }
         const col = it.tone === 'repair' ? '' : barColour(it.fill); // the repair tone keeps its CSS colour
         if (col !== b.col) { b.col = col; b.fill.style.background = col; }

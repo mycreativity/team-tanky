@@ -154,7 +154,7 @@ export const OPTION_LOOK = {
   upgrade: ['upgrade', 'Upgrade'],
   rack: ['rack', 'Rack'],
   deploy: ['deploy', 'Deploy', 'fold', 'Fold'],
-  buyAir: [null, 'Dragonfly'],
+  buyAir: ['unit', 'Dragonfly'], // the trial has no helicopter icon (icons.js is generated): the generic unit
   home: [null, 'Return'],
 };
 

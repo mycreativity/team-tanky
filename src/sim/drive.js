@@ -179,7 +179,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     tow: null, back: null, backT: 0, backTried: false, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
     ...(kind === 'salvage' && { jobs: [] }), // a Mule's jobs, the current one first (jobs.js)
-    ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
+    ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
     ...(KINDS[kind]?.manual && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }), // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
   };
 }

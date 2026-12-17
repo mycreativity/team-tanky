@@ -94,6 +94,7 @@ test('fuel runs down in the air, rockets cost extra, and it turns home by itself
   const ev = until(m, () => heli.homing);
   const back = ev.find((e) => e.type === 'airReturn' && e.id === heli.id);
   assert.ok(back, 'the airReturn event');
+  assert.equal(heli.low, true, 'the fuel bar turns red when it turns back');
   const pad = padOf(m, m.structures.find((s) => s.id === heli.base));
   assert.ok(heli.fuel <= timeTo(m, heli, pad.x, pad.z) + RULES.dragonfly.reserve + 0.05);
   const landed = until(m, () => heli.mode === 'ground').find((e) => e.type === 'airLanded');
@@ -115,11 +116,12 @@ test('fuel runs down in the air, rockets cost extra, and it turns home by itself
 
 test('on its powered pad it fills up in about 15 s; without power it waits', () => {
   const { m, heli } = scene();
-  heli.fuel = 0.5;
+  heli.fuel = 0.5; heli.low = true;
   const base = m.structures.find((s) => s.id === heli.base), hq = m.structures.find((s) => s.kind === 'hq' && s.side === 0);
   const t0 = m.time;
   const ev = until(m, () => heli.fuel >= RULES.dragonfly.fuel, 30);
   assert.ok(ev.some((e) => e.type === 'airRefuelled'));
+  assert.equal(heli.low, false, 'full again: the fuel bar is amber');
   assert.ok(Math.abs(m.time - t0 - RULES.dragonfly.refuelTime * (1 - 0.5 / 60)) < 0.2, `${(m.time - t0).toFixed(2)} s`);
   // A cut cable: no power, no fuel.
   heli.fuel = 10;

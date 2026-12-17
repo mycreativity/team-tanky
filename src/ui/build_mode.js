@@ -80,7 +80,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
       b.type = 'button';
       b.className = 'build-card';
       b.dataset.ownCue = '';
-      b.innerHTML = `<span class="tile-picture" aria-hidden="true">${kind === 'hq' ? icon('hq', 34) : !STRUCTURE_MODEL[kind] ? '' : `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false">`}</span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price"></span><span class="build-note"></span></span>`;
+      b.innerHTML = `<span class="tile-picture" aria-hidden="true">${kind === 'hq' ? icon('hq', 34) : !STRUCTURE_MODEL[kind] ? `<span class="build-word">${structureName(kind)}</span>` : `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false">`}</span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price"></span><span class="build-note"></span></span>`;
       b.querySelector('.build-picture')?.addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
       describe(b, `structure:${kind}`); // the long-press tooltip (help.js)

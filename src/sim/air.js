@@ -7,7 +7,8 @@
 // drive.js, keeps it out of the ground bodies (it flies over everything), and planRoute / leaveBlocked leave it alone. Its own fields
 // (createTank): `y` its height in the world (null until the first step), `prevY`, `fuel` seconds of flight left, `base` the id of its
 // Airbase (or null), `mode` 'ground' or 'air', `goal` {x, z} where it flies (null: it hovers), `homing` true while it flies home to land,
-// `dry` true after an emergency landing until a Mule has filled it again.
+// `dry` true after an emergency landing until a Mule has filled it again. `low` true from the turn back for fuel (or the emergency
+// landing) until it is full again: the fuel bar shows red then.
 //
 // Flying (mode 'air'): straight at the goal at `flySpeed` (speeding up at `accel`), turning its nose at `turnRate`, at `flyHeight` metres
 // over the higher of the ground under it and the ground `LOOK_AHEAD` metres ahead, climbing or sinking at `climbRate`. No route search.
@@ -199,10 +200,11 @@ export function stepAir(match, t) {
     t.y = onPad ? pad.y : ground;
     if (onPad && base.powered && t.fuel < R.fuel) {
       t.fuel = Math.min(R.fuel, t.fuel + (R.fuel / R.refuelTime) * SIM_DT);
+      if (t.fuel >= R.fuel) t.low = false;
       if (t.fuel >= R.fuel) match.events.push({ type: 'airRefuelled', id: t.id, side: t.side, x: t.x, z: t.z });
     } else if (!onPad && t.fuel < R.fuel && muleNear(match, t)) {
       t.fuel = Math.min(R.fuel, t.fuel + (R.fuel / R.rescueTime) * SIM_DT);
-      if (t.fuel >= R.fuel) { t.dry = false; match.events.push({ type: 'airRescued', id: t.id, side: t.side, x: t.x, z: t.z }); }
+      if (t.fuel >= R.fuel) { t.dry = false; t.low = false; match.events.push({ type: 'airRescued', id: t.id, side: t.side, x: t.x, z: t.z }); }
     }
     const wants = (t.goal && !(onPad && t.homing && Math.hypot(t.goal.x - t.x, t.goal.z - t.z) <= LAND_SNAP)) || target;
     if (wants && !t.dry && t.fuel > R.reserve) { t.mode = 'air'; t.homing = t.homing && !!t.goal; }
@@ -212,12 +214,12 @@ export function stepAir(match, t) {
   // In the air.
   t.fuel = Math.max(0, t.fuel - SIM_DT);
   if (t.fuel <= 0 && !t.dry) { // dry: glide down where it is
-    t.dry = true; t.homing = false; t.target = null;
+    t.dry = true; t.low = true; t.homing = false; t.target = null;
     const p = nearestDrivable(match.nav, t.x, t.z, DOWN_FIND) ?? { x: t.x, z: t.z };
     t.goal = { x: p.x, z: p.z };
   }
   if (!t.dry && !t.homing && pad && t.fuel <= timeTo(match, t, pad.x, pad.z) + R.reserve) {
-    t.homing = true; t.target = null; t.goal = { x: pad.x, z: pad.z };
+    t.homing = true; t.low = true; t.target = null; t.goal = { x: pad.x, z: pad.z };
     match.events.push({ type: 'airReturn', id: t.id, side: t.side, x: t.x, z: t.z });
   }
   const tgt = t.homing || t.dry ? null : t.target === null ? null : targetOf(match, t.target);
