@@ -47,6 +47,10 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   instead of 8 x 8. The near-to-far switch stays at 300 m as on the laptop: earlier far
  *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
  *   keeps geometry:full, the look as designed.
+ *   Units and buildings with a third level (model_files.js LOD3, #238) use their medium model from the same
+ *   switches by size on screen (props_layout.js lod3DistancesFor): the pixels per metre a phone has at 80 m (medium)
+ *   and 140 m (far); on medium and low the far one never later than the widest view's distance, on high it may lie
+ *   beyond it. Models with two levels keep 300 m. None has three yet, so nothing changes.
  * - trees:impostors and farProps:screen on medium and low (#210, owner's decision of 15 December 2026,
  *   after the iPhone 16 measurement #209: the main scene pass was 80 % of the GPU frame and the props its
  *   largest part). farProps:screen moves the props' near-to-far switch from the fixed 300 m to where a prop

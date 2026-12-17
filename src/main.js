@@ -121,7 +121,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
-import { LOD_DISTANCE, screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lodLevelsAt } from './render/props_layout.js';
+import { LOD_DISTANCE, screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lod3DistancesFor, lodLevelsAt } from './render/props_layout.js';
 import { atlasFilesFor, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
@@ -148,7 +148,7 @@ import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
-import { DIGITS_NAME, EMBLEMS_NAME } from './render/model_files.js';
+import { DIGITS_NAME, EMBLEMS_NAME, LOD3, UNITS, BUILDINGS } from './render/model_files.js';
 import { createTankView, tankModelNames, tankMaskNames, maskFiles, DIGITS_FILE, EMBLEMS_FILE, loadTankMasks, loadTankDigits, loadTankEmblems } from './render/tank_view.js';
 import { createBaseView, baseModelNames, baseMaskNames } from './render/base_view.js';
 import { launchPitch } from './sim/hq_defence.js';
@@ -566,7 +566,8 @@ async function main() {
   // largest pixel ratio) as on the laptop at the LOD switch (props_layout.js screenDistanceFor).
   // trees:impostors: where a far pine has no more pixels than its atlas cell (impostor_layout.js impostorDistanceFor).
   // farProps:screen (#210): the props' near-to-far switch by size on screen too (props_layout.js farDistanceFor).
-  const lodSwitch = { mid: Infinity, far: 0, imp: Infinity, tank: 0 }; // the switches below, for the frame-rate readout (#211)
+  const anyLod3 = LOD3[UNITS].length + LOD3[BUILDINGS].length > 0; // a unit or building with a medium level (model_files.js LOD3); none yet
+  const lodSwitch = { mid: Infinity, far: 0, imp: Infinity, tank: 0, lod3: null }; // the switches below, for the frame-rate readout (#211); lod3 {mid, far} only while some model has three levels
   const setScreenDistance = () => {
     const h = size.height * resolution.max;
     lodSwitch.far = farDistanceFor(quality.farProps, h);
@@ -578,6 +579,12 @@ async function main() {
     props.setLodDistance(lodSwitch.far);
     props.setImpostorDistance(lodSwitch.imp);
     play?.tanks?.setLodDistance?.(lodSwitch.tank);
+    // #238: units and buildings with an lod3 switch by size on screen (props_layout.js lod3DistancesFor); the others keep the tanks' 300 m
+    const lod3 = lod3DistancesFor(quality.geometry, h, size.width / size.height);
+    if (anyLod3) lodSwitch.lod3 = lod3;
+    play?.tanks?.setLod3Distances?.(lod3.mid, lod3.far);
+    play?.structView?.setLod3Distances?.(lod3.mid, lod3.far);
+    bases.setLod3Distances(lod3.mid, lod3.far);
   };
   setScreenDistance();
   const zoom = zoomLimits(phone, level);
@@ -1189,7 +1196,7 @@ function createFpsReadout() {
     element: el,
     set({ fps, ms, ratio, preset, distance, lod }) {
       const rate = ms > 0 ? `${fps.toFixed(0)} fps ${ms.toFixed(1)} ms` : '\u2013 fps';
-      const view = lod ? `\n${distance.toFixed(0)} m \u00b7 trees ${lod.trees} \u00b7 rocks ${lod.rocks} \u00b7 units ${lod.units}` : '';
+      const view = lod ? `\n${distance.toFixed(0)} m \u00b7 trees ${lod.trees} \u00b7 rocks ${lod.rocks} \u00b7 units ${lod.units}${lod.units3 ? ` \u00b7 3-level units ${lod.units3}` : ''}` : '';
       el.textContent = `${rate} \u00b7 ${+ratio.toFixed(2)}x \u00b7 ${preset}${view}`;
     },
   };
@@ -1386,7 +1393,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const play = {
     get match() { return match; },
     get nav() { return nav; },
-    tanks, selection, wear, spray, combat,
+    tanks, structView, selection, wear, spray, combat,
     hud: null,
     bars: null,
     buyPanel: null, // money and the building menu (main.js sets it)

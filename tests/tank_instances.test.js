@@ -1,7 +1,7 @@
 // Issue #131: the instanced tanks' bookkeeping (src/render/tank_instances.js): soot rows, the frame's packing, the LOD choice.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSlots, createPack, lodLevel } from '../src/render/tank_instances.js';
+import { createSlots, createPack, lodLevel, lodLevels } from '../src/render/tank_instances.js';
 
 test('slots: handed out from 0, a freed slot is reused before a new one, the lowest free first', () => {
   const s = createSlots();
@@ -81,4 +81,37 @@ test("lodLevel: three's LOD choice: far from the switch on, kept until 5 % neare
   assert.equal(lodLevel(290, 0, 300), 0, 'the near model stays until the switch itself');
   assert.equal(lodLevel(0, 0, 0), 1);
   assert.equal(lodLevel(1e6, 1, Infinity), 0);
+});
+
+test('lodLevels (#238): the level of a model with edges [medium, far]; each edge has its own 5 % band', () => {
+  const E = [130, 300];
+  assert.equal(lodLevels(100, 0, E), 0);
+  assert.equal(lodLevels(130, 0, E), 1, 'medium from the first edge on');
+  assert.equal(lodLevels(125, 1, E), 1, 'medium stays inside its band');
+  assert.equal(lodLevels(123, 1, E), 0, 'near again 5 % under the edge');
+  assert.equal(lodLevels(299, 1, E), 1);
+  assert.equal(lodLevels(300, 1, E), 2, 'far from the second edge on');
+  assert.equal(lodLevels(290, 2, E), 2, 'far stays inside its band');
+  assert.equal(lodLevels(284, 2, E), 1, 'back to medium, not to near');
+  assert.equal(lodLevels(100, 2, E), 0, 'a jump over both bands (the camera cut) lands on near');
+  assert.equal(lodLevels(1000, 0, E), 2, 'and the other way on far');
+});
+
+test('lodLevels: one edge is lodLevel; debug edges 0 (the last level only) and Infinity (the first only)', () => {
+  for (const [d, cur] of [[299, 0], [300, 0], [290, 1], [284, 1], [290, 0]]) assert.equal(lodLevels(d, cur, [300]), lodLevel(d, cur, 300));
+  assert.equal(lodLevels(5, 0, [0, 0]), 2);
+  assert.equal(lodLevels(1e6, 2, [Infinity, Infinity]), 0);
+  assert.equal(lodLevels(5, 1, []), 0, 'no edge: one level');
+});
+
+test('lodLevels: a model at the border does not flicker while the camera drifts across it', () => {
+  const E = [130, 300];
+  let cur = 0, changes = 0;
+  for (let i = 0; i < 400; i++) {
+    const d = 130 + 3 * Math.sin(i / 7); // 3 m wobble around the edge, within the band (6.5 m)
+    const next = lodLevels(d, cur, E);
+    if (next !== cur) changes++;
+    cur = next;
+  }
+  assert.ok(changes <= 1, `${changes} switches`);
 });
