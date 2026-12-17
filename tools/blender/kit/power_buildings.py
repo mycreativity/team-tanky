@@ -86,7 +86,7 @@ TONES = {
     "yellow": metal(hexc("#a98a45")), "xformer": metal(hexc("#6b736d")), "pad": bk.concrete(hexc("#857f74")),
     "galv": metal(hexc("#8b9090")), "steel": metal(tanks.METAL), "dark": metal(hexc("#191b1c"), 0.8), "glass": glow(hexc("#33403f")),
     "lampglass": glow(hexc("#59544a")), "ceramic": metal(hexc("#9c978a")), "crate": paint(grime=0.0, ao_lo=0.5),
-    "accent": accent, "lit": lit(hexc("#ffdf9a")), "beacon": lit(hexc("#ff4a30")),
+    "accent": accent, "lit": lit(hexc("#f0cb86")), "beacon": lit(hexc("#ff4a30")),
 }
 
 
