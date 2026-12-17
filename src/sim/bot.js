@@ -21,7 +21,7 @@
 //   - Muster: before the first strike (and for the GUARD tanks after it) the combat tanks hold a
 //     loose group MUSTER_AHEAD metres in front of the HQ towards the island centre, each at its own
 //     slot a few metres apart, so early fights happen near home.
-//   - Strike: once the policy chose attack_enemy (with at least 2 fighting tanks)
+//   - Strike: once the policy or the rule below chose attack_enemy (with at least 2 fighting tanks)
 //     all but the GUARD tanks nearest the HQ get an attack order on the enemy HQ (re-sent only to
 //     a tank that has nothing to do: never to one still on its way, or one that already has the
 //     HQ as its target). Once started it goes on while STRIKE_LEFT of its units are left.
@@ -65,8 +65,9 @@
 // The base (issue #237): the trained model played the rules of before the base building, so rules decide there. bot_base.js, each think: the HQ, the
 // Workshop, the Tank Works, the Plant and a turret after a raid, in that order, what waits or fell, cut cables and a second way for the power. What it saves
 // for is in the model's facts as owed, so the model spends the rest on units. Where things stand: bot_build.js.
-// With the model (not with an injected policy, the teacher) two more rules hold:
-//   - it strikes as soon as forceAt(now) units fight, and not with fewer: units, power and money go to waste in a long wait;
+// With the model (not with an injected policy, the teacher) three more rules hold:
+//   - its first OPENING fighting units are Jackals (the model would buy Beetles, and nothing happens for minutes);
+//   - it strikes as soon as forceAt(now) units fight, and not with fewer: raids of two first, then larger ones;
 //   - where the model waits with more than SPARE in hand, a unit is bought (spareBuy);
 // and for both: FLANK_SHARE of the strikes drive round the middle (pickVia), else the two armies only ever meet there. A strike takes the enemy Plant first
 // when its fall switches something off, and cuts the one cable a turret in its way hangs on (bot_raid.js).
@@ -432,11 +433,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
       f.owed += Math.max(spent, reserve); // what the base rules order in this think or save for is not there to spend
       const mask = maskOf(f);
-      if (!policy && f.fighting < forceAt(now)) mask[ACTION.attack_enemy] = false;
+      const fit = fighting.filter((t) => !mem.get(t.id).lastStand).length, strong = fit >= forceAt(now); // a last stand holds at home
+      if (!policy && !strong) mask[ACTION.attack_enemy] = false;
       const obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
-      if (!policy && f.fighting >= forceAt(now) && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
+      if (!policy && strong && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
       else if (!policy && a === ACTION.wait && f.money - f.owed >= SPARE) a = spareBuy(f, mask) ?? a;
       const postures = [ACTION.attack_enemy, ACTION.defend_base, ACTION.scout];
       if (!policy && now < OPENING_FOR && !postures.includes(a) && f.combat + f.pending < OPENING && canMake(f, 'light')) a = mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
@@ -447,7 +449,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       spent += o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(ws?.level ?? 1) : 0;
     }
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); } // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
-    // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
+    // Repair: a tank that pulled back or holds near home, below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
     const hurt = combat.filter((t) => (mem.get(t.id).role === 'retreat' || mem.get(t.id).role === 'hold' && distTo(t, home) < REPAIR_NEAR) && !used.has(t.id) && finishedOf(match, side, KINDS[t.kind].buyAt) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
@@ -533,7 +535,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
       if (ids.length) heavyFirst(match, ids, fighting, now);
       if (ids.length) {
-        const p = strikeTarget === null ? usable(match, match.tanks.find((t) => t.id === ids[0]), foeHq, SEARCH_R) : null; // not found yet: to where it should be
+        const p = strikeTarget === null ? usable(match, match.tanks.find((t) => t.id === ids[0]), foeHq, SEARCH_R) ?? usable(match, match.tanks.find((t) => t.id === ids[0]), jitter(foeHq, SEARCH_R), SEARCH_R) : null; // not found yet: to where it should be, or near there when that was refused
         if (strikeTarget !== null) orders.push({ type: 'attack', ids, target: strikeTarget, why: 'strike' });
         else if (p) orders.push({ type: 'move', ids, x: round(p.x), z: round(p.z), why: 'strike', kind: 'strike' });
         for (const id of ids) used.add(id);

@@ -24,6 +24,7 @@ import { parseClientMessage } from '../src/net/protocol.js';
 import { givePlant, giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { ACTION } from '../src/sim/bot_brain.js';
 import { REAL_HQ_POWER, hqMatch, hqOf, orderPlace } from './helpers/hq.js';
 import { damagePiece, networkOf } from '../src/sim/power.js';
 
@@ -384,7 +385,7 @@ test('last stand: when no healthy tank is left fighting, the reserve goes back t
 
 test('dead ends: a refused or halted move gets a different goal, never the same point again and again', () => {
   const m = hqMatch(island, buildNavGrid(island), { mode: 'duel', seed: 2 });
-  const bot = createBot(1, { seed: 9 });
+  const bot = createBot(1, { seed: 9, policy: () => ACTION.wait });
   const firstMove = () => {
     for (let i = 0; i < 200; i++) {
       const orders = bot.think(m);
@@ -638,7 +639,8 @@ test('saving for the Tank Works never starves the defence: an enemy near its bas
 test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
   const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
   const bot = createBot(0, { seed: 3 });
-  m.time = 100; m.money[0] = 1000000;
+  m.time = 250; // past the opening, in which the Jackals come first
+  m.money[0] = 1000000;
   giveWorkshop(m, 0); // story 06: without a Workshop the second salvage tank waits for it
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141, auto: true }));
   for (let i = 0; i < 2; i++) m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 200 + 10 * i, z: 141, heading: 0, turret: 0 });
@@ -702,19 +704,19 @@ test('#257: through a field of wrecks the heavy units go first; the lighter ones
   const strikes = (m, bot) => nextThink(m, bot).filter((o) => o.type === 'attack' && o.target === hqOf(m, 1).id);
   const first = (m, bot) => { for (let i = 0; i < 6; i++) { const o = strikes(m, bot); if (o.length) return o[0]; } return null; };
   { // no wrecks: all together, as before
-    const m = stage(0); assert.equal(first(m, createBot(0, { seed: 1 })).ids.length, 3);
+    const m = stage(0); assert.equal(first(m, createBot(0, { seed: STRAIGHT })).ids.length, 3);
   }
   { // only equals: nobody waits
-    const m = stage(6, ['light', 'light', 'light']); assert.equal(first(m, createBot(0, { seed: 1 })).ids.length, 3);
+    const m = stage(6, ['light', 'light', 'light']); assert.equal(first(m, createBot(0, { seed: STRAIGHT })).ids.length, 3);
   }
-  const m = stage(6), bot = createBot(0, { seed: 1 }), [bison, a, b] = m.tanks;
+  const m = stage(6), bot = createBot(0, { seed: STRAIGHT }), [bison, a, b] = m.tanks;
   const o = first(m, bot);
   assert.deepEqual(o.ids, [bison.id], 'the Bison goes first'); carryOut(m, [o]);
   assert.deepEqual(strikes(m, bot), [], 'the Jackals wait');
   bison.x = 300; // well on its way: it will be at the wrecks before them
   assert.deepEqual(strikes(m, bot)[0]?.ids, [a.id, b.id], 'now the Jackals follow');
   { // a Bison that does not get on: they go after a while all the same
-    const n = stage(6), slow = createBot(0, { seed: 1 }), t0 = first(n, slow); carryOut(n, [t0]);
+    const n = stage(6), slow = createBot(0, { seed: STRAIGHT }), t0 = first(n, slow); carryOut(n, [t0]);
     let at = null; const from = n.time;
     for (let i = 0; i < 120 && at === null; i++) if (strikes(n, slow).some((k) => k.ids.includes(n.tanks[1].id))) at = n.time - from;
     assert.ok(at !== null && at > 5 && at <= 45, `after ${at} s`);
@@ -961,7 +963,7 @@ test('Beetle (F3): it besieges a seen Badger from 50 to 58 m, but never holds wh
 });
 
 // Issue #140 (the Lynx, schema version 4): the teacher buys it as the Mule's escort and against a seen Badger; bot.js holds it outside a Badger's reach.
-test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still a Beetle), the first only after its Workshop is placed, within 200 s of it', (t) => {
+test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still a Beetle), the first only after its Workshop is placed, within 250 s of it', (t) => {
   const yard = { ...fixture, scrap: [['heap', 240, 130], ['car', 236, 152], ['bars', 246, 141]].map(([kind, x, z]) => ({ kind, x, z, heading: 0 })) };
   gameStart(t);
   for (const seed of [1, 2]) {
@@ -973,7 +975,7 @@ test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still 
       assert.ok(beetle, `seed ${seed} side ${s}: a Beetle bought (${buys.map((l) => l.order.kind).join(' ')})`);
       assert.ok(lynx, `seed ${seed} side ${s}: a Lynx bought (${buys.map((l) => l.order.kind).join(' ')})`);
       console.log(`# seed ${seed} side ${s}: Workshop placed ${ws?.time.toFixed(0)} s, first Beetle ${beetle.time.toFixed(0)} s, first Lynx ${lynx.time.toFixed(0)} s`);
-      assert.ok(ws && lynx.time > ws.time && lynx.time <= ws.time + 200, `seed ${seed} side ${s}: the first Lynx after the Workshop, within 200 s of it: the Tank Works and the Plant come first (150 s before the base building)`);
+      assert.ok(ws && lynx.time > ws.time && lynx.time <= ws.time + 250, `seed ${seed} side ${s}: the first Lynx after the Workshop, within 250 s of it: the Tank Works and the Plant come first, and once a Jackal (150 s before the base building)`);
     }
   }
 });
