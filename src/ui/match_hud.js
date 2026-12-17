@@ -3,8 +3,8 @@
 //   - the top dock (issue #106, brand B): one steel plate flush with the top right corner of the screen, HUD_H high. Left to
 //     right: your side (`.match-player`: the avatar and name of issue #109 online, from update's `players`; in the sandbox the
 //     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
-//     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.hq.hp full; update's `hq` is
-//     [hp0, hp1]; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
+//     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.structure.hq.hp full; update's `hq` is
+//     [hp0, hp1] from hqLeftInto; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
 //     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy
 //     Workshop"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
 //     (ui/buy_panel.js #money), which keeps its own module and is pinned by CSS over the plate's reserved right end (the menu
@@ -73,16 +73,30 @@ export function rematchArmed(shownAt, now, delay = REMATCH_ARM_MS) {
 }
 
 /** Whole percent (0..100) of full hit points for `hp`; 100 without a number. */
-const hqPercent = (hp) => (Number.isFinite(hp) ? Math.round(100 * Math.min(1, Math.max(0, hp / RULES.hq.hp))) : 100);
+const hqPercent = (hp) => (Number.isFinite(hp) ? Math.round(100 * Math.min(1, Math.max(0, hp / RULES.structure.hq.hp))) : 100);
+
+/**
+ * Into `out` [side 0, side 1] the hit points of each side's HQ among the known `structures`: the standing one's (rising or finished), 0 when
+ * only ruins are known, null when none is known (the meter then stays full). Returns `out`; allocates nothing.
+ */
+export function hqLeftInto(out, structures) {
+  out[0] = out[1] = null;
+  for (const s of structures) {
+    if (s.kind !== 'hq') continue;
+    if (!s.ruin) out[s.side] = s.hp;
+    else if (out[s.side] === null) out[s.side] = 0;
+  }
+  return out;
+}
 
 /**
  * Story 11: into `out` [side 0, side 1] the health share (0..1) of the healthiest standing vital building (the Workshop) in
- * `structures` for each side whose HQ is down in `hq` [hp0, hp1], else null (the meter shows the HQ). Returns `out`; allocates nothing.
+ * `structures` for each side whose HQ is down (0 in `hq`, from hqLeftInto), else null (the meter shows the HQ). Returns `out`; allocates nothing.
  */
 export function workshopLeftInto(out, hq, structures) {
   for (let side = 0; side < 2; side++) {
     out[side] = null;
-    if (!(hq?.[side] <= 0)) continue;
+    if (hq?.[side] !== 0) continue;
     for (const s of structures ?? []) {
       if (s.side !== side || s.ruin || !STRUCTURES[s.kind]?.vital) continue;
       const share = Math.max(0, Math.min(1, s.hp / (structureMaxHp(s) || 1)));

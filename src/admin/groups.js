@@ -62,7 +62,6 @@ const SALVAGE = {
   shellSpeed: `Always 0: the ${U.salvage} has no gun, so this does nothing.`,
   crater: `Always 0: the ${U.salvage} fires no shells, so this does nothing.`,
   towSpeedFactor: 'Share of its normal speed while it tows a wreck. Higher (1 = full speed): deliveries are quicker; lower: the slow trip home is riskier.',
-
   ownShare: 'Share of the price of the wreck\'s tank paid when an own wreck is delivered (0.35 = 35 %). Higher: recovering your own losses pays more. Only the default: a unit with its own wreckOwn uses that instead.',
   enemyShare: 'Share of the price of the wreck\'s tank paid when an enemy wreck is delivered (0.25 = 25 %). Higher: stealing enemy wrecks pays more. Only the default: a unit with its own wreckEnemy uses that instead.',
   dangerRange: 'Metres from a wreck within which an enemy tank makes automatic mode skip it. Higher: auto mode is more careful; lower: it takes more risks.',
@@ -222,7 +221,7 @@ const E = {
   'hq.defence.crater': 'Radius in metres of the crater a missed base rocket digs. Looks only.',
   income: 'Money each side earns a second at 0:00: 2500 (2.5K); the rate then rises in a straight line to incomeEnd at the end of the clock. Money is whole units, shown with K (100K = 100000). Higher: more tanks sooner; lower: a slower opening.',
   incomeEnd: 'Money each side earns a second at the end of the clock (matchTime, 15:00) and after: 4000 (4K), reached in a straight line from income. Higher: a richer late match with more heavy units; equal to income: a flat rate.',
-  startMoney: 'Money each side has at the start (200000 = 200K); the first HQ is free, so it buys the first units and buildings. Higher: a bigger first buy; 0: everyone waits for income.',
+  startMoney: 'Money each side has at the start (150000 = 150K); the first HQ is free, so it buys the first units and buildings. Higher: a bigger first buy; 0: everyone waits for income.',
   'cost.light': `Price of a ${U.light}. Higher: fewer ${U.light}s per minute; lower: more of them.`,
   'cost.heavy': `Price of a ${U.heavy}. Higher: ${U.heavy}s are rarer; lower: they come quickly.`,
   'scrap.heap': 'Money paid for delivering a scrap heap, to whichever side tows it home (neutral scrap has no owner). Higher: the scrapyard is worth more fighting for.',

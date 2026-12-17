@@ -4,8 +4,8 @@
 //     issue #106), shown while that menu is open, one 52 px tile per kind, cheap to expensive: its picture on light steel, its
 //     price on the dark foot (or the reason in its place), the name in its aria-label, and a state (cardStateInto): 'ready',
 //     'short' (dimmed, still tappable: the caller gives the refused cue), 'full' (greyed, "Max N") or 'locked' ("Needs
-//     Workshop"). A tap on a card picks the kind (onPick), which starts placement and closes the menu.
-//   - Placement: the line "Tap a green hex to place the <name>" above the buttons, and [✓] [✗] beside the ghost
+//     HQ"). A tap on a card picks the kind (onPick), which starts placement and closes the menu.
+//   - Placement: the line "Tap the ground to place the <name>" above the buttons, and [✓] [✗] beside the ghost
 //     (setConfirmAt, CSS px; null hides them): onConfirm, onCancel.
 
 import { BUILDINGS, STRUCTURE_MODEL, buyPicture } from '../render/model_files.js';
@@ -20,19 +20,21 @@ import { describe } from './help.js';
 import { icon } from './icons.js';
 
 
+const priceOf = (kind) => RULES.structure?.[kind]?.cost ?? Infinity;
+
 /**
  * A card's look into `out`: `state` 'ready' | 'short' | 'full' | 'locked' and `note` ('Max N' when full, 'Needs <name>'
- * when `missing` names the kind it needs first (structures.js missingUnlock), else '').
+ * when `missing` names the kind it needs first (structures.js missingUnlock), else ''). `cost`: what it costs the side now (structures.js placeTerms: the first HQ is free).
  */
-export function cardStateInto(kind, money, live, out, missing = null) {
-  const cap = capOf(kind), cost = RULES.structure?.[kind]?.cost ?? Infinity;
+export function cardStateInto(kind, money, live, out, missing = null, cost = priceOf(kind)) {
+  const cap = capOf(kind);
   out.state = missing ? 'locked' : live >= cap ? 'full' : money >= cost ? 'ready' : 'short';
   out.note = out.state === 'locked' ? `Needs ${structureName(missing)}` : out.state === 'full' ? `Max ${cap}` : '';
   return out;
 }
 
 /** The hint line while placing a structure of `kind`. */
-export const placeHint = (kind) => `Tap a green hex to place the ${structureName(kind)}`;
+export const placeHint = (kind) => `Tap the ground to place the ${structureName(kind)}`;
 
 /**
  * @param {HTMLElement} menu the building menu (buy_panel.js #build-menu): the sheet goes in it, under the units row
@@ -64,19 +66,17 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
 
   function buildCards() {
     sheet.textContent = '';
-    const costOf = (k) => RULES.structure?.[k]?.cost ?? Infinity;
-    cards = Object.keys(STRUCTURES).sort((a, b) => costOf(a) - costOf(b)).map((kind) => { // cheap to expensive
+    cards = Object.keys(STRUCTURES).sort((a, b) => (b === 'hq') - (a === 'hq') || priceOf(a) - priceOf(b)).map((kind) => { // the HQ, then cheap to expensive
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'build-card';
       b.dataset.ownCue = '';
-      b.setAttribute('aria-label', `Place a ${structureName(kind)} for ${formatPrice(RULES.structure?.[kind]?.cost)}`);
-      b.innerHTML = `<span class="tile-picture" aria-hidden="true"><img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"></span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price">${formatPrice(RULES.structure?.[kind]?.cost)}</span><span class="build-note"></span></span>`;
+      b.innerHTML = `<span class="tile-picture" aria-hidden="true"><img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"></span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price"></span><span class="build-note"></span></span>`;
       b.querySelector('.build-picture').addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
       describe(b, `structure:${kind}`); // the long-press tooltip (help.js)
       sheet.appendChild(b);
-      return { kind, b, note: b.querySelector('.build-note'), state: null };
+      return { kind, b, note: b.querySelector('.build-note'), price: b.querySelector('.build-price'), state: null, cost: null };
     });
   }
 
@@ -84,19 +84,21 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
     sheet,
     /**
      * `open` the sheet is shown (the HQ menu is open), `placing` the kind being placed (or null), `money` this side's, `live(kind)` its live
-     * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null). Writes the DOM only on change.
+     * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null),
+     * `cost(kind)` its price for this side now. Writes the DOM only on change.
      */
-    update({ open = false, placing = null, money = 0, live = () => 0, missing = () => null }) {
+    update({ open = false, placing = null, money = 0, live = () => 0, missing = () => null, cost = priceOf }) {
       const key = Object.keys(STRUCTURES).join();
       if (key !== kindsKey) { kindsKey = key; buildCards(); }
       const sheetOn = cards.length > 0 && open && !placing;
       if (sheetOn !== shown.sheet) { shown.sheet = sheetOn; sheet.hidden = !sheetOn; }
       if (sheetOn) for (const c of cards) {
-        cardStateInto(c.kind, money, live(c.kind), _c, missing(c.kind));
-        if (_c.state !== c.state) {
-          c.state = _c.state; c.b.dataset.state = _c.state; c.note.textContent = _c.note; c.b.setAttribute('aria-disabled', String(_c.state !== 'ready'));
+        const price = cost(c.kind);
+        cardStateInto(c.kind, money, live(c.kind), _c, missing(c.kind), price);
+        if (_c.state !== c.state || price !== c.cost) {
+          c.state = _c.state; c.cost = price; c.price.textContent = price > 0 ? formatPrice(price) : 'Free'; c.b.dataset.state = _c.state; c.note.textContent = _c.note; c.b.setAttribute('aria-disabled', String(_c.state !== 'ready'));
           describe(c.b, `structure:${c.kind}`, _c.note);
-          c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one for ${formatPrice(RULES.structure?.[c.kind]?.cost)}`}`);
+          c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one ${price > 0 ? `for ${formatPrice(price)}` : 'for free'}`}`);
         }
       }
       const hint = placing ? placeHint(placing) : '';

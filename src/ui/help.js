@@ -23,6 +23,7 @@ export const ROLE = {
   artillery: 'Rocket artillery, long range only, at what you see now. Scout first (a Hare), deploy, and it fires by itself at the most valuable group in range. Tap an enemy or the ground to choose its target; [Auto] lets it choose again. Sees little; the enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
 };
 export const STRUCTURE_ROLE = {
+  hq: 'Your main building: it makes units, takes in wrecks and has a rocket launcher. The first one is free; a new one after it fell costs money.',
   workshop: 'Builds the Bison and repairs it; upgrade it for stronger tanks.',
   gunTurret: 'Gun turret: guards the ground around it.',
   rocketTurret: 'Rocket turret: long range, hits groups.',

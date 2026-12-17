@@ -71,7 +71,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Where a loaded salvage tank turns in for `side`'s salvage door (salvage.js goHome), on the grid. */
 export function approachPoint(level, nav, side) {
-  const site = level.baseSites.find((s) => s.side === side), p = doorPlane(site, SALVAGE_DOOR);
+  const site = level.baseSites.find((s) => s.side === side), p = doorPlane({ ...site, kind: 'hq' }, SALVAGE_DOOR);
   const a = { x: p.x + p.nx * APPROACH, z: p.z + p.nz * APPROACH };
   const near = nearestDrivable(nav, a.x, a.z, 6) ?? a;
   return nearestDrivable(nav, near.x, near.z, 6, regionAt(nav, near.x, near.z)) ?? near;

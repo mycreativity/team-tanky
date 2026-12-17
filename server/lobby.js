@@ -134,6 +134,7 @@ import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
+import { hqOf } from '../src/sim/structures.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 import { randomProfile } from '../src/net/profile.js';
 
@@ -322,7 +323,7 @@ export function createLobby({
         seed: match.seed, duration: Math.round(match.time * 10) / 10, moneyScale: MONEY_SCALE, // issue #32: money fields x1000 since this marker (older records: 1)
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
-          player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
+          player: seats[s]?.bot ? 'bot' : 'human', hq: hqOf(match, s)?.hp ?? 0, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
           salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0, turretKills: st[s].turretKills ?? 0,
           workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null, hqLostAt: st[s].hqLostAt ?? null,
@@ -464,11 +465,11 @@ export function createLobby({
       if (!r.ok && (r.reason === 'island' || r.reason === 'fog' || r.reason === 'range')) send(conn, { type: 'refused', reason: r.reason, fire: true, ...(o.target === undefined ? { x: o.x, z: o.z } : { target: o.target }) });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
     else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
-      const r = orderPlace(match, c.side, o.kind, o.x, o.z);
-      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z });
+      const r = orderPlace(match, c.side, o.kind, o.x, o.z, o.dir);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z, dir: o.dir });
     } else {
       const foe = match.tanks.find((k) => k.id === o.target);
-      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (the HQ stays targetable; orderAttack refuses an unseen building itself)
+      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (orderAttack refuses an unseen building itself)
       orderAttack(match, c.side, o.ids, o.target);
     }
   }

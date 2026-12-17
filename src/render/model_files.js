@@ -24,5 +24,5 @@ export const DIGITS_NAME = 'units/_shared/digits_lod1';
 export const DIGITS_HUB_NAME = 'units/_shared/digits_lod0';
 export const EMBLEMS_NAME = 'units/_shared/emblems';
 
-/** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ, `base_hq`, is no placed kind. */
-export const STRUCTURE_MODEL = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' };
+/** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ's is drawn by base_view.js, the others' by structure_view.js. */
+export const STRUCTURE_MODEL = { hq: 'base_hq', workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' };

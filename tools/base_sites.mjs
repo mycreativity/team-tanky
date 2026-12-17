@@ -123,16 +123,16 @@ export function checkSites(level, sites) {
 export function startProblems(level, sites) {
   const problems = [];
   const own = RULES.duelStart;
-  RULES.duelStart = { light: 2, heavy: 0 }; // the default start has no tanks, so check the block of two lights as before
+  RULES.duelStart = { light: 2, heavy: 0 }; // the default start is one Mule, so check the block of two lights as before
   try { return startProblemsOf(level, sites, problems); } finally { RULES.duelStart = own; }
 }
 
 function startProblemsOf(level, sites, problems) {
-  const before = createMatch(withSites(level, []), buildNavGrid(withSites(level, [])), { mode: 'duel', opening: false, seed: 1 }).tanks;
+  const before = createMatch(withSites(level, []), buildNavGrid(withSites(level, [])), { mode: 'duel', seed: 1 }).tanks;
   let after;
   try {
     const l = withSites(level, sites);
-    after = createMatch(l, buildNavGrid(l), { mode: 'duel', opening: false, seed: 1 }).tanks;
+    after = createMatch(l, buildNavGrid(l), { mode: 'duel', seed: 1 }).tanks;
   } catch (err) {
     return [`the start block does not fit: ${err.message}`];
   }

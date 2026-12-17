@@ -72,7 +72,7 @@ export function openingText(side) {
 export function ownBuildingHit(events, side, structures) {
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
-    if (e.type !== 'hit' || !(e.damage > 0) || !(e.id >= STRUCTURE_ID)) continue;
+    if (e.type !== 'hit' || !(e.damage > 0) || !(e.id >= STRUCTURE_ID) || e.kind === 'hq') continue; // the HQ has its own line (ownHqHit)
     for (const s of structures) if (s.id === e.id && s.side === side) return structureName(s.kind);
   }
   return null;
@@ -99,11 +99,11 @@ export function workshopNews(events, side) {
   return news;
 }
 
-/** True when `events` hold a hit that damaged the HQ of `side` (ids -1 - side; damage 0 is a shell on the ruin). Allocates nothing. */
+/** True when `events` hold a hit that damaged an HQ of `side` (damage 0 is a shell on the ruin). Allocates nothing. */
 export function ownHqHit(events, side) {
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
-    if (e.type === 'hit' && e.id === -1 - side && e.damage > 0) return true;
+    if (e.type === 'hit' && e.kind === 'hq' && e.side === side && e.damage > 0) return true;
   }
   return false;
 }

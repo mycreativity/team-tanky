@@ -176,7 +176,7 @@ export function createSend(log = () => {}) {
  * Resolves {port, lobby, close()} once listening.
  */
 export async function startServer({
-  port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null, opening = true,
+  port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null,
   monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random, gameLogFile = null,
   rulesDir = null, adminToken = null,
 } = {}) {
@@ -204,7 +204,7 @@ export async function startServer({
     if (!lvl) throw new Error(`no level ${name} on this server`); // the lobby checks names with hasLevel
     const next = store ? rulesOf(store.current()) : null;
     if (next) setRules(RULES, DEFAULTS, next.diff);
-    const match = createMatch(lvl, buildNavGrid(lvl), { mode, opening, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+    const match = createMatch(lvl, buildNavGrid(lvl), { mode, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
     if (next) applied = next; // only once the match exists: a failed createMatch leaves the previous `applied`
     return match;
   };

@@ -1,6 +1,5 @@
-// The base buildings (polish task 16): one base_hq (tools/blender/kit/base_hq.py) per entry of
-// level.baseSites (levels/<name>/base_sites.json), the same model for both sides, in the same neutral
-// paint (issue #111: realistic walls; the side shows by its flag). A level without base sites draws nothing.
+// The HQs (polish task 16): one base_hq (tools/blender/kit/base_hq.py) per HQ among the structures the page knows
+// (update), the same model for both sides, in the same neutral paint (issue #111: realistic walls; the side shows by its flag).
 //
 // Material: the tank material (tank_view.js createTankMaterial), which is the props' light model
 // with the paint by _part (sides.js paintOf with no kind): the walls in BUILDING_PAINT (an olive concrete), crates
@@ -8,32 +7,32 @@
 // (assets/models/buildings/base_hq/base_hq_lod1_mask.png, baseMaskNames; loaded with the model, a missing one is the plain
 // paint): camo, markings and wear (Task 12). Its bake is the bake at the building's centre, its mud none.
 //
-// Placement: the floor on the highest ground under the footprint (level.js baseGroundRange; the
-// model's plinth reaches 1.2 m below it, tools/base_sites.mjs allows 1 m of height difference),
-// turned by the site's heading as a tank (the model's front +X, rotation.y = -heading).
+// Placement: the floor on the highest ground under the footprint (level.js baseGroundRange; the model's plinth reaches 1.2 m
+// below it, structure_view.js fills a deeper slope), turned by the structure's heading as a tank (the model's front +X,
+// rotation.y = -heading). While it is built a clip plane rises from the floor to the roof with `built`; the scaffold and the
+// dust round it are structure_view.js's.
 //
-// A destroyed HQ is a ruin (update(hqHp), setRuin(side, on)): the material's uChar is 1 (burnt, as a
-// wreck), the building sinks RUIN_SINK metres and tilts RUIN_TILT rad. Only a change of state
-// touches anything (and redraws the cached sun map); the scorch on the ground is the soot map's.
+// A destroyed HQ is a ruin: the material's uChar is 1 (burnt, as a wreck), the building sinks RUIN_SINK metres and tilts
+// RUIN_TILT rad. Only a change of state touches anything (and redraws the cached sun map); the scorch on the ground is the soot map's.
 //
 // The rocket launcher (RULES.hq.defence, sim/hq_defence.js): the model's own nodes, masked like the rest:
 // `launcher` (the turntable and yoke; its node translation the pivot) yaws, its child `launcher_head`
-// (the housing and tubes; at the trunnion) tips and kicks back, in each LOD level. aim(side, angle) sets
-// the world angle (as the sim's atan2(dz, dx)) it turns to at LAUNCHER_RATE rad/s (update's dt); the
-// HQ's shot events call it. It is not part of the cached sun map (it moves), but casts a normal shadow.
+// (the housing and tubes; at the trunnion) tips and kicks back, in each LOD level. An HQ's
+// shot event (onEvents) snaps it onto its target; between shots it turns at LAUNCHER_RATE rad/s (update's dt) to the nearest enemy
+// in range. It is not part of the cached sun map (it moves), but casts a normal shadow.
 //
 // The garage doors (t33 build, t34 salvage, t40 repair on the vehicle bay's outer side wall; src/sim/doors.js DOORS lists them): the model's vehicle bay is open to the
-// front, so each base gets separate simple roller doors (boxes in BUILDING_PAINT, not in the exported model):
+// front, so each HQ gets separate simple roller doors (boxes in BUILDING_PAINT, not in the exported model):
 // the build door in the bay's opening (measured on tools/blender/kit/base_hq.py's bay), the salvage door on the command
 // block's outer side wall (the repair door likewise on the bay's), in front of a dark panel that reads as the opening. update's
-// third argument `doors` (index side * DOOR_COUNT + door, doors.js doorWanted) says whether a door is wanted open (1)
+// third argument `doors` (Map id -> flags, doors.js doorWanted) says whether a door is wanted open (1)
 // or shut (0) (a unit is passing it); a door rolls up (its height shrinks into the lintel) or down
 // at 1 / RULES.doorTime a second. Only the door's own change touches anything; `animating` is true while a door
 // moves, so the page asks for frames only then (it draws every frame during a match anyway).
 //
 // A three.js LOD swaps the near and the far model at LOD_DISTANCE (300 m), as the props and the
-// tanks do. The buildings never move, so they cast into the cached sun map (stage.staticCaster)
-// and the stage redraws that map once they are in place.
+// tanks do. A finished HQ never moves, so it casts into the cached sun map (stage.staticCaster), which the stage redraws
+// once at the finish and once at the fall; while it rises it is a mover (stage.addMover).
 
 import * as THREE from 'three';
 import { lightUniforms } from './props_view.js';
@@ -44,11 +43,13 @@ import { BUILDINGS, modelName, maskName } from './model_files.js';
 const HQ = 'base_hq';
 const HQ_NEAR = modelName(BUILDINGS, HQ, 1), HQ_FAR = modelName(BUILDINGS, HQ, 2), HQ_MASK = maskName(BUILDINGS, HQ, 1);
 import { baseGroundRange, baseDistance } from '../world/level.js';
-import { DOORS, DOOR_COUNT, doorPlane } from '../sim/doors.js';
+import { DOORS, doorPlane } from '../sim/doors.js';
+import { launchPitch } from '../sim/hq_defence.js';
 import { RULES } from '../sim/rules.js';
 import { BUILDING_PAINT } from '../ui/sides.js';
 
 const LOD_HYSTERESIS = 0.05; // as tank_view.js
+const ROOF = 8; // metres from the floor to the top of the launcher: what the rising cut travels
 const RUIN_SINK = 0.6; // metres a destroyed HQ sinks
 const RUIN_TILT = 0.04; // radians it leans
 const LAUNCHER_RATE = 6; // radians a second the turret turns
@@ -61,31 +62,29 @@ const PANEL_THICK = 0.06, PANEL_COLOUR = 0x1b1d1f; // the dark opening behind a 
 const DOOR_OPEN_SCALE = 0.04; // the rolled-up door's share of its height
 const doorGeometry = (width) => new THREE.BoxGeometry(DOOR_THICK, DOOR_H, width).translate(0, -DOOR_H / 2, 0); // top edge at the origin
 
-/** The models the level's base buildings need: base_hq near and far, or none without base sites. */
-export function baseModelNames(level) {
-  return level.baseSites?.length ? [HQ_NEAR, HQ_FAR] : [];
-}
+/** The models of an HQ: base_hq near and far. */
+export const baseModelNames = () => [HQ_NEAR, HQ_FAR];
 
-/** Their paint mask (tools/blender/kit/base_hq.py, load with tank_view.js loadTankMasks): base_hq_mask, or none without base sites. */
-export function baseMaskNames(level) {
-  return level.baseSites?.length ? [HQ_MASK] : [];
-}
+/** Their paint mask (tools/blender/kit/base_hq.py, load with tank_view.js loadTankMasks). */
+export const baseMaskNames = () => [HQ_MASK];
 
 /**
- * @param {object} stage createStage's stage (staticCaster, invalidateShadow)
- * @param {object} level the Level (baseSites, heights, bake)
+ * @param {object} stage createStage's stage (staticCaster, dropCaster, addMover, invalidateShadow)
+ * @param {object} level the Level (heights, bake)
  * @param {Map<string, object|null>} models loadKitModel results by name (baseModelNames()), and the mask textures (baseMaskNames(); null: plain paint)
- * @returns {{group: THREE.Group, setRuin(side, on): void, aim(side, angle): void, update(hqHp, dt?, doors?): void, animating: boolean, dispose(): void}}
+ * @returns {{group: THREE.Group, update(structures, dt?, doors?, tanks?): void, onEvents(events): void, reset(): void, animating: boolean, dispose(): void}}
  */
 export function createBaseView(stage, level, models) {
   const group = new THREE.Group();
   group.name = 'bases';
-  const materials = [];
   const part = (name, node) => models.get(name)?.parts.find((p) => p.name === node) ?? null;
   const near = part(HQ_NEAR, 'base')?.geometry, far = part(HQ_FAR, 'base')?.geometry;
-  if (level.baseSites?.length && (!near || !far)) console.warn('bases: model base_hq is not available; the base buildings are not drawn');
-  if (!near || !far) return { group, setRuin() {}, aim() {}, update() {}, animating: false, dispose() {} };
+  if (!near || !far) {
+    console.warn('bases: model base_hq is not available; the HQs are not drawn');
+    return { group, update() {}, onEvents() {}, reset() {}, animating: false, dispose() {} };
+  }
   const mask = models.get(HQ_MASK) ?? null;
+  const shadows = stage.shadows !== 'off';
   /** The launcher of one LOD level: the yaw part at its pivot, the head at the trunnion relative to it (model frame); null parts are left out. */
   const launcherOf = (name) => {
     const yaw = part(name, 'launcher'), head = part(name, 'launcher_head');
@@ -93,26 +92,28 @@ export function createBaseView(stage, level, models) {
     const trunnion = head ? new THREE.Vector3().setFromMatrixPosition(head.matrix).sub(pivot) : new THREE.Vector3();
     return { yaw: yaw?.geometry ?? null, head: head?.geometry ?? null, pivot, trunnion };
   };
-  const bySide = [null, null]; // {lod, material, y, ruin, pivots, want, turn, doors: [{mesh, open, wantOpen}]} per side
   const shared = lightUniforms(level);
   const geometries = DOORS.map((d) => doorGeometry(d.width)), panelGeometries = DOORS.map((d) => new THREE.BoxGeometry(PANEL_THICK, DOOR_H, d.width).translate(0, DOOR_FLOOR + DOOR_H / 2, 0));
-  for (const b of level.baseSites) {
-    const y = baseGroundRange(level, b)[1];
-    const material = createTankMaterial(shared, b.side, mask);
-    const bake = bakeAt(level, b.x, b.z);
+  const items = new Map(); // structure id -> what make() returns
+
+  function make(s) {
+    const own = new THREE.Group(), y = baseGroundRange(level, s)[1];
+    own.name = `base ${s.side}`;
+    const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), y); // keeps what lies below the rising cut
+    const material = createTankMaterial(shared, s.side, mask);
+    const bake = bakeAt(level, s.x, s.z);
     material.userData.own.uBake.value.set(y, bake.clear, bake.sun, bake.sky);
-    materials.push(material);
-    const lod = new THREE.LOD();
-    lod.name = `base ${b.side}`;
-    const pivots = [];
-    const heads = [];
+    material.clippingPlanes = [plane]; material.clipShadows = true;
+    const doorMaterial = new THREE.MeshLambertMaterial({ color: BUILDING_PAINT });
+    const panelMaterial = new THREE.MeshBasicMaterial({ color: PANEL_COLOUR });
+    const lod = new THREE.LOD(), pivots = [], heads = [], casters = [];
     for (const [geometry, distance, name] of [[near, 0, HQ_NEAR], [far, LOD_DISTANCE, HQ_FAR]]) {
       const l = launcherOf(name);
       const node = new THREE.Group();
       const mesh = new THREE.Mesh(geometry, material);
-      mesh.castShadow = stage.shadows !== 'off';
+      mesh.castShadow = shadows;
       mesh.receiveShadow = true;
-      stage.staticCaster(mesh);
+      casters.push(mesh);
       node.add(mesh);
       const pivot = new THREE.Group(); // yaw
       pivot.position.copy(l.pivot);
@@ -122,7 +123,7 @@ export function createBaseView(stage, level, models) {
       for (const [g, parent] of [[l.yaw, pivot], [l.head, head]]) {
         if (!g) continue;
         const m = new THREE.Mesh(g, material);
-        m.castShadow = stage.shadows !== 'off';
+        m.castShadow = shadows;
         m.receiveShadow = true;
         parent.add(m);
       }
@@ -132,116 +133,142 @@ export function createBaseView(stage, level, models) {
       heads.push(head);
       lod.addLevel(node, distance, distance > 0 ? LOD_HYSTERESIS : 0);
     }
-    lod.position.set(b.x, y, b.z);
-    lod.rotation.y = -b.heading;
+    lod.position.set(s.x, y, s.z);
+    lod.rotation.y = -s.heading;
     lod.updateMatrixWorld(true);
-    group.add(lod);
-    const doorMaterial = new THREE.MeshLambertMaterial({ color: BUILDING_PAINT });
-    materials.push(doorMaterial);
+    own.add(lod);
     const doors = DOORS.map((d, i) => {
-      const p = doorPlane(b, i), mesh = new THREE.Mesh(geometries[i], doorMaterial);
+      const p = doorPlane(s, i), mesh = new THREE.Mesh(geometries[i], doorMaterial);
       mesh.position.set(p.x - p.nx * d.inset, y + DOOR_FLOOR + DOOR_H, p.z - p.nz * d.inset);
-      mesh.rotation.y = -(b.heading + d.face);
-      mesh.name = `door ${b.side} ${d.name}`;
-      group.add(mesh);
+      mesh.rotation.y = -(s.heading + d.face);
+      mesh.name = `door ${s.side} ${d.name}`;
+      own.add(mesh);
+      let panel = null;
       if (i > 0) { // a door in a wall: the dark opening behind it
-        const panelMaterial = new THREE.MeshBasicMaterial({ color: PANEL_COLOUR });
-        materials.push(panelMaterial);
-        const panel = new THREE.Mesh(panelGeometries[i], panelMaterial);
+        panel = new THREE.Mesh(panelGeometries[i], panelMaterial);
         panel.position.set(p.x + p.nx * PANEL_THICK / 2, y, p.z + p.nz * PANEL_THICK / 2);
         panel.rotation.y = mesh.rotation.y;
-        panel.name = `opening ${b.side} ${d.name}`;
-        group.add(panel);
-        mesh.userData.panel = panel;
+        panel.name = `opening ${s.side} ${d.name}`;
+        own.add(panel);
       }
-      return { mesh, open: 0, wantOpen: 0 };
+      return { mesh, panel, open: 0, wantOpen: 0 };
     });
-    bySide[b.side] = { site: b, lod, material, y, ruin: false, pivots, heads, heading: b.heading, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors };
+    group.add(own);
+    return { site: s, own, lod, material, materials: [material, doorMaterial, panelMaterial], plane, casters, y, look: '', settled: false, unmove: stage.addMover(lod), pivots, heads, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors };
   }
-  stage.invalidateShadow();
-  function setRuin(side, on) {
-    const b = bySide[side];
-    if (!b || b.ruin === on) return;
-    b.ruin = on;
-    b.material.userData.own.uChar.value = on ? 1 : 0;
-    b.lod.position.y = b.y - (on ? RUIN_SINK : 0);
-    b.lod.rotation.z = on ? RUIN_TILT : 0;
-    b.lod.updateMatrixWorld(true);
-    for (const d of b.doors) { d.mesh.visible = !on; if (d.mesh.userData.panel) d.mesh.userData.panel.visible = !on; }
+
+  function drop(b) {
+    b.unmove?.();
+    if (b.settled) for (const m of b.casters) stage.dropCaster(m);
+    group.remove(b.own);
+    for (const m of b.materials) m.dispose();
     stage.invalidateShadow();
   }
-  let moving = false;
+
+  /** The state of structure `s` on its building: rising (cut off at `built`), finished or a ruin. */
+  function show(b, s) {
+    b.plane.constant = b.y + (s.built >= 1 || s.ruin ? 100 : ROOF * Math.max(0.02, s.built));
+    b.material.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog
+    const done = s.built >= 1, look = s.ruin ? 'ruin' : done ? 'done' : 'rising';
+    if (look === b.look) return;
+    b.look = look;
+    b.material.userData.own.uChar.value = s.ruin ? 1 : 0;
+    b.lod.position.y = b.y - (s.ruin ? RUIN_SINK : 0);
+    b.lod.rotation.z = s.ruin ? RUIN_TILT : 0;
+    b.lod.updateMatrixWorld(true);
+    for (const d of b.doors) { d.mesh.visible = look === 'done'; if (d.panel) d.panel.visible = look === 'done'; }
+    if (look !== 'rising' && !b.settled) { // no longer a mover: drawn into the cached sun map
+      b.settled = true;
+      b.unmove(); b.unmove = null;
+      for (const m of b.casters) { m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
+    }
+    if (b.settled) stage.invalidateShadow();
+  }
+
   function turnDoor(d, dt) {
     if (d.open === d.wantOpen) return;
     const step = Math.min(dt, 0.1) / Math.max(0.05, RULES.doorTime); // a stalled frame does not jump the door
     d.open = Math.abs(d.wantOpen - d.open) <= step ? d.wantOpen : d.open + Math.sign(d.wantOpen - d.open) * step;
     d.mesh.scale.y = 1 - (1 - DOOR_OPEN_SCALE) * d.open;
   }
-  /** Turn the turret of `side` to world angle `angle` (as the sim's atan2(dz, dx)) and tip it to `pitch`; `fired` kicks the head back. */
-  function aim(side, angle, pitch = 0.3, fired = false) {
-    const b = bySide[side];
-    if (!b || b.ruin) return;
-    b.want = angle - b.heading; // relative to the building (the LOD turns with it)
-    b.wantPitch = pitch;
-    if (fired) { b.recoil = 1; b.turn = b.want; } // a launch snaps the turret onto its target
-  }
-  /** The turret of side `s` turns to the nearest enemy tank within the Hornet's range (the sim's pick, without the sight test) and tips to the launch pitch; no one near: it rests. */
-  function preAim(b, s, tanks) {
-    const range = RULES.hq.defence.range;
+
+  /** The launcher turns to the nearest enemy tank within the Hornet's range (the sim's pick, without the sight test) and tips to the launch pitch; no one near: it rests. */
+  function preAim(b, tanks) {
+    const range = RULES.hq.defence.range, s = b.site;
     let best = null, bestGap = Infinity;
     for (let i = 0; i < tanks.length; i++) {
       const t = tanks[i];
-      if (t.side === s || !(t.hp > 0) || (t.exit && !t.exit.arrived)) continue;
-      const gap = baseDistance(b.site, t.x, t.z);
+      if (t.side === s.side || !(t.hp > 0) || (t.exit && !t.exit.arrived)) continue;
+      const gap = baseDistance(s, t.x, t.z);
       if (gap <= range && gap < bestGap) { best = t; bestGap = gap; }
     }
     if (best) {
-      b.want = Math.atan2(best.z - b.site.z, best.x - b.site.x) - b.heading;
+      b.want = Math.atan2(best.z - s.z, best.x - s.x) - s.heading; // relative to the building (the LOD turns with it)
       b.wantPitch = Math.atan(4 * (RULES.hq.defence.arc ?? 0));
     } else b.wantPitch = IDLE_PITCH;
   }
-  return {
+
+  function turnLauncher(b, dt) {
+    if (b.want === null) return;
+    const d = Math.atan2(Math.sin(b.want - b.turn), Math.cos(b.want - b.turn)), step = LAUNCHER_RATE * dt;
+    b.turn += Math.abs(d) <= step ? d : Math.sign(d) * step;
+    const dp = b.wantPitch - b.pitch, sp = LAUNCHER_PITCH_RATE * dt;
+    b.pitch += Math.abs(dp) <= sp ? dp : Math.sign(dp) * sp;
+    b.recoil = Math.max(0, b.recoil - dt / RECOIL_TIME);
+    for (const p of b.pivots) p.rotation.y = -b.turn; // model yaw: the front +x turns by -angle about y
+    for (const h of b.heads) { h.rotation.z = b.pitch; h.position.x = h.userData.trunnion.x - RECOIL * b.recoil * b.recoil * (3 - 2 * b.recoil); } // tips up; the kick eases back
+  }
+
+  let moving = false;
+  const view = {
     group,
-    setRuin,
-    aim,
     /** True while a garage door is still moving: the page must draw frames. */
     get animating() { return moving; },
     /**
-     * `hqHp` [side 0, side 1]: a side at 0 or less is a ruin; a full one is whole again (a rematch).
-     * `tanks` (live tanks with side, x, z, hp): each live base turns to the nearest enemy in range before it fires.
-     * `doors` (index side * DOOR_COUNT + door, doors.js doorWanted): 1 wants that garage door open, 0 shut; absent leaves them.
+     * `structures` the known buildings (the HQs among them are drawn: {id, side, kind, x, z, heading, length, width, built, ruin, memory}),
+     * `dt` seconds, `doors` (Map id -> flags per door, doors.js doorWanted): 1 wants that garage door open, 0 shut; absent leaves them.
+     * `tanks` (live tanks with side, x, z, hp): each standing HQ turns its launcher to the nearest enemy in range before it fires.
      */
-    update(hqHp, dt = 0, doors = null, tanks = null) {
+    update(structures, dt = 0, doors = null, tanks = null) {
       moving = false;
-      for (let s = 0; s < 2; s++) {
-        const bd = bySide[s];
-        if (bd) {
-          for (let i = 0; i < DOOR_COUNT; i++) {
-            const d = bd.doors[i];
-            if (doors) d.wantOpen = doors[s * DOOR_COUNT + i];
-            turnDoor(d, dt);
-            if (d.open !== d.wantOpen) moving = true;
-          }
+      for (const s of structures) {
+        if (s.kind !== 'hq') continue;
+        let b = items.get(s.id);
+        if (!b) items.set(s.id, b = make(s));
+        show(b, s);
+        if (b.look !== 'done') continue;
+        const want = doors?.get(s.id);
+        for (let i = 0; i < b.doors.length; i++) {
+          const d = b.doors[i];
+          if (doors) d.wantOpen = want?.[i] ?? 0;
+          turnDoor(d, dt);
+          if (d.open !== d.wantOpen) moving = true;
         }
-        if (hqHp[s] !== undefined) setRuin(s, hqHp[s] <= 0);
-        const b = bySide[s];
-        if (b && tanks && !b.ruin) preAim(b, s, tanks);
-        if (!b || b.want === null) continue;
-        const d = Math.atan2(Math.sin(b.want - b.turn), Math.cos(b.want - b.turn)), step = LAUNCHER_RATE * dt;
-        b.turn += Math.abs(d) <= step ? d : Math.sign(d) * step;
-        const dp = b.wantPitch - b.pitch, sp = LAUNCHER_PITCH_RATE * dt;
-        b.pitch += Math.abs(dp) <= sp ? dp : Math.sign(dp) * sp;
-        b.recoil = Math.max(0, b.recoil - dt / RECOIL_TIME);
-        if (b.ruin) b.want = null;
-        for (const p of b.pivots) p.rotation.y = -b.turn; // model yaw: the front +x turns by -angle about y
-        for (const h of b.heads) { h.rotation.z = b.pitch; h.position.x = h.userData.trunnion.x - RECOIL * b.recoil * b.recoil * (3 - 2 * b.recoil); } // tips up; the kick eases back
+        if (tanks) preAim(b, tanks);
+        turnLauncher(b, dt);
+      }
+      for (const [id, b] of items) if (!structures.some((s) => s.id === id)) { drop(b); items.delete(id); }
+    },
+    /** An HQ's 'shot' events (events of the frame): the launcher snaps onto its target, tips to the launch pitch and kicks back. */
+    onEvents(events) {
+      for (const e of events) {
+        const b = e.type === 'shot' ? items.get(e.id) : null;
+        if (!b) continue;
+        b.want = b.turn = Math.atan2(e.to.z - e.z, e.to.x - e.x) - b.site.heading;
+        b.wantPitch = launchPitch(e);
+        b.recoil = 1;
       }
     },
+    /** Empties everything (a new match: ids repeat). */
+    reset() {
+      for (const b of items.values()) drop(b);
+      items.clear();
+    },
     dispose() {
-      for (const m of materials) m.dispose();
+      view.reset();
       for (const g of geometries) g.dispose();
       for (const g of panelGeometries) g.dispose();
-      group.clear();
     },
   };
+  return view;
 }

@@ -151,14 +151,13 @@ import { loadKitModel, modelProfile } from './render/props_view.js';
 import { DIGITS_NAME, EMBLEMS_NAME } from './render/model_files.js';
 import { createTankView, tankModelNames, tankMaskNames, maskFiles, DIGITS_FILE, EMBLEMS_FILE, loadTankMasks, loadTankDigits, loadTankEmblems } from './render/tank_view.js';
 import { createBaseView, baseModelNames, baseMaskNames } from './render/base_view.js';
-import { launchPitch } from './sim/hq_defence.js';
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { installHelp } from './ui/help.js';
-import { createMatchHud, workshopLeftInto } from './ui/match_hud.js';
+import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
@@ -167,9 +166,10 @@ import { orderRepair } from './sim/repair.js';
 import { orderFire, orderDeploy, orderAutoFire } from './sim/artillery.js';
 import { isManual } from './sim/kinds.js';
 import { AIM_NOTES, AIM_NOTE_S, aimRings, createAimHexes } from './ui/aim.js';
-import { createHealthBars, unitBarInto, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
+import { createHealthBars, unitBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
-import { doorWanted, newDoorFlags } from './sim/doors.js';
+import { doorWanted } from './sim/doors.js';
+import { finishedOf } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createCombatView } from './render/combat_view.js';
@@ -291,8 +291,8 @@ async function main() {
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const kitOpts = { mid: quality.geometry === 'screen' };
   progress.only('models', [
-    ...[...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`),
-    ...maskFiles([...tankMaskNames(), ...baseMaskNames(level)]), DIGITS_FILE, EMBLEMS_FILE, // the paint masks, the digit atlas and the emblem atlas load with the models (below)
+    ...[...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames()].map((n) => `assets/models/${n}.glb`),
+    ...maskFiles([...tankMaskNames(), ...baseMaskNames()]), DIGITS_FILE, EMBLEMS_FILE, // the paint masks, the digit atlas and the emblem atlas load with the models (below)
     ...(quality.trees === 'impostors' ? atlasFilesFor(level).map((f) => `assets/models/${f}`) : []), // the far trees' atlases (createPropsView)
   ]);
   const models = loadKitModels(level, kitOpts);
@@ -415,7 +415,7 @@ async function main() {
   // Their masks (camo, markings, wear) load with them, into the same map (maskName(UNITS, kind, 1); a missing one is null: plain paint),
   // and the unit numbers' digit atlas (model_files.js DIGITS_NAME; null: no numbers) and the emblem atlas (EMBLEMS_NAME, #111; null: no emblems).
   const tankModels = Promise.all([loadModels(tankModelNames()), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, [DIGITS_NAME, digits], [EMBLEMS_NAME, emblems]]));
-  const baseModels = Promise.all([loadModels(baseModelNames(level)), loadTankMasks(baseMaskNames(level))]).then(([m, masks]) => new Map([...m, ...masks])); // the base buildings (base_sites.json), with any match, and their paint mask
+  const baseModels = Promise.all([loadModels(baseModelNames()), loadTankMasks(baseMaskNames())]).then(([m, masks]) => new Map([...m, ...masks])); // the HQs' model and paint mask
   const kitModels = await models;
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
@@ -502,7 +502,7 @@ async function main() {
       if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar is a keep-out
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
-      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.structures = play.structures ?? []; markIn.events = play.events;
+      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.events = play.events;
       markIn.width = size.width; markIn.height = size.height;
       markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
     }
@@ -813,7 +813,7 @@ async function main() {
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
-    if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); aimCamera(!!play.aiming); } // after the units moved: the island's materials read it when drawn; story 01: aiming zooms out
+    if (play) { fog.update(play.units, play.markSide, performance.now() / 1000, play.structures); aimCamera(!!play.aiming); } // after the units moved: the island's materials read it when drawn; story 01: aiming zooms out
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     if (play) logFrame();
@@ -1322,7 +1322,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
-  const build = createSandboxBuild({ level, terrain, structView, cues, match: () => match, side: () => side, wake: () => wake(), selection, showSelection: () => showSelection(), remembered: () => memory.structures });
+  const build = createSandboxBuild({ level, structView, cues, match: () => match, side: () => side, wake: () => wake(), selection, showSelection: () => showSelection(), remembered: () => memory.structures });
   // Fog of war (sim/vision.js): the enemy tanks outside the player's vision are not drawn, heard or told
   // of (the server does the same online). `shown` is the tanks to draw this frame (enemies fade, unit_fade.js).
   const fade = createUnitFade();
@@ -1331,7 +1331,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const isSeen = (u) => seesTank(match, side, u); // a revealed Scorpion too (story 01)
   const shellsSeen = []; // the shells in flight the player may see, reused every frame
   const tanksSeen = []; // the tanks the player may see, reused every frame (hurt smoke)
-  const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
   // Fog memory (story 14, sim/fog_memory.js): what the page's side last saw under the fog, as the server keeps it online.
@@ -1355,9 +1354,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const aimHexes = createAimHexes(level), snapAt = { x: 0, z: 0 }; // story 01: the targetable hexes while aiming (grid_overlay.js aim mode)
   let aimHexesShown = false;
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, menu: null, status: '', options: [] }; // reused every frame
-  const doors = newDoorFlags(); // the garage doors wanted open, reused every frame
+  const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
@@ -1380,8 +1379,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const wake = () => { awake = true; stillAt(match, still); };
   if (matchBusy(match)) wake(); // a duel's clock runs from the start
 
-  const _p = { x: 0, y: 0, z: 0 }, _s = { x: 0, y: 0, r: 0, onScreen: false }, _hq = { visible: false, share: 1, low: false };
-  const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
+  const _p = { x: 0, y: 0, z: 0 }, _s = { x: 0, y: 0, r: 0, onScreen: false };
   /** The health bars over damaged tanks and buildings, at their screen positions. */
   function drawBars(camera, size) {
     if (!play.bars) return;
@@ -1397,7 +1395,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     for (const u of match.tanks) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
-      it.progress = null; // the slot may have held a building's
+      it.progress = null; it.wide = false; // the slot may have held a building's
       if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
       if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
       const c = tanks.centreOf(u.id);
@@ -1407,16 +1405,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       it.x = _s.x; it.y = _s.y;
       n++;
     }
-    let h = 0;
-    for (const hq of match.hqs) {
-      hqBarInto(hqHp[hq.side] === hq.hp ? hq : { ...hq, hp: hqHp[hq.side] }, _hq); // the enemy's as last seen (story 14)
-      if (!_hq.visible) continue;
-      _p.x = hq.x; _p.y = sampleHeight(level, hq.x, hq.z) + HQ_BAR_ABOVE; _p.z = hq.z;
-      if (!projectInto(camera, _p, size, _s) || !_s.onScreen) continue;
-      const it = hqItems[h++];
-      it.x = _s.x; it.y = _s.y; it.fill = _hq.share; it.tone = _hq.low ? 'critical' : 'ok';
-    }
-    play.bars.update(barItems, n, hqItems, h);
+    play.bars.update(barItems, n);
   }
 
   const play = {
@@ -1443,8 +1432,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get awake() { return awake; },
     /** The live tanks for the engine sounds (the soundscape): null once the result is in. */
     get engineUnits() { return match.result ? null : shown; },
-    /** The two HQs, for the fog. */
-    get hqs() { return match.hqs; },
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
@@ -1497,7 +1484,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.events.length) {
         combat.onEvents(play.events);
         tanks.onHits(play.events);
-        for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
+        bases.onEvents(play.events); // an HQ's shot snaps its launcher onto the target and kicks it
         structView.onEvents(play.events); // a turret's shot kicks its head (story 05)
         audio.onEvents(play.events, kindOf);
         cues.onEvents(play.events, side);
@@ -1512,13 +1499,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) drawn.push(g); // drawn only, never tapped or counted
       tanks.update(drawn, alpha, view);
       tanks.setWrecks(wrecksShown());
-      for (let s = 0; s < 2; s++) hqHp[s] = match.result || s === side ? match.hqs[s].hp : memory.hq[s];
-      bases.update(hqHp, dt, doorWanted(shown, doors, build.wsDoors), shown); // shown: fog-filtered, so the Hornet only pre-aims at tanks this side sees
       build.frame(dt, play.buildMode, (g) => { // the buildings, placement mode, the sheet; [✓] beside the ghost
         if (!camera || !size) return null;
         _p.x = g.x; _p.y = sampleHeight(level, g.x, g.z) + g.height / 2; _p.z = g.z;
         return projectInto(camera, _p, size, _s) ? { x: _s.x, y: _s.y } : null;
-      });
+      }, doorWanted(shown, doors));
+      bases.update(build.known, dt, doors, shown); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       shellsSeen.length = 0;
@@ -1531,7 +1517,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         hudArgs.buildingHit = ownBuildingHit(play.events, side, build.known); hudArgs.news = workshopNews(play.events, side);
-        workshopLeftInto(hudArgs.ws, hudArgs.hq, build.known); // story 11: the Workshop left once an HQ fell
+        workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, build.known), build.known); // story 11: the Workshop left once an HQ fell
         play.hud.update(hudArgs);
       }
       if (play.optionsBar) {
@@ -1549,8 +1535,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (play.optionsBar.update(selUnits, match.money[side], note, optCtx)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
-        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
-        const ws = match.structures?.find((k) => k.side === side && k.kind === 'workshop' && !k.ruin); buyArgs.buildWs = ws?.build ?? null; buyArgs.wsLevel = build.wsLevel(); buyArgs.hqUp = match.hqs[side].hp > 0; // story 06, 11
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; const hq = finishedOf(match, side, 'hq');
+        buyArgs.build = hq?.build ?? null; buyArgs.buildWs = finishedOf(match, side, 'workshop')?.build ?? null; buyArgs.wsLevel = build.wsLevel(); buyArgs.hqUp = !!hq; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
         play.buyPanel.update(buyArgs);
       }
@@ -1581,7 +1567,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       combat.reset();
       tanks.setWrecks([]);
       tanks.update(match.tanks, 1);
-      build.reset();
+      build.reset(); bases.reset();
       play.events = [];
       alpha = 1;
       lastAt = 0;
@@ -1594,23 +1580,20 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      * under the tap, or null.
      */
     tap(x, y, now, project, ground) {
-      if (build.tapPlace(ground)) return; // placement mode: a tap picks the hex, nothing else
-      const foes = match.result ? [] : build.foes(); // enemy buildings: attack targets, as the HQ
-      const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(match.hqs.filter((h) => h.hp > 0), foes); // a tank in the fog cannot be tapped
+      if (build.tapPlace(ground)) return; // placement mode: a tap picks the spot, nothing else
+      const foes = match.result ? [] : build.foes(); // enemy buildings: attack targets
+      const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(foes); // a tank in the fog cannot be tapped
       const screen = new Map(), wreckScreen = new Map();
       const bScreen = (k) => project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2);
       for (const u of units) {
         if (u.building) { screen.set(u.id, bScreen(u)); continue; }
-        if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }
         const p = tanks.centreOf(u.id);
         // The hull's middle, and half its length as the tank's radius on screen.
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
       for (const w of wrecksShown()) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
-      const ownHq = match.hqs[side].hp > 0 && !match.result ? match.hqs[side] : null;
-      const hqHit = !!ownHq && hitAt(project({ x: ownHq.x, y: sampleHeight(level, ownHq.x, ownHq.z) + 2, z: ownHq.z }, ownHq.width / 2));
-      if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && u.kind !== 'hq' && hitAt(screen.get(u.id))), hqHit)) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
+      if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: wrecksShown(), wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
@@ -1635,7 +1618,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         let result = orderFire(match, side, f.ids, at?.x, at?.z, f.target ?? null);
         if (at && result.reason === 'fog' && aimHexes.snap(at.x, at.z, snapAt)) { at.x = snapAt.x; at.z = snapAt.z; result = orderFire(match, side, f.ids, at.x, at.z); } // the fogged rim of a lit hex: its centre (ui/aim.js)
         cues.fire(result.ok ? 'attack' : 'refused');
-        const b = at ?? match.hqs.find((h) => h.id === f.target) ?? foes.find((h) => h.id === f.target);
+        const b = at ?? foes.find((h) => h.id === f.target);
         if (b) tanks.showOrder({ x: b.x, z: b.z, ok: result.ok }); else if (result.ok) tanks.showTarget(f.target);
         if (result.ok) { optCtx.aimNote = ''; wake(); }
         else if (AIM_NOTES[result.reason]) { optCtx.aimNote = AIM_NOTES[result.reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; }
@@ -1647,11 +1630,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         cues.fire(result.ok ? 'attack' : 'refused');
         hints.event(result.ok ? 'attack' : 'refused');
         if (result.ok) {
-          const hq = match.hqs.find((h) => h.id === r.attack.target) ?? foes.find((h) => h.id === r.attack.target);
-          if (hq) tanks.showOrder({ x: hq.x, z: hq.z, ok: true }); else tanks.showTarget(r.attack.target);
+          const b = foes.find((k) => k.id === r.attack.target);
+          if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
           wake();
         } else {
-          const p = tanks.centreOf(r.attack.target) ?? match.hqs.find((h) => h.id === r.attack.target);
+          const p = tanks.centreOf(r.attack.target) ?? foes.find((k) => k.id === r.attack.target);
           if (p) tanks.showOrder({ x: p.x, z: p.z, ok: false });
         }
       }

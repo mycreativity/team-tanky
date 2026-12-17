@@ -32,8 +32,9 @@
 //                                  Scorpions among `ids` also drop their manual target and fire by themselves again ([Auto], issue #160:
 //                                  src/sim/artillery.js orderAutoFire)
 //   {type: 'repair', ids}          the sender's damaged tanks `ids` go for repair (src/sim/repair.js)
-//   {type: 'place', kind, x, z}    the sender's side places a building of `kind` (a structures.js STRUCTURES kind)
-//                                  at (x, z) (src/sim/structures.js orderPlace; snapped to the hex centre).
+//   {type: 'place', kind, x, z, dir}  the sender's side places a building of `kind` (a structures.js STRUCTURES kind)
+//                                  at (x, z), its front `dir` quarter turns (0..3) from +x (src/sim/structures.js orderPlace; snapped
+//                                  to the 2 m squares). The HQ is placed the same way.
 //                                  Buildings are never repaired: there is no message for it
 //   {type: 'upgrade'}              the sender's side upgrades its Workshop: to level 2, or at level 2 the Rocket rack to level 3 (story 01)
 //                                  (src/sim/structures.js orderUpgrade; no fields: a side has one Workshop). Refused 'invalid' | 'max' |
@@ -73,14 +74,14 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, match, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    money, rate, hq, structures, felled, result, stats, stamps}
+//    money, rate, structures, felled, result, stats, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, on a rematch, and
 //       in place of a snap after the connection was backed up. `match` names the match (a random id
 //       per match, server/lobby.js). Its `stamps` hold every track stamp so far (from 0), or (issue #114)
 //       only those from `stamps.from` on, for a page that still holds the ones before (its hello's
 //       `resume`, or the stamps this connection was sent before it backed up): the page then keeps
 //       its log and adds them. Everything else is always whole. `level` as in the welcome.
-//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, hq, structures?, build?, buildWs?, time, events, stamps}
+//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, structures?, build?, buildWs?, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
 //       Since protocol 5 (issue #114) routes, `structures`, `build` and `buildWs` are sent only when
@@ -95,12 +96,12 @@
 //       Orders for tanks that are not the sender's live tanks are ignored without an answer.
 //   {type: 'refused', reason, buy}
 //       A buy the match refused: `buy` the kind, `reason` 'money' | 'locked' | 'cap' | 'queue' (orderBuy;
-//       no x or z: there is no point to mark). 'locked': a kind bought at the Workshop without one of its level (story 06).
+//       no x or z: there is no point to mark). 'locked': no finished building that makes the kind (the HQ, or a Workshop of its level).
 //   {type: 'refused', reason, upgrade}
 //       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop', `reason` 'invalid' | 'max' | 'money' (no point either).
-//   {type: 'refused', reason, place, x, z}
-//       A placement the match refused (orderPlace): `place` the kind, `reason` 'money' | 'cap' | 'spot' | 'kind',
-//       x and z as ordered, so the page shows it at the spot.
+//   {type: 'refused', reason, place, x, z, dir}
+//       A placement the match refused (orderPlace): `place` the kind, `reason` one of orderPlace's or canPlace's
+//       (src/sim/structures.js), x, z and dir as ordered, so the page shows it at the spot.
 //
 // The fields:
 //   t        match time in seconds (match.time), for interpolating between snaps
@@ -137,10 +138,9 @@
 //            field width); the enemy's is null for a player (a spectator gets both)
 //   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
 //   build    the receiver's own build queue {queue: [kind, ...] (first is being built), left: seconds left of the first,
-//            ready: units finished and waiting to drive out} (src/sim/build.js), null without a side. The enemy's is not sent
+//            ready: units finished and waiting to drive out} (src/sim/build.js), null without a finished HQ (or a side). The enemy's is not sent
 //   buildWs  the receiver's own Workshop's build queue, the same shape (story 06), null without a Workshop (or a side)
-//   hq       [side 0, side 1] the hit points of each side's HQ (src/sim/hq.js), rounded to 1/100
-//   structures  [id, side, kind, x, z, heading, hp, built, ruin, level, upgrade[, turret: head angle in 1/1000 rad, turret kinds only]] per placed building the receiver
+//   structures  [id, side, kind, x, z, dir, hp, built, ruin, level, upgrade[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
 //            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
 //            upgrade to 1/1000, ruin 0 | 1. Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
@@ -166,7 +166,7 @@
 // the text short (a full state can carry tens of thousands of stamps).
 // Fog memory (story 14, src/sim/fog_memory.js; the server keeps one per side and passes it as `memory`): for a
 // player, `structures` are the own live and the enemy's as last seen (a remembered tuple: index 11 the turret
-// or null, index 12 = 1), `wrecks`, `craters`, `soot` and `hq` (the enemy's) are as last seen, `stamps` come
+// or null, index 12 = 1), `wrecks`, `craters` and `soot` are as last seen, `stamps` come
 // from the side's own track log (stamps made in the fog are appended once seen), `ghosts` (full and snap) are
 // tank tuples of the remembered enemy units, a snap carries `wrecks` only when the side's known wrecks changed,
 // and 'crater' / 'soot' / 'felled' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
@@ -177,7 +177,7 @@ import { RULES } from '../sim/rules.js';
 import { isKind } from '../sim/kinds.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
-import { STRUCTURES } from '../sim/structures.js';
+import { STRUCTURES, finishedOf } from '../sim/structures.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from '../sim/vision.js';
 
 /**
@@ -192,8 +192,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * tuple ends with the `lob` flag (a Beetle's mortar round); a page of 5 would draw it as a rocket. 7 (issue #160): the Scorpion fires by
  * itself; its fire order may name a target id and its route's `fire` may be {id, kind}; a page of 6 would still wait for [Fire].
  * 8 (issue #169): the tank tuple ends with the unit's rank and the event 'rank' tells its side of a rank-up; a page of 7 would show no chevrons.
+ * 9 (issue #232): the HQ is a building in `structures` (no `hq` field, no negative ids), a structure tuple carries `dir` in place of its
+ * heading, and `place` needs `dir`; a page of 8 would show no HQ.
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -255,7 +257,7 @@ export function parseClientMessage(text) {
     case 'repair':
       return validIds(m.ids) ? { type: 'repair', ids: [...m.ids] } : null;
     case 'place':
-      return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) ? { type: 'place', kind: m.kind, x: m.x, z: m.z } : null;
+      return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) && Number.isInteger(m.dir) && m.dir >= 0 && m.dir < 4 ? { type: 'place', kind: m.kind, x: m.x, z: m.z, dir: m.dir } : null;
     case 'upgrade':
       return { type: 'upgrade' };
     case 'fire':
@@ -386,16 +388,8 @@ function statsOf(match, side = null) {
 /** A build record as sent: {queue, left, ready}, or null. */
 const recordOf = (b) => (b ? { queue: [...b.queue], left: r2(b.left), ready: b.ready.length } : null);
 
-/** The receiver's own build queue {queue, left, ready} (see the header), or null (no side, or a match without one). */
-function buildOf(match, side) {
-  return recordOf(match.build?.[side]);
-}
-
-/** The receiver's own live Workshop's build queue (story 06), or null. */
-function buildWsOf(match, side) {
-  if (side !== 0 && side !== 1) return null;
-  return recordOf((match.structures ?? []).find((s) => s.side === side && s.build && !s.ruin)?.build);
-}
+/** The build queue {queue, left, ready} of the receiver's own finished building of `kind` ('hq' | 'workshop'), or null (no side, or no such building). */
+const buildOf = (match, side, kind) => recordOf(finishedOf(match, side, kind)?.build);
 
 /** [side 0, side 1] of `f(value)`, the enemy's null for a player (a spectator, side null, gets both). */
 const ownOnly = (arr, side, f) => arr.map((v, i) => (side === 0 || side === 1) && i !== side ? null : f(v));
@@ -408,7 +402,7 @@ function rateOf(match, side) {
   return ownOnly(match.rate ?? [0, 0], side, r3);
 }
 
-const structureTuple = (s) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.heading), r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0,
+const structureTuple = (s) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), s.dir, r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0,
   ...(s.memory ? [s.turret !== undefined ? Math.round(s.turret * 1000) : null, 1] : s.turret !== undefined ? [Math.round(s.turret * 1000)] : [])];
 
 /** The placed buildings `side` may know of (see the header), as tuples: with a fog memory the own live and the enemy's as remembered (story 14). */
@@ -426,14 +420,9 @@ const felledTuple = (f) => [f.id, r3(f.t), r3(f.dx), r3(f.dz)];
 const wreckTuple = (w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)];
 const markTuple = (c) => [r3(c.x), r3(c.z), r3(c.r)]; // as their 'crater' / 'soot' events: the page's ledger matches the two by position
 
-/** A structure tuple as an object {id, side, kind, x, z, heading, hp, built, ruin, level, upgrade[, turret]}. */
+/** A structure tuple as an object {id, side, kind, x, z, dir, heading, hp, built, ruin, level, upgrade[, turret]}. */
 export function decodeStructure(a) {
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], hp: a[6], built: a[7], ruin: a[8] === 1, level: a[9] ?? 1, upgrade: a[10] ?? 0, ...(a[11] != null && { turret: a[11] / 1000 }), ...(a[12] === 1 && { memory: true }) };
-}
-
-/** The hit points of both HQs, rounded to 1/100 (with a fog memory the enemy's as last seen, story 14). */
-function hqOf(match, memory = null) {
-  return (memory ? memory.hq : match.hqs.map((h) => h.hp)).map(r2);
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], dir: a[5], heading: a[5] * Math.PI / 2, hp: a[6], built: a[7], ruin: a[8] === 1, level: a[9] ?? 1, upgrade: a[10] ?? 0, ...(a[11] != null && { turret: a[11] / 1000 }), ...(a[12] === 1 && { memory: true }) };
 }
 
 /** Numbers rounded to 1/1000 all through an event (events are plain JSON data). */
@@ -456,7 +445,7 @@ function roundDeep(v) {
  */
 export function encodeFull(match, side = null, state = null, level = null, memory = null, { from = 0, known = null } = {}) {
   const mem = (side === 0 || side === 1) && !match.result ? memory : null; // after the result all is live (the end screen)
-  const routes = routesOf(match, side), build = buildOf(match, side), buildWs = buildWsOf(match, side), structures = structuresFor(match, side, mem);
+  const routes = routesOf(match, side), build = buildOf(match, side, 'hq'), buildWs = buildOf(match, side, 'workshop'), structures = structuresFor(match, side, mem);
   if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); changed(known, 'build', build); changed(known, 'buildWs', buildWs); }
   return {
     type: 'full',
@@ -473,7 +462,6 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     rate: rateOf(match, side),
     build,
     buildWs,
-    hq: hqOf(match, mem),
     structures,
     felled: (mem ? mem.felled : match.felled ?? []).map(felledTuple),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
@@ -494,7 +482,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
     (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
-  const all = routesOf(match, side), build = buildOf(match, side), buildWs = buildWsOf(match, side), structures = structuresFor(match, side, mem);
+  const all = routesOf(match, side), build = buildOf(match, side, 'hq'), buildWs = buildOf(match, side, 'workshop'), structures = structuresFor(match, side, mem);
   const routesChanged = known ? changedRoutes(all, known) : null;
   return {
     type: 'snap',
@@ -508,7 +496,6 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
     rate: rateOf(match, side),
     ...((!known || changed(known, 'build', build)) && { build }),
     ...((!known || changed(known, 'buildWs', buildWs)) && { buildWs }),
-    hq: hqOf(match, mem),
     ...((!known || changed(known, 'structures', structures)) && { structures }),
     events: told,
     stamps: stampsFrom(seat ? seat.tracks : match.tracks, fromStamp),

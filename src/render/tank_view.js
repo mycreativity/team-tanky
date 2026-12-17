@@ -1061,7 +1061,7 @@ const PALM_CROWNS = {
 };
 /**
  * What hides a unit from the camera: the props of the level (trees and bushes, by canopy circle and height; boulders, rocks and
- * cliffs) in a grid, and the buildings (the bases, `buildings()` = the structures, ruins low) as oriented boxes.
+ * cliffs) in a grid, and the buildings (`buildings()` = the structures, ruins low) as oriented boxes.
  * between(...) walks the line from the unit to the camera and returns 1 for the first tree or bush, 2 for a building or rock, 0 for nothing.
  */
 export function createOccluders(level, buildings) {
@@ -1091,7 +1091,6 @@ export function createOccluders(level, buildings) {
       const steps = Math.ceil(reach / 1.5), list = buildings();
       for (let i = 1; i <= steps; i++) {
         const f = i / steps, px = x + dx * f, py = y + dy * f, pz = z + dz * f;
-        for (const b of level.baseSites ?? []) if (inBox(b, px, pz) && py < baseGroundRange(level, b)[1] + 5.2) return 2;
         for (const b of list) if (inBox(b, px, pz) && py < baseGroundRange(level, b)[1] + (b.ruin ? 1.5 : b.height ?? 3)) return 2;
         const cx0 = Math.floor(px / OCC_CELL), cz0 = Math.floor(pz / OCC_CELL);
         for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
@@ -1114,15 +1113,21 @@ export function createTankView(stage, level, models, opts = {}) {
   setCamoTones(levelCamoTones(level, groundColorsOf(level))); // Task 12b: this level's camo tones, for every material
   const shadows = stage.shadows !== 'off';
   const outline = opts.outline ?? shadows;
+  const buildings = opts.buildings ?? (() => []);
   let frameNo = 0;
   const camPos = new THREE.Vector3();
-  const occluders = outline ? createOccluders(level, opts.buildings ?? (() => [])) : null;
+  const occluders = outline ? createOccluders(level, buildings) : null;
   /** 1 trees / bushes, 2 buildings / rocks: what stands between the camera and the point (x, y, z), 0 for nothing. */
   const occluderOf = (x, y, z) => occluders.between(x, y, z, camPos.x, camPos.y, camPos.z); // the outline of a hidden unit costs one more draw per part: off with the shadows (the low-end switch)
-  // A unit driving out of its base's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
-  const floors = (level.baseSites ?? []).map((b) => ({ b, y: baseGroundRange(level, b)[1] }));
+  // A unit driving out of an HQ's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
+  const floors = new Map(); // HQ id -> {x, z, y}
+  const floorOf = (b) => {
+    let f = floors.get(b.id);
+    if (!f || f.x !== b.x || f.z !== b.z) floors.set(b.id, f = { x: b.x, z: b.z, y: baseGroundRange(level, b)[1] });
+    return f.y;
+  };
   const heightAt = (x, z) => {
-    for (const f of floors) if (baseDistance(f.b, x, z) === 0) return f.y;
+    for (const b of buildings()) if (b.kind === 'hq' && baseDistance(b, x, z) === 0) return floorOf(b);
     return sampleHeight(level, x, z);
   };
 

@@ -9,7 +9,7 @@
 //     upgrading; a second scaffold stands over the yard strip with dust at its foot while upgrading; the cached sun map
 //     is drawn again once at level 2 (lvl2 then casts). The roller doors `door_build` and `door_repair` roll up
 //     (scale along y from their top edge) in RULES.doorTime from update's `doors` (Map id -> [build, repair] flags, as
-//     doors.js doorWanted byBuilding). Doors, arm and the upgrade scaffold cast no shadow.
+//     doors.js doorWanted). Doors, arm and the upgrade scaffold cast no shadow.
 //     Story 01, the Rocket rack (Workshop level 3, bought from level 2 with the same `upgrade` 0..1): a code-made frame with three
 //     launcher pods on the annex roof (rackGeometry), rising out of it (scale in y) with the crane swinging and the yard scaffold up;
 //     on both models (the far one gets rackGeometry(true): the frame and the pods, no posts or tube faces), so it shows at every LOD.
@@ -25,6 +25,8 @@
 //   - Ruin: the paint darkened (x RUIN_DARK), sunk RUIN_SINK and tilted RUIN_TILT, with a few rubble props
 //     (assets/models/rubble_a, rubble_b) round it; the soot mark is the soot map's.
 //   - LOD at LOD_DISTANCE (300 m), as the props and the bases: beyond it only the box (no scaffold, dust or rubble).
+//   - HQ: its model, doors and launcher are drawn by base_view.js; here only what stands round it (scaffold, dust, rubble, the pad and
+//     the cleared props), its ghost and its selection.
 //   - Ghost: the same box in the side colour, see-through (GHOST_OPACITY), unlit; its footprint outline on the ground
 //     (green, red while refused).
 //   - Selected: the footprint outline in white.
@@ -63,9 +65,11 @@ const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yar
 const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (buildings.py ANNEX_TOP 4 m) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
 const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
 
+const MODEL_FILES = Object.entries(STRUCTURE_MODEL).filter(([kind]) => kind !== 'hq'); // [kind, building id] of the models loaded here
+
 /** The paint masks the structures load (tools/blender/kit/buildings.py, paint_mask.py): `<model>_mask` per model kind (camo, markings, wear). */
 export function structureMaskNames() {
-  return Object.values(STRUCTURE_MODEL).map((id) => maskName(BUILDINGS, id, 1));
+  return MODEL_FILES.map(([, id]) => maskName(BUILDINGS, id, 1));
 }
 
 /** The four corners {x, z} of footprint `f` ({x, z, heading, length, width}), grown by `grow` metres. */
@@ -154,7 +158,7 @@ export function createStructureView(level, stage = null, terrain = null) {
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   const models = {}; // kind -> {near, far, mask} once both models have loaded (a mask that cannot be loaded is null: the plain paint)
-  for (const [k, file] of Object.entries(STRUCTURE_MODEL)) {
+  for (const [k, file] of MODEL_FILES) {
     Promise.all([loadKitModel(modelName(BUILDINGS, file, 1)), loadKitModel(modelName(BUILDINGS, file, 2)), loadTankMasks([maskName(BUILDINGS, file, 1)])])
       .then(([near, far, masks]) => { if (near && far) models[k] = { near, far, mask: masks.get(maskName(BUILDINGS, file, 1)) ?? null }; }).catch(() => {});
   }
@@ -206,7 +210,10 @@ export function createStructureView(level, stage = null, terrain = null) {
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor + s.height); // keeps what lies below the rising cut
     const model = models[s.kind];
     let near, farNode, mesh, far, casters, materials, ws = null, tu = null;
-    if (model) {
+    if (s.kind === 'hq') {
+      near = new THREE.Group(); farNode = new THREE.Group();
+      casters = []; materials = [];
+    } else if (model) {
       const plane2 = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor); // lvl2's own rising cut
       const bake = bakeAt(level, s.x, s.z);
       // the building's and lvl2's (masked), and the code-made Rocket rack's (no texture coordinates: the plain paint), on lvl2's clip planes
@@ -403,7 +410,7 @@ export function createStructureView(level, stage = null, terrain = null) {
       return false;
     },
     /** The known structures [{id, side, kind, x, z, heading, hp, built, ruin, level, upgrade, length, width, height}]; `selectedId` gets the outline; `dt` seconds for the dust; `doors` Map id -> [build, repair] wanted (a Workshop's roller doors). */
-    update(list, selectedId = null, dt = 0, doors = null, hq = null) {
+    update(list, selectedId = null, dt = 0, doors = null) {
       dustTime += dt;
       const keep = new Set();
       for (const s of list) {
@@ -421,7 +428,7 @@ export function createStructureView(level, stage = null, terrain = null) {
           if (s.ruin) {
             frame(it.lod, s, it.floor, RUIN_SINK, RUIN_TILT);
             if (it.model) for (const m of it.materials) m.userData.own.uChar.value = 1;
-            else it.materials[0].color.set(BUILDING_PAINT).multiplyScalar(RUIN_DARK);
+            else for (const m of it.materials) m.color.set(BUILDING_PAINT).multiplyScalar(RUIN_DARK);
             addRubble(it, s);
           }
           if ((done || s.ruin) && !it.done) { it.done = true; settle(it); } else if (s.ruin && it.done && !it.ruin && stage) stage.invalidateShadow();
@@ -444,7 +451,7 @@ export function createStructureView(level, stage = null, terrain = null) {
         }
       }
       for (const [id, it] of items) if (!keep.has(id)) { drop(it); items.delete(id); }
-      drawSelection(selectedId === null ? null : hq?.id === selectedId ? hq : list.find((s) => s.id === selectedId) ?? null); // `hq`: the own HQ's footprint when it is the selection
+      drawSelection(selectedId === null ? null : list.find((s) => s.id === selectedId) ?? null);
     },
     /** A turret's 'shot' events (events of the frame): the head kicks back, a rocket head tips to the launch pitch. */
     onEvents(events) {

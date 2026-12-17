@@ -196,8 +196,8 @@ const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7, salvage
 function hudIn(box, args) {
   const hud = createMatchHud({});
   into(box, hud.element, hud.momentsElement, hud.endElement);
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.hq.hp, RULES.hq.hp * 0.8], ...args });
-  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.hq.hp, RULES.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args });
+  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.structure.hq.hp, RULES.structure.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
   return hud;
 }
 
@@ -237,8 +237,7 @@ function match(root) {
     const bars = createHealthBars(box);
     bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'repair' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 },
       // issue #169: ranks 1, 2 and 3 at full health (chevrons only), rank 2 damaged (bar and chevrons)
-      { x: 300, y: 230, fill: 1, tone: 'ok', rank: 1, bar: false }, { x: 350, y: 230, fill: 1, tone: 'ok', rank: 2, bar: false }, { x: 400, y: 230, fill: 1, tone: 'ok', rank: 3, bar: false }, { x: 450, y: 230, fill: 0.4, tone: 'low', rank: 2, bar: true }],
-      9, [{ x: 600, y: 150, fill: 0.7, tone: 'ok' }], 1);
+      { x: 300, y: 230, fill: 1, tone: 'ok', rank: 1, bar: false }, { x: 350, y: 230, fill: 1, tone: 'ok', rank: 2, bar: false }, { x: 400, y: 230, fill: 1, tone: 'ok', rank: 3, bar: false }, { x: 450, y: 230, fill: 0.4, tone: 'low', rank: 2, bar: true }, { x: 600, y: 150, fill: 0.7, tone: 'ok', wide: true }]);
     const edge = createEdgeMarkers({ onTap() {}, parent: box });
     const o = box.getBoundingClientRect();
     const at = (x, y, kind, count) => ({ x: o.left + x, y: o.top + y, wx: 0, wz: 0, kind, count, pulse: false });
@@ -250,11 +249,11 @@ function match(root) {
   hudIn(box, { time: 1 });
   controlsIn(box, 0, undefined, false);
   box = stage(grid, 'The last minute: the clock and the alert line; your base meter low', 'dark');
-  hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.hq.hp * 0.2, RULES.hq.hp], then: { time: RULES.matchTime - 59 } });
+  hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.structure.hq.hp * 0.2, RULES.structure.hq.hp], then: { time: RULES.matchTime - 59 } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'noRoute');
   box = stage(grid, 'An alert line about an attack; the HQ down, the meter shows the Workshop', 'light');
-  hudIn(box, { hq: [0, RULES.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
+  hudIn(box, { hq: [0, RULES.structure.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'select', 'hint-on hint-top');
   box = stage(grid, 'A unit ranked up (issue #169): the turn line names it', 'dark');

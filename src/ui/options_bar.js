@@ -51,7 +51,7 @@ export function artilleryStatus(u, note = '') {
   if (u.deploy === 1) return `Deploying ${Math.min(99, Math.floor(100 * (u.unfold ?? 0)))} %`;
   if (u.deploy === 3) return 'Folding';
   if (u.deploy !== 2) return u.fire ? 'Deploying' : '';
-  const f = u.fire, mode = !f ? 'Auto' : f.id === undefined ? 'Target: ground' : `Target: ${f.id < 0 ? 'HQ' : UNIT_NAMES[f.kind] ?? structureName(f.kind)}`;
+  const f = u.fire, mode = !f ? 'Auto' : f.id === undefined ? 'Target: ground' : `Target: ${UNIT_NAMES[f.kind] ?? structureName(f.kind)}`;
   return u.volley ? `${mode} · Firing` : u.reload > 0 ? `${mode} · Reloading ${Math.ceil(u.reload)} s` : mode;
 }
 
