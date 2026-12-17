@@ -417,6 +417,7 @@ def bake(model):
 # ---------------------------------------------------------------------------
 
 RUIN_LEVELS = (1, 3)
+RUIN_GROUND = {}  # id -> f(geo, model, lod): what a ruin stands on, if not the plinth (turret_ruins.py)
 RUIN_MASK_SIZE = 512
 
 
@@ -445,7 +446,7 @@ def ruin_built(model):
         _RUINS[model] = {}
         for lod, region in zip(RUIN_LEVELS, paint_mask.level_regions(RUIN_MASK_SIZE)):
             g = Geo()
-            plinth(g, model, 3)
+            RUIN_GROUND.get(model, plinth)(g, model, lod if model in RUIN_GROUND else 3)
             place(g, model, "ruin", lod, folder="ruin")
             cull_buried(g, *((0.35,) if lod == 1 else (1.0, -0.35)))
             kit.finalize([g], FLOOR, 2.0)
@@ -576,6 +577,11 @@ def save_blend(path, models):
                 o.name = "%s_lod%d_%s" % (model, n, o.name)
                 o.location.x += x
             x += 20.0
+    save_ruins(path, models, x)
+
+
+def save_ruins(path, models, x=0.0):
+    for model in models:
         for n in RUIN_LEVELS:
             o = kit.make_object("base", ruin_built(model)[n], Vector((x, 0, 0)))
             o.name = "%s_ruin_lod%d" % (model, n)
