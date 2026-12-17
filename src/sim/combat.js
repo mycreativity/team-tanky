@@ -179,6 +179,7 @@ import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
+import { countDamage } from './stats.js';
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -611,6 +612,7 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead, building
     const amount = hurt(t, f);
     if (amount <= 0) continue;
     done += Math.min(amount, t.hp);
+    countDamage(match, side, t, amount);
     t.hp -= amount;
     const dl = Math.hypot(t.x - x, t.z - z) || 1; // away from the blast, for the soot mark
     events.push({ type: 'hit', id: t.id, x: t.x, y: sampleHeight(level, t.x, t.z) + HIT_HEIGHT, z: t.z, dx: (t.x - x) / dl, dz: (t.z - z) / dl, damage: amount, hp: Math.max(0, t.hp), splash: true });
@@ -621,6 +623,7 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead, building
     const amount = hurt(b, buildingShare);
     if (amount <= 0) continue;
     done += Math.min(amount, b.hp);
+    countDamage(match, side, b, amount);
     if (b.id < 0) damageHq(match, b, amount, by); else damageStructure(match, b, amount, by);
     const p = nearestOnFootprint(b, x, z), dl = Math.hypot(p.x - x, p.z - z) || 1; // the spark lands on the building, pointing away from the blast
     events.push({ type: 'hit', id: b.id, x: p.x, y: sampleHeight(level, p.x, p.z) + HIT_HEIGHT, z: p.z, dx: (p.x - x) / dl, dz: (p.z - z) / dl, damage: amount, hp: b.hp, splash: true });
@@ -640,6 +643,7 @@ function landOne(match, s, dead) {
   if (s.hit && isBuildingId(s.target)) {
     const b = s.target < 0 ? match.hqs[-1 - s.target] : match.structures.find((k) => k.id === s.target);
     const dmg = s.damage * damageFactor(s.weapon, 'building'), damage = b.hp > 0 ? dmg : 0; // a shell landing after the building fell strikes the ruin
+    countDamage(match, s.side, b, damage);
     if (s.target < 0) damageHq(match, b, dmg, s.shooter);
     else damageStructure(match, b, dmg, s.shooter);
     events.push({ type: 'hit', id: b.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: b.hp, ...(s.splash > 0 && { blast: s.splash }) });
@@ -650,6 +654,7 @@ function landOne(match, s, dead) {
     const t = liveTank(match, s.target);
     if (t) {
       const damage = s.damage * damageFactor(s.weapon, armourOf(t.kind));
+      countDamage(match, s.side, t, damage);
       t.hp -= damage;
       const dl = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z) || 1; // the shell's way, for the soot mark on the tank (view)
       const hit = { type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage, hp: Math.max(0, t.hp), ...(s.splash > 0 && { blast: s.splash }) };
