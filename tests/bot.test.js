@@ -121,6 +121,21 @@ function botMatches(level, n, name, botOpts = {}) {
   return { wins, reasons, length: length / n };
 }
 
+/** The chance that, with both sides equally strong, the side with fewer wins gets at most that many of the decided duels. */
+function evenChance(a, b) {
+  const n = a + b, k = Math.min(a, b);
+  let term = 0.5 ** n, sum = term;
+  for (let i = 1; i <= k; i++) { term *= (n - i + 1) / i; sum += term; }
+  return sum;
+}
+
+test('evenChance: the old lean (36 / 12) fails the per-side check, 16 / 32 without draws and 13 / 22 with them pass', () => {
+  assert.ok(evenChance(36, 12) < 0.01);
+  assert.ok(evenChance(15, 33) < 0.01);
+  assert.ok(evenChance(16, 32) >= 0.01);
+  assert.ok(evenChance(22, 13) >= 0.01);
+});
+
 test('bot against bot on valley_01 (the level played): duels end by a base kill often, the model no worse than its teacher, no side favoured', async () => {
   const level = await loadLevelFromDisk(ROOT, 'valley_01');
   const N = 48;
@@ -133,7 +148,9 @@ test('bot against bot on valley_01 (the level played): duels end by a base kill 
   // 1-48, old opening: the old rule bot (12c2501) 20 / 28 with 7 base wins (18 on the old level, 17 of them side 0's: most of
   // the old bar came from the bias), the teacher 21 / 27 with 9, the model 22 / 26 with 9. Bot against bot on 1000 seeds each way
   // round (live opening, wiki Stories-Units-Buildings-17-Island-Fairness): side 0 50.2 %, bases swapped 53.9 %.
-  // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
+  // The per-side check: on an even level a side does this badly less than 1 time in 100 (evenChance). Until #221 it asked for 16 wins of
+  // the 48, which is that 1 in 100 without draws; with the draws on valley_01 (about a quarter) an even level failed it 4 times in 10.
+  // 48 duels only catch a strong lean: evenness of a level is judged on 288 (valley_01: 114 west, 107 east, 67 draws; issue #227).
   // On the old level the model won 36 / 12 here, which fails it.
   // Issue #32 (money x1000, income 2500, the model retrained): the teacher 19 / 29 with 9 (TEACHER_BASE unchanged, BOT_TEACHER=1), the model 18 / 30 with 8.
   // Before #145: OLD_BASE 7, SLACK 3; the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
@@ -162,13 +179,14 @@ test('bot against bot on valley_01 (the level played): duels end by a base kill 
   // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays.
   // Issue #140 (#152, schema version 4, the Lynx; same ruling: the measured minimum of both platforms, at least 1): the retrained
   // schema-4 model gets 2 base kills of 48 on the arm64 laptop (22 / 26) and 2 in the x86 CI image (24 / 24).
-  // #221 (valley_01 is the level played, 17 December 2026): the model on seeds 1-48 there, old opening: 21 / 19 (8 draws by damage) with 2 base kills
+  // #221 (valley_01 is the level played, 17 December 2026): the model on seeds 1-48 there, old opening: 22 / 13 (13 draws) with 2 base kills
   // by destruction, 46 by damage; the bar stays 2 (measured on arm64; the x86 CI image has not been run).
   const MODEL_BASE_BAR = 2;
   const model = botMatches(level, N, 'valley_01 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
-  assert.ok(model.wins[0] >= N / 3 && model.wins[1] >= N / 3, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
+  // Draws decide nothing about the sides, so the check is on the decided duels, at the same 1 in 100 per side.
+  assert.ok(evenChance(model.wins[0], model.wins[1]) >= 0.01, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'valley_01 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
