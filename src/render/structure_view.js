@@ -545,7 +545,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
             frame(it.lod, s, it.floor, RUIN_SINK, RUIN_TILT);
             if (it.model) for (const m of it.materials) m.userData.own.uChar.value = 1;
             else for (const m of it.materials) m.color.set(BUILDING_PAINT).multiplyScalar(RUIN_DARK);
-            addRubble(it, s);
+            if (!hasRuin(STRUCTURE_MODEL[s.kind])) addRubble(it, s); // a ruin of its own (the HQ's is base_view.js's) has its rubble in the model
           }
           if ((done || s.ruin) && !it.done) { it.done = true; settle(it); } else if (s.ruin && it.done && !it.ruin && stage) stage.invalidateShadow();
           it.ruin = s.ruin;

@@ -14,7 +14,7 @@
 //
 // A destroyed HQ is a ruin with a model of its own (#255: base_hq_ruin_lod1, _lod3 and their mask, loaded with the rest). One that falls in sight (ruin_fall.js:
 // its 'destroyed' event and the list together) goes inside a burst: the ruin appears in the blast and the standing HQ, leaning over the yard as its tower does,
-// comes down into it for HQ_FALL.drop seconds, with a second burst of dust where the tower lands (dress() gives both to the combat view). Without
+// comes down into it for HQ_FALL.drop seconds, with more explosions up to the one where the tower lands (BURSTS; dress() gives them to the combat view). Without
 // the ruin's model: the material's uChar is 1 (burnt, as a wreck), the building sinks RUIN_SINK metres and tilts
 // RUIN_TILT rad. Only a change of state touches anything (and redraws the cached sun map); the scorch on the ground is the soot map's.
 //
@@ -68,7 +68,14 @@ const RUIN_SINK = 0.6; // metres a destroyed HQ sinks
 const RUIN_TILT = 0.04; // radians it leans
 export const HQ_FALL = { ...FALL, drop: 1.5 }; // ruin_fall.js FALL; the HQ comes down longer
 const FALL_LEAN = 0.5; // radians a falling HQ leans over its yard at the end
-const LANDING = { at: 0.45, u: 2.6, v: -2.6, length: 9, width: 10, height: 5 }; // the second burst: when it is this share down, where the tower lies (the footprint's frame)
+// The bursts of its fall besides the first, over the whole building: when it is `at` (0..1) down, where (u, v in the footprint's frame), over what, the explosion's size
+// and height (combat_view.js collapse): dust up the tower, the tower's waist, the yard's crane, and where the tower lands.
+const BURSTS = [
+  { at: 0, u: -3.4, v: 5.2, length: 8, width: 8, height: 13 },
+  { at: 0.02, u: -2, v: 5.2, length: 6, width: 6, height: 11, blast: 0.9, lift: 6 },
+  { at: 0.16, u: -2.6, v: -4.8, length: 6, width: 6, height: 5, blast: 0.7, lift: 2 },
+  { at: 0.4, u: 2.8, v: -2.8, length: 9, width: 10, height: 6, blast: 1.1, lift: 1.6 },
+];
 const LAUNCHER_RATE = 6; // radians a second the turret turns
 const LAUNCHER_PITCH_RATE = 2.5; // and tips
 const IDLE_PITCH = 0.3; // rad the head rests at
@@ -207,7 +214,7 @@ export function createBaseView(stage, level, models, opts = {}) {
       return { mesh, panel, open: 0, wantOpen: 0 };
     });
     group.add(own);
-    return { site: s, own, lod, material, materials, plane, casters, y, look: '', settled: false, unmove: stage.addMover(lod), pivots, heads, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors, movers, unyard: [], workT: 0, ruin: null, sink: 0 };
+    return { site: s, own, lod, material, materials, plane, casters, y, look: '', settled: false, unmove: stage.addMover(lod), pivots, heads, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors, movers, unyard: [], workT: 0, ruin: null, burst: BURSTS.length };
   }
 
   function drop(b) {
@@ -259,14 +266,13 @@ export function createBaseView(stage, level, models, opts = {}) {
       for (const m of [...b.movers.lights, ...b.movers.new_mule]) m.visible = false;
       if (!f.standing) for (const m of b.movers.flag) m.visible = false;
     }
-    if (f.burst) bursts.push({ ...s, height: ROOF });
+    if (f.burst) { bursts.push({ ...s, height: ROOF }); b.burst = 0; }
     if (f.falling) moving = true;
     if (f.sink > 0 && f.standing && b.settled) { unsettle(b); b.unmove ??= stage.addMover(b.lod); } // it comes down, its shadow with it
-    if (b.sink < LANDING.at && f.sink >= LANDING.at) {
-      const c = Math.cos(s.heading), n = Math.sin(s.heading), { u, v, length, width, height } = LANDING;
-      bursts.push({ x: s.x + u * c - v * n, z: s.z + u * n + v * c, heading: s.heading, length, width, height });
+    while (b.burst < BURSTS.length && (f.sink >= BURSTS[b.burst].at || !f.standing)) {
+      const p = BURSTS[b.burst++], c = Math.cos(s.heading), n = Math.sin(s.heading);
+      bursts.push({ ...p, x: s.x + p.u * c - p.v * n, z: s.z + p.u * n + p.v * c, heading: s.heading });
     }
-    b.sink = f.sink;
     if (f.standing) {
       b.lod.position.y = b.y - ROOF * f.sink;
       b.lod.rotation.z = -FALL_LEAN * f.sink;

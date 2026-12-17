@@ -184,6 +184,12 @@ test('structure view: a Plant shows its lights, steam and lamp only while it fee
   assert.equal(v.shown('lights').length, 0, 'not while it rises');
 });
 
+test('structure view: the old loose rubble lies only round a ruin without a model of its own, not round the HQ\'s (base_view.js draws that ruin)', async () => {
+  const added = async (b) => { const v = await powerView(); v.frame([b]); const n = v.view.group.children.length; v.frame([{ ...b, ruin: true, hp: 0 }]); return v.view.group.children.length - n; };
+  assert.equal(await added(building('hq', { length: 12, width: 16, height: 3.6 })), 0);
+  assert.equal(await added(building('workshop', { length: 16, width: 22, height: 8 })), 1);
+});
+
 test('structure view: a Plant that falls sinks into its ruin inside one burst, its shadow with it; a ruin found later has no burst', async () => {
   const v = await powerView(), plant = building('plant', { feeds: 2 }), ruin = { ...plant, ruin: true, hp: 0, feeds: 0 };
   v.frame([plant]);

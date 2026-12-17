@@ -135,14 +135,14 @@ async function falling() {
   return { hq, view, models, movers, casters, bursts, shown, frame, HQ_FALL, ruinName };
 }
 
-test('base view: an HQ that falls in sight comes down into its ruin in steps, with a burst at once and one where the tower lands; then only the ruin is left, still', async () => {
+test('base view: an HQ that falls in sight comes down into its ruin in steps, with bursts up to the one where the tower lands; then only the ruin is left, still', async () => {
   const v = await falling(), dead = { ...v.hq, ruin: true, hp: 0 };
   v.frame(v.hq);
   const standing = v.view.group.children[0].children[0];
   v.view.onEvents([{ type: 'destroyed', id: v.hq.id }]);
   v.frame(dead);
-  assert.equal(v.bursts.length, 1);
-  assert.ok(v.bursts[0].height > 10, 'dust up the whole tower, not the 3.6 m the rules count');
+  assert.equal(v.bursts.length, 2);
+  assert.ok(v.bursts[0].height > 10 && v.bursts[0].length === 12, 'dust up the whole tower, not the 3.6 m the rules count');
   let y = standing.position.y, steps = 0;
   for (let t = 0; t < v.HQ_FALL.drop + 0.1; t += 1 / 60) {
     v.frame(dead);
@@ -153,7 +153,8 @@ test('base view: an HQ that falls in sight comes down into its ruin in steps, wi
     y = standing.position.y;
   }
   assert.ok(steps > 60);
-  assert.equal(v.bursts.length, 2);
+  assert.equal(v.bursts.length, 5, 'each once');
+  assert.ok(v.bursts.every((b) => Math.hypot(b.x - v.hq.x, b.z - v.hq.z) < 8));
   assert.equal(v.shown('base') + v.shown('flag') + v.shown('gantry'), 0);
   assert.equal(v.shown('ruin'), 2);
   assert.equal(v.movers.size, 0);
