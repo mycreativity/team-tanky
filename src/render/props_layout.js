@@ -78,11 +78,14 @@ export function tankLodDistanceFor(mode, heightPx) {
 export const UNIT_MID_FULL = 200; // metres; geometry:full
 export const MID_BEFORE_FAR = 0.8; // the medium switch is at most this share of the far switch
 
+/** A medium switch `mid` kept under the far switch `far`: at most MID_BEFORE_FAR of it; Infinity stays Infinity (debug: near models only). */
+export function midBelowFar(mid, far) {
+  return far < Infinity ? Math.min(mid, far * MID_BEFORE_FAR) : far;
+}
+
 /** The near-to-medium switch (m) of a unit or building with an lod3, for `geometry`, the drawing height `heightPx` and the far switch `far` (the tanks'). */
 export function unitMidDistanceFor(geometry, heightPx, far = LOD_DISTANCE) {
-  if (!(far < Infinity)) return far; // far = Infinity (debug: near only): no medium either
-  const mid = geometry === 'screen' ? screenDistanceFor(geometry, heightPx) : UNIT_MID_FULL;
-  return Math.min(mid, far * MID_BEFORE_FAR);
+  return midBelowFar(geometry === 'screen' ? screenDistanceFor(geometry, heightPx) : UNIT_MID_FULL, far);
 }
 
 /**

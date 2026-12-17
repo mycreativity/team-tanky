@@ -19,12 +19,12 @@ export const BUILDINGS = 'buildings';
  * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal). None yet.
  */
 export const LOD3 = Object.freeze({ [UNITS]: Object.freeze([]), [BUILDINGS]: Object.freeze([]) });
-/** True when the model `id` of `group` has an lod3. */
-export const hasLod3 = (group, id) => (LOD3[group] ?? []).includes(id);
+/** True when the model `id` of `group` has an lod3. `declared` is LOD3's shape; only the tests give another. */
+export const hasLod3 = (group, id, declared = LOD3) => (declared[group] ?? []).includes(id);
 /** The match levels of a model, near first: [1, 2], or [1, 2, 3] with an lod3. */
-export const matchLevels = (group, id) => (hasLod3(group, id) ? [1, 2, 3] : [1, 2]);
+export const matchLevels = (group, id, declared = LOD3) => (hasLod3(group, id, declared) ? [1, 2, 3] : [1, 2]);
 /** The names of the match models (near, medium or far, ...) of a model: what the loader fetches. */
-export const matchModelNames = (group, id) => matchLevels(group, id).map((lod) => modelName(group, id, lod));
+export const matchModelNames = (group, id, declared = LOD3) => matchLevels(group, id, declared).map((lod) => modelName(group, id, lod));
 
 /** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1, 2 or 3. */
 export const modelName = (group, id, lod) => `${group}/${id}/${id}_lod${lod}`;
