@@ -1,0 +1,15 @@
+A 3:2 exploration sheet of six portraits of one game character, a tank commander, for a player to choose a look from. The sheet is a grid of 3 columns and 2 rows of equal cells, separated by flat pure magenta (#FF00FF) gutters about 3 percent of the width, with the same magenta margin around the outside. Nothing crosses a gutter.
+
+Every cell shows the same man as in image 1: an older veteran in his late fifties with short grey hair, a short grey beard, a black eye patch over his right eye and a scar on his cheek, wearing a plain olive field cap, a worn brown leather jacket over a dark t-shirt, old over-ear headphones around his neck and an olive canvas belt with pouches. He stands with his arms crossed, seen from mid-thigh up, three-quarter view, looking at the viewer. Take from image 1 only his identity, clothing and pose, not its cartoon game style, thick outlines or saturated colours.
+
+The goal is a more natural, more realistic version of him: real skin with pores and wrinkles, real fabric and leather wear, believable proportions, calm and grounded rather than heroic or exaggerated. Each cell explores a different degree and treatment of realism, in reading order:
+1. a photographic portrait, soft overcast daylight, shallow depth of field;
+2. a cinematic film still, warm low evening side light, subtle haze;
+3. realistic digital painting with visible but restrained brushwork, muted colours;
+4. a gritty documentary photo, cool flat light, slightly desaturated;
+5. semi-realistic concept art, clean painted rendering, natural proportions;
+6. a studio portrait with a single soft key light from the left and deep shadow on the right.
+
+Each figure stands against a plain, even, dark warm-grey background inside its cell, with no scenery, so it can be cut out. Clothing is blank and unmarked: plain cap with no badge, plain jacket with no patches.
+
+No text, no lettering, no numbers, no logos, no insignia, no badges, no flags, no rank marks, no watermark, no interface, no border.
