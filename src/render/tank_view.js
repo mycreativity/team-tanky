@@ -1124,9 +1124,11 @@ export function createTankView(stage, level, models, opts = {}) {
     if (!f || f.x !== b.x || f.z !== b.z) floors.set(b.id, f = { x: b.x, z: b.z, y: baseGroundRange(level, b)[1] });
     return f.y;
   };
+  /** The HQ (or its ruin) over (x, z), or undefined. */
+  const hqAt = (x, z) => buildings().find((b) => b.kind === 'hq' && baseDistance(b, x, z) === 0);
   const heightAt = (x, z) => {
-    for (const b of buildings()) if (b.kind === 'hq' && baseDistance(b, x, z) === 0) return floorOf(b);
-    return sampleHeight(level, x, z);
+    const hq = hqAt(x, z);
+    return hq ? floorOf(hq) : sampleHeight(level, x, z);
   };
 
   // Per kind: near and far parts (models or boxes) and the hull size.
@@ -1490,7 +1492,7 @@ export function createTankView(stage, level, models, opts = {}) {
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
       if (outline && camRef && ((frameNo + t.id) & 3) === 0) { // what is in front of it, a few times a second: the outline is drawn only behind a tree, bush, rock or building
-        const inBay = !!u.exit || floors.some((f) => baseDistance(f.b, pose.x, pose.z) === 0);
+        const inBay = !!u.exit || !!hqAt(pose.x, pose.z);
         camPos.setFromMatrixPosition(camRef.matrixWorld);
         t.occ = inBay ? 0 : occluderOf(pose.x, pose.y + 1.5, pose.z);
       }
