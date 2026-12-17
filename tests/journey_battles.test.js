@@ -733,3 +733,29 @@ test('two devices on one seat when the battle starts: both in the room on the sa
   assert.equal(last(c, 'search').state, 'busy', 'a2 is still there: the battle keeps its place');
   assert.equal(env.m.battles[0].id, battle);
 });
+
+test('away means no connection at all: a player in the hangar keeps the battle; places only as the line needs them', async (t) => {
+  const env = await setup(t, { cap: 2 });
+  const [a, b, c, d, e, f] = NAMES.map((n) => env.join(n));
+  const pvp = env.fight(a, b), solo = env.solo(c);
+  env.drop(a); env.drop(b);
+  const hangar = env.join('Marten'); // in the hangar, not in the battle
+  env.pass(10);
+  env.drop(c);
+  env.pass(ABANDONED + 5);
+  env.search(d);
+  env.pass(5);
+  assert.equal(env.m.battles.length, 2, 'one alone, still in its wait for the computer: no place needed yet');
+  env.search(e);
+  env.pass(0.5);
+  assert.equal(last(d, 'found').foe.name, 'Wren', 'the two meet each other');
+  assert.deepEqual(env.m.battles.map((x) => x.id).filter((id) => id === pvp || id === solo), [pvp], 'one place for the two; Marten is in the hangar, so the other went');
+  env.drop(hangar);
+  env.search(f);
+  env.pass(ABANDONED - 1);
+  assert.equal(count(f, 'found'), 0, 'away only from the moment the hangar closed');
+  env.pass(30);
+  assert.equal(count(f, 'found'), 1);
+  const [r] = env.join('Raven').welcome.results;
+  assert.deepEqual([r.id, r.outcome, r.reason], [pvp, 'loss', 'left']);
+});

@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openPlayers } from '../server/journey/players.js';
-import { KEEP_SEEN, PER_RANK, createComputers, createResults } from '../server/journey/results.js';
+import { GROW, KEEP_SEEN, PER_RANK, RELOOK, createComputers, createResults } from '../server/journey/results.js';
+import { randomProfile } from '../src/net/profile.js';
 import { judge, personaName } from '../server/journey/names.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
@@ -61,16 +62,26 @@ test('the computer\'s people: about the rank as a person found after a while, lo
   const { players } = await store(t);
   const computers = createComputers(players);
   const seen = new Map(), ranks = [0, 0, 0, 0, 0];
+  let up = 0, relook = 0;
   for (let i = 0; i < 400; i++) {
     const p = computers.pick({ rank: 1, not: ['Marten'] });
     assert.ok(p.rank >= 1 && p.rank <= 4, `rank ${p.rank}`);
     ranks[p.rank]++;
-    if (seen.has(p.name)) assert.deepEqual(p, seen.get(p.name), 'the same one as before');
+    const before = seen.get(p.name);
+    if (before) {
+      assert.ok(p.rank === before.rank || p.rank === before.rank + 1, 'the same one, now and then a rank up');
+      up += p.rank - before.rank;
+      relook += p.sticker !== before.sticker || p.camo !== before.camo;
+    }
     seen.set(p.name, p);
     for (const [look, all] of [[p.sticker, STICKERS], [p.camo, CAMOS]]) { const { get } = all.find((l) => l.id === look); assert.ok(get.start || get.rank <= p.rank, look); }
   }
   assert.ok(ranks[1] > 160 && ranks[2] > 40 && ranks[3] + ranks[4] > 10, `mostly near, sometimes 2 or 3 away: ${ranks}`);
-  assert.ok(seen.size >= 3 * PER_RANK && seen.size <= 4 * PER_RANK, `${seen.size}`);
+  assert.ok(seen.size >= 3 * PER_RANK && seen.size <= 6 * PER_RANK, `${seen.size}`);
+  assert.ok(up > 3 && up < 400 * GROW * 2, `ranks up: ${up}`);
+  assert.ok(relook > 0 && relook < 400 * RELOOK * 3, `other looks: ${relook}`);
+  const again = createComputers(players).pick({ rank: 1, not: ['Marten'] });
+  assert.ok(!seen.has(again.name) || again.rank >= seen.get(again.name).rank, 'kept in the store');
   const [name] = seen.keys();
   assert.equal(players.idByName(name.toUpperCase()), 'computer');
   assert.deepEqual(players.create({ token: 'secret_token_of_raven_', name, setup: 'look' }), { error: 'taken' });
@@ -86,10 +97,16 @@ test('the computer\'s people: about the rank as a person found after a while, lo
 test('the names of the computer\'s people come in the forms people use, and every one is a name a person may take', () => {
   const random = mulberry32(7), names = Array.from({ length: 2000 }, () => personaName(random));
   for (const n of names) assert.equal(judge(n).name, n, n);
-  const share = (re) => names.filter((n) => re.test(n)).length / names.length;
+  assert.ok(!names.some((n) => /[ -]/.test(n)), 'a journey name has no space or -');
+  const r = mulberry32(1), signs = new Set(Array.from({ length: 2000 }, () => randomProfile(r).name.split('_')[0]));
+  const kept = names.filter((n) => /^[A-Za-z]+_\d\d$/.test(n) && signs.has(n.split('_')[0]));
+  assert.ok(kept.length / names.length > 0.55 && kept.length / names.length < 0.72, `the game's call sign mostly: ${kept.length}`);
+  assert.deepEqual(new Set(kept.map((n) => n.split('_')[0])), signs, 'with every word of profile.js');
+  const rest = names.filter((n) => !kept.includes(n));
+  const share = (re) => rest.filter((n) => re.test(n)).length / rest.length;
   assert.ok(share(/_/) > 0.15 && share(/_/) < 0.6, 'with and without _');
   assert.ok(share(/\d/) > 0.15 && share(/\d/) < 0.7, 'with and without digits');
   assert.ok(share(/^[a-z_\d]+$/) > 0.1 && share(/^[A-Z\d_]+$/) > 0.03 && share(/^[A-Z][a-z]+[A-Z]/) > 0.05, 'lower case, capitals, both');
   assert.ok(share(/\d{4}$/) > 0.02 && share(/^[A-Za-z]+$/) > 0.15, 'years, plain words');
-  assert.ok(new Set(names).size > 1500, 'hardly the same twice');
+  assert.ok(new Set(names).size > 1200, 'hardly the same twice');
 });

@@ -12,8 +12,8 @@
 //     fields, and it is "ready" after a time like a phone that loads (botReady). `vs: 'computer'` gets it at once.
 //   - A searcher without a connection meets nobody. Back within AWAY seconds (link.js asks again by itself) it keeps its place.
 //   - `cap` battles at once at most (found ones and today's lobby's match count): the others wait in line, 'busy' with their `place`.
-//     While somebody waits, a battle that none of its players has been connected to for ABANDONED seconds ends, the longest empty one
-//     first: a defeat, reason 'left', for each of them.
+//     While somebody waits, a battle none of whose players has had any connection (hangar too) for ABANDONED seconds ends, the longest
+//     empty one first, as many as the line needs (two who will meet need one): a defeat, reason 'left', for each of them.
 // Found. battle.ready from both, or GRACE after found, starts the countdown for both. Until then search.stop ends it: the other one
 //   searches on with the time it had. Somebody who is gone and not back at the end of GRACE does not get into the battle either.
 // Countdown: nobody can stop it. At zero both are seated (also one who just dropped) and the first full state starts them together.
@@ -119,7 +119,12 @@ export function createManager({
     const t = now();
     const line = [...searches.values()].filter((s) => s.conn).sort((a, b) => a.since - b.since);
     let free = cap - battles.size - others();
-    if (free <= 0 && line.length) free += makeRoom(line.length - free, t);
+    if (free <= 0 && line.length) {
+      // places as they are needed: two who will meet need one; one alone still in its wait for the computer needs none yet
+      const any = line.filter((s) => s.vs === 'any'), alone = any.length % 2 && any.some((s) => t >= s.botAt) ? 1 : 0;
+      const need = line.length - any.length + Math.floor(any.length / 2) + alone;
+      if (need > 0) free += makeRoom(need - free, t);
+    }
     const reach = (s) => (t - s.since >= ANY_RANK ? Infinity : REACH + Math.floor((t - s.since) / REACH_EVERY));
     for (const s of line) {
       if (free <= 0) break;
@@ -153,7 +158,7 @@ export function createManager({
   /** Notes when the last connection of a running battle's players went (null: somebody is there). */
   function looked(b) {
     if (b.stage !== 'running') return;
-    const here = humans(b).some((s) => s.conns.size);
+    const here = humans(b).some((s) => s.conns.size || liveOf.get(s.player)?.size); // also a hangar or a welcome: not away
     if (here) b.emptySince = null; else b.emptySince ??= now();
   }
 
@@ -284,6 +289,7 @@ export function createManager({
     });
   }
   const live = new Set(); // the connections the journey has now
+  const liveOf = new Map(); // player -> the connections of that player the journey has now, hangar ones too
   const load = createLoad(Math.round(LOAD_WINDOW * 30) + 300); // 30 steps a second, and room for a loop that catches up
 
   function tick() {
@@ -366,7 +372,9 @@ export function createManager({
     /** A connection of `player` (or null: none yet), after its welcome. */
     hello(conn, player, resume = null) {
       live.add(conn);
+      if (player !== null) { if (!liveOf.has(player)) liveOf.set(player, new Set()); liveOf.get(player).add(conn); }
       const b = player === null ? null : battleOf.get(player);
+      if (b) looked(b);
       if (resume && b?.id !== resume.match && player !== null && !results.unseen(player).some((r) => r.id === resume.match)) stopped(conn); // it waits for a battle that did not come
       if (!b || rooms.has(conn)) return;
       if (b.stage === 'running') { if (resume?.match === b.id) seat(b, player, conn, resume); return; }
@@ -377,6 +385,7 @@ export function createManager({
     },
     close(conn) {
       live.delete(conn);
+      for (const [player, conns] of liveOf) if (conns.delete(conn) && !conns.size) liveOf.delete(player);
       const r = rooms.get(conn);
       if (r) {
         rooms.delete(conn);

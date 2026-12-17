@@ -13,6 +13,7 @@ import { personaName } from './names.js';
 
 export const KEEP_SEEN = 50; // results a player has seen that stay in the file
 export const PER_RANK = 12; // computer people per rank before they only come back
+export const GROW = 0.08, RELOOK = 0.03; // the chance, each time one comes back, of a rank up and of another look
 
 /** What another player may see of a player. */
 export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
@@ -66,6 +67,7 @@ export function createComputers(players, { random = Math.random } = {}) {
   const { db } = players;
   const ofRank = db.prepare('SELECT name, rank, sticker, camo FROM computers WHERE rank = ?');
   const add = db.prepare('INSERT INTO computers (name_key, name, rank, sticker, camo) VALUES (?, ?, ?, ?, ?)');
+  const update = db.prepare('UPDATE computers SET rank = ?, sticker = ?, camo = ? WHERE name_key = ?');
   const any = (list) => list[Math.floor(random() * list.length)];
   return {
     pick({ rank, not = [] }) {
@@ -74,8 +76,15 @@ export function createComputers(players, { random = Math.random } = {}) {
       for (const [d, w] of spread) if ((roll -= w) < 0) { near = rank + d; break; }
       const known = ofRank.all(near);
       const free = known.filter((p) => !not.includes(p.name));
-      if (free.length && known.length >= PER_RANK) return { ...any(free) };
-      const open = (looks) => any(PROGRESS.ranks.filter((r) => r.id <= near).flatMap((r) => looksAtRank(looks, r.id)));
+      const open = (looks, at = near) => any(PROGRESS.ranks.filter((r) => r.id <= at).flatMap((r) => looksAtRank(looks, r.id)));
+      if (free.length && known.length >= PER_RANK) {
+        const p = { ...any(free) }; // it plays on, as a person does: now and then a rank up, and rarely another look
+        const grows = p.rank < top && p.rank < rank + 3 && random() < GROW, looks = random() < RELOOK;
+        if (grows) p.rank++;
+        if (looks) { if (random() < 0.5) p.sticker = open(STICKERS, p.rank); else p.camo = open(CAMOS, p.rank); }
+        if (grows || looks) update.run(p.rank, p.sticker, p.camo, p.name.toLowerCase());
+        return p;
+      }
       let name = personaName(random);
       for (let i = 0; players.idByName(name) !== null; i++) name = i < 20 ? personaName(random) : `${personaName(random).slice(0, 11)}${Math.floor(random() * 1e5)}`;
       const made = { name, rank: near, sticker: open(STICKERS), camo: open(CAMOS) };

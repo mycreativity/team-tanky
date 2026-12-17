@@ -69,14 +69,20 @@ export function callSign(isFree, random = Math.random) {
 }
 
 // Words for names the computer's people take (results.js): animals, weather, things and moods, as people pick them.
-const WORDS = ['kestrel', 'marten', 'badger', 'viper', 'falcon', 'raven', 'otter', 'heron', 'osprey', 'stoat', 'hornet', 'cobra', 'puma', 'gale',
+const WORDS = ['kestrel', 'marten', 'lynx', 'wolf', 'mako', 'badger', 'viper', 'falcon', 'raven', 'otter', 'heron', 'osprey', 'stoat', 'hornet', 'cobra', 'puma', 'gale',
   'flint', 'ember', 'squall', 'tusk', 'rook', 'wren', 'pike', 'storm', 'frost', 'thunder', 'shadow', 'blaze', 'steel', 'iron', 'rusty', 'dusty',
   'muddy', 'lucky', 'grumpy', 'sneaky', 'happy', 'big', 'tiny', 'mad', 'red', 'blue', 'dark', 'silver', 'night', 'tank', 'track', 'shell', 'bolt',
   'gear', 'mole', 'fox', 'bear', 'hawk', 'shark', 'tiger', 'bull', 'moose', 'goose', 'duck', 'potato', 'pickle', 'noodle', 'sergio', 'jan', 'kim',
   'max', 'sam', 'lotte', 'bram', 'noor', 'finn', 'tess', 'daan', 'mila', 'luuk', 'sven', 'joep', 'ruby', 'otto', 'boris', 'nina', 'kees'];
 
-/** A name a person could have chosen, in one of many forms ("bram2011", "Grumpy_Moose", "DARKFOX", "tess_k", "Ember7"); always a valid one. */
+export const KEPT_SIGN = 0.6; // the share of people who keep the call sign the game gave them (src/net/profile.js randomProfile)
+
+/**
+ * A name a person could have chosen: mostly the game's own call sign ("Lynx_42"), else one of many forms ("bram2011", "Grumpy_Moose",
+ * "DARKFOX", "tess_k"); always a valid one. Never a space or '-': a journey name cannot have them (checkName; nameFromProfile makes them _).
+ */
 export function personaName(random = Math.random) {
+  if (random() < KEPT_SIGN) for (;;) { const { name } = randomProfile(random); if (judge(name).name === name) return name; } // not _55: refused
   const any = (list) => list[Math.floor(random() * list.length)];
   const cap = (w) => w[0].toUpperCase() + w.slice(1);
   const digits = () => String(Math.floor(random() * [10, 100, 1000, 10000][Math.floor(random() * 4)]));
