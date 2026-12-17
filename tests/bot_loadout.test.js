@@ -13,7 +13,7 @@ import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { allows, botLoadout } from '../src/sim/loadout.js';
-import { maskOf, BUY_KIND, ACTIONS } from '../src/sim/bot_brain.js';
+import { maskOf, observe, fallbackPolicy, BUY_KIND, ACTION, ACTIONS } from '../src/sim/bot_brain.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let valley;
@@ -69,6 +69,43 @@ test('maskOf: a buy outside the loadout, a Workshop with nothing to make there, 
   assert.equal(maskOf({ ...f, ws, loadout: null })[at('upgrade_workshop')], true);
   assert.equal(maskOf({ ...f, ws, loadout: ['heavy', 'light'] })[at('upgrade_workshop')], false, 'no level-2 unit in the loadout');
   assert.equal(maskOf({ ...f, ws, loadout: ['artillery'] })[at('upgrade_workshop')], true);
+});
+
+test('maskOf and fallbackPolicy: the Scorpion alone with artillery off places no Workshop; without a model the bot buys within its loadout', () => {
+  const f = {
+    now: 300, money: 5e6, owed: 0, hqHp: 1, own: {}, foe: {}, pending: 0, live: 0, combat: 0, fighting: 0, ws: null, turrets: 0, buggyAt: 0,
+    placeAt: 0, upgradeAt: 0, placing: false, needsLevel2: true, noArtillery: false, artyReady: 0, mortars: 0, lynxes: 0, idleScouts: 0, strikeable: true,
+  };
+  const at = (a) => ACTIONS.indexOf(a);
+  assert.equal(maskOf({ ...f, loadout: ['artillery'] })[at('place_workshop')], true);
+  const off = { ...f, loadout: ['artillery'], noArtillery: true };
+  assert.equal(maskOf(off)[at('place_workshop')], false, 'artillery: false: nothing to make there');
+  assert.equal(maskOf({ ...off, ws: { built: 1, level: 1, upgrade: 0 } })[at('upgrade_workshop')], false);
+  assert.equal(fallbackPolicy(maskOf(off), off), ACTION.wait);
+  // No Jackal in the loadout: the first unit of it that it can buy; the facts come along with the mask through observe().
+  const hl = { ...f, loadout: ['heavy', 'lynx'] }, mask = maskOf(hl);
+  observe(hl, mask);
+  assert.equal(fallbackPolicy(mask), ACTION[Object.keys(BUY_KIND).find((a) => BUY_KIND[a] === (mask[ACTION.buy_heavy] ? 'heavy' : 'lynx'))]);
+  // Only a unit made at the Workshop, none standing: it places the Workshop (main) or waits for what makes it (base building).
+  const ho = { ...f, loadout: ['heavy'] }, hm = maskOf(ho);
+  assert.equal(fallbackPolicy(hm, ho), hm[ACTION.buy_heavy] ? ACTION.buy_heavy : KINDS.heavy.buyAt === 'workshop' ? ACTION.place_workshop : ACTION.wait);
+  // Without a loadout it plays as before: a light or nothing.
+  const none = { ...f, loadout: null }, nm = maskOf(none);
+  assert.equal(fallbackPolicy(nm, none), nm[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait);
+  nm[ACTION.buy_light] = false;
+  assert.equal(fallbackPolicy(nm, none), ACTION.wait);
+});
+
+test('without a model, a bot whose loadout has no Jackal buys its units on valley_01 (it never idles all match)', () => {
+  const match = createMatch(valley, buildNavGrid(valley), { mode: 'duel', seed: 7, loadouts: [['buggy', 'mortar', 'lynx'], ['heavy', 'buggy']] });
+  const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 11 + s, model: null })));
+  while (!match.result && match.time < 300) { for (const d of drivers) d.step(match); stepMatch(match); drainEvents(match); }
+  for (const s of [0, 1]) {
+    const by = Object.entries(match.stats[s].boughtBy).filter(([k, n]) => n && k !== 'salvage');
+    assert.ok(by.length > 0, `side ${s} buys units in 5 minutes: ${JSON.stringify(match.stats[s].boughtBy)}`);
+    for (const [k] of by) assert.ok(allows(match.loadouts[s], k), `side ${s}: ${k} in its loadout`);
+    assert.equal(drivers[s].stats.invalid, 0, JSON.stringify(drivers[s].stats.invalidWhy));
+  }
 });
 
 test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no buy outside the loadout, both sides buy and fight, every battle ends`, () => {

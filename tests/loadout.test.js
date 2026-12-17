@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { KINDS, UNIT_KINDS, LEVELS, levelOf } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
 import {
-  LOADOUT_MAX, BASE_START_MONEY, allows, botHeavyMax, botLoadout, buildingCost, firstUnitOf, loadoutSummary, markOf, needsLine, needsOf, normalLoadout,
+  LOADOUT_MAX, BASE_START_MONEY, allows, botHeavyMax, botLoadout, buildingCost, firstCostOf, firstUnitOf, loadoutSummary, markOf, needsLine, needsOf, normalLoadout,
 } from '../src/sim/loadout.js';
 
 const NAMES = { workshop: 'Workshop', tankWorks: 'Tank Works' };
@@ -152,6 +152,15 @@ test('the first-unit cost follows RULES: a dearer Workshop or Hare changes it, a
   assert.equal(firstUnitOf(normalLoadout(J04A, main.kinds), main).cost, 70000);
   assert.equal(buildingCost('hq', 1, main.rules), 0, 'main has no HQ entry');
   assert.equal(firstUnitOf([], opts), null);
+  // An unknown kind, or one without a price, gives null: no throw, no NaN.
+  assert.equal(firstCostOf('rhino'), null);
+  assert.equal(firstCostOf('toString'), null);
+  const noPrice = baseBuilding();
+  delete noPrice.rules.cost.buggy;
+  assert.equal(firstCostOf('buggy', noPrice), null);
+  assert.equal(firstUnitOf(['buggy', 'mortar'], noPrice).kind, 'mortar');
+  // The Scorpion's first cost leaves the Rocket rack (level 3) out on purpose: only its building and level 2.
+  assert.equal(firstCostOf('artillery', opts), opts.rules.cost.artillery + opts.rules.structure.workshop.cost + opts.rules.structure.workshop.upgradeCost);
 });
 
 test('the mark: twice base building\'s start money, from RULES once base building is in it, else the named constant', () => {
@@ -176,8 +185,17 @@ test('when base building is on main, the real tables give J04a\'s 160K (switches
 
 test('botLoadout: at most 6, heavies by rank, always a cannon unit it can buy without level 2, pure and seeded', () => {
   const all = UNIT_KINDS;
-  assert.equal(botLoadout(5, []), null);
-  assert.equal(botLoadout(5, ['salvage']), null);
+  // Never empty, never null: only the Mule (or nothing) owned gives the cheapest light or medium cannon unit by first-unit cost.
+  const cannons = UNIT_KINDS.filter((k) => KINDS[k].gun === 'cannon' && KINDS[k].level && KINDS[k].level !== 'heavy');
+  const cheapest = Math.min(...cannons.map((k) => firstCostOf(k)));
+  for (const units of [[], ['salvage'], null, ['rhino']]) {
+    const l = botLoadout(5, units);
+    assert.equal(l.length, 1, JSON.stringify(units));
+    assert.ok(cannons.includes(l[0]) && firstCostOf(l[0]) === cheapest, `${JSON.stringify(units)}: ${l}`);
+  }
+  assert.deepEqual(botLoadout(1, ['artillery']), ['artillery'], 'only the Scorpion at rank 1: it comes along anyway');
+  const two = withLevel2(); // every heavy needs level 2: the cannon one first
+  assert.deepEqual(botLoadout(1, ['artillery', 'rhino', 'heavy'], { kinds: two.kinds, rules: two.rules }), ['rhino']);
   for (let rank = 1; rank <= 10; rank++) {
     for (let seed = 0; seed < 30; seed++) {
       const l = botLoadout(rank, all, { seed });

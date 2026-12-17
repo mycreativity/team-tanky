@@ -68,9 +68,14 @@ export function needsLine(needs, nameOf) {
   return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-/** What the first `kind` costs in the battle with its building (and level 2) included. */
+/**
+ * What the first `kind` costs in the battle with its building (and level 2) included; null for a kind the game does not have or has
+ * no price for. On purpose without the Scorpion's Rocket rack (the Workshop's level 3): it is not needed to make the unit, and the
+ * screen shows the unit's cost with its building.
+ */
 export function firstCostOf(kind, { kinds = KINDS, rules = RULES } = {}) {
-  const k = kinds[kind];
+  const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null;
+  if (!k || typeof rules.cost?.[kind] !== 'number') return null;
   return rules.cost[kind] + buildingCost(k.buyAt, k.needLevel ?? 1, rules);
 }
 
@@ -78,8 +83,8 @@ export function firstCostOf(kind, { kinds = KINDS, rules = RULES } = {}) {
 export function firstUnitOf(loadout, { kinds = KINDS, rules = RULES } = {}) {
   let best = null;
   for (const kind of loadout ?? []) {
-    if (!kinds[kind]?.level || typeof rules.cost[kind] !== 'number') continue;
-    const cost = firstCostOf(kind, { kinds, rules });
+    const cost = kinds[kind]?.level ? firstCostOf(kind, { kinds, rules }) : null;
+    if (cost === null) continue;
     if (!best || cost < best.cost) best = { kind, cost, building: kinds[kind].buyAt, level: kinds[kind].needLevel ?? 1 };
   }
   return best;
@@ -101,11 +106,17 @@ export const botHeavyMax = (rank) => (rank <= 2 ? 0 : rank <= 4 ? 1 : rank <= 7 
  * The loadout of a computer opponent of `rank` (1..10) that has `units` (the kinds it owns or has unlocked; the Mule and unknown kinds are
  * ignored): at most LOADOUT_MAX of them, at most botHeavyMax(rank) heavy, and always a gun unit it can buy without level 2 (a cannon,
  * light or medium first) when it has one, so it can fight from the start. `seed` (optional) shuffles the choice for variety; without it
- * `units` keep their order. Pure. null when it has no loadout kind at all (then every unit is allowed, as without a loadout).
+ * `units` keep their order. Pure. Never empty, never null: when the rank's heavy cap leaves nothing (only heavy units owned) the first
+ * of them comes along anyway, a cannon unit first; with no loadout kind owned at all (only the Mule) the cheapest light or medium cannon
+ * unit of `kinds` (by first-unit cost), else the cheapest unit.
  */
-export function botLoadout(rank, units, { seed = null, kinds = KINDS } = {}) {
-  const pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds));
-  if (!pool.length) return null;
+export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RULES } = {}) {
+  let pool = [...new Set(units ?? [])].filter((k) => isLoadoutKind(k, kinds));
+  if (!pool.length) {
+    const cost = (k) => firstCostOf(k, { kinds, rules }) ?? Infinity;
+    const all = Object.keys(kinds).filter((k) => isLoadoutKind(k, kinds)).sort((a, b) => cost(a) - cost(b));
+    pool = [all.find((k) => kinds[k].gun === 'cannon' && kinds[k].level !== 'heavy') ?? all[0]];
+  }
   if (seed !== null) { const rng = mulberry32(seed); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } }
   const fighter = (k) => kinds[k].gun === 'cannon' && (kinds[k].needLevel ?? 1) < 2;
   const core = pool.find((k) => fighter(k) && kinds[k].level !== 'heavy') ?? pool.find(fighter);
@@ -118,5 +129,6 @@ export function botLoadout(rank, units, { seed = null, kinds = KINDS } = {}) {
     if (kinds[k].level === 'heavy') { if (heavies >= cap) continue; heavies++; }
     out.push(k);
   }
+  if (!out.length) out.push(pool.find((k) => kinds[k].gun === 'cannon') ?? pool[0]); // only heavies above the rank's cap: one comes along
   return normalLoadout(out, kinds);
 }
