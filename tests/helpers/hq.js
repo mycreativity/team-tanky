@@ -3,12 +3,30 @@ import { STRUCTURES, addStructure, damageStructure, footprint, frontDir, hqOf, r
 import { baseOf, createMatch, stepMatch } from '../../src/sim/match.js';
 import { createTank } from '../../src/sim/drive.js';
 import { nextSerial } from '../../src/sim/unit_numbers.js';
+import { gapOf, joinCable, startCable, updatePower } from '../../src/sim/power.js';
+import { RULES } from '../../src/sim/rules.js';
+
+// Most tests are not about power: with this helper an HQ feeds all a test gives. tests/power.test.js sets the real number back.
+export const REAL_HQ_POWER = RULES.power.hq;
+RULES.power.hq = 100;
 
 export { hqOf };
 
+/** Joins building `s` to the nearest other building of its side with a straight cable, if there is one; tells no event. */
+export function link(match, s) {
+  const near = match.structures.filter((o) => o !== s && o.side === s.side && !o.ruin).sort((a, b) => gapOf(a, s) - gapOf(b, s) || a.id - b.id)[0];
+  if (near) {
+    const from = match.events.length;
+    joinCable(match, startCable(match, s.side, near.id, [{ x: near.x, z: near.z }, { x: s.x, z: s.z }]), s.id);
+    match.events.length = from;
+  }
+  updatePower(match);
+  return s;
+}
+
 /**
  * A finished building of `kind` for `side` with its centre at (x, z) (snapped), front `dir` (default: towards the enemy's start).
- * No placing rule is checked and nothing is paid; its 'placed' event and its count in the statistics are dropped.
+ * It is joined by cable to the side's nearest other one (link). No placing rule is checked and nothing is paid; its 'placed' event and its count in the statistics are dropped.
  */
 export function giveBuilding(match, side, kind, x, z, dir = frontDir(match.level, side)) {
   const from = match.events.length, builtBy = { ...match.stats[side].builtBy };
@@ -16,7 +34,7 @@ export function giveBuilding(match, side, kind, x, z, dir = frontDir(match.level
   s.built = 1; s.hp = structureMaxHp(s);
   match.events.length = from;
   match.stats[side].builtBy = builtBy;
-  return s;
+  return link(match, s);
 }
 
 /** A finished HQ for `side` `back` metres behind its start point, as the old base buildings stood; returns it. */

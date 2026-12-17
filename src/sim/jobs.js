@@ -6,34 +6,44 @@
 //   'build'     a new building: {kind, ...its footprint (x, z, dir, heading, length, width, height), terms}; `terms` {cost, buildTime}
 //               what was paid for it, null until the Mule sets off; `structure` the building's id once its work started
 //   'continue'  an own building that is not finished: {structure}
-// Each type is a row of JOBS below; cables and mending (issue #234) become rows of their own.
-//   state  'wait' until the Mule sets off, 'go' on its way, 'work' at the place
-//   wait   why nothing happens now, null when something does: 'money' | 'needs' (its HQ is not finished yet) | 'blocked' (the place)
+//   'cable'     a cable between two own buildings: {a, b}
+//   'mend'      a cut piece of cable: {piece, paid, left (seconds of work)}
+// Each type is a row of JOBS below. The cable of a 'build' or 'cable' job (power.js; issue #234) is `cable`, null until it sets off and for a
+// building that needs none: {a (the building it starts at), b, points, length, cost, id (the cable's, null before it starts), laid (metres), tries, retryAt}.
+//   state  'wait' until the Mule sets off, 'go' on its way, 'lay' along the way of its cable, 'work' at the place
+//   wait   why nothing happens now, null when something does: 'money' | 'needs' (its HQ is not finished yet) | 'power' (none to spare, but a source
+//          is coming) | 'blocked' (the place)
 //
 // The life of a job:
 //   - Order (orderBuild, orderContinue): checked against the rules and the side's other plans, nothing is paid. Waiting jobs count
 //     against a kind's maximum and take their place on the map (plannedOf), but reserve no money.
 //   - Setting off: once the Mule is free (out of a door, no wreck in the air) and the job can start: the building is paid, a load is put
 //     down where it hangs, a trip for scrap or repair ends. Without the money the Mule waits ('jobWaits').
+//   - The cable: worked out when the Mule sets off (power.js cablePlan) and paid with the building. Up to RULES.power.freeCable metres it lies there
+//     when the work on the building starts. A longer one: the Mule drives to the building it starts at and from there along its way, and each piece lies
+//     once the Mule has passed its end. A 'cable' job always lays it so. Cut on the way, it goes on; the building then has no power until it is mended. When
+//     the building the cable comes from falls before the work starts, the job ends ('power').
 //   - The place: it drives to a point WORK_AT metres beside the building, clear of doors, other plans and bodies (workSpot). Own idle
 //     units on the place are sent aside when it comes near. Then canPlace again: the building starts (structures.js orderPlace), or the
 //     place is blocked, and after RULES.build.blockedFor seconds of that the job ends.
 //   - Work: the building rises in every step in which a Mule stands by it (`structure.builder`, its id, set anew each step; structures.js
 //     stepStructures). A second Mule on the same building adds nothing.
 //   - The end (endJob, the one way out): a building that was paid and has not started is paid back. After the start nothing is.
+//     What was paid for a cable comes back but for the metres that lie; those stay, without current.
 // A move, salvage or repair order, and the Mule's death, end all its jobs (endJobs). Automatic mode waits while a Mule has jobs.
 //
-// Events, told to the own side only: {type: 'jobWaits', id, side, kind, reason} when a job begins to wait for 'money' or 'needs';
+// Events, told to the own side only: {type: 'jobWaits', id, side, kind, reason} when a job begins to wait for 'money', 'needs' or 'power' (`kind` 'cable' for a cable or a cut);
 // {type: 'jobEnded', id, side, job, kind, reason, why, refund, x, z} for a job that ended without its building finished: `reason`
-// 'order' | 'dead' | 'blocked' (`why`: canPlace's reason) | 'unreachable' | 'locked' | 'gone' (the building fell).
+// 'order' | 'dead' | 'blocked' (`why`: canPlace's reason) | 'unreachable' | 'locked' | 'power' | 'gone' (the building fell).
 
 import { baseDistance } from '../world/level.js';
 import { TANK_RADIUS, blockBases, nearestDrivable, regionAt, relabelRegions, speedAt } from '../world/navgrid.js';
 import { isSoft } from './combat.js';
 import { DOORS_OF, doorPlane } from './doors.js';
-import { bodyRadius, leaveBlocked, planRoute, planStart } from './drive.js';
+import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart } from './drive.js';
 import { homeRegion } from './match.js';
 import { askPlan } from './plans.js';
+import { cableCost, cablePlan, cableWay, isPieceId, isSource, joinCable, laidOf, layTo, makes, mendCost, mendPiece, nearestOnLine, pieceOf, spareFor, startCable, wayLength } from './power.js';
 import { RULES } from './rules.js';
 import { dropTow, lifted, navOf, salvageNav } from './salvage.js';
 import { STRUCTURES, canPlace, capCount, capOf, finishedOf, footprint, liveStructure, orderPlace, placeTerms } from './structures.js';
@@ -46,29 +56,114 @@ const ASIDE_RINGS = [1, 4, 8, 12]; // metres beyond the nearest clear distance w
 const CHECK_EVERY = 0.25; // seconds between two looks at the place
 const RETRY = 1.5; // seconds between two tries to reach the place
 const MAX_TRIES = 6; // tries after which the place counts as out of reach
+const LAY_REACH = 4; // metres from its way within which a Mule lays cable
+const LAY_AHEAD = 12; // metres further along its way at most that it may be in one step (a way that comes back on itself is not skipped)
+const SHORT_REACH = 8; // metres from a cable without a way of its own (two buildings close together) at which the Mule lays it
 const BAD_LANE = 1000, BAD_PLAN = 500, BAD_BODY = 200; // metres of detour a spot in a lane, on a plan or on a body counts as
 
-/** What each job type does: `at(match, t, job)` the footprint it works on (null: gone), `start` what it needs to set off (null, a wait, or {end}), `pay`, `work` one step at the place. */
+const LOOKING = 'looking'; // a job's way is worked out in a later step (plans.js): not told, it only lasts some steps
+
+/**
+ * What each job type does: `at(match, t, job)` the footprint it works on (null: gone), `start` what it needs to set off (null, a wait, or {end}), `pay`,
+ * `work` one step at the place, `done` whether its aim is there already, `lays` whether its Mule drives along its cable.
+ */
 const JOBS = {
   build: {
     at: (match, t, job) => (job.structure === null ? job : liveStructure(match, job.structure)),
     start(match, t, job) {
       const need = STRUCTURES[job.kind].needs;
       if (need && !finishedOf(match, t.side, need)) return comes(match, t.side, need) ? 'needs' : { end: 'locked' };
-      return match.money[t.side] < placeTerms(match, t.side, job.kind).cost ? 'money' : null;
+      const wait = planned(match, t, job, () => cablePlan(match, t.side, job.kind, job, { underway: underway(match, t.side, job) }));
+      if (wait) return wait;
+      return match.money[t.side] < placeTerms(match, t.side, job.kind).cost + job.plan.cost ? 'money' : null;
     },
-    pay(match, t, job) { job.terms = placeTerms(match, t.side, job.kind); match.money[t.side] -= job.terms.cost; },
+    pay(match, t, job) {
+      job.terms = placeTerms(match, t.side, job.kind);
+      takeCable(match, t, job, null);
+      match.money[t.side] -= job.terms.cost;
+    },
     work(match, t, job) { if (job.structure === null) begin(match, t, job); else raise(match, t, job); },
+    done: (match, t, job) => job.structure !== null && liveStructure(match, job.structure).built >= 1,
+    lays: (job) => job.structure === null && job.cable !== null && job.cable.length > RULES.power.freeCable && job.cable.laid < job.cable.length,
   },
   continue: {
     at: (match, t, job) => liveStructure(match, job.structure),
     start: () => null,
     pay() {},
     work: raise,
+    done: (match, t, job) => liveStructure(match, job.structure).built >= 1,
+    lays: () => false,
+  },
+  cable: {
+    at: (match, t, job) => liveStructure(match, job.a) && liveStructure(match, job.b),
+    start(match, t, job) {
+      const wait = planned(match, t, job, () => joinPlan(match, t, job));
+      return wait ?? (match.money[t.side] < job.plan.cost ? 'money' : null);
+    },
+    pay(match, t, job) { takeCable(match, t, job, job.plan.b); },
+    work() {}, // all of it is done on the way
+    done: (match, t, job) => job.cable?.laid >= job.cable?.length,
+    lays: (job) => job.cable !== null,
+  },
+  mend: {
+    at(match, t, job) { const p = pieceOf(match, job.piece); return p && { x: p.x, z: p.z, heading: 0, length: 0, width: 0 }; },
+    start: (match, t, job) => (match.money[t.side] < mendCost(pieceOf(match, job.piece)) ? 'money' : null),
+    pay(match, t, job) { job.paid = mendCost(pieceOf(match, job.piece)); match.money[t.side] -= job.paid; },
+    work(match, t, job) {
+      job.left -= SIM_DT;
+      if (job.left > 1e-9) return;
+      mendPiece(match, pieceOf(match, job.piece));
+      job.paid = 0;
+    },
+    done(match, t, job) { // also when another Mule was first: what this one paid comes back
+      if (!(pieceOf(match, job.piece).hp > 0)) return false;
+      match.money[t.side] += job.paid; job.paid = 0;
+      return true;
+    },
+    lays: () => false,
   },
 };
 
-const newJob = (type, fields) => ({ type, state: 'wait', wait: null, structure: null, tries: 0, retryAt: 0, checkAt: 0, blockedAt: null, ...fields });
+/** The cable of `job` is worked out with `plan()`, again when a building or cable changed since: null once `job.plan` is there, else what the job waits for. */
+function planned(match, t, job, plan) {
+  const rev = `${match.cableRev}|${match.structures.length}|${match.structures.filter((s) => s.built >= 1).length}|${match.structures.filter((s) => s.ruin).length}|${underway(match, t.side, job)}`;
+  if (job.plan && job.planRev === rev) return null;
+  if (job.planRev === rev && job.wait === 'power') return powerComes(match, t) ? 'power' : { end: 'power' }; // nothing changed here: still none
+  if (!askPlan(match, t)) return LOOKING;
+  const p = plan();
+  job.planRev = rev; job.plan = p.ok ? p : null;
+  if (p.ok) return null;
+  return p.reason === 'power' && powerComes(match, t) ? 'power' : { end: p.reason };
+}
+
+/** Whether a source of the side of `t` rises, or another of its Mules has one to build. */
+const powerComes = (match, t) => match.structures.some((s) => s.side === t.side && !s.ruin && s.built < 1 && makes(s.kind) > 0)
+  || match.tanks.some((o) => o !== t && o.side === t.side && o.hp > 0 && o.jobs?.some((j) => j.type === 'build' && j.structure === null && makes(j.kind) > 0));
+
+/** The buildings from which the side's other jobs under way take power for a building that has not started: [id]. */
+const underway = (match, side, job) => plannedOf(match, side).filter((j) => j !== job && j.cable && !isSource(j.kind)).map((j) => j.cable.a);
+
+/** The cable between the two buildings of a 'cable' job, from the one nearest to its Mule. */
+function joinPlan(match, t, job) {
+  const ends = [job.a, job.b].map((id) => liveStructure(match, id));
+  if (baseDistance(ends[1], t.x, t.z) < baseDistance(ends[0], t.x, t.z)) ends.reverse();
+  const points = cableWay(match, ends[0], ends[1]);
+  if (!points) return { ok: false, reason: 'unreachable' };
+  const length = wayLength(points);
+  return { ok: true, a: ends[0].id, b: ends[1].id, points, length, cost: cableCost(length) };
+}
+
+/** The planned cable becomes the job's, and is paid. */
+function takeCable(match, t, job, b) {
+  const { a, points, length, cost } = job.plan;
+  match.money[t.side] -= cost;
+  job.cable = a === null ? null : { a, b, points, length, cost, id: null, laid: 0, tries: 0, retryAt: 0 };
+  job.plan = null;
+}
+
+const cableOf = (match, job) => match.cables.find((c) => c.id === job.cable.id);
+
+const newJob = (type, fields) => ({ type, state: 'wait', wait: null, structure: null, tries: 0, retryAt: 0, checkAt: 0, blockedAt: null, cable: null, plan: null, planRev: null, ...fields });
 
 /** Whether Mule `t` is on a job it set off for: it gives way to nobody and takes no scrap. */
 export const onJob = (t) => !!t.jobs?.length && t.jobs[0].state !== 'wait';
@@ -115,7 +210,7 @@ const queueSize = () => 1 + RULES.build.queueMax; // the current job and those a
  * `side` orders a building of `kind` at (x, z), its front to `dir`, from one of its Mules `ids` (null: any): {ok: true, id} with the id of
  * the Mule that takes the job (the building has none yet), or {ok: false, reason}: 'ended' | 'kind' | 'locked' (the HQ neither stands nor is on
  * its way) | 'cap' (those ordered count) | 'mule' (no such live Mule) | 'queue' (their queues are full) | canPlace's ('planned': against
- * another building ordered) | 'unreachable', checked in that order. Nothing is paid here; nothing changes on a refusal.
+ * another building ordered) | 'unreachable' | 'power' (no network has power to spare, powerFor), checked in that order. Nothing is paid here; nothing changes on a refusal.
  */
 export function orderBuild(match, side, ids, kind, x, z, dir = 0) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -130,7 +225,56 @@ export function orderBuild(match, side, ids, kind, x, z, dir = 0) {
   if (!place.ok) return { ok: false, reason: place.reason };
   const fp = footprint(match.level, kind, x, z, dir), { t, reason } = pickMule(match, side, mules, fp, queueSize());
   if (!t) return { ok: false, reason };
+  if (!powerFor(match, side, kind, fp).ok) return { ok: false, reason: 'power' };
   t.jobs.push(newJob('build', { kind, ...fp, terms: null }));
+  return { ok: true, id: t.id };
+}
+
+/**
+ * Whether there is power for a building of `kind` of `side` on footprint `fp` once all it ordered stands: power.js spareFor ({ok, a, spare}). A Plant and the
+ * HQ need none.
+ */
+export const powerFor = (match, side, kind, fp) => spareFor(match, side, kind, fp, plannedOf(match, side).map((j) => ({ ...j, from: j.cable?.a ?? null })));
+
+/** Puts `job` before the first job of `t` when that one only waits, else behind all. */
+function putFirst(t, job) {
+  if (t.jobs[0]?.state === 'wait') t.jobs.unshift(job); else t.jobs.push(job);
+}
+
+/** Whether a cable joins buildings `a` and `b` (a cut one too), or a Mule has the job to lay one. */
+const joined = (match, side, a, b) => match.cables.some((c) => (c.a === a && c.b === b) || (c.a === b && c.b === a))
+  || match.tanks.some((t) => t.side === side && t.hp > 0 && t.jobs?.some((j) => j.type === 'cable' && ((j.a === a && j.b === b) || (j.a === b && j.b === a))));
+
+/**
+ * One of the side's Mules `ids` (null: any) lays a cable between its buildings `a` and `b`: {ok: true, id} (the Mule's), or {ok: false, reason}: 'ended' |
+ * 'invalid' (not two different own buildings that are no ruins) | 'joined' (a cable lies between them already, or is ordered; a cut one can be mended) |
+ * 'mule' | 'queue' | 'unreachable'. It is paid when the Mule sets off (power.js cableCost), and goes before a job that only waits.
+ */
+export function orderJoin(match, side, ids, a, b) {
+  if (match.result) return { ok: false, reason: 'ended' };
+  const ends = [a, b].map((id) => liveStructure(match, id));
+  if (a === b || ends.some((s) => !s || s.side !== side)) return { ok: false, reason: 'invalid' };
+  if (joined(match, side, a, b)) return { ok: false, reason: 'joined' };
+  const { t, reason } = pickMule(match, side, mulesOf(match, side, ids), ends[0], queueSize());
+  if (!t) return { ok: false, reason };
+  putFirst(t, newJob('cable', { kind: 'cable', a, b }));
+  return { ok: true, id: t.id };
+}
+
+/**
+ * One of the side's Mules `ids` (null: any) mends the cut piece of cable `pieceId`: {ok: true, id} (the Mule's), or {ok: false, reason}: 'ended' | 'invalid'
+ * (no own piece, or not cut) | 'mule' | 'queue' | 'unreachable'. It costs what the piece costs (power.js mendCost), paid when the Mule sets off, and goes
+ * before a job that only waits. A Mule that has it among its jobs already: ok, nothing changes.
+ */
+export function orderMend(match, side, ids, pieceId) {
+  if (match.result) return { ok: false, reason: 'ended' };
+  const p = isPieceId(pieceId) ? pieceOf(match, pieceId) : null;
+  if (!p || p.side !== side || p.hp > 0) return { ok: false, reason: 'invalid' };
+  const mules = mulesOf(match, side, ids), has = mules.find((t) => t.jobs.some((j) => j.type === 'mend' && j.piece === pieceId));
+  if (has) return { ok: true, id: has.id };
+  const { t, reason } = pickMule(match, side, mules, { x: p.x, z: p.z, heading: 0, length: 0, width: 0 }, queueSize());
+  if (!t) return { ok: false, reason };
+  putFirst(t, newJob('mend', { kind: 'cable', piece: pieceId, paid: 0, left: RULES.power.mendTime }));
   return { ok: true, id: t.id };
 }
 
@@ -147,15 +291,15 @@ export function orderContinue(match, side, ids, structureId) {
   if (has) return { ok: true, id: has.id };
   const { t, reason } = pickMule(match, side, mules, s, queueSize());
   if (!t) return { ok: false, reason };
-  const job = newJob('continue', { structure: s.id, kind: s.kind });
-  if (t.jobs[0]?.state === 'wait') t.jobs.unshift(job); else t.jobs.push(job);
+  putFirst(t, newJob('continue', { structure: s.id, kind: s.kind }));
   return { ok: true, id: t.id };
 }
 
-/** The job is over without its building finished (see the header): the money of one that has not started comes back. */
+/** The job is over without its end reached (see the header): the money of a building that has not started comes back, and of a cable or a cut what is not done. */
 function endJob(match, t, job, reason, why = null) {
   t.jobs.splice(t.jobs.indexOf(job), 1);
-  const refund = job.structure === null ? job.terms?.cost ?? 0 : 0, at = JOBS[job.type].at(match, t, job) ?? t;
+  const at = JOBS[job.type].at(match, t, job) ?? t, cable = job.cable && job.structure === null ? job.cable.cost - cableCost(job.cable.id === null ? 0 : laidOf(cableOf(match, job))) : 0;
+  const refund = (job.structure === null ? job.terms?.cost ?? 0 : 0) + (job.paid ?? 0) + cable;
   match.money[t.side] += refund;
   match.events.push({ type: 'jobEnded', id: t.id, side: t.side, job: job.type, kind: job.kind, reason, why, refund, x: at.x, z: at.z });
 }
@@ -165,8 +309,8 @@ export function endJobs(match, t, reason = 'order') {
   while (t.jobs?.length) endJob(match, t, t.jobs[0], reason);
 }
 
-/** True while a Mule is on its way to a job or at work (the page keeps stepping for it; one that waits for money changes nothing). */
-export const jobsBusy = (match) => match.tanks.some((t) => t.hp > 0 && onJob(t));
+/** True while a Mule is on its way to a job or at work or about to set off (the page keeps stepping for it; one that waits for money changes nothing). */
+export const jobsBusy = (match) => match.tanks.some((t) => t.hp > 0 && (onJob(t) || (t.jobs?.length > 0 && t.jobs[0].wait === null)));
 
 /** One step of every Mule's current job (by id), before the buildings rise (structures.js stepStructures). */
 export function stepJobs(match) {
@@ -180,10 +324,12 @@ function stepJob(match, t) {
   if (!type.at(match, t, job)) { endJob(match, t, job, 'gone'); return; }
   if (job.state === 'wait' && !setOff(match, t, job, type)) return;
   const at = type.at(match, t, job);
-  if (job.structure !== null && at.built >= 1) { t.jobs.shift(); return; } // finished
+  if (type.done(match, t, job)) { t.jobs.shift(); return; } // finished
+  if (job.cable && job.structure === null && !liveStructure(match, job.cable.a)) { endJob(match, t, job, 'power'); return; } // where its power comes from is gone
+  if (type.lays(job)) { lay(match, t, job); return; }
   if (t.path) { // under way
     job.state = 'go';
-    if (job.structure === null && baseDistance(at, t.x, t.z) <= ASIDE_AT && due(match, job)) clearPlace(match, t, job);
+    if (startsNew(job) && baseDistance(at, t.x, t.z) <= ASIDE_AT && due(match, job)) clearPlace(match, t, job);
     return;
   }
   if (!standsBy(match, t, at, job)) { approach(match, t, at, job); return; }
@@ -195,6 +341,7 @@ function stepJob(match, t) {
 function setOff(match, t, job, type) {
   const wait = type.start(match, t, job);
   if (wait?.end) { endJob(match, t, job, wait.end); return false; }
+  if (wait === LOOKING) return false;
   if (wait !== job.wait) {
     job.wait = wait;
     if (wait) match.events.push({ type: 'jobWaits', id: t.id, side: t.side, kind: job.kind, reason: wait });
@@ -205,6 +352,49 @@ function setOff(match, t, job, type) {
   t.fetch = null; t.back = null; t.repair = null; t.path = null; t.dest = null; t.groupSlot = null;
   if (t.tow) putDown(match, t);
   return true;
+}
+
+/** Whether `job` is for a building that does not stand yet: its place is still free ground. */
+const startsNew = (job) => job.type === 'build' && job.structure === null;
+
+/**
+ * One step of laying: to the building the cable starts at, then along its way; what the Mule has passed lies. Pushed off the way it goes on to the end by
+ * itself (drive.js). At the end of a 'cable' job the cable joins its buildings; that of a new building does once the work there starts.
+ */
+function lay(match, t, job) {
+  const c = job.cable, way = c.points.slice(1, -1), short = !way.length, from = way[0] ?? c.points[0], to = way[way.length - 1] ?? c.points[1];
+  const near = (p) => Math.hypot(p.x - t.x, p.z - t.z) <= (short ? SHORT_REACH : LAY_REACH);
+  if (job.state === 'lay') {
+    const p = nearestOnLine(c.points, t.x, t.z, c.laid, c.laid + LAY_AHEAD);
+    if (p.d <= LAY_REACH) c.laid = Math.max(c.laid, p.s);
+    if (!t.path && near(to)) c.laid = c.length;
+    layTo(match, cableOf(match, job), c.laid);
+    if (c.laid >= c.length) {
+      if (job.type === 'cable') joinCable(match, cableOf(match, job), c.b);
+      return;
+    }
+    if (!t.path) driveTo(match, t, job, to);
+    return;
+  }
+  if (t.path) { job.state = 'go'; return; }
+  if (!near(from)) { driveTo(match, t, job, from); return; }
+  job.state = 'lay';
+  c.id = startCable(match, t.side, c.a, c.points).id;
+  c.tries = 0; c.retryAt = 0;
+  if (way.length > 1) { // its way is the cable's, corner by corner (found on the grid without wrecks, as a Mule drives)
+    t.path = way.slice(1).map((p) => ({ x: p.x, z: p.z })); t.dest = { x: to.x, z: to.z };
+    t.pathFells = false; t.overWrecks = true; t.held = 0;
+  }
+}
+
+/** Sends the Mule of a cable to `p`, or ends the job when it cannot get there. */
+function driveTo(match, t, job, p) {
+  const c = job.cable;
+  if (match.time < c.retryAt) return;
+  if (c.tries >= MAX_TRIES) { endJob(match, t, job, 'unreachable'); return; }
+  if (!askPlan(match, t)) return;
+  c.tries++; c.retryAt = match.time + RETRY;
+  planRoute(salvageNav(match), t, p.x, p.z);
 }
 
 /** The load goes to the ground where it hangs. */
@@ -241,7 +431,7 @@ function approach(match, t, at, job) {
 /** The grid without wrecks as it is once `at` stands. */
 function gridWith(match, at, job) {
   const nav = salvageNav(match);
-  if (job.structure !== null) return nav;
+  if (!startsNew(job)) return nav;
   const grid = { ...nav, speed: Float32Array.from(nav.speed), region: new Int32Array(nav.region.length) };
   blockBases(grid, [at]);
   relabelRegions(grid);
@@ -330,7 +520,12 @@ function begin(match, t, job) {
   const own = clearPlace(match, t, job);
   if (own.some(onJob)) { job.blockedAt = null; return; } // an own Mule builds beside it, or passes: it will leave
   const r = own.length ? { ok: false, reason: 'unit' } : orderPlace(match, t.side, job.kind, job.x, job.z, job.dir, job.terms);
-  if (r.ok) { job.structure = r.id; job.wait = null; job.blockedAt = null; raise(match, t, job); return; }
+  if (r.ok) {
+    if (job.cable) joinCable(match, job.cable.id === null ? startCable(match, t.side, job.cable.a, job.cable.points) : cableOf(match, job), r.id);
+    job.structure = r.id; job.wait = null; job.blockedAt = null;
+    raise(match, t, job);
+    return;
+  }
   job.wait = 'blocked';
   job.blockedAt ??= match.time;
   if (match.time - job.blockedAt >= RULES.build.blockedFor - 1e-6) endJob(match, t, job, 'blocked', r.reason);

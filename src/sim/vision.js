@@ -34,6 +34,7 @@
 
 import { RULES, stealthOf } from './rules.js';
 import { sampleHeight } from '../world/level.js';
+import { isPieceId } from './power.js';
 import { STRUCTURES, STRUCTURE_ID, footprintSeen } from './structures.js';
 
 export const VISION_CELL = 4; // metres per grid cell
@@ -187,6 +188,7 @@ export function eventVisibleTo(match, side, e) {
   switch (e.type) {
     case 'shot': return muzzleSeen(match, side, e.id, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
     case 'hit': {
+      if (isPieceId(e.id)) return e.side === side || visibleTo(match, side, e.x, e.z); // a cable: its owner always knows
       if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
       const t = e.id < STRUCTURE_ID ? match.tanks.find((k) => k.id === e.id) : null; // a hit on a stealthy unit shows only where it would be seen (#167)
       return visibleTo(match, side, e.x, e.z, t && t.side !== side ? stealthOf(t.kind) : 1);
@@ -198,6 +200,8 @@ export function eventVisibleTo(match, side, e) {
       return !!t && seesTank(match, side, t);
     }
     case 'jobWaits': case 'jobEnded': return e.side === side; // a side's plans are its own (jobs.js)
+    case 'cableLaid': return e.side === side; // it names both buildings
+    case 'cableCut': case 'cableMended': return e.side === side || visibleTo(match, side, e.x, e.z); // power.js
     case 'rank': return e.side === side; // issue #169: a rank-up is news for its own side; the enemy sees the rank on a seen unit's tuple
     case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;

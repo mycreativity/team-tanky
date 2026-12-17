@@ -27,7 +27,7 @@
 // the side's Scorpions fire volleys of RULES.artillery.rackVolley. Level 3 adds no health; losing the Workshop loses it too.
 //
 // match.structures = [{id, side, kind, x, z, dir, heading, length, width, height, hp, built, buildTime, level, upgrade,
-// ruin, seen, hitAt, build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
+// ruin, seen, hitAt, powered, feeds (a Plant), build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
 // built 0..1 (1 = done) over `buildTime` seconds, hp grows with it from RULES.build.startShare of the full health (damage
 // taken during construction stays taken). seen [side 0, side 1]: has that side ever seen it (own side
 // at once; the enemy's checked every SEEN_EVERY s on its centre and four corners with vision.js
@@ -76,6 +76,7 @@ import { refreshFellable } from './trees.js';
 import { clearTree } from './destruction.js'; // destruction.js imports circlesNear from here: safe, both are only used inside functions
 import { DOORS_OF, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
+import { seeCables } from './power.js';
 import { seesTank, visibleTo } from './vision.js';
 import { baseDistance, baseGroundRange, isTreeKind, propColliders } from '../world/level.js';
 import { NAV_CELL, TANK_RADIUS, blockBases, blockCircle, cellIndex, cellsOnce, forEachCellInCircle, passChanges, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
@@ -98,6 +99,8 @@ export const STRUCTURES = {
   workshop: { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true, vital: true },
   // The Tank Works (issue #233): the Workshop's size and doors, with a tall stack (its model, #240, is 12.8 m high).
   tankWorks: { length: 14, width: 12, height: 12.8, cap: 1, needs: 'hq', vision: true, vital: true },
+  // The Plant (issue #234): 5 x 5 squares, makes power (power.js), no doors. Never vital.
+  plant: { length: 10, width: 10, height: 9.8, cap: Infinity, needs: 'hq', vision: true },
   // The turrets (story 05, RULES.structure.gunTurret / rocketTurret): a 4 x 4 m base (tools/blender/kit/buildings.py), 3 m high; `group: 'turret'`
   // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never vital.
   gunTurret: { length: 4, width: 4, height: 3, cap: 4, group: 'turret', needs: 'hq', vision: true, gun: true },
@@ -522,9 +525,11 @@ export function addStructure(match, side, kind, fp, { cost, buildTime }) {
   const s = {
     id: STRUCTURE_ID + match.nextStructure++, side, kind, ...fp,
     hp: RULES.build.startShare * RULES.structure[kind].hp, built: 0, buildTime, level: 1, upgrade: 0, ruin: false, seen: [side === 0, side === 1], hitAt: null,
+    powered: false, // whether it gets power (power.js updatePower)
     builder: null, // the Mule at work on it in this step (jobs.js), null: it does not rise
   };
   if (STRUCTURES[kind].gun) { s.turret = s.heading; s.reload = 0; s.lock = null; } // a turret's head angle (world, as a tank's), reload and locked target (hq_defence.js)
+  if (kind === 'plant') s.feeds = 0; // how many buildings it feeds (power.js)
   if (DOORS_OF[kind]) s.build = createRecord(); // its own build queue, exits and repair door (build.js)
   const { trees } = propsUnder(match.level, fp);
   if (trees.length) fellTrees(match, trees);
@@ -651,7 +656,7 @@ export function stepStructures(match) {
   const list = match.structures;
   if (!list?.length) return;
   for (const s of list) {
-    if (!s.ruin && s.upgrade > 0) stepUpgrade(match, s);
+    if (!s.ruin && s.upgrade > 0 && s.powered) stepUpgrade(match, s); // without power it waits where it is (power.js)
     if (!s.ruin && s.built < 1 && s.builder !== null) rise(match, s);
   }
   if (match.time + 1e-9 < (match.seenAt ?? 0)) return;
@@ -660,6 +665,7 @@ export function stepStructures(match) {
   for (const s of list) {
     for (const side of [0, 1]) if (!s.seen[side] && ((shown[s.side] && !s.ruin && STRUCTURES[s.kind]?.vital) || footprintSeen(match, side, s))) s.seen[side] = true;
   }
+  seeCables(match);
 }
 
 /** Whether `side` sees the centre or a corner of the footprint of `s` (also the fog memory's test, fog_memory.js). */
@@ -673,16 +679,20 @@ export function footprintSeen(match, side, s) {
 }
 
 const NO_BOXES = [];
-const boxCache = new WeakMap(); // match.structures -> its sight boxes (structures never move; the list only grows)
+const boxCache = new WeakMap(); // match.structures -> {boxes, ruins} (structures never move; the list only grows, and a building falls once)
 
-/** The structures as sight.js boxes {x, z, hw, hd, rot, top}: the footprint, its top `height` above the highest ground under it. Ruins keep blocking. */
+/** The structures as sight.js boxes {x, z, hw, hd, rot, top}: the footprint, its top `height` above the highest ground under it. A ruin keeps blocking: at its
+ * kind's RULES.structure.ruinHeight (the kinds with a ruin model of their own, issue #255), else at its full height. */
 export function sightBoxes(match) {
   const list = match.structures;
   if (!list?.length) return NO_BOXES;
-  let boxes = boxCache.get(list);
-  if (!boxes || boxes.length !== list.length) {
-    boxes = list.map((s) => ({ x: s.x, z: s.z, hw: s.length / 2, hd: s.width / 2, rot: -s.heading, top: baseGroundRange(match.level, s)[1] + s.height }));
-    boxCache.set(list, boxes);
+  let ruins = 0;
+  for (const s of list) if (s.ruin) ruins++;
+  let kept = boxCache.get(list);
+  if (!kept || kept.boxes.length !== list.length || kept.ruins !== ruins) {
+    const top = (s) => (s.ruin ? RULES.structure[s.kind]?.ruinHeight ?? s.height : s.height);
+    kept = { ruins, boxes: list.map((s) => ({ x: s.x, z: s.z, hw: s.length / 2, hd: s.width / 2, rot: -s.heading, top: baseGroundRange(match.level, s)[1] + top(s) })) };
+    boxCache.set(list, kept);
   }
-  return boxes;
+  return kept.boxes;
 }
