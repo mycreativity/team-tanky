@@ -1,7 +1,7 @@
 // The match's moments (task 08), pure so the rules of which text shows when have Node tests
 // (tests/moments.test.js); the DOM is src/ui/match_hud.js.
 //   - The opening: while the match clock is under OPENING_S seconds and there is no result, a
-//     banner names your side by its colour and base ("Blue · west bay", issue #111: the logo colour's name) over the goal.
+//     banner names your side by its colour and base ("Blue · west end", issue #111: the logo colour's name) over the goal.
 //     Driven by match time, not by events: a reconnect in the middle of a match comes in with
 //     a later time and sees no banner; a rematch (the clock back at 0, also while the server
 //     holds the new match for pages moving to another island) opens again; the sandbox, the
@@ -20,7 +20,7 @@
 //     the line) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate, salvage earned.
-// TEXTS holds every string, from wiki Art-Brand's string table where it has them ("· west bay"); the
+// TEXTS holds every string, from wiki Art-Brand's string table where it has them ("· west end"); the
 // rest is plain. The factions are paused (task 16): a side is its colour (src/ui/sides.js) and
 // its base.
 // The computer opponent is never named.

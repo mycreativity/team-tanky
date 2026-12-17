@@ -10,7 +10,7 @@ import path from 'node:path';
 import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseTktx } from '../src/render/astc_container.js';
-import { FAR_SWITCH, createFarSwitch, loadGroundFar, wantsGroundFar } from '../src/render/ground_far.js';
+import { FAR_SWITCH, createFarSwitch, groundFarFile, loadGroundFar, wantsGroundFar } from '../src/render/ground_far.js';
 import { createResolutionController, ratioSteps, WINDOW, SETTLE, HOLD_MS } from '../src/render/adaptive_resolution.js';
 import { msaaSamples } from '../src/render/effects_maps.js';
 import { PRESETS, parseQuality } from '../src/render/quality.js';
@@ -20,25 +20,43 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel));
 const baked = fs.readdirSync(path.join(ROOT, 'levels')).filter((l) => fs.existsSync(path.join(ROOT, 'levels', l, 'ground_far.json')));
+// The bakes of a level: one, or on a level with a turned camera (#221) one per side's yaw (ground_far.*, ground_far_1.*).
+const bakesOf = (name) => (JSON.parse(read(`levels/${name}/level.json`)).camera ? [[0, 'ground_far'], [1, 'ground_far_1']] : [[0, 'ground_far']]);
 const modules = async () => ({ ...await import('../src/render/terrain_view.js'), ...await import('../src/render/textures.js') });
 
 test('island_03 has a far bake', () => assert.ok(baked.includes('island_03')));
 
-for (const name of baked) {
-  test(`${name}: the far bake is fresh (if this fails: node tools/textures/bake_ground_far.mjs ${name})`, async () => {
+test('a level with a turned camera has a bake per side, named by groundFarFile', () => {
+  assert.deepEqual([groundFarFile(0), groundFarFile(1), groundFarFile()], ['ground_far', 'ground_far_1', 'ground_far']);
+  assert.deepEqual(bakesOf('island_03'), [[0, 'ground_far']]);
+  assert.deepEqual(bakesOf('valley_01'), [[0, 'ground_far'], [1, 'ground_far_1']]);
+});
+
+for (const name of baked) for (const [side, stem] of bakesOf(name)) {
+  test(`${name} side ${side}: the far bake is fresh (if this fails: node tools/textures/bake_ground_far.mjs ${name} --side ${side})`, async () => {
     const { groundFarInputs } = await import('../tools/textures/ground_far_inputs.mjs');
-    const meta = JSON.parse(read(`levels/${name}/ground_far.json`));
+    const meta = JSON.parse(read(`levels/${name}/${stem}.json`));
     const now = await groundFarInputs(ROOT, name);
     const stale = Object.keys({ ...now, ...meta.inputs }).filter((k) => now[k] !== meta.inputs[k]);
     assert.deepEqual(stale, [], `${name}: changed since the bake: ${stale.join(', ')}`);
+    const { loadLevelFolder: folder } = await import('./helpers/level_folder.js');
+    const { viewYaw } = await import('../src/render/view_yaw.js');
+    const { level } = await folder(name);
+    assert.equal(meta.side ?? 0, side);
+    assert.equal(meta.yaw ?? 0, viewYaw(level, side) || 0, 'baked for the yaw of this side');
   });
 
-  test(`${name}: the far bake covers the level at its texel size, with every mip level`, () => {
-    const meta = JSON.parse(read(`levels/${name}/ground_far.json`));
+  test(`${name} side ${side}: the far bake covers the level at its texel size, with every mip level`, () => {
+    const meta = JSON.parse(read(`levels/${name}/${stem}.json`));
     const level = JSON.parse(read(`levels/${name}/level.json`));
     assert.deepEqual([meta.minX, meta.minZ], level.origin);
-    assert.deepEqual([meta.width * meta.texel, meta.height * meta.texel], level.size);
-    const t = parseTktx(read(`levels/${name}/ground_far.tktx`));
+    assert.ok(Math.abs(meta.width * meta.texel - level.size[0]) < 1e-6 && Math.abs(meta.height * (meta.texelZ ?? meta.texel) - level.size[1]) < 1e-6, 'the bake covers the level exactly');
+    // what the bake tool writes by itself (bake_ground_far.mjs): metres over texels, as it divides them, z apart only when it differs
+    const t = parseTktx(read(`levels/${name}/${stem}.tktx`));
+    assert.ok(Math.abs(meta.texel - level.size[0] / t.width) < 1e-12, 'texel is the level width over the image width');
+    const texelZ = level.size[1] / t.height;
+    if (Math.abs(texelZ - meta.texel) > 1e-9) assert.ok(Math.abs(meta.texelZ - texelZ) < 1e-12, 'texelZ is the level depth over the image height');
+    else assert.equal(meta.texelZ, undefined, 'no texelZ where the texels are square');
     assert.deepEqual([t.width, t.height, t.layers, t.srgb], [meta.width, meta.height, 1, true]);
     assert.deepEqual([t.blockX, t.blockY], meta.block);
   });
@@ -165,6 +183,30 @@ test('the download: the bake, none (404), a sidecar that does not match, an HTTP
   assert.equal(calls, 1, 'one attempt');
 });
 
+test('the field level has its own, earlier switch, and a bake wider than the GPU texture is refused before its download', async () => {
+  assert.ok(FAR_SWITCH.field.on < FAR_SWITCH.light.on + 1e-9 && FAR_SWITCH.field.off < FAR_SWITCH.field.on);
+  const meta = JSON.parse(read('levels/valley_01/ground_far.json'));
+  assert.ok(meta.texel <= 0.08 + 1e-9, 'the valley bake is the finer one');
+  const asked = [];
+  const fetchFn = async (url, o) => { asked.push(url); return server()(url, o); };
+  await assert.rejects(loadGroundFar('valley_01', { maxTexture: 4096, fetchFn }), /largest is 4096/);
+  assert.deepEqual(asked.map((u) => u.split('.').pop()), ['json'], 'the bake was not asked for');
+  assert.ok(fs.statSync(path.join(ROOT, 'levels/valley_01/ground_far.tktx')).size <= 10 * 1048576, 'at most 10 MB to download');
+  assert.ok((await loadGroundFar('valley_01', { maxTexture: 16384, fetchFn: server() })).compressed.width === meta.width);
+});
+
+test('the download of a turned level: the side picks the file, and a sidecar of the other side is refused', async () => {
+  const meta0 = JSON.parse(read('levels/valley_01/ground_far.json'));
+  const one = await loadGroundFar('valley_01', { side: 1, fetchFn: server() });
+  const zero = await loadGroundFar('valley_01', { fetchFn: server() });
+  assert.deepEqual([zero.meta.side, one.meta.side], [0, 1]);
+  assert.deepEqual([zero.compressed.width, one.compressed.width], [meta0.width, meta0.width]);
+  assert.notDeepEqual(zero.compressed.mipmaps[0].data, one.compressed.mipmaps[0].data, 'a bake of its own yaw');
+  const meta1 = JSON.parse(read('levels/valley_01/ground_far_1.json'));
+  await assert.rejects(loadGroundFar('valley_01', { side: 0, fetchFn: server({ 'ground_far.json': new Response(JSON.stringify(meta1)) }) }), /does not match/);
+  assert.equal(await loadGroundFar('island_03', { side: 1, fetchFn: server() }), null, 'a level of one bake has no second file: the page then keeps side 0');
+});
+
 test('the terrain view: the shader until the bake arrives, then the bake where already zoomed out; never without groundFar', async () => {
   const THREE = await import('three');
   const { createTerrainView } = await modules();
@@ -205,4 +247,20 @@ test('the terrain view: the shader until the bake arrives, then the bake where a
   assert.equal(high.farMaterial, null);
   assert.equal(high.mesh.material, high.material);
   assert.equal(high.prewarmVariants.length, 2);
+});
+
+test('a bake that does not fit the level (origin, size or texel) is refused before its download', async () => {
+  const { bakeMisfit } = await import('../src/render/ground_far.js');
+  const meta = JSON.parse(read('levels/valley_01/ground_far.json'));
+  const level = { minX: meta.minX, minZ: meta.minZ, width: meta.width * meta.texel, depth: meta.height * (meta.texelZ ?? meta.texel) };
+  assert.equal(bakeMisfit(meta, level), null);
+  assert.match(bakeMisfit(meta, { ...level, minX: level.minX + 2 }), /origin/);
+  assert.match(bakeMisfit(meta, { ...level, depth: level.depth + 4 }), /covers/);
+  assert.match(bakeMisfit({ ...meta, texel: meta.texel * 2 }, level), /covers/);
+  assert.match(bakeMisfit({ ...meta, texel: 0 }, level), /no size or texel/);
+  const asked = [];
+  const fetchFn = async (url, o) => { asked.push(url); return server()(url, o); };
+  await assert.rejects(loadGroundFar('valley_01', { level: { ...level, minZ: level.minZ + 1 }, fetchFn }), /does not fit valley_01/);
+  assert.deepEqual(asked.map((u) => u.split('.').pop()), ['json']);
+  assert.ok((await loadGroundFar('valley_01', { level, fetchFn: server() })).compressed.width === meta.width, 'a fitting bake loads');
 });

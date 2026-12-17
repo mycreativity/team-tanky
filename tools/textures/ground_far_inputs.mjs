@@ -57,7 +57,7 @@ export async function groundFarInputs(root, name, modules = null) {
     frame: sha(JSON.stringify({ origin: meta.origin, size: meta.size, height: pick(meta.height), ground: pick(meta.ground), pathDir: meta.pathDir ? pick(meta.pathDir) : null })),
     water_field: sha(code(fs.readFileSync(path.join(root, 'src', 'render', 'water_field.js'), 'utf8'))),
     encoding: sha(encodingText(used)),
-    albedoShader: sha([code(GROUND_ALBEDO_SOURCE.vertex), code(GROUND_ALBEDO_SOURCE.fragment), JSON.stringify(GROUND_ALBEDO_SOURCE.constants)].join('\n')),
+    albedoShader: sha([code(GROUND_ALBEDO_SOURCE.vertex), code(meta.camera ? GROUND_ALBEDO_SOURCE.turnedFragment : GROUND_ALBEDO_SOURCE.fragment), JSON.stringify(GROUND_ALBEDO_SOURCE.constants)].join('\n')),
   };
   if (meta.pathDir) out.path_dir = file(meta.pathDir.file);
   const tex = crypto.createHash('sha256');

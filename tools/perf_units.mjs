@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Issue #130: how the sim and the snapshots grow with the number of tanks, on island_03.
+// Issue #130: how the sim and the snapshots grow with the number of tanks, on valley_01.
 //
 //   node tools/perf_units.mjs [counts=10,25,50,100] [--seconds 20] [--profile]
 //
@@ -43,7 +43,7 @@ const profile = flag('--profile');
 const counts = (args[0] ?? '10,25,50,100').split(',').map(Number);
 const SNAP_EVERY = 2; // server/lobby.js: a snapshot every 2 steps, 15 a second
 
-const level = await loadLevelFromDisk(ROOT, 'island_03');
+const level = await loadLevelFromDisk(ROOT, 'valley_01');
 // Open ground with room for a block of 50 (groupSlots at the sandbox's 8.2 m gap); the island is Tiny.
 const FIGHT = [{ x: 140, z: 130 }, { x: 320, z: 140 }];
 const bases = Object.fromEntries((level.baseSites ?? []).map((s) => [s.side, s]));
@@ -143,7 +143,7 @@ async function run(name, n) {
 }
 
 const f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
-console.log(`island_03, ${seconds} s of match time per run, Node ${process.version}\n`);
+console.log(`valley_01, ${seconds} s of match time per run, Node ${process.version}\n`);
 console.log('scenario tanks alive  mean ms  p95 ms   max ms  of 33 ms   snap B  defl B  wire B   KB/s raw  KB/s wire');
 for (const name of Object.keys(SCENARIOS)) {
   for (const n of counts) {

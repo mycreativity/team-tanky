@@ -30,7 +30,7 @@ const FRAGMENT = /* glsl */ `
 #include <packing>
 #include <shadowmap_pars_fragment>
 uniform sampler2D uHeight, uSunMap;
-uniform float uHeightOffset, uSize, uBias, uNormalBias, uRadius;
+uniform float uClampOutside, uHeightOffset, uSize, uBias, uNormalBias, uRadius;
 uniform vec4 uGrid;      // minX, minZ, cell, lowest height (terrain_view.js)
 uniform vec2 uGridSize, uSunMapSize;
 uniform mat4 uSunMatrix;
@@ -41,7 +41,9 @@ void main() {
   if (min(p.x, p.y) < 1.0 || max(p.x, p.y) > uSize - 1.0) { gl_FragColor = vec4(1.0); return; }
   vec2 node = (vXZ - uGrid.xy) / uGrid.z;
   bool inLevel = all(greaterThanEqual(node, vec2(0.0))) && all(lessThanEqual(node, uGridSize - 1.0));
-  float y = inLevel ? textureLod(uHeight, (node + 0.5) / uGridSize, 0.0).r + uHeightOffset : uGrid.w;
+  // On a level with a field the ground outside goes on at the height of the level's edge (terrain_view.js TERRAIN_FIELD)
+  float y = inLevel || uClampOutside > 0.5
+    ? textureLod(uHeight, (clamp(node, vec2(0.0), uGridSize - 1.0) + 0.5) / uGridSize, 0.0).r + uHeightOffset : uGrid.w;
   // The terrain's normal is straight up in its vertex shader, so three.js's normal offset is a lift.
   vec4 coord = uSunMatrix * vec4(vXZ.x, y + uNormalBias, vXZ.y, 1.0);
   gl_FragColor = vec4(vec3(getShadow(uSunMap, uSunMapSize, uBias, uRadius, coord)), 1.0);
@@ -91,8 +93,8 @@ export function createGroundShadow(renderer, sun, mover, size) {
     uniforms, rect, size, bytes: size * size, target,
     get passes() { return passes; },
     /** The terrain's uniforms (terrain_view.js): the same objects, so textures remade after a lost context follow. */
-    setGround({ uHeight, uHeightOffset, uGrid, uGridSize }) {
-      Object.assign(own, { uHeight, uHeightOffset, uGrid, uGridSize });
+    setGround({ uHeight, uHeightOffset, uGrid, uGridSize }, field = false) {
+      Object.assign(own, { uHeight, uHeightOffset, uGrid, uGridSize, uClampOutside: { value: field ? 1 : 0 } });
       ready = true;
     },
     request() { wanted = true; },

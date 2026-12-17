@@ -46,6 +46,10 @@ test('the level check sees each broken rule', () => {
   assert.deepEqual(check(fixtureLevel({ pocket: false })), ['bay']);
   // No rise next to the massif base.
   assert.deepEqual(check(fixtureLevel({ rise: false })), ['massif']);
+  // Neither is asked of a level closed in by slopes.
+  const closed = fixtureLevel({ pocket: false, rise: false });
+  closed.field = { minX: closed.minX, maxX: closed.minX + closed.width, minZ: closed.minZ, maxZ: closed.minZ + closed.depth };
+  assert.deepEqual(check(closed), []);
 });
 
 test('fair is a factor of 1.25, both ways', () => {

@@ -8,8 +8,9 @@
 // "On air" and can look around the island.
 //
 // Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
-// the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest;
-// on anything else 40 m to the whole level. They follow the device, not the preset, and
+// the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest
+// (280 m on a level with a "field", #226);
+// on anything else 40 m to the whole level (with a "field": its extent across the screen plus 200 m). They follow the device, not the preset, and
 // ?view=overview on a phone starts at the 350 m limit.
 //
 // URL options:
@@ -21,7 +22,7 @@
 //                           (an amber ring on it; a refused order the red ring); a tap on your HQ or
 //                           Workshop opens its menu (story 15), the West / East switch (bottom left)
 //                           picks the side you order (and whose view the HUD shows) and moves the
-//                           camera to it. Without ?view the camera starts on the west side's
+//                           camera to it (behind its start on a level with "camera": "behind"). Without ?view the camera starts on the west side's
 //                           tanks. The match steps on a fixed-step clock (sim/drive.js
 //                           createClock) in the render loop, every frame drawn, as long as
 //                           matchBusy says stepping changes something: in a duel the whole match
@@ -40,7 +41,7 @@
 //                           [Test starten] opens ?sandbox&vsbot&level=<name> (random side for the page, the computer the other)
 //                           with them and a "Testwaarden actief" banner; offline only
 //   ?level=<name>           which level folder; on failure the error is shown. Without it the
-//                           online page opens on island_03 (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
+//                           online page opens on the device's choice or DEFAULT_LEVEL (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
 //                           online the match's level wins (the page moves there: online_game.js)
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
@@ -62,6 +63,8 @@
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//   ?camera=behind          with ?debug: the level as if its level.json said "camera": "behind" (#226), and
+//   ?field=<minX>,<maxX>,<minZ>,<maxZ>   its "field": a view from behind the own start on any level
 //   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every
 //                           state over a light and a dark still of the island, for review and regressions
 //   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
@@ -108,6 +111,9 @@ import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createDrift, driftPath, driftStops } from './render/drift.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
+import { viewYaw } from './render/view_yaw.js';
+import { FIELD_OVERHANG, FIELD_MARGIN } from './render/camera_math.js';
+import { projectInto, projectToScreen } from './render/screen_point.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
@@ -116,7 +122,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from '
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
-import { screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lodLevelsAt } from './render/props_layout.js';
+import { LOD_DISTANCE, screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lodLevelsAt } from './render/props_layout.js';
 import { atlasFilesFor, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
@@ -184,13 +190,12 @@ import { hitChance } from './sim/combat.js';
 import { createHaptics } from './ui/haptics.js';
 import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
-import { pageLevel } from './net/levels.js';
+import { pageLevel, DEFAULT_LEVEL } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
 import { startLiveUpdates } from './platform/live_update.js';
 import { showUpdateNotice } from './platform/update_notice.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
-const DEFAULT_LEVEL = 'island_03'; // the sandbox's (Tiny, as online: net/levels.js); ?level= picks another
 const RAY_MAX = 20000; // metres
 const PRESET_KEY = 'tanky.preset'; // localStorage
 const AUTO_TEXTURES_KEY = 'tanky.autoTextures'; // localStorage: the textures level the automatic downgrade settled on (preset 'auto' only)
@@ -267,6 +272,11 @@ async function main() {
   const sizesKnown = expectSizes(levelName, { textures: painted, compressed: astc }); // never rejects
   const art = painted ? loadArt(quality.textures, astc) : Promise.resolve({ ground: null, atlas: null, line: 'flat colours' });
   const level = await loadLevel(levelName);
+  if (params.has('debug')) { // ?camera=behind and ?field: see the header
+    if (params.get('camera') === 'behind') level.camera = 'behind';
+    const f = (params.get('field') ?? '').split(',').map(Number);
+    if (f.length === 4 && f.every(Number.isFinite) && f[0] < f[1] && f[2] < f[3]) level.field = { minX: f[0], maxX: f[1], minZ: f[2], maxZ: f[3] };
+  }
   // The Android app (platform/live_update.js): the island loaded, so this bundle works: ready() now
   // (well inside the plugin's 15 s readyTimeout, not after the models), then the check for a new
   // bundle. It runs alongside the loading; the online game may not exist yet, hence `online`.
@@ -340,18 +350,34 @@ async function main() {
   const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear, far: wantsGroundFar(quality), groundShadow: stage.groundShadow });
   // The far bake (#213, render/ground_far.js) loads after the first frame, so a slow or stalled download never holds up
   // the start; until it is there (or for good, with a console note) the ground shader draws every zoom.
-  let farWhy = 'not loaded yet', farAsked = !terrain.farMaterial;
+  let farWhy = 'not loaded yet', farSide = null, farSerial = 0, farRetry = false; // farSide: the side whose bake is loaded or on its way
+  /**
+   * The far bake of the view's side: a level with a turned camera has one bake per yaw (#221, groundFarFile), the page loads
+   * only its own. Called after the first frame (the seat is not known online: side 0's view, which an onlooker keeps), and
+   * again by turnView when the seat turns the view (farWanted: not before the seat is known); the old bake draws until the new one is there.
+   */
+  /**
+   * A level with one bake per side (a turned camera) loads none for the start screen, and online waits until a match is
+   * up, so the seat (or the onlooker's side 0) is known: a page never downloads both sides' bakes. Other levels: always.
+   */
+  const farWanted = () => sandbox || !level.camera || !play || play.lobbyState === 'playing' || play.lobbyState === 'ended';
   async function loadFar() {
-    if (farAsked) return;
-    farAsked = true;
+    if (!terrain.farMaterial) return;
+    const side = level.camera && rig.yaw === viewYaw(level, 1) && rig.yaw !== viewYaw(level, 0) ? 1 : 0;
+    if (side === farSide) return;
+    farSide = side;
+    const mine = ++farSerial;
+    let asked = false;
     try {
       if (!stage.renderer.extensions.has('WEBGL_compressed_texture_astc')) throw new Error('this GPU has no ASTC');
-      const far = await loadGroundFar(levelName);
+      asked = true;
+      const far = await loadGroundFar(levelName, { side, level, maxTexture: stage.renderer.capabilities.maxTextureSize });
       if (!far) throw new Error(`${levelName} has none`);
       const gl = stage.renderer.getContext();
       for (;;) { // a context lost now or during the upload: again once three.js has set itself up anew
         if (gl.isContextLost()) await new Promise((r) => canvas.addEventListener('webglcontextrestored', r, { once: true }));
-        const texture = makeGroundFarTexture(far), t0 = performance.now();
+        if (mine !== farSerial) return; // the view turned again meanwhile: that bake is the one wanted
+        const texture = makeGroundFarTexture(far, !!level.field), t0 = performance.now();
         const failed = params.has('debug') && params.get('astc') === 'fail' ? 'forced by ?astc=fail' : verifyUpload(stage.renderer, [texture]);
         if (!failed) {
           console.info(`far bake of the ground ready, uploaded in ${(performance.now() - t0).toFixed(1)} ms`);
@@ -364,6 +390,7 @@ async function main() {
       }
     } catch (err) {
       farWhy = err.message || String(err);
+      if (asked && mine === farSerial) { farSide = null; farRetry = true; } // a failed download: again at the next match start (turnView)
       console.warn(`groundFar:baked: no far bake (${farWhy}), the ground shader draws at every zoom`);
     }
   }
@@ -433,8 +460,14 @@ async function main() {
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
   // timer until they have settled (no canvas frame is asked for).
-  const soundscape = createSoundscape({ audio, heightAt: (x, z) => sampleHeight(level, x, z) });
-  const soundFocus = { x: 0, z: 0, width: 1 }, NO_UNITS = [];
+  const soundscape = createSoundscape({
+    audio,
+    heightAt: level.field // beside a level closed in by slopes the ground goes on as at its edge: no surf out there
+      ? (x, z) => sampleHeight(level, Math.min(Math.max(x, bounds.minX), bounds.maxX), Math.min(Math.max(z, bounds.minZ), bounds.maxZ))
+      : (x, z) => sampleHeight(level, x, z),
+    sea: !level.field, // a level closed in by slopes has no sea (its pools are inland water): no surf at a pool
+  });
+  const soundFocus = { x: 0, z: 0, width: 1, yaw: 0 }, NO_UNITS = [];
   let soundTimer = 0;
   // The hint line moves to the top while a selected tank would be under it (ui/hints_view.js).
   const hintP = { x: 0, y: 0, z: 0 }, hintS = { x: 0, y: 0, r: 0, onScreen: false };
@@ -492,7 +525,7 @@ async function main() {
     battleLog.update(events, logCtx, size);
   }
   function soundFrame(time) {
-    soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth;
+    soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth; soundFocus.yaw = rig.yaw;
     const units = play?.engineUnits;
     soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units);
     if (soundscape.settling && !soundTimer) soundTimer = setInterval(() => soundFrame(performance.now()), 50);
@@ -524,6 +557,7 @@ async function main() {
       onSettings: () => sheet.open(), // the start screen's quiet Settings link (the sheet is made further down)
       glide: (x, z, width) => glideTo(x, z, width), // the match begins: from the start screen to the base (task 13)
       requestRender: () => requestRender(),
+      turnView: (side) => turnView(side), // the seat is known, or gone: from behind that side's start (#226)
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
     });
   } // ---- end of the online block
@@ -546,12 +580,13 @@ async function main() {
     lodSwitch.imp = impostorDistanceFor(quality.trees, h, lodSwitch.far);
     lodSwitch.tank = tankLodDistanceFor(params.get('tanklod'), h); // #117: 300 m unless ?tanklod=screen
     props.setScreenDistance(lodSwitch.mid);
+    if (quality.geometry === 'screen') detail.setFadeScale(Math.min(1, lodSwitch.mid / LOD_DISTANCE)); // small things go as soon as they are as small as on the laptop at 300 m
     props.setLodDistance(lodSwitch.far);
     props.setImpostorDistance(lodSwitch.imp);
     play?.tanks?.setLodDistance?.(lodSwitch.tank);
   };
   setScreenDistance();
-  const zoom = zoomLimits(phone);
+  const zoom = zoomLimits(phone, level);
   // At close zoom the camera focuses on the ground under it and stays clear of the terrain
   // and the props (camera_rig.js), from the shapes of their real models.
   const profiles = new Map();
@@ -561,10 +596,29 @@ async function main() {
   };
   const rig = createCameraRig(size.width / size.height, bounds, {
     focusY: meanLandHeight(level),
-    focusBounds: bounds, // the focus stays on the level
+    focusBounds: level.field ?? bounds, // the focus stays on the level, or on its field
+    overhang: level.field ? FIELD_OVERHANG : undefined, // and a wide view is filled with the field
     minViewWidth: zoom.min, maxViewWidth: zoom.max,
+    margin: level.field ? FIELD_MARGIN : undefined, // nor does it get much wider than the field
+    yaw: viewYaw(level, sandbox ? play.side : null), // online the seat is not known yet (turnView)
     ground: createCameraGround(level, propShapes(level.props, profileOf)),
   });
+  /** The view from behind `side`'s start (null: an onlooker's) on a level that asks for it (render/view_yaw.js, #226). */
+  function turnView(side) {
+    const yaw = viewYaw(level, side), turned = yaw !== rig.yaw;
+    if (turned) {
+      rig.setYaw(yaw);
+      terrain.setViewYaw(yaw);
+    }
+    // the bake of this yaw (only once the first one was asked for: after the first frame), or the one that failed to download
+    if (((turned && farSide !== null) || farRetry) && farWanted()) { farRetry = false; loadFar(); }
+    if (turned) requestRender();
+  }
+  terrain.setViewYaw(rig.yaw);
+  if (sandbox) { // whoever switches the side (the West / East switch, tanky.sandbox.setSide): the view turns with it
+    const setSide = play.setSide;
+    play.setSide = (side) => { setSide(side); turnView(side); };
+  }
   applyViewParam(rig, level, params.get('view'), play ? play.startView() : null);
   // Screen effects (tilt-shift, contact shadows, veil, sun glow); effects:off draws the plain path.
   const effects = quality.effects === 'on'
@@ -758,7 +812,7 @@ async function main() {
     stage.setHazeDistance(rig.distance());
     const viewRadius = shadowRadius(rig, size);
     stage.setShadowFocus(rig.focus, viewRadius);
-    audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
+    audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); aimCamera(!!play.aiming); } // after the units moved: the island's materials read it when drawn; story 01: aiming zooms out
@@ -773,7 +827,7 @@ async function main() {
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
-    loadFar(); // likewise
+    if (farWanted()) loadFar(); // likewise
     updateHud(performance.now());
     if (panelOpen) {
       const info = stage.renderer.info.render;
@@ -1731,36 +1785,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   return play;
 }
 
-/** projectToScreen without allocating: writes {x, y, onScreen} of world point `p` into `out`; false behind the camera. */
-const _pi = new THREE.Vector3();
-function projectInto(camera, p, size, out) {
-  _pi.set(p.x, p.y, p.z).project(camera);
-  if (_pi.z > 1 || _pi.z < -1) return false;
-  out.x = ((_pi.x + 1) / 2) * size.width;
-  out.y = ((1 - _pi.y) / 2) * size.height;
-  out.onScreen = out.x >= 0 && out.x <= size.width && out.y >= 0 && out.y <= size.height;
-  return true;
-}
-
 const _size = new THREE.Vector2();
-
-/**
- * A world point {x, y, z} on a w x h viewport (CSS px): {x, y, r, onScreen}, or null behind the
- * camera. `radius` (metres, optional): r is how many px that is at the point, measured
- * sideways on screen (world +x: the camera looks along -z), else 0.
- */
-const _proj = new THREE.Vector3();
-function projectToScreen(camera, p, size, radius = 0) {
-  _proj.set(p.x, p.y, p.z).project(camera);
-  if (_proj.z > 1 || _proj.z < -1) return null;
-  const x = ((_proj.x + 1) / 2) * size.width, y = ((1 - _proj.y) / 2) * size.height;
-  let r = 0;
-  if (radius > 0) {
-    _proj.set(p.x + radius, p.y, p.z).project(camera);
-    r = Math.hypot(((_proj.x + 1) / 2) * size.width - x, ((1 - _proj.y) / 2) * size.height - y);
-  }
-  return { x, y, r, onScreen: x >= 0 && x <= size.width && y >= 0 && y <= size.height };
-}
 
 /** Furthest distance from the focus to where a screen corner meets the focus plane. */
 function shadowRadius(rig, size) {

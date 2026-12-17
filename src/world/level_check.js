@@ -17,6 +17,7 @@
 //               of the bay base, for the later harbour;
 //   massif      ground at least MASSIF_RISE (8 m) above the massif base within SITE_RADIUS of
 //               it, for the later fort;
+//               (bay and massif are not asked of a level with a `field`, closed in by slopes);
 //   inland-water every inland body of water (navgrid.js waterBodies: one that does not reach
 //               the sea; drivable, slowly) keeps at least SEA_GAP (2) navigation cells, side
 //               or corner, between its cells and the sea's water. A body that joins the sea
@@ -57,12 +58,14 @@ export function checkLevel(level, nav) {
     if (!fair(level, nav, sa, sb)) broken.push('fair');
   }
 
-  const bay = level.bases.find((x) => x.kind === 'bay'), massif = level.bases.find((x) => x.kind === 'massif');
-  if (!bay || !anyHeightWithin(level, bay, (h) => h < -BAY_DEPTH)) broken.push('bay');
-  if (!massif) broken.push('massif');
-  else {
-    const floor = sampleHeight(level, massif.x, massif.z) + MASSIF_RISE;
-    if (!anyHeightWithin(level, massif, (h) => h >= floor)) broken.push('massif');
+  if (!level.field) { // a level closed in by slopes has no harbour and no fort
+    const bay = level.bases.find((x) => x.kind === 'bay'), massif = level.bases.find((x) => x.kind === 'massif');
+    if (!bay || !anyHeightWithin(level, bay, (h) => h < -BAY_DEPTH)) broken.push('bay');
+    if (!massif) broken.push('massif');
+    else {
+      const floor = sampleHeight(level, massif.x, massif.z) + MASSIF_RISE;
+      if (!anyHeightWithin(level, massif, (h) => h >= floor)) broken.push('massif');
+    }
   }
   if (waterReport(level).some((b) => b.tooClose)) broken.push('inland-water');
   return broken;

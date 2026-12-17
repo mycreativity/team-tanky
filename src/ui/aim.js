@@ -21,7 +21,7 @@ export const AIM_HEX_S = 0.25; // seconds between two refills of the targetable 
 export const AIM_NOTES = {
   fog: 'Scout it first: fire only at ground you see',
   range: `Too close: ${RULES.artillery.minRange} m at least`,
-  island: 'Off the island',
+  island: 'Outside the valley',
 };
 
 /**

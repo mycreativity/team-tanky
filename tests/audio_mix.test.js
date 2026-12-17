@@ -39,6 +39,18 @@ test('placement: off screen it falls off with distance, stays audible for severa
   assert.ok(place(100 + 50 * 4, 50, 100, 50, 50, out()).cutoff < place(100, 50, 100, 50, 50, out()).cutoff, 'distance dulls');
 });
 
+test('place: the pan and the distance follow the way the camera looks (#226)', () => {
+  const at = (x, z, yaw) => ({ ...place(100 + x, 50 + z, 100, 50, 50, out(), yaw) });
+  const east = -Math.PI / 2; // looking along +X: +Z is to the right
+  assert.ok(Math.abs(at(0, 20, east).pan - at(20, 0, 0).pan) < 1e-9 && at(0, 20, east).pan > 0.5);
+  assert.ok(Math.abs(at(20, 0, east).pan) < 1e-9);
+  assert.ok(at(0, 20, Math.PI / 2).pan < -0.5, 'from the other side it is to the left');
+  for (const [x, z] of [[60, 0], [0, 60], [-200, 90]]) { // the same sound, the world turned with the camera
+    const a = at(x, z, 0), b = at(-z, x, east); // right -> +Z, towards the camera -> -X
+    for (const k of ['pan', 'gain', 'cutoff', 'rate']) assert.ok(Math.abs(a[k] - b[k]) < 1e-9 * Math.max(1, a[k]), `${k} at ${x},${z}`);
+  }
+});
+
 test('zoom: far out a single sound is quieter and duller than close up', () => {
   const near = place(100, 50, 100, 50, 40, out());
   const far = place(100, 50, 100, 50, 350, out());

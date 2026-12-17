@@ -479,7 +479,7 @@ test('a page that cannot move is not left dead: welcomes again, no match state o
   const w2 = fakeWorld();
   const c2 = connectGame(w2.options({ level: 'island_02', onLevel: () => { throw new Error('no'); } }));
   w2.last.open();
-  w2.last.receive(welcome('idle', { side: null, level: 'island_03' }));
+  w2.last.receive(welcome('idle', { side: null, level: 'valley_01' }));
   assert.equal(c2.moved, null);
   c.close(); c2.close();
 });
@@ -496,7 +496,7 @@ test('the token without storage: kept on the page for reconnects, handed to onLe
   w.advance(1000);
   w.last.open();
   assert.deepEqual(w.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, token: 'page_token_123', level: 'island_02' }, 'a reconnect keeps the identity');
-  w.last.receive(welcome('playing', { token: 'page_token_123', level: 'island_03' }));
+  w.last.receive(welcome('playing', { token: 'page_token_123', level: 'valley_01' }));
   assert.deepEqual(infos, [{ token: 'page_token_123', stored: false }], 'the page must carry the token itself');
   c.close();
   // with storage the page need not carry it
@@ -504,14 +504,14 @@ test('the token without storage: kept on the page for reconnects, handed to onLe
   const infos2 = [];
   const c2 = connectGame(w2.options({ level: 'island_02', onLevel: (n, info) => { infos2.push(info); return true; } }));
   w2.last.open();
-  w2.last.receive(welcome('playing', { token: 'page_token_456', level: 'island_03' }));
+  w2.last.receive(welcome('playing', { token: 'page_token_456', level: 'valley_01' }));
   assert.deepEqual(infos2, [{ token: 'page_token_456', stored: true }]);
   c2.close();
   // the moved page (no storage) says hello with the carried token
   const w3 = fakeWorld({ storage: throwing });
-  const c3 = connectGame(w3.options({ level: 'island_03', token: 'page_token_123' }));
+  const c3 = connectGame(w3.options({ level: 'valley_01', token: 'page_token_123' }));
   w3.last.open();
-  assert.deepEqual(w3.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, token: 'page_token_123', level: 'island_03' });
+  assert.deepEqual(w3.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, token: 'page_token_123', level: 'valley_01' });
   c3.close();
 });
 
@@ -534,17 +534,17 @@ test("a page on the wrong level is moved to the match's level: onLevel once, tok
   assert.deepEqual(moved, []);
   assert.equal(c.moved, null);
   // the first player chose Tiny: moved once, the welcome's token stored first (the reload keeps it)
-  w.last.receive(welcome('idle', { side: null, level: 'island_03', token: 'new_token_after' }));
-  assert.deepEqual(moved, ['island_03']);
-  assert.equal(c.moved, 'island_03');
+  w.last.receive(welcome('idle', { side: null, level: 'valley_01', token: 'new_token_after' }));
+  assert.deepEqual(moved, ['valley_01']);
+  assert.equal(c.moved, 'valley_01');
   assert.equal(w.storage.getItem(TOKEN_KEY), 'new_token_after');
   // nothing reaches the page any more: it would draw the match on the wrong island
-  w.last.receive(welcome('playing', { side: 1, level: 'island_03' }));
-  w.last.receive({ type: 'full', level: 'island_03', tanks: [] });
+  w.last.receive(welcome('playing', { side: 1, level: 'valley_01' }));
+  w.last.receive({ type: 'full', level: 'valley_01', tanks: [] });
   w.last.receive({ type: 'snap', tanks: [] });
   w.last.receive({ type: 'refused', x: 1, z: 2 });
   assert.equal(got.length, 2, 'no welcome, full, snap or refused after the move');
-  assert.deepEqual(moved, ['island_03'], 'onLevel only once');
+  assert.deepEqual(moved, ['valley_01'], 'onLevel only once');
   c.close();
 
   // a full state naming another level moves the page too (a seated reconnect)
@@ -563,7 +563,7 @@ test("a page on the wrong level is moved to the match's level: onLevel once, tok
   const moved3 = [];
   const c3 = connectGame(w3.options({ onLevel: (n) => moved3.push(n) }));
   w3.last.open();
-  w3.last.receive(welcome('idle', { side: null, level: 'island_03' }));
+  w3.last.receive(welcome('idle', { side: null, level: 'valley_01' }));
   assert.deepEqual(moved3, []);
   c3.close();
 });

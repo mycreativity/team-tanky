@@ -21,7 +21,7 @@ import { stepUntil, buyOut } from './helpers/queue.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
-before(async () => { level = await loadLevelFromDisk(ROOT, 'island_03'); });
+before(async () => { level = await loadLevelFromDisk(ROOT, 'valley_01'); });
 
 const fresh = (opts = {}) => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, ...opts });

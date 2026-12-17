@@ -44,7 +44,9 @@
 // - Camera: at the player's own base when the side is first known and at every new match
 //   (the own tanks once they are there); a reconnect leaves it where it is. With ?view the
 //   camera stays where ?view put it until the first match state has come (so the debug
-//   panel's reload keeps its view).
+//   panel's reload keeps its view). On a level seen from behind the own start the view turns
+//   (env.turnView, render/view_yaw.js createSeatView) as that move begins, only when the seat
+//   changed, and back to the onlooker's when the seat is gone; a snapshot never turns it.
 // - Drawing: busy() is true while the match is playing, so every frame is drawn (and counts
 //   for the frame rate line and the adaptive resolution), for SETTLE_S after the last message
 //   otherwise (the tanks come to rest where the server left them), and while the combat
@@ -85,7 +87,7 @@ import { unitBarInto, smokePoints, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE }
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent, haveSalvage } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
-import { baseOf } from '../sim/match.js';
+import { createSeatView, openingFocus } from '../render/view_yaw.js';
 import { createHqs } from '../sim/hq.js';
 import { sampleHeight } from '../world/level.js';
 import { createOptionsBar } from '../ui/options_bar.js';
@@ -139,6 +141,7 @@ const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before an
  *   levelName: the level folder this page loaded; storage: for the remembered level choice;
  *   moveTo: opens the page on another level (location.replace); audio: the sound (src/audio/engine.js),
  *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view;
+ *   turnView(side | null): the view from behind that side's start, or an onlooker's;
  *   hints: the first-match hints model (ui/hints.js), fed per frame and by taps; onHowToPlay: the Play card's [How to play]
  *   cues: the interface cues (src/audio/cues.js): a sound and a haptic for taps, orders, a refusal, point and
  *   tank events, the last minute and the end card; held: the app's live update holds Play from the start (a broken
@@ -147,8 +150,9 @@ const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before an
 export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = gameSocketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
-  onSettings = null, glide = null, held = false,
+  onSettings = null, glide = null, held = false, turnView = () => {},
 }) {
+  const seatView = createSeatView(turnView); // the view from behind the own start (#226): turned once when the seat is known
   const syncRules = createRulesSync(RULES, CLIENT_DEFAULTS); // the server's published values, applied before the match's first message is used
 
   const arrived = arrival(location.href);
@@ -311,11 +315,12 @@ export function createOnline(level, stage, terrain, models, wear, {
   function focusOwn(ownTanks) {
     if (!seated()) return;
     focusedSide = side;
+    seatView(side); // also under ?view, which fixes only the focus and the width
     if (holdView) return;
     const mine = (ownTanks ?? []).filter((t) => t.side === side);
     const p = mine.length
       ? { x: mine.reduce((a, t) => a + t.x, 0) / mine.length, z: mine.reduce((a, t) => a + t.z, 0) / mine.length }
-      : baseOf(level, side);
+      : openingFocus(level, side, START_VIEW_WIDTH);
     if (!p) return;
     if (glide && fromStart) glide(p.x, p.z, START_VIEW_WIDTH); // from the start screen: the camera glides to the base (task 13)
     else focus(p.x, p.z, START_VIEW_WIDTH);
@@ -382,6 +387,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       if (overlay.model?.start && seated() && (state === 'playing' || state === 'ended')) fromStart = true; // the start screen leaves now
       if (seated() && side !== focusedSide) focusOwn(null);
+      else seatView(side); // the seat is gone (Leave match): the start screen's view; or taken again
       showLobby();
     },
     onFull(msg) {

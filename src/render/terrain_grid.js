@@ -26,6 +26,11 @@ export const TERRAIN_DETAIL = {
   low: { quads: 64, levels: 4, cells: 1 },
   off: { quads: 32, levels: 4, cells: 2 },
 };
+/**
+ * A level with a `field` (#228) on medium (`low`, 48 quads) and low (`off`, 32): a level closed in by slopes, drawn from behind by a phone, needs
+ * the ground fine only near the focus. 48 quads in ring 0 and 4 rings: 60 k triangles (the rim and feature strips, rim_strips.js, draw what the clipmap cannot).
+ */
+export const TERRAIN_DETAIL_FIELD = { low: { quads: 48, levels: 4, cells: 1 }, off: { quads: 32, levels: 4, cells: 2 } };
 
 /**
  * @param {number} n half-size of ring 0 in quads (even)

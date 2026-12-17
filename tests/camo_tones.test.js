@@ -163,12 +163,13 @@ test('ground contrast: a level without "groundContrast" has exactly the shared o
   assert.deepEqual(groundContrastOf({ groundContrast: { sand_wet: 0.06 } }), { ...TEXTURE_CONTRAST, sand_wet: 0.06 });
 });
 
-test('ground colours and contrast: of the levels only island_04 has its own', async () => {
+test('ground colours and contrast: of the levels only island_04 and valley_01, made from it, have their own', async () => {
   for (const name of PLAYABLE) {
     const { level } = await loadLevelFolder(name);
-    if (name === 'island_04') assert.deepEqual(Object.keys(level.groundColors).sort(), ['rock', 'sand', 'sand_wet']);
+    const own = name === 'island_04' || name === 'valley_01';
+    if (own) assert.deepEqual(Object.keys(level.groundColors).sort(), ['rock', 'sand', 'sand_wet']);
     else assert.equal(groundColorsOf(level), GROUND_COLORS, name);
-    if (name !== 'island_04') assert.equal(groundContrastOf(level), TEXTURE_CONTRAST, name);
+    if (!own) assert.equal(groundContrastOf(level), TEXTURE_CONTRAST, name);
   }
 });
 

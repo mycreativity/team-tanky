@@ -15,8 +15,11 @@ import * as THREE from 'three';
 import { loadLevel } from '../../src/level/load_level.js';
 import { loadGroundTextures, TEXTURE_SIZES } from '../../src/render/textures.js';
 import { createTerrainView, createAlbedoBakeMaterial } from '../../src/render/terrain_view.js';
+import { viewYaw } from '../../src/render/view_yaw.js';
 
-const name = new URLSearchParams(location.search).get('level');
+const query = new URLSearchParams(location.search);
+const name = query.get('level');
+const side = query.has('side') ? Number(query.get('side')) : null; // a level with a turned camera (#221): the bake stands for this side's view
 const SS = 2; // samples a side per texel: the level's paint and noise are averaged over the texel
 
 window.bake = (async () => {
@@ -26,6 +29,10 @@ window.bake = (async () => {
   const renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), powerPreference: 'high-performance' });
   if (!renderer.extensions.get('EXT_color_buffer_float')) throw new Error('this browser cannot render to a float target');
   const terrain = createTerrainView(level, renderer, {}, ground);
+  // A level with `camera` is baked for the yaw of the side's view (the layers' strokes, rock's side projection and its patches
+  // are drawn turned): setViewYaw first, as the page does at the match start (main.js turnView).
+  const yaw = viewYaw(level, side);
+  terrain.setViewYaw(yaw);
   const material = createAlbedoBakeMaterial(terrain.uniforms);
   const scene = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
@@ -45,6 +52,7 @@ window.bake = (async () => {
     return btoa(s);
   };
   return {
+    yaw,
     frame: { minX: level.minX, minZ: level.minZ, width: level.width, depth: level.depth },
     maxTexture: renderer.capabilities.maxTextureSize,
     /**

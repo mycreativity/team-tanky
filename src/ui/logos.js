@@ -11,7 +11,7 @@
 // EMBLEMS: the 24 emblem ids in the atlas's order (assets/models/units/_shared/emblems.png: 6 x 4 cells of 64 px, row by row
 //   from the top left; R the emblem's ink, G its keyline area; tools/images/emblem_atlas.py makes it from the generated
 //   art in art/emblems). Original shapes, no real nation's or army's insignia.
-// LOGO_COLOURS: the palette a player picks from. Each entry: `id`, `name` (the banner's team name, "Blue · west bay"),
+// LOGO_COLOURS: the palette a player picks from. Each entry: `id`, `name` (the banner's team name, "Blue · west end"),
 //   `hex` (the decal and the pennant), `keyline` (KEYLINE_DARK, or KEYLINE_LIGHT round a dark colour) and `mark` (the
 //   screen colour: the hex where it reads on the island's ground, else a lighter tint of it). None near the selection
 //   yellow, the target orange or the refused red (tests/logos.test.js), and every decal clears its keyline by a

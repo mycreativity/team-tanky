@@ -219,15 +219,25 @@ export function reblockWrecks(match, relabel = relabelRegions) {
   relabel(nav);
 }
 
-/** A destroyed tank's load goes back among the wrecks (see the header). Call relabelRegions after. */
+/**
+ * A destroyed tank's load goes back among the wrecks (see the header), on ground of the tank's own region: near a slope the
+ * nearest drivable cell may lie above it, where nobody can fetch the load. Call relabelRegions after.
+ */
 export function dropTow(match, tank) {
   const w = tank.tow;
   if (!w) return;
-  const p = nearestDrivable(match.nav, w.x, w.z, DROP_SNAP) ?? { x: tank.x, z: tank.z };
+  const { nav } = match;
+  let region = regionAt(nav, tank.x, tank.z), regions = nav.region; // its own wreck blocks the cell by now, the label is still the old one
+  if (!region) { // it stood among wrecks, which do not stop a Mule: its region on the grid without them
+    const free = salvageNav(match), start = planStart(free, tank);
+    regions = free.region;
+    region = start ? regionAt(free, start.x, start.z) : 0;
+  }
+  const p = nearestDrivable(nav, w.x, w.z, DROP_SNAP, region, regions) ?? { x: tank.x, z: tank.z };
   tank.tow = null; tank.liftFrom = null;
   delete w.lift; // a wreck dropped mid-lift lies where it hung
   match.wrecks.push({ ...w, x: p.x, z: p.z });
-  blockCircle(match.nav, p.x, p.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
+  blockCircle(nav, p.x, p.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
   match.events.push({ type: 'dropped', id: tank.id, wreck: w.id, x: p.x, z: p.z, wreckSide: w.side, kind: w.kind, heading: w.heading, turret: w.turret });
 }
 

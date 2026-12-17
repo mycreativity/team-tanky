@@ -28,19 +28,20 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const level = fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] });
 const WAIT = 15;
-const TRIO = ['island_01', 'island_02', 'island_03']; // the lobby tests choose among three; the game lists one
+const TRIO = ['island_01', 'island_02', 'valley_01']; // the lobby tests choose among three; the game lists one
 
-test('the level list: only Tiny, also the default; a stored or other level is not one; the choice remembered in try/catch', () => {
-  assert.deepEqual(LEVELS.map((l) => [l.name, l.label]), [['island_03', 'Tiny'], ['island_04', 'Test']]);
-  assert.equal(DEFAULT_LEVEL, 'island_03');
-  assert.ok(!isLevel('island_01') && !isLevel('island_02'), 'Large and Small left the game');
-  assert.ok(isLevel('island_03') && !isLevel('test_patch') && !isLevel(null) && !isLevel('__proto__'));
+test('the level list: only valley_01, also the default; a stored or other level is not one; the choice remembered in try/catch', () => {
+  assert.deepEqual(LEVELS.map((l) => [l.name, l.label]), [['valley_01', 'Small']]);
+  assert.equal(DEFAULT_LEVEL, 'valley_01');
+  assert.ok(!isLevel('island_01') && !isLevel('island_02') && !isLevel('island_03') && !isLevel('island_04'), 'every island left the game');
+  assert.deepEqual(LEVELS.map((l) => l.title), ['Dry River']);
+  assert.ok(isLevel('valley_01') && !isLevel('test_patch') && !isLevel(null) && !isLevel('__proto__'));
   const m = new Map();
   const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
   assert.equal(readLevelChoice(storage), null);
-  assert.equal(writeLevelChoice(storage, 'island_03'), true);
-  assert.equal(m.get(LEVEL_KEY), 'island_03');
-  assert.equal(readLevelChoice(storage), 'island_03');
+  assert.equal(writeLevelChoice(storage, 'valley_01'), true);
+  assert.equal(m.get(LEVEL_KEY), 'valley_01');
+  assert.equal(readLevelChoice(storage), 'valley_01');
   assert.equal(writeLevelChoice(storage, 'vignette'), false, 'only a level of the list');
   m.set(LEVEL_KEY, 'nonsense');
   assert.equal(readLevelChoice(storage), null);
@@ -57,51 +58,65 @@ test('the level list: only Tiny, also the default; a stored or other level is no
   const p = (q) => new URLSearchParams(q);
   m.set(LEVEL_KEY, 'island_02');
   assert.equal(pageLevel(p('?level=vignette'), storage, 'island_01'), 'vignette');
-  assert.equal(pageLevel(p('?sandbox&level=island_03'), storage, 'island_01'), 'island_03');
-  assert.equal(pageLevel(p('?sandbox'), storage, 'island_01'), 'island_01');
-  assert.equal(pageLevel(p(''), storage, 'island_01'), 'island_03', 'a stored other island: Tiny');
+  // #221: an island that left the game (an old bookmark, a stored choice) opens the valley on the online page;
+  // only a ?sandbox or ?debug page may still open its folder
+  for (const old of ['island_01', 'island_02', 'island_03', 'island_04']) {
+    m.set(LEVEL_KEY, old);
+    assert.equal(pageLevel(p(`?level=${old}`), storage, 'valley_01'), 'valley_01', `?level=${old} on the online page`);
+    assert.equal(pageLevel(p(''), storage, 'valley_01'), 'valley_01', `a stored ${old}`);
+    assert.equal(pageLevel(p(`?sandbox&level=${old}`), storage, 'valley_01'), old, 'the sandbox may still open it');
+    assert.equal(pageLevel(p(`?debug&level=${old}`), storage, 'valley_01'), old, 'so may a debug page');
+  }
   m.delete(LEVEL_KEY);
-  assert.equal(pageLevel(p('?debug'), storage, 'island_01'), 'island_03', 'Tiny by default');
-  assert.equal(pageLevel(p(''), throwing, 'island_01'), 'island_03');
+  assert.equal(pageLevel(p('?sandbox&level=valley_01'), storage, 'island_01'), 'valley_01');
+  assert.equal(pageLevel(p('?sandbox'), storage, 'island_01'), 'island_01');
+  assert.equal(pageLevel(p(''), storage, 'island_01'), 'valley_01', 'a stored other island: the valley');
+  m.delete(LEVEL_KEY);
+  assert.equal(pageLevel(p('?debug'), storage, 'island_01'), 'valley_01', 'the valley by default');
+  assert.equal(pageLevel(p(''), throwing, 'island_01'), 'valley_01');
 
   // moving the page: the same address on the other level, ?view dropped, the rest kept
-  const href = levelHref('http://host:8123/?debug&preset=low&level=island_02&view=100,200,130&bot=now', 'island_03');
+  const href = levelHref('http://host:8123/?debug&preset=low&level=island_02&view=100,200,130&bot=now', 'valley_01');
   const u = new URL(href);
-  assert.equal(u.searchParams.get('level'), 'island_03');
+  assert.equal(u.searchParams.get('level'), 'valley_01');
   assert.equal(u.searchParams.get('preset'), 'low');
   assert.ok(u.searchParams.has('debug') && u.searchParams.get('bot') === 'now' && !u.searchParams.has('view'));
-  assert.equal(u.search, '?debug&preset=low&level=island_03&bot=now', 'a bare flag stays bare');
+  assert.equal(u.search, '?debug&preset=low&level=valley_01&bot=now', 'a bare flag stays bare');
   assert.equal(new URL(levelHref('http://host/', 'island_01')).search, '?level=island_01');
   // idempotent, also on an address it made; pageLevel reads the level back
   for (const h of ['http://host:8123/?debug&preset=low&view=1,2,3', 'http://host/?level=island_02#moved&t=abcdefgh12', 'http://host/']) {
-    const once = levelHref(h, 'island_03');
-    assert.equal(levelHref(once, 'island_03'), once, `idempotent from ${h}`);
-    assert.equal(pageLevel(new URL(once).searchParams, null, 'island_01'), 'island_03');
+    const once = levelHref(h, 'valley_01');
+    assert.equal(levelHref(once, 'valley_01'), once, `idempotent from ${h}`);
+    assert.equal(pageLevel(new URL(once).searchParams, null, 'island_01'), 'valley_01');
     assert.equal(levelHref(once, 'island_01'), levelHref(h, 'island_01'), 'moving on from a moved address is the same as from the first');
   }
   // the moved page's address: #moved (and the token when storage refused it); arrival() reads it
   // and gives the address without ?level and the hash
-  const moved = levelHref('http://host/?debug&preset=low&level=island_02', 'island_03', { token: 'tok_abcdefgh12' });
+  const moved = levelHref('http://host/?debug&preset=low&level=island_02', 'valley_01', { token: 'tok_abcdefgh12' });
   assert.equal(new URL(moved).hash, '#moved&t=tok_abcdefgh12');
   assert.deepEqual(arrival(moved), { moved: true, token: 'tok_abcdefgh12', cleanHref: 'http://host/?debug&preset=low' });
   assert.deepEqual(arrival(levelHref('http://host/?bot=now', 'island_01')), { moved: true, token: null, cleanHref: 'http://host/?bot=now' });
-  assert.deepEqual(arrival('http://host/?level=island_03'), { moved: false, token: null, cleanHref: null }, 'a ?level of the user\'s own stays');
+  assert.deepEqual(arrival('http://host/?level=valley_01'), { moved: false, token: null, cleanHref: null }, 'a ?level of the user\'s own stays');
 });
 
 test('protocol: Play and playBot carry a level of the list (another is dropped); the full state names the level', () => {
-  assert.deepEqual(parseClientMessage('{"type":"play","level":"island_03"}'), { type: 'play', level: 'island_03' });
-  assert.deepEqual(parseClientMessage('{"type":"playBot","level":"island_03"}'), { type: 'playBot', level: 'island_03' });
+  assert.deepEqual(parseClientMessage('{"type":"play","level":"valley_01"}'), { type: 'play', level: 'valley_01' });
+  assert.deepEqual(parseClientMessage('{"type":"playBot","level":"valley_01"}'), { type: 'playBot', level: 'valley_01' });
   assert.deepEqual(parseClientMessage('{"type":"play"}'), { type: 'play' });
-  assert.deepEqual(parseClientMessage('{"type":"play","level":"island_01"}'), { type: 'play' }, 'Large left the game: dropped, so Tiny');
-  assert.deepEqual(parseClientMessage('{"type":"hello","level":"island_03"}'), { type: 'hello', token: null, level: 'island_03', v: 1 });
+  for (const old of ['island_01', 'island_03', 'island_04']) {
+    assert.deepEqual(parseClientMessage(`{"type":"play","level":"${old}"}`), { type: 'play' }, `${old} left the game: dropped, so the valley`);
+    assert.deepEqual(parseClientMessage(`{"type":"hello","level":"${old}"}`), { type: 'hello', token: null, v: 1 }, `a hello from an old page on ${old}`);
+    assert.deepEqual(parseClientMessage(`{"type":"rematch","level":"${old}"}`), { type: 'rematch' });
+  }
+  assert.deepEqual(parseClientMessage('{"type":"hello","level":"valley_01"}'), { type: 'hello', token: null, level: 'valley_01', v: 1 });
   assert.deepEqual(parseClientMessage('{"type":"hello","token":"tok_abcdefgh12","level":"nope"}'), { type: 'hello', token: 'tok_abcdefgh12', v: 1 });
   for (const bad of ['"test_patch"', '"../island_01"', '7', 'null', '{"x":1}', '"__proto__"']) {
     assert.deepEqual(parseClientMessage(`{"type":"play","level":${bad}}`), { type: 'play' }, `level ${bad}: Play without a level`);
   }
-  assert.deepEqual(parseClientMessage('{"type":"rematch","level":"island_03"}'), { type: 'rematch', level: 'island_03' }, 'a rematch may name the next level');
+  assert.deepEqual(parseClientMessage('{"type":"rematch","level":"valley_01"}'), { type: 'rematch', level: 'valley_01' }, 'a rematch may name the next level');
   assert.deepEqual(parseClientMessage('{"type":"rematch","level":"vignette"}'), { type: 'rematch' }, 'another is dropped: the same level');
   const match = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
-  assert.equal(encodeFull(match, 0, 'playing', 'island_03').level, 'island_03');
+  assert.equal(encodeFull(match, 0, 'playing', 'valley_01').level, 'valley_01');
   assert.equal(encodeFull(match, 0, 'playing').level, null);
 });
 
@@ -138,18 +153,18 @@ test('choosing and joining: the first Play names the level, everyone is told, th
   const env = setup();
   const a = env.join(), b = env.join(), v = env.join();
   assert.equal(env.last(b).level, null, 'nobody has tapped Play: no level yet');
-  env.say(a, { type: 'play', level: 'island_03' });
-  assert.equal(env.lobby.level, 'island_03');
-  assert.deepEqual([env.last(a).state, env.last(a).level], ['waiting', 'island_03']);
-  assert.deepEqual([env.last(b).state, env.last(b).level], ['idle', 'island_03'], 'a page without a seat learns the level before its Play');
+  env.say(a, { type: 'play', level: 'valley_01' });
+  assert.equal(env.lobby.level, 'valley_01');
+  assert.deepEqual([env.last(a).state, env.last(a).level], ['waiting', 'valley_01']);
+  assert.deepEqual([env.last(b).state, env.last(b).level], ['idle', 'valley_01'], 'a page without a seat learns the level before its Play');
   env.say(b, { type: 'play', level: 'island_01' });
   assert.equal(env.lobby.state, 'playing');
-  assert.deepEqual(env.made, ['island_03'], 'the match is on the first player\'s level');
+  assert.deepEqual(env.made, ['valley_01'], 'the match is on the first player\'s level');
   for (const c of [a, b]) {
-    assert.equal(env.last(c).level, 'island_03');
-    assert.equal(env.last(c, 'full').level, 'island_03', 'the full state names it too');
+    assert.equal(env.last(c).level, 'valley_01');
+    assert.equal(env.last(c, 'full').level, 'valley_01', 'the full state names it too');
   }
-  assert.deepEqual([env.last(v).state, env.last(v).level], ['full', 'island_03'], 'a third visitor too');
+  assert.deepEqual([env.last(v).state, env.last(v).level], ['full', 'valley_01'], 'a third visitor too');
 });
 
 test('no level or an unknown one: the default level', () => {
@@ -176,32 +191,32 @@ test('the computer opponent plays the chosen level: after the wait and with play
   assert.equal(env.last(a, 'full').level, 'island_01');
   const e2 = setup();
   const c = e2.join();
-  e2.say(c, { type: 'playBot', level: 'island_03' });
+  e2.say(c, { type: 'playBot', level: 'valley_01' });
   assert.equal(e2.lobby.state, 'playing');
-  assert.deepEqual(e2.made, ['island_03']);
+  assert.deepEqual(e2.made, ['valley_01']);
 });
 
 test('takeover: a visitor of a bot match is told its level; its Play takes the bot\'s side on that level whatever it asks', () => {
   const env = setup();
   const a = env.join();
-  env.say(a, { type: 'play', level: 'island_03' });
+  env.say(a, { type: 'play', level: 'valley_01' });
   env.at(WAIT);
   const b = env.join();
-  assert.deepEqual([env.last(b).state, env.last(b).level], ['idle', 'island_03'], 'Play is open, on the match\'s level');
+  assert.deepEqual([env.last(b).state, env.last(b).level], ['idle', 'valley_01'], 'Play is open, on the match\'s level');
   const match = env.lobby.match;
   env.say(b, { type: 'play', level: 'island_01' });
   assert.equal(env.lobby.botSide, null, 'the bot has gone');
   assert.ok(env.lobby.match === match, 'the same match plays on');
-  assert.equal(env.lobby.level, 'island_03');
-  assert.deepEqual([env.last(b).side, env.last(b).level, env.last(b, 'full').level], [1, 'island_03', 'island_03']);
-  assert.deepEqual(env.made, ['island_03']);
+  assert.equal(env.lobby.level, 'valley_01');
+  assert.deepEqual([env.last(b).side, env.last(b).level, env.last(b, 'full').level], [1, 'valley_01', 'valley_01']);
+  assert.deepEqual(env.made, ['valley_01']);
 });
 
 test('rematch keeps the level (two players and the bot); a reconnect is told it', () => {
   const env = setup();
   const a = env.join(), b = env.join();
   env.say(a, { type: 'play', level: 'island_01' });
-  env.say(b, { type: 'play', level: 'island_03' });
+  env.say(b, { type: 'play', level: 'valley_01' });
   end(env.lobby);
   env.say(a, { type: 'rematch' });
   env.say(b, { type: 'rematch' });
@@ -217,17 +232,17 @@ test('rematch keeps the level (two players and the bot); a reconnect is told it'
 
   const e2 = setup();
   const c = e2.join();
-  e2.say(c, { type: 'playBot', level: 'island_03' });
+  e2.say(c, { type: 'playBot', level: 'valley_01' });
   end(e2.lobby);
   e2.say(c, { type: 'rematch' });
   assert.equal(e2.lobby.state, 'playing');
-  assert.deepEqual(e2.made, ['island_03', 'island_03'], 'the bot\'s rematch too');
+  assert.deepEqual(e2.made, ['valley_01', 'valley_01'], 'the bot\'s rematch too');
 });
 
 test('once the lobby is cleared (both gone 120 s) the level is open again and the next first Play chooses', () => {
   const env = setup();
   const a = env.join(), b = env.join();
-  env.say(a, { type: 'play', level: 'island_03' });
+  env.say(a, { type: 'play', level: 'valley_01' });
   env.say(b, { type: 'play' });
   end(env.lobby);
   env.lobby.close(a);
@@ -240,7 +255,7 @@ test('once the lobby is cleared (both gone 120 s) the level is open again and th
   env.say(c, { type: 'play', level: 'island_01' });
   assert.equal(env.last(d).level, 'island_01');
   env.say(d, { type: 'play', level: 'island_02' });
-  assert.deepEqual(env.made, ['island_03', 'island_01']);
+  assert.deepEqual(env.made, ['valley_01', 'island_01']);
 
   // the waiting player gone 120 s clears it too (nobody else came)
   const e2 = setup({ botWait: null });
@@ -254,21 +269,21 @@ test('once the lobby is cleared (both gone 120 s) the level is open again and th
 test('rematch on the same level: the first ask names it (no level: the same), the other joins', () => {
   const env = setup();
   const a = env.join(), b = env.join();
-  env.say(a, { type: 'play', level: 'island_03' });
+  env.say(a, { type: 'play', level: 'valley_01' });
   env.say(b, { type: 'play' });
   end(env.lobby);
   assert.equal(env.last(b).nextLevel, null, 'nobody asked yet');
-  env.say(b, { type: 'rematch', level: 'island_03' });
-  assert.deepEqual([env.last(a).state, env.last(a).nextLevel, env.last(a).level], ['ended', 'island_03', 'island_03']);
+  env.say(b, { type: 'rematch', level: 'valley_01' });
+  assert.deepEqual([env.last(a).state, env.last(a).nextLevel, env.last(a).level], ['ended', 'valley_01', 'valley_01']);
   env.say(a, { type: 'rematch' });
   assert.equal(env.lobby.state, 'playing');
-  assert.deepEqual(env.made, ['island_03', 'island_03']);
+  assert.deepEqual(env.made, ['valley_01', 'valley_01']);
   assert.equal(env.lobby.nextLevel, null);
   // with no level at all: the same level again
   end(env.lobby);
   env.say(a, { type: 'rematch' });
   env.say(b, { type: 'rematch' });
-  assert.deepEqual(env.made, ['island_03', 'island_03', 'island_03']);
+  assert.deepEqual(env.made, ['valley_01', 'valley_01', 'valley_01']);
 });
 
 test("rematch with a new level: the first to ask decides, the other's ask joins it; welcome and full name the new level", () => {
@@ -277,24 +292,24 @@ test("rematch with a new level: the first to ask decides, the other's ask joins 
   env.say(a, { type: 'play', level: 'island_02' });
   env.say(b, { type: 'play' });
   end(env.lobby);
-  env.say(b, { type: 'rematch', level: 'island_03' }); // B (side 1) asks first, for Tiny
+  env.say(b, { type: 'rematch', level: 'valley_01' }); // B (side 1) asks first, for Tiny
   assert.equal(env.lobby.level, 'island_02', 'the ended match is still on its level ...');
-  assert.equal(env.lobby.nextLevel, 'island_03', '... the next one will be on Tiny');
-  assert.deepEqual([env.last(a).rematch, env.last(a).nextLevel, env.last(a).level], [[false, true], 'island_03', 'island_02'],
+  assert.equal(env.lobby.nextLevel, 'valley_01', '... the next one will be on Tiny');
+  assert.deepEqual([env.last(a).rematch, env.last(a).nextLevel, env.last(a).level], [[false, true], 'valley_01', 'island_02'],
     "A's end screen shows B's choice; its page stays on the old island until the rematch starts");
   env.say(a, { type: 'rematch', level: 'island_01' }); // A's choice is ignored: it joins
   assert.equal(env.lobby.state, 'playing');
-  assert.deepEqual(env.made, ['island_02', 'island_03']);
+  assert.deepEqual(env.made, ['island_02', 'valley_01']);
   for (const c of [a, b]) {
-    assert.deepEqual([env.last(c).state, env.last(c).level], ['playing', 'island_03']);
-    assert.equal(env.last(c, 'full').level, 'island_03', 'so a page on the old island moves');
+    assert.deepEqual([env.last(c).state, env.last(c).level], ['playing', 'valley_01']);
+    assert.equal(env.last(c, 'full').level, 'valley_01', 'so a page on the old island moves');
   }
-  assert.equal(env.last(v).level, 'island_03', 'a visitor too');
+  assert.equal(env.last(v).level, 'valley_01', 'a visitor too');
   // a phone that reloads onto the new island comes back seated in the new match
   const tokenA = env.token(a);
   env.lobby.close(a);
   const a2 = env.join(tokenA);
-  assert.deepEqual([env.last(a2).side, env.last(a2).state, env.last(a2).level, env.last(a2, 'full').level], [0, 'playing', 'island_03', 'island_03']);
+  assert.deepEqual([env.last(a2).side, env.last(a2).state, env.last(a2).level, env.last(a2, 'full').level], [0, 'playing', 'valley_01', 'valley_01']);
 });
 
 test('against the computer: Rematch with another level starts the next match on it at once', () => {
@@ -321,7 +336,7 @@ test('the level-change hold: a bot rematch on a new island waits (no bot, no clo
     env.say(a, { type: 'playBot', level: 'island_02' });
     assert.equal(env.lobby.held, false, 'the page shows the match\'s level: no hold');
     end(env.lobby);
-    env.say(a, { type: 'rematch', level: 'island_03' });
+    env.say(a, { type: 'rematch', level: 'valley_01' });
     assert.equal(env.lobby.state, 'playing');
     assert.equal(env.lobby.held, true, 'held: the page still shows island_02');
     const match = env.lobby.match;
@@ -336,7 +351,7 @@ test('the level-change hold: a bot rematch on a new island waits (no bot, no clo
       env.lobby.close(a); // the page reloads ...
       env.lobby.step();
       assert.equal(match.time, 0);
-      const a2 = env.join(token, 'island_03'); // ... and is back on island_03
+      const a2 = env.join(token, 'valley_01'); // ... and is back on valley_01
       assert.equal(env.last(a2).side, 0);
       env.lobby.step();
       assert.ok(match.time > 0, 'released at once');
@@ -379,7 +394,7 @@ test('the hold is the same against a person (the pause tells nothing); both page
   // a first player whose page moves to the island it chose is held for too, with the computer
   const e2 = setup();
   const c = e2.join(null, 'island_02');
-  e2.say(c, { type: 'play', level: 'island_03' });
+  e2.say(c, { type: 'play', level: 'valley_01' });
   e2.at(WAIT);
   assert.equal(e2.lobby.state, 'playing');
   assert.equal(e2.lobby.held, true, 'its page is still on island_02');
@@ -387,7 +402,7 @@ test('the hold is the same against a person (the pause tells nothing); both page
   // old clients (no level in hello): never held
   const e3 = setup();
   const d = e3.join(), f = e3.join();
-  e3.say(d, { type: 'play', level: 'island_03' });
+  e3.say(d, { type: 'play', level: 'valley_01' });
   e3.say(f, { type: 'play' });
   assert.equal(e3.lobby.held, false);
 });
@@ -405,13 +420,13 @@ test('nextLevel: an invalid level reaching the lobby is the same level; kept for
   e2.say(c, { type: 'play', level: 'island_02' });
   e2.say(d, { type: 'play' });
   end(e2.lobby);
-  e2.say(c, { type: 'rematch', level: 'island_03' });
+  e2.say(c, { type: 'rematch', level: 'valley_01' });
   const tokenC = e2.token(c);
   e2.lobby.close(c); // the asker leaves the end screen ...
   e2.at(60);
-  assert.equal(e2.lobby.nextLevel, 'island_03', '... its ask stands while it may come back');
+  assert.equal(e2.lobby.nextLevel, 'valley_01', '... its ask stands while it may come back');
   const c2 = e2.join(tokenC);
-  assert.deepEqual([e2.last(c2).state, e2.last(c2).nextLevel, e2.last(c2).rematch], ['ended', 'island_03', [true, false]]);
+  assert.deepEqual([e2.last(c2).state, e2.last(c2).nextLevel, e2.last(c2).rematch], ['ended', 'valley_01', [true, false]]);
   e2.lobby.close(c2);
   e2.lobby.close(d);
   e2.at(60 + RULES.abandonTime + 1); // both gone: the lobby is cleared
@@ -455,35 +470,65 @@ async function until(cond, what, ms = 5000) {
   }
 }
 
-test('server: Tiny and the test island (#222) are at hand; a page on another island is moved to it; a Play naming Large plays Tiny', async () => {
+test('server: only the valley is at hand; a page on another island is moved to it; a Play naming an island that left plays the valley', async () => {
   await withServer({}, async (server) => {
-    assert.deepEqual([...server.levels.keys()], ['island_03', 'island_04']);
-    const b = page(server.port, 'island_03'), c = page(server.port, 'island_03');
+    assert.deepEqual([...server.levels.keys()], ['valley_01']);
+    const b = page(server.port, 'valley_01'), c = page(server.port, 'valley_01');
     await until(() => b.welcome() && c.welcome(), 'both welcomed');
-    b.client.send({ type: 'play', level: 'island_01' }); // a remembered choice of Large: dropped
+    b.client.send({ type: 'play', level: 'island_03' }); // a remembered choice of Tableland: dropped
     await until(() => b.welcome().state === 'waiting', 'waiting');
-    assert.equal(b.welcome().level, 'island_03');
+    assert.equal(b.welcome().level, 'valley_01');
     c.client.send({ type: 'play' });
     await until(() => server.lobby.state === 'playing', 'playing');
-    assert.ok(server.lobby.match.level === levels.get('island_03'), 'the match runs on island_03');
-    const a = page(server.port, 'island_01'); // a stale tab or ?level= on a removed island, once the match has its level
+    assert.ok(server.lobby.match.level === levels.get('valley_01'), 'the match runs on valley_01');
+    const a = page(server.port, 'island_03'); // a stale tab on an island that left, once the match has its level
     await until(() => a.moved.length, 'the visitor moved');
-    assert.deepEqual(a.moved, ['island_03']);
+    assert.deepEqual(a.moved, ['valley_01']);
     assert.equal(a.msgs.length, 0, 'no match state reaches a page on the wrong island');
     a.client.close();
     server.lobby.match.result = { winner: 0, reason: 'eliminated' };
     await until(() => server.lobby.state === 'ended', 'ended');
     const ended = server.lobby.match;
-    b.client.send({ type: 'rematch', level: 'island_02' });
+    b.client.send({ type: 'rematch', level: 'island_04' });
     c.client.send({ type: 'rematch' });
     await until(() => server.lobby.match !== ended && server.lobby.state === 'playing', 'the rematch');
-    assert.ok(server.lobby.match.level === levels.get('island_03'), 'the rematch is on island_03 again');
+    assert.ok(server.lobby.match.level === levels.get('valley_01'), 'the rematch is on valley_01 again');
     assert.deepEqual([b.moved, c.moved], [[], []], 'nobody moved');
     b.client.close(); c.client.close();
   });
 });
 
+test('server: an old page on island_03 or island_04 that taps Play first is welcomed on the valley, moved once, and is not moved again once it shows the valley', async () => {
+  for (const old of ['island_03', 'island_04']) {
+    await withServer({}, async (server) => {
+      const a = page(server.port, old);
+      await until(() => a.welcome(), 'welcomed');
+      assert.equal(a.welcome().level, null, 'nobody has tapped Play: the old page stays where it is');
+      assert.deepEqual(a.moved, []);
+      a.client.send({ type: 'play', level: old }); // its Play names the island it shows
+      await until(() => a.moved.length, 'asked to move, no error'); // the welcome of the valley is not shown by the old page: it moves
+      assert.deepEqual([server.lobby.state, server.lobby.level], ['waiting', 'valley_01'], `a Play naming ${old} gives the valley`);
+      assert.deepEqual(a.moved, ['valley_01']);
+      const token = a.storage.get('tanky.token');
+      a.client.close();
+      // the page reloaded on the valley (client.js carries the token): its hello names the valley, no second move
+      const gotMsgs = [], gotMoves = [];
+      const again = connectGame({
+        url: `ws://127.0.0.1:${server.port}/ws`, WebSocket, storage: null, level: 'valley_01', token,
+        document: null, window: null, navigator: {}, wakeLock: { set() {}, refresh() {} },
+        onWelcome: (m) => gotMsgs.push(m), onFull: (m) => gotMsgs.push(m), onSnap: () => {}, onLevel: (n) => gotMoves.push(n),
+      });
+      await until(() => gotMsgs.some((m) => m.type === 'welcome'), 'welcomed again');
+      const w = gotMsgs.find((m) => m.type === 'welcome');
+      assert.deepEqual([w.level, w.side !== null, w.state], ['valley_01', true, 'waiting']);
+      await new Promise((r) => setTimeout(r, 100));
+      assert.deepEqual(gotMoves, [], 'no reload loop');
+      again.close();
+    });
+  }
+});
+
 test('server: an unknown default is refused at start; a missing level folder stops the start, naming the folder', async () => {
   await assert.rejects(startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, levels, levelName: 'vignette', log: () => {} }), /default level vignette/);
-  await assert.rejects(loadLevels(ROOT, ['island_03', 'island_09']), /level folder levels\/island_09 .*could not be loaded, so the server does not start/);
+  await assert.rejects(loadLevels(ROOT, ['valley_01', 'island_09']), /level folder levels\/island_09 .*could not be loaded, so the server does not start/);
 });

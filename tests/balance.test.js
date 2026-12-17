@@ -53,12 +53,29 @@ test('a fight is deterministic: the same seed gives the same result', () => {
 
 test('balance table has reasons from {base, damage, draw} only and a salvaged column', async () => {
   const { botDuels, botTable } = await import('../tools/balance.mjs');
-  const rows = await botDuels(2, ['island_03']);
+  const rows = await botDuels(2, ['valley_01']);
   assert.equal(rows.length, 1);
   for (const k of Object.keys(rows[0].reasons)) assert.ok(['base', 'damage', 'draw'].includes(k), `reason ${k}`);
   assert.equal(rows[0].salvaged.length, 2);
   assert.ok(rows[0].salvaged.every((v) => Number.isFinite(v)));
   assert.match(botTable(rows), /salvaged/);
+});
+
+test('bot duels on swapped bases and from a later seed: swapBases changes only who starts where', async () => {
+  const { botDuels, botTable, swapBases } = await import('../tools/balance.mjs');
+  const { loadLevelFromDisk } = await import('../server/level_fs.js');
+  const { baseOf } = await import('../src/sim/match.js');
+  const level = await loadLevelFromDisk(new URL('..', import.meta.url).pathname, 'valley_01'), other = swapBases(level);
+  for (const s of [0, 1]) {
+    const a = baseOf(level, 1 - s), b = baseOf(other, s);
+    assert.deepEqual([b.x, b.z], [a.x, a.z]);
+    assert.deepEqual(other.baseSites[s], { ...level.baseSites[1 - s], side: s });
+  }
+  assert.equal(swapBases(other).bases[0].kind, level.bases[0].kind);
+  assert.equal(other.props, level.props);
+  const [row] = await botDuels(1, ['valley_01'], { swap: true, from: 7 });
+  assert.equal(row.wins[0] + row.wins[1] + row.draws, 1);
+  assert.match(botTable([row]), /valley_01 \(bases swapped\)/);
 });
 
 test('the Hare (buggy) against the Jackal: the light tank wins most 1-on-1 fights, and one light beats two buggies', () => {

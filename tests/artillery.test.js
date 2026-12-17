@@ -384,6 +384,7 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   assert.deepEqual(orderBuy(m, 0, 'artillery'), { ok: false, reason: 'max' });
   const ws = m.structures.find((k) => k.kind === 'workshop');
   ws.build.queue.length = 0; ws.build.ready.length = 0; // as if it drove out
+  m.tanks = []; // it did: only the one below is alive
   const t = createTank({ id: 50, side: 0, kind: 'artillery', x: 100, z: 140 });
   m.tanks.push(t);
   assert.deepEqual(orderBuy(m, 0, 'artillery'), { ok: false, reason: 'max' }, 'one alive');

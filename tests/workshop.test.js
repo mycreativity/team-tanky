@@ -22,7 +22,7 @@ import { stepUntil } from './helpers/queue.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
-before(async () => { level = await loadLevelFromDisk(ROOT, 'island_03'); });
+before(async () => { level = await loadLevelFromDisk(ROOT, 'valley_01'); });
 afterEach(() => { delete KINDS.testArty; });
 
 const fresh = () => {

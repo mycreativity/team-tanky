@@ -181,12 +181,12 @@ test('a turret next to a workshop that is 90 m from the HQ: placement within 100
   const m = matchWith(sited({ island: [700, 200] }));
   const ws = giveWorkshop(m, 0);
   const hq = m.hqs[0];
-  const p = { x: ws.x + (ws.x - hq.x > 0 ? 1 : -1) * 60, z: ws.z };
+  const p = { x: ws.x + 76, z: ws.z - 8 }; // away from the HQ, inside the level (canPlace refuses a spot off it)
   const nearWs = baseDistance(ws, p.x, p.z) <= 100, nearHq = baseDistance(hq, p.x, p.z) <= 100;
-  assert.ok(nearWs);
-  if (!nearHq) assert.ok(canPlace(m, 0, 'gunTurret', p.x, p.z, { connect: false }), 'by the workshop alone');
+  assert.ok(nearWs && !nearHq);
+  assert.ok(canPlace(m, 0, 'gunTurret', p.x, p.z, { connect: false }), 'by the workshop alone');
   ws.ruin = true;
-  if (!nearHq) assert.ok(!canPlace(m, 0, 'gunTurret', p.x, p.z, { connect: false }), 'not once the workshop is a ruin');
+  assert.ok(!canPlace(m, 0, 'gunTurret', p.x, p.z, { connect: false }), 'not once the workshop is a ruin');
 });
 
 test('a turret cannot be repaired: no repair order takes its id', () => {
