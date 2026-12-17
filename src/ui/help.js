@@ -15,16 +15,17 @@ export const LONG_MS = 450;
 
 export const ROLE = {
   light: 'Fast tank: strikes up close and from the side.',
-  heavy: 'Heavy tank: long range, holds ground. Built at the Workshop.',
-  salvage: 'Salvage tank: tows wrecks and scrap home for money. Starts in Automatic.',
+  heavy: 'Heavy tank: long range, holds ground. Built at the Tank Works.',
+  salvage: 'Builds every building, and tows wrecks and scrap home for money. Starts in Automatic.',
   buggy: 'Scout: very fast, sees far ahead, light gun.',
   mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
-  lynx: 'Light tracked tank from the HQ: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
+  lynx: 'Light tracked tank: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
   artillery: 'Rocket artillery that supports the front from behind it: 150 m range, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. Sees little; the enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
 };
 export const STRUCTURE_ROLE = {
-  hq: 'Your main building: it makes units, takes in wrecks and has a rocket launcher. The first one is free; a new one after it fell costs money.',
-  workshop: 'Builds the Bison and repairs it; upgrade it for stronger tanks.',
+  hq: 'Your main building: it makes Mules, takes in wrecks and has a rocket launcher. The first one is free; a new one after it fell costs money.',
+  workshop: 'Builds and repairs the wheeled units: Hare, Jackal and Beetle; upgrade it for the Scorpion.',
+  tankWorks: 'Builds and repairs the tracked tanks: Lynx and Bison.',
   gunTurret: 'Gun turret: guards the ground around it.',
   rocketTurret: 'Rocket turret: long range, hits groups.',
 };

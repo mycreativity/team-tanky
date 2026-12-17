@@ -126,8 +126,9 @@ export const RULES = {
   soot: { factor: 1.3, hq: 14, structure: 8 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's and a destroyed building's scorch radius in metres (permanent, picture only)
   // Placed buildings (story 09; src/sim/structures.js): the HQ at least `enemyStart` metres from the enemy's start point, every building `minGap` metres
   // clear of other buildings and blocked ground, on ground at most `maxTilt` metres out of level (the view levels a pad), felling the at most `fellMax` pines within `fellMargin` metres of the footprint (a wood refuses), starting at `startShare` of their health and growing to full while they are built.
+  // The Mule's jobs (issue #233; src/sim/jobs.js): at most `queueMax` after the one it does; a place still blocked `blockedFor` seconds after it arrived ends the job.
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
-  build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4 },
+  build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4, queueMax: 3, blockedFor: 5 },
   // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
   // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
   // extra seconds a tree (plus `fallTime`), so it only fells for a real shortcut; it pushes the tree over along its heading and waits
@@ -137,8 +138,8 @@ export const RULES = {
   // Buggy's machine gun, the Scorpion's rockets, the turrets or the HQ's launcher. A fallen pine gives no cover and blocks nothing: its cells reopen once it is down.
   trees: { denseCount: 4, denseRadius: 6, fellCost: 6, fallTime: 1.5, chainLength: 6, chainMax: 2, shellFell: 1.5, cannonShells: 1, mortarShells: 1 },
   // The HQ (issue #232): the first one a side places costs `firstCost` and rises in `firstBuildTime` seconds; a new one after a fall `cost` and
-  // `buildTime`. Destroying it and every Workshop of a side wins the duel (result.js). Its launcher: hq.defence below.
-  // The Workshop (story 06): the extra tank building. Level 1 unlocks the Bison (built and repaired there); a paid upgrade (upgradeCost,
+  // `buildTime`. Destroying it, the Workshop and the Tank Works of a side wins the duel (result.js). Its launcher: hq.defence below.
+  // The Workshop (story 06; issue #233) builds and repairs the wheeled units, the Tank Works the tracked ones; neither needs the other. A paid Workshop upgrade (upgradeCost,
   // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
   // A second upgrade at level 2, the Rocket rack (rackCost, rackTime seconds; story 01), makes it level 3: Scorpion volleys of artillery.rackVolley.
   // The turrets (story 05; src/sim/hq_defence.js stepDefences): gunTurret "Badger" (straight shots) and rocketTurret "Hornet" (rockets on an arc,
@@ -146,11 +147,12 @@ export const RULES = {
   // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).
   structure: {
     hq: { hp: 1500, firstCost: 0, firstBuildTime: 8, cost: 150000, buildTime: 20 },
-    workshop: { hp: 900, cost: 300000, buildTime: 30, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20 },
+    workshop: { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20 },
+    tankWorks: { hp: 900, cost: 200000, buildTime: 20 },
     gunTurret: { hp: 350, cost: 150000, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8 },
     rocketTurret: { hp: 300, cost: 200000, buildTime: 18, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8 },
   },
-  turretCap: 4, // turrets per side in all (owner, 7 December 2026: max 4)
+  turretCap: 10, // turrets per side in all (issue #233; 4 before)
   hq: {
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
     // enemy tank within `range` and beyond `minRange` metres of the footprint (issue #171) and in sight from the launcher, `muzzleHeight` metres
@@ -163,11 +165,11 @@ export const RULES = {
   incomeEnd: 4000, // money a second at RULES.matchTime (15:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 150000, // money per side at the start (owner, 16 December 2026: 150K and one Mule; 300K made the start too easy)
-  cost: { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
+  cost: { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 20, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20 }, // seconds to build one unit of a kind
-  buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: the HQ's and the Workshop's each
+  buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   // Repair (t40; src/sim/repair.js): only on the player's order (the Repair button): a damaged tank drives through the base's repair
   // door, one at a time, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the tank's price spread
   // over its hp (0.65: a full repair is 65 % of a new tank). Out of money the repair pauses. `rate` is the default: a kind's own repairRate wins (#163).
@@ -175,7 +177,7 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and finished buildings; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, hq: 80, workshop: 40, gunTurret: 50, rocketTurret: 60 },
+  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, hq: 80, workshop: 40, tankWorks: 40, gunTurret: 50, rocketTurret: 60 },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
   // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. Today both are 1, so a rank changes no

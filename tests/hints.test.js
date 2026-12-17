@@ -208,7 +208,7 @@ test('groundEvent: a tank of yours holding fire without sight, or driving up a h
 
 test('base hint after 120 s, salvage hint only with a wreck lying and no salvage tank', () => {
   assert.equal(BASE_AFTER_S, 120);
-  assert.equal(HINTS.base.text, 'Destroy the enemy HQ and Workshop to win');
+  assert.equal(HINTS.base.text, 'Destroy the enemy HQ, Workshop and Tank Works to win');
   assert.equal(HINTS.salvage.text, 'Tap your HQ to buy a Mule: it tows wrecks home');
   const a = make({ seen: ['select', 'move', 'attack'] });
   a.h.start();

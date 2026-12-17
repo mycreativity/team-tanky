@@ -27,6 +27,7 @@ import { KINDS } from './kinds.js';
 import { LANE_CLEAR } from './build.js';
 import { lifted, navOf } from './salvage.js';
 import { finishedOf, liveStructure } from './structures.js';
+import { endJobs } from './jobs.js';
 
 const APPROACH = 5; // metres in front of the door where the first tank of the queue stands
 const DOCK_NEAR = 6; // metres from that point at which a tank may start its trip through the door
@@ -85,7 +86,7 @@ function send(match, t, door) {
   t.repair.k = queueIndex(match, t);
   const { q } = slot(match, t, p, t.repair.k);
   const r = Math.hypot(t.x - q.x, t.z - q.z) < 1.5 ? { ok: true } : planRoute(navOf(match, t), t, q.x, q.z);
-  if (r.ok) { t.target = null; t.attackAngle = null; t.chase = null; t.pick = null; t.home = null; t.sight = null; t.fetch = null; } else t.repair = null;
+  if (r.ok) { endJobs(match, t); t.target = null; t.attackAngle = null; t.chase = null; t.pick = null; t.home = null; t.sight = null; t.fetch = null; } else t.repair = null;
   return r;
 }
 

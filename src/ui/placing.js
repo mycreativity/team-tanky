@@ -41,6 +41,7 @@ export const REASONS = {
   mule: 'Needs a Mule',
   cap: 'No more of these allowed',
   money: 'Not enough money',
+  offline: 'Not connected',
 };
 /** The line for `reason` ('' for none); a reason this file does not know still says something. */
 export const reasonText = (reason) => (reason ? REASONS[reason] ?? REASONS.kind : '');

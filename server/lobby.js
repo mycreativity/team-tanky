@@ -58,7 +58,7 @@
 // ('refused'; a salvage order the same, at the wreck; an auto order is never answered). A buy ({type: 'buy', kind}, task 17) is an order like the others: the same queue
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
-// story 09) the same, by orderPlace (which runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
+// story 09) the same, by orderBuild (one of the side's Mules takes the job; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
 // The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
 // `place`: the page would take that for a refused placement and reopen placement mode).
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
@@ -126,7 +126,7 @@
 
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderBuild, orderContinue, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
@@ -457,8 +457,9 @@ export function createLobby({
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
-    else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
-      const r = orderPlace(match, c.side, o.kind, o.x, o.z, o.dir);
+    else if (o.type === 'continue') orderContinue(match, c.side, o.ids ?? null, o.id);
+    else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderBuild: the server validates every placement
+      const r = orderBuild(match, c.side, o.ids ?? null, o.kind, o.x, o.z, o.dir);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z, dir: o.dir });
     } else {
       const foe = match.tanks.find((k) => k.id === o.target);
@@ -565,7 +566,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'upgrade' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'continue' || msg.type === 'upgrade' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

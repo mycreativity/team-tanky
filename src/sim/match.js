@@ -118,11 +118,13 @@ import { DOORS_OF } from './doors.js';
 import { finishedOf, hqOf, stepStructures } from './structures.js';
 import { isManual } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './artillery.js';
+import { endJobs, onJob, stepJobs } from './jobs.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
 import { relabelRegions } from '../world/navgrid.js';
 
 export { orderAttack, matchBusy } from './combat.js';
-export { orderPlace, orderUpgrade } from './structures.js';
+export { orderUpgrade } from './structures.js';
+export { orderBuild, orderContinue } from './jobs.js';
 export { orderDeploy } from './artillery.js';
 
 const HOME_R = 20; // metres round a side's HQ or start point that tell its region (homeRegion): beyond an HQ standing on the very point
@@ -387,7 +389,7 @@ function makeRoom(match, building) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !t.exit && !t.repair && (!t.path || isSoft(t)) && t.target === null && !t.tow && !t.fetch && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !t.exit && !t.repair && (!t.path || isSoft(t)) && t.target === null && !t.tow && !t.fetch && !onJob(t) && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -426,6 +428,7 @@ function nearSegment(px, pz, ax, az, bx, bz, limit) {
 /** A move order ends an attack order, and a salvage tank's automatic mode and claim (a load stays: it drives home when idle). */
 function endOrders(match, t) {
   endAttack(t);
+  endJobs(match, t); // a Mule's jobs: one not started is paid back
   t.auto = false; t.fetch = null;
   if (t.repair) t.repair = null; // a move order cancels a trip to the repair door
   dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
@@ -447,9 +450,10 @@ export function stepMatch(match) {
   if (match.result) return;
   const from = match.events.length; // this step's events, for the statistics
   stepBuild(match, spawnSpot, makeRoom);
-  stepStructures(match); // construction and what each side has seen (structures.js)
   stepTrees(match); // felled pines that are down open their cells, the tanks waiting for them drive on (trees.js)
   startPlans(match);
+  stepJobs(match); // the Mules' jobs: who works on which building now (jobs.js)
+  stepStructures(match); // construction and what each side has seen (structures.js)
   const mayPlan = (t) => askPlan(match, t);
   const fell = (t, o) => fellAt(match, t, o);
   if (match.combat) steerAttacks(match);
@@ -498,6 +502,7 @@ export function stepMatch(match) {
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
+  if (onJob(idle)) return; // a Mule at work
   if (idle.deploy || idle.volley) return; // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
@@ -520,7 +525,7 @@ function slotOrder(t) {
 function swapSlots(match, mover, idle) {
   const a = slotOrder(mover), b = slotOrder(idle);
   if (!a || !b || a.group !== b.group || (a.x === b.x && a.z === b.z)) return;
-  if (a.swaps >= MAX_SWAPS || b.swaps >= MAX_SWAPS || idle.path || idle.tow || idle.fetch || idle.repair) return;
+  if (a.swaps >= MAX_SWAPS || b.swaps >= MAX_SWAPS || idle.path || idle.tow || idle.fetch || idle.repair || onJob(idle)) return;
   if (Math.hypot(idle.x - b.x, idle.z - b.z) > ARRIVE_NEAR) return; // not parked on its slot
   if (Math.hypot(idle.x - a.x, idle.z - a.z) >= Math.hypot(mover.x - a.x, mover.z - a.z)) return;
   if (a.swapTry != null && match.time - a.swapTry < SWAP_RETRY) return; // a failed swap is tried again after a while

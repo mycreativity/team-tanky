@@ -8,10 +8,10 @@
 // Hare"), `time` the match clock "m:ss" counting down as the match HUD's (from `time`, the elapsed match seconds), `at` the seconds the page drew it. Lines
 // expire LINE_TTL seconds after they came; the newest are kept, at most `max` shown (fewer on a small screen: maxLines). After the result they stay for the end card until a rematch.
 // Events (the capture points are gone since #53, so there is no capture line): a unit or a building destroyed (by whom,
-// when the event says), a building finished, a unit built, your HQ or Workshop under attack (one line a
+// when the event says), a building finished, a unit built, your HQ, Workshop or Tank Works under attack (one line a
 // ATTACK_GAP seconds), a Workshop upgraded. Enemy lines come only for what the events tell (the fog's work).
 
-import { STRUCTURE_ID } from '../sim/structures.js';
+import { STRUCTURES, STRUCTURE_ID } from '../sim/structures.js';
 import { RULES } from '../sim/rules.js';
 import { structureName, unitName, DEFENCE_NAME } from './names.js';
 
@@ -61,9 +61,9 @@ export function lineOf(e, side, structures, kindOf) {
   }
 }
 
-/** Your HQ or Workshop that `e` damages as {key, name}, else null. */
+/** Your HQ, Workshop or Tank Works that `e` damages as {key, name}, else null. */
 function attacked(e, side) {
-  if (e.type !== 'hit' || !(e.damage > 0) || e.side !== side || (e.kind !== 'hq' && e.kind !== 'workshop')) return null;
+  if (e.type !== 'hit' || !(e.damage > 0) || e.side !== side || !STRUCTURES[e.kind]?.vital) return null;
   return { key: e.id, name: structureName(e.kind) };
 }
 

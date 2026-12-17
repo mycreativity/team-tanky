@@ -5,8 +5,8 @@
 //     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
 //     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.structure.hq.hp full; update's `hq` is
 //     [hp0, hp1] from hqLeftInto; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
-//     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy
-//     Workshop"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
+//     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "What is left of your base" / "What
+//     is left of the enemy base"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
 //     (ui/buy_panel.js #money), which keeps its own module and is pinned by CSS over the plate's reserved right end (the menu
 //     button, #menu-button, is its own dock at the top left), so this element's box (an edge-marker keep-out) never changes width.
 //   - the force count (ui/force_count.js) under each side's label: a pip per tank, dimmed when lost; fed by update's `units`
@@ -90,7 +90,7 @@ export function hqLeftInto(out, structures) {
 }
 
 /**
- * Story 11: into `out` [side 0, side 1] the health share (0..1) of the healthiest standing vital building (the Workshop) in
+ * Story 11: into `out` [side 0, side 1] the health share (0..1) of the healthiest standing vital building (the Workshop or the Tank Works) in
  * `structures` for each side whose HQ is down (0 in `hq`, from hqLeftInto), else null (the meter shows the HQ). Returns `out`; allocates nothing.
  */
 export function workshopLeftInto(out, hq, structures) {
@@ -146,8 +146,8 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
   const won = result.winner === side;
   switch (result.reason) {
     case 'base':
-      return won ? 'Their HQ and Workshop are destroyed.' : 'Your HQ and Workshop are destroyed.'; // story 11: the HQ and every Workshop
-    case 'damage': // story 11: the damage to every building that counts (HQ and Workshops); no winner: equal
+      return won ? 'The enemy base is destroyed.' : 'Your base is destroyed.'; // story 11: the HQ, the Workshop and the Tank Works
+    case 'damage': // story 11: the damage to every building that counts (HQ, Workshop, Tank Works); no winner: equal
       if (result.winner !== 0 && result.winner !== 1) return 'Time ran out with equal damage on both sides.';
       return won
         ? 'Time ran out; the enemy buildings had taken more damage.'
@@ -155,7 +155,7 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
     case 'left': // #176: the other player left the running match
       return won ? 'Your opponent left the match.' : 'You left the match.';
     case 'draw':
-      return 'Both sides lost their HQ and Workshop at the same moment. What a finish.';
+      return 'Both sides lost their base at the same moment. What a finish.';
     default:
       return 'That\'s the show.';
   }
@@ -253,8 +253,8 @@ export function createMatchHud({ onRematch } = {}) {
       const mine = side === 1 ? 1 : 0; // the meters, in whole percent so nothing is written for a smaller change
       const wYou = ws?.[mine] ?? null, wEnemy = ws?.[1 - mine] ?? null; // story 11: the Workshop left once the HQ fell
       const pYou = wYou !== null ? Math.round(100 * wYou) : hqPercent(hq?.[mine]), pEnemy = wEnemy !== null ? Math.round(100 * wEnemy) : hqPercent(hq?.[1 - mine]);
-      set('wsYou', wYou !== null, (v) => { meterYou.classList.toggle('hq-ws', v); meterYou.setAttribute('aria-label', v ? 'Your Workshop' : 'Your base'); });
-      set('wsEnemy', wEnemy !== null, (v) => { meterEnemy.classList.toggle('hq-ws', v); meterEnemy.setAttribute('aria-label', v ? 'Enemy Workshop' : 'Enemy base'); });
+      set('wsYou', wYou !== null, (v) => { meterYou.classList.toggle('hq-ws', v); meterYou.setAttribute('aria-label', v ? 'What is left of your base' : 'Your base'); });
+      set('wsEnemy', wEnemy !== null, (v) => { meterEnemy.classList.toggle('hq-ws', v); meterEnemy.setAttribute('aria-label', v ? 'What is left of the enemy base' : 'Enemy base'); });
       set('hqYou', pYou, (v) => { fillYou.style.transform = `scaleX(${v / 100})`; meterYou.setAttribute('aria-valuenow', v); meterYou.classList.toggle('hq-low', v <= 25); });
       set('hqEnemy', pEnemy, (v) => { fillEnemy.style.transform = `scaleX(${v / 100})`; meterEnemy.setAttribute('aria-valuenow', v); meterEnemy.classList.toggle('hq-low', v <= 25); });
       const left = timeLeft(time);

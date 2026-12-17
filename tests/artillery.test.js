@@ -359,8 +359,8 @@ test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is
   assert.equal(t.deploy, 0);
 });
 
-test('the wire: protocol 10, the deploy order parses, the fire order is gone, the own route carries reload and wait and nothing of it goes to the enemy', () => {
-  assert.equal(PROTOCOL_VERSION, 10);
+test('the wire: protocol 11, the deploy order parses, the fire order is gone, the own route carries reload and wait and nothing of it goes to the enemy', () => {
+  assert.equal(PROTOCOL_VERSION, 11);
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'deploy', ids: [3], on: false })), { type: 'deploy', ids: [3], on: false });
   assert.equal(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], x: 10.5, z: 20 })), null);
   assert.equal(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], target: 7 })), null);
@@ -428,11 +428,11 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   // the page
   const units = [{ id: 5, side: 0, kind: 'artillery', hp: 90 }];
   assert.equal(ownedOf('artillery', units, 0), 1);
-  assert.equal(ownedOf('artillery', [], 0, null, { queue: ['artillery'], ready: 0 }), 1, 'queued at the Workshop');
-  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, 2, true, 1).state, 'locked');
-  assert.equal(lockNote('artillery', 2, true, 1), 'Max 1');
-  assert.equal(lockNote('artillery', 1, true, 1), 'Needs Workshop upgrade', 'the Workshop first');
-  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, 2, true, 0).state, 'ready');
+  assert.equal(ownedOf('artillery', [], 0, { workshop: { queue: ['artillery'], ready: 0 } }), 1, 'queued at the Workshop');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { workshop: 2 }, 1).state, 'locked');
+  assert.equal(lockNote('artillery', { workshop: 2 }, 1), 'Max 1');
+  assert.equal(lockNote('artillery', { workshop: 1 }, 1), 'Needs Workshop upgrade', 'the Workshop first');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { workshop: 2 }, 0).state, 'ready');
 });
 
 // The bot's Scorpion (issue #231): fire_volley means "use the Scorpion"; the code then places it behind the front.

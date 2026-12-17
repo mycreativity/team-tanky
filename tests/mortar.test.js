@@ -4,8 +4,8 @@ import { KINDS, isIndirect } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
 import { UNIT_NAMES } from '../src/ui/names.js';
 
-test('the Beetle is an HQ kind with the spec values', () => {
-  assert.equal(KINDS.mortar.buyAt, 'hq');
+test('the Beetle is a Workshop kind with the spec values', () => {
+  assert.equal(KINDS.mortar.buyAt, 'workshop');
   assert.equal(KINDS.mortar.code, 6);
   assert.equal(isIndirect('mortar'), true);
   assert.equal(isIndirect('light'), false);

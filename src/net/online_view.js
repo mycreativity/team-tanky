@@ -14,8 +14,7 @@
 //   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
 //   money     [side 0, side 1] each side's money, the newest snapshot's ([0, 0] before one)
 //   rate      [side 0, side 1] the money each side earns a second, the newest snapshot's
-//   build     the own side's build queue {queue, left, ready} (protocol.js), the newest snapshot's, or null
-//   buildWs   the own Workshop's build queue, the same shape (story 06), or null
+//   build     the own side's build queues {hq, workshop, tankWorks} (protocol.js), the newest snapshot's, or null before one
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
 //             kept until render time passes its landing, even after the server dropped it
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
@@ -118,7 +117,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, buildWs: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
   const eased = new Map(); // id -> {built, hp} as last drawn, the message `src` it was made from and its drawn copy `o`
@@ -127,8 +126,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let routes = {};
   let money = [0, 0];
   let rate = [0, 0];
-  let build = null; // the own side's build queue (protocol.js), the newest snapshot's
-  let buildWs = null; // the own Workshop's (story 06)
+  let build = null; // the own side's build queues (protocol.js), the newest snapshot's
   let time = null;
   let lastT = null; // the newest match time received
   let result = null;
@@ -158,7 +156,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     routes = {};
     money = [0, 0];
     rate = [0, 0];
-    build = null; buildWs = null;
+    build = null;
     time = null;
     lastT = null;
     result = null;
@@ -276,7 +274,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       routes = { ...f.routes };
       money = f.money ?? money;
       rate = f.rate ?? rate;
-      build = f.build ?? null; buildWs = f.buildWs ?? null;
+      build = f.build ?? null;
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
@@ -302,7 +300,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       for (const id of Object.keys(routes)) if (!s.tanks.some((t) => String(t.id) === id)) delete routes[id]; // a tank that is gone: as a full state, own live tanks only
       money = s.money ?? money;
       rate = s.rate ?? rate;
-      if ('build' in s) build = s.build; if ('buildWs' in s) buildWs = s.buildWs; // null: no finished building of that kind any more
+      if ('build' in s) build = s.build;
       time = s.time ?? null;
       lastT = s.t;
       pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, wrecks: s.wrecks ?? null, ghosts: s.ghosts });
@@ -341,7 +339,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       }
       const view = viewOut; // one object, rewritten (every field every frame)
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
-      view.build = build; view.buildWs = buildWs; view.shells = flying; view.wrecks = wrecks; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
+      view.build = build; view.shells = flying; view.wrecks = wrecks; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
       view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;

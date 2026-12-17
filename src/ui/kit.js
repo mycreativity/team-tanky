@@ -304,21 +304,21 @@ function menus(root) {
   };
 
   let box = stage(grid, 'HQ menu: ready, short of money, a queue count and build bar; buildings ready, short, locked; the tooltip with strong / weak against (sample table)', 'light');
-  menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: 'Building: Jackal 40 % · Queue: 2', build: { queue: ['light', 'light'], left: RULES.buildTime.light * 0.6, ready: [] } },
+  menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: 'Building: Mule 40 % · Queue: 2', build: { hq: { queue: ['salvage', 'salvage'], left: RULES.buildTime.salvage * 0.6, ready: [] } }, levels: { hq: 1 } },
     { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'rocketTurret' ? 'workshop' : null) });
-  tip(box, 'unit:buggy', 470, 96);
+  tip(box, 'unit:salvage', 470, 96);
   box = stage(grid, 'HQ menu at the unit limit ("full") and a full build list ("Max"), on the dark ground', 'dark');
   menuIn(box, { money: 900000, rate: 2500, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
     { open: true, money: 900000, live: (k) => (k === 'workshop' ? 99 : 0), missing: () => null });
   box = stage(grid, 'Workshop menu: [Upgrade] within reach, a unit being built', 'light');
-  menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 1, status: 'Building: Bison 18 % · Queue: 2',
-    buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+  menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', levels: { workshop: 1 }, status: 'Building: Hare 20 % · Queue: 2',
+    build: { workshop: { queue: ['buggy', 'buggy'], left: RULES.buildTime.buggy * 0.8, ready: [] } }, options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   tip(box, 'option:upgrade', 500, 150);
   box = stage(grid, 'Workshop level 2: the Scorpion locked at its maximum, [Rocket rack] short of money', 'light');
-  menuIn(box, { money: 120000, rate: 3100, units: [...units(2, 0), { id: 9, side: 0, kind: 'artillery', hp: 50 }], menu: 'workshop', wsLevel: 2, status: '',
+  menuIn(box, { money: 120000, rate: 3100, units: [...units(2, 0), { id: 9, side: 0, kind: 'artillery', hp: 50 }], menu: 'workshop', levels: { workshop: 2 }, status: '',
     options: [{ id: 'rack', label: `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`, price: RULES.structure.workshop.rackCost, short: true }] });
   box = stage(grid, 'Workshop menu: locked (no Workshop of the level), [Upgrade] short of money, the queue full', 'dark');
-  menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
+  menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', levels: { workshop: 0 }, status: 'Upgrading 40 %',
     options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   for (const ground of ['light', 'dark']) {
     box = stage(grid, `Placement: the line, [turn] [cancel] [build here] and the reason beside the outline, the squares and the selection marks (${ground} ground)`, ground);

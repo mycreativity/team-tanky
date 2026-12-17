@@ -12,11 +12,11 @@ import { STRUCTURES, canPlace, damageStructure, footprint, frontDir, hqOf, order
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { targetOf } from '../src/sim/hq.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { giveBuilding, giveHq, hqMatch } from './helpers/hq.js';
+import { giveBuilding, giveHq, giveMule, hqMatch, stepRising } from './helpers/hq.js';
 
 const level = () => fixtureLevel();
 const fresh = (l = level(), opts = {}) => createMatch(l, buildNavGrid(l), { mode: 'duel', seed: 3, scrap: false, ...opts });
-const run = (m, seconds) => { const ev = []; for (let i = 0; i < Math.round(seconds / SIM_DT); i++) { stepMatch(m); ev.push(...drainEvents(m)); } return ev; };
+const run = (m, seconds) => { const ev = []; for (let i = 0; i < Math.round(seconds / SIM_DT); i++) { stepRising(m); ev.push(...drainEvents(m)); } return ev; };
 const mule = (m, side) => m.tanks.find((t) => t.side === side && t.kind === 'salvage');
 const kill = (m, s) => damageStructure(m, s, s.hp + 1, 1);
 const SIZES = { hq: [6, 8], workshop: [7, 6], gunTurret: [2, 2], rocketTurret: [2, 2] };
@@ -97,7 +97,11 @@ test('canPlace: {ok, reason, cells}; the cells are the squares in the way', () =
   assert.equal(canPlace(m, 0, 'hq', 32, z, 0).reason, 'water', 'the beach');
   assert.equal(canPlace(m, 0, 'hq', 1, 1, 0).reason, 'edge');
   const t = mule(m, 1);
-  assert.equal(canPlace(m, 1, 'hq', t.x, t.z, 2).reason, 'unit');
+  assert.equal(canPlace(m, 1, 'hq', t.x, t.z, 2).reason, null, 'an own unit steps aside (jobs.js)');
+  t.side = 0;
+  assert.equal(canPlace(m, 1, 'hq', t.x, t.z, 2).reason, null, 'an enemy it does not see refuses nothing');
+  giveMule(m, 1);
+  assert.equal(canPlace(m, 1, 'hq', t.x, t.z, 2).reason, 'unit', 'an enemy it sees');
 });
 
 test('canPlace: not within 100 m of the enemy\'s start for the HQ; other kinds anywhere, also far from the HQ', () => {
@@ -282,7 +286,7 @@ test('same seed and orders: the same match twice, with both HQs placed, felled a
     const m = fresh(level(), { seed: 11 });
     for (const side of [0, 1]) assert.ok(orderPlace(m, side, 'hq', ...near(m, side, 24, 8), frontDir(m.level, side)).ok);
     const ev = run(m, 9);
-    for (const side of [0, 1]) { m.money[side] = 5e5; assert.ok(orderBuy(m, side, 'light').ok); assert.ok(orderBuy(m, side, 'buggy').ok); }
+    for (const side of [0, 1]) { m.money[side] = 5e5; assert.ok(orderBuy(m, side, 'salvage').ok); assert.ok(orderBuy(m, side, 'salvage').ok); }
     ev.push(...run(m, 25));
     giveBuilding(m, 0, 'workshop', ...near(m, 0, 40, 50));
     kill(m, hqOf(m, 0));

@@ -152,7 +152,7 @@
     {
       "index": 27,
       "name": "turrets",
-      "doc": "own turrets / RULES.turretCap"
+      "doc": "own turrets / TURRET_MAX"
     },
     {
       "index": 28,

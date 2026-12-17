@@ -158,7 +158,7 @@ import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
-import { createBuyPanel } from './ui/buy_panel.js';
+import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
@@ -909,18 +909,19 @@ async function main() {
       } : undefined,
     });
     if (sandbox) controls.setSide(play.side);
-    // Money top left and the building menu bottom right (ui/buy_panel.js, story 15: open while the own HQ or Workshop is selected).
+    // Money top left and the building menu bottom right (ui/buy_panel.js, story 15: open while an own building that makes units is selected).
     installHelp(); // story 15: the long-press tooltip of the menu and options buttons
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
       onClose() { play.openMenu(null); requestRender(); },
       onOption(id) { if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade(); requestRender(); },
     });
-    // Keyboard (story 15): H the HQ menu, W the Workshop menu, Escape closes it (and leaves placement mode).
+    const MENU_KEY = { h: 'hq', w: 'workshop', t: 'tankWorks' };
+    // Keyboard (story 15): H the HQ menu, W the Workshop menu, T the Tank Works menu, Escape closes it (and leaves placement mode).
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
       const k = e.key.toLowerCase();
-      if (k === 'h' || k === 'w') { audio.unlock(); play.openMenu(k === 'h' ? 'hq' : 'workshop'); }
+      if (Object.hasOwn(MENU_KEY, k)) { audio.unlock(); play.openMenu(MENU_KEY[k]); }
       else if (k === 'r') play.buildTurn?.(); // #235: a quarter turn while placing
       else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
       else return;
@@ -1335,7 +1336,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
-  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, menu: null, status: '', options: [] }; // reused every frame
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: {}, levels: null, menu: null, status: '', options: [] }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
@@ -1398,7 +1399,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     buildMode: null, // the build sheet and placement (main.js sets it, as online)
     /** The buildings the page's side knows of (the fog, the edge markers). */
     get structures() { return build.known; },
-    /** Opens the building menu `which` ('hq' | 'workshop') or closes it (null), story 15. */
+    /** Opens the menu of the own building `which` or closes it (null), story 15. */
     openMenu(which) { build.openMenu(which); },
     buildPick(kind) { build.pick(kind); },
     buildConfirm() { return build.confirm(); },
@@ -1510,8 +1511,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
-        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; const hq = finishedOf(match, side, 'hq');
-        buyArgs.build = hq?.build ?? null; buyArgs.buildWs = finishedOf(match, side, 'workshop')?.build ?? null; buyArgs.wsLevel = build.wsLevel(); buyArgs.hqUp = !!hq; // story 06, 11
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks;
+        buyArgs.levels = build.levels(); for (const k of PRODUCERS) buyArgs.build[k] = finishedOf(match, side, k)?.build ?? null; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
         play.buyPanel.update(buyArgs);
       }

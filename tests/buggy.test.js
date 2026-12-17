@@ -79,6 +79,7 @@ test('buy buggy is accepted, costs 60, builds in 5 s; the Hare dies from one Bis
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'buy', kind: 'buggy' })), { type: 'buy', kind: 'buggy' });
   const level = fixtureLevel();
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
+  giveWorkshop(m, 0);
   m.money[0] = 100000;
   assert.equal(orderBuy(m, 0, 'buggy').ok, true);
   assert.equal(m.money[0], 100000 - RULES.cost.buggy);

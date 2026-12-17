@@ -99,22 +99,22 @@ test('at the clock the damage to every vital building decides (HQs and Workshops
   assert.equal(damageTaken(m, 1), 100 + RULES.structure.workshop.hp + 50, 'a rising one counts as well');
 });
 
-test('without an HQ: its queue refunded but for the unit in progress, HQ kinds locked, the Bison still bought, no HQ repair, the enemy sees the Workshop', () => {
+test('without an HQ: its queue refunded but for the unit in progress, the Mule locked, the Jackal still bought, no HQ repair, the enemy sees the Workshop', () => {
   const m = fresh();
   const ws = giveWorkshop(m, 1);
   ws.seen[0] = false;
-  for (const k of ['light', 'light', 'salvage']) assert.equal(orderBuy(m, 1, k).ok, true, k);
-  const hq = hqOf(m, 1), jackal = createTank({ id: m.nextId++, side: 1, kind: 'light', x: hq.x - 25, z: hq.z, heading: 0 });
-  jackal.hp = 10;
-  m.tanks.push(jackal);
+  for (const k of ['salvage', 'salvage']) assert.equal(orderBuy(m, 1, k).ok, true, k);
+  const hq = hqOf(m, 1), mule = createTank({ id: m.nextId++, side: 1, kind: 'salvage', x: hq.x - 25, z: hq.z, heading: 0 });
+  mule.hp = 10;
+  m.tanks.push(mule);
   stepMatch(m);
   const before = m.money[1];
   killHq(m, 1);
-  assert.equal(m.money[1] - before, RULES.cost.light + RULES.cost.salvage, 'the light in progress is lost, the rest refunded');
+  assert.equal(m.money[1] - before, RULES.cost.salvage, 'the Mule in progress is lost, the rest refunded');
   assert.deepEqual(hq.build.queue, []);
-  assert.deepEqual(orderBuy(m, 1, 'light'), { ok: false, reason: 'locked' });
-  assert.equal(orderBuy(m, 1, 'heavy').ok, true, 'the Workshop still builds');
-  assert.deepEqual(orderRepair(m, 1, [jackal.id]), { ok: false, reason: 'invalid' });
+  assert.deepEqual(orderBuy(m, 1, 'salvage'), { ok: false, reason: 'locked' });
+  assert.equal(orderBuy(m, 1, 'light').ok, true, 'the Workshop still builds');
+  assert.deepEqual(orderRepair(m, 1, [mule.id]), { ok: false, reason: 'invalid' });
   for (let i = 0; i < 1 / SIM_DT; i++) stepMatch(m);
   assert.equal(m.result, null);
   assert.equal(ws.seen[0], true, 'the enemy is shown the Workshop');
@@ -145,13 +145,13 @@ test('the page: an HQ falling raises the HQ lines (yours, the enemy\'s); HQ kind
   const fell = [{ type: 'destroyed', id: 200001, side: 1, kind: 'hq', x: 0, z: 0, heading: 0, by: 3 }];
   assert.equal(workshopNews(fell, 0), 'hqLostFoe');
   assert.equal(workshopNews(fell, 1), 'hqLostOwn');
-  assert.equal(TEXTS.lines.hqLostFoe, 'Enemy HQ destroyed: destroy the Workshop to win');
-  assert.equal(TEXTS.lines.hqLostOwn, 'Your HQ is destroyed: defend the Workshop');
+  assert.equal(TEXTS.lines.hqLostFoe, 'Enemy HQ destroyed: destroy the rest of the base to win');
+  assert.equal(TEXTS.lines.hqLostOwn, 'Your HQ is destroyed: defend what is left');
   const out = {};
-  assert.equal(buyStateInto(5e6, 0, 'light', out, 0, 1, false).state, 'locked');
-  assert.equal(lockNote('light', 1, false), 'Needs HQ');
-  assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, 1, false).state, 'ready', 'the Workshop still sells');
-  assert.equal(lockNote('light', 1, true), '');
+  assert.equal(buyStateInto(5e6, 0, 'salvage', out, 0, { hq: 0, workshop: 1 }).state, 'locked');
+  assert.equal(lockNote('salvage', { hq: 0, workshop: 1 }), 'Needs HQ');
+  assert.equal(buyStateInto(5e6, 0, 'light', out, 0, { hq: 0, workshop: 1 }).state, 'ready', 'the Workshop still sells');
+  assert.equal(lockNote('salvage', { hq: 1, workshop: 1 }), '');
 });
 
 test('the moments: the HQ-lost line wins over the "under attack" line of the killing shot', () => {
