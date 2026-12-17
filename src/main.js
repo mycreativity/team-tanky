@@ -62,6 +62,8 @@
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//   ?sandbox&dragonfly      the sandbox from the Dragonfly trial scene (issue #265, sim/air_trial.js): Airbases, a
+//                           Dragonfly on its pad, a Mule and an enemy base; any ?sandbox sells the trial kinds, online never
 //   ?camera=behind          with ?debug: the level as if its level.json said "camera": "behind" (#226), and
 //   ?field=<minX>,<maxX>,<minZ>,<maxZ>   its "field": a view from behind the own start on any level
 //   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every

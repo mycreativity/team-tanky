@@ -8,6 +8,7 @@ import {
   craterShape, craterDistance, KIND_NAMES, stampSootNow, sootAt, SOOT_CELL,
 } from '../src/render/wear_stamp.js';
 import { TRACK_SPACING, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE } from '../src/sim/drive.js';
+import { KINDS } from '../src/sim/kinds.js';
 
 const CELL = 0.25;
 
@@ -461,6 +462,7 @@ test('KIND_NAMES covers drive.js KIND_CODE including salvage (3)', () => {
   assert.equal(KIND_CODE.salvage, 3);
   for (const [kind, code] of Object.entries(KIND_CODE)) {
     assert.equal(KIND_NAMES[code], kind);
+    if (KINDS[kind]?.air) continue; // a helicopter (issue #265) is stepped by sim/air.js and leaves no track stamps
     for (const t of [GAUGE, BAND, LENGTH]) assert.ok(t[kind] > 0, `${kind} has a gauge, band and length`);
   }
 });
