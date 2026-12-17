@@ -249,6 +249,7 @@ test('the limiter forgets the oldest; the address behind the proxy', () => {
   assert.equal(addressOf(req('::ffff:10.0.1.5', '6.6.6.6, 81.2.3.4')), '81.2.3.4', 'the hop the proxy wrote, not what a client sent');
   assert.equal(addressOf(req('81.2.3.4', '6.6.6.6')), '81.2.3.4', 'no proxy: the header says nothing');
   assert.equal(addressOf(req('127.0.0.1')), '127.0.0.1');
+  assert.equal(addressOf(req('10.0.1.5', '6.6.6.6, 1.2.3.4:5555')), '1.2.3.4', 'without the port');
   assert.equal(addressOf(req('172.18.0.2', '2001:db8:1:2:aaaa::1')), '2001:db8:1:2');
 });
 

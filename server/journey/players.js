@@ -7,7 +7,8 @@
 // The file:
 //   - WAL with synchronous = FULL: what was answered to a player is on the disk, also after a power cut.
 //   - `PRAGMA user_version` is the schema version, the number of MIGRATIONS applied. Never change a migration that has been live; add one.
-//     They run in one transaction, after a copy of the file as it was (backups/<name>-before-v<n>-<time>.db).
+//     They run in one transaction, after a copy of the file as it was (backups/<name>-before-v<n>-<time>.db; the last KEEP_BEFORE kept,
+//     and no second one of the same contents, so a server that fails and starts again does not fill the disk).
 //   - A copy a day in backups/<name>-<date>.db, the last KEEP_BACKUPS kept (backup()). SQLite makes it (VACUUM INTO), it is checked, and
 //     only then gets its name. Never copy the open file by hand: its newest changes are in the -wal file next to it. (node:sqlite's own
 //     backup() hung or failed in the tests while the same connection was in use.)
@@ -15,6 +16,8 @@
 //     and -shm; never deleted) and the newest good copy takes its place. Without a good copy the store does not open and the file stays
 //     as it is. A file of a newer schema (the server was rolled back) or one that cannot be read is left alone too. openPlayers then
 //     throws, and the server runs without the journey (server/journey/index.js): never with an empty store over somebody's players.
+//   - Opening and copying happen under a lock between processes (<file>.lock, a SQLite lock: it goes with its process), so of several
+//     servers that start at once one restores or migrates and the others open what it made. Playing needs no lock but SQLite's own.
 //
 // A player's token is a secret: only its SHA-256 is in the file, and no error or log line here holds a token.
 // What ranks and deeds give is worked out in change() (settle), so a part that adds points (#270) only adds points.
@@ -27,7 +30,9 @@ import { LOADOUT_PLACES, catalogOf, earned, rankOf } from '../../src/journey/dat
 import { STICKERS, CAMOS } from '../../src/journey/data/looks.js';
 
 export const KEEP_BACKUPS = 7;
+export const KEEP_BEFORE = 3;
 const BUSY_MS = 3000;
+const OPEN_LOCK_MS = 30000; // another server may be restoring or migrating
 const LAST_PARTS = 5; // battles whose parts are kept, for "about 5 battles" on J04l
 
 /** Schema version n is the first n of these. */
@@ -128,10 +133,24 @@ export async function openPlayers(file, { now = Date.now, log = () => {}, catalo
   const inMemory = file === ':memory:';
   const base = path.basename(file, path.extname(file));
   const dir = path.join(path.dirname(file), 'backups');
-  const daily = () => {
-    try { return fs.readdirSync(dir).filter((f) => f.startsWith(`${base}-`) && /^\d{4}-\d\d-\d\d\.db$/.test(f.slice(base.length + 1))).sort(); }
-    catch (err) { if (err.code === 'ENOENT') return []; throw err; }
-  };
+  const daily = () => list(dir, /\.db$/).filter((f) => f.startsWith(`${base}-`) && /^\d{4}-\d\d-\d\d\.db$/.test(f.slice(base.length + 1))).sort();
+
+  const list = (where, pattern) => { try { return fs.readdirSync(where).filter((f) => pattern.test(f)); } catch (err) { if (err.code === 'ENOENT') return []; throw err; } };
+  const unique = () => `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+
+  /** `fn` while no other process opens or copies this store (see the header). What a killed one left half made is removed first. */
+  function locked(ms, fn) {
+    if (inMemory) return fn();
+    const lock = new sqlite.DatabaseSync(`${file}.lock`);
+    try {
+      lock.exec(`PRAGMA busy_timeout = ${ms}; BEGIN EXCLUSIVE`);
+      const mine = path.basename(file);
+      for (const [where, start] of [[path.dirname(file), `${mine}.restore-`], [dir, `${base}-`]]) {
+        for (const f of list(where, /\.tmp(-journal|-wal|-shm)?$/)) if (f.startsWith(start)) fs.rmSync(path.join(where, f), { force: true });
+      }
+      return fn();
+    } finally { lock.close(); }
+  }
 
   function open() {
     const db = new sqlite.DatabaseSync(file);
@@ -146,7 +165,7 @@ export async function openPlayers(file, { now = Date.now, log = () => {}, catalo
   /** Puts the newest good daily copy in the place of the file, which is moved aside. False without a good one. */
   function restore(why) {
     for (const name of daily().reverse()) {
-      const tmp = `${file}.restore`, good = `${file}.good`;
+      const id = unique(), tmp = `${file}.restore-${id}.tmp`, good = `${file}.restore-${id}-good.tmp`;
       try {
         fs.copyFileSync(path.join(dir, name), tmp);
         const aside = `${file}.broken-${stamp(now())}`;
@@ -166,8 +185,15 @@ export async function openPlayers(file, { now = Date.now, log = () => {}, catalo
 
   let db;
   try {
+    if (!inMemory) fs.mkdirSync(path.dirname(file), { recursive: true });
+    locked(OPEN_LOCK_MS, start);
+  } catch (err) {
+    try { db?.close(); } catch { /* it never opened well */ }
+    throw err instanceof StoreError ? err : new StoreError('failed', `${file}: ${err.message}`);
+  }
+
+  function start() {
     if (!inMemory) {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
       const bytes = size(file);
       if (bytes <= 0 && daily().length && !restore(bytes < 0 ? 'the file is gone' : 'the file is empty')) {
         throw new StoreError('broken', `${file} is empty or gone and no copy in ${dir} is good`);
@@ -184,20 +210,27 @@ export async function openPlayers(file, { now = Date.now, log = () => {}, catalo
       db = open();
     }
     migrate();
-  } catch (err) {
-    try { db?.close(); } catch { /* it never opened well */ }
-    throw err instanceof StoreError ? err : new StoreError('failed', `${file}: ${err.message}`);
   }
 
   /** A checked copy of the open database in `copy`. */
   function copyTo(copy) {
-    const tmp = `${copy}.tmp`;
+    const tmp = `${copy.slice(0, -3)}-${unique()}.tmp`;
     fs.mkdirSync(dir, { recursive: true });
-    fs.rmSync(tmp, { force: true });
     try {
       db.prepare('VACUUM INTO ?').run(tmp);
       finishCopy(sqlite, tmp, copy);
     } catch (err) { fs.rmSync(tmp, { force: true }); throw err; }
+  }
+
+  /** The copy before a change of schema; not when the newest one for that version already has the same contents. */
+  function copyBefore(to) {
+    const time = (f) => f.slice(f.indexOf('-', `${base}-before-v`.length) + 1);
+    const copies = () => list(dir, /\.db$/).filter((f) => f.startsWith(`${base}-before-v`)).sort((a, b) => (time(a) < time(b) ? -1 : 1));
+    const last = copies().filter((f) => f.startsWith(`${base}-before-v${to}-`)).at(-1);
+    const copy = path.join(dir, `${base}-before-v${to}-${stamp(now())}.db`);
+    copyTo(copy);
+    if (last && path.join(dir, last) !== copy && fs.readFileSync(path.join(dir, last)).equals(fs.readFileSync(copy))) fs.rmSync(copy);
+    for (const old of copies().slice(0, -KEEP_BEFORE)) fs.rmSync(path.join(dir, old));
   }
 
   function migrate() {
@@ -205,7 +238,7 @@ export async function openPlayers(file, { now = Date.now, log = () => {}, catalo
     if (from > to) throw new StoreError('newer', `${file} has schema ${from}, this server knows ${to}: a newer server made it; it was left as it is`);
     if (from === to) return;
     if (from > 0 && !inMemory) {
-      copyTo(path.join(dir, `${base}-before-v${to}-${stamp(now())}.db`));
+      copyBefore(to);
     }
     transaction(db, () => {
       for (let v = versionOf(db); v < to; v++) db.exec(migrations[v]); // read again: another server may have been first
@@ -351,7 +384,7 @@ export async function openPlayers(file, { now = Date.now, log = () => {}, catalo
     /** The id of the player with this name, whatever its capitals, or null. */
     idByName: (name) => sql.name.get(keyOf(name))?.id ?? null,
     /** Makes today's copy when it is not there yet: its path, or null. Throws when it failed (the old ones stay). */
-    backup: copyToday,
+    backup: () => locked(BUSY_MS, copyToday),
     /** For a part with a table of its own (#269, #270): `db` and a transaction on it. Not for the tables above. */
     db,
     transaction: (fn) => transaction(db, fn),

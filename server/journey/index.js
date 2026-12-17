@@ -31,7 +31,7 @@ export function addressOf(req) {
   const peer = (req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
   const behind = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd])/.test(peer);
   const hop = behind ? String(req.headers?.['x-forwarded-for'] ?? '').split(',').at(-1).trim() : '';
-  const address = hop || peer;
+  const address = (hop || peer).replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1'); // some proxies add the port
   return address.includes(':') ? address.split(':').slice(0, 4).join(':') : address;
 }
 

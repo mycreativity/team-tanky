@@ -5,8 +5,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { openPlayers, MIGRATIONS, KEEP_BACKUPS } from '../server/journey/players.js';
+import { openPlayers, MIGRATIONS, KEEP_BACKUPS, KEEP_BEFORE } from '../server/journey/players.js';
 import { PROGRESS, catalogOf } from '../src/journey/data/progress.js';
 
 const TOKEN = 'secret_token_of_marten', OTHER = 'secret_token_of_raven_';
@@ -225,4 +226,50 @@ test('a path that cannot be used: an error, not a crash', async (t) => {
   const env = place(t);
   fs.mkdirSync(env.file); // a directory in its place
   await assert.rejects(env.start(), { code: 'failed' });
+});
+
+for (const what of ['gone', 'damaged', 'new']) {
+  test(`eight servers start at once, the file is ${what}: all of them open the same players`, async (t) => {
+    const env = place(t);
+    const a = await env.start();
+    const { id } = make(a);
+    a.backup();
+    a.close();
+    if (what === 'damaged') fs.writeFileSync(env.file, 'not a database '.repeat(600)); else fs.rmSync(env.file);
+    if (what === 'new') fs.rmSync(env.copies, { recursive: true });
+    const code = `const { openPlayers } = await import(${JSON.stringify(new URL('../server/journey/players.js', import.meta.url).href)});
+      const s = await openPlayers(${JSON.stringify(env.file)}); s.backup(); console.log(s.read(${JSON.stringify(id)})?.name ?? 'nobody'); s.close();`;
+    const run = () => new Promise((resolve) => {
+      const p = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
+      p.on('close', () => resolve(out.trim()));
+    });
+    assert.deepEqual(await Promise.all(Array.from({ length: 8 }, run)), Array(8).fill(what === 'new' ? 'nobody' : 'Marten'));
+    const files = fs.readdirSync(env.dir, { recursive: true });
+    assert.equal(files.filter((f) => f.includes('.broken-')).length, what === 'damaged' ? 1 : 0, 'what one restored is not moved aside by the next');
+    assert.ok(!files.some((f) => f.includes('.tmp')), files.join());
+  });
+}
+
+test('copies before a schema change: none twice for the same contents, the last three kept', async (t) => {
+  const env = place(t);
+  const a = await env.start();
+  const { id } = make(a);
+  a.close();
+  const copies = () => fs.readdirSync(env.copies).filter((f) => f.includes('-before-v')).length;
+  const fail = async () => { env.t += 1000; await assert.rejects(env.start({ migrations: [...MIGRATIONS, 'SELECT nonsense'] }), { code: 'failed' }); };
+  for (let i = 0; i < 4; i++) await fail();
+  assert.equal(copies(), 1, 'a server that fails and starts again');
+  for (let i = 1; i < 6; i++) {
+    const s = await env.start();
+    s.change(id, (p) => { p.parts = i; });
+    s.close();
+    await fail();
+    assert.equal(copies(), Math.min(i + 1, KEEP_BEFORE));
+  }
+  const newest = fs.readdirSync(env.copies).sort().at(-1);
+  const db = new DatabaseSync(path.join(env.copies, newest), { readOnly: true });
+  assert.equal(db.prepare('SELECT parts FROM players').get().parts, 5);
+  db.close();
 });

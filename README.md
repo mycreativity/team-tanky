@@ -138,7 +138,7 @@ The server remembers players in one SQLite file (`node:sqlite`, part of Node): `
 
 - **Messages:** `src/net/journey_protocol.js` (asks with an answer, pushes, the hangar's welcome); the page's side is `src/journey/link.js`. The server decides everything: a message can only ask for a name, a loadout, a look. Ranks, prices and rewards are in `src/journey/data/progress.js`, the 30 stickers and 12 camos with how each one opens in `src/journey/data/looks.js`.
 - **A change to a player** goes through `players.change(id, fn)` (`server/journey/players.js`): one transaction that reads, changes and writes. A new column or table is a new entry at the end of `MIGRATIONS`; never change one that has been live.
-- **Copies:** once a day `backups/players-<date>.db` next to the file, the last 7 kept, and one before every schema change (`players-before-v<n>-<time>.db`, kept). Never copy the open file by hand: its newest changes are in `players.db-wal`.
+- **Copies:** once a day `backups/players-<date>.db` next to the file, the last 7 kept, and one before every schema change (`players-before-v<n>-<time>.db`, the last 3 kept). Never copy the open file by hand: its newest changes are in `players.db-wal`.
 - **A damaged, empty or missing file:** the server moves it aside as `players.db.broken-<time>` and goes on with the newest good copy. Without a good copy, or with a file of a newer server (a rollback), it leaves the file alone and logs `THE PLAYER JOURNEY IS OFF`: journey pages then say "Back in a moment", the rest of the game runs.
 - **To put a copy back by hand:** stop the server, move `players.db`, `players.db-wal` and `players.db-shm` away together, copy the one from `backups/` to `players.db`, start the server.
 
