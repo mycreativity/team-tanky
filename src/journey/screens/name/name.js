@@ -72,7 +72,8 @@ export default {
     return {
       el,
       mount() {
-        const start = params?.name ?? nameFromStorage(globalThis.localStorage) ?? store.get().player?.name ?? '';
+        const own = store.get().player; // a first name: today's game's name, else the call sign; back from J02b: the name it has now
+        const start = params?.name ?? (own?.setup === 'name' ? nameFromStorage(globalThis.localStorage) ?? own.name : own?.name) ?? '';
         input.value = start;
         field$.input(start, { now: true });
         off = store.on((s) => s.conn, (conn) => { if (conn === 'online') field$.recheck(); });

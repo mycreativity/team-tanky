@@ -15,7 +15,7 @@ import { RETRY_S, LINE, startFraction, updateView, askView, offlineView, percent
 
 const FADE_MS = 450; // the fade of #loading in style.css
 
-export function createOpening({ doc = document, retry = () => {}, ios = false, timers = { set: setInterval, clear: clearInterval } } = {}) {
+export function createOpening({ doc = document, retry = () => {}, ios = false, timers = { set: (fn, ms) => setInterval(fn, ms), clear: (id) => clearInterval(id) } } = {}) {
   const root = doc.getElementById('loading');
   if (!root) return { step() {}, update() {}, ask: async () => true, offline() {}, hide() {}, reset() {}, mode: 'start' };
   root.setAttribute('data-journey-ui', '');

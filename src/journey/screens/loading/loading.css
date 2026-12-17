@@ -33,3 +33,4 @@ html[data-journey] #loading[data-mode="ask"] :is(#loading-bar, #loading-percent,
 html[data-journey] #loading[data-mode="ask"] #loading-line { margin-top: 12px; }
 html[data-journey] #loading #loading-line { max-width: 90vw; }
 @media (max-height: 430px) { html[data-journey] #loading-mark { width: 58px; height: 58px; } html[data-journey] #loading { gap: 0; } }
+html[data-journey] #loading.is-error :is(#loading-percent, #loading-head, #loading-foot, #loading-again, #loading-ask) { display: none; } /* the page's own 'could not be loaded' (index.html) */

@@ -199,7 +199,7 @@ function firstRoute(store) {
   return new Promise((resolve) => {
     const check = () => {
       const o = decide(store.get());
-      if (o.route) { off(); resolve(o.route); } else if (o.wait !== 'loading') opening.offline(o.wait);
+      if (o.route) { off(); resolve(o.route); } else if (o.wait !== 'loading') { opening.offline(o.wait); html.dataset.state ??= 'ready'; } // J00c is a settled view (tools/screenshot.sh waits for a state)
     };
     const off = store.on((s) => `${s.conn}|${s.player?.id ?? ''}|${s.player?.setup ?? ''}`, check);
     check();
@@ -217,7 +217,7 @@ function madeLoading(l) {
 
 function makeHost({ stage, store }) {
   host = createHost({
-    canvas: document.getElementById('view'), params,
+    canvas: document.getElementById('view'), params, audio: audio(), // the one the first tap unlocked
     loading: { step: (t) => loading?.step(t), finish: () => loading?.finish(), fail: (m) => loading?.fail(m) ?? false, show: (t) => loading?.show(t) },
     // connect: link.connect  #269: the battle over the hangar's socket. Today's lobby only seats a connection of its own, so until then
     // the battle opens one (host.connect is not given: connectGame).

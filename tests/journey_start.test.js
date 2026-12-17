@@ -9,6 +9,8 @@ import { updateView, offlineView, askView, needsAsk, startFraction, mb, RETRY_S 
 import { ROOKIE, STATES } from '../src/journey/debug/states.js';
 import { checkName } from '../src/net/journey_protocol.js';
 import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
+import { checkForUpdate, downloadSize } from '../src/platform/live_update.js';
+import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 
 const online = (player) => ({ conn: 'online', player });
 
@@ -220,4 +222,65 @@ test('every look says how to get it, in words, for every rule', () => {
 
 test('every code of this part has a made-up state', () => {
   for (const code of ['J00a', 'J00b', 'J00c', 'J01', 'J02a', 'J02b', 'J02c']) assert.ok(STATES[code], code);
+});
+
+// --- J00b in the live update of the app ---
+
+const LATEST = { bundleId: 'b'.repeat(16), protocol: PROTOCOL_VERSION, minShell: 1, url: 'https://host/app/files' };
+const item = (href, checksum, sizeInBytes) => ({ href, checksum, sizeInBytes });
+const OLD = [item('a.js', '1', 5e6), item('b.js', '2', 5e6), item('c.png', '3', 30e6)];
+const NEW = [item('a.js', '1', 5e6), item('b.js', '9', 8e6), item('c.png', '3', 30e6), item('d.js', '4', 2e6)];
+
+function plugin({ fail = false, events = [] } = {}) {
+  const calls = [];
+  return {
+    calls,
+    async getCurrentBundle() { return { bundleId: 'a'.repeat(16) }; }, async getBlockedBundles() { return { bundleIds: [] }; }, async getVersionCode() { return { versionCode: '1' }; },
+    async addListener(name, fn) { calls.push(['addListener', name]); this.fn = fn; return { remove: async () => { calls.push(['remove']); } }; },
+    async downloadBundle() { calls.push(['downloadBundle']); for (const e of events) this.fn(e); if (fail) throw new Error('no'); },
+    async setNextBundle() { calls.push(['setNextBundle']); },
+  };
+}
+const opts = (LiveUpdate, update, manifest = NEW) => ({
+  LiveUpdate, update, protocol: PROTOCOL_VERSION, base: 'https://host',
+  fetchJson: async (url) => (url.endsWith('latest.json') ? LATEST : manifest), fetchText: async () => JSON.stringify(OLD),
+});
+
+test('J00b: the size is what the new manifest has that the running one has not', async () => {
+  assert.equal(await downloadSize({ fetchJson: async () => NEW, fetchText: async () => JSON.stringify(OLD), url: 'u' }), 10e6, 'b.js changed and d.js is new');
+  assert.equal(await downloadSize({ fetchJson: async () => NEW, fetchText: async () => { throw new Error('no'); }, url: 'u' }), 45e6, 'the running manifest is unknown: all of it');
+  assert.equal(await downloadSize({ fetchJson: async () => { throw new Error('no'); }, fetchText: async () => '[]', url: 'u' }), 0, 'unknown: nothing is asked');
+});
+
+test('J00b: a small download shows its progress and ends; nothing is asked', async () => {
+  const log = [];
+  const LiveUpdate = plugin({ events: [{ downloadedBytes: 4e6, totalBytes: 10e6 }] });
+  const update = { askAbove: 20e6, decided: () => log.push('decided'), confirm: async () => { log.push('asked'); return true; }, begin: (b) => log.push(['begin', b.total]), progress: (p) => log.push(['progress', p.done, p.total]), end: (h) => log.push(['end', h]) };
+  const r = await checkForUpdate(opts(LiveUpdate, update));
+  assert.equal(r.action, 'download');
+  assert.deepEqual(log, ['decided', ['begin', 10e6], ['progress', 4e6, 10e6], ['progress', 10e6, 10e6], ['end', 'done']]);
+  assert.deepEqual(LiveUpdate.calls.map((c) => c[0]), ['addListener', 'downloadBundle', 'remove', 'setNextBundle']);
+});
+
+test('J00b: above 20 MB it asks first; not now downloads nothing; a failed download ends as failed', async () => {
+  const big = [item('a.js', '1', 5e6), item('x.bin', '7', 25e6)];
+  const log = [];
+  let yes = false;
+  const update = { askAbove: 20e6, decided() {}, confirm: async (bytes) => { log.push(['asked', bytes]); return yes; }, begin() {}, progress() {}, end: (h) => log.push(['end', h]) };
+  const declined = plugin();
+  assert.equal((await checkForUpdate(opts(declined, update, big))).action, 'none');
+  assert.deepEqual(log, [['asked', 25e6], ['end', 'declined']]);
+  assert.ok(!declined.calls.some((c) => c[0] === 'downloadBundle'), 'not now: nothing downloaded');
+  yes = true; log.length = 0;
+  const failing = plugin({ fail: true });
+  assert.equal((await checkForUpdate(opts(failing, update, big))).action, 'none');
+  assert.deepEqual(log, [['asked', 25e6], ['end', 'failed']]);
+  assert.ok(failing.calls.some((c) => c[0] === 'remove'), 'the listener is taken off after a failure too');
+});
+
+test('without an `update` the download goes as it always did', async () => {
+  const LiveUpdate = plugin();
+  const r = await checkForUpdate({ LiveUpdate, protocol: PROTOCOL_VERSION, base: 'https://host', fetchJson: async () => LATEST });
+  assert.equal(r.action, 'download');
+  assert.deepEqual(LiveUpdate.calls.map((c) => c[0]), ['downloadBundle', 'setNextBundle']);
 });
