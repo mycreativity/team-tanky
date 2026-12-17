@@ -17,13 +17,12 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch, islandCentre } from '../src/sim/match.js';
 import { pickSite } from '../src/sim/bot_build.js';
-import { HEX_FLAT } from '../src/world/hexgrid.js';
 import { hqOf } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // The hex grid is anchored at the world origin, not at the island centre: a hex's twin lies up to a hex row (HEX_FLAT
 // * sqrt(3) / 2, 8.7 m) off the nearest hex centre; on island_03 the pair is 2.9 m apart.
-const TWIN_GAP = HEX_FLAT * Math.sqrt(3) / 2 / 2;
+const TWIN_GAP = 4.33; // metres, half a row of the old 10 m grid
 
 test('island_03: the computer builds both Workshops on twin hexes behind their HQs, at the start and with the field clear', { skip: '#237: the computer now chooses its HQ site as well; its sites are measured again there' }, async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');

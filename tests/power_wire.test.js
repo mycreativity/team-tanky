@@ -8,7 +8,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { addStructure, damageStructure, footprint, hqOf, structureMaxHp } from '../src/sim/structures.js';
-import { PIECE, damagePiece, joinCable, layTo, mendPiece, networkOf, sidePower, startCable, updatePower, wayLength } from '../src/sim/power.js';
+import { PIECE, damagePiece, joinCable, layTo, mendPiece, networkOf, sidePower, startCable, turnCable, updatePower, wayLength } from '../src/sim/power.js';
 import { decodeFull, decodeSnap, createKnown, encodeFull, encodeSnap, parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createOnlineView } from '../src/net/online_view.js';
 import { createLobby } from '../server/lobby.js';
@@ -277,4 +277,24 @@ test('the panel says what the network uses and makes, or why a building stands s
 test('a damaged Tank Works smokes from its roof, not from the top of its stack', () => {
   const s = { kind: 'tankWorks', x: 0, z: 0, heading: 0, length: 14, width: 12, height: 12.8, hp: 10, built: 1 };
   assert.ok(smokePoints([s], () => 900).every((p) => p.lift < 9));
+});
+
+test('a cable whose way changed while it was laid: the page has the same pieces, ids and network, also when one is cut', () => {
+  const { m, hq } = based(), gun = put(m, 'gunTurret', b0.x, b0.z + 60), c = startCable(m, 0, hq.id, [{ x: 10, z: 10 }, { x: 60, z: 10 }]);
+  layTo(m, c, 25);
+  startCable(m, 0, hq.id, [{ x: 0, z: 0 }, { x: 25, z: 0 }]); // takes the numbers after it
+  turnCable(m, c, [{ x: 10, z: 10 }, { x: 33.7, z: 10 }, { x: 33.7, z: 40 }, { x: 70, z: 40 }]);
+  layTo(m, c, 60); updatePower(m);
+  const page = () => { const f = decodeFull(wire(encodeFull(m, 0))); return { structures: f.structures, cables: f.cables }; };
+  const check = (at) => {
+    const p = page(), got = p.cables.filter((r) => r.id === c.id).flatMap((r) => r.pieces);
+    assert.deepEqual(got.map((k) => [k.id, k.hp, k.live]), c.pieces.map((k) => [k.id, k.hp, k.live]), at);
+    got.forEach((k, i) => assert.ok(Math.hypot(k.x - c.pieces[i].x, k.z - c.pieces[i].z) < 0.2, at));
+    for (const s of [hq, gun]) assert.deepEqual(networkOf(p, p.structures.find((k) => k.id === s.id)), networkOf(m, s), at);
+  };
+  check('being laid');
+  joinCable(m, c, gun.id); updatePower(m);
+  assert.equal(networkOf(m, gun).made, 2);
+  check('joined');
+  for (const k of [1, 6]) { damagePiece(m, c.pieces[k], 1e3); updatePower(m); assert.equal(networkOf(m, gun).made, 0); check(`cut at ${k}`); mendPiece(m, c.pieces[k]); updatePower(m); }
 });

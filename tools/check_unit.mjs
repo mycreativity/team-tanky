@@ -130,7 +130,7 @@ export function kitLimits(tree, group, id) {
   }
   const b = 'tools/blender/kit/buildings.py', one = (k) => Number(tree.text(b).match(new RegExp(`^LIMITS = \\{.*"${k}": (\\d+)`, 'm'))?.[1]) || null;
   if (id === 'workshop') { out[1] ??= one('near') + one('lvl2'); out.nodes.lvl2 = one('lvl2'); out[2] ??= one('far'); out.at ??= tree.at(b, /^LIMITS = /m); }
-  if (/^turret_(gun|rocket)$/.test(id)) { out[1] ??= one('turret'); out[2] ??= one('turret_far'); out.at ??= tree.at(b, /^LIMITS = /m); }
+  if (/^turret_(gun|rocket)$/.test(id)) { out[1] ??= one('turret'); out[2] ??= one('turret_mid'); out.at ??= tree.at(b, /^LIMITS = /m); }
   if (id === 'base_hq') {
     const h = 'tools/blender/kit/base_hq.py', row = tree.text(h).match(/^LIMITS = \(([^)]*)\)/m);
     if (row) { numbers(row[1]).forEach((v, i) => { out[i + 1] ??= v; }); out.at ??= tree.at(h, /^LIMITS = /m); }

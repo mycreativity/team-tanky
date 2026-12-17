@@ -5,8 +5,9 @@
 //     price on the dark foot (or the reason in its place), the name in its aria-label, and a state (cardStateInto): 'ready',
 //     'short' (dimmed, still tappable: the caller gives the refused cue), 'full' (greyed, "Max N") or 'locked' ("Needs
 //     HQ"). A tap on a card picks the kind (onPick), which starts placement and closes the menu.
-//   - Placement: the line "Tap the ground to place the <name>" above the buttons, and [✓] [✗] beside the ghost
-//     (setConfirmAt, CSS px; null hides them): onConfirm, onCancel.
+//   - Placement (#235): the line "Drag the <name>, or tap the ground" above the buttons, and the dock beside the outline
+//     (setPlacement, CSS px; null hides it): the reason the spot is refused in a chip, then [turn] [cancel] [OK], each
+//     DOCK.button px (ui/placing.js; the dock's place is chosen there, clear of the outline): onTurn, onCancel, onConfirm.
 
 import { BUILDINGS, STRUCTURE_MODEL, buyPicture } from '../render/model_files.js';
 import { formatPrice } from './money_format.js';
@@ -18,6 +19,7 @@ export const BUILD_IMAGE = (kind) => buyPicture(BUILDINGS, STRUCTURE_MODEL[kind]
 import { structureName } from './names.js';
 import { describe } from './help.js';
 import { icon } from './icons.js';
+import { DOCK, TURNABLE } from './placing.js';
 
 
 const priceOf = (kind) => RULES.structure?.[kind]?.cost ?? Infinity;
@@ -34,13 +36,13 @@ export function cardStateInto(kind, money, live, out, missing = null, cost = pri
 }
 
 /** The hint line while placing a structure of `kind`. */
-export const placeHint = (kind) => `Tap the ground to place the ${structureName(kind)}`;
+export const placeHint = (kind) => `Drag the ${structureName(kind)}, or tap the ground`;
 
 /**
  * @param {HTMLElement} menu the building menu (buy_panel.js #build-menu): the sheet goes in it, under the units row
  * @param {HTMLElement} layer the buttons' layer (#controls): the line and [✓] [✗]
  */
-export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
+export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTurn = () => {} }) {
   const sheet = document.createElement('div');
   sheet.id = 'build-sheet';
   sheet.setAttribute('role', 'group');
@@ -50,19 +52,22 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
   line.id = 'build-hint';
   line.setAttribute('role', 'status');
   line.hidden = true;
-  const confirm = document.createElement('div');
-  confirm.id = 'build-confirm';
-  confirm.hidden = true;
-  confirm.innerHTML = `<button type="button" class="build-ok" aria-label="Build here" data-own-cue>${icon('check')}</button><button type="button" class="build-cancel" aria-label="Cancel">${icon('close')}</button>`;
-  confirm.querySelector('.build-ok').addEventListener('click', () => onConfirm());
-  confirm.querySelector('.build-cancel').addEventListener('click', () => onCancel());
+  const dock = document.createElement('div');
+  dock.id = 'build-dock';
+  dock.hidden = true;
+  dock.style.width = `${DOCK.w}px`;
+  dock.style.setProperty('--dock-button', `${DOCK.button}px`);
+  dock.innerHTML = `<div class="build-reason" role="status" hidden></div><div class="build-buttons"><button type="button" class="build-turn" aria-label="Turn a quarter (R)" data-own-cue>${icon('rotate')}</button><button type="button" class="build-cancel" aria-label="Cancel">${icon('close')}</button><button type="button" class="build-ok" aria-label="Build here" data-own-cue>${icon('check')}</button></div>`;
+  const reason = dock.querySelector('.build-reason'), turn = dock.querySelector('.build-turn'), okBtn = dock.querySelector('.build-ok');
+  turn.addEventListener('click', () => onTurn());
+  okBtn.addEventListener('click', () => onConfirm());
+  dock.querySelector('.build-cancel').addEventListener('click', () => onCancel());
   menu.appendChild(sheet);
-  layer.append(line, confirm);
+  layer.append(line, dock);
 
   let cards = [], kindsKey = null;
   const _c = { state: 'ready', note: '' };
-  const shown = { sheet: false, hint: '' };
-  let lineTop = false;
+  const shown = { sheet: false, hint: '', bottom: false, dock: false, x: NaN, y: NaN, text: null, tone: null, ok: null, turn: null };
 
   function buildCards() {
     sheet.textContent = '';
@@ -87,7 +92,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
      * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null),
      * `cost(kind)` its price for this side now. Writes the DOM only on change.
      */
-    update({ open = false, placing = null, money = 0, live = () => 0, missing = () => null, cost = priceOf }) {
+    update({ open = false, placing = null, hint: wantHint = true, money = 0, live = () => 0, missing = () => null, cost = priceOf }) {
       const key = Object.keys(STRUCTURES).join();
       if (key !== kindsKey) { kindsKey = key; buildCards(); }
       const sheetOn = cards.length > 0 && open && !placing;
@@ -101,15 +106,27 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
           c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one ${price > 0 ? `for ${formatPrice(price)}` : 'for free'}`}`);
         }
       }
-      const hint = placing ? placeHint(placing) : '';
+      const hint = placing && wantHint ? placeHint(placing) : ''; // until the first drag or tap of this placing
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
-    /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. With the ghost in the lower half of the screen the line moves to the top (.hint-top), so the buttons never sit on its words. */
-    setConfirmAt(p) {
-      confirm.hidden = !p;
-      if (p) confirm.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
-      const top = !!p && p.y > (globalThis.innerHeight ?? 0) / 2; // the line keeps to the half of the screen the two buttons are not in
-      if (top !== lineTop) { lineTop = top; line.classList.toggle('hint-top', top); }
+    /** The hint line at the top of the screen (default) or at the bottom centre, where the outline is not: the caller decides from the outline's box. */
+    setHintSpot(bottom) { if (bottom !== shown.bottom) { shown.bottom = bottom; line.classList.toggle('hint-bottom', bottom); } },
+    /**
+     * The dock at `p` ({x, y} CSS px, its top left; null hides it): `text` the reason the spot is refused or the price ('' hides the line), `tone` its look ('refused' | 'calm' | 'price'),
+     * `ok` whether [OK] may be pressed (it dims otherwise, still tappable: the refused cue), `kind` the kind placed
+     * (a turret has no [turn]). Writes the DOM only on change.
+     */
+    setPlacement(p, text = '', ok = true, kind = null, tone = 'refused') {
+      const on = !!p;
+      if (on !== shown.dock) { shown.dock = on; dock.hidden = !on; }
+      if (!on) return;
+      const x = Math.round(p.x), y = Math.round(p.y);
+      if (x !== shown.x || y !== shown.y) { shown.x = x; shown.y = y; dock.style.transform = `translate(${x}px, ${y}px)`; }
+      if (text !== shown.text) { shown.text = text; reason.textContent = text; reason.hidden = !text; }
+      if (tone !== shown.tone) { shown.tone = tone; reason.dataset.tone = tone; }
+      if (ok !== shown.ok) { shown.ok = ok; okBtn.setAttribute('aria-disabled', String(!ok)); okBtn.dataset.state = ok ? 'ready' : 'refused'; }
+      const t = kind ? TURNABLE(kind) : true;
+      if (t !== shown.turn) { shown.turn = t; turn.hidden = !t; }
     },
   };
 }

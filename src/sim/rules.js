@@ -129,7 +129,7 @@ export const RULES = {
   matchTime: 900, // seconds in a duel (owner, 6 December 2026: 15 minutes)
   duelStart: { salvage: 1, light: 0, heavy: 0 }, // units per side at the start of a match, round its start point (owner, 16 December 2026: one Mule, it places the HQ)
   soot: { factor: 1.3, hq: 14, structure: 8 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's and a destroyed building's scorch radius in metres (permanent, picture only)
-  // Placed buildings (story 09; src/sim/structures.js): the HQ at least `enemyStart` metres from the enemy's start point, every building `minGap` metres
+  // Placed buildings (story 09; src/sim/structures.js): the HQ and a Plant at least `enemyStart` metres from the enemy's start point, every building `minGap` metres
   // clear of other buildings and blocked ground, on ground at most `maxTilt` metres out of level (the view levels a pad), felling the at most `fellMax` pines within `fellMargin` metres of the footprint (a wood refuses), starting at `startShare` of their health and growing to full while they are built.
   // The Mule's jobs (issue #233; src/sim/jobs.js): at most `queueMax` after the one it does; a place still blocked `blockedFor` seconds after it arrived ends the job.
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.

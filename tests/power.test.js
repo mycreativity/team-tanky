@@ -5,11 +5,11 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderAttack, orderBuild, orderBuy, orderContinue, orderJoin, orderMend, orderMove, orderUpgrade, stepMatch } from '../src/sim/match.js';
-import { STRUCTURES, addStructure, damageStructure, footprint, hqOf, sightBoxes, structureMaxHp } from '../src/sim/structures.js';
-import { CABLE_ID, PIECE, cableCost, damagePiece, joinCable, mendCost, networkOf, pieceGap, pieceLine, pieceOf, powered, startCable, updatePower, wayLength } from '../src/sim/power.js';
+import { STRUCTURES, addStructure, canPlace, damageStructure, footprint, hqOf, onWay, sightBoxes, structureMaxHp } from '../src/sim/structures.js';
+import { CABLE_ID, PIECE, cableCost, cablePreview, damagePiece, joinCable, mendCost, networkOf, pieceGap, pieceLine, pieceOf, powered, startCable, updatePower, wayLength } from '../src/sim/power.js';
 import { blast } from '../src/sim/combat.js';
 import { eventVisibleTo, visibleTo } from '../src/sim/vision.js';
-import { powerFor } from '../src/sim/jobs.js';
+import { orderedOf, plannedOf, powerFor } from '../src/sim/jobs.js';
 import { keepStepping, stillAt } from '../src/sim/stepping.js';
 import { readFileSync } from 'node:fs';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -396,6 +396,34 @@ test('the sandbox sleeps with a queue that has no power, and wakes for a mend', 
   assert.equal(m.structures.find((s) => s.kind === 'workshop').build.queue.length, 0, 'the Hare was built');
 });
 
+test('the preview of a cable while placing is the cable the Mule lays, with its price; a short one is free', () => {
+  for (const [dx, dz] of [[40, 20], [12, 0]]) {
+    const m = based(), fp = { kind: 'workshop', ...footprint(level, 'workshop', ...at(dx, dz), 0) }, before = m.money[0];
+    const p = cablePreview(m, 0, 'workshop', fp, plannedOf(m, 0), true);
+    assert.ok(p.ok && p.whole);
+    assert.equal(orderBuild(m, 0, null, 'workshop', ...at(dx, dz)).ok, true);
+    until(m, () => of(m, 'workshop').length, 90);
+    const c = m.cables[0];
+    assert.deepEqual([c.points, c.length], [p.points, p.length]);
+    assert.ok(Math.abs(before - m.money[0] - RULES.structure.workshop.cost - p.cost) < 1 && (dx === 12 ? p.cost === 0 : p.cost > 0), `${p.cost}`);
+  }
+});
+
+test('the preview: straight while it moves, refused without power (the line stays), from an ordered building too, none for a Plant far away', () => {
+  const m = based(), hq = hqOf(m, 0), fp = (kind, dx, dz) => ({ kind, ...footprint(level, kind, ...at(dx, dz), 0) });
+  const quick = cablePreview(m, 0, 'workshop', fp('workshop', 40, 20), [], false);
+  assert.deepEqual([quick.ok, quick.whole, quick.points.length], [true, false, 2]);
+  const first = fp('gunTurret', 10, 24), second = fp('gunTurret', 30, 24);
+  const beside = cablePreview(m, 0, 'gunTurret', second, [first], true);
+  assert.ok(beside.ok && beside.length < 20, 'from the ordered one, not from the HQ');
+  const none = cablePreview(m, 0, 'gunTurret', fp('gunTurret', 50, 24), [first, second], true);
+  assert.deepEqual([none.ok, none.reason, none.cost, none.points.length], [false, 'power', 0, 2], 'the HQ feeds two');
+  assert.deepEqual([cablePreview(m, 0, 'plant', fp('plant', 60, 0), [], true).points, cablePreview(m, 0, 'plant', fp('plant', 4, 0), [], true).cost], [null, 0]);
+  assert.ok(cablePreview(m, 0, 'plant', fp('plant', 4, 0), [], true).points, 'a near one is joined');
+  damageStructure(m, hq, 1e5, null);
+  assert.deepEqual([cablePreview(m, 0, 'workshop', second, [], true).points, cablePreview(m, 0, 'workshop', second, [], true).reason], [null, 'power']);
+});
+
 test('the same orders give the same match, step for step', () => {
   const run = () => {
     const m = based();
@@ -404,4 +432,119 @@ test('the same orders give the same match, step for step', () => {
     return JSON.stringify([m.cables, m.structures, m.tanks, m.money]);
   };
   assert.equal(run(), run());
+});
+
+// ---------- Through the fog (review of #234)
+
+/** An enemy building side 0 has never seen. */
+function hide(m, kind, dx, dz) { const s = put(m, kind, dx, dz, 1); s.seen = [false, true]; return s; }
+/** `run` with every unit and building of side 0 blind, so that only running into a building shows it. */
+function blind(run, metres = 0.1) {
+  const was = { ...RULES.vision };
+  for (const k of Object.keys(was)) if (typeof was[k] === 'number') RULES.vision[k] = metres;
+  try { return run(); } finally { Object.assign(RULES.vision, was); }
+}
+
+test('a hidden enemy building, whole or a ruin, changes nothing in the preview, the order, the way or the price', () => blind(() => {
+  const ask = (hidden) => {
+    const m = based(), fp = footprint(level, 'workshop', ...at(110, 0), 0), far = put(m, 'gunTurret', 110, 40);
+    if (hidden) { hide(m, 'workshop', 50, 0); const ruin = hide(m, 'workshop', 60, 26); damageStructure(m, ruin, 1e5, null); m.events.length = 0; }
+    const place = canPlace(m, 0, 'workshop', fp.x, fp.z, 0), power = powerFor(m, 0, 'workshop', fp).spare, preview = cablePreview(m, 0, 'workshop', fp, orderedOf(m, 0), true);
+    const build = orderBuild(m, 0, null, 'workshop', fp.x, fp.z), t = mule(m), money = m.money[0];
+    until(m, () => t.jobs[0].cable);
+    const way = { points: t.jobs[0].cable.points, cost: t.jobs[0].cable.cost, paid: money - m.money[0] };
+    assert.ok(orderMove(m, 0, [t.id], t.x, t.z + 5).ok);
+    const before = m.money[0], join = orderJoin(m, 0, null, hqOf(m, 0).id, far.id);
+    until(m, () => t.jobs[0].cable);
+    return { place, power, preview, build, way, join, joined: t.jobs[0].cable.points, joinPaid: before - m.money[0] };
+  };
+  const free = ask(false), hidden = ask(true);
+  assert.deepEqual(hidden, free);
+  assert.ok(free.preview.cost > 0 && free.joinPaid > 0);
+  assert.deepEqual(free.way.points, free.preview.points);
+}));
+
+test('hidden buildings that close a place in say nothing either: the order and the price are the same, the Mule finds no way and the job ends', () => blind(() => {
+  const ring = [[-14, 0], [14, 0], [0, -14], [0, 14], [-14, -14], [14, -14], [-14, 14], [14, 14]];
+  const ask = (hidden) => {
+    const m = based(), far = put(m, 'gunTurret', 90, 0), t = mule(m), money = m.money[0];
+    if (hidden) for (const [dx, dz] of ring) hide(m, 'workshop', 90 + dx, dz);
+    const join = orderJoin(m, 0, null, hqOf(m, 0).id, far.id);
+    until(m, () => t.jobs[0].cable);
+    return { m, t, money, told: { join, paid: money - m.money[0], points: t.jobs[0].cable.points } };
+  };
+  const free = ask(false), { m, t, money, told } = ask(true);
+  assert.deepEqual(told, free.told);
+  const end = ended(until(m, () => !t.jobs.length))[0], c = m.cables[0];
+  assert.equal(end.reason, 'unreachable');
+  assert.ok(c.pieces.length > 0 && c.b === null);
+  assert.equal(money - m.money[0], Math.min(told.paid, cableCost(c.pieces.length * PIECE)), 'what lies is paid, at most the price agreed');
+}));
+
+for (const sighted of [false, true]) test(`a Mule that ${sighted ? 'sees' : 'runs into'} a hidden building while laying: the rest alone goes another way, at the price paid`, () => {
+  const run = () => {
+    const m = based(), t = mule(m), foe = hide(m, 'workshop', 60, 0), money = m.money[0];
+    assert.ok(orderBuild(m, 0, null, 'workshop', ...at(130, 0)).ok);
+    until(m, () => m.cables.length);
+    const c = m.cables[0], first = c.points, price = t.jobs[0].cable.cost;
+    assert.equal(onWay(m, first, [foe]).length, 1);
+    if (!sighted) assert.equal(foe.seen[0], false);
+    startCable(m, 1, foe.id, [{ x: 0, z: 0 }, { x: 25, z: 0 }]); // the numbers after this cable's are taken
+    until(m, () => c.points !== first);
+    const there = c.pieces.map((p) => ({ ...p }));
+    assert.equal(foe.seen[0], true);
+    assert.equal(onWay(m, c.points, [foe]).length, 0, 'round it');
+    until(m, () => c.b !== null);
+    assert.ok(c.length > wayLength(first));
+    assert.deepEqual(c.pieces.slice(0, there.length).map((p) => [p.id, p.x0, p.z0, p.x1, p.z1]), there.map((p) => [p.id, p.x0, p.z0, p.x1, p.z1]), 'what lay stays');
+    for (let k = 1; k < c.pieces.length; k++) assert.ok(Math.hypot(c.pieces[k].x0 - c.pieces[k - 1].x1, c.pieces[k].z0 - c.pieces[k - 1].z1) < 1e-6, 'without a gap');
+    const ids = m.cables.flatMap((k) => Array.from({ length: k.count }, (_, i) => (k.pieces[i]?.id ?? k.first + i)));
+    assert.equal(new Set(ids).size, ids.length, 'every piece a number of its own');
+    for (const p of c.pieces) assert.equal(pieceOf(m, p.id), p);
+    assert.equal(money - m.money[0], RULES.structure.workshop.cost + price, 'nothing more is paid');
+    until(m, () => !t.jobs.length);
+    assert.ok(powered(m, of(m, 'workshop')[0]));
+  };
+  blind(run, sighted ? 25 : undefined);
+});
+
+test('a job given up after its cable went round a building: the price of what lies is kept, the rest of what was paid comes back', () => blind(() => {
+  const m = based(), t = mule(m), money = m.money[0];
+  hide(m, 'workshop', 60, 0);
+  orderBuild(m, 0, null, 'workshop', ...at(130, 0));
+  until(m, () => m.cables.length);
+  const c = m.cables[0], first = c.points;
+  until(m, () => c.points !== first && c.pieces.length >= 8);
+  assert.ok(orderMove(m, 0, [t.id], t.x, t.z + 5).ok);
+  assert.equal(money - m.money[0], cableCost(c.pieces.length * PIECE));
+}));
+
+test('a free cable meets a hidden building when it is laid: it goes round, without a price', () => blind(() => {
+  const m = based(), t = mule(m), money = m.money[0], hq = hqOf(m, 0), foe = hide(m, 'gunTurret', 2, 0);
+  assert.ok(orderBuild(m, 0, null, 'gunTurret', ...at(12, 0)).ok);
+  until(m, () => !t.jobs.length);
+  const c = m.cables[0];
+  assert.deepEqual([c.a, c.b, foe.seen[0]], [hq.id, of(m, 'gunTurret')[0].id, true]);
+  assert.equal(onWay(m, c.points.slice(1, -1), [foe]).length, 0);
+  assert.equal(money - m.money[0], RULES.structure.gunTurret.cost);
+}));
+
+test('a Plant keeps off the enemy\'s start as the HQ does', () => {
+  const m = based(), b1 = baseOf(level, 1), away = RULES.build.enemyStart;
+  for (const kind of ['hq', 'plant']) assert.equal(canPlace(m, 0, kind, b1.x - away, b1.z).reason, 'start');
+  assert.notEqual(canPlace(m, 0, 'plant', b1.x - away - 8, b1.z).reason, 'start');
+  assert.notEqual(canPlace(m, 0, 'gunTurret', b1.x - 40, b1.z).reason, 'start', 'a turret may');
+  assert.deepEqual(orderBuild(m, 0, null, 'plant', b1.x - 40, b1.z), { ok: false, reason: 'start' });
+});
+
+test('a mend that waits for money ends at once when another Mule has done it', () => {
+  const { m, c } = remote(), t = mule(m);
+  damagePiece(m, c.pieces[3], 1e3);
+  m.money[0] = -1e6; // no income fills that in this test
+  assert.ok(orderMend(m, 0, [t.id], c.pieces[3].id).ok);
+  steps(m, 1);
+  assert.deepEqual([t.jobs.length, t.jobs[0].wait], [1, 'money']);
+  c.pieces[3].hp = RULES.power.pieceHp; m.cableRev++;
+  stepMatch(m);
+  assert.deepEqual([t.jobs.length, m.money[0] < 0], [0, true]);
 });

@@ -23,7 +23,8 @@ SHARED = "units/_shared"
 # The models with a third match level (#238), as "<group>/<id>": its triangle limit. The twin of src/render/model_files.js LOD3
 # (tests/model_files.test.js keeps the two equal): the game asks for an lod3 file only for these, and the exporters write,
 # limit and verify one only for these.
-LOD3 = {"buildings/tank_works": 1000, "buildings/plant": 900}
+LOD3 = {"units/heavy": 800, "units/light": 800, "units/buggy": 500, "units/mortar": 700, "units/lynx": 800, "units/artillery": 800,
+        "buildings/tank_works": 1000, "buildings/plant": 900, "buildings/turret_gun": 400, "buildings/turret_rocket": 400}
 
 
 # The buildings with a ruin model of their own (#255): the twin of src/render/model_files.js RUINS.

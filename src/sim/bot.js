@@ -1080,7 +1080,8 @@ function segDist(p, a, b) {
   const k = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
   return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k);
 }
-function round(v) { return Math.round(v * 100) / 100; }
+/** To the centimetre; never -0, which JSON would send as 0. */
+function round(v) { return Math.round(v * 100) / 100 + 0; }
 /** The unit vector (dx, dz), or (fx, fz) scaled by `sign` when it has no length. */
 function unit(dx, dz, fx, fz, sign = 1) {
   const l = Math.hypot(dx, dz);

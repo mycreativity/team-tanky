@@ -140,7 +140,7 @@ const E = {
   'soot.factor': 'Size of the scorch mark a destroyed tank leaves, as a multiple of its body radius. Higher: bigger marks. Looks only.',
   'soot.hq': 'Radius in metres of the permanent scorch of a destroyed base. Higher: a bigger burn mark. Looks only.',
   'soot.structure': 'Radius in metres of the scorch a destroyed building leaves. Higher: a bigger burn mark. Looks only.',
-  'build.enemyStart': 'Metres an HQ must keep from the enemy\'s start point, measured from its edge. Higher: no HQ as a forward gun; 0: it may stand anywhere.',
+  'build.enemyStart': 'Metres an HQ and a Plant must keep from the enemy\'s start point, measured from their edge. Higher: no HQ as a forward gun, no power for turrets there; 0: they may stand anywhere.',
   'build.minGap': 'Metres a new building must keep from other buildings and the level\'s blocked ground. Higher: a looser base, more room to drive between buildings.',
   'build.maxTilt': 'Metres of height difference the ground under a new building may have (the picture levels a pad). Higher: more spots on hills.',
   'build.fellMax': 'Most pines a new building may fell around it; more trees (a wood) refuse the spot. 0: no tree is ever cleared.',
