@@ -11,7 +11,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { createTankView } = await import('../src/render/tank_view.js');
 
-function setup(shadows = 'high', withHook = false) {
+function setup(shadows = 'high', withHook = false, buildings = []) {
   const level = fixtureLevel();
   const moverCam = new THREE.OrthographicCamera(), sunCam = new THREE.OrthographicCamera();
   const movers = new Set();
@@ -22,7 +22,7 @@ function setup(shadows = 'high', withHook = false) {
   const hooks = [];
   if (withHook) stage.onRender = (fn) => { hooks.push(fn); return () => hooks.splice(hooks.indexOf(fn), 1); };
   const render = (camera) => { camera.updateMatrixWorld(); for (const fn of hooks) fn(camera); }; // as stage.js: at the start of a render
-  const view = createTankView(stage, level, null);
+  const view = createTankView(stage, level, null, { buildings: () => buildings });
   const x0 = level.minX + 60, z0 = level.minZ + 60;
   const units = (n) => Array.from({ length: n }, (_, i) => {
     const x = x0 + (i % 10) * 9, z = z0 + Math.floor(i / 10) * 9;
@@ -44,6 +44,20 @@ test('pools: the same draw objects for 10 and 60 tanks; every part of every tank
   assert.ok(at10.length <= 8, `${at10.length} pools: two kinds, two sides, hull and top`);
   view.update([], 1);
   assert.equal(drawn().length, 0, 'no tanks: every pool hidden');
+  view.dispose();
+});
+
+test('the outline with an HQ placed (#232): a frame after a render looks for what hides each unit, one standing in the HQ too', () => {
+  const hq = { id: 200000, side: 0, kind: 'hq', x: 0, z: 0, heading: 0, length: 12, width: 16, height: 3.6, built: 1, ruin: false };
+  const { view, units, render, x0, z0 } = setup('high', true, [hq]);
+  hq.x = x0; hq.z = z0; // the first unit stands in it
+  const camera = new THREE.PerspectiveCamera(50, 1.5, 0.5, 2000);
+  camera.position.set(x0 + 40, 120, z0 + 140);
+  camera.lookAt(x0 + 40, 0, z0 + 20);
+  const list = units(8);
+  view.update(list, 1);
+  render(camera);
+  for (let i = 0; i < 4; i++) view.update(list, 1); // each unit has its turn once in four frames
   view.dispose();
 });
 

@@ -6,9 +6,10 @@ import { UNIT_NAMES } from '../src/ui/names.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { STRUCTURE_ID, footprint } from '../src/sim/structures.js';
 import { hqGap } from '../src/sim/hq.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 test('the Lynx is an HQ kind with the spec values', () => {
   assert.equal(KINDS.lynx.code, 7);
@@ -34,9 +35,9 @@ test('the Lynx is an HQ kind with the spec values', () => {
 const level = fixtureLevel();
 const nav = buildNavGrid(level);
 function setup({ seed = 1, tanks = [], structures = [] } = {}) {
-  const m = createMatch(level, nav, { mode: 'duel', seed, opening: false });
+  const m = hqMatch(level, nav, { mode: 'duel', seed });
   m.money = [10000000, 10000000];
-  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000;
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
   m.tanks = tanks.map((t) => createTank(t));
   m.structures.push(...structures);
   m.nextId = 1000;
@@ -65,10 +66,10 @@ test('a Lynx loses to two Jackals', () => {
   }
 });
 
-/** A built, firing enemy Badger as orderPlace makes one (structures.js: the hex footprint, and turret, reload and lock), finished, at full health. */
+/** A built, firing enemy Badger as orderPlace makes one (structures.js: the footprint, and turret, reload and lock), finished, at full health. */
 function builtBadger(x, z) {
   const fp = footprint(level, 'gunTurret', x, z);
-  return { id: STRUCTURE_ID, side: 1, kind: 'gunTurret', ...fp, hp: RULES.structure.gunTurret.hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null, turret: fp.heading, reload: 0, lock: null };
+  return { id: STRUCTURE_ID + 50, side: 1, kind: 'gunTurret', ...fp, hp: RULES.structure.gunTurret.hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null, turret: fp.heading, reload: 0, lock: null };
 }
 /** The point `gap` metres from `b`'s footprint edge (hqGap, the measure both guns use), due west of it. */
 function westOf(b, gap) {

@@ -3,6 +3,7 @@
 // selected markers, and the camera glide.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { STRUCTURE_ID } from '../src/sim/structures.js';
 import {
   createAwareness, edgePoint, slideClear, glideAt, clipInto, inView,
   HIT_LINGER, LOSS_LINGER, MARKER_MAX, MERGE_PX, KINDS,
@@ -200,20 +201,20 @@ test('the glide eases out from the start to the target without overshoot', () =>
 
 test('an own HQ hit raises an hq marker at the HQ when it is out of view; an enemy HQ hit raises none; hit kind keeps priority', () => {
   const aw = createAwareness();
-  const hq = (id, x, z) => ({ type: 'hit', id, x, z, damage: 20, hp: 100 });
-  let m = frame(aw, { now: 1, events: [hq(-1, FX - 3 * HW, FZ)] });
+  const hq = (side, x, z) => ({ type: 'hit', id: STRUCTURE_ID + side, side, kind: 'hq', x, z, damage: 20, hp: 100 });
+  let m = frame(aw, { now: 1, events: [hq(0, FX - 3 * HW, FZ)] });
   assert.equal(m.length, 1);
   assert.equal(m[0].kind, 'hq');
   near(m[0], { x: 30, y: 200 }, 'left edge');
   assert.equal(m[0].pulse, true);
   assert.equal(frame(aw, { now: 2 }).length, 1, 'it lingers');
   assert.equal(frame(aw, { now: 1 + HIT_LINGER + 0.1 }).length, 0, 'and goes');
-  assert.equal(frame(createAwareness(), { now: 1, events: [hq(-2, FX - 3 * HW, FZ)] }).length, 0, 'the enemy HQ (side 0 viewer)');
-  assert.equal(frame(createAwareness(), { now: 1, events: [{ ...hq(-1, FX - 3 * HW, FZ), damage: 0 }] }).length, 0, 'a shell on the ruin');
-  assert.equal(frame(createAwareness(), { now: 1, events: [hq(-1, FX, FZ)] }).length, 0, 'in view: nothing');
+  assert.equal(frame(createAwareness(), { now: 1, events: [hq(1, FX - 3 * HW, FZ)] }).length, 0, 'the enemy HQ (side 0 viewer)');
+  assert.equal(frame(createAwareness(), { now: 1, events: [{ ...hq(0, FX - 3 * HW, FZ), damage: 0 }] }).length, 0, 'a shell on the ruin');
+  assert.equal(frame(createAwareness(), { now: 1, events: [hq(0, FX, FZ)] }).length, 0, 'in view: nothing');
   assert.ok(KINDS.indexOf('hit') < KINDS.indexOf('hq') && KINDS.indexOf('hq') < KINDS.indexOf('lost'));
   const aw2 = createAwareness();
-  m = frame(aw2, { now: 1, units: [tank(1, FX + 3 * HW, FZ)], events: [hq(-1, FX + 3 * HW, FZ), { type: 'hit', id: 1 }] });
+  m = frame(aw2, { now: 1, units: [tank(1, FX + 3 * HW, FZ)], events: [hq(0, FX + 3 * HW, FZ), { type: 'hit', id: 1 }] });
   assert.equal(m.length, 1, 'merged');
   assert.equal(m[0].kind, 'hit', 'the tank under fire wins the merged marker');
 });

@@ -8,7 +8,7 @@ export function giveWorkshop(m, side, { level = 1, prefer = 'behind' } = {}) {
   m.money[side] = 1e6;
   const o = pickSite(m, side, 'workshop', prefer);
   if (!o) throw new Error('giveWorkshop: no site for a workshop');
-  const r = orderPlace(m, side, 'workshop', o.x, o.z);
+  const r = orderPlace(m, side, 'workshop', o.x, o.z, o.dir);
   m.money[side] = money;
   if (!r.ok) throw new Error(`giveWorkshop: refused ${r.reason}`);
   const s = m.structures.find((k) => k.id === r.id);

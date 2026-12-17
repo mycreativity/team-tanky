@@ -9,13 +9,14 @@ import { createMatch } from '../src/sim/match.js';
 import { createLobby } from '../server/lobby.js';
 import { parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
 function setup() {
   const env = { sent: new Map(), closed: [], t: 0 };
   env.lobby = createLobby({
-    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }),
+    createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
     random: () => 0, now: () => env.t, send: (conn, msg) => { env.sent.get(conn)?.push(msg); return true; }, defaultLevel: 'fixture',
     closeConn: (conn) => env.closed.push(conn),
   });
@@ -30,8 +31,8 @@ function setup() {
   return env;
 }
 
-test('PROTOCOL_VERSION is 8 (2: money x1000; 3: the Scorpion and the serial in the tank tuple; 4: story 01, fire only at seen ground; 5: issue #114, snaps send routes, structures and build queues only on a change; 6: issue #139, the lob flag in the shell tuple; 7: issue #160, auto-fire and target ids; 8: issue #169, the rank in the tank tuple); a hello without v is protocol 1', () => {
-  assert.equal(PROTOCOL_VERSION, 8);
+test('PROTOCOL_VERSION is 10 (2: money x1000; 3: the Scorpion and the serial in the tank tuple; 4: story 01, fire only at seen ground; 5: issue #114, snaps send routes, structures and build queues only on a change; 6: issue #139, the lob flag in the shell tuple; 7: issue #160, auto-fire and target ids; 8: issue #169, the rank in the tank tuple; 9: issue #231, no aiming: the fire order and its events are gone; 10: issue #232, the HQ is a building and a place order has a direction); a hello without v is protocol 1', () => {
+  assert.equal(PROTOCOL_VERSION, 10);
   assert.equal(parseClientMessage('{"type":"hello"}').v, 1);
   assert.equal(parseClientMessage('{"type":"hello","v":2}').v, 2);
   assert.equal(parseClientMessage('{"type":"hello","v":"2"}').v, 1);

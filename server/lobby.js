@@ -61,10 +61,7 @@
 // story 09) the same, by orderPlace (which runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
 // The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
 // `place`: the page would take that for a refused placement and reopen placement mode).
-// Story 01, the Scorpion: {type: 'fire', ids, x, z} or {type: 'fire', ids, target} (issue #160: a manual target) by orderFire (the point
-// on the island, in the side's own vision right now, between minRange and range: the refusal tells only what the player knows), refused
-// 'island' | 'fog' | 'range' as {type: 'refused', reason, fire: true, x, z} (a target: {..., target} in place of x, z); {type: 'deploy', ids, on} by orderDeploy, never answered;
-// {type: 'auto', ids, on: true} also puts its Scorpions back on auto-fire (orderAutoFire, [Auto]). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
+// Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
@@ -129,11 +126,12 @@
 
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy, orderAutoFire, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
+import { hqOf } from '../src/sim/structures.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 import { randomProfile } from '../src/net/profile.js';
 
@@ -322,7 +320,7 @@ export function createLobby({
         seed: match.seed, duration: Math.round(match.time * 10) / 10, moneyScale: MONEY_SCALE, // issue #32: money fields x1000 since this marker (older records: 1)
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
-          player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
+          player: seats[s]?.bot ? 'bot' : 'human', hq: hqOf(match, s)?.hp ?? 0, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
           salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0, turretKills: st[s].turretKills ?? 0,
           workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null, hqLostAt: st[s].hqLostAt ?? null,
@@ -453,22 +451,18 @@ export function createLobby({
       if (!r.ok && w && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: w.x, z: w.z });
     } else if (o.type === 'auto') {
       orderAuto(match, c.side, o.ids, o.on);
-      if (o.on) orderAutoFire(match, c.side, o.ids); // issue #160: [Auto] for a Scorpion
     }
     else if (o.type === 'repair') orderRepair(match, c.side, o.ids);
     else if (o.type === 'upgrade') {
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
-    } else if (o.type === 'fire') { // story 01: a Scorpion volley at a ground point its side sees now (artillery.js checks island, fog and range)
-      const r = orderFire(match, c.side, o.ids, o.x, o.z, o.target ?? null);
-      if (!r.ok && (r.reason === 'island' || r.reason === 'fog' || r.reason === 'range')) send(conn, { type: 'refused', reason: r.reason, fire: true, ...(o.target === undefined ? { x: o.x, z: o.z } : { target: o.target }) });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
     else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
-      const r = orderPlace(match, c.side, o.kind, o.x, o.z);
-      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z });
+      const r = orderPlace(match, c.side, o.kind, o.x, o.z, o.dir);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z, dir: o.dir });
     } else {
       const foe = match.tanks.find((k) => k.id === o.target);
-      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (the HQ stays targetable; orderAttack refuses an unseen building itself)
+      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (orderAttack refuses an unseen building itself)
       orderAttack(match, c.side, o.ids, o.target);
     }
   }
@@ -571,7 +565,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'upgrade' || msg.type === 'fire' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'upgrade' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

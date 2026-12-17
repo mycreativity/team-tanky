@@ -67,7 +67,7 @@ export function createVoice({ play, length = () => 2, enabled = () => true, now 
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'ended') return;
-        if (e.type === 'hit') { if (e.id === -1 - side && e.damage > 0) got.add('base_attack'); continue; }
+        if (e.type === 'hit') { if (e.kind === 'hq' && e.side === side && e.damage > 0) got.add('base_attack'); continue; }
         if (e.side !== side) continue;
         if (e.type === 'queued') got.add('build_started');
         else if (e.type === 'built') got.add('unit_ready');

@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { buildNavGrid, nearestDrivable, regionAt, relabelRegions, blockCircle, TANK_RADIUS, WATER_LEVEL, cellIndex } from '../src/world/navgrid.js';
+import { blockBases, buildNavGrid, nearestDrivable, regionAt, relabelRegions, blockCircle, TANK_RADIUS, WATER_LEVEL, cellIndex } from '../src/world/navgrid.js';
 import { baseDistance, sampleHeight, SCRAP_FILE, SCRAP_KINDS, GROUND } from '../src/world/level.js';
 import { findNavPath, uphillFactor } from '../src/sim/navpath.js';
 import { doorPlane } from '../src/sim/doors.js';
@@ -71,7 +71,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Where a loaded salvage tank turns in for `side`'s salvage door (salvage.js goHome), on the grid. */
 export function approachPoint(level, nav, side) {
-  const site = level.baseSites.find((s) => s.side === side), p = doorPlane(site, SALVAGE_DOOR);
+  const site = level.baseSites.find((s) => s.side === side), p = doorPlane({ ...site, kind: 'hq' }, SALVAGE_DOOR);
   const a = { x: p.x + p.nx * APPROACH, z: p.z + p.nz * APPROACH };
   const near = nearestDrivable(nav, a.x, a.z, 6) ?? a;
   return nearestDrivable(nav, near.x, near.z, 6, regionAt(nav, near.x, near.z)) ?? near;
@@ -116,7 +116,8 @@ const pathWeight = (level, x, z) => {
 
 /** Everything the checks and the generator share about a level: grid, doors, time fields, bridges. */
 export function context(level) {
-  const nav = buildNavGrid(level);
+  const nav = blockBases(buildNavGrid(level), level.baseSites); // with an HQ a side where the level suggests one
+  relabelRegions(nav);
   const door = [0, 1].map((s) => approachPoint(level, nav, s));
   const field = door.map((d) => timeField(nav, d));
   const bridges = level.props.filter((p) => String(p.kind).startsWith('bridge'));

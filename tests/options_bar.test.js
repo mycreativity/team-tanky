@@ -49,32 +49,27 @@ test('a tap toggles to the opposite of the current state for all applicable ids'
   assert.equal(toggleTarget(on), false);
 });
 
-test('the Scorpion (story 01, issue #160): [Deploy] on while deploying or deployed and then labelled [Fold]; [Fire] is gone, [Auto] shows deploying or deployed and is lit on auto-fire; its line; the Rocket rack on a level-2 Workshop', () => {
-  const arty = (id, deploy, extra = {}) => ({ id, kind: 'artillery', hp: RULES.artillery.hp, deploy, unfold: 0, reload: 0, fire: null, ...extra });
+test('the Scorpion (story 01, issue #231): [Deploy] on while deploying or deployed and then labelled [Fold]; no [Fire], no [Auto]; its line; the Rocket rack on a level-2 Workshop', () => {
+  const arty = (id, deploy, extra = {}) => ({ id, kind: 'artillery', hp: RULES.artillery.hp, deploy, unfold: 0, reload: 0, ...extra });
   const ids = (b) => b.map((x) => x.id);
-  assert.deepEqual(ids(optionButtons([arty(1, 0), light(2)])), ['deploy'], 'packed: no [Fire], no [Auto]');
+  assert.deepEqual(ids(optionButtons([arty(1, 0), light(2)])), ['deploy'], 'packed: only [Deploy]');
   assert.ok(!OPTION_DEFS.some((d) => d.id === 'fire'), '[Fire] is gone');
-  assert.deepEqual(ids(optionButtons([arty(1, 1)])), ['deploy', 'autoFire']);
-  assert.deepEqual(ids(optionButtons([arty(1, 3)])), ['deploy'], 'folding: no [Auto]');
+  assert.ok(!OPTION_DEFS.some((d) => d.id === 'autoFire'), '[Auto] is gone: it fires by itself');
+  assert.deepEqual(ids(optionButtons([arty(1, 1)])), ['deploy']);
+  assert.deepEqual(ids(optionButtons([arty(1, 3)])), ['deploy']);
   assert.equal(optionButtons([arty(1, 0)])[0].on, false);
   assert.equal(optionButtons([arty(1, 2)])[0].on, true);
   assert.equal(optionButtons([arty(1, 1), arty(2, 0)])[0].on, false, 'one packed: off');
   assert.deepEqual([0, 1, 2, 3].map((d) => optionButtons([arty(1, d)])[0].label), ['Deploy', 'Fold', 'Fold', 'Deploy'], 'the issue\'s [Deploy/Fold]: Fold while deploying or deployed, Deploy while packed or folding');
   assert.equal(optionButtons([arty(1, 2), arty(2, 0)])[0].label, 'Deploy', 'one packed: Deploy');
-  const auto = (u) => optionButtons([u])[1];
-  assert.deepEqual([auto(arty(1, 2)).label, auto(arty(1, 2)).on, auto(arty(1, 2)).ids], ['Auto', true, [1]], 'lit on auto-fire');
-  assert.equal(auto(arty(1, 2, { fire: { x: 300, z: 140 } })).on, false, 'a manual target: not lit; a tap clears it');
-  assert.equal(auto(arty(1, 2, { fire: { id: 5, kind: 'heavy' } })).on, false);
   assert.equal(artilleryStatus(arty(1, 1, { unfold: 0.4 })), 'Deploying 40 %');
   assert.equal(artilleryStatus(arty(1, 2)), 'Auto');
-  assert.equal(artilleryStatus(arty(1, 2, { fire: { id: 5, kind: 'heavy' } })), 'Target: Bison');
-  assert.equal(artilleryStatus(arty(1, 2, { fire: { id: 1000005, kind: 'workshop' } })), 'Target: Workshop');
-  assert.equal(artilleryStatus(arty(1, 2, { fire: { id: -2, kind: 'hq' } })), 'Target: HQ');
-  assert.equal(artilleryStatus(arty(1, 2, { fire: { x: 300, z: 140 } })), 'Target: ground');
   assert.equal(artilleryStatus(arty(1, 2, { reload: 11.2 })), 'Auto · Reloading 12 s');
   assert.equal(artilleryStatus(arty(1, 3)), 'Folding');
   assert.equal(artilleryStatus(arty(1, 2, { volley: { left: 1 } })), 'Auto · Firing');
-  assert.equal(artilleryStatus(arty(1, 2), 'Scout it first: fire only at ground you see'), 'Scout it first: fire only at ground you see', 'a refused tap\'s reason');
+  assert.equal(artilleryStatus(arty(1, 2, { wait: 'fast', reload: 5 })), 'Waiting: targets too fast', 'only fast drivers in range: it says why it is quiet');
+  assert.equal(artilleryStatus(arty(1, 2, { wait: 'none' })), 'Auto', 'nothing in range');
+  assert.equal(artilleryStatus(arty(1, 2, { wait: null, reload: 3.2 })), 'Auto · Reloading 4 s');
   assert.equal(artilleryStatus(light(1)), '');
   const ws = (level, upgrade = 0) => ({ id: 9, kind: 'workshop', building: true, level, built: 1, upgrade });
   assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`]]);
@@ -102,9 +97,9 @@ test('issue #106: an action tile shows an icon and a short word, or the price of
   assert.deepEqual(optionTile(repair), { icon: 'repair', text: formatPrice(repair.price) });
   assert.deepEqual(optionTile(optionButtons([{ id: 2, kind: 'salvage', hp: RULES.salvage.hp, auto: true }])[0]), { icon: 'auto', text: 'Auto' });
   const arty = (deploy) => ({ id: 3, kind: 'artillery', hp: RULES.artillery.hp, deploy });
-  const tiles = (u, ctx) => optionButtons([u], OPTION_DEFS, ctx).map(optionTile);
+  const tiles = (u) => optionButtons([u], OPTION_DEFS).map(optionTile);
   assert.deepEqual(tiles(arty(0)), [{ icon: 'deploy', text: 'Deploy' }]);
-  assert.deepEqual(tiles(arty(2)), [{ icon: 'fold', text: 'Fold' }, { icon: 'auto', text: 'Auto' }], 'issue #160: [Auto] in place of [Fire]');
+  assert.deepEqual(tiles(arty(2)), [{ icon: 'fold', text: 'Fold' }]);
   const ws = { id: 9, building: true, kind: 'workshop', level: 1, built: 1, upgrade: 0, hp: 100 };
   assert.deepEqual(optionTile(optionButtons([ws])[0]), { icon: 'upgrade', text: formatPrice(RULES.structure.workshop.upgradeCost) });
   assert.deepEqual(optionTile({ id: 'hold', label: 'Hold', on: false }), { icon: null, text: 'Hold' }, 'an option without a look: its label');
@@ -128,10 +123,10 @@ test('issue #169: the chevrons show over whichever line the one selected unit ha
     const parent = el();
     const bar = createOptionsBar(parent, { onToggle() {} });
     const status = parent.children[0];
-    bar.update([{ id: 1, side: 0, kind: 'artillery', hp: 90, serial: 14, rank: 2, deploy: 2, reload: 0, fire: null }], 1e6);
+    bar.update([{ id: 1, side: 0, kind: 'artillery', hp: 90, serial: 14, rank: 2, deploy: 2, reload: 0 }], 1e6);
     assert.equal(status.dataset.rank, '2');
     assert.doesNotMatch(status.textContent, /Rank/, 'the Scorpion\'s own line, with the chevrons over it');
-    bar.update([{ id: 1, side: 0, kind: 'artillery', hp: 90, serial: 14, rank: 0, deploy: 2, reload: 0, fire: null }], 1e6);
+    bar.update([{ id: 1, side: 0, kind: 'artillery', hp: 90, serial: 14, rank: 0, deploy: 2, reload: 0 }], 1e6);
     assert.equal(status.dataset.rank, undefined);
   } finally {
     globalThis.document = saved;

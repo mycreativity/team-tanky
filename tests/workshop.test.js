@@ -10,15 +10,17 @@ import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
-import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderBuy } from '../src/sim/match.js';
 import { pendingCount } from '../src/sim/build.js';
-import { WORKSHOP_DOORS, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
-import { orderRepair, repairDoor, repairDoorFor } from '../src/sim/repair.js';
-import { APRON, DOOR_OUT, STRUCTURES, canPlace, candidateHexes, footprint, damageStructure, orderPlace, orderUpgrade, structureMaxHp, workshopLevel } from '../src/sim/structures.js';
+import { WORKSHOP_DOORS, doorIndex, doorPlane, doorWanted } from '../src/sim/doors.js';
+import { orderRepair, repairDoorFor } from '../src/sim/repair.js';
+import { APRON, DOOR_OUT, STRUCTURES, canPlace, footprint, damageStructure, orderPlace, orderUpgrade, structureMaxHp, workshopLevel } from '../src/sim/structures.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
+import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { stepUntil } from './helpers/queue.js';
+import { beside, hqMatch, hqOf } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -26,14 +28,14 @@ before(async () => { level = await loadLevelFromDisk(ROOT, 'valley_01'); });
 afterEach(() => { delete KINDS.testArty; });
 
 const fresh = () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   m.money = [1e7, 1e7];
   return m;
 };
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
-test('the table: a 14 x 12 x 5 Workshop, one per side, by the HQ; the Bison is bought there at level 1; every kind needs level 1 or 2', () => {
-  assert.deepEqual(STRUCTURES.workshop, { length: 14, width: 12, height: 5, cap: 1, near: ['hq'], vision: true, vital: true });
+test('the table: a 14 x 12 x 5 Workshop, one per side, after the HQ; the Bison is bought there at level 1; every kind needs level 1 or 2', () => {
+  assert.deepEqual(STRUCTURES.workshop, { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true, vital: true });
   assert.deepEqual(RULES.structure.workshop, { hp: 900, cost: 300000, buildTime: 30, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20 });
   assert.equal(RULES.vision.workshop, 40);
   assert.equal(KINDS.heavy.buyAt, 'workshop');
@@ -53,24 +55,24 @@ test('a Bison without a finished Workshop is refused \'locked\' (nothing changes
   assert.ok(orderBuy(m, 0, 'heavy').ok);
   assert.ok(orderBuy(m, 0, 'light').ok);
   assert.deepEqual(ws.build.queue, ['heavy']);
-  assert.deepEqual(m.build[0].queue, ['light']);
+  assert.deepEqual(hqOf(m, 0).build.queue, ['light']);
   assert.equal(pendingCount(m, 0), 2);
   const built = {};
-  const flags = newDoorFlags(), byWs = new Map();
+  const flags = new Map(), hq = hqOf(m, 0);
   let hqDoorForBison = false, wsDoor = false;
   stepUntil(m, () => {
     for (const e of drainEvents(m)) if (e.type === 'built') built[e.kind] = { at: m.time, t: m.tanks.find((k) => k.id === e.id) };
-    doorWanted(m.tanks, flags, byWs);
+    doorWanted(m.tanks, flags);
     const bison = built.heavy?.t;
-    if (bison?.exit && flags[0] && !m.tanks.some((k) => k.kind === 'light' && k.exit)) hqDoorForBison = true;
-    if (byWs.get(ws.id)?.[0]) wsDoor = true;
+    if (bison?.exit && flags.get(hq.id)?.[0] && !m.tanks.some((k) => k.kind === 'light' && k.exit)) hqDoorForBison = true;
+    if (flags.get(ws.id)?.[0]) wsDoor = true;
     return built.heavy && built.light && !built.heavy.t.exit;
   }, 40);
   assert.ok(Math.abs(built.light.at - RULES.buildTime.light) < 0.1, 'the Jackal on its own clock');
   assert.ok(Math.abs(built.heavy.at - RULES.buildTime.heavy) < 0.1, 'the Bison in parallel, not after it');
   assert.ok(wsDoor, 'the Workshop\'s build door opened');
   assert.ok(!hqDoorForBison, 'the HQ\'s door did not open for the Bison');
-  const t = built.heavy.t, d = doorPlane(ws, 0, 'workshop');
+  const t = built.heavy.t, d = doorPlane(ws, 0);
   assert.ok(baseDistance(ws, t.x, t.z) >= RULES.heavy.bodyRadius - 1e-6, 'it stands outside the Workshop');
   assert.ok((t.x - d.x) * d.nx + (t.z - d.z) * d.nz > 0, 'in front of its build door');
   // The cap: live plus both queues.
@@ -176,9 +178,9 @@ test('the upgrade: refusals in order, the price at once, 20 s, the Bison queue k
 
 test('repair: a damaged Bison goes to the Workshop\'s repair door, a Jackal to the HQ\'s; a Bison without a Workshop is refused; a fallen Workshop puts a mending Bison out', () => {
   const m = fresh();
-  const site = level.baseSites[0];
-  const bison = createTank({ id: m.nextId++, side: 0, kind: 'heavy', x: site.x + 25, z: site.z, heading: 0 });
-  const jackal = createTank({ id: m.nextId++, side: 0, kind: 'light', x: site.x + 25, z: site.z + 10, heading: 0 });
+  const hq = hqOf(m, 0);
+  const bison = createTank({ id: m.nextId++, side: 0, kind: 'heavy', ...beside(hq, 25), heading: hq.heading });
+  const jackal = createTank({ id: m.nextId++, side: 0, kind: 'light', ...beside(hq, 25, 10), heading: hq.heading });
   bison.hp = 100; jackal.hp = 50;
   m.tanks.push(bison, jackal);
   assert.deepEqual(orderRepair(m, 0, [bison.id]), { ok: false, reason: 'invalid' }, 'no Workshop');
@@ -186,16 +188,14 @@ test('repair: a damaged Bison goes to the Workshop\'s repair door, a Jackal to t
   assert.equal(bison.repair, null);
   assert.ok(jackal.repair);
   const ws = giveWorkshop(m, 0);
-  assert.deepEqual(repairDoorFor(m, jackal), repairDoor(m, 0));
-  assert.deepEqual(repairDoorFor(m, bison), doorPlane(ws, 1, 'workshop'));
+  assert.deepEqual(repairDoorFor(m, jackal), doorPlane(hq, doorIndex('hq', 'repair')));
+  assert.deepEqual(repairDoorFor(m, bison), doorPlane(ws, 1));
   assert.ok(orderRepair(m, 0, [bison.id]).ok);
   assert.equal(bison.repair.building, ws.id);
   assert.equal(bison.repair.k, 0, 'the Jackal at the HQ does not count in the Workshop\'s queue');
   stepUntil(m, () => bison.exit?.fix, 120);
   assert.ok(bison.exit?.fix, 'mending inside');
   assert.equal(bison.exit.building, ws.id);
-  const byWs = new Map();
-  doorWanted(m.tanks, newDoorFlags(), byWs);
   const hp = bison.hp;
   damageStructure(m, ws, 1e6, null);
   stepUntil(m, () => !bison.exit, 20);
@@ -206,13 +206,13 @@ test('repair: a damaged Bison goes to the Workshop\'s repair door, a Jackal to t
 test('the door apron: a building cannot stand in front of the Workshop\'s build or repair door', () => {
   const m = fresh();
   const ws = giveWorkshop(m, 0);
-  STRUCTURES.test = { length: 4, width: 4, height: 3, cap: 4, near: ['hq', 'workshop'], vision: false };
+  STRUCTURES.test = { length: 4, width: 4, height: 3, cap: 4, needs: 'hq', vision: false };
   RULES.structure.test = { hp: 100, cost: 10, buildTime: 1 };
   try {
     for (let i = 0; i < WORKSHOP_DOORS.length; i++) {
-      const d = doorPlane(ws, i, 'workshop');
+      const d = doorPlane(ws, i);
       const x = d.x + d.nx * (DOOR_OUT + 4), z = d.z + d.nz * (DOOR_OUT + 4);
-      assert.ok(!canPlace(m, 0, 'test', x, z), `door ${WORKSHOP_DOORS[i].name}`);
+      assert.equal(canPlace(m, 0, 'test', x, z).reason, 'door', `door ${WORKSHOP_DOORS[i].name}`);
     }
     assert.ok(APRON > 0);
   } finally { delete STRUCTURES.test; delete RULES.structure.test; }
@@ -220,20 +220,18 @@ test('the door apron: a building cannot stand in front of the Workshop\'s build 
 
 test('the door apron the other way: a new Workshop\'s own doors may not face an own building, a known enemy one or any ruin', () => {
   const m = fresh();
-  const h = candidateHexes(m, 0, 'workshop').find((c) => canPlace(m, 0, 'workshop', c.x, c.z, { connect: false }));
-  assert.ok(h, 'a free hex');
-  const fp = footprint(m.level, 'workshop', h.x, h.z);
+  const at = pickSite(m, 0, 'workshop'), fp = { kind: 'workshop', ...footprint(m.level, 'workshop', at.x, at.z, at.dir) };
+  const hqs = m.structures;
   for (let i = 0; i < WORKSHOP_DOORS.length; i++) {
-    const d = doorPlane({ ...fp, side: 0 }, i, 'workshop');
+    const d = doorPlane(fp, i);
     const x = d.x + d.nx * (DOOR_OUT + 4), z = d.z + d.nz * (DOOR_OUT + 4);
-    const block = (o) => { m.structures = [{ id: 299999, side: 0, kind: 'test', x, z, heading: 0, length: 4, width: 4, height: 3, hp: 1, built: 1, ruin: false, seen: [true, false], ...o }]; return canPlace(m, 0, 'workshop', h.x, h.z, { connect: false }); };
+    const block = (o) => { m.structures = [...hqs, { id: 299999, side: 0, kind: 'test', x, z, heading: 0, length: 4, width: 4, height: 3, hp: 1, built: 1, ruin: false, seen: [true, false], ...o }]; return canPlace(m, 0, 'workshop', at.x, at.z, at.dir, { connect: false }).ok; };
     const name = WORKSHOP_DOORS[i].name;
     assert.ok(!block({}), `${name}: an own building`);
     assert.ok(!block({ side: 1, seen: [true, true] }), `${name}: a known enemy building`);
     assert.ok(!block({ side: 1, ruin: true, hp: 0, seen: [true, true] }), `${name}: a ruin`);
     assert.ok(block({ side: 1, seen: [false, true] }), `${name}: an enemy building it never saw does not refuse (no fog oracle)`);
   }
-  m.structures = [];
 });
 
 test('protocol: buildWs, exit[4], refused locked, the structure level and upgrade, the client upgrade, the upgraded event hidden from an enemy that never saw it', () => {
@@ -266,7 +264,7 @@ test('protocol: buildWs, exit[4], refused locked, the structure level and upgrad
 
 test('stats: workshopAt and workshopL2At from the events', () => {
   const m = fresh();
-  assert.ok(orderPlace(m, 0, 'workshop', ...(() => { const s = giveWorkshop(fresh(), 0); return [s.x, s.z]; })()).ok);
+  assert.ok(orderPlace(m, 0, 'workshop', ...(() => { const s = giveWorkshop(fresh(), 0); return [s.x, s.z, s.dir]; })()).ok);
   stepUntil(m, () => m.stats[0].workshopAt !== null, 40);
   assert.ok(Math.abs(m.stats[0].workshopAt - RULES.structure.workshop.buildTime) < 0.2);
   KINDS.testArty = { ...KINDS.heavy, needLevel: 2 };

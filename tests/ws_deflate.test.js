@@ -9,11 +9,12 @@ import zlib from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { createKnown, decodeSnap, encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { WS_DEFLATE } from '../server/ws_deflate.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
@@ -37,7 +38,7 @@ async function roundTrip(messages) {
 
 test('a snap sequence over a real WebSocket arrives whole and decodes to the same tank states, in fewer bytes', async () => {
   const nav = buildNavGrid(level);
-  const m = createMatch(level, nav, { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, nav, { mode: 'sandbox', seed: 1 });
   m.tanks = [];
   for (const side of [0, 1]) {
     for (let i = 0; i < 12; i++) m.tanks.push(createTank({ id: m.nextId++, side, kind: i % 3 === 2 ? 'heavy' : 'light', x: 215 + side * 50, z: 100 + i * 6, heading: side ? Math.PI : 0 }));

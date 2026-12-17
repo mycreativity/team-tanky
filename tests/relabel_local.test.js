@@ -7,13 +7,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { TANK_RADIUS, blockCircle, buildNavGrid, relabelRegions, relabelRegionsAfterOpening, fellRegions } from '../src/world/navgrid.js';
-import { createMatch, stepMatch } from '../src/sim/match.js';
+import { stepMatch } from '../src/sim/match.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { fellAt, treesFalling } from '../src/sim/trees.js';
-import { STRUCTURES, candidateHexes, canPlace, fellTrees, footprint, orderPlace, propsUnder } from '../src/sim/structures.js';
+import { STRUCTURES, canPlace, fellTrees, footprint, orderPlace, propsUnder } from '../src/sim/structures.js';
 import { detonate } from '../src/sim/destruction.js';
 import { reblockWrecks, salvageNav } from '../src/sim/salvage.js';
 import { RULES } from '../src/sim/rules.js';
+import { hqMatch } from './helpers/hq.js';
+import { lattice } from './helpers/spots.js';
 
 const PINE = 'pine_dense_a';
 
@@ -40,10 +42,10 @@ const wreckR = (w) => RULES[w.kind].bodyRadius + TANK_RADIUS;
 function placeOnTrees(m, rnd) {
   for (const side of [0, 1]) for (const kind of Object.keys(STRUCTURES)) {
     m.money[side] = 1e9;
-    const spots = candidateHexes(m, side, kind).filter((h) => propsUnder(m.level, footprint(m.level, kind, h.x, h.z)).trees.length);
+    const spots = lattice(m.level, 6).filter((h) => propsUnder(m.level, footprint(m.level, kind, h.x, h.z)).trees.length);
     for (let tries = 0; tries < 6 && spots.length; tries++) { // canPlace relabels two copies of the grid: a few random spots, not all
       const h = spots.splice(Math.floor(rnd() * spots.length), 1)[0];
-      if (canPlace(m, side, kind, h.x, h.z) && orderPlace(m, side, kind, h.x, h.z).ok) return true;
+      if (canPlace(m, side, kind, h.x, h.z).ok && orderPlace(m, side, kind, h.x, h.z).ok) return true;
     }
   }
   return false;
@@ -123,7 +125,7 @@ test('incremental labels equal a full relabel after random blasts, fellings, cle
   const runs = [];
   for (let seed = 1; seed <= 6; seed++) {
     const level = woods(seed);
-    const m = createMatch(level, buildNavGrid(level), { opening: false, combat: false, seed });
+    const m = hqMatch(level, buildNavGrid(level), { combat: false, seed });
     salvageNav(m);
     check(m, `seed ${seed} at the start`);
     runs.push(randomRun(m, mulberry32(100 + seed), 40, { buildings: false }));
@@ -138,7 +140,7 @@ for (const name of ['valley_01']) { // the one level in use (the owner, #92)
     const { level } = await loadLevelFolder(name);
     const runs = [];
     for (let seed = 1; seed <= 3; seed++) {
-      const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, combat: false, seed });
+      const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', combat: false, seed });
       salvageNav(m); // the salvage grid, as the first Mule makes it
       check(m, `seed ${seed} at the start`);
       runs.push(randomRun(m, mulberry32(200 + seed), 30, { buildings: true }));
@@ -151,7 +153,7 @@ for (const name of ['valley_01']) { // the one level in use (the owner, #92)
 
 test('a fellable cell fellAt puts right with no relabel is grown from by the next fellTrees (match.fellDirty)', () => {
   const level = woods(3);
-  const m = createMatch(level, buildNavGrid(level), { opening: false, combat: false, seed: 3 });
+  const m = hqMatch(level, buildNavGrid(level), { combat: false, seed: 3 });
   salvageNav(m);
   const nav = m.nav, f = fellRegions(nav);
   const o = nav.fellTree.findIndex((v, k) => v > 0 && nav.speed[k] <= 0 && f[k] > 0);

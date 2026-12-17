@@ -600,7 +600,7 @@ test('the zoom on a field ends at 50 and 200 m at any yaw and aspect; aiming lif
     assert.equal(rig.viewWidth, 200);
     rig.zoomAt(1e3, null);
     assert.equal(rig.viewWidth, 50);
-    rig.liftWidthCap(true); // a Scorpion aims: the whole level
+    rig.liftWidthCap(true); // the tools' wide view: the whole level
     assert.ok(rig.maxViewWidth > 300);
     rig.liftWidthCap(false);
     assert.equal(rig.maxViewWidth, 200);

@@ -6,7 +6,7 @@
 // - every material in the scene graph, also those of objects hidden or out of view until they are needed (smoke,
 //   glow, shells, spray, ground marks, the outline, the bases' doors): renderer.compile(scene), which walks all
 //   objects, under the target the frame draws into (effects.js sceneTarget) and the scene's lights;
-// - the terrain's variants behind defines (TERRAIN_AIM while a Scorpion aims, TERRAIN_PLACE while a building is
+// - the terrain's variants behind defines (TERRAIN_PLACE while a building is
 //   placed; terrain_view.js setDefine): each define on, the terrain compiled, and off again. three.js keeps every
 //   program a material has used (per material, by key), so switching the define later finds it compiled. Kept as
 //   defines, not turned into uniforms: extra dynamic branches cost a lot in that shader on Adreno (#89);

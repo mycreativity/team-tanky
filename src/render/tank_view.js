@@ -108,7 +108,6 @@ import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } 
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
-import { spreadAt } from '../sim/artillery.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
@@ -159,7 +158,6 @@ const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
-const AIM_RING = { minPx: 20, halfPx: 1.6, alpha: 0.8, dashes: 48, gap: 0.4 }; // story 01: the min-range ring round a Scorpion being aimed (minRange: 100 m)
 const RANGE_RING = { minPx: 0, halfPx: 1.1, alpha: 0.6, minHalfPx: 1.2, minAlpha: 0.85, dashes: 36, gap: 0.45, seg: 20, maxSeg: 160, dashPts: 3, gapPts: 2 }; // #172: a selected shooter's max ring (yellow, solid) and min ring (red, dashed); `seg`: metres per ring segment on a big ring, at most `maxSeg` round a circle
 const RING_SEGMENTS = 40;
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
@@ -835,7 +833,7 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
      */
     arc(x, z, radius, minPx, halfPx, hex, alpha, a0, a1) {
       const frac = Math.abs(a1 - a0) / (Math.PI * 2);
-      const n = Math.max(1, Math.ceil(RING_SEGMENTS * frac), Math.min(Math.ceil((radius * Math.abs(a1 - a0)) / RANGE_RING.seg), Math.ceil(RANGE_RING.maxSeg * frac))); // a big ring (a Scorpion's 1000 m) needs more segments to follow the ground, up to maxSeg a circle
+      const n = Math.max(1, Math.ceil(RING_SEGMENTS * frac), Math.min(Math.ceil((radius * Math.abs(a1 - a0)) / RANGE_RING.seg), Math.ceil(RANGE_RING.maxSeg * frac))); // a big ring (a Hornet's 60 m) needs more segments to follow the ground, up to maxSeg a circle
       if (verts + 2 * (n + 1) > capacity) return;
       const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace); // the hex's own components: written as they are
       let prev = -1;
@@ -1061,7 +1059,7 @@ const PALM_CROWNS = {
 };
 /**
  * What hides a unit from the camera: the props of the level (trees and bushes, by canopy circle and height; boulders, rocks and
- * cliffs) in a grid, and the buildings (the bases, `buildings()` = the structures, ruins low) as oriented boxes.
+ * cliffs) in a grid, and the buildings (`buildings()` = the structures, ruins low) as oriented boxes.
  * between(...) walks the line from the unit to the camera and returns 1 for the first tree or bush, 2 for a building or rock, 0 for nothing.
  */
 export function createOccluders(level, buildings) {
@@ -1091,7 +1089,6 @@ export function createOccluders(level, buildings) {
       const steps = Math.ceil(reach / 1.5), list = buildings();
       for (let i = 1; i <= steps; i++) {
         const f = i / steps, px = x + dx * f, py = y + dy * f, pz = z + dz * f;
-        for (const b of level.baseSites ?? []) if (inBox(b, px, pz) && py < baseGroundRange(level, b)[1] + 5.2) return 2;
         for (const b of list) if (inBox(b, px, pz) && py < baseGroundRange(level, b)[1] + (b.ruin ? 1.5 : b.height ?? 3)) return 2;
         const cx0 = Math.floor(px / OCC_CELL), cz0 = Math.floor(pz / OCC_CELL);
         for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
@@ -1114,16 +1111,24 @@ export function createTankView(stage, level, models, opts = {}) {
   setCamoTones(levelCamoTones(level, groundColorsOf(level))); // Task 12b: this level's camo tones, for every material
   const shadows = stage.shadows !== 'off';
   const outline = opts.outline ?? shadows;
+  const buildings = opts.buildings ?? (() => []);
   let frameNo = 0;
   const camPos = new THREE.Vector3();
-  const occluders = outline ? createOccluders(level, opts.buildings ?? (() => [])) : null;
+  const occluders = outline ? createOccluders(level, buildings) : null;
   /** 1 trees / bushes, 2 buildings / rocks: what stands between the camera and the point (x, y, z), 0 for nothing. */
   const occluderOf = (x, y, z) => occluders.between(x, y, z, camPos.x, camPos.y, camPos.z); // the outline of a hidden unit costs one more draw per part: off with the shadows (the low-end switch)
-  // A unit driving out of its base's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
-  const floors = (level.baseSites ?? []).map((b) => ({ b, y: baseGroundRange(level, b)[1] }));
+  // A unit driving out of an HQ's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
+  const floors = new Map(); // HQ id -> {x, z, y}
+  const floorOf = (b) => {
+    let f = floors.get(b.id);
+    if (!f || f.x !== b.x || f.z !== b.z) floors.set(b.id, f = { x: b.x, z: b.z, y: baseGroundRange(level, b)[1] });
+    return f.y;
+  };
+  /** The HQ (or its ruin) over (x, z), or undefined. */
+  const hqAt = (x, z) => buildings().find((b) => b.kind === 'hq' && baseDistance(b, x, z) === 0);
   const heightAt = (x, z) => {
-    for (const f of floors) if (baseDistance(f.b, x, z) === 0) return f.y;
-    return sampleHeight(level, x, z);
+    const hq = hqAt(x, z);
+    return hq ? floorOf(hq) : sampleHeight(level, x, z);
   };
 
   // Per kind: near and far parts (models or boxes) and the hull size.
@@ -1164,9 +1169,6 @@ export function createTankView(stage, level, models, opts = {}) {
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
-  const fires = []; // {id, x, z, r} of the selected Scorpions with a pending fire order (story 01: the point and its scatter disc)
-  let aimRings = []; // story 01: [{x, z, r}] the min-range rings of the Scorpions being aimed (ui/aim.js aimRings)
-  let fireCount = 0;
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   // ---- Pools (issue #131): the tanks are drawn instanced
@@ -1490,7 +1492,7 @@ export function createTankView(stage, level, models, opts = {}) {
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
       if (outline && camRef && ((frameNo + t.id) & 3) === 0) { // what is in front of it, a few times a second: the outline is drawn only behind a tree, bush, rock or building
-        const inBay = !!u.exit || floors.some((f) => baseDistance(f.b, pose.x, pose.z) === 0);
+        const inBay = !!u.exit || !!hqAt(pose.x, pose.z);
         camPos.setFromMatrixPosition(camRef.matrixWorld);
         t.occ = inBay ? 0 : occluderOf(pose.x, pose.y + 1.5, pose.z);
       }
@@ -1772,16 +1774,6 @@ export function createTankView(stage, level, models, opts = {}) {
         for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
       }
     }
-    for (const a of aimRings) { // story 01: no fire point inside: a dashed red ring at minRange round each Scorpion being aimed
-      const step = (Math.PI * 2) / AIM_RING.dashes;
-      for (let k = 0; k < AIM_RING.dashes; k++) m.arc(a.x, a.z, a.r, AIM_RING.minPx, AIM_RING.halfPx, REFUSED, AIM_RING.alpha, k * step, (k + 1 - AIM_RING.gap) * step);
-    }
-    for (let i = 0; i < fireCount; i++) {
-      const f = fires[i];
-      if (!selection.has(f.id)) continue;
-      const step = (Math.PI * 2) / ATTACK_RING.dashes;
-      for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(f.x, f.z, f.r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
-    }
     for (const o of orders) {
       const spec = orderSpec(o);
       const k = (now - o.t0) / spec.seconds;
@@ -1841,13 +1833,6 @@ export function createTankView(stage, level, models, opts = {}) {
       selection = new Set(ids);
       drawGround();
     },
-    /** Story 01: the min-range rings while aiming ([{x, z, r}], ui/aim.js aimRings; [] none). Redraws only when they change. */
-    setAimRings(rings) {
-      const same = rings.length === aimRings.length && rings.every((a, i) => a.x === aimRings[i].x && a.z === aimRings[i].z && a.r === aimRings[i].r);
-      if (same) return;
-      aimRings = rings.map((a) => ({ ...a }));
-      drawGround();
-    },
     /** Feedback at a tapped point: a quick pale ring (ok) or a short red one (refused). */
     showOrder({ x, z, ok }) {
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
@@ -1858,17 +1843,11 @@ export function createTankView(stage, level, models, opts = {}) {
      * The routes to draw for the next update: units with `path` ([{x, z}], the points still to
      * drive) and `dest`; one with no path (arrived, or gave up: 'halted') shows none. Only
      * selected tanks show their route and destination ring. A unit with a `target` also puts
-     * the attack ring on that tank, dashed while its `sight` is false. A Scorpion with a pending `fire` ({x, z}, story 01)
-     * puts a dashed amber ring on that point, as wide as its scatter there (artillery.js spreadAt).
+     * the attack ring on that tank, dashed while its `sight` is false.
      */
     showRoutes(units) {
-      routeCount = 0; attackCount = 0; fireCount = 0;
+      routeCount = 0; attackCount = 0;
       for (const u of units) {
-        if (u.fire && u.fire.x !== undefined) { // a Scorpion's ground target (issue #160; a unit or building target has no ring): a dashed amber ring as wide as its scatter there
-          const f = fires[fireCount] ?? (fires[fireCount] = { id: 0, x: 0, z: 0, r: 0 });
-          f.id = u.id; f.x = u.fire.x; f.z = u.fire.z; f.r = spreadAt(Math.hypot(u.fire.x - u.x, u.fire.z - u.z));
-          fireCount++;
-        }
         if (u.target !== null && u.target !== undefined) {
           const a = attacks[attackCount] ?? (attacks[attackCount] = { id: 0, target: 0, sight: null });
           a.id = u.id; a.target = u.target; a.sight = u.sight ?? null;

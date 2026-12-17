@@ -44,16 +44,16 @@ test('structure view: an own HQ selection draws outline + fill marks, cached unt
   const view = createStructureView(fixtureLevel(), null, { uniforms: {} });
   const marks = view.group.children.find((o) => o.name === 'tank marks');
   assert.ok(marks, 'the marks mesh is in the group');
-  const hq = { id: -1, kind: 'hq', x: 50, z: 50, heading: 0.3, length: 12, width: 16 };
-  view.update([], -1, 0, null, hq);
+  const hq = { id: 200000, side: 0, kind: 'hq', x: 100, z: 100, dir: 1, heading: Math.PI / 2, length: 12, width: 16, height: 3.6, hp: 1500, built: 1, level: 1, upgrade: 0, ruin: false };
+  view.update([hq], hq.id, 0);
   assert.equal(marks.visible, true);
   const g = marks.geometry, tris = g.drawRange.count / 3;
   const grid = rectGrid(hq, 0.4, 1.5);
   assert.ok(tris >= 2 * grid.nu * grid.nv, 'fill triangles + the outline strip');
   const before = g.getAttribute('aColor').version;
-  view.update([], -1, 0, null, hq);
+  view.update([hq], hq.id, 0);
   assert.equal(g.getAttribute('aColor').version, before, 'unchanged selection: nothing rebuilt');
-  view.update([], null, 0, null, null);
+  view.update([hq], null, 0);
   assert.equal(marks.visible, false);
 });
 

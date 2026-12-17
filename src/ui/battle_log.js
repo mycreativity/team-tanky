@@ -46,11 +46,10 @@ export function lineOf(e, side, structures, kindOf) {
   const structure = (id) => structures.find((s) => s.id === id);
   switch (e.type) {
     case 'destroyed': {
-      const victim = e.kind === 'hq' ? 'HQ' : e.id >= STRUCTURE_ID ? structureName(e.kind) : unitName(e.kind);
+      const victim = e.id >= STRUCTURE_ID ? structureName(e.kind) : unitName(e.kind);
       const target = `${owner(own)} ${victim}`;
-      let by = null; // the killer: an HQ's turret (id < 0), a building, or a tank
-      if (e.by < 0) by = { own: -1 - e.by === side, name: DEFENCE_NAME };
-      else if (e.by >= STRUCTURE_ID) { const s = structure(e.by); if (s) by = { own: s.side === side, name: structureName(s.kind) }; }
+      let by = null; // the killer: a building (an HQ by its launcher's name), or a tank
+      if (e.by >= STRUCTURE_ID) { const s = structure(e.by); if (s) by = { own: s.side === side, name: s.kind === 'hq' ? DEFENCE_NAME : structureName(s.kind) }; }
       else if (e.by >= 0) { const k = kindOf?.(e.by); if (k) by = { own: !own, name: unitName(k) }; } // a tank kills across sides
       if (!by) return { actor: target, text: 'was destroyed' };
       return { actor: `${owner(by.own)} ${by.name}`, text: `destroyed ${own ? 'your' : `${article(victim)}`} ${victim}` };
@@ -62,15 +61,10 @@ export function lineOf(e, side, structures, kindOf) {
   }
 }
 
-/** The name of your HQ or Workshop that `e` damages ('HQ' | 'Workshop' with its key), else null. */
-function attacked(e, side, structures) {
-  if (e.type !== 'hit' || !(e.damage > 0)) return null;
-  if (e.id === -1 - side) return { key: e.id, name: 'HQ' };
-  if (e.id >= STRUCTURE_ID) {
-    const s = structures.find((k) => k.id === e.id);
-    if (s && s.side === side && s.kind === 'workshop') return { key: e.id, name: 'Workshop' };
-  }
-  return null;
+/** Your HQ or Workshop that `e` damages as {key, name}, else null. */
+function attacked(e, side) {
+  if (e.type !== 'hit' || !(e.damage > 0) || e.side !== side || (e.kind !== 'hq' && e.kind !== 'workshop')) return null;
+  return { key: e.id, name: structureName(e.kind) };
 }
 
 const NO_STRUCTURES = Object.freeze([]);
@@ -101,7 +95,7 @@ export function createLogModel() {
       for (const e of events) {
         let l = lineOf(e, side, structures, kindOf);
         if (!l) {
-          const a = attacked(e, side, structures);
+          const a = attacked(e, side);
           if (!a || now - (lastAttack.get(a.key) ?? -Infinity) < ATTACK_GAP) continue;
           lastAttack.set(a.key, now);
           l = { actor: `Your ${a.name}`, text: 'is under attack' };

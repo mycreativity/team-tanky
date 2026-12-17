@@ -8,11 +8,13 @@ import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
-import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
+import { orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { DOORS, doorPlane, doorWanted } from '../src/sim/doors.js';
+import { hqSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { orderRepair, repairDoor, repairDoorFor, repairCostPerHp } from '../src/sim/repair.js';
+import { orderRepair, repairDoorFor, repairCostPerHp } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
+import { beside, giveBuilding, hqMatch, hqOf, killHq } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEVELS = ['island_01', 'island_02', 'valley_01'];
@@ -22,11 +24,10 @@ const secs = (n) => Math.round(n / SIM_DT);
 
 /** A duel on `name` with `hps` hit points of side-0 light tanks standing 25 m in front of the base. */
 function setup(hps = [40], { name = 'valley_01', side = 0, kind = 'light' } = {}) {
-  const level = levels[name], site = level.baseSites[side], dir = side ? -1 : 1;
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
+  const level = levels[name], m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), hq = hqOf(m, side);
   m.tanks = [];
   hps.forEach((hp, i) => {
-    const t = createTank({ id: m.nextId++, side, kind, x: site.x + dir * 25, z: site.z + (i - (hps.length - 1) / 2) * 9, heading: side ? Math.PI : 0 });
+    const t = createTank({ id: m.nextId++, side, kind, ...beside(hq, 25, (i - (hps.length - 1) / 2) * 9), heading: hq.heading });
     t.hp = hp;
     m.tanks.push(t);
   });
@@ -88,11 +89,11 @@ test('infantry-like or unknown units are refused invalid; a move order keeps the
 });
 
 test('the repair door is the third door, on a face of its own, off the footprint and reachable on every level and side', () => {
-  assert.equal(DOOR_COUNT, DOORS.length);
   assert.deepEqual(DOORS.map((d) => d.name), ['build', 'salvage', 'repair']);
   for (const name of LEVELS) {
-    const level = levels[name], nav = buildNavGrid(level);
-    for (const site of level.baseSites) {
+    const m = hqMatch(levels[name], buildNavGrid(levels[name]), { mode: 'duel', seed: 1, hqs: false }), { nav, structures } = m;
+    for (const side of [0, 1]) { const o = hqSite(m, side); giveBuilding(m, side, 'hq', o.x, o.z, o.dir); } // where the computer puts them
+    for (const site of structures) {
       const [b, s, p] = [0, 1, 2].map((i) => doorPlane(site, i));
       for (const o of [b, s]) assert.ok(o.nx * p.nx + o.nz * p.nz < 0.1 && Math.hypot(o.x - p.x, o.z - p.z) > 3, 'another face');
       assert.ok(baseDistance(site, p.x + p.nx * 4, p.z + p.nz * 4) > 0, 'outside the footprint');
@@ -105,22 +106,22 @@ test('the repair door is the third door, on a face of its own, off the footprint
 
 test('a damaged tank drives in, hides, is mended at 5 hp/s to full hp, drives out, the door shuts, and it stays by the door (story 15)', () => {
   const m = setup([60]);
-  const t = m.tanks[0], start = { x: t.x, z: t.z }, flags = newDoorFlags();
+  const t = m.tanks[0], start = { x: t.x, z: t.z }, flags = new Map(), hq = hqOf(m, 0);
   assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
   let hidAt = null, openSeen = false, hp0 = null, t0 = 0;
   for (let i = 0; i < secs(120) && (t.repair || t.exit); i++) {
     stepMatch(m);
-    if (doorWanted(m.tanks, flags)[2]) openSeen = true;
-    if (t.exit?.fix && hidAt === null) { hidAt = i; hp0 = t.hp; t0 = i; assert.equal(t.exit.hid & 1, 1, 'hidden'); assert.equal(flags[2], 0, 'the door shuts while mending'); }
-    if (t.exit?.fix) assert.ok(m.build[0].repairId === t.id);
+    if (doorWanted(m.tanks, flags).get(hq.id)?.[2]) openSeen = true;
+    if (t.exit?.fix && hidAt === null) { hidAt = i; hp0 = t.hp; t0 = i; assert.equal(t.exit.hid & 1, 1, 'hidden'); assert.equal(flags.get(hq.id)[2], 0, 'the door shuts while mending'); }
+    if (t.exit?.fix) assert.ok(hq.build.repairId === t.id);
   }
   assert.ok(hidAt !== null && openSeen, 'went in through an open door');
   assert.equal(t.hp, RULES.light.hp, 'full');
   assert.equal(t.repair, null);
-  assert.equal(m.build[0].repairId, null);
+  assert.equal(hq.build.repairId, null);
   const took = (RULES.light.hp - hp0) / RULES.repair.rate;
   assert.ok(took > 5 && took < 20);
-  const after = { x: t.x, z: t.z }, door = repairDoor(m, 0);
+  const after = { x: t.x, z: t.z }, door = repairDoorFor(m, t);
   run(m, 20);
   assert.ok(!t.path && Math.hypot(t.x - after.x, t.z - after.z) < 1, 'it stays where it came out');
   assert.ok(Math.hypot(t.x - door.x, t.z - door.z) < 12, 'by the repair door');
@@ -168,9 +169,9 @@ test('refusals: full hp, a tank inside (busy), nothing alive, no door, ended', (
   run(m, 60, () => t.exit?.fix);
   assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: false, reason: 'busy' });
   assert.equal(orderMove(m, 0, [t.id], t.x + 30, t.z).ok, false, 'a tank inside takes no move order');
-  assert.equal(orderAttack(m, 0, [t.id], -2).ok, false);
+  assert.equal(orderAttack(m, 0, [t.id], hqOf(m, 1).id).ok, false);
   const plain = setup([60]);
-  plain.level = { ...plain.level, baseSites: [] };
+  killHq(plain, 0);
   assert.deepEqual(orderRepair(plain, 0, [plain.tanks[0].id]), { ok: false, reason: 'invalid' });
   m.result = { winner: 0, reason: 'x' };
   assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: false, reason: 'ended' });
@@ -249,7 +250,7 @@ test('review fixes: a hurt tank alone stays put (no automatic trip), only the qu
   const [a, b] = n.tanks;
   orderRepair(n, 0, [a.id, b.id]);
   const tail = a.repair.seq > b.repair.seq ? a : b;
-  const p = repairDoor(n, 0), at = { x: p.x + p.nx * 5, z: p.z + p.nz * 5 };
+  const p = repairDoorFor(n, tail), at = { x: p.x + p.nx * 5, z: p.z + p.nz * 5 };
   tail.x = at.x; tail.z = at.z; tail.path = null; tail.speed = 0; // the tail stands at the door, the head is not there
   run(n, 0.5);
   assert.notEqual(tail.repair?.phase, 'in', 'the tail does not dock before the head');
@@ -280,7 +281,7 @@ test('story 15: a tank that comes out onto another drives to a free spot near th
   assert.ok(t.path, `it drives off to a free spot: ${Math.hypot(t.x - blocker.x, t.z - blocker.z).toFixed(2)} m apart, blocker ${blocker.path ? 'moving' : 'still'}`);
   run(m, 15);
   assert.ok(Math.hypot(t.x - blocker.x, t.z - blocker.z) >= 2 * RULES.light.bodyRadius - 0.3, 'not on the other tank');
-  const door = repairDoor(m, 0);
+  const door = repairDoorFor(m, t);
   assert.ok(Math.hypot(t.x - door.x, t.z - door.z) < 30, 'still near the door');
 });
 

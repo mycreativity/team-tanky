@@ -1,30 +1,33 @@
-// The sandbox's buildings (ui/sandbox_build.js): ?sandbox&vsbot plays by the online rules: the HQ menu, a card, a hex, [✓] places a
+// The sandbox's buildings (ui/sandbox_build.js): ?sandbox&vsbot plays by the online rules: the HQ menu, a card, a spot, [✓] places a
 // Workshop on the page's own match, the Bison unlocks once it stands, [Upgrade] runs, the fog hides an unseen enemy building.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { createMatch, stepMatch } from '../src/sim/match.js';
-import { candidateHexes, canPlace, structureMaxHp, orderPlace } from '../src/sim/structures.js';
+import { stepMatch } from '../src/sim/match.js';
+import { structureMaxHp, orderPlace } from '../src/sim/structures.js';
 import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
+import { hqMatch, hqOf, killHq } from './helpers/hq.js';
 
 function setup(remembered = null) {
   const level = fixtureLevel();
-  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+  const match = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const fired = [], views = [];
   const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, reset() {} };
   const selection = { count: () => 0, clear() {} };
-  const b = createSandboxBuild({ level, terrain: null, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {}, remembered });
+  const b = createSandboxBuild({ level, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {}, remembered });
   return { match, b, fired, views };
 }
 
-test('sandbox: the HQ menu, the Workshop card, a hex and [✓] place a Workshop on the match; the Bison unlocks when it stands', () => {
+test('sandbox: the HQ menu, the Workshop card, a spot and [✓] place a Workshop on the match; the Bison unlocks when it stands', () => {
   const { match, b, fired } = setup();
   match.money[0] = 1000000;
   assert.equal(b.lockedBuy('heavy'), true, 'the Bison is locked');
   assert.deepEqual(fired.slice(-1), ['refused']);
-  assert.ok(b.tapOwn(() => false, false, true), 'a tap on the own HQ is used');
+  b.frame(0.1, null);
+  assert.ok(b.tapOwn((k) => k.kind === 'hq', false), 'a tap on the own HQ is used');
   assert.equal(b.menu(), 'hq', 'and opens its menu');
   const head = b.menuInto({});
   assert.deepEqual(head, { status: '', options: [] });
@@ -32,7 +35,7 @@ test('sandbox: the HQ menu, the Workshop card, a hex and [✓] place a Workshop 
   assert.equal(b.menu(), null, 'placing closes the menu');
   assert.equal(b.placing, 'workshop');
   b.frame(0.1, null);
-  const h = candidateHexes(match, 0, 'workshop').find((c) => canPlace(match, 0, 'workshop', c.x, c.z));
+  const h = pickSite(match, 0, 'workshop');
   assert.ok(b.tapPlace({ x: h.x, z: h.z }), 'the tap is used in placement mode');
   assert.ok(b.ghost);
   const r = b.confirm();
@@ -56,9 +59,14 @@ test('sandbox: the HQ menu, the Workshop card, a hex and [✓] place a Workshop 
   b.openMenu(null);
   assert.equal(b.menu(), null, '[✕] / Escape closes it');
   b.openMenu('hq');
-  match.hqs[0].hp = 0;
+  killHq(match, 0);
   b.frame(0.1, null);
-  assert.equal(b.menu(), null, 'a fallen HQ closes its menu');
+  assert.equal(b.selected, null, 'a fallen HQ is no longer selected');
+  assert.equal(b.menu(), 'hq', 'and without an HQ the build sheet stands open, to place a new one');
+  b.pick('workshop');
+  assert.equal(b.placing, null, 'the Workshop is locked without an HQ');
+  b.pick('hq');
+  assert.equal(b.placing, 'hq');
 });
 
 test('sandbox: a tap on the own Workshop selects it, [Upgrade] runs orderUpgrade, an unseen enemy building stays hidden', () => {
@@ -68,7 +76,7 @@ test('sandbox: a tap on the own Workshop selects it, [Upgrade] runs orderUpgrade
   foe.seen = [false, true];
   match.money[0] = 500000;
   b.frame(0.1, null);
-  assert.deepEqual(views.at(-1), [ws.id], 'own building drawn, the unseen enemy one not');
+  assert.deepEqual(views.at(-1), [hqOf(match, 0).id, ws.id], 'own buildings drawn, the unseen enemy one not');
   assert.ok(b.tapOwn((k) => k.id === ws.id, false));
   assert.equal(b.menu(), 'workshop');
   assert.ok(b.upgrade().ok);

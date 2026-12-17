@@ -1,7 +1,6 @@
 // Experience ranks (issue #169, part of #159). Every unit counts the value it destroyed (`killValue`): a unit at its price
-// (RULES.cost), a placed building at its cost (RULES.structure.<kind>.cost), the HQ at RULES.artillery.hqValue (valueOf, the same
-// worth the Scorpion's auto-fire weighs). The shooter of the last hit gets it all: a direct hit, a splash (a Beetle's shell, a
-// Scorpion rocket), whichever shell took the last hit point (combat.js `dead` with `by`, hq.js damageHq, structures.js
+// (RULES.cost), a building at its cost (RULES.structure.<kind>.cost), the HQ at RULES.rank.hqValue (valueOf). The shooter of the last
+// hit gets it all: a direct hit, a splash (a Beetle's shell, a Scorpion rocket), whichever shell took the last hit point (combat.js `dead` with `by`, structures.js
 // damageStructure). Only a unit of the other side is credited, alive or dying in the same step (a mutual kill counts; it raises
 // no 'rank' event); a turret or the HQ launcher has no rank, a shooter dead before this step gets nothing, and an own unit killed
 // by friendly splash counts for nobody. A building still being built counts at its cost x the share built (`built`).
@@ -14,9 +13,9 @@ import { RULES } from './rules.js';
 
 export const RANK_MAX = 3;
 
-/** What destroying `o` is worth: a unit's price, a placed building's cost, the HQ's RULES.artillery.hqValue. */
+/** What destroying `o` is worth: a unit's price, a placed building's cost, the HQ's RULES.rank.hqValue. */
 export function valueOf(o) {
-  if (o.id < 0) return RULES.artillery.hqValue;
+  if (o.kind === 'hq') return RULES.rank.hqValue;
   return RULES.structure[o.kind]?.cost ?? RULES.cost[o.kind] ?? 0;
 }
 
@@ -34,11 +33,10 @@ export const rankHit = (shooter) => RULES.rank.hit ** (shooter.rank ?? 0);
 /** The factor a unit's rank puts on its reload (RULES.rank.reload per rank). */
 export const rankReload = (shooter) => RULES.rank.reload ** (shooter.rank ?? 0);
 
-/** Credits the live unit `by` (an id) with destroying `victim` (a unit, a placed building or an HQ, before or after it left the lists); raises its rank. */
+/** Credits the live unit `by` (an id) with destroying `victim` (a unit or a building, before or after it left the lists); raises its rank. */
 export function creditKill(match, by, victim) {
-  if (!(by >= 0)) return; // an HQ launcher (negative id) or no shooter
   const t = match.tanks.find((k) => k.id === by); // a unit that died in this step is still in the list (combat.js removes the dead at its end)
-  if (!t || t.side === victim.side) return; // a turret (not a tank), a shooter dead before this step, a friendly kill
+  if (!t || t.side === victim.side) return; // a building (not a tank), no shooter, a shooter dead before this step, a friendly kill
   t.killValue = (t.killValue ?? 0) + valueOf(victim) * Math.min(1, victim.built ?? 1); // a building still going up: its cost x the share built
   const rank = rankFor(t.kind, t.killValue);
   if (rank <= (t.rank ?? 0)) return;

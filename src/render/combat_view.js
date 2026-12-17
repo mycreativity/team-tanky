@@ -46,7 +46,7 @@
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
 // half its size), so a big puff is not cut straight by the ground or a hull it overlaps.
 
-import { STRUCTURE_ID, isBuildingId, isStructureId } from '../sim/structures.js';
+import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
@@ -358,7 +358,7 @@ export function createCombatView(stage, level, opts = {}) {
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
-  const shooterOf = (id) => (id < 0 ? 'hq' : isStructureId(id) ? kindOf(id) : null); // the building kind that fired
+  const shooterOf = (id) => (isBuildingId(id) ? kindOf(id) : null); // the building kind that fired
   const tipOf = (sh) => {
     if (!isBuildingId(sh.shooter)) return null;
     let t = tips.get(sh.id);

@@ -14,13 +14,10 @@ const { structureMaskNames } = await import('../src/render/structure_view.js');
 const { createBaseView, baseMaskNames } = await import('../src/render/base_view.js');
 
 test('the building masks the views load (structureMaskNames, baseMaskNames) are exactly the building mask files there are', () => {
-  const level = fixtureLevel();
-  level.baseSites = [{ side: 0, x: 100, z: 140, heading: 0, length: 12, width: 16 }];
-  const names = [...structureMaskNames(), ...baseMaskNames(level)].sort();
+  const names = [...structureMaskNames(), ...baseMaskNames()].sort();
   const dir = new URL('../assets/models/buildings/', import.meta.url);
   const files = fs.readdirSync(dir).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
   assert.deepEqual(names, files.sort());
-  assert.deepEqual(baseMaskNames({ ...level, baseSites: [] }), [], 'no base sites: no HQ mask');
 });
 
 /** A small box geometry in the kit format (colour, _part, uv). */
@@ -33,8 +30,7 @@ function box(size = 1) {
 }
 
 test('base view: the HQ draws its model\'s launcher (yaw) and launcher_head (pitch) at their node positions, in the masked material', () => {
-  const level = fixtureLevel();
-  level.baseSites = [{ side: 0, x: 100, z: 140, heading: 0, length: 12, width: 16 }];
+  const level = fixtureLevel(), hq = { id: 200000, side: 0, kind: 'hq', x: 100, z: 140, dir: 0, heading: 0, length: 12, width: 16, height: 3.6, hp: 1500, built: 1, ruin: false };
   const pivot = new THREE.Vector3(-3.4, 4.36, 0), trunnion = new THREE.Vector3(-3.4, 5.41, 0);
   const at = (v) => new THREE.Matrix4().makeTranslation(v.x, v.y, v.z);
   const lod = (suffix) => ({
@@ -45,8 +41,9 @@ test('base view: the HQ draws its model\'s launcher (yaw) and launcher_head (pit
   const near = lod(1), far = lod(2);
   const mask = new THREE.Texture();
   const models = new Map([[modelName(BUILDINGS, 'base_hq', 1), near], [modelName(BUILDINGS, 'base_hq', 2), far], [maskName(BUILDINGS, 'base_hq', 1), mask]]);
-  const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {} };
+  const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {}, dropCaster() {}, addMover: () => () => {} };
   const view = createBaseView(stage, level, models);
+  view.update([hq]);
   const meshes = [];
   view.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
   const byGeometry = (g) => meshes.filter((m) => m.geometry === g);
@@ -60,15 +57,17 @@ test('base view: the HQ draws its model\'s launcher (yaw) and launcher_head (pit
     assert.ok(yaw.parent.position.distanceTo(pivot) < 1e-6, 'the yaw pivot at the launcher node');
     assert.ok(head.parent.position.distanceTo(trunnion.clone().sub(pivot)) < 1e-6, 'the trunnion at the head node, relative to the pivot');
   }
-  // it turns and tips as before: aim at a world angle, a launch pitch; the kick eases back to the trunnion
-  view.aim(0, Math.PI / 2, 0.5, true);
-  view.update([1, 1], 0.05);
+  // its shot snaps the launcher onto the target and kicks it; it tips to the launch pitch, the kick eases back to the trunnion
+  view.onEvents([{ type: 'shot', id: hq.id, x: 100, y: 5, z: 140, to: { x: 100, y: 0, z: 180 }, flight: 1, arc: 8 }]);
+  view.update([hq], 0.05);
   const [yaw] = byGeometry(near.parts[1].geometry), [head] = byGeometry(near.parts[2].geometry);
   assert.ok(Math.abs(yaw.parent.rotation.y + Math.PI / 2) < 1e-6, `yaw ${yaw.parent.rotation.y}`);
-  assert.ok(head.parent.rotation.z > 0.3, 'the head tips up');
   assert.ok(head.parent.position.x < trunnion.x - pivot.x, 'a launch kicks the head back');
-  for (let k = 0; k < 40; k++) view.update([1, 1], 0.05);
+  for (let k = 0; k < 40; k++) view.update([hq], 0.05);
+  assert.ok(head.parent.rotation.z > 0.3, 'the head tips up');
   assert.ok(Math.abs(head.parent.position.x - (trunnion.x - pivot.x)) < 1e-6, 'the kick settles at the trunnion');
+  view.update([]);
+  assert.equal(view.group.children.length, 0, 'an HQ nobody knows any more is not drawn');
   view.dispose();
 });
 
