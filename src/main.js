@@ -67,7 +67,7 @@
 //   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every
 //                           state over a light and a dark still of the island, for review and regressions
 //   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
-//   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
+//   ?grid                   debug overlay: the 2 m squares of the driving grid draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
 //   ?preset=low|medium|high quality preset (render/quality.js PRESETS): every layer at once. Remembered on
@@ -848,16 +848,15 @@ async function main() {
 
   // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
   // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
-  const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 };
+  const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 64, x1: 0, y1: 0 };
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
-    safe: { x0: 24, y0: 64, x1: 0, y1: 0 },
+    get safe() { _safe.x1 = size.width - 24; _safe.y1 = size.height - 24; return _safe; },
     project(x, y, z, out) { _pe.x = x; _pe.y = y; _pe.z = z; if (!projectInto(rig.camera, _pe, size, _ps)) return false; out.x = _ps.x; out.y = _ps.y; return true; },
     ground: (x, y) => groundPoint(x, y, false),
   };
-  const placeSafe = () => { const s = placeEnv.safe; s.x1 = size.width - 24; s.y1 = size.height - 24; return placeEnv; };
   const gestures = createGestures({
-    claim: (x, y, type, t) => !!play?.placeDown && (placeSafe(), play.placeDown(x, y, type, t / 1000)),
+    claim: (x, y, type, t) => !!play?.placeDown && play.placeDown(x, y, type, t / 1000),
     onClaim(phase, x, y, t) {
       if (phase === 'move') { play.placeMove(x, y, t / 1000); requestRender(); } else { play.placeUp(); requestRender(); }
     },
@@ -935,7 +934,7 @@ async function main() {
         onCancel() { play.buildCancel(); requestRender(); },
         onTurn() { play.buildTurn(); requestRender(); },
       });
-      play.env = placeSafe();
+      play.env = placeEnv;
     }
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
@@ -1405,6 +1404,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     buildConfirm() { return build.confirm(); },
     buildCancel() { build.cancel(); },
     buildTurn() { build.turn(); },
+    placeAt: (x, z, dir) => build.placeAt(x, z, dir),
     placeDown: (x, y, type, t) => build.placeDown(x, y, type, t),
     placeMove: (x, y, t) => build.placeMove(x, y, t),
     placeUp: () => build.placeUp(),

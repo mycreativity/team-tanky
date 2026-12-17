@@ -52,7 +52,7 @@ import { rangeRings } from './range_rings.js';
 import { createPlacementView } from './placement_view.js';
 import { SIDES, SELECT_COLOR, BUILDING_PAINT } from '../ui/sides.js';
 
-export const GHOST_OPACITY = 0.3; // #235: a quiet shape in the side colour; the squares on the ground say whether it fits
+export const GHOST_OPACITY = 0.22; // #235: a quiet shape in the side colour; the squares on the ground say whether it fits
 const RUIN_DARK = 0.25, RUIN_SINK = 0.3, RUIN_TILT = (3 * Math.PI) / 180;
 const SEL_GROW = 0.4; // metres the selection outline stands off the footprint
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side

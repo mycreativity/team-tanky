@@ -925,7 +925,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line
 #build-hint {
   position: absolute;
   left: 50%;
-  bottom: calc(max(max(var(--edge), env(safe-area-inset-bottom)) + var(--control), var(--dock-h)) + var(--bubble-h) + 3 * var(--space-3)); /* above the first-match hint line (#hint) */
+  top: var(--under-line); /* #235: at the top, so the outline and its squares in the middle of the screen stay clear */
   transform: translateX(-50%);
   pointer-events: none;
 }

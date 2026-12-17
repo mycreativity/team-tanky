@@ -83,6 +83,8 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (r.ok) { leave(); wake(); } else spot.refused(r.reason);
       return r;
     },
+    /** Debug (tanky.sandbox.placeAt): the outline at (x, z) facing `dir`. */
+    placeAt(x, z, dir = 0) { return spot.set(x, z, dir); },
     /** [turn] and the R key: a quarter turn. */
     turn() { if (spot.turn()) cues?.fire('button'); },
     cancel() { leave(); },

@@ -6,10 +6,8 @@
 // - every material in the scene graph, also those of objects hidden or out of view until they are needed (smoke,
 //   glow, shells, spray, ground marks, the outline, the bases' doors): renderer.compile(scene), which walks all
 //   objects, under the target the frame draws into (effects.js sceneTarget) and the scene's lights;
-// - the terrain's variants behind defines (TERRAIN_PLACE while a building is
-//   placed; terrain_view.js setDefine): each define on, the terrain compiled, and off again. three.js keeps every
-//   program a material has used (per material, by key), so switching the define later finds it compiled. Kept as
-//   defines, not turned into uniforms: extra dynamic branches cost a lot in that shader on Adreno (#89);
+// - the terrain's variants (terrain_view.js prewarmVariants: the far program): each switched on, the terrain compiled, and
+//   off again. three.js keeps every program a material has used (per material, by key), so switching later finds it compiled;
 // - the movers' shadow map (stage.js): while no tank is in the scene (the online start screen) its light casts no
 //   shadow, and the first tank turns it on, which changes every lit program's key. Both states are compiled;
 // - what is made later (a page that starts without tanks: the sandbox, the online start screen): stand-ins of every

@@ -169,6 +169,8 @@ export function createPlacing({ level, check }) {
       refresh();
       return true;
     },
+    /** The outline faces `d` (0..3) at ground point (x, z): a test hook for screenshots (main.js placeAt). */
+    set(x, z, d) { if (!kind) return false; rawX = x; rawZ = z; dir = ((d % 4) + 4) % 4; fp = null; refresh(); settle(); return true; },
     /** Once per frame: the full check when the outline has rested. `t` the clock in seconds. */
     tick(t) { now = t; if (kind && !settled && !drag && t - changedAt >= SETTLE_S) settle(); },
     /** [OK]: a fresh full check, then whether the outline may be sent. */

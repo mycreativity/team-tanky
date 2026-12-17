@@ -583,3 +583,18 @@ export function nearestDrivable(nav, x, z, maxDist, region = 0, regions = nav.re
   }
   return best;
 }
+
+/**
+ * The exact 2 m view as RGBA texture data, one texel per nav cell (row by row in z):
+ * R 255 where the cell is blocked, G the mud weight (0-255) of a drivable cell, else 0.
+ */
+export function navMask(nav) {
+  const n = nav.nx * nav.nz, out = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const blocked = nav.speed[i] === 0;
+    out[i * 4] = blocked ? 255 : 0;
+    out[i * 4 + 1] = blocked ? 0 : nav.mud[i];
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}

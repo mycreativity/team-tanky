@@ -7,7 +7,7 @@
 // any other frame; with no outline the mesh is hidden and nothing runs.
 
 import { createGroundMarks } from './tank_view.js';
-import { DOORS_OF, doorPlane } from '../sim/doors.js';
+import { DOORS_OF } from '../sim/doors.js';
 import { SQUARE } from '../sim/structures.js';
 
 export const PLACE_LOOK = {
@@ -17,7 +17,7 @@ export const PLACE_LOOK = {
   arrow: '#f6f1e4',
   alpha: [0.55, 0.32, 0.18, 0.08], // by squares from the building: under it, 1, 2, 3 away
   outlineAlpha: 0.95,
-  rustFill: 0.4, rustLine: 0.8,
+  rustFill: 0.34, rustLine: 0.8,
   linePx: 0.5, outlinePx: 1.1, arrowPx: 1.3, // half widths, CSS px
   minLinePx: 6, // a square narrower than this on the screen has no lines: only the outline stays
   capacity: 8192, // vertices (an HQ with its ring is about 2500)
@@ -25,7 +25,7 @@ export const PLACE_LOOK = {
 
 const _f = { x: 0, z: 0, heading: 0, length: SQUARE, width: SQUARE };
 const _pt = [{ x: 0, z: 0 }];
-const _pts3 = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
+const _a = { x: 0, z: 0 };
 
 /**
  * @param {object} terrainUniforms terrain_view.js `uniforms`: the marks lie on the drawn ground
@@ -81,15 +81,16 @@ export function createPlacementView(terrainUniforms) {
       }
     }
     builder.outlineRect(fp, 0, L.outlinePx, L.pale, L.outlineAlpha);
-    // where units come out: an arrow from the build door, outward
+    // where units come out: an arrow from the front edge at the build door's lane, outward along the heading
     if (DOORS_OF[model.kind]) {
-      const d = doorPlane({ ...fp, kind: model.kind }, 0), len = 5;
-      const tipX = d.x + d.nx * (len + 1), tipZ = d.z + d.nz * (len + 1), bx = d.x + d.nx * 1.2, bz = d.z + d.nz * 1.2;
-      seg(bx, bz, tipX, tipZ, L.arrowPx, L.arrow, 0.9);
-      for (const s of [1, -1]) {
-        _pts3[0].x = tipX - d.nx * 1.5 + d.tx * 1.2 * s; _pts3[0].z = tipZ - d.nz * 1.5 + d.tz * 1.2 * s;
-        _pts3[1].x = tipX; _pts3[1].z = tipZ;
-        builder.line(_pts3[0].x, _pts3[0].z, _pts3.slice(1), L.arrowPx, L.arrow, 0.9);
+      const door = DOORS_OF[model.kind][0], c = Math.cos(fp.heading), n = Math.sin(fp.heading), u0 = fp.length / 2 + 0.5, u1 = u0 + 5, v = door.v;
+      const at = (u, w) => { _a.x = fp.x + u * c - w * n; _a.z = fp.z + u * n + w * c; return _a; };
+      const tail = at(u0, v), tx = tail.x, tz = tail.z, tip = at(u1, v), px = tip.x, pz = tip.z;
+      seg(tx, tz, px, pz, L.arrowPx, L.arrow, 0.9);
+      for (const k of [1, -1]) {
+        const w = at(u1 - 1.5, v + 1.2 * k);
+        _pt[0].x = px; _pt[0].z = pz;
+        builder.line(w.x, w.z, _pt, L.arrowPx, L.arrow, 0.9);
       }
     }
     builder.end();
