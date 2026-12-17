@@ -566,6 +566,47 @@ test('building by rule (issue #233): the Workshop right after the HQ, the Tank W
   }
 });
 
+test('saving for the Workshop never starves the defence: a threat at home, a missing site or a long-lost Workshop end it', { skip: '#237: without a Workshop nothing that fights can be bought now, and the first one is placed by rule (baseStep); what it buys under threat is for the new bot' }, () => {
+  const setup = () => {
+    const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'light', x: 120, z: 150 }, { side: 0, kind: 'salvage', x: 110, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
+    m.time = 61; m.money[0] = 200000; // a light fits with the reserve, the Workshop (300K) does not
+    return { m, bot: createBot(0, { seed: 4 }) };
+  };
+  const buy = (m, bot) => nextThink(m, bot).find((o) => o.type === 'buy' || o.type === 'place');
+  { // calm: it saves
+    const { m, bot } = setup();
+    assert.equal(buy(m, bot), undefined, 'calm: saving, no light');
+  }
+  { // an enemy near its HQ: it buys a light at once
+    const { m, bot } = setup();
+    const foe = m.tanks.find((t) => t.side === 1);
+    foe.x = hqOf(m, 0).x + 40; foe.z = hqOf(m, 0).z;
+    nextThink(m, bot);
+    assert.equal(buy(m, bot)?.kind, 'light', 'threat: the light comes first (no scout either)');
+  }
+  { // no site anywhere: it stops saving after the failed try
+    const { m, bot } = setup();
+    const { width } = STRUCTURES.workshop;
+    STRUCTURES.workshop.width = 2 * fixture.width; // wider than the level: no ground fits
+    try {
+      m.money[0] = 320000;
+      assert.equal(buy(m, bot), undefined, 'the placement try finds no site');
+      m.money[0] = 200000;
+      assert.equal(buy(m, bot)?.type, 'buy', 'no site: it buys again');
+    } finally { STRUCTURES.workshop.width = width; }
+  }
+  { // a lost Workshop: saved for SAVE_HOLD s at most
+    const { m, bot } = setup();
+    const ws = giveWorkshop(m, 0);
+    nextThink(m, bot);
+    ws.ruin = true; ws.hp = 0;
+    m.time += 30;
+    assert.equal(buy(m, bot), undefined, 'just lost: saving for a new one');
+    m.time += 120;
+    assert.equal(buy(m, bot)?.type, 'buy', 'lost long ago: it buys again');
+  }
+});
+
 test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
   const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
   const bot = createBot(0, { seed: 3 });

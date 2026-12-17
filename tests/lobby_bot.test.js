@@ -546,3 +546,26 @@ test('the Scorpion over the lobby (story 01, issue #231): deploy is carried out,
   for (let i = 0; i < Math.round((RULES.artillery.revealTime + 0.5) / SIM_DT); i++) env.lobby.step();
   assert.equal(tuples(b).length, 0, 'hidden again after the reveal');
 });
+
+test('issue #233 over the lobby: the named Mule builds; with the building half done another goes on with continue, not for the enemy', () => {
+  const env = setup({ botWait: null });
+  const a = env.join(), b = env.join(), steps = (done) => { for (let i = 0; i < 40 * 30 && !done(); i++) env.lobby.step(); assert.ok(done()); };
+  env.lobby.message(a, { type: 'play' });
+  env.lobby.message(b, { type: 'play' });
+  const m = env.lobby.match, side = env.last(a).side, hq = m.structures.find((k) => k.side === side), to = side ? -1 : 1;
+  m.combat = false; m.money = [1e6, 1e6];
+  const add = (dz) => { const t = createTank({ id: m.nextId++, side, kind: 'salvage', x: hq.x + to * 40, z: hq.z + dz }); m.tanks.push(t); return t; };
+  const far = add(50), near = add(30);
+  env.lobby.message(a, { type: 'place', kind: 'workshop', x: hq.x + to * 60, z: hq.z + 20, dir: side * 2, ids: [far.id] });
+  assert.deepEqual([far.jobs.length, near.jobs.length], [1, 0], 'the one that was named, not the nearest');
+  const ws = () => m.structures.find((k) => k.kind === 'workshop');
+  steps(() => ws()?.built > 0.5);
+  env.lobby.message(a, { type: 'move', ids: [far.id], x: far.x, z: far.z + 20 });
+  const left = ws().built;
+  for (let i = 0; i < 60; i++) env.lobby.step();
+  assert.equal(ws().built, left, 'nobody works on it');
+  env.lobby.message(b, { type: 'continue', id: ws().id });
+  assert.ok(m.tanks.every((t) => !t.jobs?.length), 'not the other side\'s');
+  env.lobby.message(a, { type: 'continue', id: ws().id, ids: [near.id] });
+  steps(() => ws().built === 1);
+});

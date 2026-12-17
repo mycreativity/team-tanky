@@ -95,7 +95,7 @@ test('a killed Mule stops the work; two Mules on one building are not quicker th
 
 // ---------- Acceptance: the opening
 
-test('HQ, then Workshop, then a Hare: it is on the field by 0:40', () => {
+test('HQ, then Workshop, then a Hare: it is on the field by 0:40', (t) => {
   const m = fresh();
   assert.equal(m.money[0], 150000);
   assert.ok(orderBuild(m, 0, null, 'hq', ...near(20)).ok);
@@ -105,6 +105,7 @@ test('HQ, then Workshop, then a Hare: it is on the field by 0:40', () => {
     if (!bought && of(m, 'workshop')[0]?.built === 1) bought = orderBuy(m, 0, 'buggy').ok;
     return m.tanks.some((t) => t.side === 0 && t.kind === 'buggy' && !t.exit);
   });
+  t.diagnostic(`a Hare on the field at ${m.time.toFixed(1)} s`);
   assert.ok(m.time <= 40, `a Hare at ${m.time.toFixed(1)} s`);
 });
 
