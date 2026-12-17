@@ -108,3 +108,10 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Prediction: near-identical pictures with the named change. Risks: the expression changes too little, or turns into a smile; the face drifts; the jacket gets a new cut or patches; the magenta shifts.
 - Guards: "keep everything exactly"; the expression described feature by feature (forehead, eyebrows, eyelids, jaw, mouth corners) instead of with a mood word; the jacket's faults named as what to replace.
 - Result: as predicted. The rookie's brow is smooth and level, serious and not angry, with the in-between skin tone; the commander's jacket is real leather and his look is calm. Same men, same poses. In use: cut to `img/rookie-final-c.png` and `img/commander-final-d.png`, avatar crops `img/rookie-avatar-{l,s}-2.jpg` and `img/commander-avatar-{l,s}-2.jpg`.
+
+## loadout-plates-sheet (#248)
+- Owner: the flat black Loadout tile falls outside the set; give it another type of metal that fits the whole. The wall lamp is liked: dress the hub a little more, not too much.
+- Call: 3:2, 1K, 1 reference (img/raw/plates-sheet.png; bolts, rims, wear and light only). One sheet: three metals to compare on the screen, three small props of which one or two are used.
+- Prediction: three square plates that differ clearly in metal, calm in the middle, and three props in the lamp's style. Likely drift: the reference pulls all plates to blue-grey; the tread pattern covers the middle; the dog tags grow stamped text; the chain is cropped or crosses a gutter; the violet heat tint confuses the magenta key.
+- Guards: the colour of the reference excluded for the top row; "middle two thirds smooth, dark and calm" with the reason; "blank, smooth, unmarked" tags; heat tint "faint" and in one corner.
+- Not sent: OpenRouter refused the call (HTTP 402, the key needs $1.00 of balance, $0.81 left; nothing charged). The Loadout plate was made from `img/plate-steel-a.png` instead: its ends joined, the blue paint graded away to bare steel (`img/plate-gunmetal.png`). The prompt stays ready for the small props.
