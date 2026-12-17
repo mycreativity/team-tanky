@@ -67,3 +67,35 @@ export function callSign(isFree, random = Math.random) {
     if (i > 500) throw new Error('no free call sign found');
   }
 }
+
+// Words for names the computer's people take (results.js): animals, weather, things and moods, as people pick them.
+const WORDS = ['kestrel', 'marten', 'lynx', 'wolf', 'mako', 'badger', 'viper', 'falcon', 'raven', 'otter', 'heron', 'osprey', 'stoat', 'hornet', 'cobra', 'puma', 'gale',
+  'flint', 'ember', 'squall', 'tusk', 'rook', 'wren', 'pike', 'storm', 'frost', 'thunder', 'shadow', 'blaze', 'steel', 'iron', 'rusty', 'dusty',
+  'muddy', 'lucky', 'grumpy', 'sneaky', 'happy', 'big', 'tiny', 'mad', 'red', 'blue', 'dark', 'silver', 'night', 'tank', 'track', 'shell', 'bolt',
+  'gear', 'mole', 'fox', 'bear', 'hawk', 'shark', 'tiger', 'bull', 'moose', 'goose', 'duck', 'potato', 'pickle', 'noodle', 'sergio', 'jan', 'kim',
+  'max', 'sam', 'lotte', 'bram', 'noor', 'finn', 'tess', 'daan', 'mila', 'luuk', 'sven', 'joep', 'ruby', 'otto', 'boris', 'nina', 'kees'];
+
+export const KEPT_SIGN = 0.6; // the share of people who keep the call sign the game gave them (src/net/profile.js randomProfile)
+
+/**
+ * A name a person could have chosen: mostly the game's own call sign ("Lynx_42"), else one of many forms ("bram2011", "Grumpy_Moose",
+ * "DARKFOX", "tess_k"); always a valid one. Never a space or '-': a journey name cannot have them (checkName; nameFromProfile makes them _).
+ */
+export function personaName(random = Math.random) {
+  if (random() < KEPT_SIGN) for (;;) { const { name } = randomProfile(random); if (judge(name).name === name) return name; } // not _55: refused
+  const any = (list) => list[Math.floor(random() * list.length)];
+  const cap = (w) => w[0].toUpperCase() + w.slice(1);
+  const digits = () => String(Math.floor(random() * [10, 100, 1000, 10000][Math.floor(random() * 4)]));
+  const year = () => String(1975 + Math.floor(random() * 40));
+  const a = any(WORDS), b = any(WORDS);
+  const forms = [
+    () => cap(a), () => a, () => `${cap(a)}_${digits()}`, () => `${a}${digits()}`, () => `${cap(a)}${digits()}`, () => `${a}${year()}`,
+    () => `${cap(a)}${cap(b)}`, () => `${cap(a)}_${cap(b)}`, () => `${a}_${b}`, () => `${a}${b}`, () => (a + b).toUpperCase(), () => a.toUpperCase(),
+    () => `${a}_${b[0]}`, () => `x${cap(a)}x`, () => `${cap(a)}_${cap(b)}${digits()}`, () => `the_${a}`, () => `${cap(a)}__${digits()}`,
+  ];
+  for (let i = 0; i < 50; i++) {
+    const name = any(forms)().slice(0, NAME_MAX).replace(/_+$/, '');
+    if (judge(name).name === name) return name;
+  }
+  return callSign(() => true, random);
+}

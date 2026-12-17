@@ -19,13 +19,14 @@ const standing = (m) => { const { players, ...rest } = m; return rest; };
 
 const level = fixtureLevel();
 
-function setup({ botWait = 15 } = {}) {
+function setup({ botWait = 15, ...more } = {}) {
   const env = { t: 0, sent: new Map(), games: [] };
   const send = (conn, msg) => { env.sent.get(conn)?.push(msg); return true; };
   env.lobby = createLobby({
     createMatch: () => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
     random: () => 0, now: () => env.t, send, botWait, createBot: (side) => createBot(side, { seed: 1 }), gameLog: (r) => env.games.push(r), defaultLevel: 'fixture',
     hasLevel: (name) => name === 'fixture' || name === 'other', // a second name for the rematch-level case (createMatch ignores it)
+    ...more,
   });
   env.join = (token = null) => {
     const c = {};
@@ -274,4 +275,47 @@ test('stress: random plays, leaves and rematches never seat one token twice or s
     const s = env.lobby.seats;
     if (s[0] && s[1] && !s[0].bot && !s[1].bot) assert.notEqual(s[0].token, s[1].token);
   }
+});
+
+// --- what a room of the player journey asks of a lobby (#269, server/journey/manager.js) ---
+
+test('onEnd once per match, after everybody was told: a result, a leave against a person, a leave against the computer, abandoned', () => {
+  const ends = [];
+  const env = setup({ onEnd: (e) => ends.push([e.result, e.left, e.match.stats.length, env.lobby.state]) });
+  const a = env.join(), b = env.join();
+  env.lobby.message(a, { type: 'play' });
+  env.leave(a); // only waiting: no match
+  assert.deepEqual(ends, []);
+  for (const c of [a, b]) env.lobby.message(c, { type: 'play' });
+  env.leave(b);
+  assert.deepEqual(ends, [[{ winner: 0, reason: 'left' }, 1, 2, 'ended']]);
+  env.leave(a); // on the end screen: over already
+  assert.equal(ends.length, 1);
+  env.lobby.message(a, { type: 'playBot' });
+  env.leave(a);
+  assert.deepEqual(ends[1], [null, 0, 2, 'idle']);
+  env.lobby.message(a, { type: 'playBot' });
+  env.lobby.match.result = { winner: 1, reason: 'base' };
+  env.lobby.step();
+  env.lobby.step();
+  assert.deepEqual(ends[2], [{ winner: 1, reason: 'base' }, null, 2, 'ended']);
+  const alone = setup({ abandonTime: 5, onEnd: (e) => ends.push([e.result, e.left]) });
+  const c = alone.join();
+  alone.lobby.message(c, { type: 'playBot' });
+  alone.lobby.close(c);
+  alone.t = 6;
+  alone.lobby.tick();
+  assert.deepEqual(ends[3], [null, null]);
+  assert.equal(ends.length, 4);
+});
+
+test('abandonTime null: the match goes on without its players; botProfile is the name the other side shows', () => {
+  const env = setup({ abandonTime: null, botProfile: { name: 'Kestrel_77', avatar: 3 } });
+  const a = env.join();
+  env.lobby.message(a, { type: 'playBot' });
+  assert.deepEqual(env.last(a).players[1], { name: 'Kestrel_77', avatar: 3 });
+  env.lobby.close(a);
+  env.t = 1e6;
+  env.lobby.tick();
+  assert.equal(env.lobby.state, 'playing');
 });
