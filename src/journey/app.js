@@ -13,6 +13,7 @@ import { createRouter } from './router.js';
 import { createView } from './view.js';
 import { createHost } from './host.js';
 import { SCREENS } from './screens/index.js';
+import { turntableUnit, arrival, TURNTABLE_KEY } from './screens/hangar/model.js';
 import { pickStage } from './stage/index.js';
 import { h, strip, createToast } from './ui/index.js';
 import * as ui from './ui/index.js';
@@ -43,6 +44,7 @@ html.dataset.scene = 'hangar';
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 params.get('insets')?.split(',').map(Number).forEach((px, i) => { if (Number.isFinite(px) && i < 4) html.style.setProperty(`--safe-${'trbl'[i]}`, `${px}px`); });
 
+let root0 = null; // #journey
 let host = null, loading = null; // made for the first battle
 let fighting = false;
 let held = false; // a server bundle that is broken, or on another protocol: no battle
@@ -82,6 +84,8 @@ function style(href) {
   }));
   return css.get(href);
 }
+const lastOnTurntable = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
+const calmNow = () => root0?.classList.contains('is-reduced') || !!matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const here = (path) => new URL(path, import.meta.url).href;
 
 const loadingEl = document.getElementById('loading');
@@ -99,6 +103,7 @@ async function boot() {
   const root = h('div', { id: 'journey', 'data-journey-ui': '', class: params.get('reduced') === '1' ? 'is-reduced' : null },
     h('div', { class: 'j-stage' }), h('div', { class: 'j-screens' }), h('div', { class: 'j-over' }), h('div', { class: 'j-notes' }));
   document.body.append(root);
+  root0 = root;
 
   const code = params.get('screen');
   const made = code ? (await import('./debug/states.js')).STATES[code] : null;
@@ -124,7 +129,7 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, stage, ui, battle: () => fight({ store, stage, toast }), retry: () => link.retry?.() },
+    context: { store, actions, stage, ui, toast, battle: (opts) => fight({ store, stage, toast, ...opts }), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
   router.onChange((top) => { root.dataset.route = top?.route ?? ''; });
@@ -135,11 +140,8 @@ async function boot() {
   lost.set(store.get().conn);
   store.on((s) => s.conn, lost.set);
   notes.append(lost);
-  if (code || params.has('debug')) window.tankyJourney = { store, router, stage, link, actions, get host() { return host ?? makeHost({ stage }); } };
+  if (code || params.has('debug')) window.tankyJourney = { store, router, stage, link, actions, get host() { return host ?? makeHost({ stage, store }); } };
 
-  const firstUnit = (s) => s.player?.loadout.find(Boolean) ?? 'light'; // provisional: #274 turns the whole loadout round
-  stage.show(firstUnit(store.get()), { by: 'stand' });
-  store.on(firstUnit, (kind) => stage.show(kind, { by: 'stand' }));
   const route = made?.route ?? 'hangar';
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   shown();
@@ -167,7 +169,7 @@ function newPlayers({ store, actions, toast }) {
   link.on('conn', make);
 }
 
-function makeHost({ stage }) {
+function makeHost({ stage, store }) {
   host = createHost({
     canvas: document.getElementById('view'), params,
     loading: { step: (t) => loading?.step(t), finish: () => loading?.finish(), fail: (m) => loading?.fail(m) ?? false, show: (t) => loading?.show(t) },
@@ -176,7 +178,7 @@ function makeHost({ stage }) {
     onRestart: () => renew(false), onOutdated: () => renew(true),
     onResult: () => setTimeout(() => host.battle.play.leave(), AFTER_RESULT_MS),
   });
-  host.back = () => { host.park(); stage.resume(); };
+  host.back = () => { host.park(); stage.resume(); stage.show(turntableUnit(store.get().player, lastOnTurntable()), { by: arrival.afterBattle(calmNow()) }); }; // the hangar again: the unit drives in (J03d)
   return host;
 }
 
@@ -185,7 +187,7 @@ async function fight({ store, stage, toast }) {
   if (fighting || held) return;
   fighting = true;
   try {
-    if (!host) makeHost({ stage });
+    if (!host) makeHost({ stage, store });
     const first = !host.battle;
     if (first) showLoading();
     const battle = await host.start();

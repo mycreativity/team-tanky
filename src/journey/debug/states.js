@@ -35,5 +35,8 @@ export const STATES = {
   J03a: { route: 'hangar', state: online(ROOKIE) },
   J03b: { route: 'hangar', state: online(COMMANDER) },
   J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })) },
+  J03e: { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } } },
+  S1: { route: 'hangar', state: online(COMMANDER) }, // with &insets=0,59,21,59 (top, right, bottom, left)
+  'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Steenweg1', parts: 99999, rp: 17000, rank: 10 })) }, // the longest name and the most parts
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
 };

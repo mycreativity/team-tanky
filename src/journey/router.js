@@ -1,7 +1,8 @@
 // Which screen of the player journey is up (#267). Pure: the history, the module loader and the view come in from outside.
 //
 //   router.start(route, params)     the first screen (the hangar, or J01); steps that a reload left in the browser's history go
-//   router.open(route, params)      on top; Promise true once it shows; what is on top or still loading already is not opened again
+//   router.open(route, params)      on top; Promise true once it shows; what is on top or still loading already is not opened again, and while any
+//                                   screen is still loading a tap on another one is ignored (false): one navigation at a time
 //   router.replace(route, params)   in place of the top screen: the next step of the first start, unit to unit
 //   router.dialog(route, params)    over the screen; Promise of its answer, null when it was closed without one
 //   router.back()                   a dialog first, then the screen's own back(), then one step up; one tap is one step
@@ -170,7 +171,9 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
     async open(route, params = {}) {
       if (moving) await still(); // else at once: the history entry is made inside the tap
       const had = stack.find((e) => (e === top() || !e.screen) && e.route === route && sameParams(e.params, params));
-      return had ? had.opened ?? true : push({ route, params, kind: 'screen' });
+      if (had) return had.opened ?? true;
+      if (stack.some((e) => !e.screen && !e.gone)) return false; // another screen is still loading: one navigation at a time
+      return push({ route, params, kind: 'screen' });
     },
     async replace(route, params = {}) {
       if (moving) await still();

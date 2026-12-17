@@ -46,9 +46,13 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 
 .j-stage, .j-screens, .j-over, .j-screen, .j-notes { position: absolute; inset: 0; }
 .j-over, .j-notes { pointer-events: none; }
+.j-stage, .j-screens, .j-over, .j-notes { isolation: isolate; } /* a plate's z-index in a screen never lifts it over a sheet */
 .j-over > *, .j-screens > * { pointer-events: auto; }
 [data-journey-ui] [hidden] { display: none !important; }
 
 /* Two layers in a screen: pictures run on to the edge of the glass; what can be tapped or read stays inside the safe edges. */
 [data-route="hangar"] { --strip-top: 84px; } /* under the parts and the player */
 .j-safe { position: absolute; inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+
+/* A sheet over the hangar: the scrim covers everything of the hangar's own, the buttons and the figure too (J03e). */
+.has-sheet .hangar { visibility: hidden; }
