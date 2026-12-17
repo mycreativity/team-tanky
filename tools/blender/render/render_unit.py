@@ -28,7 +28,7 @@ Usage (Blender 5.x; everything after the `--` is ours)
   Blender -b --factory-startup -P tools/blender/render/render_unit.py -- --unit heavy --lod 0 --mode hangar --plate hangar.jpg
   Blender -b --factory-startup -P tools/blender/render/render_unit.py -- --unit workshop --group buildings --lod 1 --shots hero,top
 
-Options: --unit ID (light heavy salvage buggy mortar lynx artillery; buildings with --group buildings), --lod 0|1|2|3, --upgraded (the Mule's up_* nodes),
+Options: --unit ID (light heavy salvage buggy mortar lynx artillery; buildings with --group buildings), --lod 0|1|2|3 (lod3 only for a model that declares one in model_files.py LOD3), --upgraded (the Mule's up_* nodes),
   --mode sky|hangar, --side 0|1 (west/east paint and logo), --shots a,b,... (sky), --samples N, --res WxH or a percent of the
   default (1920x1080 sky, 2532x1074 hangar), --number NN (the tactical number), --out DIR, --look NAME, --exposure EV,
   --plate PATH, and for hangar --at X,Y --tyaw DEG --turret DEG --haze K.
@@ -102,7 +102,8 @@ def die(msg):
 
 ARGS = parse()
 SIDE, NUMBER, LOD = ARGS.side, ARGS.number, ARGS.lod
-IDENT = MF.unit_id(ARGS.unit)
+# `tank_heavy` is the kit's name for the unit `heavy`; a building keeps its id (`tank_works` is a folder, not a unit kind)
+IDENT = MF.unit_id(ARGS.unit) if ARGS.group == MF.UNITS else ARGS.unit
 SAMPLES, RES = ARGS.samples, list(ARGS.res)
 OUT = ARGS.out or os.path.join(tempfile.gettempdir(), "team-tanky-render", "%s_lod%d" % (IDENT, LOD))
 if os.path.abspath(OUT).startswith(os.path.join(ROOT, "assets") + os.sep):
@@ -115,7 +116,7 @@ if not os.path.isdir(os.path.dirname(GLB)):
 if not os.path.exists(GLB):
     have = sorted(int(f.split("_lod")[1][0]) for f in os.listdir(os.path.dirname(GLB)) if f.endswith(".glb"))
     die("%s does not exist; %s has lod %s so far" % (os.path.relpath(GLB, ROOT), IDENT, ", ".join(map(str, have))))
-MASK = os.path.join(MF.MODELS, MF.mask_name(ARGS.group, IDENT, 1 if LOD >= 2 else LOD) + ".png")
+MASK = os.path.join(MF.MODELS, MF.mask_name(ARGS.group, IDENT, 1 if LOD in (2, 3) else LOD) + ".png")  # lod2 and lod3 use lod1's mask
 DIGITS = os.path.join(MF.MODELS, MF.SHARED, "digits_lod0.png" if LOD == 0 else "digits_lod1.png")
 EMBLEMS = os.path.join(MF.MODELS, MF.SHARED, "emblems.png")
 for f in (MASK, DIGITS, EMBLEMS):

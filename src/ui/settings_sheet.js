@@ -3,7 +3,7 @@
 // Sound: Sound and Ambience sliders and a Haptics switch (only where navigator.vibrate exists).
 // Display: Quality (Auto, High, Medium, Low), a "Show frame rate" switch and a Full screen row
 // (where the browser has it). Game: the rows later tasks add with sheet.addRow(element) (How to
-// play, Hints, Show hints again: above the Developer row; Leave match with {footer: true}: under every tab)
+// play, Hints, Battle log, Show hints again: above the Developer row; Leave match with {footer: true}: under every tab)
 // and the Developer row that opens the debug panel. The values live in settings.js; the sheet only
 // shows them. The head (title, tabs, close) stays; the body scrolls when a tab does not fit. The
 // sheet closes with [x], a tap outside it and Escape. It is DOM only and never asks for a canvas
@@ -127,6 +127,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   quality.append(choices);
   rows.append(quality);
   toggle('Show frame rate', 'showFps');
+  toggle('Unit symbols when zoomed out', 'unitSymbols'); // #260: a small shape over each unit that tells its type; off by default
 
   if (!isApp() && fullscreenSupported(document)) {
     const row = el('button', 'sheet-row sheet-switch');

@@ -10,7 +10,6 @@
 // the logo colour.
 //
 // SIDES, per side (from logos.js DEFAULT_LOGOS until a player's own logo comes with their profile, issue #124):
-//   team, place  the opening banner's name ("Blue · west end", src/ui/moments.js): the logo colour's name
 //   mark         SIDE_COLOR: the rings, point marks, meters, pips and edge markers (written to the screen as
 //                it is): the logo colour's `mark`. The defaults, sky blue and off-white, are apart in lightness as
 //                well as hue (tests/sides.test.js, tests/kit_tokens.test.js keep it for colour-blind players)
@@ -35,13 +34,12 @@
 
 import { DEFAULT_LOGOS, resolveLogo } from './logos.js';
 
-const PLACES = ['west end', 'east end'];
 const CAMO = [['#44533a', '#38434a', '#1e2527'], ['#7a5c3e', '#b0946a', '#5a3424']];
 
 /** One side's entry for logo {emblem, colour} (ids). */
 export function sideOf(side, logo = DEFAULT_LOGOS[side]) {
   const l = resolveLogo(logo, side);
-  return { team: l.colour.name, place: PLACES[side], mark: l.colour.mark, accent: l.colour.hex, logo: l, camo: CAMO[side] };
+  return { mark: l.colour.mark, accent: l.colour.hex, logo: l, camo: CAMO[side] };
 }
 
 export const SIDES = [sideOf(0), sideOf(1)];
