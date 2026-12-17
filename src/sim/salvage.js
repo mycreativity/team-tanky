@@ -121,12 +121,12 @@ const YARD_R = 40; // metres round its own home within which a tank whose way ou
  * the tank and the base on the same side of it, so not walled) plans over the wrecks instead (#147). planRoute's result.
  */
 export function planOut(match, t, x, z, nav = navOf(match, t)) {
-  const over = nav === match.nav && !pushesAll(t.kind) && canPushAny(match, t) ? pushNav(match, t) : null; // issue #257
-  const onto = over !== null && speedAt(nav, x, z) <= 0 && speedAt(over, x, z) > 0; // sent onto a wreck it can push
+  const pushes = nav === match.nav && !pushesAll(t.kind) && canPushAny(match, t); // issue #257; its grid (pushNav) is only made when it is needed
+  const onto = pushes && speedAt(nav, x, z) <= 0 && speedAt(salvageNav(match), x, z) > 0 && speedAt(pushNav(match, t), x, z) > 0; // sent onto a wreck it can push
   const r = planRoute(nav, t, x, z);
-  if (r.ok && onto && pushOnto(over, t, x, z)) return { ok: true, dest: { x, z } };
+  if (r.ok && onto && pushOnto(pushNav(match, t), t, x, z)) return { ok: true, dest: { x, z } };
   if (r.ok || nav !== match.nav || pushesAll(t.kind)) return r;
-  if (over) { const p = planRoute(over, t, x, z); if (p.ok) return p; }
+  if (pushes) { const p = planRoute(pushNav(match, t), t, x, z); if (p.ok) return p; }
   if (r.reason !== 'unreachable') return r;
   if (!match.level.bases?.length) return r;
   const home = homePoint(match, t.side);
