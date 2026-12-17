@@ -118,6 +118,7 @@ import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { hqSite, pickSite } from './bot_build.js';
+import { lookAtPower, plantGoal, weakCable } from './bot_raid.js';
 import { pendingCount } from './build.js';
 import { plannedOf, powerFor } from './jobs.js';
 import { gapOf, isPieceId } from './power.js';
@@ -143,7 +144,7 @@ import { seesTank, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
-const P = { ...{ w0: 3, w1: 6, t1: 600, join: 3, quit: 2, beetle: 1, auto: 1, spend: 150000, mend: 0.6, waves: 0, gate: 1, flank: 0.67, span: 0.33 }, ...JSON.parse(globalThis.process?.env?.BOTP ?? '{}') }; // TEMPORARY tuning knobs
+const P = { ...{ w0: 3, w1: 6, t1: 600, join: 3, quit: 2, beetle: 1, auto: 1, spend: 150000, mend: 0.6, waves: 0, gate: 1, flank: 0.67, span: 0.33, plant: 1, cable: 1 }, ...JSON.parse(globalThis.process?.env?.BOTP ?? '{}') }; // TEMPORARY tuning knobs
 const forceAt = (now) => Math.round(P.w0 + (P.w1 - P.w0) * Math.min(1, now / P.t1));
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
 const FIRST_THINK = [1, 3]; // seconds into the match of the first think (drawn)
@@ -248,6 +249,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let wsHadAt = -Infinity; // the last think its Workshop stood (or rose)
   let siteAt = -Infinity; // match time before which baseStep looks for no site
   const tried = []; // the places {x, z} it ordered a building on where none has started: not taken again (siteFor)
+  const told = new Map(); // enemy building id -> whether it had power when last in sight (bot_raid.js)
   const base = createBase(); // the state of the base rules (bot_base.js, issue #237)
   let reserve = 0; // money the base rules keep back in this think
   let siteless = false; // the last placement try found no site: no saving until one is found
@@ -463,6 +465,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2 && (wave || strikers >= P.quit); // started by attack_enemy, on while enough of the wave fight
     const allIn = !P.waves || wave || fresh_ >= P.join; wave = false;
     if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? foeHq.id : lastBuilding(match, foeHq).id; // story 11: the HQ down, its Workshop next
+    lookAtPower(match, side, told);
+    const plant = striking && P.plant ? plantGoal(match, side, told) : null;
+    if (plant) strikeTarget = plant.id; // what feeds its base first (issue #237)
     const byHome = [...fighting].sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
     byHome.forEach((t, i) => {
       const m = mem.get(t.id);
@@ -487,6 +492,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     // 5. The strike: tanks with nothing else to do (no enemy in range, not on their way) go for the HQ.
     if (striking && !defending) {
+      if (P.cable) cutCables(match, fighting, used);
       const ids = [], round_ = [];
       for (const t of fighting) {
         if (used.has(t.id) || mem.get(t.id).role !== 'strike') continue;
@@ -731,6 +737,19 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const w = (match.structures).find((k) => k.side === foe && k.kind === 'workshop' && !k.ruin && k.seen[side]);
     if (!w || segDist(w, geo.site, foeHq) > WS_ON_PATH) return foeHq.id;
     return rng() < STRIKE_WORKSHOP_SHARE ? w.id : foeHq.id;
+  }
+
+  /** The strikers near an enemy turret that reaches further than they do cut the one cable it hangs on, when they see it (bot_raid.js weakCable). */
+  function cutCables(match, fighting, used) {
+    for (const k of match.structures) {
+      if (k.side !== foe || k.ruin || k.built < 1 || !k.seen[side] || STRUCTURES[k.kind].group !== 'turret' || !told.get(k.id)) continue;
+      const near = fighting.filter((t) => !used.has(t.id) && mem.get(t.id).role === 'strike' && t.kind !== 'lynx' && hqGap(k, t.x, t.z) <= RULES.structure[k.kind].range);
+      const piece = near.length ? weakCable(match, side, k) : null;
+      if (!piece) continue;
+      const ids = near.filter((t) => t.target !== piece.id).map((t) => t.id);
+      for (const t of near) used.add(t.id);
+      if (ids.length && orders.length < MAX_ORDERS) orders.push({ type: 'attack', ids, target: piece.id, why: 'cable' });
+    }
   }
 
   /** The point this strike drives through first: to the left or the right of the straight road, or null for the straight one. */

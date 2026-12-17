@@ -11,6 +11,7 @@ import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { secondRoute } from '../src/sim/bot_base.js';
 import { hqSite, pickSite } from '../src/sim/bot_build.js';
+import { weakCable } from '../src/sim/bot_raid.js';
 import { hasGun } from '../src/sim/combat.js';
 import { damagePiece, gapOf, networkOf, powered } from '../src/sim/power.js';
 import { damageStructure, finishedOf } from '../src/sim/structures.js';
@@ -164,4 +165,47 @@ test('its HQ is not placed where an enemy gun stands', () => {
   const free = hqSite(m, 0);
   const away = hqSite(m, 0, (s) => Math.hypot(s.x - free.x, s.z - free.z) < 30);
   assert.ok(away && Math.hypot(away.x - free.x, away.z - free.z) >= 30);
+});
+
+/** Side 1 with an HQ, a Workshop and a Plant, all seen by side 0, and as `more` says a Tank Works and a Badger before them; side 0 has five Jackals at `x`. */
+function enemyBase({ more = true, x = 250 } = {}) {
+  const m = staged({ time: 300, mule: false });
+  giveWorkshop(m, 1);
+  const p = pickSite(m, 1, 'plant', 'behind'), plant = giveBuilding(m, 1, 'plant', p.x, p.z, p.dir), out = { m, plant, ws: live(m, 'workshop', 1) };
+  if (more) { giveTankWorks(m, 1); const g = pickSite(m, 1, 'gunTurret', 'front'); out.badger = giveBuilding(m, 1, 'gunTurret', g.x, g.z, g.dir); }
+  for (const s of m.structures) s.seen = [true, true];
+  for (let i = 0; i < 5; i++) m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'light', x, z: 115 + 12 * i }));
+  m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: 440, z: 200 }));
+  stepMatch(m); drainEvents(m);
+  return out;
+}
+
+test('a Plant it has seen is the first goal of a strike when its fall switches something off, and only then', () => {
+  const goals = ({ m }) => orders(m, 12).filter((o) => o.type === 'attack').map((o) => o.target);
+  const full = enemyBase();
+  assert.equal(goals(full)[0], full.plant.id, 'the Workshop, the Tank Works and a Badger hang on it: the HQ feeds only two');
+  const small = enemyBase({ more: false });
+  assert.ok(!goals(small).includes(small.plant.id), 'the HQ feeds the Workshop alone: the Plant is left standing');
+  const hidden = enemyBase();
+  hidden.plant.seen = [false, true];
+  assert.ok(!goals(hidden).includes(hidden.plant.id), 'never seen: never named');
+});
+
+test('a Badger in the way that hangs on one cable in sight: the Jackals cut the cable, and it falls silent', () => {
+  const at = enemyBase();
+  const { m, badger } = at;
+  for (const t of m.tanks) if (t.side === 0) { t.x = badger.x - 36; t.z = badger.z + (t.z - 139) / 2; }
+  for (let i = 0; i < 20; i++) { stepMatch(m); drainEvents(m); } // what a side has seen is looked at twice a second
+  const piece = weakCable(m, 0, badger);
+  assert.ok(piece, 'the piece that ends at it is in sight');
+  badger.hp = 1e6; // it lasts: what stops it is the cable
+  at.plant.seen = [false, true];
+  assert.ok(powered(m, badger));
+  play(m, 40, () => !powered(m, badger));
+  assert.equal(powered(m, badger), false, 'cut');
+  assert.equal(weakCable(m, 0, badger), null, 'nothing more to cut');
+  for (const t of m.tanks) if (t.side === 0) t.x = 150; // out of its sight
+  m.structures = m.structures.filter((s) => s.side !== 0);
+  badger.powered = true; piece.hp = 120;
+  assert.equal(weakCable(m, 0, badger), null, 'a cable it does not see now is no goal');
 });
