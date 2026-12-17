@@ -17,14 +17,17 @@ import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; //
 // Story 12: the scripted macro rules live on as the teacher. Tests of rules in states no duel reaches (no units with 5000K money,
 // a raised unitCap) play the teacher as the bot's policy: they test the rules, the mask and act(); bot_brain.test.js checks the model follows it.
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
-import { orderAttack } from '../src/sim/match.js';
+import { orderAttack, orderBuild } from '../src/sim/match.js';
 import { hqGap } from '../src/sim/hq.js';
 import { STRUCTURES, damageStructure, orderPlace } from '../src/sim/structures.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { REAL_HQ_POWER, hqMatch, hqOf } from './helpers/hq.js';
+import { damagePiece, networkOf } from '../src/sim/power.js';
+
+RULES.power.hq = REAL_HQ_POWER; // the game's own power: these duels are the real thing
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let island;
@@ -564,6 +567,24 @@ test('building by rule (issue #233): the Workshop right after the HQ, the Tank W
     STRUCTURES.workshop.width = 2 * fixture.width;
     try { assert.ok(!next(m, bot, 3).some((o) => o.type === 'place')); } finally { STRUCTURES.workshop.width = width; }
   }
+});
+
+test('power by rule (issue #234): a Plant beside its buildings once its power is used up, no turret before it, and a cut cable is mended', () => {
+  const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'salvage', x: 110, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4), bot = createBot(0, { seed: 4 });
+  giveWorkshop(m, 0); giveTankWorks(m, 0);
+  m.money[0] = 1e6;
+  const next = (n) => { const out = []; for (let i = 0; i < n; i++) out.push(...nextThink(m, bot).filter((o) => ['place', 'mend'].includes(o.type))); return out; };
+  const first = next(8);
+  assert.deepEqual([...new Set(first.map((o) => o.kind))], ['plant'], 'both the HQ makes are used: nothing else is placed');
+  const o = first[0], r = orderBuild(m, 0, null, o.kind, o.x, o.z, o.dir);
+  assert.ok(r.ok, r.reason);
+  for (let i = 0; i < 90 / SIM_DT && !m.structures.some((s) => s.kind === 'plant' && s.built === 1); i++) { stepMatch(m); drainEvents(m); }
+  const plant = m.structures.find((s) => s.kind === 'plant');
+  stepMatch(m);
+  assert.deepEqual(networkOf(m, plant), { made: 8, used: 2 }, 'joined by itself');
+  const p = m.cables[0].pieces[0];
+  damagePiece(m, p, 1e3);
+  assert.deepEqual(next(3).find((k) => k.type === 'mend'), { type: 'mend', piece: p.id, why: 'mend' });
 });
 
 test('saving for the Workshop never starves the defence: a threat at home, a missing site or a long-lost Workshop end it', { skip: '#237: without a Workshop nothing that fights can be bought now, and the first one is placed by rule (baseStep); what it buys under threat is for the new bot' }, () => {

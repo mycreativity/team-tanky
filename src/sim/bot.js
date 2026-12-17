@@ -62,7 +62,8 @@
 // think. Its Mule drives there and builds it (jobs.js).
 // Building by rule (issue #233, baseStep, each think; issue #237 gives it play of its own): an own building nobody works on gets a Mule
 // without a job; the Workshop is ordered as soon as the HQ is (nothing that fights comes from the HQ), the Tank Works once the Workshop
-// stands and the money pays it and TANK_WORKS_SPARE; with no Mule left it buys one. The model still chooses everything else, also a
+// stands and the money pays it and TANK_WORKS_SPARE; a Plant near its own buildings once its power is used up (issue #234), and a Mule without a job
+// mends a cut cable; with no Mule left it buys one. The model still chooses everything else, also a
 // Workshop after it lost one. The enemy's HQ is where it has seen it; until then a strike drives to the enemy's start point (enemyHq).
 // Scouts (story 04): the recon buggy ("buggy") is not a combat tank: it never strikes, holds or attacks the HQ. Sent out (scout), it visits the watch points (the scrapyard edge, the middle of the road, SCOUT_FRONT m in front of the enemy HQ), holding each SCOUT_HOLD s;
 // hit, or with an enemy gun unit within SCOUT_FLEE m, it drives back to the previous watch point (the retreat point before the first).
@@ -112,12 +113,13 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderUpgrade, orderDeploy } from './match.js';
+import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderMend, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { hqSite, pickSite } from './bot_build.js';
 import { pendingCount } from './build.js';
-import { onJob, plannedOf } from './jobs.js';
+import { onJob, plannedOf, powerFor } from './jobs.js';
+import { gapOf, mendCost } from './power.js';
 import { navOf, orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { orderRepair, repairCost } from './repair.js';
 
@@ -135,7 +137,7 @@ import { hqGap } from './hq.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
-import { STRUCTURES, finishedOf, capCount, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
+import { STRUCTURES, finishedOf, footprint, capCount, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
@@ -169,6 +171,7 @@ const SAME_PLACE = 2; // metres within which two places for a building are the s
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
 const TANK_WORKS_SPARE = 100000; // money left after ordering the Tank Works (a Hare or two, issue #233)
+const PLANT_NEAR = 14; // metres from an own building at most where it puts a Plant: well inside RULES.power.freeCable, so its cable comes by itself
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
 export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the Workshop)
 const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy Workshop counts as on the way
@@ -547,18 +550,28 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (!mules.length) return finishedOf(match, side, 'hq') && pendingCount(match, side) === 0 && match.money[side] >= RULES.cost.salvage ? { type: 'buy', kind: 'salvage', why: 'mule' } : null;
     const left = match.structures.find((s) => s.side === side && !s.ruin && s.built < 1 && !mules.some((t) => t.jobs.some((j) => j.structure === s.id)));
     if (left && mules.some((t) => !onJob(t))) return { type: 'continue', structure: left.id, why: 'continue' };
+    if (mules.some((t) => !t.jobs.length)) { // a cut cable (issue #234), the first one laid first, one Mule each
+      const cut = match.cables.filter((c) => c.side === side && c.b !== null && liveStructure(match, c.a) && liveStructure(match, c.b)).flatMap((c) => c.pieces)
+        .find((p) => p.hp <= 0 && !mules.some((t) => t.jobs.some((j) => j.type === 'mend' && j.piece === p.id)));
+      if (cut && match.money[side] >= mendCost(cut)) return { type: 'mend', piece: cut.id, why: 'mend' };
+    }
     if (placing(now) || now < siteAt || !hqOf(match, side) && !ordered(match, 'hq')) return null;
     const free = match.money[side] - owed(match);
-    const want = !ws && !ordered(match, 'workshop') ? wsHadAt === -Infinity && free >= RULES.structure.workshop.cost && 'workshop'
+    const want = ws && spareOf(match) < RULES.power.use ? !ordered(match, 'plant') && free >= RULES.structure.plant.cost && 'plant' // its power is used up
+      : !ws && !ordered(match, 'workshop') ? wsHadAt === -Infinity && free >= RULES.structure.workshop.cost && 'workshop'
       : ws?.built >= 1 && !capCount(match.structures, side, 'tankWorks') && !ordered(match, 'tankWorks') && free >= RULES.structure.tankWorks.cost + TANK_WORKS_SPARE && 'tankWorks';
     if (!want) return null;
     siteAt = now + PLACE_RETRY;
-    const o = siteFor(match, (skip) => pickSite(match, side, want, 'behind', skip));
+    const far = (s) => want === 'plant' && !match.structures.some((b) => b.side === side && !b.ruin && gapOf(b, footprint(match.level, want, s.x, s.z)) <= PLANT_NEAR); // near enough to be joined by itself
+    const o = siteFor(match, (skip) => pickSite(match, side, want, 'behind', (s) => skip(s) || far(s)));
     if (want === 'workshop') siteless = !o;
     if (!o) return null;
     placingAt = now;
     return { ...o, why: 'build' };
   }
+
+  /** The power to spare for one more building (a Plant that rises or is ordered counts). */
+  const spareOf = (match) => powerFor(match, side, 'plant', ownHq(match)).spare;
 
   /**
    * The place `find(skip)` gives, not one where an earlier job ended without a building: what stopped it there may be something this side
@@ -725,7 +738,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       foeWsSeen, foeBuildingsSeen, foeBadgerSeen, threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, lastMacroAt, defendUntil, striking,
       strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq), heavySeenAt, everSalvage, wrecks: match.wrecks.filter(salvageable).length,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length, placeAt, upgradeAt,
-      placing: placing(now) || plannedOf(match, side).length > 0, // one building ordered at a time
+      placing: placing(now) || plannedOf(match, side).length > 0 || spareOf(match) < RULES.power.use, // one building ordered at a time, and none without power for it
       tankWorks: !!finishedOf(match, side, 'tankWorks'),
       needsLevel2: Object.values(BUY_KIND).some((k) => KINDS[k].needLevel >= 2 && (artillery || k !== 'artillery')), // the upgrade unlocks something the model buys (story 01: the Scorpion)
       noArtillery: !artillery, artyReady: ready.length, artyGroup: ready.some((r) => r.group),
@@ -974,6 +987,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'auto' ? orderAuto(match, bot.side, o.ids, o.on)
       : o.type === 'place' ? orderBuild(match, bot.side, null, o.kind, o.x, o.z, o.dir) // a site from bot_build.js; any of its Mules
       : o.type === 'continue' ? orderContinue(match, bot.side, null, o.structure)
+      : o.type === 'mend' ? orderMend(match, bot.side, null, o.piece)
       : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
@@ -1017,7 +1031,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       const gone = (id) => !match.tanks.some((t) => t.id === id && t.hp > 0);
       const unseen = (id) => { const t = match.tanks.find((k) => k.id === id); return !t || !seesTank(match, bot.side, t); };
       const targetGone = (id) => (isBuildingId(id) ? !liveStructure(match, id) : gone(id) || unseen(id));
-      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
+      const forMule = (o) => o.type === 'place' || o.type === 'continue' || o.type === 'mend'; // its last Mule died: nobody to do it
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (forMule(queue[0]) && !hasMule(match, bot.side)) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;
