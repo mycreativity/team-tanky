@@ -266,12 +266,13 @@ export function createBaseView(stage, level, models, opts = {}) {
       for (const m of [...b.movers.lights, ...b.movers.new_mule]) m.visible = false;
       if (!f.standing) for (const m of b.movers.flag) m.visible = false;
     }
-    if (f.burst) { bursts.push({ ...s, height: ROOF }); b.burst = 0; }
+    const up = s.built >= 1 ? ROOF : ROOF * Math.max(0.15, s.built); // a half-built one bursts no higher than it stood
+    if (f.burst) { bursts.push({ ...s, height: up }); b.burst = 0; }
     if (f.falling) moving = true;
     if (f.sink > 0 && f.standing && b.settled) { unsettle(b); b.unmove ??= stage.addMover(b.lod); } // it comes down, its shadow with it
     while (b.burst < BURSTS.length && (f.sink >= BURSTS[b.burst].at || !f.standing)) {
       const p = BURSTS[b.burst++], c = Math.cos(s.heading), n = Math.sin(s.heading);
-      bursts.push({ ...p, x: s.x + p.u * c - p.v * n, z: s.z + p.u * n + p.v * c, heading: s.heading });
+      bursts.push({ ...p, height: Math.min(p.height, up), lift: p.lift && Math.min(p.lift, up * 0.6), x: s.x + p.u * c - p.v * n, z: s.z + p.u * n + p.v * c, heading: s.heading });
     }
     if (f.standing) {
       b.lod.position.y = b.y - ROOF * f.sink;

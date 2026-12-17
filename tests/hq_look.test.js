@@ -164,6 +164,15 @@ test('base view: an HQ that falls in sight comes down into its ruin in steps, wi
   assert.equal(v.casters.size, 0);
 });
 
+test('base view: a half-built HQ that falls bursts no higher than it stood', async () => {
+  const v = await falling(), half = { ...v.hq, built: 0.3 };
+  v.frame(half);
+  v.view.onEvents([{ type: 'destroyed', id: v.hq.id }]);
+  for (let t = 0; t < v.HQ_FALL.drop + 0.1; t += 1 / 60) v.frame({ ...half, ruin: true, hp: 0 });
+  assert.equal(v.bursts.length, 5);
+  assert.ok(v.bursts.every((b) => b.height <= 14.5 * 0.3 + 1e-9 && (b.lift ?? 0) <= 14.5 * 0.3 * 0.6 + 1e-9));
+});
+
 test('base view: an HQ that is a ruin at first sight, or whose event was dropped, is the ruin at once without a burst; without the ruin model it is the burnt HQ', async () => {
   const v = await falling(), dead = { ...v.hq, ruin: true, hp: 0 };
   v.frame(dead);
