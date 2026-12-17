@@ -1117,7 +1117,8 @@ export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
   const shared = lightUniforms(level);
-  setCamoTones(levelCamoTones(level, groundColorsOf(level))); // Task 12b: this level's camo tones, for every material
+  const claim = () => setCamoTones(levelCamoTones(level, groundColorsOf(level))); // Task 12b: this level's camo tones, for every material
+  claim();
   const shadows = stage.shadows !== 'off';
   const outline = opts.outline ?? shadows;
   const buildings = opts.buildings ?? (() => []);
@@ -1847,6 +1848,8 @@ export function createTankView(stage, level, models, opts = {}) {
     group,
     update,
     setWrecks,
+    /** The camo tones are shared by every tank material of the page: this view's again after the journey's hangar set its own (#267). */
+    claim,
     /** The fog's fade source: fn(id) -> alpha 0..1, or null (every tank fully shown). */
     setFade(fn) { fadeOf = fn; },
     /**

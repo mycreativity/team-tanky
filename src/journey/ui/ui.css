@@ -1,0 +1,202 @@
+/* The components of the player journey (#267): ui/*.js make them, ?kit shows every state. Colours: ../journey.css and style.css.
+   .is-pressed, .is-focus, .is-selected hold a state still for ?kit; :active, :focus-visible and the rest are the real ones. */
+
+[data-journey-ui], [data-journey-ui] *, [data-journey-ui] *::before, [data-journey-ui] *::after { box-sizing: border-box; }
+/* The reset weighs nothing (:where), so one class of a component or a screen is enough to change it. */
+:where([data-journey-ui]) :where(button, a) { font: inherit; color: inherit; border: 0; padding: 0; margin: 0; background: none; cursor: pointer; touch-action: manipulation; }
+:where([data-journey-ui]) :where(button:disabled) { cursor: default; }
+:where([data-journey-ui]) :where(:focus) { outline: none; }
+[data-journey-ui] button:is(:focus-visible, .is-focus) { outline: 2px solid var(--on-glass); outline-offset: 2px; }
+.j-icon { display: inline-grid; flex: none; }
+.j-icon svg { display: block; }
+
+/* ---- A cut shape that works in every browser (corner-shape does not yet): the fill and the line are layers, so a badge may stick out. */
+.j-panel, .tile-body, .place .tile-body, .tab, .j-badge, .j-strip, .j-toast, .j-cut {
+  --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
+  --k: calc(var(--cut) + var(--line) * 0.414);
+  --n: calc(100% - var(--line));
+  --ring: polygon(evenodd, var(--o), var(--k) var(--line), calc(100% - var(--k)) var(--line), var(--n) var(--k), var(--n) calc(100% - var(--k)), calc(100% - var(--k)) var(--n), var(--k) var(--n), var(--line) calc(100% - var(--k)), var(--line) var(--k), var(--k) var(--line));
+}
+
+/* ---- Plates */
+.plate, .profile-plate, .parts-plate { position: relative; display: inline-grid; isolation: isolate; flex: none; }
+.plate { --plate-h: 48px; height: var(--plate-h); min-width: calc(var(--plate-h) * 1.9); }
+.plate-s { --plate-h: 46px; }
+.plate-l { --plate-h: 72px; }
+.plate-art { position: absolute; inset: 0; z-index: -1; container-type: size; filter: var(--j-plate-shadow); transition: filter var(--j-fast); pointer-events: none; }
+/* The ends keep their shape (their width follows the height), the middle between them is the same in every column. The numbers are
+   the slices tools/images/journey_assets.py prints, out of a file 216 high. */
+.plate-art i { position: absolute; inset: 0; border-style: solid; --l: 192; --r: 193; --file: url("../../../assets/ui/journey/plate-steel-s.webp");
+  --bolts: url("../../../assets/ui/journey/plate-steel-bolts.webp"); --face: url("../../../assets/ui/journey/plate-steel-face.webp");
+  border-width: 0 calc(var(--r) / 216 * 100cqh) 0 calc(var(--l) / 216 * 100cqh); border-image: var(--file) 0 var(--r) 0 var(--l) fill stretch; }
+.plate-art i::before { content: ""; position: absolute; inset: 0; background: var(--face) center / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, var(--j-ink) 14cqh, var(--j-ink) calc(100% - 14cqh), transparent); mask-image: linear-gradient(90deg, transparent, var(--j-ink) 14cqh, var(--j-ink) calc(100% - 14cqh), transparent); }
+.plate-art i::after { content: ""; position: absolute; inset: 0; background: var(--bolts) center / auto 100% space; } /* whole bolts, spread evenly, never stretched */
+@container (aspect-ratio < 1.94) { .plate-art i::after { display: none; } } /* no room for a whole bolt */
+@container (aspect-ratio >= 2.38) { .plate-art i { --r: 295; --file: url("../../../assets/ui/journey/plate-steel-m.webp"); } }
+@container (aspect-ratio >= 2.87) { .plate-art i { --l: 295; --r: 295; --file: url("../../../assets/ui/journey/plate-steel-l.webp"); } }
+.plate-yellow .plate-art i { --l: 193; --r: 194; --file: url("../../../assets/ui/journey/plate-yellow-s.webp"); --bolts: url("../../../assets/ui/journey/plate-yellow-bolts.webp"); --face: url("../../../assets/ui/journey/plate-yellow-face.webp"); }
+@container (aspect-ratio >= 2.6) { .plate-yellow .plate-art i { --l: 266; --r: 266; --file: url("../../../assets/ui/journey/plate-yellow-l.webp"); } }
+.plate-gunmetal { width: 88px; height: 72px; min-width: 0; }
+.plate-gunmetal .plate-art { background: url("../../../assets/ui/journey/plate-gunmetal.webp") center / 100% 100%; }
+.plate-gunmetal .plate-art i { display: none; }
+.profile-plate .plate-art { transform: scaleX(-1); } /* the patch and the big dent on the side of the arrow */
+
+.plate-face { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; padding: 0 calc(var(--plate-h) * 0.5); text-shadow: var(--j-words-steel); transition: translate var(--j-fast); }
+.plate-label { display: block; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 20px; line-height: 1; letter-spacing: 0.035em; text-transform: uppercase; white-space: nowrap; }
+.plate-s .plate-label { font-size: 17px; }
+.plate-l .plate-label { font-size: 32px; }
+.plate-s .plate-face { padding: 0 20px; gap: 7px; }
+.plate-l .plate-face { gap: 18px; }
+.plate-note { display: block; margin-top: 2px; font-size: var(--text-xs); line-height: 1.1; }
+.plate-yellow .plate-face { color: var(--j-ink); text-shadow: var(--j-words-yellow); }
+.plate-gunmetal .plate-face { flex-direction: column; gap: 7px; padding: 3px 0 0; }
+.plate-gunmetal .j-icon { height: 16px; align-items: center; } /* the tank fills the middle of its 34 px square */
+.plate-gunmetal .j-icon svg { margin: -9px 0; }
+
+:is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled) :is(.plate-art, .j-icon) { filter: brightness(0.78); }
+:is(.plate, .profile-plate):is(:active, .is-pressed):not(:disabled) .plate-face { translate: 0 1.5px; }
+.plate.is-selected .plate-art { filter: drop-shadow(1.5px 0 0 var(--accent)) drop-shadow(-1.5px 0 0 var(--accent)) drop-shadow(0 1.5px 0 var(--accent)) drop-shadow(0 -1.5px 0 var(--accent)); }
+:is(.plate, .profile-plate, .icon-button):disabled .plate-art { filter: grayscale(0.85) brightness(0.62); }
+:is(.plate, .profile-plate):disabled .plate-face { color: var(--j-dim); text-shadow: var(--j-words-steel); opacity: 0.85; }
+.profile-plate:disabled :is(.profile-rank, .profile-face) { color: inherit; filter: grayscale(1); }
+.plate.is-busy .plate-face { opacity: 0.45; }
+
+/* ---- Menu, close, back, next */
+.icon-button { position: relative; display: inline-grid; place-items: center; flex: none; width: 52px; height: 52px; background: url("../../../assets/ui/journey/part-frame.webp") center / 100% 100%, linear-gradient(var(--j-tile), var(--j-tile)) center / 70% 70% no-repeat; filter: var(--j-plate-shadow); }
+.icon-button:is(:active, .is-pressed):not(:disabled) { filter: brightness(0.78); }
+.icon-button.is-selected { filter: drop-shadow(1.5px 0 0 var(--accent)) drop-shadow(-1.5px 0 0 var(--accent)) drop-shadow(0 1.5px 0 var(--accent)) drop-shadow(0 -1.5px 0 var(--accent)); }
+.icon-button:disabled { filter: grayscale(0.85) brightness(0.62); }
+
+/* ---- Parts and the player: one block, two plates, two straps over the gap */
+.parts-plate { height: 50px; min-width: 130px; }
+.parts-plate .plate-face { justify-content: flex-start; gap: 8px; padding: 0 44px 0 12px; }
+.j-icon-nut { color: var(--accent); }
+.parts-number { font-weight: var(--weight-label); font-size: 20px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.profile-plate { width: 282px; height: 75px; text-align: left; }
+.profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 0 10px; }
+.profile-face { width: 52px; height: 50px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
+.profile-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
+.profile-words { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: 25px; line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-rank { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.player-block { display: inline-flex; align-items: center; filter: none; }
+.player-block .parts-plate { height: 52px; }
+.straps { position: relative; z-index: 1; align-self: center; width: 8px; height: 40px; }
+.straps i { position: absolute; left: -11px; width: 30px; height: 13px; background: url("../../../assets/ui/journey/part-strap.webp") center / 100% 100%; filter: var(--j-plate-shadow); }
+.straps i:last-child { bottom: 0; }
+
+/* ---- The hazard bay: flush in the corner, the plate on it, the lamp on top. It runs on under the unsafe edge; the plate does not. */
+.battle-bay { position: relative; isolation: isolate; display: inline-block; padding: 10px 0 2px 12px; }
+.bay-floor { position: absolute; inset: 0 calc(var(--safe-r) * -1) calc(var(--safe-b) * -1) 0; z-index: -1; background: linear-gradient(var(--j-bay-shade), var(--j-bay-shade)), url("../../../assets/ui/journey/part-hazard.webp") 24px -70px / 216px; border: 2px solid var(--j-tile-foot); }
+.bay-lamp { position: absolute; right: 12px; bottom: 100%; filter: var(--j-lamp); }
+.battle-bay .plate { width: 280px; }
+
+/* ---- NEW */
+.j-badge { --cut: 4px; --line: 0px; position: absolute; top: -9px; right: 0; z-index: 2; padding: 4px 9px; clip-path: polygon(var(--o)); background: var(--accent); color: var(--j-ink); font-family: var(--font-body); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: none; pointer-events: none; }
+
+/* ---- Panels, dialog, sheet */
+.j-panel { --cut: 10px; --line: 1px; position: relative; isolation: isolate; }
+.j-panel::before, .j-panel::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.j-panel::before { clip-path: polygon(var(--o)); background: var(--j-panel); }
+.j-panel::after { clip-path: var(--ring); background: var(--j-panel-line); }
+.j-panel-steel { --line: 1.5px; }
+.j-panel-steel::before { background: linear-gradient(var(--j-steel-top), var(--j-steel-foot)); }
+.j-panel-steel::after { background: var(--j-steel-line); }
+.j-rivet { position: absolute; width: 3px; height: 3px; border-radius: var(--radius-round); corner-shape: round; background: var(--j-tile-edge); box-shadow: 0 0 0 1px var(--j-steel-line); }
+.j-rivet:nth-child(1) { top: 5px; left: 5px; } .j-rivet:nth-child(2) { top: 5px; right: 5px; } .j-rivet:nth-child(3) { bottom: 5px; left: 5px; } .j-rivet:nth-child(4) { bottom: 5px; right: 5px; }
+
+.dialog { position: absolute; inset: 0; display: grid; place-items: center; padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(12px, var(--safe-b)) max(12px, var(--safe-l)); background: var(--j-scrim); animation: j-fade var(--j-move); }
+.dialog-box { width: min(440px, 100%); max-height: 100%; padding: 22px 24px 24px; display: grid; gap: 8px; overflow: auto; }
+.dialog-box::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); }
+.dialog-title { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 30px; line-height: 0.95; letter-spacing: 0.05em; text-transform: uppercase; }
+.dialog-text { margin: 0; font-weight: 400; max-width: 42ch; font-size: var(--text-l); line-height: 1.15; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 38px; }
+.dialog-actions:empty { display: none; }
+.dialog-actions .plate { --plate-h: 54px; min-width: 150px; }
+.dialog-actions .plate-yellow { min-width: 226px; }
+
+.sheet { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); }
+.sheet-box { position: absolute; inset: 0 0 0 auto; width: calc(380px + var(--safe-r)); max-width: 100%; display: flex; flex-direction: column; padding: max(3px, var(--safe-t)) calc(var(--safe-r) + 16px) var(--safe-b) 16px; border-left: 1px solid var(--j-panel-line); background: linear-gradient(var(--j-dialog-foot), var(--j-tile-foot)); animation: j-from-right var(--j-move); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 54px; }
+.sheet-head .dialog-title { font-size: 28px; }
+.sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+
+/* ---- Tabs */
+.tabs { display: flex; gap: 2px; }
+.tab { --cut: 7px; --line: 1px; flex: 1; min-width: 88px; height: 44px; clip-path: polygon(var(--o)); background: var(--j-tile); font-weight: var(--weight-label); font-size: var(--text-s); letter-spacing: 0.06em; text-transform: uppercase; }
+.tab[aria-selected="true"] { background: var(--on-glass); color: var(--j-ink); }
+.tab:is(:active, .is-pressed):not(:disabled) { filter: brightness(0.8); }
+.tab:disabled { color: var(--j-tank-off); }
+[data-journey-ui] [tabindex="-1"]:focus-visible { outline: none; } /* a whole screen or dialog that got the focus (view.js) */
+[data-journey-ui] .tab:is(:focus-visible, .is-focus) { outline-offset: -4px; outline-color: currentColor; } /* inside: the shape cuts off what is outside */
+
+/* ---- Tiles. The whole tile is the button; the (i) has a touch area of its own over the corner. */
+.unit-tile, .place, .look-tile { position: relative; flex: none; }
+.unit-tile { width: 82px; height: 83px; }
+.tile-main { display: block; width: 100%; height: 100%; }
+.tile-body { --cut: 8px; --line: 1px; --line-colour: var(--j-tile-edge); position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; clip-path: polygon(var(--o)); background: var(--j-tile-foot); }
+.tile-body::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--line-colour); pointer-events: none; }
+.tile-picture { display: grid; place-content: center; justify-items: center; overflow: hidden; flex: 1; min-height: 0; background: var(--j-lit); }
+.tile-picture img { width: 87px; height: 54px; object-fit: contain; filter: var(--j-unit-shadow); }
+.tile-blank { color: var(--j-tile-line); opacity: 0.6; }
+.place .tile-blank { color: var(--j-tank-off); opacity: 1; }
+.tile-words { display: grid; align-content: center; justify-items: center; height: 30px; gap: 1px; text-align: center; }
+.tile-name { font-weight: var(--weight-label); font-size: 11px; line-height: 1.05; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.tile-line { display: flex; align-items: center; gap: 3px; font-size: 10px; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; color: var(--j-dim); }
+.unit-tile.is-placed .tile-picture, .unit-tile.is-locked .tile-picture { background: var(--j-lit-off); }
+.unit-tile:is(.is-placed, .is-locked) .tile-picture > * { opacity: 0.45; }
+.unit-tile.is-placed .tile-name { color: var(--j-dim); }
+.unit-tile.is-placed .tile-line { color: var(--j-good); font-weight: var(--weight-label); }
+.unit-tile.is-buy .tile-picture { background: var(--j-lit-dim); }
+.unit-tile.is-buy .tile-line { color: var(--on-glass); font-weight: var(--weight-label); }
+.unit-tile.is-selected .tile-body, .place.is-selected .tile-body { --line: 3px; --line-colour: var(--accent); }
+:is(.unit-tile, .place).is-disabled { opacity: 0.5; }
+:is(.tile-main, .place, .look-tile):active:not(:disabled) .tile-body, .is-pressed .tile-body { filter: brightness(0.78); }
+.unit-tile.is-focus .tile-main { outline: 2px solid var(--on-glass); outline-offset: 2px; }
+.tile-info { position: absolute; top: -4px; left: -4px; width: 44px; height: 44px; }
+.tile-info i { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--on-glass); border-radius: var(--radius-round); corner-shape: round; background: var(--j-tile-foot); font-style: normal; font-weight: var(--weight-label); font-size: 11px; line-height: 1; }
+
+.place { width: 82px; height: 82px; }
+.place .tile-body { --cut: 9px; --line: 2px; --line-colour: var(--j-bay-line); }
+.place .tile-picture { background: linear-gradient(var(--j-bay-top), var(--j-bay-foot)); }
+.place .tile-picture img { width: 96px; height: 60px; margin-top: 8px; }
+.place .tile-words { height: 17px; background: var(--j-free); }
+.place-number, .place-level { position: absolute; top: 0; display: grid; place-items: center; height: 17px; background: var(--j-bay-tag); }
+.place-number { left: 0; width: 19px; padding-left: 3px; font-weight: var(--weight-label); font-size: 12px; }
+.place-level { right: 0; width: 24px; }
+.rack-line { align-self: stretch; width: 1px; margin: 2px 0; background: var(--j-bay-line); } /* after the Mule */
+.place.is-selected .place-number { background: var(--accent); color: var(--j-ink); }
+.place.is-free .tile-picture { background: var(--j-free); color: var(--j-dim); }
+.place.is-free .tile-name { color: var(--j-dim); font-weight: var(--weight-body); }
+.place.is-free.is-selected :is(.tile-picture, .tile-name) { color: var(--accent); }
+
+.j-level { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; }
+.j-level i { width: 4px; background: var(--j-tank-off); }
+.j-level i:nth-child(1) { height: 4px; } .j-level i:nth-child(2) { height: 7px; } .j-level i:nth-child(3) { height: 10px; }
+.j-level-1 i:nth-child(1), .j-level-2 i:nth-child(-n+2), .j-level-3 i { background: var(--accent); }
+
+.look-tile { width: 48px; height: 48px; }
+.look-tile .tile-body { --cut: 7px; --line-colour: var(--j-tile-line); background: var(--j-tile); align-items: center; justify-content: center; }
+.look-tile img { width: 40px; height: 40px; object-fit: contain; }
+.look-camo img { width: 100%; height: 100%; object-fit: cover; }
+.look-tile.is-selected .tile-body { --line: 3px; --line-colour: var(--accent); }
+.look-tile.is-locked img { opacity: 0.45; }
+.look-lock { position: absolute; right: 2px; bottom: 2px; filter: var(--icon-shadow-hud); }
+.look-tile:disabled { opacity: 0.5; }
+.look-tile .j-badge { top: -6px; right: -4px; padding: 3px 5px; font-size: 9px; }
+
+/* ---- Progress */
+.j-progress { height: 10px; padding: 1px; border: 1px solid var(--j-steel-line); border-radius: var(--radius-xs); background: var(--j-tile-edge); overflow: hidden; }
+.j-progress i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform 600ms ease-out; }
+
+/* ---- The strip and the toast */
+.j-strip, .j-toast { --cut: 7px; --line: 1px; position: absolute; left: 50%; translate: -50% 0; z-index: 5; width: max-content; max-width: calc(100% - 24px); clip-path: polygon(var(--o)); background: var(--j-tile-foot); color: var(--on-glass); font-size: var(--text-s); line-height: 1.2; }
+.j-strip { top: calc(var(--safe-t) + var(--strip-top, 4px)); display: flex; align-items: center; gap: 8px; padding: 8px 16px; font-weight: var(--weight-label); pointer-events: none; }
+.j-strip i { width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
+.j-toast { bottom: calc(var(--safe-b) + 90px); padding: 10px 18px; pointer-events: none; animation: j-fade var(--j-fast); }
+
+@keyframes j-fade { from { opacity: 0; } }
+@keyframes j-from-right { from { translate: 24px 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { [data-journey-ui] *, [data-journey-ui] *::before, [data-journey-ui] *::after { animation: none !important; transition: none !important; } }
+.is-reduced *, .is-reduced *::before, .is-reduced *::after { animation: none !important; transition: none !important; }

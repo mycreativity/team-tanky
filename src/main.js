@@ -131,8 +131,9 @@ import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, makeGroundFarTexture, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
-  parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, isWeakGpu, zoomLimits,
+  formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, PIXEL_RATIO_CAP, PRESETS, zoomLimits,
 } from './render/quality.js';
+import { pageQuality, storePreset, storeAutoTextures, AUTO_TEXTURES_KEY } from './render/preset_choice.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
 import { loadGroundFar, wantsGroundFar } from './render/ground_far.js';
 import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
@@ -201,8 +202,6 @@ import { showUpdateNotice } from './platform/update_notice.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
 const RAY_MAX = 20000; // metres
-const PRESET_KEY = 'tanky.preset'; // localStorage
-const AUTO_TEXTURES_KEY = 'tanky.autoTextures'; // localStorage: the textures level the automatic downgrade settled on (preset 'auto' only)
 const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
 const HUD_INTERVAL_MS = 250; // the on-screen readout is updated at most this often
 const AUTO_WARMUP_MS = 2000; // more after the adaptive warm-up before the automatic downgrade samples
@@ -215,36 +214,32 @@ const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
-const phone = isPhone({
-  coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, screenWidth: screen.width, screenHeight: screen.height,
-});
-const preset = resolvePreset(params, phone);
-const quality = parseQuality(params.get('q'), PRESETS[preset.name]);
-// The automatic downgrade's remembered step: only for an auto preset, never above the preset's level, and ?q= wins.
-const autoPinned = pinsTextures(params.get('q'));
-const autoTextures = preset.source === 'auto' && !autoPinned ? readAutoTextures() : null;
-if (autoTextures) quality.textures = autoTextures;
+const { phone, preset, quality, autoPinned, autoTextures } = globalThis.tankyHost?.page ?? pageQuality(params); // render/preset_choice.js
+// The player journey (#267, src/journey/host.js) runs the battle in its own page: set before this module is imported, it lends the
+// renderer, the sound, the socket and the loading bar, starts the battle itself and parks it between two battles. null: the game of always.
+const host = globalThis.tankyHost ?? null;
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 
 let botMod = null; // sim/bot.js, loaded for ?vsbot only
-const loading = createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
+const loading = host?.loading ?? createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
 
 // Android browsers: the install guide (#119) opens at once, before any loading step (it sits over the loading
 // screen and takes every tap), until [Play in the browser] is pressed (kept on the device). The settings sheet
 // gets a row that opens it again (in main). Never inside the app, in the sandbox or on the kit page.
 let androidGuide = null;
-if (!params.has('sandbox') && !params.has('kit') && !isApp() && isAndroidBrowser(navigator.userAgent)) {
+if (!host && !params.has('sandbox') && !params.has('kit') && !isApp() && isAndroidBrowser(navigator.userAgent)) {
   const store = (() => { try { return localStorage; } catch { return undefined; } })();
   androidGuide = createAndroidGuide({ onBrowser: () => rememberBrowserChoice(store) });
   if (shouldShowAndroidGuide({ userAgent: navigator.userAgent, isApp: false, storage: store })) androidGuide.open();
 }
 
-main().catch((err) => {
+if (!host) main().catch((err) => {
   if (!loading.fail(err.message || String(err))) showMessage(err.message || String(err));
   document.documentElement.dataset.state = 'error'; // tools/screenshot.sh waits for a state
 });
 
+export { main as startBattle }; // for the host; resolves {enter, park}
 async function main() {
   if (params.has('kit')) { // the interface kit in place of the game (src/ui/kit.js): every component in every state
     const { openKitPage } = await import('./ui/kit.js');
@@ -285,7 +280,7 @@ async function main() {
   // bundle. It runs alongside the loading; the online game may not exist yet, hence `online`.
   // Outside the app it does nothing.
   let online = null, playHeld = false;
-  startLiveUpdates({
+  if (!host) startLiveUpdates({
     getLobbyState: () => online?.lobbyState ?? null,
     notice: (text) => showUpdateNotice(document, text),
     closeSocket: () => online?.closeSocket(),
@@ -312,6 +307,7 @@ async function main() {
     mayRaise: (ratio) => terrain.farSwitch.keepsAt(ratio / resolution.ratio), // never back to the slower ground by a raise alone (#213)
   });
   const stage = createStage(canvas, {
+    renderer: host?.renderer,
     sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, groundShadow: quality.groundShadow, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
   // The compressed textures (#135) count only once this renderer took them: its own context has ASTC and a
@@ -436,7 +432,7 @@ async function main() {
   stage.scene.add(bases.group);
   // The sound (audio/engine.js): no AudioContext until a tap on [Play], [Rematch] or the map; the files
   // load in the background after the first frame.
-  const audio = createAudio({ phone, settings: { getSetting, onSettingChange } });
+  const audio = host?.audio ?? createAudio({ phone, settings: { getSetting, onSettingChange } });
   // The interface cues (audio/cues.js): a sound and a haptic for taps, orders, point and tank events, the
   // last minute and the end card. Haptics follow the Haptics setting and do nothing without navigator.vibrate.
   const haptics = createHaptics({ vibrate: navigator.vibrate ? (pattern) => navigator.vibrate(pattern) : undefined, getSetting });
@@ -458,7 +454,7 @@ async function main() {
   // unlocks the audio), so the first click plays once the sounds are decoded (cues.js has).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
-    if (b && !b.disabled && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
+    if (b && !b.disabled && !host?.parked && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
   });
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
@@ -541,6 +537,7 @@ async function main() {
   // frames as messages come; both callbacks run only later, from network events.
   function startOnline(models) {
     return online = createOnline(level, stage, terrain, models, wear, {
+      host,
       keepView: params.has('view'),
       playBot: params.get('bot') === 'now', // a test hook (README)
       bases, // a destroyed HQ's ruin
@@ -741,7 +738,7 @@ async function main() {
   let seaTimer = 0;
   let firstFrameOk = false; // no frame (the loading screen fades out at the first) until the start screen's pictures and faces are ready (below)
   function requestRender() {
-    if (pending || !firstFrameOk) return;
+    if (pending || !firstFrameOk || host?.parked) return;
     pending = true;
     requestAnimationFrame(render);
   }
@@ -754,6 +751,7 @@ async function main() {
   let chainAt = 0; // rAF time of the previous callback when it asked for the next frame at once; else 0
   function render(time) {
     pending = false;
+    if (host?.parked) return;
     const drawnContinuously = continuous();
     if (drawnContinuously && chainAt) frameCap.interval(time - chainAt);
     if (drawnContinuously && lastFrameAt && !frameCap.draw(time, lastFrameAt)) {
@@ -833,6 +831,7 @@ async function main() {
   }
 
   function onResize() {
+    if (host?.parked) return; // enter() does it
     size = stage.resize();
     setScreenDistance();
     rig.setAspect(size.width / size.height);
@@ -1040,12 +1039,18 @@ async function main() {
       panel = createDebugPanel({
         quality, preset: preset.name, presetSource: preset.source, grid,
         onGrid: setGrid, onQuality: reloadWithQuality, onPreset: reloadWithPreset, onClose: () => setPanel(false),
+        journey: host ? 'on' : 'off', onJourney: reloadWithJourney,
       });
     }
     panelOpen = on;
     if (panel) panel.element.hidden = !on;
     requestRender();
   };
+  function reloadWithJourney(to) { // the switch in index.html reads it
+    const url = new URL(location.href);
+    url.searchParams.set('journey', to === 'on' ? '1' : '0');
+    location.replace(url);
+  }
   // The menu button (top left) opens the settings sheet (ui/settings_sheet.js).
   const sheet = createSettingsSheet({
     settings: { getSetting, setSetting, onSettingChange }, preset,
@@ -1166,68 +1171,24 @@ async function main() {
   }
   firstFrameOk = true;
   requestRender();
-}
-
-/**
- * The preset for this page load (quality.js choosePreset): ?preset=, else the one remembered on
- * this device, else by device. A preset from the URL is remembered; ?preset=auto forgets.
- */
-function resolvePreset(params, phone) {
-  const url = params.get('preset');
-  if (url === 'auto') { storePreset(null); storeAutoTextures(null); }
-  let choice = choosePreset({ url, stored: readStoredPreset(), phone });
-  // Only an automatic choice asks for the GPU's name (a throwaway context, so not on every load).
-  if (choice.source === 'auto' && isWeakGpu(gpuName())) choice = { name: 'low', source: 'auto' };
-  if (choice.source === 'url') storePreset(choice.name);
-  return choice;
-}
-
-/** The WebGL renderer's name (e.g. "ANGLE (Qualcomm, Adreno (TM) 640, OpenGL ES 3.2)"), or null. */
-function gpuName() {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
-    if (!gl) return null;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-    gl.getExtension('WEBGL_lose_context')?.loseContext(); // give the context back at once
-    return typeof name === 'string' ? name : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The remembered preset name, or null (none, or no storage: private mode, blocked). */
-function readStoredPreset() {
-  try {
-    return localStorage.getItem(PRESET_KEY);
-  } catch {
-    return null;
-  }
-}
-
-/** The remembered automatic textures step, or null; read as a layer level. */
-function readAutoTextures() {
-  try {
-    return parseAutoStep(localStorage.getItem(AUTO_TEXTURES_KEY), Date.now());
-  } catch {
-    return null;
-  }
-}
-
-function storeAutoTextures(level) {
-  try {
-    if (level) localStorage.setItem(AUTO_TEXTURES_KEY, level); else localStorage.removeItem(AUTO_TEXTURES_KEY);
-  } catch { /* nothing to forget */ }
-}
-
-/** Remembers `name` on this device (null forgets). Returns false when the browser does not allow it. */
-function storePreset(name) {
-  try {
-    if (name) localStorage.setItem(PRESET_KEY, name); else localStorage.removeItem(PRESET_KEY);
-    return true;
-  } catch {
-    return false;
-  }
+  return host && {
+    /** Draws again: everything the hangar set on the shared renderer and the shared uniforms is the battle's again. */
+    enter() {
+      stage.claim();
+      play.tanks.claim();
+      stage.renderer.setPixelRatio(resolution.ratio);
+      lastFrameAt = chainAt = 0;
+      onResize();
+    },
+    /** Stops drawing (the host has set `parked`) and goes silent. */
+    park() {
+      clearInterval(soundTimer); soundTimer = 0;
+      soundscape.quiet();
+      sheet.close();
+    },
+    /** For tests and measurements. */
+    play, stage, rig, resolution,
+  };
 }
 
 /**

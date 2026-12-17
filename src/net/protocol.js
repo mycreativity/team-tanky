@@ -214,8 +214,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * other side's are never sent); a page of 11 would show no outline of an ordered place.
  * 14 (issues #234 and #235 together): the first one with both `cables` and `planned`; 12 and 13 never went live, each was without
  * the other's field. An entry of `planned` says where its cable starts.
+ * 15 (#268): the player journey's messages (src/net/journey_protocol.js); nothing here changed, but a journey page of before has no
+ * server to talk to.
+ * 16 (base building, #224): versions 10 to 14 together with 15; a page of 15 would show no HQ, queue, cable or planned place.
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 16;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

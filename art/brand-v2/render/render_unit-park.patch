@@ -1,0 +1,286 @@
+--- a/tools/blender/render/render_unit.py
++++ b/tools/blender/render/render_unit.py
+@@ -86,6 +86,17 @@
+     ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
+     ap.add_argument("--turntable", action="store_true", help="hangar: the unit on the turntable set into the floor (#208)")
+     ap.add_argument("--spin", type=float, default=0.0, help="hangar --turntable: the turntable's (and the unit's) turn in degrees")
++    ap.add_argument("--park", action="append", default=[], metavar="ID:LOD:X,Y,DEG[:TURRET[:NN]]",
++                    help="hangar: one more unit standing on the floor (repeat per unit); (x, y) is the middle of its length and width (#244)")
++    ap.add_argument("--camo", default=None, metavar="HEX,HEX,HEX", help="the player's camo tones instead of the side's (#248)")
++    ap.add_argument("--logo", default=None, metavar="HEX:CELL", help="the player's sticker: colour and emblem cell (#248)")
++    ap.add_argument("--flag", default=None, help="hangar: a cloth flag with this picture (3:2) hanging from the crane beam (#248)")
++    ap.add_argument("--flag-at", default="5.35,18,6.2", help="hangar: the middle of the flag's top edge, x,y,z (m)")
++    ap.add_argument("--unit-light", type=float, default=1.0, help="hangar, day: the light on the units from above and from the camera side, times this")
++    ap.add_argument("--lift", type=float, default=0.0, help="hangar --turntable: the platform with the unit sunk this many metres into the floor (#247)")
++    ap.add_argument("--table-r", type=float, default=4.22, help="hangar --turntable: the radius of the turning platform in metres, the ring grows with it (#247)")
++    ap.add_argument("--back", type=float, default=0.0, help="hangar --turntable: the unit this many metres back from the platform's middle, so a long gun stays on it (#247)")
++    ap.add_argument("--no-unit", action="store_true", help="hangar: leave --unit itself out (the empty turntable, with the parked units)")
+     ap.add_argument("--haze", type=float, default=None, help="hangar: share of the plate's haze over the unit (default 0.04 day, 0.10 night)")
+     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+     a = ap.parse_args(argv)
+@@ -172,9 +183,11 @@
+         return FALLBACK_TONES
+ 
+ 
+-CAMO = level_tones()[SIDE]
++CAMO = ARGS.camo.split(",") if ARGS.camo else level_tones()[SIDE]
+ FITTINGS, STENCIL, KEYLINE = "#857a55", "#ebe7da", "#1c2117"
+ LOGO = [("#4fb8f5", 0), ("#ece6d6", 1)][SIDE]  # (colour, emblem cell): side 0 sky anchor, side 1 white peak
++if ARGS.logo:
++    LOGO = (ARGS.logo.split(":")[0], int(ARGS.logo.split(":")[1]))
+ BARE_STEEL = (0.456, 0.445, 0.402)  # linear, as in the shader
+ EMBLEM_GRID, EMBLEM_INSET = (6, 4), 3 / 64
+ 
+@@ -542,6 +555,7 @@
+ # centred under the unit. The disc's top (r 4.22) stands 1.5 cm proud of the floor; the ring's outer edge is r 4.76.
+ TT_DIR = os.path.join(ROOT, "tools", "sculta", "hangar")
+ TT_TOP_R, TT_OUT_R, TT_LIFT = 4.22, 4.76, 0.015
++TT_K = 1.0  # --table-r over 4.22
+ 
+ 
+ def steel_material(name):
+@@ -621,9 +635,47 @@
+     pits = N.new("ShaderNodeMath"); pits.operation = "ADD"
+     L.new(rust, pits.inputs[0]); L.new(scratch, pits.inputs[1])
+     L.new(pits.outputs[0], bump.inputs["Height"]); L.new(bump.outputs["Normal"], b.inputs["Normal"])
++    return m
++
++
++def lift_top():
++    """The sunk platform's top: worn concrete in the plate's colour (the painting's floor cannot be laid over it)."""
++    m = bpy.data.materials.new("lift_top"); m.use_nodes = True
++    N, L = m.node_tree.nodes, m.node_tree.links
++    n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1.2; n.inputs["Detail"].default_value = 9.0
++    r = N.new("ShaderNodeValToRGB"); L.new(n.outputs["Fac"], r.inputs[0])
++    r.color_ramp.elements[0].position = 0.35; r.color_ramp.elements[0].color = (0.10, 0.095, 0.088, 1)
++    r.color_ramp.elements[1].position = 0.68; r.color_ramp.elements[1].color = (0.30, 0.29, 0.27, 1)
++    L.new(r.outputs[0], N["Principled BSDF"].inputs["Base Color"]); N["Principled BSDF"].inputs["Roughness"].default_value = 0.85
+     return m
+ 
+ 
++def lift_shaft(centre):
++    """The shaft under the ring: a dark concrete wall with a hazard band below the lip, open at the top."""
++    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=4.6 * TT_K, depth=6.0, end_fill_type="NOTHING", location=(centre[0], centre[1], -3.02))
++    o = bpy.context.active_object
++    m = bpy.data.materials.new("lift_shaft"); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links
++    tc = N.new("ShaderNodeTexCoord"); sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
++    def op(kind, a, b=0.0):
++        q = N.new("ShaderNodeMath"); q.operation = kind
++        for s_, v in ((q.inputs[0], a), (q.inputs[1], b)):
++            if isinstance(v, (int, float)): s_.default_value = v
++            else: L.new(v, s_)
++        return q.outputs[0]
++    turn = op("ARCTAN2", sep.outputs[1], sep.outputs[0])
++    stripe = op("GREATER_THAN", op("FRACT", op("ADD", op("MULTIPLY", turn, 48 / (2 * math.pi)), op("MULTIPLY", sep.outputs[2], 1.6))), 0.5)
++    band = op("GREATER_THAN", sep.outputs[2], 2.62)
++    def mix(f, a, b):
++        q = N.new("ShaderNodeMix"); q.data_type = "RGBA"; L.new(f, q.inputs[0])
++        for s_, v in ((q.inputs[6], a), (q.inputs[7], b)):
++            if isinstance(v, tuple): s_.default_value = v
++            else: L.new(v, s_)
++        return q.outputs[2]
++    col = mix(band, (0.06, 0.065, 0.07, 1), mix(stripe, (0.02, 0.02, 0.02, 1), (0.55, 0.36, 0.02, 1)))
++    L.new(col, N["Principled BSDF"].inputs["Base Color"]); N["Principled BSDF"].inputs["Roughness"].default_value = 0.8
++    o.data.materials.append(m)
++
++
+ def add_turntable(centre, spin, floor_mat):
+     """Import the turntable's two parts at `centre`: the disc on a pivot turned by `spin` degrees, the ring fixed. The
+     disc's top becomes a shadow catcher with the floor's material (the composite lays the turned floor over it)."""
+@@ -632,13 +684,14 @@
+     pit.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.012, 0.012, 0.011, 1)
+     pit.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.9
+     pivot = bpy.data.objects.new("turntable", None); sc.collection.objects.link(pivot)
+-    pivot.location = (centre[0], centre[1], 0.0); pivot.rotation_euler = (0, 0, math.radians(spin))
++    pivot.location = (centre[0], centre[1], -ARGS.lift); pivot.rotation_euler = (0, 0, math.radians(spin))
+     for part, parent in (("turntable_disc", pivot), ("turntable_ring", None)):
+         before = set(bpy.data.objects)
+         bpy.ops.import_scene.gltf(filepath=os.path.join(TT_DIR, part + ".glb"))
+         new = set(bpy.data.objects) - before
+         for o in new:
+             if o.parent is None:  # the import's roots: under the pivot (disc) or moved to the centre (ring)
++                o.scale = (o.scale[0] * TT_K, o.scale[1] * TT_K, o.scale[2])
+                 if parent:
+                     o.parent = parent
+                 else:
+@@ -649,9 +702,14 @@
+             name = o.material_slots[0].material.name if o.material_slots else ""
+             o.data.materials.clear()
+             if name.startswith("top"):
+-                o.data.materials.append(floor_mat); o.is_shadow_catcher = True
++                if ARGS.lift:
++                    o.data.materials.append(lift_top())
++                else:
++                    o.data.materials.append(floor_mat); o.is_shadow_catcher = True
+             elif name.startswith("pit"):
+                 o.data.materials.append(pit)
++                if ARGS.lift:
++                    o.hide_render = True
+             else:
+                 o.data.materials.append(steel)
+                 for poly in o.data.polygons:
+@@ -738,8 +796,97 @@
+     out.pixels = np.concatenate([rgb, alpha], axis=2)[::-1].ravel().tolist()
+     out.filepath_raw = os.path.join(OUT, "turntable_top.png"); out.file_format = "PNG"; out.save()
+     print("WROTE", out.filepath_raw)
++
++
++def hang_flag(picture, top, w=4.2, h=2.8):
++    """A cloth flag on a steel tube under the crane beam: folds that grow downwards, the daylight of the door shining through."""
++    nx, nz = 180, 120
++    verts, faces, uvs = [], [], []
++    for j in range(nz + 1):
++        v = j / nz  # 0 at the tube, 1 at the bottom hem
++        for i in range(nx + 1):
++            u = i / nx
++            sag = 0.05 * abs(math.sin(math.pi * u * 6)) * (1 - v) ** 3       # between the six ties
++            fold = (0.20 * math.sin(2 * math.pi * (u * 3.2 + 0.16 * v) + 0.6) + 0.10 * math.sin(2 * math.pi * (u * 5.7 - 0.30 * v) + 1.1) + 0.03 * math.sin(2 * math.pi * (u * 11 + 0.8 * v))) * (0.25 + 0.75 * v ** 0.7)
++            curl = 0.16 * max(0.0, u - 0.8) / 0.2 * v ** 2                     # the loose lower corner turns in
++            x = (u - 0.5) * w * (1 - 0.035 * v) + 0.03 * math.sin(5 * v + 4 * u) * v
++            verts.append((top[0] + x, top[1] + fold - curl, top[2] - 0.1 - sag - v * h + 0.05 * v * math.sin(2 * math.pi * u * 1.3)))
++            uvs.append((u, 1 - v))
++    for j in range(nz):
++        for i in range(nx):
++            a = j * (nx + 1) + i
++            faces.append((a, a + nx + 1, a + nx + 2, a + 1))
++    me = bpy.data.meshes.new("flag"); me.from_pydata(verts, [], faces)
++    uv = me.uv_layers.new(name="UVMap")
++    for p in me.polygons:
++        p.use_smooth = True
++        for li in p.loop_indices:
++            uv.data[li].uv = uvs[me.loops[li].vertex_index]
++    o = bpy.data.objects.new("flag", me); sc.collection.objects.link(o)
++    m = bpy.data.materials.new("flag"); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links.new
++    b = N["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.95; b.inputs["Specular IOR Level"].default_value = 0.1
++    img = N.new("ShaderNodeTexImage"); img.image = image(os.path.abspath(picture), True)
++    dirt = N.new("ShaderNodeTexNoise"); dirt.inputs["Scale"].default_value = 1.6; dirt.inputs["Detail"].default_value = 8.0
++    r = N.new("ShaderNodeValToRGB"); L(dirt.outputs["Fac"], r.inputs[0])
++    r.color_ramp.elements[0].position = 0.35; r.color_ramp.elements[0].color = (0.50, 0.47, 0.42, 1)
++    r.color_ramp.elements[1].position = 0.6; r.color_ramp.elements[1].color = (0.82, 0.82, 0.82, 1)
++    mul = N.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"; mul.inputs[0].default_value = 1.0
++    L(img.outputs["Color"], mul.inputs[6]); L(r.outputs[0], mul.inputs[7]); L(mul.outputs[2], b.inputs["Base Color"])
++    tr = N.new("ShaderNodeBsdfTranslucent"); L(mul.outputs[2], tr.inputs["Color"])
++    mixs = N.new("ShaderNodeMixShader"); mixs.inputs[0].default_value = 0.05
++    L(b.outputs[0], mixs.inputs[1]); L(tr.outputs[0], mixs.inputs[2]); L(mixs.outputs[0], N["Material Output"].inputs["Surface"])
++    me.materials.append(m)
++    steel = steel_material("flag_tube")
++    def rod(p, q, rad):
++        p, q = Vector(p), Vector(q); d = q - p
++        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=rad, depth=d.length, location=(p + q) / 2)
++        c = bpy.context.active_object; c.rotation_mode = "QUATERNION"; c.rotation_quaternion = d.to_track_quat("Z", "Y"); c.data.materials.append(steel)
++    rod((top[0] - w / 2 - 0.15, top[1], top[2]), (top[0] + w / 2 + 0.15, top[1], top[2]), 0.035)
++    for k in (-0.42, 0.42):
++        rod((top[0] + k * w, top[1], top[2]), (top[0] + k * w, top[1], top[2] + 0.55), 0.012)
++    for k in range(7):
++        x = top[0] + (k / 6 - 0.5) * w * 0.985
++        rod((x, top[1], top[2] + 0.04), (x, top[1], top[2] - 0.14), 0.018)
+ 
+ 
++def park(spec):
++    """One more unit on the hangar floor: its own model, mask and paint. Returns the middle of its footprint."""
++    global MASK, DIGITS, NUMBER
++    f = spec.split(":")
++    ident, lod = MF.unit_id(f[0]), int(f[1])
++    x, y, deg = (float(v) for v in f[2].split(","))
++    turret = float(f[3]) if len(f) > 3 and f[3] else 0.0
++    keep = MASK, DIGITS, NUMBER
++    MASK = os.path.join(MF.MODELS, MF.mask_name(MF.UNITS, ident, 1 if lod == 2 else lod) + ".png")
++    DIGITS = os.path.join(MF.MODELS, MF.SHARED, "digits_lod0.png" if lod == 0 else "digits_lod1.png")
++    NUMBER = int(f[4]) if len(f) > 4 else NUMBER
++    before = set(bpy.data.objects)
++    bpy.ops.import_scene.gltf(filepath=os.path.join(MF.MODELS, MF.model_name(MF.UNITS, ident, lod) + ".glb"))
++    new = [o for o in bpy.data.objects if o not in before]
++    mat = tank_material()
++    MASK, DIGITS, NUMBER = keep
++    for o in new:
++        if o.type == "MESH":
++            o.data.materials.clear(); o.data.materials.append(mat)
++            for p in o.data.polygons:
++                p.use_smooth = True
++        if o.name.split(".")[0] == "turret":
++            o.rotation_mode = "XYZ"; o.rotation_euler = (0, 0, math.radians(turret))
++    bpy.context.view_layer.update()
++    body = [o for o in new if o.type == "MESH" and o.name.split(".")[0] not in ("turret", "gun", "muzzle")]
++    pts = [o.matrix_world @ Vector(c) for o in body for c in o.bound_box]
++    lo = [min(p[i] for p in pts) for i in range(3)]; hi = [max(p[i] for p in pts) for i in range(3)]
++    print("PARK", ident, "size", [round(hi[i] - lo[i], 2) for i in range(3)], "foot", round(lo[2], 3))
++    rig = bpy.data.objects.new("rig_" + ident, None); sc.collection.objects.link(rig)
++    for o in new:
++        if o.parent is None:
++            o.parent = rig
++    a = math.radians(deg); cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
++    rig.location = (x - cx * math.cos(a) + cy * math.sin(a), y - cx * math.sin(a) - cy * math.cos(a), -lo[2])
++    rig.rotation_euler = (0, 0, a)
++    return x, y
++
++
+ def render_hangar():
+     import numpy as np
+     plate_path = find_plate()
+@@ -753,10 +900,19 @@
+     for o in [o for o in bpy.data.objects if o.parent is None and o is not rig]:
+         o.parent = rig
+     TT = ARGS.turntable
+-    rig.location = (TANK_AT[0], TANK_AT[1], TT_LIFT if TT else 0.0)  # on the turntable: on its top, 1.5 cm proud
++    global TT_TOP_R, TT_OUT_R, TT_K
++    TT_K = ARGS.table_r / TT_TOP_R; TT_TOP_R *= TT_K; TT_OUT_R *= TT_K
++    rig.location = (TANK_AT[0], TANK_AT[1], TT_LIFT - ARGS.lift if TT else 0.0)  # on the turntable: on its top, 1.5 cm proud
+     rig.rotation_euler = (0, 0, math.radians(ARGS.tyaw + (ARGS.spin if TT else 0.0)))
++    if TT and ARGS.back:  # back along the hull; it turns round the platform's middle, not round its own
++        rig.location.x -= ARGS.back * math.cos(rig.rotation_euler.z); rig.location.y -= ARGS.back * math.sin(rig.rotation_euler.z)
+     set_pose(ARGS.turret, 0)
+ 
++    parked = [park(spec) for spec in ARGS.park]
++    if ARGS.no_unit:
++        for o in [rig] + list(rig.children_recursive):
++            o.hide_render = True
++
+     # ---- camera: the painting's
+     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+     cam.data.sensor_fit = "HORIZONTAL"; cam.data.sensor_width = 36.0
+@@ -768,7 +924,7 @@
+     cam.data.dof.use_dof = False
+ 
+     # ---- floor: a shadow catcher (shadows and the unit's light on the painted concrete)
+-    bpy.ops.mesh.primitive_plane_add(size=22, location=(TANK_AT[0], TANK_AT[1], 0))
++    bpy.ops.mesh.primitive_plane_add(size=60 if parked else 22, location=(TANK_AT[0], TANK_AT[1], 0))
+     floor = bpy.context.active_object
+     floor.is_shadow_catcher = True
+     fm = bpy.data.materials.new("floor"); fm.use_nodes = True
+@@ -785,6 +941,8 @@
+         bpy.context.view_layer.objects.active = floor; bpy.ops.object.modifier_apply(modifier=mod.name)
+         bpy.data.objects.remove(hole)
+         add_turntable(TANK_AT, ARGS.spin, fm)
++        if ARGS.lift:
++            lift_shaft(TANK_AT)
+ 
+     # walls and roof that the painting has, invisible to the camera, so the unit gets their bounce and occlusion
+     def hidden_box(name, loc, size, colour):
+@@ -800,7 +958,7 @@
+     # day: the plate's own wall and roof greys (linear 0.15-0.21, roof 0.12-0.16)
+     wall, roof = ((0.15, 0.18, 0.21, 1), (0.10, 0.12, 0.15, 1)) if DAY else ((0.05, 0.06, 0.07, 1), (0.03, 0.035, 0.04, 1))
+     hidden_box("back_wall", (0, 34, 6), (80, 0.5, 12), wall)
+-    hidden_box("right_wall", (17, 15, 6), (0.5, 60, 12), wall)
++    hidden_box("right_wall", (22.6 if parked else 17, 15, 6), (0.5, 60, 12), wall)
+     hidden_box("left_wall", (-14, 15, 6), (0.5, 60, 12), wall)
+     hidden_box("roof", (0, 15, 12.5), (80, 60, 0.5), roof)
+ 
+@@ -831,12 +989,16 @@
+         DAYLIGHT = (0.93, 0.97, 1.0)
+         # (an area light shines down its -Z: -90 deg about X turns it to -Y, into the hall; +75 turns the fill to +Y)
+         light("AREA", "door", (7.0, 33.0, 3.5), 34000, DAYLIGHT, size=(10, 7), rot=(math.radians(-90), 0, 0))
+-        light("AREA", "hall", (TANK_AT[0] + 3.0, TANK_AT[1] + 6.0, 11.5), 450, (0.85, 0.9, 1.0), size=(6, 10))
++        light("AREA", "hall", (TANK_AT[0] + 3.0, TANK_AT[1] + 6.0, 11.5), 450 * ARGS.unit_light, (0.85, 0.9, 1.0), size=(6, 10))
+         light("AREA", "floor_bounce", (TANK_AT[0], TANK_AT[1] + 2.0, 0.05), 25, (0.95, 0.92, 0.86), size=(10, 12),
+               rot=(math.radians(180), 0, 0))
+-        light("AREA", "fill", (0.0, -4.0, 3.0), 90, (0.85, 0.9, 1.0), size=(8, 5), rot=(math.radians(75), 0, 0))
++        for i, (px, py) in enumerate(parked):  # the same hall daylight from above over each parked unit
++            light("AREA", "hall_%d" % i, (px - 2.0, py - 1.0, 9.0), 260 * ARGS.unit_light, (0.85, 0.9, 1.0), size=(5, 5))
++        light("AREA", "fill", (0.0, -4.0, 3.0), 90 * ARGS.unit_light ** 2, (0.85, 0.9, 1.0), size=(8, 5), rot=(math.radians(75), 0, 0))
+     else:
+         night_lights(light, TANK_AT, COOL, SODIUM)
++    if ARGS.flag:
++        hang_flag(ARGS.flag, [float(v) for v in ARGS.flag_at.split(",")])
+     # ---- render: the unit and its shadow over a transparent film, then over the plate
+     render_settings(True)
+     sc.view_settings.view_transform = "Standard"  # the plate is a finished image: match it, no filmic curve on top

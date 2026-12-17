@@ -1,0 +1,32 @@
+// Small helpers of the journey's components (#267).
+
+/** h('button', {class: 'plate', onclick, disabled: true, 'aria-label': 'Back'}, child, 'text', null): text always as text, never as HTML. */
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v; // our own icons only
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return el;
+}
+export const cx = (...names) => names.filter(Boolean).join(' ');
+
+/** 1240 -> "1 240", with a space that does not break. */
+export const grouped = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+
+const PATHS = { // 24 x 24
+  play: 'M6 3.5L20 12L6 20.5Z',
+  next: 'M8.2 3L18 12L8.2 21L5.6 18.3L12.4 12L5.6 5.7Z',
+  prev: 'M15.8 3L6 12L15.8 21L18.4 18.3L11.6 12L18.4 5.7Z',
+  plus: 'M10.7 4L13.3 4L13.3 10.7L20 10.7L20 13.3L13.3 13.3L13.3 20L10.7 20L10.7 13.3L4 13.3L4 10.7L10.7 10.7Z',
+  brush: 'M20.6 2.2L22 3.6L13 15.4L9.4 11.8ZM8.3 13L12 16.6C11.5 20 8.8 21.8 2 21.6C4.6 19.6 3.6 14.2 8.3 13Z',
+  nut: 'M7 3L17 3L22.4 12L17 21L7 21L1.6 12ZM12 7.6A4.4 4.4 0 1 0 12 16.4A4.4 4.4 0 1 0 12 7.6Z',
+  rank: 'M12 2L22 9.6L22 13L12 5.4L2 13L2 9.6ZM12 8.4L22 16L22 19.4L12 11.8L2 19.4L2 16ZM12 14.8L18 19.4L18 22.8L12 18.2L6 22.8L6 19.4Z',
+};
+export const glyph = (name, size = 20) => h('span', { class: `j-icon j-icon-${name}`, 'aria-hidden': 'true', html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor"><path fill-rule="evenodd" d="${PATHS[name]}"/></svg>` });
+
+/** How heavy a unit is: one, two or three bars lit. */
+export const levelBars = (level) => h('span', { class: `j-level j-level-${level}`, role: 'img', 'aria-label': ['', 'Light', 'Medium', 'Heavy'][level] }, h('i'), h('i'), h('i'));

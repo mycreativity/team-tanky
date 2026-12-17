@@ -8,6 +8,9 @@
 // unset: disabled), RULES_DIR (default <repo>/data/rules) holds the version history, history.json. On
 // Coolify mount a persistent volume there (RULES_DIR=/data/rules). See server/rules_store.js.
 //
+// The players of the journey (#268, server/journey/): PLAYERS_DB (default <repo>/data/players.db; 'off': none) is their file, on the same
+// persistent volume in production (PLAYERS_DB=/data/players.db, set in the Dockerfile).
+//
 // A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
 // (src/sim/bot.js, seeded like the match), see server/lobby.js.
 //
@@ -52,6 +55,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { serveStatic } from './static.js';
 import { handleAppRequest, lazyManifest } from './app_bundle.js';
 import { createLobby } from './lobby.js';
+import { addressOf, createJourney, openStore } from './journey/index.js';
 import { createGameLog, gameLogPath, handleGamesRequest } from './game_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import crypto from 'node:crypto';
@@ -178,7 +182,7 @@ export function createSend(log = () => {}) {
 export async function startServer({
   port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null,
   monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random, gameLogFile = null,
-  rulesDir = null, adminToken = null,
+  rulesDir = null, adminToken = null, playersFile = null,
 } = {}) {
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
@@ -222,6 +226,9 @@ export async function startServer({
     }
   };
 
+  const playerStore = await openStore(playersFile, { log }); // #268: never throws; without a store only the journey is off
+  const journey = createJourney({ players: playerStore.players, send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null });
+
   const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const server = http.createServer((req, res) => {
@@ -239,8 +246,9 @@ export async function startServer({
     perMessageDeflate: { ...WS_DEFLATE },
   });
   wss.on('error', (err) => log(`websocket server error: ${err.message}`));
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     const conn = { ws, unsent: 0, fulls: 0 };
+    const address = addressOf(req);
     let tokens = BURST, refilled = monotonic();
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -252,10 +260,17 @@ export async function startServer({
       refilled = t;
       if (tokens < 1) return;
       tokens -= 1;
-      const msg = parseClientMessage(data.toString('utf8'));
-      if (msg) guard('message', () => lobby.message(conn, msg));
+      const text = data.toString('utf8');
+      // #268: a first message that is a journey hello takes the connection out of the lobby for good (server/journey/index.js).
+      if (!conn.inLobby) {
+        let taken = false;
+        guard('journey', () => { taken = journey.take(conn, text, address); });
+        if (taken) { if (!conn.inJourney) { conn.inJourney = true; lobby.close(conn); } return; }
+      }
+      const msg = parseClientMessage(text);
+      if (msg) { conn.inLobby = true; guard('message', () => lobby.message(conn, msg)); }
     });
-    ws.on('close', () => guard('close', () => lobby.close(conn)));
+    ws.on('close', () => guard('close', () => { if (conn.inJourney) journey.close(conn); else lobby.close(conn); }));
     guard('open', () => lobby.open(conn));
   });
 
@@ -281,6 +296,7 @@ export async function startServer({
   return {
     port: actual,
     lobby,
+    journey,
     levels: all,
     async close() {
       stopLoop();
@@ -301,6 +317,7 @@ export async function startServer({
       await new Promise((resolve) => wss.close(() => resolve()));
       server.closeAllConnections?.();
       await new Promise((resolve) => server.close(() => resolve()));
+      playerStore.close(); // last: no message can come any more
     },
   };
 }
@@ -320,7 +337,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       process.exit(1);
     }
     const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait, gameLogFile: gameLogPath(),
-      rulesDir: process.env.RULES_DIR || path.join(ROOT, 'data', 'rules'), adminToken: process.env.ADMIN_TOKEN || null });
+      rulesDir: process.env.RULES_DIR || path.join(ROOT, 'data', 'rules'), adminToken: process.env.ADMIN_TOKEN || null,
+      playersFile: process.env.PLAYERS_DB === 'off' ? null : process.env.PLAYERS_DB || path.join(ROOT, 'data', 'players.db') });
     let closing = false;
     const shutdown = (signal) => {
       if (closing) return;
