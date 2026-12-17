@@ -21,8 +21,8 @@ test('every unit with a gun gets a max ring at its range, a circle; the salvage 
   assert.deepEqual(rangeRings('salvage'), { max: 0, min: 0, foot: false });
 });
 
-test('min rings: Scorpion 100, Beetle 12; the other units have none', () => {
-  assert.equal(rangeRings('artillery').min, 100);
+test('min rings: Scorpion 40, Beetle 12; the other units have none', () => {
+  assert.equal(rangeRings('artillery').min, RULES.artillery.minRange, 'the Scorpion shows both its range ring and its minimum ring');
   assert.equal(rangeRings('mortar').min, 12);
   for (const kind of UNIT_KINDS) if (kind !== 'artillery' && kind !== 'mortar') assert.equal(rangeRings(kind).min, 0, kind);
 });

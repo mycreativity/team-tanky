@@ -9,7 +9,9 @@
 // shows the near model within LOD_DISTANCE (300 m, the props' distance) of the camera and the far model beyond (three's
 // LOD rule, tank_instances.js lodLevel); their boxes match (tanks_kit.test.js), so the switch does
 // not jump. The switch can be set (setLodDistance, #117: main.js sets props_layout.js tankLodDistanceFor, 300 m
-// unless ?tanklod=screen); the hidden-unit outline (story 13) is on both levels. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
+// unless ?tanklod=screen); the hidden-unit outline (story 13) is on every level. A kind with an lod3 (model_files.js LOD3, #238)
+// has three: lod1 near, lod2 medium, lod3 far, switching at setLod3Distances (props_layout.js lod3DistancesFor, by size on screen), each
+// switch with its own 5 % band (tank_instances.js lodLevels); kinds without one are as before. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
 // tracks, turret, gun) in the same neutral paint and parts, so they take the side colours too.
 //
 // Paint (src/ui/sides.js paintOf, issue #111): a unit's paint belongs to its kind, not its side. The models carry
@@ -100,7 +102,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyHaze, LIVE_SHADOW_GLSL } from './stage.js';
 import { lightUniforms } from './props_view.js';
-import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
+import { bakeAt, CLEAR_SOFT, LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from './props_layout.js';
 import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
@@ -108,15 +110,14 @@ import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } 
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
-import { spreadAt } from '../sim/artillery.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
 import { EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, resolveLogo } from '../ui/logos.js';
-import { UNITS, modelName, maskName, DIGITS_NAME, EMBLEMS_NAME } from './model_files.js';
+import { UNITS, modelName, maskName, matchModelNames, LOD3, DIGITS_NAME, EMBLEMS_NAME } from './model_files.js';
 import { levelCamoTones } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
-import { createSlots, createPack, lodLevel, createCasterSelect } from './tank_instances.js';
+import { createSlots, createPack, lodLevel, lodLevels, createCasterSelect } from './tank_instances.js';
 import { TANK_SHADOW_CAP } from './quality.js';
 
 export { towedPose };
@@ -159,7 +160,6 @@ const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
-const AIM_RING = { minPx: 20, halfPx: 1.6, alpha: 0.8, dashes: 48, gap: 0.4 }; // story 01: the min-range ring round a Scorpion being aimed (minRange: 100 m)
 const RANGE_RING = { minPx: 0, halfPx: 1.1, alpha: 0.6, minHalfPx: 1.2, minAlpha: 0.85, dashes: 36, gap: 0.45, seg: 20, maxSeg: 160, dashPts: 3, gapPts: 2 }; // #172: a selected shooter's max ring (yellow, solid) and min ring (red, dashed); `seg`: metres per ring segment on a big ring, at most `maxSeg` round a circle
 const RING_SEGMENTS = 40;
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
@@ -175,9 +175,9 @@ const BLOB_FADE_S = 0.6;
 // metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
 const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 } };
 
-/** The model names a tank view needs: near and far for every kind, and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
-export function tankModelNames() {
-  return [...KINDS.flatMap((k) => [modelName(UNITS, k, 1), modelName(UNITS, k, 2)]), ...SCRAP_KINDS.map((k) => `scrap_${k}`)];
+/** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3), and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
+export function tankModelNames(lod3 = LOD3) {
+  return [...KINDS.flatMap((k) => matchModelNames(UNITS, k, lod3)), ...SCRAP_KINDS.map((k) => `scrap_${k}`)];
 }
 
 /** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `units/<id>/<id>_lod1_mask` for the kinds with one. */
@@ -835,7 +835,7 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
      */
     arc(x, z, radius, minPx, halfPx, hex, alpha, a0, a1) {
       const frac = Math.abs(a1 - a0) / (Math.PI * 2);
-      const n = Math.max(1, Math.ceil(RING_SEGMENTS * frac), Math.min(Math.ceil((radius * Math.abs(a1 - a0)) / RANGE_RING.seg), Math.ceil(RANGE_RING.maxSeg * frac))); // a big ring (a Scorpion's 1000 m) needs more segments to follow the ground, up to maxSeg a circle
+      const n = Math.max(1, Math.ceil(RING_SEGMENTS * frac), Math.min(Math.ceil((radius * Math.abs(a1 - a0)) / RANGE_RING.seg), Math.ceil(RANGE_RING.maxSeg * frac))); // a big ring (a Hornet's 60 m) needs more segments to follow the ground, up to maxSeg a circle
       if (verts + 2 * (n + 1) > capacity) return;
       const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace); // the hex's own components: written as they are
       let prev = -1;
@@ -1126,25 +1126,26 @@ export function createTankView(stage, level, models, opts = {}) {
     return sampleHeight(level, x, z);
   };
 
-  // Per kind: near and far parts (models or boxes) and the hull size.
+  // Per kind: its levels' parts (models or boxes, near first: near and far, or near, medium and far for a kind with an lod3) and the hull size.
   const kits = new Map();
   for (const kind of KINDS) {
-    const name = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2);
     const own = POD_KINDS.has(kind); // the gun pitches on its own: the crane jib, the Scorpion's pod
-    let near = tankParts(models?.get(name), own), far = tankParts(models?.get(farName), own);
+    const names = matchModelNames(UNITS, kind, opts.lod3 ?? LOD3);
+    let levels = names.map((n) => tankParts(models?.get(n), own));
     let mask = models?.get(maskName(UNITS, kind, 1)) ?? null; // loadTankMasks, in the same map
-    if (!near || !far) {
-      console.warn(`tanks: model ${!near ? name : farName} is not available; ${kind} tanks are drawn as boxes`);
-      near = far = tankParts(placeholderModel(kind), own);
+    const missing = levels.findIndex((p) => !p);
+    if (missing >= 0) {
+      console.warn(`tanks: model ${names[missing]} is not available; ${kind} tanks are drawn as boxes`);
+      levels = levels.map(() => tankParts(placeholderModel(kind), own));
       mask = null; // the boxes have no UVs
     }
-    kits.set(kind, { near, far, size: hullSize(near, kind), mask });
+    kits.set(kind, { levels, size: hullSize(levels[0], kind), mask });
   }
   const digits = models?.get(DIGITS_NAME) ?? null; // loadTankDigits, in the same map (one for all)
   const emblems = models?.get(EMBLEMS_NAME) ?? null; // loadTankEmblems, likewise
   for (const kind of SCRAP_KINDS) {
     const parts = scrapParts(models?.get(`scrap_${kind}`), kind);
-    kits.set(kind, { near: parts, far: parts, size: hullSize(parts, kind), scrap: true });
+    kits.set(kind, { levels: [parts, parts], size: hullSize(parts, kind), scrap: true });
   }
 
   const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
@@ -1153,7 +1154,8 @@ export function createTankView(stage, level, models, opts = {}) {
   if (blobs) group.add(blobs.mesh);
 
   let warmRoot = null; // prewarmRoot
-  let lodDistance = LOD_DISTANCE; // the near-to-far switch (setLodDistance; props_layout.js tankLodDistanceFor)
+  let lodDistance = LOD_DISTANCE; // the (medium-)to-far switch (setLodDistance; props_layout.js tankLodDistanceFor)
+  let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // the switches of a kind with an lod3 (setLod3Distances; props_layout.js lod3DistancesFor); no model has one yet
   const tanks = new Map(); // id -> tank object (below)
   const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
   const towed = new Map(); // wreck id -> a burnt wreck mesh hanging behind a salvage tank (update), reposed every frame
@@ -1164,9 +1166,6 @@ export function createTankView(stage, level, models, opts = {}) {
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
-  const fires = []; // {id, x, z, r} of the selected Scorpions with a pending fire order (story 01: the point and its scatter disc)
-  let aimRings = []; // story 01: [{x, z, r}] the min-range rings of the Scorpions being aimed (ui/aim.js aimRings)
-  let fireCount = 0;
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   // ---- Pools (issue #131): the tanks are drawn instanced
@@ -1295,8 +1294,8 @@ export function createTankView(stage, level, models, opts = {}) {
     if (look) return look;
     const material = createTankMaterial(shared, side, kit.mask ?? null, digits, { kind: kit.scrap ? null : kitName, emblems, sootMap });
     if (outline && !burnt) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
-    const levels = [kit.near, kit.far].map((parts, level) => partGeometries(parts).map((g, i) =>
-      makePool(g, material, `${burnt ? 'wrecks' : 'tanks'} ${kitName} ${side} ${level ? 'far' : 'near'} ${i}`, outline && !burnt)));
+    const levels = kit.levels.map((parts, level) => partGeometries(parts).map((g, i) =>
+      makePool(g, material, `${burnt ? 'wrecks' : 'tanks'} ${kitName} ${side} ${level === 0 ? 'near' : level === kit.levels.length - 1 ? 'far' : 'mid'} ${i}`, outline && !burnt)));
     look = { material, levels };
     lookOf.set(key, look);
     return look;
@@ -1307,12 +1306,17 @@ export function createTankView(stage, level, models, opts = {}) {
   const repack = () => { if (!renderHook) packAll(); };
   for (const kind of SCRAP_KINDS) lookFor(kind, kits.get(kind), null, true);
 
-  const _cam = new THREE.Vector3(), _at = new THREE.Vector3();
+  const _cam = new THREE.Vector3(), _at = new THREE.Vector3(), _edges = [0, 0]; // _edges: a three-level model's switches
   /** Puts tank `t`'s parts at its LOD level into their pools when it is on screen (and its outline), and into the casters when it is a mover. */
   function packTank(t) {
     if (camRef) {
       _at.setFromMatrixPosition(t.lod.matrixWorld);
-      t.level = lodLevel(_cam.distanceTo(_at) / camRef.zoom, t.level, lodDistance, LOD_HYSTERESIS);
+      const d = _cam.distanceTo(_at) / camRef.zoom;
+      if (t.levels.length === 3) { // an lod3: near, medium, far (#238), each switch with its own band
+        const debug = lodDistance === 0 || lodDistance === Infinity; // setLodDistance(0 | Infinity): far only, near only, for every kind
+        _edges[0] = debug ? lodDistance : lod3Mid; _edges[1] = debug ? lodDistance : lod3Far;
+        t.level = lodLevels(d, t.level, _edges, LOD_HYSTERESIS);
+      } else t.level = lodLevel(d, t.level, lodDistance, LOD_HYSTERESIS);
     }
     const nodes = t.levels[t.level], pls = t.look.levels[t.level];
     const shown = !cull || _frustum.intersectsSphere(_sphere.copy(t.bounds).applyMatrix4(t.lod.matrixWorld));
@@ -1378,7 +1382,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const meshes = [];
     const levels = [];
     const jibs = [], hooks = [], pods = [], legs = [];
-    for (const parts of [kit.near, kit.far]) {
+    for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
       let top = null; // scrap has no turret
@@ -1421,7 +1425,7 @@ export function createTankView(stage, level, models, opts = {}) {
       kit.bounds.radius += 1.5;
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: 1, bounds: kit.bounds, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
@@ -1772,16 +1776,6 @@ export function createTankView(stage, level, models, opts = {}) {
         for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
       }
     }
-    for (const a of aimRings) { // story 01: no fire point inside: a dashed red ring at minRange round each Scorpion being aimed
-      const step = (Math.PI * 2) / AIM_RING.dashes;
-      for (let k = 0; k < AIM_RING.dashes; k++) m.arc(a.x, a.z, a.r, AIM_RING.minPx, AIM_RING.halfPx, REFUSED, AIM_RING.alpha, k * step, (k + 1 - AIM_RING.gap) * step);
-    }
-    for (let i = 0; i < fireCount; i++) {
-      const f = fires[i];
-      if (!selection.has(f.id)) continue;
-      const step = (Math.PI * 2) / ATTACK_RING.dashes;
-      for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(f.x, f.z, f.r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
-    }
     for (const o of orders) {
       const spec = orderSpec(o);
       const k = (now - o.t0) / spec.seconds;
@@ -1828,6 +1822,14 @@ export function createTankView(stage, level, models, opts = {}) {
     },
     get lodDistance() { return lodDistance; },
     /**
+     * The switches in metres of a kind with an lod3 (#238; main.js sets them, props_layout.js lod3DistancesFor, by size on
+     * screen): near to medium at `mid`, medium to far at `far`, `mid` < `far`. Kinds with two levels ignore them (setLodDistance).
+     */
+    setLod3Distances(mid, far) {
+      lod3Mid = mid; lod3Far = far;
+      repack();
+    },
+    /**
      * For prewarm.js (#117): nothing to add since #131. Every pool (each kind, side, look and LOD level, and the
      * outline pools) is made with the view and stays in `group`, hidden while empty, so compiling the scene compiles
      * their programs (and their depth programs: the pools cast) before the first tank appears. An empty group.
@@ -1841,13 +1843,6 @@ export function createTankView(stage, level, models, opts = {}) {
       selection = new Set(ids);
       drawGround();
     },
-    /** Story 01: the min-range rings while aiming ([{x, z, r}], ui/aim.js aimRings; [] none). Redraws only when they change. */
-    setAimRings(rings) {
-      const same = rings.length === aimRings.length && rings.every((a, i) => a.x === aimRings[i].x && a.z === aimRings[i].z && a.r === aimRings[i].r);
-      if (same) return;
-      aimRings = rings.map((a) => ({ ...a }));
-      drawGround();
-    },
     /** Feedback at a tapped point: a quick pale ring (ok) or a short red one (refused). */
     showOrder({ x, z, ok }) {
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
@@ -1858,17 +1853,11 @@ export function createTankView(stage, level, models, opts = {}) {
      * The routes to draw for the next update: units with `path` ([{x, z}], the points still to
      * drive) and `dest`; one with no path (arrived, or gave up: 'halted') shows none. Only
      * selected tanks show their route and destination ring. A unit with a `target` also puts
-     * the attack ring on that tank, dashed while its `sight` is false. A Scorpion with a pending `fire` ({x, z}, story 01)
-     * puts a dashed amber ring on that point, as wide as its scatter there (artillery.js spreadAt).
+     * the attack ring on that tank, dashed while its `sight` is false.
      */
     showRoutes(units) {
-      routeCount = 0; attackCount = 0; fireCount = 0;
+      routeCount = 0; attackCount = 0;
       for (const u of units) {
-        if (u.fire && u.fire.x !== undefined) { // a Scorpion's ground target (issue #160; a unit or building target has no ring): a dashed amber ring as wide as its scatter there
-          const f = fires[fireCount] ?? (fires[fireCount] = { id: 0, x: 0, z: 0, r: 0 });
-          f.id = u.id; f.x = u.fire.x; f.z = u.fire.z; f.r = spreadAt(Math.hypot(u.fire.x - u.x, u.fire.z - u.z));
-          fireCount++;
-        }
         if (u.target !== null && u.target !== undefined) {
           const a = attacks[attackCount] ?? (attacks[attackCount] = { id: 0, target: 0, sight: null });
           a.id = u.id; a.target = u.target; a.sight = u.sight ?? null;
