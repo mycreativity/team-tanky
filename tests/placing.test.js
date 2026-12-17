@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { baseOf } from '../src/sim/match.js';
 import { canPlace, footprint, STRUCTURES } from '../src/sim/structures.js';
-import { hintBottom } from '../src/ui/place_screen.js';
-import { createPlacing, dockAt, edgeLimits, REASONS, reasonText, DOCK, TURNABLE } from '../src/ui/placing.js';
+import { createPlaceScreen, hintBottom } from '../src/ui/place_screen.js';
+import { createPlacing, dockAt, edgeLimits, orderState, REASONS, reasonText, DOCK, TURNABLE } from '../src/ui/placing.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch } from './helpers/hq.js';
 
@@ -261,4 +261,56 @@ test('the hint line goes to the bottom where the outline covers less of it', () 
   assert.equal(hintBottom(env, { x0: 300, y0: 150, x1: 560, y1: 300 }), false, 'clear of the top: stays there');
   assert.equal(hintBottom(env, { x0: 100, y0: 0, x1: 760, y1: H }), false, 'under both alike: stays at the top');
   assert.equal(hintBottom(env, { x0: 290, y0: 56, x1: 600, y1: 270 }), true, 'a 50 m outline: the bottom is freer');
+});
+
+test('the outline cannot be pushed under a button that is really on the screen: [Box], the side switch, the menu button', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const env = envAt(placing.fp.x, placing.fp.z);
+  env.avoid = [{ x0: 4, y0: 36, x1: 72, y1: 100 }, { x0: 4, y0: 320, x1: 190, y1: 389 }]; // [Box] under the menu button, the West / East switch
+  const spot = { x: 0, y: 0 };
+  for (const [fx, fy] of [[30, 60], [10, 350], [100, 360], [40, 200]]) {
+    placing.down(W / 2, H / 2, 'mouse', env, 0);
+    placing.move(fx, fy, env, 0.1);
+    placing.up();
+    env.project(placing.fp.x, 0, placing.fp.z, spot);
+    for (const r of env.avoid) assert.ok(!(spot.x > r.x0 + 6 && spot.x < r.x1 - 6 && spot.y > r.y0 + 6 && spot.y < r.y1 - 6), `finger at (${fx}, ${fy}): outline centre (${spot.x.toFixed(0)}, ${spot.y.toFixed(0)}) is under a button`);
+  }
+  // an outline the camera brought under one is moved out
+  env.avoid = [{ x0: spot.x - 50, y0: spot.y - 50, x1: spot.x + 50, y1: spot.y + 50 }];
+  assert.equal(placing.keepInView(env), true);
+});
+
+test('a refusal from the order goes when what it depended on changes: the reason follows the money', () => {
+  const { placing, base } = setup();
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const short = orderState(false, true, true, true), enough = orderState(true, true, true, true);
+  placing.refused('money', short);
+  assert.equal(placing.text, REASONS.money);
+  assert.equal(placing.result.ok, false);
+  placing.syncRefusal(short);
+  assert.equal(placing.text, REASONS.money, 'still short: it stays');
+  placing.syncRefusal(enough);
+  assert.equal(placing.text, '', 'the money is back: the line and the dimmed [OK] go');
+  assert.equal(placing.result.ok, true);
+  const rev = placing.revision;
+  placing.syncRefusal(enough);
+  assert.equal(placing.revision, rev, 'nothing to do the next frame');
+  placing.refused('cap', short); // and it never hides a real refusal of the squares
+  placing.aim(base.x + 22, base.z);
+  assert.notEqual(placing.text, REASONS.cap, 'a move gives the squares\' own answer back');
+});
+
+test('after [OK] or [cancel] a tap on the dock\'s place is swallowed for 400 ms, and only there (the second tap of a double tap)', () => {
+  const placing = createPlacing({ level: fixtureLevel(), check: () => ({ ok: true, cells: [] }) });
+  const base = baseOf(placing.level, 0), env = envAt(base.x + 20, base.z), at = { x: 0, y: 0 };
+  const s2 = createPlaceScreen(placing, null);
+  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  const seen = [];
+  s2.frame(0, env, { setPlacement: (p) => { if (p) { at.x = p.x; at.y = p.y; seen.push(p); } }, setHintSpot() {} });
+  assert.ok(seen.length);
+  s2.ended(5000);
+  assert.equal(s2.swallows(at.x + 20, at.y + 20, 5200), true, 'on the dock, 200 ms later');
+  assert.equal(s2.swallows(at.x + 20, at.y + 20, 5401), false, 'after 400 ms the tap is a tap');
+  assert.equal(s2.swallows(at.x + 400, at.y + 20, 5100), false, 'beside the dock it is a tap');
 });

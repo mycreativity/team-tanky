@@ -848,10 +848,27 @@ async function main() {
 
   // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
   // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
-  const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 64, x1: 0, y1: 0 };
+  const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#controls .context-status'], _avoid = [], _avoidPool = [];
+  let avoidAt = -1e9, avoidW = 0;
   const placeEnv = {
     get width() { return size.width; }, get height() { return size.height; },
     get safe() { _safe.x1 = size.width - 24; _safe.y1 = size.height - 24; return _safe; },
+    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the options bar...): measured again every 400 ms, while placing. */
+    get avoid() {
+      const now = performance.now();
+      if (now - avoidAt > 400 || avoidW !== size.width) {
+        avoidAt = now; avoidW = size.width; _avoid.length = 0;
+        for (const sel of PLACE_AVOID) {
+          const r = document.querySelector(sel)?.getBoundingClientRect();
+          if (!r || r.width < 1 || r.height < 1) continue;
+          const a = _avoidPool[_avoid.length] ??= { x0: 0, y0: 0, x1: 0, y1: 0 };
+          a.x0 = r.left - 8; a.y0 = r.top - 8; a.x1 = r.right + 8; a.y1 = r.bottom + 8; // a thumb's room round it
+          _avoid.push(a);
+        }
+      }
+      return _avoid;
+    },
     project(x, y, z, out) { _pe.x = x; _pe.y = y; _pe.z = z; if (!projectInto(rig.camera, _pe, size, _ps)) return false; out.x = _ps.x; out.y = _ps.y; return true; },
     ground: (x, y) => groundPoint(x, y, false),
   };
@@ -875,6 +892,7 @@ async function main() {
       // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
       // the match's level (net/levels.js) starts without a tap on [Play].
       audio.unlock();
+      if (play.placeSwallow?.(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel]
       play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
       requestRender();
     },
@@ -1405,6 +1423,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     buildConfirm() { return build.confirm(); },
     buildCancel() { build.cancel(); },
     buildTurn() { build.turn(); },
+    placeSwallow: (x, y, now) => build.placeSwallow(x, y, now),
     placeAt: (x, z, dir) => build.placeAt(x, z, dir),
     get ghost() { return build.ghost; },
     placeDown: (x, y, type, t) => build.placeDown(x, y, type, t),

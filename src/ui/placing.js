@@ -49,6 +49,9 @@ export const reasonText = (reason) => (reason ? REASONS[reason] ?? REASONS.kind 
 /** Whether a quarter turn changes anything: a turret's base is square and its head turns by itself. */
 export const TURNABLE = (kind) => !!STRUCTURES[kind] && STRUCTURES[kind].group !== 'turret';
 
+/** A number for what an order's refusal depends on: bit 0 money enough, 1 room under the cap, 2 unlocked, 3 a Mule alive (`syncRefusal`). */
+export const orderState = (moneyOk, roomOk, unlocked, mule) => (moneyOk ? 1 : 0) | (roomOk ? 2 : 0) | (unlocked ? 4 : 0) | (mule ? 8 : 0);
+
 /** The dock beside the outline: a chip with the reason on top, [turn] [cancel] [OK] under it. CSS px (style.css #build-dock). */
 export const DOCK = { button: 48, gap: 8, w: 208, h: 92 };
 
@@ -94,6 +97,7 @@ export function dockAt(view, box, prev, out = { x: 0, y: 0 }) {
  */
 export function createPlacing({ level, check }) {
   let kind = null, rawX = 0, rawZ = 0, dir = 0, fp = null, result = NONE, settled = true;
+  let asked = null, askedState = 0; // the answer before an order's refusal was put over it, and the state (money, cap...) that refusal came from
   let revision = 0, changedAt = 0, now = 0, drag = null;
   const pts = new Float64Array(16), _p = { x: 0, y: 0 }, view = { x0: 0, y0: 0, x1: 0, y1: 0, squarePx: 0 };
   const model = { fp: null, kind: null, cells: NONE.cells, limits: null }; // what placement_view.js draws; the same object, rewritten on a change
@@ -103,14 +107,14 @@ export function createPlacing({ level, check }) {
   function refresh() {
     const next = footprint(level, kind, rawX, rawZ, dir);
     if (fp && next.x === fp.x && next.z === fp.z && next.dir === fp.dir) return false;
-    fp = next;
+    fp = next; asked = null;
     result = check(kind, fp.x, fp.z, fp.dir, false);
     settled = false; changedAt = now; bump();
     return true;
   }
   function settle() {
     if (!kind || settled) return;
-    result = check(kind, fp.x, fp.z, fp.dir, true);
+    result = check(kind, fp.x, fp.z, fp.dir, true); asked = null;
     settled = true; bump();
   }
 
@@ -145,7 +149,26 @@ export function createPlacing({ level, check }) {
     return !(pos && neg);
   };
   const groundCentre = (env, out) => env.project(fp.x, sampleHeight(level, fp.x, fp.z), fp.z, out);
-  const clampTo = (env, o) => { const s = env.safe; o.x = Math.max(s.x0, Math.min(s.x1, o.x)); o.y = Math.max(s.y0, Math.min(s.y1, o.y)); return o; };
+  /** The point into the safe area, and out of what is really on the screen there (`env.avoid`: [{x0, y0, x1, y1}], the buttons, the HUD): pushed out by the nearest side. */
+  const clampTo = (env, o) => {
+    const s = env.safe, av = env.avoid;
+    for (let pass = 0; pass < 3; pass++) {
+      o.x = Math.max(s.x0, Math.min(s.x1, o.x)); o.y = Math.max(s.y0, Math.min(s.y1, o.y));
+      let moved = false;
+      if (av) for (let i = 0; i < av.length; i++) {
+        const r = av[i];
+        if (o.x <= r.x0 || o.x >= r.x1 || o.y <= r.y0 || o.y >= r.y1) continue;
+        // the nearest side that is still inside the safe area (a button on the edge is passed on its inner side)
+        const l = r.x0 >= s.x0 ? o.x - r.x0 : Infinity, rt = r.x1 <= s.x1 ? r.x1 - o.x : Infinity, u = r.y0 >= s.y0 ? o.y - r.y0 : Infinity, d = r.y1 <= s.y1 ? r.y1 - o.y : Infinity, m = Math.min(l, rt, u, d);
+        if (m === Infinity) continue;
+        if (m === l) o.x = r.x0; else if (m === rt) o.x = r.x1; else if (m === u) o.y = r.y0; else o.y = r.y1;
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    return o;
+  };
+  const under = (env, o) => { const av = env.avoid; if (av) for (let i = 0; i < av.length; i++) { const r = av[i]; if (o.x > r.x0 && o.x < r.x1 && o.y > r.y0 && o.y < r.y1) return true; } return false; };
 
   const api = {
     get level() { return level; },
@@ -194,14 +217,19 @@ export function createPlacing({ level, check }) {
     /** [OK]: a fresh full check, then whether the outline may be sent. */
     confirmable() {
       if (!kind) return false;
-      result = check(kind, fp.x, fp.z, fp.dir, true);
+      result = check(kind, fp.x, fp.z, fp.dir, true); asked = null;
       settled = true; bump();
       return result.ok;
     },
     /** The order or the server refused with `reason`: shown as the outline's line, the squares stay as they were. */
-    refused(reason) { if (kind) { result = { ok: false, reason, cells: result.cells }; bump(); } },
+    refused(reason, state = 0) { if (kind) { asked ??= result; askedState = state; result = { ok: false, reason, cells: result.cells }; bump(); } },
+    /**
+     * Once per frame with a number that stands for what an order's refusal depends on (orderState: money enough, room under the cap,
+     * unlocked, a Mule): when it differs from the state the refusal came in, the refusal goes and the squares' own answer is back.
+     */
+    syncRefusal(state) { if (asked && state !== askedState) { result = asked; asked = null; bump(); } },
     /** The squares or the units under the outline may have changed (the page's grid is new): the check again. */
-    recheck() { if (kind && fp) { result = check(kind, fp.x, fp.z, fp.dir, false); settled = false; changedAt = now; bump(); } },
+    recheck() { if (kind && fp) { asked = null; result = check(kind, fp.x, fp.z, fp.dir, false); settled = false; changedAt = now; bump(); } },
 
     /** The outline's box on the screen into `box`; false when it cannot be projected. */
     measure(env) { return fp ? project(env) : false; },
@@ -210,7 +238,7 @@ export function createPlacing({ level, check }) {
     keepInView(env) {
       if (!kind || drag || !groundCentre(env, _a)) return false;
       const s = env.safe;
-      if (_a.x >= s.x0 && _a.x <= s.x1 && _a.y >= s.y0 && _a.y <= s.y1) return false;
+      if (_a.x >= s.x0 && _a.x <= s.x1 && _a.y >= s.y0 && _a.y <= s.y1 && !under(env, _a)) return false;
       clampTo(env, _a);
       const g = env.ground(_a.x, _a.y);
       return g ? api.aim(g.x, g.z) : false;

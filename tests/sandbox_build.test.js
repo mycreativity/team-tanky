@@ -191,3 +191,20 @@ test('sandbox placing (#235): the outline is there at the pick, a tap on a bad s
   b.cancel();
   assert.equal(b.ghost, null);
 });
+
+test('sandbox placing (#235): the second tap of a double tap on [OK] does not reach the map', () => {
+  const { match, b } = setup();
+  match.money[0] = 1000000;
+  const env = { width: 852, height: 393, safe: { x0: 24, y0: 24, x1: 828, y1: 369 }, project(x, y, z, out) { out.x = (x - 100) * 8 + 426; out.y = (z - 150) * 8 + 196; return true; }, ground() { return null; } };
+  b.env = env;
+  b.pick('workshop');
+  const dock = []; // the dock as the page's DOM shows it
+  const buildMode = { update() {}, setPlacement(p) { if (p) dock.push(p); }, setHintSpot() {} };
+  b.frame(0.1, buildMode);
+  assert.ok(dock.length, 'the dock was shown');
+  const p = dock.at(-1), t0 = performance.now();
+  b.confirm();
+  assert.equal(b.placeSwallow(p.x + 30, p.y + 30, t0 + 100), true, 'a tap on the dock\'s place just after [OK]');
+  assert.equal(b.placeSwallow(p.x + 30, p.y + 30, t0 + 600), false, 'later it is a tap');
+  assert.equal(b.placeSwallow(5, 5, t0 + 100), false, 'elsewhere it is a tap');
+});

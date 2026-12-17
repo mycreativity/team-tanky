@@ -3,7 +3,10 @@
 // through structure_view.setPlacement) and the dock of buttons beside the outline (ui/build_mode.js setPlacement).
 // Nothing runs while nothing is placed; and a frame in which nothing changed writes nothing (the view and the DOM compare first).
 
-import { dockAt } from './placing.js';
+import { DOCK, dockAt } from './placing.js';
+
+const DOCK_TOP = 56; // px: under the HUD bar
+export const SWALLOW_MS = 400; // after [OK] or [cancel] a tap on the dock's place is not a tap on the map: a double tap would send the selected unit there
 
 /**
  * @param {object} placing createPlacing(...)
@@ -18,9 +21,16 @@ export function hintBottom(env, box) {
 }
 
 export function createPlaceScreen(placing, structView) {
-  const dock = { x: 0, y: 0 }, view = { safe: null };
-  let hadDock = false, shown = false;
+  const dock = { x: 0, y: 0 }, view = { safe: { x0: 0, y0: 0, x1: 0, y1: 0 } };
+  let hadDock = false, shown = false, endedAt = -Infinity;
+  const gone = { x: 0, y: 0 }; // where the dock stood when placing ended
   return {
+    /** Placing ended (confirmed, cancelled, left) at clock `now` ms (performance.now): remember where the dock stood. */
+    ended(now) { if (hadDock) { gone.x = dock.x; gone.y = dock.y; endedAt = now; } },
+    /** Whether a tap at (x, y) at `now` ms falls on the place of the dock that has just gone (then the page ignores it). */
+    swallows(x, y, now) {
+      return now - endedAt < SWALLOW_MS && x >= gone.x - 12 && x <= gone.x + DOCK.w + 12 && y >= gone.y - 12 && y <= gone.y + DOCK.h + 12;
+    },
     /** One frame at clock `t` seconds; `env` the screen (null without one: no squares' lines, no dock); `buildMode` the DOM (or null). */
     frame(t, env, buildMode) {
       if (!placing.active) {
@@ -34,7 +44,7 @@ export function createPlaceScreen(placing, structView) {
         placing.keepInView(env);
         if (placing.measure(env)) {
           squarePx = placing.box.squarePx;
-          view.safe = env.safe;
+          view.safe.x0 = 8; view.safe.y0 = DOCK_TOP; view.safe.x1 = env.width - 8; view.safe.y1 = env.height - 8; // the dock stays under the HUD bar
           dockAt(view, placing.box, hadDock ? dock : null, dock);
           buildMode?.setPlacement(dock, placing.text, placing.result.ok, placing.kind);
           hadDock = true;

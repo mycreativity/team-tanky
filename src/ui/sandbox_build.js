@@ -6,10 +6,10 @@
 // draws what the side knows (own, seen, ruins) with the Workshop's doors, damaged buildings smoke. No three.js here: main.js passes the structure view
 // (render/structure_view.js) in, so tests drive it with a stub.
 
-import { canPlace, finishedOf, frontDir, hqOf, missingUnlock, orderUpgrade, placeTerms, structureMaxHp } from '../sim/structures.js';
+import { canPlace, capOf, finishedOf, frontDir, hasMule, hqOf, missingUnlock, orderUpgrade, placeTerms, structureMaxHp } from '../sim/structures.js';
 import { capUsed, orderBuild, orderContinue, plannedOf } from '../sim/jobs.js';
 import { baseOf } from '../sim/match.js';
-import { createPlacing } from './placing.js';
+import { createPlacing, orderState } from './placing.js';
 import { createPlaceScreen } from './place_screen.js';
 import { cardStateInto } from './build_mode.js';
 import { optionButtons, structureStatus } from './options_bar.js';
@@ -34,7 +34,10 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
   const playing = () => !match().result;
   const mules = () => match().tanks.filter((t) => t.side === side() && t.kind === 'salvage' && t.hp > 0 && selection.has(t.id)).map((t) => t.id); // the selected ones
 
+  /** What an order's refusal depends on, now (placing.js orderState): the refusal 'Not enough money' goes when the money is back. */
+  const stateNow = () => orderState(match().money[side()] >= costOf(spot.kind), liveOfKind(spot.kind) < capOf(spot.kind), !missingOf(spot.kind), hasMule(match(), side()));
   function leave() {
+    placeScreen.ended(performance.now());
     spot.stop();
     structView?.setGhost(null);
   }
@@ -82,7 +85,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (!spot.confirmable()) { cues?.fire('refused'); return { ok: false, reason: spot.result.reason }; }
       const r = orderBuild(match(), side(), null, kind, fp.x, fp.z, fp.dir);
       cues?.fire(r.ok ? 'move' : 'refused');
-      if (r.ok) { leave(); wake(); } else spot.refused(r.reason);
+      if (r.ok) { leave(); wake(); } else spot.refused(r.reason, stateNow());
       return r;
     },
     /** Debug (tanky.sandbox.placeAt): the outline at (x, z) facing `dir`. */
@@ -90,6 +93,8 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     /** [turn] and the R key: a quarter turn. */
     turn() { if (spot.turn()) cues?.fire('button'); },
     cancel() { leave(); },
+    /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
+    placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
     /** The options bar's Upgrade: orderUpgrade on the match (story 06). */
     upgrade() {
       const r = orderUpgrade(match(), side());
@@ -158,6 +163,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (!playing() && spot.active) leave();
       if (!playing()) selStructure = null;
       structView?.setGhost(spot.active ? spot.fp : null, s);
+      if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(clock, env, buildMode);
       buildMode?.update({ open: api.menu() === 'hq', placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },

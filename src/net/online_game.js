@@ -105,10 +105,10 @@ import { hqLeftInto, workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
 import { upgradeCostAt } from '../sim/structures.js';
-import { createPlacing } from '../ui/placing.js';
+import { createPlacing, orderState } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
-import { STRUCTURES, capCount, canPlace, finishedOf, frontDir, hqOf, missingUnlock, placeTerms, syncPlacementGrid } from '../sim/structures.js';
+import { STRUCTURES, capCount, canPlace, capOf, finishedOf, frontDir, hqOf, missingUnlock, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews } from '../ui/moments.js';
@@ -404,7 +404,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     onRefused(msg) {
       if (msg.place) { // a placement the server refused: placement mode again, the outline where it stood, with the reason
         cues?.fire('refused');
-        if (STRUCTURES[msg.place] && placeMatch.nav) { spot.start(msg.place, msg.x, msg.z, msg.dir, nowS()); spot.refused(msg.reason); }
+        if (STRUCTURES[msg.place] && placeMatch.nav) { spot.start(msg.place, msg.x, msg.z, msg.dir, nowS()); spot.refused(msg.reason, stateNow()); }
         requestRender();
         return;
       }
@@ -451,6 +451,7 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   /** Placement mode ends (no cost): the sheet and the ghost go away. */
   function leavePlacement() {
+    placeScreen.ended(performance.now());
     spot.stop(); wantKind = null;
     structView.setGhost(null);
   }
@@ -482,6 +483,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   const missingOf = (kind) => missingUnlock(known, side, kind);
   const costOf = (kind) => placeTerms(known, side, kind).cost;
   const liveOfKind = (kind) => capCount(structures, side, kind); // counts the whole cap group (both turret kinds)
+  /** What an order's refusal depends on, now (placing.js orderState): the refusal goes when the money is back. */
+  const stateNow = () => orderState((money[side] ?? 0) >= costOf(spot.kind), liveOfKind(spot.kind) < capOf(spot.kind), !missingOf(spot.kind), units.some((u) => u.side === side && u.kind === 'salvage' && u.hp > 0));
   const _card = { state: 'ready', note: '' };
 
   /** The health bars over damaged tanks (main.js gives play.bars), as the sandbox's. */
@@ -582,7 +585,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (!spot.confirmable()) { cues?.fire('refused'); requestRender(); return; } // the full check; its reason is on the dock
       const sent = client.send({ type: 'place', kind: spot.kind, x: spot.fp.x, z: spot.fp.z, dir: spot.fp.dir });
       cues?.fire(sent ? 'move' : 'refused');
-      if (sent) leavePlacement(); else spot.refused('offline');
+      if (sent) leavePlacement(); else spot.refused('offline', stateNow());
       requestRender();
     },
     /** [turn] and the R key: a quarter turn. */
@@ -595,6 +598,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     placeUp() { spot.up(); },
     /** [✗]: placement mode ends, no cost. */
     buildCancel() { leavePlacement(); requestRender(); },
+    /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
+    placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
     get events() { return events; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
@@ -664,6 +669,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       structView.setGhost(spot.active ? spot.fp : null, side ?? 0);
       if (spot.active && gridChanged) { gridChanged = false; spot.recheck(); }
+      if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(nowS(), penv, play.buildMode);
       play.buildMode?.update({ open: menu() === 'hq', placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
