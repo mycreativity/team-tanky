@@ -36,6 +36,7 @@ test('a shot slides the barrel back and it returns; the gun keeps within its lim
   near(recoilOf(undefined), 0, 'none'); near(recoilOf(-1), 0, 'before'); near(recoilOf(RECOIL.rise), 1, 'full'); near(recoilOf(RECOIL.time), 0, 'over');
   near(breakerPose({ sinceShot: RECOIL.rise }).barrel.dx, -RECOIL.back, 'back');
   near(breakerPose({ gun: 2 }).gun.z, GUN_UP, 'up'); near(breakerPose({ gun: -2 }).gun.z, GUN_DOWN, 'down');
+  for (const yaw of [0.6, Math.PI, -2.3, 4]) near(breakerPose({ gun: -2, turret: yaw }).gun.z, 0, `level over the deck at ${yaw}`);
   near(breakerPose({ ram: 5 }).blade.z, RAM.raised, 'ram');
 });
 
