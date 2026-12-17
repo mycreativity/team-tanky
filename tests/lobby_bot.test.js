@@ -557,14 +557,18 @@ test('issue #233 over the lobby: the named Mule builds; with the building half d
   const add = (dz) => { const t = createTank({ id: m.nextId++, side, kind: 'salvage', x: hq.x + to * 40, z: hq.z + dz }); m.tanks.push(t); return t; };
   const far = add(50), near = add(30);
   env.lobby.message(a, { type: 'place', kind: 'workshop', x: hq.x + to * 60, z: hq.z + 20, dir: side * 2, ids: [far.id] });
+  env.lobby.step(); env.lobby.step(); // orders are carried out in a step
+  assert.equal(env.last(a, 'refused'), undefined);
   assert.deepEqual([far.jobs.length, near.jobs.length], [1, 0], 'the one that was named, not the nearest');
   const ws = () => m.structures.find((k) => k.kind === 'workshop');
   steps(() => ws()?.built > 0.5);
   env.lobby.message(a, { type: 'move', ids: [far.id], x: far.x, z: far.z + 20 });
+  env.lobby.step(); env.lobby.step();
   const left = ws().built;
   for (let i = 0; i < 60; i++) env.lobby.step();
   assert.equal(ws().built, left, 'nobody works on it');
   env.lobby.message(b, { type: 'continue', id: ws().id });
+  env.lobby.step(); env.lobby.step();
   assert.ok(m.tanks.every((t) => !t.jobs?.length), 'not the other side\'s');
   env.lobby.message(a, { type: 'continue', id: ws().id, ids: [near.id] });
   steps(() => ws().built === 1);

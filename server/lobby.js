@@ -566,7 +566,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'upgrade' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'continue' || msg.type === 'upgrade' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },
