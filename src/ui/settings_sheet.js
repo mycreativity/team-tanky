@@ -3,7 +3,7 @@
 // Sound: Sound and Ambience sliders and a Haptics switch (only where navigator.vibrate exists).
 // Display: Quality (Auto, High, Medium, Low), a "Show frame rate" switch and a Full screen row
 // (where the browser has it). Game: the rows later tasks add with sheet.addRow(element) (How to
-// play, Hints, Show hints again: above the Developer row; Leave match with {footer: true}: under every tab)
+// play, Hints, Battle log, Show hints again: above the Developer row; Leave match with {footer: true}: under every tab)
 // and the Developer row that opens the debug panel. The values live in settings.js; the sheet only
 // shows them. The head (title, tabs, close) stays; the body scrolls when a tab does not fit. The
 // sheet closes with [x], a tap outside it and Escape. It is DOM only and never asks for a canvas

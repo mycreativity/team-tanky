@@ -7,7 +7,7 @@
 // sheet's "How to play" row and from the Play card; closes with [x], a tap outside the cards and
 // Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
 // frames are asked for.
-// Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
+// Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" and "Battle log" on/off switches and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U } from './names.js';
 import { icon } from './icons.js';
 import { UNITS, buyPicture } from '../render/model_files.js';
@@ -85,7 +85,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Battle log',
-    text: 'The log at the bottom left tells what happens: units and buildings lost or built, your base under attack. Swipe it left to hide it; tap the small tab at the edge to bring it back.',
+    text: 'The log at the bottom left tells what happens: units and buildings lost or built, your base under attack. Switch it on or off in Settings, under Game: Battle log.',
     art: svg(`<path class="htp-route" d="M12 30H70M12 40H84M12 50H56"/><path class="htp-route" d="M96 40H64"/>${TAP(96, 40)}`),
   },
   {
@@ -225,7 +225,7 @@ export function hintActions({ settings, hints }) {
 
 /**
  * The settings rows of this task, for sheet.addRow: "How to play" (opens the card), the switch
- * "Hints" (the on/off setting) and the row "Show hints again" (brings every hint back; it does
+ * "Hints" (the on/off setting), the switch "Battle log" (#189) and the row "Show hints again" (brings every hint back; it does
  * not turn hints on).
  * @returns {{rows: HTMLElement[], refresh(): void}} refresh: call when the sheet opens
  */
@@ -255,10 +255,17 @@ export function makeHintRows({ settings, hints, howToPlay, closeSheet }) {
   const track = document.createElement('span');
   track.className = 'sheet-track';
   toggle.append(track);
+  const log = row('sheet-switch', 'Battle log'); // #189: the log's only switch ('battleLog'); the log itself has no tab
+  log.setAttribute('role', 'switch');
+  log.append(Object.assign(document.createElement('span'), { className: 'sheet-track' }));
   const again = row('sheet-action', 'Show hints again', 'Reset');
-  const refresh = () => toggle.setAttribute('aria-checked', String(!!settings.getSetting('hints')));
+  const refresh = () => {
+    toggle.setAttribute('aria-checked', String(!!settings.getSetting('hints')));
+    log.setAttribute('aria-checked', String(!!settings.getSetting('battleLog')));
+  };
   toggle.addEventListener('click', () => { act.toggle(); refresh(); });
+  log.addEventListener('click', () => { settings.setSetting('battleLog', !settings.getSetting('battleLog')); refresh(); });
   again.addEventListener('click', () => { act.showAgain(); refresh(); });
   refresh();
-  return { rows: [open, toggle, again], refresh };
+  return { rows: [open, toggle, log, again], refresh };
 }

@@ -326,7 +326,7 @@ button, input { font-family: inherit; }
 }
 :is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
 
-/* A control over the island ([Box], the side switch, an option): a solid glass pill, so its words read on sand and on forest. */
+/* A control over the island (the side switch, an option; [Box] is outlined, below): a solid glass pill, so its words read on sand and on forest. */
 :is(#controls button, .kit-control) {
   box-sizing: border-box;
   pointer-events: auto;
@@ -670,6 +670,10 @@ button, input { font-family: inherit; }
   user-select: none;
   -webkit-user-select: none;
 }
+/* #188: no plate, only a 1.5 px bone border and the icon, both lifted off any ground by the HUD shadow; held: 2 px and hazard yellow. The border sits inside the 48 px box. */
+#controls #select-box { background: none; border: 1.5px solid var(--on-glass); color: var(--on-glass); filter: var(--icon-shadow-hud); }
+#controls #select-box:active, #controls #select-box[data-held] { background: none; }
+#controls #select-box[data-held] { border-width: 2px; border-color: var(--accent); color: var(--accent); }
 /* The rectangle being dragged (main.js): the player's side colour, a faint fill; catches no taps. */
 #box-select {
   position: fixed;
@@ -701,7 +705,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 /* ---- The battle log (ui/battle_log.js, issue #137): bottom left, flush with the edges, no border; the ground is a radial
    fade out from the corner (#14171A, 94 % in the corner, 75 % halfway, none at the top and the right). Up to 8 lines, oldest
    on top, opacity 1 down to .3 (inline); Chivo Mono 9 px, the actor bold, the time dim. The layer takes no taps (they reach
-   the map); only the closed log's edge tab does. Under the controls (z 18), the edge markers and the top dock. ---- */
+   the map). Under the controls (z 18), the edge markers and the top dock. ---- */
 #battle-log {
   position: fixed;
   left: 0;
@@ -715,31 +719,12 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #battle-log[data-state="idle"] { display: none; }
 #battle-log[data-state="open"] { background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(var(--log-rgb), 0.94) 0, rgba(var(--log-rgb), 0.75) 55%, rgba(var(--log-rgb), 0) 100%); }
 #battle-log .battle-log-lines { box-sizing: border-box; padding: 40px 12px calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
-#battle-log[data-state="closed"] .battle-log-lines { display: none; }
+#battle-log[data-state="closed"] { display: none; } /* switched off in Settings (#189): nothing is drawn, no tab */
 #battle-log .battle-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #battle-log .battle-log-line b { font-weight: 700; }
 #battle-log .battle-log-time { color: var(--on-glass-dim); }
 /* The sandbox's side switch sits at the bottom left: the lines stand on top of it ([Box] is under the menu button, #161). */
 html:has(#side-switch) #battle-log .battle-log-lines { padding-bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 44px + var(--space-2)); }
-#battle-log .battle-log-tab { display: none; }
-#battle-log[data-state="closed"] .battle-log-tab {
-  display: block;
-  position: fixed;
-  left: 0;
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
-  box-sizing: border-box;
-  width: 12px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
-  background: var(--glass);
-  color: var(--on-glass-dim);
-  font: 700 11px/44px var(--font-mono);
-  text-align: center;
-  pointer-events: auto;
-  touch-action: pan-y;
-}
 html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 
 /* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; part of the solid plate, so it takes taps. The coin, the
@@ -1072,7 +1057,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
    catches no taps (orders go on under the banner). Motion is CSS only: no canvas frame is asked for. ---- */
 #match-moments { position: fixed; inset: 0; z-index: 17; pointer-events: none; }
 #match-moments[hidden] { display: none; }
-/* The banner glows softly in your side's colour; the words stay white on glass. */
+/* The banner (#186, brand Components "Banner"): no panel and no stripe, words straight on the island as the alert line below it:
+   Big Shoulders Display capitals held readable by the HUD shadow, then the goal. */
 #match-moments .match-banner {
   position: absolute;
   left: 50%;
@@ -1080,12 +1066,9 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
   transform: translate(-50%, -50%);
   max-width: 90%;
   box-sizing: border-box;
-  padding: var(--space-4) var(--space-6);
-  border: 1px solid var(--panel-border);
-  border-left: 4px solid var(--you); /* a plate with your side's stripe */
-  border-radius: var(--radius-panel);
-  background: var(--glass);
-  text-align: left;
+  color: var(--on-glass);
+  text-align: center;
+  text-shadow: var(--text-shadow-hud);
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
@@ -1093,8 +1076,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
   transition: opacity var(--dur-banner) ease-out, translate var(--dur-banner) ease-out, visibility 0s linear var(--dur-banner);
 }
 #match-moments .match-banner.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity var(--dur-banner) ease-out, translate var(--dur-banner) ease-out; }
-#match-moments .match-banner-name { font-size: var(--text-banner); line-height: 1.1; } /* brand B (Components, Banner): left-aligned under your side's stripe, no dot */
-#match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass-dim); }
+#match-moments .match-banner-name { font-size: var(--text-banner); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
+#match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass); }
 /* The alert line: no panel, the display face held readable on the island by its shadow, centred under the top dock; a line
    about a loss or an attack stands between two alert marks. */
 #match-moments .match-line {

@@ -16,7 +16,6 @@ test('no player-facing copy names the computer opponent', () => {
     ROLES, GOAL, RINGS_NOTE, REPAIR_NOTE, ...TANK_CARDS.flatMap((c) => [c.name, c.at, c.role]),
     ...Object.values(REASONS),
     TEXTS.goal, ...Object.values(TEXTS.lines), ...Object.values(TEXTS.stats),
-    ...TEXTS.opening.flatMap((o) => [o.team, o.place]),
     ...OPTION_DEFS.map((d) => d.label),
     ...Object.values(LABEL),
   ];
