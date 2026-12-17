@@ -129,7 +129,6 @@ export function kitLimits(tree, group, id) {
     }
   }
   const b = 'tools/blender/kit/buildings.py', one = (k) => Number(tree.text(b).match(new RegExp(`^LIMITS = \\{.*"${k}": (\\d+)`, 'm'))?.[1]) || null;
-  if (id === 'workshop') { out[1] ??= one('near') + one('lvl2'); out.nodes.lvl2 = one('lvl2'); out[2] ??= one('far'); out.at ??= tree.at(b, /^LIMITS = /m); }
   if (/^turret_(gun|rocket)$/.test(id)) { out[1] ??= one('turret'); out[2] ??= one('turret_mid'); out.at ??= tree.at(b, /^LIMITS = /m); }
   const lod3 = tree.text('tools/blender/kit/model_files.py').match(new RegExp(`^LOD3 = \\{[^}]*"${group}/${id}": *(\\d+)`, 'm'));
   if (lod3) out[3] = Number(lod3[1]);
@@ -151,7 +150,7 @@ export function neededNodes(tree, { group, id, kind }, lod) {
   if (id === 'base_hq') return ['base', 'gantry', 'radar', 'new_mule', 'launcher', 'launcher_head', 'lights', 'flag', ...(lod < 2 ? ['opening_repair', ...(tree.m.doors?.DOORS_OF.hq ?? []).map((d) => `door_${d.name}`)] : [])];
   const out = ['base'];
   if (tree.m.structures?.STRUCTURES[kind]?.gun) out.push('head');
-  if (id === 'workshop') out.push('lvl2', ...(lod < 2 ? ['crane_arm'] : []));
+  if (id === 'workshop') return [...out, 'lvl2', 'crane_arm', 'lights', 'lights_lvl2', 'flag', 'opening_repair', ...(lod < 3 ? (tree.m.doors?.DOORS_OF[kind] ?? []).map((d) => `door_${d.name}`) : [])];
   if (lod < 2) for (const d of tree.m.doors?.DOORS_OF[kind] ?? []) out.push(`door_${d.name}`);
   return out;
 }

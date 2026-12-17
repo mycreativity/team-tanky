@@ -1,0 +1,4 @@
+# The Workshop (#241), medium: node opening_repair (lod1/workshop_opening_repair.sculta).
+repair_dark = box(5.0, 0.1, 4.6, at=(-2, 6.03, 2.42)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+repair_frame = box(5.74, 0.3, 4.94, at=(-2, 5.9, 2.57)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+repair_band = box(5.2, 0.06, 0.24, at=(-2, 6.17, 4.86)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

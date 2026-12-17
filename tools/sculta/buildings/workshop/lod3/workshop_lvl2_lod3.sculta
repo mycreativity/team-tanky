@@ -1,0 +1,8 @@
+# The Workshop (#241), far model: node lvl2.
+walls = box(8.2, 3.9, 3.9, at=(2.75, -3.98, 2.05)) | mat("p0_wall", color=(0.49, 0.48, 0.41))
+roof = box(8.4, 4.0, 0.2, at=(2.75, -3.98, 3.95)) | mat("p7_sheet", color=(0.50, 0.52, 0.50))
+door_band = box(0.3, 3.0, 0.3, at=(6.95, -4.0, 2.95)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+windows = box(5.8, 0.2, 0.75, at=(2.2, -5.9, 2.75)) | mat("p5_glass", color=(0.20, 0.25, 0.27))
+noses = [cone(0.3, 0.06, 0.9, segs=4) | rot(0, 22, 0) | move(1.15, y, 8.9) for y in [0.8, 1.95, 3.1]] | mat("p7_red", color=(0.55, 0.27, 0.22))
+rockets = [cyl(0.3, 1.8, segs=4) | rot(0, 22, 0) | move(0.66, y, 7.7) for y in [0.8, 1.95, 3.1]] | mat("p7_pale", color=(0.75, 0.73, 0.68))
+mast = box(0.6, 0.6, 8.2, at=(-6.3, -5.5, 4.2)) | mat("p7_yellow", color=(0.66, 0.53, 0.25))

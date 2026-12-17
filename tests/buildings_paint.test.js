@@ -141,10 +141,12 @@ test('paint: the Workshop\'s roller doors are painted slats in G (dark lines acr
   }
 });
 
-test('paint: the Workshop\'s crane mast and jib carry their lattice in G (marked metal, _PART 7), near', async () => {
+test('the Workshop\'s crane mast and jib are a modelled lattice of marked metal (_PART 7), near: many thin members, none of it painted on a solid bar', async () => {
   for (const node of ['lvl2', 'crane_arm']) {
-    const g = await gSamples(near('workshop'), node, (t, n) => t.part === MARKED_METAL && Math.abs(n[1]) < 0.3);
-    assert.ok(g.slat > 50 && g.gap > 50, `${node}: lattice samples ${g.slat}, between ${g.gap}`);
+    const steep = nodeTriangles(near('workshop'), node).filter((t) => t.part === MARKED_METAL);
+    assert.ok(steep.length > 250, `${node}: ${steep.length} triangles of marked metal`);
+    const g = await gSamples(near('workshop'), 'crane_arm', (t) => t.part === MARKED_METAL);
+    assert.equal(g.slat, 0, 'no painted gaps on the jib');
   }
 });
 

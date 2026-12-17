@@ -234,6 +234,26 @@ test('structure view: a turret falls into its own ruin the same way, with its he
   assert.deepEqual([v.out.falls, v.view.group.children.filter((o) => o.isLOD).map((l) => l.visible)], [[], [true]]);
 });
 
+test('structure view: a Workshop shows its lit glass and green lamp with power only, the annex\'s from level 2; crane and flag move in every level; opening_repair may be missing', async () => {
+  const { createStructureView } = await import('../src/render/structure_view.js');
+  const names = ['base', 'lvl2', 'crane_arm', 'door_build', 'door_repair', 'lights', 'lights_lvl2', 'flag'];
+  const loadModel = async (name) => ({ name, parts: names.map((n) => ({ name: n, geometry: box(1), matrix: new THREE.Matrix4() })) });
+  const view = createStructureView(fixtureLevel(), null, null, { lod3: { units: [], buildings: ['workshop'] }, loadModel });
+  await new Promise((r) => setTimeout(r, 20));
+  const base = { id: 9, side: 0, kind: 'workshop', x: 100, z: 140, heading: 0, hp: 900, built: 1, ruin: false, level: 1, upgrade: 0, length: 14, width: 12, height: 5, powered: true };
+  const meshes = (n) => { const out = []; view.group.traverse((o) => { if (o.isMesh && o.name === n) out.push(o); }); return out; };
+  const shown = (n) => meshes(n).map((m) => m.visible);
+  const lamps = (s, dt = 0.1) => { let l; view.update([s], null, dt); view.dress({ setChimneys() {}, collapse() {} }, null); l = [shown('lights'), shown('lights_lvl2'), shown('crane_arm'), shown('flag')].map((v) => (new Set(v).size === 1 && v.length === 3 ? v[0] : v)); return l; };
+  assert.deepEqual(lamps(base), [true, false, false, true], 'level 1 with power');
+  assert.deepEqual(lamps({ ...base, powered: false }), [false, false, false, true], 'no power');
+  assert.deepEqual(lamps({ ...base, built: 0.5 }), [false, false, false, true], 'rising');
+  assert.deepEqual(lamps({ ...base, upgrade: 0.5 }), [true, false, true, true], 'being upgraded');
+  const turn = meshes('crane_arm').map((m) => m.quaternion.y);
+  assert.ok(turn.every((y) => y !== 0 && y === turn[0]), 'the arm swings alike in every level');
+  assert.deepEqual(lamps({ ...base, level: 2 }), [true, true, true, true], 'level 2');
+  assert.deepEqual(lamps({ ...base, level: 2, ruin: true, hp: 0 }), [false, false, true, false], 'a ruin');
+});
+
 test('cable feed: the mesh is built again for a new or longer run only, a changed state writes its piece', async () => {
   const { createCableFeed } = await import('../src/render/cable_feed.js');
   const calls = [], feed = createCableFeed({ set: (l) => calls.push(['set', l.map((c) => [c.id, [...c.states]])]), setState: (...a) => calls.push(a) });

@@ -1,0 +1,107 @@
+# The Workshop (#241), near model: what stands still at level 1 (node base). 14 x 12 m, the floor at z = 0.12, centred, the front (the big door) +X;
+# Sculta y = -v of the sim. The plinth, the two roller doors and the flag come from the kit (tools/blender/kit/power_buildings.py).
+# The wheeled units' shop: a round roof with two fans, tyres in a rack and in stacks, a chassis up on a lift in the open bay.
+# Level 2 (workshop_lvl2) stands its annex over the front of the bay (x -1.4 .. 6.9) and its mast on the back corner (-6.3, -5.5).
+# Tones: muted, weathered industrial colours; "p6_accent" is the player's colour (2 to 5 % of what is seen).
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def arc(o) = [(6.1 + o, 4.95), (5.75 + o * 0.8, 5.5 + o * 0.5), (5.0 + o * 0.6, 6.0 + o * 0.8), (3.8 + o * 0.3, 6.42 + o), (2.6 + o * 0.1, 6.6 + o), (1.3 - o * 0.1, 6.6 + o), (0.1 - o * 0.3, 6.42 + o), (-1.1 - o * 0.6, 6.0 + o * 0.8), (-1.85 - o * 0.8, 5.5 + o * 0.5), (-2.2 - o, 4.95)]
+def cra(o) = [(-2.2 - o, 4.95), (-1.85 - o * 0.8, 5.5 + o * 0.5), (-1.1 - o * 0.6, 6.0 + o * 0.8), (0.1 - o * 0.3, 6.42 + o), (1.3 - o * 0.1, 6.6 + o), (2.6 + o * 0.1, 6.6 + o), (3.8 + o * 0.3, 6.42 + o), (5.0 + o * 0.6, 6.0 + o * 0.8), (5.75 + o * 0.8, 5.5 + o * 0.5), (6.1 + o, 4.95)]
+
+# --- the hangar: a concrete foot wall, sheet walls, the round roof (its standing seams are the mask's), gutters, a rib round each gable
+footwall = box(12.5, 8.0, 1.0, at=(0.7, 1.95, 0.6)) | bevel(vertical, 0.12) | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+hangar = slab_x([(-1.9, 1.0), (5.8, 1.0), (5.8, 4.97), (5.5, 5.5), (4.8, 5.95), (3.7, 6.35), (2.6, 6.5), (1.3, 6.5), (0.2, 6.35), (-0.9, 5.95), (-1.6, 5.5), (-1.9, 4.97)], -5.4, 6.8) | mat("p0_wall", color=(0.49, 0.48, 0.41))
+roof = slab_x(arc(0) + [(-2.2, 4.75), (6.1, 4.75)], -5.6, 6.95) | smooth(35) | mat("p7_roof", color=(0.66, 0.66, 0.60))
+ribs = [slab_x(arc(0.16) + [(-2.2, 4.76), (6.1, 4.76)], x, x + 0.3) for x in [-5.75, 6.8]] | mat("p0_trim", color=(0.40, 0.40, 0.34))
+gutters = [box(12.7, 0.26, 0.2, at=(0.7, y, 4.83)) for y in [-2.28, 6.18]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+downpipes = [box(0.14, 0.14, 4.6, at=(x, y, 2.5)) for (x, y) in [(-5.25, 6.06), (6.6, 6.06), (-5.25, -2.12)]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# the rooflights: two bands over the arch, dark glass in steel frames
+glass_bands = [slab_x(arc(0.11) + [(-2.2, 4.8), (6.1, 4.8)], x, x + 0.76) for x in [-1.18, 1.72]] | mat("p5_glass", color=(0.20, 0.25, 0.27))
+glass_frames = [slab_x(arc(0.07) + [(-2.2, 4.78), (6.1, 4.78)], x, x + 0.96) for x in [-1.28, 1.62]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+glass_bars = [box(0.8, 0.1, 0.1, at=(x, y, z)) for (x, y, z) in [(-0.8, 0.1, 6.5), (-0.8, 1.95, 6.68), (-0.8, 3.8, 6.5), (2.1, 0.1, 6.5), (2.1, 1.95, 6.68), (2.1, 3.8, 6.5)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+
+# --- two big roof fans: a square curb, a drum with a flared lip, a dark mouth, four blades under a guard
+curbs = box(2.9, 2.9, 0.7, at=[(-3.6, 1.95, 6.45), (4.9, 1.95, 6.45)]) | bevel(top_rim, 0.1) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+_drum = revolve([(1.1, 6.82), (1.2, 6.6), (1.2, 7.15), (1.38, 7.42), (1.12, 7.42), (1.1, 6.82)], segs=12) | smooth(40)
+drums = [_drum | move(x, 1.95, 0) for x in [-3.6, 4.9]] | mat("p7_pale", color=(0.75, 0.73, 0.68))
+mouths = cyl(1.11, 0.06, segs=12, at=[(-3.6, 1.95, 6.86), (4.9, 1.95, 6.86)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+_blade = slab_y([(0.16, 7.0), (1.04, 6.94), (1.04, 7.0), (0.16, 7.06)], -0.26, 0.26) | rot(0, 0, 0)
+blades = [_blade | rot(0, 0, k * 90 + 15) | move(x, 1.95, 0) for (x, k) in [(-3.6, 0), (-3.6, 1), (-3.6, 2), (-3.6, 3), (4.9, 0), (4.9, 1), (4.9, 2), (4.9, 3)]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+guards = [box(2.5, 0.07, 0.06, at=(x, 1.95, 7.36)) for x in [-3.6, 4.9]] + [box(0.07, 2.5, 0.06, at=(x, 1.95, 7.36)) for x in [-3.6, 4.9]] + [cyl(0.26, 0.24, segs=8, at=(x, 1.95, 7.28)) for x in [-3.6, 4.9]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# on the roof: a ridge walk between the fans, a flue, a hatch in the side's colour
+ridge_walk = box(3.9, 0.7, 0.08, at=(0.65, 1.95, 6.76)) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+flue = [cyl(0.2, 1.5, segs=10, at=(-4.6, 4.7, 6.6)), cyl(0.33, 0.14, segs=10, at=(-4.6, 4.7, 7.42))] | smooth(40) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+hatch = box(0.8, 0.7, 0.14, at=(0, 0, 0)) | rot(14, 0, 0) | move(3.55, 0.05, 6.49) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+
+# --- the front: the big door in a steel portal, the side's colour over it, louvres in the gable, lamps, a man door
+door_dark = box(0.1, 5.0, 4.6, at=(6.88, 2, 2.42)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+portal = [box(0.42, 0.5, 4.95, at=(6.98, y, 2.55)) for y in [-0.78, 4.78]] + [box(0.46, 6.1, 0.5, at=(7.0, 2, 4.98))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+portal_feet = [box(0.62, 0.7, 0.8, at=(7.0, y, 0.5)) for y in [-0.85, 4.85]] | bevel(top_rim, 0.08) | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+band = box(0.08, 5.5, 0.32, at=(7.25, 2, 4.98)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+gable_louvre = box(0.16, 2.2, 0.75, at=(6.84, 1.95, 5.75)) | mat("p7_sheet", color=(0.50, 0.52, 0.50))
+gable_frame = [box(0.22, 2.44, 0.1, at=(6.86, 1.95, z)) for z in [5.34, 6.16]] + [box(0.22, 0.1, 0.8, at=(6.86, y, 5.75)) for y in [0.8, 3.1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+lamps = [box(0.45, 0.28, 0.12, at=(7.1, y, 5.32)) for y in [-0.5, 4.5]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+lamp_glass = [box(0.3, 0.2, 0.03, at=(7.14, y, 5.25)) for y in [-0.5, 4.5]] | mat("p5_lampglass", color=(0.35, 0.33, 0.29))
+bollards = [cyl(0.13, 1.0, segs=8, at=(7.0, y, 0.6)) for y in [-1.5, 5.6]] | smooth(40) | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+
+# --- the repair door's wall (+Y): pilasters, a frame, a band; a cooler and a cable tray beside it
+pilasters = [box(0.26, 0.2, 3.9, at=(x, 5.86, 2.95)) for x in [1.6, 3.4, 5.2]] + [box(0.26, 0.2, 3.9, at=(x, -1.96, 2.95)) for x in [-5.1, -3.3, -1.5]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+cooler = box(1.2, 0.6, 1.0, at=(4.3, 6.02, 2.6)) | bevel(top_rim, 0.06) | mat("p7_xformer", color=(0.42, 0.45, 0.43))
+cooler_fan = cyl(0.36, 0.06, segs=12, axis=y, at=(4.3, 6.33, 2.6)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+tray = box(4.6, 0.16, 0.14, at=(3.4, 5.96, 4.2)) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+wall_boxes = [box(0.5, 0.24, 0.7, at=(2.5, 5.95, 1.7)), box(0.36, 0.2, 0.5, at=(2.0, 5.95, 1.6))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+
+# --- the back (the own side's view): the rack with eight big tyres, a band under the eave, louvres in the gable
+rack_posts = [box(0.16, 0.16, 4.1, at=(x, y, 2.15)) for (x, y) in [(-6.85, -1.95), (-6.85, 1.95), (-6.85, 5.85), (-5.65, -1.95), (-5.65, 5.85)]] | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+rack_beams = [box(0.14, 7.9, 0.16, at=(x, 1.95, z)) for (x, z) in [(-6.85, 0.5), (-6.85, 2.36), (-5.75, 0.5), (-5.75, 2.36)]] + [box(0.1, 7.9, 0.1, at=(-6.85, 1.95, 4.15))] | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+rack_ends = [box(1.1, 0.1, 0.12, at=(-6.25, y, z)) for (y, z) in [(-1.95, 0.5), (-1.95, 2.36), (-1.95, 4.15), (1.95, 0.5), (1.95, 2.36), (1.95, 4.15), (5.85, 0.5), (5.85, 2.36), (5.85, 4.15)]] | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+# a tyre lies open side up with the rim in its hole; the ones lower in a stack are closed drums
+_tyre = revolve([(0, -0.31), (0.84, -0.31), (0.86, 0.2), (0.77, 0.33), (0.45, 0.33), (0.43, 0.04), (0, 0.04)], segs=10) | smooth(40)
+_drumtyre = revolve([(0, -0.33), (0.8, -0.33), (0.86, 0), (0.8, 0.33), (0, 0.33)], segs=10) | smooth(40)
+_rim = revolve([(0, 0.05), (0.44, 0.2), (0.14, 0.1), (0, 0.16)], segs=6) | smooth(40)
+rack = [(-0.95, 1.42), (0.98, 1.42), (2.91, 1.42), (4.84, 1.42), (-0.95, 3.28), (0.98, 3.28), (2.91, 3.28), (4.84, 3.28)]
+rack_tyres = [_tyre | rot(0, -90, 0) | move(-6.36, y, z) for (y, z) in rack] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+rack_rims = [_rim | rot(0, -90, 0) | move(-6.36, y, z) for (y, z) in rack] | mat("p7_xrim", color=(0.50, 0.48, 0.41))
+back_band = box(0.08, 6.6, 0.36, at=(-5.44, 1.95, 4.75)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+back_louvre = box(0.16, 2.6, 0.75, at=(-5.46, 1.95, 5.6)) | mat("p7_sheet", color=(0.50, 0.52, 0.50))
+back_frame = [box(0.22, 2.84, 0.1, at=(-5.48, 1.95, z)) for z in [5.19, 6.01]] + [box(0.22, 0.1, 0.8, at=(-5.48, y, 5.6)) for y in [0.6, 3.3]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+
+# --- the bay: a pad, a two-post lift with a stripped chassis, what lies about on a shop floor
+pad = box(13.4, 3.6, 0.06, at=(0, -4.0, 0.14)) | mat("p1_pad", color=(0.50, 0.49, 0.46))
+lift = [box(0.5, 0.42, 3.9, at=(-4.2, y, 2.05)) for y in [-5.7, -2.45]] + [box(0.36, 3.5, 0.26, at=(-4.2, -4.05, 4.05))] | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+lift_feet = [box(1.1, 0.7, 0.14, at=(-4.2, y, 0.22)) for y in [-5.62, -2.6]] + [box(0.3, 0.3, 0.7, at=(-4.2, y, 1.6)) for y in [-5.35, -2.8]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+lift_arms = [box(2.3, 0.16, 0.14, at=(0, 0, 0)) | rot(0, 0, a) | move(-4.2 + dx, y, 1.5) for (dx, y, a) in [(0.9, -5.0, 20), (-0.9, -5.0, -20), (0.9, -3.1, -20), (-0.9, -3.1, 20)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+frame_rails = [box(4.7, 0.18, 0.3, at=(-4.2, y, 1.85)) for y in [-4.5, -3.6]] + [box(0.16, 0.9, 0.2, at=(x, -4.05, 1.85)) for x in [-6.45, -5.2, -3.6, -1.95]] | mat("p7_primer", color=(0.44, 0.28, 0.22))
+axles = cyl(0.1, 2.0, segs=6, axis=y, at=[(-5.9, -4.05, 1.72), (-2.6, -4.05, 1.72)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+engine = [box(1.1, 0.7, 0.7, at=(-2.55, -4.05, 2.35)), box(0.7, 0.36, 0.2, at=(-2.55, -4.05, 2.8)), cyl(0.2, 0.9, segs=8, axis=x, at=(-3.6, -4.05, 2.1))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+scuttle = slab_y([(-3.9, 2.0), (-3.2, 2.0), (-3.2, 2.9), (-3.35, 2.9), (-3.5, 2.5), (-3.9, 2.4)], -4.85, -3.25) | mat("p7_teal", color=(0.30, 0.38, 0.38))
+tank = cyl(0.3, 1.3, segs=10, axis=y, at=(-5.6, -4.05, 2.2)) | smooth(40) | mat("p7_drab", color=(0.45, 0.43, 0.33))
+wings = [box(1.3, 0.4, 0.07, at=(-2.6, y, 2.45)) for y in [-5.15, -2.95]] | mat("p7_teal", color=(0.30, 0.38, 0.38))
+_wheel = revolve([(0, -0.2), (0.6, -0.2), (0.62, 0.1), (0.54, 0.2), (0.34, 0.2), (0.3, 0.05), (0, 0.05)], segs=8) | smooth(40)
+wheels = [_wheel | rot(s * -90, 0, 0) | move(x, -4.05 + s * 1.05, 1.72) for (x, s) in [(-5.9, 1), (-5.9, -1), (-2.6, 1), (-2.6, -1)]] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+wheel_rims = [cyl(0.31, 0.08, segs=8, axis=y, at=(x, -4.05 + s * 1.12, 1.72)) for (x, s) in [(-5.9, 1), (-5.9, -1), (-2.6, 1), (-2.6, -1)]] | mat("p5_hub", color=(0.58, 0.56, 0.50))
+bench = [box(1.6, 0.6, 0.1, at=(-3.4, -2.4, 1.05)), box(1.5, 0.5, 0.75, at=(-3.4, -2.35, 0.55))] | mat("p7_drab", color=(0.45, 0.43, 0.33))
+bench_bits = [box(0.3, 0.24, 0.26, at=(-3.8, -2.45, 1.22)), box(0.5, 0.3, 0.16, at=(-3.1, -2.4, 1.18))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# flat stacks of tyres at the front of the bay (level 2's annex stands over them), a tool trolley, drums, a compressor
+stacks = [(0.6, 0), (0.6, 1), (4.95, 0), (4.95, 1)]
+tops = [(0.6, 2), (2.8, 0), (4.95, 2)]
+stack_drums = [_drumtyre | move(x, -4.85, 0.52 + k * 0.67) for (x, k) in stacks] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+stack_tyres = [_tyre | move(x, -4.85, 0.52 + k * 0.67) for (x, k) in tops] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+stack_rims = [_rim | move(x, -4.85, 0.52 + k * 0.67) for (x, k) in [(2.8, 0)]] | mat("p7_xrim", color=(0.50, 0.48, 0.41))
+trolley = box(0.9, 0.55, 0.85, at=(1.6, -2.65, 0.72)) | bevel(top_rim, 0.05) | mat("p7_red", color=(0.55, 0.27, 0.22))
+drums_floor = [cyl(0.3, 0.9, segs=10, at=(x, y, 0.62)) for (x, y) in [(6.0, -2.6), (5.35, -2.5), (5.75, -3.2)]] | smooth(40) | mat("p7_teal", color=(0.30, 0.38, 0.38))
+compressor = [cyl(0.32, 1.4, segs=10, axis=x, at=(3.3, -2.75, 0.75)), box(0.6, 0.4, 0.4, at=(3.2, -2.75, 1.2))] | smooth(40) | mat("p7_xformer", color=(0.42, 0.45, 0.43))
+crates = [box(0.9, 0.9, 0.8, at=(-0.85, -5.2, 0.55)), box(0.7, 0.7, 0.6, at=(-0.9, -5.15, 1.25))] | mat("p4_crate", color=(0.52, 0.48, 0.33))
+# --- windows (dark glass in steel frames; the light behind them is node lights): beside both gable louvres, in both side walls; a heater duct with its
+# cowl up the bay wall, an air line along it to the bench, coolant pipes from the cooler into the eave
+panes_x = [box(0.06, 0.86, 0.56, at=(x, y, z)) for (x, y, z) in [(6.84, -0.05, 5.62), (6.84, 3.95, 5.62), (-5.44, -0.15, 5.6), (-5.44, 4.05, 5.6)]] | mat("p5_glass", color=(0.20, 0.25, 0.27))
+panes_y = [box(w, 0.06, 0.7, at=(x, y, 3.62)) for (x, y, w) in [(2.5, 5.83, 1.3), (4.3, 5.83, 1.3), (-4.2, -1.93, 1.3), (-2.4, -1.93, 1.3)]] | mat("p5_glass", color=(0.20, 0.25, 0.27))
+frames_x = [box(0.14, 1.0, 0.07, at=(x, y, z)) for (x, y, z) in [(6.84, -0.05, 5.31), (6.84, 3.95, 5.31), (6.84, -0.05, 5.93), (6.84, 3.95, 5.93), (-5.44, -0.15, 5.29), (-5.44, 4.05, 5.29), (-5.44, -0.15, 5.91), (-5.44, 4.05, 5.91)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+frames_y = [box(1.46, 0.16, 0.08, at=(x, y, z)) for (x, y, z) in [(2.5, 5.84, 3.24), (4.3, 5.84, 3.24), (2.5, 5.84, 4.0), (4.3, 5.84, 4.0), (-4.2, -1.94, 3.24), (-2.4, -1.94, 3.24), (-4.2, -1.94, 4.0), (-2.4, -1.94, 4.0)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+bars_y = [box(0.07, 0.14, 0.7, at=(x, y, 3.62)) for (x, y) in [(2.5, 5.84), (4.3, 5.84), (-4.2, -1.94), (-2.4, -1.94)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+duct = [box(0.42, 0.34, 3.3, at=(-5.45, -2.28, 2.5)), box(0.5, 0.42, 0.1, at=(-5.45, -2.28, 1.5)), box(0.5, 0.42, 0.1, at=(-5.45, -2.28, 3.2))] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+air_line = [box(3.1, 0.09, 0.09, at=(-2.95, -2.04, 2.75)), box(0.09, 0.09, 1.5, at=(-2.75, -2.04, 2.0))] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+coolant = [box(0.09, 0.09, 1.7, at=(x, 6.02, 3.9)) for x in [3.95, 4.15]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# the working lamp on the front gable's top: green glass in the game's light (src/render/power_look.js WORKSHOP_LAMP)
+lamp_foot = box(0.3, 0.3, 0.16, at=(6.95, 1.95, 6.8)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+lamp_glass_green = cyl(0.15, 0.3, segs=6, at=(6.95, 1.95, 7.02)) | mat("p5_signal", color=(0.14, 0.25, 0.18))

@@ -1,0 +1,6 @@
+# The Workshop (#241), near model: node opening_repair, the repair door's dark opening with its frame on a whole wall (the building's frame): left out with
+# door_repair when repairs move to the Repair bay (#242), and no hole stays behind.
+opening = box(5.0, 0.1, 4.6, at=(-2, 5.9, 2.42)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+frame = [box(0.34, 0.3, 4.9, at=(x, 6.0, 2.55)) for x in [-4.68, 0.68]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+head = box(5.74, 0.3, 0.36, at=(-2, 6.0, 4.86)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+band = box(5.2, 0.06, 0.24, at=(-2, 6.17, 4.86)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
