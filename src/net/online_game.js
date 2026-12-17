@@ -87,8 +87,7 @@ import { unitBarInto, smokePoints, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE }
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent, haveSalvage } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
-import { baseOf } from '../sim/match.js';
-import { createSeatView } from '../render/view_yaw.js';
+import { createSeatView, openingFocus } from '../render/view_yaw.js';
 import { createHqs } from '../sim/hq.js';
 import { sampleHeight } from '../world/level.js';
 import { createOptionsBar } from '../ui/options_bar.js';
@@ -321,7 +320,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     const mine = (ownTanks ?? []).filter((t) => t.side === side);
     const p = mine.length
       ? { x: mine.reduce((a, t) => a + t.x, 0) / mine.length, z: mine.reduce((a, t) => a + t.z, 0) / mine.length }
-      : baseOf(level, side);
+      : openingFocus(level, side, START_VIEW_WIDTH);
     if (!p) return;
     if (glide && fromStart) glide(p.x, p.z, START_VIEW_WIDTH); // from the start screen: the camera glides to the base (task 13)
     else focus(p.x, p.z, START_VIEW_WIDTH);

@@ -2,7 +2,7 @@
 // own start on one with `camera: 'behind'`; and when the online page turns it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewYaw, viewAxes, createSeatView } from '../src/render/view_yaw.js';
+import { viewYaw, viewAxes, createSeatView, openingFocus } from '../src/render/view_yaw.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 const behind = (a, b) => ({ camera: 'behind', bases: [{ kind: 'bay', ...a }, { kind: 'massif', ...b }] });
@@ -58,4 +58,18 @@ test('online_game.js turns the view where the camera goes to the own base, never
   assert.match(body('onWelcome(msg)', '\n    },'), /\n\s*if \(seated\(\) && side !== focusedSide\) focusOwn\(null\);\n\s*else seatView\(side\);/);
   assert.ok(!body('onSnap(msg)', '\n    },').includes('seatView'));
   assert.ok(!body('\n    frame(time, viewRect', '\n    },').includes('seatView'));
+});
+
+test('the opening view: ahead of the own HQ on a level seen from behind, the start point elsewhere', () => {
+  const level = behind({ x: 100, z: 50 }, { x: 400, z: 60 });
+  level.baseSites = [{ side: 0, x: 124, z: 70 }, { side: 1, x: 390, z: 72 }];
+  for (const [side, x, z] of [[0, 124 + 5, 70], [1, 390 - 5, 72]]) {
+    const p = openingFocus(level, side, 100);
+    near(p.x, x); near(p.z, z);
+  }
+  level.baseSites = null; // no HQ site: ahead of the start point
+  near(openingFocus(level, 1, 100).x, 400 - 5);
+  delete level.camera;
+  assert.deepEqual(openingFocus(level, 0, 100), { x: 100, z: 50 });
+  assert.equal(openingFocus({ bases: [] }, 0, 100), null);
 });
