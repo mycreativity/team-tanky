@@ -298,7 +298,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     dropShadow = null;
     shapeOf(kind).then((shape) => {
       if (!shape || current?.unit !== unit) return;
-      dropShadow = tableShadow.add(unit.group, shape, TABLE_HALL);
+      dropShadow = tableShadow.add(unit.group, shape, TABLE_HALL, { x: TABLE.x, z: TABLE.z, r: 14 });
       dirtyShadow = true;
       wake();
     });
@@ -533,7 +533,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       if (u.turret) u.turret.rotation.y = 0;
       parkedRoot.add(u.group);
       parkedUnits.push(u);
-      if (shapes[i]) parkedShadow.add(u.group, shapes[i], HALL_OVER(BAYS[i][0], BAYS[i][1]));
+      if (shapes[i]) parkedShadow.add(u.group, shapes[i], HALL_OVER(BAYS[i][0], BAYS[i][1]), { x: BAYS[i][0], z: BAYS[i][1], r: 14 });
     });
     parkedDirty = true;
     renderer.compile?.(scene, camera);

@@ -26,13 +26,15 @@ export const LIGHTS = {
   fill: { L: radiance(90 * 3.24, 40, COOL), q: [v3(-4, 1.8, 4.6), v3(4, 1.8, 4.6), v3(4, 4.2, 3.4), v3(-4, 4.2, 3.4)] },
 };
 /** The floor's shadow: the share of its light the door and the hall give, as the catcher showed it (0.7 of the shadow, the rest filled). */
-export const SHADE = { value: new THREE.Vector2(0.6, 0.25) };
+export const SHADE = { value: new THREE.Vector3(0.45, 0.15, 0.55) };
 /** The floor's bounce (its radiance under the hall's light) and the walls' and roof's grey light round the unit. */
 const BOUNCE = 0.21, ENV = [0.05, 0.058, 0.068];
 /** The hall's air over the units (the render script's day haze) and the share of it. */
 export const HAZE = { colour: [0.62, 0.66, 0.70], k: 0.04 };
 /** The running gear sits in the hull's shade (#207, the owner): darker and not metallic. */
 const TRACK_K = 0.38;
+/** The units a little brighter than the lights alone give: measured against the design's pictures (J03a, hull and parked units). */
+const UNIT_GAIN = 1.25;
 
 /** The light uniforms every hangar material shares (one set for the stage). */
 export function createLightUniforms() {
@@ -47,6 +49,12 @@ export function createLightUniforms() {
   u.uGlow = { value: 0 }; // the amber of a missing model, 0..1
   return u;
 }
+
+/** GLSL: sRGB to linear and back. */
+const SRGB_PARS = /* glsl */ `
+vec3 hangarSrgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+vec3 hangarLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+`;
 
 /** GLSL: the hangar's light at a point. `hangarLight(P, N, V, albedo, rough, metal, doorVis, hallVis)` -> linear radiance. */
 export const LIGHT_PARS = /* glsl */ `
@@ -116,8 +124,8 @@ vec3 hangarLight(vec3 P, vec3 N, vec3 V, vec3 albedo, float rough, float metal, 
   vec3 env = (F0 + (1.0 - F0) * pow(1.0 - nv, 5.0) * (1.0 - rough * 0.7)) * uEnv * 1.3;
   return diffuse + sheen + env;
 }
-vec3 hangarSrgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-vec3 hangarLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+${SRGB_PARS}// The hall's air over a colour: the render script lays it over the finished (sRGB) picture, so here too.
+vec3 hangarAir(vec3 c) { return hangarLinear(mix(hangarSrgb(c), uHaze.rgb, uHaze.a)); }
 `;
 
 // The tank shader's light block, from the sun term to the sky term (render/tank_view.js TANK_LIGHT), replaced by the hangar's.
@@ -142,7 +150,7 @@ const UNIT_LIGHT = /* glsl */ `
   diffuseColor.rgb *= mix(vec3(1.0), pow(max(vColor.rgb, vec3(0.04)), vec3(-0.25)), vTankPaint.x);
   vec3 hangarV = normalize(cameraPosition - vTankP);
   vec3 hangarN = faceforward(tankN, -hangarV, tankN);
-  reflectedLight.directDiffuse = hangarLight(vTankP, hangarN, hangarV, diffuseColor.rgb, hangarRough, hangarMetal, hangarDoor, hangarHall) + uHangarGlow;
+  reflectedLight.directDiffuse = hangarLight(vTankP, hangarN, hangarV, diffuseColor.rgb, hangarRough, hangarMetal, hangarDoor, hangarHall) * ${UNIT_GAIN.toFixed(2)} + uHangarGlow;
   reflectedLight.indirectDiffuse = vec3(0.0);
 `;
 
@@ -175,7 +183,7 @@ export function unitMaterial({ kind, mask, digits, look, light, fade, glow }) {
     if (!TANK_TAIL.test(shader.fragmentShader)) throw new Error('hangar: the tank shader has no light block to replace');
     shader.fragmentShader = `varying float vHangarPart;\nuniform vec3 uHangarGlow;\n${LIGHT_PARS}` + shader.fragmentShader
       .replace(TANK_TAIL, UNIT_LIGHT)
-      .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze.rgb, uHaze.a);\n#include <colorspace_fragment>');
+      .replace('#include <colorspace_fragment>', 'gl_FragColor.rgb = hangarAir(gl_FragColor.rgb);\n#include <colorspace_fragment>');
   };
   const key = m.customProgramCacheKey;
   m.customProgramCacheKey = () => `hangar|${key()}`;
@@ -198,8 +206,13 @@ float hFbm(vec3 p, int n) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) 
 const LOCAL_VERTEX = /* glsl */ `
 varying vec3 vP, vN, vL;
 void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vL = position;
+  vec4 l = vec4(position, 1.0);
+  vec3 n = normal;
+  #ifdef USE_INSTANCING
+    l = instanceMatrix * l; n = mat3(instanceMatrix) * n; // the bolts
+  #endif
+  vec4 w = modelMatrix * l;
+  vP = w.xyz; vN = normalize(mat3(modelMatrix) * n); vL = l.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
@@ -208,15 +221,20 @@ void main() {
  * blooms, the hangar's concrete dust over most of it, circular scratches worn bright in a few bands (render_unit.py steel_material).
  * `kind`: 'steel', 'pit' (the gap's dark floor), 'shaft' (the lift's wall under the ring, with a hazard edge below the lip).
  */
-export function steelMaterial(light, kind = 'steel') {
+export function steelMaterial(light, kind = 'steel', occ = null) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...light },
-    defines: { KIND: { steel: 0, pit: 1, shaft: 2 }[kind] },
+    uniforms: { ...light, ...(occ && { uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uShade: SHADE }) },
+    defines: { KIND: { steel: 0, pit: 1, shaft: 2 }[kind], OCC: occ ? 1 : 0 },
     vertexShader: LOCAL_VERTEX,
     fragmentShader: /* glsl */ `
       ${LIGHT_PARS}
       ${NOISE}
       uniform float uGlow;
+      #if OCC
+        uniform sampler2D uOcc, uOcc2;
+        uniform vec4 uOccRect, uOccRect2;
+        uniform vec3 uShade;
+      #endif
       varying vec3 vP, vN, vL;
       void main() {
         vec3 o = vL; // the part's own space: its origin is the turntable's middle, y up
@@ -239,18 +257,23 @@ export function steelMaterial(light, kind = 'steel') {
           col = mix(col, vec3(0.13, 0.042, 0.01), rust);
           col = mix(col, vec3(0.006), smoothstep(0.52, 0.62, hFbm(o * 0.9, 3)));
           float dust = smoothstep(0.46, 0.6, hFbm(o * 1.1, 6));
-          col = mix(col, vec3(0.16, 0.15, 0.13), dust);
-          rough = mix(mix(0.82, 0.5, bright), 0.95, dust);
-          metal = mix(mix(mix(0.25, 0.6, bright), 0.0, rust), 0.0, dust);
+          col = mix(col, vec3(0.09, 0.085, 0.075), dust);
+          rough = mix(mix(0.9, 0.55, bright), 0.95, dust);
+          metal = mix(mix(mix(0.1, 0.4, bright), 0.0, rust), 0.0, dust);
         #endif
         vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
         N = faceforward(N, -V, N);
         float deep = smoothstep(-3.0, -0.2, vP.y); // down the shaft the daylight fades
         vec3 c = hangarLight(vP, N, V, col, rough, metal, deep, deep) * mix(0.15, 1.0, deep);
+        #if OCC
+          // the ring lies in the floor: the units' soft shadows on the floor darken it as they darken the concrete
+          vec3 oc = min(texture2D(uOcc, (vP.xz - uOccRect.xy) * uOccRect.z).rgb + texture2D(uOcc2, (vP.xz - uOccRect2.xy) * uOccRect2.z).rgb, vec3(1.0));
+          c *= 1.0 - clamp(dot(uShade, oc), 0.0, 0.95);
+        #endif
         #if KIND != 0
           c += vec3(1.0, 0.55, 0.12) * uGlow * 0.9 * (1.0 - smoothstep(-2.5, 0.0, -abs(vP.y + 0.3))); // the amber glow in the gap
         #endif
-        gl_FragColor = vec4(mix(c, uHaze.rgb, uHaze.a), 1.0);
+        gl_FragColor = vec4(hangarAir(c), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -268,10 +291,11 @@ export function floorMaterial({ plate, blur, occ, top = false, spin, lift, plate
     defines: { TOP: top ? 1 : 0 },
     vertexShader: LOCAL_VERTEX,
     fragmentShader: /* glsl */ `
+      ${SRGB_PARS}
       uniform sampler2D uPlate, uBlur, uOcc, uOcc2;
       uniform vec4 uOccRect, uOccRect2; // minX, minZ, 1/size
       uniform float uSpin, uLift;
-      uniform vec2 uShade; // how dark the door's and the hall's shadow make the floor
+      uniform vec3 uShade; // how dark the door's, the hall's and the air's shadow make the floor
       uniform mat4 uPlateVP;
       varying vec3 vP, vN, vL;
       vec2 onPlate(vec3 p) { vec4 c = uPlateVP * vec4(p, 1.0); return c.xy / c.w * 0.5 + 0.5; }
@@ -290,11 +314,11 @@ export function floorMaterial({ plate, blur, occ, top = false, spin, lift, plate
         #else
           c = texture2D(uPlate, onPlate(p)).rgb;
         #endif
-        vec2 o1 = texture2D(uOcc, (p.xz - uOccRect.xy) * uOccRect.z).rg;
-        vec2 o2 = texture2D(uOcc2, (p.xz - uOccRect2.xy) * uOccRect2.z).rg;
-        vec2 o = min(o1 + o2, vec2(1.0));
-        // the catcher's shadow, 0.7 of it (the hall's daylight fills it): the door gives 65 % of the floor's light, the hall 25 %
-        c *= 1.0 - clamp(uShade.x * o.r + uShade.y * o.g, 0.0, 0.95) * (1.0 - smoothstep(0.3, 2.5, uLift * float(TOP)));
+        vec3 o1 = texture2D(uOcc, (p.xz - uOccRect.xy) * uOccRect.z).rgb;
+        vec3 o2 = texture2D(uOcc2, (p.xz - uOccRect2.xy) * uOccRect2.z).rgb;
+        vec3 o = min(o1 + o2, vec3(1.0));
+        // the catcher's shadow (render_unit.py: the light the unit takes from the floor, 0.7 of it), laid over the sRGB picture as there
+        c = hangarLinear(hangarSrgb(c) * (1.0 - clamp(dot(uShade, o), 0.0, 0.95) * (1.0 - smoothstep(0.3, 2.5, uLift * float(TOP)))));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,

@@ -44,7 +44,7 @@ void main() {
   N = faceforward(N, -V, N);
   vec3 c = hangarLight(vP, N, V, albedo, 0.95, 0.0, 1.0, 1.0);
   c += albedo * 0.05 * hangarLight(vP, -N, V, vec3(1.0), 1.0, 0.0, 1.0, 1.0); // the door's light through the cloth
-  gl_FragColor = vec4(mix(c, uHaze.rgb, uHaze.a), 1.0);
+  gl_FragColor = vec4(hangarAir(c), 1.0);
   #include <colorspace_fragment>
 }`;
 

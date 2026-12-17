@@ -13,7 +13,7 @@ const SEGS = 160;
 const lathe = (pts, mat) => new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r * K, y)), SEGS), mat);
 
 function bolts(count, r, h, offset, mat) {
-  const g = new THREE.CylinderGeometry(0.028, 0.028, h, 6).translate(0, h / 2, 0);
+  const g = new THREE.CylinderGeometry(0.055, 0.06, h, 10).translate(0, h / 2, 0);
   const m = new THREE.InstancedMesh(g, mat, count);
   const o = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
@@ -27,7 +27,7 @@ function bolts(count, r, h, offset, mat) {
 
 /** `light`: createLightUniforms(); `floor`: {plate, blur, occ, plateMatrix} for floorMaterial. */
 export function createTurntable({ light, floor }) {
-  const steel = steelMaterial(light, 'steel'), pitMat = steelMaterial(light, 'pit'), shaftMat = steelMaterial(light, 'shaft');
+  const steel = steelMaterial(light, 'steel', floor.occ), pitMat = steelMaterial(light, 'pit'), shaftMat = steelMaterial(light, 'shaft');
   shaftMat.side = THREE.BackSide;
   const spin = { value: 0 }, lift = { value: 0 };
   const root = new THREE.Group();
@@ -40,17 +40,16 @@ export function createTurntable({ light, floor }) {
   const bottom = new THREE.Mesh(new THREE.CircleGeometry(TABLE.hole, 48).rotateX(-Math.PI / 2).translate(0, -6.8, 0), pitMat);
   const floorMesh = new THREE.Mesh(new THREE.RingGeometry(TABLE.ring - 0.004, 70, SEGS, 1).rotateX(-Math.PI / 2), floorMaterial({ ...floor, spin, lift }));
   floorMesh.position.set(0, 0, 0);
-  const ringBolts = bolts(64, 4.63, 0.012, 0.5, steel);
-  ringBolts.position.y = 0.0;
   shaft.visible = bottom.visible = false;
-  root.add(ring, pit, shaft, bottom, floorMesh, ringBolts);
+  root.add(ring, pit, shaft, bottom, floorMesh);
 
   // the platform: turns and sinks
   const platform = new THREE.Group();
   const rim = lathe([[4.22, -0.4], [4.4, -0.4], [4.4, -0.006], [4.38, 0.015], [4.22, 0.015], [4.22, -0.4]], steel);
   const top = new THREE.Mesh(new THREE.CircleGeometry(TABLE.r, SEGS).rotateX(-Math.PI / 2).translate(0, TABLE.top, 0), floorMaterial({ ...floor, spin, lift, top: true }));
   const under = new THREE.Mesh(new THREE.CircleGeometry(TABLE.rim, 48).rotateX(Math.PI / 2).translate(0, -0.4, 0), pitMat); // its underside, seen from the shaft
-  const discBolts = bolts(48, 4.31, 0.016, 0, steel);
+  // the design's bolts: dark heads a quarter metre in from the top's edge (the ring's own bolts do not show in the pictures)
+  const discBolts = bolts(56, (TABLE.r - 0.26) / K, 0.03, 0, pitMat);
   discBolts.position.y = TABLE.top - 0.012;
   platform.add(rim, top, under, discBolts);
   root.add(platform);

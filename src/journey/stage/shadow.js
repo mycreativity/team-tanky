@@ -1,7 +1,7 @@
 // The soft shadows a unit lays on the painted floor (#272): what the render script's shadow catcher shows, here as the unit's shape
 // thrown onto the floor from many points of the two big lights (the door: 48 points, weighted by how much each lights the floor;
 // the hall's daylight from above: 24), each copy added once into a small texture over the floor (R: the door's light taken, G: the
-// hall's), then blurred a little. Near the tracks every copy overlaps (a dark, sharp contact), further out fewer do (the penumbra of
+// hall's, B: the air's all round), then blurred a little. Near the tracks every copy overlaps (a dark, sharp contact), further out fewer do (the penumbra of
 // an area light). The floor and the turntable's top darken by it (materials.js floorMaterial).
 //
 // Each copy is one instance of the unit's lod2 shape, projected onto the floor in homogeneous coordinates (a point above the light
@@ -13,8 +13,8 @@ import { DOOR } from './frames.js';
 
 const SIZE = 512;
 
-/** Points of the door and of an overhead light, and their weights: [x, y, z, weight, channel] per point. */
-export function lightPoints(hall, { doorCols = 8, doorRows = 6, hallCols = 6, hallRows = 4 } = {}) {
+/** Points of the door, of an overhead light and of a dome of sky round `sky` {x, z, r}, and their weights: [x, y, z, weight, channel] per point. */
+export function lightPoints(hall, sky, { doorCols = 8, doorRows = 6, hallCols = 6, hallRows = 4, skyCols = 12, skyRows = 3 } = {}) {
   const pts = [];
   let wsum = 0;
   const jitter = (i, j) => (Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1;
@@ -27,6 +27,15 @@ export function lightPoints(hall, { doorCols = 8, doorRows = 6, hallCols = 6, ha
   for (let i = 0; i < hallCols; i++) for (let j = 0; j < hallRows; j++) {
     pts.push([hall.x + hall.w * ((i + 0.5) / hallCols - 0.5), hall.y, hall.z + hall.d * ((j + 0.5) / hallRows - 0.5), 1 / (hallCols * hallRows), 1]);
   }
+  // the hall's air all round (walls, roof, the open door's sky): a dome of points, weighted by how much each lights the floor
+  const dome = [];
+  let dsum = 0;
+  for (let i = 0; i < skyCols; i++) for (let j = 0; j < skyRows; j++) {
+    const turn = (i + 0.5 * (j % 2)) / skyCols * 2 * Math.PI, up = (0.18 + 0.62 * (j + 0.5) / skyRows) * Math.PI / 2;
+    const w = Math.sin(up) * Math.cos(up); dsum += w;
+    dome.push([sky.x + sky.r * Math.cos(up) * Math.cos(turn), sky.r * Math.sin(up), sky.z + sky.r * Math.cos(up) * Math.sin(turn), w, 2]);
+  }
+  for (const p of dome) { p[3] /= dsum; pts.push(p); }
   return pts;
 }
 
@@ -42,7 +51,7 @@ void main() {
   float den = L.y - w.y;
   float X = w.x * L.y - L.x * w.y, Z = w.z * L.y - L.z * w.y;
   gl_Position = vec4(2.0 * (X - uRect.x * den) / uRect.z - den, 2.0 * (Z - uRect.y * den) / uRect.z - den, 0.0, den);
-  vColour = aSlot.x < 0.5 ? vec3(aLight.w, 0.0, 0.0) : vec3(0.0, aLight.w, 0.0);
+  vColour = aSlot.x < 0.5 ? vec3(aLight.w, 0.0, 0.0) : aSlot.x < 1.5 ? vec3(0.0, aLight.w, 0.0) : vec3(0.0, 0.0, aLight.w);
   vDepth = aSlot.y;
 }`;
 const FRAGMENT = /* glsl */ `
@@ -87,8 +96,8 @@ export function createFloorShadow(rect) {
   const uniforms = { texture: { value: blurred.texture }, rect: { value: new THREE.Vector4(rect[0], rect[1], 1 / rect[2], 0) } };
   return {
     ...uniforms,
-    add(holder, shape, hall) {
-      const pts = lightPoints(hall);
+    add(holder, shape, hall, sky) {
+      const pts = lightPoints(hall, sky);
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', shape.getAttribute('position'));
       g.setAttribute('aLight', new THREE.InstancedBufferAttribute(new Float32Array(pts.flatMap((p) => p.slice(0, 4))), 4));
@@ -105,7 +114,7 @@ export function createFloorShadow(rect) {
     clear() { for (const c of casters) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } casters.clear(); },
     get empty() { return casters.size === 0; },
     /** For tests: the sum of R and G over the texture, and the number of casters. */
-    read(renderer) { const raw = new Uint16Array(SIZE * SIZE * 4); renderer.readRenderTargetPixels(blurred, 0, 0, SIZE, SIZE, raw); const px = Uint8Array.from(raw, (h) => Math.min(255, Math.round(THREE.DataUtils.fromHalfFloat(h) * 255))); let r = 0, g = 0; for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; } return { r, g, casters: casters.size, png: (() => { const c = document.createElement('canvas'); c.width = c.height = SIZE; const x = c.getContext('2d'); const d = x.createImageData(SIZE, SIZE); for (let i = 0; i < px.length; i += 4) { d.data[i] = px[i]; d.data[i + 1] = px[i + 1]; d.data[i + 2] = 0; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return c.toDataURL(); })() }; },
+    read(renderer) { const raw = new Uint16Array(SIZE * SIZE * 4); renderer.readRenderTargetPixels(blurred, 0, 0, SIZE, SIZE, raw); const px = Uint8Array.from(raw, (h) => Math.min(255, Math.round(THREE.DataUtils.fromHalfFloat(h) * 255))); let r = 0, g = 0, b = 0; for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; } return { r, g, b, casters: casters.size, png: (() => { const c = document.createElement('canvas'); c.width = c.height = SIZE; const x = c.getContext('2d'); const d = x.createImageData(SIZE, SIZE); for (let i = 0; i < px.length; i += 4) { d.data[i] = px[i]; d.data[i + 1] = px[i + 1]; d.data[i + 2] = px[i + 2]; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return c.toDataURL(); })() }; },
     draw(renderer) {
       const clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
       for (const c of casters) { c.holder.updateWorldMatrix(true, false); c.mesh.matrix.copy(c.holder.matrixWorld); c.mesh.matrixWorldNeedsUpdate = true; c.mesh.visible = c.holder.visible; }
