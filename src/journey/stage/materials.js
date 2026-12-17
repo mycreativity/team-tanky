@@ -25,6 +25,8 @@ export const LIGHTS = {
   hall: { L: radiance(450 * 1.8, 60, COOL), q: [v3(HALL.x - 3, HALL.y, HALL.z - 5), v3(HALL.x + 3, HALL.y, HALL.z - 5), v3(HALL.x + 3, HALL.y, HALL.z + 5), v3(HALL.x - 3, HALL.y, HALL.z + 5)] },
   fill: { L: radiance(90 * 3.24, 40, COOL), q: [v3(-4, 1.8, 4.6), v3(4, 1.8, 4.6), v3(4, 4.2, 3.4), v3(-4, 4.2, 3.4)] },
 };
+/** The floor's shadow: the share of its light the door and the hall give, as the catcher showed it (0.7 of the shadow, the rest filled). */
+export const SHADE = { value: new THREE.Vector2(0.6, 0.25) };
 /** The floor's bounce (its radiance under the hall's light) and the walls' and roof's grey light round the unit. */
 const BOUNCE = 0.21, ENV = [0.05, 0.058, 0.068];
 /** The hall's air over the units (the render script's day haze) and the share of it. */
@@ -262,13 +264,14 @@ export function steelMaterial(light, kind = 'steel') {
  */
 export function floorMaterial({ plate, blur, occ, top = false, spin, lift, plateMatrix }) {
   return new THREE.ShaderMaterial({
-    uniforms: { uPlate: { value: plate }, uBlur: { value: blur }, uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uSpin: spin, uLift: lift , uPlateVP: { value: plateMatrix } },
+    uniforms: { uPlate: { value: plate }, uBlur: { value: blur }, uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uSpin: spin, uLift: lift, uShade: SHADE, uPlateVP: { value: plateMatrix } },
     defines: { TOP: top ? 1 : 0 },
     vertexShader: LOCAL_VERTEX,
     fragmentShader: /* glsl */ `
       uniform sampler2D uPlate, uBlur, uOcc, uOcc2;
       uniform vec4 uOccRect, uOccRect2; // minX, minZ, 1/size
       uniform float uSpin, uLift;
+      uniform vec2 uShade; // how dark the door's and the hall's shadow make the floor
       uniform mat4 uPlateVP;
       varying vec3 vP, vN, vL;
       vec2 onPlate(vec3 p) { vec4 c = uPlateVP * vec4(p, 1.0); return c.xy / c.w * 0.5 + 0.5; }
@@ -291,7 +294,7 @@ export function floorMaterial({ plate, blur, occ, top = false, spin, lift, plate
         vec2 o2 = texture2D(uOcc2, (p.xz - uOccRect2.xy) * uOccRect2.z).rg;
         vec2 o = min(o1 + o2, vec2(1.0));
         // the catcher's shadow, 0.7 of it (the hall's daylight fills it): the door gives 65 % of the floor's light, the hall 25 %
-        c *= 1.0 - 0.7 * (0.65 * o.r + 0.25 * o.g) * (1.0 - smoothstep(0.3, 2.5, uLift * float(TOP)));
+        c *= 1.0 - clamp(uShade.x * o.r + uShade.y * o.g, 0.0, 0.95) * (1.0 - smoothstep(0.3, 2.5, uLift * float(TOP)));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,

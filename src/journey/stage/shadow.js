@@ -67,8 +67,9 @@ void main() {
  * `texture` and `rect` are {value} uniforms for the floor.
  */
 export function createFloorShadow(rect) {
-  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: true, type: THREE.UnsignedByteType });
-  const blurred = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false });
+  // half floats: one point's share is 1/48, which 8 bits would round away
+  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: true, type: THREE.HalfFloatType });
+  const blurred = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false, type: THREE.HalfFloatType });
   const scene = new THREE.Scene();
   const camera = new THREE.Camera();
   const material = new THREE.ShaderMaterial({
@@ -103,9 +104,11 @@ export function createFloorShadow(rect) {
     },
     clear() { for (const c of casters) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } casters.clear(); },
     get empty() { return casters.size === 0; },
+    /** For tests: the sum of R and G over the texture, and the number of casters. */
+    read(renderer) { const raw = new Uint16Array(SIZE * SIZE * 4); renderer.readRenderTargetPixels(blurred, 0, 0, SIZE, SIZE, raw); const px = Uint8Array.from(raw, (h) => Math.min(255, Math.round(THREE.DataUtils.fromHalfFloat(h) * 255))); let r = 0, g = 0; for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; } return { r, g, casters: casters.size, png: (() => { const c = document.createElement('canvas'); c.width = c.height = SIZE; const x = c.getContext('2d'); const d = x.createImageData(SIZE, SIZE); for (let i = 0; i < px.length; i += 4) { d.data[i] = px[i]; d.data[i + 1] = px[i + 1]; d.data[i + 2] = 0; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return c.toDataURL(); })() }; },
     draw(renderer) {
       const clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
-      for (const c of casters) { c.holder.updateWorldMatrix(true, false); c.mesh.matrixWorld.copy(c.holder.matrixWorld); c.mesh.visible = c.holder.visible; }
+      for (const c of casters) { c.holder.updateWorldMatrix(true, false); c.mesh.matrix.copy(c.holder.matrixWorld); c.mesh.matrixWorldNeedsUpdate = true; c.mesh.visible = c.holder.visible; }
       renderer.setClearColor(0x000000, 0);
       renderer.setRenderTarget(target);
       renderer.clear(true, true, false);

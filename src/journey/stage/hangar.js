@@ -691,7 +691,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       wake();
     },
     /** For tests and measurements. */
-    debug: { get frames() { return frames; }, get angle() { return angle; }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); } },
+    debug: { tableShadow, parkedShadow, get frames() { return frames; }, get angle() { return angle; }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); } },
     get kind() { return current?.kind ?? null; },
     get busy() { return busy(); },
     dispose() {
