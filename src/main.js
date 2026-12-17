@@ -164,9 +164,7 @@ import { createOptionsBar } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
-import { orderFire, orderDeploy, orderAutoFire } from './sim/artillery.js';
-import { isManual } from './sim/kinds.js';
-import { AIM_NOTES, AIM_NOTE_S, aimRings, createAimHexes } from './ui/aim.js';
+import { orderDeploy } from './sim/artillery.js';
 import { createHealthBars, unitBarInto, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
@@ -205,7 +203,6 @@ const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after 
 const HIT_RADIUS_PX = 28; // a tap this close to a tank's projected centre hits it
 const DOUBLE_TAP_MS = 350;
 const START_GLIDE_S = 1.6; // seconds of the camera's glide from the start screen's drift to the own base (task 13)
-const AIM_GLIDE_S = 0.4; // seconds of the camera's zoom out to the whole island when a Scorpion aims, and back (story 01)
 const PICTURES_WAIT_MS = 3000; // the first frame waits at most this long for the island cards' pictures
 const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's tanks at this width
 
@@ -480,8 +477,6 @@ async function main() {
       if (projectInto(rig.camera, hintP, size, hintS) && hintS.onScreen) hintsView.covers(hintS.x, hintS.y);
     }
     hintsView.place();
-    const aiming = !!play.aiming; // story 01: no move hint while [Fire] waits for the fire point
-    if (hintsView.element.classList.contains('hint-aiming') !== aiming) hintsView.element.classList.toggle('hint-aiming', aiming);
   }
   // Battle awareness (ui/awareness.js, ui/edge_markers.js): markers on the screen's edge for your tanks under
   // fire or lost, and your selected tanks, when out of view.
@@ -662,30 +657,6 @@ async function main() {
     });
     requestRender();
   }
-  // Story 01 (owner, 10 December 2026): when aiming starts (issue #160: a deploying or deployed Scorpion selected, play.aiming) the camera
-  // zooms out to the whole island (a phone's 350 m zoom limit is lifted while it aims), and when aiming ends (the Scorpion deselected,
-  // folded or lost, the match over) it glides back to the view it left. Pinch and pan work as ever while aiming (they stop the glide).
-  // The width limit comes back only once the glide home ends (endAimReturn), so a phone's view narrows smoothly; aiming again
-  // during that glide keeps the view saved first, not the half-way pose.
-  const aimView = { on: false, returning: false, x: 0, z: 0, w: 0 };
-  function aimCamera(on) {
-    if (on === aimView.on) return;
-    aimView.on = on;
-    if (on) {
-      if (!aimView.returning) { aimView.x = rig.focus.x; aimView.z = rig.focus.z; aimView.w = rig.viewWidth; }
-      aimView.returning = false;
-      rig.liftWidthCap(true); // the widest zoom is lifted while aiming: the whole island (camera_rig.js)
-      glideTo(level.minX + level.width / 2, level.minZ + level.depth / 2, rig.maxViewWidth, AIM_GLIDE_S);
-    } else {
-      aimView.returning = true; // the limit stays lifted until the glide back ends: the view it left was inside it
-      glideTo(aimView.x, aimView.z, aimView.w, AIM_GLIDE_S);
-    }
-  }
-  function endAimReturn() { // each frame after the glide step: the glide home finished (or a pan or pinch stopped it)
-    if (!aimView.returning || glide.on) return;
-    aimView.returning = false;
-    rig.liftWidthCap(false);
-  }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
   // The start screen's drift (render/drift.js, task 13): while the start screen is up the camera
   // moves slowly along a loop over the island, every frame drawn (so the frame-rate line and the
@@ -798,7 +769,6 @@ async function main() {
         rig.viewWidth = glide.w0 + (glide.w1 - glide.w0) * (1 - (1 - k) ** 3);
       }
     }
-    endAimReturn(); // story 01: before rig.update() clamps the width
     if (driftAllowed) {
       const wanted = !!play?.startScreen && !artCovers() && !driftTouched && !glide.on;
       if (!play?.startScreen) driftTouched = false; // a later start screen drifts again
@@ -820,7 +790,7 @@ async function main() {
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
-    if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); aimCamera(!!play.aiming); } // after the units moved: the island's materials read it when drawn; story 01: aiming zooms out
+    if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); } // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     if (play) logFrame();
@@ -964,7 +934,6 @@ async function main() {
         else if (id === 'repair') play.repair(ids);
         else if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
         else if (id === 'deploy' && play.deploy) play.deploy(ids, on);
-        else if (id === 'autoFire' && play.autoFire) play.autoFire(ids);
         else return;
         requestRender();
       },
@@ -1116,7 +1085,7 @@ async function main() {
     };
   }
   // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled now behind the loading
-  // screen (nothing is drawn): the hidden effects, the terrain's aim and placement variants, and the lit programs with
+  // screen (nothing is drawn): the hidden effects, the terrain's placement variants, and the lit programs with
   // the movers' shadow on as in a match (the online start screen has no tanks yet, so it is off until the first).
   rig.update();
   const mover = stage.mover;
@@ -1356,11 +1325,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
-  const optCtx = { aiming: false, aimNote: '' }; // the options bar's context, reused every frame (aimNote: why the last aimed tap was refused, ui/aim.js)
-  let aimNoteUntil = 0; // performance.now() ms until which optCtx.aimNote shows
-  const rings = [], aimed = [], noRings = []; // story 01: the min-range rings while aiming (ui/aim.js aimRings), the aimed Scorpions
-  const aimHexes = createAimHexes(level), snapAt = { x: 0, z: 0 }; // story 01: the targetable hexes while aiming (grid_overlay.js aim mode)
-  let aimHexesShown = false;
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, menu: null, status: '', options: [] }; // reused every frame
@@ -1544,16 +1508,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.optionsBar) {
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
-        aimed.length = 0; // issue #160: aiming while a deploying or deployed Scorpion is selected (a tap on an enemy or the ground is its target)
-        if (!match.result) for (const t of selUnits) if (t.side === side && t.hp > 0 && isManual(t.kind) && (t.deploy === 1 || t.deploy === 2)) aimed.push(t);
-        optCtx.aiming = aimed.length > 0;
-        if (optCtx.aimNote && performance.now() > aimNoteUntil) optCtx.aimNote = '';
-        tanks.setAimRings(optCtx.aiming ? aimRings(aimed, rings) : noRings);
-        if (optCtx.aiming) {
-          if (aimHexes.fill(match, side, aimed, performance.now() / 1000)) { if (aimHexesShown) terrain.refreshAimHexes(); else { terrain.setAimHexes(aimHexes); aimHexesShown = true; } }
-        } else if (aimHexesShown) { terrain.setAimHexes(null); aimHexes.clear(); aimHexesShown = false; }
         const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
-        if (play.optionsBar.update(selUnits, match.money[side], note, optCtx)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
+        if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
@@ -1637,16 +1593,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (w) tanks.showOrder({ x: w.x, z: w.z, ok: result.ok });
         if (result.ok) wake();
       }
-      if (r.fire) { // issue #160: a deploying or deployed Scorpion's manual target: the enemy tapped, or the ground (only what the side sees now, minRange out)
-        const f = r.fire, at = f.target === undefined ? { x: f.x, z: f.z } : null;
-        let result = orderFire(match, side, f.ids, at?.x, at?.z, f.target ?? null);
-        if (at && result.reason === 'fog' && aimHexes.snap(at.x, at.z, snapAt)) { at.x = snapAt.x; at.z = snapAt.z; result = orderFire(match, side, f.ids, at.x, at.z); } // the fogged rim of a lit hex: its centre (ui/aim.js)
-        cues.fire(result.ok ? 'attack' : 'refused');
-        const b = at ?? match.hqs.find((h) => h.id === f.target) ?? foes.find((h) => h.id === f.target);
-        if (b) tanks.showOrder({ x: b.x, z: b.z, ok: result.ok }); else if (result.ok) tanks.showTarget(f.target);
-        if (result.ok) { optCtx.aimNote = ''; wake(); }
-        else if (AIM_NOTES[result.reason]) { optCtx.aimNote = AIM_NOTES[result.reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; }
-      }
       if (r.attack) {
         // An accepted attack: the amber ring on the target; refused (the match has ended):
         // the red ring under it.
@@ -1670,15 +1616,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake();
       return result;
     },
-    /** The options bar's [Auto] (issue #160): the Scorpions `ids` drop their manual target and pick their own (sim/artillery.js orderAutoFire). */
-    autoFire(ids) {
-      const result = orderAutoFire(match, side, ids);
-      cues.fire(result.ok ? 'button' : 'refused');
-      if (result.ok) wake();
-      return result;
-    },
-    /** True while a deploying or deployed Scorpion is selected: a tap is its target (the hint line hides, the view zooms out). */
-    get aiming() { return optCtx.aiming; },
     /** The options bar's [Deploy] (story 01): the Scorpions `ids` deploy (on) or fold (sim/artillery.js orderDeploy). */
     deploy(ids, on) {
       const result = orderDeploy(match, side, ids, on);
@@ -1771,7 +1708,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       wake();
       return { ok: true };
     },
-    /** Debug: selects the own tanks `ids` (screenshots of the options bar, story 01's aim mode). */
+    /** Debug: selects the own tanks `ids` (screenshots of the options bar and the range rings). */
     select(ids) { selection.set(ids.filter((id) => match.tanks.some((t) => t.id === id && t.side === side && t.hp > 0))); showSelection(); wake(); return selection.ids(); },
     /** Debug: a side's unit of `kind` at (x, z), at rest (story 01's screenshots); its id. */
     spawn(s, kind, x, z, facing = 0) {

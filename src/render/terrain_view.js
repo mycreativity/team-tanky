@@ -1567,13 +1567,13 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
   }
 
   /**
-   * The match's define variants (aim, placement) for prewarm.js (#117): each {root, on(), off()} switches the define
+   * The match's define variants (placement) for prewarm.js (#117): each {root, on(), off()} switches the define
    * on and back without touching the overlay's state, so the programs can be compiled before they are needed. With a
-   * far bake, the far material plain, aiming and placing too (aiming zooms out), drawn on the mesh while compiled.
+   * far bake, the far material plain and placing too, drawn on the mesh while compiled.
    */
   const prewarmVariants = [];
   for (const m of farMaterial ? [material, farMaterial] : [material]) {
-    for (const name of [null, 'TERRAIN_AIM', 'TERRAIN_PLACE']) {
+    for (const name of [null, 'TERRAIN_PLACE']) {
       if (m === material && !name) continue; // the scene's own compile covers it (the mesh draws `material` then)
       let had = false, drawn = null;
       prewarmVariants.push({
@@ -1609,13 +1609,6 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     setDefine('TERRAIN_PLACE', !!list?.length);
   }
 
-  /** Aim mode (story 01): the targetable hexes table (ui/aim.js createAimHexes) or null (off); grid_overlay.js setAim. */
-  function setAimHexes(table) {
-    gridOverlay.setAim(table);
-    setDefine('TERRAIN_AIM', !!table);
-  }
-  /** The aim table was refilled: upload it again. */
-  function refreshAimHexes() { gridOverlay.refreshAim(); }
 
   /** The ghost's x, z (null: none), where the placement hexes show strongest (grid_overlay.js). */
   function setPlacementFocus(x, z) { gridOverlay.setPlacementFocus(x, z); }
@@ -1643,5 +1636,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setViewYaw, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, groundShadow, prewarmVariants, setFar, farSwitch, farInfo };
+  return { group, mesh, material, farMaterial, uniforms, update, rebuildTextures, setViewYaw, setGrid, setPlacement, setPlacementFocus, heightRange: range, wear, groundShadow, prewarmVariants, setFar, farSwitch, farInfo };
 }

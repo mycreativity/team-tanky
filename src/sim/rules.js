@@ -73,17 +73,17 @@ export const RULES = {
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. Measured on tank_lynx (tools/blender/kit/tanks.py): the turret ring
   // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
   lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
-  // The Scorpion (story 01; src/sim/artillery.js): rocket artillery. Deployed, it fires by itself at the most valuable seen group in range
-  // (issue #160: units at their price, buildings at theirs, the HQ at `hqValue`), or at the unit, building or ground point the player
-  // taps, only where its side sees right now (owner, 9 December 2026: "alleen ... op plekken waar geen fog of war is"; no fog memory: scout it first), from `minRange`
-  // (long range only: beyond every vision radius, the Hare's 85 m, and every direct-fire range, the Bison's 55 m) out to `range` 1000 m,
-  // which reaches every island. At most KINDS.artillery.max (1) per side, alive or in a build queue.
-  // Before it can fire it stands still and unfolds: legs out, then the pod up, `deployTime` s; a move folds it back first (`foldTime` s)
-  // and drops its manual target. A volley is `salvo` rockets (`rackVolley` once the side's Workshop has the Rocket rack, level 3),
+  // The Scorpion (story 01; src/sim/artillery.js; issue #231): rocket artillery that supports the front from behind it. Deployed, it fires by itself
+  // at the seen enemy units and buildings from `minRange` out to `range` 150 m (the HQs on the valley stand 277 m apart), only where its side sees
+  // right now (no fog memory). Its rockets are slow (`shellSpeed` 55 on a 0.35 arc: about 3.5 s in the air at 150 m) and land where the target was at launch, so it
+  // values a target by where it can be when they land: a fast driver is worth nothing, a standing group is worth all of it (units at their price,
+  // buildings at their cost times `buildingShare`, the HQ at `hqValue` times that). At most KINDS.artillery.max (1) per side, alive or in a build queue.
+  // Before it can fire it stands still and unfolds: legs out, then the pod up, `deployTime` s; a move folds it back first (`foldTime` s).
+  // A volley is `salvo` rockets (`rackVolley` once the side's Workshop has the Rocket rack, level 3),
   // `salvoGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 1000, minRange: 100, damage: 60, rackVolley: 3, reload: 30, shellSpeed: 100, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 1000000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 150, minRange: 40, damage: 60, rackVolley: 3, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 400000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, deliverRadius
   // metres round the own HQ centre where a load is paid, ownShare / enemyShare (now only the default for a kind without its own wreckOwn / wreckEnemy) of the wreck kind's
@@ -176,11 +176,10 @@ export const RULES = {
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and its HQ; enemy tanks outside that are not shown (the server does not send them).
   vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, base: 80, workshop: 40, gunTurret: 50, rocketTurret: 60 },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
-  // (units at their price, buildings at their cost, the HQ at artillery.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
+  // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
   // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. Today both are 1, so a rank changes no
-  // fight yet (the ranks are counted and shown); #170 sets the proposed 1.1 and 0.92 (wiki Research-2026-12-12-unit-balance) and gives the
-  // HQ a rank value of its own: today an HQ kill counts artillery.hqValue (1M) and so gives rank 3 at once.
-  rank: { at: { 1: 1, 2: 2, 3: 4 }, hit: 1, reload: 1 },
+  // fight yet (the ranks are counted and shown); #170 sets the proposed 1.1 and 0.92 (wiki Research-2026-12-12-unit-balance).
+  rank: { at: { 1: 1, 2: 2, 3: 4 }, hqValue: 1000000, hit: 1, reload: 1 },
   abandonTime: 120, // seconds with both players gone before a match ends
   // The computer player's macro policy (story 12, src/sim/bot_brain.js): the sampling temperature per difficulty (low: it nearly always takes the model's top choice).
   bot: { easy: 1.2, normal: 0.5, hard: 0.2 },
