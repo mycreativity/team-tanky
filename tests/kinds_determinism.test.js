@@ -26,6 +26,7 @@ test('a seeded bot-vs-bot match gives the numbers recorded before the kinds tabl
     stepMatch(match);
     drainEvents(match);
   }
+  for (const s of match.stats) { assert.ok(s.damageDone > 0); delete s.damageDone; } // a count added by #269; the match itself is as recorded
   const got = { time: match.time, stats: match.stats, hp: match.tanks.map((t) => [t.id, t.kind, Math.round(t.hp * 1000) / 1000]) };
   if (process.env.PRINT_RECORD) console.log('RECORD ' + JSON.stringify(got));
   assert.deepEqual(JSON.parse(JSON.stringify(got)), RECORDED);
