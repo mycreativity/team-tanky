@@ -484,14 +484,8 @@ export async function openKitPage() {
   root.append(el('h1', 'kit-title', 'Team <span class="wordmark-accent">Tanky</span> interface kit'));
   root.append(el('p', 'kit-text', 'Every component of style.css in every state, over the island’s brightest sand and darkest forest. A stage is a phone in landscape: 844 x 390 px. wiki Art-Brand is the source.'));
   document.body.append(root);
-  tokens(root);
-  icons(root);
-  buttons(root);
-  match(root);
-  menus(root);
-  lobby(root);
-  endCards(root);
-  sheets(root);
+  if (new URLSearchParams(location.search).get('kit') !== 'journey') for (const part of [tokens, icons, buttons, match, menus, lobby, endCards, sheets]) part(root);
+  await (await import('../journey/ui/kit_page.js')).addJourneyKit(root); // the screens outside the battle (#267); ?kit=journey shows only them
   for (const key of ['tanky.tab.settings', 'tanky.tab.debug', 'tanky.tab.howToPlay']) try { sessionStorage.removeItem(key); } catch { /* none */ } // the kit's tabs are not the player's
   document.activeElement?.blur?.();
   scrollTo(0, 0);

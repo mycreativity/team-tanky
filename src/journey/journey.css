@@ -1,0 +1,54 @@
+/* The player journey's own tokens and layers (#267). Loaded by src/journey/app.js (the switch) and by ?kit, never by the old page.
+   Every colour the journey adds to style.css's block is here; ui.css and the screens use tokens only (tests/journey_style.test.js). */
+:root {
+  --j-panel: rgba(27, 30, 34, 0.93);            /* a list over the hangar */
+  --j-panel-line: #50575e;
+  --j-steel-top: #4a545d;                       /* the rack, a dialog, a sheet: lit from above */
+  --j-steel-foot: #272d33;
+  --j-dialog-top: #38424b;
+  --j-dialog-foot: #1f242a;
+  --j-steel-line: #7d8791;
+  --j-tile: #2b3036;                            /* a tile, a tab that is not chosen */
+  --j-tile-foot: #1b1e21;
+  --j-tile-line: #51565c;
+  --j-tile-edge: #0e1012;
+  --j-lit: #bab8b2;                             /* behind a unit you have */
+  --j-lit-dim: #8b8d8a;                         /* ... that you can buy */
+  --j-lit-off: #4b5056;                         /* ... that is in the loadout, or locked */
+  --j-bay-top: #d9a857;                         /* a lit bay of the rack */
+  --j-bay-foot: #4b4233;
+  --j-bay-line: #8d939b;
+  --j-bay-tag: #2b271f;
+  --j-bay-shade: rgba(10, 11, 12, 0.24);        /* over the hazard stripes under [Into battle] */
+  --j-free: #14171a;
+  --j-tank-off: #7a8088;                        /* the grey tank of a unit without a picture, an unlit level bar */
+  --j-good: #7ddc8c;
+  --j-ink: #101112;                             /* words on yellow and on bone */
+  --j-dim: #a3a29e;                             /* second-rank words on a panel */
+  --j-scrim: rgba(13, 16, 19, 0.66);
+  --j-screen-shade: linear-gradient(rgba(13, 16, 19, 0.62), rgba(13, 16, 19, 0.62));
+  --j-plate-shadow: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+  --j-words-steel: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 5px rgba(0, 0, 0, 0.5);
+  --j-words-yellow: 0 1px 0 rgba(255, 255, 255, 0.25);
+  --j-unit-shadow: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5)) brightness(1.12);
+  --j-lamp: drop-shadow(0 0 9px rgba(255, 160, 60, 0.55));
+  --j-fast: 90ms ease-out;
+  --j-move: 250ms ease-out;
+}
+
+/* ---- The page: the battle's canvas and interface below, the journey on top. In the hangar the battle's interface is not there at all. */
+#journey { position: fixed; inset: 0; z-index: 60; overflow: hidden; color: var(--on-glass); font-family: var(--font-body); font-weight: var(--weight-body); }
+html[data-journey][data-scene="battle"] #journey { pointer-events: none; }
+html[data-journey][data-scene="battle"] #journey > * > * { pointer-events: auto; }
+html[data-journey][data-scene="battle"] .j-stage { display: none; }
+html[data-journey][data-scene="hangar"] body > :not(#journey, #view, #loading, #rotate) { display: none !important; }
+html[data-journey] #match-end { display: none !important; } /* the journey has its own result (#281) */
+
+.j-stage, .j-screens, .j-over, .j-screen, .j-notes { position: absolute; inset: 0; }
+.j-over, .j-notes { pointer-events: none; }
+.j-over > *, .j-screens > * { pointer-events: auto; }
+[data-journey-ui] [hidden] { display: none !important; }
+
+/* Two layers in a screen: pictures run on to the edge of the glass; what can be tapped or read stays inside the safe edges. */
+[data-route="hangar"] { --strip-top: 84px; } /* under the parts and the player */
+.j-safe { position: absolute; inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }

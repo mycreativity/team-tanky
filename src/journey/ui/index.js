@@ -1,0 +1,5 @@
+// Every component of the player journey in one import (#267); ?kit shows them (kit_page.js).
+export * from './dom.js';
+export * from './steel.js';
+export * from './tiles.js';
+export * from './panels.js';

@@ -1,0 +1,9 @@
+/* The hangar (#267, provisional: #274 makes J03). */
+.hangar-figure { position: absolute; left: max(24px, calc(var(--safe-l) + 2px)); top: 10.5%; width: 209px; pointer-events: none; }
+.hangar .j-safe > * { position: absolute; }
+.hangar-menu { top: 6px; left: 6px; }
+.hangar-player { top: 0; right: 0; }
+.hangar-look { left: 12px; bottom: 9px; }
+.hangar-look .plate { width: 200px; }
+.hangar-loadout { right: 296px; bottom: 6px; }
+.hangar-battle { right: 0; bottom: 0; }
