@@ -6,7 +6,7 @@ export const DEFENCE_NAME = 'Hornet';
 export const STRUCTURE_NAMES = { hq: 'HQ', workshop: 'Workshop', tankWorks: 'Tank Works', plant: 'Plant', gunTurret: 'Badger', rocketTurret: 'Hornet' }; // placed buildings (story 09; the turrets of story 05, the Badger and the Hornet in the README)
 
 /** The on-screen name of a structure kind; an unknown kind comes back as it is. */
-export const structureName = (kind) => STRUCTURE_NAMES[kind] ?? kind;
+export const structureName = (kind) => STRUCTURE_NAMES[kind] ?? (kind === 'cable' ? 'cable' : kind); // 'cable': a Mule's job that lays or mends one (jobs.js)
 
 /** The on-screen name of a unit kind; an unknown kind comes back as it is. */
 export const unitName = (kind) => UNIT_NAMES[kind] ?? kind;

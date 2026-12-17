@@ -14,10 +14,9 @@ const { structureMaskNames } = await import('../src/render/structure_view.js');
 const { createBaseView, baseMaskNames, baseModelNames } = await import('../src/render/base_view.js');
 
 test('the building masks the views load (structureMaskNames, baseMaskNames) are exactly the building mask files there are', () => {
-  const waiting = ['tank_works', 'plant']; // #240: wired in below (#234)
   const names = [...structureMaskNames(), ...baseMaskNames()].sort();
   const dir = new URL('../assets/models/buildings/', import.meta.url);
-  const files = fs.readdirSync(dir).filter((id) => !waiting.includes(id)).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
+  const files = fs.readdirSync(dir).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
   assert.deepEqual(names, files.sort());
 });
 
@@ -142,4 +141,81 @@ test('base view: an HQ model with an lod3 has near, medium and far in its LOD; t
   // without it (as today): two levels
   const two = createBaseView(stage, level, new Map(baseModelNames().map((n) => [n, model(n)])));
   assert.deepEqual(lodOf(two).levels.map((l) => l.distance), [0, 300]);
+});
+
+// Issue #234: the Tank Works and the Plant with their own models, what shows that they work, and their ruin.
+async function powerView() {
+  const { createStructureView } = await import('../src/render/structure_view.js');
+  const part = (name, y = 0) => ({ name, geometry: box(1), matrix: new THREE.Matrix4().makeTranslation(0, y, 0) });
+  const loadModel = async (name) => ({ name, parts: name.includes('_ruin_') ? [part('base')]
+    : ['base', 'lights', 'flag', ...(name.includes('tank_works') ? ['door_build', 'door_repair', 'crane_bridge', 'crane_trolley'] : [])].map((n) => part(n, 2)) });
+  const casters = new Set(), movers = new Set();
+  const stage = { shadows: 'high', staticCaster: (m) => casters.add(m), dropCaster: (m) => casters.delete(m), invalidateShadow() {}, addMover: (o) => { movers.add(o); return () => movers.delete(o); } };
+  const view = createStructureView(fixtureLevel(), stage, null, { loadModel });
+  await new Promise((r) => setTimeout(r, 20));
+  const out = { chimneys: [], falls: [] };
+  const combat = { setChimneys: (l) => { out.chimneys = l.map((c) => ({ ...c })); }, collapse: (s) => out.falls.push(s.id) };
+  const frame = (list, dt = 0.05) => { view.update(list, null, dt); view.dress(combat, null); };
+  const shown = (name) => { const list = []; view.group.traverseVisible((o) => { if (o.isMesh && o.userData.q0 && nameOf(o) === name) list.push(o); }); return list; };
+  const nameOf = (o) => o.name;
+  return { view, frame, out, casters, movers, shown };
+}
+const building = (kind, over = {}) => ({ id: kind === 'plant' ? 200001 : 200002, side: 0, kind, x: 100, z: 140, dir: 0, heading: 0, hp: 500, built: 1, ruin: false, level: 1, upgrade: 0, powered: true, feeds: 0, length: 10, width: 10, height: 9.8, ...over });
+
+test('structure view: a Plant shows its lights, steam and lamp only while it feeds a building; a Tank Works while it has power, and its crane rolls then', async () => {
+  const v = await powerView(), plant = building('plant'), works = building('tankWorks', { x: 140, height: 12.8 });
+  v.frame([plant, works]);
+  assert.equal(v.shown('lights').length, 3, 'the Tank Works at every level');
+  assert.deepEqual(v.out.chimneys.map((c) => c.tone), ['stack']);
+  v.frame([{ ...plant, feeds: 2 }, { ...works, powered: false }]);
+  assert.deepEqual(v.out.chimneys.map((c) => c.tone), ['steam']);
+  assert.ok(Math.abs(v.out.chimneys[0].x - 97.25) < 1e-6, 'at the dome');
+  const at = v.shown('crane_bridge')[0].position.x;
+  for (let k = 0; k < 20; k++) v.frame([plant, { ...works, powered: false }]);
+  assert.equal(v.shown('crane_bridge')[0].position.x, at, 'it stands still without power');
+  for (let k = 0; k < 20; k++) v.frame([plant, works]);
+  assert.notEqual(v.shown('crane_bridge')[0].position.x, at);
+  v.frame([{ ...plant, feeds: 2, memory: true }]);
+  assert.deepEqual([v.out.chimneys.length, v.shown('lights').length], [0, 3], 'remembered: lit as last seen, no steam');
+  v.frame([{ ...plant, feeds: 2, built: 0.5 }]);
+  assert.equal(v.shown('lights').length, 0, 'not while it rises');
+});
+
+test('structure view: a Plant that falls sinks into its ruin inside one burst, its shadow with it; a ruin found later has no burst', async () => {
+  const v = await powerView(), plant = building('plant', { feeds: 2 }), ruin = { ...plant, ruin: true, hp: 0, feeds: 0 };
+  v.frame([plant]);
+  assert.equal(v.casters.size, 3);
+  v.view.onEvents([{ type: 'destroyed', id: plant.id, side: 0, kind: 'plant', x: plant.x, z: plant.z }]);
+  v.frame([ruin]);
+  assert.deepEqual(v.out.falls, [plant.id]);
+  assert.equal(v.out.chimneys.length, 0);
+  for (let k = 0; k < 8; k++) v.frame([ruin]);
+  const lods = v.view.group.children.filter((o) => o.isLOD);
+  assert.equal(lods.length, 2, 'both are drawn during the fall');
+  assert.ok(lods[0].position.y < lods[1].position.y - 1, 'the standing one on its way down');
+  assert.ok(v.movers.has(lods[0]) && v.view.animating);
+  for (let k = 0; k < 20; k++) v.frame([ruin]);
+  assert.deepEqual(lods.map((l) => l.visible), [false, true]);
+  assert.deepEqual([v.casters.size, v.movers.size, v.view.animating, v.out.falls.length], [2, 0, false, 1]);
+  v.frame([]);
+  assert.deepEqual([v.casters.size, v.view.group.children.filter((o) => o.isLOD).length], [0, 0]);
+  const later = await powerView();
+  for (let k = 0; k < 10; k++) later.frame([ruin]);
+  assert.deepEqual([later.out.falls, later.view.animating], [[], false]);
+  assert.deepEqual(later.view.group.children.filter((o) => o.isLOD).map((l) => l.visible), [false, true]);
+});
+
+test('cable feed: the mesh is built again for a new or longer run only, a changed state writes its piece', async () => {
+  const { createCableFeed } = await import('../src/render/cable_feed.js');
+  const calls = [], feed = createCableFeed({ set: (l) => calls.push(['set', l.map((c) => [c.id, [...c.states]])]), setState: (...a) => calls.push(a) });
+  const run = (states, id = 400000) => ({ id: 1, side: 0, points: [{ x: 0, z: 0 }, { x: 10 * states.length, z: 0 }], pieces: states.map((s, k) => ({ id: id + k, hp: s === 'cut' ? 0 : 120, live: s === 'live' })) });
+  const one = [run(['live', 'dead'])];
+  feed.update(one); feed.update(one); feed.update([run(['live', 'dead'])]);
+  assert.deepEqual(calls.splice(0), [['set', [[400000, ['live', 'dead']]]]]);
+  feed.update([run(['cut', 'dead'])]);
+  assert.deepEqual(calls.splice(0), [[400000, 0, 'cut']]);
+  feed.update([run(['cut', 'dead', 'dead']), run(['live'], 400010)]);
+  assert.deepEqual(calls.splice(0), [['set', [[400000, ['cut', 'dead', 'dead']], [400010, ['live']]]]]);
+  feed.update([]);
+  assert.deepEqual(calls, [['set', []]]);
 });

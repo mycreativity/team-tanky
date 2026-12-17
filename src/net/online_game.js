@@ -104,6 +104,9 @@ import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../u
 import { hqLeftInto, workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
+import { createCableView } from '../render/cable_view.js';
+import { createCableFeed } from '../render/cable_feed.js';
+import { networkOf } from '../sim/power.js';
 import { upgradeCostAt } from '../sim/structures.js';
 import { STRUCTURES, capCount, canPlace, finishedOf, footprint, frontDir, hqOf, missingUnlock, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
@@ -168,6 +171,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   // Placed buildings (story 09): the known ones (the snapshot's, with their shapes), the build sheet, placement mode.
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
+  const cables = createCableView(level), cableFeed = createCableFeed(cables); // the power cables (issue #234)
+  stage.scene.add(cables.group);
   let structures = [];
   let placing = null, ghost = null, badUntil = 0, selStructure = null;
   let gridKey = null, pristine = null;
@@ -281,6 +286,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   const seated = () => side === 0 || side === 1;
+  let noPower = false; // a building was refused for want of power since the last frame (issue #234)
   let fromStart = false; // the start screen was up when the match began: the camera glides to the base (task 13), it does not jump
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
@@ -368,7 +374,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       joining = false;
       if (!inMatch() && view.hasMatch) { // the match is gone (the lobby reset, no seat, or Leave match): nothing of it stays on the start screen
         view.clear(); result = null;
-        leavePlacement(); structView.reset(); bases?.reset(); selStructure = null; gridKey = null;
+        leavePlacement(); structView.reset(); cableFeed.reset(); bases?.reset(); selStructure = null; gridKey = null;
         selection.clear(); tanks.setSelection([]);
       }
       if (overlay.model?.start && seated() && (state === 'playing' || state === 'ended')) fromStart = true; // the start screen leaves now
@@ -398,6 +404,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     onRefused(msg) {
       if (msg.place) { // a placement the server refused: placement mode again, the ghost red where it stood
         cues?.fire('refused');
+        if (msg.reason === 'power') noPower = true; // told by the HUD's news line at the next frame
         if (STRUCTURES[msg.place]) { placing = msg.place; ghost = footprint(level, msg.place, msg.x, msg.z, msg.dir); badUntil = nowS() + REFUSED_FOR; }
         requestRender();
         return;
@@ -430,7 +437,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let build = null; // the own side's build queues by building (online_view.js)
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, levels: {} }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
-  const known = { structures: [] }; // the known buildings as structures.js reads them from a match
+  const known = { structures: [], cables: [] }; // the known buildings and runs of cable as structures.js and power.js read them from a match
   /** The own finished building of `kind` on the picture, or null. */
   const own = (kind) => finishedOf(known, side, kind);
   /** The open building menu (story 15): the kind of the selected own building that makes units, or null. Without an HQ and with nothing selected it is 'hq': its build sheet places one. */
@@ -553,6 +560,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     get units() { return units; },
     /** The placed buildings this side knows of, for the edge markers. */
     get structures() { return structures; },
+    /** The runs of cable it knows of (cable_feed.js); hook for #236. */
+    get cables() { return known.cables; },
     /** The build sheet and placement controls (main.js sets them: ui/build_mode.js). */
     buildMode: null,
     /** Opens the building menu `which` (a building that makes units, when this side has it) or closes it (null), story 15. */
@@ -610,7 +619,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     startView() { return null; },
     busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
-    ambient() { return combat.active; },
+    ambient() { return combat.active || cables.animating; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
@@ -627,12 +636,16 @@ export function createOnline(level, stage, terrain, models, wear, {
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
       tanks.showRoutes(routeUnits);
-      if (f.newMatch) { fade.reset(); structView.reset(); bases?.reset(); leavePlacement(); selStructure = null; gridKey = null; }
+      if (f.newMatch) { fade.reset(); structView.reset(); cableFeed.reset(); bases?.reset(); leavePlacement(); selStructure = null; gridKey = null; }
       structures = known.structures = shapedStructures(f.structures ?? NO_STRUCTURES);
+      known.cables = f.cables ?? NO_STRUCTURES;
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       doorWanted(units, doors);
       structView.update(structures, selStructure, dt, doors);
+      structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
+      cableFeed.update(known.cables);
+      cables.update(dt);
       bases?.onEvents(events); // an HQ's shot snaps its launcher onto the target and kicks it
       bases?.update(structures, dt, doors, units);
       structView.onEvents(events); // a turret's shot kicks its head
@@ -655,7 +668,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(drawn, 1, viewRect);
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
+        hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = noPower ? 'noPower' : workshopNews(events, side); noPower = false; workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
         hud.update(hudArgs);
       }
       money = f.money; build = f.build;
@@ -665,12 +678,12 @@ export function createOnline(level, stage, terrain, models, wear, {
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         const line = sel && !isProducer(sel.kind);
         if (line) selUnits.push({ ...sel, building: true }); // a selected own turret: its line (a building that makes units has its menu, story 15)
-        if (play.optionsBar.update(selUnits, money[side] ?? Infinity, line ? structureStatus(sel) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
+        if (play.optionsBar.update(selUnits, money[side] ?? Infinity, line ? structureStatus(sel, null, networkOf(known, sel)) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
       }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; levelsInto(buyArgs.levels, own);
         const open = menu(), s = open && own(open); // story 15: the open menu and its header
-        buyArgs.menu = open; buyArgs.status = s ? structureStatus(s, build?.[open]) : '';
+        buyArgs.menu = open; buyArgs.status = s ? structureStatus(s, build?.[open], networkOf(known, s)) : '';
         buyArgs.options = s ? optionButtons([{ ...s, building: true }]) : [];
         play.buyPanel.update(buyArgs);
       }

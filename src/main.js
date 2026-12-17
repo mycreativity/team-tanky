@@ -119,6 +119,9 @@ import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from './sim/vision.js';
 import { createFogMemory } from './sim/fog_memory.js';
+import { networkOf, runsOf } from './sim/power.js';
+import { createCableView } from './render/cable_view.js';
+import { createCableFeed } from './render/cable_feed.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
 import { LOD_DISTANCE, screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lod3DistancesFor, lodLevelsAt } from './render/props_layout.js';
@@ -159,7 +162,7 @@ import { createHud } from './ui/hud.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
-import { createOptionsBar } from './ui/options_bar.js';
+import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
@@ -1299,6 +1302,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
+  const cables = createCableView(level), cableFeed = createCableFeed(cables); // the power cables (issue #234)
+  stage.scene.add(cables.group);
+  let cableRuns = [], cablePower = null, cablesKnown = null; // the runs the page's side knows of, and what they were made from
   const build = createSandboxBuild({ level, structView, cues, match: () => match, side: () => side, wake: () => wake(), selection, showSelection: () => showSelection(), remembered: () => memory.structures });
   // Fog of war (sim/vision.js): the enemy tanks outside the player's vision are not drawn, heard or told
   // of (the server does the same online). `shown` is the tanks to draw this frame (enemies fade, unit_fade.js).
@@ -1390,6 +1396,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     buildMode: null, // the build sheet and placement (main.js sets it, as online)
     /** The buildings the page's side knows of (the fog, the edge markers). */
     get structures() { return build.known; },
+    /** The runs of cable it knows of (cable_feed.js); hook for #236. */
+    get cables() { return cableRuns; },
     /** Opens the menu of the own building `which` or closes it (null), story 15. */
     openMenu(which) { build.openMenu(which); },
     buildPick(kind) { build.pick(kind); },
@@ -1424,8 +1432,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
     busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
-    /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
-    ambient() { return combat.active; },
+    /** True while only ambient animation (smoke, fire, the light in a cable) runs: drawn at ANIM_FPS, not every frame. */
+    ambient() { return combat.active || cables.animating; },
     /**
      * One drawn frame at rAF `time`: step the match (when awake), draw the new track stamps
      * into the wear map, throw and move the spray, hand the events to the combat view, and
@@ -1434,7 +1442,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     frame(time, view, camera, size) {
       let dt = 0;
-      if (awake || spray.active || combat.active) {
+      if (awake || spray.active || combat.active || cables.animating) {
         dt = lastAt ? (time - lastAt) / 1000 : 0;
         lastAt = time;
       }
@@ -1476,6 +1484,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         _p.x = g.x; _p.y = sampleHeight(level, g.x, g.z) + g.height / 2; _p.z = g.z;
         return projectInto(camera, _p, size, _s) ? { x: _s.x, y: _s.y } : null;
       }, doorWanted(shown, doors));
+      structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
+      const foes = match.result ? null : memory.cables;
+      if (match.power !== cablePower || foes !== cablesKnown) { // power.js: a new object when a cable or its current changed
+        cablePower = match.power; cablesKnown = foes;
+        cableRuns = match.cables.filter((c) => !foes || c.side === side).flatMap((c) => runsOf(c)).concat(foes ?? []);
+      }
+      cableFeed.update(cableRuns);
+      cables.update(dt);
       bases.update(build.known, dt, doors, shown); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
@@ -1495,20 +1511,24 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.optionsBar) {
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
-        const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
+        let note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
+        const b = selUnits[selUnits.length - 1];
+        if (b?.building) note = withPower(note, b, networkOf(match, b)); // issue #234
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks;
         buyArgs.levels = build.levels(); for (const k of PRODUCERS) buyArgs.build[k] = finishedOf(match, side, k)?.build ?? null; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
+        const open = buyArgs.menu && finishedOf(match, side, buyArgs.menu);
+        if (open) buyArgs.status = withPower(buyArgs.status, open, networkOf(match, open));
         play.buyPanel.update(buyArgs);
       }
       hintFrame(time, view);
       cues.clock(match.time, match.result, side); // the last minute, and the end phrase with the end card
       if (size) drawBars(camera, size);
       if (awake && !keepStepping(match, still)) awake = false;
-      if (!awake && !spray.active && !combat.active) lastAt = 0;
+      if (!awake && !spray.active && !combat.active && !cables.animating) lastAt = 0;
     },
     /** After a lost WebGL context: the wear map draws the whole track log again (and the craters). */
     restoreContext() { wear.restampAll(memory.tracks); },
@@ -1529,6 +1549,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       showSelection();
       wear.clear();
       combat.reset();
+      cableFeed.reset(); cablePower = cablesKnown = null;
       tanks.setWrecks([]);
       tanks.update(match.tanks, 1);
       build.reset(); bases.reset();
@@ -1637,7 +1658,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     setSide(s) {
       build.openMenu(null); // the menu belongs to the side left
       side = s;
-      memory = createFogMemory(s); memory.update(match); // the other side's memory starts from what it sees now
+      memory = createFogMemory(s); memory.update(match); cablesKnown = null; // the other side's memory starts from what it sees now
       wear.clear(); wear.restampAll(memory.tracks);
       selection.clear();
       showSelection();
