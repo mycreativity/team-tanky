@@ -75,3 +75,26 @@ test('sea blocks: beside a level closed in by slopes (a `field`) there is no sea
   field.shore = { ...level.shore, data: level.shore.data.slice().fill(0, 10 * nx, 12 * nx) }; // a pool
   assert.equal(rectHasSea(buildSeaBlocks(field), beside), true, 'a pool in view still moves');
 });
+
+test('inlandWaterRects (#228): a level with a field draws water only round its inland water', async () => {
+  const { inlandWaterRects } = await import('../src/render/sea_maps.js');
+  const { loadLevelFromDisk } = await import('../server/level_fs.js');
+  const { default: path } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const valley = await loadLevelFromDisk(root, 'valley_01');
+  const rects = inlandWaterRects(valley, 0);
+  assert.ok(rects.length >= 1 && rects.length <= 8, `${rects.length} rectangles`);
+  const area = rects.reduce((a, r) => a + (r.maxX - r.minX) * (r.maxZ - r.minZ), 0);
+  assert.ok(area < 0.02 * valley.width * valley.depth, `${area} m2 is a small part of the level`);
+  // every node of the height grid under the water level lies in a rectangle
+  const { nx, nz, cell, data } = valley.height;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    if (data[j * nx + i] >= -0.0001) continue;
+    const x = valley.minX + i * cell, z = valley.minZ + j * cell;
+    assert.ok(rects.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ), `wet node (${x}, ${z}) is covered`);
+  }
+  // rectangles do not overlap
+  rects.forEach((a, i) => rects.slice(i + 1).forEach((b) => assert.ok(a.maxX <= b.minX || b.maxX <= a.minX || a.maxZ <= b.minZ || b.maxZ <= a.minZ)));
+  assert.deepEqual(inlandWaterRects({ ...valley, height: { ...valley.height, data: new Float32Array(valley.height.data.length).fill(5) } }, 0), [], 'no water: no rectangle');
+});

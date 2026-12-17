@@ -9,6 +9,7 @@
 // - smoothShore: the level's shore map (shore.png R, 0.5 m steps on a 1 m grid) as metres,
 //   softened by two binomial blurs, so the foam bands that follow its contours do not show
 //   the 0.5 m quantisation as kinks.
+// - inlandWaterRects: on a level with a `field` (no sea) the few rectangles that hold water, so the surface is drawn there only (#228).
 // - buildSeaBlocks / rectHasSea: which 16 m blocks of the level hold sea, so the page knows
 //   whether the animated sea is on screen at all (main.js keeps drawing frames only then).
 
@@ -147,4 +148,45 @@ export function rectHasSea(blocks, rect) {
   const j1 = Math.min(blocks.bz - 1, Math.floor((rect.maxZ - blocks.minZ) / blocks.block));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (blocks.data[j * blocks.bx + i]) return true;
   return false;
+}
+
+/**
+ * The rectangles that hold standing water on a level with a `field` (no sea round it): every `block`-metre block of the level whose
+ * height grid has a node under `surfaceY` is water, grown by `margin` blocks so the waterline's see-through edge is inside, then
+ * merged into as few rectangles as a row-by-row, then column-wise merge finds. [{minX, minZ, maxX, maxZ}] in world metres,
+ * clipped to the level.
+ */
+export function inlandWaterRects(level, surfaceY = 0, block = 8, margin = 1) {
+  const { nx, nz, cell, data } = level.height;
+  const bx = Math.max(1, Math.ceil(level.width / block)), bz = Math.max(1, Math.ceil(level.depth / block));
+  const wet = new Uint8Array(bx * bz);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      if (data[j * nx + i] >= surfaceY + 0.02) continue;
+      const ix = Math.min(bx - 1, Math.floor((i * cell) / block)), iz = Math.min(bz - 1, Math.floor((j * cell) / block));
+      for (let dz = -margin; dz <= margin; dz++) {
+        for (let dx = -margin; dx <= margin; dx++) {
+          const x = ix + dx, z = iz + dz;
+          if (x >= 0 && z >= 0 && x < bx && z < bz) wet[z * bx + x] = 1;
+        }
+      }
+    }
+  }
+  const rects = [];
+  const used = new Uint8Array(bx * bz);
+  for (let z = 0; z < bz; z++) {
+    for (let x = 0; x < bx; x++) {
+      if (!wet[z * bx + x] || used[z * bx + x]) continue;
+      let x1 = x;
+      while (x1 + 1 < bx && wet[z * bx + x1 + 1] && !used[z * bx + x1 + 1]) x1++;
+      let z1 = z;
+      grow: while (z1 + 1 < bz) {
+        for (let k = x; k <= x1; k++) if (!wet[(z1 + 1) * bx + k] || used[(z1 + 1) * bx + k]) break grow;
+        z1++;
+      }
+      for (let j = z; j <= z1; j++) for (let k = x; k <= x1; k++) used[j * bx + k] = 1;
+      rects.push({ minX: level.minX + x * block, minZ: level.minZ + z * block, maxX: Math.min(level.minX + (x1 + 1) * block, level.minX + level.width), maxZ: Math.min(level.minZ + (z1 + 1) * block, level.minZ + level.depth) });
+    }
+  }
+  return rects;
 }

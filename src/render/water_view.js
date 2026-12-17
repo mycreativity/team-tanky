@@ -48,7 +48,7 @@
 import * as THREE from 'three';
 import { applyHaze, SEA_COLOR } from './stage.js';
 import { halfFloatBits } from './terrain_grid.js';
-import { buildSeaBlocks, makeWaveNormals, rectHasSea, smoothShore, WAVE_SIZE } from './sea_maps.js';
+import { buildSeaBlocks, inlandWaterRects, makeWaveNormals, rectHasSea, smoothShore, WAVE_SIZE } from './sea_maps.js';
 import { propColliders } from '../world/level.js';
 import { SEA_SURFACE_Y } from './effects_maps.js';
 
@@ -340,8 +340,11 @@ export function createWaterView(level, quality = {}) {
     return applyHaze(material);
   }
 
-  const geometry = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, SEA_SEGMENTS, SEA_SEGMENTS);
-  geometry.rotateX(-Math.PI / 2);
+  // A level with a `field` has no sea (SEA_FIELD): the surface is only the few rectangles round its inland water (#228),
+  // a handful of triangles that stay where they are, in place of 8 k triangles a pass that follow the camera over the whole screen.
+  const pools = level.field ? inlandWaterRects(level, SEA_SURFACE_Y) : null;
+  const geometry = pools ? poolGeometry(pools) : new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, SEA_SEGMENTS, SEA_SEGMENTS);
+  if (!pools) geometry.rotateX(-Math.PI / 2);
   const cell = SEA_SIZE / SEA_SEGMENTS;
   const followCamera = (mesh) => (renderer, scene, camera) => {
     // Follows the camera in whole segments, so the vertices do not swim.
@@ -355,9 +358,8 @@ export function createWaterView(level, quality = {}) {
   sea.name = 'sea (shallow)';
   sea.renderOrder = 5; // after the decals (1) and the contact blobs (2)
   for (const m of [deepSea, sea]) {
-    m.frustumCulled = false;
-    m.onBeforeRender = followCamera(m);
-    group.add(m);
+    if (pools) { m.position.y = SEA_SURFACE_Y; m.updateMatrix(); m.matrixAutoUpdate = false; } else { m.frustumCulled = false; m.onBeforeRender = followCamera(m); }
+    if (!pools || pools.length) group.add(m); // a level with a field and no water has no surface at all
   }
 
   const ray = new THREE.Vector3();
@@ -394,6 +396,21 @@ export function createWaterView(level, quality = {}) {
   }
 
   return { group, high, sea, deepSea, uniforms, update, wantsFrames, rebuildTextures };
+}
+
+/** Two triangles a rectangle, at y = 0 (the mesh sits at SEA_SURFACE_Y), world x and z as they are. */
+function poolGeometry(rects) {
+  const p = [], idx = [];
+  rects.forEach((r, k) => {
+    p.push(r.minX, 0, r.minZ, r.maxX, 0, r.minZ, r.minX, 0, r.maxZ, r.maxX, 0, r.maxZ);
+    const a = k * 4;
+    idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); // facing up (+Y)
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
 }
 
 /** water:low: a flat plane at y = 0 in SEA_COLOR, with haze, opaque, reaching far beyond the level. */
