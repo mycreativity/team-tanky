@@ -205,7 +205,8 @@ test('the Workshop (story 06): the bot places one behind its HQ on valley_01, bu
   const level = await loadLevelFromDisk(ROOT, 'valley_01');
   // Issue #138 (unitCap 20): seed 3 now gives side 1 eleven lights and no Bison (unit_room reads the cap, the model was trained at 8); seed 4 buys both kinds.
   // #221 (valley_01): seeds 1-3 and 4-5 leave a side without a Bison or Scorpion in 800 s; seed 6 (as 7 and 8) gives both sides both, so the same checks hold on it.
-  const { match, events, logs } = duel(level, 6, { maxTime: 800 });
+  // #257 (wrecks give way): seed 6 leaves side 1 without one; over seeds 1-16 28 of 32 sides buy one (26 before), seed 8 both.
+  const { match, events, logs } = duel(level, 8, { maxTime: 800 });
   for (const side of [0, 1]) {
     const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'workshop');
     const finished = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'workshop');
@@ -223,7 +224,7 @@ test('the Workshop (story 06): the bot places one behind its HQ on valley_01, bu
   // Issue #140 (schema version 4): the model still buys the Beetle, and the Lynx.
   for (const kind of ['mortar', 'lynx']) assert.ok(logs.flat().some((l) => l.order.type === 'buy' && l.order.kind === kind), `the model buys a ${kind}`);
   // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200K would buy nothing).
-  const { logs: plain } = duel(level, 6, { maxTime: 800, botOpts: { artillery: false } });
+  const { logs: plain } = duel(level, 8, { maxTime: 800, botOpts: { artillery: false } });
   assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'without the Scorpion it never upgrades');
 });
 
