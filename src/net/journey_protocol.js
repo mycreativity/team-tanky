@@ -1,0 +1,104 @@
+// The messages of the player journey (#268), next to those of src/net/protocol.js on the same WebSocket. Pure: the page
+// (src/journey/link.js), the server (server/journey/) and the tests share it. The old page does not load this file.
+//
+//   -> {type: 'hello', token?, v, level?, resume?, journey: 1}       the first message; without `journey` it is today's lobby
+//   <- {type: 'welcome', token, protocol, side: null, state: 'hub', level: null, rules?, player: Player | null, catalog, battle, results}
+//        `player` null: this token has no player yet (J01); a hello never makes one. state 'maintenance' in place of 'hub': the server
+//        cannot reach its player store; then `player` is null too and says NOTHING about this token, so never show J01 on it.
+//   -> {type: 'ask', id, do, ...}                                    `id` 1, 2, ... per connection
+//   <- {type: 'answer', id, ok: true, player?, ...} | {type: 'answer', id, ok: false, error, ...}
+//   <- {type: 'player', player}                                      the player changed on another connection, or by a battle
+//
+// Player {rev, id, name, setup: 'name' | 'look' | 'done', rp, rank, parts, units: [kind], loadout: [kind | null] x 6, sticker, camo,
+//         stickers: [id], camos: [id], stats: {battles, won, destroyed, parts}, lastParts: [n], news: {loadout, look}, account}
+// Every ask may be sent twice without harm. The asks of #268:
+//   player.get                         -> player; 'no-player'
+//   player.create  name?               -> player. Without a name the server picks a free call sign and setup is 'name' (the name screen
+//                                         comes next); with one, setup is 'look'. 'exists' (with `player`), 'rate', the name errors
+//   name.check     name                -> {free: true}; also for the player's own name. Works before there is a player
+//   name.set       name                -> player. Name errors: 'short', 'long', 'chars', 'refused', 'taken' with `names`: three free ones; 'rate'
+//   loadout.set    loadout             -> player. The whole row of six, null for a free place. 'empty', 'double', 'not-owned', 'unknown'
+//   look.set       sticker?, camo?     -> player. 'locked', 'unknown'
+//   setup.done     what: 'name'|'look' -> player. That step of the first start is done: 'name' keeps the name as it is
+//   news.seen      what: 'loadout'|'look' -> player
+// Any ask can also end with 'no-player' (make one first), 'bad' (malformed: a wrong type, or a field that ask does not have, so nobody
+// can send points or parts along), 'unknown-ask', 'server' (the store failed; nothing changed); on the page also 'timeout' and 'offline'.
+
+import { parseClientMessage } from './protocol.js';
+import { NAME_MIN, NAME_MAX } from './profile.js';
+import { isKind } from '../sim/kinds.js';
+import { LOADOUT_PLACES, MULE } from '../journey/data/progress.js';
+
+export { NAME_MIN, NAME_MAX };
+export const HUB = 'hub'; // the welcome's state: in the hangar
+export const MAINTENANCE = 'maintenance'; // ... or: no player store
+
+const isText = (v) => typeof v === 'string' && v.length <= 64;
+const isRow = (v) => Array.isArray(v) && v.length === LOADOUT_PLACES && v.every((k) => k === null || isText(k));
+const oneOf = (...values) => (v) => values.includes(v);
+
+/**
+ * The fields of every ask: {need: {field: check}, may: {field: check}}. A later part (#269, #270, #282) adds its own here and its
+ * answer in server/journey/ask.js.
+ */
+export const ASKS = {
+  'player.get': {},
+  'player.create': { may: { name: isText } },
+  'name.check': { need: { name: isText } },
+  'name.set': { need: { name: isText } },
+  'loadout.set': { need: { loadout: isRow } },
+  'look.set': { may: { sticker: isText, camo: isText } },
+  'setup.done': { need: { what: oneOf('name', 'look') } },
+  'news.seen': { need: { what: oneOf('loadout', 'look') } },
+};
+
+/** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */
+function parseAsk(m) {
+  if (!Number.isSafeInteger(m.id) || m.id < 1) return null;
+  const { type, id, do: what, ...args } = m;
+  const ask = { type: 'ask', id, do: typeof what === 'string' ? what : '' };
+  if (!Object.hasOwn(ASKS, ask.do)) return { ...ask, error: 'unknown-ask' };
+  const { need = {}, may = {} } = ASKS[ask.do];
+  const good = Object.keys(need).every((f) => Object.hasOwn(args, f))
+    && Object.entries(args).every(([f, v]) => (Object.hasOwn(need, f) ? need[f](v) : Object.hasOwn(may, f) && may[f](v)));
+  return good ? { ...ask, args } : { ...ask, error: 'bad' };
+}
+
+/** The journey message in `text`: a hello with `journey: 1`, or an ask (parseAsk); null for everything else. */
+export function parseJourneyMessage(text) {
+  if (typeof text !== 'string') return null;
+  let m;
+  try { m = JSON.parse(text); } catch { return null; }
+  if (m === null || typeof m !== 'object') return null;
+  if (m.type === 'ask') return parseAsk(m);
+  if (m.type !== 'hello' || m.journey !== 1) return null;
+  const hello = parseClientMessage(text); // the same checks as any hello
+  return hello && { ...hello, journey: 1 };
+}
+
+/**
+ * The form of a player's name: {name} trimmed, or {error: 'short' | 'long' | 'chars'}. 2 to 16 letters, digits or _, as J02c says. It
+ * is narrower than today's names (profile.js also takes '-' and single spaces), so every name made here is valid there too.
+ */
+export function checkName(text) {
+  const name = typeof text === 'string' ? text.trim() : '';
+  if (/[^A-Za-z0-9_]/.test(name)) return { error: 'chars' };
+  if (name.length < NAME_MIN) return { error: 'short' };
+  if (name.length > NAME_MAX) return { error: 'long' };
+  return { name };
+}
+
+/** A name from before the journey (localStorage 'tanky.profile') in today's form: spaces and '-' become '_' ("Wren 9": "Wren_9"). */
+export const nameFromProfile = (name) => String(name ?? '').trim().replace(/[\s-]+/g, '_');
+
+/** Whether `kind` can stand in a loadout: every kind of the game but the Mule, which always comes along. */
+export const canPlace = (kind) => isKind(kind) && kind !== MULE;
+
+/** What is wrong with a row of six places for a player who owns `units`: 'unknown' | 'double' | 'not-owned' | 'empty', or null. */
+export function loadoutError(row, units) {
+  const kinds = row.filter((k) => k !== null);
+  if (kinds.some((k) => !canPlace(k))) return 'unknown';
+  if (new Set(kinds).size !== kinds.length) return 'double';
+  if (kinds.some((k) => !units.includes(k))) return 'not-owned';
+  return kinds.length ? null : 'empty';
+}
