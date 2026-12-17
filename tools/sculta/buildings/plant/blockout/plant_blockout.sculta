@@ -1,0 +1,29 @@
+# Block-out of the Plant (#239, part of #224): a compact nuclear plant on 10 x 10 m. New building.
+# Frame: Z up, metres, the floor at z = 0.12, centred on the origin, the front +X (the sim's heading); Sculta y = -v of the sim.
+# The idea: one big pale reactor dome and one waisted cooling tower, both round, next to each other: no other building is round or pale.
+# Materials "p<_PART>_<tone>" as the kit's parts (0 the side's paint, 1 concrete, 5 metal and own colours).
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+
+p1_plinth = box(10, 10, 1.32, at=(0, 0, -0.54)) | mat("p1_cdark", color=(0.50, 0.49, 0.46))
+# the reactor housing: a foot ring, the drum, a ledge, the dome
+p1_reactor = revolve([(0, 0.1), (3.3, 0.1), (3.3, 0.9), (3.0, 1.1), (3.0, 4.9), (2.94, 5.5), (2.7, 6.3), (2.2, 7.1), (1.4, 7.7), (0.5, 7.95), (0, 7.95)], segs=24)
+  | move(1.5, 1.5, 0) | mat("p1_pale", color=(0.78, 0.76, 0.71)) | smooth(40)
+p0_reactor_band = revolve([(0, 4.0), (3.14, 4.0), (3.14, 5.0), (0, 5.0)], segs=24) | move(1.5, 1.5, 0) | mat("p0_paint", color=(0.49, 0.48, 0.41)) | smooth(40)
+p0_reactor_piers = box(0.5, 0.7, 4.1, at=(3.05, 0, 2.05)) | radial(8, r=0) | rot(0, 0, 22.5) | move(1.5, 1.5, 0) | mat("p1_concrete", color=(0.71, 0.69, 0.65))
+p5_dome_cap = cyl(0.55, 0.5, segs=10, at=(1.5, 1.5, 8.1)) | mat("p5_steel", color=(0.30, 0.31, 0.33))
+# the cooling tower: waisted, open at the top, dark inside
+p1_cooling_tower = revolve([(0, 0.1), (2.1, 0.1), (1.75, 1.8), (1.45, 3.8), (1.32, 5.6), (1.36, 7.2), (1.55, 8.6), (1.3, 8.6), (1.12, 7.4), (0, 7.4)], segs=20)
+  | move(-2.75, -2.75, 0) | mat("p1_concrete", color=(0.71, 0.69, 0.65)) | smooth(40)
+p5_tower_inside = cyl(1.14, 0.1, segs=20, at=(-2.75, -2.75, 7.5)) | mat("p5_dark", color=(0.09, 0.10, 0.11))
+p5_tower_louvres = revolve([(0, 0.2), (2.14, 0.2), (2.02, 0.9), (0, 0.9)], segs=20) | move(-2.75, -2.75, 0) | mat("p5_dark", color=(0.09, 0.10, 0.11))
+# the turbine house in the side's paint
+p0_turbine_house = slab_y([(-4.7, 0.1), (-2.0, 0.1), (-2.0, 2.7), (-2.5, 3.3), (-4.2, 3.3), (-4.7, 2.7)], 0.3, 4.7) | mat("p0_paint", color=(0.49, 0.48, 0.41))
+p5_turbine_vents = box(0.9, 0.9, 0.4, at=[(-3.35, 1.4, 3.4), (-3.35, 3.4, 3.4)]) | mat("p5_steel", color=(0.30, 0.31, 0.33))
+# the pipes: reactor to turbine house, turbine house to cooling tower
+p5_pipes = [tube([(-2.2, y, 2.1), (-0.8, y, 2.1)], r=0.26, segs=8) for y in [1.1, 1.9]] | mat("p5_light", color=(0.54, 0.56, 0.57))
+p5_cooling_pipes = [tube([(x, 0.5, 0.7), (x, -1.6, 0.7)], r=0.28, segs=8) for x in [-3.6, -2.7]] | mat("p5_light", color=(0.54, 0.56, 0.57))
+# the transformer yard, where the cables leave: three transformers with pale insulators under a steel portal
+p1_yard = box(4.9, 2.6, 0.06, at=(2.3, -3.4, 0.14)) | mat("p1_concrete", color=(0.71, 0.69, 0.65))
+p5_transformers = box(1.0, 1.3, 1.3, at=[(0.7, -3.5, 0.8), (2.3, -3.5, 0.8), (3.9, -3.5, 0.8)]) | mat("p5_steel", color=(0.30, 0.31, 0.33))
+p5_insulators = [cyl(0.13, 0.6, segs=6, at=(x, y, 1.72)) for (x, y) in [(0.7, -3.1), (0.7, -3.9), (2.3, -3.1), (2.3, -3.9), (3.9, -3.1), (3.9, -3.9)]] | mat("p5_clamp", color=(0.80, 0.78, 0.68))
+p5_portal = [box(0.18, 0.18, 3.6, at=(0.0, -4.7, 1.9)), box(0.18, 0.18, 3.6, at=(4.7, -4.7, 1.9)), box(4.9, 0.24, 0.24, at=(2.35, -4.7, 3.75))] | mat("p5_light", color=(0.54, 0.56, 0.57))
