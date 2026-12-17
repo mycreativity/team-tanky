@@ -30,7 +30,8 @@ the player's look, with `--samples 160`:
 | `hub-arrival-look.jpg` | J03d | as `hub-hangar-arrival-2.jpg` |
 | `loadout-bison.jpg` | J04a | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0` |
 | `loadout-beetle.jpg` | J04b | `--unit mortar --lod 1 --spin 10 --number 64` |
-| `loadout-hare-rear.jpg` | J04c, J04d | `--unit buggy --lod 0 --spin 140 --number 31` |
+| `loadout-beetle-rear.jpg` | J04c, J04d | `--unit mortar --lod 1 --spin 145 --number 64` |
+| `loadout-hare-rear.jpg` | none since 2/2/2 | `--unit buggy --lod 0 --spin 140 --number 31` |
 | `loadout-lift.jpg` | J04e | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0 --lift 1.5` |
 | `loadout-scorpion.jpg` | J04f | `--unit artillery --lod 1 --spin 15 --number 52` |
 
