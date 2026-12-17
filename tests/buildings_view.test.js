@@ -9,7 +9,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { BUILDINGS, modelName, maskName } = await import('../src/render/model_files.js');
+const { BUILDINGS, modelName, maskName, ruinName } = await import('../src/render/model_files.js');
 const { structureMaskNames } = await import('../src/render/structure_view.js');
 const { createBaseView, baseMaskNames, baseModelNames } = await import('../src/render/base_view.js');
 
@@ -127,9 +127,10 @@ test('base view: an HQ model with an lod3 has near, medium and far in its LOD; t
   const lod3 = { units: [], buildings: ['base_hq'] };
   const model = (name) => ({ name, parts: [{ name: 'base', geometry: box(10), matrix: new THREE.Matrix4() }] });
   const names = baseModelNames(lod3);
-  assert.deepEqual(names, [1, 2, 3].map((l) => modelName(BUILDINGS, 'base_hq', l)));
+  const ruin = [1, 3].map((l) => ruinName('base_hq', l)); // #255
+  assert.deepEqual(names, [...[1, 2, 3].map((l) => modelName(BUILDINGS, 'base_hq', l)), ...ruin]);
   const none = { units: [], buildings: [] };
-  assert.deepEqual(baseModelNames(none), [1, 2].map((l) => modelName(BUILDINGS, 'base_hq', l)), 'no lod3 declared: the two files it has');
+  assert.deepEqual(baseModelNames(none), [...[1, 2].map((l) => modelName(BUILDINGS, 'base_hq', l)), ...ruin], 'no lod3 declared: the two files it has');
   assert.deepEqual(baseModelNames(), names, 'the HQ declares one (#241)');
   const stage = { shadows: 'off', staticCaster() {}, invalidateShadow() {}, dropCaster() {}, addMover: () => () => {} };
   const view = createBaseView(stage, level, new Map(names.map((n) => [n, model(n)])), { lod3 });
@@ -181,6 +182,12 @@ test('structure view: a Plant shows its lights, steam and lamp only while it fee
   assert.deepEqual([v.out.chimneys.length, v.shown('lights').length], [0, 3], 'remembered: lit as last seen, no steam');
   v.frame([{ ...plant, feeds: 2, built: 0.5 }]);
   assert.equal(v.shown('lights').length, 0, 'not while it rises');
+});
+
+test('structure view: the old loose rubble lies only round a ruin without a model of its own, not round the HQ\'s (base_view.js draws that ruin)', async () => {
+  const added = async (b) => { const v = await powerView(); v.frame([b]); const n = v.view.group.children.length; v.frame([{ ...b, ruin: true, hp: 0 }]); return v.view.group.children.length - n; };
+  assert.equal(await added(building('hq', { length: 12, width: 16, height: 3.6 })), 0);
+  assert.equal(await added(building('workshop', { length: 16, width: 22, height: 8 })), 1);
 });
 
 test('structure view: a Plant that falls sinks into its ruin inside one burst, its shadow with it; a ruin found later has no burst', async () => {

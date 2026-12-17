@@ -582,8 +582,14 @@ export function createCombatView(stage, level, opts = {}) {
     syncSoot(list) {
       for (let k = 0; k < list.length; k++) stampSoot(list[k].x, list[k].z, list[k].r);
     },
-    /** A building falls now (#255, ruin_fall.js `burst`): `s` a structure with its length, width and height. */
-    collapse(s) { markLanes(); emitCollapse(fx, s, groundAt(s.x, s.z), Math.random); lightNew(); },
+    /** A building falls now (#255, ruin_fall.js `burst`): `s` a structure with its length, width and height; with `blast` (a size, 1 a tank's) it also explodes, `lift` metres up. */
+    collapse(s) {
+      const y = groundAt(s.x, s.z);
+      markLanes();
+      emitCollapse(fx, s, y, Math.random);
+      if (s.blast) emitBlast(fx, 'destroyed', s.x, y + (s.lift ?? 1.6), s.z, y, Math.random, s.blast);
+      lightNew();
+    },
     /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
     setChimneys(list) { chimneys = list; },
     /** The Mules' torches (#241): tank_view.js `welds`, its own live list, given once. */

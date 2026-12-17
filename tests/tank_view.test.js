@@ -291,5 +291,5 @@ test('#238: with no lod3 declared the views ask for exactly the files they asked
   assert.deepEqual(tankModelNames().filter((n) => !n.endsWith('_lod3')), before, 'by default: the declared lod3 files come on top (src/render/model_files.js)');
   const withOne = tankModelNames({ units: ['heavy'], buildings: [] });
   assert.deepEqual(withOne.filter((n) => !before.includes(n)), ['units/heavy/heavy_lod3']);
-  assert.deepEqual(baseModelNames(), [1, 2, 3].map((l) => `buildings/base_hq/base_hq_lod${l}`), 'the HQ has an lod3 since #241');
+  assert.deepEqual(baseModelNames(), [...[1, 2, 3].map((l) => `buildings/base_hq/base_hq_lod${l}`), 'buildings/base_hq/base_hq_ruin_lod1', 'buildings/base_hq/base_hq_ruin_lod3'], 'the HQ has an lod3 since #241, a ruin since #255');
 });
