@@ -45,7 +45,7 @@ test('logos: 24 distinct emblems in a 6 x 4 grid, the defaults the anchor and th
   assert.deepEqual(DEFAULT_LOGOS.map((l) => l.colour), ['sky', 'white']);
 });
 
-test('logo colours: about eight, each with a name, a keyline it clears by 3.5 and a screen mark; off the selection, target, hazard and refused colours, also for colour-blind players', () => {
+test('logo colours: about eight, each with a keyline it clears by 3.5 and a screen mark; off the selection, target, hazard and refused colours, also for colour-blind players', () => {
   assert.ok(LOGO_COLOURS.length >= 7 && LOGO_COLOURS.length <= 9, `${LOGO_COLOURS.length} colours`);
   assert.equal(new Set(LOGO_COLOURS.map((c) => c.id)).size, LOGO_COLOURS.length);
   for (const c of LOGO_COLOURS) {

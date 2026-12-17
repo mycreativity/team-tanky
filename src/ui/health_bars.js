@@ -14,6 +14,7 @@
 // the chevrons with the bar itself hidden (unitBarInto: `bar` false; data-bar="off"). Units the receiver does not see have no slot at all.
 
 import { RULES } from '../sim/rules.js';
+import { TAG_TEXT } from './mule_ui.js';
 import { POWER_MODELS } from '../render/power_look.js';
 import { STRUCTURE_MODEL } from '../render/model_files.js';
 
@@ -30,11 +31,12 @@ export function barColour(fill) { return COLOURS[Math.round(Math.max(0, Math.min
 // The bar's box around its point (style.css .health-bar: left -15px, top -8px, 30 x 4 px).
 export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };
 // A ranked unit's box grows up over its chevrons (style.css .health-rank: 6 px a rank, 2 px above the bar), so they never cross the HUD either.
-const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top - 2 - 6 * r, height: BAR_BOX.height + 2 + 6 * r }));
+export const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top - 2 - 6 * r, height: BAR_BOX.height + 2 + 6 * r }));
 export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
-export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2 };
+export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3 };
+// The Bison clears its model top (3.89 m) by 0.31 m; the Beetle (3.92 m), Lynx (3.36 m) and Scorpion (3.97 m) get the same, rounded to 0.1 m (#256, tests/health_bar_heights.test.js).
 
 /**
  * Whether a tank {kind, hp} shows a bar, and how: null (at full health), or
@@ -100,9 +102,12 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     const rank = document.createElement('div'); // issue #169: the unit's chevrons, over the bar
     rank.className = 'health-rank';
     rank.appendChild(document.createElement('i'));
-    bar.appendChild(fill); bar.appendChild(prog); bar.appendChild(rank);
+    const tag = document.createElement('div'); // issue #236: "Paused" / "No power" under a building's bar (mule_ui.js buildingTag)
+    tag.className = 'health-tag';
+    tag.hidden = true;
+    bar.appendChild(fill); bar.appendChild(prog); bar.appendChild(rank); bar.appendChild(tag);
     element.appendChild(bar);
-    bars.push({ bar, fill, prog, rank, x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false, wide: false });
+    bars.push({ bar, fill, prog, rank, tag, tagText: '', x: NaN, y: NaN, f: -1, p: -1, tone: '', col: '', shown: false, r: '', off: false, wide: false });
   }
   parent.appendChild(element);
   // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
@@ -133,6 +138,8 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         if (it.tone !== b.tone) { b.tone = it.tone; b.bar.dataset.tone = it.tone; }
         const col = it.tone === 'repair' ? '' : barColour(it.fill); // the repair tone keeps its CSS colour
         if (col !== b.col) { b.col = col; b.fill.style.background = col; }
+        const tg = it.tag ? TAG_TEXT[it.tag] ?? '' : '';
+        if (tg !== b.tagText) { b.tagText = tg; b.tag.hidden = !tg; b.tag.textContent = tg; }
         const r = it.rank > 0 ? String(it.rank) : ''; // issue #169 (unitBarInto); a building's item has none
         if (r !== b.r) { b.r = r; if (r) b.bar.dataset.rank = r; else delete b.bar.dataset.rank; }
         const off = it.bar === false; // a ranked unit at full health: only its chevrons

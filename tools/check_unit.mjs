@@ -269,8 +269,8 @@ function unitRows(tree, id, must, add) {
   add('rules', 'track code', K.code >= 1 && K.code <= 15 && same.length === 1 ? 'ok' : 'WRONG', `${K.code}, 1 to 15, its own`);
   must('rules', `numbers in RULES.${id}`, !!R[id], at('src/sim/rules.js', new RegExp(R[id] ? `^ +${id}: \\{|^const ${id} =` : 'export const RULES =', 'm')));
   for (const t of ['cost', 'buildTime', 'vision']) must('rules', `RULES.${t}.${id}`, typeof R[t]?.[id] === 'number', at('src/sim/rules.js', new RegExp(`^  ${t}: \\{`, 'm')));
-  const gone = ['wreckOwn', 'wreckEnemy', 'repairRate', 'stealth', 'size'].filter((f) => typeof R[id]?.[f] !== 'number');
-  must('rules', 'its own wreck value, repair rate, stealth and size', !gone.length, at('src/sim/rules.js', /wreckOwn, wreckEnemy/), gone.join(', '));
+  const gone = ['wreckOwn', 'wreckEnemy', 'repairRate', 'stealth', 'size', 'push', 'weight'].filter((f) => typeof R[id]?.[f] !== 'number');
+  must('rules', 'its own wreck value, repair rate, stealth, size, push strength and weight', !gone.length, at('src/sim/rules.js', /wreckOwn, wreckEnemy/), gone.join(', '));
   rulesRows(tree, [...leaves(R[id], id), ...['cost', 'buildTime', 'vision'].map((t) => `${t}.${id}`)], must);
 
   must('screen', 'display name', !!m.names?.UNIT_NAMES[id], at('src/ui/names.js', /UNIT_NAMES =/), m.names?.UNIT_NAMES[id] ?? '');

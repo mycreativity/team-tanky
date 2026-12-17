@@ -41,7 +41,7 @@
 // {x, z} (centres) in the way, `reason` the first rule that refuses:
 //   - 'kind': no such kind, side or direction, or a point that is no number;
 //   - 'edge': off the level's grid;
-//   - 'start': a kind with `awayFromEnemy` (the HQ) within RULES.build.enemyStart metres of the enemy's start point;
+//   - 'start': a kind with `awayFromEnemy` (the HQ and the Plant) within RULES.build.enemyStart metres of the enemy's start point;
 //   - every nav cell within RULES.build.minGap of the footprint drivable now, else 'water' (nav.dry: fords and ponds; nav.sea: the sea and
 //     its beach), 'steep' (too steep or rock), 'blocked' (a prop, wreck or building) or 'unreachable' (not joined to the own home, homeRegion);
 //   - 'steep': more than RULES.build.maxTilt metres of ground height under the footprint (level.js baseGroundRange; the view levels a pad);
@@ -70,13 +70,13 @@ import { RULES, bodyRadiusOf } from './rules.js';
 import { creditKill } from './rank.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planStart } from './drive.js';
 import { baseOf, homeRegion, startRegion } from './match.js';
-import { navOf, reblockWrecks } from './salvage.js';
+import { navOf, reblockWrecks, salvageNav } from './salvage.js';
 import { addSoot } from './hq.js';
 import { refreshFellable } from './trees.js';
 import { clearTree } from './destruction.js'; // destruction.js imports circlesNear from here: safe, both are only used inside functions
 import { DOORS_OF, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
-import { seeCables } from './power.js';
+import { seeCables } from './power.js'; // power.js imports from here too: safe for the same reason
 import { seesTank, visibleTo } from './vision.js';
 import { baseDistance, baseGroundRange, isTreeKind, propColliders } from '../world/level.js';
 import { NAV_CELL, TANK_RADIUS, blockBases, blockCircle, cellIndex, cellsOnce, forEachCellInCircle, passChanges, regionAt, relabelRegions, relabelRegionsAfterOpening } from '../world/navgrid.js';
@@ -100,7 +100,7 @@ export const STRUCTURES = {
   // The Tank Works (issue #233): the Workshop's size and doors, with a tall stack (its model, #240, is 12.8 m high).
   tankWorks: { length: 14, width: 12, height: 12.8, cap: 1, needs: 'hq', vision: true, vital: true },
   // The Plant (issue #234): 5 x 5 squares, makes power (power.js), no doors. Never vital.
-  plant: { length: 10, width: 10, height: 9.8, cap: Infinity, needs: 'hq', vision: true },
+  plant: { length: 10, width: 10, height: 9.8, cap: Infinity, needs: 'hq', vision: true, awayFromEnemy: true },
   // The turrets (story 05, RULES.structure.gunTurret / rocketTurret): a 4 x 4 m base (tools/blender/kit/buildings.py), 3 m high; `group: 'turret'`
   // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never vital.
   gunTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true },
@@ -415,9 +415,9 @@ function outsideCells(nav, kind, fp) {
 }
 
 /** Whether `side` knows of structure `b`: its own, or seen. The page's structures have no `seen`: it only holds what its side knows. */
-const isKnown = (b, side) => b.side === side || (b.seen?.[side] ?? true);
+export const isKnown = (b, side) => b.side === side || (b.seen?.[side] ?? true);
 
-const knownGrids = new WeakMap(); // match -> [side 0's, side 1's] {key, nav}, the last grid knownTo made
+const knownGrids = new WeakMap(); // match -> [side 0's, side 1's] {key, nav, navS}, the last grid knownTo made, and the same without wrecks once asked for
 
 /**
  * The match as `side` knows it, for canPlace: `structures` without the enemy buildings it has not seen, and `nav` with the ground under
@@ -430,7 +430,7 @@ function knownTo(match, side) {
   const key = `${hidden.map((b) => b.id)}|${structures.length}|${nav.felled?.size}|${match.wrecks.map((w) => `${w.id}@${w.x},${w.z}`)}`;
   if (!knownGrids.has(match)) knownGrids.set(match, [null, null]);
   const grids = knownGrids.get(match);
-  if (grids[side]?.key === key) return { ...match, structures, nav: grids[side].nav };
+  if (grids[side]?.key === key) return { ...match, structures, nav: grids[side].nav, navS: null };
   const under = (list) => list.flatMap((b) => propsUnder(level, b).trees), kept = new Set(under(structures).map((t) => t.id));
   const trees = under(hidden).filter((t) => !kept.has(t.id) && !match.fallen?.has(t.id)), up = new Set(trees.map((t) => t.id));
   const felled = new Set([...(nav.felled ?? [])].filter((id) => !up.has(id)));
@@ -445,8 +445,25 @@ function knownTo(match, side) {
     return true;
   });
   relabelRegions(grid);
-  grids[side] = { key, nav: grid };
-  return { ...match, structures, nav: grid };
+  grids[side] = { key, nav: grid, navS: null };
+  return { ...match, structures, nav: grid, navS: null };
+}
+
+/** The grid without wrecks as `side` knows it (knownTo): what its cables are planned on. salvageNav's own when no building is hidden from it. */
+export function knownSalvageNav(match, side) {
+  const known = knownTo(match, side);
+  return known === match ? salvageNav(match) : knownGrids.get(match)[side].navS ??= salvageNav(known);
+}
+
+/** The buildings of `list` that block ground on the way `points` ([{x, z}]). */
+export function onWay(match, points, list) {
+  const { nav } = match, cells = new Set();
+  if (!list.length) return [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (nav.cell / 4)));
+    for (let k = 0; k <= n; k++) cells.add(cellIndex(nav, a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n));
+  }
+  return list.filter((b) => [...cells].some((o) => o >= 0 && blocksCell(nav, b, o)));
 }
 
 /** Whether building `b` blocks nav cell `o` (navgrid.js blockBases). */

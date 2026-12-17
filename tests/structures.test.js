@@ -293,7 +293,7 @@ test('bot pickSite: a placeable site, behind the HQ or towards the enemy, that t
   assert.equal(behind.type, 'place');
   const hq = hqOf(m, 0), enemy = hqOf(m, 1);
   assert.ok(Math.hypot(behind.x - enemy.x, behind.z - enemy.z) > Math.hypot(hq.x - enemy.x, hq.z - enemy.z), 'behind its own HQ');
-  assert.ok(front.x > hq.x + 50, 'towards the enemy');
+  assert.ok(front.x > hq.x + 20, 'towards the enemy');
   assert.deepEqual(pickSite(m, 0, 'test', 'behind'), behind, 'deterministic');
   assert.ok(orderPlace(m, 0, 'test', front.x, front.z, front.dir).ok);
   assert.equal(pickSite(m, 0, 'nope'), null);

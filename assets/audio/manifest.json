@@ -76,6 +76,15 @@
       "gain": 0.45
     },
     {
+      "name": "wreck_scrape",
+      "files": [
+        "wreck_scrape_a1.m4a",
+        "wreck_scrape_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.4
+    },
+    {
       "name": "miss_land",
       "files": [
         "miss_land_a1.m4a"

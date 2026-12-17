@@ -168,13 +168,14 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOf, topSpeedOf } from './rules.js';
+import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOf, topSpeedOf, pushesAll } from './rules.js';
 import { KINDS, armourOf, isIndirect, isManual, weaponOf } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, hqGap, targetOf } from './hq.js';
 import { damagePiece, isPieceId, nearestOnLine, pieceGap, pieceLine, pieceOf } from './power.js';
 import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
-import { dropTow, navOf, salvageable } from './salvage.js';
+import { canPushAny, pushNav } from './push.js';
+import { dropTow, driveNav, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
@@ -317,7 +318,7 @@ function softSteer(match, t) {
       const moved = t.pick.at ? Math.hypot(o.x - t.pick.x, o.z - t.pick.z) : Infinity;
       if (now - t.pick.time >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d)) && askPlan(match, t)) {
         if (planChase(match, t, o)) t.pick = { id: o.id, time: now, x: o.x, z: o.z, at: true };
-        else { dropPick(t, now); stopSoon(match.nav, t); }
+        else { dropPick(t, now); stopSoon(driveNav(match, t), t); }
       }
       return;
     }
@@ -326,7 +327,7 @@ function softSteer(match, t) {
   if (Math.hypot(t.x - home.x, t.z - home.z) <= 3 * ARRIVE) { if (!t.path) t.home = null; return; }
   if (t.path || now - (t.homeTry ?? -Infinity) < HOME_RETRY - EPS || !askPlan(match, t)) return;
   t.homeTry = now;
-  planRoute(match.nav, t, home.x, home.z); // a refused plan keeps `home`: it tries again
+  planRoute(pushesAll(t.kind) ? navOf(match, t) : match.nav, t, home.x, home.z); // a refused plan keeps `home`: it tries again
 }
 
 /** One tank's attack order (see the header). */
@@ -335,7 +336,7 @@ function follow(match, t) {
   if (!target) {
     const chasing = t.chase !== null;
     t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
-    if (chasing) stopSoon(match.nav, t);
+    if (chasing) stopSoon(driveNav(match, t), t);
     return;
   }
   const d = gap(target, t), range = effectiveRange(match, t, target);
@@ -348,17 +349,23 @@ function follow(match, t) {
     }
   } else if (t.chase && d - brakeDistance(t.speed, t.kind) <= range * CHASE_STOP) {
     t.chase = null;
-    stopSoon(match.nav, t);
+    stopSoon(driveNav(match, t), t);
   }
 }
 
 /**
  * Plans the chase of `target` with one route search (the caller has the budget): to the
  * tank's firing spot, or to the target itself, whichever first snaps to drivable ground in
- * the tank's region within effective range of the target. Neither: gives up the order.
+ * the tank's region within effective range of the target. Neither: gives up the order. A kind that pushes every wreck plans straight
+ * through them; another one that can push some does where there is no way round (push.js, issue #257).
  */
 function planChase(match, t, target) {
-  const { nav, level } = match, range = RULES[t.kind].range;
+  if (pushesAll(t.kind)) return planChaseOn(match, navOf(match, t), t, target);
+  return planChaseOn(match, match.nav, t, target) || (canPushAny(match, t) && planChaseOn(match, pushNav(match, t), t, target));
+}
+
+function planChaseOn(match, nav, t, target) {
+  const { level } = match, range = RULES[t.kind].range;
   const from = planStart(nav, t);
   const region = from ? regionAt(nav, from.x, from.z) : 0;
   const hTarget = sampleHeight(level, target.x, target.z);
@@ -379,13 +386,12 @@ function planChase(match, t, target) {
 
 /** An attack order's chase: plans the route, or gives the order up ('halted'). */
 function chase(match, t, target) {
-  const { nav } = match;
   if (planChase(match, t, target)) {
     t.chase = { x: target.x, z: target.z, time: match.time };
     return;
   }
   t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
-  stopSoon(nav, t);
+  stopSoon(driveNav(match, t), t);
   t.haltedAt = match.time;
   match.events.push({ type: 'halted', id: t.id });
 }
