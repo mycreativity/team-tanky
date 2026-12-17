@@ -25,15 +25,18 @@ Sculta is a tool, never a game dependency (GPL-3.0): nothing in `package.json`; 
 
 ## Files and levels of detail (#197, wiki `Art-Model-Files`)
 
+What must be there for a whole unit or building, how it is named and how good it must be: skill `build-units`. Every model gets four levels (owner, 17 December 2026).
+
 | Level | Use | File | Mask | Budget (triangles) |
 |---|---|---|---|---|
 | lod0 | hub screens before a match, ~800 px wide on a phone or tablet, turning camera | `assets/models/units/<id>/<id>_lod0.glb` | `<id>_lod0_mask.png`, 1024 px | `HUB_LIMITS` in `tanks.py` (16 000 for the Bison; for a new unit, propose a limit to the owner before you set it) |
-| lod1 | the match model | `<id>_lod1.glb` | `<id>_lod1_mask.png`, 512 px | `LIMITS[kind][0]` |
-| lod2 | far zoom | `<id>_lod2.glb` | uses lod1's mask | `LIMITS[kind][1]` |
-| lod3 | far zoom of a model that declares one (#238); then lod2 is the medium model | `<id>_lod3.glb` | uses lod1's mask | the limit in `LOD3` of `tools/blender/kit/model_files.py` |
+| lod1 | the match, near: on a phone up to 80 m from the camera | `<id>_lod1.glb` | `<id>_lod1_mask.png`, 512 px | `LIMITS[kind][0]` |
+| lod2 | the match, medium: 80 to 140 m | `<id>_lod2.glb` | uses lod1's mask, with its own part of it | `LIMITS[kind][1]`; about 40 % of near |
+| lod3 | the match, far: from 140 m | `<id>_lod3.glb` | uses lod1's mask, with its own part of it | the limit in `LOD3` of `tools/blender/kit/model_files.py`; at most 900 (large building 1000) |
 
-- Buildings: the same under `assets/models/buildings/<id>/`, limits in `buildings.py` / `base_hq.py`.
-- **A third level (lod3, #238):** a model has one only when it is declared in two places that `tests/model_files.test.js` keeps equal: `LOD3` in `src/render/model_files.js` (ids per group; the game then loads `lod1`, `lod2`, `lod3` as near, medium, far, and no request is made for a model that is not listed) and `LOD3` in `tools/blender/kit/model_files.py` (`"units/<id>"` or `"buildings/<id>"`: its triangle limit). Then `tanks.py`, `base_hq.py` and `buildings.py` also write and verify `<kind>_far3` (`tank_x_far3`, `base_hq_far3`, `workshop_far3`, `turret_gun_far3`) against that limit. The builders get `far` = 3 for it (any true `far` is the far shape until a builder checks `far == 3`); it is unwrapped into its own half of lod2's far mask region (`paint_mask.split_far`; lod2 gets the other half) and baked into lod1's mask. Switch distances: `props_layout.js` `lod3DistancesFor`, by size on screen (phone: 80 m and 140 m).
+- **Models made before #252 have no lod3 yet:** their lod2 is the far shape, used from 300 m (by size on screen with `?tanklod=screen`), and `LIMITS[kind][1]` is the far limit. When such a model gets its third level, that far shape becomes lod3 and lod2 is a new medium model with a higher limit. Build both with the kit and bake the mask again; never copy or rename the GLB: its UVs cover the whole far region of the mask, which lod2 and lod3 then share.
+- Buildings: the same under `assets/models/buildings/<id>/`, limits in `buildings.py` / `base_hq.py`, and a ruin model beside them (#255, see `build-units`).
+- **Declaring lod3 (#238):** the game loads an lod3 only when it is declared in two places that `tests/model_files.test.js` keeps equal: `LOD3` in `src/render/model_files.js` (ids per group; the game then loads `lod1`, `lod2`, `lod3` as near, medium, far, and no request is made for a model that is not listed) and `LOD3` in `tools/blender/kit/model_files.py` (`"units/<id>"` or `"buildings/<id>"`: its triangle limit). Then `tanks.py`, `base_hq.py` and `buildings.py` also write and verify `<kind>_far3` (`tank_x_far3`, `base_hq_far3`, `workshop_far3`, `turret_gun_far3`) against that limit. The builders get `far` = 3 for it (any true `far` is the far shape until a builder checks `far == 3`); it is unwrapped into its own half of the far mask region (`paint_mask.split_far`; lod2 gets the other half) and baked into lod1's mask. Switch distances: `lod3DistancesFor` in `src/render/props_layout.js`, by size on screen (phone: 80 m and 140 m).
 - Shared atlases: `assets/models/units/_shared/digits_lod0.png`, `digits_lod1.png`, `emblems.png`.
 - Buy pictures: `assets/ui/units/<id>.png`, `assets/ui/buildings/<id>.png`.
 - Paths come from `tools/blender/kit/model_files.py` (Python) and `src/render/model_files.js` (game). Do not build paths by hand.
@@ -78,6 +81,6 @@ Sculta is a tool, never a game dependency (GPL-3.0): nothing in `package.json`; 
 | Nested list comprehensions in Sculta-Pipe | Not supported: write `[..] + [..]` or two lists. |
 | `inst()` copies come out without material | Put `mat(...)` on the prototype. |
 | Part fails `--strict` | Fix it (overlapping boxes, booleans on lofts need care); `build.sh` keeps the old GLB and exits 1. |
-| Committing lod1/lod2 GLBs after a local rebuild | Blender drift; restore them unless the issue changes the match model. |
+| Committing lod1/lod2/lod3 GLBs after a local rebuild | Blender drift; restore them unless the issue changes the match model. |
 | Expecting Y up | Sculta is Z up; its GLB is Y up and the kit turns it back. |
 | Calling a mark "done" without looking at hub size | Render the close-up; thin marks vanish at lod0. |
