@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Headless screenshot of the page over the Chrome DevTools protocol (Node only, no packages).
-//   node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"] [--scale n] [--phone] [--profile dir] [--ua "<string>"]
+//   node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"] [--scale n] [--phone] [--profile dir] [--ua "<string>"] [--init "<js>"]
 // Usually through tools/screenshot.sh, which has the same arguments.
 //
 // Why not `chrome --screenshot --virtual-time-budget`: virtual time runs ahead while the page
@@ -42,6 +42,7 @@ const evalCode = flag('--eval');
 const scaleArg = flag('--scale');
 const profileArg = flag('--profile');
 const uaArg = flag('--ua');
+const initArg = flag('--init'); // js run in every document before its own scripts (Page.addScriptToEvaluateOnNewDocument)
 const boolFlag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
 const time = boolFlag('--time');
 const phone = boolFlag('--phone');
@@ -127,6 +128,7 @@ async function run() {
     ...(phone ? { screenWidth: width, screenHeight: height, screenOrientation: { type: 'landscapePrimary', angle: 90 } } : {}),
   });
   if (uaArg) await send('Emulation.setUserAgentOverride', { userAgent: uaArg });
+  if (initArg) await send('Page.addScriptToEvaluateOnNewDocument', { source: initArg });
   if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); // also (pointer: coarse)
   // A busy dev server sometimes drops a connection; when that hits one of the page's
   // modules the page never starts. So the page is loaded again (ATTEMPTS in all) when it
