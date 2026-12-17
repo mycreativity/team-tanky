@@ -14,7 +14,7 @@ import { fireShell } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch } from './helpers/hq.js';
+import { beside, hqMatch, hqOf } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let island;
@@ -103,9 +103,8 @@ test('damageReload: a kind with its own value reloads differently; without one i
 
 test('repairRate: a kind with its own value mends faster; without one it follows RULES.repair.rate', () => {
   const mended = () => {
-    const site = island.baseSites[0];
-    const m = hqMatch(island, buildNavGrid(island), { mode: 'duel', seed: 1 });
-    const t = createTank({ id: m.nextId++, side: 0, kind: 'light', x: site.x + 25, z: site.z, heading: 0 });
+    const m = hqMatch(island, buildNavGrid(island), { mode: 'duel', seed: 1 }), front = beside(hqOf(m, 0), 25);
+    const t = createTank({ id: m.nextId++, side: 0, kind: 'light', ...front, heading: 0 });
     t.hp = 20; m.tanks = [t];
     assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
     for (let i = 0; i < 60 / SIM_DT && !t.exit?.fix; i++) stepMatch(m);

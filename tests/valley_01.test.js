@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { propColliders, baseDistance, sampleHeight, sampleNormal } from '../src/world/level.js';
+import { propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
 import { MAX_SLOPE_TAN, TANK_RADIUS, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createTank, createTrackLog, leaveBlocked, planRoute, stepDrive } from '../src/sim/drive.js';
@@ -15,7 +15,6 @@ import { dropTow, towPoint } from '../src/sim/salvage.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { RULES } from '../src/sim/rules.js';
-import { checkSites } from '../tools/base_sites.mjs';
 import { checkLayout, context } from '../tools/scrap_layout.mjs';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
 import { spotsOf } from './helpers/spots.js';
@@ -84,9 +83,8 @@ test('valley_01: the level folder: 420 x 256 m, seen from behind the starts, a f
   assert.ok(level.bases.find((b) => b.kind === 'bay').x < level.bases.find((b) => b.kind === 'massif').x, 'side 0 in the west');
 });
 
-test('valley_01: breaks no rule of the level check, and its base sites pass tools/base_sites.mjs', () => {
+test('valley_01: breaks no rule of the level check', () => {
   assert.deepEqual(checkLevel(level, nav), []);
-  assert.deepEqual(checkSites(level, level.baseSites), []);
 });
 
 test('valley_01: units reach 9.6 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
@@ -101,7 +99,7 @@ test('valley_01: units reach 9.6 hectares and not a ramp more, both starts among
 });
 
 test('valley_01: the slopes alone close the field, without props or buildings, and still do when tanks climb 1.2', () => {
-  const bare = buildNavGrid({ ...level, props: [], baseSites: [] });
+  const bare = buildNavGrid({ ...level, props: [] });
   const limit = (tan) => { // the grid with nothing in the way but slopes over `tan`
     const n = { ...bare, speed: bare.speed.slice(), region: bare.region.slice() };
     for (let o = 0; o < n.speed.length; o++) n.speed[o] = Math.hypot(n.gx[o], n.gz[o]) <= tan ? 7 : 0;
@@ -156,8 +154,7 @@ test('valley_01: in the field everything but props, buildings and the bridge is 
   const solid = level.props.filter((p) => p.blocks).flatMap((p) => propColliders(p)), bad = [];
   forEachCell(nav, (o, x, z) => {
     if (!inBox({ x0: 45, x1: 415, z0: 45, z1: 250 }, x, z) || nav.region[o] === home) return;
-    if (inBox({ x0: 225, x1: 247, z0: 53, z1: 63 }, x, z) || level.baseSites.some((b) => baseDistance(b, x, z) <= TANK_RADIUS)
-      || solid.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + TANK_RADIUS)) return;
+    if (inBox({ x0: 225, x1: 247, z0: 53, z1: 63 }, x, z) || solid.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + TANK_RADIUS)) return;
     bad.push(`(${x}, ${z})`);
   });
   assert.ok(bad.length <= 10, `${bad.length} cells closed: ${bad.slice(0, 10)}`); // corners between the outline's spurs and the box

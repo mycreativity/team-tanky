@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid, regionAt } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
-import { drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
+import { baseOf, drainEvents, groupSlots, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { BODY_GRID, createBodyGrid, fillBodyGrid } from '../src/sim/body_grid.js';
 import { mulberry32 } from '../src/sim/rng.js';
@@ -107,7 +107,7 @@ const SCENES = {
     return m;
   },
   march() {
-    const b = Object.fromEntries(level.baseSites.map((s) => [s.side, s]));
+    const b = [0, 1].map((s) => baseOf(level, s));
     const toward = (from, to) => Math.atan2(to.z - from.z, to.x - from.x);
     const spot = (from, to) => ({ x: from.x + Math.cos(toward(from, to)) * 40, z: from.z + Math.sin(toward(from, to)) * 40 });
     const m = setUp(40, [spot(b[0], b[1]), spot(b[1], b[0])], [toward(b[0], b[1]), toward(b[1], b[0])]);

@@ -63,7 +63,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       selStructure = id;
       if (id !== null && selection.count()) { selection.clear(); showSelection(); }
     },
-    /** The buildings `side` knows of: its own, and the enemy's as `remembered()` gives them (story 14; without it: seen, and every ruin). */
+    /** The buildings `side` knows of: its own, and the enemy's as `remembered()` gives them (story 14; without it: seen). */
     get known() { return known; },
     /** The own Workshop's level (0 without a finished one), for the buy buttons. */
     wsLevel() { return own('workshop')?.level ?? 0; },
