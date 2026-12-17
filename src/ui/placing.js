@@ -161,7 +161,9 @@ export function createPlacing({ level, check }) {
         // the nearest side that is still inside the safe area (a button on the edge is passed on its inner side)
         const l = r.x0 >= s.x0 ? o.x - r.x0 : Infinity, rt = r.x1 <= s.x1 ? r.x1 - o.x : Infinity, u = r.y0 >= s.y0 ? o.y - r.y0 : Infinity, d = r.y1 <= s.y1 ? r.y1 - o.y : Infinity, m = Math.min(l, rt, u, d);
         if (m === Infinity) continue;
-        if (m === l) o.x = r.x0; else if (m === rt) o.x = r.x1; else if (m === u) o.y = r.y0; else o.y = r.y1;
+        // past the edge by the snapping to whole squares and the height of the ground (the centre is drawn on the terrain)
+        const pad = Math.min(40, view.squarePx * 0.5 + 14);
+        if (m === l) o.x = r.x0 - pad; else if (m === rt) o.x = r.x1 + pad; else if (m === u) o.y = r.y0 - pad; else o.y = r.y1 + pad;
         moved = true;
       }
       if (!moved) break;
