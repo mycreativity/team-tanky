@@ -49,4 +49,9 @@ test('the kit exporters write, limit and verify an lod3 for a declared model (ta
     assert.match(src, /has_lod3/, `${f} writes one only for a declared model`);
   }
   assert.match(kit('model_files.py'), /def lod3_limit/);
+  for (const f of ['tanks.py', 'base_hq.py', 'buildings.py']) {
+    const src = kit(f);
+    assert.match(src, /far3=/, `${f} bakes the lod3 into the mask`);
+    assert.match(src, /level_regions|split_far/, `${f} gives the lod3 its own part of the mask`);
+  }
 });

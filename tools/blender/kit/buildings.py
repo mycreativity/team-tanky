@@ -469,10 +469,9 @@ def built(far):
     """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap)."""
     if far not in _BUILT:
         size = MASK_SIZE["workshop"]
-        regions = paint_mask.regions(size)
         if far == 3 and "workshop" not in LOD3_MODELS:
             raise ValueError("workshop declares no lod3 (model_files.py LOD3)")
-        for f, region in zip((False, True) + ((3,) if "workshop" in LOD3_MODELS else ()), regions + regions[1:] * (1 if "workshop" in LOD3_MODELS else 0)):
+        for f, region in zip((False, True) + ((3,) if "workshop" in LOD3_MODELS else ()), paint_mask.level_regions(size, "workshop" in LOD3_MODELS)):
             b = _BUILT[f] = build(f)
             skip_unseen(b["base"], underside)
             # the annex roof's underside, its wall against the hangar's (inside both); the pennant in plain paint (no camo on a flag)
@@ -806,11 +805,10 @@ def turret_built(name):
         model = mf.building_base(name)
         rocket = model == "turret_rocket"
         size = MASK_SIZE[model]
-        regions = paint_mask.regions(size)
         has3 = model in LOD3_MODELS
         if name.endswith("_far3") and not has3:
             raise ValueError("%s declares no lod3 (model_files.py LOD3)" % model)
-        for far, region in zip((False, True) + ((3,) if has3 else ()), regions + regions[1:] * (1 if has3 else 0)):
+        for far, region in zip((False, True) + ((3,) if has3 else ()), paint_mask.level_regions(size, has3)):
             base = Geo()
             turret_base(base, far, rocket)
             head = (rocket_head if rocket else gun_head)(far)
@@ -1048,7 +1046,8 @@ def bake_masks(models):
     os.makedirs(SHOT_DIR, exist_ok=True)
     for model in models:
         size = MASK_SIZE[model]
-        img = paint_mask.bake_mask(model_geos(model, False), model_geos(model, True), model, mask_path(model), size)
+        img = paint_mask.bake_mask(model_geos(model, False), model_geos(model, True), model, mask_path(model), size,
+                                   far3=model_geos(model, 3) if model in LOD3_MODELS else ())
         paint_mask.write_preview(os.path.join(SHOT_DIR, model + "_mask_channels.png"), img, size)
 
 
