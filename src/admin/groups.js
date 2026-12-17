@@ -174,6 +174,7 @@ const E = {
   'structure.hq.firstBuildTime': 'Seconds the first HQ a side places takes to rise. Higher: a slower start.',
   'structure.hq.cost': 'Price of a new HQ after the old one fell. Higher: losing the HQ hurts more.',
   'structure.hq.buildTime': 'Seconds a new HQ takes to rise after the old one fell. Higher: the side is longer without Mules and units.',
+  'structure.hq.ruinHeight': 'Metres the ruin of an HQ stands high: lower shots are stopped by it, higher ones pass over. The broken walls and the fallen tower stand about this high, as high as the HQ itself counts.',
   'structure.workshop.hp': 'Health of the Workshop at level 1 (the upgrade adds structure.workshop.upgradeHp). The HQ has 1500. Higher: harder to raid.',
   'structure.workshop.cost': `Price of the Workshop, which makes the wheeled units (${U.buggy}, ${U.light}, ${U.mortar}, ${U.artillery}). The 150K of the start pays it at once. Higher: a later first unit.`,
   'structure.workshop.buildTime': 'Seconds a Mule works on the Workshop. Higher: a longer window to raid it.',

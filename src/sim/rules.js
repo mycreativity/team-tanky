@@ -148,7 +148,7 @@ export const RULES = {
   // `ruinHeight` (issue #255): metres a kind's ruin stands high, for the line of sight; a kind without one keeps its full height (sightBoxes).
   // The Plant (issue #234) makes power; see `power` below.
   structure: {
-    hq: { hp: 1500, firstCost: 0, firstBuildTime: 8, cost: 150000, buildTime: 20 },
+    hq: { hp: 1500, firstCost: 0, firstBuildTime: 8, cost: 150000, buildTime: 20, ruinHeight: 3.6 },
     workshop: { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20 },
     tankWorks: { hp: 900, cost: 200000, buildTime: 20, ruinHeight: 5.3 },
     plant: { hp: 500, cost: 100000, buildTime: 15, ruinHeight: 5.3 },

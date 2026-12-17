@@ -28,7 +28,7 @@ LOD3 = {"units/heavy": 800, "units/light": 800, "units/buggy": 500, "units/morta
 
 
 # The buildings with a ruin model of their own (#255): the twin of src/render/model_files.js RUINS.
-RUINS = ("tank_works", "plant", "turret_gun", "turret_rocket")
+RUINS = ("tank_works", "plant", "turret_gun", "turret_rocket", "base_hq")
 
 
 def ruin_name(ident, lod):

@@ -1534,6 +1534,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       cables.update(dt);
       yard.side = side; yard.build = finishedOf(match, side, 'hq')?.build ?? null; // the enemy's queue is not shown, as online
       bases.update(build.known, dt, doors, shown, yard); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
+      bases.dress(combat); // the fall of an HQ (#255)
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       shellsSeen.length = 0;

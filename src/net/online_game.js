@@ -683,6 +683,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       bases?.onEvents(events); // an HQ's shot snaps its launcher onto the target and kicks it
       yard.side = side; yard.build = build?.hq ?? null;
       bases?.update(structures, dt, doors, units, yard);
+      bases?.dress(combat); // the fall of an HQ (#255)
       structView.onEvents(events); // a turret's shot kicks its head
       const canBuild = seated() && state === 'playing' && !f.result;
       if (!canBuild && (spot.active || wantKind)) leavePlacement();

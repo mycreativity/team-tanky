@@ -382,6 +382,7 @@ test('a ruin with a model of its own stops the sight at its own height, other ru
   assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 12.8, 9.8, ...up]);
   for (const s of [ws, tw, plant, gun, rocket]) damageStructure(m, s, 1e5, null);
   assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 5.3, 5.3, 2.1, 2.5]);
+  assert.ok(RULES.structure.hq.ruinHeight <= STRUCTURES.hq.height, 'the HQ\'s ruin blocks no more than the HQ did');
 });
 
 test('the sandbox sleeps with a queue that has no power, and wakes for a mend', () => {

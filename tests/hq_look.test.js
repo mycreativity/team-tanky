@@ -117,3 +117,63 @@ test('base view: an HQ that rises has no flag, light or Mule yet and its doors a
   assert.equal(radar.rotation.y, at);
   assert.ok(meshesOf(view, 'lights').every((m) => m.visible), 'lit as last seen');
 });
+
+// #255: the HQ's ruin is a model of its own
+async function falling() {
+  const { ruinName } = await import('../src/render/model_files.js');
+  const { HQ_FALL } = await import('../src/render/base_view.js');
+  const level = fixtureLevel();
+  level.height.data.fill(0);
+  const hq = { id: 200000, side: 0, kind: 'hq', x: 100, z: 140, dir: 0, heading: 0.4, length: 12, width: 16, height: 3.6, hp: 1500, built: 1, ruin: false };
+  const box = (node) => { const g = new THREE.BoxGeometry(1, 1, 1); g.userData.node = node; return g; }, parts = (...names) => names.map((name) => ({ name, geometry: box(name), matrix: new THREE.Matrix4() }));
+  const models = new Map([...matchModelNames(BUILDINGS, 'base_hq').map((n) => [n, { name: n, parts: parts('base', 'flag', 'lights', 'gantry', 'new_mule', 'launcher', 'launcher_head') }]),
+    ...[1, 3].map((l) => [ruinName('base_hq', l), { parts: [{ name: 'base', geometry: box('ruin'), matrix: new THREE.Matrix4() }] }])]);
+  const movers = new Set(), casters = new Set(), bursts = [];
+  const view = createBaseView({ shadows: 'high', staticCaster: (m) => casters.add(m), dropCaster: (m) => casters.delete(m), invalidateShadow() {}, addMover: (o) => { movers.add(o); return () => movers.delete(o); } }, level, models);
+  const shown = (node) => { let n = 0; view.group.traverseVisible((o) => { if (o.isMesh && o.geometry.userData.node === node) n++; }); return n; };
+  const frame = (s, dt = 1 / 60) => { view.update([s], dt); view.dress({ collapse: (c) => bursts.push(c) }); };
+  return { hq, view, models, movers, casters, bursts, shown, frame, HQ_FALL, ruinName };
+}
+
+test('base view: an HQ that falls in sight comes down into its ruin in steps, with a burst at once and one where the tower lands; then only the ruin is left, still', async () => {
+  const v = await falling(), dead = { ...v.hq, ruin: true, hp: 0 };
+  v.frame(v.hq);
+  const standing = v.view.group.children[0].children[0];
+  v.view.onEvents([{ type: 'destroyed', id: v.hq.id }]);
+  v.frame(dead);
+  assert.equal(v.bursts.length, 1);
+  assert.ok(v.bursts[0].height > 10, 'dust up the whole tower, not the 3.6 m the rules count');
+  let y = standing.position.y, steps = 0;
+  for (let t = 0; t < v.HQ_FALL.drop + 0.1; t += 1 / 60) {
+    v.frame(dead);
+    assert.ok(v.shown('base') > 0 || v.shown('ruin') > 0);
+    assert.equal(v.shown('lights') + v.shown('new_mule'), 0);
+    assert.ok(standing.position.y <= y && y - standing.position.y < 0.5, 'never vanishes in one frame');
+    if (standing.position.y < y) { steps++; assert.ok(v.view.animating, 'the page keeps drawing'); }
+    y = standing.position.y;
+  }
+  assert.ok(steps > 60);
+  assert.equal(v.bursts.length, 2);
+  assert.equal(v.shown('base') + v.shown('flag') + v.shown('gantry'), 0);
+  assert.equal(v.shown('ruin'), 2);
+  assert.equal(v.movers.size, 0);
+  assert.equal(v.casters.size, 2, 'only the ruin casts');
+  assert.equal(v.view.animating, false);
+  v.view.update([]);
+  assert.equal(v.casters.size, 0);
+});
+
+test('base view: an HQ that is a ruin at first sight, or whose event was dropped, is the ruin at once without a burst; without the ruin model it is the burnt HQ', async () => {
+  const v = await falling(), dead = { ...v.hq, ruin: true, hp: 0 };
+  v.frame(dead);
+  assert.deepEqual([v.shown('base'), v.shown('ruin'), v.bursts.length], [0, 2, 0]);
+  const late = await falling();
+  late.frame(late.hq);
+  for (let t = 0; t < 0.5; t += 1 / 60) late.frame({ ...dead, memory: true });
+  assert.deepEqual([late.shown('base'), late.shown('ruin'), late.bursts.length], [0, 2, 0]);
+  v.models.delete(v.ruinName('base_hq', 3));
+  const old = createBaseView({ shadows: 'high', staticCaster() {}, dropCaster() {}, invalidateShadow() {}, addMover: () => () => {} }, fixtureLevel(), v.models);
+  old.update([dead]);
+  let burnt = 0; old.group.traverseVisible((o) => { if (o.isMesh && o.geometry.userData.node === 'base') burnt += o.material.userData.own.uChar.value; });
+  assert.equal(burnt, 3);
+});

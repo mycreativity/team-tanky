@@ -1,5 +1,5 @@
 // How a building becomes its ruin (#255): inside a burst of dust, so that no jump shows. Plain data and numbers, no three.js; made for
-// structure_view.js, which the power task (#234) wires it into together with the ruin models.
+// structure_view.js and, for the HQ, base_view.js.
 //
 // A ruin has a model of its own when model_files.js RUINS names it (ruinName near and far, ruinMaskName): drawn as it is, level, without uChar, sink,
 // tilt, RUIN_DARK or rubble props, one node `base`, the static caster. Near serves the near and the medium band, far the far one. Every other building, and one whose
@@ -32,7 +32,8 @@ export const ownRuin = (id, loaded = true) => loaded && hasRuin(id);
 const state = (ruin, standing, sink = 0, burst = false, falling = false) => ({ ruin, standing, sink, burst, falling });
 const STANDING = Object.freeze(state(false, true)), WAITING = Object.freeze(state(false, true, 0, false, true)), RUIN = Object.freeze(state(true, false));
 
-export function createFalls() {
+/** `times`: FALL's shape; base_view.js gives the HQ, the highest building, a longer `drop`. */
+export function createFalls(times = FALL) {
   const items = new Map(); // id -> {down: shown as a ruin, flip: when the list said ruin, start: when the burst began}
   const heard = new Map(); // id -> when its 'destroyed' event was played
   return {
@@ -47,14 +48,14 @@ export function createFalls() {
       if (it.start === null) {
         it.flip ??= t;
         const at = heard.get(s.id);
-        if (at !== undefined && t - at <= FALL.keep) { it.start = t; return state(false, true, 0, true, true); }
-        if (t - it.flip < FALL.wait) return WAITING;
+        if (at !== undefined && t - at <= times.keep) { it.start = t; return state(false, true, 0, true, true); }
+        if (t - it.flip < times.wait) return WAITING;
         it.down = true;
         return RUIN;
       }
-      const age = t - it.start, u = age / FALL.drop;
+      const age = t - it.start, u = age / times.drop;
       if (u >= 1) { it.down = true; heard.delete(s.id); return RUIN; }
-      return state(age >= FALL.show, true, u * u, false, true);
+      return state(age >= times.show, true, u * u, false, true);
     },
     reset() { items.clear(); heard.clear(); },
   };
