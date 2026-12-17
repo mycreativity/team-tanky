@@ -282,7 +282,7 @@ test('a cheaper preset: smaller pools and fewer particles per blast, of the same
 });
 
 test('soft kinds before SOLID_FROM, firm lumps after; columns are capped', () => {
-  assert.deepEqual(KINDS.slice(SOLID_FROM), ['dirt', 'metal', 'drop', 'spark']);
+  assert.deepEqual(KINDS.slice(SOLID_FROM), ['dirt', 'metal', 'drop', 'spark', 'weld']);
   const fx = createFx(), rand = mulberry32(26);
   for (let k = 0; k < COLUMN_MAX + 5; k++) emitBlast(fx, 'tank', k, 1, 0, 0, rand);
   assert.equal(fx.columns.live.reduce((a, b) => a + b, 0), COLUMN_MAX);

@@ -11,7 +11,7 @@ Taken from the commits that added the Lynx, Beetle, Scorpion, Hare, Workshop and
 | Third match level declared twice | `LOD3` in `src/render/model_files.js` and in `tools/blender/kit/model_files.py` |
 | Buy picture, 160 x 100 | `assets/ui/{units,buildings}/<id>.png` |
 | Sculta source with its GLB beside it | `tools/sculta/{units,buildings}/<id>/` |
-| Kit builder with a triangle limit per level | `tools/blender/kit/tanks.py`, `buildings.py` or `base_hq.py`; mask marks in `paint_mask.py` |
+| Kit builder with a triangle limit per level | `tools/blender/kit/tanks.py`, `buildings.py` or `power_buildings.py`; mask marks in `paint_mask.py` |
 | File sizes for the loading bar | `node tools/write_sizes.mjs` writes `assets/sizes.json` |
 | A limit and an admin text for every number in the rules | `LIMITS` in `src/sim/rules_limits.js`, `src/admin/groups.js` |
 | Sight | `RULES.vision` |

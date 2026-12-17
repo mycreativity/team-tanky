@@ -415,7 +415,7 @@ async function main() {
   // Their masks (camo, markings, wear) load with them, into the same map (maskName(UNITS, kind, 1); a missing one is null: plain paint),
   // and the unit numbers' digit atlas (model_files.js DIGITS_NAME; null: no numbers) and the emblem atlas (EMBLEMS_NAME, #111; null: no emblems).
   const tankModels = Promise.all([loadModels(tankModelNames()), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, [DIGITS_NAME, digits], [EMBLEMS_NAME, emblems]]));
-  const baseModels = Promise.all([loadModels(baseModelNames()), loadTankMasks(baseMaskNames())]).then(([m, masks]) => new Map([...m, ...masks])); // the HQs' model and paint mask
+  const baseModels = Promise.all([loadModels(baseModelNames()), loadTankMasks(baseMaskNames()), tankModels]).then(([m, masks, units]) => new Map([...m, ...masks, [EMBLEMS_NAME, units.get(EMBLEMS_NAME)]])); // the HQs' model and paint mask, and the emblems for their flags
   const kitModels = await models;
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
@@ -1331,6 +1331,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     return 'light';
   };
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
+  combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
@@ -1348,6 +1349,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const isSeen = (u) => seesTank(match, side, u); // a revealed Scorpion too (story 01)
   const shellsSeen = []; // the shells in flight the player may see, reused every frame
   const tanksSeen = []; // the tanks the player may see, reused every frame (hurt smoke)
+  const yard = { side: 0, build: null }; // bases.update: the own HQ's build record
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
   // Fog memory (story 14, sim/fog_memory.js): what the page's side last saw under the fog, as the server keeps it online.
@@ -1530,7 +1532,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       cableFeed.update(cableRuns);
       cables.update(dt);
-      bases.update(build.known, dt, doors, shown); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
+      yard.side = side; yard.build = finishedOf(match, side, 'hq')?.build ?? null; // the enemy's queue is not shown, as online
+      bases.update(build.known, dt, doors, shown, yard); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       shellsSeen.length = 0;

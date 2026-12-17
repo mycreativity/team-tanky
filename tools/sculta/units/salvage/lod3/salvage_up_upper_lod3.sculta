@@ -1,0 +1,2 @@
+# The Mule's upgrade, the sleeve round an upper arm (#241), far: the near one is lod1/salvage_up_upper.sculta.
+p3_sleeve = extrude2d([(-0.2, 0.1), (0.22, 0.04), (0.46, 1.02), (-0.02, 1.08)], -0.26, 0.26) | rot(90, 0, 0) | mat("p3_arm", color=(0.66, 0.53, 0.25))

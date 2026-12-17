@@ -165,6 +165,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
+  combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
@@ -450,6 +451,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let events = [], newMatch = false, matchT = 0; // the last frame's, for the edge markers
   let money = [0, 0];
   let build = null; // the own side's build queues by building (online_view.js)
+  const yard = { side: 0, build: null }; // bases.update: the own HQ's build record
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, levels: {} }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
   const known = { structures: [], cables: [] }; // the known buildings and runs of cable as structures.js and power.js read them from a match
@@ -679,7 +681,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       cables.update(dt);
       structView.setPlanned(plannedFootprints(f.planned, f.result)); // the own ordered places no Mule has begun; the server tells the own side's only
       bases?.onEvents(events); // an HQ's shot snaps its launcher onto the target and kicks it
-      bases?.update(structures, dt, doors, units);
+      yard.side = side; yard.build = build?.hq ?? null;
+      bases?.update(structures, dt, doors, units, yard);
       structView.onEvents(events); // a turret's shot kicks its head
       const canBuild = seated() && state === 'playing' && !f.result;
       if (!canBuild && (spot.active || wantKind)) leavePlacement();
