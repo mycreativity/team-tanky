@@ -115,7 +115,7 @@ import { upgradeCostAt } from '../sim/structures.js';
 import { createPlacing, orderState, powerKey } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
-import { MAX_IDS } from './protocol.js';
+import { MAX_IDS, decodePlanned } from './protocol.js';
 import { STRUCTURES, everHq, footprint, capCount, canPlace, capOf, finishedOf, frontDir, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
@@ -199,7 +199,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let plannedFrom = null, plannedFps = NO_STRUCTURES;
   const plannedFootprints = (list, result) => {
     if (!list || result) return NO_STRUCTURES;
-    if (list !== plannedFrom) { plannedFrom = list; plannedFps = list.map(([kind, x, z, dir]) => ({ kind, ...footprint(level, kind, x, z, dir) })); }
+    if (list !== plannedFrom) { plannedFrom = list; plannedFps = decodePlanned(level, list); }
     return plannedFps;
   };
   function shapedStructures(list) {
@@ -736,7 +736,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         let again = gridChanged;
         if (nowS() - powerAt >= POWER_EVERY) { // a Plant came, a cable was cut: the outline's cable again
           powerAt = nowS();
-          const key = powerKey(cablesSeen, structures, side, plannedFps.length);
+          const key = powerKey(cablesSeen, structures, side, plannedFps);
           if (key !== powerSeen) { powerSeen = key; again = true; }
         }
         if (again) { gridChanged = false; spot.recheck(); }

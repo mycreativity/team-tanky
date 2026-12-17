@@ -129,7 +129,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let routes = {};
   let money = [0, 0];
   let rate = [0, 0];
-  let planned = []; // the own ordered, not yet begun buildings [kind, x, z, dir] (protocol 13), the newest message's
+  let planned = []; // the own ordered, not yet begun buildings [kind, x, z, dir, from] (protocol.js `planned`), the newest message's
   let build = null; // the own side's build queues (protocol.js), the newest snapshot's
   let time = null;
   let lastT = null; // the newest match time received
