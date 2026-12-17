@@ -23,7 +23,7 @@ const AHEAD = 12; // metres in front of the Mule (or the start point) the outlin
 export function createSandboxBuild({ level, structView, cues, match, side, wake, selection, showSelection, requestRender = () => {}, remembered = null }) {
   let selStructure = null, clock = 0, env = null;
   const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(match(), side(), kind, x, z, dir, { connect }) });
-  const screen = createPlaceScreen(spot, structView);
+  const placeScreen = createPlaceScreen(spot, structView);
   const known = [], _card = { state: 'ready', note: '' }, _hurt = [];
   const maxOf = (kind, k) => structureMaxHp(k);
   const liveOfKind = (kind) => capCount(match().structures, side(), kind); // counts the whole cap group (both turret kinds)
@@ -147,7 +147,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (!playing() && spot.active) leave();
       if (!playing()) selStructure = null;
       structView?.setGhost(spot.active ? spot.fp : null, s);
-      screen.frame(clock, env, buildMode);
+      placeScreen.frame(clock, env, buildMode);
       buildMode?.update({ open: api.menu() === 'hq', placing: spot.kind, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },
     /** Health bar slots for the known buildings (damaged, building up, upgrading) via `place(s) -> slot | null`. */

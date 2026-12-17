@@ -846,7 +846,21 @@ async function main() {
     return raycastLevel(level, ray.origin, ray.dir, RAY_MAX) || (fallback ? rig.focusPlanePoint(x, y, size.width, size.height) : null);
   };
 
+  // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
+  // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
+  const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 };
+  const placeEnv = {
+    get width() { return size.width; }, get height() { return size.height; },
+    safe: { x0: 24, y0: 64, x1: 0, y1: 0 },
+    project(x, y, z, out) { _pe.x = x; _pe.y = y; _pe.z = z; if (!projectInto(rig.camera, _pe, size, _ps)) return false; out.x = _ps.x; out.y = _ps.y; return true; },
+    ground: (x, y) => groundPoint(x, y, false),
+  };
+  const placeSafe = () => { const s = placeEnv.safe; s.x1 = size.width - 24; s.y1 = size.height - 24; return placeEnv; };
   const gestures = createGestures({
+    claim: (x, y, type, t) => !!play?.placeDown && (placeSafe(), play.placeDown(x, y, type, t / 1000)),
+    onClaim(phase, x, y, t) {
+      if (phase === 'move') { play.placeMove(x, y, t / 1000); requestRender(); } else { play.placeUp(); requestRender(); }
+    },
     onPan(dx, dy) {
       glide.on = false;
       rig.panByPixels(dx, dy, size.width, size.height);
@@ -908,6 +922,7 @@ async function main() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
       const k = e.key.toLowerCase();
       if (k === 'h' || k === 'w') { audio.unlock(); play.openMenu(k === 'h' ? 'hq' : 'workshop'); }
+      else if (k === 'r') play.buildTurn?.(); // #235: a quarter turn while placing
       else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
       else return;
       requestRender();
@@ -918,7 +933,9 @@ async function main() {
         onPick(kind) { play.buildPick(kind); requestRender(); },
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
+        onTurn() { play.buildTurn(); requestRender(); },
       });
+      play.env = placeSafe();
     }
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
@@ -1387,6 +1404,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     buildPick(kind) { build.pick(kind); },
     buildConfirm() { return build.confirm(); },
     buildCancel() { build.cancel(); },
+    buildTurn() { build.turn(); },
+    placeDown: (x, y, type, t) => build.placeDown(x, y, type, t),
+    placeMove: (x, y, t) => build.placeMove(x, y, t),
+    placeUp: () => build.placeUp(),
+    set env(e) { build.env = e; },
     /** The options bar's Upgrade (story 06). */
     upgrade() { return build.upgrade(); },
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
@@ -1463,11 +1485,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) drawn.push(g); // drawn only, never tapped or counted
       tanks.update(drawn, alpha, view);
       tanks.setWrecks(wrecksShown());
-      build.frame(dt, play.buildMode, (g) => { // the buildings, placement mode, the sheet; [✓] beside the ghost
-        if (!camera || !size) return null;
-        _p.x = g.x; _p.y = sampleHeight(level, g.x, g.z) + g.height / 2; _p.z = g.z;
-        return projectInto(camera, _p, size, _s) ? { x: _s.x, y: _s.y } : null;
-      }, doorWanted(shown, doors));
+      build.frame(dt, play.buildMode, doorWanted(shown, doors)); // the buildings, placement mode (its screen is play.env), the sheet
       bases.update(build.known, dt, doors, shown); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
@@ -1719,7 +1737,7 @@ function shadowRadius(rig, size) {
 function bindPointerEvents(el, gestures) {
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
-    gestures.pointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp, e.shiftKey);
+    gestures.pointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp, e.shiftKey, e.pointerType);
   });
   el.addEventListener('pointermove', (e) => gestures.pointerMove(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointerup', (e) => gestures.pointerUp(e.pointerId, e.clientX, e.clientY, e.timeStamp));
