@@ -127,6 +127,7 @@ const DOUBLE_TAP_MS = 350;
 const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
 const AHEAD = 12; // metres in front of the own Mule (or the start point) the outline first appears (#235)
+const POWER_EVERY = 0.15; // seconds between looks at what the cable of an outline depends on
 const NO_SHAPE = { length: 8, width: 8, height: 4 }; // a kind this page does not know (an older page): drawn as a box of this size
 
 const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
@@ -301,7 +302,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   const seated = () => side === 0 || side === 1;
-  let cablesSeen = 0, powerSeen = ''; // counts the cable lists the server sent; placing.js powerKey of the last check (issue #234)
+  let cablesSeen = 0, powerSeen = '', powerAt = 0; // counts the cable lists the server sent; placing.js powerKey of the last check (issue #234)
   let fromStart = false; // the start screen was up when the match began: the camera glides to the base (task 13), it does not jump
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
@@ -693,8 +694,13 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       structView.setGhost(spot.active ? spot.fp : null, side ?? 0);
       if (spot.active) {
-        const key = powerKey(cablesSeen, structures, side, plannedFps.length); // a Plant came, a cable was cut: the outline's cable again
-        if (gridChanged || key !== powerSeen) { gridChanged = false; powerSeen = key; spot.recheck(); }
+        let again = gridChanged;
+        if (nowS() - powerAt >= POWER_EVERY) { // a Plant came, a cable was cut: the outline's cable again
+          powerAt = nowS();
+          const key = powerKey(cablesSeen, structures, side, plannedFps.length);
+          if (key !== powerSeen) { powerSeen = key; again = true; }
+        }
+        if (again) { gridChanged = false; spot.recheck(); }
       }
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(nowS(), penv, play.buildMode);

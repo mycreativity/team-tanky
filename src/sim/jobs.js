@@ -238,7 +238,9 @@ export function orderBuild(match, side, ids, kind, x, z, dir = 0) {
  * Whether there is power for a building of `kind` of `side` on footprint `fp` once all it ordered stands: power.js spareFor ({ok, a, spare}). A Plant and the
  * HQ need none.
  */
-export const powerFor = (match, side, kind, fp) => spareFor(match, side, kind, fp, plannedOf(match, side).map((j) => ({ ...j, from: j.cable?.a ?? null })));
+export const powerFor = (match, side, kind, fp) => spareFor(match, side, kind, fp, orderedOf(match, side));
+/** What `side` ordered and not started, as spareFor and cablePreview want it: with `from`, the building a job under way lays its cable from. */
+export const orderedOf = (match, side) => plannedOf(match, side).map((j) => ({ ...j, from: j.cable?.a ?? null }));
 
 /** Puts `job` before the first job of `t` when that one only waits, else behind all. */
 function putFirst(t, job) {
