@@ -188,8 +188,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 8 (issue #169): the tank tuple ends with the unit's rank and the event 'rank' tells its side of a rank-up; a page of 7 would show no chevrons.
  * 9 (issue #231): the Scorpion no longer takes a target: the 'fire' order and the events 'fireLost' and 'fireEnded' are gone, a route's `fire` is
  * replaced by `wait`, and its range is 150 m; a page of 8 would still show the aiming view and send orders the server no longer knows.
+ * 10 to 14: base building (#224). 15 (#268): the player journey's messages (src/net/journey_protocol.js); nothing here changed, but a
+ * journey page of before has no server to talk to.
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 15;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
