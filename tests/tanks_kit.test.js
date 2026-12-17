@@ -330,9 +330,9 @@ test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (
   assert.ok(Math.abs(up - RULES.artillery.muzzleHeight) <= 0.2, `height ${up.toFixed(2)} m, RULES ${RULES.artillery.muzzleHeight}`);
 });
 
-test('tanks: every tank model uses only _PART 0..6; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the player\'s colour (6: the Hare\'s pennant, the accents of the kinds made since #241)', () => {
+test('tanks: every tank model uses only _PART 0..7; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the player\'s colour (6: the Hare\'s pennant, the accents of the kinds made since #241), marked metal (7: the Mule\'s rims)', () => {
   for (const kind of Object.keys(KINDS)) for (const name of [modelName(UNITS, kind, 1), modelName(UNITS, kind, 2)]) {
-    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6].includes(p), `${name} _PART ${p}`);
+    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6, 7].includes(p), `${name} _PART ${p}`);
     assert.equal(model(name).parts.has(6), kind === 'buggy' || !!KINDS[kind].accent, `${name}: _PART 6 on the Hare's pennant and on the kinds with accents`);
   }
   for (const name of [modelName(UNITS, 'salvage', 1), modelName(UNITS, 'salvage', 2)]) {
@@ -355,10 +355,10 @@ test('tanks: no faction models are left', () => {
   }
 });
 
-test('base: base_hq (near and far) is the base node plus the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint BASE_HQ, near and far boxes alike', () => {
+test('base: base_hq (near and far) has its nodes (the yard\'s gantry and new Mule, the radar, the flag, near its doors), the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint BASE_HQ, near and far boxes alike', () => {
   const near = model(modelName(BUILDINGS, 'base_hq', 1)), far = model(modelName(BUILDINGS, 'base_hq', 2));
-  for (const [name, m, limit] of [[modelName(BUILDINGS, 'base_hq', 1), near, 5250], [modelName(BUILDINGS, 'base_hq', 2), far, 700]]) {
-    assert.deepEqual(Object.keys(m.nodes).sort(), ['base', 'launcher', 'launcher_head'], `${name} nodes`);
+  for (const [name, m, limit] of [[modelName(BUILDINGS, 'base_hq', 1), near, 8000], [modelName(BUILDINGS, 'base_hq', 2), far, 3000]]) {
+    assert.deepEqual(Object.keys(m.nodes).sort(), ['base', ...(m === near ? ['door_build', 'door_repair', 'door_salvage'] : []), 'flag', 'gantry', 'launcher', 'launcher_head', 'new_mule', ...(m === near ? ['opening_repair'] : []), 'radar'], `${name} nodes`);
     assert.equal(m.nodes.launcher_head.parent, 'launcher', `${name}: the head tips on the launcher`);
     assert.equal(m.materials, 1, `${name} materials`);
     assert.equal(m.textures, 0, `${name} textures`);

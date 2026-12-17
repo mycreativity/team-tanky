@@ -291,5 +291,5 @@ test('#238: with no lod3 declared the views ask for exactly the files they asked
   assert.deepEqual(tankModelNames({ units: [], buildings: [] }), before);
   const withOne = tankModelNames({ units: ['heavy'], buildings: [] });
   assert.deepEqual(withOne.filter((n) => !before.includes(n)), ['units/heavy/heavy_lod3']);
-  assert.deepEqual(baseModelNames({ baseSites: [{}] }), ['buildings/base_hq/base_hq_lod1', 'buildings/base_hq/base_hq_lod2']);
+  assert.deepEqual(baseModelNames({ baseSites: [{}] }), [1, 2, 3].map((l) => `buildings/base_hq/base_hq_lod${l}`), 'the HQ has an lod3 since #241');
 });

@@ -773,8 +773,8 @@ def _salvage_marks(p, n, part, texel):
             return EDGE_G
         if abs(abs(y) - 0.26) < 0.028:
             return NONE_G
-        pitch = max(0.1, 2.4 * texel)
-        return HAZARD_G if ((z - 0.86) / pitch) % 1.0 < 0.56 else EDGE_G
+        pitch = max(0.14, 3.2 * texel)
+        return HAZARD_G if ((z - 0.86) / pitch) % 1.0 < 0.62 else EDGE_G
     if n.x > 0.3 and x > 2.2 and z > 1.3:  # the front plates: the seam under the windscreen, the bolts along the waist
         if abs(z - 1.72) < w * 0.8 and abs(y) < 1.3:
             return LINE_G
