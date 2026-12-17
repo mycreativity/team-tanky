@@ -4,6 +4,7 @@
 .jk-row > h3 { width: 100%; margin: 0; font-size: var(--text-s); color: var(--j-dim); }
 .jk-row figure { margin: 0; }
 .jk-row figcaption { margin-top: 8px; font-size: var(--text-xs); color: var(--j-dim); }
+.jk-wide { margin-inline: -24px; } .jk-wide > h3 { padding-inline: 24px; } /* a whole screen: the page's full width, and smaller when that is not enough (kit_page.js) */
 .jk-stage { position: relative; flex: none; overflow: hidden; transform: translateZ(0); }
 .jk-unsafe { position: absolute; inset: 0; border: solid rgba(var(--alert-rgb), 0.22); border-width: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); pointer-events: none; }
 .jk-rack { display: flex; gap: 6px; padding: 8px; }

@@ -1,6 +1,7 @@
 // The DOM side of the router (#267): screens, dialogs and sheets as layers in #journey, the keyboard's focus, and the hangar behind them.
 
 export function createView({ root, store, stage = null }) {
+  let from = null; // what had the focus before the dialog that has just gone
   const layer = (kind) => root.querySelector(kind === 'screen' ? '.j-screens' : '.j-over');
   return {
     add(entry) {
@@ -22,9 +23,13 @@ export function createView({ root, store, stage = null }) {
         stage?.frame(entry.module.stage.frame ?? 'hub');
         stage?.quiet(!!entry.module.stage.quiet);
       }
-      if (entry.focus) entry.focus.focus({ preventScroll: true }); // back from a dialog: where the player was
-      else if (entry.kind !== 'screen') { entry.from = document.activeElement; el.tabIndex = -1; el.focus({ preventScroll: true }); }
-      entry.focus = null;
+      const active = document.activeElement;
+      if (fresh && entry.kind !== 'screen') entry.from = active;
+      const back = entry.focus ?? from;
+      entry.focus = from = null;
+      if (active && active !== document.body && !root.contains(active)) return; // the install guide, the page's own notices
+      if (back?.isConnected && el.contains(back)) back.focus({ preventScroll: true }); // where the player was
+      if (!el.contains(document.activeElement)) { el.tabIndex = -1; el.focus({ preventScroll: true }); } // a new screen: its name is read, Tab starts in it
     },
     hide(entry) {
       if (entry.hidden) return;
@@ -34,8 +39,9 @@ export function createView({ root, store, stage = null }) {
     },
     remove(entry) {
       entry.screen.el.remove();
-      if (entry.from?.isConnected) entry.from.focus({ preventScroll: true });
-      if (entry.kind !== 'screen') root.classList.remove('has-over');
+      if (entry.kind === 'screen') return;
+      from = entry.from ?? null; // show() of what is under it gives it back: until then that is inert
+      root.classList.remove('has-over');
     },
   };
 }

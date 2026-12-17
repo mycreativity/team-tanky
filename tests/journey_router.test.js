@@ -30,7 +30,7 @@ function setup(over = {}) {
     },
   }));
   const view = { add() {}, show: (e, top) => { e.hidden = false; shown.add(e.route); e.top = top; }, hide: (e) => { e.hidden = true; shown.delete(e.route); }, remove: (e) => shown.delete(e.route) };
-  const router = createRouter({ history, onPop: history.onPop, load, view, onError: (err, route) => errors.push(route) });
+  const router = createRouter({ history, onPop: history.onPop, load, view, onError: (err, route, part) => errors.push(`${route} ${part}`) });
   return { history, log, shown, screens, router, errors };
 }
 
@@ -240,7 +240,16 @@ test('back while a screen still loads: it never shows; files that cannot be had 
   assert.equal(await opened, false);
   assert.deepEqual(router.stack, ['hangar']);
   assert.equal(await router.open('gone'), false); await settle();
-  assert.deepEqual(errors, ['gone']);
+  assert.deepEqual(errors, ['gone files']);
+  assert.deepEqual(router.stack, ['hangar']);
+  assert.equal(history.at, 0);
+});
+
+test('a screen that throws leaves no step and says that it is the screen', async () => {
+  const { router, history, errors } = setup({ load: async (route) => ({ route, kind: 'screen', create() { if (route === 'bad') throw new Error('a fault'); return { el: route }; } }) });
+  await router.start('hangar');
+  assert.equal(await router.open('bad'), false); await settle();
+  assert.deepEqual(errors, ['bad screen']);
   assert.deepEqual(router.stack, ['hangar']);
   assert.equal(history.at, 0);
 });

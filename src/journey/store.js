@@ -20,8 +20,18 @@
 
 const KEY = 'tanky.player';
 
+const isNumber = Number.isFinite, isText = (v) => typeof v === 'string', isList = (v) => Array.isArray(v) && v.every(isText);
+const hasAll = (o, keys, is) => !!o && typeof o === 'object' && keys.every((k) => is(o[k]));
+
+/** Whether `p` has every field of a Player that a screen reads (src/net/journey_protocol.js): one kept by an older page may miss one. */
+export const isPlayer = (p) => hasAll(p, ['rev', 'rp', 'rank', 'parts'], isNumber) && hasAll(p, ['name', 'setup', 'sticker', 'camo'], isText)
+  && (isText(p.id) || isNumber(p.id)) && hasAll(p, ['units', 'stickers', 'camos'], isList)
+  && Array.isArray(p.loadout) && p.loadout.length === 6 && p.loadout.every((k) => k === null || isText(k))
+  && hasAll(p.stats, ['battles', 'won', 'destroyed', 'parts'], isNumber) && Array.isArray(p.lastParts) && p.lastParts.every(isNumber)
+  && hasAll(p.news, ['loadout', 'look'], (v) => typeof v === 'boolean') && 'account' in p;
+
 const readPlayer = (storage) => {
-  try { const p = JSON.parse(storage?.getItem(KEY) ?? 'null'); return p && typeof p === 'object' && Array.isArray(p.loadout) ? p : null; } catch { return null; }
+  try { const p = JSON.parse(storage?.getItem(KEY) ?? 'null'); return isPlayer(p) ? p : null; } catch { return null; }
 };
 
 export function createStore({ storage = null, initial = {} } = {}) {

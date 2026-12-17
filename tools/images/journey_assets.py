@@ -158,7 +158,7 @@ def camos():
 
 def scenes():
     save(load('hangar-4', os.path.join(ROOT, 'art', 'hub', 'img')).convert('RGB'), 'hangar', 80)
-    for name in ('end-victory', 'end-defeat', 'match-start', 'match-wide'):
+    for name in ('end-victory', 'end-defeat', 'match-wide'): # J09a, J09b (#281); J07 (#279) and J09c (#281)
         save(load(name).convert('RGB'), name, 72)
 
 

@@ -5,12 +5,17 @@ import { rankInfo } from '../../data/ranks.js';
 
 export default {
   route: 'hangar', kind: 'screen', css: new URL('./hangar.css', import.meta.url).href, stage: { frame: 'hub', quiet: false },
-  create({ router, battle }) {
+  create({ router, battle, retry }) {
     const el = h('section', { class: 'hangar', 'aria-label': 'Hangar' });
     return {
       el,
       refresh({ player, conn, busy }) {
-        if (!player) { el.replaceChildren(); return; }
+        if (!player) { // the first visit, before the server has answered; without a connection this is the first screen (#273 makes J00c)
+          el.replaceChildren(h('div', { class: 'j-safe' }, h('div', { class: 'hangar-none' },
+            h('p', {}, conn === 'offline' ? 'The game needs a connection to start.' : conn === 'maintenance' ? '' : 'Opening the hangar…'),
+            conn === 'offline' ? plate({ label: 'Try again', onTap: () => retry?.() }) : '')));
+          return;
+        }
         const offline = conn !== 'online';
         const look = plate({ label: 'Change look', icon: glyph('brush', 20), onTap: () => router.open('look') });
         if (player.news.look) look.append(badge());

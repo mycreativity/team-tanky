@@ -128,6 +128,7 @@
 .tab[aria-selected="true"] { background: var(--on-glass); color: var(--j-ink); }
 .tab:is(:active, .is-pressed):not(:disabled) { filter: brightness(0.8); }
 .tab:disabled { color: var(--j-tank-off); }
+[data-journey-ui] [tabindex="-1"]:focus-visible { outline: none; } /* a whole screen or dialog that got the focus (view.js) */
 [data-journey-ui] .tab:is(:focus-visible, .is-focus) { outline-offset: -4px; outline-color: currentColor; } /* inside: the shape cuts off what is outside */
 
 /* ---- Tiles. The whole tile is the button; the (i) has a touch area of its own over the corner. */

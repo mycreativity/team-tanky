@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, followLink } from '../src/journey/store.js';
+import { createStore, followLink, isPlayer } from '../src/journey/store.js';
 import { createActions } from '../src/journey/actions.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { ROOKIE, COMMANDER, STATES } from '../src/journey/debug/states.js';
 import { RANKS, rankInfo } from '../src/journey/data/ranks.js';
+import { openPlayers } from '../server/journey/players.js';
+import { toPlayer } from '../server/journey/ask.js';
 import { existsSync } from 'node:fs';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
@@ -118,6 +120,17 @@ test('the last player is kept on the device, without the open changes', async ()
   assert.equal(next.get().conn, 'connecting');
   storage.setItem('tanky.player', '{broken');
   assert.equal(createStore({ storage }).get().player, null);
+});
+
+test('a kept player that misses a field a screen reads is dropped', async () => {
+  const players = await openPlayers(':memory:');
+  const real = JSON.parse(JSON.stringify(toPlayer(players.create({ token: 'a_token_for_this_test', name: 'Marten', setup: 'look' }).player)));
+  players.close();
+  const kept = (p) => { const storage = memory(); storage.setItem('tanky.player', JSON.stringify(p)); return createStore({ storage }).get().player; };
+  for (const p of [real, ROOKIE, COMMANDER]) { assert.ok(isPlayer(p)); assert.deepEqual(kept(p), JSON.parse(JSON.stringify(p))); }
+  for (const field of Object.keys(real)) { const { [field]: gone, ...rest } = real; assert.equal(kept(rest), null, `without ${field}`); }
+  for (const wrong of [{ loadout: ['light'] }, { news: {} }, { stats: { battles: 1 } }, { rank: '5' }, { units: null }]) assert.equal(kept({ ...real, ...wrong }), null, JSON.stringify(wrong));
+  for (const p of [null, 5, 'x', []]) assert.equal(kept(p), null);
 });
 
 test('ten ranks, each with a figure and a portrait on disk', () => {

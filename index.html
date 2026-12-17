@@ -117,8 +117,19 @@
     const tools = ['admin', 'sounds', 'kit', 'sandbox', 'vsbot'].some((k) => params.has(k)) || /^\/admin\/?$/.test(location.pathname);
     if (on && !tools) {
       document.documentElement.dataset.journey = '';
-      import('./src/journey/app.js');
-    } else import('./src/main.js');
+      import('./src/journey/app.js').catch(failed);
+    } else import('./src/main.js').catch(failed);
+    function failed(err) { // a file that did not come or does not run: say so, with a way out
+      console.error(err);
+      const at = (id) => document.getElementById(id);
+      at('loading').hidden = false;
+      at('loading').classList.remove('is-done');
+      at('loading').classList.add('is-error');
+      at('loading-line').textContent = 'The game could not be loaded.';
+      at('loading-retry').hidden = false;
+      at('loading-retry').onclick = () => location.reload();
+      document.documentElement.dataset.state = 'error'; // tools/screenshot.sh waits for a state
+    }
   </script>
 </body>
 </html>

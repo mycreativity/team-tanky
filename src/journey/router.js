@@ -16,6 +16,7 @@
 //
 // A module (screens/index.js) is {route, kind: 'screen' | 'dialog' | 'sheet', css?, stage?, create(ctx) -> {el, mount?(params), refresh?(state),
 // back?() -> true when it dealt with it, unmount?()}}. ctx gets `close(answer)` besides what `context` gives.
+// onError(err, route, part): `part` is 'files' when they could not be had, 'screen' when the screen itself threw.
 // `view`: {show(entry), hide(entry), add(entry), remove(entry)}: the DOM side (view.js).
 
 const sameParams = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((x) => Object.is(a[x], b[x])); };
@@ -49,8 +50,10 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
 
   /** Builds the entry's screen; false when it was closed in the meantime or its files cannot be had. */
   async function build(entry) {
+    let part = 'files';
     try {
       const module = await load(entry.route);
+      part = 'screen';
       if (entry.gone) return false;
       Object.assign(entry, { kind: module.kind ?? entry.kind, module });
       entry.screen = module.create({ ...context, router: api, params: entry.params, close: (answer = null) => closeEntry(entry, answer) });
@@ -59,7 +62,7 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
       return true;
     } catch (err) {
       if (entry.gone) return false;
-      onError(err, entry.route);
+      onError(err, entry.route, part);
       return false;
     }
   }

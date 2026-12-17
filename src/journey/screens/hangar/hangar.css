@@ -7,3 +7,5 @@
 .hangar-look .plate { width: 200px; }
 .hangar-loadout { right: 296px; bottom: 6px; }
 .hangar-battle { right: 0; bottom: 0; }
+.hangar .hangar-none { inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-shadow: var(--j-words-steel); }
+.hangar-none .plate { width: 200px; }

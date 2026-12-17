@@ -28,7 +28,9 @@ function stageBox(name, { width = 844, height = 390, insets = [0, 0, 0, 0] }, ..
   const back = h('div', { class: 'j-stage' });
   createStage({ root: back, pictureOf: picture }).show('lynx');
   el.append(back, ...children, insets.some(Boolean) ? h('div', { class: 'jk-unsafe' }) : '');
-  return h('div', { class: 'jk-row' }, h('h3', {}, name), el);
+  const wide = h('div', { class: 'jk-row jk-wide' }, h('h3', {}, name), el);
+  new ResizeObserver(() => { el.style.zoom = Math.min(1, wide.clientWidth / width); }).observe(wide);
+  return wide;
 }
 
 function hangarStage(name, state, size) {
