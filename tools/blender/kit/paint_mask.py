@@ -84,6 +84,21 @@ def regions(size=SIZE):
     return (0, 0, size, size * 3 // 4), (0, size * 3 // 4, size, size)
 
 
+def split_far(region):
+    """A model with an lod3 (#238): its far region cut into a left half for lod2 and a right half for lod3, each unwrapped on its own
+    (so each has its own metres a texel, `mask_texel`, and its own marks). The same way power_buildings.py gives its levels an area."""
+    x0, y0, x1, y1 = region
+    cut = (x0 + x1) // 2
+    return (x0, y0, cut, y1), (cut, y0, x1, y1)
+
+
+def level_regions(size=SIZE, lod3=False):
+    """The regions of a mask's levels, near first: NEAR_REGION and FAR_REGION (regions), or with an lod3 (#238) the near region and the
+    two halves of the far one (split_far): lod1, lod2, lod3."""
+    near, far = regions(size)
+    return (near, *split_far(far)) if lod3 else (near, far)
+
+
 def _dead(geo, i):
     """True for a face that gets no texels of its own (it points at the neutral block): a part in DEAD_PARTS, or a face in
     the geo's `mask_skip` (faces no one sees: the buildings' undersides and backs inside them; the tanks have none)."""
@@ -1257,16 +1272,16 @@ def _dilate(img, owner, size, passes):
             filled[o] = True
 
 
-def bake_mask(near, far, kind, path, size=SIZE, marks=None):
+def bake_mask(near, far, kind, path, size=SIZE, marks=None, far3=()):
     """Rasterise every UV triangle of `near` and `far` (lists of Geo, already unwrapped into
     NEAR_REGION and FAR_REGION) and write the mask PNG (RGB, opaque) to `path`. Returns the image
     as a list of (r, g, b) per texel, rows from the top. A hub mask (#196): `near` the hub model unwrapped into
     HUB_REGION, `far` empty, `size` 1024 and `marks` its own G painter (HUB_MARKS); the camo is `kind`'s, so it matches
-    the near model's."""
+    the near model's. `far3` (#238, a model with an lod3): its geos, unwrapped into their own half of the far region (split_far)."""
     img = [EMPTY] * (size * size)
     owner = [None] * (size * size)
     nowhere = Vector((1e6, 1e6, 1e6))
-    for geos in (near, far):  # the tracks' and metal's block: neutral, kept out of the dilation
+    for geos in (near, far, far3):  # the tracks' and metal's block: neutral, kept out of the dilation
         for geo in geos:
             for i, f in enumerate(geo.f):
                 if _dead(geo, i):
@@ -1276,7 +1291,7 @@ def bake_mask(near, far, kind, path, size=SIZE, marks=None):
                         for x in range(cx - DEAD_BLOCK // 2, cx + DEAD_BLOCK // 2):
                             owner[y * size + x] = nowhere
                     break
-    clashes = _raster(near, kind, size, img, owner, marks) + _raster(far, kind, size, img, owner, marks)
+    clashes = _raster(near, kind, size, img, owner, marks) + _raster(far, kind, size, img, owner, marks) + (_raster(far3, kind, size, img, owner, marks) if far3 else 0)
     if clashes:
         raise SystemExit("paint_mask: %d texels claimed by two faces (%s): islands overlap" % (clashes, kind))
     _dilate(img, owner, size, DILATE)

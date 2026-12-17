@@ -122,13 +122,13 @@ import { BAY_V, createBuild, enqueue, pendingCount, recordFor, stepBuild } from 
 import { WORKSHOP_DOORS } from './doors.js';
 import { stepStructures, workshopLevel } from './structures.js';
 import { isManual } from './kinds.js';
-import { dropFireOrder, stepDeploy } from './artillery.js';
+import { dropDeployWish, stepDeploy } from './artillery.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
 import { relabelRegions } from '../world/navgrid.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 export { orderPlace, orderUpgrade } from './structures.js';
-export { orderFire, orderDeploy, orderAutoFire } from './artillery.js';
+export { orderDeploy } from './artillery.js';
 
 const START_AHEAD = 16; // metres from the base towards the centre to the middle of the start block
 const SLOT_SPACING = 8; // metres between neighbouring slots of a group
@@ -459,7 +459,7 @@ function endOrders(match, t) {
   endAttack(t);
   t.auto = false; t.fetch = null;
   if (t.repair) t.repair = null; // a move order cancels a trip to the repair door
-  dropFireOrder(t); // the Scorpion: a move order drops its fire order (the route folds it, artillery.js)
+  dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
 }
 
 /** An attack order ends. */
@@ -529,7 +529,7 @@ export function stepMatch(match) {
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
-  if (idle.deploy || idle.fire || idle.volley) return; // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
+  if (idle.deploy || idle.volley) return; // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
   const nav = navOf(match, idle);

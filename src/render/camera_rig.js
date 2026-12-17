@@ -121,8 +121,9 @@ export function createCameraRig(aspect, bounds, opts = {}) {
     },
 
     /**
-     * Lifts opts.maxViewWidth while `on`, so the whole of `bounds` fits: a Scorpion aiming (story 01, owner
-     * 10 December 2026: the whole island in view). Off again, the view is clamped back at the next update().
+     * Lifts opts.maxViewWidth while `on`, so the whole of `bounds` fits: wider than a player may zoom. Only
+     * tools/level_pictures.mjs uses it (the level's card picture); the game never lifts the limit. Off again, the
+     * view is clamped back at the next update().
      */
     liftWidthCap(on) {
       if (capLifted === !!on) return;

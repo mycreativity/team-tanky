@@ -176,7 +176,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     tow: null, back: null, backT: 0, backTried: false, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
-    ...(KINDS[kind]?.manual && { deploy: 0, unfold: 0, wantDeploy: false, fire: null, volley: null, revealUntil: -Infinity }), // the Scorpion (artillery.js): legs and pod, the fire order, the volley, seen by the enemy until
+    ...(KINDS[kind]?.manual && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }), // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
   };
 }
 
