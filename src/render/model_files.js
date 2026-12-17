@@ -18,7 +18,7 @@ export const BUILDINGS = 'buildings';
  * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `workshop`, `turret_gun`); the kit's
  * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal).
  */
-export const LOD3 = Object.freeze({ [UNITS]: Object.freeze([]), [BUILDINGS]: Object.freeze(['tank_works', 'plant']) });
+export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['salvage']), [BUILDINGS]: Object.freeze(['tank_works', 'plant']) });
 /** True when the model `id` of `group` has an lod3. `declared` is LOD3's shape; only the tests give another. */
 export const hasLod3 = (group, id, declared = LOD3) => (declared[group] ?? []).includes(id);
 /** The match levels of a model, near first: [1, 2], or [1, 2, 3] with an lod3. */

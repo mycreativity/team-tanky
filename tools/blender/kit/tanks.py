@@ -1,5 +1,5 @@
 """The three tanks, the same for both sides: a heavy tracked battle tank, a light eight-wheeled
-armoured car and a tracked salvage (recovery) tank, after the owner's reference sheets
+armoured car and a salvage truck (the Mule), after the owner's reference sheets
 (art/references/tanks/heavy_tracked_sheet.jpg, light_wheeled_sheet.jpg; original models in their
 spirit, not replicas of a real vehicle); the salvage tank has no sheet of its own. The kinds in
 PLAIN_KINDS are built in the smooth shape from shapes.py's blocks (bevelled plates, lofted shells,
@@ -95,7 +95,7 @@ Sizes ("length" is the hull with its tracks or wheels; the gun overhangs the nos
     heavy  about 7.2 m long and 3.7 m wide; the long smooth-bore gun overhangs the nose by about
            1.2 m, so neighbours' guns stay out of each other in 8 m formation slots
 The muzzles of light, heavy and buggy match src/sim/rules.js muzzleForward and muzzleHeight
-(tests/tanks_kit.test.js). The salvage tank has no gun: its `turret` is the crane base, its `gun`
+(tests/tanks_kit.test.js). The Mule has no gun: its `turret` is the crane base, its `gun`
 the crane jib and its `muzzle` the hook (above the hull, ahead of the turret ring).
 
 Shape language:
@@ -149,29 +149,17 @@ Shape language:
            Far: the same hull loft, each tyre a plain 10-sided drum, boxes for racks, bags, mast
            and turret boxes, the body a two-ring loft, a two-step 6-sided gun; no hatches, lamps,
            door or collar; the same number plates.
-    salvage  about 6.2 m long and 3.2 m wide: a tracked recovery chassis in the heavy's style. The
-           hull is one loft along x with the heavy's T-shaped section (the top edges chamfered 8 cm,
-           soft), a long flat deck, a short glacis and nose plate; two chamfered skirt panels a side
-           and a thicker front panel raked up over the idler hang over five rubber-tyred road wheels
-           (11 sides), the idler (8) and the rear sprocket (8), the linked belt wrapping them. The
-           cab at the front is a slab across y through its side profile (a sloped lower front plate,
-           the sloped windscreen in two panes, rounded roof edges, side edges chamfered 7 cm), side
-           windows, a lamp bar and an amber beacon on the roof, an exhaust stack behind it. The rear winch drum is two wheels back to back (the cable coil their tread, the flanges
-           their faces) between side frames, the cable led to a fairlead on the rear plate over the
-           hitch; stowage boxes either side of the crane. The slewing crane: a slewing ring, a round
-           housing (16 sides, a soft roof bevel) with a reinforcing band and a logo plate on its roof,
-           a counterweight with a rounded back (above the stowage boxes, clear of them when it
-           slews; number plates on its flat sides, more on the cab roof and the rear plate; logo plates on the cab doors), cheek plates either
-           side of the jib's root and a work lamp. Painted in the mask: the engine deck's two grilles,
-           the cab's roof hatch and doors, the housing's hatch, seams, bolt rows, a stencil and the
-           chevrons. The lattice
-           jib: four tapering chord tubes laced on the sides and across the top, a luffing ram under
-           it, side plates and the sheave at its head, the cable dropping from the sheave's front
-           edge to the hook block (the muzzle) and a hook below it.
-           Far: the same hull loft (less its chamfer rings), one plain skirt plate and the front
-           plate a side, a plain belt, every wheel an 8-sided disc (face only), the cab a two-ring
-           slab, an 8-sided winch drum, box frames, counterweight and stowage, the housing two
-           8-sided rings with the roof plate; the jib two square tubes, the sheave, cable and block.
+    salvage  the Mule (#241), 6.2 m long and 3.2 m wide: a six-wheeled builder truck. Its shapes are Sculta's
+           (tools/sculta/units/salvage/lod<N>/, one file per node and level); this file places them and adds
+           the plates. An armoured cab with a raked two-pane windscreen, a bumper and wheel guards; a beacon bar, the exhaust and the torch's
+           two gas bottles behind it; tool lockers between the wheels (the logo on their doors), a steel load bed, a cable reel in the
+           bed's tail (node reel). The crane as it always was: ring, jib pin and hook at the same points (SPECS),
+           so towing is unchanged; a slim housing with the logo on its roof, the number on the counterweight's sides. Two robot arms on the bed, a
+           welding torch (left) and a gripper (right), each a chain of three nodes (mule_nodes; src/render/mule_pose.js moves them). The
+           upgrade's pieces (#242: sturdier arms, a second beacon, two marks in the player's colour) are nodes
+           named up_*, in every level, left out by the game until then. Painted in the mask: doors, the
+           nose's grille, locker doors, plate seams, tread plate, bolts, hazard stripes. The player's colour (_PART 6): a hood over the
+           windscreen, a band on the counterweight, the hook block.
     buggy  the Hare (story 04), about 3.9 m long and 2.2 m wide: a low desert raid buggy, its four big tyres
            (16 sides, rubber round a steel disc, their backs closed) pushed out to the corners. The tub is one loft
            along x: a belly, chines, sides leaning in a little, the top edges chamfered 7 cm (soft); a crowned
@@ -301,7 +289,7 @@ HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills
 LOD3_KINDS = [k for k in KINDS if mf.has_lod3(mf.UNITS, mf.unit_id(k))]  # #238: kinds with a third match level, `_far3` (its limit: model_files.py LOD3)
 NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
-LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
+LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (5000, 2000), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
           "tank_lynx": (4000, 800), "tank_artillery": (4000, 800)}
 CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx: the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
@@ -2352,299 +2340,101 @@ def lynx_gun(s, far, gun_p):
 
 
 # ---------------------------------------------------------------------------
-# Salvage: a tracked recovery tank with a crane
+# Salvage: the Mule, a six-wheeled builder truck with a crane, two robot arms and a cable reel (#241)
 # ---------------------------------------------------------------------------
 
-
-# running gear (x, z, r in the side plane): five road wheels, the raised front idler, the rear
-# drive sprocket; the belt's inner face wraps them, its pads touch the ground (z = 0)
-SALV_BELT_Z = shapes.TRACK_THICK + shapes.TRACK_PAD  # the inner face of the bottom run
-SALV_ROAD_R = 0.34
-SALV_ROAD_SIDES = 11  # the road wheels' sides (near)
-SALV_ROAD = [(1.9 - 3.8 * i / 4, SALV_BELT_Z + SALV_ROAD_R, SALV_ROAD_R) for i in range(5)]
-SALV_IDLER = (2.72, 0.55, 0.24)
-SALV_SPROCKET = (-2.7, 0.64, 0.29)
-SALV_TRACK_W, SALV_TRACK_Y = 0.56, 1.2  # belt width, centre line (|y|)
-SALV_SKIRT_LO, SALV_SKIRT_HI = 0.66, 1.24  # skirt bottom and top
-SALV_SIDE = 1.53  # the sponsons' half width (the skirts' inner face)
-SALV_CAB_W = 1.12  # the cab's half width
-BEACON = hexc("#d8902a")  # the recovery vehicle's amber roof beacon
+# Every shape comes from Sculta: tools/sculta/units/salvage/lod<N>/salvage_<part>[_lod<N>].sculta, each at its node's own origin
+# (lod0/ is free for the hub model, #199). This file adds the number and logo plates, _PART, the occlusion, the mask and the node tree.
+MULE_PARTS = os.path.join(kit.ROOT, "tools", "sculta", "units", "salvage")
+MULE_ARM_Y = 1.15  # the arms' feet, left and right of the centre line
+MULE_SHOULDER, MULE_ELBOW = 0.42, (0.2, 1.01)  # the shoulder over the foot; the elbow from the shoulder at rest (x, z)
+MULE_REEL = (-2.54, 0.0, 1.28)  # the cable reel's axle
 
 
-def winch_shader(x, z, r):
-    """The winch drum on an axle along y through (x, z): dark wound cable on the drum, a lighter
-    steel flange ring round its outer faces, mud low down."""
-
-    def sh(c):
-        d = math.hypot(c.p.x - x, c.p.z - z)
-        col = METAL_LIGHT if d > 0.84 * r and abs(c.fn.y) > 0.5 else METAL
-        return mul3(col, lerp(0.55, 1.05, smooth(0.08, 0.6, c.ao)))
-
-    return sh
+def worn_accent(c):
+    """The player's colour (_PART 6) as worn paint: a little darker than the flag's (power_buildings.py accent)."""
+    return mul3((0.8, 0.8, 0.8), lerp(0.6, 1.0, smooth(0.08, 0.6, c.ao)))
 
 
-def salvage_hull_sections():
-    """The hull as one loft along x, the heavy's T-shaped section (the lower hull between the
-    tracks, the sponsons over them, the deck; the top edges chamfered), rear to nose: a short
-    chamfer ring at the rear plate's top, the belly rising to the rear plate, the long flat deck,
-    a chamfer into the glacis, the glacis down to a short nose plate. Rows: (x, belly z, sponson
-    underside z, top z, half width)."""
-    hw_low, b = 0.86, 0.08
-    w = SALV_SIDE
-    rows = [
-        (-3.06, 0.62, 1.0, 1.21, w - 0.07),  # the rear plate's top edge
-        (-3.0, 0.56, 1.0, 1.3, w),
-        (-2.45, 0.32, 1.0, 1.3, w),          # the belly rises to the rear plate
-        (1.95, 0.32, 1.0, 1.3, w),           # the deck's front edge
-        (2.08, 0.32, 0.99, 1.26, w),         # chamfer into the glacis
-        (2.85, 0.45, 0.9, 1.04, w),          # the glacis meets the nose plate
-        (3.02, 0.66, 0.84, 0.95, w - 0.06),  # the nose
-    ]
-    sections = []
-    for x, z_lo, z_sp, z_top, ww in rows:
-        half = [(hw_low, z_lo), (hw_low, z_sp), (ww, z_sp), (ww, z_top - b), (ww - b, z_top)]
-        ring = [(0.0, z_lo)] + half + [(0.0, z_top)] + [(-y, z) for y, z in reversed(half)]
-        sections.append([Vector((x, y, z)) for y, z in ring])
-    # ring vertices: 0 belly centre, 1-5 the +y half, 6 the top centre, 7-11 the -y half; the
-    # chamfer bands (4-5, 7-8) are round, every other lengthwise edge sharp
-    crease = {0, 1, 2, 3, 6, 9, 10, 11}
-    return sections, crease
+MULE_TONES = {
+    "paint": paint(), "bed": paint(grime=0.1), "crane": paint(grime=0.0, ao_lo=0.5), "arm": paint(grime=0.0, ao_lo=0.55), "canvas": paint(grime=0.0, ao_lo=0.5),
+    "rubber": wheel_shader(TYRE), "hub": wheel_shader(HUB), "cable": metal(hexc("#26282a"), 0.6), "steel": metal(METAL), "dark": metal(hexc("#1d1f20"), 0.8),
+    "tool": metal(hexc("#8b8a80")), "reel": metal(hexc("#858379")), "bottlered": metal(hexc("#7a463a")), "bottlegrey": metal(hexc("#757d7b")),
+    "glass": glow(GLASS), "lamp": glow(LAMP), "rearlamp": glow(REAR_LAMP), "amber": glow(hexc("#d8902a")), "accent": worn_accent,
+}
 
 
-def salvage_cab_profile():
-    """The cab seen from the side, (x, z), counter-clockwise from its foot at the back (sunk into
-    the deck): the foot, a sloped lower front plate over the glacis, the sloped windscreen, a
-    rounded roof edge, the flat roof, a rounded back edge, the back wall. Vertices 4-7 are the
-    rounded edges (their bands round, every other edge sharp)."""
-    return [(0.32, 1.2), (2.25, 1.08), (2.64, 1.62), (2.66, 1.84), (2.16, 2.48), (2.02, 2.58), (0.5, 2.6),
-            (0.37, 2.55), (0.32, 2.44)]
-
-
-def side_slab(g, prof, w, bevel, crease, part, shader, far=False):
-    """A slab across y (from -w to w) through a convex side profile ((x, z)), its two side faces'
-    edges chamfered `bevel` wide (soft) unless `far`; `crease` as for shapes.loft (the profile's
-    vertices whose edges stay sharp, the bands between the others round)."""
-
-    def ring(pts, y):
-        return [Vector((x, y, z)) for x, z in pts]
-
-    if far:
-        return shapes.loft(g, [ring(prof, -w), ring(prof, w)], part, shader, crease=crease)
-    inner = offset2d(prof, -bevel)
-    sections = [ring(inner, -w), ring(prof, -w + bevel), ring(prof, w - bevel), ring(inner, w)]
-    return loft_bands(g, sections, part, shader, soft=(0, 2), crease=crease)
-
-
-def salvage_cab(g, pt, far):
-    """The cab: a slab across y through the side profile, its side edges chamfered (soft)."""
-    return side_slab(g, salvage_cab_profile(), SALV_CAB_W, 0.07, {0, 1, 2, 3, 8}, P_HULL, pt, far)
+def mule_part(g, name, far, at=(0.0, 0.0, 0.0)):
+    """Add the Mule's Sculta part `name` of the level `far` asks for (False near, True lod2, 3 lod3) to `g`, its origin at `at`."""
+    lod = 3 if far == 3 else 2 if far else 1
+    part = "salvage_%s%s" % (name, "" if lod == 1 else "_lod%d" % lod)
+    at = Vector(at)
+    for mat, pos, tris in sculta_part(part, os.path.join(MULE_PARTS, "lod%d" % lod)):
+        k, _, tone = mat.partition("_")
+        ids = [g.vert(at + p, int(k[1:])) for p in pos]
+        for a, b, c in tris:
+            if (g.v[ids[b]] - g.v[ids[a]]).cross(g.v[ids[c]] - g.v[ids[a]]).length > 1e-7:
+                g.tri(ids[a], ids[b], ids[c], MULE_TONES[tone], "smooth")  # Sculta splits the vertices along its sharp edges
+    return g
 
 
 def salvage_hull(s, far):
-    g = Geo()
-    pt = paint()
-    fit = paint(grime=0.0, ao_lo=0.5)
-    hw, deck = s["width"] / 2, s["deck"]
-    sections, crease = salvage_hull_sections()
-    if far:  # without the chamfer rings at the rear plate's top and the glacis' top
-        sections = [sections[k] for k in (1, 2, 3, 5, 6)]
-    loft_bands(g, sections, P_HULL, pt, soft=() if far else (0, 3, 4), crease=crease)
-    # the tracks: a belt round the wheels, links on the run that shows under the skirts
-    circles = [SALV_IDLER, SALV_SPROCKET] + SALV_ROAD
-    if far:
-        drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
-        circles = [(x, z - drop, r) for x, z, r in circles]
-    path = convex_path(circles, TAU / (6 if far else 8))
+    """Cab, load bed, lockers, wheels. The tactical number on the cab's roof (the front, for the camera) and on the tail, the side's logo on the lockers."""
+    g = mule_part(Geo(), "hull", far)
+    paint_mask.cull_buried(g)
+    pt = MULE_TONES["paint"]
+    number_plate(g, (1.69, 0.0, 2.56), UP, 0.5, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    number_plate(g, (-3.09, 1.13, 1.09), (-1.0, 0.0, 0.0), 0.28, P_HULL, pt)
     for side in (1, -1):
-        y = side * SALV_TRACK_Y
-        shapes.track_run(g, path, SALV_TRACK_W, 0.38, P_TRACK, track_shader, links=not far, y=y,
-                         pads_below=SALV_SKIRT_LO - 0.15)
-        ax = Vector((0.0, side, 0.0))
-        idler, sprocket, road = circles[0], circles[1], circles[2:]
-        for x, z, r in road:  # far: each wheel just its outer face, an 8-sided disc
-            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else SALV_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
-                         hub=0.32, face_only=far)
-        x, z, r = idler
-        shapes.wheel(g, (x, y, z), ax, r, 0.42, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
-        x, z, r = sprocket
-        shapes.wheel(g, (x, y, z), ax, r, 0.42, 8, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
-    # side skirts in two panels, the front panel thicker, its top on the glacis line, its bottom
-    # raked up over the idler
-    lo, hi = SALV_SKIRT_LO, SALV_SKIRT_HI
-    xs = [-3.0, -0.52, 1.95]
-    for side in (1, -1):
-        for i in range(len(xs) - 1):
-            if far and i:
-                continue
-            xa, xb = xs[i] + (0.0 if i == 0 else 0.02), (xs[-1] if far else xs[i + 1]) - 0.02
-            side_plate(g, [(xa, lo), (xb, lo), (xb, hi), (xa, hi)], side * hw, 0.07, 0.035, P_HULL, pt, far)
-        side_plate(g, [(1.97, lo), (2.92, lo + 0.16), (2.92, 0.98), (2.06, hi), (1.97, hi)],
-                   side * hw, 0.12, 0.04, P_HULL, pt, far)
-    # the cab at the front, its windscreen (two panes) and side windows
-    salvage_cab(g, pt, far)
-    glass = glow(GLASS)
-    (x0, z0), (x1, z1) = (2.62, 1.9), (2.18, 2.44)  # the windscreen's lower and upper edge, just inside the cab's
-    nx, nz = (z1 - z0), -(x1 - x0)
-    k = math.hypot(nx, nz)
-    nx, nz = nx / k * 0.02, nz / k * 0.02
-    panes = [(-0.95, -0.05), (0.05, 0.95)] if not far else [(-0.95, 0.95)]
-    for ya, yb in panes:
-        pts = [Vector((x + o * nx, y, z + o * nz)) for x, z in ((x0, z0), (x1, z1)) for y in (ya, yb) for o in (-0.5, 1.0)]
-        add_hull(g, pts, P_METAL, glass)
-    for side in (1, -1):
-        box_at(g, (1.35, side * (SALV_CAB_W + 0.005), 2.2), (1.1, 0.02, 0.44), P_METAL, glass)
-    # the winch on the rear deck: the drum (two wheels back to back, the cable coil their tread,
-    # the flanges their outer faces) between side frames; the hitch on the rear plate
-    dx, dz = -2.42, 1.78
-    if far:
-        shapes.tube(g, (dx, -0.66, dz), (dx, 0.66, dz), 0.42, 8, P_METAL, metal(METAL_LIGHT))
-    else:
-        for side in (1, -1):
-            shapes.wheel(g, (dx, side * 0.33, dz), Vector((0.0, side, 0.0)), 0.42, 0.66, 10, P_METAL, winch_shader(dx, dz, 0.42),
-                         rim=0.86, hub=0.32)
-    for side in (1, -1):
-        if far:
-            box_at(g, (-2.42, side * 0.8, 1.66), (0.8, 0.12, 0.72), P_HULL, pt)
-        else:
-            side_plate(g, [(-2.86, deck), (-1.98, deck), (-2.1, 1.88), (-2.42, 2.04), (-2.74, 1.88)], side * 0.86, 0.12, 0.03,
-                       P_HULL, pt)
-    box_at(g, (-3.12, 0.0, 0.78), (0.14, 1.0, 0.16), P_METAL, metal(METAL))
-    # stowage boxes beside the crane's sweep (clear of the counterweight above them)
-    for side in (1, -1):
-        if far:
-            box_at(g, (-1.25, side * 1.36, deck + 0.21), (1.5, 0.3, 0.42), P_FIT, fit)
-        else:
-            shapes.bevel_box(g, (-1.25, side * 1.36, deck + 0.21), (1.5, 0.3, 0.42), P_FIT, fit, bevel=0.04)
-    # the number plate on the rear plate, between the hitch and the cable's fairlead
-    number_plate(g, (-3.0 if far else -3.06, 0.0, 1.0), (-1.0, 0.0, 0.0), 0.3, P_HULL, pt)  # far: no rear chamfer ring
-    # #111: the tactical number on the cab's roof (the front, for the camera; kept far), clear of the beacon and the lamp
-    # bar; the side's logo on the cab's doors (and on the crane housing's roof, salvage_crane)
-    number_plate(g, (1.0, -0.06, 2.6), UP, 0.55, P_HULL, pt, right=(0.0, -1.0, 0.0))
-    for side in (1, -1):
-        logo_plate(g, (1.25, side * SALV_CAB_W, 1.63), (0.0, side, 0.0), 0.6, P_HULL, pt)  # under the side window
-    if far:
-        return g
-    for side in (1, -1):
-        # lamps: headlamps on the nose, red lamps on the rear plate; tow eyes at the nose
-        box_at(g, (2.93, side * 1.0, 1.0), (0.1, 0.18, 0.12), P_METAL, glow(LAMP))
-        box_at(g, (-3.07, side * 1.3, 1.1), (0.05, 0.18, 0.1), P_METAL, glow(REAR_LAMP))
-        box_at(g, (3.02, side * 0.45, 0.78), (0.1, 0.1, 0.14), P_METAL, metal(METAL))
-    # the cable led back from the drum to a fairlead on the rear plate
-    box_at(g, (-3.03, 0.0, 1.22), (0.1, 0.4, 0.16), P_METAL, metal(METAL))
-    board(g, (-2.42, 0.0, dz - 0.38), (-3.0, 0.0, 1.22), 0.05, 0.05, UP, P_METAL, metal(METAL))
-    # on the cab: a lamp bar and an amber beacon on the roof, an exhaust stack behind it. Painted in the
-    # mask, not modelled (paint_mask._salvage_marks): the roof hatch, the doors, the engine deck's two
-    # grilles between the cab and the crane, panel seams, a stencil and the chevron
-    box_at(g, (1.75, 0.0, 2.64), (0.16, 1.0, 0.08), P_METAL, metal(METAL))
-    for y in (-0.35, 0.35):
-        box_at(g, (1.84, y, 2.64), (0.02, 0.22, 0.05), P_METAL, glow(LAMP))
-    shapes.tube(g, (1.2, 0.75, 2.6), (1.2, 0.75, 2.72), 0.09, 8, P_METAL, glow(BEACON))
-    shapes.tube(g, (0.18, 0.88, deck), (0.18, 0.88, 2.35), 0.08, 8, P_METAL, metal(METAL))
+        logo_plate(g, (0.98, side * 1.56, 0.78), (0.0, side, 0.0), 0.6, P_HULL, pt)
     return g
 
 
 def salvage_crane(s, far, ring_p):
-    """The crane base: a slewing ring, a round housing (tapering, a soft bevel round the roof), a
-    counterweight at the back, cheek plates either side of the jib's root, a
-    reinforcing band, the logo plate on the roof, a hatch and a work lamp."""
-    g = Geo()
-    tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
-    pt = paint(grime=0.0, ao_lo=0.5)
-    n = 8 if far else 16
-    top = deck + h
-
-    def circle(r, z):
-        return [Vector((tx + r * math.cos(TAU * i / n), r * math.sin(TAU * i / n), z)) for i in range(n)]
-
-    shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.12), 0.95, n if far else 12, P_TURRET, pt)  # the slewing ring
-    if far:
-        shapes.loft(g, [circle(0.86, deck + 0.12), circle(0.74, top)], P_TURRET, pt, crease=set())
-    else:
-        loft_bands(g, [circle(0.86, deck + 0.12), circle(0.78, top - 0.08), circle(0.7, top)],
-                   P_TURRET, pt, soft=(1,), crease=set())
-    # the counterweight at the back, above the stowage boxes
-    f, b, lo, hi = tx - 0.5, tx - 1.24, deck + 0.5, deck + 1.0  # its back rounded, seen from the side (its front in the housing)
-    prof = [(f, lo), (f, hi), (b + 0.15, hi), (b + 0.03, hi - 0.09), (b, (lo + hi) / 2), (b + 0.03, lo + 0.09), (b + 0.15, lo)]
-    if far:
-        box_at(g, ((f + b) / 2, 0.0, (lo + hi) / 2), (f - b, 1.5, hi - lo), P_TURRET, pt)
-    else:
-        side_slab(g, prof, 0.75, 0.06, {0, 1}, P_TURRET, pt)
-    # the number plates on the counterweight's flat sides, behind the housing
+    """The crane's base: the number on the counterweight's sides, the logo on the housing's roof (the Mule's turret), for the camera."""
+    g = mule_part(Geo(), "crane", far, ring_p)
+    paint_mask.cull_buried(g)
+    pt = MULE_TONES["crane"]
     for side in (1, -1):
-        number_plate(g, (tx - 0.88, side * 0.75, (lo + hi) / 2), (0.0, side, 0.0), 0.34, P_TURRET, pt)
-    # #111: the side's logo on the housing's roof behind the jib's cheeks (the Mule's turret), for the camera (kept far)
-    logo_plate(g, (tx - 0.29, 0.0, top), UP, 0.64, P_TURRET, pt, right=(0.0, -1.0, 0.0))  # #174: 0.6 m before
-    if far:
-        return g
-    # cheek plates either side of the jib's root, on the roof's front
-    for side in (1, -1):
-        side_plate(g, [(tx - 0.2, top - 0.1), (tx + 0.82, top - 0.4), (tx + 0.9, top + 0.1), (tx + 0.62, top + 0.38),
-                       (tx + 0.1, top + 0.3)], side * 0.36, 0.09, 0.03, P_TURRET, pt)
-    # a band round the housing (a reinforcing ring)
-    band = [circle(0.835, z) for z in (deck + 0.38, deck + 0.56)]
-    shapes.loft(g, band, P_TURRET, pt, close_ends=False, crease=set())
-    # a work lamp on the front of the housing (its roof hatch is painted in the mask)
-    box_at(g, (tx + 0.79, -0.42, deck + 0.62), (0.12, 0.2, 0.14), P_METAL, metal(METAL))
-    box_at(g, (tx + 0.855, -0.42, deck + 0.62), (0.02, 0.14, 0.08), P_METAL, glow(LAMP))
+        number_plate(g, ring_p + Vector((-0.495, side * 0.58, 0.915)), (0.0, side, 0.0), 0.32, P_TURRET, pt)
+    logo_plate(g, ring_p + Vector((-0.08, 0.0, 1.14)), UP, 0.6, P_TURRET, pt, right=(0.0, -1.0, 0.0))
     return g
 
 
 def salvage_jib(s, far, gun_p):
-    """The lattice jib: four chord tubes rising forward from the mantlet to the sheave, tapering,
-    laced on the sides and the top; a luffing ram under it; the sheave at the head, the cable and
-    the hook block (the muzzle at its centre) with the hook below it."""
-    g = Geo()
-    pt = paint(grime=0.0, ao_lo=0.55)
-    steel = metal(METAL)
-    tip = gun_p + Vector((s["barrel"], 0.0, s["rise"]))
-    rs = 0.2  # the sheave's radius: the cable drops from its front edge straight onto the hook block
-    head = Vector((tip.x - rs, 0.0, tip.z + s["jib_up"]))
-    d = (head - gun_p).normalized()
-    up = Vector((-d.z, 0.0, d.x))  # at right angles to the jib, in its plane
-
-    def chord(t, ys, zs):
-        """A point on the chord at fraction t along the jib, ys/zs (+1 or -1) the corner."""
-        wy, hz = lerp(0.26, 0.13, t), lerp(0.2, 0.12, t)
-        return gun_p + (head - gun_p) * t + Vector((0.0, ys * wy, 0.0)) + up * (zs * hz)
-
-    if far:
-        for ys in (1, -1):
-            shapes.tube(g, chord(0.0, ys, 0), chord(1.0, ys, 0), 0.09, 4, P_GUN, pt)
-        shapes.tube(g, head + Vector((0.0, -0.12, 0.0)), head + Vector((0.0, 0.12, 0.0)), rs, 6, P_METAL, metal(METAL_LIGHT))
-        box_at(g, (tip.x, 0.0, (head.z + tip.z) / 2), (0.05, 0.05, head.z - tip.z), P_METAL, steel)
-        box_at(g, (tip.x, 0.0, tip.z), (0.26, 0.3, 0.3), P_METAL, metal(METAL_LIGHT))
-        return g
-    for ys in (1, -1):
-        for zs in (1, -1):
-            shapes.tube(g, chord(0.0, ys, zs), chord(1.0, ys, zs), 0.045, 5, P_GUN, pt)
-    # the lacing (from where the jib leaves the housing): a zigzag on each side, struts across the top
-    ts = [0.2 + 0.8 * k / 4 for k in range(5)]
-    for k in range(4):
-        for ys in (1, -1):
-            a, b = (1, -1) if k % 2 else (-1, 1)
-            shapes.tube(g, chord(ts[k], ys, a), chord(ts[k + 1], ys, b), 0.022, 3, P_GUN, pt)
-        shapes.tube(g, chord(ts[k], 1, 1), chord(ts[k], -1, 1), 0.022, 3, P_GUN, pt)
-    # the luffing ram: a cylinder from the housing's front up to the jib's underside
-    foot = gun_p + Vector((0.42, 0.0, -0.08))
-    joint = chord(0.42, 0, -1) - up * 0.06
-    mid = foot + (joint - foot) * 0.55
-    shapes.tube(g, foot, mid, 0.075, 6, P_GUN, pt)
-    shapes.tube(g, mid - (joint - foot) * 0.05, joint, 0.045, 6, P_METAL, metal(METAL_LIGHT))
-    # the head: side plates round the sheave, the sheave on its pin
-    for ys in (1, -1):
-        box_at(g, head + Vector((-0.06, ys * 0.15, 0.0)), (0.5, 0.04, 0.34), P_GUN, pt,
-               rot=Matrix.Rotation(-math.atan2(d.z, d.x), 3, "Y"))
-    shapes.tube(g, head + Vector((0.0, -0.09, 0.0)), head + Vector((0.0, 0.09, 0.0)), rs, 10, P_METAL, metal(METAL_LIGHT))
-    shapes.tube(g, head + Vector((0.0, -0.2, 0.0)), head + Vector((0.0, 0.2, 0.0)), 0.04, 4, P_METAL, steel)
-    # the cable and the hook block, a swivel and the hook below it
-    shapes.tube(g, (tip.x, 0.0, head.z), (tip.x, 0.0, tip.z + 0.14), 0.022, 4, P_METAL, steel)
-    shapes.bevel_box(g, tip, (0.26, 0.3, 0.3), P_METAL, metal(METAL_LIGHT), bevel=0.05)
-    shapes.tube(g, (tip.x, 0.0, tip.z - 0.15), (tip.x, 0.0, tip.z - 0.24), 0.04, 4, P_METAL, steel)
-    rh, hc = 0.09, Vector((tip.x, 0.0, tip.z - 0.33))  # the hook: from the swivel round the back and up the front
-    arc = [hc + Vector((math.sin(math.radians(a)) * rh, 0.0, math.cos(math.radians(a)) * rh)) for a in (0, -75, -150, -225, -295)]
-    for a, b in zip(arc, arc[1:]):
-        shapes.tube(g, a, b, 0.03, 3, P_METAL, steel)
+    g = mule_part(Geo(), "jib", far, gun_p)
+    paint_mask.cull_buried(g)
     return g
+
+
+def mule_node(name):
+    """A builder for EXTRA: the Sculta part `name` as a node of its own."""
+    def build(far, at):
+        g = mule_part(Geo(), name, far, at)
+        paint_mask.cull_buried(g)
+        return g
+    return build
+
+
+def mule_nodes():
+    """The Mule's nodes besides hull, turret, gun and muzzle: the reel; each arm as a chain foot (turns about z), upper and fore (both pitch about y); and the
+    upgrade's (#242), named up_*, which the game leaves out until the Mule is upgraded (src/render/mule_pose.js): a sturdier sleeve on every arm part,
+    a second beacon on the counterweight, two rank bars in the player's colour."""
+    ring = Vector((SPECS["tank_salvage"]["turret_x"], 0.0, SPECS["tank_salvage"]["deck"]))
+    out = {"reel": ("hull", Vector(MULE_REEL), mule_node("reel"))}
+    for tool, y in (("torch", MULE_ARM_Y), ("gripper", -MULE_ARM_Y)):
+        foot = Vector((0.4, y, SPECS["tank_salvage"]["deck"]))
+        shoulder = foot + Vector((0.0, 0.0, MULE_SHOULDER))
+        elbow = shoulder + Vector((MULE_ELBOW[0], 0.0, MULE_ELBOW[1]))
+        arm = "arm_" + tool
+        out[arm] = ("hull", foot, mule_node("arm_foot"))
+        out[arm + "_upper"] = (arm, shoulder, mule_node("arm_upper"))
+        out[arm + "_fore"] = (arm + "_upper", elbow, mule_node("arm_%s_fore" % tool))
+        out["up_%s_upper" % tool] = (arm + "_upper", shoulder, mule_node("up_upper"))
+        out["up_%s_fore" % tool] = (arm + "_fore", elbow, mule_node("up_fore"))
+    out["up_beacon"] = ("turret", ring, mule_node("up_beacon"))
+    out["up_mark"] = ("hull", Vector((0.0, 0.0, 0.0)), mule_node("up_mark"))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -2660,7 +2450,16 @@ BUILDERS = {
     "tank_lynx": (lynx_hull, lynx_turret, lynx_gun),
     "tank_artillery": (arty_hull, arty_turntable, arty_pod),
 }
-EXTRA = {"tank_artillery": ARTY_LEGS}  # kinds with more nodes: name -> (x, side), children of hull (the legs)
+
+
+def arty_nodes():
+    """The Scorpion's legs: children of hull at their hinges."""
+    return {name: ("hull", Vector((x, side * LEG_Y, LEG_PIVOT_Z)), lambda far, at, x=x, side=side: arty_leg(x, side, far))
+            for name, (x, side) in sorted(ARTY_LEGS.items())}
+
+
+# kinds with more nodes: name -> (parent node, pivot in the model's frame, builder(far, pivot)), a parent before its children
+EXTRA = {"tank_artillery": arty_nodes(), "tank_salvage": mule_nodes()}
 
 
 def build_kind(kind, far, hub=False):
@@ -2673,9 +2472,9 @@ def build_kind(kind, far, hub=False):
         hull, turret, gun = hb(s, False, hub=True), tb(s, False, ring_p, hub=True), gb(s, False, gun_p, hub=True)
     else:
         hull, turret, gun = hb(s, far), tb(s, far, ring_p), gb(s, far, gun_p)
-    extra = [(name, arty_leg(x, side, far), Vector((x, side * LEG_Y, LEG_PIVOT_Z))) for name, (x, side) in sorted(EXTRA.get(kind, {}).items())]
+    extra = [(name, build(far, at), at) for name, (_, at, build) in EXTRA.get(kind, {}).items()]
     # occlusion stays on its side of the turret ring: the hull alone on the ground, the turret
-    # and gun together on a plane at the deck (a leg is shaded alone: it swings away from the hull)
+    # and gun together on a plane at the deck (a leg, an arm and the reel are shaded alone: they move)
     kit.finalize([hull], 0.0, 1.2)
     kit.finalize([turret, gun], s["deck"] - 0.01, 0.8)
     for _, geo, _ in extra:
@@ -2796,9 +2595,11 @@ def make_tank(kind, far=False, prefix="", colours=None, hub=False):  # far: Fals
     mz.parent = objs["gun"]
     mz.location = tip - parts[2][2]
     out = [objs["hull"], objs["turret"], objs["gun"], mz]
-    for name, _, origin in parts[3:]:  # the legs: children of hull at their hinges
-        objs[name].parent = objs["hull"]
-        objs[name].location = origin - parts[0][2]
+    at = {name: origin for name, _, origin in parts}
+    for name, _, origin in parts[3:]:  # EXTRA: each on its parent at its pivot
+        parent = EXTRA[kind][name][0]
+        objs[name].parent = objs[parent]
+        objs[name].location = origin - at[parent]
         out.append(objs[name])
     bpy.context.view_layer.update()
     return objs["hull"], out
@@ -2876,6 +2677,9 @@ SHEET_VIEWS = {
 
 def place(kind, loc, yaw=0.0, far=False, prefix="", colours=None, hub=False):
     root, objs = make_tank(kind, far, prefix, colours, hub)
+    ups = [o for o in objs if o.name.startswith(prefix + "up_")]  # the upgrade's nodes (#242) are in the files, never in the pictures
+    objs = [o for o in objs if o not in ups]
+    remove_tank(ups)
     root.matrix_world = Matrix.Translation(Vector(loc)) @ Matrix.Rotation(yaw, 4, "Z")
     bpy.context.view_layer.update()
     return objs

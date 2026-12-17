@@ -11,7 +11,7 @@ Added for the render only (not in the game): PBR roughness/metal per part, the w
 the sky, the sun, the ground, the cameras and depth of field.
 
 Files follow the #197 convention (tools/blender/kit/model_files.py, wiki Art-Model-Files):
-  assets/models/<group>/<id>/<id>_lod<N>.glb   and   <id>_lod<N>_mask.png (lod2 uses lod1's mask)
+  assets/models/<group>/<id>/<id>_lod<N>.glb   and   <id>_lod<N>_mask.png (lod2 and lod3 use lod1's mask)
   assets/models/units/_shared/digits_lod0.png (lod0) / digits_lod1.png (lod1, lod2), emblems.png
 Nothing is ever written into assets/; the default output folder is <tmp>/team-tanky-render/<id>_lod<N>.
 
@@ -28,7 +28,7 @@ Usage (Blender 5.x; everything after the `--` is ours)
   Blender -b --factory-startup -P tools/blender/render/render_unit.py -- --unit heavy --lod 0 --mode hangar --plate hangar.jpg
   Blender -b --factory-startup -P tools/blender/render/render_unit.py -- --unit workshop --group buildings --lod 1 --shots hero,top
 
-Options: --unit ID (light heavy salvage buggy mortar lynx artillery; buildings with --group buildings), --lod 0|1|2,
+Options: --unit ID (light heavy salvage buggy mortar lynx artillery; buildings with --group buildings), --lod 0|1|2|3, --upgraded (the Mule's up_* nodes),
   --mode sky|hangar, --side 0|1 (west/east paint and logo), --shots a,b,... (sky), --samples N, --res WxH or a percent of the
   default (1920x1080 sky, 2532x1074 hangar), --number NN (the tactical number), --out DIR, --look NAME, --exposure EV,
   --plate PATH, and for hangar --at X,Y --tyaw DEG --turret DEG --haze K.
@@ -53,7 +53,8 @@ def parse():
     ap = argparse.ArgumentParser(prog="render_unit.py", description="Render a unit or building with the game's paint (see the docstring).")
     ap.add_argument("--unit", required=True, help="light, heavy, salvage, buggy, mortar, lynx, artillery (buildings: workshop ... with --group buildings)")
     ap.add_argument("--group", choices=[MF.UNITS, MF.BUILDINGS], default=MF.UNITS)
-    ap.add_argument("--lod", type=int, choices=[0, 1, 2], default=1)
+    ap.add_argument("--lod", type=int, choices=[0, 1, 2, 3], default=1)
+    ap.add_argument("--upgraded", action="store_true", help="with the upgrade's nodes (up_*, the Mule #242)")
     ap.add_argument("--mode", choices=["sky", "hangar"], default="sky")
     ap.add_argument("--side", type=int, choices=[0, 1], default=0)
     ap.add_argument("--shots", default=DEFAULT_SHOTS, help="comma list of: " + ", ".join(SHOT_NAMES))
@@ -114,7 +115,7 @@ if not os.path.isdir(os.path.dirname(GLB)):
 if not os.path.exists(GLB):
     have = sorted(int(f.split("_lod")[1][0]) for f in os.listdir(os.path.dirname(GLB)) if f.endswith(".glb"))
     die("%s does not exist; %s has lod %s so far" % (os.path.relpath(GLB, ROOT), IDENT, ", ".join(map(str, have))))
-MASK = os.path.join(MF.MODELS, MF.mask_name(ARGS.group, IDENT, 1 if LOD == 2 else LOD) + ".png")
+MASK = os.path.join(MF.MODELS, MF.mask_name(ARGS.group, IDENT, 1 if LOD >= 2 else LOD) + ".png")
 DIGITS = os.path.join(MF.MODELS, MF.SHARED, "digits_lod0.png" if LOD == 0 else "digits_lod1.png")
 EMBLEMS = os.path.join(MF.MODELS, MF.SHARED, "emblems.png")
 for f in (MASK, DIGITS, EMBLEMS):
@@ -166,6 +167,9 @@ def lin(h):
 os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=GLB)
+if not ARGS.upgraded:  # the upgrade's nodes (#242, named up_*) are hidden in the game until then
+    for o in [o for o in bpy.data.objects if o.name.startswith("up_")]:
+        bpy.data.objects.remove(o, do_unlink=True)
 objs = {o.name: o for o in bpy.data.objects}
 
 
