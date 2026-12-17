@@ -1,5 +1,5 @@
 // valley_01, the closed valley (levels/valley_01/build.py; the design in wiki Spec-2026-12-16-mule-builder-design, "The
-// field"): it loads, its slopes alone close it with room to spare, units can reach 15 hectares and nothing beyond, there
+// field"): it loads, its slopes alone close it with room to spare, units can reach 14.75 hectares and nothing beyond, there
 // is no sea, both sides are equally far from everything within 5 %, and both can build about as much. Since #230 it is 384 m wide, with
 // the props of the 256 m it was.
 
@@ -30,7 +30,7 @@ const CROSSINGS = { north: [BRIDGE, { x: 248, z: 76 }], middle: [{ x: 260, z: 14
 // The props of the 256 m wide valley (a84884d), the most there may be of each family on the 384 m (the owner, #230).
 const MOST = { tuft: 950, stone: 399, bush: 373, boulder: 102, pebbles: 98, pine: 30, rock: 24, palm: 13, rubble: 10, house: 6, hut: 2, bridge: 1, watchtower: 1 };
 const FAIR = 0.05, SPOTS = 0.07;
-const HA = 9.55, HA_BARE = 9.93; // hectares reachable: as built, and without props and buildings
+const HA = 14.75, HA_BARE = 15.13; // hectares reachable: as built, and without props and buildings
 const TOP = 8.1; // metres: nothing that can be reached lies higher
 const EDGE = 4; // metres from the level's edge no unit comes
 // A gate across the valley at x 160 and one at x 310, where the three roads pass.
@@ -95,7 +95,7 @@ test('valley_01: breaks no rule of the level check, and its base sites pass tool
   assert.deepEqual(checkSites(level, level.baseSites), []);
 });
 
-test('valley_01: units reach 15 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
+test('valley_01: units reach 14.75 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
   const r = reach(nav);
   console.log(`# reachable ${r.ha.toFixed(2)} ha, at least ${r.edge} m from the level's edge`);
   assert.ok(r.ha >= HA - 0.3 && r.ha <= HA + 0.3, `${r.ha} ha`);

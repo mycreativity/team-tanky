@@ -159,12 +159,12 @@ ROCK_LARGE = ("rock_tor_b", 0.7, (2.0, 1.25, 0.6))
 ROCK_TALL = ("rock_tor_c", 0.75, (2.05, 1.28, 0.62))
 ROCK_FLAT = ("rock_coast_a", 0.85, (2.1, 1.3, 0.63))
 DESERT_ROCKS = [(290, 70, 0.5, ROCK_LARGE), (300, 80, 1.9, ROCK_SMALL), (422, 241, 2.6, ROCK_LARGE), (419, 259, 0.3, ROCK_SMALL),
-                (290, 234, 0.9, ROCK_FLAT), (270, 307, 2.8, ROCK_TALL), (419, 25, 0.2, ROCK_LARGE), (426, 62, 1.2, ROCK_SMALL),
+                (290, 234, 0.9, ROCK_FLAT), (270, 307, 2.8, ROCK_TALL), (419, 25, 0.2, ROCK_LARGE), (425, 80, 1.2, ROCK_SMALL),
                 (409, 307, 1.0, ROCK_TALL), (399, 1, 2.2, ROCK_SMALL)]
 DESERT_TINT = (2.05, 1.3, 0.64)  # loose stones and boulders in the desert
 BED_TINT = (2.2, 1.45, 0.74)  # the riverbed's stones: the same, paler
 SCRUB_TINT = (1.75, 1.02, 0.62)  # dry bushes and tufts there
-GREY_ROCKS = [(167, 84, 0.6, ("rock_tor_c", 0.8, None)), (54, 189, 2.1, ("rock_tor_b", 0.65, None))]
+GREY_ROCKS = [(167, 84, 0.6, ("rock_tor_c", 0.8, None)), (50, 206, 2.1, ("rock_tor_b", 0.65, None))]
 PALMS = [("palm_a", -17, -5), ("palm_b", -20, 1), ("palm_c", -15, 7), ("palm_b", -6, 13), ("palm_a", 2, 14), ("palm_a", 14, 9),
          ("palm_b", 19, 5), ("palm_c", 18, -6), ("palm_b", 8, -13), ("palm_a", 1, -15), ("palm_b", -10, -13), ("palm_c", -25, -8),
          ("palm_a", 24, 12)]  # metres from the oasis' middle
@@ -190,11 +190,18 @@ ROCKFALL = [(1.2, 2.6, 4, lf.BOULDERS, (1.4, 2.0)), (5.0, 6.6, 4, ["rock_coast_a
             (7.5, 9.0, 2, ["rock_coast_b", "rock_coast_a"], (0.55, 0.7)), (6.0, 12.0, 6, lf.BOULDERS, (1.3, 2.0)),
             (12.0, 21.0, 5, lf.BOULDERS, (0.9, 1.5))]
 # The small props that stay: every one at least so large, and this share of the rest (World.worth).
-KEEP = {"stone": (1.1, 0.34), "boulder": (0.9, 0.35), "pebbles": (9.0, 0.35), "tuft": (9.0, 0.5), "bush": (0.6, 0.85)}
+KEEP = {"stone": (1.1, 0.3), "boulder": (0.9, 0.26), "pebbles": (9.0, 0.2), "tuft": (9.0, 0.25), "bush": (0.6, 0.83)}
 # One bush or stone in each stretch that this leaves bare (no 20 x 20 m of open land is empty).
-LONE = [(386, -6, "bush_b"), (128, 100, "bush_a"), (167, 112, "bush_c"), (361, 137, "stone_b"), (153, 110, "bush_b"), (159, 196, "bush_b"), (315, 262, "stone_a"), (342, 274, "stone_c"), (283, 166, "bush_a"), (360, 254, "stone_b"), (390, 292, "bush_c"),
-        (91, -12, "bush_b"), (183, 122, "stone_b"), (371, 264, "bush_a"), (90, 274, "bush_c"), (125, 159, "bush_a"), (44, 250, "bush_c"), (354, 272, "stone_c"), (284, 37, "stone_a"),
-        (272, 48, "bush_a"), (68, 276, "bush_b"), (413, 1, "bush_c"), (329, 274, "stone_b")]
+LONE = [(134, 147, "bush_b"), (86, -3, "tuft_a"), (177, -23, "stone_b"), (64, 17, "tuft_c"), (88, -20, "bush_a"), (301, 174, "bush_a"),
+        (198, 107, "bush_c"), (169, 15, "stone_a"), (119, 201, "bush_b"), (66, 253, "tuft_a"), (56, 99, "stone_b"), (69, 28, "tuft_c"),
+        (42, -18, "bush_a"), (112, 64, "tuft_b"), (192, 152, "bush_c"), (121, 135, "stone_a"), (344, 266, "stone_c"), (61, 177, "tuft_a"),
+        (266, 46, "stone_b"), (42, 135, "tuft_c"), (160, 122, "bush_a"), (158, 184, "tuft_b"), (46, 180, "bush_c"), (154, 301, "stone_a"),
+        (198, 80, "bush_b"), (123, 294, "tuft_a"), (96, 107, "stone_b"), (59, 312, "tuft_c"), (123, 83, "bush_a"), (136, 149, "tuft_b"),
+        (291, 179, "bush_c"), (57, 257, "stone_a"), (177, 96, "bush_b"), (90, 272, "tuft_a"), (58, 211, "stone_b"), (77, -1, "tuft_c"),
+        (50, 101, "bush_a"), (180, 181, "tuft_b"), (322, 235, "bush_c"), (212, 247, "stone_a"), (124, 103, "bush_b"), (120, 211, "tuft_a"),
+        (121, 58, "stone_b"), (180, 115, "tuft_c"), (102, 93, "bush_a"), (120, 303, "tuft_b"), (85, 255, "bush_c"), (277, 146, "stone_a"),
+        (154, 147, "bush_b"), (365, -32, "bush_a"), (120, -24, "stone_b"), (116, 138, "tuft_c"), (118, 64, "bush_a"), (119, 153, "tuft_b"),
+        (135, 207, "bush_c"), (282, 161, "stone_a"), (129, 210, "bush_b"), (39, 162, "tuft_a")]
 BROAD = 20.0  # metres: a pattern this large or larger lies spread over the width as the places are
 YARD = 15.0  # metres of packed earth round an HQ, where no ripples lie
 
@@ -654,7 +661,7 @@ class World:
             (x, z), at = loop[k] + out[k] * r.uniform(2.7, 3.7), node(*loop[k])
             if abs(self.R.s[at]) > 16.0:
                 put(lf.BOULDERS, x, z, 1.1 + 1.2 * r.random() ** 1.5)  # single rocks: a group's outer stones would hang before the face
-            t += (r.uniform(5.0, 9.0) if r.random() < 0.35 else r.uniform(16.0, 34.0)) if self.rim_start[at] > 0.4 else r.uniform(28.0, 60.0)
+            t += (r.uniform(5.0, 9.0) if r.random() < 0.35 else r.uniform(16.0, 34.0)) if self.rim_start[at] > 0.4 else r.uniform(46.0, 86.0)
         for end in (0, 1):
             edge = ORIGIN[1] + SIZE[1] * end
             for s0, s1, n, kinds, scale in ROCKFALL:  # from the crest down into the bed, thinning out
@@ -1112,7 +1119,7 @@ class World:
         return out.astype(np.uint8)
 
     def check(self):
-        print(f"{NAME}: the bridge's deck at {self.deck:.2f} m; the desert's mean sand share "
+        print(f"{NAME}: {len(self.level.props)} props by hand; the bridge's deck at {self.deck:.2f} m; the desert's mean sand share "
               f"{float(self.share(5)[(self.des > 0.95) & (self.s > 10)].mean()):.2f}")
 
 
