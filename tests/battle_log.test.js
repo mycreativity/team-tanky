@@ -2,7 +2,7 @@
 // killer once the event lost its `by`, nothing without a side), the "under attack" throttle, expiry and the cap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineOf, createLogModel, createLogController, isSwipe, swipeMayStart, SWIPE_PX, clockText, maxLines, lineOpacity, LINE_TTL, ATTACK_GAP, MAX_LINES } from '../src/ui/battle_log.js';
+import { lineOf, createLogModel, createLogController, clockText, maxLines, lineOpacity, LINE_TTL, ATTACK_GAP, MAX_LINES } from '../src/ui/battle_log.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { maskEvent } from '../src/sim/vision.js';
 import { RULES } from '../src/sim/rules.js';
@@ -95,7 +95,7 @@ const big = { width: 844, height: 390 };
 const mk = (isOpen = true) => { const saved = []; const c = createLogController({ open: () => isOpen, setOpen: (v) => { isOpen = v; saved.push(v); } }); return { c, saved }; };
 const cx = (o = {}) => ({ side: 0, ended: false, now: 0, time: 0, structures: [], ...o });
 
-test('the tab and the lines show only in a match: idle outside one, open or closed inside', () => {
+test('the lines show only in a match: idle outside one, open or off inside', () => {
   const { c } = mk(false);
   c.update([], cx({ side: null }), big);
   assert.equal(c.state, 'idle');
@@ -155,14 +155,13 @@ test('a quiet frame changes nothing: same lines array, same version; expiry and 
   assert.equal(c.shown.length, 5, 'a short screen shows the newest 5');
 });
 
-test('swipe threshold: far enough, more sideways than vertical, the right way; buttons do not start it', () => {
-  assert.equal(isSwipe(-SWIPE_PX, 5, -1), true);
-  assert.equal(isSwipe(-SWIPE_PX + 1, 0, -1), false);
-  assert.equal(isSwipe(-SWIPE_PX, SWIPE_PX + 1, -1), false, 'mostly vertical');
-  assert.equal(isSwipe(SWIPE_PX, 0, -1), false, 'the wrong way');
-  assert.equal(isSwipe(SWIPE_PX, 3, 1), true);
-  const el = (hit) => ({ closest: (sel) => (hit && sel.includes('button') ? {} : null) });
-  assert.equal(swipeMayStart(el(true)), false);
-  assert.equal(swipeMayStart(el(false)), true);
-  assert.equal(swipeMayStart(null), true);
+test('the log has no swipe and no tab: the Settings switch alone decides, and sync follows it at once', () => {
+  let on = true;
+  const c = createLogController({ open: () => on, setOpen: (v) => { on = v; } });
+  c.update([], cx(), big);
+  assert.equal(c.state, 'open');
+  on = false; c.sync();
+  assert.equal(c.state, 'closed', 'off: nothing is drawn');
+  on = true; c.sync();
+  assert.equal(c.state, 'open');
 });

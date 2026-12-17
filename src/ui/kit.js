@@ -403,7 +403,7 @@ function sheets(root) {
 
   // The settings sheet, one stage per tab (issue #107); the Game tab with the Leave match row (online, seated),
   // once plain and once asking.
-  const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true };
+  const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true };
   const settings = { getSetting: (k) => values[k], setSetting: (k, v) => { values[k] = v; }, onSettingChange() {} };
   const settingsIn = (caption, tab, asking = false) => {
     const box = stage(grid, caption, 'light');
