@@ -7,7 +7,7 @@
 //   crane_bridge, crane_trolley (Tank Works, lod1 and lod2; at rest in lod3's base): flat in the file, moved by craneAt
 //   lights         the lit glass and the lamps: hidden without power. Draw it unlit (MeshBasicMaterial with vertexColors, hazed) so it reads as light
 //                  in the shade too; no shadow
-//   flag           the pole's cloth in the player's colour with the player's sticker on both sides: its material needs the emblem atlas
+//   flag           a mover (stage.addMover), never a static caster: the stage sets a static caster's `visible` itself. The pole's cloth in the player's colour with the player's sticker on both sides: its material needs the emblem atlas
 //                  (createTankMaterial's `emblems`, loadTankEmblems); without it the cloth is plain. Let it receive no shadow (a thin double sheet).
 // Rising, damaged and ruin are the Workshop's: the rising cut over HEIGHT, the damage smoke, uChar with the sink and the tilt. A ruin shows no lights and
 // no flag, and the Tank Works' hull has come down (RUIN_DROP).
@@ -15,7 +15,8 @@
 /** Per model: `height` (metres over the floor: the rising cut must reach it, so the kind's `height` in the sim's table is at least this, or the view
  * cuts at this one instead), `roof` (where the damage smoke comes from; not from the stack's top), and `steam`: the points the game's smoke system feeds
  * while the building has power: {u, v} in the sim's frame (u along the heading, v to its right), `y` over the floor, `r` the opening's radius,
- * `tone` steam (white, thin, gone after about 6 m) or smoke (grey), `rate` puffs a second, `size` a puff's first radius. */
+ * `tone` steam (white, thin, gone after about 6 m) or smoke (grey), `rate` puffs a second, `size` a puff's first radius. combat_fx.js's 'wisp' does for both
+ * until they get a kind of their own (the sheets of #240 use it). */
 export const POWER_MODELS = {
   tank_works: {
     height: 12.8, roof: 7.6,

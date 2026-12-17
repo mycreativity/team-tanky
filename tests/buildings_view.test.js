@@ -14,11 +14,12 @@ const { structureMaskNames } = await import('../src/render/structure_view.js');
 const { createBaseView, baseMaskNames } = await import('../src/render/base_view.js');
 
 test('the building masks the views load (structureMaskNames, baseMaskNames) are exactly the building mask files there are', () => {
+  const waiting = ['tank_works', 'plant']; // #240: their models are in the repository, the power task puts the two kinds in the game (then this line goes)
   const level = fixtureLevel();
   level.baseSites = [{ side: 0, x: 100, z: 140, heading: 0, length: 12, width: 16 }];
   const names = [...structureMaskNames(), ...baseMaskNames(level)].sort();
   const dir = new URL('../assets/models/buildings/', import.meta.url);
-  const files = fs.readdirSync(dir).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
+  const files = fs.readdirSync(dir).filter((id) => !waiting.includes(id)).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
   assert.deepEqual(names, files.sort());
   assert.deepEqual(baseMaskNames({ ...level, baseSites: [] }), [], 'no base sites: no HQ mask');
 });
