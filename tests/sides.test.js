@@ -58,7 +58,7 @@ test('the side follows its logo: the mark is the logo colour\'s screen mark, the
     assert.equal(s.team, c.name);
   }
   const violet = sideOf(1, { emblem: 'owl', colour: 'violet' });
-  assert.deepEqual([violet.team, violet.mark, violet.accent, violet.logo.emblemId, violet.place], ['Violet', logoColour('violet').mark, logoColour('violet').hex, 'owl', 'east massif']);
+  assert.deepEqual([violet.team, violet.mark, violet.accent, violet.logo.emblemId, violet.place], ['Violet', logoColour('violet').mark, logoColour('violet').hex, 'owl', 'east end']);
   assert.deepEqual(violet.camo, SIDES[1].camo, 'the camo stays the side\'s');
 });
 

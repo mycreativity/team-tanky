@@ -35,6 +35,14 @@ test('soundscape: starts three silent beds; the sea follows the camera from the 
   assert.ok(sea.gain < 0.01 && bed.gain > 0.5, `inland: sea ${sea.gain}, bed ${bed.gain}`);
 });
 
+test('soundscape: a level with no sea (sea: false, a level with a field) has no surf even over water below the sea level', () => {
+  const a = fakeAudio();
+  const s = createSoundscape({ audio: a, heightAt, sea: false });
+  s.frame(0, { x: -3, z: 0, width: 80 }, [], false);
+  assert.equal(a.loops[0].gain, 0, 'no sea');
+  assert.ok(a.loops[2].gain > 0.5, 'the land bed instead');
+});
+
 test('soundscape: the ambience is computed only when the camera moves', () => {
   const a = fakeAudio();
   const s = createSoundscape({ audio: a, heightAt });

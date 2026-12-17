@@ -35,8 +35,9 @@ export const SOUND_NAMES = {
 /**
  * @param {{audio, heightAt(x, z): number, names?: typeof SOUND_NAMES}} opts
  *   heightAt: the level's ground height (src/world/level.js sampleHeight), the sea floor under the sea level
+ *   sea: false on a level with no sea (a level with a `field`, #221: its pools and oasis are inland water): the surf bed stays silent
  */
-export function createSoundscape({ audio, heightAt, names = SOUND_NAMES }) {
+export function createSoundscape({ audio, heightAt, names = SOUND_NAMES, sea = true }) {
   const beds = { sea: audio.loop(names.sea), wind: audio.loop(names.wind), bed: audio.loop(names.bed) };
   for (const b of Object.values(beds)) b.setGain(0); // silent until the first frame has set the levels
   const levels = { sea: 0, wind: 0, bed: 0 };
@@ -51,7 +52,7 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES }) {
   function ambience(focus) {
     if (Math.abs(focus.x - fx) < MOVE_M && Math.abs(focus.z - fz) < MOVE_M && Math.abs(focus.width - fw) < ZOOM_SHARE * fw) return;
     fx = focus.x; fz = focus.z; fw = focus.width;
-    ambienceLevels(seaShare(heightAt, fx, fz, fw), heightAt(fx, fz), fw, levels);
+    ambienceLevels(sea ? seaShare(heightAt, fx, fz, fw) : 0, heightAt(fx, fz), fw, levels);
     beds.sea.setGain(levels.sea, AMBIENCE_TAU);
     beds.wind.setGain(levels.wind, AMBIENCE_TAU);
     beds.bed.setGain(levels.bed, AMBIENCE_TAU);

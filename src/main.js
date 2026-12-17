@@ -448,6 +448,7 @@ async function main() {
     heightAt: level.field // beside a level closed in by slopes the ground goes on as at its edge: no surf out there
       ? (x, z) => sampleHeight(level, Math.min(Math.max(x, bounds.minX), bounds.maxX), Math.min(Math.max(z, bounds.minZ), bounds.maxZ))
       : (x, z) => sampleHeight(level, x, z),
+    sea: !level.field, // a level closed in by slopes has no sea (its pools are inland water): no surf at a pool
   });
   const soundFocus = { x: 0, z: 0, width: 1, yaw: 0 }, NO_UNITS = [];
   let soundTimer = 0;

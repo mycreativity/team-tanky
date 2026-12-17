@@ -59,7 +59,7 @@ build through `copy`, never by copying files by hand.
 1. On the phone, enable USB debugging, connect it, and check that `adb devices` lists it.
 2. `npm run apk`, then `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 3. The phone must reach `APP_SERVER` (LAN or VPN). The app opens landscape and full screen on
-   island_03. "Play the computer" starts a bot match.
+   valley_01. "Play the computer" starts a bot match.
 4. Debug builds can be inspected from `chrome://inspect` on the laptop. Without Chrome, run
    `adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof nl.mycreativity.teamtanky)`
    and use the DevTools protocol on `http://127.0.0.1:9222/json`.
@@ -151,7 +151,7 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
 2. The first launch of a free-team build is refused until the developer is trusted: Settings >
    General > VPN & Device Management > the Apple ID > Trust.
 3. The iPhone must reach `APP_SERVER` (LAN or VPN). Allow Local Network access when asked. The app
-   opens landscape and full screen on island_03; "Play the computer" starts a bot match.
+   opens landscape and full screen on valley_01; "Play the computer" starts a bot match.
 4. Inspect the page with Safari on the Mac: enable Settings > Apps > Safari > Advanced > Web
    Inspector on the iPhone, then Safari > Develop > the iPhone > the app (Debug builds are
    inspectable).

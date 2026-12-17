@@ -216,7 +216,7 @@ test('Leave match in the settings sheet: only with a seat, and it asks first', (
 test('the start screen: brand B\'s voice, the level line, and a key art picture at random from the pool', async () => {
   const { KEY_ART, pickKeyArt, levelLine, START_BACKDROP, TAGLINE } = await import('../src/ui/play_overlay.js');
   assert.ok(START_BACKDROP === 'art' || START_BACKDROP === 'island');
-  assert.equal(TAGLINE, 'Steel, smoke and one island.');
+  assert.equal(TAGLINE, 'Steel, smoke and one valley.');
   assert.equal(KEY_ART.length, 5);
   for (const p of KEY_ART) assert.ok(fs.existsSync(new URL(`../${p}`, import.meta.url)), p);
   assert.equal(pickKeyArt(() => 0), KEY_ART[0]);
