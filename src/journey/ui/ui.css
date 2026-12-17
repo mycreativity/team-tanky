@@ -117,7 +117,7 @@
 .dialog-actions .plate-yellow { min-width: 226px; }
 
 .sheet { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); }
-.sheet-box { position: absolute; inset: 0 0 0 auto; width: calc(380px + var(--safe-r)); max-width: 100%; display: flex; flex-direction: column; padding: max(3px, var(--safe-t)) calc(var(--safe-r) + 16px) var(--safe-b); border-left: 1px solid var(--j-panel-line); background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); background-color: var(--j-dialog-foot); animation: j-from-right var(--j-move); }
+.sheet-box { position: absolute; inset: 0 0 0 auto; width: calc(380px + var(--safe-r)); max-width: 100%; display: flex; flex-direction: column; padding: max(3px, var(--safe-t)) calc(var(--safe-r) + 16px) var(--safe-b); border-left: 1px solid var(--j-panel-line); background: linear-gradient(var(--j-dialog-foot), var(--j-tile-foot)); animation: j-from-right var(--j-move); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 54px; }
 .sheet-head .dialog-title { font-size: 28px; }
 .sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
