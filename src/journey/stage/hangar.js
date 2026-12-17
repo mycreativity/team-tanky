@@ -378,7 +378,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
   }
   function missing(w) {
     // the platform stays down, the gap glows amber; it comes up when the model is there (a later show())
-    move = { by: 'lift', phase: 'bottom', depth: LIFT.depth, at: performance.now() };
+    move = { by: 'lift', phase: 'bottom', depth: LIFT.depth, at: performance.now(), waiting: true };
     glowTo(1);
     wanted = null;
     w.resolve('missing');

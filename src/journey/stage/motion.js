@@ -49,6 +49,6 @@ export function runOut(speed, dt) {
   return [RUN_TAU * (speed - next), Math.abs(next) < RUN_END ? 0 : next];
 }
 
-const SWAY_TAU = 1600, SWAY_END = 0.02;
+const SWAY_TAU = 900, SWAY_END = 0.02;
 /** The flag's sway `ms` after something moved the air, 1 falling to 0: it comes to rest, so that the picture can stand still. */
 export function swayAt(ms) { const v = Math.exp(-ms / SWAY_TAU); return v < SWAY_END ? 0 : v - SWAY_END * (ms / SWAY_TAU) / Math.log(1 / SWAY_END); }

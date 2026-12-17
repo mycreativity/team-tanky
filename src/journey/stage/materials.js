@@ -275,7 +275,7 @@ export function steelMaterial(light, kind = 'steel', occ = null) {
           c *= 1.0 - clamp(dot(uShade, oc), 0.0, 0.95);
         #endif
         #if KIND != 0
-          c += vec3(1.0, 0.55, 0.12) * uGlow * 0.9 * (1.0 - smoothstep(-2.5, 0.0, -abs(vP.y + 0.3))); // the amber glow in the gap
+          c += vec3(1.0, 0.55, 0.12) * uGlow * 0.35 * (1.0 - smoothstep(0.0, 1.6, abs(vP.y + 0.3))); // the amber glow in the gap, dying out down the shaft
         #endif
         gl_FragColor = vec4(hangarAir(c), 1.0);
         #include <colorspace_fragment>

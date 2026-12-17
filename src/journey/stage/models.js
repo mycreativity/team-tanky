@@ -89,7 +89,7 @@ export function loadUnit(kind, lod = 1) {
   if (lod === 0) {
     seen.set(kind, performance.now());
     if (!kept.has(key)) {
-      kept.set(key, hasLod0(kind).then((yes) => (yes ? build(kind, 0) : null)));
+      kept.set(key, hasLod0(kind).then((yes) => { if (yes) return build(kind, 0); kept.delete(key); return null; })); // no lod0: takes no place
       trimLod0(kind);
     }
   } else if (!kept.has(key)) kept.set(key, build(kind, lod));
