@@ -168,6 +168,7 @@ import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
 import { orderDeploy } from './sim/artillery.js';
 import { createHealthBars, unitBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
+import { createUnitSymbols } from './ui/unit_symbols.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted } from './sim/doors.js';
 import { finishedOf } from './sim/structures.js';
@@ -508,7 +509,7 @@ async function main() {
   }
   // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
   const NO_STRUCTURES = Object.freeze([]);
-  const battleLog = createBattleLog({ open: () => getSetting('battleLog'), setOpen: (v) => setSetting('battleLog', v) });
+  const battleLog = createBattleLog({ isOn: () => getSetting('battleLog') });
   const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id) };
   const logEnd = []; // the deciding step's events after the result: only an HQ's fall is public (the sandbox stops the fog filter there)
   function logFrame() {
@@ -791,6 +792,7 @@ async function main() {
     const viewRadius = shadowRadius(rig, size);
     stage.setShadowFocus(rig.focus, viewRadius);
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth, rig.yaw); // before the frame's events are placed
+    play?.symbols?.setViewWidth(rig.viewWidth); // #260: the symbols' fade (a no-op while the setting is off)
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) fog.update(play.units, play.markSide, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
@@ -996,6 +998,8 @@ async function main() {
       },
     });
     play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
+    play.symbols = createUnitSymbols(document.body, { avoid: play.hud.element }); // #260: the pool exists only while the setting is on
+    play.symbols.setEnabled(getSetting('unitSymbols'));
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
   }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
@@ -1063,7 +1067,8 @@ async function main() {
   const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close() });
   for (const row of hintRows.rows) sheet.addRow(row);
   sheet.onOpen(hintRows.refresh);
-  onSettingChange((key) => {
+  onSettingChange((key, value) => {
+    if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once, the pool made or removed
     if (key !== 'showFps') return;
     hud.element.hidden = !readoutOn();
     marks?.measure(); // the frame-rate line is a keep-out
@@ -1420,7 +1425,18 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       n++;
     }
     play.bars.update(barItems, n);
+    if (play.symbols?.live && !match.result) { _symCamera = camera; _symSize = size; play.symbols.draw(match.tanks, isSeen, symbolPlace); } // #260: the seen units only, also those without a bar
   }
+  let _symCamera = null, _symSize = null;
+  /** The bar's screen point of unit `u` for the unit symbols (the same point the bar uses, so they share its place). */
+  const symbolPlace = (u, o) => {
+    const c = tanks.centreOf(u.id);
+    if (!c) return false;
+    _p.x = c.x; _p.y = c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light); _p.z = c.z;
+    if (!projectInto(_symCamera, _p, _symSize, _s) || !_s.onScreen) return false;
+    o.x = _s.x; o.y = _s.y;
+    return true;
+  };
 
   const play = {
     get match() { return match; },
@@ -1428,6 +1444,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     tanks, structView, selection, wear, spray, combat,
     hud: null,
     bars: null,
+    symbols: null, // the unit symbols when zoomed out (main.js sets them, #260)
     buyPanel: null, // money and the building menu (main.js sets it)
     buildMode: null, // the build sheet and placement (main.js sets it, as online)
     /** The buildings the page's side knows of (the fog, the edge markers). */
