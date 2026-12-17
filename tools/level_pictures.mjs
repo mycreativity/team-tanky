@@ -27,6 +27,7 @@ const HIDE = `(async () => {
   document.head.append(style);
   if (tanky.sandbox?.tanks?.group) tanky.sandbox.tanks.group.visible = false;
   if (tanky.sandbox?.combat?.group) tanky.sandbox.combat.group.visible = false;
+  (await import('/src/render/stage.js')).hazeUniforms.uFogAmt.value = 0; // no fog of war on a card
   tanky.render();
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   return 'hidden';
