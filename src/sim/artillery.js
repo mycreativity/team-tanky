@@ -189,6 +189,9 @@ function stillWorth(match, t, o) {
   return aimScene(match, t).score(o) > 0;
 }
 
+/** Why a deployed Scorpion holds its fire: 'none' (nothing in range), 'fast' (only fast drivers in range), else null (it has a target, reloads or is not deployed). */
+export const waitOf = (t) => (t.deploy === 2 && !t.volley && t.autoPick?.id === null ? t.autoPick.wait : null);
+
 /**
  * Auto-fire's point for `t` now (see the header), or null. The pick (autoAim, line-of-sight tests) runs at most every AUTO_EVERY s;
  * between picks the chosen target's live position is used while it stands in the band. While it reloads the pod pre-aims at the

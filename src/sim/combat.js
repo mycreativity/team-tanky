@@ -859,12 +859,12 @@ function reaches(match, a, b, d) {
 }
 
 /**
- * Whether a Scorpion (story 01, artillery.js) still changes by itself: a manual target or a volley, an unfold or fold under way (or one
+ * Whether a Scorpion (story 01, artillery.js) still changes by itself: a volley, an unfold or fold under way (or one
  * wanted), a reload counting down, an auto-fire target in range (issue #160), or its pod not yet at rest (heading + PI while packed or
  * folding; deployed it holds where it is). At rest, loaded and deployed with nothing to fire at, or packed, it is still.
  */
 function manualBusy(t) {
-  if (t.fire || t.volley || t.deploy === 1 || t.deploy === 3 || t.wantDeploy || t.reload > 0) return true;
+  if (t.volley || t.deploy === 1 || t.deploy === 3 || t.wantDeploy || t.reload > 0) return true;
   if (t.deploy === 2) return t.autoPick === undefined || t.autoPick.id !== null; // artillery.js autoPoint's cached pick: none made yet, or a target
   const off = t.turret - (t.heading + Math.PI);
   return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > 1e-6;
