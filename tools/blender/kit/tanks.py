@@ -289,7 +289,7 @@ HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills
 LOD3_KINDS = [k for k in KINDS if mf.has_lod3(mf.UNITS, mf.unit_id(k))]  # #238: kinds with a third match level, `_far3` (its limit: model_files.py LOD3)
 NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
-LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (5000, 2000), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
+LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (5500, 2000), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
           "tank_lynx": (4000, 800), "tank_artillery": (4000, 800)}
 CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx: the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
@@ -2356,9 +2356,34 @@ def worn_accent(c):
     return mul3((0.8, 0.8, 0.8), lerp(0.6, 1.0, smooth(0.08, 0.6, c.ao)))
 
 
+MULE_WHEELS = (2.1, -0.95, -2.25)  # the axles; a wheel's radius and its centre's height are 0.56
+
+
+def mule_dust(c, share):
+    """How much dried mud lies on a wheel here: most at the ground and in the corners, ragged, none over the axle."""
+    n = kit.hash01(int(math.floor(c.p.x * 9)), int(math.floor(c.p.z * 9)), 5)
+    return share * (1.0 - smooth(0.02, 0.62, c.p.z)) * (0.6 + 0.6 * n)
+
+
+def mule_tyre(c):
+    """Dark rubber, the shoulder a little lighter, some dried mud low down."""
+    x = min(MULE_WHEELS, key=lambda w: abs(w - c.p.x))
+    d = math.hypot(c.p.x - x, c.p.z - 0.56) / 0.56
+    tone = lerp3(hexc("#262524"), hexc("#3a3835"), smooth(0.8, 0.98, d) if abs(c.fn.y) > 0.3 else 0.6)
+    return mul3(lerp3(tone, TRACK_MUD, mule_dust(c, 0.4)), lerp(0.6, 1.06, smooth(0.08, 0.6, c.ao)))
+
+
+def mule_rim(c):
+    """The pressed steel rim, olive grey (_PART 7: its bolts, its holes and the wear are the mask's), the dish darker than the lip and the hub."""
+    x = min(MULE_WHEELS, key=lambda w: abs(w - c.p.x))
+    d = math.hypot(c.p.x - x, c.p.z - 0.56)
+    tone = hexc("#8d8a78") if d > 0.3 or d < 0.135 else hexc("#74725f")
+    return mul3(lerp3(tone, TRACK_MUD, mule_dust(c, 0.35)), lerp(0.62, 1.06, smooth(0.08, 0.6, c.ao)))
+
+
 MULE_TONES = {
     "paint": paint(), "bed": paint(grime=0.1), "crane": paint(grime=0.0, ao_lo=0.5), "arm": paint(grime=0.0, ao_lo=0.55), "canvas": paint(grime=0.0, ao_lo=0.5),
-    "rubber": wheel_shader(TYRE), "hub": wheel_shader(HUB), "cable": metal(hexc("#26282a"), 0.6), "steel": metal(METAL), "dark": metal(hexc("#1d1f20"), 0.8),
+    "rubber": mule_tyre, "rim": mule_rim, "galv": metal(hexc("#82867f")), "cable": metal(hexc("#26282a"), 0.6), "steel": metal(METAL), "dark": metal(hexc("#1d1f20"), 0.8),
     "tool": metal(hexc("#8b8a80")), "reel": metal(hexc("#858379")), "bottlered": metal(hexc("#7a463a")), "bottlegrey": metal(hexc("#757d7b")),
     "glass": glow(GLASS), "lamp": glow(LAMP), "rearlamp": glow(REAR_LAMP), "amber": glow(hexc("#d8902a")), "accent": worn_accent,
 }

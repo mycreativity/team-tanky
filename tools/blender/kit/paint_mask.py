@@ -709,17 +709,53 @@ def _light_marks(p, n, part, texel):
     return NONE_G
 
 
-# the Mule's grille: the engine's air intake on the cab's nose under the windscreen, upright slats every 12 cm
-SALVAGE_GRILLES = [((3.07, 0.0, 1.07), (0.06, 1.3, 0.34), 0.12, 1, (1.0, 0.0, 0.0))]
+MULE_AXLES = (2.1, -0.95, -2.25)  # x; the wheels' centres stand 0.56 high
+
+
+def _edge(u, v, u0, u1, v0, v1, w):
+    """True on the outline, `w` wide, of a rectangle."""
+    return abs(max(u0 - u, u - u1, v0 - v, v - v1)) < w / 2
+
+
+def _bolts(u, v, u0, u1, n, v0, r):
+    """True on one of `n` bolt heads of radius `r` in a row along u at v0."""
+    if abs(v - v0) > r or not u0 - r <= u <= u1 + r:
+        return False
+    step = (u1 - u0) / max(1, n - 1)
+    k = min(n - 1, max(0, round((u - u0) / step)))
+    return math.hypot(u - u0 - k * step, v - v0) < r
+
+
+def _tread_plate(x, y, texel):
+    """Tread plate: raised bars, every other one turned; with a coarse texel faint squares."""
+    if texel > 0.05:
+        return 136 if (math.floor(x / 0.3) + math.floor(y / 0.3)) % 2 else 122
+    a, c = (x + y) / 0.15, (x - y) / 0.15
+    return EDGE_G + 30 if abs(a - round(a)) < 0.2 and abs(c - math.floor(c) - 0.5) < 0.34 else 112
+
+
 SALV_RING = (-1.25, 1.3)  # the crane's slewing ring: x, z (tanks.SPECS)
 
 
 def _salvage_marks(p, n, part, texel):
-    """The Mule's G (#241): the nose's grille; hazard stripes on the jib's head, round the counterweight's back, on the tail's edge; the doors with
-    their handles and a chevron; the lockers' doors with a rim and handles; plate seams, bolts and a hazard edge on the load bed;
-    the crane housing's access panel."""
+    """The Mule's G (#241): the grille between the headlights; the rims' bolts and holes; hazard stripes on the jib's head, round the counterweight's
+    back, on the tail's edge; the door seams with their handles and a chevron; the roof's hatch; the lockers' doors with a rim and handles; tread
+    plate, plate seams, bolts, lashing points and a hazard edge on the load bed; the crane housing's access panel."""
     x, y, z = p.x, p.y, p.z
-    w = 0.016
+    wide = max(0.026, 1.05 * texel)  # a seam: at least a texel, or it breaks up
+    w = wide / 2
+    b = max(0.024, 0.75 * texel)
+    if part == MARKED_PART:  # a rim: eight bolts round the hub, five holes in the dish
+        ax = min(MULE_AXLES, key=lambda q: abs(q - x))
+        dx, dz = x - ax, z - 0.56
+        d, a = math.hypot(dx, dz), math.atan2(dz, dx) / math.tau
+        if texel > 0.06 or abs(y) < 1.3:
+            return NONE_G
+        if abs(d - 0.235) < 0.05 and abs((a * 5) % 1.0 - 0.5) * 2 * math.pi * 0.235 / 5 < 0.05:
+            return HAZARD_G
+        if abs(d - 0.155) < 0.022 and abs((a * 8) % 1.0 - 0.5) * 2 * math.pi * 0.155 / 8 < 0.024:
+            return EDGE_G + 60
+        return SLAT_G if abs(d - 0.12) < 0.012 else NONE_G
     if part == 3:
         return HAZARD_G if abs(y) < 0.7 and x > 1.2 and ((x + z) / 0.24) % 2.0 < 1.0 else NONE_G
     if part == 2:
@@ -730,21 +766,39 @@ def _salvage_marks(p, n, part, texel):
             if g is not None:
                 return g
         return NONE_G
-    g = _grilles(p, n, texel, SALVAGE_GRILLES)
-    if g is not None:
-        return g
     if part != 0:
         return NONE_G
-    if abs(n.y) > 0.6 and x > 0.9 and z > 1.17 and abs(y) > 1.1:  # the cab's side: the door round the window, its handle, a chevron
-        g = _hatch(x - 2.02, z - 1.8, 0.42, 0.6)
-        if g is not None and not (1.78 < x < 2.34 and z > 1.82):  # not over the glass
-            return g
-        if abs(x - 1.72) < 0.07 and abs(z - 1.6) < 0.022:
-            return RIM_G
-        if abs(x - 1.3) < w and z < 2.4:
+    if n.x > 0.6 and x > 2.9 and abs(y) < 0.84 and 0.86 < z < 1.3:  # the grille between the headlights: level slats in a frame
+        if abs(y) > 0.78 or z > 1.27:
+            return EDGE_G
+        if abs(abs(y) - 0.26) < 0.028:
+            return NONE_G
+        pitch = max(0.1, 2.4 * texel)
+        return HAZARD_G if ((z - 0.86) / pitch) % 1.0 < 0.56 else EDGE_G
+    if n.x > 0.3 and x > 2.2 and z > 1.3:  # the front plates: the seam under the windscreen, the bolts along the waist
+        if abs(z - 1.72) < w * 0.8 and abs(y) < 1.3:
             return LINE_G
-        if _chevron(x - 2.62, z - 1.42, half=0.16, depth=0.12):
+        return BOLT_G if _bolts(y, z, -1.2, 1.2, 9, 1.5, b) else NONE_G
+    if abs(n.y) > 0.6 and 0.9 < x < 2.95 and z > 1.17 and abs(y) > 1.1:  # the cab's side: the door round the window, its handle, hinges, a chevron
+        if _edge(x, z, 1.55, 2.43, 1.34, 2.42, wide * 1.5):
+            return SLAT_G
+        if abs(x - 1.68) < 0.085 and abs(z - 1.66) < max(0.024, 0.6 * texel):  # the handle
+            return HAZARD_G
+        if abs(x - 2.38) < 0.03 and min(abs(z - 1.5), abs(z - 1.74)) < 0.05:
+            return RIM_G
+        if abs(x - 1.26) < w and z < 2.45:
+            return LINE_G
+        if _bolts(z, x, 1.3, 2.3, 7, 1.1, b):
+            return BOLT_G
+        if _chevron(x - 2.66, z - 1.46, half=0.16, depth=0.12):
             return SIGN_G
+    if n.z > 0.7 and z > 2.5 and x > 1.0:  # the cab's roof: the round hatch's lid, the plate seam, bolts along the sides
+        d = math.hypot(x - 1.66, y - 0.72)
+        if d < 0.3:
+            return RIM_G if d > 0.25 or abs(d - 0.17) < w else NONE_G
+        if abs(x - 1.42) < w and abs(y) < 1.1:
+            return LINE_G
+        return BOLT_G if _bolts(x, abs(y), 1.12, 2.0, 6, 1.1, b) else NONE_G
     if abs(n.y) > 0.9 and -0.2 < x < 1.4 and z < 1.15:  # a locker: the tool door behind the logo's door
         for cx, hx in ((0.24, 0.33), (0.98, 0.35)):
             g = _hatch(x - cx, z - 0.78, hx, 0.3)
@@ -754,23 +808,22 @@ def _salvage_marks(p, n, part, texel):
             return RIM_G
         if 0.02 < x < 0.46 and 0.56 < z < 0.64 and int((x - 0.02) / 0.06) in (0, 2, 3, 5, 7):  # a stencil
             return STENCIL_G
+    if abs(n.y) > 0.9 and abs(y) > 1.55 and 1.2 < z < 1.42 and x < 0.93:  # the bed's side rail: lashing points, a dark slot with a lit bar in it
+        t = (x + 2.85) / 0.62
+        u = (t - round(t)) * 0.62
+        if abs(u) < 0.1 and abs(z - 1.31) < 0.05:
+            return 190 if abs(z - 1.31) < max(0.012, 0.3 * texel) else HAZARD_G
     if n.z > 0.9 and 1.25 < z < 1.45 and x < 0.96:  # the load bed
         if abs(y) > 1.5:
             return HAZARD_G if x < -2.2 and ((x + y) / 0.2) % 2.0 < 1.0 else NONE_G
-        for sx in (-1.9, -0.45, 0.45):
-            if abs(x - sx) < w:
-                return LINE_G
-        if abs(abs(y) - 0.78) < w:
-            return LINE_G
-        t = (x + 3.0) / 0.2
-        if texel < 0.045 and abs(abs(y) - 0.84) < 0.02 and abs(t - round(t)) * 0.2 < 0.02:
+        if min(abs(x - sx) for sx in (-1.9, -0.75, 0.3)) < wide * 0.7 or (abs(abs(y) - 0.76) < wide * 0.7):  # the plates' seams
+            return SLAT_G
+        for sx in (-2.45, -1.82, -0.83, -0.67, 0.22):  # lashing eyes sunk in the floor, by the edge
+            if abs(x - sx) < 0.07 and abs(abs(y) - 1.42) < 0.045:
+                return 190 if abs(abs(y) - 1.42) < 0.012 else HAZARD_G
+        if _bolts(x, abs(y), -2.95, 0.85, 20, 0.84, b):
             return BOLT_G
-        if abs(y) < 0.78 and -0.45 < x < 0.45 and texel < 0.045:  # tread plate under the tools: short bars, every other one turned
-            u, v = x / 0.11, y / 0.11
-            k = (int(math.floor(u)) + int(math.floor(v))) % 2
-            fu, fv = u % 1.0 - 0.5, v % 1.0 - 0.5
-            if abs(fu + (fv if k else -fv)) < 0.16 and abs(fv) < 0.36:
-                return EDGE_G
+        return _tread_plate(x, y, texel)
     return NONE_G
 
 

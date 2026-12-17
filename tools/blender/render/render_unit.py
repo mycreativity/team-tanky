@@ -132,15 +132,18 @@ register(url('tests/helpers/three_loader.mjs'), url('tests/'));
 const { loadLevelFromDisk } = await import(url('server/level_fs.js'));
 const { levelCamoTones } = await import(url('src/render/camo_tones.js'));
 const { GROUND_COLORS } = await import(url('src/render/terrain_view.js'));
-console.log('TONES' + JSON.stringify(levelCamoTones(await loadLevelFromDisk(root, 'island_03'), GROUND_COLORS)));
+const { paintOf } = await import(url('src/ui/sides.js'));
+const kind = process.argv[2], own = [0, 1].map((s) => paintOf(kind, s)); // a kind without camo (the Mule, the Hare) and the buildings: their own paint
+console.log('TONES' + JSON.stringify(!own[0].camo ? own.map((p) => [p.paint, ...p.tones]) : levelCamoTones(await loadLevelFromDisk(root, 'island_03'), GROUND_COLORS)));
 """
 
 
 def level_tones():
-    """island_03's camo tones as tank_view.js sets them in a match, from the game's code; the fixed values if node is not there."""
+    """The three paint tones of this unit (mask R 0, 128, 255) as tank_view.js sets them in a match, from the game's code: island_03's camo tones, or the
+    kind's own paint (sides.js paintOf: the Mule's olive, steel grey and crane yellow). The fixed camo values only if node fails, with a warning."""
     node = shutil.which("node")
     try:
-        r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT], capture_output=True, text=True, timeout=60, cwd=ROOT)
+        r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT, IDENT if ARGS.group == "units" else "-"], capture_output=True, text=True, timeout=60, cwd=ROOT)
         line = [l for l in r.stdout.splitlines() if l.startswith("TONES")][0]
         t = json.loads(line[5:])
         assert len(t) == 2 and all(len(s) == 3 for s in t)
@@ -153,6 +156,7 @@ def level_tones():
 CAMO = level_tones()[SIDE]
 FITTINGS, STENCIL, KEYLINE = "#857a55", "#ebe7da", "#1c2117"
 LOGO = [("#4fb8f5", 0), ("#ece6d6", 1)][SIDE]  # (colour, emblem cell): side 0 sky anchor, side 1 white peak
+HAZARD = (0.08, 0.17, 0.08)  # tank_view.js HAZARD_G: below this G the paint is nearly black
 BARE_STEEL = (0.456, 0.445, 0.402)  # linear, as in the shader
 EMBLEM_GRID, EMBLEM_INSET = (6, 4), 3 / 64
 
@@ -253,6 +257,7 @@ def tank_material():
     paint = mix(smooth(R, 0.15, 0.35), lin(CAMO[0]), lin(CAMO[1]))
     paint = mix(smooth(R, 0.65, 0.85), paint, lin(CAMO[2]))
     gk = math_("ADD", 0.8, math_("MULTIPLY", G, 0.35))  # mix(0.8, 1.15, G)
+    gk = math_("MULTIPLY", gk, math_("ADD", HAZARD[2], math_("MULTIPLY", 1.0 - HAZARD[2], smooth(G, HAZARD[0], HAZARD[1]))))  # the hazard stripes' black
     paint = scale(paint, gk)
     wear = math_("MULTIPLY", B, 0.5)
     paint = mix(wear, paint, BARE_STEEL + (1.0,))
@@ -285,6 +290,8 @@ def tank_material():
     col = mix(painted, vc.outputs["Color"], mul(occl.outputs[0], paint))
     col = mix(is_part(4), col, mul(vc.outputs["Color"], lin(FITTINGS)))
     col = mix(is_part(6), col, mul(vc.outputs["Color"], lin(LOGO[0])))
+    marked = mix(wear, scale(vc.outputs["Color"], math_("DIVIDE", gk, 0.8 + 0.35 * 128 / 255)), BARE_STEEL + (1.0,))  # marked metal (7): its own colour with G and B
+    col = mix(is_part(7), col, marked)
     L(col, bsdf.inputs["Base Color"])
 
     # render-only PBR: matte paint, bare chips where B wears it, rubber/steel tracks, metal fittings

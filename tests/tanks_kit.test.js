@@ -32,7 +32,7 @@ const KINDS = {
     plates: { 'hull top': 0.55, 'hull left': 0.4, 'hull right': 0.4, 'hull back': 0.33 }, logos: { 'hull top': 1.25, 'turret top': 0.34, 'turret left': 0.38, 'turret right': 0.38 } },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000, mask: true,
     plates: { 'hull top': 0.55, 'hull back': 0.3 }, logos: { 'turret top': 1.3, 'turret left': 0.55, 'turret right': 0.55 } },
-  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 5000, far: 2000, accent: true, mask: true, // the Mule (#241): a six-wheeled builder truck; the player's colour as small accents (_PART 6)
+  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 5500, far: 2000, accent: true, mask: true, // the Mule (#241): a six-wheeled builder truck; the player's colour as small accents (_PART 6)
     plates: { 'hull top': 0.5, 'turret left': 0.32, 'turret right': 0.32, 'hull back': 0.28 }, logos: { 'turret top': 0.6, 'hull left': 0.6, 'hull right': 0.6 } },
   buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500, rebuilt: 1100, mask: true,
     plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.44, 'hull left': 0.26, 'hull right': 0.26 } },
