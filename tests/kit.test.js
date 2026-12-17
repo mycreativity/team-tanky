@@ -359,9 +359,9 @@ function nodeTris(name) {
 // (buildings.py LIMITS, 1.5 times the old ones; the HQ of #241: power_buildings.py).
 test('kit: the Workshop, the turrets and the HQ are rebuilt in the smooth shape (near triangles over the old budgets, under the new)', () => {
   const ws = nodeTris(modelName(BUILDINGS, 'workshop', 1));
-  const level1 = Object.values(ws).reduce((a, b) => a + b, 0) - ws.lvl2 - ws.lights_lvl2 - ws.crane_arm; // what level 1 draws
+  const level2 = ws.lvl2 + ws.lights_lvl2 + ws.crane_arm, level1 = Object.values(ws).reduce((a, b) => a + b, 0) - level2; // what the upgrade adds, what level 1 draws
   assert.ok(level1 > 4000 && level1 <= 6000, `workshop level 1: ${level1} triangles`);
-  assert.ok(ws.lvl2 <= 1800, `workshop lvl2: ${ws.lvl2} triangles`);
+  assert.ok(level2 <= 1800, `workshop level 2 (annex, crane arm, their lights): ${level2} triangles`);
   for (const name of ['turret_gun', 'turret_rocket']) {
     const tris = model(modelName(BUILDINGS, name, 1)).tris;
     assert.ok(tris > 1800 && tris <= 2700, `${name}: ${tris} triangles`);

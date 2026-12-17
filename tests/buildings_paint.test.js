@@ -145,8 +145,8 @@ test('the Workshop\'s crane mast and jib are a modelled lattice of marked metal 
   for (const node of ['lvl2', 'crane_arm']) {
     const steep = nodeTriangles(near('workshop'), node).filter((t) => t.part === MARKED_METAL);
     assert.ok(steep.length > 250, `${node}: ${steep.length} triangles of marked metal`);
-    const g = await gSamples(near('workshop'), 'crane_arm', (t) => t.part === MARKED_METAL);
-    assert.equal(g.slat, 0, 'no painted gaps on the jib');
+    const g = await gSamples(near('workshop'), node, (t) => t.part === MARKED_METAL);
+    assert.equal(g.slat, 0, `${node}: no painted gaps`);
   }
 });
 

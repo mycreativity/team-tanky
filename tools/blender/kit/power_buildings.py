@@ -69,6 +69,7 @@ DOORS = {"tank_works": {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLO
                      "door_repair": ("y", {"w": 4.0, "h": 4.4}, Vector((-3.0, 7.72, FLOOR + 4.4)), (1,))},
          "workshop": {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLOOR + 4.6)), (1, 2)), "door_repair": ("y", bk.REPAIR_DOOR, Vector((-2.0, 6.1, FLOOR + 4.6)), (1, 2))}}
 MASK_SIZE = 1024
+LEVEL2_NODES, LEVEL2_LIMIT = {"workshop": ("lvl2", "crane_arm", "lights_lvl2")}, 1800  # the near Workshop: level 1 6000 + level 2 1800 (the spec)
 # the flag: the pole's foot (x, y, z), its top, the cloth (length, height); it flies along -y or +y, square to the player's view from behind
 FLAGS = {"tank_works": {"foot": (2.2, 5.6, 8.5), "top": 12.6, "cloth": (4.0, 2.5), "dir": -1}, "plant": {"foot": (-4.75, 4.75, 0.1), "top": 9.6, "cloth": (3.6, 2.3), "dir": -1},
          "base_hq": {"foot": (5.5, 0.6, 0.1), "top": 9.2, "cloth": (3.6, 2.3), "dir": 1},
@@ -602,6 +603,10 @@ def verify(models):
                 problems.append("meshes %s" % sorted(info["meshes"]))
             if info["tris"] > LIMITS[model][n - 1]:
                 problems.append("over the limit")
+            if model in LEVEL2_NODES and n == 1:  # the spec's split: what level 1 draws, and what the upgrade adds
+                l2 = sum(info["meshes"][k]["tris"] for k in LEVEL2_NODES[model])
+                if l2 > LEVEL2_LIMIT or info["tris"] - l2 > LIMITS[model][0] - LEVEL2_LIMIT:
+                    problems.append("level 1 %d of %d, level 2 %d of %d" % (info["tris"] - l2, LIMITS[model][0] - LEVEL2_LIMIT, l2, LEVEL2_LIMIT))
             if info["materials"] != 1 or info["textures"]:
                 problems.append("materials %d, textures %d" % (info["materials"], info["textures"]))
             for name, m in info["meshes"].items():
