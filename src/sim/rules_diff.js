@@ -114,6 +114,22 @@ function renameLeaves(diff) {
   return { ...diff, artillery: art };
 }
 
+/**
+ * The Scorpion's numbers before issue #231 (support unit): an override that still holds exactly one of them is a copy of the old default, not
+ * a wish for the new rules (the admin form publishes every field it shows), so it is dropped and the new default applies: an old range
+ * of 1000 never brings the whole-map artillery back. Any other value (a range of 200, a reload of 10) still loads.
+ */
+export const STALE_ARTILLERY = { range: 1000, minRange: 100, reload: 30, shellSpeed: 100, hqValue: 1000000 };
+function dropStale(diff) {
+  const a = diff?.artillery;
+  if (!isObj(a) || !Object.keys(STALE_ARTILLERY).some((k) => a[k] === STALE_ARTILLERY[k])) return diff;
+  const art = {};
+  for (const [k, v] of Object.entries(a)) if (STALE_ARTILLERY[k] !== v) art[k] = v;
+  const out = { ...diff, artillery: art };
+  if (!Object.keys(art).length) delete out.artillery;
+  return out;
+}
+
 /** Money paths an old-scale diff loses instead of being scaled (D2: the new income default applies). */
 export const MIGRATE_DROPS = new Set(['income']);
 
@@ -122,12 +138,12 @@ export const MIGRATE_DROPS = new Set(['income']);
  * MONEY_SCALE / fromScale, rounded to a whole number; everything else as it was. A diff stored before the money went x1000 has no
  * scale marker: its scale is 1, so a published 150 for a Jackal becomes 150000 (not a Jackal 1000 times cheaper).
  * The one exception is `income` (owner's decision D2 on #32): an old income override is DROPPED, so the new default (2500/s, not
- * 1000 times the old value) applies. Returns a new object; a diff already at MONEY_SCALE comes back unchanged (bar the renamed leaves, renameLeaves).
+ * 1000 times the old value) applies. Returns a new object; a diff already at MONEY_SCALE comes back unchanged (bar the renamed leaves, renameLeaves, and the Scorpion's stale values, dropStale).
  */
 export function migrateDiff(diff, fromScale = 1) {
   diff = renameLeaves(diff);
   const scale = Number.isFinite(fromScale) && fromScale > 0 ? fromScale : 1;
-  if (scale === MONEY_SCALE) return diff;
+  if (scale === MONEY_SCALE) return dropStale(diff);
   const factor = MONEY_SCALE / scale;
   const walk = (f, at) => {
     if (!isObj(f)) return f;
@@ -139,5 +155,5 @@ export function migrateDiff(diff, fromScale = 1) {
     }
     return out;
   };
-  return walk(diff, '');
+  return dropStale(walk(diff, ''));
 }

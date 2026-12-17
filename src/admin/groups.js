@@ -81,7 +81,7 @@ const ARTILLERY = {
   salvoGap: 'Seconds between two rockets of a volley. Higher: a slower ripple; 0: all at once.',
   moveFire: `Not used: the ${U.artillery} fires only deployed, standing still.`,
   hp: `Health of the ${U.artillery}. Weaker than a ${U.light}: it must stay behind the line, escorted.`,
-  range: `How far the ${U.artillery} can fire, in metres (1000: the whole level, owner). Deployed, it fires by itself at the best seen target in range, or at the one the player taps.`,
+  range: `How far the ${U.artillery} can fire, in metres (150: it supports the front from behind it). Deployed, it fires by itself at the best seen target in range.`,
   minRange: `Metres round the ${U.artillery} inside which it cannot fire (a safety distance). Higher: easier to rush; 0: it may fire at its own feet.`,
   damage: `Health one rocket takes off a unit right where it lands (splashShare 1); it falls to 0 at the edge of the splash. Higher: deadlier volleys.`,
   rackVolley: `Rockets in one volley once the side's Workshop has the Rocket rack (level 3). Owner: 3.`,
@@ -97,7 +97,7 @@ const ARTILLERY = {
   foldTime: `Seconds it takes to fold back (pod down, legs in) before it can drive. Higher: harder to get away after a volley.`,
   revealTime: `Seconds the enemy sees the ${U.artillery} after each volley, wherever it stands (a launch is hard to hide). 0: it stays hidden in the fog.`,
   crater: 'Radius in metres of the crater a rocket digs. Looks only.',
-  hqValue: `What a hit on the enemy HQ is worth when the ${U.artillery} picks its own target (units and buildings count their price). Higher: it prefers the HQ over groups of units.`,
+  hqValue: `What the enemy HQ is worth when the ${U.artillery} picks its target (units count their price, buildings their cost; a building counts for its building share of that) and what an HQ kill counts for rank. Higher: it prefers the HQ over groups of units.`,
 };
 
 // The Beetle (issue #139): indirect-fire mortar truck.
