@@ -611,6 +611,25 @@ test('strike: with STRIKE_MIN combat tanks it orders an attack on the enemy HQ f
   }
 });
 
+test('strike: an enemy HQ its side has not found yet (#232): the strike drives to the enemy start point, and attacks the HQ once it is seen', () => {
+  const m = strikeMatch(STRIKE_MIN);
+  const foeHq = hqOf(m, 1), start = baseOf(fixture, 1);
+  foeHq.seen = [false, true];
+  const bot = createBot(0, { seed: 1 });
+  let move = null;
+  for (let i = 0; i < 5 && !move; i++) {
+    const orders = nextThink(m, bot);
+    assert.equal(orders.find((o) => o.target === foeHq.id), undefined, 'no order names the hidden HQ');
+    move = orders.find((o) => o.type === 'move' && o.why === 'strike');
+  }
+  assert.equal(move?.ids.length, STRIKE_MIN - GUARD);
+  assert.ok(Math.hypot(move.x - start.x, move.z - start.z) <= 20, 'to the enemy start point');
+  foeHq.seen = [true, true];
+  let strike = null;
+  for (let i = 0; i < 5 && !strike; i++) strike = nextThink(m, bot).find((o) => o.type === 'attack' && o.target === foeHq.id);
+  assert.ok(strike, 'found: an attack on it');
+});
+
 /** A finished Workshop of `side` 20 m behind its HQ on the open fixture (no placement site there): only what the bot reads. */
 function fakeWorkshop(m, side) {
   const base = baseOf(m.level, side), back = side === 0 ? -36 : 36; // 20 m behind where hqMatch puts the HQ, which may have fallen

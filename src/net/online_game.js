@@ -689,7 +689,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     tap(x, y, now, project, ground) {
       if (!seated() || state !== 'playing') return;
       if (placing) { // placement mode: a tap picks the spot, the front towards the enemy's start (the full check, connectivity too), nothing else
-        if (!ground) return;
+        if (!ground || !placeMatch.nav) return; // no grid before the first frame of the placement mode (placementFrame)
         const fp = footprint(level, placing, ground.x, ground.z, frontDir(level, side));
         if (canPlace(placeMatch, side, placing, fp.x, fp.z, fp.dir).ok) { ghost = fp; badUntil = 0; cues?.fire('button'); }
         else { cues?.fire('refused'); if (ghost) badUntil = nowS() + REFUSED_FOR; }
