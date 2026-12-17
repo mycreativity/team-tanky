@@ -79,3 +79,12 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Call: 3:2, 1K, 1 reference (img/raw/commander-final-b.png, style and light only).
 - Prediction: six waist-up young recruits, painted film-still look, warm left light, dark grey backgrounds. Likely drift: they inherit the commander's age, eye patch or leather jacket; helmets grow badges; a WW2 German-looking steel helmet.
 - Guards: "take only the style and the light, not the man, not his age"; padded tanker helmets or soft caps only; "blank and unmarked"; magenta only in gutters.
+
+## rookie-final (#193)
+- Owner's pick: none of the six as is. Wanted: a soldier wearing a helmet, skin tone between light and dark; closest are cell 6 (helmet) and cell 2 (pose).
+- Call: 9:16, 1K, 2 references (1: img/raw/commander-final-b.png, style, light and framing only; 2: img/rookie-6.jpg, helmet only).
+- Choices made here, not by the owner: a young man, no goggles, arms relaxed (the commander has his crossed).
+- Prediction: a young recruit in a ribbed padded helmet, helmet to below the knees, painted film-still look, on flat magenta. Likely drift: cell 6's moustache comes along; goggles return; the commander's crossed arms or worn leather leak in; cut off at the thighs (as commander-final was); a magenta tint on the rim light.
+- Guards: each reference has a "take only" line with the things to leave out; belt and trousers named down to below the knees; "not a steel helmet"; "blank and unmarked".
+- Result: as predicted. No moustache, goggles or badges; arms relaxed; cut just below the knees; the light matches the commander. Different from the prompt: the jacket and trousers carry light wear and a few stains, not brand-new kit. Not yet seen by the owner.
+- Cut with `tools/images/key_figure.py` (no pink or green edge) to `img/rookie-final.png`; avatar crops `img/rookie-avatar-l.jpg` (72 px) and `img/rookie-avatar-s.jpg` (28 and 52 px). The commander was cut again the same way (`img/commander-final-b-2.png`, crops `img/commander-avatar-l.jpg` and `-s.jpg`), because its first cut has a pink edge.

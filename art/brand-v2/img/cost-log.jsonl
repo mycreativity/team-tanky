@@ -19,3 +19,4 @@
 {"name": "plates-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "4:3", "size": "1K", "refs": 0, "cost": 0.03828, "credit_delta": 0.0, "credit_left": 2.2909825, "seconds": 12.2, "files": ["img/raw/plates-sheet.png"]}
 {"name": "hangar-parts-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "3:2", "size": "1K", "refs": 0, "cost": 0.038481, "credit_delta": 0.0, "credit_left": 2.2527025, "seconds": 8.7, "files": ["img/raw/hangar-parts-sheet.png"]}
 {"name": "rookie-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "3:2", "size": "1K", "refs": 1, "cost": 0.041235, "credit_delta": 0.0, "credit_left": 2.2142215, "seconds": 11.8, "files": ["img/raw/rookie-sheet.png"]}
+{"name": "rookie-final", "model": "google/gemini-nano-banana-2.1", "aspect": "9:16", "size": "1K", "refs": 2, "cost": 0.0406125, "credit_delta": 0.0, "credit_left": 0.9647435, "seconds": 13.4, "files": ["img/raw/rookie-final.png"]}
