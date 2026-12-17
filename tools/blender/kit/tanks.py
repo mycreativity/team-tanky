@@ -326,7 +326,7 @@ def side_colours():
     logos = open(os.path.join(kit.ROOT, "src", "ui", "logos.js"), encoding="utf-8").read()
     camo = re.findall(r"\['(#[0-9a-f]{6})', '#[0-9a-f]{6}', '#[0-9a-f]{6}'\]", text.split("const CAMO = ")[1].split(";")[0])
     fit = re.search(r"export const FITTINGS = '(#[0-9a-fA-F]{6})'", text)
-    palette = dict(re.findall(r"\{ id: '(\w+)', name: '[^']*', hex: '(#[0-9a-f]{6})'", logos))
+    palette = dict(re.findall(r"\{ id: '(\w+)',(?: name: '[^']*',)? hex: '(#[0-9a-f]{6})'", logos))
     picks = re.findall(r"\{ emblem: '\w+', colour: '(\w+)' \}", logos)
     if len(camo) != 2 or not fit or len(picks) != 2:
         raise SystemExit("tanks.py: src/ui/sides.js or logos.js: no two camo schemes, no FITTINGS or no two DEFAULT_LOGOS")

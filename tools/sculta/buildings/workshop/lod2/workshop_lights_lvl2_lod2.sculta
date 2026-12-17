@@ -1,0 +1,2 @@
+# The Workshop (#241), medium: node lights_lvl2.
+panes = box(5.6, 0.04, 0.6, at=(2.2, -5.96, 2.75)) | mat("p5_lit", color=(1.0, 0.86, 0.55))

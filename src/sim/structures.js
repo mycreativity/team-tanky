@@ -95,7 +95,7 @@ export const SEEN_EVERY = 0.5; // seconds of match time between two checks of wh
 export const STRUCTURES = {
   // The base building (tools/blender/kit/base_hq.py): 6 x 8 squares, its bay in front.
   hq: { length: 12, width: 16, height: 3.6, cap: 1, vision: true, vital: true, awayFromEnemy: true },
-  // A low hangar 14 x 8 m plus a 14 x 4 m yard strip (the level-2 annex), 5 m high (tools/blender/kit/buildings.py).
+  // A round-roofed hangar 14 x 8 m plus a 14 x 4 m bay (the level-2 annex), 5 m to the eaves (tools/sculta/buildings/workshop, #241).
   workshop: { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true, vital: true },
   // The Tank Works (issue #233): the Workshop's size and doors, with a tall stack (its model, #240, is 12.8 m high).
   tankWorks: { length: 14, width: 12, height: 12.8, cap: 1, needs: 'hq', vision: true, vital: true },
