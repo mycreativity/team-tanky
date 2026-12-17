@@ -120,27 +120,23 @@ export function createLogModel() {
 export const lineOpacity = (i, n) => Math.max(0.3, 1 - OPACITY_STEP * (n - 1 - i));
 
 /**
- * The log's state without a DOM (Node tests it): `open` / `setOpen` the remembered choice (settings 'battleLog').
+ * The log's state without a DOM (Node tests it): `isOn()` reads the Settings switch ('battleLog') on every update, so a change acts at once.
  * update(events, ctx, size) once per frame, ctx as the model's feed plus `ended` (the match has its result: the lines stay
  * for the end card, nothing expires, until a rematch). The log hides (state 'idle', lines dropped) outside a match and
  * starts over when the side changes (the sandbox's switch) or the match is new (reset()).
  * `state` is 'open' | 'closed' (switched off in Settings: nothing is drawn, no tab) | 'idle' (outside a match); `shown` the lines to draw.
  */
-export function createLogController({ open, setOpen }) {
+export function createLogController({ isOn }) {
   const model = createLogModel();
-  let isOpen = open(), active = false, lastSide = null, max = MAX_LINES, changes = 0;
+  let active = false, lastSide = null, max = MAX_LINES, changes = 0;
   const shown = [];
   let shownKey = '';
   const self = {
-    get state() { return !active ? 'idle' : isOpen ? 'open' : 'closed'; },
-    get isOpen() { return isOpen; },
-    /** The Settings switch changed: follow it at once. */
-    sync() { isOpen = open(); },
+    get state() { return !active ? 'idle' : isOn() ? 'open' : 'closed'; },
     /** The lines to draw (the newest `max`, oldest first); the same array until `version` moves. */
     get shown() { return shown; },
     /** Moves when the drawn lines change (a new line, an expiry, a reset, the line count). */
     get version() { return changes; },
-    choose(v) { if (v !== isOpen) { isOpen = v; setOpen(v); } },
     reset() { model.reset(); },
     update(events, ctx, size) {
       active = ctx.side === 0 || ctx.side === 1;
@@ -167,11 +163,11 @@ export function createLogController({ open, setOpen }) {
 
 /**
  * The log's DOM (#battle-log, a fixed layer with no pointer events: taps reach the map). No edge tab and no swipe (#189):
- * the only switch is Settings' "Battle log" (the 'battleLog' setting, which `isOn` reads on every frame, so it acts at once).
+ * the only switch is Settings' "Battle log" (the 'battleLog' setting, which `isOn` reads on every frame).
  * @returns {{element: HTMLElement, update(events, ctx, size): void, reset(): void}}
  */
-export function createBattleLog({ open, setOpen }) {
-  const ctl = createLogController({ open, setOpen });
+export function createBattleLog({ isOn }) {
+  const ctl = createLogController({ isOn });
   const element = document.createElement('div');
   element.id = 'battle-log';
   const list = document.createElement('div');
@@ -185,7 +181,6 @@ export function createBattleLog({ open, setOpen }) {
     element,
     /** Once per drawn frame: `events` this frame's, ctx as the controller's update. */
     update(events, ctx, size) {
-      ctl.sync();
       ctl.update(events, ctx, size);
       if (element.dataset.state !== ctl.state) element.dataset.state = ctl.state;
       if (drawn === ctl.version) return;

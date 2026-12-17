@@ -92,26 +92,21 @@ test('fog: a killer the side cannot see is not named (vision.js maskEvent drops 
 // ---- the controller (what the view draws) ----
 const built = (side = 0) => ({ type: 'built', side, kind: 'light', id: 1 });
 const big = { width: 844, height: 390 };
-const mk = (isOpen = true) => { const saved = []; const c = createLogController({ open: () => isOpen, setOpen: (v) => { isOpen = v; saved.push(v); } }); return { c, saved }; };
+const mk = (on = true) => { const sw = { on }; const c = createLogController({ isOn: () => sw.on }); return { c, sw }; };
 const cx = (o = {}) => ({ side: 0, ended: false, now: 0, time: 0, structures: [], ...o });
 
 test('the lines show only in a match: idle outside one, open or off inside', () => {
-  const { c } = mk(false);
+  const { c, sw } = mk(false);
   c.update([], cx({ side: null }), big);
   assert.equal(c.state, 'idle');
   c.update([], cx(), big);
   assert.equal(c.state, 'closed');
-  c.choose(true);
+  sw.on = true;
   assert.equal(c.state, 'open');
   c.update([], cx({ side: null }), big);
   assert.equal(c.state, 'idle');
 });
 
-test('choose is remembered once, and only when it changes', () => {
-  const { c, saved } = mk(true);
-  c.choose(true); c.choose(false); c.choose(false); c.choose(true);
-  assert.deepEqual(saved, [false, true]);
-});
 
 test('the lines reset on a side change, a new match, and when the match is left', () => {
   const { c } = mk();
@@ -155,13 +150,12 @@ test('a quiet frame changes nothing: same lines array, same version; expiry and 
   assert.equal(c.shown.length, 5, 'a short screen shows the newest 5');
 });
 
-test('the log has no swipe and no tab: the Settings switch alone decides, and sync follows it at once', () => {
-  let on = true;
-  const c = createLogController({ open: () => on, setOpen: (v) => { on = v; } });
+test('the log has no swipe and no tab: the Settings switch alone decides, read at once', () => {
+  const { c, sw } = mk(true);
   c.update([], cx(), big);
   assert.equal(c.state, 'open');
-  on = false; c.sync();
+  sw.on = false;
   assert.equal(c.state, 'closed', 'off: nothing is drawn');
-  on = true; c.sync();
+  sw.on = true;
   assert.equal(c.state, 'open');
 });

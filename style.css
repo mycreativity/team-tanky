@@ -326,7 +326,7 @@ button, input { font-family: inherit; }
 }
 :is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
 
-/* A control over the island ([Box], the side switch, an option): a solid glass pill, so its words read on sand and on forest. */
+/* A control over the island (the side switch, an option; [Box] is outlined, below): a solid glass pill, so its words read on sand and on forest. */
 :is(#controls button, .kit-control) {
   box-sizing: border-box;
   pointer-events: auto;

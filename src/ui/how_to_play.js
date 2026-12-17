@@ -7,7 +7,7 @@
 // sheet's "How to play" row and from the Play card; closes with [x], a tap outside the cards and
 // Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
 // frames are asked for.
-// Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
+// Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" and "Battle log" on/off switches and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U } from './names.js';
 import { icon } from './icons.js';
 import { UNITS, buyPicture } from '../render/model_files.js';
@@ -217,7 +217,7 @@ export function hintActions({ settings, hints }) {
 
 /**
  * The settings rows of this task, for sheet.addRow: "How to play" (opens the card), the switch
- * "Hints" (the on/off setting) and the row "Show hints again" (brings every hint back; it does
+ * "Hints" (the on/off setting), the switch "Battle log" (#189) and the row "Show hints again" (brings every hint back; it does
  * not turn hints on).
  * @returns {{rows: HTMLElement[], refresh(): void}} refresh: call when the sheet opens
  */

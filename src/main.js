@@ -505,7 +505,7 @@ async function main() {
   }
   // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
   const NO_STRUCTURES = Object.freeze([]);
-  const battleLog = createBattleLog({ open: () => getSetting('battleLog'), setOpen: (v) => setSetting('battleLog', v) });
+  const battleLog = createBattleLog({ isOn: () => getSetting('battleLog') });
   const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id) };
   const logEnd = []; // the deciding step's events after the result: only an HQ's fall is public (the sandbox stops the fog filter there)
   function logFrame() {
