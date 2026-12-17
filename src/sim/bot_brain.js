@@ -16,6 +16,7 @@
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
+import { allows } from './loadout.js';
 import { canAfford } from './money.js';
 import { parseOnnx, runOnnx } from './onnx.js';
 
@@ -130,8 +131,11 @@ export const schemaJson = () => `${JSON.stringify({
   actions: ACTIONS.map((name, index) => ({ index, name })),
 }, null, 2)}\n`;
 
+const FACTS_OF = new WeakMap(); // mask -> the facts observe() saw it with
+
 /** The observation vector of facts `f` (OBSERVATION order, each clamped to 0..1). */
 export function observe(f, mask = maskOf(f)) {
+  FACTS_OF.set(mask, f); // issue #271: fallbackPolicy(mask) reads the loadout from these facts (bot.js observes before it plays)
   const v = new Float32Array(FEATURES.length + VALID.length);
   for (let i = 0; i < FEATURES.length; i++) v[i] = clamp(FEATURES[i][2](f));
   for (let i = 1; i < mask.length; i++) v[FEATURES.length + i - 1] = +mask[i];
@@ -159,9 +163,9 @@ export function maskOf(f) {
   const turret = (k) => f.hqHp > 0 && f.turrets < Math.min(TURRET_MAX, RULES.turretCap) && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
   return ACTIONS.map((a) => {
     if (a === 'wait') return true;
-    if (BUY_KIND[a]) return buy(BUY_KIND[a]);
-    if (a === 'place_workshop') return !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt && !f.placing; // not while a placement is on its way
-    if (a === 'upgrade_workshop') return upgradable && (w.level === 1 ? f.needsLevel2 && free >= s.workshop.upgradeCost // level 2: something to buy there
+    if (BUY_KIND[a]) return buy(BUY_KIND[a]) && allows(f.loadout, BUY_KIND[a]); // issue #271: only within its loadout (loadout.js; null: every unit)
+    if (a === 'place_workshop') return madeAt(f, 'workshop') && !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt && !f.placing; // not while a placement is on its way
+    if (a === 'upgrade_workshop') return upgradable && (w.level === 1 ? f.needsLevel2 && madeAt(f, 'workshop', 2) && free >= s.workshop.upgradeCost // level 2: something to buy there
       : w.level === 2 && (f.own.artillery ?? 0) > 0 && free >= s.workshop.rackCost); // the Rocket rack (story 01): only with a Scorpion to fire it
     if (TURRET_OF[a]) return turret(TURRET_OF[a]);
     if (a === 'defend_base') return f.fighting > 0 && f.raiderNear && f.now < lastHit(f) + DEFEND_FOR && f.now >= f.defendUntil; // hit lately, a raider seen, not defending yet
@@ -171,6 +175,11 @@ export function maskOf(f) {
     return false;
   });
 }
+
+/** Issue #271: true when the loadout of facts `f` (null: every unit) holds a kind made at `building` from `level` that this bot may buy
+ * (not the Scorpion with `artillery: false`), so building or upgrading it buys something. */
+const madeAt = (f, building, level = 1) => !f.loadout
+  || f.loadout.some((k) => KINDS[k].buyAt === building && KINDS[k].needLevel >= level && !(f.noArtillery && k === BUY_KIND.buy_scorpion));
 
 /** The action drawn from `probs` (ACTIONS order) with `mask` and temperature `temp` (log p / temp, renormalised); `rng` gives the draw. */
 export function sample(probs, mask, temp, rng) {
@@ -185,7 +194,20 @@ export function sample(probs, mask, temp, rng) {
 }
 
 /** The tiny stand-in when the model could not be loaded: strike when it can, else a light, else wait. */
-export const fallbackPolicy = (mask) => (mask[ACTION.attack_enemy] ? ACTION.attack_enemy : mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait);
+// With a loadout (facts `f`, issue #271) it buys the first unit of the loadout it can buy now, else places or upgrades the Workshop
+// that unit needs; without one it plays as it always did (a light). `f` defaults to the facts observe() saw `mask` with.
+export function fallbackPolicy(mask, f = FACTS_OF.get(mask) ?? null) {
+  if (mask[ACTION.attack_enemy]) return ACTION.attack_enemy;
+  if (!f?.loadout) return mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
+  const buyOf = Object.fromEntries(Object.entries(BUY_KIND).map(([a, k]) => [k, ACTION[a]]));
+  for (const k of f.loadout) if (buyOf[k] !== undefined && mask[buyOf[k]]) return buyOf[k];
+  for (const k of f.loadout) {
+    if (KINDS[k].buyAt !== 'workshop' || buyOf[k] === undefined || (f.noArtillery && k === BUY_KIND.buy_scorpion)) continue;
+    if (mask[ACTION.place_workshop]) return ACTION.place_workshop;
+    if (KINDS[k].needLevel >= 2 && mask[ACTION.upgrade_workshop]) return ACTION.upgrade_workshop;
+  }
+  return ACTION.wait;
+}
 
 // The model: loaded at import in Node (fs, synchronously usable afterwards); the page hands the fetched bytes to loadBotModel.
 let model = null, warned = false;

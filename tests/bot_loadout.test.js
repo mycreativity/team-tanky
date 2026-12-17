@@ -1,0 +1,137 @@
+// The computer opponent within a loadout (issue #271): bot against bot on valley_01 (the level played) with the game's own opening
+// (no units, RULES.startMoney) and mixed loadouts, one per side, from botLoadout (src/sim/loadout.js) at ranks 1 to 10 and a few made
+// by hand. It never orders a unit outside its loadout (and so the match never has to refuse one), both sides buy and fight, and every
+// battle ends.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadLevelFromDisk } from '../server/level_fs.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { RULES } from '../src/sim/rules.js';
+import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
+import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
+import { allows, botLoadout } from '../src/sim/loadout.js';
+import { maskOf, observe, fallbackPolicy, BUY_KIND, ACTION, ACTIONS } from '../src/sim/bot_brain.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let valley;
+before(async () => { valley = await loadLevelFromDisk(ROOT, 'valley_01'); });
+
+const BATTLES = 20;
+const BY_HAND = [['buggy', 'mortar', 'lynx'], ['light', 'heavy', 'artillery'], ['lynx'], ['buggy', 'light']]; // no Jackal; Jackal and the Workshop's units; one unit; wheels only
+
+/** The two loadouts of battle `i`: by hand for the first few, else botLoadout at a rank 1..10 from all units, seeded. */
+function loadoutsOf(i) {
+  if (i < BY_HAND.length) return [BY_HAND[i], BY_HAND[(i + 1) % BY_HAND.length]];
+  return [0, 1].map((s) => botLoadout(1 + ((i * 3 + s * 7) % 10), UNIT_KINDS, { seed: i * 2 + s }));
+}
+
+/** One battle: {match, buys: [[kind]], refusedLoadout, drivers, events}. */
+function battle(level, seed, loadouts) {
+  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed, loadouts });
+  const buys = [[], []];
+  let refusedLoadout = 0;
+  const drivers = [0, 1].map((s) => {
+    const bot = createBot(s, { seed: seed * 31 + s });
+    const think = bot.think, report = bot.report;
+    bot.think = (m) => { const o = think(m); for (const x of o) if (x.type === 'buy') buys[s].push(x.kind); return o; };
+    bot.report = (o, r, m) => { if (!r.ok && r.reason === 'loadout') refusedLoadout++; return report(o, r, m); };
+    return createBotDriver(bot);
+  });
+  const events = [];
+  while (!match.result && match.time < RULES.matchTime + 1) {
+    for (const d of drivers) d.step(match);
+    stepMatch(match);
+    for (const e of drainEvents(match)) events.push(e);
+  }
+  return { match, buys, refusedLoadout, drivers, events };
+}
+
+test('maskOf: a buy outside the loadout, a Workshop with nothing to make there, an upgrade with no level-2 unit are masked; without a loadout as before', () => {
+  const f = {
+    now: 300, money: 5e6, owed: 0, hqHp: 1, own: {}, foe: {}, pending: 0, live: 2, combat: 2, fighting: 2, ws: null, turrets: 0, buggyAt: 0,
+    placeAt: 0, upgradeAt: 0, placing: false, needsLevel2: true, noArtillery: false, artyReady: 0, mortars: 0, lynxes: 0, idleScouts: 0, strikeable: true,
+  };
+  const free = maskOf({ ...f, loadout: null });
+  const kept = maskOf({ ...f, loadout: ['buggy', 'lynx'] });
+  for (const [i, a] of ACTIONS.entries()) {
+    if (BUY_KIND[a]) assert.equal(kept[i], free[i] && ['buggy', 'lynx', 'salvage'].includes(BUY_KIND[a]), a);
+  }
+  // Which building makes what comes from kinds.js (main: the HQ makes the Lynx; base building #224: the Tank Works), never typed here.
+  const at = (a) => ACTIONS.indexOf(a);
+  assert.equal(free[at('place_workshop')], true);
+  for (const kind of UNIT_KINDS.filter((k) => KINDS[k].level)) {
+    assert.equal(maskOf({ ...f, loadout: [kind] })[at('place_workshop')], KINDS[kind].buyAt === 'workshop', `place_workshop with only ${kind}`);
+  }
+  const ws = { built: 1, level: 1, upgrade: 0 };
+  assert.equal(maskOf({ ...f, ws, loadout: null })[at('upgrade_workshop')], true);
+  assert.equal(maskOf({ ...f, ws, loadout: ['heavy', 'light'] })[at('upgrade_workshop')], false, 'no level-2 unit in the loadout');
+  assert.equal(maskOf({ ...f, ws, loadout: ['artillery'] })[at('upgrade_workshop')], true);
+});
+
+test('maskOf and fallbackPolicy: the Scorpion alone with artillery off places no Workshop; without a model the bot buys within its loadout', () => {
+  const f = {
+    now: 300, money: 5e6, owed: 0, hqHp: 1, own: {}, foe: {}, pending: 0, live: 0, combat: 0, fighting: 0, ws: null, turrets: 0, buggyAt: 0,
+    placeAt: 0, upgradeAt: 0, placing: false, needsLevel2: true, noArtillery: false, artyReady: 0, mortars: 0, lynxes: 0, idleScouts: 0, strikeable: true,
+  };
+  const at = (a) => ACTIONS.indexOf(a);
+  assert.equal(maskOf({ ...f, loadout: ['artillery'] })[at('place_workshop')], true);
+  const off = { ...f, loadout: ['artillery'], noArtillery: true };
+  assert.equal(maskOf(off)[at('place_workshop')], false, 'artillery: false: nothing to make there');
+  assert.equal(maskOf({ ...off, ws: { built: 1, level: 1, upgrade: 0 } })[at('upgrade_workshop')], false);
+  assert.equal(fallbackPolicy(maskOf(off), off), ACTION.wait);
+  // No Jackal in the loadout: the first unit of it that it can buy; the facts come along with the mask through observe().
+  const hl = { ...f, loadout: ['heavy', 'lynx'] }, mask = maskOf(hl);
+  observe(hl, mask);
+  const first = ['buy_heavy', 'buy_lynx'].map((a) => ACTION[a]).find((i) => mask[i]); // which the facts let it buy depends on the buildings (main or #224)
+  assert.ok(first !== undefined || KINDS.lynx.buyAt !== 'hq', 'on main the HQ makes the Lynx');
+  assert.equal(fallbackPolicy(mask), first ?? ACTION.wait);
+  // Only a unit made at the Workshop, none standing: it places the Workshop (main) or waits for what makes it (base building).
+  const ho = { ...f, loadout: ['heavy'] }, hm = maskOf(ho);
+  assert.equal(fallbackPolicy(hm, ho), hm[ACTION.buy_heavy] ? ACTION.buy_heavy : KINDS.heavy.buyAt === 'workshop' ? ACTION.place_workshop : ACTION.wait);
+  // Without a loadout it plays as before: a light or nothing.
+  const none = { ...f, loadout: null }, nm = maskOf(none);
+  assert.equal(fallbackPolicy(nm, none), nm[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait);
+  nm[ACTION.buy_light] = false;
+  assert.equal(fallbackPolicy(nm, none), ACTION.wait);
+});
+
+test('without a model, a bot whose loadout has no Jackal buys its units on valley_01 (it never idles all match)', () => {
+  const match = createMatch(valley, buildNavGrid(valley), { mode: 'duel', seed: 7, loadouts: [['buggy', 'mortar', 'lynx'], ['heavy', 'buggy']] });
+  const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 11 + s, model: null })));
+  while (!match.result && match.time < 300) { for (const d of drivers) d.step(match); stepMatch(match); drainEvents(match); }
+  for (const s of [0, 1]) {
+    const by = Object.entries(match.stats[s].boughtBy).filter(([k, n]) => n && k !== 'salvage');
+    assert.ok(by.length > 0, `side ${s} buys units in 5 minutes: ${JSON.stringify(match.stats[s].boughtBy)}`);
+    for (const [k] of by) assert.ok(allows(match.loadouts[s], k), `side ${s}: ${k} in its loadout`);
+    assert.equal(drivers[s].stats.invalid, 0, JSON.stringify(drivers[s].stats.invalidWhy));
+  }
+});
+
+test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no buy outside the loadout, both sides buy and fight, every battle ends`, () => {
+  const wins = [0, 0, 0], reasons = {};
+  let length = 0;
+  for (let i = 0; i < BATTLES; i++) {
+    const seed = 101 + i, loadouts = loadoutsOf(i);
+    const { match, buys, refusedLoadout, drivers, events } = battle(valley, seed, loadouts);
+    const name = `battle ${i} (seed ${seed}, ${loadouts.map((l) => l.join('+')).join(' vs ')})`;
+    assert.ok(match.result, `${name}: ends`);
+    for (const s of [0, 1]) {
+      for (const k of buys[s]) assert.ok(allows(match.loadouts[s], k), `${name}: side ${s} orders ${k} outside its loadout`);
+      assert.ok(match.stats[s].bought > 0, `${name}: side ${s} buys`);
+      for (const [k, n] of Object.entries(match.stats[s].boughtBy)) if (n) assert.ok(allows(match.loadouts[s], k), `${name}: side ${s} got ${k}`);
+      assert.equal(drivers[s].stats.invalid, 0, `${name}: side ${s}: no invalid order ${JSON.stringify(drivers[s].stats.invalidWhy)}`);
+      assert.ok(drivers[s].stats.orders >= 5, `${name}: side ${s} gives orders`);
+      assert.equal(drivers[s].stats.refused, 0, `${name}: side ${s}: no move refused`);
+      assert.ok(match.stats[s].shots > 0, `${name}: side ${s} fires`);
+    }
+    assert.equal(refusedLoadout, 0, `${name}: the match never had to refuse a buy for the loadout`);
+    assert.ok(events.some((e) => e.type === 'destroyed'), `${name}: units are destroyed`);
+    wins[match.result.winner ?? 2]++;
+    reasons[match.result.reason] = (reasons[match.result.reason] ?? 0) + 1;
+    length += match.time;
+  }
+  console.log(`# loadout battles: side 0 / side 1 / draw ${wins.join(' / ')}, ${JSON.stringify(reasons)}, mean length ${(length / BATTLES).toFixed(0)} s`);
+});
