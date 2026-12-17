@@ -318,7 +318,7 @@ test('page helpers: the build card state, the hint, and the "under attack" line 
   assert.deepEqual(cardStateInto('test', 100, 0, out), { state: 'ready', note: '' });
   assert.equal(cardStateInto('test', 99, 0, out).state, 'short');
   assert.deepEqual(cardStateInto('test', 1000, 2, out), { state: 'full', note: 'Max 2' });
-  assert.equal(placeHint('test'), 'Tap the ground to place the test');
+  assert.equal(placeHint('test'), 'Drag the test, or tap the ground');
   const list = [{ id: STRUCTURE_ID, side: 0, kind: 'test' }, { id: STRUCTURE_ID + 1, side: 1, kind: 'test' }];
   assert.equal(ownBuildingHit([{ type: 'hit', id: STRUCTURE_ID, damage: 5 }], 0, list), 'test');
   assert.equal(ownBuildingHit([{ type: 'hit', id: STRUCTURE_ID + 1, damage: 5 }], 0, list), null, 'not ours');

@@ -145,3 +145,26 @@ test('onTap runs synchronously inside pointerUp (iOS grants audio only inside th
   inside = false;
   assert.equal(seen, true);
 });
+
+test('a claimed pointer (the placing outline) never pans, taps or pinches, and keeps the claim to its end', () => {
+  const log = [];
+  let claimNext = true;
+  const g = createGestures({
+    onPan: (dx, dy) => log.push(['pan', dx, dy]), onZoom: () => log.push(['zoom']), onTap: () => log.push(['tap']), onHover: () => {},
+    claim: (x, y, type) => { log.push(['claim', x, y, type]); return claimNext; },
+    onClaim: (phase, x, y) => log.push([phase, x, y]),
+  });
+  g.pointerDown(1, 5, 380, 0, false, 'touch'); // at the very edge of the screen
+  assert.deepEqual(log.shift(), ['claim', 5, 380, 'touch']);
+  claimNext = false; // a later test would fail: the claim is decided once, at the down
+  g.pointerMove(1, 600, 20, 30);
+  g.pointerMove(1, 851, 392, 60);
+  g.pointerDown(2, 300, 300, 70); // another finger: ignored while the outline is held
+  g.pointerMove(2, 320, 300, 80);
+  g.pointerUp(2, 320, 300, 90);
+  g.pointerUp(1, 851, 392, 100);
+  assert.deepEqual(log, [['move', 600, 20], ['move', 851, 392], ['end', 851, 392]]);
+  g.pointerDown(3, 10, 10, 200);
+  g.pointerUp(3, 10, 10, 220);
+  assert.equal(log.at(-1)[0], 'tap', 'unclaimed again: a tap');
+});

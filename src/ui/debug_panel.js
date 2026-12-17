@@ -108,7 +108,7 @@ export function createDebugPanel({
   name.textContent = 'Grid';
   const what = document.createElement('span');
   what.className = 'debug-what';
-  what.textContent = 'Hexes and the no-go ground over the map.';
+  what.textContent = 'The 2 m squares and the no-go ground over the map.';
   words.append(name, what);
   toggle.append(track, words);
   let gridOn = grid;
