@@ -11,7 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { baseDistance, propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
+import { propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
 import { TANK_RADIUS, buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
@@ -86,8 +86,7 @@ test('island_04: every land cell outside props, buildings and the bridge is driv
     if (sampleHeight(level, x, z) < 0.3) return;
     land++;
     if (nav.speed[o] > 0 && nav.region[o] === region) return;
-    if (inBox(BRIDGE_BOX, x, z) || level.baseSites.some((b) => baseDistance(b, x, z) <= TANK_RADIUS)
-      || solid.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + TANK_RADIUS)) { rock++; return; }
+    if (inBox(BRIDGE_BOX, x, z) || solid.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + TANK_RADIUS)) { rock++; return; }
     bad.push(`(${x}, ${z}) ${sampleHeight(level, x, z).toFixed(1)} m`);
   });
   console.log(`# ${land} land cells, ${rock} closed by props and buildings`);

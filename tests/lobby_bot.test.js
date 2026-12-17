@@ -15,7 +15,7 @@ import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
 import { createTank, SIM_DT } from '../src/sim/drive.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { hqMatch, killHq } from './helpers/hq.js';
 
 // A welcome without its `players` (issue #109: both seats' names and avatars, checked in tests/profile.test.js): the standing alone.
 const standing = (m) => { const { players, ...rest } = m; return rest; };
@@ -456,12 +456,13 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   env.lobby.match.stats[0].boughtBy.light = 2;
   env.lobby.match.stats[0].spent = 200;
   env.lobby.match.result = { winner: 0, reason: 'base' };
-  hqOf(env.lobby.match, 1).hp = 0;
+  killHq(env.lobby.match, 1);
   env.lobby.step();
   assert.equal(env.games.length, 1);
   const g = env.games[0];
   assert.equal(g.mode, 'computer');
   assert.deepEqual([g.level, g.seed, g.winner, g.reason, g.sides[1].hq], ['fixture', 1, 0, 'base', 0]);
+  assert.deepEqual(g.sides.map((s) => s.hqState), ['standing', 'fallen']);
   assert.deepEqual(g.sides.map((s) => s.player), ['human', 'bot']);
   assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 });
   assert.equal(g.sides[0].spent, 200);

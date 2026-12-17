@@ -7,12 +7,12 @@ import { createTank } from '../src/sim/drive.js';
 import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { orderAttack, arcLength, shellAt } from '../src/sim/combat.js';
 import { hqGap, targetOf } from '../src/sim/hq.js';
-import { STRUCTURE_ID, damageStructure } from '../src/sim/structures.js';
+import { STRUCTURE_ID, damageStructure, hqState } from '../src/sim/structures.js';
 import { duelResult } from '../src/sim/result.js';
 import { createStats, tallyStep } from '../src/sim/stats.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch, hqOf, killHq } from './helpers/hq.js';
+import { giveHq, hqMatch, hqOf, killHq } from './helpers/hq.js';
 
 /** A match on `level` with only the `specs` tanks ({side, kind, x, z}), the HQs 30 m behind the start points. */
 function matchWith(level, specs, mode = 'sandbox') {
@@ -272,4 +272,15 @@ test('#171: the HQ launcher never fires inside minRange 12, fires between minRan
   h2.lock = a.id;
   run(other, 60);
   assert.equal(h2.lock, b.id, 'picks another valid target');
+});
+
+test('hqState: none, rising, standing, fallen', () => {
+  const level = fixtureLevel(), m = hqMatch(level, buildNavGrid(level), { hqs: false });
+  assert.equal(hqState(m, 0), 'none');
+  giveHq(m, 0).built = 0.5;
+  assert.equal(hqState(m, 0), 'rising');
+  hqOf(m, 0).built = 1;
+  assert.equal(hqState(m, 0), 'standing');
+  killHq(m, 0);
+  assert.deepEqual([hqState(m, 0), hqState(m, 1)], ['fallen', 'none']);
 });

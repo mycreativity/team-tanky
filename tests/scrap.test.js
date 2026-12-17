@@ -166,7 +166,7 @@ test('the layout check flags a bad layout: the plateau, the sea, a base apron, a
   const why = (items) => checkLayout(ctx, items).problems.join('\n');
   assert.match(why([yard(200, 135)]), /plateau/);
   assert.match(why([yard(10, 10)]), /blocked ground|water|off the level/);
-  assert.match(why([yard(level.baseSites[0].x + 14, level.baseSites[0].z + 14)]), /too near a base|blocked/);
+  assert.match(why([yard(ctx.sites[0].x + 14, ctx.sites[0].z + 14)]), /too near a base|blocked/);
   const lopsided = level.scrap.find((i) => i.kind === 'car' && i.x < 100);
   assert.match(why([{ ...lopsided, group: 'yard' }]), /differ by/);
   assert.match(why([{ ...lopsided, pair: 1, group: 'route' }, { ...lopsided, x: lopsided.x + 6, pair: 1, group: 'route' }]), /pair 1/);

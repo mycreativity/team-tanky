@@ -52,7 +52,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       selStructure = id;
       if (id !== null && selection.count()) { selection.clear(); showSelection(); }
     },
-    /** The buildings `side` knows of: its own, and the enemy's as `remembered()` gives them (story 14; without it: seen, and every ruin). */
+    /** The buildings `side` knows of: its own, and the enemy's as `remembered()` gives them (story 14; without it: seen). */
     get known() { return known; },
     /** The levels of the own buildings that make units (buy_panel.js levelsInto), for the buy buttons; the same object each call. */
     levels() { return levelsInto(_levels, own); },
