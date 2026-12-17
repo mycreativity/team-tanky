@@ -8,11 +8,11 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderSalvage } from '../src/sim/salvage.js';
 import { damageTaken } from '../src/sim/result.js';
-import { STRUCTURES, canPlace, damageStructure, footprint, frontDir, hqOf, orderPlace } from '../src/sim/structures.js';
+import { STRUCTURES, canPlace, damageStructure, footprint, frontDir, hqOf } from '../src/sim/structures.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { targetOf } from '../src/sim/hq.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { giveBuilding, giveHq, giveMule, hqMatch, stepRising } from './helpers/hq.js';
+import { giveBuilding, giveHq, giveMule, hqMatch, stepRising, orderPlace } from './helpers/hq.js';
 
 const level = () => fixtureLevel();
 const fresh = (l = level(), opts = {}) => createMatch(l, buildNavGrid(l), { mode: 'duel', seed: 3, scrap: false, ...opts });
@@ -155,8 +155,6 @@ test('the first HQ is free and takes 8 s; one at a time; a rebuilt one costs 150
   kill(m, hq);
   assert.equal(hqOf(m, 0), null);
   giveBuilding(m, 0, 'workshop', x, z + 45); // keeps the side in the match
-  m.money[0] = 149999;
-  assert.equal(orderPlace(m, 0, 'hq', x + 40, z - 40, 0).reason, 'money');
   m.money[0] = 150000;
   assert.ok(orderPlace(m, 0, 'hq', x + 40, z - 40, 0).ok, 'somewhere else');
   assert.equal(m.money[0], 0);
@@ -177,7 +175,7 @@ test('no Mule, no HQ: a side can no longer build', () => {
   assert.equal(m.result, null, 'it fights on with what it has');
 });
 
-test('winning: without an HQ a side is out only when its last Mule dies; once work on the HQ began the normal rule holds', () => {
+test('winning: without an HQ a side is out only when its last Mule dies; until the first HQ is finished also while it rises; then the normal rule holds', () => {
   const m = fresh();
   run(m, 5);
   assert.equal(m.result, null, 'no HQ yet is no loss');
@@ -190,10 +188,22 @@ test('winning: without an HQ a side is out only when its last Mule dies; once wo
   assert.ok(orderPlace(n, 0, 'hq', ...near(n, 0, 20), 0).ok);
   mule(n, 0).hp = 0;
   run(n, 0.1);
-  assert.equal(n.result, null, 'the rising HQ stands');
-  kill(n, hqOf(n, 0));
-  run(n, 0.1);
-  assert.deepEqual(n.result, { winner: 1, reason: 'base' });
+  assert.deepEqual(n.result, { winner: 1, reason: 'base' }, 'nothing can finish the rising HQ or make a Mule');
+
+  const q = fresh(); // the same on both sides in one step
+  for (const side of [0, 1]) { assert.ok(orderPlace(q, side, 'hq', ...near(q, side, 20), frontDir(q.level, side)).ok); mule(q, side).hp = 0; }
+  run(q, 0.1);
+  assert.deepEqual(q.result, { winner: null, reason: 'draw' });
+
+  const f = fresh(); // once it was finished a side fights on without a Mule, also while a later HQ rises
+  const first = giveHq(f, 0);
+  mule(f, 0).hp = 0;
+  run(f, 0.1);
+  assert.equal(f.result, null, 'the finished HQ stands');
+  giveBuilding(f, 0, 'workshop', ...near(f, 0, 40, 40));
+  kill(f, first);
+  run(f, 0.1);
+  assert.equal(f.result, null, 'the normal rule: its Workshop stands');
 
   const o = fresh();
   assert.ok(orderPlace(o, 0, 'hq', ...near(o, 0, 20), 0).ok);

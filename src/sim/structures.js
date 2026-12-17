@@ -100,8 +100,8 @@ export const STRUCTURES = {
   tankWorks: { length: 14, width: 12, height: 12.8, cap: 1, needs: 'hq', vision: true, vital: true },
   // The turrets (story 05, RULES.structure.gunTurret / rocketTurret): a 4 x 4 m base (tools/blender/kit/buildings.py), 3 m high; `group: 'turret'`
   // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never vital.
-  gunTurret: { length: 4, width: 4, height: 3, cap: 4, group: 'turret', needs: 'hq', vision: true, gun: true },
-  rocketTurret: { length: 4, width: 4, height: 3, cap: 4, group: 'turret', needs: 'hq', vision: true, gun: true },
+  gunTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true },
+  rocketTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true },
 };
 
 /** The most live structures of `kind`'s cap group a side may have: RULES.turretCap for the turrets, else the kind's own `cap`. */
@@ -136,9 +136,14 @@ const hqFell = (match, side) => !finishedOf(match, side, 'hq') && match.structur
 /** Whether `side` has a live Mule. */
 export const hasMule = (match, side) => match.tanks.some((t) => t.side === side && t.kind === 'salvage' && t.hp > 0);
 
-/** True while `side` is still in the match: a vital structure (STRUCTURES[kind].vital) that is no ruin, finished or rising; before work on its first HQ started, a live Mule. */
+/**
+ * True while `side` is still in the match: a vital structure (STRUCTURES[kind].vital) that is no ruin, finished or rising. Until its first HQ
+ * is finished it also needs a live Mule, as nothing else can finish one or make a Mule; before work on it started the Mule is enough.
+ */
 export function standing(match, side) {
-  if (!everHq(match, side)) return hasMule(match, side);
+  const finished = match.structures.some((s) => s.side === side && s.kind === 'hq' && s.built >= 1); // a ruin keeps `built`
+  if (!finished && !hasMule(match, side)) return false;
+  if (!everHq(match, side)) return true;
   return match.structures.some((s) => s.side === side && !s.ruin && STRUCTURES[s.kind]?.vital);
 }
 
@@ -479,22 +484,18 @@ function staysConnected(match, side, kind, fp) {
 /**
  * A structure of `kind` of `side` starts at (x, z) with its front to `dir` (see the header): the inner step of a Mule's job at the place
  * (jobs.js), not an order of a player (orderBuild). {ok: true, id}, or {ok: false, reason} 'ended' | 'kind' | 'locked' | 'cap' |
- * 'mule' (an HQ without a live Mule) | 'money' or canPlace's or startStructure's, checked in that order; nothing changes on a refusal. `paid`: the terms
- * {cost, buildTime} the job paid when its Mule set off (placeTerms then); without it the side pays here.
+ * 'mule' (an HQ without a live Mule) or canPlace's or startStructure's, checked in that order; nothing changes on a refusal. Takes no money:
+ * `terms` {cost, buildTime} is what the job paid when its Mule set off (placeTerms then).
  */
-export function orderPlace(match, side, kind, x, z, dir = 0, paid = null) {
+export function orderPlace(match, side, kind, x, z, dir, terms) {
   if (match.result) return { ok: false, reason: 'ended' };
   if (!Object.hasOwn(STRUCTURES, kind) || !RULES.structure[kind] || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (missingUnlock(match, side, kind)) return { ok: false, reason: 'locked' };
   if (capCount(match.structures, side, kind) >= capOf(kind)) return { ok: false, reason: 'cap' };
   if (kind === 'hq' && !hasMule(match, side)) return { ok: false, reason: 'mule' };
-  const terms = paid ?? placeTerms(match, side, kind);
-  if (!paid && match.money[side] < terms.cost) return { ok: false, reason: 'money' };
   const { ok, reason } = canPlace(match, side, kind, x, z, dir);
   if (!ok) return { ok: false, reason };
-  const started = startStructure(match, side, kind, footprint(match.level, kind, x, z, dir), terms);
-  if (started.ok && !paid) match.money[side] -= terms.cost;
-  return started;
+  return startStructure(match, side, kind, footprint(match.level, kind, x, z, dir), terms);
 }
 
 /**
