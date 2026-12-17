@@ -1,0 +1,4 @@
+# The HQ's radar (#241), medium: node radar, at its own origin on its foot; the near one is lod1/base_hq_radar.sculta.
+dish = sheet([[(0.42 - 0.5 * (y * y) / 3.0 - 0.18 * z, y, z) for y in [-1.8, -0.6, 0.6, 1.8]] for z in [0.12, 1.2]], t=0.1) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+stripe = sheet([[(0.47 - 0.5 * (y * y) / 3.0 - 0.18 * z, y, z) for y in [-1.8, -0.6, 0.6, 1.8]] for z in [0.52, 0.78]], t=0.06) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+frame = [box(0.4, 0.4, 0.5, at=(-0.05, 0, 0.2)), box(1.1, 0.1, 0.12, at=(0.55, 0, 0.14)), box(0.16, 0.5, 0.5, at=(1.05, 0, 0.4))] | mat("p5_steel", color=(0.28, 0.29, 0.30))

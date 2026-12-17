@@ -1,0 +1,2 @@
+# The Mule's upgrade, the second beacon (#241), far: the near one is lod1/salvage_up_beacon.sculta.
+p5_beacon = box(0.26, 0.26, 0.62, at=(-0.6, 0, 1.6)) | mat("p5_amber", color=(0.85, 0.56, 0.16))

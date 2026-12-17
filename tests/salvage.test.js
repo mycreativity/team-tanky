@@ -534,7 +534,8 @@ test('issue #147: a group order with one walled tank gives every tank a route, t
   assert.equal(free.overWrecks, false);
 });
 
-test('issue #147: in its own yard a tank may plan over wrecks to a goal only they cut off; away from the base it may not', () => {
+test('issue #147: in its own yard a tank may plan over wrecks to a goal only they cut off; away from the base it may not', (t) => {
+  const keep = RULES.light.push; RULES.light.push = 0; t.after(() => { RULES.light.push = keep; }); // too weak to push them aside (issue #257): those it can push, it goes through anywhere
   const goal = near(0, 30, 0);
   const inYard = { x: home(0).x, z: home(0).z + 14 }, away = near(0, 90, 0);
   for (const [at, ok] of [[inYard, true], [away, false]]) {

@@ -1,0 +1,16 @@
+# The Mule's crane jib (#241), medium: node gun (lod1/salvage_jib.sculta); the hook block at the same point.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+def bar(x0, z0, x1, z1, t, w) = box(sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)), w, t) | rot(0, -57.29578 * atan2(z1 - z0, x1 - x0), 0) | move((x0 + x1) / 2, 0, (z0 + z1) / 2)
+p3_top = [bar(-0.12, 0.02, 2.75, 2.44, 0.11, 0.1) | move(0, y, 0) for y in [-0.3, 0.3]] | mat("p3_crane", color=(0.66, 0.53, 0.25))
+p3_low = [bar(0.05, -0.24, 2.86, 2.22, 0.11, 0.1) | move(0, y, 0) for y in [-0.3, 0.3]] | mat("p3_crane", color=(0.66, 0.53, 0.25))
+_web = [bar(0.9, 0.53, 1.25, 1.17, 0.09, 0.06), bar(1.6, 1.14, 1.95, 1.76, 0.09, 0.06)]
+p3_web = [_web | move(0, y, 0) for y in [-0.3, 0.3]] | mat("p3_crane", color=(0.66, 0.53, 0.25))
+p3_ties = [box(0.09, 0.56, 0.09, at=(x, 0, z)) for (x, z) in [(1.25, 1.17), (1.95, 1.76)]] | mat("p3_crane", color=(0.66, 0.53, 0.25))
+p3_foot = slab_y([(-0.14, -0.1), (0.02, -0.28), (0.5, 0.14), (0.5, 0.55), (0.36, 0.5), (-0.14, 0.08)], -0.33, 0.33) | mat("p3_crane", color=(0.66, 0.53, 0.25))
+p3_head = [slab_y([(2.5, 2.0), (2.8, 2.1), (2.98, 2.3), (2.94, 2.48), (2.72, 2.5), (2.46, 2.28)], y - 0.04, y + 0.04) for y in [-0.3, 0.3]] | mat("p3_crane", color=(0.66, 0.53, 0.25))
+p5_sheave = cyl(0.17, 0.5, segs=6, axis=y, at=(2.78, 0, 2.32)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_ram = bar(0.5, 0.02, 1.62, 0.98, 0.15, 0.15) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rope = box(0.05, 0.12, 0.9, at=(2.95, 0, 1.88)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p6_block = box(0.3, 0.32, 0.34, at=(2.95, 0, 1.35)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_hook = box(0.08, 0.07, 0.36, at=(2.95, 0, 1.0)) | mat("p5_dark", color=(0.10, 0.11, 0.11))

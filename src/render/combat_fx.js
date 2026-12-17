@@ -54,6 +54,7 @@
 //   puff    grey smoke that curls up after a shot and hangs one to two seconds: out of a Beetle's tube
 //           (emitMortarShot, #143) and from the muzzle of a Bison, Jackal or Lynx (emitShotSmoke, #146); its own lane, faded in slowly so it reads as coming after the flash
 //   steam   the white plume of a working Plant's cooling tower; stack: the thin grey smoke of a working Tank Works (#240, emitChimney)
+//   weld, arc  glow: the sparks and the light of a Mule's torch (#241, emitWeld), in a lane of their own
 //   spark   glow: hot bits thrown out by a destruction, falling back
 //
 // Columns (one emitter each, at most COLUMN_MAX, the oldest reused): an explosion's smoke or
@@ -84,7 +85,7 @@
 import { shellAt } from '../sim/combat.js';
 import { shotOf } from '../sim/kinds.js';
 
-export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'steam', 'stack', 'dirt', 'metal', 'drop', 'spark'];
+export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'steam', 'stack', 'arc', 'dirt', 'metal', 'drop', 'spark', 'weld'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 export const SOLID_FROM = K.dirt; // kinds from here on are firm lumps
 const GRAVITY = 9.8;
@@ -95,7 +96,7 @@ export const GAS_FLOOR = 0.3;
 // for about five impacts a second (ten tanks fighting) with room to spare (tests: no lane
 // fills in a long fight).
 export const LANES = {
-  glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48]],
+  glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48], ['weld', 96]], // weld: four torches at work at once (#241); past that the oldest sparks go, never a blast's
   // puff: 40 tanks firing about once a second at two puffs of up to 2 s each (#146): 160, the rest for the Beetles' (#143).
   // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
   // together never reach the cap (a full lane would drop the columns' tops).
@@ -128,6 +129,8 @@ export const SPEC = {
   puff: { pool: 'matte', lane: 'puff', life: [1.2, 2.0], size: [0.5, 0.8], grow: 1.1, drag: 1.6, falls: false, lift: 0.6, alpha: 0.6, fadeIn: 0.3, fadeOut: 1 }, // the grey smoke that hangs after a Beetle's shot (#143) or a Bison's, Jackal's or Lynx's (#146)
   steam: { pool: 'matte', lane: 'chimney', life: [4.5, 6], size: [2.2, 2.9], grow: 1.4, drag: 0.5, falls: false, lift: 1.6, alpha: 0.44, fadeIn: 0.35, fadeOut: 0.8 }, // #240
   stack: { pool: 'matte', lane: 'chimney', life: [3, 4.4], size: [1.1, 1.6], grow: 1.1, drag: 0.6, falls: false, lift: 0.4, alpha: 0.32, fadeIn: 0.3 },
+  weld: { pool: 'glow', lane: 'weld', life: [0.25, 0.55], size: [0.14, 0.24], grow: 0, drag: 0.6, falls: true, lift: 0, alpha: 1 }, // #241: a torch's sparks
+  arc: { pool: 'glow', lane: 'weld', life: [0.05, 0.1], size: [0.9, 1.4], grow: 0, drag: 0, falls: false, lift: 0, alpha: 0.9 }, // and its blue-white point of light
   spark: { pool: 'glow', lane: 'spark', life: [0.5, 1.1], size: [0.14, 0.26], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
 };
 
@@ -308,6 +311,18 @@ export function emitBackblast(fx, x, z, dx, dz, floor, rand) {
     const side = (rand() * 2 - 1) * BACKBLAST.spread, v = lerp(rand(), 0.4, 1) * BACKBLAST.out;
     const vx = (-dx - dz * side) * v, vz = (-dz + dx * side) * v;
     spawn(fx, 'dust', bx + (rand() - 0.5), floor + 0.4, bz + (rand() - 0.5), vx, lerp(rand(), 0.3, 1.2), vz, floor, rand, 1.2 * fx.thinSize);
+  }
+  return n;
+}
+
+export const SCRAPE = { count: 5, out: 1.6, size: 1.1 }; // a wreck pushed over the ground (issue #257): puffs an event (4 a second), m/s outwards
+
+/** Low dust round a wreck of radius `r` pushed to (x, z), over ground at height `floor`; counts as emitBackblast. Returns how many were born. */
+export function emitScrape(fx, x, z, r, floor, rand) {
+  const n = Math.max(1, Math.round(SCRAPE.count * fx.scale * fx.thin));
+  for (let k = 0; k < n; k++) {
+    const a = rand() * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), d = r * lerp(rand(), 0.6, 1.1), v = lerp(rand(), 0.4, 1) * SCRAPE.out;
+    spawn(fx, 'dust', x + c * d, floor + 0.3, z + s * d, c * v, lerp(rand(), 0.2, 0.7), s * v, floor, rand, SCRAPE.size * fx.thinSize);
   }
   return n;
 }
@@ -564,6 +579,17 @@ export function emitChimney(fx, c, floor, dt, rand) {
     if (n < 1 && rand() >= n) continue;
     const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * c.r * 0.6;
     spawn(fx, c.tone, c.x + Math.cos(a) * r, c.y, c.z + Math.sin(a) * r, Math.cos(a) * 0.15, lerp(rand(), s.rise[0], s.rise[1]), Math.sin(a) * 0.15, floor, rand, fx.thinSize);
+  }
+}
+
+export const WELD = { sparks: 34, arcs: 14 }; // births per second of a torch that burns (a Mule's, #241)
+/** A burning torch `w` ({x, y, z, k: 0..1, floor}; tank_view.js welds) for `dt` seconds: a flickering point and a spray of short falling sparks. */
+export function emitWeld(fx, w, dt, rand) {
+  for (let n = WELD.arcs * w.k * dt; n > 0; n -= 1) if (n >= 1 || rand() < n) spawn(fx, 'arc', w.x, w.y, w.z, 0, 0, 0, w.floor, rand);
+  for (let n = WELD.sparks * w.k * fx.scale * fx.thin * dt; n > 0; n -= 1) {
+    if (n < 1 && rand() >= n) continue;
+    const a = rand() * Math.PI * 2, v = lerp(rand(), 0.6, 2.6);
+    spawn(fx, 'weld', w.x, w.y, w.z, Math.cos(a) * v, lerp(rand(), 0.2, 2.6), Math.sin(a) * v, w.floor, rand);
   }
 }
 

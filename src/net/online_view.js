@@ -19,7 +19,8 @@
 //             kept until render time passes its landing, even after the server dropped it
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
 //             drawn one: the 'destroyed' event does not carry it); a snapshot's `wrecks` list (the
-//             server's fog memory, story 14: sent when the side's known wrecks changed) replaces it when due
+//             server's fog memory, story 14: sent when the side's known wrecks changed) replaces it when due; a pushed one
+//             (#257) also carries sx, sz for a moment: where it is drawn while it slides to x, z
 //   ghosts    the remembered enemy units under the fog (story 14: frozen, `memory` true), the due
 //             snapshot's, without any id that is among `units` (draw them, never tap or count them)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
@@ -62,7 +63,9 @@ import { STAMP_FLOATS } from '../sim/drive.js';
 export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
 export const MAX_PENDING = 60; // snapshots (about 4 s) waiting for a frame at most
 const STRUCTURE_EASE = 0.15; // seconds: a building's drawn build progress and hit points follow the snapshots'
-const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed']);
+const SLIDE = 0.28; // seconds a pushed wreck is drawn sliding to a new place: the 'wreckMoved' events come every 0.25 s (salvage.js PUSH_EVERY)
+const SLIDE_MAX = 4; // metres: further than a push goes in that time, so it is drawn there at once
+const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed', 'wreckMoved']);
 
 /**
  * A growable track log {count, data: Float32Array} in the sim's layout (STAMP_FLOATS numbers
@@ -123,6 +126,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   const flyingOut = []; // the shells in flight, reused every frame
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
   let cables = []; // the cables this side knows of (protocol.js), the newest message's
+  const slides = new Map(); // wreck id -> {x, z: its place, fx, fz: where it was drawn when that changed, t0: when} (slideWrecks)
   const eased = new Map(); // id -> {built, hp} as last drawn, the message `src` it was made from and its drawn copy `o`
   const easedOut = []; // easeStructures' result, reused
   const easedAt = new Float64Array(1).fill(NaN); // when the buildings were last eased (NaN: not yet); an array so that writing it boxes no number
@@ -150,7 +154,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     due.count = 0;
     pending = [];
     shells = new Map();
-    wrecks = [];
+    wrecks = []; slides.clear();
     craters = [];
     soot = [];
     felled = [];
@@ -195,8 +199,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     } else if (e.type === 'towed') {
       const i = wrecks.findIndex((w) => w.id === e.wreck); // picked up: drawn behind its salvage tank now
       if (i >= 0) wrecks.splice(i, 1);
+      slides.delete(e.wreck);
     } else if (e.type === 'wreckMoved') {
-      const w = wrecks.find((k) => k.id === e.wreck); // shoved by a salvage tank
+      const w = wrecks.find((k) => k.id === e.wreck); // pushed aside (salvage.js, push.js)
       if (w) { w.x = e.x; w.z = e.z; }
     } else if (e.type === 'dropped') {
       if (wrecks.some((w) => w.id === e.wreck)) return;
@@ -211,6 +216,28 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       result = { winner: e.winner ?? null, reason: e.reason };
       if (e.stats) stats = e.stats;
     }
+  }
+
+  /** The wrecks, a pushed one with `sx`, `sz`: where to draw it on its way to its place (x, z) (issue #257). */
+  function slideWrecks(now) {
+    for (let i = 0; i < wrecks.length; i++) {
+      const w = wrecks[i];
+      let r = slides.get(w.id);
+      if (!r) { slides.set(w.id, { x: w.x, z: w.z, fx: w.x, fz: w.z, t0: -1 }); continue; }
+      if (r.x !== w.x || r.z !== w.z) { // from where it is drawn now
+        const k = r.t0 < 0 ? 1 : Math.min(1, Math.max(0, (now - r.t0) / SLIDE));
+        r.fx += (r.x - r.fx) * k; r.fz += (r.z - r.fz) * k;
+        r.x = w.x; r.z = w.z; r.t0 = Math.hypot(w.x - r.fx, w.z - r.fz) > SLIDE_MAX ? -1 : now;
+      }
+      if (r.t0 >= 0) {
+        const k = Math.max(0, (now - r.t0) / SLIDE);
+        if (k < 1) { w.sx = r.fx + (r.x - r.fx) * k; w.sz = r.fz + (r.z - r.fz) * k; continue; }
+        r.t0 = -1;
+      }
+      r.fx = r.x; r.fz = r.z;
+      if (w.sx !== undefined) { w.sx = w.x; w.sz = w.z; }
+    }
+    return wrecks;
   }
 
   /** The buildings with `built` and `hp` moved towards the newest message's by STRUCTURE_EASE s (a snapshot comes 4 times a second); a ruin snaps. */
@@ -271,7 +298,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       due.count = log.count;
       pending = [];
       shells = new Map(f.shells.map((s) => [s.id, s]));
-      wrecks = f.wrecks.map((w) => ({ ...w }));
+      wrecks = f.wrecks.map((w) => ({ ...w })); slides.clear();
       craters = f.craters.map((c) => ({ ...c }));
       soot = f.soot.map((c) => ({ ...c }));
       felled = f.felled;
@@ -350,7 +377,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       }
       const view = viewOut; // one object, rewritten (every field every frame)
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
-      view.build = build; view.shells = flying; view.wrecks = wrecks; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
+      view.build = build; view.shells = flying; view.wrecks = slideWrecks(now); view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
       view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.planned = planned; view.result = result; view.stats = stats; view.events = events;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;

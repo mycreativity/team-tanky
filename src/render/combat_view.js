@@ -51,7 +51,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitScrape, emitChimney, emitCollapse, emitWeld, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -93,6 +93,8 @@ const COLORS = {
   steam: ['#ffffff', '#f3f6f7'], // a Plant's cooling tower (#240)
   stack: ['#7d7a75', '#a5a29c'], // a Tank Works' chimney
   spark: ['#ffd890', '#ff7a28'],
+  weld: ['#fff1c4', '#ffa038'],
+  arc: ['#e8f4ff', '#9fd0ff'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
 const blastScale = (splash) => 1 + (splash ?? 0) / 4; // a splash shell's landing blast grows with its radius (1 for a plain shell)
@@ -453,6 +455,9 @@ export function createCombatView(stage, level, opts = {}) {
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
           else emitBlast(fx, lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
+        case 'wreckMoved': // pushed aside (#257)
+          emitScrape(fx, e.x, e.z, 2.9, groundAt(e.x, e.z), Math.random);
+          break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);
           break;
@@ -489,6 +494,7 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  let welds = []; // #241: the Mules' torches that burn now
   let chimneys = []; // #240: the mouths that give steam or smoke now
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
@@ -534,6 +540,7 @@ export function createCombatView(stage, level, opts = {}) {
       markLanes();
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
+      for (let k = 0; k < welds.length; k++) emitWeld(fx, welds[k], dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();
     }
@@ -579,6 +586,8 @@ export function createCombatView(stage, level, opts = {}) {
     collapse(s) { markLanes(); emitCollapse(fx, s, groundAt(s.x, s.z), Math.random); lightNew(); },
     /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
     setChimneys(list) { chimneys = list; },
+    /** The Mules' torches (#241): tank_view.js `welds`, its own live list, given once. */
+    setWelds(list) { welds = list; },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
