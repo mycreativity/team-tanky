@@ -39,7 +39,7 @@
 //   refused point. A buy button sends {type: 'buy', kind} (task 17) when the snapshot's money
 //   and tanks say it can buy; a refused buy has only the refused cue.
 // - Money and the building menu (ui/buy_panel.js, main.js sets play.buyPanel): fed every frame from
-//   the newest snapshot's money and rate for this player's side. Story 15: a tap on the own HQ (selStructure its id, -1 - side)
+//   the newest snapshot's money and rate for this player's side. Story 15: a tap on the own HQ (selStructure its id)
 //   or the own Workshop opens its menu (menu()); a tap on the ground, a unit, [✕] or Escape closes it.
 // - Camera: at the player's own base when the side is first known and at every new match
 //   (the own tanks once they are there); a reconnect leaves it where it is. With ?view the

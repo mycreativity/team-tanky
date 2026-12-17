@@ -10,7 +10,7 @@ import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
-import { drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderBuy } from '../src/sim/match.js';
 import { pendingCount } from '../src/sim/build.js';
 import { WORKSHOP_DOORS, doorIndex, doorPlane, doorWanted } from '../src/sim/doors.js';
 import { orderRepair, repairDoorFor } from '../src/sim/repair.js';

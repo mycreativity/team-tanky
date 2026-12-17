@@ -37,7 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { buildNavGrid, nearestDrivable, regionAt, relabelRegions, blockCircle, TANK_RADIUS, WATER_LEVEL, cellIndex } from '../src/world/navgrid.js';
+import { blockBases, buildNavGrid, nearestDrivable, regionAt, relabelRegions, blockCircle, TANK_RADIUS, WATER_LEVEL, cellIndex } from '../src/world/navgrid.js';
 import { baseDistance, sampleHeight, SCRAP_FILE, SCRAP_KINDS, GROUND } from '../src/world/level.js';
 import { findNavPath, uphillFactor } from '../src/sim/navpath.js';
 import { doorPlane } from '../src/sim/doors.js';
@@ -116,7 +116,8 @@ const pathWeight = (level, x, z) => {
 
 /** Everything the checks and the generator share about a level: grid, doors, time fields, bridges. */
 export function context(level) {
-  const nav = buildNavGrid(level);
+  const nav = blockBases(buildNavGrid(level), level.baseSites); // with an HQ a side where the level suggests one
+  relabelRegions(nav);
   const door = [0, 1].map((s) => approachPoint(level, nav, s));
   const field = door.map((d) => timeField(nav, d));
   const bridges = level.props.filter((p) => String(p.kind).startsWith('bridge'));

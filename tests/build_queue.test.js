@@ -18,7 +18,7 @@ import { unitNumber } from '../src/sim/unit_numbers.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { buyStateInto, pendingOf, queueInfoInto } from '../src/ui/buy_panel.js';
-import { stepUntil, buyOut } from './helpers/queue.js';
+import { stepUntil } from './helpers/queue.js';
 import { beside, hqMatch, hqOf } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
