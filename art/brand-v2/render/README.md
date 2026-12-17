@@ -26,14 +26,16 @@ the player's look, with `--samples 160`:
 | Picture | Screen | Options |
 |---|---|---|
 | `hub-parked-returning-look.jpg` | J03b | as `hub-hangar-parked-returning.jpg`, `--back 0.42` |
-| `hub-parked-new-look.jpg` | J03a | as `hub-hangar-parked-new.jpg`, `--back 0.42` |
-| `hub-arrival-look.jpg` | J03d | as `hub-hangar-arrival-2.jpg` |
-| `loadout-bison.jpg` | J04a | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0` |
-| `loadout-beetle.jpg` | J04b | `--unit mortar --lod 1 --spin 10 --number 64` |
-| `loadout-beetle-rear.jpg` | J04c, J04d | `--unit mortar --lod 1 --spin 145 --number 64` |
+| `hub-parked-new-look.jpg` | none since #258 | as `hub-hangar-parked-new.jpg`, `--back 0.42` |
+| `hub-arrival-look.jpg` | none since #258 | as `hub-hangar-arrival-2.jpg` |
+| `loadout-bison.jpg` | J04e, J04f | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0` |
+| `loadout-beetle.jpg` | none since #258 | `--unit mortar --lod 1 --spin 10 --number 64` |
+| `loadout-beetle-rear.jpg` | J04g | `--unit mortar --lod 1 --spin 145 --number 64` |
 | `loadout-hare-rear.jpg` | none since 2/2/2 | `--unit buggy --lod 0 --spin 140 --number 31` |
-| `loadout-lift.jpg` | J04e | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0 --lift 1.5` |
-| `loadout-scorpion.jpg` | J04f | `--unit artillery --lod 1 --spin 15 --number 52` |
+| `loadout-lift.jpg` | J04h | `--unit heavy --lod 0 --back 0.42 --spin 0 --turret 0 --lift 1.5` |
+| `loadout-scorpion.jpg` | J04i | `--unit artillery --lod 1 --spin 15 --number 52` |
+| `hub-parked-new-b.jpg` | J03a | `--unit light --lod 0 --spin 28 --turret -10 --number 12 --park salvage:1:17.2,15.8,180:0:14 --park mortar:1:15.4,9.8,180:0:64 --park lynx:1:13.9,4.3,180:0:31`, 128 samples |
+| `hub-arrival-b.jpg` | J03d | `--unit light --lod 0 --no-unit --park light:0:5.3,22,-90:-8:12` and the same parked units, 128 samples |
 
 The loadout pictures are cut from x 611, y 194, 1905 x 880 (1.22 x closer than the hub); the Hare 1.3 x closer again.
 
