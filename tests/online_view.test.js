@@ -461,3 +461,25 @@ test('felled pines (issue #33): from the full state, then from the due felled ev
   v.applyFull(full({ t: 1, stamps: stamps(0, 0) }), 103); // a new match, from a server without the field
   assert.deepEqual(v.frame(103.2).felled, []);
 });
+
+test('#257: a pushed wreck slides to its new place instead of jumping; the place itself is the true one at once', () => {
+  const v = createOnlineView();
+  v.applyFull(full(), 100);
+  v.frame(100.1);
+  v.applySnap(snap(5.25, { events: [{ type: 'wreckMoved', wreck: 3, x: 31, z: 30 }] }), 100.25);
+  const seen = [];
+  for (let t = 100.3; t < 101; t += 1 / 60) { const w = v.frame(t).wrecks[0]; seen.push({ x: w.x, s: w.sx ?? w.x, z: w.sz ?? w.z }); }
+  const at = seen.findIndex((k) => k.x === 31);
+  assert.ok(at >= 0, 'moved');
+  for (let i = Math.max(1, at); i < seen.length; i++) assert.ok(seen[i].s - seen[i - 1].s >= 0 && seen[i].s - seen[i - 1].s < 0.15, `frame ${i}: ${seen[i - 1].s} -> ${seen[i].s}`);
+  assert.equal(seen.at(-1).s, 31, 'and gets there'); assert.equal(seen.at(-1).z, 30);
+  // The side's wreck list (new objects) in the middle of a slide does not make it jump; a far move does (it is no push).
+  v.applySnap(snap(6.25, { events: [{ type: 'wreckMoved', wreck: 3, x: 32, z: 30 }] }), 101.25);
+  v.applySnap(snap(6.3, { wrecks: [[3, 0, 'heavy', 32, 30, 1, 1.5]] }), 101.3);
+  let was = 31;
+  for (let t = 101.2; t < 102; t += 1 / 60) { const w = v.frame(t).wrecks[0], s = w.sx ?? w.x; assert.ok(s - was >= 0 && s - was < 0.15, `${was} -> ${s}`); was = s; }
+  assert.equal(was, 32);
+  v.applySnap(snap(7.4, { wrecks: [[3, 0, 'heavy', 60, 30, 1, 1.5]] }), 102.4);
+  let w; for (let t = 102.3; t < 102.8; t += 1 / 60) { w = v.frame(t).wrecks[0]; assert.ok([32, 60].includes(w.sx ?? w.x)); }
+  assert.equal(w.sx ?? w.x, 60);
+});

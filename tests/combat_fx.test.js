@@ -574,3 +574,16 @@ test('#146 a Bison and a Jackal shot spawn the same flash and forward smoke (own
   emitShotEvent(hare, shotEvent(5), 'buggy', null, flat, mulberry32(11));
   assert.ok(slots(hare, 'glow', 'flash')[0][3] < slots(jackal, 'glow', 'flash')[0][3]);
 });
+
+test('#257 emitScrape: a pushed wreck stirs up a little dust low on the ground around it, less on a phone', async () => {
+  const { emitScrape, SCRAPE, FX_PRESET, setThin, viewThin } = await import('../src/render/combat_fx.js');
+  const fx = createFx(), rand = mulberry32(5), n = emitScrape(fx, 10, 20, 2.9, 1, rand);
+  assert.equal(n, SCRAPE.count);
+  let found = 0;
+  for (let i = 0; i < fx.matte.x.length; i++) if (fx.matte.kind[i] !== -1) { found++; assert.ok(Math.hypot(fx.matte.x[i] - 10, fx.matte.z[i] - 20) < 3.5 && fx.matte.y[i] < 2); }
+  assert.equal(found, n);
+  const low = Object.values(FX_PRESET).reduce((a, p) => (p.scale < a.scale ? p : a)), phone = createFx({ scale: low.scale });
+  setThin(phone, viewThin(40, low.thinFloor));
+  const few = emitScrape(phone, 0, 0, 2.9, 0, rand);
+  assert.ok(few >= 1 && few < n);
+});

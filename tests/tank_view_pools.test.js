@@ -197,3 +197,16 @@ test('draw objects with an lod3: one more pool per part, only for the kind that 
   assert.ok(withLod3 > base, `${withLod3} against ${base}`);
   assert.equal(count({ lod3: none }), base, 'declared nowhere: as without');
 });
+
+test('#257: a pushed wreck is drawn where it slides (sx, sz), not yet at its place', () => {
+  const { view, drawn, x0, z0 } = setup('off');
+  const w = { id: 5, side: 1, kind: 'heavy', x: x0, z: z0, heading: 1, turret: 2 };
+  const at = () => { const m = new THREE.Matrix4(); drawn().find((k) => k.name.startsWith('wrecks')).getMatrixAt(0, m); return m.elements[12]; };
+  view.setWrecks([w]);
+  const first = at();
+  view.setWrecks([{ ...w, x: x0 + 2, sx: x0 + 1, sz: z0 }]);
+  assert.ok(Math.abs(at() - first - 1) < 0.05, `${at() - first} m on`);
+  view.setWrecks([{ ...w, x: x0 + 2, sx: x0 + 2, sz: z0 }]);
+  assert.ok(Math.abs(at() - first - 2) < 0.05);
+  view.dispose();
+});

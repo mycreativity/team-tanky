@@ -601,6 +601,175 @@
       }
     },
     {
+      "name": "wreck_scrape",
+      "when": "a unit pushes a wreck aside: steel dragged over the ground",
+      "category": "impact",
+      "bus": "effects",
+      "gain": 0.4,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Steel scraping over earth, synthesised",
+          "af": "lowpass=f=1800",
+          "max": 1.15,
+          "fade": 0.3,
+          "keep": true,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 1.15,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 11,
+                        "amp": 1,
+                        "at": 0,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      }
+                    ]
+                  },
+                  "gain": 0,
+                  "af": "bandpass=f=620:width_type=q:w=0.8,tremolo=f=9:d=0.6"
+                },
+                {
+                  "synth": {
+                    "len": 1.15,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 12,
+                        "amp": 1,
+                        "at": 0,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      }
+                    ]
+                  },
+                  "gain": -9,
+                  "af": "bandpass=f=2300:width_type=q:w=2.5,tremolo=f=15.3:d=0.8"
+                },
+                {
+                  "synth": {
+                    "len": 1.15,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 310,
+                        "freq2": 255,
+                        "glide": 0.9,
+                        "amp": 0.5,
+                        "at": 0.05,
+                        "attack": 0.15,
+                        "decay": 1.6,
+                        "partials": [
+                          [
+                            1,
+                            1
+                          ],
+                          [
+                            1.51,
+                            0.6
+                          ],
+                          [
+                            2.76,
+                            0.45
+                          ],
+                          [
+                            4.1,
+                            0.25
+                          ]
+                        ]
+                      }
+                    ]
+                  },
+                  "gain": -13,
+                  "af": "tremolo=f=20.7:d=0.7"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "synth": {
+                    "len": 1.15,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 23,
+                        "amp": 1,
+                        "at": 0,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      }
+                    ]
+                  },
+                  "gain": 0,
+                  "af": "bandpass=f=620:width_type=q:w=0.8,tremolo=f=7.5:d=0.6"
+                },
+                {
+                  "synth": {
+                    "len": 1.15,
+                    "parts": [
+                      {
+                        "kind": "noise",
+                        "seed": 24,
+                        "amp": 1,
+                        "at": 0,
+                        "attack": 0.12,
+                        "decay": 2.2
+                      }
+                    ]
+                  },
+                  "gain": -9,
+                  "af": "bandpass=f=2300:width_type=q:w=2.5,tremolo=f=12.8:d=0.8"
+                },
+                {
+                  "synth": {
+                    "len": 1.15,
+                    "parts": [
+                      {
+                        "kind": "tone",
+                        "freq": 270,
+                        "freq2": 330,
+                        "glide": 0.9,
+                        "amp": 0.5,
+                        "at": 0.05,
+                        "attack": 0.15,
+                        "decay": 1.6,
+                        "partials": [
+                          [
+                            1,
+                            1
+                          ],
+                          [
+                            1.51,
+                            0.6
+                          ],
+                          [
+                            2.76,
+                            0.45
+                          ],
+                          [
+                            4.1,
+                            0.25
+                          ]
+                        ]
+                      }
+                    ]
+                  },
+                  "gain": -13,
+                  "af": "tremolo=f=17.2:d=0.7"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "miss_land",
       "when": "miss on land (sized by its crater)",
       "category": "impact",

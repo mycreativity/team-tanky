@@ -172,7 +172,8 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     haltedAt: null, // match time of the last order given up (set by the match)
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
-    overWrecks: false, // its route was planned on the grid without wrecks (salvage.js walled, #147): it drives over them until the route ends
+    overWrecks: false, // its route was planned on the grid without wrecks (salvage.js walled, #147; 'push': without those it can push, push.js): it drives over them until the route ends
+    jam: null, // the id of a wreck it can push that has nowhere to go: it stops the tank (push.js, #257)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     tow: null, back: null, backT: 0, backTried: false, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
@@ -246,7 +247,7 @@ export function planRoute(nav, tank, x, z) {
   if (!route) return { ok: false, reason: 'unreachable' };
   tank.path = start.x === tank.x && start.z === tank.z ? route.points.slice(1) : route.points;
   tank.pathFells = route.fells > 0;
-  tank.overWrecks = nav.wreckFree === true; // a route on the grid without wrecks (salvage.js walled, #147)
+  tank.overWrecks = nav.wreckFree ?? false; // a route on the grid without wrecks (salvage.js walled, #147; push.js pushNav, #257)
   tank.dest = { x: dest.x, z: dest.z };
   tank.held = 0;
   return { ok: true, dest };
@@ -261,8 +262,9 @@ export function planRoute(nav, tank, x, z) {
  * the tank waits its turn, braking along its nose. Returns true when the tank gave up its
  * order this step (path and dest cleared), false otherwise. `fell(tank, cell)`, when given, starts the pines of a
  * fellable cell falling for a kind that fells (see the header) and returns true when the tank is to wait for them.
+ * `ignores(tank, wreck)`, when given, says which wrecks are no body to this tank: those it pushes aside (push.js, issue #257).
  */
-export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null, fell = null) {
+export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null, fell = null, ignores = null) {
   tank.prevX = tank.x; tank.prevZ = tank.z; tank.prevHeading = tank.heading; tank.prevTurret = tank.turret;
   if (tank.felling != null) { tank.speed = 0; tank.held = 0; tank.blocker = null; return false; } // waits for its pine to be down (see the header)
   if (!tank.path) { tank.speed = 0; tank.held = 0; tank.blocker = null; return false; }
@@ -276,7 +278,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   // The others that can matter this step, with their reach (see gatherNear), once for all the tests below.
   const maxReach = Math.max(r, TANK_RADIUS) + (others.grid ? others.grid.maxRad : 0);
   const nearRadius = Math.max(PROBE + CLEARANCE, SNAP + EXIT_MARGIN) + maxReach + NEAR_SLACK;
-  gatherNear(tank, r, others, nearRadius);
+  gatherNear(tank, r, others, nearRadius, ignores);
   let target, waiting = false;
   if (stranded) {
     // Head for the nearest drivable ground no body covers and keep that exit until out
@@ -343,7 +345,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   if (others.length) {
     // A body farther than this cannot bring the cap below `wanted` (its hit is at least its distance less two reaches).
     const matters = (wanted * wanted) / (2 * accel) + GAP + 2 * maxReach + NEAR_SLACK;
-    if (others.grid && matters > nearRadius) gatherNear(tank, r, others, matters);
+    if (others.grid && matters > nearRadius) gatherNear(tank, r, others, matters, ignores);
     const cap = Math.sqrt(2 * accel * Math.max(0, freeAhead(tank) - GAP));
     if (cap < wanted) { wanted = cap; heldBy = true; holder = aheadBody; }
   }
@@ -448,7 +450,7 @@ export function leaveBlocked(nav, tank) {
   tank.dest = { x: p.x, z: p.z };
   tank.path = [{ x: p.x, z: p.z }];
   tank.pathFells = false;
-  tank.overWrecks = nav.wreckFree === true;
+  tank.overWrecks = nav.wreckFree ?? false;
   tank.held = 0;
 }
 
@@ -505,7 +507,7 @@ let near = [], nearReach = new Float64Array(64), nearCount = 0;
  * is a body grid (body_grid.js, or its tankView), in the list's order either way. Each body's
  * reach is worked out once here rather than in every loop (bodyRadius reads RULES).
  */
-function gatherNear(tank, r, others, radius) {
+function gatherNear(tank, r, others, radius, ignores) {
   nearCount = 0;
   const g = others.grid;
   if (g) {
@@ -514,13 +516,13 @@ function gatherNear(tank, r, others, radius) {
     const ids = g.out, bodies = g.bodies, rad = g.rad, wreck = g.wreck;
     for (let j = 0; j < k; j++) {
       const i = ids[j], o = bodies[i];
-      if (o === tank) continue;
+      if (o === tank || (ignores !== null && wreck[i] && ignores(tank, o))) continue;
       near[nearCount] = o; nearReach[nearCount++] = (wreck[i] ? TANK_RADIUS : r) + rad[i];
     }
   } else {
     if (nearReach.length < others.length) nearReach = new Float64Array(Math.max(others.length, nearReach.length * 2));
     for (const o of others) {
-      if (o === tank) continue;
+      if (o === tank || (ignores !== null && o.kind !== undefined && o.hp === undefined && ignores(tank, o))) continue;
       near[nearCount] = o; nearReach[nearCount++] = reach(r, o);
     }
   }
