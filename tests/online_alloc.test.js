@@ -72,7 +72,7 @@ const T = (id, side, x, z, o = {}) => [id, side, o.kind ?? 'light', x, z, o.head
 const full = (o = {}) => ({
   type: 'full', side: 0, state: 'playing', mode: 'duel', t: 5, time: 595,
   tanks: [T(1, 0, 10, 10, { turret: 1 }), T(2, 0, 12, 10), T(6, 1, 50, 50, { turret: 2 })],
-  routes: { 1: { dest: { x: 20, z: 10 }, path: [{ x: 15, z: 10 }, { x: 20, z: 10 }], target: 6, sight: true, reload: 0.5, fire: { x: 3, z: 4 } }, 2: { dest: { x: 1, z: 1 }, path: [{ x: 1, z: 1 }], target: null } },
+  routes: { 1: { dest: { x: 20, z: 10 }, path: [{ x: 15, z: 10 }, { x: 20, z: 10 }], target: 6, sight: true, reload: 0.5, wait: 'fast' }, 2: { dest: { x: 1, z: 1 }, path: [{ x: 1, z: 1 }], target: null } },
   wrecks: [], shells: [], craters: [], soot: [], hq: [1500, 1500], result: null, stamps: { from: 0, stride: STAMP_FLOATS, data: [] }, ...o,
 });
 const snap = (t, o = {}) => ({ type: 'snap', t, time: 600 - t, tanks: [T(1, 0, 10 + (t - 5) * 10, 10, { turret: t }), T(2, 0, 12, 10), T(6, 1, 50, 50, { turret: 2 })], shells: [], events: [], stamps: { from: 0, stride: STAMP_FLOATS, data: [] }, ...o });
@@ -82,13 +82,13 @@ test('the view: a unit keeps no route fields from an earlier frame, and nothing 
   v.applyFull(full(), 100);
   const f1 = v.frame(100.2);
   const u1 = f1.units.find((u) => u.id === 1);
-  assert.deepEqual([u1.target, u1.sight, u1.reload, u1.fire], [6, true, 0.5, { x: 3, z: 4 }]);
+  assert.deepEqual([u1.target, u1.sight, u1.reload, u1.wait], [6, true, 0.5, 'fast']);
   const keysWithRoute = Object.keys(u1).sort();
   // The routes go: tank 1 has none in the next snapshot's list (routes: {2: ...} replaces them), tank 2 keeps its own.
   v.applySnap(snap(5.1, { routes: { 2: { dest: { x: 1, z: 1 }, path: [{ x: 1, z: 1 }], target: null } } }), 100.3);
   const f2 = v.frame(100.4);
   const u1b = f2.units.find((u) => u.id === 1);
-  for (const key of ['path', 'dest', 'target', 'sight', 'reload', 'fire']) assert.equal(key in u1b, false, `no ${key} left over`);
+  for (const key of ['path', 'dest', 'target', 'sight', 'reload', 'wait']) assert.equal(key in u1b, false, `no ${key} left over`);
   assert.ok(keysWithRoute.includes('path') && !Object.keys(u1b).includes('path'));
   assert.deepEqual(f2.units.find((u) => u.id === 2).path, [{ x: 1, z: 1 }], 'a tank that keeps a route keeps it');
 });
