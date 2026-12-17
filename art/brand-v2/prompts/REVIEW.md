@@ -88,3 +88,10 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Guards: each reference has a "take only" line with the things to leave out; belt and trousers named down to below the knees; "not a steel helmet"; "blank and unmarked".
 - Result: as predicted. No moustache, goggles or badges; arms relaxed; cut just below the knees; the light matches the commander. Different from the prompt: the jacket and trousers carry light wear and a few stains, not brand-new kit. Not yet seen by the owner.
 - Cut with `tools/images/key_figure.py` (no pink or green edge) to `img/rookie-final.png`; avatar crops `img/rookie-avatar-l.jpg` (72 px) and `img/rookie-avatar-s.jpg` (28 and 52 px). The commander was cut again the same way (`img/commander-final-b-2.png`, crops `img/commander-avatar-l.jpg` and `-s.jpg`), because its first cut has a pink edge.
+
+## ranks-mean-sheet (#193)
+- Owner on the Rookie and the Commander: "it can all be meaner, more realistic still, but not necessarily darker". Read as: both rank figures.
+- Call: 3:2, 1K, 2 references (1: img/raw/rookie-final.png; 2: img/raw/commander-final-b.png; the man and his clothes only). One sheet, so the owner picks the direction before two finals are paid for.
+- Prediction: the same two men in three steps from painted to photo, harder faces, light at least as open as now. Likely drift: the columns come out too alike; the references pull the look back to painted; "mean" turns into dark, dirty or bloody; the rookie ages; a badge on the cap.
+- Guards: "not its painted rendering" per reference; the light described as open daylight with readable faces; "the mood comes from the men, not from darkness"; "young"; "blank and unmarked".
+- Result: the right column is clearly more real (skin, canvas) and lighter; left and middle stay close to the old painted look, as feared. The rookie is meaner in all three, most in the right one, but his skin is a little lighter there. The veteran's expression hardly changed: the final needs a stronger description of it. Waiting for the owner's pick.

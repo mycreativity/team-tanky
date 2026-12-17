@@ -1,0 +1,15 @@
+A 3:2 exploration sheet of six character portraits for a war game's rank screen: two soldiers, each in three treatments. A grid of 3 columns and 2 rows of equal cells, separated by straight, wide gutters of flat pure magenta (#FF00FF), with the same magenta as the outer border; nothing crosses a gutter. Each cell shows one man from the head down to the waist, three-quarter view, looking straight at the viewer, centred with a clear margin above the head, on a plain, even, mid-grey background.
+
+The top row is the same young man three times: the rookie tank crewman of image 1. Keep his identity, his medium light-brown skin tone, his padded canvas tanker helmet, his olive field jacket and his dark grey-green t-shirt from image 1. Take only the man and his clothes from image 1, not its painted rendering, its friendly expression or its magenta background.
+The bottom row is the same older man three times: the veteran of image 2. Keep his identity, his grey beard, black eye patch, scar, plain olive field cap, brown leather jacket, headphones around his neck and crossed arms from image 2. Take only the man and his clothes from image 2, not its painted rendering or its magenta background.
+
+Both men look mean and dangerous: hard, cold stares, lowered brows, tight jaws, no smile. The rookie is young but already tough, someone who picks fights; he is not sweet, not a model and not unsure. The veteran looks like he has no patience left. Their faces are believable and imperfect: pores, stubble, uneven skin, small cuts, a smear of grease, sweat, tired eyes, a nose that was once broken.
+
+The columns go from painted to real.
+Left column: a realistic digital painting with fine brushwork and no outlines, real skin texture.
+Middle column: a cinematic film still from a modern war film, real skin, real canvas and leather, natural lens softness.
+Right column: an unretouched documentary portrait photograph of a real soldier, sharp pores and fabric weave, natural colours.
+
+The light is the same in all six cells: clear, open daylight with a warm low sun from the left and a soft warm rim on the shoulder. The faces are well lit and easy to read, with visible detail in the shadows; the mood comes from the men, not from darkness.
+
+No magenta or pink on any man. Helmet, cap and clothing are blank and unmarked: no badges, no patches, no rank marks. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface.
