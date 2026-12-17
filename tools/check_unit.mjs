@@ -211,8 +211,8 @@ export function checkOne(tree, target) {
     const p = pngInfo(tree.bytes(file));
     add('models', `lod${lod} mask`, p.width === want && p.height === want && !p.alpha ? 'ok' : 'WRONG', `${p.width} x ${p.height}${p.alpha ? ' with alpha' : ''}, want ${want} without alpha`, file);
   }
-  const seen = models[1]?.parts.has(6);
-  if (models[1]) must('models', 'player\'s colour (_PART 6) in lod1', seen, seen ? '' : 'sides.js accent');
+  const plain = [1, 2, 3].filter((lod) => models[lod] && !models[lod].parts.has(6)).map((lod) => `lod${lod}`); // the match levels without it
+  if (models[1]) must('models', 'player\'s colour (_PART 6)', !plain.length, '', plain.length ? `not in ${plain.join(', ')}` : '');
   const pic = F.buyPicture(group, id), p = tree.has(pic) && pngInfo(tree.bytes(pic));
   if (id === 'base_hq' && !m.structures?.STRUCTURES.hq) add('models', 'buy picture', '-', 'the HQ is not placed by the player');
   else add('models', 'buy picture', !p ? 'MISSING' : p.width === 160 && p.height === 100 ? 'ok' : 'WRONG', p ? `${p.width} x ${p.height}` : '', pic);
