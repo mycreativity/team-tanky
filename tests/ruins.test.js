@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { BUILDINGS, RUINS, hasRuin, modelName, ruinMaskName, ruinName } from '../src/render/model_files.js';
 import { FALL, createFalls, ownRuin } from '../src/render/ruin_fall.js';
 import { COLLAPSE, FX_PRESET, createFx, emitCollapse, setThin, stepFx } from '../src/render/combat_fx.js';
+import { INTERP_DELAY } from '../src/net/interp.js';
+import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { nodeTriangles, readGlb, readMask } from './helpers/glb.js';
 
 const HALF = { tank_works: [7, 6], plant: [5, 5] };
@@ -73,44 +75,49 @@ for (const id of RUINS) {
   });
 }
 
+const A = STRUCTURE_ID + 9, B = STRUCTURE_ID + 8;
 const gone = (id) => [{ type: 'destroyed', id }];
-/** Steps `s` from t0 to t1, calling `at` [[time, f]], and returns [burst times, when the ruin first showed]. */
+/** Steps `s` from t0 to t1, calling `at` [[time, f]], and returns [burst times, when the ruin first showed, when the standing model was last drawn]. */
 function play(falls, s, t0, t1, at = []) {
-  const bursts = []; let shown = null;
+  const bursts = []; let shown = null, last = null, sink = 0;
   for (let k = 0; t0 + k / 60 <= t1; k++) {
     const t = t0 + k / 60;
     for (const [when, f] of at) if (Math.abs(t - when) < 1 / 120) f(t);
     const r = falls.step(s, t);
     if (r.burst) bursts.push(t);
     if (r.ruin) shown ??= t;
-    assert.ok(r.sink >= 0 && r.sink <= FALL.sink);
+    if (r.standing) last = t;
+    assert.ok(r.ruin || r.standing, 'always something there');
+    // Down all the way, in steps of at most 4 % of its height: it never vanishes from one frame to the next. Not after a burst, it just is a ruin.
+    if (bursts.length) { const now = r.standing ? r.sink : 1; assert.ok(now >= sink && now - sink < 0.04, `${sink} to ${now}`); sink = now; } else assert.equal(r.sink, 0);
   }
-  return [bursts, shown];
+  return [bursts, shown, last];
 }
 
-test('a building that falls in sight: one burst, then the ruin while the dust is thick, whichever of the event and the list comes first', () => {
-  for (const [event, list] of [[1, 1], [1, 1.25], [1.25, 1]]) {
-    const falls = createFalls(), s = { id: 9, ruin: false };
-    const [bursts, shown] = play(falls, s, 0, 4, [[event, (t) => falls.onEvents(gone(9), t)], [list, () => { s.ruin = true; }]]);
+test('a building that falls in sight: one burst, the ruin in the blast and the standing model down into it, whichever of the event and the list comes first', () => {
+  for (const [event, list] of [[1, 1], [1, 1.25], [1 + INTERP_DELAY + 0.1, 1]]) {
+    const falls = createFalls(), s = { id: A, ruin: false };
+    const [bursts, shown, last] = play(falls, s, 0, 4, [[event, (t) => falls.onEvents(gone(A), t)], [list, () => { s.ruin = true; }]]);
     assert.equal(bursts.length, 1);
     assert.ok(Math.abs(bursts[0] - Math.max(event, list)) < 0.03);
-    assert.ok(Math.abs(shown - bursts[0] - FALL.swap) < 0.03);
+    assert.ok(Math.abs(shown - bursts[0] - FALL.show) < 0.03);
+    assert.ok(Math.abs(last - bursts[0] - FALL.drop) < 0.03);
   }
 });
 
 test('a ruin found later, remembered under the fog or after a reconnect: no burst', () => {
   const first = createFalls();
-  assert.deepEqual(play(first, { id: 9, ruin: true }, 0, 1), [[], 0], 'a ruin at first sight');
-  const falls = createFalls(), s = { id: 9, ruin: false };
+  assert.deepEqual(play(first, { id: A, ruin: true }, 0, 1), [[], 0, null], 'a ruin at first sight');
+  const falls = createFalls(), s = { id: A, ruin: false };
   const [bursts, shown] = play(falls, s, 0, 3, [[1, () => { s.ruin = true; }]]);
   assert.deepEqual(bursts, [], 'the list alone: its event was dropped');
   assert.ok(shown - 1 < FALL.wait + 0.03);
-  const late = createFalls(), m = { id: 9, ruin: false }; // heard, but remembered as standing until the player comes back
-  assert.deepEqual(play(late, m, 0, 20, [[1, (t) => late.onEvents(gone(9), t)], [15, () => { m.ruin = true; }]])[0], []);
-  const other = createFalls(), o = { id: 9, ruin: false };
-  assert.deepEqual(play(other, o, 0, 3, [[1, (t) => { other.onEvents(gone(8), t); o.ruin = true; }]])[0], [], 'another building\'s event');
+  const late = createFalls(), m = { id: A, ruin: false }; // heard, but remembered as standing until the player comes back
+  assert.deepEqual(play(late, m, 0, 20, [[1, (t) => late.onEvents(gone(A), t)], [15, () => { m.ruin = true; }]])[0], []);
+  const other = createFalls(), o = { id: A, ruin: false };
+  assert.deepEqual(play(other, o, 0, 3, [[1, (t) => { other.onEvents(gone(B), t); o.ruin = true; }]])[0], [], 'another building\'s event');
   falls.reset();
-  assert.equal(falls.step({ id: 9, ruin: false }, 5).ruin, false, 'a new match uses the ids again');
+  assert.equal(falls.step({ id: A, ruin: false }, 5).ruin, false, 'a new match uses the ids again');
 });
 
 test('a building without a ruin model, or whose model is not here yet, keeps the burnt one', () => {
@@ -119,7 +126,7 @@ test('a building without a ruin model, or whose model is not here yet, keeps the
   assert.equal(hasRuin('workshop'), false);
 });
 
-test('emitCollapse: dust over the whole footprint and up the building when the models change, inside its lanes on every preset', () => {
+test('emitCollapse: dust over the whole footprint and up the building when the ruin appears, inside its lanes on every preset', () => {
   for (const preset of Object.values(FX_PRESET)) {
     const fx = createFx({ scale: preset.scale });
     setThin(fx, 1);
@@ -127,7 +134,7 @@ test('emitCollapse: dust over the whole footprint and up the building when the m
     const b = { x: 100, z: 50, heading: 0.6, length: 14, width: 12, height: 12 };
     const born = emitCollapse(fx, b, 2, rand);
     assert.ok(born <= COLLAPSE.reduce((n, c) => n + c[1] * 1.7, 0) && born >= 40 * preset.scale);
-    for (let t = 0; t < FALL.swap; t += 1 / 60) stepFx(fx, 1 / 60, rand);
+    for (let t = 0; t < FALL.show; t += 1 / 60) stepFx(fx, 1 / 60, rand);
     const puffs = [...fx.matte.kind.keys()].filter((i) => fx.matte.kind[i] >= 0);
     assert.ok(puffs.length >= born * 0.9, 'nothing is gone yet');
     if (preset.scale < 1) continue;
