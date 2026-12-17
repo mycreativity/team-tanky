@@ -36,7 +36,7 @@ const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
 test('the table: a 14 x 12 x 5 Workshop, one per side, after the HQ; the Jackal is bought there at level 1; every kind needs level 1 or 2', () => {
   assert.deepEqual(STRUCTURES.workshop, { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true, vital: true });
-  assert.deepEqual(RULES.structure.workshop, { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20 });
+  assert.deepEqual(RULES.structure.workshop, { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20, ruinHeight: 2.4 });
   assert.equal(RULES.vision.workshop, 40);
   assert.equal(KINDS.light.buyAt, 'workshop');
   for (const k of Object.keys(KINDS)) assert.ok(KINDS[k].needLevel === 1 || KINDS[k].needLevel === 2, k);

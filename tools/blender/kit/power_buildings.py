@@ -130,7 +130,7 @@ TONES.update({  # the ruins' (#255)
     "scorch": metal(hexc("#1c1a18"), 0.7), "rust": burnt(hexc("#7a4527"), dust=0.1, soot=0.4), "burnt": burnt(hexc("#6d6c68"), dust=0.25), "sheetrust": burnt(hexc("#74604f"), dust=0.2),
     "deadsteel": burnt(hexc("#4b4e4a"), dust=0.3, soot=0.5), "burntyellow": burnt(hexc("#97763a"), dust=0.1, soot=0.5), "burntprimer": burnt(hexc("#6b4032"), dust=0.2, soot=0.5),
     "burntwall": burnt(hexc("#6f6d5d"), dust=0.3, soot=0.6), "burntteal": burnt(hexc("#4b5d5c"), dust=0.2, soot=0.5), "burntdrab": burnt(hexc("#6b6552"), dust=0.25, soot=0.5),
-    "burntred": burnt(hexc("#86453a"), dust=0.15, soot=0.4), "burntpale": burnt(hexc("#b6ae9f"), dust=0.0, soot=0.4), "burntroof": burnt(hexc("#86857a"), dust=0.25, soot=0.55),
+    "burntred": burnt(hexc("#86453a"), dust=0.15, soot=0.4), "burntpale": burnt(hexc("#b6ae9f"), dust=0.0, soot=0.4), "burntroof": burnt(hexc("#615f57"), dust=0.15, soot=0.75),
 })
 
 
