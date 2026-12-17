@@ -9,7 +9,8 @@
 import { canPlace, capOf, finishedOf, frontDir, hasMule, hqOf, missingUnlock, orderUpgrade, placeTerms, structureMaxHp } from '../sim/structures.js';
 import { capUsed, orderBuild, orderContinue, plannedOf } from '../sim/jobs.js';
 import { baseOf } from '../sim/match.js';
-import { createPlacing, orderState } from './placing.js';
+import { createPlacing, orderState, powerKey } from './placing.js';
+import { cablePreview } from '../sim/power.js';
 import { createPlaceScreen } from './place_screen.js';
 import { cardStateInto } from './build_mode.js';
 import { optionButtons, structureStatus } from './options_bar.js';
@@ -24,8 +25,9 @@ const AHEAD = 12; // metres in front of the Mule (or the start point) the outlin
  * @param {{level, structView, cues, match(): object, side(): number, wake(): void, selection, showSelection(): void, requestRender?(): void}} o
  */
 export function createSandboxBuild({ level, structView, cues, match, side, wake, selection, showSelection, requestRender = () => {}, remembered = null }) {
-  let selStructure = null, clock = 0, env = null, plannedAt = -1;
-  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(match(), side(), kind, x, z, dir, { connect, planned: plannedOf(match(), side()) }) });
+  let selStructure = null, clock = 0, env = null, plannedAt = -1, baseKey = '';
+  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(match(), side(), kind, x, z, dir, { connect, planned: plannedOf(match(), side()) }),
+    cable: (kind, fp, whole) => cablePreview(match(), side(), kind, fp, plannedOf(match(), side()), whole), cost: (kind) => costOf(kind) });
   const placeScreen = createPlaceScreen(spot, structView);
   const known = [], _card = { state: 'ready', note: '' }, _hurt = [], _levels = {};
   const maxOf = (kind, k) => structureMaxHp(k);
@@ -167,7 +169,11 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (!playing()) selStructure = null;
       structView?.setGhost(spot.active ? spot.fp : null, s);
       if (clock - plannedAt >= PLANNED_EVERY) { plannedAt = clock; structView?.setPlanned(m.result ? NONE : plannedOf(m, s)); } // the own ordered places no Mule has begun
-      if (spot.active) spot.syncRefusal(stateNow());
+      if (spot.active) {
+        const key = powerKey(m.cableRev, m.structures, s, plannedOf(m, s).length); // a Plant came, a cable was cut: the outline's cable again
+        if (key !== baseKey) { baseKey = key; spot.recheck(); }
+        spot.syncRefusal(stateNow());
+      }
       placeScreen.frame(clock, env, buildMode);
       buildMode?.update({ open: api.menu() === 'hq', placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },

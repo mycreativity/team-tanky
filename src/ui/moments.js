@@ -53,7 +53,6 @@ export const TEXTS = {
     jobMoney: 'Mule waits for money: {name}', // and one that cannot pay its building yet ('jobWaits')
     jobPower: 'Mule waits for power: {name}', // issue #234: a Plant that gives it is still rising ('jobWaits')
     jobNoPower: 'No power for it, money back: {name}', // and one no Plant gives it ('jobEnded')
-    noPower: 'No power left: build a Plant', // the server refused a building for it (online_game.js)
     workshopUpgraded: 'Workshop upgraded: Scorpion ready',
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
     hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // story 11: the match goes on while a Workshop or a Tank Works stands

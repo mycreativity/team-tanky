@@ -106,9 +106,9 @@ import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, wr
 import { createStructureView } from '../render/structure_view.js';
 import { createCableView } from '../render/cable_view.js';
 import { createCableFeed } from '../render/cable_feed.js';
-import { networkOf } from '../sim/power.js';
+import { cablePreview, networkOf } from '../sim/power.js';
 import { upgradeCostAt } from '../sim/structures.js';
-import { createPlacing, orderState } from '../ui/placing.js';
+import { createPlacing, orderState, powerKey } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
 import { MAX_IDS } from './protocol.js';
@@ -180,10 +180,11 @@ export function createOnline(level, stage, terrain, models, wear, {
   let structures = [];
   let selStructure = null, wantKind = null, penv = null; // wantKind: a card picked, the outline starts in the next frame (it needs the page's grid); penv: the screen (main.js)
   let placeMatch = null; // set below
-  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect, planned: plannedFps }) });
+  const spot = createPlacing({ level, check: (kind, x, z, dir, connect) => canPlace(placeMatch, side, kind, x, z, dir, { connect, planned: plannedFps }),
+    cable: (kind, fp, whole) => cablePreview(placeMatch, side, kind, fp, plannedFps, whole), cost: (kind) => costOf(kind) });
   const placeScreen = createPlaceScreen(spot, structView);
   let gridKey = null, pristine = null, gridChanged = false;
-  placeMatch = { level, nav: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
+  placeMatch = { level, nav: null, structures: [], cables: [], tanks: [], wrecks: [] }; // what canPlace and cablePreview read on the page (it runs no match)
   const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
   // Issue #118: the buildings with their shape, rebuilt only when the view hands out a new object for one (a message brought it);
   // between messages the same object stays and only `built` and `hp` (the view's easing, online_view.js) are copied. One array, reused.
@@ -300,7 +301,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   const seated = () => side === 0 || side === 1;
-  let noPower = false; // a building was refused for want of power since the last frame (issue #234)
+  let cablesSeen = 0, powerSeen = ''; // counts the cable lists the server sent; placing.js powerKey of the last check (issue #234)
   let fromStart = false; // the start screen was up when the match began: the camera glides to the base (task 13), it does not jump
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
@@ -476,10 +477,11 @@ export function createOnline(level, stage, terrain, models, wear, {
   /** While placing: the page's grid in step with the known buildings and wrecks, for canPlace. */
   function placementFrame(f) {
     if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
+    if (placeMatch.cables !== known.cables) { placeMatch.cables = known.cables; cablesSeen++; }
     placeMatch.structures = structures; placeMatch.tanks = units; placeMatch.wrecks = f.wrecks;
     const down = fallenIds(f); // the pines felled by tanks and shells that are down (issue #33): their ground is open
     const key = structures.map((k) => k.id).join() + '|' + f.wrecks.map((w) => `${w.id}@${w.x},${w.z}`).join() + '|' + down.join();
-    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level, down); gridChanged = true; }
+    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level, down); placeMatch.navS = null; gridChanged = true; } // navS: the grid without wrecks (salvage.js), made again for the next cable
   }
 
   const _smoke = [], _hurt = [];
@@ -690,7 +692,10 @@ export function createOnline(level, stage, terrain, models, wear, {
         }
       }
       structView.setGhost(spot.active ? spot.fp : null, side ?? 0);
-      if (spot.active && gridChanged) { gridChanged = false; spot.recheck(); }
+      if (spot.active) {
+        const key = powerKey(cablesSeen, structures, side, plannedFps.length); // a Plant came, a cable was cut: the outline's cable again
+        if (gridChanged || key !== powerSeen) { gridChanged = false; powerSeen = key; spot.recheck(); }
+      }
       if (spot.active) spot.syncRefusal(stateNow());
       placeScreen.frame(nowS(), penv, play.buildMode);
       play.buildMode?.update({ open: menu() === 'hq', placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
@@ -699,7 +704,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(drawn, 1, viewRect);
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = noPower ? 'noPower' : workshopNews(events, side); noPower = false; workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
+        hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
         hud.update(hudArgs);
       }
       money = f.money; build = f.build;

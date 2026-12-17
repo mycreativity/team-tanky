@@ -6,10 +6,10 @@ import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderAttack, orderBuild, orderBuy, orderContinue, orderJoin, orderMend, orderMove, orderUpgrade, stepMatch } from '../src/sim/match.js';
 import { STRUCTURES, addStructure, damageStructure, footprint, hqOf, sightBoxes, structureMaxHp } from '../src/sim/structures.js';
-import { CABLE_ID, PIECE, cableCost, damagePiece, joinCable, mendCost, networkOf, pieceGap, pieceLine, pieceOf, powered, startCable, updatePower, wayLength } from '../src/sim/power.js';
+import { CABLE_ID, PIECE, cableCost, cablePreview, damagePiece, joinCable, mendCost, networkOf, pieceGap, pieceLine, pieceOf, powered, startCable, updatePower, wayLength } from '../src/sim/power.js';
 import { blast } from '../src/sim/combat.js';
 import { eventVisibleTo, visibleTo } from '../src/sim/vision.js';
-import { powerFor } from '../src/sim/jobs.js';
+import { plannedOf, powerFor } from '../src/sim/jobs.js';
 import { keepStepping, stillAt } from '../src/sim/stepping.js';
 import { readFileSync } from 'node:fs';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -394,6 +394,34 @@ test('the sandbox sleeps with a queue that has no power, and wakes for a mend', 
   assert.ok(orderMend(m, 0, null, c.pieces[3].id).ok);
   for (let i = 0; i < 60 / SIM_DT && keepStepping(m, stillAt(m)); i++) stepMatch(m);
   assert.equal(m.structures.find((s) => s.kind === 'workshop').build.queue.length, 0, 'the Hare was built');
+});
+
+test('the preview of a cable while placing is the cable the Mule lays, with its price; a short one is free', () => {
+  for (const [dx, dz] of [[40, 20], [12, 0]]) {
+    const m = based(), fp = { kind: 'workshop', ...footprint(level, 'workshop', ...at(dx, dz), 0) }, before = m.money[0];
+    const p = cablePreview(m, 0, 'workshop', fp, plannedOf(m, 0), true);
+    assert.ok(p.ok && p.whole);
+    assert.equal(orderBuild(m, 0, null, 'workshop', ...at(dx, dz)).ok, true);
+    until(m, () => of(m, 'workshop').length, 90);
+    const c = m.cables[0];
+    assert.deepEqual([c.points, c.length], [p.points, p.length]);
+    assert.ok(Math.abs(before - m.money[0] - RULES.structure.workshop.cost - p.cost) < 1 && (dx === 12 ? p.cost === 0 : p.cost > 0), `${p.cost}`);
+  }
+});
+
+test('the preview: straight while it moves, refused without power (the line stays), from an ordered building too, none for a Plant far away', () => {
+  const m = based(), hq = hqOf(m, 0), fp = (kind, dx, dz) => ({ kind, ...footprint(level, kind, ...at(dx, dz), 0) });
+  const quick = cablePreview(m, 0, 'workshop', fp('workshop', 40, 20), [], false);
+  assert.deepEqual([quick.ok, quick.whole, quick.points.length], [true, false, 2]);
+  const first = fp('gunTurret', 10, 24), second = fp('gunTurret', 30, 24);
+  const beside = cablePreview(m, 0, 'gunTurret', second, [first], true);
+  assert.ok(beside.ok && beside.length < 20, 'from the ordered one, not from the HQ');
+  const none = cablePreview(m, 0, 'gunTurret', fp('gunTurret', 50, 24), [first, second], true);
+  assert.deepEqual([none.ok, none.reason, none.cost, none.points.length], [false, 'power', 0, 2], 'the HQ feeds two');
+  assert.deepEqual([cablePreview(m, 0, 'plant', fp('plant', 60, 0), [], true).points, cablePreview(m, 0, 'plant', fp('plant', 4, 0), [], true).cost], [null, 0]);
+  assert.ok(cablePreview(m, 0, 'plant', fp('plant', 4, 0), [], true).points, 'a near one is joined');
+  damageStructure(m, hq, 1e5, null);
+  assert.deepEqual([cablePreview(m, 0, 'workshop', second, [], true).points, cablePreview(m, 0, 'workshop', second, [], true).reason], [null, 'power']);
 });
 
 test('the same orders give the same match, step for step', () => {

@@ -352,7 +352,8 @@ export function cablePlan(match, side, kind, fp, { underway = [] } = {}) {
 /**
  * Whether `side` may order a building of `kind` on footprint `fp`: whether a network has power to spare for it, with everything `planned` ([{kind,
  * ...footprint, from}], jobs.js plannedOf) built, in that order, the sources first; `from` the building a job under way already lays its cable from. A
- * source that rises or is ordered counts as made. {ok, a, spare}: `a` the id of the building it would be joined to (null: one that is only
+ * source that rises or is ordered counts as made. {ok, a, spare, near}: `near` the building or the one of `planned` it would be joined to, or without power
+ * to spare the nearest of any (null: none, or a source that stands alone); `a` the id of the building it would be joined to (null: one that is only
  * ordered, or none needed), `spare` the most power any network has left before it.
  */
 export function spareFor(match, side, kind, fp, planned = []) {
@@ -375,7 +376,27 @@ export function spareFor(match, side, kind, fp, planned = []) {
   for (const job of planned) if (isSource(job.kind)) take(job);
   for (const job of planned) if (!isSource(job.kind)) take(job);
   const spare = nets.reduce((most, n) => Math.max(most, n.made - n.used), 0);
-  if (isSource(kind)) return { ok: true, a: null, spare };
+  if (isSource(kind)) {
+    const near = nearest(0, fp);
+    return { ok: true, a: null, spare, near: near && near.gap <= RULES.power.freeCable ? near.s : null };
+  }
   const near = nearest(uses(kind), fp);
-  return { ok: !!near, a: near && p.of.has(near.s.id) ? near.s.id : null, spare };
+  return { ok: !!near, a: near && p.of.has(near.s.id) ? near.s.id : null, spare, near: (near ?? nearest(0, fp))?.s ?? null };
+}
+
+/**
+ * The cable a building of `kind` of `side` on footprint `fp` would get, for the placing screen: {ok, reason: null | 'power' | 'unreachable', points, length,
+ * cost, whole}. `planned` as for spareFor. `whole` false (while the outline moves): no way is looked for, `points` is the straight line, `cost` 0. Without
+ * power it is that line too. `points` null: no cable (a source that stands alone, or no building at all). Pure: the Mule works its own out when it sets off.
+ */
+export function cablePreview(match, side, kind, fp, planned, whole) {
+  const { ok, a, near } = spareFor(match, side, kind, fp, planned), none = { ok, reason: ok ? null : 'power', points: null, length: 0, cost: 0, whole };
+  if (!near) return none;
+  const { p, q } = between(near, fp), straight = { ...none, points: [p, q] };
+  if (!ok || !whole) return straight;
+  if (isSource(kind) && near.id !== undefined) return { ...none, ...cablePlan(match, side, kind, fp) };
+  const points = cableWay(match, near, fp, a === null ? [fp, near] : [fp]);
+  if (points) { const length = wayLength(points); return { ...none, points, length, cost: cableCost(length) }; }
+  const other = a === null ? null : cablePlan(match, side, kind, fp); // no way from there: from the next
+  return other?.ok ? { ...none, ...other } : { ...straight, ok: false, reason: 'unreachable' };
 }
