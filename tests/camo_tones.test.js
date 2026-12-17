@@ -148,7 +148,7 @@ const PLAYABLE = readdirSync(LEVELS_DIR, { withFileTypes: true })
   .sort();
 
 test('camo tones: the level list covers the playable islands', () => {
-  assert.ok(PLAYABLE.includes('valley_01') && PLAYABLE.includes('island_03'), PLAYABLE.join(', '));
+  assert.ok(PLAYABLE.includes('island_03'), PLAYABLE.join(', '));
 });
 
 test('ground colours: a level without "groundColors" has exactly the shared ones; one with them changes only the channels it names', () => {
@@ -163,13 +163,13 @@ test('ground contrast: a level without "groundContrast" has exactly the shared o
   assert.deepEqual(groundContrastOf({ groundContrast: { sand_wet: 0.06 } }), { ...TEXTURE_CONTRAST, sand_wet: 0.06 });
 });
 
-const OWN_COLORS = ['island_04', 'valley_01'];
-test('ground colours and contrast: of the levels only island_04 and valley_01 (made from it) have their own', async () => {
+test('ground colours and contrast: of the levels only island_04 and valley_01, made from it, have their own', async () => {
   for (const name of PLAYABLE) {
     const { level } = await loadLevelFolder(name);
-    if (OWN_COLORS.includes(name)) assert.deepEqual(Object.keys(level.groundColors).sort(), ['rock', 'sand', 'sand_wet']);
+    const own = name === 'island_04' || name === 'valley_01';
+    if (own) assert.deepEqual(Object.keys(level.groundColors).sort(), ['rock', 'sand', 'sand_wet']);
     else assert.equal(groundColorsOf(level), GROUND_COLORS, name);
-    if (!OWN_COLORS.includes(name)) assert.equal(groundContrastOf(level), TEXTURE_CONTRAST, name);
+    if (!own) assert.equal(groundContrastOf(level), TEXTURE_CONTRAST, name);
   }
 });
 

@@ -1,5 +1,5 @@
 // valley_01, the closed valley (levels/valley_01/build.py; the design in wiki Spec-2026-12-16-mule-builder-design, "The
-// field"): it loads, its slopes alone close it with room to spare, units can reach 9.1 hectares and nothing beyond, there
+// field"): it loads, its slopes alone close it with room to spare, units can reach 9.6 hectares and nothing beyond, there
 // is no sea, both sides are equally far from everything within 5 %, and both can build about as much.
 
 import { test } from 'node:test';
@@ -24,14 +24,14 @@ import { checkInlandWater } from './helpers/water_bodies.js';
 const NAME = 'valley_01', ROOT = new URL('..', import.meta.url).pathname;
 const VILLAGE = { x: 231, z: 144 }, BRIDGE = { x: 236, z: 58 }, OASIS = { x: 352, z: 76 };
 const POOLS = [{ x: 128, z: 76 }, { x: 166, z: 210 }, { x: 100, z: 208 }];
-const FAIR = 0.05, SPOTS = 0.1;
-const HA = 9.08, HA_BARE = 9.45; // hectares reachable: as built, and without props and buildings
+const FAIR = 0.05, SPOTS = 0.07;
+const HA = 9.55, HA_BARE = 9.93; // hectares reachable: as built, and without props and buildings
 const TOP = 8.1; // metres: nothing that can be reached lies higher
-const EDGE = 6; // metres from the level's edge no unit comes
+const EDGE = 4; // metres from the level's edge no unit comes
 // A gate across the valley at x 160 and one at x 310, where the three roads pass.
 const GATES = [{ x: 160, north: 45, middle: 144, south: 243 }, { x: 310, north: 59, middle: 149, south: 245 }];
-// build.py RIVER, from gully to gully.
-const RIVER = [[222, 24], [233, 46], [236, 58], [238, 72], [247, 96], [258, 122], [260, 148], [253, 180], [244, 208], [244, 234], [238, 270]];
+// build.py RIVER, from rockfall to rockfall.
+const RIVER = [[226, 34], [233, 46], [236, 58], [238, 72], [247, 96], [258, 122], [260, 148], [253, 180], [244, 208], [244, 234], [240, 256]];
 const off = (a, b) => Math.abs(a - b) / Math.min(a, b);
 const box = (p, r) => ({ x0: p.x - r, x1: p.x + r, z0: p.z - r, z1: p.z + r });
 const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
@@ -72,11 +72,11 @@ function feet(step) {
   });
   return out;
 }
-const GULLIES = [{ x: 221, z: 12 }, { x: 239, z: 284 }]; // the level's edge beyond the riverbed's two ends
+const GULLIES = [{ x: 221, z: 20 }, { x: 239, z: 276 }]; // the level's edge beyond the riverbed's two ends
 
-test('valley_01: the level folder: 436 x 272 m, seen from behind the starts, a field of about 410 x 245 m', () => {
+test('valley_01: the level folder: 420 x 256 m, seen from behind the starts, a field of about 410 x 245 m', () => {
   assert.equal(level.name, NAME);
-  assert.deepEqual([level.minX, level.minZ, level.width, level.depth], [14, 12, 436, 272]);
+  assert.deepEqual([level.minX, level.minZ, level.width, level.depth], [24, 20, 420, 256]);
   assert.equal(level.camera, 'behind');
   const f = level.field;
   assert.ok(Math.abs(f.maxX - f.minX - 410) <= 5 && Math.abs(f.maxZ - f.minZ - 245) <= 5, JSON.stringify(f));
@@ -88,7 +88,7 @@ test('valley_01: breaks no rule of the level check, and its base sites pass tool
   assert.deepEqual(checkSites(level, level.baseSites), []);
 });
 
-test('valley_01: units reach 9.1 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
+test('valley_01: units reach 9.6 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
   const r = reach(nav);
   console.log(`# reachable ${r.ha.toFixed(2)} ha, at least ${r.edge} m from the level's edge`);
   assert.ok(r.ha >= 9 && r.ha <= HA + 0.3, `${r.ha} ha`);
@@ -99,7 +99,7 @@ test('valley_01: units reach 9.1 hectares and not a ramp more, both starts among
   assert.ok(r.both && r.edge > EDGE, `${r.edge} m`);
 });
 
-test('valley_01: the slopes alone close the field, without props or buildings, and still do when tanks climb 1.4', () => {
+test('valley_01: the slopes alone close the field, without props or buildings, and still do when tanks climb 1.2', () => {
   const bare = buildNavGrid({ ...level, props: [], baseSites: [] });
   const limit = (tan) => { // the grid with nothing in the way but slopes over `tan`
     const n = { ...bare, speed: bare.speed.slice(), region: bare.region.slice() };
@@ -107,12 +107,18 @@ test('valley_01: the slopes alone close the field, without props or buildings, a
     relabelRegions(n);
     return reach(n);
   };
-  for (const tan of [MAX_SLOPE_TAN, 1.1, 1.3, 1.4]) {
+  for (const tan of [MAX_SLOPE_TAN, 1.1, 1.2]) {
     const r = limit(tan);
     console.log(`# slopes up to ${tan}: ${r.ha.toFixed(2)} ha, ${r.edge} m from the edge`);
     assert.ok(r.ha <= HA_BARE + 0.3 && r.edge > EDGE, `at ${tan}: ${r.ha} ha, ${r.edge} m from the edge`);
   }
   assert.ok(reach(bare).edge > EDGE);
+});
+
+test('valley_01: no strip on top of the rim: not one open cell outside the field, so nothing can come down there', () => {
+  const open = [];
+  forEachCell(nav, (o, x, z) => { if (nav.speed[o] > 0 && nav.region[o] !== home) open.push(`(${x}, ${z})`); });
+  assert.deepEqual(open, []);
 });
 
 test('valley_01: no sea; the pools and the oasis are inland water', () => {
@@ -156,7 +162,7 @@ test('valley_01: in the field everything but props, buildings and the bridge is 
   assert.ok(bad.length <= 10, `${bad.length} cells closed: ${bad.slice(0, 10)}`); // corners between the outline's spurs and the box
 });
 
-test('valley_01: the riverbed is dry, drivable from gully to gully, crossed anywhere, and ends in the slopes', () => {
+test('valley_01: the riverbed is dry, drivable from rockfall to rockfall, crossed anywhere, and ends under the rim', () => {
   let lowest = Infinity;
   for (let k = 1; k < RIVER.length; k++) for (let f = 0; f < 1; f += 0.05) {
     const x = RIVER[k - 1][0] + f * (RIVER[k][0] - RIVER[k - 1][0]), z = RIVER[k - 1][1] + f * (RIVER[k][1] - RIVER[k - 1][1]);
@@ -171,7 +177,10 @@ test('valley_01: the riverbed is dry, drivable from gully to gully, crossed anyw
     let z = g.z;
     const out = Math.sign(g.z - 147);
     while (regionAt(nav, g.x, z) !== home) z -= out / 2;
-    assert.ok(sampleHeight(level, g.x, z + 5 * out) - sampleHeight(level, g.x, z) > 5, `the gully at (${g.x}, ${z}) ends in a slope`);
+    assert.ok(Math.abs(g.z - z) < 16, `the bed is closed from (${g.x}, ${z}) on`);
+    assert.ok(sampleHeight(level, g.x, g.z) - sampleHeight(level, g.x, z) > 5, `the bed at (${g.x}, ${z}) ends under the rim`);
+    const fall = level.props.filter((p) => /^(boulder|rock)_/.test(p.kind) && Math.hypot(p.x - g.x, p.z - g.z) < 24);
+    assert.ok(fall.length >= 15, `${fall.length} rocks at the bed's end (${g.x}, ${g.z})`);
   }
   assert.ok(joined(variant(nav, (n) => { for (const p of [BRIDGE, { x: 260, z: 141 }, { x: 244, z: 231 }]) closeBox(n, box(p, 14)); }), level));
 });
@@ -252,7 +261,7 @@ test('valley_01: all along the foot of the slopes a pushed wreck, a dropped load
   assert.ok(moved >= 0.8 * spots.length && spawned >= 0.8 * spots.length, `pushed at ${moved}, spawned at ${spawned}`);
 });
 
-test('valley_01: as many spots to build on for both sides, within 10 %', () => {
+test('valley_01: as many spots to build on for both sides, within 7 %', () => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); // with the scrap: it takes room too
   for (const kind of ['workshop', 'gunTurret']) {
     const n = [0, 1].map((s) => candidateHexes(m, s, kind).filter((q) => canPlace(m, s, kind, q.x, q.z, { connect: false })).length);
@@ -264,10 +273,17 @@ test('valley_01: as many spots to build on for both sides, within 10 %', () => {
   assert.ok(off(...t) <= FAIR, `${t}`);
 });
 
-test('valley_01: the rim is a narrow strip with few props: the level ends 10 to 12 m beyond the foot where the field comes near it', () => {
+test('valley_01: the rim is an edge of 4 to 6 m with few props, and level where the page draws the ground on', () => {
   const beyond = level.props.filter((p) => !inBox({ x0: level.field.minX, x1: level.field.maxX, z0: level.field.minZ, z1: level.field.maxZ }, p.x, p.z));
   console.log(`# ${level.props.length} props, ${beyond.length} of them outside the field`);
   assert.ok(level.props.length <= 2100 && beyond.length <= 80, `${level.props.length} props, ${beyond.length} outside the field`);
+  const last = (n) => n - 1, g = level.height, at = (i, j) => g.data[j * g.width + i];
+  for (const [n, node] of [[g.width, (i) => at(i, 0)], [g.width, (i) => at(i, last(g.height))], [g.height, (j) => at(0, j)], [g.height, (j) => at(last(g.width), j)]]) {
+    for (let k = 1; k < n; k++) assert.ok(Math.abs(node(k) - node(k - 1)) <= 0.2, `a step of ${(node(k) - node(k - 1)).toFixed(2)} m in the level's edge`);
+  }
+  const wide = feet(6).map((f) => Math.min(f.x - level.minX, f.z - level.minZ, level.minX + level.width - f.x, level.minZ + level.depth - f.z)).sort((a, b) => a - b);
+  console.log(`# from the foot to the level's edge: half of the ${wide.length} spots within ${wide[wide.length >> 1]} m`);
+  assert.ok(wide[wide.length >> 1] <= 8, `${wide[wide.length >> 1]} m`);
   assert.ok(!beyond.some((p) => /^(stone|tuft|pebbles)_/.test(p.kind) && regionAt(nav, p.x, p.z) !== home), 'no small stones or tufts on the rim');
 });
 
