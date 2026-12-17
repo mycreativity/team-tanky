@@ -19,12 +19,12 @@ import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; //
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 import { orderAttack } from '../src/sim/match.js';
 import { hqGap } from '../src/sim/hq.js';
-import { STRUCTURES, damageStructure, orderPlace } from '../src/sim/structures.js';
+import { STRUCTURES, damageStructure } from '../src/sim/structures.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { hqMatch, hqOf, orderPlace } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let island;

@@ -5,7 +5,8 @@
 // combat and money, with match.time already advanced), the duel win rules in order:
 //   1. a side no longer standing (structures.js standing) loses: the other side wins, reason 'base' (the key from before story 11:
 //      the game log and the insights count old and new alike). Standing is: a vital structure (the HQ, the Workshop) that is no
-//      ruin, a rising one too; turrets never count. Until work on its first HQ started a live Mule is what keeps a side in.
+//      ruin, a rising one too; turrets never count. Until its first HQ is finished a side whose
+//      last Mule dies is out too, whatever rises: nothing can finish that HQ or make a Mule.
 //      Both sides down in the same step: a draw, {winner: null, reason: 'draw'}. This comes before the clock, so the last
 //      building dying in the step the clock runs out still wins;
 //   2. at RULES.matchTime (match.time >= matchTime, with TIME_SLACK for the float sum of the

@@ -4,12 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
-import { structureMaxHp, orderPlace } from '../src/sim/structures.js';
+import { structureMaxHp } from '../src/sim/structures.js';
 import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { giveMule, hqMatch, hqOf, killHq } from './helpers/hq.js';
+import { giveMule, hqMatch, hqOf, killHq, orderPlace } from './helpers/hq.js';
 
 function setup(remembered = null) {
   const level = fixtureLevel();

@@ -10,11 +10,11 @@ import { TANK_RADIUS, blockCircle, buildNavGrid, relabelRegions, relabelRegionsA
 import { stepMatch } from '../src/sim/match.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { fellAt, treesFalling } from '../src/sim/trees.js';
-import { STRUCTURES, canPlace, fellTrees, footprint, orderPlace, propsUnder } from '../src/sim/structures.js';
+import { STRUCTURES, canPlace, fellTrees, footprint, propsUnder } from '../src/sim/structures.js';
 import { detonate } from '../src/sim/destruction.js';
 import { reblockWrecks, salvageNav } from '../src/sim/salvage.js';
 import { RULES } from '../src/sim/rules.js';
-import { hqMatch } from './helpers/hq.js';
+import { hqMatch, orderPlace } from './helpers/hq.js';
 import { lattice } from './helpers/spots.js';
 
 const PINE = 'pine_dense_a';
