@@ -1,0 +1,47 @@
+# The repair bay's ruin (#242, the way of #255), near model: a light model of its own, the footprint of the standing bay (12 x 10 m), the lane at z = 0.28.
+# What tells it: the long side beam lies across the lane with a yellow arm still under it, two posts stand. Under half the standing height; no
+# player's colour, no flag, no lights. One node: base. Tones: power_buildings.py.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+def mound(r, h) = loft([(0.0, [(-0.85 * r, -0.6 * r), (0.1 * r, -0.8 * r), (0.9 * r, -0.4 * r), (0.75 * r, 0.55 * r), (-0.2 * r, 0.75 * r), (-0.9 * r, 0.35 * r)]), (h, [(-0.35 * r, -0.15 * r), (0.05 * r, -0.35 * r), (0.35 * r, -0.1 * r), (0.25 * r, 0.25 * r), (-0.1 * r, 0.25 * r), (-0.4 * r, 0.1 * r)])])
+# --- the floor: the lane burnt and buckled, its grating fallen in, the decks broken
+lane = slab_y([(-6, -0.3), (6, -0.3), (6, 0.03), (4.7, 0.28), (-4.7, 0.28), (-6, 0.03)], -2.7, 2.7) | mat("p7_burnt", color=(0.43, 0.42, 0.41))
+pit = box(7.6, 1.04, 0.02, at=(0, 0, 0.29)) | mat("p5_scorch", color=(0.11, 0.10, 0.09))
+grates = [box(1.9, 1.0, 0.06) | rot(0, 14, 5) | move(-2.8, 0.05, 0.4), box(1.7, 1.0, 0.06) | rot(9, -10, -8) | move(2.3, -0.1, 0.42)] | mat("p5_rust", color=(0.48, 0.27, 0.15))
+kerb1 = [box(4.4, 0.22, 0.4, at=(-2.6, 2.58, 0.27)), box(3.1, 0.22, 0.4) | rot(0, -4, 9) | move(2.8, -2.5, 0.35)] | mat("p7_burntyellow", color=(0.59, 0.46, 0.23))
+deck_n = slab_y([(-5, -0.3), (5, -0.3), (5, 0.28), (2.2, 0.28), (1.7, 0.1), (1.2, 0.28), (-5, 0.28)], 2.7, 5.0) | mat("p7_break", color=(0.70, 0.66, 0.59))
+deck_s = slab_y([(-5, -0.3), (5, -0.3), (5, 0.1), (4.0, 0.24), (3.2, 0.28), (-2.6, 0.28), (-3.1, 0.12), (-3.8, 0.28), (-5, 0.28)], -5.0, -2.7) | mat("p7_break", color=(0.70, 0.66, 0.59))
+# --- the frame: two posts still stand (one leaning), the other two are snapped off; the +Y side beam lies across the lane with its end on the deck
+post_a = box(0.42, 0.42, 4.3) | rot(0, 0, 0) | move(-4.6, 3.85, 2.4) | mat("p5_deadsteel", color=(0.29, 0.31, 0.29))
+post_b = box(0.42, 0.42, 3.9) | rot(9, -14, 0) | move(-5.05, -4.1, 2.1) | mat("p5_deadsteel", color=(0.29, 0.31, 0.29))
+stumps = [box(0.42, 0.42, 1.5, at=(4.6, 3.85, 1.0)), box(0.42, 0.42, 1.0) | rot(0, 12, 0) | move(4.65, -3.85, 0.75)] | mat("p5_rust", color=(0.48, 0.27, 0.15))
+beam_y = box(9.6, 0.36, 0.4) | rot(0, 15.5, -33) | move(-0.5, 1.15, 2.1) | mat("p5_deadsteel", color=(0.29, 0.31, 0.29))
+rail_y = box(6.6, 0.44, 0.14) | rot(8, 13, -27) | move(1.0, 1.5, 1.2) | mat("p5_rust", color=(0.48, 0.27, 0.15))
+beam_s1 = box(5.2, 0.36, 0.4) | rot(0, 21, 4) | move(-2.4, -3.7, 2.2) | mat("p5_deadsteel", color=(0.29, 0.31, 0.29))
+beam_s2 = box(4.6, 0.36, 0.4) | rot(6, 3, -14) | move(2.6, -4.0, 0.62) | mat("p5_deadsteel", color=(0.29, 0.31, 0.29))
+end_f = box(0.28, 7.4, 0.3) | rot(-9, 0, 10) | move(4.3, -0.7, 1.0) | mat("p5_rust", color=(0.48, 0.27, 0.15))
+end_r = box(0.28, 5.6, 0.3) | rot(32, 0, -8) | move(-4.75, 1.5, 2.75) | mat("p5_rust", color=(0.48, 0.27, 0.15))
+flanges = [box(9.5, 0.42, 0.07) | move(0, 0, dz) | rot(0, 15.5, -33) | move(-0.5, 1.15, 2.1) for dz in [-0.2, 0.2]] | mat("p5_deadsteel", color=(0.29, 0.31, 0.29))
+braces = [box(0.16, 0.16, 1.5) | rot(40, 12, 20) | move(-4.4, 3.2, 3.6), box(0.16, 0.16, 1.5) | rot(78, 0, 60) | move(3.2, 2.9, 0.6), box(0.16, 0.16, 1.4) | rot(0, 70, 25) | move(0.6, -3.5, 0.55)] | mat("p5_rust", color=(0.48, 0.27, 0.15))
+trays = [box(4.1, 0.22, 0.1) | rot(12, 24, -12) | move(-2.6, 3.6, 1.5), box(3.0, 0.22, 0.1) | rot(0, -7, 30) | move(3.0, -1.8, 0.6)] | mat("p5_rust", color=(0.48, 0.27, 0.15))
+bollards = [box(0.5, 0.5, 0.85, at=(-4.6, 3.85, 0.7)), box(0.5, 0.5, 0.7) | rot(12, 8, 10) | move(4.6, -3.85, 0.6)] | mat("p7_burntyellow", color=(0.59, 0.46, 0.23))
+# --- the arms: one hangs from the fallen beam, the others lie where they came down
+arm1 = [box(0.36, 0.36, 1.9) | rot(62, 10, 20) | move(1.5, 3.3, 0.95), box(0.28, 0.3, 1.5) | rot(100, 0, 48) | move(2.6, 4.3, 0.55)] | mat("p7_burntyellow", color=(0.59, 0.46, 0.23))
+arm2 = [box(0.36, 0.36, 1.9) | rot(78, 0, -35) | move(-1.6, -2.3, 0.6), box(0.28, 0.3, 1.5) | rot(88, 12, 30) | move(-2.8, -3.3, 0.72)] | mat("p7_burntyellow", color=(0.59, 0.46, 0.23))
+arm3 = [box(0.36, 0.36, 1.9) | rot(14, 8, 0) | move(-2.5, 1.7, 1.75), box(0.28, 0.3, 1.5) | rot(-38, 0, 12) | move(-2.4, 1.9, 0.75)] | mat("p7_burntyellow", color=(0.59, 0.46, 0.23))
+joints = [cyl(0.29, 0.8, segs=8, axis="x") | rot(0, 10, 20) | move(1.15, 2.55, 1.35), cyl(0.25, 0.7, segs=8, axis="x") | rot(0, 0, 40) | move(2.1, 3.85, 0.62), cyl(0.29, 0.8, segs=8, axis="x") | rot(0, 0, -35) | move(-1.0, -1.55, 0.62), cyl(0.25, 0.7, segs=8, axis="x") | move(-2.35, -2.9, 0.66), cyl(0.29, 0.8, segs=8, axis="x") | move(-2.6, 1.45, 2.65), cyl(0.25, 0.7, segs=8, axis="x") | move(-2.45, 1.75, 0.98)] | smooth(50) | mat("p5_deadsteel", color=(0.29, 0.31, 0.29))
+carriages = [box(1.0, 0.66, 0.2) | rot(25, 10, 12) | move(0.95, 2.1, 1.75), box(1.0, 0.66, 0.2) | rot(0, 16, -20) | move(-0.5, -1.1, 0.5), box(1.0, 0.66, 0.2) | rot(40, 0, 50) | move(3.6, -2.7, 0.55)] | mat("p5_deadsteel", color=(0.29, 0.31, 0.29))
+# --- what stood on the decks: the cabinet on its back, the rack bent, plates slid over the edge, the bottles burst, a drum on its side
+cabinet = box(2.2, 1.3, 0.72) | rot(-12, 6, 8) | move(1.4, -4.3, 0.68) | mat("p7_sheetrust", color=(0.45, 0.38, 0.31))
+drawers = [box(0.9, 0.5, 0.2) | rot(0, 12, 30) | move(0.5, -3.1, 0.42), box(0.9, 0.5, 0.2) | rot(14, 0, -24) | move(2.3, -3.2, 0.45)] | mat("p7_sheetrust", color=(0.45, 0.38, 0.31))
+power = slab_y([(-0.38, 0.28), (0.38, 0.28), (0.38, 1.3), (0.1, 1.7), (-0.1, 1.2), (-0.38, 1.5)], -4.8, -4.2) | move(-3.75, 0, 0) | mat("p7_sheetrust", color=(0.45, 0.38, 0.31))
+plates = [box(2.5, 1.05, 0.14) | rot(-9, 6, 12) | move(2.9, 3.9, 0.5), box(2.2, 1.0, 0.12) | rot(-16, -5, -20) | move(2.2, 3.1, 0.62), box(2.0, 1.2, 0.1) | rot(48, 0, 6) | move(-1.2, 4.2, 0.85)] | mat("p7_burntprimer", color=(0.42, 0.25, 0.20))
+rack = [box(0.1, 0.1, 1.5) | rot(24, 12, 0) | move(-2.3, 4.5, 0.95), box(2.2, 0.1, 0.1) | rot(0, 22, 14) | move(-1.2, 4.6, 1.1)] | mat("p5_rust", color=(0.48, 0.27, 0.15))
+welder = box(0.7, 0.5, 0.72) | rot(0, 34, 20) | move(-3.6, 4.4, 0.68) | mat("p7_burntred", color=(0.53, 0.27, 0.23))
+bottles = [cyl(0.18, 1.35, segs=7) | rot(90, 0, 24) | move(-1.7, -4.4, 0.46), cyl(0.18, 1.35, segs=7) | rot(84, 0, 70) | move(-2.2, -3.9, 0.48), cyl(0.18, 0.9, segs=7) | rot(20, 12, 0) | move(-1.0, -4.7, 0.65)] | smooth(60) | mat("p7_burntred", color=(0.53, 0.27, 0.23))
+drum = cyl(0.29, 0.8, segs=9) | rot(90, 0, -30) | move(0.2, 4.3, 0.56) | smooth(50) | mat("p7_sheetrust", color=(0.45, 0.38, 0.31))
+rails = [box(3.8, 0.08, 0.08) | rot(0, 7, 5) | move(-2.4, 5.0, 0.9), box(3.4, 0.08, 0.08) | rot(0, -8, -6) | move(2.8, 5.1, 0.55), box(4.4, 0.08, 0.08) | rot(0, 5, 3) | move(-2.0, -5.0, 0.75)] | mat("p5_burntyellow", color=(0.59, 0.46, 0.23))
+rail_posts = [box(0.08, 0.08, 0.9) | rot(i, j, 0) | move(x, y, 0.65) for (x, y, i, j) in [(-4.0, 4.95, 8, 0), (-2.4, 4.95, -12, 5), (-0.8, 4.95, 14, -18), (2.4, 4.95, -24, 8), (4.0, 4.95, -10, 0), (-4.0, -4.95, 10, 0), (-2.4, -4.95, 0, 14), (0.8, -4.95, 22, 0), (4.0, -4.95, 8, 12)]] | mat("p5_burntyellow", color=(0.59, 0.46, 0.23))
+# --- rubble and soot
+mounds = [mound(1.5, 0.7) | rot(0, 0, 20) | move(4.2, 3.3, 0.15), mound(1.3, 0.6) | rot(0, 0, 110) | move(-3.6, -2.6, 0.15), mound(1.6, 0.6) | rot(0, 0, 65) | move(0.6, 1.6, 0.2), mound(1.2, 0.55) | rot(0, 0, 200) | move(4.0, -3.6, 0.1), mound(1.1, 0.5) | rot(0, 0, 150) | move(-4.0, 3.1, 0.15)] | mat("p1_debris", color=(0.46, 0.42, 0.36))
+lumps = [box(a, b, c, at=(x, y, z), rot=(i, j, k)) for (x, y, z, a, b, c, i, j, k) in [(5.3, 3.9, 0.15, 0.6, 0.5, 0.35, 20, 14, 33), (5.5, -3.2, 0.12, 0.7, 0.5, 0.3, -18, 8, 70), (-5.5, -3.0, 0.12, 0.55, 0.45, 0.3, 12, -22, 15), (-5.4, 4.6, 0.1, 0.5, 0.6, 0.3, -14, 18, 50), (1.6, 5.4, 0.12, 0.7, 0.45, 0.3, 25, 0, 12), (-1.5, 5.5, 0.1, 0.5, 0.4, 0.26, 0, 28, 60), (-0.2, -5.4, 0.12, 0.65, 0.5, 0.3, 16, 12, 25), (3.0, -5.4, 0.1, 0.5, 0.45, 0.26, -20, 14, 80), (0.4, 1.0, 0.85, 0.6, 0.5, 0.3, 30, 12, 40), (3.9, 2.7, 0.75, 0.6, 0.55, 0.35, -24, 20, 10), (-3.3, -2.2, 0.65, 0.55, 0.45, 0.3, 14, -26, 55), (3.6, -0.6, 0.4, 0.6, 0.4, 0.28, 10, 18, 72)]] | mat("p7_break", color=(0.70, 0.66, 0.59))

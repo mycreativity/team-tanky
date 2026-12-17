@@ -51,9 +51,9 @@ p5_winch = box(0.05, 0.6, 0.12, at=(5.5, 0, 0.76)) | mat("p5_steel", color=(0.28
 p5_steps = [box(0.36, 0.1, 0.035, at=(5.3, y, z)) for (y, z) in [(-1.45, 0.64), (-1.45, 0.92), (1.45, 0.64), (1.45, 0.92)]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
 p5_grabs = [box(0.03, 0.03, 0.62, at=(4.25, y, 1.52)) for y in [-1.455, 1.455]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
 # mirrors on their arms
-p5_mirror_arms = [box(0.035, 0.3, 0.035, at=(5.3, y, z)) for (y, z) in [(-1.52, 1.98), (-1.52, 2.36), (1.52, 1.98), (1.52, 2.36)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
-p0_mirrors = [box(0.09, 0.2, 0.46, at=(5.31, y, 2.17)) | bevel(vertical, 0.03) for y in [-1.62, 1.62]] | mat("p0_army", color=(0.27, 0.33, 0.23))
-p5_mirror_glass = [box(0.012, 0.16, 0.4, at=(5.262, y, 2.17)) for y in [-1.62, 1.62]] | mat("p5_glass", color=(0.16, 0.21, 0.22))
+p5_mirror_arms = [box(0.035, 0.3, 0.035, at=(5.3, y, z)) for (y, z) in [(-1.52, 2.04), (-1.52, 2.42), (1.52, 2.04), (1.52, 2.42)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_mirrors = [box(0.09, 0.2, 0.46, at=(5.31, y, 2.23)) | bevel(vertical, 0.03) for y in [-1.62, 1.62]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_mirror_glass = [box(0.012, 0.16, 0.4, at=(5.262, y, 2.23)) for y in [-1.62, 1.62]] | mat("p5_glass", color=(0.16, 0.21, 0.22))
 # the roof: a round hatch with a raised rim and its lid, an air-conditioning unit, the player's band, two work lamps
 p0_hatch = revolve([(0, 0), (0.37, 0), (0.35, 0.08), (0.28, 0.08), (0.25, 0.15), (0, 0.15)], segs=11) | smooth(30) | move(4.4, -0.52, 2.77) | mat("p0_army", color=(0.27, 0.33, 0.23))
 p5_periscopes = [box(0.1, 0.12, 0.08, at=(4.4 + 0.42 * cos(a), -0.52 + 0.42 * sin(a), 2.81), rot=(0, 0, a * 57.3)) for a in [0.4, 5.88]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
@@ -61,7 +61,7 @@ p0_cooler = box(0.78, 0.82, 0.2, at=(4.4, 0.52, 2.86)) | bevel(top_rim, 0.05) | 
 p6_band = box(0.18, 2.1, 0.05, at=(3.76, 0, 2.79)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
 p5_rooflamps = [box(0.09, 0.2, 0.13, at=(5.0, y, 2.84)) for y in [-0.94, 0.94]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_rooflens = [box(0.012, 0.16, 0.09, at=(5.05, y, 2.845)) for y in [-0.94, 0.94]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
-p6_door = box(0.5, 2.858, 0.1, at=(4.72, 0, 1.36)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p6_door = box(0.5, 2.858, 0.08, at=(4.6, 0, 1.255)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
 # ---- the generator: a housing with louvres along both sides, two fans in its roof ----
 p0_gen = box(1.65, 2.6, 1.3, at=(2.5, 0, 1.79)) | bevel(top_rim, 0.07) | mat("p0_army2", color=(0.35, 0.39, 0.29))
 def louvre(w, h, p) = extrude2d([(0, 0), (0, h)] + p + [(0.045, 0.015)], -w / 2, w / 2) | rot(90, 0, 0)
@@ -82,7 +82,7 @@ p0_intake = box(0.17, 0.34, 1.5, at=(3.41, -1.2, 2.0)) | mat("p0_army", color=(0
 p5_intake_cap = revolve([(0, 0), (0.17, 0), (0.17, 0.14), (0.09, 0.21), (0, 0.21)], segs=9) | smooth(30) | move(3.41, -1.2, 2.74) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 # ---- the rear deck ----
 p0_deck = box(2.76, 2.6, 0.1, at=(0.26, 0, 1.23)) | mat("p0_deck", color=(0.34, 0.38, 0.29))
-p0_coaming = [box(2.76, 0.07, 0.16, at=(0.26, y, 1.3)) for y in [-1.28, 1.28]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_coaming = [box(2.5, 0.07, 0.16, at=(0.39, y, 1.3)) for y in [-1.28, 1.28]] | mat("p0_army", color=(0.27, 0.33, 0.23))
 p0_ringbase = cyl(0.64, 0.06, segs=14, at=(0.95, 0, 1.3)) | mat("p0_army", color=(0.27, 0.33, 0.23))
 # a spare wheel flat on the deck, strapped down; the electronics cabinet beside it; a cable reel
 spare = wheel(0.5, 0.4) | rot(90, 0, 0) | move(-0.42, 0.66, 1.49) | mat("p1_wheel", color=(0.17, 0.17, 0.16))

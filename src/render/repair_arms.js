@@ -7,7 +7,7 @@ export const ARM_X = Object.freeze({ lf: 2.2, lr: -2.2, rf: 2.2, rr: -2.2 }); //
 export const ARM_SIDE = Object.freeze({ lf: -1, lr: -1, rf: 1, rr: 1 }); // the sign of z
 export const SHOULDER = Object.freeze([3.15, 4.6]), UPPER = 2.0, FORE = 2.45; // the shoulder (|z|, y); from shoulder to elbow; from elbow to the torch's tip
 export const REST_OUT = (20 * Math.PI) / 180, REST_IN = (25 * Math.PI) / 180; // how the model is drawn: the upper arm out, the fore arm in
-export const REACH_X = 1.7; // m an arm slides either way from its rest (two arms on one rail stay 1 m apart)
+export const REACH_X = 1.35, DRIFT = 0.12; // m an arm slides either way from its rest, m it follows a seam on top of that (two carriages on one rail, 1 m wide, stay 0.4 m apart and stop before the rail's ends)
 export const WORK = Object.freeze({ clear: 0.12, dip: 0.55, dwell: 1.6, move: 0.9 }); // m between torch and hull, m it lifts between two seams, s
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -38,7 +38,7 @@ export function armPose(name, t, work, hull, powered = true) {
   const a = spot(i), b = spot(i + 1), m = u > WORK.dwell ? smooth((u - WORK.dwell) / WORK.move) : 0;
   const limit = Math.max(0, hull.long - Math.abs(ARM_X[name])); // not past the hull's ends on the outer side
   const along = (x) => (Math.sign(x) === Math.sign(ARM_X[name]) ? clamp(x, -limit, limit) : x);
-  const drift = 0.25 * Math.sin(Math.min(u, WORK.dwell) * 2.4); // it follows the seam while it burns
+  const drift = DRIFT * Math.sin(Math.min(u, WORK.dwell) * 2.4); // it follows the seam while it burns
   const x = along(a.x + (b.x - a.x) * m) + drift * (1 - m), lift = WORK.dip * Math.sin(Math.PI * m);
   const w = hull.half + WORK.clear + lift, h = a.h + (b.h - a.h) * m;
   const j = armAngles(w, h);

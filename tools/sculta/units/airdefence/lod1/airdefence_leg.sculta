@@ -1,6 +1,6 @@
 # A stabiliser leg of the Mantis' trailer (#246), near: the nodes leg_fl, leg_fr, leg_rl, leg_rr. From its hinge (the origin) along +X to
 # the collar of its jack at x = 1.25; the kit turns and mirrors the four copies. It folds along the bed's side.
 def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
-p5_beam = slab_y([(0.04, -0.1), (1.12, -0.075), (1.12, 0.075), (0.04, 0.1)], -0.085, 0.085) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_beam = slab_y([(0.04, -0.1), (1.12, -0.06), (1.12, 0.075), (0.04, 0.1)], -0.085, 0.085) | mat("p5_galv", color=(0.55, 0.57, 0.57))
 p5_knuckle = cyl(0.12, 0.22, segs=6) | mat("p5_steel", color=(0.28, 0.29, 0.30))
-p5_collar = cyl(0.155, 0.26, segs=7, at=(1.25, 0, 0)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_collar = cyl(0.15, 0.24, segs=7, at=(1.25, 0, 0.06)) | mat("p5_steel", color=(0.28, 0.29, 0.30))

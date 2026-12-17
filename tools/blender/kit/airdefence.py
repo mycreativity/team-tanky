@@ -45,7 +45,7 @@ LIMITS = {"airdefence": (7000, 2800)}  # triangles: lod1, lod2 (the owner, 17 De
 HUB_LIMITS = {"airdefence": 20000}
 
 # ---- the nodes ----
-LEG_X, LEG_Y, LEG_Z = (-2.3, -5.3), 1.36, 1.05  # the legs' hinges: front and rear, left and right
+LEG_X, LEG_Y, LEG_Z = (-2.3, -5.3), 1.5, 1.05  # the legs' hinges: front and rear, left and right
 JACK = 1.25  # from a leg's hinge to its jack
 NODES = {  # name -> (parent, pivot in the vehicle's frame, folded)
     "hull": (None, (0.0, 0.0, 0.0)),
@@ -90,7 +90,7 @@ TONES = {
     "army": paint(grime=0.22), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.15), "tube": metal(hexc("#84876e"), 0.5), "nut": metal(hexc("#7c806a")), "fit": paint(tone=tanks.NEUTRAL, grime=0.1),
     "wheel": wheel_shader, "deck": paint(tone=mul3(tanks.NEUTRAL, 1.06), grime=0.1, ao_lo=0.72), "steel": metal(tanks.METAL), "galv": metal(hexc("#767a78")),
     "chrome": metal(hexc("#9b9f9e")), "dark": metal(hexc("#1f2122"), 0.7), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP), "rearlamp": glow(tanks.REAR_LAMP),
-    "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6), "pale": metal(hexc("#aaa698")), "radar": metal(hexc("#b2b4a5"), 0.7),
+    "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6), "pale": metal(hexc("#aaa698")), "radar": metal(hexc("#b2b4a5"), 0.95),
 }
 
 
@@ -154,7 +154,7 @@ def plates(geos, lod):
     if lod == 3:
         return
     for s in (1, -1):
-        tanks.number_plate(geos["hull"], (4.74, s * 1.42, 1.62), (0, s, 0), 0.36, 0, sh)
+        tanks.number_plate(geos["hull"], (4.6, s * 1.42, 1.49), (0, s, 0), 0.36, 0, sh)
     tanks.logo_plate(geos["hull"], (4.4, 0.52, 2.965), (0, 0, 1), 0.58, 0, sh, right=(0, -1, 0))
     tanks.logo_plate(geos["radar"], (-0.2, 0.5, 2.315), (0, 0, -1), 0.4, 2, sh, right=(0, -1, 0))
 
@@ -206,11 +206,11 @@ def _marks(p, n, part, texel):
             pitch = max(0.125, 3.2 * texel)
             u, v = (x + 0.2) / pitch, y / pitch
             if abs(y) < 0.02 + texel / 2 or abs(x + 0.2) < 0.02 + texel / 2:
-                return SLAT_G
+                return 94
             du, dv = abs(u - math.floor(u) - 0.5), abs(v - math.floor(v) - 0.5)
             if max(du, dv) > 0.5 - 0.5 * texel / pitch - 0.04:
-                return 100
-            return 150 if kit.hash01(math.floor(u), math.floor(v), 3) > 0.5 else 138
+                return 114  # faint: the medium and far face have no cells, and the colour may not jump
+            return 158 if kit.hash01(math.floor(u), math.floor(v), 3) > 0.5 else 144
         return NONE_G
     if part == 0 and x > 3.45:  # the cab
         if side and z < 2.74:

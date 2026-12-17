@@ -14,7 +14,7 @@ export const BEND_MAX = 40 * RAD; // the trailer's largest turn about the hitch
 export const RADAR_TURN = 4; // s a turn of the radar takes
 export const STEPS = Object.freeze({ legs: [0, 0.28], feet: [0.26, 0.42], mast: [0.2, 0.62], slide: [0.55, 0.75], tubes: [0.42, 0.85], aim: [0.8, 1] });
 /** A launch: the tubes slide back on their cradle and the launcher nods, then both return. */
-export const KICK = Object.freeze({ back: 0.14, nod: 2 * RAD, rise: 0.05, time: 0.7 });
+export const KICK = Object.freeze({ back: 0.1, nod: 2 * RAD, rise: 0.05, time: 0.7 });
 
 // The two lifting cylinders, side view (x, y in the vehicle's frame, m): the foot, the pin on what it lifts (folded), that part's pivot, and the length drawn.
 export const LIFT = Object.freeze({ foot: [-3.05, 1.5], pin: [-3.9, 1.72], pivot: [-5.0, 1.65], length: 1.85 });

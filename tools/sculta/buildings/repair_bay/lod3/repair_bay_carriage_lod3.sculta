@@ -1,0 +1,2 @@
+# The repair bay's arm (#242), far: the carriage.
+p5_plate = box(1.0, 0.9, 0.34, at=(0, 3.46, 4.82)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
