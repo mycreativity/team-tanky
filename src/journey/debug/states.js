@@ -1,0 +1,39 @@
+// Made-up states for the screens (#267): ?journey=1&screen=J03a opens that screen with this state, without a socket, so every
+// screen can be reached and photographed (tools/screenshot.sh). Each part adds its codes to STATES:
+//   code: {route, params?, state, over?: {route, params}}   `over`: a dialog on top
+// The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Heron, the Mantis and the Rhino do not exist yet.
+
+import { isKind } from '../../sim/kinds.js';
+
+const KNOWN = (kinds) => kinds.filter(isKind);
+const PLACES = 6;
+const row = (kinds) => { const k = KNOWN(kinds); return [...k, ...Array(PLACES - k.length).fill(null)]; };
+const freeze = (o) => Object.freeze(o);
+
+export const CATALOG = freeze({
+  rev: 1,
+  ranks: [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000].map((points, i) => ({ id: i + 1, points, units: i === 0 ? KNOWN(['buggy', 'mortar', 'lynx', 'light']) : i === 4 ? KNOWN(['artillery']) : [], stickers: [], camos: [] })),
+  prices: { heavy: 1000 },
+  rewards: { win: 20, draw: 10, rpPer: 2500, partsPer: 100 },
+});
+
+const player = (over) => freeze({
+  rev: 1, id: 'p1', name: 'Marten', setup: 'done', rp: 0, rank: 1, parts: 0, units: KNOWN(['buggy', 'mortar', 'lynx', 'light']), loadout: row(['buggy', 'mortar', 'lynx', 'light']),
+  sticker: 'anchor', camo: 'forest', stickers: ['anchor'], camos: ['forest'], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null, ...over,
+});
+/** A new player (J03a). */
+export const ROOKIE = player();
+/** The returning player of J03b: rank 5, 2 215 points. */
+export const COMMANDER = player({
+  rp: 2215, rank: 5, parts: 1240, units: KNOWN(['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery']), loadout: row(['buggy', 'light', 'heavy', 'artillery']),
+  stats: { battles: 141, won: 84, destroyed: 1010, parts: 13900 }, lastParts: [124, 98, 140, 61, 110], account: 'apple',
+});
+
+const online = (p, over = {}) => ({ conn: 'online', catalog: CATALOG, player: p, ...over });
+
+export const STATES = {
+  J03a: { route: 'hangar', state: online(ROOKIE) },
+  J03b: { route: 'hangar', state: online(COMMANDER) },
+  J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })) },
+  'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
+};
