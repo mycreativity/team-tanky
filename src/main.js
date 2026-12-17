@@ -41,7 +41,7 @@
 //                           [Test starten] opens ?sandbox&vsbot&level=<name> (random side for the page, the computer the other)
 //                           with them and a "Testwaarden actief" banner; offline only
 //   ?level=<name>           which level folder; on failure the error is shown. Without it the
-//                           online page opens on island_03 (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
+//                           online page opens on the device's choice or DEFAULT_LEVEL (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
 //                           online the match's level wins (the page moves there: online_game.js)
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
@@ -190,13 +190,12 @@ import { hitChance } from './sim/combat.js';
 import { createHaptics } from './ui/haptics.js';
 import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
-import { pageLevel } from './net/levels.js';
+import { pageLevel, DEFAULT_LEVEL } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
 import { startLiveUpdates } from './platform/live_update.js';
 import { showUpdateNotice } from './platform/update_notice.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
-const DEFAULT_LEVEL = 'island_03'; // the sandbox's (Tiny, as online: net/levels.js); ?level= picks another
 const RAY_MAX = 20000; // metres
 const PRESET_KEY = 'tanky.preset'; // localStorage
 const AUTO_TEXTURES_KEY = 'tanky.autoTextures'; // localStorage: the textures level the automatic downgrade settled on (preset 'auto' only)

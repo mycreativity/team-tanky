@@ -1,27 +1,27 @@
 // The levels a match can be played on, shared by the server (server/main.js loads them all at
 // start), the protocol (a Play's `level` must be one of them) and the Play overlay (a choice
-// row only when there are two or more). The default is island_03 (Tiny), with island_04 beside it as a test (#222); island_01 and
-// island_02 left the game (their folders stay in levels/), so any other level a Play, a hello
-// or a stored 'tanky.level' names is not one of them and falls back to DEFAULT_LEVEL. The
-// first player to tap Play starts the match; the other player, the computer opponent and a
-// takeover of its side play that level (server/lobby.js). Pure, no browser or Node APIs.
+// row only when there are two or more). The one level is valley_01 (#221, owner, 17 December
+// 2026); island_01 to island_04 left the game (their folders stay in levels/), so any other
+// level a Play, a hello or a stored 'tanky.level' names is not one of them and falls back to
+// DEFAULT_LEVEL, with no error. The first player to tap Play starts the match; the other
+// player, the computer opponent and a takeover of its side play that level (server/lobby.js).
+// Pure, no browser or Node APIs.
 //
 // A welcome naming another level than the page shows moves the page there (client.js onLevel;
 // online_game.js reloads with ?level=).
 //
 // The start screen (ui/play_overlay.js, polish task 13) shows one card per level, made from
-// these entries: `title` the island's proper name, `label` its size as a note, `blurb` what it
+// these entries: `title` the level's proper name, `label` its size as a note, `blurb` what it
 // means for a match in plain words, and the picture from above at levelPicture(name) (made by
 // tools/level_pictures.mjs, never by the Blender build). A new level is one more entry here,
 // one more picture, and the server's level list (server/main.js loads LEVELS).
 
 export const LEVELS = [
-  { name: 'island_03', label: 'Tiny', title: 'Tableland', blurb: 'Short drives. Three roads meet at the plateau.' },
-  // Temporary (#222): the owner plays it on the live game before approving it. #221 gives it its name, text and far
-  // ground bake, or it goes out again.
-  { name: 'island_04', label: 'Test', title: 'Island 04', blurb: 'Work in progress. Open ground, green in the west, desert in the east.' },
+  { name: 'valley_01', label: 'Small', title: 'Dry River', blurb: 'One valley, three roads. Grass in the west, desert in the east.' },
 ];
-export const DEFAULT_LEVEL = 'island_03'; // Tiny
+export const DEFAULT_LEVEL = 'valley_01'; // Small
+/** Levels that left the choice (#221): their folders stay, but only a sandbox or debug page opens them by ?level. */
+export const RETIRED_LEVELS = ['island_01', 'island_02', 'island_03', 'island_04'];
 export const LEVEL_KEY = 'tanky.level';
 
 /** The level's picture from above (tools/level_pictures.mjs), as a page-relative address. */
@@ -61,12 +61,14 @@ export function writeLevelChoice(storage, name) {
 }
 
 /**
- * The level folder the page opens: ?level when given (any folder, for the sandbox and tests);
- * else the sandbox's own default; else the device's last choice; else DEFAULT_LEVEL.
+ * The level folder the page opens: ?level when given (any folder, for the sandbox and tests; a
+ * retired level (island_01 to island_04) only on a ?sandbox or ?debug page, so an old bookmark
+ * of the online page opens the valley); else the sandbox's own default; else the device's last
+ * choice; else DEFAULT_LEVEL.
  */
 export function pageLevel(params, storage, sandboxDefault) {
   const asked = params.get('level');
-  if (asked) return asked;
+  if (asked && !(RETIRED_LEVELS.includes(asked) && !params.has('sandbox') && !params.has('debug'))) return asked;
   if (params.has('sandbox') && sandboxDefault) return sandboxDefault;
   return readLevelChoice(storage) ?? DEFAULT_LEVEL;
 }

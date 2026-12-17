@@ -12,8 +12,8 @@
 // (src/sim/bot.js, seeded like the match), see server/lobby.js.
 //
 // The levels: every level a match can be played on (src/net/levels.js LEVELS: only
-// island_03, Tiny) is loaded from disk once at start and kept in memory. The lobby still lets the
-// first Play choose among LEVELS (server/lobby.js); LEVEL (default island_03) is the level of a
+// valley_01) is loaded from disk once at start and kept in memory. The lobby still lets the
+// first Play choose among LEVELS (server/lobby.js); LEVEL (default valley_01) is the level of a
 // Play that names none. Each match and rematch gets
 // a navigation grid of its own on its level (wrecks change it) and a random seed. The loop steps it
 // at SIM_DT on a monotonic clock with the fixed-step clock of src/sim/drive.js (createClock:

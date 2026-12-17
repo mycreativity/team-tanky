@@ -30,6 +30,6 @@ test('the paint masks and the digit atlas are in the asset list and registered f
   for (const f of files) assert.ok(assets[f] > 0, `${f} in assets/sizes.json`);
   const seen = new Map();
   const fetchFn = async (url) => ({ ok: true, json: async () => read(url) });
-  await expectSizes('island_03', { textures: false, fetchFn, into: { expect: (p, n) => seen.set(p, n) } });
+  await expectSizes('valley_01', { textures: false, fetchFn, into: { expect: (p, n) => seen.set(p, n) } });
   for (const f of files) assert.equal(seen.get(f), assets[f], `${f} registered with its size`);
 });

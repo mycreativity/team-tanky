@@ -5,29 +5,23 @@ import { endChoices, islandCards, matchLength, overlayModel, resultTitle, syncMa
 import { DEFAULT_LEVEL, LEVELS as GAME_LEVELS, levelPicture } from '../src/net/levels.js';
 import { afterLeave, leaveRowModel, LEAVE_TEXT } from '../src/ui/leave_match.js';
 
-// The overlay's choice row is generic: it shows for two or more levels. The game lists one (Tiny).
+// The overlay's choice row is generic: it shows for two or more levels. The game lists one (the valley).
 const LEVELS = [{ name: 'island_01', label: 'Large' }, { name: 'island_02', label: 'Small' }, { name: 'island_03', label: 'Tiny' }];
-const NAMED = [{ name: 'island_03', label: 'Tiny', title: 'Tableland', blurb: 'Short drives.' }];
+const NAMED = [{ name: 'valley_01', label: 'Small', title: 'Dry River', blurb: 'Short drives.' }];
 
 const ONE = GAME_LEVELS.slice(0, 1);
 
-test('a game with one level (Tableland, Tiny): one island card, presented, no choice; none on the end screen', () => {
-  const start = overlayModel({ connected: true, state: 'idle', levels: ONE, choice: 'island_03' }).start;
-  assert.equal(start.pick, false, 'one island is not a choice');
+test('a game with one level (Dry River, Small): one island card, presented, no choice; none on the end screen', () => {
+  const start = overlayModel({ connected: true, state: 'idle', levels: ONE, choice: 'valley_01' }).start;
+  assert.equal(start.pick, false, 'one level is not a choice');
   assert.equal(start.cards.length, 1);
   assert.deepEqual(start.cards[0], {
-    name: 'island_03', title: 'Tableland', size: 'Tiny', blurb: GAME_LEVELS[0].blurb, length: 'Up to 15 min',
-    picture: 'assets/levels/island_03.jpg', selected: false, disabled: false,
+    name: 'valley_01', title: 'Dry River', size: 'Small', blurb: GAME_LEVELS[0].blurb, length: 'Up to 15 min',
+    picture: 'assets/levels/valley_01.jpg', selected: false, disabled: false,
   });
   assert.equal(start.note, null, 'nobody has chosen yet: no "This match is on…"');
-  assert.equal(endChoices({ levels: ONE, endChoice: 'island_03', connected: true }), null);
-  assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: { winner: 0, reason: 'base' }, levels: ONE, endChoice: 'island_03' }).card.choices, null);
-});
-
-test('the live start screen: a choice of Tableland and the temporary test island (#222), Tableland pressed', () => {
-  const start = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: DEFAULT_LEVEL }).start;
-  assert.equal(start.pick, true);
-  assert.deepEqual(start.cards.map((c) => [c.name, c.title, c.size, c.selected]), [['island_03', 'Tableland', 'Tiny', true], ['island_04', 'Island 04', 'Test', false]]);
+  assert.equal(endChoices({ levels: ONE, endChoice: 'valley_01', connected: true }), null);
+  assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: { winner: 0, reason: 'base' }, levels: ONE, endChoice: 'valley_01' }).card.choices, null);
 });
 
 test('every live level has a proper name, its size as a note, a line about the match and a picture', () => {
@@ -181,9 +175,9 @@ test('the island cards: a choice of two or three while the island is open; the m
   assert.deepEqual(joiner.cards.map((c) => c.name), ['island_03'], 'only the match\'s island');
   assert.equal(joiner.note, 'This match is on Tiny.');
   assert.equal(joiner.button.disabled, false, '[Play] stays');
-  const named = overlayModel({ ...s, levels: NAMED, locked: true, matchLevel: 'island_03' }).start;
-  assert.equal(named.note, 'This match is on Tableland.');
-  assert.equal(named.cards[0].size, 'Tiny');
+  const named = overlayModel({ ...s, levels: NAMED, locked: true, matchLevel: 'valley_01' }).start;
+  assert.equal(named.note, 'This match is on Dry River.');
+  assert.equal(named.cards[0].size, 'Small');
   const waiting = overlayModel({ ...s, state: 'waiting', side: 0, matchLevel: 'island_01' }).start;
   assert.equal(waiting.pick, false);
   assert.deepEqual(waiting.cards.map((c) => c.name), ['island_01']);
@@ -229,9 +223,9 @@ test('the start screen: brand B\'s voice, the level line, and a key art picture 
   assert.equal(pickKeyArt(() => 0.999), KEY_ART[4]);
   assert.notEqual(pickKeyArt(() => 0, KEY_ART[0]), KEY_ART[0], 'not the same picture twice in a row');
   assert.equal(pickKeyArt(() => 0.5, 'x', ['only']), 'only');
-  const idle = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03' }).start;
+  const idle = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: DEFAULT_LEVEL }).start;
   assert.equal(idle.view, 'menu');
-  assert.equal(levelLine(idle.cards[0]), 'Tableland · 1 v 1 · Up to 15 min');
+  assert.equal(levelLine(idle.cards[0]), 'Dry River · 1 v 1 · Up to 15 min');
   assert.equal(levelLine(null), '');
   assert.equal(overlayModel({ connected: true, state: null }).start.view, 'menu', 'connecting: the menu, greyed');
   assert.equal(overlayModel({ connected: true, state: 'idle', loading: true }).start.view, 'menu');
@@ -240,10 +234,10 @@ test('the start screen: brand B\'s voice, the level line, and a key art picture 
 });
 
 test('held (the app\'s live update: a broken server bundle, or "Updating…"): Enter the arena and Play the computer greyed while idle', () => {
-  const held = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03', held: true }).start;
+  const held = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: DEFAULT_LEVEL, held: true }).start;
   assert.equal(held.button.disabled, true);
   assert.equal(held.button2.disabled, true);
   assert.equal(held.status, '');
-  const free = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03' }).start;
+  const free = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: DEFAULT_LEVEL }).start;
   assert.equal(free.button.disabled, false, 'held defaults to false: the browser game is as before');
 });
