@@ -160,9 +160,9 @@ ROCK_SMALL = ("rock_coast_b", 0.75, (2.2, 1.35, 0.65))
 ROCK_LARGE = ("rock_tor_b", 0.7, (2.0, 1.25, 0.6))
 ROCK_TALL = ("rock_tor_c", 0.75, (2.05, 1.28, 0.62))
 ROCK_FLAT = ("rock_coast_a", 0.85, (2.1, 1.3, 0.63))
-DESERT_ROCKS = [(290, 70, 0.5, ROCK_LARGE), (300, 80, 1.9, ROCK_SMALL), (422, 241, 2.6, ROCK_LARGE), (419, 259, 0.3, ROCK_SMALL),
-                (290, 234, 0.9, ROCK_FLAT), (270, 307, 2.8, ROCK_TALL), (419, 25, 0.2, ROCK_LARGE), (425, 80, 1.2, ROCK_SMALL),
-                (409, 307, 1.0, ROCK_TALL), (399, 1, 2.2, ROCK_SMALL)]
+DESERT_ROCKS = [(290, 70, 0.5, ROCK_LARGE), (300, 80, 1.9, ROCK_SMALL), (422, 241, 2.6, ROCK_LARGE), (425, 208, 0.3, ROCK_SMALL),
+                (290, 234, 0.9, ROCK_FLAT), (270, 307, 2.8, ROCK_TALL), (426, 104, 1.5, ROCK_LARGE), (425, 80, 1.2, ROCK_SMALL),
+                (413, 267, 1.0, ROCK_TALL), (399, 1, 2.2, ROCK_SMALL)]
 DESERT_TINT = (2.05, 1.3, 0.64)  # loose stones and boulders in the desert
 BED_TINT = (2.2, 1.45, 0.74)  # the riverbed's stones: the same, paler
 SCRUB_TINT = (1.75, 1.02, 0.62)  # dry bushes and tufts there
@@ -192,7 +192,7 @@ ROCKFALL = [(1.2, 2.6, 4, lf.BOULDERS, (1.4, 2.0)), (5.0, 6.6, 4, ["rock_coast_a
             (7.5, 9.0, 2, ["rock_coast_b", "rock_coast_a"], (0.55, 0.7)), (6.0, 12.0, 6, lf.BOULDERS, (1.3, 2.0)),
             (12.0, 21.0, 5, lf.BOULDERS, (0.9, 1.5))]
 # The small props that stay: every one at least so large, and this share of the rest (World.worth).
-KEEP = {"stone": (1.1, 0.3), "boulder": (0.9, 0.26), "pebbles": (9.0, 0.2), "tuft": (9.0, 0.25), "bush": (0.6, 0.83)}
+KEEP = {"stone": (1.1, 0.28), "boulder": (0.9, 0.26), "pebbles": (9.0, 0.2), "tuft": (9.0, 0.25), "bush": (0.6, 0.78)}
 # One bush or stone in each stretch that this leaves bare (no 20 x 20 m of open land is empty).
 LONE = [(134, 147, "bush_b"), (86, -3, "tuft_a"), (177, -23, "stone_b"), (64, 17, "tuft_c"), (88, -20, "bush_a"), (301, 174, "bush_a"),
         (198, 107, "bush_c"), (169, 15, "stone_a"), (119, 201, "bush_b"), (66, 253, "tuft_a"), (56, 99, "stone_b"), (69, 28, "tuft_c"),
@@ -203,7 +203,9 @@ LONE = [(134, 147, "bush_b"), (86, -3, "tuft_a"), (177, -23, "stone_b"), (64, 17
         (50, 101, "bush_a"), (180, 181, "tuft_b"), (322, 235, "bush_c"), (212, 247, "stone_a"), (124, 103, "bush_b"), (120, 211, "tuft_a"),
         (121, 58, "stone_b"), (180, 115, "tuft_c"), (102, 93, "bush_a"), (120, 303, "tuft_b"), (85, 255, "bush_c"), (277, 146, "stone_a"),
         (154, 147, "bush_b"), (365, -32, "bush_a"), (120, -24, "stone_b"), (116, 138, "tuft_c"), (118, 64, "bush_a"), (119, 153, "tuft_b"),
-        (135, 207, "bush_c"), (282, 161, "stone_a"), (129, 210, "bush_b"), (39, 162, "tuft_a"), (173, 270, "stone_b")]
+        (135, 207, "bush_c"), (282, 161, "stone_a"), (129, 210, "bush_b"), (39, 162, "tuft_a"), (173, 270, "stone_b"), (415, 24, "bush_b"),
+        (417, 32, "stone_c"), (43, 73, "tuft_b"), (199, 221, "bush_c"), (56, 81, "stone_a"), (324, 197, "bush_c"), (336, 136, "tuft_a"),
+        (304, 170, "stone_c"), (305, 192, "stone_b")]
 BROAD = 20.0  # metres: a pattern this large or larger lies spread over the width as the places are
 YARD = 15.0  # metres of packed earth round an HQ, where no ripples lie
 
