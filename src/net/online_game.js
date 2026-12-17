@@ -161,6 +161,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
+  combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, bases, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate

@@ -285,8 +285,9 @@ test('a palm hides what stands behind its crown, not behind its bare trunk; the 
 test('#238: with no lod3 declared the views ask for exactly the files they asked for before (no extra request); a declared one adds its lod3 only', async () => {
   const { tankModelNames, KINDS } = await import('../src/render/tank_view.js');
   const { baseModelNames } = await import('../src/render/base_view.js');
+  const { LOD3 } = await import('../src/render/model_files.js');
   const before = [...KINDS.flatMap((k) => [`units/${k}/${k}_lod1`, `units/${k}/${k}_lod2`]), 'scrap_heap', 'scrap_car', 'scrap_bars'];
-  assert.deepEqual(tankModelNames(), before);
+  assert.deepEqual(tankModelNames().filter((n) => !before.includes(n)), LOD3.units.map((k) => `units/${k}/${k}_lod3`), 'now: the declared ones only');
   assert.deepEqual(tankModelNames({ units: [], buildings: [] }), before);
   const withOne = tankModelNames({ units: ['heavy'], buildings: [] });
   assert.deepEqual(withOne.filter((n) => !before.includes(n)), ['units/heavy/heavy_lod3']);

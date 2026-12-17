@@ -1293,6 +1293,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     return 'light';
   };
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
+  combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
