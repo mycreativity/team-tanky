@@ -22,14 +22,14 @@ import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { repairCost, repairStepCost } from '../sim/repair.js';
 import { describe, hideHelp } from './help.js';
 import { isManual } from '../sim/kinds.js';
+import { waitOf } from '../sim/artillery.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { icon } from './icons.js';
 
-// The Scorpion (story 01): [Deploy/Fold] (a toggle: on while deploying or deployed, then labelled "Fold" (onLabel); a tap folds it again) and,
-// deploying or deployed, [Auto] (issue #160: lit while it picks its own target; a tap drops the manual target a tap on an enemy or the
-// ground gave it, see input/selection.js). Its line (artilleryStatus) says what it does: "Deploying 40 %", "Folding", and deployed "Auto",
-// "Target: Bison" or "Target: ground" (with " · Firing" or " · Reloading 12 s"), and for a moment after a refused tap why (`ctx.aimNote`:
-// "Scout it first: fire only at ground you see", "Too close: 100 m at least").
+// The Scorpion (story 01): [Deploy/Fold] (a toggle: on while deploying or deployed, then labelled "Fold" (onLabel); a tap folds it again). It
+// fires by itself (issue #231), so it has no other option. Its line (artilleryStatus) says what it does: "Deploying 40 %", "Folding", and
+// deployed "Auto" (with " · Firing" or " · Reloading 12 s"; plain "Auto" while nothing is in range) or "Waiting: targets too fast" when
+// only fast drivers are in range.
 const deployed = (u) => u.deploy === 1 || u.deploy === 2;
 
 export const OPTION_DEFS = [
@@ -38,21 +38,19 @@ export const OPTION_DEFS = [
   { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.upgradeCost },
   { id: 'rack', label: 'Rocket rack', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 2 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.rackCost },
   { id: 'deploy', label: 'Deploy', onLabel: 'Fold', toggle: true, appliesTo: (u) => !u.building && isManual(u.kind), isOn: deployed },
-  { id: 'autoFire', label: 'Auto', toggle: true, appliesTo: (u) => !u.building && isManual(u.kind) && deployed(u), isOn: (u) => !u.fire },
 ];
 
 /**
- * The line of a selected Scorpion `u` (story 01, issue #160); `note`: why the last tap was refused (ui/aim.js AIM_NOTES, shown for a
- * moment). '' for another kind.
+ * The line of a selected Scorpion `u` (story 01, issue #231). '' for another kind.
  */
-export function artilleryStatus(u, note = '') {
+export function artilleryStatus(u) {
   if (!u || !isManual(u.kind)) return '';
-  if (note) return note;
   if (u.deploy === 1) return `Deploying ${Math.min(99, Math.floor(100 * (u.unfold ?? 0)))} %`;
   if (u.deploy === 3) return 'Folding';
-  if (u.deploy !== 2) return u.fire ? 'Deploying' : '';
-  const f = u.fire, mode = !f ? 'Auto' : f.id === undefined ? 'Target: ground' : `Target: ${f.id < 0 ? 'HQ' : UNIT_NAMES[f.kind] ?? structureName(f.kind)}`;
-  return u.volley ? `${mode} · Firing` : u.reload > 0 ? `${mode} · Reloading ${Math.ceil(u.reload)} s` : mode;
+  if (u.deploy !== 2) return '';
+  const wait = u.wait ?? waitOf(u); // online: the server's word; the sandbox: the unit itself
+  if (wait === 'fast') return 'Waiting: targets too fast';
+  return u.volley ? 'Auto · Firing' : u.reload > 0 && wait !== 'none' ? `Auto · Reloading ${Math.ceil(u.reload)} s` : 'Auto';
 }
 
 /** The line of a selected building `s` (a turret: its name and health; a Workshop: see below) ({upgrade}) with its own build queue `buildWs` ({queue, left}): '' when it has nothing to say. */
@@ -96,7 +94,7 @@ export function selectionRank(units) {
 }
 
 /** The buttons for `units` (the selected ones): [{id, label, toggle, on, ids}], none when no def applies. */
-export function optionButtons(units, defs = OPTION_DEFS, ctx = null) {
+export function optionButtons(units, defs = OPTION_DEFS) {
   const out = [];
   for (const def of defs) {
     const ids = [];
@@ -106,7 +104,7 @@ export function optionButtons(units, defs = OPTION_DEFS, ctx = null) {
       ids.push(u.id);
       if (def.busy?.(u)) busy = true;
       if (def.price) price += def.price(u);
-      if (!(def.isOn ? def.isOn(u, ctx) : u[def.id])) on = false;
+      if (!(def.isOn ? def.isOn(u) : u[def.id])) on = false;
     }
     const label = on && def.onLabel ? def.onLabel : def.label; // [Deploy] reads [Fold] once all of them are (being) deployed
     if (ids.length) out.push({ id: def.id, label: def.price ? `${label} · ${formatPrice(price)}` : label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
@@ -136,7 +134,6 @@ export const OPTION_LOOK = {
   upgrade: ['upgrade', 'Upgrade'],
   rack: ['rack', 'Rack'],
   deploy: ['deploy', 'Deploy', 'fold', 'Fold'],
-  autoFire: ['auto', 'Auto'],
 };
 
 /** A button's tile (issue #106): {icon, text}: the option's icon (null for one without a look) and its word, or its price when it costs money. */
@@ -182,8 +179,8 @@ export function createOptionsBar(parent, { onToggle }) {
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
     element,
-    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line; `ctx` ({aimNote}: a refused tap's reason) for the Scorpion's line and the defs' isOn. Allocates and writes the DOM only when the buttons change; returns true when it wrote (the dock's box changed: it is an edge-marker keep-out). */
-    update(selected, money = Infinity, note = '', ctx = null) {
+    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line. Allocates and writes the DOM only when the buttons change; returns true when it wrote (the dock's box changed: it is an edge-marker keep-out). */
+    update(selected, money = Infinity, note = '') {
       let changed = sig.length !== now.length;
       OPTION_DEFS.forEach((def, i) => {
         const n = now[i];
@@ -191,15 +188,15 @@ export function createOptionsBar(parent, { onToggle }) {
         for (let k = 0; k < selected.length; k++) {
           const u = selected[k];
           if (!def.appliesTo(u)) continue;
-          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0) + (def.short && money < def.price(u) ? 7 : 0) + (def.busy?.(u) ? 13 : 0) + (def.onLabel && def.isOn(u, ctx) ? 17 : 0)) | 0; // the label too (Deploy / Fold)
-          if (!(def.isOn ? def.isOn(u, ctx) : u[def.id])) n[1] = 0;
+          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0) + (def.short && money < def.price(u) ? 7 : 0) + (def.busy?.(u) ? 13 : 0) + (def.onLabel && def.isOn(u) ? 17 : 0)) | 0; // the label too (Deploy / Fold)
+          if (!(def.isOn ? def.isOn(u) : u[def.id])) n[1] = 0;
         }
         const o = sig[i];
         if (!o || o[0] !== n[0] || o[1] !== n[1] || o[2] !== n[2]) changed = true;
       });
       let key = 0;
       for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
-      for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k], ctx?.aimNote ?? ''); // the Scorpion's line (story 01)
+      for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k]); // the Scorpion's line (story 01)
       if (!key && !note) note = selectionLabel(selected); // #111: the selected units' tactical numbers
       if (note) key = note;
       const rank = key ? selectionRank(selected) : 0; // #169: the one selected unit's chevrons over whichever line shows (a Scorpion's, a repair trip's too)
@@ -216,7 +213,7 @@ export function createOptionsBar(parent, { onToggle }) {
       hideHelp();
       element.replaceChildren();
       buttons = 0;
-      for (const b of optionButtons(selected, OPTION_DEFS, ctx)) {
+      for (const b of optionButtons(selected, OPTION_DEFS)) {
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'option-button';
