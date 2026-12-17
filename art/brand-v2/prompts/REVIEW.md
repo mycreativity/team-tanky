@@ -95,3 +95,16 @@ Owner: "ja alles 3". Six calls at 1K, about $0.25.
 - Prediction: the same two men in three steps from painted to photo, harder faces, light at least as open as now. Likely drift: the columns come out too alike; the references pull the look back to painted; "mean" turns into dark, dirty or bloody; the rookie ages; a badge on the cap.
 - Guards: "not its painted rendering" per reference; the light described as open daylight with readable faces; "the mood comes from the men, not from darkness"; "young"; "blank and unmarked".
 - Result: the right column is clearly more real (skin, canvas) and lighter; left and middle stay close to the old painted look, as feared. The rookie is meaner in all three, most in the right one, but his skin is a little lighter there. The veteran's expression hardly changed: the final needs a stronger description of it. Waiting for the owner's pick.
+
+## rookie-final-b and commander-final-c (#193)
+- Owner picked the right column (photo) of ranks-mean-sheet, with one change: not angry at the viewer, more serious.
+- Calls: 2 times 9:16, 1K, 1 reference each (img/ranks-mean-3.jpg; img/ranks-mean-6.jpg). The older full figures are left out as references: they would pull the look back to painted (as commander-current did). Framing is in words.
+- Prediction: the same two men as photographs, helmet or cap to below the knees, on flat magenta, calm and serious. Likely drift: cut off at the thighs; the frown stays; "serious" turns sad or blank; the rookie's skin stays too light; a new face because the reference is only 413 px; magenta light on skin or leather.
+- Guards: the expression described positively and by what it is not; skin tone stated against image 1; belt and trousers down to below the knees; one flat background without spill.
+- Result: both are photographs now, but not finals. The rookie still frowns (the one thing the owner asked to change). The commander's face and trousers are real, his jacket is still painted and his eye looks past the viewer. Both end above the knees; that is fine, the hub shows them to the thighs.
+
+## rookie-final-c and commander-final-d (#193)
+- Edits of the two results above, 9:16, 1K, 1 reference each (the raw image itself): the rookie's expression only; the commander's jacket surface and gaze only.
+- Prediction: near-identical pictures with the named change. Risks: the expression changes too little, or turns into a smile; the face drifts; the jacket gets a new cut or patches; the magenta shifts.
+- Guards: "keep everything exactly"; the expression described feature by feature (forehead, eyebrows, eyelids, jaw, mouth corners) instead of with a mood word; the jacket's faults named as what to replace.
+- Result: as predicted. The rookie's brow is smooth and level, serious and not angry, with the in-between skin tone; the commander's jacket is real leather and his look is calm. Same men, same poses. In use: cut to `img/rookie-final-c.png` and `img/commander-final-d.png`, avatar crops `img/rookie-avatar-{l,s}-2.jpg` and `img/commander-avatar-{l,s}-2.jpg`.
