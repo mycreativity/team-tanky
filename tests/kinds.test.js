@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { KINDS, UNIT_KINDS, isVehicle } from '../src/sim/kinds.js';
+import { KINDS, UNIT_KINDS, isVehicle, comingSoon } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
 import { LIMITS } from '../src/sim/rules_limits.js';
 import { EXPLAIN, GROUPS } from '../src/admin/groups.js';
@@ -41,7 +41,7 @@ test('every kind has all its entries', () => {
     if (k.model !== false) for (const p of [`assets/models/${modelName(UNITS, kind, 1)}.glb`, `assets/models/${modelName(UNITS, kind, 2)}.glb`, buyPicture(UNITS, kind)]) assert.ok(has(p), `${kind}: ${p}`);
     for (const s of createStats()) { assert.equal(s.boughtBy[kind], 0, `${kind}: stats.boughtBy`); assert.equal(s.lostBy[kind], 0, `${kind}: stats.lostBy`); }
     assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'buy', kind })), { type: 'buy', kind }, `${kind}: protocol buy`);
-    assert.ok(BUY_KINDS.includes(kind), `${kind}: buy panel`);
+    assert.equal(BUY_KINDS.includes(kind), !comingSoon(kind), `${kind}: buy panel (a kind coming soon, the Rhino until #249, is not in it)`);
     assert.equal(isVehicle(kind), k.class === 'vehicle');
   }
   assert.equal(parseClientMessage(JSON.stringify({ type: 'buy', kind: 'toString' })), null);

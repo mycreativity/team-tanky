@@ -554,6 +554,129 @@
       }
     },
     {
+      "name": "shot_howitzer",
+      "when": "shot by a self-propelled howitzer (Heron): one deep thud that rolls away",
+      "category": "shot",
+      "bus": "effects",
+      "gain": 0.9,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Howitzer: the cannon pitched far down and muffled, a mountain blast's roll after it (qubodup, felix.blume)",
+          "max": 3.6,
+          "fade": 1.2,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs187767",
+                  "at": 0.0,
+                  "len": 3.2,
+                  "af": "asetrate=28000,aresample=44100,lowpass=f=1800"
+                },
+                {
+                  "src": "fs251401",
+                  "at": 0.5,
+                  "len": 3.4,
+                  "gain": -9,
+                  "delay": 0.12,
+                  "af": "asetrate=36000,aresample=44100,lowpass=f=900"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs187767",
+                  "at": 6.33,
+                  "len": 3.2,
+                  "af": "asetrate=29500,aresample=44100,lowpass=f=1800"
+                },
+                {
+                  "src": "fs251401",
+                  "at": 0.5,
+                  "len": 3.4,
+                  "gain": -9,
+                  "delay": 0.12,
+                  "af": "asetrate=34000,aresample=44100,lowpass=f=900"
+                }
+              ]
+            }
+          ],
+          "af": "aecho=0.8:0.5:60|140:0.3|0.18,highpass=f=45"
+        }
+      }
+    },
+    {
+      "name": "shot_breaker",
+      "when": "shot by a heavy breaker (Rhino): a dull boom with rubble after it",
+      "category": "shot",
+      "bus": "effects",
+      "gain": 0.85,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Breaker: a short dull cannon boom, then falling debris and a heavy thump (qubodup, xkeril, leonelmail)",
+          "max": 2.4,
+          "fade": 0.6,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs187767",
+                  "at": 0.0,
+                  "len": 1.6,
+                  "af": "asetrate=33000,aresample=44100,lowpass=f=1300"
+                },
+                {
+                  "src": "fs504626",
+                  "at": 0.1,
+                  "len": 1.2,
+                  "gain": -10,
+                  "delay": 0.05,
+                  "af": "lowpass=f=2500"
+                },
+                {
+                  "src": "fs703247",
+                  "at": 0.0,
+                  "len": 2.0,
+                  "gain": -9,
+                  "delay": 0.3,
+                  "af": "lowpass=f=4000"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs187767",
+                  "at": 6.33,
+                  "len": 1.6,
+                  "af": "asetrate=34500,aresample=44100,lowpass=f=1300"
+                },
+                {
+                  "src": "fs504626",
+                  "at": 0.1,
+                  "len": 1.2,
+                  "gain": -10,
+                  "delay": 0.05,
+                  "af": "lowpass=f=2500"
+                },
+                {
+                  "src": "fs703247",
+                  "at": 0.0,
+                  "len": 2.0,
+                  "gain": -9,
+                  "delay": 0.3,
+                  "af": "asetrate=40000,aresample=44100,lowpass=f=4000"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "hit_armour",
       "when": "hit with damage",
       "category": "impact",

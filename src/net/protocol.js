@@ -233,8 +233,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 18 (#270): the journey's rewards, unit.buy and the catalog push; nothing here changed.
  * 19 (#242, #246): the repair bay (the repair tuple [phase, k, building, share, upgrade]), the upgraded Mule (tank tuple index 17, the
  * upgradeMule order and its refusal) and the Mantis's intercepts (shell index 12 `aa`, its rockets in the route, the intercept event).
- * 20 is the Heron and the Rhino's (#179, #180). 21 (#262): the Viper, a new kind `atgm` (track code 11, the damage row `missile`); its set-up
- * rides on the tank tuple's deploy and unfold, which every kind already sends. A page of 19 would crash on RULES.atgm.
+ * 20 (#179, #180): the Heron and the Rhino (kinds `howitzer` and `breaker`); a page of 18 or 19 has no KINDS or RULES for them and breaks on
+ * their units.
+ * 21 (#262): the Viper, a new kind `atgm` (track code 12, the damage row `missile`); its set-up rides on the tank tuple's deploy and unfold,
+ * which every kind already sends. A page of 20 has no KINDS or RULES for it and breaks on its units.
  */
 export const PROTOCOL_VERSION = 21;
 

@@ -1,7 +1,7 @@
 // Made-up states for the screens (#267): ?journey=1&screen=J03a opens that screen with this state, without a socket, so every
 // screen can be reached and photographed (tools/screenshot.sh). Each part adds its codes to STATES:
 //   code: {route, params?, state, over?: {route, params}}   `over`: a dialog on top
-// The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Heron, the Mantis and the Rhino do not exist yet.
+// The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Mantis does not exist yet.
 
 import { isKind } from '../../sim/kinds.js';
 import { STICKERS, CAMOS, looksAtRank } from '../data/looks.js';
@@ -44,22 +44,19 @@ const free = { 'name.check': () => ({ ok: true, free: true }) };
 const taken = { 'name.check': () => ({ ok: false, error: 'taken', names: ['Marten_77', 'MartenTanks', 'Iron_Marten'] }) };
 const answers = (error) => ({ 'name.check': () => ({ ok: false, error }) });
 
-// The loadout (#276). The Heron and the Rhino are in the pictures but are no kinds yet (the Mantis is the kind airdefence since #246), so these states show them as made-up units
-// (params.units, with the cost the spec gives); the real kinds come from src/sim/kinds.js. J04n: 30 units, 9 light, 11 medium, 10 heavy.
-const DESIGN_UNITS = [
-  { kind: 'heron', name: 'Heron', level: 'medium', cost: 200000, buyAt: 'tankWorks' },
-  { kind: 'rhino', name: 'Rhino', level: 'heavy', cost: 400000, buyAt: 'tankWorks', needLevel: 2 },
-];
-const LOADOUT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => (r.id === 5 ? { ...r, units: ['artillery', 'rhino'] } : r)), prices: { heron: 600, heavy: 1000, airdefence: 1000 } });
-const LOADOUT_ALL = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
+// The loadout (#276). Every unit of the pictures is a kind now (the Heron `howitzer` and the Rhino `breaker` since #179 and #180, the Mantis
+// `airdefence` since #246), so no made-up unit is left; the real kinds come from src/sim/kinds.js. J04n: 30 units, 9 light, 11 medium, 10 heavy.
+const DESIGN_UNITS = [];
+const LOADOUT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => (r.id === 5 ? { ...r, units: ['artillery', 'breaker'] } : r)), prices: { howitzer: 600, heavy: 1000, airdefence: 1000 } });
+const LOADOUT_ALL = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'breaker'];
 const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isKind filter: the made-up kinds stay
 const atRank5 = (loadout, units = LOADOUT_ALL) => online(loadoutPlayer(units, loadout), { catalog: LOADOUT_CATALOG });
-const SAME_ROW = ['buggy', 'light', 'heavy', 'rhino', 'artillery']; // J04b and J04c: the Hare, the Jackal, the Bison, the Rhino, the Scorpion; the Beetle and the Lynx are at home
+const SAME_ROW = ['buggy', 'light', 'heavy', 'breaker', 'artillery']; // J04b and J04c: the Hare, the Jackal, the Bison, the Rhino, the Scorpion; the Beetle and the Lynx are at home
 const FULL_ROW = [...SAME_ROW, 'lynx']; // J04d and J04m: the Beetle is at home
 
 /** 30 made-up units: the 6 real ones, the 3 of the design and stand-ins "Light 3", "Medium 4" and so on; some owned, some to buy, some locked. */
 function crowd() {
-  const units = [...DESIGN_UNITS], prices = { heron: 600, heavy: 1000, airdefence: 1000 }, opens = {}, own = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
+  const units = [...DESIGN_UNITS], prices = { howitzer: 600, heavy: 1000, airdefence: 1000 }, opens = {}, own = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'breaker'];
   const more = { light: [3, 9], medium: [4, 11], heavy: [5, 10] };
   for (const [level, [from, to]] of Object.entries(more)) {
     for (let n = from; n <= to; n++) {
@@ -71,7 +68,7 @@ function crowd() {
     }
   }
   const catalog = freeze({ ...LOADOUT_CATALOG, prices, opens });
-  return { units, state: online(loadoutPlayer(own, ['heavy', 'rhino', 'artillery']), { catalog }) };
+  return { units, state: online(loadoutPlayer(own, ['heavy', 'breaker', 'artillery']), { catalog }) };
 }
 const CROWD = crowd();
 /** loadout.set answers like the server: the player with the new row and the next rev (so the made-up screen keeps what a tap did). */
@@ -93,8 +90,8 @@ const MARINE = player({
 const looks = (state) => { let p = state.player; return { 'look.set': (part) => { p = { ...p, rev: p.rev + 1, ...part }; return { ok: true, player: p }; } }; };
 const lookCode = (params, over = {}) => { const state = online(player({ ...MARINE, ...over })); return { route: 'look', params, state, answers: looks(state), stage: { show: 'heavy', frame: 'look' } }; };
 
-// The unit page (#277). The new player of J04a about ten battles later (rank 2), with the units of the design's row of nine: the Heron, the
-// Mantis and the Rhino are made-up (DESIGN_UNITS). `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
+// The unit page (#277). The new player of J04a about ten battles later (rank 2), with the units of the design's row of nine, all kinds now.
+// `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
 const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
 const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
 const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: LOADOUT_CATALOG, conn });
@@ -173,7 +170,7 @@ export const STATES = {
   J04k: unitCode('heavy', {}, {}, { over: { route: 'unit_buy', params: { kind: 'heavy', units: DESIGN_UNITS } } }),
   J04l: unitCode('heavy', { parts: 640 }),
   'J04e-offline': unitCode('heavy', {}, {}, { conn: 'offline' }),
-  'J04f-full': unitCode('heavy', { ...BOUGHT, loadout: ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'rhino'], units: [...STARTERS, 'heavy', 'artillery', 'rhino'] }), // Put in loadout with a full rack: J04m
+  'J04f-full': unitCode('heavy', { ...BOUGHT, loadout: ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'breaker'], units: [...STARTERS, 'heavy', 'artillery', 'breaker'] }), // Put in loadout with a full rack: J04m
   S3: unitCode('mortar', BOUGHT, { tab: 'field', angle: 145 }, { stage: { show: 'mortar', angle: 145 } }), // with &insets=0,59,21,59
   J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE, { catalog: LOADOUT_CATALOG }) }),
   J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(SAME_ROW) }),

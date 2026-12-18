@@ -10,7 +10,7 @@
 // and the build time in the battle. Whether a unit is owned, in the loadout, for sale or locked is the loadout's own rule (tileOf), so the
 // tile and the page never disagree.
 
-import { KINDS } from '../../../sim/kinds.js';
+import { KINDS, comingSoon, comingSoonLine } from '../../../sim/kinds.js';
 import { RULES } from '../../../sim/rules.js';
 import { GROUND_SPEED } from '../../../world/level.js';
 import { structureName } from '../../../ui/names.js';
@@ -69,7 +69,7 @@ export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
 export function buildingLine(unit, { rules = RULES, kinds = KINDS } = {}) {
   const k = kinds[unit.kind] ?? { buyAt: unit.buyAt, needLevel: unit.needLevel ?? (unit.level === 'heavy' ? 2 : 1) };
   const cost = rules.cost?.[unit.kind] ?? unit.cost, time = rules.buildTime?.[unit.kind];
-  const where = k.buyAt ? `${structureName(k.buyAt)}${(k.needLevel ?? 1) >= 2 ? ` level ${k.needLevel}` : ''}` : null;
+  const where = !k.buyAt ? null : kinds[unit.kind] && comingSoon(unit.kind, kinds) ? comingSoonLine(unit.kind, structureName, kinds) : `${structureName(k.buyAt)}${(k.needLevel ?? 1) >= 2 ? ` level ${k.needLevel}` : ''}`;
   return [where, Number.isFinite(cost) ? kilo(cost) : null, Number.isFinite(time) ? `${figure(time)} s` : null].filter(Boolean).join(' \u00b7 ');
 }
 
@@ -84,6 +84,7 @@ function walkOf(state, table) {
 function buttonOf(state, tile, count) {
   const offline = state.conn !== 'online';
   const busy = state.busy === `buy:${tile.kind}`;
+  if (tile.status === 'soon') return { mode: 'locked', label: tile.soon, tone: 'steel', lock: true, soon: true }; // the Rhino until #249: nothing to do
   if (tile.status === 'locked') return { mode: 'locked', label: `Opens at ${rankInfo(tile.rank).name}`, tone: 'steel', lock: true, rank: tile.rank };
   if (tile.status === 'placed') return count <= 1 ? { mode: 'last', label: 'Remove', note: 'Your last unit', tone: 'steel', off: true } : { mode: 'remove', label: 'Remove', tone: 'steel', off: offline };
   if (tile.status === 'own') return { mode: 'add', label: 'Put in loadout', tone: 'yellow', off: offline };

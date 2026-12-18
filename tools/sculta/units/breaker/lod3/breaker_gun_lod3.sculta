@@ -1,0 +1,2 @@
+# The Rhino (id breaker, #180), far: the node gun.
+p3_mantlet = box(0.72, 1.4, 0.74, at=(1.06, 0, 2.7)) | mat("p3_army", color=(0.27, 0.33, 0.23))

@@ -1,0 +1,5 @@
+# The Heron (id howitzer, #179), far: the node barrel.
+p7_barrel = revolve([(0, 0.8), (0.26, 0.8), (0.16, 5.8), (0, 5.8)], segs=6) | smooth(65) | rot(0, 90, 0) | move(0, 0, 2.42) | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
+p7_extractor = cyl(0.28, 0.82, segs=7, axis="x", at=(4.22, 0, 2.42)) | smooth(60) | mat("p7_gunlight", color=(0.35, 0.38, 0.29))
+p7_brake = [box(0.9, 0.36, 0.46, at=(6.28, 0, 2.42)), box(0.5, 0.76, 0.46, at=(6.26, 0, 2.42))] | mat("p7_gundark", color=(0.18, 0.19, 0.20))
+p6_ring = cyl(0.25, 0.2, segs=6, axis="x", at=(3.42, 0, 2.42)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

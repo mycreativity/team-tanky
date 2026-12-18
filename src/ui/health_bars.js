@@ -35,11 +35,11 @@ export const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top -
 export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
-export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3, airdefence: 4.6, dragonfly: 3.4, atgm: 4.0 }; // the Viper (#262): over its raised launcher (3.65 m)
+export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3, howitzer: 4.8, breaker: 4.7, airdefence: 4.6, dragonfly: 3.4, atgm: 4.0 }; // the Viper (#262): over its raised launcher (3.65 m)
 // The Dragonfly trial (issue #265): an item with `fuel` (0..1) shows a thin fuel bar under its health bar, amber, red at or below FUEL_LOW or while `fuelLow` (it turned back for fuel, or is down dry), always (its slot
 // stays even at full health). style.css .health-fuel.
 export const FUEL_LOW = 0.2;
-// The Bison clears its model top (3.89 m) by 0.31 m; the Beetle (3.92 m), Lynx (3.36 m) and Scorpion (3.97 m) get the same, rounded to 0.1 m (#256, tests/health_bar_heights.test.js).
+// The Bison clears its model top (3.89 m) by 0.31 m; the Beetle (3.92 m), Lynx (3.36 m) and Scorpion (3.97 m) get the same, rounded to 0.1 m (#256, tests/health_bar_heights.test.js); so do the Heron (4.48 m, its turret roof) and the Rhino (4.38 m).
 
 /**
  * Whether a tank {kind, hp} shows a bar, and how: null (at full health), or

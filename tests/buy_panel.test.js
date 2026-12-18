@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
-import { BUY_KINDS, BUY_IMAGE, tankCountText, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf } from '../src/ui/buy_panel.js';
+import { BUY_KINDS, BUY_IMAGE, tankCountText, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf, lockNote } from '../src/ui/buy_panel.js';
 import { incomeAt } from '../src/sim/money.js';
 import { formatRate } from '../src/ui/money_format.js';
 
@@ -45,7 +45,8 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
 });
 
 test('BUY_KINDS is cheap to expensive (story 15): buggy, salvage, mortar, lynx, light, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['buggy', 'salvage', 'mortar', 'lynx', 'light', 'atgm', 'heavy', 'airdefence', 'artillery']); // the Viper (#262): 120K
+  assert.deepEqual(BUY_KINDS, ['buggy', 'salvage', 'mortar', 'lynx', 'light', 'atgm', 'howitzer', 'heavy', 'airdefence', 'artillery']); // the Viper 120K (#262); the Heron 200K (#179); not the Rhino until #249 (comingSoon)
+  assert.equal(lockNote('breaker', { tankWorks: 1 }), 'Coming soon', 'never "Needs Tank Works upgrade" for a level no upgrade reaches yet');
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);
     assert.ok(BUY_IMAGE[k] && (KINDS[k].model === false || existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url))), `${k} image ${BUY_IMAGE[k]} exists`);

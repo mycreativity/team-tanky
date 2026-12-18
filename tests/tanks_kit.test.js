@@ -801,3 +801,28 @@ for (const [kind, spec] of Object.entries(HUB)) {
     }
   });
 }
+
+// The Heron (howitzer, #179) and the Rhino (breaker, #180) are built by tools/blender/kit/tracked_units.py, not tanks.py KINDS above. What the
+// match needs of them: the nodes tank_view.js draws on their own (unit_rigs.js RIGS), on every level; the muzzle where the sim starts the shell;
+// the cylinders' rest pose the one breaker_pose.js gives as it drives; camo in the kit as in the game (src/ui/sides.js CAMO_KINDS).
+test('tanks: the Heron and the Rhino have the nodes the view moves on every match level, their muzzles where the sim fires, the Rhino\'s cylinders at their driving pose', async () => {
+  const RIGS = { howitzer: ['travel_lock', 'spade'], breaker: ['blade', 'blade_lift'] }; // unit_rigs.js RIGS (it imports three)
+  const { cylinder, LIFT, RAM } = await import('../src/render/breaker_pose.js');
+  const { CAMO_KINDS: GAME_CAMO } = await import('../src/ui/sides.js');
+  const kit = readFileSync(new URL('../tools/blender/kit/tanks.py', import.meta.url), 'utf8');
+  for (const kind of ['howitzer', 'breaker']) {
+    for (const lod of [1, 2, 3]) {
+      const n = model(modelName(UNITS, kind, lod)).nodes;
+      for (const node of ['hull', 'turret', 'gun', 'barrel', ...RIGS[kind]]) assert.ok(n[node]?.mesh, `${kind} lod${lod}: ${node} has a mesh`);
+      assert.equal(n.barrel.parent, 'gun', `${kind} lod${lod}: the barrel recoils inside the gun`);
+      for (const node of RIGS[kind]) assert.equal(n[node].parent, 'hull', `${kind} lod${lod}: ${node} on the hull`);
+    }
+    const m = model(modelName(UNITS, kind, 1)).nodes.muzzle.world;
+    assert.ok(Math.abs(m[0] - RULES[kind].muzzleForward) <= 0.15, `${kind}: muzzle ${m[0].toFixed(2)} m forward, RULES ${RULES[kind].muzzleForward}`);
+    assert.ok(Math.abs(m[1] - RULES[kind].muzzleHeight) <= 0.15, `${kind}: muzzle ${m[1].toFixed(2)} m up, RULES ${RULES[kind].muzzleHeight}`);
+    assert.ok(GAME_CAMO.includes(kind) && new RegExp(`^CAMO_KINDS = \\{[^}]*"tank_${kind}"`, 'm').test(kit), `${kind}: camo in the game and the kit`);
+  }
+  const lift = model(modelName(UNITS, 'breaker', 1)).nodes.blade_lift, rest = cylinder(LIFT, RAM.drive);
+  const angle = 2 * Math.atan2(lift.rotation[2], lift.rotation[3]);
+  assert.ok(Math.abs(angle - rest.angle) < 0.01 && Math.abs(lift.scale[0] - rest.stretch) < 0.01, `the cylinders at ${angle.toFixed(3)} rad x ${lift.scale[0].toFixed(4)}, the pose ${rest.angle.toFixed(3)} x ${rest.stretch.toFixed(4)}`);
+});

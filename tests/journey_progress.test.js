@@ -36,11 +36,11 @@ const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-prog
 test('the defaults: the ladder of the wiki, the Bison for parts, the Scorpion at Commander, rates from the measurement', () => {
   assert.deepEqual(PROGRESS.ranks.map((r) => r.points), [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000]);
   assert.deepEqual(PROGRESS.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light']);
-  assert.deepEqual(PROGRESS.ranks[4].units, ['artillery', 'rhino']);
-  assert.deepEqual(PROGRESS.prices, { heavy: 1000, heron: 600, airdefence: 1000, atgm: 600 }); // the Viper (#262): the Heron's price
+  assert.deepEqual(PROGRESS.ranks[4].units, ['artillery', 'breaker']);
+  assert.deepEqual(PROGRESS.prices, { heavy: 1000, howitzer: 600, airdefence: 1000, atgm: 600 }); // the Viper (#262): the Heron's price
   assert.deepEqual(PROGRESS.rewards, { win: 20, draw: 10, rpPer: 900, partsPer: 30 });
   const c = catalogOf();
-  assert.deepEqual([c.prices, c.opens, c.ranks[4].units], [{ heavy: 1000, airdefence: 1000, atgm: 600 }, { heavy: 1, airdefence: 1, atgm: 1 }, ['artillery']], 'Heron and Rhino wait until they are kinds; the Mantis is one (#246)');
+  assert.deepEqual([c.prices, c.opens, c.ranks[4].units], [{ heavy: 1000, howitzer: 600, airdefence: 1000, atgm: 600 }, { heavy: 1, howitzer: 1, airdefence: 1, atgm: 1 }, ['artillery', 'breaker']], 'the Heron and the Rhino (#179, #180), the Mantis (#246) and the Viper (#262) are kinds');
 });
 
 test('a diff of the numbers: whole numbers in their limits, the ladder rises, unknown parts refused', () => {
@@ -121,7 +121,7 @@ test('two ranks in one battle, and Commander: the units are given once, for good
   assert.deepEqual([two.ranks, two.stickers, two.camos], [[3, 4], ['wolf'], ['snow', 'swamp']]);
   s.set((p) => { p.rp = 1990; p.news.loadout = false; });
   const cmd = s.save(end('win'));
-  assert.deepEqual([cmd.ranks, cmd.units], [[5], ['artillery']]);
+  assert.deepEqual([cmd.ranks, cmd.units], [[5], ['artillery', 'breaker']]); // the Rhino comes at Commander too (#180)
   const p = s.read();
   assert.ok(p.units.includes('artillery') && !p.loadout.includes('artillery'));
   assert.equal(p.news.loadout, true);
@@ -238,7 +238,7 @@ test('buying with parts: missing parts, locked, owned, unknown; a unit bought or
   let r = env.ask(a, 'unit.buy', { kind: 'heavy' });
   assert.deepEqual([r.ok, r.error, r.missing, r.price], [false, 'parts', 1000, 1000]);
   assert.deepEqual([env.ask(a, 'unit.buy', { kind: 'artillery' }).error, env.ask(a, 'unit.buy', { kind: 'artillery' }).rank], ['locked', 5]);
-  assert.equal(env.ask(a, 'unit.buy', { kind: 'heron' }).error, 'unknown', 'not a kind yet');
+  assert.equal(env.ask(a, 'unit.buy', { kind: 'mantis' }).error, 'unknown', 'not a kind yet');
   assert.equal(env.ask(a, 'unit.buy', { kind: 'salvage' }).error, 'unknown');
   assert.equal(env.ask(a, 'unit.buy', { kind: 'light' }).error, 'owned');
   env.players.change(a.id, (p) => { p.parts = 1500; });
@@ -398,7 +398,7 @@ test('the real server: /admin/api/progress publishes with the token, kept on dis
   const ok = await request(server.port, 'POST', '/admin/api/progress', { diff: { opens: { artillery: 1 }, prices: { artillery: 1000 } }, note: 'a Scorpion for parts' }, ADMIN);
   assert.equal(ok.status, 200);
   const pushed = await b.next((m) => m.type === 'catalog');
-  assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 1000, artillery: 1000, airdefence: 1000, atgm: 600 }]);
+  assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 1000, howitzer: 600, artillery: 1000, airdefence: 1000, atgm: 600 }]);
   assert.equal((await request(server.port, 'GET', '/admin/api/progress')).json.current.note, 'a Scorpion for parts');
   assert.ok(logs.some((l) => /^progress published: version 1 at \S+ from 127\.0\.0\.1: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
   assert.ok(!logs.join('\n').includes(ADMIN), 'never the token');
@@ -424,7 +424,7 @@ test('/admin Progress: a row for every number with its default and limits; the f
   const parts = groups[0].rows.find((r) => r.key === 'rewards.partsPer');
   assert.deepEqual([parts.value, parts.def, parts.min], [25, 30, 1]);
   assert.equal(groups[1].rows[3].label, 'Commander (rank 5)');
-  assert.ok(groups[2].rows.find((r) => r.key === 'opens.rhino').later, 'the Rhino is not in the game yet');
+  assert.ok(groups[2].rows.some((r) => r.key === 'opens.breaker') && groups[2].rows.every((r) => !r.later), 'every unit is a kind now (#179, #180, #246): none waits as later');
   assert.deepEqual(diffOf({ 'rewards.partsPer': 25, 'rewards.win': 20 }), { diff: { rewards: { partsPer: 25 } }, problems: [] });
   assert.ok(diffOf({ 'points.3': 50 }).problems.length);
 });
@@ -432,7 +432,7 @@ test('/admin Progress: a row for every number with its default and limits; the f
 test('a publish that would leave a new player without units, or a draw worth more than a win, is refused', () => {
   const none = checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0 } });
   assert.match(none.problems.join(), /rank 1 must give at least one unit/);
-  assert.match(checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, rhino: 1 } }).problems.join(), /rank 1/, 'a unit that is no kind yet does not count');
+  assert.match(checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, mantis: 1 } }).problems.join(), /rank 1/, 'a unit that is no kind yet does not count');
   assert.match(checkTuning({ opens: { buggy: 2, mortar: 2, lynx: 2 }, prices: { light: 100 } }).problems.join(), /rank 1/, 'one for sale is no loadout');
   assert.deepEqual(checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0 } }).problems, []);
   assert.match(checkTuning({ rewards: { draw: 30 } }).problems.join(), /draw must be at most/);

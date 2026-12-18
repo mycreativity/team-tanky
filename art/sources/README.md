@@ -61,19 +61,19 @@ The interface cues (`cue_*`, task 05) are synthesised by `tools/audio/synth.mjs`
 | Sound | Page | Licence | Author | Used in |
 |---|---|---|---|---|
 | M406 HE shell explosion on gravel | https://freesound.org/s/151076/ | CC0 1.0 | vabadus | miss_land/a |
-| Cannon Shot | https://freesound.org/s/187767/ | CC0 1.0 | qubodup | shot_heavy/b |
+| Cannon Shot | https://freesound.org/s/187767/ | CC0 1.0 | qubodup | shot_heavy/b, shot_howitzer/a, shot_breaker/a |
 | Metal Boom | https://freesound.org/s/209772/ | CC0 1.0 | Johnnyfarmer | hit_armour/a |
 | Bang/Explosion Metallic | https://freesound.org/s/244394/ | CC0 1.0 | Werra | hit_wreck/b |
 | ANI Big Pipe Hit | https://freesound.org/s/244983/ | CC0 1.0 | ani_music | hit_armour/a |
-| Dynamite explosion in the mountain | https://freesound.org/s/251401/ | CC0 1.0 | felix.blume | destroyed/a |
+| Dynamite explosion in the mountain | https://freesound.org/s/251401/ | CC0 1.0 | felix.blume | destroyed/a, shot_howitzer/a |
 | Anvil Hit 2 | https://freesound.org/s/270588/ | CC0 1.0 | michorvath | hit_armour/a |
 | Big Water Splash | https://freesound.org/s/442773/ | CC0 1.0 | qubodup | miss_water/a |
-| BODY FALL - V HVY - DIRT | https://freesound.org/s/504626/ | CC0 1.0 | leonelmail | miss_land/a |
+| BODY FALL - V HVY - DIRT | https://freesound.org/s/504626/ | CC0 1.0 | leonelmail | miss_land/a, shot_breaker/a |
 | Water Explosion | https://freesound.org/s/519008/ | CC0 1.0 | Sheyvan | miss_water/a |
 | Metal Impact | https://freesound.org/s/530486/ | CC0 1.0 | Rickplayer | hit_armour/a |
 | Explosion_Debris_Short_Stereo.wav | https://freesound.org/s/560510/ | CC0 1.0 | Nox_Sound | hit_armour/a |
 | S20-48 A squad firing 37mm anti tank guns.wav | https://freesound.org/s/675587/ | CC0 1.0 | craigsmith | shot_light/b, shot_rocket/a |
-| Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | miss_land/a |
+| Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | miss_land/a, shot_breaker/a |
 | Gentle Ocean Waves Loop | https://freesound.org/s/852826/ | CC0 1.0 | kkenny101 | sea/b |
 | WindThroughPinesApril62013.wav | https://freesound.org/s/184277/ | CC0 1.0 | kvgarlic | wind/b |
 | Strong Wind Through Spruce With Birds | https://freesound.org/s/679753/ | CC0 1.0 | Sotiris_Laskaris | bed/b |

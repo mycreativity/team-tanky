@@ -76,6 +76,24 @@
       "gain": 0.85
     },
     {
+      "name": "shot_howitzer/a",
+      "files": [
+        "shot_howitzer_a1.m4a",
+        "shot_howitzer_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.9
+    },
+    {
+      "name": "shot_breaker/a",
+      "files": [
+        "shot_breaker_a1.m4a",
+        "shot_breaker_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.85
+    },
+    {
       "name": "hit_armour/a",
       "files": [
         "hit_armour_a1.m4a",
@@ -1084,6 +1102,82 @@
               "len": 2.58,
               "centroid": 1077,
               "kb": 28.8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "shot_howitzer",
+      "when": "shot by a self-propelled howitzer (Heron): one deep thud that rolls away",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Howitzer: the cannon pitched far down and muffled, a mountain blast's roll after it (qubodup, felix.blume)",
+          "line": {
+            "name": "shot_howitzer",
+            "files": [
+              "shot_howitzer_a1.m4a",
+              "shot_howitzer_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -19.2,
+              "tp": -3.3,
+              "limited": 5.1,
+              "len": 3.28,
+              "centroid": 664,
+              "kb": 36.5
+            },
+            {
+              "lufs": -19.2,
+              "tp": -3.3,
+              "limited": 4.5,
+              "len": 3.31,
+              "centroid": 728,
+              "kb": 36.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "shot_breaker",
+      "when": "shot by a heavy breaker (Rhino): a dull boom with rubble after it",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Breaker: a short dull cannon boom, then falling debris and a heavy thump (qubodup, xkeril, leonelmail)",
+          "line": {
+            "name": "shot_breaker",
+            "files": [
+              "shot_breaker_a1.m4a",
+              "shot_breaker_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.85
+          },
+          "measured": [
+            {
+              "lufs": -19.2,
+              "tp": -3.4,
+              "limited": 4.4,
+              "len": 1.94,
+              "centroid": 732,
+              "kb": 21.8
+            },
+            {
+              "lufs": -19.2,
+              "tp": -3.3,
+              "limited": 3.9,
+              "len": 2.1,
+              "centroid": 710,
+              "kb": 24.8
             }
           ]
         }

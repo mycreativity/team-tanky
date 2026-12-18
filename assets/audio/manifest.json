@@ -67,6 +67,24 @@
       "gain": 0.85
     },
     {
+      "name": "shot_howitzer",
+      "files": [
+        "shot_howitzer_a1.m4a",
+        "shot_howitzer_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.9
+    },
+    {
+      "name": "shot_breaker",
+      "files": [
+        "shot_breaker_a1.m4a",
+        "shot_breaker_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.85
+    },
+    {
       "name": "hit_armour",
       "files": [
         "hit_armour_a1.m4a",

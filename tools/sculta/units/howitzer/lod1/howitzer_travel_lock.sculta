@@ -1,0 +1,6 @@
+# The Heron (id howitzer, #179), near: the node travel_lock, up as it drives; it folds about Y at x 2.62, z 1.42, 101 degrees forward.
+p5_legs = [box(0.12, 0.12, 0.82) | rot(s * 24, 0, 0) | move(2.62, s * 0.324, 1.782) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_cross = [box(0.08, 0.5, 0.1, at=(2.62, 0, 1.74)), cyl(0.06, 1.36, segs=7, axis="y", at=(2.62, 0, 1.42))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_saddle = [box(0.22, 0.6, 0.1, at=(2.62, 0, 2.17)), box(0.22, 0.09, 0.36, at=(2.62, 0.29, 2.35)), box(0.22, 0.09, 0.36, at=(2.62, -0.29, 2.35))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_clasp = [box(0.1, 0.12, 0.16, at=(2.62, s * 0.38, 2.46)) for s in [1, -1]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p6_tips = [box(0.24, 0.11, 0.06, at=(2.62, s * 0.29, 2.55)) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))

@@ -8,19 +8,19 @@ import { modelBox } from './helpers/glb_box.js';
 const top = (id, lod = 1) => modelBox(`units/${id}/${id}_lod${lod}`).max[1];
 const clearance = (id) => BAR_ABOVE[id] - top(id);
 
-test('Beetle, Lynx and Scorpion have their own bar height', () => {
-  for (const id of ['mortar', 'lynx', 'artillery']) assert.ok(BAR_ABOVE[id] > 0, `${id} has no entry`);
+test('Beetle, Lynx, Scorpion, Heron and Rhino have their own bar height', () => {
+  for (const id of ['mortar', 'lynx', 'artillery', 'howitzer', 'breaker']) assert.ok(BAR_ABOVE[id] > 0, `${id} has no entry`);
   assert.notEqual(BAR_ABOVE.mortar, BAR_ABOVE.light);
 });
 
-test('Beetle, Lynx and Scorpion clear their model like the Bison', () => {
+test('Beetle, Lynx, Scorpion, Heron and Rhino clear their model like the Bison', () => {
   const bison = clearance('heavy');
   assert.ok(bison > 0, 'the Bison reference clears its roof');
-  for (const id of ['mortar', 'lynx', 'artillery']) {
+  for (const id of ['mortar', 'lynx', 'artillery', 'howitzer', 'breaker']) {
     assert.ok(Math.abs(clearance(id) - bison) <= 0.06, `${id}: clearance ${clearance(id).toFixed(2)} m, Bison ${bison.toFixed(2)} m`);
   }
 });
 
 test('the bar height is the same for every level of detail of a model', () => {
-  for (const id of ['mortar', 'lynx', 'artillery']) assert.ok(Math.abs(top(id, 3) - top(id, 1)) < 0.05, id);
+  for (const id of ['mortar', 'lynx', 'artillery', 'howitzer', 'breaker']) assert.ok(Math.abs(top(id, 3) - top(id, 1)) < 0.05, id);
 });
