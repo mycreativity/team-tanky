@@ -272,7 +272,11 @@ export function createManager({
 
   /** Connection `conn` takes (or has) the player's seat. `resume`: its hello's, the stamps it still holds. */
   function seat(b, player, conn, resume = null) {
-    if (rooms.has(conn)) return;
+    const was = rooms.get(conn);
+    if (was) { // already in a room: the page left it while connected (J08j, then Back to battle): the room's welcome and full again, nothing seated twice
+      if (was.battle === b) inRoom(b, (lobby) => { lobby.close(conn); lobby.open(conn); lobby.message(conn, { type: 'hello', token: was.seat.token, level, resume }); }); // a known connection would get its welcome only
+      return;
+    }
     const s = seatOf(b, player);
     s.conns.add(conn);
     rooms.set(conn, { battle: b, seat: s, welcome: null });
