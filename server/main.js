@@ -10,6 +10,8 @@
 //
 // The players of the journey (#268, server/journey/): PLAYERS_DB (default <repo>/data/players.db; 'off': none) is their file, on the same
 // persistent volume in production (PLAYERS_DB=/data/players.db, set in the Dockerfile).
+// Their ranks, prices, unlocks and reward rates (#270, server/journey/progress.js) are versions in RULES_DIR/progress.json, published
+// from /admin (POST /admin/api/progress, the same token) and sent to the pages as `catalog`.
 // Their battles (#269, server/journey/manager.js) run next to the lobby's match, each in a room of its own: at most BATTLE_CAP at once.
 //
 // A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
@@ -58,6 +60,7 @@ import { serveStatic } from './static.js';
 import { handleAppRequest, lazyManifest } from './app_bundle.js';
 import { createLobby } from './lobby.js';
 import { addressOf, createJourney, openStore } from './journey/index.js';
+import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
 import { createGameLog, gameLogPath, handleGamesRequest } from './game_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
@@ -260,17 +263,22 @@ export async function startServer({
     }
   };
 
-  const playerStore = await openStore(playersFile, { log }); // #268: never throws; without a store only the journey is off
-  const journey = createJourney({ players: playerStore.players, send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
+  // #270: ranks, prices, unlocks and reward rates, tuned in /admin like the rules (server/journey/progress.js); in memory without a rulesDir.
+  const progress = createProgress({ dir: rulesDir, log });
+  const playerStore = await openStore(playersFile, { log, catalog: progress.catalog }); // #268: never throws; without a store only the journey is off
+  const journey = createJourney({ progress, players: playerStore.players, send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
     battles: {
       createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, others: () => (lobby.state === 'playing' ? 1 : 0),
       rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,
     } });
 
-  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null };
+  // Every publish is logged: what changed, the note, the time and the address it came from (#270).
+  const published = (what) => (v, req) => log(`${what} published: version ${v.id} at ${v.time} from ${addressOf(req)}: ${JSON.stringify(v.diff)}${v.note ? ` (note: ${JSON.stringify(v.note)})` : ''}`);
+  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: published('rules') };
+  const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v, req) => { published('progress')(v, req); progress.published(); } };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const server = http.createServer((req, res) => {
-    try { if (handleRulesRequest(req, res, rulesApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
+    try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (handleGamesRequest(req, res, { file: gameLogFile, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
     if (handleLoadRequest(req, res, journey.battles)) return;
