@@ -31,6 +31,7 @@
 // - The selection keeps only live tanks of the side tapping (pruned at every tap).
 
 import { hasGun } from '../sim/combat.js';
+import { hasDrones } from '../sim/kinds.js';
 
 const GROUND_DOUBLE_PX = 30; // how far apart the two taps of a ground double tap may be (a quick re-aim elsewhere is a new move, not a deselect)
 const gun = (u) => !!u && hasGun(u.kind);
@@ -75,7 +76,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
      * the camera), `visibleIds` the ids on
      * screen (array or Set), `ground` {x, z} under the tap or null, `now` in ms, `wrecks` the
      * wrecks [{id, ...}] with `wreckScreenOf(wreck)` as screenOf.
-     * Returns {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} |
+     * Returns {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} and / or {strike: {ids, target}} (selected Kestrels, issue #263) |
      * {salvage: {ids, wreck}} | null.
      */
     tap({ x, y, units, side, screenOf, visibleIds, ground, now, wrecks = [], wreckScreenOf = null }) {
@@ -102,7 +103,9 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       lastTap = null;
       if (target) {
         const ids = selected.filter((id) => gun(live.find((u) => u.id === id)));
-        return ids.length ? { attack: { ids, target: target.id } } : null;
+        const trucks = selected.filter((id) => hasDrones(live.find((u) => u.id === id)?.kind)); // issue #263: a selected Kestrel strikes it with a drone
+        if (!ids.length && !trucks.length) return null;
+        return { ...(ids.length && { attack: { ids, target: target.id } }), ...(trucks.length && { strike: { ids: trucks, target: target.id } }) };
       }
       if (selected.length && wreckScreenOf && wrecks.length) {
         const w = hit(x, y, wrecks, wreckScreenOf);

@@ -122,8 +122,14 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, cables: null, planned: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, cables: null, planned: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
+  // The Kestrels' drones in the air (issue #263): a buffer of their own, interpolated as the tanks are (a drone as a tank: its height in `hp`,
+  // diving in `mud`), and handed out as {x, y, z, heading, side, dive} in `drones`, reused every frame.
+  const droneBuffer = createSnapshotBuffer({ pooled: false });
+  const dronesOut = [], dronePool = [];
+  const asTank = (d) => ({ id: d.id, side: d.side, kind: 'drone', x: d.x, z: d.z, heading: d.heading, turret: d.heading, hp: d.y, mud: d.dive ? 1 : 0 });
+  const pushDrones = (s, arrival) => droneBuffer.push({ t: s.t, tanks: (s.drones ?? []).map(asTank) }, arrival);
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
   let cables = []; // the cables this side knows of (protocol.js), the newest message's
   const slides = new Map(); // wreck id -> {x, z: its place, fx, fz: where it was drawn when that changed, t0: when} (slideWrecks)
@@ -150,6 +156,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
 
   function clear() {
     buffer.reset();
+    droneBuffer.reset();
     log.reset();
     due.count = 0;
     pending = [];
@@ -295,6 +302,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         || (result !== null && !f.result);
       buffer.reset();
       buffer.push(f, arrival);
+      droneBuffer.reset();
+      pushDrones(f, arrival);
       if (kept) log.append(msg.stamps); else { log.reset(msg.stamps); restamp = true; }
       matchId = typeof msg.match === 'string' ? msg.match : null;
       logId = typeof msg.stamps?.log === 'string' ? msg.stamps.log : null;
@@ -330,6 +339,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       if (!hasMatch) return;
       const s = decodeSnap(msg);
       if (!buffer.push(s, arrival)) return;
+      pushDrones(s, arrival);
       log.append(msg.stamps);
       for (const sh of s.shells) shells.set(sh.id, sh);
       if (s.structures) structures = s.structures; // absent: unchanged (protocol 5, issue #114)
@@ -367,7 +377,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
           if (r.jobs) u.jobs = r.jobs; else if ('jobs' in u) delete u.jobs; // a Mule's jobs (issue #236)
           if (r.reload !== undefined) { u.reload = r.reload; u.wait = r.wait ?? null; } else if ('reload' in u) { delete u.reload; delete u.wait; }
           if (r.rockets !== undefined) { u.rockets = r.rockets; u.rearm = r.rearm; } else if ('rockets' in u) { delete u.rockets; delete u.rearm; } // a Mantis (issue #246)
-        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.jobs; delete u.rockets; delete u.rearm; } // pooled unit: no route keys from an earlier frame
+          if (r.drones !== undefined) { u.drones = r.drones; u.make = r.make; } else if ('drones' in u) { delete u.drones; delete u.make; } // a Kestrel (issue #263)
+        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.jobs; delete u.rockets; delete u.rearm; delete u.drones; delete u.make; } // pooled unit: no route keys from an earlier frame
         const lt = lastTurret.get(u.id);
         if (lt) lt.turret = u.turret; else lastTurret.set(u.id, { turret: u.turret });
       }
@@ -379,10 +390,16 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         if (rt > sh.t0 + sh.flight) shells.delete(id);
         else if (rt >= sh.t0) flying.push(sh);
       }
+      dronesOut.length = 0;
+      if (droneBuffer.newest?.list.length || droneBuffer.size > 1) for (const d of droneBuffer.sample(now)) {
+        const o = dronePool[dronesOut.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5 };
+        o.x = d.x; o.y = d.hp; o.z = d.z; o.heading = d.heading; o.side = d.side; o.dive = d.mud;
+        dronesOut.push(o);
+      }
       const view = viewOut; // one object, rewritten (every field every frame)
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
       view.build = build; view.shells = flying; view.wrecks = slideWrecks(now); view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.planned = planned; view.result = result; view.stats = stats; view.events = events;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.planned = planned; view.result = result; view.stats = stats; view.events = events; view.drones = result ? NO_DRONES : dronesOut;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;
@@ -393,6 +410,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
 }
 
 const NO_WRECKS = [];
+const NO_DRONES = Object.freeze([]);
 const NO_EVENTS = Object.freeze([]);
 
 /**

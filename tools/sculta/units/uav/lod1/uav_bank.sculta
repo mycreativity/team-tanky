@@ -1,0 +1,11 @@
+# The Kestrel's left launch bank (#263), near: the node bank_l, standing closed on the bed, in the vehicle's frame (Z up, metres, the front +X,
+# +Y left). The kit mirrors it for bank_r. A shallow tray 4.05 m long, 2 m high, its two square cells facing in at the other bank; its back (the
+# outer plate) carries the ribs and a small player-colour plate. It turns about its hinge, the line along x at (y 0.58, z 1.52), 76 degrees
+# outward (src/render/uav_pose.js): then it lies as a wing rising 14 degrees outward, the cells facing up with a drone in each.
+p0_back = box(4.05, 0.12, 2.0, at=(-1.275, 0.52, 2.55)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_walls = [box(0.08, 0.42, 2.0, at=[(0.71, 0.25, 2.55), (-1.275, 0.25, 2.55), (-3.26, 0.25, 2.55)]), box(4.05, 0.42, 0.08, at=[(-1.275, 0.25, 1.59), (-1.275, 0.25, 3.51)])] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_ribs = [box(4.05, 0.06, 0.1, at=[(-1.275, 0.61, 1.95), (-1.275, 0.61, 3.15)]), box(0.12, 0.06, 2.0, at=[(-2.85, 0.61, 2.55), (0.3, 0.61, 2.55)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_knuckles = cyl(0.08, 0.3, segs=8, axis=x, at=[(0.5, 0.58, 1.52), (-1.15, 0.58, 1.52), (-2.8, 0.58, 1.52)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_lugs = box(0.14, 0.1, 0.12, at=[(0.4, 0.4, 3.6), (-2.95, 0.4, 3.6)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rails = box(1.8, 0.04, 0.06, at=[(-0.26, 0.44, 2.22), (-0.26, 0.44, 2.88), (-2.29, 0.44, 2.22), (-2.29, 0.44, 2.88)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p6_plate = box(0.62, 0.03, 0.38, at=(0.2, 0.655, 3.3)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

@@ -70,7 +70,9 @@ export const RULES = {
   light,
   heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
-  buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
+  // droneReach, droneChance (issue #263): its machine gun shoots by itself at an enemy drone within droneReach metres (over the ground) when it is
+  // ready to fire; each burst downs the drone with droneChance (one match.rng draw) and costs it a reload.
+  buggy: { droneReach: 25, droneChance: 0.2, hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
   // The mortar truck, "Beetle" (issue #139): indirect fire (arc, minRange), splash. Measured on tank_mortar (tools/blender/kit/tanks.py): the
   // turntable stands on the unit's centre, so muzzleForward and muzzleHeight are the tube's mouth at any turret heading; bodyRadius covers the bumper.
   mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
@@ -106,6 +108,17 @@ export const RULES = {
   // `muzzleHeight` metres up. The enemy sees it for `revealTime` s after each launch (vision.js seesTank).
   airdefence: { hp: 100, speedFactor: 1.1, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.6, turretRate: 2.0, muzzleForward: -3.4, muzzleHeight: 3.6, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, size: 1, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25, revealTime: 6,
     deployTime: 5, foldTime: 4, radius: 60, rockets: 4, rearm: 6, hitChance: 0.75, aaSpeed: 150, launchGap: 0.5, retryTime: 2 },
+  // The Kestrel (issue #263; src/sim/uav.js; wiki Spec-2026-12-17-viper-and-kestrel-design): a drone truck, unarmed (range, damage, reload 0, as the Mule).
+  // Standing, its rack opens by itself in `openTime` s; a route folds it first in `foldTime` s. It holds at most `drones` (it comes with `startDrones`)
+  // and makes one more every `makeTime` s while it has room (drones in the air count); at most `inAir` of its drones fly at once. A drone leaves the
+  // rack `launchHeight` m up and flies `flyHeight` m over the ground; while it flies it sees `droneSight` m round it for its side.
+  // Watch: to a point at most `watchRange` m away at `watchSpeed` m/s, hovers there `hoverTime` s, flies back and lands in the rack again.
+  // Strike: to the point over a seen target at most `strikeRange` m away at `strikeSpeed` m/s; there it dives in `diveTime` s on the target if it
+  // stands within `diveReach` m, else it circles up to `loiterTime` s and flies back. The dive hits when the target is still within its body radius
+  // plus `hitSlack` m of the point it dived at: `strikeDamage` x the damage table's `drone` row. A drone that dives is spent.
+  uav: { hp: 90, speedFactor: 0.95, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25, revealTime: 0,
+    openTime: 2, foldTime: 1.5, drones: 4, startDrones: 2, makeTime: 25, inAir: 2, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
+    watchRange: 150, watchSpeed: 20, hoverTime: 25, strikeRange: 120, strikeSpeed: 18, diveTime: 1, diveReach: 20, loiterTime: 6, hitSlack: 1, strikeDamage: 40, droneCrater: 0.6 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter. Its gun numbers as a tank's (rockets from its belly: muzzleHeight 0,
   // the shell leaves at its flying height), plus: flySpeed m/s straight over everything, flyHeight metres over the ground, climbRate m/s up and down,
   // fuel seconds of flight in a full tank (hovering burns too), shotFuel seconds a rocket costs, refuelTime seconds to fill it from empty on its
@@ -153,6 +166,7 @@ export const RULES = {
     he: { light: 1, medium: 1, heavy: 1, building: 1 },
     missile: { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 }, // the Viper (issue #262): strong against heavy armour only; no other kind fires it
     demo: { light: 0.25, medium: 0.4, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units
+    drone: { light: 1, medium: 1, heavy: 0.4, building: 2 }, // the Kestrel's dive (issue #263): no other kind fires it
   },
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
   // A moving target is harder to hit (polish task 19): the hit chance is multiplied by
@@ -217,10 +231,13 @@ export const RULES = {
   startMoney: 150000, // money per side at the start (owner, 16 December 2026: 150K and one Mule; 300K made the start too easy)
   cost: { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 400000, airdefence: 250000, dragonfly: 300000,
     atgm: 120000, // the Viper (#262)
+    uav: 200000, // the Kestrel (#263)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 20, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
-  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15, atgm: 8 }, // seconds to build one unit of a kind
+  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15, atgm: 8,
+    uav: 14, // the Kestrel (#263)
+  }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   // Repair (t40; issue #242, src/sim/repair.js): only on the player's order (the Repair button): a damaged unit drives to a repair bay, one at a
   // time under the frame, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the unit's price spread
@@ -231,6 +248,7 @@ export const RULES = {
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and finished buildings; enemy tanks outside that are not shown (the server does not send them).
   vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 35, breaker: 45, airdefence: 40, hq: 80, workshop: 40, tankWorks: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40, repairBay: 30,
     atgm: 50, // the Viper (#262)
+    uav: 40, // the Kestrel (#263)
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
@@ -253,6 +271,7 @@ const PUSH_WEIGHT = {
   howitzer: [6, 7], // the Heron (#179)
   breaker: [24, 12], // the Rhino (#180): the strongest, it pushes every wreck aside with ease (pushesAll)
   airdefence: [2, 6], // issue #246: the Mantis, as the Scorpion
+  uav: [2, 6], // issue #263: the Kestrel, a truck as the Mantis
   salvage: [24, 4],
   dragonfly: [0, 1], // issue #265: it flies over wrecks, pushes none and leaves none
   atgm: [1, 2], // the Viper (#262): a light car, as the Hare a little heavier

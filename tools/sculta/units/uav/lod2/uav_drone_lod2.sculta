@@ -1,0 +1,4 @@
+# The Kestrel's drone (#263), medium: as the rack holds it (tools/blender/kit/uav.py RACK_SCALE). The body, the cross of arms and four discs.
+p5_body = box(1.3, 0.6, 0.24, at=(0, 0, 0.02)) | mat("p5_drone", color=(0.22, 0.25, 0.19))
+p5_arms = [box(2.04, 0.11, 0.08, at=(0, 0, 0.04)) | rot(0, 0, a) for a in [45, -45]] | mat("p5_grey", color=(0.16, 0.17, 0.17))
+p5_rotors = cyl(0.46, 0.025, segs=4, at=[(0.72, 0.72, 0.14), (0.72, -0.72, 0.14), (-0.72, 0.72, 0.14), (-0.72, -0.72, 0.14)]) | mat("p5_rotor", color=(0.05, 0.05, 0.05))

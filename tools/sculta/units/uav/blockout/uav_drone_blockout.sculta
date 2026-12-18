@@ -1,0 +1,7 @@
+# Block-out of the Kestrel's drone (#263): a four-rotor drone 2.4 m across, drawn far larger than life so it is seen from 130 m. Flies +X first.
+# Frame: Z up, metres, the body centred on the origin. The rotors are flat discs here; in the game one draw call for all drones, the discs a dark see-through shade. Dark olive body, the player colour one small mark.
+p0_body = extrude2d([(-0.62, -0.2), (-0.4, -0.3), (0.3, -0.3), (0.68, -0.12), (0.68, 0.12), (0.3, 0.3), (-0.4, 0.3), (-0.62, 0.2)], -0.12, 0.16) | mat("p0_drone", color=(0.22, 0.25, 0.19))
+p5_arms = [box(2.0, 0.12, 0.1) | rot(0, 0, a) for a in [45, -45]] | mat("p5_grey", color=(0.16, 0.17, 0.17))
+p5_rotors = cyl(0.46, 0.04, segs=8, at=[(0.72, 0.72, 0.14), (0.72, -0.72, 0.14), (-0.72, 0.72, 0.14), (-0.72, -0.72, 0.14)]) | mat("p5_rotor", color=(0.04, 0.04, 0.04))
+p5_charge = cyl(0.14, 0.6, segs=6, axis=x, at=(0.1, 0, -0.22)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p6_mark = box(0.18, 0.18, 0.05, at=(-0.35, 0, 0.17)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

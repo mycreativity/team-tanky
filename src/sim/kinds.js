@@ -42,6 +42,9 @@ export const KINDS = {
   // stands still (the launcher rises), fires only set up, is hidden while set up (RULES hiddenStealth) and picks only heavy and medium armour by itself.
   // Not `deploys`: it has no deploy order; atgm.js sets it up and folds it.
   atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'workshop', needLevel: 1, code: 12, engine: 'light', shot: 'missile', ambush: true },
+  // The Kestrel (issue #263; src/sim/uav.js): a drone truck. No gun for the ground (gun null, range 0); `drones`: it opens its rack when it stands
+  // and sends small drones that watch a place or dive on a target (weapon 'drone', the damage table's row for the dive). At most two a side.
+  uav: { class: 'vehicle', armour: 'light', weapon: 'drone', gun: null, buyAt: 'workshop', needLevel: 2, code: 13, engine: 'light', shot: null, drones: true, max: 2 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
@@ -55,6 +58,7 @@ export const STRUCTURE_WEAPON = { gunTurret: 'ap', rocketTurret: 'he', hq: 'he' 
 export const ARMOURS = ['light', 'medium', 'heavy', 'building']; // the columns of RULES.damageTable
 export const WEAPONS = ['mg', 'auto', 'ap', 'he', 'demo',
   'missile', // the Viper's guided missile (issue #262)
+  'drone', // the Kestrel's diving drone (issue #263)
 ]; // its rows
 /** The weapon type of a unit or structure kind (null: none, the salvage tank and the Workshop). */
 export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;
@@ -86,6 +90,8 @@ export const isAntiAir = (kind) => KINDS[kind]?.antiAir === true;
 export const isAmbush = (kind) => KINDS[kind]?.ambush === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
+/** True for the Kestrel (issue #263): it carries drones (uav.js). */
+export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
 // It follows the price in the battle (light up to 80K, medium up to 200K, heavy from 250K) and is not the armour class: the Scorpion has light
 // armour and is heavy here. The Mule has none: it always comes along and is never in a loadout (src/sim/loadout.js). A new kind gets a row
@@ -93,6 +99,7 @@ export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 export const LEVELS = ['light', 'medium', 'heavy'];
 const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'heavy', // the Mantis (#246): 250K
   atgm: 'medium', // the Viper (#262): 120K
+  uav: 'medium', // the Kestrel (#263): 200K
 };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
 /** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for the Mule and every other kind. */

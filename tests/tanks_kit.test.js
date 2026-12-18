@@ -436,7 +436,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); the Hare is R 0 but for its dark number
 // boards (R 255, PLATE_R); both keep their markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'uav']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = { buggy: 255 }; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -474,7 +474,10 @@ const AIRDEFENCE = { wear: 0.6, accent: true, // its chips are fainter: kit/aird
 // the Viper (#262; tools/blender/kit/atgm.py): its own kit, as the Mantis; the player's colour only as small plates (_PART 6); nodes and poses in tests/atgm_pose.test.js
 const ATGM = { wear: 0.6, accent: true, // kit/atgm.py paint_mask.WEAR (0.055, 0.6)
   plates: { 'hull left': 0.22, 'hull right': 0.22 }, logos: { 'hull top': 0.4 } };
-for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM]]) {
+// the Kestrel (#263; tools/blender/kit/uav.py): its own kit; numbers on both cab sides and the backs of the banks, the logo on the cab roof; nodes and poses in tests/uav_pose.test.js
+const UAV = { wear: 0.6, accent: true, // kit/uav.py paint_mask.WEAR (0.055, 0.6)
+  plates: { 'hull left': 0.26, 'hull right': 0.26, 'bank_l right': 0.42, 'bank_r left': 0.42 }, logos: { 'hull top': 0.4 } };
+for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['uav', UAV]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
