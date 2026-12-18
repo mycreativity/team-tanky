@@ -22,7 +22,7 @@
 .rw-bar { position: relative; height: 10px; margin-top: 8px; border: 1px solid var(--j-steel-line); border-radius: var(--radius-xs); background: var(--j-tile-edge); overflow: hidden; }
 .rw-bar i { position: absolute; top: 1px; bottom: 1px; left: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(0); }
 .rw-old { background: var(--accent); }
-.rw-new { background: var(--on-glass); width: auto; right: 0; }
+.rw-bar .rw-new { background: var(--on-glass); width: auto; right: 0; } /* after `.rw-bar i`: from `from` to the end, scaled to `to` */
 .rw-buttons { right: max(8px, calc(29px - var(--safe-r))); bottom: max(4px, calc(9px - var(--safe-b))); display: flex; gap: 15px; }
 .rw-buttons .plate { --plate-h: 55px; }
 .rw-buttons .plate-label { font-size: 21px; letter-spacing: 0.04em; }
