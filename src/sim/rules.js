@@ -173,10 +173,10 @@ export const RULES = {
     workshop: { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20, ruinHeight: 2.4 },
     tankWorks: { hp: 900, cost: 200000, buildTime: 20, ruinHeight: 5.3 },
     plant: { hp: 500, cost: 100000, buildTime: 15, ruinHeight: 5.3 },
-    airbase: { hp: 600, cost: 150000, buildTime: 15 },
+    airbase: { hp: 600, cost: 150000, buildTime: 15 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
     // The repair bay (issue #242, src/sim/repair.js): built by a Mule, uses power. The Mule upgrade on it costs `upgradeCost` and takes `upgradeTime`
     // seconds of powered work; a wreck left in its lane is dragged aside after `dragTime` seconds.
-    repairBay: { hp: 400, cost: 100000, buildTime: 12, upgradeCost: 100000, upgradeTime: 15, dragTime: 3 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
+    repairBay: { hp: 400, cost: 100000, buildTime: 12, upgradeCost: 100000, upgradeTime: 15, dragTime: 3, ruinHeight: 4.5 },
     gunTurret: { hp: 350, cost: 150000, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
     rocketTurret: { hp: 300, cost: 200000, buildTime: 18, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
   },

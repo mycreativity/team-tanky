@@ -9,12 +9,13 @@
 // {id, at} a wreck in its lane and since when. The bay works only finished, standing and with power (power.js): without power the arms stop, the unit
 // on it and the queue wait, and it goes on by itself once the power is back.
 //
-// tank.repair = null | {seq, phase, k, at, building, upgrade}:
+// tank.repair = null | {seq, phase, k, at, building, upgrade, share (0..1 of a running upgrade), wait, roll, tries}:
 //   phase 'go'   driving to its place in the queue behind the bay's entry (its back end; k 0 the first, the others in a line behind it)
 //   phase 'in'   the first of the queue, the bay free: it drives in along the lane to the bay's middle
 //   phase 'fix'  on the bay, standing: mended, then (a Mule sent with `upgrade`) upgraded
-//   phase 'out'  done: it drives off at the bay's front end, ENTRY + its radius clear of the frame, and the trip is over there (the bay is free
-//                for the next as soon as it starts to leave)
+//   ('in' and 'out' are scripted rolls in a straight line along the lane at ROLL_SPEED (match.js does not drive it meanwhile))
+//   phase 'out'  done: it rolls off at the bay's front end, its radius + 1 m clear of the frame (the bay is free for the next as soon as it starts)
+//   phase 'park' then it drives to the nearest free spot off every bay's lane and its ways in and out (parkBusy); there the trip is over
 // A unit on its way or on the bay stays in the open: it can be seen, shot at and fire itself. Any other order (move, attack, salvage, a job,
 // deploy) ends the trip (endRepair): it keeps the health it has paid for. A unit never goes by itself.
 // Which bay: of the side's finished, standing bays the one where it is done first: the drive there at its speed, plus the repairs and upgrades
@@ -42,10 +43,10 @@ const ENTRY = 2; // metres behind the bay's back end where the first of the queu
 const DOCK_NEAR = 4; // metres from that point at which it may drive in
 const REPLAN_EVERY = 0.5; // seconds between two route searches of a waiting unit
 const PARK_SEARCH = 48; // metres round the way off searched for a free spot to park a repaired unit
-const RETRY_AFTER = 5;
+const RETRY_AFTER = 5; // seconds before a queued unit whose route search failed tries again
 const ROLL_SPEED = 3; // m/s a unit rolls in under the frame and off it again (a scripted straight line along the lane)
 const ROLL_TURN = 2; // rad/s it turns to the lane meanwhile
-const PARK_TRIES = 6; // looks for a free spot after the roll out before it stays where it is // seconds before a queued unit whose route search failed tries again
+const PARK_TRIES = 6; // looks for a free spot after the roll out before it stays where it is
 const WAIT = 16, WAIT_SEARCH = 36; // metres behind the bay's back end round which the queue waits, and how far round it a spot is looked for
 const ENTRY_CLEAR = 14; // metres round the way in (beyond a unit's radius) where nobody waits
 const CLEAR_AHEAD = 22; // metres beyond each end of a bay kept free of parked units (the way in and the way out)
@@ -352,6 +353,7 @@ function stepBay(match, s) {
       match.events.push({ type: 'muleUpgrading', id: t.id, side: t.side, building: s.id });
     }
     b.up.left -= SIM_DT;
+    t.repair.share = Math.max(0, Math.min(1, 1 - b.up.left / rule().upgradeTime)); // the bar over the Mule (protocol.js)
     if (b.up.left > 1e-9) return;
     b.up = null;
     t.upgraded = true;

@@ -13,7 +13,7 @@ import { KINDS } from '../src/sim/kinds.js';
 import { drainEvents, orderBuild, orderBuy } from '../src/sim/match.js';
 import { pendingCount } from '../src/sim/build.js';
 import { WORKSHOP_DOORS, doorIndex, doorPlane, doorWanted } from '../src/sim/doors.js';
-import { orderRepair, repairDoorFor } from '../src/sim/repair.js';
+import { orderRepair } from '../src/sim/repair.js';
 import { APRON, DOOR_OUT, STRUCTURES, canPlace, footprint, damageStructure, orderUpgrade, structureMaxHp, workshopLevel } from '../src/sim/structures.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
@@ -176,31 +176,26 @@ test('the upgrade: refusals in order, the price at once, 20 s, the Jackal queue 
   assert.deepEqual(run(), run());
 });
 
-test('repair: a damaged Jackal goes to the Workshop\'s repair door, a Mule to the HQ\'s; a Jackal without a Workshop is refused; a fallen Workshop puts a mending Jackal out', () => {
+test('repair (issue #242): the Workshop mends nobody; with a repair bay a Jackal is mended there, and a fallen bay puts a mending Jackal out', () => {
   const m = fresh();
   const hq = hqOf(m, 0);
   const jackal = createTank({ id: m.nextId++, side: 0, kind: 'light', ...beside(hq, 25), heading: hq.heading });
-  const mule = createTank({ id: m.nextId++, side: 0, kind: 'salvage', ...beside(hq, 25, 10), heading: hq.heading });
-  jackal.hp = 100; mule.hp = 50;
-  m.tanks.push(jackal, mule);
-  assert.deepEqual(orderRepair(m, 0, [jackal.id]), { ok: false, reason: 'invalid' }, 'no Workshop');
-  assert.ok(orderRepair(m, 0, [jackal.id, mule.id]).ok, 'a mixed selection still sends the Mule');
-  assert.equal(jackal.repair, null);
-  assert.ok(mule.repair);
-  const ws = giveWorkshop(m, 0);
-  assert.deepEqual(repairDoorFor(m, mule), doorPlane(hq, doorIndex('hq', 'repair')));
-  assert.deepEqual(repairDoorFor(m, jackal), doorPlane(ws, 1));
+  jackal.hp = 50;
+  m.tanks.push(jackal);
+  giveWorkshop(m, 0);
+  assert.deepEqual(orderRepair(m, 0, [jackal.id]), { ok: false, reason: 'bay' }, 'a Workshop is no repair bay');
+  let spot = null;
+  for (let r = 20; !spot && r < 90; r += 4) for (let a = 0; a < 16 && !spot; a++) { const p = { x: hq.x + Math.cos(a * Math.PI / 8) * r, z: hq.z + Math.sin(a * Math.PI / 8) * r }; if (canPlace(m, 0, 'repairBay', p.x, p.z).ok) spot = p; }
+  const bay = giveBuilding(m, 0, 'repairBay', spot.x, spot.z);
   assert.ok(orderRepair(m, 0, [jackal.id]).ok);
-  assert.equal(jackal.repair.building, ws.id);
-  assert.equal(jackal.repair.k, 0, 'the Mule at the HQ does not count in the Workshop\'s queue');
-  stepUntil(m, () => jackal.exit?.fix, 120);
-  assert.ok(jackal.exit?.fix, 'mending inside');
-  assert.equal(jackal.exit.building, ws.id);
+  assert.equal(jackal.repair.building, bay.id);
+  stepUntil(m, () => jackal.repair?.phase === 'fix' && jackal.hp > 51, 120);
+  assert.equal(jackal.repair?.phase, 'fix', 'mending on the bay');
   const hp = jackal.hp;
-  damageStructure(m, ws, 1e6, null);
-  stepUntil(m, () => !jackal.exit, 20);
-  assert.equal(jackal.exit, null, 'out of the ruin');
-  assert.ok(jackal.hp < RULES.light.hp && jackal.hp >= hp, 'not mended to full');
+  damageStructure(m, bay, 1e6, null);
+  stepUntil(m, () => !jackal.repair, 5);
+  assert.equal(jackal.repair, null, 'the trip ends with the bay');
+  assert.ok(jackal.hp < RULES.light.hp && jackal.hp >= hp, 'not mended to full, keeps what it paid for');
 });
 
 test('the door apron: a building cannot stand in front of the Workshop\'s build or repair door', () => {

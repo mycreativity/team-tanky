@@ -495,6 +495,7 @@ export function createCombatView(stage, level, opts = {}) {
   }
 
   let welds = []; // #241: the Mules' torches that burn now
+  let bayWelds = []; // issue #242: the repair bays' torches that burn now (structure_view.js)
   let chimneys = []; // #240: the mouths that give steam or smoke now
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
@@ -541,6 +542,7 @@ export function createCombatView(stage, level, opts = {}) {
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
       for (let k = 0; k < welds.length; k++) emitWeld(fx, welds[k], dt, Math.random);
+      for (let k = 0; k < bayWelds.length; k++) emitWeld(fx, bayWelds[k], dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();
     }
@@ -594,6 +596,8 @@ export function createCombatView(stage, level, opts = {}) {
     setChimneys(list) { chimneys = list; },
     /** The Mules' torches (#241): tank_view.js `welds`, its own live list, given once. */
     setWelds(list) { welds = list; },
+    /** The repair bays' torches (issue #242): structure_view.js's own live list, given each frame. */
+    setBayWelds(list) { bayWelds = list; },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);

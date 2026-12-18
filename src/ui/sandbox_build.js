@@ -17,7 +17,7 @@ import { baseOf } from '../sim/match.js';
 import { createPlacing, orderState, powerKey } from './placing.js';
 import { cablePreview } from '../sim/power.js';
 import { createPlaceScreen } from './place_screen.js';
-import { cardStateInto } from './build_mode.js';
+import { cardStateInto, missingFor } from './build_mode.js';
 import { optionButtons, structureStatus } from './options_bar.js';
 import { isLocked, isProducer, levelsInto } from './buy_panel.js';
 import { KINDS } from '../sim/kinds.js';
@@ -43,7 +43,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
   const liveOfKind = (kind) => capUsed(match(), side(), kind); // counts the whole cap group (both turret kinds) and what is ordered
   const comesNow = (kind) => comes(match().structures, plannedOf(match(), side()), side(), kind);
   /** The kind a building of `kind` still needs ordered first (the HQ): the rules take an HQ that is ordered or rising as enough (jobs.js orderBuild), so it is not 'finished' here. */
-  const missingOf = (kind) => { const need = STRUCTURES[kind]?.needs; return need && !comesNow(need) ? need : null; };
+  const missingOf = (kind) => { const need = STRUCTURES[kind]?.needs; return missingFor(kind, need && !comesNow(need) ? need : null, match().tanks, side()); }; // issue #242: a turret needs an upgraded Mule
   const selectedUnits = () => match().tanks.filter((t) => t.side === side() && t.hp > 0 && selection.has(t.id));
   /** Whether the selection is empty or holds only own Mules (the Mule's menu, or the start tile, may open). */
   const muleSelection = () => selectedUnits().every(isMule);
@@ -229,8 +229,8 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       out.options = s ? optionButtons([{ ...s, building: true }]) : [];
       return out;
     },
-    /** One frame: `dt` seconds, `buildMode` the sheet (or null), `doors` the garage doors wanted open (doors.js doorWanted). The screen is `env`. */
-    frame(dt, buildMode, doors = null) {
+    /** One frame: `dt` seconds, `buildMode` the sheet (or null), `doors` the garage doors wanted open (doors.js doorWanted), `units` the units seen (a repair bay's arms). The screen is `env`. */
+    frame(dt, buildMode, doors = null, units = null) {
       clock += dt;
       const m = match(), s = side();
       known.length = 0;
@@ -238,7 +238,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       if (remembered && !m.result) for (const k of remembered()) known.push(k); // the enemy's as last seen (story 14, sim/fog_memory.js)
       if (selStructure !== null && !known.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       if (tool.on && api.menu() !== 'mule') tool.cancel(); // the Mule was let go, or an HQ ordered meanwhile: the tool goes
-      structView?.update(known, selStructure ?? tool.first, dt, doors); // the first end of a cable stands out like a selected building
+      structView?.update(known, selStructure ?? tool.first, dt, doors, units); // the first end of a cable stands out like a selected building
       if (!playing() && spot.active) leave();
       if (!playing()) selStructure = null;
       structView?.setGhost(spot.active ? spot.fp : null, s);

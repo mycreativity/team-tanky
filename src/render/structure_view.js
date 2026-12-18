@@ -40,6 +40,9 @@
 //   - Ghost: the same box in the side colour, see-through (GHOST_OPACITY), unlit; its squares are placement_view.js's
 //     (pale squares, rust where in the way).
 //   - Selected: the footprint outline in white.
+//   - Repair bay (issue #242, repair_arms.js): `lights` and `flag` as the Plant's; the four welding arms (arm_*, arm_*_upper, arm_*_fore) come to the
+//     hull of the unit on the bay (update's `units`: one with repair phase 'fix' at it) over about a second and work along it (armPose) while the bay
+//     has power, their torches sparking (combat_view.js setBayWelds); without power they hang still where they are and nothing burns; empty, they go back.
 // Damage smoke comes from the combat view (health_bars.js smokePoints: 2 or 3 roof points per damaged building).
 
 import * as THREE from 'three';
@@ -51,7 +54,8 @@ import { LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from './props_layout.js'
 import { loadKitModel } from './props_view.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
-import { createTankMaterial, createGroundMarks, loadTankEmblems, loadTankMasks } from './tank_view.js';
+import { HULL_DIMS, createTankMaterial, createGroundMarks, loadTankEmblems, loadTankMasks } from './tank_view.js';
+import { armPose } from './repair_arms.js';
 import { applyHaze } from './stage.js';
 import { BUILDINGS, STRUCTURE_MODEL, LOD3, hasRuin, matchModelNames, maskName, ruinMaskName, ruinName } from './model_files.js';
 import { POWER_MODELS, WORKSHOP_LAMP, craneAt, flagSwing, lampPulse, powerLook, worldOf } from './power_look.js';
@@ -88,6 +92,7 @@ const FALL_BURSTS = {
   ] },
 };
 const CASTS = new Set(['base', 'lvl2', 'head', 'flag', 'crane_bridge', 'crane_trolley', 'crane_arm']); // the nodes with a shadow
+const ARMS = ['lf', 'lr', 'rf', 'rr'], ARM_EASE = 1.1; // the repair bay's welding arms (repair_arms.js), and seconds they take to come to a hull or go back
 
 const MODEL_FILES = Object.entries(STRUCTURE_MODEL).filter(([kind]) => kind !== 'hq'); // [kind, building id] of the models loaded here
 
@@ -203,7 +208,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     if (t) for (const it of items.values()) if (it.pw || it.ws) { const own = (it.pw ?? it.ws).flagMat.userData.own; own.uEmblems.value = t; own.uLogoOn.value = 1; }
   }).catch(() => {});
   const litMat = applyHaze(new THREE.MeshBasicMaterial({ vertexColors: true })); // the lit glass: it reads as light in the shade too
-  const falls = createFalls(), bursts = [], chimneys = [], lampList = [];
+  const falls = createFalls(), bursts = [], chimneys = [], lampList = [], bayWelds = [];
   const lamps = stage?.renderer ? createSignalLamps(stage) : null;
   if (lamps) group.add(lamps.group);
   const shared = lightUniforms(level);
@@ -240,11 +245,23 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor + s.height); // keeps what lies below the rising cut
     const model = models[s.kind];
     const own = model && POWER_MODELS[STRUCTURE_MODEL[s.kind]];
-    let near, farNode, mesh, far, casters, materials, ws = null, tu = null, pw = null;
+    let near, farNode, mesh, far, casters, materials, ws = null, tu = null, pw = null, rb = null;
     let mids = []; // the medium level's group of a model with an lod3
     if (s.kind === 'hq') {
       near = new THREE.Group(); farNode = new THREE.Group();
       casters = []; materials = [];
+    } else if (model && s.kind === 'repairBay') { // issue #242: lights, flag and the welding arms
+      const bake = bakeAt(level, s.x, s.z), flagMat = createTankMaterial(shared, s.side, model.mask, null, { emblems });
+      materials = [createTankMaterial(shared, s.side, model.mask), flagMat];
+      for (const m of materials) { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = [plane]; m.clipShadows = true; }
+      const lv = model.levels.map((m) => modelParts(m, materials[0], materials[0])), all = (name) => lv.map((p) => p.byName[name]).filter(Boolean);
+      near = lv[0].group; farNode = lv[lv.length - 1].group; mids = lv.slice(1, -1).map((p) => p.group);
+      casters = all('base');
+      for (const m of all('flag')) m.material = flagMat;
+      for (const m of all('lights')) { m.material = litMat; m.visible = false; m.receiveShadow = false; }
+      const rest = (m) => m && { m, at: m.position.clone() };
+      const arms = lv.flatMap((p) => ARMS.map((n) => ({ name: n, carriage: rest(p.byName[`arm_${n}`]), upper: rest(p.byName[`arm_${n}_upper`]), fore: rest(p.byName[`arm_${n}_fore`]) })).filter((a) => a.carriage));
+      rb = { flagMat, flags: all('flag'), lights: all('lights'), arms, work: 0, t: 0, hull: { half: 1.5, top: 2.4, low: 0.6, long: 3 }, tips: ARMS.map(() => ({ x: 0, y: 0, z: 0, k: 0, floor })) };
     } else if (own) {
       const bake = bakeAt(level, s.x, s.z), flagMat = createTankMaterial(shared, s.side, model.mask, null, { emblems });
       materials = [createTankMaterial(shared, s.side, model.mask), flagMat];
@@ -319,7 +336,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       pad.receiveShadow = true;
       group.add(pad);
     }
-    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu, pw, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, burst: FALL_BURSTS[s.kind]?.more.length ?? 0, falling: false, fell: false } : null, movers: [] };
+    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu, pw, rb, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, burst: FALL_BURSTS[s.kind]?.more.length ?? 0, falling: false, fell: false } : null, movers: [] };
     if (stage) it.unmove = stage.addMover(lod);
     return it;
   }
@@ -330,7 +347,8 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     if (it.unmove) { it.unmove(); it.unmove = null; }
     for (const m of it.casters) { m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
     // What goes on moving keeps its live shadow: a turret's head, a flag, a crane.
-    it.movers = (it.tu ? it.tu.heads : it.ws ? [...it.ws.flags, ...it.ws.arms] : it.pw ? [...it.pw.flags, ...[...it.pw.bridge, ...it.pw.trolley].map((k) => k.m)] : []).map((m) => stage.addMover(m));
+    it.movers = (it.tu ? it.tu.heads : it.ws ? [...it.ws.flags, ...it.ws.arms] : it.pw ? [...it.pw.flags, ...[...it.pw.bridge, ...it.pw.trolley].map((k) => k.m)]
+      : it.rb ? [...it.rb.flags, ...it.rb.arms.flatMap((a) => [a.carriage, a.upper, a.fore]).filter(Boolean).map((k) => k.m)] : []).map((m) => stage.addMover(m));
     stage.invalidateShadow();
   }
 
@@ -441,6 +459,41 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     lampList.push({ ...worldOf(lamp, s, it.floor), level: lampPulse(dustTime, s.id) });
   }
 
+  const _q = new THREE.Quaternion(), _x = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
+  /** A repair bay's lights, flag and welding arms (see the header): `unit` the unit on it being mended (or null). */
+  function bayFrame(it, s, dt, unit) {
+    const b = it.rb, works = !s.ruin && s.built >= 1 && s.powered === true && !s.memory;
+    for (const m of b.lights) m.visible = works;
+    for (const m of b.flags) {
+      m.visible = !s.ruin;
+      if (!s.memory) m.quaternion.setFromAxisAngle(_up, flagSwing(dustTime, s.id)).multiply(m.userData.q0);
+    }
+    const want = unit && works ? 1 : unit && !s.ruin ? b.work : 0; // without power the arms hang where they are
+    if (works || !unit) b.work += Math.max(-dt / ARM_EASE, Math.min(dt / ARM_EASE, want - b.work));
+    if (works && unit) b.t += dt;
+    if (unit) { const d = HULL_DIMS[unit.kind] ?? HULL_DIMS.light; b.hull.half = Math.min(2, d.W / 2); b.hull.top = d.H + 1.0; b.hull.low = 0.5; b.hull.long = d.L / 2; }
+    let n = 0;
+    for (const a of b.arms) {
+      const p = armPose(a.name, b.t, b.work, b.hull, works);
+      a.carriage.m.position.set(a.carriage.at.x + p.x, a.carriage.at.y, a.carriage.at.z);
+      if (a.upper) {
+        a.upper.m.position.set(a.upper.at.x + p.x, a.upper.at.y, a.upper.at.z);
+        a.upper.m.quaternion.copy(_q.setFromAxisAngle(_x, p.upper)).multiply(a.upper.m.userData.q0);
+      }
+      if (a.fore && a.upper) {
+        _d.copy(a.fore.at).sub(a.upper.at).applyAxisAngle(_x, p.upper);
+        a.fore.m.position.set(a.upper.at.x + p.x + _d.x, a.upper.at.y + _d.y, a.upper.at.z + _d.z);
+        a.fore.m.quaternion.copy(_q.setFromAxisAngle(_x, p.upper + p.fore)).multiply(a.fore.m.userData.q0);
+      }
+      if (p.spark > 0 && n < b.tips.length && it.lod.getCurrentLevel() === 0 && a.carriage.m.parent === it.lod.levels[0].object) { // the near model's torches only, once each
+        const w = b.tips[n++], c = Math.cos(s.heading), sn = Math.sin(s.heading);
+        w.x = s.x + p.tip[0] * c - p.tip[2] * sn; w.z = s.z + p.tip[0] * sn + p.tip[2] * c; w.y = it.floor + p.tip[1]; w.k = p.spark; w.floor = it.floor;
+        bayWelds.push(w);
+      }
+    }
+    b.moving = b.work > 0 && b.work < 1 || (works && !!unit);
+  }
+
   const angleStep = (from, to, max) => {
     const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
     return Math.abs(d) <= max ? to : from + Math.sign(d) * max;
@@ -548,13 +601,17 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         if (it.fall?.fell) return true;
         if (it.pw?.doors.some((d) => d.open !== d.want && d.want !== undefined)) return true;
         if (it.ws && (it.ws.yard.visible || it.ws.doors.some((d) => d.open !== d.want && d.want !== undefined))) return true;
+        if (it.rb?.moving) return true;
       }
       return false;
     },
-    /** The known structures [{id, side, kind, x, z, heading, hp, built, ruin, level, upgrade, length, width, height}]; `selectedId` gets the outline; `dt` seconds for the dust; `doors` Map id -> [build, repair] wanted (a Workshop's roller doors). */
-    update(list, selectedId = null, dt = 0, doors = null) {
+    /**
+     * The known structures [{id, side, kind, x, z, heading, hp, built, ruin, level, upgrade, length, width, height}]; `selectedId` gets the outline; `dt` seconds for the dust;
+     * `doors` Map id -> [build, repair] wanted (a Workshop's roller doors); `units` the units the side sees (a repair bay's arms work on the one mended on it).
+     */
+    update(list, selectedId = null, dt = 0, doors = null, units = null) {
       dustTime += dt;
-      bursts.length = chimneys.length = lampList.length = 0;
+      bursts.length = chimneys.length = lampList.length = bayWelds.length = 0;
       const keep = new Set();
       for (const s of list) {
         keep.add(s.id);
@@ -587,6 +644,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         if (it.ws) workshop(it, s, dt, doors?.get(s.id));
         if (it.tu) turretHead(it, s, dt);
         if (it.pw) powerFrame(it, s, dt, doors?.get(s.id), own ? f : null);
+        if (it.rb) bayFrame(it, s, dt, units?.find((u) => u.repair?.phase === 'fix' && u.repair.building === s.id && u.hp > 0) ?? null);
         // Dust at the foot while it is built (or round the yard while a Workshop is upgraded).
         const yardDust = !!it.ws?.yard.visible;
         it.dust.visible = (!s.ruin && !done) || yardDust;
@@ -608,6 +666,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
      * combat view, the green lamps for `camera`. */
     dress(combat, camera) {
       combat.setChimneys(chimneys);
+      combat.setBayWelds?.(bayWelds); // the repair bays' torches (issue #242)
       for (const s of bursts) combat.collapse(s);
       lamps?.update(lampList, camera);
     },

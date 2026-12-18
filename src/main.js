@@ -166,12 +166,12 @@ import { createHud } from './ui/hud.js';
 import { installHelp } from './ui/help.js';
 import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
-import { createOptionsBar, withPower } from './ui/options_bar.js';
+import { createOptionsBar, setBays, withPower } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createMuleHud } from './ui/mule_hud.js';
 import { createOpening, createPowerSampler, muleCounts, pickMule } from './ui/mule_ui.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
-import { orderRepair } from './sim/repair.js';
+import { orderRepair, orderUpgradeMule } from './sim/repair.js';
 import { orderDeploy } from './sim/artillery.js';
 import { createHealthBars, unitBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { createUnitSymbols } from './ui/unit_symbols.js';
@@ -955,6 +955,7 @@ async function main() {
         if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
         else if (id === 'auto' && o) play.auto(o.ids, !o.on);
         else if (id === 'repair' && o) play.repair(o.ids);
+        else if (id === 'upgradeMule' && o && play.upgradeMule) play.upgradeMule(o.ids); // issue #242
         requestRender();
       },
     });
@@ -986,6 +987,7 @@ async function main() {
       onToggle(id, ids, on) {
         if (id === 'auto') play.auto(ids, on);
         else if (id === 'repair') play.repair(ids);
+        else if (id === 'upgradeMule' && play.upgradeMule) play.upgradeMule(ids); // issue #242
         else if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
         else if (id === 'deploy' && play.deploy) play.deploy(ids, on);
         else if (id === 'buyAir' && play.buyAir) play.buyAir(ids[0]); // issue #265
@@ -1543,7 +1545,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanks.update(drawn, alpha, view);
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       tanks.setWrecks(wrecksShown());
-      build.frame(dt, play.buildMode, doorWanted(shown, doors)); // the buildings, placement mode (its screen is play.env), the sheet
+      build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
       const foes = match.result ? null : memory.cables;
       if (match.power !== cablePower || foes !== cablesKnown) { // power.js: a new object when a cable or its current changed
@@ -1570,6 +1572,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, build.known), build.known); // story 11: the Workshop left once an HQ fell
         play.hud.update(hudArgs);
       }
+      setBays(match.structures.some((s) => s.side === side && s.kind === 'repairBay' && !s.ruin && s.built >= 1)); // issue #242: Repair and the Mule's Upgrade need one
       if (play.optionsBar) {
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
@@ -1703,9 +1706,16 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake();
       return result;
     },
-    /** The options bar's Repair: the damaged tanks `ids` go to the repair door (sim/repair.js orderRepair). */
+    /** The options bar's Repair: the damaged tanks `ids` go to a repair bay (sim/repair.js orderRepair). */
     repair(ids) {
       const result = orderRepair(match, side, ids);
+      cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** The options bar's Upgrade on a Mule (issue #242): the Mules `ids` go to a repair bay to be upgraded (sim/repair.js orderUpgradeMule). */
+    upgradeMule(ids) {
+      const result = orderUpgradeMule(match, side, ids);
       cues.fire(result.ok ? 'move' : 'refused');
       if (result.ok) wake();
       return result;

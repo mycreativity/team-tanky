@@ -40,7 +40,8 @@
 //   {type: 'upgrade'}              the sender's side upgrades its Workshop: to level 2, or at level 2 the Rocket rack to level 3 (story 01)
 //                                  (src/sim/structures.js orderUpgrade; no fields: a side has one Workshop). Refused 'invalid' | 'max' |
 //                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
-//   {type: 'deploy', ids, on}      the sender's Scorpions `ids` unfold (`on` true) or fold (false) (artillery.js orderDeploy)
+//   {type: 'deploy', ids, on}      the sender's Scorpions or Mantises `ids` unfold (`on` true) or fold (false) (deploy.js orderDeploy)
+//   {type: 'upgradeMule', ids}     the sender's Mules `ids` go to a repair bay to be upgraded (issue #242, repair.js orderUpgradeMule)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -95,6 +96,8 @@
 //       no x or z: there is no point to mark). 'locked': no finished building that makes the kind (the HQ, or a Workshop of its level).
 //   {type: 'refused', reason, upgrade}
 //       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop', `reason` 'invalid' | 'max' | 'money' (no point either).
+//   {type: 'refused', reason, repair: true} | {type: 'refused', reason, upgradeMule: true}
+//       A repair order refused 'bay' (the side has no repair bay), or a Mule upgrade refused (orderUpgradeMule's reason), issue #242.
 //   {type: 'refused', reason, place, x, z, dir}
 //       A building order the match refused (orderBuild): `place` the kind, `reason` one of orderBuild's or canPlace's
 //       (src/sim/jobs.js, structures.js), x, z and dir as ordered, so the page shows it at the spot.
@@ -112,13 +115,15 @@
 //            salvage door: in and out), seconds since the door began to open, when it starts to close, the door's index
 //            (src/sim/doors.js) and hid (bit 1 tank, bit 2 its load: wholly inside, not drawn) (src/sim/build.js; the door state comes from it),
 //            building 0 for the HQ's doors, else the id of the Workshop whose door it passes (story 06),
-//            repair 0 or [phase, k]: on a trip to the repair door (src/sim/repair.js), phase 0 going / waiting
-//            (k its place in the queue, 0 the next), 1 in the door (mending: hp is the progress), 2 driving out),
+//            repair 0 or [phase, k, building, share, upgrade]: on a trip to a repair bay (src/sim/repair.js), phase 0 going / waiting
+//            (k its place in the queue, 0 the next), 1 rolling in, 2 rolling off, 3 on the bay (mending: hp is the progress), 4 driving to a
+//            spot to stop; building the bay's id, share 0..1 of a running Mule upgrade, upgrade 1 for a Mule sent to be upgraded (issue #242),
 //            then (story 01, appended) deploy 0 packed | 1 unfolding | 2 unfolded | 3 folding and unfold 0..1 (the Scorpion's legs
 //            and pod, src/sim/artillery.js; 0 and 0 for every other kind), then (Task 9, appended) serial: the unit number on its
 //            plates (tank.serial: the shown tactical number 10..99 since #111, offset per match by unitNumber in
 //            src/sim/unit_numbers.js, wrapping after 90 units of a side; 0 none), then (issue #169, appended) rank 0..3 (src/sim/rank.js: own units
-//            and seen enemy units only, as every field here; a fog-memory ghost carries 0)
+//            and seen enemy units only, as every field here; a fog-memory ghost carries 0), then (issue #242, appended) upgraded 1 for an
+//            upgraded Mule (it may build turrets), else 0
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null[, jobs]}}; `jobs` (issue #236, a Mule's, in
 //            the order it works them) [{type: 'build' | 'continue' | 'cable' | 'mend', state: 'wait' | 'go' | 'lay' | 'work', wait: null | 'money' |
 //            'needs' | 'power' | 'blocked', structure: id | null, kind}], absent without a job
@@ -126,9 +131,11 @@
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
 //            target and whether the tank sees it (combat.js; the ring is dashed while false); a Scorpion's also
 //            `reload` (seconds left, 1/100) and `wait` (why a deployed one holds its fire: 'none' nothing in range, 'fast' only
-//            fast drivers in range, else null; issue #231): own only, never the enemy's (it would tell what it sees)
+//            fast drivers in range, else null; issue #231): own only, never the enemy's (it would tell what it sees); a Mantis's
+//            `rockets` (ready) and `rearm` (seconds to the next, 1/100; issue #246)
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
-//   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash, lob] (lob: 1 for a Beetle shell lobbed over cover, else 0) per shell in flight: it
+//   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash, lob, aa] (lob: 1 for a Beetle shell lobbed over cover, else 0; aa: 1 for
+//            a Mantis interceptor, issue #246; a shell it destroys leaves the list early, with an 'intercept' event) per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
 //   soot     [x, z, r] per permanent explosion mark (src/sim/hq.js addSoot), rounded to 1/1000; the
 //            'soot' event passes through roundDeep
@@ -180,7 +187,7 @@
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
-import { isKind } from '../sim/kinds.js';
+import { isAntiAir, isKind } from '../sim/kinds.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
@@ -292,6 +299,8 @@ export function parseClientMessage(text) {
       return { type: 'upgrade' };
     case 'deploy':
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'deploy', ids: [...m.ids], on: m.on } : null;
+    case 'upgradeMule':
+      return validIds(m.ids) ? { type: 'upgradeMule', ids: [...m.ids] } : null;
     default:
       return null;
   }
@@ -306,10 +315,10 @@ function coord(v) {
 }
 
 /** The tuple of a live tank. */
-const PHASES = ['go', 'in', 'out'];
+const PHASES = ['go', 'in', 'out', 'fix', 'park']; // issue #242: 'fix' and 'park' appended, the old indices keep their meaning
 
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k, t.repair.building ?? 0, r3(t.repair.share ?? 0), t.repair.upgrade ? 1 : 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0, t.upgraded ? 1 : 0];
 }
 
 /** What the page needs of a Mule's job (jobs.js): {type, state, wait, structure, kind}; the way, the cable and the money stay on the server. */
@@ -328,7 +337,8 @@ function routesOf(match, side) {
       path: t.path ? thin(t.path).map((p) => ({ x: r2(p.x), z: r2(p.z) })) : null,
       target: t.target ?? null,
       sight: t.sight ?? null,
-      ...(t.wantDeploy !== undefined && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
+      ...(t.wantDeploy !== undefined && !isAntiAir(t.kind) && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
+      ...(isAntiAir(t.kind) && { rockets: t.rockets ?? 0, rearm: r2(Math.max(0, t.rearm ?? 0)) }), // a Mantis (issue #246): rockets ready, seconds to the next
       ...(t.jobs?.length && { jobs: t.jobs.map(jobTuple) }), // a Mule's jobs (issue #236): the Mule button, "paused", the hints
     };
   }
@@ -344,7 +354,7 @@ function thin(path) {
 }
 
 function shellTuple(s) {
-  return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0), s.lob ? 1 : 0];
+  return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0), s.lob ? 1 : 0, s.aa ? 1 : 0];
 }
 
 /** The shells in flight the `side` may see: either end in its vision, none of a hidden unit shooter (src/sim/vision.js shellVisibleTo, #167). */
@@ -575,14 +585,14 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair, deploy, unfold, serial, rank} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair, deploy, unfold, serial, rank, upgraded} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
 export function decodeTank(a) {
   const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0, building: a[11][4] || null } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0 } : null, deploy: a[13] ?? 0, unfold: a[14] ?? 0, serial: a[15] ?? 0, rank: a[16] ?? 0 };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0, building: a[11][4] || null } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0, building: a[12][2] || null, share: a[12][3] ?? 0, upgrade: a[12][4] === 1 } : null, deploy: a[13] ?? 0, unfold: a[14] ?? 0, serial: a[15] ?? 0, rank: a[16] ?? 0, upgraded: a[17] === 1 };
 }
 
 function decodeShell(a) {
-  return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8], arc: a[9] ?? 0, splash: a[10] ?? 0, lob: a[11] === 1 };
+  return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8], arc: a[9] ?? 0, splash: a[10] ?? 0, lob: a[11] === 1, aa: a[12] === 1 };
 }
 
 const decodeWreck = (a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6] });

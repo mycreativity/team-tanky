@@ -30,6 +30,7 @@ import { sampleHeight } from '../world/level.js';
 import { shellAt } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
+const ROCKET_ARC = 0.04; // the interceptor's small arc: drawn as a rocket with a smoke trail (combat_view.js); never a target itself (`aa`)
 const _p = {};
 
 /** True for a shell a Mantis may shoot at (see the header): an arc, not one of its own rockets, not destroyed yet. */
@@ -107,13 +108,13 @@ function launch(match, t, s, p, rule) {
   turnTurret(t, Math.atan2(p.z - t.z, p.x - t.x), rule.turretRate * 4); // the launcher swings round at once: it launches upwards, the rocket turns in flight
   const from = muzzleOf(match, t, rule), t0 = match.time + SIM_DT, flight = Math.max(SIM_DT, p.at - t0);
   const kill = match.rng() < rule.hitChance;
-  const rocket = { id: match.nextId++, from, to: { x: p.x, y: p.y, z: p.z }, t0, flight, hit: false, aa: true, kill, shooter: t.id, target: s.id, damage: 0, crater: 0, arc: 0, splash: 0, splashShare: 0, side: t.side };
+  const rocket = { id: match.nextId++, from, to: { x: p.x, y: p.y, z: p.z }, t0, flight, hit: false, aa: true, kill, shooter: t.id, target: s.id, damage: 0, crater: 0, arc: ROCKET_ARC, splash: 0, splashShare: 0, side: t.side };
   match.shells.push(rocket);
   s.engaged = rocket.id;
   t.rockets--; t.aaGap = rule.launchGap;
   if (t.rockets < rule.rockets && !(t.rearm > EPS && t.rearm < rule.rearm)) t.rearm = rule.rearm;
   t.revealUntil = match.time + SIM_DT + revealTimeOf(t.kind);
-  match.events.push({ type: 'shot', id: t.id, shell: rocket.id, target: s.id, x: from.x, y: from.y, z: from.z, to: { ...rocket.to }, flight, arc: 0, aa: true });
+  match.events.push({ type: 'shot', id: t.id, shell: rocket.id, aims: s.id, x: from.x, y: from.y, z: from.z, to: { ...rocket.to }, flight, arc: ROCKET_ARC, aa: true });
 }
 
 /** A Mantis rocket arrives (combat.js land): the shell it flew at is destroyed when it drew a hit and still flies; else that shell is free again. */
