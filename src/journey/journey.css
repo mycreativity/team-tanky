@@ -63,7 +63,12 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 [data-journey-ui] [hidden] { display: none !important; }
 
 /* Two layers in a screen: pictures run on to the edge of the glass; what can be tapped or read stays inside the safe edges. */
-[data-route="hangar"] { --strip-top: 84px; } /* under the parts and the player */
+/* The strip (J00c) never covers a title (#283 review): titles sit top left, so it stands in the top right corner; in the hangar under the parts and
+   the player; on the name question at the foot; on a unit's page, whose corner holds the parts, in the free middle between the back button and the parts. */
+[data-route] .j-strip { left: auto; right: calc(var(--safe-r) + 12px); translate: none; }
+[data-route="hangar"] { --strip-top: 84px; }
+[data-route="name"] .j-strip { top: auto; bottom: calc(var(--safe-b) + 12px); } /* the question runs across the top on a small phone */
+[data-route]:is([data-route="unit"], [data-route="unit_buy"]) .j-strip { left: 50%; right: auto; translate: -50% 0; }
 .j-safe { position: absolute; inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
 
 /* A sheet over the hangar: the scrim covers everything of the hangar's own, the buttons and the figure too (J03e). */
