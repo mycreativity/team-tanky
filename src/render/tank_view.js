@@ -191,9 +191,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
-const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 },
-  atgm: { L: 4.75, W: 2.0, H: 1.0, gun: 1.8 }, // the Viper (#262): hull -2.3..2.4 m, the launcher folded over the rear deck
-};
+const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, atgm: { L: 4.75, W: 2.0, H: 1.0, gun: 1.8 } }; // the Viper (#262): hull -2.3..2.4 m, the launcher folded over the rear deck
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3), and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames(lod3 = LOD3) {

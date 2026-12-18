@@ -341,6 +341,59 @@
       }
     },
     {
+      "name": "shot_missile",
+      "when": "shot by a Viper (#262): a guided missile leaving its tube, a sharp hiss that rises to a whoosh",
+      "category": "shot",
+      "bus": "effects",
+      "gain": 0.55,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Missile launch: the rocket launch pitched up and thinned to a hiss, over its own low tail pitched down for the whoosh (craigsmith)",
+          "max": 1.8,
+          "fade": 0.35,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs675587",
+                  "at": 3.34,
+                  "len": 1.8,
+                  "af": "asetrate=52000,aresample=44100,highpass=f=1400"
+                },
+                {
+                  "src": "fs675587",
+                  "at": 3.5,
+                  "len": 1.6,
+                  "gain": -6,
+                  "delay": 0.12,
+                  "af": "asetrate=33000,aresample=44100,lowpass=f=2600"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs675587",
+                  "at": 7.74,
+                  "len": 1.8,
+                  "af": "asetrate=54000,aresample=44100,highpass=f=1500"
+                },
+                {
+                  "src": "fs675587",
+                  "at": 7.9,
+                  "len": 1.6,
+                  "gain": -6,
+                  "delay": 0.12,
+                  "af": "asetrate=34000,aresample=44100,lowpass=f=2600"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "shot_mortar",
       "when": "shot by a mortar truck (Beetle): a round leaving its tube",
       "category": "shot",

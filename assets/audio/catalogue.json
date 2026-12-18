@@ -170,6 +170,54 @@
       ]
     },
     {
+      "id": "shot.missile.a1",
+      "name": "Shot, missile (Viper): Missile launch: the rocket launch pitched up and thinned to a hiss, over its own low tail pitched down for the whoosh (craigsmith) (variant 1)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_missile",
+      "candidate": "a",
+      "file": "shot_missile_a1.m4a",
+      "duration": 1.76,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a Viper (#262): a guided missile leaving its tube, a sharp hiss that rises to a whoosh"
+      ],
+      "source": [
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
+      "id": "shot.missile.a2",
+      "name": "Shot, missile (Viper): Missile launch: the rocket launch pitched up and thinned to a hiss, over its own low tail pitched down for the whoosh (craigsmith) (variant 2)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_missile",
+      "candidate": "a",
+      "file": "shot_missile_a2.m4a",
+      "duration": 1.77,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a Viper (#262): a guided missile leaving its tube, a sharp hiss that rises to a whoosh"
+      ],
+      "source": [
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
       "id": "shot.mortar.a1",
       "name": "Shot, Beetle: Mortar: a hollow thunk, the cannon pitched far down and muffled over a knock in a tube (qubodup, craigsmith) (variant 1)",
       "group": "Combat",

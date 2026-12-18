@@ -1,0 +1,155 @@
+// Issue #262: the Viper (unit id atgm, src/sim/atgm.js; wiki Spec-2026-12-17-viper-and-kestrel-design): it sets up when it stands, fires only set
+// up, hides while set up, picks heavy then medium armour by itself, its missile misses when it dies, a move waits for its missile, and the missile
+// row of the damage table touches no other unit.
+import './helpers/old_opening.js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { RULES, damageFactor, stealthOfUnit } from '../src/sim/rules.js';
+import { KINDS, UNIT_KINDS, WEAPONS, isAmbush, weaponOf } from '../src/sim/kinds.js';
+import { createTank, SIM_DT } from '../src/sim/drive.js';
+import { orderMove, stepMatch } from '../src/sim/match.js';
+import { orderAttack, matchBusy } from '../src/sim/combat.js';
+import { seesTank } from '../src/sim/vision.js';
+import { encodeSnap, decodeTank } from '../src/net/protocol.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
+
+const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance counts
+const nav = buildNavGrid(level);
+
+/** A match with a Viper of side 0 at (100, 100) and the given enemies [{kind, x, z}] of side 1; the HQs far away. */
+function field(enemies = [], viper = { x: 100, z: 100 }) {
+  const m = hqMatch(level, nav, { mode: 'sandbox', seed: 5, scrap: false });
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
+  let id = 500;
+  const v = createTank({ id: id++, side: 0, kind: 'atgm', x: viper.x, z: viper.z });
+  m.tanks = [v, ...enemies.map((e) => createTank({ id: id++, side: 1, kind: e.kind, x: e.x, z: e.z, heading: Math.PI }))];
+  return { m, v, foes: m.tanks.slice(1) };
+}
+const run = (m, s, until = () => false) => { for (let i = 0; i < Math.round(s / SIM_DT); i++) { stepMatch(m); if (until()) return true; } return false; };
+const shots = (m, id) => m.events.filter((e) => e.type === 'shot' && e.id === id);
+
+test('the Viper is a workshop unit of level 1 with its own missile row and the numbers of the design page', () => {
+  assert.equal(KINDS.atgm.buyAt, 'workshop'); assert.equal(KINDS.atgm.needLevel, 1); assert.equal(KINDS.atgm.armour, 'light');
+  assert.ok(isAmbush('atgm') && !UNIT_KINDS.filter((k) => k !== 'atgm').some(isAmbush));
+  const r = RULES.atgm;
+  assert.deepEqual([RULES.cost.atgm, RULES.buildTime.atgm, r.hp, r.speedFactor, RULES.vision.atgm, r.range, r.damage, r.reload, r.shellSpeed, r.setupTime, r.hiddenStealth, r.revealTime],
+    [120000, 8, 60, 1.1, 50, 70, 100, 10, 45, 5, 0.4, 4]);
+  assert.deepEqual(RULES.damageTable.missile, { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 });
+  assert.ok(WEAPONS.includes('missile'));
+  for (const k of UNIT_KINDS) if (k !== 'atgm') assert.notEqual(weaponOf(k), 'missile', `${k} does not fire missiles`);
+  assert.equal(damageFactor('missile', 'heavy') * r.damage, 100, 'a Bison takes 100'); assert.equal(damageFactor('missile', 'medium') * r.damage, 50, 'a Jackal 50');
+});
+
+test('standing, it sets up in setupTime s and fires only then; a Bison in range is shot at once it is set up', () => {
+  const { m, v, foes } = field([{ kind: 'heavy', x: 160, z: 100 }]);
+  foes[0].reload = 1e9; // the Bison holds its fire: this test is about the Viper
+  run(m, RULES.atgm.setupTime - 0.5);
+  assert.equal(v.deploy, 1); assert.ok(v.unfold > 0.85 && v.unfold < 1, `unfold ${v.unfold}`);
+  assert.equal(shots(m, v.id).length, 0, 'no shot while setting up');
+  run(m, 1);
+  assert.equal(v.deploy, 2); assert.equal(v.unfold, 1);
+  assert.equal(shots(m, v.id).length, 1, 'one missile once set up');
+  const s = m.shells.find((k) => k.shooter === v.id);
+  assert.ok(s.missile && s.wire && s.arc > 0, 'a missile on a wire, on a low arc (a Mantis may stop it)');
+  assert.equal(v.wire, s.id);
+  assert.ok(s.flight > 1 && s.flight < 1.7, `in the air ${s.flight} s (60 m at 45 m/s)`);
+  const hp = foes[0].hp;
+  run(m, 1.6);
+  if (s.hit) assert.equal(hp - foes[0].hp, 100, 'a hit takes 100 off a Bison');
+  assert.equal(v.wire, null);
+});
+
+test('by itself it fires at heavy, then medium armour; never at a light unit or a building unless ordered', () => {
+  const { m, v, foes } = field([{ kind: 'buggy', x: 130, z: 100 }, { kind: 'light', x: 150, z: 108 }, { kind: 'heavy', x: 165, z: 96 }]);
+  for (const f of foes) f.reload = 1e9;
+  run(m, RULES.atgm.setupTime + 0.5);
+  assert.equal(shots(m, v.id)[0]?.target, foes[2].id, 'the Bison first, though the Hare and the Jackal are nearer');
+  const lone = field([{ kind: 'buggy', x: 130, z: 100 }]);
+  lone.foes[0].reload = 1e9;
+  run(lone.m, RULES.atgm.setupTime + RULES.atgm.reload + 1);
+  assert.equal(shots(lone.m, lone.v.id).length, 0, 'a lone Hare does not give it away');
+  assert.equal(lone.v.pick, null, 'and it does not chase it');
+  assert.equal(orderAttack(lone.m, 0, [lone.v.id], lone.foes[0].id).ok, true);
+  run(lone.m, 1);
+  assert.equal(shots(lone.m, lone.v.id).length, 1, 'ordered, it fires at the Hare');
+});
+
+test('set up it is hidden: an enemy sees it only within hiddenStealth of its vision, and for revealTime s after a shot', () => {
+  const R = RULES.vision.buggy, near = 0.35 * R, far = 0.5 * R;
+  for (const [d, seen] of [[far, false], [near, true]]) {
+    const { m, v } = field([{ kind: 'buggy', x: 100 + d, z: 100 }]);
+    m.tanks[1].reload = 1e9;
+    assert.equal(seesTank(m, 1, v), true, `driving or setting up it is seen at ${d} m`);
+    run(m, RULES.atgm.setupTime + 0.2);
+    assert.equal(v.deploy, 2);
+    assert.equal(stealthOfUnit(v), RULES.atgm.hiddenStealth);
+    Object.assign(m.tanks[1], { x: 100 + d, z: 100, path: null, pick: null, speed: 0 }); // (the Hare went for it while it was still seen)
+    assert.equal(seesTank(m, 1, v), seen, `set up, at ${d} m: ${seen ? 'seen' : 'hidden'}`);
+    if (!seen) { // nor sent to the enemy's page
+      const snap = encodeSnap(m, [], 0, 1);
+      assert.ok(!snap.tanks.some((a) => decodeTank(a).id === v.id), 'not on the enemy\'s wire');
+    }
+  }
+  const { m, v, foes } = field([{ kind: 'buggy', x: 100, z: 100 + far }, { kind: 'heavy', x: 165, z: 100 }]);
+  for (const f of foes) { f.reload = 1e9; f.skipPick[v.id] = Infinity; } // they hold still: only what they see counts
+  run(m, RULES.atgm.setupTime + 0.2, () => shots(m, v.id).length > 0);
+  Object.assign(foes[0], { x: 100, z: 100 + far, path: null, pick: null, speed: 0 });
+  assert.equal(seesTank(m, 1, v), true, 'a shot reveals it');
+  run(m, RULES.atgm.revealTime + 0.2);
+  assert.equal(seesTank(m, 1, v), false, `hidden again ${RULES.atgm.revealTime} s later`);
+});
+
+test('a move folds it first (foldTime s), waits while its missile flies, and it drives once folded', () => {
+  const { m, v, foes } = field([{ kind: 'heavy', x: 168, z: 100 }]);
+  foes[0].reload = 1e9;
+  run(m, RULES.atgm.setupTime + 1, () => shots(m, v.id).length > 0);
+  assert.ok(v.wire !== null, 'a missile in the air');
+  orderMove(m, 0, [v.id], 60, 140);
+  stepMatch(m);
+  assert.equal(v.deploy, 2, 'still set up: the move waits for the missile'); assert.equal(v.speed, 0);
+  run(m, 2, () => v.wire === null);
+  stepMatch(m);
+  assert.equal(v.deploy, 3, 'folding once the missile has landed');
+  const x = v.x, z = v.z;
+  run(m, RULES.atgm.foldTime - 0.2);
+  assert.equal(Math.hypot(v.x - x, v.z - z), 0, 'it does not drive while folding');
+  run(m, 2);
+  assert.equal(v.deploy, 0); assert.ok(Math.hypot(v.x - x, v.z - z) > 1, 'it drives once folded');
+});
+
+test('the wire: a missile in the air misses when its Viper is destroyed, and falls where it was', () => {
+  const { m, v, foes } = field([{ kind: 'heavy', x: 168, z: 100 }]);
+  foes[0].reload = 1e9;
+  run(m, RULES.atgm.setupTime + 1, () => shots(m, v.id).length > 0);
+  const s = m.shells.find((k) => k.shooter === v.id), hp = foes[0].hp;
+  s.hit = true; // whatever it drew
+  v.hp = 0.5; // the next hit kills it
+  m.shells.push({ id: m.nextId++, from: { x: 100, y: 3, z: 100 }, to: { x: 100, y: 2.8, z: 100 }, t0: m.time, flight: SIM_DT, hit: true, shooter: foes[0].id, target: v.id, damage: 50, crater: 1, arc: 0, splash: 0, splashShare: 0, buildingShare: 1, weapon: 'ap', friendly: 0, side: 1 });
+  run(m, 0.2);
+  assert.ok(!m.tanks.some((t) => t.id === v.id), 'the Viper is destroyed');
+  assert.equal(s.hit, false); assert.ok(s.cut);
+  run(m, 2);
+  assert.equal(foes[0].hp, hp, 'the Bison takes nothing');
+  assert.ok(m.events.some((e) => e.type === 'miss' && e.shell === s.id));
+});
+
+test('the match sleeps with a Viper set up and nothing to fire at; it is busy while it sets up', () => {
+  const { m, v } = field([]);
+  m.mode = 'sandbox';
+  stepMatch(m);
+  assert.equal(matchBusy(m), true, 'setting up');
+  run(m, RULES.atgm.setupTime + 0.5);
+  assert.equal(v.deploy, 2);
+  assert.equal(matchBusy(m), false, 'set up, still');
+});
+
+test('the same seed gives the same fight', () => {
+  const fight = () => {
+    const { m } = field([{ kind: 'heavy', x: 165, z: 100 }, { kind: 'heavy', x: 160, z: 110 }]);
+    run(m, 40);
+    return JSON.stringify(m.tanks.map((t) => [t.id, t.hp, t.x, t.z]));
+  };
+  assert.equal(fight(), fight());
+});

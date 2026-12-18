@@ -609,6 +609,7 @@ export function stepCombat(match) {
 
 /** A shell lands (see the header); a target it destroys goes on `dead`; a splash shell then blasts round the landing point. */
 function land(match, s, dead) {
+  if (s.wire) { const v = liveTank(match, s.shooter); if (v && v.wire === s.id) v.wire = null; } // a Viper's missile is down: its wire is free (atgm.js)
   landOne(match, s, dead);
   if (!(s.splash > 0)) return;
   const done = blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead, s.buildingShare ?? 1, s.weapon, s.friendly);

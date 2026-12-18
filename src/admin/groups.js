@@ -339,7 +339,7 @@ const AIR = {
 };
 for (const k of Object.keys(RULES.dragonfly)) EXPLAIN[`dragonfly.${k}`] = AIR[k] || TANK[k];
 Object.assign(EXPLAIN, {
-  'cost.atgm': `Price of a ${U.atgm}. Higher: fewer ambushes; lower: a cheap answer to every heavy tank.`,
+  'cost.atgm': `Price of a ${U.atgm}. Higher: fewer ambushes; lower: a cheap answer to every Bison.`,
   'buildTime.atgm': `Seconds a Workshop needs to build one ${U.atgm}. Higher: slower; lower: faster.`,
   'vision.atgm': `Metres round a ${U.atgm} that its side can see. Its range (70) is longer: it needs a scout or the target's own approach to fire at full range.`,
   'cost.dragonfly': `Price of a ${U.dragonfly} (trial, sandbox only), bought at a free Airbase. Higher: a dearer strike.`,
