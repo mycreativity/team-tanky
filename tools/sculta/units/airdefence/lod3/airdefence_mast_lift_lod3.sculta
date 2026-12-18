@@ -1,0 +1,2 @@
+# The Mantis' radar cylinder (#246), far: the node mast_lift.
+p5_barrel = box(1.53, 0.13, 0.13, at=(0.765, 0, 0)) | mat("p5_steel", color=(0.28, 0.29, 0.30))

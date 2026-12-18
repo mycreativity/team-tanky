@@ -43,6 +43,7 @@ const hidden = (t) => inDoor(t); // a tank in a door cannot be ordered
 
 /** The repair door tank `t` uses (see the header): {p (the plane), rec (the building's build record), id (the structure's), door}, or null when it has none. */
 function doorOf(match, t) {
+  if (KINDS[t.kind]?.air) return null; // a helicopter is not repaired in the trial (issue #265)
   const b = finishedOf(match, t.side, KINDS[t.kind].buyAt);
   if (!b) return null;
   const door = doorIndex(b.kind, 'repair');

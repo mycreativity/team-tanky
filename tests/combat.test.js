@@ -415,7 +415,7 @@ test('destroyed tank becomes a wreck that blocks the nav', (t) => {
   const events = run(m, 2);
   const destroyed = events.filter((e) => e.type === 'destroyed');
   assert.equal(destroyed.length, 1);
-  assert.deepEqual(m.wrecks, [{ id: b.id, side: 1, kind: 'light', x: 230, z: 141, heading: 2, turret: b.turret }]);
+  assert.deepEqual(m.wrecks, [{ id: b.id, side: 1, kind: 'light', x: 230, z: 141, heading: 2, turret: b.turret, seen: [true, true] }]); // the killer saw it fall (#261)
   assert.deepEqual(m.tanks, [a], 'the wreck is no tank any more');
   const e = destroyed[0];
   assert.equal(e.id, b.id); assert.equal(e.side, 1); assert.equal(e.kind, 'light'); assert.equal(e.by, a.id);

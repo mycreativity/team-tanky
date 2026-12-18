@@ -1,0 +1,8 @@
+# The repair bay's arm (#242), near: the fore arm with the welding torch (the nodes arm_*_fore, about X at the elbow). As carriage.sculta; at rest
+# 25 degrees in. The torch's tip is 2.45 m from the elbow.
+p7_beam = loft([(-1.5, [(-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)]), (-0.45, [(-0.15, -0.15), (0.15, -0.15), (0.15, 0.15), (-0.15, 0.15)]), (-0.1, [(-0.15, -0.2), (0.15, -0.2), (0.15, 0.2), (-0.15, 0.2)])]) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p7_robot", color=(0.69, 0.54, 0.24))
+p5_wrist = cyl(0.14, 0.34, segs=10, axis="x", at=(0, 0, -1.58)) | smooth(40) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_hand = box(0.18, 0.2, 0.22, at=(0, 0, -1.78)) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_torch = revolve([(0, -2.45), (0.03, -2.45), (0.06, -2.3), (0.06, -2.06), (0.1, -2.0), (0.1, -1.86), (0, -1.86)], segs=8) | smooth(35) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p5_feeder = box(0.2, 0.26, 0.34, at=(0, 0.26, -0.62)) | bevel(vertical, 0.03) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_dress = tube([(0, 0.3, -0.8), (0, 0.34, -1.2), (0, 0.28, -1.7), (0, 0.06, -1.98)], r=0.035, segs=5) | smooth(60) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_dark", color=(0.10, 0.11, 0.11))

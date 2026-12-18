@@ -96,7 +96,7 @@ import { cableAction, cableAt } from '../ui/cable_tap.js';
 import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
 import { RULES } from '../sim/rules.js';
 import { KINDS } from '../sim/kinds.js';
-import { createRulesSync } from './rules_sync.js';
+import { createRulesSync, RULES_DEFAULTS } from './rules_sync.js';
 import { connectGame, defaultStorage } from './client.js';
 import { gameSocketUrl, isApp } from '../platform/app.js';
 import { appReload } from '../platform/live_update.js';
@@ -134,7 +134,7 @@ const AHEAD = 12; // metres in front of the own Mule (or the start point) the ou
 const POWER_EVERY = 0.15; // seconds between looks at what the cable of an outline depends on
 const NO_SHAPE = { length: 8, width: 8, height: 4 }; // a kind this page does not know (an older page): drawn as a box of this size
 
-const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
+const CLIENT_DEFAULTS = RULES_DEFAULTS; // taken once, before any published diff changes RULES (createOnline may run again; the journey's hangar may have applied one first)
 
 /**
  * @param {object} level

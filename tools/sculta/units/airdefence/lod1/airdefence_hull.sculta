@@ -1,0 +1,92 @@
+# The Mantis' truck (id airdefence, #246), near: the node hull, in the vehicle's frame (Z up, metres, the ground at z = 0, the front +X).
+# An 8 x 8 cab-over truck: the cab with framed windows, the generator behind it, the rear deck with a spare wheel and an electronics
+# cabinet under the folded radar. The radar's parts and the trailer are nodes (and files) of their own.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
+# ---- wheels: the tyre and its dished rim are one turned shape; the kit colours them by the distance from the axle ----
+def wheel(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, 0.28 * w), (0.91 * r, w / 2), (0.62 * r, w / 2), (0.28 * r, 0.1 * w), (0, 0.4 * w)], segs=12) | smooth(38) | rot(-90, 0, 0)
+_t = wheel(0.55, 0.48) | mat("p1_wheel", color=(0.17, 0.17, 0.16))
+wheels = inst(_t, at=[(4.5, 1.22, 0.55), (3.2, 1.22, 0.55), (0.7, 1.22, 0.55), (-0.55, 1.22, 0.55), (4.5, -1.22, 0.55), (3.2, -1.22, 0.55), (0.7, -1.22, 0.55), (-0.55, -1.22, 0.55)], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180), (0, 0, 180), (0, 0, 180)])
+# ---- frame ----
+p5_rails = [box(6.1, 0.14, 0.34, at=(2.0, y, 0.93)) for y in [-0.52, 0.52]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_cross = [box(0.14, 2.3, 0.2, at=(x, 0, 0.98)) for x in [1.42, -0.98]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_hitch = [box(0.2, 0.36, 0.26, at=(-1.12, 0, 0.9)), box(0.1, 0.1, 0.34, at=(-1.23, 0, 0.94))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# left between the axles: the fuel tank with its straps and cap; right: air bottles over a tool box
+p0_fuel = box(1.12, 0.56, 0.56, at=(1.95, 1.12, 0.76)) | bevel(all, 0.09) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_straps = [box(0.07, 0.6, 0.6, at=(x, 1.12, 0.76)) for x in [1.65, 2.25]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_cap = cyl(0.08, 0.1, segs=8, at=(1.95, 1.28, 1.06)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_toolbox = box(1.12, 0.5, 0.34, at=(1.95, -1.14, 0.63)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_bottles = [cyl(0.1, 1.1, segs=7, axis="x", at=(1.95, y, 0.92)) for y in [-1.25, -1.02]] | smooth(50) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# mudguards: the front pair of wheels under the cab, the rear pair under the deck, with flaps
+p0_guards = [slab_y([(5.12, 0.86), (4.98, 1.14), (2.74, 1.14), (2.6, 0.86), (2.57, 0.88), (2.71, 1.19), (5.01, 1.19), (5.15, 0.88)], y - 0.26, y + 0.26) for y in [-1.22, 1.22]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_guards_rear = [slab_y([(1.3, 0.84), (1.16, 1.14), (-1.0, 1.14), (-1.14, 0.84), (-1.17, 0.86), (-1.03, 1.19), (1.19, 1.19), (1.33, 0.86)], y - 0.26, y + 0.26) for y in [-1.22, 1.22]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_flaps = [box(0.03, 0.46, 0.4, at=(x, y, 0.68)) for (x, y) in [(2.57, -1.22), (2.57, 1.22), (-1.16, -1.22), (-1.16, 1.22)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_tail = [box(0.07, 0.34, 0.13, at=(-1.2, y, 1.04)) for y in [-1.2, 1.2]] | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
+# ---- the cab ----
+p0_cab = loft([(1.18, [(3.5, -1.42), (5.42, -1.42), (5.5, -1.34), (5.5, 1.34), (5.42, 1.42), (3.5, 1.42)]), (1.84, [(3.5, -1.42), (5.4, -1.42), (5.5, -1.32), (5.5, 1.32), (5.4, 1.42), (3.5, 1.42)]), (2.64, [(3.5, -1.3), (5.12, -1.3), (5.22, -1.2), (5.22, 1.2), (5.12, 1.3), (3.5, 1.3)]), (2.78, [(3.62, -1.16), (4.98, -1.16), (5.06, -1.08), (5.06, 1.08), (4.98, 1.16), (3.62, 1.16)])]) | mat("p0_army", color=(0.27, 0.33, 0.23))
+# the windscreen: two panes in a frame, leaning back with the front (19.3 degrees); a visor over it
+_ws = extrude2d([(-1.2, 0.0), (1.2, 0.0), (1.1, 0.76), (-1.1, 0.76)], 0.0, 0.045, holes=[[(-1.11, 0.08), (-0.04, 0.08), (-0.04, 0.69), (-1.03, 0.69)], [(0.04, 0.08), (1.11, 0.08), (1.03, 0.69), (0.04, 0.69)]]) | rot(90, 0, 90) | rot(0, -19.3, 0) | move(5.485, 0, 1.86)
+p0_screen_frame = _ws | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_screen = box(0.012, 2.26, 0.66, at=(0.004, 0, 0.38)) | rot(0, -19.3, 0) | move(5.485, 0, 1.86) | mat("p5_glass", color=(0.16, 0.21, 0.22))
+p0_visor = slab_y([(5.18, 2.62), (5.38, 2.56), (5.39, 2.59), (5.12, 2.72)], -1.12, 1.12) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_wipers = [box(0.02, 0.03, 0.5, at=(0.04, y, 0.3), rot=(28, 0, 0)) for y in [-0.5, 0.6]] | rot(0, -19.3, 0) | move(5.485, 0, 1.86) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# the side windows: a frame round each, leaning in with the cab's side (8.5 degrees)
+def side_win(x0, x1, x2, z1) = extrude2d([(x0, 0), (x1, 0), (x2, z1), (x0, z1)], -0.035, 0.005, holes=[[(x0 + 0.07, 0.07), (x1 - 0.08, 0.07), (x2 - 0.07, z1 - 0.07), (x0 + 0.07, z1 - 0.07)]]) | rot(90, 0, 0)
+def side_glass(x0, x1, x2, z1) = extrude2d([(x0 + 0.05, 0.05), (x1 - 0.06, 0.05), (x2 - 0.05, z1 - 0.05), (x0 + 0.05, z1 - 0.05)], -0.005, 0.012) | rot(90, 0, 0)
+p0_winl = side_win(4.34, 5.26, 5.1, 0.62) | rot(8.5, 0, 0) | move(0, 1.4, 1.9) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_winl2 = side_win(3.66, 4.18, 4.18, 0.62) | rot(8.5, 0, 0) | move(0, 1.4, 1.9) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_glassl = [side_glass(4.34, 5.26, 5.1, 0.62), side_glass(3.66, 4.18, 4.18, 0.62)] | rot(8.5, 0, 0) | move(0, 1.412, 1.9) | mat("p5_glass", color=(0.16, 0.21, 0.22))
+p0_winr = p0_winl | mirror(y) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_winr2 = p0_winl2 | mirror(y) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_glassr = p5_glassl | mirror(y) | mat("p5_glass", color=(0.16, 0.21, 0.22))
+# the front: a grille of five slats in a frame, the bumper with lamps and tow hooks
+p0_grille_frame = slab_x([(-0.78, 1.26), (0.78, 1.26), (0.78, 1.76), (-0.78, 1.76)], 5.49, 5.54) | cut(box(0.2, 1.4, 0.36, at=(5.5, 0, 1.51))) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_grille_back = box(0.02, 1.42, 0.38, at=(5.496, 0, 1.51)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_slats = [box(0.05, 1.4, 0.022, at=(5.515, 0, 1.38 + 0.065 * i), rot=(0, 25, 0)) for i in range(5)] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_bumper = slab_x([(-1.42, 0.62), (-1.3, 0.54), (1.3, 0.54), (1.42, 0.62), (1.42, 1.08), (-1.42, 1.08)], 5.12, 5.5) | bevel(sharp, 0.03) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_lampbox = [box(0.05, 0.5, 0.27, at=(5.5, y, 0.86)) for y in [-1.03, 1.03]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_lamps = [cyl(0.1, 0.05, segs=8, axis="x", at=(5.525, y, 0.87)) for y in [-1.12, 1.12]] + [box(0.05, 0.12, 0.12, at=(5.525, y, 0.86)) for y in [-0.9, 0.9]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+p5_hooks = [slab_y([(5.48, 0.64), (5.6, 0.66), (5.63, 0.76), (5.58, 0.84), (5.48, 0.84)], y - 0.035, y + 0.035) for y in [-0.5, 0.5]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_winch = box(0.05, 0.6, 0.12, at=(5.5, 0, 0.76)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_steps = [box(0.36, 0.1, 0.035, at=(5.3, y, z)) for (y, z) in [(-1.45, 0.64), (-1.45, 0.92), (1.45, 0.64), (1.45, 0.92)]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_grabs = [box(0.03, 0.03, 0.62, at=(4.25, y, 1.52)) for y in [-1.455, 1.455]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# mirrors on their arms
+p5_mirror_arms = [box(0.035, 0.3, 0.035, at=(5.3, y, z)) for (y, z) in [(-1.52, 2.04), (-1.52, 2.42), (1.52, 2.04), (1.52, 2.42)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_mirrors = [box(0.09, 0.2, 0.46, at=(5.31, y, 2.23)) | bevel(vertical, 0.03) for y in [-1.62, 1.62]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_mirror_glass = [box(0.012, 0.16, 0.4, at=(5.262, y, 2.23)) for y in [-1.62, 1.62]] | mat("p5_glass", color=(0.16, 0.21, 0.22))
+# the roof: a round hatch with a raised rim and its lid, an air-conditioning unit, the player's band, two work lamps
+p0_hatch = revolve([(0, 0), (0.37, 0), (0.35, 0.08), (0.28, 0.08), (0.25, 0.15), (0, 0.15)], segs=11) | smooth(30) | move(4.4, -0.52, 2.77) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_periscopes = [box(0.1, 0.12, 0.08, at=(4.4 + 0.42 * cos(a), -0.52 + 0.42 * sin(a), 2.81), rot=(0, 0, a * 57.3)) for a in [0.4, 5.88]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p0_cooler = box(0.78, 0.82, 0.2, at=(4.4, 0.52, 2.86)) | bevel(top_rim, 0.05) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p6_band = box(0.18, 2.1, 0.05, at=(3.76, 0, 2.79)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_rooflamps = [box(0.09, 0.2, 0.13, at=(5.0, y, 2.84)) for y in [-0.94, 0.94]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rooflens = [box(0.012, 0.16, 0.09, at=(5.05, y, 2.845)) for y in [-0.94, 0.94]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+p6_door = box(0.5, 2.858, 0.08, at=(4.6, 0, 1.255)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# ---- the generator: a housing with louvres along both sides, two fans in its roof ----
+p0_gen = box(1.65, 2.6, 1.3, at=(2.5, 0, 1.79)) | bevel(top_rim, 0.07) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+def louvre(w, h, p) = extrude2d([(0, 0), (0, h)] + p + [(0.045, 0.015)], -w / 2, w / 2) | rot(90, 0, 0)
+_six = [(0.045, 0.520), (0.010, 0.496), (0.045, 0.396), (0.010, 0.372), (0.045, 0.272), (0.010, 0.248), (0.045, 0.148), (0.010, 0.124)]
+_four = [(0.045, 0.320), (0.010, 0.300), (0.045, 0.220), (0.010, 0.200), (0.045, 0.120), (0.010, 0.100)]
+p5_louvre_l = [louvre(0.62, 0.62, _six) | rot(0, 0, 90) | move(x, 1.297, 1.62) for x in [2.12, 2.88]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_louvre_r = [louvre(0.62, 0.62, _six) | rot(0, 0, -90) | move(x, -1.297, 1.62) for x in [2.12, 2.88]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_gen_rails = [box(1.66, 0.05, 0.07, at=(2.5, y, 1.5)) for y in [-1.31, 1.31]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_fans = [revolve([(0, 0), (0.46, 0), (0.46, 0.1), (0.38, 0.1), (0.36, 0.02), (0, 0.02)], segs=11) | smooth(30) | move(2.5, y, 2.43) for y in [-0.62, 0.62]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_fan_dark = cyl(0.37, 0.02, segs=11, at=[(2.5, 0.62, 2.455), (2.5, -0.62, 2.455)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_fan_bars = [box(0.8, 0.05, 0.03, at=(2.5, y, 2.52), rot=(0, 0, a)) for (y, a) in [(-0.62, 45), (-0.62, 135), (0.62, 45), (0.62, 135)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# two whip antennas at the back of the cab's roof, clear of the turning radar
+p5_whips = [cone(0.022, 0.008, 1.35, segs=3, at=(3.64, y, 3.4)) for y in [-0.95, 0.85]] + [box(0.1, 0.1, 0.1, at=(3.64, y, 2.76)) for y in [-0.95, 0.85]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# the exhaust stack (left) with its silencer, the air intake (right), both between cab and generator
+p5_silencer = cyl(0.115, 0.95, segs=10, at=(3.41, 1.3, 1.9)) | smooth(40) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_stack = tube([(3.41, 1.3, 2.3), (3.41, 1.3, 2.94), (3.36, 1.3, 3.06), (3.24, 1.3, 3.12)], r=0.06, segs=7) | smooth(50) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_intake = box(0.17, 0.34, 1.5, at=(3.41, -1.2, 2.0)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_intake_cap = revolve([(0, 0), (0.17, 0), (0.17, 0.14), (0.09, 0.21), (0, 0.21)], segs=9) | smooth(30) | move(3.41, -1.2, 2.74) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- the rear deck ----
+p0_deck = box(2.76, 2.6, 0.1, at=(0.26, 0, 1.23)) | mat("p0_deck", color=(0.34, 0.38, 0.29))
+p0_coaming = [box(2.5, 0.07, 0.16, at=(0.39, y, 1.3)) for y in [-1.28, 1.28]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_ringbase = cyl(0.64, 0.06, segs=14, at=(0.95, 0, 1.3)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+# a spare wheel flat on the deck, strapped down; the electronics cabinet beside it; a cable reel
+spare = wheel(0.5, 0.4) | rot(90, 0, 0) | move(-0.42, 0.66, 1.49) | mat("p1_wheel", color=(0.17, 0.17, 0.16))
+p5_spare_strap = box(0.08, 1.06, 0.03, at=(-0.42, 0.66, 1.7)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_cabinet = box(0.7, 0.86, 0.74, at=(-0.32, -0.74, 1.65)) | bevel(top_rim, 0.05) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_cab_louvre = louvre(0.5, 0.4, _four) | rot(0, 0, 180) | move(-0.667, -0.74, 1.46) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_cab_cables = tube([(0.0, -0.78, 1.5), (0.2, -0.74, 1.42), (0.32, -0.5, 1.31)], r=0.045, segs=5) | mat("p5_dark", color=(0.10, 0.11, 0.11))

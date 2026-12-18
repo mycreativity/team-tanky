@@ -20,7 +20,7 @@ import { fireShell, rangeOver } from './combat.js';
 import { SIM_DT, turnTurret } from './drive.js';
 import { hqGap } from './hq.js';
 import { RULES } from './rules.js';
-import { SIGHT_HEIGHT, baseAimPoint, lineClear } from './sight.js';
+import { aimHeight, baseAimPoint, lineClear } from './sight.js';
 import { STRUCTURES, sightBoxes } from './structures.js';
 
 export const MOUNT = { u: -3.4, v: 0.0 };
@@ -74,7 +74,7 @@ function stepOne(match, b, rule, from, turret) {
     const gap = hqGap(b, t.x, t.z);
     if (gap > reach(t) || gap < (rule.minRange ?? 0)) return false;
     const edge = baseAimPoint(b, t.x, t.z); // the line starts just outside the gun's own box, as canSeeBase's ends
-    const to = { x: t.x, y: sampleHeight(match.level, t.x, t.z) + SIGHT_HEIGHT, z: t.z };
+    const to = { x: t.x, y: aimHeight(match.level, t), z: t.z }; // a flying one at its height (issue #265)
     return lineClear(match.level, { x: edge.x, y: from.y, z: edge.z }, to, match.wrecks, sightBoxes(match));
   };
   // The lock: checked every step (never stale), kept until the target is gone, out of range or out of sight.

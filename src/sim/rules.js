@@ -88,6 +88,14 @@ export const RULES = {
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
   artillery: { hp: 90, speedFactor: 0.9, range: 150, minRange: 40, damage: 60, rackVolley: 3, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 400000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 5, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
+  // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter. Its gun numbers as a tank's (rockets from its belly: muzzleHeight 0,
+  // the shell leaves at its flying height), plus: flySpeed m/s straight over everything, flyHeight metres over the ground, climbRate m/s up and down,
+  // fuel seconds of flight in a full tank (hovering burns too), shotFuel seconds a rocket costs, refuelTime seconds to fill it from empty on its
+  // powered pad, rescueTime seconds a Mule within rescueReach metres of its edge takes to fill it after an emergency landing, reserve seconds of
+  // fuel it keeps when it turns home by itself, hoverShare of its range it stands off a target, separation metres two flying ones keep.
+  // Full is about 60 s; the valley's two bases stand 277 m apart, so there and back from pad to pad (about 300 m each way, with the climb and the landing) takes about 40 s (tests/air.test.js).
+  dragonfly: { hp: 140, speedFactor: 2, range: 40, damage: 20, reload: 2.5, shellSpeed: 70, bodyRadius: 3.5, turretRate: 3, muzzleForward: 1.5, muzzleHeight: 0, crater: 0.8, uphillK: 0, waterFactor: 1, splash: 2, splashShare: 0.5, splashFriendly: 0, accel: 6, turnRate: 1.8, damageSlow: 0, damageReload: 0, repairRate: 5, accuracy: 0.85, accuracyFalloff: 0.4, moveFire: 0.7, size: 1, salvo: 2, salvoGap: 0.3, revealTime: 0, stealth: 1, wreckOwn: 0, wreckEnemy: 0,
+    flySpeed: 18, flyHeight: 14, climbRate: 7, fuel: 60, shotFuel: 0.25, refuelTime: 15, rescueTime: 12, rescueReach: 6, reserve: 3, hoverShare: 0.85, separation: 12 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, ownShare / enemyShare (now only the default for a kind without its own wreckOwn / wreckEnemy) of the wreck kind's
   // price paid for an own / enemy wreck, dangerRange metres from a wreck an enemy tank makes auto
@@ -154,9 +162,10 @@ export const RULES = {
   // The Plant (issue #234) makes power; see `power` below.
   structure: {
     hq: { hp: 1500, firstCost: 0, firstBuildTime: 8, cost: 150000, buildTime: 20, ruinHeight: 3.6 },
-    workshop: { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20 },
+    workshop: { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20, ruinHeight: 2.4 },
     tankWorks: { hp: 900, cost: 200000, buildTime: 20, ruinHeight: 5.3 },
     plant: { hp: 500, cost: 100000, buildTime: 15, ruinHeight: 5.3 },
+    airbase: { hp: 600, cost: 150000, buildTime: 15 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
     gunTurret: { hp: 350, cost: 150000, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
     rocketTurret: { hp: 300, cost: 200000, buildTime: 18, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
   },
@@ -176,10 +185,10 @@ export const RULES = {
   incomeEnd: 4000, // money a second at RULES.matchTime (15:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 150000, // money per side at the start (owner, 16 December 2026: 150K and one Mule; 300K made the start too easy)
-  cost: { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
+  cost: { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, dragonfly: 300000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 20, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
-  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20 }, // seconds to build one unit of a kind
+  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, dragonfly: 15 }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   // Repair (t40; src/sim/repair.js): only on the player's order (the Repair button): a damaged tank drives through the base's repair
   // door, one at a time, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the tank's price spread
@@ -188,7 +197,7 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and finished buildings; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, hq: 80, workshop: 40, tankWorks: 40, plant: 30, gunTurret: 50, rocketTurret: 60 },
+  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, hq: 80, workshop: 40, tankWorks: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40 },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
   // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. Today both are 1, so a rank changes no
@@ -209,6 +218,7 @@ const PUSH_WEIGHT = {
   lynx: [4, 4],
   artillery: [2, 6],
   salvage: [24, 4],
+  dragonfly: [0, 1], // issue #265: it flies over wrecks, pushes none and leaves none
 };
 for (const [kind, [push, weight]] of Object.entries(PUSH_WEIGHT)) Object.assign(RULES[kind], { push, weight });
 

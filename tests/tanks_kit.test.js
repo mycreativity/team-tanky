@@ -353,7 +353,7 @@ test('tanks: every tank model uses only _PART 0..7; the paint (0, 2, 3), fitting
 test('models: the units and buildings are in folders (issue #197), none is left at the old flat paths', () => {
   const flat = readdirSync(MODELS).filter((f) => /^(tank_|base_hq|workshop|turret_)/.test(f));
   assert.deepEqual(flat, [], 'old flat model files');
-  for (const [group, ids] of [[UNITS, Object.keys(KINDS)], [BUILDINGS, ['base_hq', 'workshop', 'turret_gun', 'turret_rocket', 'tank_works', 'plant']]]) {
+  for (const [group, ids] of [[UNITS, Object.keys(KINDS)], [BUILDINGS, ['base_hq', 'workshop', 'turret_gun', 'turret_rocket', 'tank_works', 'plant', 'repair_bay']]]) {
     for (const id of ids) for (const f of [`${modelName(group, id, 1)}.glb`, `${modelName(group, id, 2)}.glb`, `${maskName(group, id, 1)}.png`]) assert.ok(existsSync(`${MODELS}${f}`), f);
   }
 });
@@ -436,7 +436,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); the Hare is R 0 but for its dark number
 // boards (R 255, PLATE_R); both keep their markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = { buggy: 255 }; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -468,7 +468,10 @@ function paintedTexels(name, size) {
   return out;
 }
 
-for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
+// the Mantis (#246) is here before its rules: its paint, plates and mask are tested as the others', its nodes and poses in tests/airdefence_pose.test.js
+const AIRDEFENCE = { wear: 0.6, accent: true, // its chips are fainter: kit/airdefence.py paint_mask.WEAR
+  plates: { 'hull left': 0.3, 'hull right': 0.3 }, logos: { 'hull top': 0.5 } };
+for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
@@ -524,11 +527,11 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
         // chips are flakes a few texels across with soft (anti-aliased) rims, not lone texel squares
         let chips = 0, lone = 0, soft = 0;
         for (const i of texels) {
-          const v = mask.data[4 * i + 2];
+          const v = mask.data[4 * i + 2] / (spec.wear ?? 1);
           if (v > 70 && v < 205) soft++;
           if (v < 205) continue;
           chips++;
-          if (![i + 1, i - 1, i + 512, i - 512].some((j) => texels.has(j) && mask.data[4 * j + 2] > 70)) lone++;
+          if (![i + 1, i - 1, i + 512, i - 512].some((j) => texels.has(j) && mask.data[4 * j + 2] / (spec.wear ?? 1) > 70)) lone++;
         }
         assert.ok(chips > 0 && lone <= 0.05 * chips, `${name}: ${lone} of ${chips} chip texels stand alone`);
         assert.ok(soft >= 0.2 * chips, `${name}: ${soft} soft rim texels for ${chips} chip texels`);
@@ -614,7 +617,7 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
     const shared = await readMask(`${maskName(UNITS, kind, 1)}.png`);
     // #196: the hub model (HUB) carries the same plates on its own mask
-    const models = levels.map((name) => [name, shared]).concat(HUB[kind] ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
+    const models = levels.map((name) => [name, shared]).concat(HUB[kind] || kind === 'airdefence' ? [[modelName(UNITS, kind, 0), await readMask(`${maskName(UNITS, kind, 0)}.png`)]] : []);
     for (const [name, mask] of models) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres
@@ -641,8 +644,8 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
           assert.ok(Math.abs(dot(gu, gv)) <= 0.05 * Math.hypot(...gu) * Math.hypot(...gv), `${name} ${node}: plate u and v square`);
           // the digits face out of the plate: u, v and the normal turn the right way round
           assert.ok(dot(cross(gu, gv), n) > 0, `${name} ${node}: plate digits not mirrored`);
-          const top = n[1] > 0.5;
-          if (!top) assert.ok(gv[1] > 0, `${name} ${node}: plate v runs up`);
+          const top = n[1] > 0.5; // straight down: the back of the Mantis' radar, which lies flat while it drives
+          if (!top && n[1] > -0.9) assert.ok(gv[1] > 0, `${name} ${node}: plate v runs up`);
           const texel = sampleMask(mask, ...mix(t.uv0, [1 / 3, 1 / 3, 1 / 3]));
           assert.equal(texel[2], 0, `${name} ${node}: no wear under a plate`);
           if (!logo) assert.equal(texel[0], PLATE_R[kind] ?? 0, `${name} ${node}: plain paint under a number plate (R ${PLATE_R[kind] ?? 0}), so the digits never sit on a camo patch`);

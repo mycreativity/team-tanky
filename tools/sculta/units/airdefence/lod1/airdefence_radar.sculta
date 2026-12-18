@@ -1,0 +1,17 @@
+# The Mantis' radar (#246), near: the node radar, drawn folded (the face up); deployed it slides 1.1 m out along the mast. The face is
+# a framed array (its cells are in the mask), the back a grid of ribs with two electronics boxes.
+def plan(hx, hy, c) = [(-hx, -hy + c), (-hx + c, -hy), (hx - c, -hy), (hx, -hy + c), (hx, hy - c), (hx - c, hy), (-hx + c, hy), (-hx, hy - c)]
+p2_plate = extrude2d(plan(1.1, 1.35, 0.16), 2.5, 2.6) | move(-0.2, 0, 0) | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p2_rim = extrude2d(plan(1.1, 1.35, 0.16), 2.6, 2.69, holes=[plan(1.0, 1.25, 0.12)]) | move(-0.2, 0, 0) | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p7_face = extrude2d(plan(1.01, 1.26, 0.12), 2.6, 2.635) | move(-0.2, 0, 0) | mat("p7_radar", color=(0.65, 0.65, 0.59))
+# the back's ribs
+p2_ribs_x = [box(2.1, 0.07, 0.11, at=(-0.2, y, 2.455)) for y in [-1.28, -0.78, 0.78, 1.28]] | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p2_ribs_y = [box(0.07, 2.49, 0.09, at=(x, 0, 2.46)) for x in [-1.2, -0.62, 0.22, 0.8]] | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p2_boxes = [box(0.62, 0.42, 0.2, at=(-0.2, y, 2.42)) | bevel(bottom_rim, 0.03) for y in [-0.5, 0.5]] | mat("p2_army2", color=(0.35, 0.39, 0.29))
+p5_slides = [box(1.5, 0.07, 0.1, at=(-0.2, y, 2.45)) for y in [-0.25, 0.25]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# the friend-or-foe bar over the array with its elements, two side antennas, lifting eyes
+p5_bar = box(0.2, 1.96, 0.16, at=(-1.4, 0, 2.6)) | bevel(sharp, 0.03) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_elements = [box(0.14, 0.2, 0.05, at=(-1.4, -0.8 + 0.32 * i, 2.7)) for i in range(6)] | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p5_side_aerials = [box(0.5, 0.1, 0.12, at=(0.35, y, 2.6)) for y in [-1.4, 1.4]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p6_mark = [box(0.1, 0.5, 0.03, at=(0.84, y, 2.69)) for y in [-0.85, 0.85]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_eyes = [box(0.05, 0.12, 0.1, at=(0.92, y, 2.64)) for y in [-0.5, 0.5]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

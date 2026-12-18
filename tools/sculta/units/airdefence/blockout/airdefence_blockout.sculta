@@ -1,0 +1,56 @@
+# Block-out of the Mantis, id airdefence (#250, part of #223; design: wiki Spec-2026-12-17-air-defence-design): the air defence truck with its trailer, 11 x 3.3 m. New unit.
+# Frame: Z up, metres, the ground at z = 0, centred on the origin, the front +X; Sculta y = -v of the sim. Drawn as it drives.
+# The idea: a road train of two bodies: an 8 x 8 truck with a big flat radar, and a trailer with four separate round tubes side by side.
+# Movers, and how it deploys:
+#   trailer (pivot: the hitch; turns about Z in a bend, up to 40 degrees)
+#     leg_fl, leg_fr, leg_rl, leg_rr (about Z, 75 degrees out) > foot_* (down 0.93 m to the ground)
+#     turret (the launcher, about Z, to the threat) > gun (the four tubes, about Y, up 60 degrees)
+#   radar_yaw (about Z, all the time) > radar_mast (about Y, up 78 degrees) > radar (slides 1.1 m out along the mast)
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def tyre(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, 0.3 * w), (0.86 * r, w / 2), (0, w / 2)], segs=12)
+
+# ---- the truck ----
+p1_wheels = [tyre(0.55, 0.48) | rot(s * -90, 0, 0) | move(x, s * 1.22, 0.55) for (x, s) in [(4.5, 1), (4.5, -1), (3.2, 1), (3.2, -1), (0.7, 1), (0.7, -1), (-0.55, 1), (-0.55, -1)]] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p5_hubs = cyl(0.25, 0.14, segs=8, axis=y, at=[(4.5, 1.44, 0.55), (4.5, -1.44, 0.55), (3.2, 1.44, 0.55), (3.2, -1.44, 0.55), (0.7, 1.44, 0.55), (0.7, -1.44, 0.55), (-0.55, 1.44, 0.55), (-0.55, -1.44, 0.55)]) | mat("p5_hub", color=(0.56, 0.55, 0.47))
+p5_frame = box(6.3, 1.5, 0.5, at=(2.05, 0, 0.85)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_tanks = box(1.1, 0.5, 0.6, at=[(1.95, 1.15, 0.75), (1.95, -1.15, 0.75)]) | mat("p4_fit", color=(0.52, 0.48, 0.33))
+p0_cab = slab_y([(3.5, 1.14), (5.4, 1.14), (5.5, 1.3), (5.5, 1.8), (5.22, 2.6), (5.0, 2.78), (3.6, 2.78), (3.5, 2.68)], -1.42, 1.42) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_bumper = box(0.4, 2.7, 0.62, at=(5.28, 0, 0.84)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_windscreen = slab_y([(5.47, 1.86), (5.52, 1.89), (5.27, 2.58), (5.22, 2.56)], -1.22, 1.22) | mat("p5_cglass", color=(0.16, 0.21, 0.22))
+p5_side_glass = box(0.85, 2.9, 0.5, at=(4.6, 0, 2.15)) | mat("p5_cglass", color=(0.16, 0.21, 0.22))
+p5_lamps = box(0.1, 0.34, 0.2, at=[(5.48, 1.05, 0.95), (5.48, -1.05, 0.95)]) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p6_cab_band = box(0.4, 2.2, 0.06, at=(3.95, 0, 2.8)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p6_door_mark = box(0.5, 2.88, 0.3, at=(4.0, 0, 1.5)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the generator behind the cab
+p0_generator = box(1.65, 2.6, 1.3, at=(2.5, 0, 1.78)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_generator_fans = cyl(0.42, 0.1, segs=10, at=[(2.5, 0.65, 2.45), (2.5, -0.65, 2.45)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_exhaust = cyl(0.1, 1.0, segs=8, at=(3.4, 1.2, 2.6)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_deck = box(2.8, 2.7, 0.16, at=(0.25, 0, 1.2)) | mat("p0_bed", color=(0.38, 0.40, 0.42))
+# the radar, folded flat over the rear deck, its face up, just higher than the tubes so that these pass under it in a bend
+p5_radar_ring = [cyl(0.55, 0.3, segs=12, at=(0.95, 0, 1.42)), box(0.34, 0.75, 0.95, at=(1.15, 0, 1.98))] | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("radar_yaw", pivot=(0.95, 0, 1.28))
+p5_radar_mast = box(2.3, 0.42, 0.26, at=(0.1, 0, 2.28)) | mat("p5_galv", color=(0.55, 0.57, 0.57)) | group("radar_yaw/radar_mast", pivot=(1.15, 0, 2.28))
+p0_radar_back = box(2.2, 2.7, 0.2, at=(-0.2, 0, 2.5)) | mat("p0_army2", color=(0.35, 0.39, 0.29)) | group("radar_yaw/radar_mast/radar", pivot=(1.15, 0, 2.28))
+p7_radar_face = box(1.9, 2.4, 0.08, at=(-0.2, 0, 2.62)) | mat("p7_radar", color=(0.65, 0.65, 0.59)) | group("radar_yaw/radar_mast/radar")
+p5_radar_bar = box(0.22, 1.9, 0.26, at=(-1.4, 0, 2.52)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("radar_yaw/radar_mast/radar")
+
+# ---- the trailer ----
+p5_drawbar = [box(0.85, 0.3, 0.22, at=(-1.72, 0, 0.9)), box(0.3, 1.5, 0.22, at=(-2.1, 0, 0.9))] | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("trailer", pivot=(-1.2, 0, 0.9))
+p0_trailer_bed = box(3.3, 2.4, 0.2, at=(-3.85, 0, 1.05)) | mat("p0_army", color=(0.27, 0.33, 0.23)) | group("trailer")
+p5_trailer_frame = box(2.6, 1.3, 0.4, at=(-3.85, 0, 0.78)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("trailer")
+p1_trailer_wheels = [tyre(0.45, 0.42) | rot(s * -90, 0, 0) | move(x, s * 1.05, 0.45) for (x, s) in [(-3.3, 1), (-3.3, -1), (-4.35, 1), (-4.35, -1)]] | mat("p1_rubber", color=(0.13, 0.13, 0.13)) | group("trailer")
+p5_trailer_hubs = cyl(0.2, 0.14, segs=8, axis=y, at=[(-3.3, 1.24, 0.45), (-3.3, -1.24, 0.45), (-4.35, 1.24, 0.45), (-4.35, -1.24, 0.45)]) | mat("p5_hub", color=(0.56, 0.55, 0.47)) | group("trailer")
+# the launcher: turntable, cradle and four round tubes side by side
+p5_launcher_ring = [cyl(0.8, 0.25, segs=12, at=(-3.8, 0, 1.26)), box(1.7, 1.1, 0.14, at=(-4.05, 0, 1.42)), box(0.3, 0.07, 0.6, at=(-4.95, 0.66, 1.42)), box(0.3, 0.07, 0.6, at=(-4.95, -0.66, 1.42))] | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("trailer/turret", pivot=(-3.8, 0, 1.15))
+p0_tubes = cyl(0.29, 3.5, segs=10, axis=x, at=[(-3.7, 0.99, 1.98), (-3.7, 0.33, 1.98), (-3.7, -0.33, 1.98), (-3.7, -0.99, 1.98)]) | mat("p0_tube", color=(0.54, 0.55, 0.42)) | group("trailer/turret/gun", pivot=(-5.0, 0, 1.65))
+p7_tube_caps = cyl(0.23, 0.12, segs=10, axis=x, at=[(-1.93, 0.99, 1.98), (-1.93, 0.33, 1.98), (-1.93, -0.33, 1.98), (-1.93, -0.99, 1.98)]) | mat("p7_pale", color=(0.75, 0.73, 0.68)) | group("trailer/turret/gun")
+p5_tube_clamps = box(0.22, 2.66, 0.66, at=[(-2.7, 0, 1.96), (-4.4, 0, 1.96)]) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("trailer/turret/gun")
+p6_tube_band = box(0.2, 2.66, 0.04, at=(-4.4, 0, 2.3)) | mat("p6_accent", color=(0.31, 0.72, 0.96)) | group("trailer/turret/gun")
+# the four legs, folded along the sides of the bed
+p5_leg_fl = box(1.5, 0.22, 0.2, at=(-2.95, 1.36, 1.05)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("trailer/leg_fl", pivot=(-2.3, 1.36, 1.05))
+p5_foot_fl = [cyl(0.09, 1.0, segs=8, at=(-3.55, 1.36, 1.48)), cyl(0.3, 0.08, segs=10, at=(-3.55, 1.36, 0.97))] | mat("p5_galv", color=(0.55, 0.57, 0.57)) | group("trailer/leg_fl/foot_fl", pivot=(-3.55, 1.36, 0.93))
+p5_leg_fr = box(1.5, 0.22, 0.2, at=(-2.95, -1.36, 1.05)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("trailer/leg_fr", pivot=(-2.3, -1.36, 1.05))
+p5_foot_fr = [cyl(0.09, 1.0, segs=8, at=(-3.55, -1.36, 1.48)), cyl(0.3, 0.08, segs=10, at=(-3.55, -1.36, 0.97))] | mat("p5_galv", color=(0.55, 0.57, 0.57)) | group("trailer/leg_fr/foot_fr", pivot=(-3.55, -1.36, 0.93))
+p5_leg_rl = box(1.5, 0.22, 0.2, at=(-4.65, 1.36, 1.05)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("trailer/leg_rl", pivot=(-5.3, 1.36, 1.05))
+p5_foot_rl = [cyl(0.09, 1.0, segs=8, at=(-4.05, 1.36, 1.48)), cyl(0.3, 0.08, segs=10, at=(-4.05, 1.36, 0.97))] | mat("p5_galv", color=(0.55, 0.57, 0.57)) | group("trailer/leg_rl/foot_rl", pivot=(-4.05, 1.36, 0.93))
+p5_leg_rr = box(1.5, 0.22, 0.2, at=(-4.65, -1.36, 1.05)) | mat("p5_steel", color=(0.28, 0.29, 0.30)) | group("trailer/leg_rr", pivot=(-5.3, -1.36, 1.05))
+p5_foot_rr = [cyl(0.09, 1.0, segs=8, at=(-4.05, -1.36, 1.48)), cyl(0.3, 0.08, segs=10, at=(-4.05, -1.36, 0.97))] | mat("p5_galv", color=(0.55, 0.57, 0.57)) | group("trailer/leg_rr/foot_rr", pivot=(-4.05, -1.36, 0.93))

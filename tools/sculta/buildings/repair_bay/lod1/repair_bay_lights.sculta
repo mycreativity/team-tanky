@@ -1,0 +1,3 @@
+# The repair bay (#242), near: the node lights: the lit glass of the four work lamps, hidden without power (dark glass lies behind it).
+p5_lit = [box(0.38, 0.7, 0.13, at=(x, y, 4.995)) for (x, y) in [(-4.28, -1.75), (-4.28, 1.75), (4.28, -1.75), (4.28, 1.75)]] | mat("p5_lit", color=(1.00, 0.86, 0.55))
+p5_lit_posts = [box(0.16, 0.05, 0.1, at=(x, y, 2.2)) for (x, y) in [(-4.6, -3.62), (-4.6, 3.62), (4.6, -3.62), (4.6, 3.62)]] | mat("p5_lit", color=(1.00, 0.86, 0.55))

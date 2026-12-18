@@ -1,0 +1,16 @@
+# The repair bay's arm (#242), hub: the fore arm with the welding torch (the nodes arm_*_fore, about X at the elbow). As carriage.sculta; at rest
+# 25 degrees in. The torch's tip is 2.45 m from the elbow.
+p7_beam = loft([(-1.5, [(-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)]), (-0.45, [(-0.15, -0.15), (0.15, -0.15), (0.15, 0.15), (-0.15, 0.15)]), (-0.1, [(-0.15, -0.2), (0.15, -0.2), (0.15, 0.2), (-0.15, 0.2)])]) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p7_robot", color=(0.69, 0.54, 0.24))
+p5_wrist = cyl(0.14, 0.34, segs=16, axis="x", at=(0, 0, -1.58)) | smooth(40) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_hand = box(0.18, 0.2, 0.22, at=(0, 0, -1.78)) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_torch = revolve([(0, -2.45), (0.03, -2.45), (0.06, -2.3), (0.06, -2.06), (0.1, -2.0), (0.1, -1.86), (0, -1.86)], segs=16) | smooth(35) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+p5_feeder = box(0.2, 0.26, 0.34, at=(0, 0.26, -0.62)) | bevel(vertical, 0.03) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_dress = tube([(0, 0.3, -0.8), (0, 0.34, -1.2), (0, 0.28, -1.7), (0, 0.06, -1.98)], r=0.035, segs=8) | smooth(60) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- what only the hub shows ----
+p5_flange = [cyl(0.13, 0.04, segs=12, at=(0, 0, z)) for z in [-1.66, -1.91]] | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_wire = cyl(0.008, 0.03, segs=5, at=(0, 0, -2.455)) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_nozzle = cyl(0.068, 0.04, segs=12, at=(0, 0, -2.3)) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_spool = cyl(0.13, 0.1, segs=12, axis="x", at=(0.14, 0.27, -0.62)) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_wrist_caps = [cyl(0.1, 0.03, segs=14, axis="x", at=(x, 0, -1.58)) for x in [-0.18, 0.18]] | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_gas = tube([(0.06, 0.2, -0.9), (0.12, 0.24, -1.3), (0.1, 0.14, -1.8), (0.05, 0.05, -2.0)], r=0.018, segs=4) | smooth(60) | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_ties = [box(0.1, 0.1, 0.03, at=(0, 0.3, z)) for z in [-1.0, -1.3, -1.6]] | rot(-25, 0, 0) | move(0, 3.834, 2.721) | mat("p5_steel", color=(0.28, 0.29, 0.30))

@@ -5,7 +5,7 @@ import { RULES } from '../sim/rules.js';
 import { ARMOURS, KINDS, STRUCTURE_WEAPON, UNIT_KINDS, WEAPONS } from '../sim/kinds.js';
 import { UNIT_NAMES as U, DEFENCE_NAME as H, structureName } from '../ui/names.js';
 
-export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])), hq: 'Base' };
+export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])), dragonfly: `${U.dragonfly} (trial, sandbox only)`, hq: 'Base' };
 export const BY_KEY = {
   income: 'Money and buying', incomeEnd: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', repair: 'Repair', exitSpeed: 'Build queue',
@@ -181,6 +181,7 @@ const E = {
   'structure.workshop.hp': 'Health of the Workshop at level 1 (the upgrade adds structure.workshop.upgradeHp). The HQ has 1500. Higher: harder to raid.',
   'structure.workshop.cost': `Price of the Workshop, which makes the wheeled units (${U.buggy}, ${U.light}, ${U.mortar}, ${U.artillery}). The 150K of the start pays it at once. Higher: a later first unit.`,
   'structure.workshop.buildTime': 'Seconds a Mule works on the Workshop. Higher: a longer window to raid it.',
+  'structure.workshop.ruinHeight': 'Metres the ruin of a Workshop stands high: lower shots are stopped by it, higher ones pass over. The torn walls and the caved-in roof close about four lines in five at this height.',
   'structure.tankWorks.hp': 'Health of the Tank Works. The HQ has 1500. Higher: harder to raid.',
   'structure.tankWorks.cost': `Price of the Tank Works, which makes the tracked units (${U.lynx}, ${U.heavy}). Higher: later ${U.heavy}s.`,
   'structure.tankWorks.buildTime': 'Seconds a Mule works on the Tank Works. Higher: a longer window to raid it.',
@@ -297,3 +298,33 @@ for (const kind of UNIT_KINDS) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
   }
 }
+// The Dragonfly trial (issue #265, src/sim/air.js): only the sandbox sells it.
+const AIR = {
+  muzzleHeight: 'Metres under (0) or over its flying height where its rockets leave. It only moves where they appear, not how they hit.',
+  uphillK: 'Unused: it flies, so slopes never slow it down.',
+  waterFactor: 'Unused: it flies, so water never slows it down.',
+  speedFactor: 'Used only for the aim penalty while it moves (moveFire); its flying speed is flySpeed.',
+  wreckOwn: 'Unused: a helicopter crashes and burns, it leaves no wreck to tow.',
+  wreckEnemy: 'Unused: a helicopter crashes and burns, it leaves no wreck to tow.',
+  flySpeed: 'Metres a second it flies, straight over everything. Higher: quicker strikes and harder to hit, and a tank of fuel reaches further.',
+  flyHeight: 'Metres over the ground it flies and hovers. Higher: it sees and shoots over more cover. Looks and lines of sight only.',
+  climbRate: 'Metres a second it climbs after take-off and sinks to land. Higher: shorter take-offs and landings.',
+  fuel: 'Seconds of flight in a full tank (hovering burns too). Higher: longer strikes; lower: it must turn home sooner.',
+  shotFuel: 'Seconds of fuel each rocket costs on top of flying. Higher: firing shortens a strike more.',
+  refuelTime: 'Seconds to fill it from empty on its own powered Airbase. Higher: longer between strikes.',
+  rescueTime: 'Seconds a Mule beside it needs to fill it after an emergency landing. Higher: a longer wait without defence.',
+  rescueReach: 'Metres from its edge within which a Mule fills it after an emergency landing. Higher: the Mule need not come as close.',
+  reserve: 'Seconds of fuel it keeps when it turns home by itself. Higher: it turns home sooner and lands with more left.',
+  hoverShare: 'Share of its range it stands off a target while it fires. Higher: further off, nearer the edge of its reach.',
+  separation: 'Metres two flying helicopters keep apart. Higher: they spread wider.',
+};
+for (const k of Object.keys(RULES.dragonfly)) EXPLAIN[`dragonfly.${k}`] = AIR[k] || TANK[k];
+Object.assign(EXPLAIN, {
+  'cost.dragonfly': `Price of a ${U.dragonfly} (trial, sandbox only), bought at a free Airbase. Higher: a dearer strike.`,
+  'buildTime.dragonfly': `Seconds an Airbase with power needs to build its ${U.dragonfly}. Higher: it arrives later.`,
+  'vision.dragonfly': `Metres round a ${U.dragonfly} that its side sees. Higher: it spots targets sooner.`,
+  'structure.airbase.hp': `Health of an Airbase (trial). Higher: the ${U.dragonfly}'s home is harder to take away.`,
+  'structure.airbase.cost': 'Price of an Airbase (trial). Higher: helicopters come later.',
+  'structure.airbase.buildTime': 'Seconds a Mule works on an Airbase. Higher: a longer window to raid it.',
+  'vision.airbase': 'Metres round a finished Airbase that its side sees. Higher: it doubles as a watch post.',
+});

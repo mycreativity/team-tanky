@@ -40,7 +40,7 @@ const exiting = (m, side) => m.tanks.find((t) => t.side === side && t.exit);
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
 test('RULES: build times 8 / 10 / 15 s and a queue of 5', () => {
-  assert.deepEqual(RULES.buildTime, { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20 });
+  assert.deepEqual(RULES.buildTime, { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, dragonfly: 15 }); // dragonfly: the sandbox-only trial (issue #265)
   assert.equal(RULES.buildQueueMax, 5);
 });
 
