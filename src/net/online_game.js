@@ -119,7 +119,7 @@ import { MAX_IDS, decodePlanned } from './protocol.js';
 import { STRUCTURES, everHq, footprint, capCount, canPlace, capOf, finishedOf, frontDir, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
-import { ownBuildingHit, workshopNews } from '../ui/moments.js';
+import { ownBuildingHit, workshopNews, ownAttacks } from '../ui/moments.js';
 import { doorWanted } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { optionButtons, structureStatus } from '../ui/options_bar.js';
@@ -158,6 +158,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = gameSocketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
   onSettings = null, glide = null, held = false, turnView = () => {},
+  inView = null, // (x, z) -> true when the world point is on screen: an attack alert (#280) shows only for what is not
   host = null, // the player journey's (#267, main.js): its start screen and socket in place of ours, and it decides on a reload
 }) {
   const seatView = createSeatView(turnView); // the view from behind the own start (#226): turned once when the seat is known
@@ -221,6 +222,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let state = null; // the lobby state of the last welcome
   let playHeld = held; // the app's live update holds Play (a broken server bundle, or "Updating…"): [Play] greyed and refused
   let connected = false;
+  let away = false; // J08j on the old page: the start screen after 60 s without a connection; cleared by the next welcome
   let joining = false;
   let rematch = null;
   let result = null;
@@ -314,11 +316,12 @@ export function createOnline(level, stage, terrain, models, wear, {
   function showLobby() {
     const endLocked = nextLevel !== null;
     const shownEnd = endLocked ? nextLevel : endChoice;
+    const shown = away ? 'idle' : state; // #280: the player went to the start screen from a lost connection (J08j); it stays so until the next welcome
     overlay.set({
-      connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading,
+      connected, state: shown, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading,
       endChoice: shownEnd, endLocked, held: playHeld, profile: profileStore.get(),
     });
-    syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
+    syncMatchHud(hud, { seated: seated() && !away, state: shown, side, rematch, connected }); // also puts an old end card away
     for (const fn of lobbyListeners) fn();
     const asked = seated() && !!rematch?.[side];
     syncEndChoice(hud, state === 'ended' && seated() ? endChoices({ levels: LEVELS, endChoice: shownEnd, endLocked, asked, connected }) : null, chooseLevel);
@@ -387,6 +390,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       showLobby();
     },
     onWelcome(msg) {
+      away = false;
       syncRules(msg);
       side = msg.side ?? null;
       players = Array.isArray(msg.players) ? msg.players : null;
@@ -691,6 +695,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     leave,
     /** The lobby state of the last welcome, or null before one (the app's live update switches only outside a match). */
     get lobbyState() { return state; },
+    /** The socket is open right now (#280: the lost-connection question of J08j). */
+    get connected() { return connected; },
     /** The app's live update: hold the Play card (a broken server bundle). */
     holdPlay,
     /** Closes the game's socket for good (the app's live update, before the WebView reloads into a new bundle). */
@@ -698,6 +704,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** `fn` runs after every lobby change (a welcome, the connection, a tap). */
     onLobbyChange(fn) { lobbyListeners.push(fn); },
     /** Debug hook (?debug: tanky.lobby): the overlay set to any state, for screenshots of states that do not hold still. */
+    /** J08j (old page): the start screen in place of the battle until the next welcome (a reconnect attempt must not draw the battle again). */
+    goAway() { away = true; showLobby(); },
+    get away() { return away; },
     showState(over) { overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading, profile: profileStore.get(), ...over }); },
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined: never seen). */
     get matchTime() { return matchT; },
@@ -774,7 +783,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
+        hudArgs.attacks = ownAttacks(events, side, structures, inView); // #280: only what is out of view
         hud.update(hudArgs);
+        if (hud.moments.fired) cues?.fire('hq_hit'); // J08f: sound and a buzz for the alert, per building at most every 10 s
       }
       money = f.money; build = f.build;
       if (play.optionsBar) {

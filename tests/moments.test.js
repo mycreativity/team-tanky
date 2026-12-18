@@ -85,7 +85,7 @@ test('the end statistics from your side: tanks destroyed, hit rate', () => {
 
 test('hqHit raises the line, and not again within 10 s', () => {
   assert.equal(HQ_ALERT_GAP, 10);
-  assert.equal(TEXTS.lines.hqHit, 'Your base is under attack');
+  assert.equal(TEXTS.lines.hqHit, 'Your HQ is under attack');
   const m = createMoments();
   m.update(20, 0, null, false);
   assert.equal(m.update(21, 0, null, true).line, 'hqHit');
@@ -169,4 +169,52 @@ test('issue #236: an own cut cable is news; the enemy\'s is not; a cable job tha
   assert.equal(TEXTS.lines.cableCut, 'Your cable was cut: tap it to mend');
   const w = workshopNews([{ type: 'jobWaits', id: 4, side: 0, kind: 'cable', reason: 'money' }], 0);
   assert.equal(TEXTS.lines[w.line].replace('{name}', w.name), 'Mule waits for money: cable');
+});
+
+// ---- #280, J08f: an attack outside the view
+import { ownAttacks, ALERT_GAP } from '../src/ui/moments.js';
+import { STRUCTURE_ID } from '../src/sim/structures.js';
+
+const hit = (id, kind, extra = {}) => ({ type: 'hit', id: STRUCTURE_ID + id, side: 0, kind, x: 10 + id, z: 20, damage: 5, ...extra });
+
+test('a building hit for a minute gives at most six alerts (#280)', () => {
+  const m = createMoments();
+  m.update(0, 0, null);
+  let alerts = 0;
+  for (let t = 0.1; t <= 60.0001; t += 0.1) {
+    const s = m.update(t, 0, null, false, null, null, ownAttacks([hit(1, 'plant')], 0, []));
+    if (s.fired) alerts++;
+  }
+  assert.ok(alerts <= 6 && alerts >= 5, `${alerts} alerts`);
+  assert.equal(ALERT_GAP, 10);
+});
+
+test('the gap is per building: two buildings give an alert each, the same one again waits', () => {
+  const m = createMoments();
+  m.update(0, 0, null);
+  let s = m.update(1, 0, null, false, null, null, ownAttacks([hit(1, 'plant')], 0, []));
+  assert.equal(s.fired, true);
+  assert.equal(s.line, 'buildingHit');
+  assert.equal(s.name, 'Plant');
+  assert.deepEqual(s.target, { x: 11, z: 20 });
+  s = m.update(2, 0, null, false, null, null, ownAttacks([hit(1, 'plant'), hit(2, 'hq')], 0, []));
+  assert.equal(s.fired, true, 'the HQ is another building');
+  assert.equal(s.line, 'hqHit');
+  s = m.update(3, 0, null, false, null, null, ownAttacks([hit(1, 'plant'), hit(2, 'hq')], 0, []));
+  assert.equal(s.fired, false);
+});
+
+test('ownAttacks: only damaging hits on own buildings, none in view, one per building', () => {
+  const ev = [hit(1, 'plant'), hit(1, 'plant'), hit(2, 'hq', { side: 1 }), hit(3, 'workshop', { damage: 0 }), hit(4, 'cable'), { type: 'hit', id: 5, side: 0, damage: 9 }, hit(6, 'workshop')];
+  assert.deepEqual(ownAttacks(ev, 0, []).map((a) => a.id - STRUCTURE_ID), [1, 6]);
+  assert.deepEqual(ownAttacks(ev, 0, [], (x) => x === 11).map((a) => a.id - STRUCTURE_ID), [6], 'the one in view is dropped');
+  assert.equal(ownAttacks([hit(7, 'hq')], 0, [])[0].hq, true);
+});
+
+test('a new match forgets the alerts', () => {
+  const m = createMoments();
+  m.update(0, 0, null);
+  m.update(5, 0, null, false, null, null, ownAttacks([hit(1, 'plant')], 0, []));
+  m.update(0, 0, null);
+  assert.equal(m.update(1, 0, null, false, null, null, ownAttacks([hit(1, 'plant')], 0, [])).fired, true);
 });

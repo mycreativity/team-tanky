@@ -57,6 +57,12 @@ export function inView(c) {
   return c.w > 0 && c.x <= c.w && c.x >= -c.w && c.y <= c.w && c.y >= -c.w;
 }
 
+const _clip = { x: 0, y: 0, w: 0 };
+/** True when world point (x, y, z) is inside the view of column-major view-projection matrix `m` (#280: the alert for an attack only shows for what is out of view). */
+export function pointInView(m, x, y, z) {
+  return inView(clipInto(m, x, y, z, _clip));
+}
+
 /**
  * Where the marker for clip position `c` sits on `ring` {left, top, right, bottom} (CSS px) of a
  * `width` x `height` screen: the ray from the screen centre towards the point, written into
