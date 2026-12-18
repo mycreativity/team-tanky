@@ -66,7 +66,8 @@
 // Workshop, the Tank Works, the Plant and a turret after a raid, in that order, what waits or fell, cut cables and a second way for the power. What it saves
 // for is in the model's facts as owed, so the model spends the rest on units. Where things stand: bot_build.js.
 // With the model (not with an injected policy, the teacher) three more rules hold:
-//   - its first OPENING fighting units are Jackals (the model would buy Beetles, and nothing happens for minutes);
+//   - its first OPENING fighting units are Jackals (the model would buy Beetles, and nothing happens for minutes); with a loadout without the
+//     Jackal (issue #271) the cheapest fighting unit of the loadout it can make;
 //   - it strikes as soon as forceAt(now) units fight, and not with fewer: raids of two first, then larger ones;
 //   - where the model waits with more than SPARE in hand, a unit is bought (spareBuy);
 // and for both: FLANK_SHARE of the strikes drive round the middle (pickVia), else the two armies only ever meet there. A strike takes the enemy Plant first
@@ -443,7 +444,10 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       if (!policy && strong && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
       else if (!policy && a === ACTION.wait && f.money - f.owed >= SPARE) a = spareBuy(f, mask) ?? a;
       const postures = [ACTION.attack_enemy, ACTION.defend_base, ACTION.scout];
-      if (!policy && now < OPENING_FOR && !postures.includes(a) && f.combat + f.pending < OPENING && canMake(f, 'light') && allows(f.loadout, 'light')) a = mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
+      if (!policy && now < OPENING_FOR && !postures.includes(a) && f.combat + f.pending < OPENING) {
+        if (canMake(f, 'light') && allows(f.loadout, 'light')) a = mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
+        else if (f.loadout && !allows(f.loadout, 'light')) { const o = openingBuy(f); if (o !== null) a = mask[o] ? o : ACTION.wait; } // issue #271: no Jackal in the loadout
+      }
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
@@ -853,6 +857,13 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const buys = [...f.loadout].sort((a, b) => (a === 'buggy') - (b === 'buggy')).map((k) => BUY_OF[k]).filter((k) => k !== undefined && mask[k]);
     if (buys.length) return buys[0];
     return mask[ACTION.upgrade_workshop] && f.ws?.level === 1 ? ACTION.upgrade_workshop : null;
+  }
+
+  /** Issue #271: the opening's unit for a loadout without the Jackal: the cheapest fighting unit of it (not the scout) a finished building makes now; its buy action, or null. */
+  function openingBuy(f) {
+    let best = null;
+    for (const k of f.loadout) if (k !== 'buggy' && BUY_OF[k] !== undefined && canMake(f, k) && !(k === 'artillery' && f.noArtillery) && (best === null || RULES.cost[k] < RULES.cost[best])) best = k;
+    return best === null ? null : BUY_OF[best];
   }
 
   /** Carries out macro action `a` (ACTIONS): returns its order, or null (a posture or a scout send needs none; no site found). */
