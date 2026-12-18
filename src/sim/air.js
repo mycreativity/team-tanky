@@ -7,7 +7,7 @@
 // drive.js, keeps it out of the ground bodies (it flies over everything), and planRoute / leaveBlocked leave it alone. Its own fields
 // (createTank): `y` its height in the world (null until the first step), `prevY`, `fuel` seconds of flight left, `base` the id of its
 // Airbase (or null), `mode` 'ground' or 'air', `goal` {x, z} where it flies (null: it hovers), `homing` true while it flies home to land,
-// `dry` true after an emergency landing until a Mule has filled it again. `low` true from the turn back for fuel (or the emergency
+// `dry` true after an emergency landing (it stays down: since #294 no Mule fills it). `low` true from the turn back for fuel (or the emergency
 // landing) until it is full again: the fuel bar shows red then.
 //
 // Flying (mode 'air'): straight at the goal at `flySpeed` (speeding up at `accel`), turning its nose at `turnRate`, at `flyHeight` metres
@@ -21,8 +21,7 @@
 // climbRate) plus `reserve` seconds, it drops its order and flies home by itself ('airReturn' event). On the pad it lands ('airLanded')
 // and fills up in `refuelTime` seconds from empty while the Airbase has power (power.js `powered`); without power it waits there.
 // No Airbase (it fell) and dry: it glides down where it is, to the nearest drivable point ('airDown'), and stands there without defence
-// (it fires nothing, and every gun may hit it, mortars too: it is on the ground) until an own Mule stands within `rescueReach` metres of
-// its edge; the Mule fills it in `rescueTime` seconds ('airRescued' once full). A helicopter whose Airbase fell takes the first free one
+// (it fires nothing, and every gun may hit it, mortars too: it is on the ground) for good. A helicopter whose Airbase fell takes the first free one
 // of its side (by id) as its new home.
 // Who hits it in the air (canHitAir): any direct gun of a unit, turret or HQ; never an indirect one (the Beetle), the Scorpion's rockets
 // or a splash (blast). Kinds with `noAir` (kinds.js; the Rhino when it comes) cannot either. The Mantis (#246) hooks in here: an
@@ -30,7 +29,7 @@
 // Buying (orderBuyAir): at an own finished Airbase that has no helicopter (alive, or being built there) and power; at most
 // KINDS.dragonfly.max a side; the unit cap and the money as orderBuy. It is built in RULES.buildTime.dragonfly seconds on the pad (while
 // the Airbase has power) and stands there, landed and full ('built' event).
-// Events: {type: 'airReturn' | 'airLanded' | 'airDown' | 'airRescued' | 'airRefuelled', id, side, x, z}.
+// Events: {type: 'airReturn' | 'airLanded' | 'airDown' | 'airRefuelled', id, side, x, z}.
 
 import { sampleHeight, baseGroundRange } from '../world/level.js';
 import { nearestDrivable } from '../world/navgrid.js';
@@ -202,9 +201,6 @@ export function stepAir(match, t) {
       t.fuel = Math.min(R.fuel, t.fuel + (R.fuel / R.refuelTime) * SIM_DT);
       if (t.fuel >= R.fuel) t.low = false;
       if (t.fuel >= R.fuel) match.events.push({ type: 'airRefuelled', id: t.id, side: t.side, x: t.x, z: t.z });
-    } else if (!onPad && t.fuel < R.fuel && muleNear(match, t)) {
-      t.fuel = Math.min(R.fuel, t.fuel + (R.fuel / R.rescueTime) * SIM_DT);
-      if (t.fuel >= R.fuel) { t.dry = false; t.low = false; match.events.push({ type: 'airRescued', id: t.id, side: t.side, x: t.x, z: t.z }); }
     }
     const wants = (t.goal && !(onPad && t.homing && Math.hypot(t.goal.x - t.x, t.goal.z - t.z) <= LAND_SNAP)) || target;
     if (wants && !t.dry && t.fuel > R.reserve) { t.mode = 'air'; t.homing = t.homing && !!t.goal; }
@@ -276,13 +272,6 @@ export function stepAir(match, t) {
     match.events.push({ type: t.dry ? 'airDown' : 'airLanded', id: t.id, side: t.side, x: t.x, z: t.z });
     t.homing = false;
   } else if (goalNow && !t.homing && !t.dry) t.goal = null; // arrived: it hovers
-}
-
-/** Whether an own live Mule stands within rescueReach of grounded `t`'s edge. */
-function muleNear(match, t) {
-  const reach = RULES[t.kind].rescueReach + RULES[t.kind].bodyRadius;
-  for (const o of match.tanks) if (o.side === t.side && o.hp > 0 && o.kind === 'salvage' && Math.hypot(o.x - t.x, o.z - t.z) <= reach + RULES.salvage.bodyRadius) return true;
-  return false;
 }
 
 /** The fuel share of `t` (0..1), or null for a unit that has none. */

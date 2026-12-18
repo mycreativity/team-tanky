@@ -3,7 +3,7 @@
 //
 // Set-up (stepAmbush, before the tanks drive, match.js): fields `deploy` (0 driving, 1 setting up, 2 set up, 3 folding) and `unfold` 0..1 on the
 // tank, the same fields as the Scorpion's, so they ride on the tank tuple as they are (no change on the wire). A Viper that stands (no route,
-// speed 0, not in a door or on a repair trip) sets up by itself over `setupTime` s: the launcher rises (atgm_pose.js). A route folds it first over
+// speed 0, not in a door) sets up by itself over `setupTime` s: the launcher rises (atgm_pose.js). A route folds it first over
 // `foldTime` s (a half-done set-up folds back from where it got to) and it drives once folded; while its own missile is in the air the route waits
 // (the wire would be cut). It never drives while not folded. There is no deploy button and no 'deploy' event: the launcher rises without a sound.
 //
@@ -39,8 +39,8 @@ function keepStill(t) {
   return true;
 }
 
-/** Whether `t` stands where it may set up: no route, at rest, not in or out of a door, not on a repair trip, not towing. */
-const mayStand = (t) => !t.path && t.speed === 0 && !(t.exit && !t.exit.arrived) && !t.repair;
+/** Whether `t` stands where it may set up: no route, at rest, not in or out of a door. */
+const mayStand = (t) => !t.path && t.speed === 0 && !(t.exit && !t.exit.arrived);
 
 /**
  * One step of a Viper's set-up, before the tanks drive (match.js stepMatch). Returns true when it must not drive this step (it is not folded,

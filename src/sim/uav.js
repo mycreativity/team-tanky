@@ -2,8 +2,8 @@
 // Pure JavaScript (no DOM, no Three.js), part of the match's step: the server and the page run the same rules. The numbers are RULES.uav.
 //
 // The rack (stepRack, before the tanks drive, match.js): fields `deploy` (0 closed, 1 opening, 2 open, 3 folding) and `unfold` 0..1 on the
-// truck, the Scorpion's fields, so they ride on the tank tuple as they are. A truck that stands (no route, speed 0, not in a door or on a repair
-// trip) opens its rack by itself over `openTime` s; a route folds it first over `foldTime` s and it drives once folded. Only an open rack sends
+// truck, the Scorpion's fields, so they ride on the tank tuple as they are. A truck that stands (no route, speed 0, not in a door)
+// opens its rack by itself over `openTime` s; a route folds it first over `foldTime` s and it drives once folded. Only an open rack sends
 // drones. `aboard` drones lie in the rack; while aboard plus its drones in the air is below `drones`, one more is made every `makeTime` s
 // (`make` counts down), driving or not.
 //
@@ -44,7 +44,6 @@ import { SIM_DT, bodyRadius, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
 import { targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
-import { isPieceId } from './power.js';
 import { seesTank, visibleTo } from './vision.js';
 import { landShell } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
@@ -71,8 +70,8 @@ export function readyOf(match, t) {
   return Math.max(0, Math.min(t.aboard, RULES[t.kind].inAir - flyingOf(match, t)));
 }
 
-/** Whether `t` stands where its rack may open: no route, at rest, not in or out of a door, not on a repair trip. */
-const mayStand = (t) => !t.path && t.speed === 0 && !(t.exit && !t.exit.arrived) && !t.repair;
+/** Whether `t` stands where its rack may open: no route, at rest, not in or out of a door. */
+const mayStand = (t) => !t.path && t.speed === 0 && !(t.exit && !t.exit.arrived);
 
 function keepStill(t) {
   t.prevX = t.x; t.prevZ = t.z; t.prevHeading = t.heading; t.prevTurret = t.turret; t.speed = 0;
@@ -115,13 +114,13 @@ function ownTrucks(match, side, ids) {
   return match.tanks.filter((t) => t.side === side && t.hp > 0 && hasDrones(t.kind) && !(t.exit && !t.exit.arrived) && (!pick || pick.includes(t.id)));
 }
 
-/** The point a strike at `tgt` flies to: where it stands (a building's middle, a piece of cable's). */
+/** The point a strike at `tgt` flies to: where it stands (a building's middle). */
 const pointOf = (tgt) => ({ x: tgt.x, z: tgt.z });
 
-/** Whether `side` may strike `tgt` now: an enemy unit it sees, or an enemy building or piece of cable it has seen. */
+/** Whether `side` may strike `tgt` now: an enemy unit it sees, or an enemy building it has seen. */
 function strikable(match, side, tgt) {
   if (!tgt || tgt.side === side) return false;
-  if (isBuildingId(tgt.id) || isPieceId(tgt.id)) return !!tgt.seen?.[side] && !tgt.ruin;
+  if (isBuildingId(tgt.id)) return !!tgt.seen?.[side] && !tgt.ruin;
   return tgt.mode !== 'air' && seesTank(match, side, tgt);
 }
 
@@ -247,7 +246,7 @@ function startCircle(d, phase, now, until) {
 
 /** A strike drone `d` dives on `tgt`: the leg to the point where it stands now. */
 function startDive(match, d, tgt, now) {
-  const fixed = isBuildingId(tgt.id) || isPieceId(tgt.id);
+  const fixed = isBuildingId(tgt.id);
   const to = { x: tgt.x, y: ground(match, tgt.x, tgt.z) + (fixed ? BUILDING_H : HIT_H), z: tgt.z };
   d.phase = 'dive';
   d.from = { x: d.x, y: d.y, z: d.z }; d.to = to; d.t0 = now; d.flight = Math.max(SIM_DT, RULES.uav.diveTime);
@@ -258,7 +257,7 @@ function strike(match, d, dead) {
   const rule = RULES.uav, tgt = targetOf(match, d.target);
   let hit = false, to = d.to;
   if (tgt && tgt.side !== d.side) {
-    if (isBuildingId(tgt.id) || isPieceId(tgt.id)) hit = !tgt.ruin;
+    if (isBuildingId(tgt.id)) hit = !tgt.ruin;
     else if (tgt.mode !== 'air' && Math.hypot(tgt.x - d.to.x, tgt.z - d.to.z) <= bodyRadius(tgt) + rule.hitSlack) {
       hit = true; to = { x: tgt.x, y: ground(match, tgt.x, tgt.z) + HIT_H, z: tgt.z };
     }

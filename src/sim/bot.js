@@ -528,7 +528,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const candidates = foes.filter((e) => fighting.some((t) => inRange(t, e)));
     if (candidates.length) {
       // Enemies in sight of one of its tanks in range first, then the weakest.
-      const hidden = new Map(candidates.map((e) => [e.id, fighting.some((t) => inRange(t, e) && canSee(match.level, t, e, match.wrecks, sightBoxes(match))) ? 0 : 1]));
+      const hidden = new Map(candidates.map((e) => [e.id, fighting.some((t) => inRange(t, e) && canSee(match.level, t, e, sightBoxes(match))) ? 0 : 1]));
       const rhino = (e) => (e.kind === 'breaker' ? 0 : 1); // issue #180: an enemy Rhino in range first
       candidates.sort((a, b) => rhino(a) - rhino(b) || hidden.get(a.id) - hidden.get(b.id) || a.share - b.share || a.id - b.id);
       const pick = candidates.length > 1 && rng() < FOCUS_SLOPPY ? candidates[1 + Math.floor(rng() * (candidates.length - 1))] : candidates[0];

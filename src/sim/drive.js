@@ -172,13 +172,8 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     haltedAt: null, // match time of the last order given up (set by the match)
     groupSlot: null, // the slot of its group order, {group, x, z, swaps, partner, swapTry} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
-    overWrecks: false, // its route was planned on the grid without wrecks (salvage.js walled, #147; 'push': without those it can push, push.js): it drives over them until the route ends
-    lane: null, // a group order it had no route for yet, behind wrecks a stronger unit pushes aside: {x, z, group, at, until} (match.js stepLanes, #257)
-    jam: null, // the id of a wreck it can push that has nowhere to go: it stops the tank (push.js, #257)
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
-    tow: null, back: null, backT: 0, backTried: false, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
-    ...(kind === 'salvage' && { jobs: [], upgraded: false }), // a Mule's jobs, the current one first (jobs.js); upgraded at a repair bay: it may start turrets (repair.js, issue #242)
     ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
     ...(KINDS[kind]?.deploys && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }),
     ...(KINDS[kind]?.drones && { deploy: 0, unfold: 0, aboard: RULES[kind].startDrones, make: RULES[kind].makeTime, revealUntil: -Infinity }), // the Kestrel (issue #263, uav.js): its rack (as the Scorpion's legs), drones aboard, seconds to the next
@@ -253,7 +248,6 @@ export function planRoute(nav, tank, x, z) {
   if (!route) return { ok: false, reason: 'unreachable' };
   tank.path = start.x === tank.x && start.z === tank.z ? route.points.slice(1) : route.points;
   tank.pathFells = route.fells > 0;
-  tank.overWrecks = nav.wreckFree ?? false; // a route on the grid without wrecks (salvage.js walled, #147; push.js pushNav, #257)
   tank.dest = { x: dest.x, z: dest.z };
   tank.held = 0;
   return { ok: true, dest };
@@ -444,7 +438,7 @@ export function stopSoon(nav, tank) {
 }
 
 /**
- * Gives a tank without a route that stands on blocked ground (a wreck's footprint grew under
+ * Gives a tank without a route that stands on blocked ground (a building's footprint grew under
  * it) an order to the nearest drivable cell centre within SNAP metres, so it drives out by
  * the stranded rules (the exit no body covers, at a crawl) and stops there. Nothing happens
  * to a tank with a route (stepDrive's stranded rules already apply) or on drivable ground, or
@@ -458,7 +452,6 @@ export function leaveBlocked(nav, tank) {
   tank.dest = { x: p.x, z: p.z };
   tank.path = [{ x: p.x, z: p.z }];
   tank.pathFells = false;
-  tank.overWrecks = nav.wreckFree ?? false;
   tank.held = 0;
 }
 

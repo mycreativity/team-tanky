@@ -1,8 +1,7 @@
 // The player's loadout in the battle (issue #271, part of #266; rules: wiki Spec-2026-12-17-unit-field-advice). Pure, no DOM:
 // shared by the server (the match and the bot), the loadout screen and the tests.
 //
-// A loadout is a list of at most LOADOUT_MAX unit kinds (src/sim/kinds.js) that have a `level` ('light' | 'medium' | 'heavy'). The Mule
-// ('salvage') has no level: it always comes along, takes no place and is never in a loadout. A match without a loadout (null: the old
+// A loadout is a list of at most LOADOUT_MAX unit kinds (src/sim/kinds.js) that have a `level` ('light' | 'medium' | 'heavy'). A match without a loadout (null: the old
 // game, the sandbox, training, an admin test) allows every unit.
 //
 // What a loadout costs in the battle follows the tables, never a typed number:
@@ -46,7 +45,7 @@ export const makesAt = (loadout, building, level = 1, kinds = KINDS) => !loadout
 /** What a building costs up to `level` in `rules`: its cost (the HQ: its first cost; main has no HQ entry: 0) and, from level 2, its upgrade. */
 export function buildingCost(building, level = 1, rules = RULES) {
   const s = rules.structure?.[building];
-  const base = building === 'hq' ? s?.firstCost ?? 0 : s?.cost ?? 0;
+  const base = building === 'hq' ? 0 : s?.cost ?? 0; // the HQ stands from the start (#294)
   return base + (level >= 2 ? s?.upgradeCost ?? 0 : 0);
 }
 

@@ -2,11 +2,11 @@
 // bought. Pure JavaScript (no DOM, no Three.js), part of the match's step
 // (src/sim/match.js), so the server, the sandbox and the tests count alike. No randomness.
 //
-// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged, spent, repairSpent, buildSpent, boughtBy, lostBy} (the last two per kind),
-// plus builtBy (placed buildings per structure kind, counted by orderPlace), structuresLost and structuresDestroyed (buildings only:
+// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, spent, buildSpent, boughtBy, lostBy} (the last two per kind),
+// plus builtBy (placed buildings per structure kind, counted by addStructure), structuresLost and structuresDestroyed (buildings only:
 // destroyed and lost count units), turretKills (story 05: units destroyed by the side's turrets), workshopAt and workshopL2At (story 06: match seconds when the side's first Workshop finished
 // and first reached level 2, null if never; from the 'finished' and 'upgraded' events), hqLostAt (story 11: match seconds when the
-// side's HQ fell, null if never; the match may go on while a Workshop stands), volleys (story 01: Scorpion volleys started, artillery.js)
+// side's HQ fell, null if never), volleys (story 01: Scorpion volleys started, artillery.js)
 // and artyDamage (the damage its rockets' blasts did to units and buildings, combat.js land()).
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
 // the `from` of the next step's events. tallyStep runs
@@ -14,10 +14,9 @@
 // match.events), so it reads exactly what the page is told:
 //   - 'shot': one shot for the shooter's side;
 //   - 'hit': one hit for the side opposite the struck tank's (fire is only ever aimed at an
-//     enemy). A shell that was a hit at launch but strikes a wreck (its target destroyed by an
-//     earlier shell, damage 0) still counts: it was an accurate shot. Each hit is a shell
+//     enemy). A shell that was a hit at launch but strikes where its target died (destroyed by an
+//     earlier shell, damage 0) still counts: it was an accurate shot (the side of a destroyed unit is kept from its 'destroyed' event). Each hit is a shell
 //     fired earlier by the same side, so hits never exceed shots;
-//   - 'salvaged' (salvage.js): its `value` (the money paid) for the side of the salvage tank, `salvaged` money;
 //   - 'destroyed' of kind 'hq' is not a tank and no count of structuresLost: it only sets hqLostAt (the first one lost);
 //   - 'destroyed': one lost for the victim's side and one destroyed for the other. Counted from
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
@@ -34,7 +33,7 @@ const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, spent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 }));
 }
 
 /** `side` is about to take `amount` off the health of `victim` (a unit or a building). */
@@ -43,10 +42,13 @@ export function countDamage(match, side, victim, amount) {
   match.stats[side].damageDone = (match.stats[side].damageDone ?? 0) + Math.max(0, Math.min(amount, victim.hp));
 }
 
-/** The side of tank `id`, live or wreck; null when unknown. */
+const goneSides = new WeakMap(); // match -> Map(id -> side) of the units destroyed so far (no wreck keeps their side since #294)
+
+/** The side of tank `id`, live or destroyed; null when unknown. */
 function sideOf(match, id) {
   for (const t of match.tanks) if (t.id === id) return t.side;
-  for (const w of match.wrecks) if (w.id === id) return w.side;
+  const gone = goneSides.get(match)?.get(id);
+  if (gone !== undefined) return gone;
   for (const s of match.structures ?? []) if (s.id === id) return s.side;
   return null;
 }
@@ -58,6 +60,12 @@ export function tallyStep(match, from) {
   const stats = match.stats;
   if (!stats) return;
   const events = match.events;
+  for (let i = from; i < events.length; i++) { // the units destroyed in this step first: a hit in the same step names one
+    const e = events[i];
+    if (e.type !== 'destroyed' || isBuildingId(e.id) || !isSide(e.side)) continue;
+    if (!goneSides.has(match)) goneSides.set(match, new Map());
+    goneSides.get(match).set(e.id, e.side);
+  }
   for (let i = from; i < events.length; i++) {
     const e = events[i];
     if (e.type === 'shot') {
@@ -71,8 +79,6 @@ export function tallyStep(match, from) {
       stats[e.side].workshopAt ??= Math.round(match.time * 10) / 10;
     } else if (e.type === 'upgraded' && e.level !== 3 && isSide(e.side)) { // level 2 (the Rocket rack, level 3, is not counted here)
       stats[e.side].workshopL2At ??= Math.round(match.time * 10) / 10;
-    } else if (e.type === 'salvaged') {
-      if (isSide(e.side)) stats[e.side].salvaged += e.value;
     } else if (e.type === 'destroyed' && e.kind === 'hq' && isSide(e.side)) {
       stats[e.side].hqLostAt ??= Math.round(match.time * 10) / 10;
     } else if (e.type === 'destroyed' && isBuildingId(e.id) && isSide(e.side)) {

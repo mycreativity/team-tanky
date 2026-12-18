@@ -17,9 +17,6 @@
 //     fight at the edge of a wood is still possible); setting it true makes the pines block
 //     like the rocks. Shapes are circles {x, z, r, top} or boxes {x, z, hw, hd, rot, top}
 //     (half-widths along the box's own x and z, turned by rot as propColliders turns a prop);
-//   - wrecks (the `wrecks` passed in): a circle of WRECK_R x the kind's body radius with its
-//     top WRECK_TOP above the ground under it, so a wreck hides a hull right behind it, not a
-//     tank beyond it seen from a muzzle above it.
 //   - the buildings (the `boxes` passed in: structures.js sightBoxes): each footprint as a box (length along its heading, width
 //     across) with its top `height` above the highest ground under it, where the view stands it (level.js baseGroundRange). They
 //     stay out of the per-level cache (a level is shared by matches).
@@ -36,13 +33,11 @@
 // (combat.js SIGHT_EVERY).
 
 import { isTreeKind, propColliders, sampleHeight } from '../world/level.js';
-import { RULES, bodyRadiusOf } from './rules.js';
+import { RULES } from './rules.js';
 
 export const TREES_BLOCK = false; // the ruling: trees give cover, they do not block the line
 export const SIGHT_STEP = 1; // metres between terrain samples along the line
 export const SIGHT_HEIGHT = 1.3; // metres above the ground under the target where the line ends
-export const WRECK_TOP = 1.8; // metres above the ground: a wreck's hull top
-export const WRECK_R = 0.6; // a wreck blocks a circle of this share of its kind's body radius
 export const DEFAULT_TOP = 4; // metres, a blocking prop kind missing from PROP_TOP
 const BIN = 16; // metres, the blockers' grid
 
@@ -101,9 +96,9 @@ function clamp(i, n) {
 
 /**
  * True when the straight line from `a` to `b` ({x, y, z}, metres) is clear of the terrain, the
- * level's blockers and the `wrecks` ({x, z, kind}) (see the header).
+ * level's blockers and the `boxes` (the buildings, structures.js sightBoxes) (see the header).
  */
-export function lineClear(level, a, b, wrecks = [], boxes = []) {
+export function lineClear(level, a, b, boxes = []) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
   // The terrain, every SIGHT_STEP strictly between the ends.
@@ -111,10 +106,6 @@ export function lineClear(level, a, b, wrecks = [], boxes = []) {
   for (let i = 1; i < n; i++) {
     const t = i / n;
     if (a.y + dy * t <= sampleHeight(level, a.x + dx * t, a.z + dz * t)) return false;
-  }
-  for (const w of wrecks) {
-    const top = sampleHeight(level, w.x, w.z) + WRECK_TOP;
-    if (blocks(a, dx, dy, dz, { x: w.x, z: w.z, r: WRECK_R * bodyRadiusOf(w.kind), top })) return false;
   }
   for (const s of boxes) if (blocks(a, dx, dy, dz, s)) return false;
   // The blockers in the bins under the line's bounding box, each tested once.
@@ -181,12 +172,12 @@ export function muzzleTowards(level, shooter, x, z) {
 }
 
 /**
- * True when `shooter` ({x, z, kind}) can see `target` ({x, z}) on `level`, with `wrecks` in
+ * True when `shooter` ({x, z, kind}) can see `target` ({x, z}) on `level`, with the buildings' `boxes` in
  * the way (see the header). Pure: the same answer for the same positions.
  */
-export function canSee(level, shooter, target, wrecks = [], boxes = []) {
+export function canSee(level, shooter, target, boxes = []) {
   const to = { x: target.x, y: aimHeight(level, target), z: target.z };
-  return lineClear(level, muzzleTowards(level, shooter, target.x, target.z), to, wrecks, boxes);
+  return lineClear(level, muzzleTowards(level, shooter, target.x, target.z), to, boxes);
 }
 
 /** Whether `o` is a unit in the air (issue #265, air.js: `mode` 'air' with a height `y`). */
@@ -211,9 +202,9 @@ export function baseAimPoint(hq, x, z) {
   return { x: hq.x + pu * c - pv * s, z: hq.z + pu * s + pv * c };
 }
 
-/** True when `shooter` can see the building `hq` at its aim point (baseAimPoint); terrain, rocks, wrecks and other buildings still block. */
-export function canSeeBase(level, shooter, hq, wrecks = [], boxes = []) {
+/** True when `shooter` can see the building `hq` at its aim point (baseAimPoint); terrain, rocks and other buildings still block. */
+export function canSeeBase(level, shooter, hq, boxes = []) {
   const p = baseAimPoint(hq, shooter.x, shooter.z);
   const to = { x: p.x, y: sampleHeight(level, p.x, p.z) + SIGHT_HEIGHT, z: p.z };
-  return lineClear(level, muzzleTowards(level, shooter, p.x, p.z), to, wrecks, boxes);
+  return lineClear(level, muzzleTowards(level, shooter, p.x, p.z), to, boxes);
 }

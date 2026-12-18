@@ -75,7 +75,7 @@ function stepOne(match, b, rule, from, turret) {
     if (gap > reach(t) || gap < (rule.minRange ?? 0)) return false;
     const edge = baseAimPoint(b, t.x, t.z); // the line starts just outside the gun's own box, as canSeeBase's ends
     const to = { x: t.x, y: aimHeight(match.level, t), z: t.z }; // a flying one at its height (issue #265)
-    return lineClear(match.level, { x: edge.x, y: from.y, z: edge.z }, to, match.wrecks, sightBoxes(match));
+    return lineClear(match.level, { x: edge.x, y: from.y, z: edge.z }, to, sightBoxes(match));
   };
   // The lock: checked every step (never stale), kept until the target is gone, out of range or out of sight.
   let best = b.lock == null ? null : match.tanks.find((t) => t.id === b.lock) ?? null;

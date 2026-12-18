@@ -1,10 +1,10 @@
 // The one table of unit kinds (pure data, no DOM). Adding a kind: add a row here, then make tests/kinds.test.js green.
-// class: 'vehicle' (crushes infantry, triggers mines, uses repair doors) | 'infantry' (story 02)
-// gun:   'cannon' | 'mg' | 'rockets' | 'mortar' (the Beetle) | 'howitzer' (the Heron) | null (salvage)
-// buyAt: the kind of building that queues, builds and repairs it (a key of doors.js DOORS_OF): 'hq' Mules, 'workshop' wheels, 'tankWorks' tracks (issue #233)
+// class: 'vehicle' (crushes infantry, triggers mines) | 'infantry' (story 02)
+// gun:   'cannon' | 'mg' | 'rockets' | 'mortar' (the Beetle) | 'howitzer' (the Heron) | null
+// buyAt: the kind of building that queues and builds it (a key of doors.js DOORS_OF): 'workshop' wheels, 'tankWorks' tracks (issue #233)
 // needLevel: the level of that building that unlocks the kind (the Workshop's 1 or 2, story 06; the others have only level 1)
-// code:  track stamp code (1..15), never reused
-// engine / shot: which engine loop pair / shot sound the kind uses (salvage has no loop: see soundscape.js)
+// code:  track stamp code (1..15), never reused (3 was the Mule's, removed in #294)
+// engine / shot: which engine loop pair / shot sound the kind uses
 // manual: true = the Scorpion: no gun in combat.js's sense; deployed it fires by itself (artillery.js, issue #231)
 // deploys: true = it stands still and unfolds before it works, and folds before it drives (deploy.js): the Scorpion and the Mantis
 // antiAir: true = the Mantis (issue #246, airdefence.js): no gun for the ground; deployed it shoots rockets and shells out of the air
@@ -14,11 +14,10 @@
 // noAir: true = its gun cannot hit a flying unit (air.js canHitAir; the Rhino, #180)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
-//        'he' (explosive) | 'demo' (the Rhino's demolition gun, #180) | null (salvage). A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
+//        'he' (explosive) | 'demo' (the Rhino's demolition gun, #180) | null. A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
 export const KINDS = {
   light:   { class: 'vehicle', armour: 'medium', weapon: 'ap', gun: 'cannon', buyAt: 'workshop', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
   heavy:   { class: 'vehicle', armour: 'heavy', weapon: 'ap', gun: 'cannon', buyAt: 'tankWorks', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy', fells: true },
-  salvage: { class: 'vehicle', armour: 'medium', weapon: null, gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null },
   buggy:   { class: 'vehicle', armour: 'light', weapon: 'mg', gun: 'mg', buyAt: 'workshop', needLevel: 1, code: 4, engine: 'light', shot: 'mg' },
   // The Scorpion (story 01, src/sim/artillery.js): rocket artillery. `manual`: combat.js's aiming skips it and it takes no attack
   // order (hasGun is false for it); deployed, it fires by itself (autoAim, issue #231).
@@ -60,7 +59,7 @@ export const WEAPONS = ['mg', 'auto', 'ap', 'he', 'demo',
   'missile', // the Viper's guided missile (issue #262)
   'drone', // the Kestrel's diving drone (issue #263)
 ]; // its rows
-/** The weapon type of a unit or structure kind (null: none, the salvage tank and the Workshop). */
+/** The weapon type of a unit or structure kind (null: none, e.g. the Workshop). */
 export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;
 /** The armour class of a unit kind; every other kind (the HQ 'hq', the Workshop, the turrets) is a building. */
 export const armourOf = (kind) => KINDS[kind]?.armour ?? 'building';
@@ -94,13 +93,13 @@ export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
 // It follows the price in the battle (light up to 80K, medium up to 200K, heavy from 250K) and is not the armour class: the Scorpion has light
-// armour and is heavy here. The Mule has none: it always comes along and is never in a loadout (src/sim/loadout.js). A new kind gets a row
-// in LEVEL_OF (tests/loadout.test.js checks every kind but the Mule has one). Set on the rows below the table, as KINDS[kind].level.
+// armour and is heavy here. A new kind gets a row
+// in LEVEL_OF (tests/loadout.test.js checks every kind has one). Set on the rows below the table, as KINDS[kind].level.
 export const LEVELS = ['light', 'medium', 'heavy'];
 const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'heavy', // the Mantis (#246): 250K
   atgm: 'medium', // the Viper (#262): 120K
   uav: 'medium', // the Kestrel (#263): 200K
 };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
-/** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for the Mule and every other kind. */
+/** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for any other kind. */
 export const levelOf = (kind) => KINDS[kind]?.level ?? null;

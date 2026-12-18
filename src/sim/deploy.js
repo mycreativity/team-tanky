@@ -4,7 +4,7 @@
 //
 // Fields on the tank (drive.js createTank for a `deploys` kind): `deploy` 0 packed, 1 deploying, 2 deployed, 3 folding, and `unfold` 0..1
 // (0 packed, 1 deployed), `wantDeploy`. The times are RULES[kind].deployTime and foldTime. [Deploy] (orderDeploy) on a packed unit stops it
-// (stopSoon) and, once it stands (no route, speed 0), it unfolds. A route while deploying or deployed (a move order, a repair trip, a yield,
+// (stopSoon) and, once it stands (no route, speed 0), it unfolds. A route while deploying or deployed (a move order, a yield,
 // leaving blocked ground) folds it first (a half-done unfold folds back from where it got to); it drives once packed. [Fold] folds it where
 // it stands. While not packed it does not drive (stepDeploy keeps its prev pose current). A move order (match.js endOrders) drops the wish.
 // Events: {type: 'deploy', id, side, x, z, on} when it starts to unfold (on true) or to fold (false) (vision.js: own side, or where the enemy sees it).
@@ -13,7 +13,6 @@ import { RULES } from './rules.js';
 import { deploys } from './kinds.js';
 import { SIM_DT, stopSoon } from './drive.js';
 import { endVolley } from './artillery.js'; // artillery.js imports from here too: safe, both are only used inside functions
-import { endRepair } from './repair.js';
 
 /** The side's live deploying units among `ids` that take an order (not driving out of a door), without repeats. */
 function ownDeploying(match, side, ids) {
@@ -35,7 +34,7 @@ export function orderDeploy(match, side, ids, on) {
   const units = ownDeploying(match, side, ids);
   if (!units.length) return { ok: false, reason: 'invalid' };
   for (const t of units) {
-    if (on) { t.wantDeploy = true; endRepair(match, t); stopSoon(match.nav, t); continue; }
+    if (on) { t.wantDeploy = true; stopSoon(match.nav, t); continue; }
     t.wantDeploy = false;
     if (t.deploy === 1 || t.deploy === 2) startFold(match, t);
   }

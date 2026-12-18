@@ -1,11 +1,10 @@
-// The garage doors of the buildings (t33 build, t34 salvage; the repair doors went with issue #242: units are mended at the repair bay, repair.js). Pure data and maths.
+// The garage doors of the buildings (t33; the salvage door went with the Mule in #294). Pure data and maths.
 // Every door is a plane in the building's local frame (u along its heading, v across: (-sin h, cos h)),
 // facing out along `face` radians from the heading; `width` is the opening, `inset` how far the roller
 // mesh stands inside the plane (negative: proud of the wall). To add a door: one entry here, then a
 // trip that sets tank.exit.door to its index and tank.exit.building to the structure's id (build.js stepExit moves it, doorWanted opens it).
 // The HQ (footprint 12 x 16):
 //   build    the vehicle bay's front (tools/blender/kit/power_buildings.py: the bay's lane at v -4.9, its door plane 0.6 ahead)
-//   salvage  the command block's outer side wall (v +7.6, the footprint is v +-8), near its back: wreck deliveries
 // The Workshop (story 06; tools/sculta/buildings/workshop: footprint 14 x 12, the hangar on v -6..+2, the yard strip v +2..+6):
 //   build    the hangar's big front roller door (u +7, centred on the hangar at v -2, not v 0 as the story sketched: a door at
 //            v 0 would run into the yard strip); a Bison or Scorpion bought at the Workshop drives out of it
@@ -15,7 +14,6 @@ export const BAY_V = -4.9; // metres, the bay lane's offset along the building's
 export const BAY_FRONT = 0.6; // metres, the bay's door plane along the heading from the building centre
 export const DOORS = [
   { name: 'build', u: BAY_FRONT, v: BAY_V, face: 0, width: 4.6, inset: 0.15 },
-  { name: 'salvage', u: -3.4, v: 7.6, face: Math.PI / 2, width: 4, inset: -0.1 },
 ];
 export const WORKSHOP_DOORS = [
   { name: 'build', u: 7, v: -2, face: 0, width: 5, inset: 0.15 },

@@ -3,17 +3,18 @@
 // rules. The state changes only through orderMove, orderAttack and stepMatch, and all
 // randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
 // the same match (orderBuy, below, is the fourth way in: a queued unit; orderPlace, structures.js, the fifth: a placed building). Each tank drives by the rules in drive.js and fights by those in combat.js
-// (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also pays the
-// income and decides the result by the rules in result.js (a side's buildings destroyed, or the clock); a 'sandbox' match never does either
+// (attack orders, turrets, shells, craters). In mode 'duel' the match also pays the
+// income and decides the result by the rules in result.js (a side's HQ destroyed, or the clock); a 'sandbox' match never does either
 // and never ends.
-// Combat changes the navigation grid (a wreck blocks its cells), so every match needs a grid
-// of its own.
+// Buildings and felled trees change the navigation grid, so every match needs a grid of its own.
 //
-// The start: each side gets RULES.duelStart units (one Mule) round its start point (side 0 the bay base, side 1 the massif base),
-// facing the centre of the field (the midpoint between the two starts), and RULES.startMoney. There is no building: the player
-// places the HQ (structures.js orderPlace). The units stand in the group slots below with START_GAP between slots, the Mules
-// first (the first slot is the start point itself).
+// The start (issue #294): in a duel each side's HQ stands finished at its base site from the first step (placeStartHq), facing the other
+// base; nobody places or rebuilds it. Each side gets RULES.duelStart units (none today) round its start point (side 0 the bay base, side 1
+// the massif base), facing the centre of the field (the midpoint between the two starts), and RULES.startMoney.
 // A side's home (homePoint, homeRegion) is its HQ while it has one, else its start point.
+//
+// Destroyed units (issue #294): a unit at 0 hp leaves no wreck. combat.js removes it from match.tanks, adds a scorch mark {x, z, r} to
+// match.scorch (kept the whole match, sent whole in every snapshot) and the event {type: 'exploded', id, side, kind, x, z, heading}.
 //
 // Group orders: one tank goes to the point itself (planRoute's rules). A group gets slots:
 //   - the first slot is the point, snapped as for one tank (8 m, in the tanks' region);
@@ -39,7 +40,7 @@
 //     parked tank is still on its way out (it may first turn on the spot), the wait does not
 //     count towards the mover giving up its order (drive.js GIVE_UP_NEAR).
 //
-// Avoidance: each tank avoids the other live tanks and the wrecks as it drives (steering, a
+// Avoidance: each tank avoids the other live tanks as it drives (steering, a
 // speed cap and a step that never overlaps two bodies; see the header of drive.js). The match
 // adds yielding, which needs more than one tank:
 //   - A tank held up for YIELD_AFTER seconds by a tank of its own side that has no order
@@ -63,9 +64,6 @@
 // Tanks are stepped in the order of match.tanks (by id); that order is fixed, so the result
 // is deterministic. A tank that gives up its order adds {type: 'halted', id} to match.events;
 // giving up ends an attack order too, unless its target is in range (it stands and fires on).
-// Salvage (src/sim/salvage.js): the salvage tank has no gun; it tows wrecks home for money. orderSalvage, orderAuto
-// and orderBuy 'salvage' are its orders, stepSalvage its step (after the tanks drove, before combat), and a
-// loaded tank drives at RULES.salvage.towSpeedFactor of its speed. A move order turns its automatic mode off.
 // Route searches made in the step (chases, routes planned again) share the match's budget of
 // one long search a step, taken in turns (src/sim/plans.js); orderMove answers at once.
 //
@@ -73,7 +71,7 @@
 // match.felled lists every felled pine {id, t, dx, dz}, and at the start of a step the ones whose fall is over open
 // their cells (stepTrees).
 // One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
-// then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
+// then shells land, tanks fire and the destroyed explode (combat.js stepCombat), the
 // clock advances, and in a duel the money comes in (money.js: before the result, so a side
 // whose last tank died with a light tank's price just reached stays in) and the result is
 // evaluated (result.js), and the statistics count the step (stats.js). Once match.result is
@@ -82,8 +80,8 @@
 //
 // Money and buying (polish task 17; the build queue t33): match.money and match.rate per side (money.js; income
 // only in a duel). orderBuy(match, side, kind) is the order {type: 'buy', kind}: refused with
-// 'ended' once there is a result, 'kind' for anything but 'light', 'heavy' or 'salvage', 'cap' when the
-// side's live tanks plus queued units reach RULES.unitCap (wrecks do not count), 'queue' when
+// 'ended' once there is a result, 'kind' for no unit kind, 'cap' when the
+// side's live tanks plus queued units reach RULES.unitCap, 'queue' when
 // RULES.buildQueueMax units are queued, 'money' when it cannot pay RULES.cost[kind] (checked in that
 // order; nothing changes). Accepted, it takes the money, queues the unit (src/sim/build.js: built one
 // at a time in RULES.buildTime[kind] seconds, then it drives out of the base), counts it in match.stats
@@ -95,7 +93,7 @@
 // free drivable spot: rings SPAWN_RING metres apart out to SPAWN_SEARCH, each tried from
 // straight ahead outwards to both sides, the first point that is drivable, in the region in front of
 // the building, at least the tank's radius off its footprint (baseDistance), at least
-// the two radii plus SPAWN_GAP from every live tank and wreck, and with the way from the building's front
+// the two radii plus SPAWN_GAP from every live tank, and with the way from the building's front
 // to it clear (LANE_SHARE of the two radii off every body). A tank standing in the way keeps the unit waiting
 // inside. No randomness.
 
@@ -103,27 +101,23 @@ import { mainRegion, regionAt, segmentClear, speedAt, nearestDrivable } from '..
 import { baseDistance } from '../world/level.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { nextSerial } from './unit_numbers.js';
-import { RULES, damageSlowOf, hurtShare, pushOf, pushesAll } from './rules.js';
+import { RULES, damageSlowOf, hurtShare } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive, stopSoon } from './drive.js';
+import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
 import { attackInRange, dropPick, isSoft, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
-import { canPushAny, pushNav, shovesWreck } from './push.js';
-import { driveNav, navOf, planOut, salvageNav, stepSalvage, lifted, isLifting, reblockWrecks } from './salvage.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
-import { finishedOf, hqOf, stepStructures } from './structures.js';
+import { addStructure, finishedOf, footprint, frontDir, hqOf, stepStructures, structureMaxHp } from './structures.js';
 import { deploys, hasDrones } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { stepRack } from './uav.js';
-import { endRepair } from './repair.js';
 import { isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
-import { endJobs, onJob, stepJobs } from './jobs.js';
 import { updatePower } from './power.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
 import { relabelRegions } from '../world/navgrid.js';
@@ -131,12 +125,14 @@ import { isAir, orderBuyAir, orderFly, stepAir, stepAirbases } from './air.js';
 import { allows, normalLoadout } from './loadout.js';
 
 export { orderAttack, matchBusy } from './combat.js';
-export { orderUpgrade } from './structures.js';
-export { orderBuild, orderContinue, orderJoin, orderMend } from './jobs.js';
+export { orderBuild, orderUpgrade } from './structures.js';
 export { orderDeploy } from './deploy.js';
 export { orderBuyAir, orderHome } from './air.js';
 
 const HOME_R = 20; // metres round a side's HQ or start point that tell its region (homeRegion): beyond an HQ standing on the very point
+const START_AHEAD = 12; // metres in front of a standing HQ's front where the start units gather (createMatch)
+/** The point `d` metres ahead of building `b`'s centre along its heading. */
+const ahead = (b, d) => ({ x: b.x + Math.cos(b.heading) * d, z: b.z + Math.sin(b.heading) * d, kind: b.kind });
 const FRONT_R = 10; // metres round the search's start in front of a building that tell the region its units come out in
 const SLOT_SPACING = 8; // metres between neighbouring slots of a group
 const SLOT_GAP = 7; // metres between two slots at least, after snapping
@@ -160,30 +156,23 @@ const EXIT_RUN = 5; // metres past the base building's front where the search fo
 const LANE_SHARE = 0.55; // the way out only needs the hulls' width, about this share of the two radii (half the lengths)
 const SPAWN_GAP = 0.6; // metres between a new tank's body and any other
 
-export const SCRAP_ID = 100000; // the first id of the neutral scrap: far above any tank id, so ids never meet
-
-/** The level's neutral scrap (level.scrap) as wrecks with side null, ids SCRAP_ID up, their cells blocked (salvage.js). Copies: a match moves its wrecks. */
-function addScrap(match) {
-  const items = match.level.scrap ?? [];
-  items.forEach((it, i) => match.wrecks.push({ id: SCRAP_ID + i, side: null, kind: it.kind, x: it.x, z: it.z, heading: it.heading, turret: it.heading }));
-  if (items.length) reblockWrecks(match);
-}
-
 /**
  * A new match on a level and its own navigation grid (buildNavGrid(level); the match changes
  * it). `mode` is 'sandbox' or 'duel'; both start with RULES.duelStart units per side at its start point (see the header). `seed` seeds match.rng. `combat: false` leaves combat out of the step (for
- * tests of driving alone); the game always fights. `scrap: false` leaves the level's neutral scrap (level.scrap) out. `trial: true` (the ?sandbox page only, never
+ * tests of driving alone); the game always fights. `startHq` (default: true in a duel, false in a sandbox) places each side's finished HQ
+ * (placeStartHq). `trial: true` (the ?sandbox page only, never
  * the server) sells the kinds on trial: the Dragonfly and its Airbase (issue #265, air.js); without it both are refused ('kind').
  */
-export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, scrap = true, trial = false, loadouts = null } = {}) {
+export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, startHq = mode === 'duel', trial = false, loadouts = null } = {}) {
   const match = {
     level, nav, mode, combat, seed, time: 0,
     trial: trial === true, // issue #265: the kinds on trial (the Dragonfly and its Airbase, air.js) are for sale; only the ?sandbox page sets it
-    tanks: [], wrecks: [], shells: [], craters: [], soot: [],
+    tanks: [], shells: [], craters: [], soot: [],
+    scorch: [], // one mark {x, z, r} per destroyed unit, kept the whole match (issue #294; combat.js)
     drones: [], droneOrders: [null, null], // the Kestrels' drones in the air and each side's waiting drone order (issue #263, uav.js)
     // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
-    cables: [], nextCable: 0, nextPiece: 0, cableRev: 0, power: null, // the cables between them and who gets power (src/sim/power.js)
+    power: null, // who gets power (src/sim/power.js)
     result: null,
     vitalDamage: [0, 0], // per side: hit points its vital buildings lost so far (structures.js damageStructure; result.js)
     money: [RULES.startMoney, RULES.startMoney], // per side (money.js)
@@ -201,25 +190,37 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   match.rate = [incomeRate(), incomeRate()];
   initTrees(match); // the pines the Bison and shells may fell (trees.js)
   relabelRegions(nav); // and the felling kinds' regions
-  if (scrap) addScrap(match);
   match.loadouts = Object.freeze([0, 1].map((side) => normalLoadout(loadouts?.[side]))); // issue #271: per side the units it may buy, fixed at the start; null: every unit (loadout.js)
+  const hqs = startHq ? [0, 1].map((side) => placeStartHq(match, side)) : null;
+  updatePower(match);
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
-    const base = baseOf(level, side);
+    const base = hqs ? ahead(hqs[side], hqs[side].length / 2 + START_AHEAD) : baseOf(level, side); // with the HQ standing on the base site: in front of it
     const facing = Math.atan2(centre.z - base.z, centre.x - base.x);
-    const kinds = ['salvage', 'light', 'heavy'].flatMap((kind) => Array(RULES.duelStart[kind]).fill(kind));
+    const kinds = ['light', 'heavy'].flatMap((kind) => Array(RULES.duelStart[kind] ?? 0).fill(kind));
     if (!kinds.length) continue;
-    const slots = groupSlots(nav, startRegion(nav, level, side), base.x, base.z, kinds.length, facing, startGap());
+    const slots = groupSlots(nav, mainRegion(nav, base.x, base.z, HOME_R), base.x, base.z, kinds.length, facing, startGap());
     if (!slots.ok || slots.points.length < kinds.length) throw new Error(`createMatch: no room for the start units at the ${base.kind} base`);
     kinds.forEach((kind, i) => {
       const p = slots.points[i];
       const heading = Math.atan2(centre.z - p.z, centre.x - p.x);
       const t = createTank({ id: match.nextId++, side, kind, x: p.x, z: p.z, heading, serial: nextSerial(match, side) });
-      if (kind === 'salvage') t.auto = true; // as a new Mule (build.js); it waits for the HQ (salvage.js)
       match.tanks.push(t);
     });
   }
   return match;
+}
+
+/**
+ * The finished HQ of `side` at its base site (baseOf), its front towards the other base (structures.js frontDir), at full health; returns
+ * it (issue #294). No placing rule is checked: the level's base site is the HQ's place. Its 'placed' event is told as any building's.
+ */
+export function placeStartHq(match, side) {
+  const base = baseOf(match.level, side);
+  const s = addStructure(match, side, 'hq', footprint(match.level, 'hq', base.x, base.z, frontDir(match.level, side)), { cost: 0, buildTime: 1 });
+  s.built = 1; s.hp = structureMaxHp(s);
+  delete match.stats[side].builtBy.hq; // not bought
+  return s;
 }
 
 /**
@@ -237,9 +238,9 @@ export function orderMove(match, side, ids, x, z) {
   const tanks = [];
   for (const id of ids) {
     const t = match.tanks.find((k) => k.id === id);
-    if (t && t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived) && !lifted(t) && !tanks.includes(t)) tanks.push(t);
+    if (t && t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived) && !tanks.includes(t)) tanks.push(t);
   }
-  if (!tanks.length) return { ok: false, reason: ids.some((id) => isLifting(match, side, id)) ? 'busy' : 'no tanks' };
+  if (!tanks.length) return { ok: false, reason: 'no tanks' };
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'blocked' };
   if (tanks.some((t) => isAir(t.kind))) { // the flying ones fly straight there (issue #265, air.js); the others as ever
     const flyers = tanks.filter((t) => isAir(t.kind)), rest = tanks.filter((t) => !isAir(t.kind));
@@ -249,11 +250,9 @@ export function orderMove(match, side, ids, x, z) {
     if (!ground.ok) return air.ok ? air : ground;
     return { ...ground, dests: { ...ground.dests, ...(air.dests ?? {}) } };
   }
-  // Wrecks do not stop a salvage tank, nor one they wall in (#147): each tank plans on its own grid (navOf); the slots lie on the shared one.
-  const navs = new Map(tanks.map((t) => [t, navOf(match, t)]));
-  const nav = tanks.every((t) => navs.get(t) !== match.nav) ? salvageNav(match) : match.nav;
+  const nav = match.nav;
   if (tanks.length === 1) {
-    const r = planOut(match, tanks[0], x, z, nav);
+    const r = planRoute(nav, tanks[0], x, z);
     if (r.ok) { endOrders(match, tanks[0]); tanks[0].groupSlot = null; }
     return r.ok ? { ok: true, dests: { [tanks[0].id]: r.dest } } : { ok: false, reason: r.reason };
   }
@@ -261,15 +260,13 @@ export function orderMove(match, side, ids, x, z) {
   // The tanks' region: that of the first tank with drivable ground near it.
   let region = 0;
   for (const t of tanks) {
-    if (navs.get(t) !== nav) continue; // a walled tank's region is not the group's
     const from = planStart(nav, t);
     if (from && (region = regionAt(nav, from.x, from.z))) break;
   }
   let cx = 0, cz = 0;
   for (const t of tanks) { cx += t.x / tanks.length; cz += t.z / tanks.length; }
   const facing = Math.atan2(z - cz, x - cx);
-  let slots = groupSlots(nav, region, x, z, tanks.length, facing);
-  if (!slots.ok && nav === match.nav) slots = slotsThrough(match, tanks, x, z, facing) ?? slots; // issue #257
+  const slots = groupSlots(nav, region, x, z, tanks.length, facing);
   if (!slots.ok) return { ok: false, reason: slots.reason };
 
   // Far slots first, each to the nearest tank without one; tanks left over share the nearest slot.
@@ -296,62 +293,20 @@ export function orderMove(match, side, ids, x, z) {
     slotOf.set(t, best);
   }
 
-  const dests = {}, waiting = [];
+  const dests = {};
   let refused = null, any = false;
   const group = match.nextGroup ?? 1; // ?? : a match from before the counter
   match.nextGroup = group + 1;
   for (const t of tanks) {
     const p = slotOf.get(t);
-    const r = planOut(match, t, p.x, p.z, navs.get(t));
+    const r = planRoute(nav, t, p.x, p.z);
     if (r.ok) {
       dests[t.id] = r.dest; any = true; endOrders(match, t);
       t.groupSlot = { group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null, swapTry: null };
-    } else if (behindWrecks(match, t, p, r)) {
-      waiting.push(t.id); endOrders(match, t); t.groupSlot = null;
-      if (t.path) stopSoon(navs.get(t), t);
-      t.lane = { x: p.x, z: p.z, group, at: match.time + LANE_RETRY, until: match.time + LANE_WAIT };
     } else refused ??= r.reason;
   }
-  if (!any && !waiting.length) return { ok: false, reason: refused };
-  return waiting.length ? { ok: true, dests, waiting } : { ok: true, dests };
-}
-
-/** Whether `t` got no route to slot `p` (planOut's `r`) only because of wrecks: on the grid without them it would get there (issue #257). */
-function behindWrecks(match, t, p, r) {
-  if (r.reason !== 'unreachable' || pushesAll(t.kind)) return false;
-  const free = salvageNav(match), from = planStart(free, t), to = nearestDrivable(free, p.x, p.z, 6);
-  return !!from && !!to && regionAt(free, from.x, from.z) === regionAt(free, to.x, to.z);
-}
-
-export const LANE_RETRY = 2; // seconds between two tries of a unit waiting for a lane through wrecks (stepLanes)
-export const LANE_WAIT = 60; // seconds it waits at most; then it gives up ('halted')
-
-/**
- * The units of a group order that had no route yet because wrecks closed the way (orderMove, issue #257): every LANE_RETRY s each plans again (within the
- * step's route budget) and drives once the stronger units have pushed a lane open; after LANE_WAIT s it gives up as a held unit does ('halted').
- * Any other order or task ends the wait.
- */
-function stepLanes(match) {
-  for (const t of match.tanks) {
-    const w = t.lane;
-    if (!w) continue;
-    if (t.hp <= 0 || t.path || t.target !== null || t.tow || t.fetch !== null || t.auto || t.repair || t.jobs?.length) { t.lane = null; continue; }
-    if (match.time < w.at) continue;
-    if (match.time >= w.until) { t.lane = null; t.haltedAt = match.time; match.events.push({ type: 'halted', id: t.id }); continue; }
-    if (!askPlan(match, t)) continue; // its turn comes
-    const r = planOut(match, t, w.x, w.z, navOf(match, t));
-    if (r.ok) { t.lane = null; t.groupSlot = { group: w.group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null, swapTry: null }; } else w.at = match.time + LANE_RETRY;
-  }
-}
-
-/** The slots of a group that wrecks keep from (x, z), as its strongest unit reaches it through them (push.js, issue #257); null when none can. The units too weak for it get no route. */
-function slotsThrough(match, tanks, x, z, facing) {
-  let best = null;
-  for (const t of tanks) if (canPushAny(match, t) && (!best || pushOf(t.kind) > pushOf(best.kind))) best = t;
-  if (!best) return null;
-  const nav = pushesAll(best.kind) ? salvageNav(match) : pushNav(match, best), from = planStart(nav, best);
-  const slots = groupSlots(nav, from ? regionAt(nav, from.x, from.z) : 0, x, z, tanks.length, facing);
-  return slots.ok ? slots : null;
+  if (!any) return { ok: false, reason: refused };
+  return { ok: true, dests };
 }
 
 /**
@@ -362,7 +317,7 @@ function slotsThrough(match, tanks, x, z, facing) {
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
-  if (isKind(kind) && !allows(match.loadouts?.[side], kind)) return { ok: false, reason: 'loadout' }; // issue #271: outside the side's loadout (the Mule always comes along)
+  if (isKind(kind) && !allows(match.loadouts?.[side], kind)) return { ok: false, reason: 'loadout' }; // issue #271: outside the side's loadout
   if (!isKind(kind) || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (KINDS[kind].trial && !match.trial) return { ok: false, reason: 'kind' }; // issue #265: not for sale outside the sandbox
   if (isAir(kind)) return orderBuyAir(match, side, null, kind); // at its own Airbase (air.js)
@@ -379,7 +334,7 @@ export function orderBuy(match, side, kind) {
   return { ok: true, queued: building.build.queue.length };
 }
 
-/** Units of `kind` the side has: alive (also driving out or in a repair bay), queued, or built and waiting to drive out, at any building. */
+/** Units of `kind` the side has: alive (also driving out), queued, or built and waiting to drive out, at any building. */
 export function ownedCount(match, side, kind) {
   let n = 0;
   for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === kind) n++;
@@ -410,7 +365,7 @@ export function spawnSpot(match, building, kind) {
   const fx = building.x + Math.cos(facing) * front - Math.sin(facing) * lane, fz = building.z + Math.sin(facing) * front + Math.cos(facing) * lane; // the lane at the building's front
   const region = mainRegion(nav, ax, az, FRONT_R);
   const r = RULES[kind].bodyRadius;
-  // The live tanks and the wrecks near enough to matter, once per call (issue #115: a unit that cannot get out searches
+  // The live tanks near enough to matter, once per call (issue #115: a unit that cannot get out searches
   // every step): every point of the search lies within SPAWN_SEARCH of (ax, az) and every way out within `reach`, so a
   // body farther than that plus its clearance and a margin can neither cover a point nor touch a way out.
   const reach = Math.max(SPAWN_SEARCH, Math.hypot(fx - ax, fz - az)) + 2;
@@ -424,7 +379,6 @@ export function spawnSpot(match, building, kind) {
     count++;
   };
   for (const o of match.tanks) if (o.hp > 0 && !isAir(o.kind)) add(o); // a helicopter is not in the way (issue #265)
-  for (const o of match.wrecks) add(o);
   const free = (x, z) => {
     if (!(speedAt(nav, x, z) > 0) || (region && regionAt(nav, x, z) !== region)) return false;
     if (baseDistance(building, x, z) < r) return false;
@@ -459,11 +413,11 @@ function makeRoom(match, building) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && !t.repair && (!t.path || isSoft(t)) && t.target === null && !t.tow && !t.fetch && !onJob(t) && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && (!t.path || isSoft(t)) && t.target === null && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
-  const nav = navOf(match, idle), r = bodyRadius(idle), rad = SPAWN_SEARCH + EXIT_RUN + r;
+  const nav = match.nav, r = bodyRadius(idle), rad = SPAWN_SEARCH + EXIT_RUN + r;
   for (let k = 0; k < 16; k++) {
     const a = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8, x = fx + Math.cos(a) * rad, z = fz + Math.sin(a) * rad;
     if (match.tanks.some((o) => o !== idle && o.hp > 0 && Math.hypot(o.x - x, o.z - z) < r + bodyRadius(o) + SPAWN_GAP)) continue;
@@ -495,13 +449,9 @@ function nearSegment(px, pz, ax, az, bx, bz, limit) {
   return within(px - (ax + dx * k), pz - (az + dz * k), limit);
 }
 
-/** A move order ends an attack order, and a salvage tank's automatic mode and claim (a load stays: it drives home when idle). */
+/** A move order ends an attack order. */
 function endOrders(match, t) {
-  t.lane = null; // waiting for a lane through wrecks (stepLanes)
   endAttack(t);
-  endJobs(match, t); // a Mule's jobs: one not started is paid back
-  t.auto = false; t.fetch = null;
-  endRepair(match, t); // a move order ends a trip to the repair bay (it keeps what it paid for)
   dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
 }
 
@@ -525,31 +475,25 @@ export function stepMatch(match) {
   if (match.trial) stepAirbases(match); // issue #265: an Airbase builds its Dragonfly (air.js)
   stepTrees(match); // felled pines that are down open their cells, the tanks waiting for them drive on (trees.js)
   startPlans(match);
-  stepJobs(match); // the Mules' jobs: who works on which building now (jobs.js)
-  stepLanes(match); // units of a group order waiting for a lane through wrecks (issue #257)
   stepStructures(match); // construction and what each side has seen (structures.js)
   const mayPlan = (t) => askPlan(match, t);
   const fell = (t, o) => fellAt(match, t, o);
   if (match.combat) steerAttacks(match);
   const bodies = [];
   for (const t of match.tanks) if (t.hp > 0 && !isAir(t.kind)) bodies.push(t); // a flying unit is no body on the ground (issue #265)
-  const tanks = bodies.length;
-  for (const w of match.wrecks) bodies.push(w);
-  // The bodies in a grid (issue #132): each tank looks only at those near it. A salvage tank sees no wrecks (salvage.js): the tank view.
-  const grid = fillBodyGrid(bodyGrid, bodies, tanks);
+  // The bodies in a grid (issue #132): each tank looks only at those near it.
+  const grid = fillBodyGrid(bodyGrid, bodies);
   let bi = -1; // t's index in bodies
   for (const t of match.tanks) {
     if (t.hp > 0 && !isAir(t.kind)) bi++;
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
-    if (t.repair?.roll) continue; // rolling in under a repair bay's frame or off it: repair.js moves it (issue #242)
     if (isAir(t.kind)) { stepAir(match, t); continue; } // it flies (issue #265, air.js)
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (hasDrones(t.kind) && stepRack(match, t)) continue; // the Kestrel's rack opens while it stands and folds before it drives (issue #263, uav.js)
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     if (isAmbush(t.kind) && stepAmbush(match, t)) continue; // the Viper sets up, stands set up or folds before it drives (atgm.js, issue #262)
-    const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing || 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
-    const nav = driveNav(match, t);
-    const halted = stepDrive(nav, t, speedFactor, nav !== match.nav && t.overWrecks !== 'push' ? grid.tankView : grid, match.tracks, mayPlan, fell, shovesWreck);
+    const speedFactor = RULES[t.kind].speedFactor * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
+    const halted = stepDrive(match.nav, t, speedFactor, grid, match.tracks, mayPlan, fell);
     grid.move(bi); // into its new cell, for the tanks after it
     if (halted) {
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
@@ -561,7 +505,6 @@ export function stepMatch(match) {
     }
     else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
   }
-  stepSalvage(match);
   if (match.combat) stepCombat(match);
   endPlans(match);
   updatePower(match); // so the page and the snapshots see what this step changed
@@ -581,12 +524,11 @@ export function stepMatch(match) {
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
-  if (onJob(idle)) return; // a Mule at work
   if ((idle.deploy && !hasDrones(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
-  if (idle.repair?.phase !== 'go' && Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; } // a unit waiting in a repair bay's queue (repair.js) always makes way
-  const nav = navOf(match, idle);
-  const p = yieldPoint(nav, mover, idle, nav !== match.nav ? bodies.filter((o) => o.hp !== undefined) : bodies);
+  if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
+  const nav = match.nav;
+  const p = yieldPoint(nav, mover, idle, bodies);
   if (p) planRoute(nav, idle, p.x, p.z);
 }
 
@@ -604,13 +546,13 @@ function slotOrder(t) {
 function swapSlots(match, mover, idle) {
   const a = slotOrder(mover), b = slotOrder(idle);
   if (!a || !b || a.group !== b.group || (a.x === b.x && a.z === b.z)) return;
-  if (a.swaps >= MAX_SWAPS || b.swaps >= MAX_SWAPS || idle.path || idle.tow || idle.fetch || idle.repair || onJob(idle)) return;
+  if (a.swaps >= MAX_SWAPS || b.swaps >= MAX_SWAPS || idle.path) return;
   if (Math.hypot(idle.x - b.x, idle.z - b.z) > ARRIVE_NEAR) return; // not parked on its slot
   if (Math.hypot(idle.x - a.x, idle.z - a.z) >= Math.hypot(mover.x - a.x, mover.z - a.z)) return;
   if (a.swapTry != null && match.time - a.swapTry < SWAP_RETRY) return; // a failed swap is tried again after a while
   const was = { dest: idle.dest, pathFells: idle.pathFells };
-  const ri = planRoute(navOf(match, idle), idle, a.x, a.z);
-  const rm = ri.ok && idle.path ? planRoute(navOf(match, mover), mover, b.x, b.z) : null; // a failed planRoute changes nothing
+  const ri = planRoute(match.nav, idle, a.x, a.z);
+  const rm = ri.ok && idle.path ? planRoute(match.nav, mover, b.x, b.z) : null; // a failed planRoute changes nothing
   if (!rm?.ok) { idle.path = null; idle.dest = was.dest; idle.pathFells = was.pathFells; a.swapTry = match.time; return; }
   idle.groupSlot = { group: a.group, x: idle.dest.x, z: idle.dest.z, swaps: b.swaps + 1, partner: null, swapTry: null };
   mover.groupSlot = { group: a.group, x: mover.dest.x, z: mover.dest.z, swaps: a.swaps + 1, partner: idle.id, swapTry: null };

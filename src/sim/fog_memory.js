@@ -10,21 +10,16 @@
 //   structures  the enemy buildings last seen (a copy each, `memory` true while not seen now): state frozen
 //               (built, hp, ruin, level, upgrade, turret). Seen = centre or a corner (structures.js footprintSeen); one the side is
 //               shown without seeing it (what is left once its HQ fell: structures.js `seen`) is added as it stands then.
-//   cables      the enemy's pieces of cable last seen (issue #234), as runs (power.js runsOf; `a` and `b` null: what they join is not told), each piece a
-//               copy with its health and whether current ran through it then. A new array when anything in it changed. Never sent while never seen.
-//   wrecks      every wreck and scrap pile as last seen; a gone or moved one changes once its spot is seen.
-//               An own unit's wreck is known where it fell. `wrecksChanged`: the list should be sent again (since
-//               settle(): one added or gone at once, moves at most every WRECK_MOVE_S).
 //   craters, soot  the marks seen ([{x, z, r}], never taken away); `fresh` the ones revealed since settle()
 //               that were made in the fog, as 'crater' / 'soot' events (the visible ones came as their own events).
 //   felled      the felled pines seen fall or seen down ([{id, t, dx, dz}] as match.felled, issue #33; a new array when
 //               one is added, never taken away): one felled in the fog stands until its spot is seen, then it is added
 //               (and in `fresh` as a 'felled' event) with its real start time, so it is drawn down, not falling again.
-// settle() after the changes were handed on (a snapshot sent, a frame drawn): `fresh` and `wrecksChanged` are kept
+// settle() after the changes were handed on (a snapshot sent, a frame drawn): `fresh` is kept
 // until then, so an extra update (the server's before a full) loses nothing for the next snapshot.
 //   tracks      the side's own track log {count, data} (drive.js layout): stamps seen when made, and the ones
 //               made in the fog once their spot is seen.
-// Known at the start: the level's scrap (side null wrecks). Hidden stamps, craters
+// The scorch marks of destroyed units (match.scorch, issue #294) are not part of it: every side is told all of them. Hidden stamps, craters
 // and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
 
 import { nearSight, seesTank, visibleTo } from './vision.js';
@@ -32,10 +27,8 @@ import { stealthOf, stealthOfUnit } from './rules.js';
 import { footprintSeen } from './structures.js';
 import { KIND_CODE, STAMP_FLOATS, STAMP_SIDE1 } from './drive.js';
 import { UNIT_KINDS } from './kinds.js';
-import { pieceSeen, runsOf } from './power.js';
 
 export const RECHECK_S = 0.5;
-export const WRECK_MOVE_S = 1; // seconds of match time between two wreck lists sent for moves alone (a shove moves a pile every 0.25 s; the page's own 'wreckMoved' events move the seen ones meanwhile)
 const BUCKET = 32; // metres: hidden stamps are kept in squares this wide, and a square no viewer comes near is skipped whole
 
 const felledEntry = (f) => ({ id: f.id, t: f.t, dx: f.dx, dz: f.dz });
@@ -47,19 +40,13 @@ export function createFogMemory(side) {
   const ghosts = [];
   const structs = new Map(); // enemy building id -> its last seen copy
   const structList = [];
-  const pieces = new Map(); // enemy cable -> Map(k -> its last seen piece)
-  let cables = [], cablesAt = -Infinity, cablePower = null; // `cablePower`: the match's power when last looked (power.js: a new object whenever a cable or its current changed)
-  const wrecks = new Map(); // id -> copy
-  const wreckList = [];
-  const met = new Set(); // wreck ids ever in match.wrecks (an own wreck is learnt once, where it fell)
   const liveIds = new Set();
-  const liveWrecks = new Map(); // id -> the match's wreck, this update
   const craters = [], soot = [], fresh = [];
   const hiddenCraters = [], hiddenSoot = [];
   let felled = []; const hiddenFelled = []; let felledAt = 0, propById = null; // felled pines (issue #33)
   const hiddenStamps = new Map(); // square key -> {x, z (its centre), list: stamp numbers}
   const tracks = { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) };
-  let craterAt = 0, sootAt = 0, stampAt = 0, recheckAt = -Infinity, started = false, wrecksChanged = false, listDirty = false, movePending = false, moveSentAt = -Infinity;
+  let craterAt = 0, sootAt = 0, stampAt = 0, recheckAt = -Infinity;
 
   function addStamp(src, i) {
     if ((tracks.count + 1) * STAMP_FLOATS > tracks.data.length) {
@@ -69,14 +56,6 @@ export function createFogMemory(side) {
     }
     tracks.data.set(src.subarray(i * STAMP_FLOATS, (i + 1) * STAMP_FLOATS), tracks.count * STAMP_FLOATS);
     tracks.count++;
-  }
-
-  function learnWreck(w) {
-    const k = wrecks.get(w.id);
-    if (k && k.x === w.x && k.z === w.z && k.heading === w.heading && k.turret === w.turret) return;
-    wrecks.set(w.id, { id: w.id, side: w.side, kind: w.kind, x: w.x, z: w.z, heading: w.heading, turret: w.turret });
-    listDirty = true;
-    if (k) movePending = true; else wrecksChanged = true;
   }
 
   /** The marks of `list` from `at` on: seen ones known (their event told the page), the rest hidden. */
@@ -99,30 +78,7 @@ export function createFogMemory(side) {
     hidden.length = k;
   }
 
-  /** The enemy's cables: the pieces seen now as they are, the others as they were. */
-  function learnCables(match) {
-    let dirty = false;
-    for (const c of match.cables ?? []) {
-      if (c.side === side) continue;
-      let known = pieces.get(c);
-      for (const p of c.pieces) {
-        const was = known?.get(p.k);
-        if (was && was.live === p.live && (was.hp > 0) === (p.hp > 0)) continue;
-        if (!pieceSeen(match, side, p)) continue;
-        if (!known) pieces.set(c, known = new Map());
-        known.set(p.k, { ...p, seen: null });
-        dirty = true;
-      }
-    }
-    if (dirty) cables = [...pieces].flatMap(([c, known]) => runsOf({ ...c, a: null, b: null }, [...known.values()].sort((a, b) => a.k - b.k)));
-  }
-
   function update(match) {
-    if (!started) {
-      started = true;
-      for (const w of match.wrecks) if (w.side === null) learnWreck(w);
-      wrecksChanged = true;
-    }
     // Units: a copy of every enemy seen now; the others stay frozen until their spot is seen.
     seenNow.clear();
     for (const t of match.tanks) {
@@ -130,8 +86,7 @@ export function createFogMemory(side) {
       seenNow.add(t.id);
       const g = tanks.get(t.id) ?? { memory: true };
       g.id = t.id; g.side = t.side; g.kind = t.kind; g.serial = t.serial ?? 0; g.x = t.x; g.z = t.z; g.heading = t.heading; g.turret = t.turret; g.hp = t.hp; g.mud = t.mud;
-      g.tow = t.tow ? { id: t.tow.id, side: t.tow.side, kind: t.tow.kind, x: t.tow.x, z: t.tow.z, heading: t.tow.heading, lift: t.tow.lift ?? 1, turret: t.tow.turret ?? t.tow.heading } : null;
-      g.auto = !!t.auto; g.exit = t.exit ? { ...t.exit } : null; g.repair = null; g.deploy = t.deploy ?? 0; g.unfold = t.unfold ?? 0;
+      g.exit = t.exit ? { ...t.exit } : null; g.deploy = t.deploy ?? 0; g.unfold = t.unfold ?? 0;
       tanks.set(t.id, g);
     }
     ghosts.length = 0;
@@ -154,21 +109,6 @@ export function createFogMemory(side) {
       if (!liveIds.has(id) && footprintSeen(match, side, c)) { structs.delete(id); continue; } // gone, and its spot is seen
       structList.push(c);
     }
-    if (match.time >= cablesAt || match.power !== cablePower) { cablesAt = match.time + RECHECK_S; cablePower = match.power; learnCables(match); }
-    // Wrecks and scrap.
-    liveWrecks.clear();
-    for (const w of match.wrecks) {
-      liveWrecks.set(w.id, w);
-      if (!met.has(w.id)) { met.add(w.id); if (w.side === side) { learnWreck(w); continue; } }
-      if (visibleTo(match, side, w.x, w.z)) learnWreck(w);
-    }
-    for (const [id, k] of wrecks) {
-      const w = liveWrecks.get(id);
-      if ((!w || w.x !== k.x || w.z !== k.z) && visibleTo(match, side, k.x, k.z)) { wrecks.delete(id); wrecksChanged = listDirty = true; } // gone, or shoved off into the fog: not at its seen spot
-    }
-    if (movePending && match.time - moveSentAt >= WRECK_MOVE_S) wrecksChanged = true;
-    if (wrecksChanged) { movePending = false; moveSentAt = match.time; }
-    if (listDirty) { listDirty = false; wreckList.length = 0; for (const k of wrecks.values()) wreckList.push(k); }
     // Craters, soot, track stamps.
     craterAt = newMarks(match.craters, craterAt, craters, hiddenCraters, match);
     sootAt = newMarks(match.soot ?? [], sootAt, soot, hiddenSoot, match);
@@ -231,12 +171,9 @@ export function createFogMemory(side) {
 
   return {
     side, craters, soot, tracks, update,
-    settle() { fresh.length = 0; wrecksChanged = false; },
+    settle() { fresh.length = 0; },
     get ghosts() { return ghosts; },
     get structures() { return structList; },
-    get cables() { return cables; },
-    get wrecks() { return wreckList; },
-    get wrecksChanged() { return wrecksChanged; },
     get fresh() { return fresh; },
     get felled() { return felled; },
   };

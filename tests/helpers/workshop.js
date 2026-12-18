@@ -3,7 +3,7 @@ import { pickSite } from '../../src/sim/bot_build.js';
 import { structureMaxHp } from '../../src/sim/structures.js';
 import { link, orderPlace } from './hq.js';
 
-/** Places and finishes a Workshop (or another `kind`), joined by cable, for `side` (level `level`); returns the structure. Money is left as it was. */
+/** Places and finishes a Workshop (or another `kind`) for `side` (level `level`); returns the structure. Money is left as it was. */
 export function giveWorkshop(m, side, { level = 1, prefer = 'behind', kind = 'workshop' } = {}) {
   const money = m.money[side];
   m.money[side] = 1e6;
@@ -22,6 +22,3 @@ export const giveTankWorks = (m, side) => giveWorkshop(m, side, { kind: 'tankWor
 
 /** The same for a Plant. */
 export const givePlant = (m, side) => giveWorkshop(m, side, { kind: 'plant' });
-
-/** The same for a repair bay (issue #242): where the bot puts one. */
-export const giveRepairBay = (m, side) => giveWorkshop(m, side, { kind: 'repairBay' });

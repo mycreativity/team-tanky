@@ -1,7 +1,7 @@
 // The build queue (t33): a bought unit is not spawned, it is built. Pure JavaScript, no randomness.
 //
-// Every structure with doors (doors.js DOORS_OF: the HQ, the Workshop) has a record `s.build` =
-// {queue, left, ready, exitId, dockId, roomId} (no repair door any more: units are mended at the repair bay, repair.js, issue #242):
+// Every structure with doors (doors.js DOORS_OF: the HQ, the Workshop, the Tank Works) has a record `s.build` =
+// {queue, left, ready, exitId, roomId} (the HQ's stays empty: it makes no units since #294):
 //   queue   kinds bought and not finished, first in first out; queue[0] is being built and
 //           `left` seconds remain of it (RULES.buildTime[kind]); one unit builds at a time
 //   ready   kinds finished and waiting inside the base for the bay to clear
@@ -13,16 +13,13 @@
 // front and on to the spot, and the door closes once the tank has cleared it. While `tank.exit`
 // is set the tank is moved by this file, not by drive.js, and cannot be ordered to move. The
 // door state is not stored: doorWanted(tanks) gives it from the exiting tanks' `exit` (the view rolls the door at RULES.doorTime).
-// The same mechanism moves a salvage tank through the base's salvage door (doors.js, salvage.js): exit.door is the door's
-// index, `plane` its plane (server memory), `hid` bit 1 / 2 set once the tank / its load is wholly inside; the HQ record's dockId
-// is that tank (one at a time, like exitId).
 // tank.exit = {building, door, t, go, clear, arrived, from, via, to, len}: the structure's id, the door's index, seconds since the exit began, the time the roll (re)starts, the time the
 // door starts to close, whether the tank is at the spot, the polyline (bay, building front, spot)
 // and its length.
 // An exiting tank cannot be targeted (hq.js targetOf, combat.js) and takes no order until it is at the spot.
 //
 // Each building builds one unit at a time, in parallel with the others. stepBuild steps the records in match.structures order (by
-// id). A ruin's record keeps stepping the trips already under way (a unit driving out, a Mule in its salvage door) until they are
+// id). A ruin's record keeps stepping the trip already under way (a unit driving out) until it is
 // done; its queue was cleared and refunded by structures.js (producerLost). RULES.unitCap counts the queued and ready units of
 // every building (pendingCount).
 
@@ -31,15 +28,13 @@ import { SIM_DT, bodyRadius, createTank } from './drive.js';
 import { nextSerial } from './unit_numbers.js';
 import { DOORS_OF } from './doors.js';
 import { KINDS } from './kinds.js';
-import { AUTO_EVERY, finishDock } from './salvage.js';
-import { stepRepair } from './repair.js';
 import { finishedOf } from './structures.js';
 
 export const LANE_CLEAR = 0.5; // metres past the door the tank's rear must be before the door closes
 const EXIT_TURN = 3; // rad/s a scripted tank turns to the direction of its leg
 
-/** An empty build record (a building's queue, exits and repair door). */
-export const createRecord = () => ({ queue: [], left: 0, ready: [], exitId: null, dockId: null, roomId: null });
+/** An empty build record (a building's queue and exit). */
+export const createRecord = () => ({ queue: [], left: 0, ready: [], exitId: null, roomId: null });
 
 /** The structures of `side` (of both sides without one) that have a build record, live or ruined, in match.structures order. */
 const producers = (match, side) => match.structures.filter((s) => s.build && (side === undefined || s.side === side));
@@ -54,7 +49,7 @@ export function pendingCount(match, side) {
   return n;
 }
 
-const busyRecord = ({ build: b, powered }) => (b.queue.length > 0 && powered) || b.ready.length > 0 || b.exitId !== null || b.dockId !== null;
+const busyRecord = ({ build: b, powered }) => (b.queue.length > 0 && powered) || b.ready.length > 0 || b.exitId !== null;
 
 /** True while either side is building a unit or has one driving out (the page keeps stepping for it). */
 export function buildBusy(match) {
@@ -71,7 +66,6 @@ export function enqueue(match, side, kind) {
 /** One step of every building's queue, build and exits (by id). */
 export function stepBuild(match, spawnSpot, makeRoom) {
   for (const s of producers(match)) stepBuildRecord(match, s, spawnSpot, makeRoom);
-  stepRepair(match);
 }
 
 /** One step of the record of `building`. A ruin only finishes its trips. */
@@ -84,11 +78,10 @@ function stepBuildRecord(match, building, spawnSpot, makeRoom) {
       b.left = b.queue.length ? b.left + RULES.buildTime[b.queue[0]] : 0;
     }
   }
-  for (const key of ['exitId', 'dockId']) { // the build door's exit, the salvage door's trip (salvage.js startDock): one tank each at a time
-    if (b[key] === null) continue;
-    const t = match.tanks.find((k) => k.id === b[key]);
+  if (b.exitId !== null) { // the build door's exit: one tank at a time
+    const t = match.tanks.find((k) => k.id === b.exitId);
     if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
-    if (!t || t.hp <= 0 || !t.exit) b[key] = null;
+    if (!t || t.hp <= 0 || !t.exit) b.exitId = null;
   }
   if (working && b.exitId === null && b.ready.length) startExit(match, building, spawnSpot, makeRoom);
 }
@@ -104,7 +97,6 @@ function startExit(match, building, spawnSpot, makeRoom) {
   const l1 = Math.hypot(via.x - from.x, via.z - from.z), len = l1 + Math.hypot(to.x - via.x, to.z - via.z);
   const tank = createTank({ id: match.nextId++, side, kind, x: from.x, z: from.z, heading: h, serial: nextSerial(match, side) });
   tank.exit = { building: building.id, t: 0, go: RULES.doorTime, clear: RULES.doorTime + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len, bay: true }; // bay: a new unit leaving its building (not a door trip)
-  if (kind === 'salvage') { tank.auto = true; tank.autoAt = match.time + AUTO_EVERY; } // story 15: a new salvage tank starts in automatic mode; its first decision waits AUTO_EVERY (the bay keeps pushing it on, salvage.js)
   match.tanks.push(tank);
   b.exitId = tank.id;
   match.events.push({ type: 'built', side, kind, id: tank.id });
@@ -122,12 +114,10 @@ function stepExit(match, t, spawnSpot) {
     if (Math.hypot(b.x - a.x, b.z - a.z) > 1e-9) { // turn towards the leg (a bay exit already faces it)
       const want = Math.atan2(b.z - a.z, b.x - a.x), d = Math.atan2(Math.sin(want - t.heading), Math.cos(want - t.heading)), step = EXIT_TURN * SIM_DT;
       t.heading = Math.abs(d) <= step ? want : t.heading + Math.sign(d) * step;
-      if (!t.tow) t.turret = t.heading; // a crane with a load follows it (combat.js)
+      t.turret = t.heading;
     }
-    if (e.plane) e.hid = hiddenBits(t, e.plane);
-    if (e.enter && ((e.hid & 2) || s >= e.len)) { finishDock(match, t); return; } // the wreck is inside: paid, gone, the tank turns round and drives out
     if (s >= e.len) {
-      if (e.plane || !spotTaken(match, t)) e.arrived = true;
+      if (!spotTaken(match, t)) e.arrived = true;
       else { // someone parked on the spot meanwhile: roll on to a free one, or wait here
         const p = spawnSpot(match, match.structures.find((k) => k.id === e.building), t.kind);
         if (p) { e.from = { x: t.x, z: t.z }; e.via = e.to = { x: p.x, z: p.z }; e.len = Math.hypot(p.x - t.x, p.z - t.z); e.go = e.t; }
@@ -137,14 +127,7 @@ function stepExit(match, t, spawnSpot) {
   if (e.arrived && e.t >= e.clear + RULES.doorTime) t.exit = null;
 }
 
-/** Bits 1 (the tank) and 2 (its load) once they are wholly behind the door plane `p` {x, z, nx, nz}: the view draws neither (the wall hides them). */
-function hiddenBits(t, p) {
-  const depth = (o) => -((o.x - p.x) * p.nx + (o.z - p.z) * p.nz);
-  return (depth(t) >= bodyRadius(t) + 0.2 ? 1 : 0) | (t.tow && depth(t.tow) >= bodyRadius(t.tow) + 0.2 ? 2 : 0);
-}
-
 function spotTaken(match, t) {
   const r = bodyRadius(t);
-  return match.tanks.some((o) => o !== t && o.hp > 0 && Math.hypot(o.x - t.x, o.z - t.z) < r + bodyRadius(o))
-    || match.wrecks.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < r + bodyRadius(o));
+  return match.tanks.some((o) => o !== t && o.hp > 0 && Math.hypot(o.x - t.x, o.z - t.z) < r + bodyRadius(o));
 }

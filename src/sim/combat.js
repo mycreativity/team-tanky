@@ -1,4 +1,4 @@
-// Combat: attack orders, turrets, shells, hits and misses, craters and wrecks. Pure JavaScript
+// Combat: attack orders, turrets, shells, hits and misses, craters and scorch marks. Pure JavaScript
 // (no DOM, no Three.js), part of the match's step (src/sim/match.js), so the page and the
 // Node server fight the same fight. All randomness comes from `match.rng`, drawn in a fixed
 // order (tanks by their order in match.tanks), so the same seed and orders give the same
@@ -10,7 +10,7 @@
 //
 // Line of sight (polish task 18; sight.js): a tank fires only at a target it sees, the straight
 // line from its muzzle to the target's hull clear of the terrain, the blocking rocks and
-// structures and the wrecks; trees do not block (they give cover, below). High ground matters
+// structures; trees do not block (they give cover, below). High ground matters
 // twice: more range and a view over crests. Combat asks sees(), which keeps each tank pair's
 // answer for SIGHT_EVERY seconds of match time (match.sight, a Map; a pair asked for the first
 // time is looked at at once), so a tank looks at most a few times a second at each enemy in
@@ -61,8 +61,8 @@
 //   - a hit takes RULES[kind].damage (the shooter's kind) times RULES.damageTable[weapon][armour] (issue #164: the shell carries the
 //     shooter's kinds.js weapon, the target's armour class or 'building') off the target's hp, wherever the
 //     target is by then; a shell with splash > 0 then blasts round where it landed, hit or miss (blast, the same factor per victim); the 'hit' event is at the shell's end, where it was drawn landing.
-//     A target already destroyed (by another shell) takes nothing: the shell strikes its
-//     wreck (a 'hit' with damage 0 at the wreck);
+//     A target already destroyed (by another shell) takes nothing: the shell strikes where it
+//     was (a 'hit' with damage 0 there);
 //   - a miss on land adds a crater {x, z, r} to match.craters, r the shooter's RULES[kind].crater
 //     (kept on the shell when it is fired, as its damage: the shooter may be gone when it
 //     lands; CRATER_RADIUS for a shell without one). A crater is a mark on the ground only: it
@@ -78,17 +78,10 @@
 // (match.fallen from the moment it begins to fall, nav.felled once a building cleared it) gives none either:
 // the grid is the level's, the match's felled sets are passed in.
 //
-// Destroyed: at hp <= 0 the tank leaves match.tanks (the view drops it on 'destroyed') and
-// becomes a wreck {id, side, kind, x, z, heading, turret} in match.wrecks (the turret angle
-// is extra, for drawing). Its footprint on the grid follows the props' rule: every cell
-// within its body radius plus TANK_RADIUS is blocked (blockCircle), and the regions are
-// relabelled, so the match changes match.nav: a match needs a navigation grid of its own.
-// The tanks keep the same clearance from a wreck as bodies (reach in drive.js), so the grid
-// and the bodies agree on where a tank fits past it. A tank left standing on newly blocked
-// ground drives out by the stranded rules (leaveBlocked in drive.js; one with a route already
-// does). Tanks whose route ran through the wreck plan again when they lose sight of their
-// path (around it, or onto the nearest point of their region), and stop ('halted') when
-// their destination is cut off (drive.js); a wreck that closes a bridge splits the regions.
+// Destroyed (issue #294): at hp <= 0 the tank leaves match.tanks and leaves nothing that blocks: no wreck, its cells stay drivable.
+// It adds a scorch mark {x, z, r} to match.scorch (r = RULES.soot.factor x its bodyRadius; kept the whole match, sent whole in every
+// snapshot) and the events {type: 'destroyed', id, side, kind, x, z, heading, by} and {type: 'exploded', id, side, kind, x, z, heading}
+// (the view spawns the explosion and the wreckage from it). A helicopter that crashes (issue #265) does the same.
 //
 // Attack orders (orderAttack): the tanks' `target` is the enemy's id. A target out of sight
 // counts as out of range everywhere below: the tank chases until it is in range and sees it.
@@ -138,7 +131,7 @@
 // Events (match.events, drained by drainEvents), small plain objects:
 //   {type: 'shot', id: shooter, shell, target, x, y, z, to, flight}  x, y, z the muzzle; to
 //                                                    and flight as the shell's, at launch
-//   {type: 'hit', id: target, shell, x, y, z, dx, dz, damage, hp, shooter}  the shell's end (or the wreck); shooter (not enumerable: never
+//   {type: 'hit', id: target, shell, x, y, z, dx, dz, damage, hp, shooter}  the shell's end (or where its target died); shooter (not enumerable: never
 //                                                    serialised) only on a shell's hit on a unit, for vision.js maskEvent (#167); a building's hit also carries its side and kind
 //   {type: 'miss', shell, x, y, z, water}                     where it lands
 //   {type: 'crater', x, z, r}                                 right after its miss
@@ -152,49 +145,42 @@
 // shot reveals it to the enemy for RULES[kind].revealTime s (`revealUntil`, as the Scorpion's volley). No extra match.rng draw.
 // Issue #167: every gun kind's own shot does the same when its revealTime is above 0 (0, no reveal, for the direct-fire kinds by default).
 //
-// A tank without a gun (hasGun: RULES[kind].range 0, the salvage tank) takes no attack order, never
-// aims or fires (its turret, the crane, follows its hull, or turns to the load in tow), has effectiveRange 0, and is shot at like any tank.
-// A destroyed tank's load in tow drops where it hung (salvage.js dropTow, 'dropped' event).
+// A tank without a gun (hasGun: RULES[kind].range 0: the Mantis, the Kestrel) takes no attack order, never
+// aims or fires (its turret follows its hull), has effectiveRange 0, and is shot at like any tank.
 //
 // The step (match.js): steerAttacks before the tanks drive, stepCombat after: shells land
-// first, then every tank aims and fires, then the destroyed tanks become wrecks. matchBusy
+// first, then every tank aims and fires, then the destroyed tanks explode. matchBusy
 // tells the page whether stepping would change anything (always in a duel until its result,
 // never after it; result.js).
 
 import { buildBusy } from './build.js';
 import { isTreeKind, sampleHeight } from '../world/level.js';
-import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
-import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
+import { WATER_LEVEL, regionAt } from '../world/navgrid.js';
+import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf, pushesAll } from './rules.js';
+import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
 import { KINDS, armourOf, isAmbush, hasDrones, isAntiAir, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
-import { addSoot, hqGap, targetOf } from './hq.js';
-import { damagePiece, isPieceId, nearestOnLine, pieceGap, pieceLine, pieceOf } from './power.js';
+import { hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
-import { canPushAny, pushNav } from './push.js';
-import { dropTow, driveNav, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
-import { endRepair } from './repair.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
-import { endJobs, jobsBusy } from './jobs.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
 import { airborne, isAir, mayAim } from './air.js'; // air.js imports from here too: safe, both are only used inside functions
 import { dronesBusy, rackBusy, stepDrones } from './uav.js'; // uav.js imports from here too: safe, both are only used inside functions
 
-/** Whether `id` is of something that stands still and is hit by every shell: a building or a piece of cable. */
-const isFixed = (id) => isBuildingId(id) || isPieceId(id);
+/** Whether `id` is of something that stands still and is hit by every shell: a building. */
+const isFixed = (id) => isBuildingId(id);
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
-const CABLE_HEIGHT = 0.3; // the same for a cable on the ground
 const MISS_CLEAR = 1; // metres beyond the target's body radius a miss lands at least
 const MISS_SPREAD = 5; // metres; a miss lands up to this much farther out
 const CRATER_RADIUS = 1.5; // metres, a crater of a shell that carries no radius of its own
@@ -211,7 +197,7 @@ const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
 const SIGHT_EVERY = 0.25; // seconds a tank pair's line of sight is kept before it is looked at again
 
 /**
- * Whether tanks of `kind` have a gun that aims by itself and takes attack orders (the salvage tank has none: range 0). The Scorpion
+ * Whether tanks of `kind` have a gun that aims by itself and takes attack orders (the Mantis and the Kestrel have none: range 0). The Scorpion
  * (kinds.js `manual`, story 01) counts as none here: it picks and fires by its own rules (artillery.js stepArtillery, autoAim).
  */
 export function hasGun(kind) {
@@ -219,7 +205,7 @@ export function hasGun(kind) {
 }
 
 /**
- * Orders the side's tanks `ids` to attack the enemy tank, building or piece of cable `targetId`. Ids that are not live
+ * Orders the side's tanks `ids` to attack the enemy tank or building `targetId`. Ids that are not live
  * tanks of that side are ignored (as are repeats). Returns {ok: true}, or {ok: false, reason}:
  * 'ended' once match.result is set, 'invalid' when no id is a live tank with a gun of the side or the
  * target is not a live tank or building of another side; nothing changes then. See the header for what
@@ -231,7 +217,7 @@ export function orderAttack(match, side, ids, targetId) {
   if (!Array.isArray(ids)) return invalid;
   const target = targetOf(match, targetId);
   if (!target || target.side === side) return invalid;
-  if (isFixed(target.id) && !target.seen?.[side]) return invalid; // no fog leak: only a building or a piece of cable the side has seen
+  if (isFixed(target.id) && !target.seen?.[side]) return invalid; // no fog leak: only a building the side has seen
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
@@ -241,7 +227,6 @@ export function orderAttack(match, side, ids, targetId) {
   attackAngles(target, tanks);
   for (const t of tanks) {
     t.target = target.id; t.pick = null; t.home = null;
-    endRepair(match, t); // an attack order ends a trip to the repair bay
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
@@ -312,7 +297,7 @@ export function dropPick(t, now, skip = true) {
  */
 function softSteer(match, t) {
   const now = match.time;
-  if ((t.exit && !t.exit.arrived) || t.repair || t.tow || t.fetch) { t.pick = null; t.home = null; return; }
+  if (t.exit && !t.exit.arrived) { t.pick = null; t.home = null; return; }
   const home = t.home ?? (t.home = { x: t.x, z: t.z });
   if (t.pick) {
     const o = targetOf(match, t.pick.id);
@@ -324,7 +309,7 @@ function softSteer(match, t) {
       const moved = t.pick.at ? Math.hypot(o.x - t.pick.x, o.z - t.pick.z) : Infinity;
       if (now - t.pick.time >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d)) && askPlan(match, t)) {
         if (planChase(match, t, o)) t.pick = { id: o.id, time: now, x: o.x, z: o.z, at: true };
-        else { dropPick(t, now); stopSoon(driveNav(match, t), t); }
+        else { dropPick(t, now); stopSoon(match.nav, t); }
       }
       return;
     }
@@ -333,7 +318,7 @@ function softSteer(match, t) {
   if (Math.hypot(t.x - home.x, t.z - home.z) <= 3 * ARRIVE) { if (!t.path) t.home = null; return; }
   if (t.path || now - (t.homeTry ?? -Infinity) < HOME_RETRY - EPS || !askPlan(match, t)) return;
   t.homeTry = now;
-  planRoute(pushesAll(t.kind) ? navOf(match, t) : match.nav, t, home.x, home.z); // a refused plan keeps `home`: it tries again
+  planRoute(match.nav, t, home.x, home.z); // a refused plan keeps `home`: it tries again
 }
 
 /** One tank's attack order (see the header). */
@@ -342,7 +327,7 @@ function follow(match, t) {
   if (!target) {
     const chasing = t.chase !== null;
     t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
-    if (chasing) stopSoon(driveNav(match, t), t);
+    if (chasing) stopSoon(match.nav, t);
     return;
   }
   const d = gap(target, t), range = effectiveRange(match, t, target);
@@ -355,19 +340,17 @@ function follow(match, t) {
     }
   } else if (t.chase && d - brakeDistance(t.speed, t.kind) <= range * CHASE_STOP) {
     t.chase = null;
-    stopSoon(driveNav(match, t), t);
+    stopSoon(match.nav, t);
   }
 }
 
 /**
  * Plans the chase of `target` with one route search (the caller has the budget): to the
  * tank's firing spot, or to the target itself, whichever first snaps to drivable ground in
- * the tank's region within effective range of the target. Neither: gives up the order. A kind that pushes every wreck plans straight
- * through them; another one that can push some does where there is no way round (push.js, issue #257).
+ * the tank's region within effective range of the target. Neither: gives up the order.
  */
 function planChase(match, t, target) {
-  if (pushesAll(t.kind)) return planChaseOn(match, navOf(match, t), t, target);
-  return planChaseOn(match, match.nav, t, target) || (canPushAny(match, t) && planChaseOn(match, pushNav(match, t), t, target));
+  return planChaseOn(match, match.nav, t, target);
 }
 
 function planChaseOn(match, nav, t, target) {
@@ -397,7 +380,7 @@ function chase(match, t, target) {
     return;
   }
   t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
-  stopSoon(driveNav(match, t), t);
+  stopSoon(match.nav, t);
   t.haltedAt = match.time;
   match.events.push({ type: 'halted', id: t.id });
 }
@@ -412,7 +395,7 @@ export function attackInRange(match, t) {
 }
 
 /**
- * Whether `t` sees `o` now (sight.js canSee with the match's wrecks), kept per pair for
+ * Whether `t` sees `o` now (sight.js canSee), kept per pair for
  * SIGHT_EVERY seconds of match time in match.sight (see the header).
  */
 export function sees(match, t, o) {
@@ -452,7 +435,7 @@ export function sightKeyIds(key) {
 /** sight.js for `o` a tank or a building, uncached; placed buildings block the line. */
 function canLook(match, t, o) {
   const boxes = sightBoxes(match);
-  return isBuildingId(o.id) ? canSeeBase(match.level, t, o, match.wrecks, boxes) : canSee(match.level, t, o, match.wrecks, boxes);
+  return isBuildingId(o.id) ? canSeeBase(match.level, t, o, boxes) : canSee(match.level, t, o, boxes);
 }
 
 /** Whether `t` sees `o`: the kept answer when there is one, else sight.js; never writes the cache. */
@@ -464,7 +447,7 @@ function seesNow(match, t, o) {
 const combatGrid = createBodyGrid(); // stepCombat's grid of the live tanks, filled again every step
 const GRID_SLACK = 1; // metres added to a grid query's radius (rounding)
 
-/** After the tanks drove: shells land, tanks aim and fire, the destroyed become wrecks. */
+/** After the tanks drove: shells land, tanks aim and fire, the destroyed explode. */
 export function stepCombat(match) {
   const { level, events } = match;
   const now = match.time + SIM_DT;
@@ -507,7 +490,7 @@ export function stepCombat(match) {
     const t = live[i], rule = RULES[t.kind], indirect = isIndirect(t.kind), minRange = rule.minRange ?? 0, ambush = isAmbush(t.kind); // ambush: the Viper (issue #262, atgm.js)
     if (isAntiAir(t.kind)) continue; // the Mantis: airdefence.js stepAirDefences above (no gun for the ground)
     if (isManual(t.kind)) { stepArtillery(match, t); continue; } // the Scorpion: its pod and its volley at an ordered point (artillery.js)
-    if (!hasGun(t.kind)) { turnTurret(t, (t.tow ?? t.back) ? Math.atan2((t.tow ?? t.back).z - t.z, (t.tow ?? t.back).x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
+    if (!hasGun(t.kind)) { turnTurret(t, t.heading, rule.turretRate); continue; } // no gun: the turret follows the hull
     t.reload = Math.max(0, t.reload - SIM_DT);
     if (isAir(t.kind) && (!airborne(t) || t.homing || t.dry)) { turnTurret(t, t.heading, rule.turretRate); continue; } // issue #265: it fires only in the air, never on its way home
     let aim = null, ordered = null, best = Infinity;
@@ -526,7 +509,7 @@ export function stepCombat(match) {
       else if (ambush) { const w = AUTO_ARMOUR[armourOf(o.kind)]; if (w && w * 1e4 + d < best) { aim = o; best = w * 1e4 + d; } } // the Viper: heavy, then medium armour only
       else if (d < best) { aim = o; best = d; }
     }
-    // An ordered building or piece of cable: in range and in sight it is the target before any tank.
+    // An ordered building: in range and in sight it is the target before any tank.
     const hq = t.target !== null && isFixed(t.target) ? targetOf(match, t.target) : null;
     if (hq) {
       ordered = hq;
@@ -544,7 +527,7 @@ export function stepCombat(match) {
       }
     } else if (aim && t.pick && !isBuildingId(aim.id) && aim.id !== t.pick.id) { t.pick = null; stopSoon(match.nav, t); } // a unit in range takes priority over a chase
     // Idle and nothing in range: pick the nearest enemy the side sees within the leash (units before buildings, not one given up lately); steerAttacks drives, and brings it back.
-    if (!aim && t.target === null && !t.pick && !t.path && !t.repair && !t.tow && !t.fetch && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0 && !isAir(t.kind) && !ambush) { // a flying unit chases nothing by itself, a Viper keeps its ambush
+    if (!aim && t.target === null && !t.pick && !t.path && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0 && !isAir(t.kind) && !ambush) { // a flying unit chases nothing by itself, a Viper keeps its ambush
       const reach = rule.range + RULES.chaseLeash;
       let pick = null, pd = Infinity;
       const n = grid.query(t.x, t.z, reach + GRID_SLACK); // the live tanks that may be within the leash
@@ -584,27 +567,16 @@ export function stepCombat(match) {
 
   stepDefences(match);
 
-  // The destroyed become wrecks and block the grid. Each event carries the unit's own stealth at its death, not enumerable (never sent, as a
+  // The destroyed explode (see the header): no wreck, a scorch mark. Each event carries the unit's own stealth at its death, not enumerable (never sent, as a
   // hit's shooter): vision.js maskEvent tells the enemy of a set-up Viper's death only where it would have seen the Viper (issue #262).
   const destroyedEvent = (t, by) => Object.defineProperty({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by }, 'stealth', { value: t.revealUntil > match.time ? null : stealthOfUnit(t) }); // revealed by a shot: seen anywhere (null)
   if (dead.length) {
     for (const { tank: t, by } of dead) {
-      if (isAir(t.kind)) { // issue #265: a helicopter crashes and burns, it leaves no wreck
-        events.push(destroyedEvent(t, by));
-        addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
-        creditKill(match, by, t);
-        continue;
-      }
-      match.wrecks.push({ id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, turret: t.turret, seen: [t.side === 0, t.side === 1] }); // the other side learns of it when it sees it (structures.js seeWrecks)
-      blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius + TANK_RADIUS);
       events.push(destroyedEvent(t, by));
-      addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
-      endJobs(match, t, 'dead'); // a Mule's: what was paid and not started comes back (jobs.js)
-      dropTow(match, t); // a load in tow goes back among the wrecks (salvage.js)
-      cutWire(match, t); // a Viper's missile in the air misses (atgm.js)
+      explode(match, t);
+      if (!isAir(t.kind)) cutWire(match, t); // a Viper's missile in the air misses (atgm.js)
       creditKill(match, by, t); // the last hit's shooter (rank.js, issue #169)
     }
-    relabelRegions(match.nav);
     // Forget the lines of sight of the destroyed (ids are never reused).
     if (match.sight) {
       for (const key of match.sight.keys()) {
@@ -615,9 +587,20 @@ export function stepCombat(match) {
     let keep = 0;
     for (const t of match.tanks) if (t.hp > 0) match.tanks[keep++] = t;
     match.tanks.length = keep;
-    // Tanks standing where the grid is blocked now drive out (stranded rules).
-    for (const t of match.tanks) leaveBlocked(navOf(match, t), t);
   }
+}
+
+/**
+ * Destroyed unit `t` explodes (issue #294): its scorch mark {x, z, r} goes on match.scorch and the event {type: 'exploded', id, side, kind, x,
+ * z, heading} with it, told as 'destroyed' is (vision.js maskEvent). Nothing blocks: the grid is not touched. The mark is the unit's
+ * position and RULES.soot.factor x its kind's body radius, so a page that hears the event and one that joins later (the snapshot's scorch) draw the same mark.
+ */
+export function explode(match, t) {
+  const mark = { x: t.x, z: t.z, r: RULES.soot.factor * bodyRadius(t) };
+  match.scorch.push(mark);
+  const e = { type: 'exploded', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading };
+  Object.defineProperty(e, 'stealth', { value: t.revealUntil > match.time ? null : stealthOfUnit(t) }); // as 'destroyed': told where the enemy would have seen it
+  match.events.push(e);
 }
 
 /** A shell lands (see the header); a target it destroys goes on `dead`; a splash shell then blasts round the landing point. */
@@ -637,7 +620,7 @@ function land(match, s, dead) {
  * door take nothing; a unit with RULES[kind].coverShare among trees takes that share of it. Destroyed units go on
  * `dead` with `by`. Buildings take `buildingShare` of their amount (the Scorpion's rockets: half, story 01).
  * Every amount is times damageFactor(weapon, the victim's armour) (issue #164; no weapon: 1).
- * Order: match.tanks, then match.structures, then the enemy's pieces of cable (power.js; a building's share and armour). No rng. Returns the damage done in all.
+ * Order: match.tanks, then match.structures. No rng. Returns the damage done in all.
  */
 export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1, weapon = null, friendly = RULES.splashFriendly) {
   const { level, events } = match;
@@ -671,17 +654,6 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead, building
     const p = nearestOnFootprint(b, x, z), dl = Math.hypot(p.x - x, p.z - z) || 1; // the spark lands on the building, pointing away from the blast
     events.push({ type: 'hit', id: b.id, side: b.side, kind: b.kind, x: p.x, y: sampleHeight(level, p.x, p.z) + HIT_HEIGHT, z: p.z, dx: (p.x - x) / dl, dz: (p.z - z) / dl, damage: amount, hp: b.hp, splash: true });
   }
-  for (const c of match.cables ?? []) { // the enemy's cables; the own ones take nothing
-    if (c.side === side) continue;
-    for (const p of c.pieces) {
-      if (p.hp <= 0 || p.id === skip || Math.abs(p.x - x) > r + p.length || Math.abs(p.z - z) > r + p.length) continue;
-      const d = pieceGap(p, x, z), amount = d >= r ? 0 : dmg * share * (1 - d / r) * buildingShare * damageFactor(weapon, 'building');
-      if (amount <= 0) continue;
-      done += damagePiece(match, p, amount);
-      const q = nearestOnLine(pieceLine(p), x, z), dl = Math.hypot(q.x - x, q.z - z) || 1;
-      events.push({ type: 'hit', id: p.id, side: p.side, kind: 'cable', x: q.x, y: sampleHeight(level, q.x, q.z) + CABLE_HEIGHT, z: q.z, dx: (q.x - x) / dl, dz: (q.z - z) / dl, damage: amount, hp: p.hp, splash: true });
-    }
-  }
   return done;
 }
 
@@ -694,11 +666,6 @@ function nearestOnFootprint(b, x, z) {
 
 function landOne(match, s, dead) {
   const { level, events } = match;
-  if (s.hit && isPieceId(s.target)) { // a piece of cable (power.js); one that was cut meanwhile takes nothing more
-    const p = pieceOf(match, s.target), damage = damagePiece(match, p, s.damage * damageFactor(s.weapon, 'building'));
-    events.push({ type: 'hit', id: p.id, side: p.side, kind: 'cable', shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: p.hp, ...(s.splash > 0 && { blast: s.splash }) });
-    return;
-  }
   if (s.hit && isBuildingId(s.target)) {
     const b = match.structures.find((k) => k.id === s.target);
     const dmg = s.damage * damageFactor(s.weapon, 'building'), damage = b.hp > 0 ? dmg : 0; // a shell landing after the building fell strikes the ruin
@@ -720,8 +687,8 @@ function landOne(match, s, dead) {
       events.push(hit);
       if (t.hp <= 0) dead.push({ tank: t, by: s.shooter });
     } else {
-      // Destroyed meanwhile: the shell strikes the wreck (or the tank dying in this step).
-      const w = match.wrecks.find((k) => k.id === s.target) ?? match.tanks.find((k) => k.id === s.target) ?? s.to;
+      // Destroyed meanwhile: the shell strikes where it was aimed (or the tank dying in this step).
+      const w = match.tanks.find((k) => k.id === s.target) ?? s.to;
       events.push({ type: 'hit', id: s.target, shell: s.id, x: w.x, y: sampleHeight(level, w.x, w.z) + HIT_HEIGHT, z: w.z, damage: 0, hp: 0, ...(s.splash > 0 && { blast: s.splash }) });
     }
     return;
@@ -744,8 +711,8 @@ function landOne(match, s, dead) {
  */
 export function fireShell(match, shooter, target, rule = RULES[shooter.kind], from = null) {
   const { level } = match;
-  const cable = isPieceId(target.id), atHq = cable || isBuildingId(target.id);
-  const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at a building or a cable hits, no draw
+  const atHq = isBuildingId(target.id);
+  const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at a building hits, no draw
   // `rule` and `from` are the HQ launcher's (hq_defence.js): its own numbers and muzzle point.
   from ??= {
     x: shooter.x + Math.cos(shooter.turret) * rule.muzzleForward,
@@ -754,10 +721,10 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   };
   // Where the target will be when the shell gets there, at its speed over the last step (an HQ stands still: its aim point).
   const lead = atHq ? 0 : Math.hypot(target.x - from.x, target.z - from.z) / rule.shellSpeed / SIM_DT;
-  const aimed = atHq && !cable ? baseAimPoint(target, shooter.x, shooter.z) : target; // a piece of cable: its middle
+  const aimed = atHq ? baseAimPoint(target, shooter.x, shooter.z) : target;
   const ax = aimed.x + (atHq ? 0 : (target.x - target.prevX) * lead), az = aimed.z + (atHq ? 0 : (target.z - target.prevZ) * lead);
   let to;
-  if (hit) to = { x: ax, y: airborne(target) ? target.y : sampleHeight(level, ax, az) + (cable ? CABLE_HEIGHT : HIT_HEIGHT), z: az }; // a flying one is hit at its height (issue #265)
+  if (hit) to = { x: ax, y: airborne(target) ? target.y : sampleHeight(level, ax, az) + HIT_HEIGHT, z: az }; // a flying one is hit at its height (issue #265)
   else {
     const angle = match.rng() * 2 * Math.PI, r = bodyRadius(target) + MISS_CLEAR + match.rng() * MISS_SPREAD;
     const x = ax + Math.cos(angle) * r, z = az + Math.sin(angle) * r;
@@ -900,11 +867,10 @@ export function amongTrees(level, x, z, fallen = null, felled = null) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length || dronesBusy(match) || buildBusy(match) || jobsBusy(match) || treesFalling(match)) return true;
+  if (match.shells.length || dronesBusy(match) || buildBusy(match) || treesFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
+  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's

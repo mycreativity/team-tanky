@@ -79,3 +79,47 @@ test('once result is set a step changes nothing and orders refuse with ended', (
   const mine = m.tanks.find((t) => t.side === 0);
   assert.deepEqual(orderMove(m, 0, [mine.id], mine.x + 10, mine.z), { ok: false, reason: 'ended' });
 });
+
+// Issue #294: the HQ is the only thing that counts. It stands from the start (match.js placeStartHq) and is never rebuilt.
+import { createMatch } from '../src/sim/match.js';
+import { giveBuilding } from './helpers/hq.js';
+
+const startDuel = () => { const l = fixtureLevel(); return createMatch(l, buildNavGrid(l), { mode: 'duel', seed: 1 }); };
+
+test('#294: a destroyed HQ loses even with a Workshop and a Tank Works standing; losing those alone loses nothing', () => {
+  const m = startDuel();
+  const ws = giveBuilding(m, 1, 'workshop', hqOf(m, 1).x - 30, hqOf(m, 1).z + 30);
+  const tw = giveBuilding(m, 1, 'tankWorks', hqOf(m, 1).x - 30, hqOf(m, 1).z - 30);
+  damageStructure(m, ws, ws.hp, null);
+  damageStructure(m, tw, tw.hp, null);
+  assert.equal(duelResult(m), null, 'the factories do not keep a side in the match');
+  const keep = startDuel();
+  giveBuilding(keep, 1, 'workshop', hqOf(keep, 1).x - 30, hqOf(keep, 1).z + 30);
+  killHq(keep, 1);
+  assert.deepEqual(duelResult(keep), { winner: 0, reason: 'base' }, 'the HQ alone decides');
+});
+
+test('#294: no Mule rule: a side with no unit at all and its HQ standing stays in; both HQs down in one step is a draw', () => {
+  const m = startDuel();
+  m.tanks = []; // this file's opening gives each side two Jackals (helpers/old_opening.js)
+  for (let i = 0; i < 30; i++) stepMatch(m);
+  assert.equal(m.result, null);
+  killHq(m, 0); killHq(m, 1);
+  stepMatch(m);
+  assert.deepEqual(m.result, { winner: null, reason: 'draw' });
+});
+
+test('#294: at matchTime the side whose HQ lost more hp (absolute) loses; damage to other buildings does not count; equal is a draw', () => {
+  const m = startDuel();
+  const ws = giveBuilding(m, 0, 'workshop', hqOf(m, 0).x + 30, hqOf(m, 0).z + 30);
+  damageStructure(m, ws, 500, null);
+  m.time = RULES.matchTime;
+  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'Workshop damage is no HQ damage');
+  damageStructure(m, hqOf(m, 0), 100, null);
+  damageStructure(m, hqOf(m, 1), 99, null);
+  assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' }, 'side 0 lost 1 hp more');
+  damageStructure(m, hqOf(m, 1), 1, null);
+  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'equal: a draw');
+  stepMatch(m);
+  assert.deepEqual(m.result, { winner: null, reason: 'damage' });
+});

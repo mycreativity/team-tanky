@@ -24,24 +24,16 @@
 //                                  server/lobby.js and the README)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
-//   {type: 'buy', kind}            the sender's side buys a tank, `kind` 'light' | 'heavy' | 'salvage'
+//   {type: 'buy', kind}            the sender's side buys a unit of `kind` (src/sim/kinds.js)
 //                                  (src/sim/match.js orderBuy: it queues the unit, src/sim/build.js)
-//   {type: 'salvage', ids, wreck}  the sender's salvage tanks `ids` fetch the wreck `wreck` (a positive
-//                                  id; src/sim/salvage.js orderSalvage)
-//   {type: 'auto', ids, on}        the sender's salvage tanks `ids` go automatic (`on` true) or not (false)
-//   {type: 'repair', ids}          the sender's damaged tanks `ids` go for repair (src/sim/repair.js)
-//   {type: 'place', kind, x, z, dir, ids?}  the sender's side orders a building of `kind` (a structures.js STRUCTURES kind)
-//                                  at (x, z), its front `dir` quarter turns (0..3) from +x (src/sim/jobs.js orderBuild; snapped
-//                                  to the 2 m squares) from one of its Mules: of `ids` when sent, else any. The HQ is ordered the same way.
+//   {type: 'place', kind, x, z, dir}  the sender's side builds a building of `kind` (a structures.js STRUCTURES kind, never the HQ)
+//                                  at (x, z), its front `dir` quarter turns (0..3) from +x (src/sim/structures.js orderBuild; snapped
+//                                  to the 2 m squares): paid at once, it rises by itself (issue #294).
 //                                  Buildings are never repaired: there is no message for it
-//   {type: 'continue', id, ids?}   one of the sender's Mules (of `ids`, else any) goes on with its unfinished building `id` (jobs.js orderContinue)
-//   {type: 'join', a, b, ids?}     one of the sender's Mules lays a cable between its buildings `a` and `b` (issue #234, jobs.js orderJoin)
-//   {type: 'mend', piece, ids?}    one of the sender's Mules mends its cut piece of cable `piece` (jobs.js orderMend). An 'attack' may name an enemy piece
 //   {type: 'upgrade'}              the sender's side upgrades its Workshop: to level 2, or at level 2 the Rocket rack to level 3 (story 01)
 //                                  (src/sim/structures.js orderUpgrade; no fields: a side has one Workshop). Refused 'invalid' | 'max' |
 //                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
 //   {type: 'deploy', ids, on}      the sender's Scorpions or Mantises `ids` unfold (`on` true) or fold (false) (deploy.js orderDeploy)
-//   {type: 'upgradeMule', ids}     the sender's Mules `ids` go to a repair bay to be upgraded (issue #242, repair.js orderUpgradeMule)
 //   {type: 'drone', target?, x?, z?, ids?}  issue #263: a Kestrel's drone strikes the enemy `target`, or (no target) watches the point (x, z);
 //                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
@@ -72,9 +64,9 @@
 //                    ask for the rematch chose (null until somebody asked); the welcome and
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
-//   {type: 'full', side, state, level, match, mode, t, time, tanks, routes, wrecks, shells, craters,
+//   {type: 'full', side, state, level, match, mode, t, time, tanks, routes, shells, craters, soot, scorch,
 //    money, rate, structures, felled, result, stats, stamps, loadout?, looks?}
-//       `loadout` (#271, journey battles only): the seat's own loadout, the unit kinds it may buy (the Mule always); absent: every unit.
+//       `loadout` (#271, journey battles only): the seat's own loadout, the unit kinds it may buy; absent: every unit.
 //       `looks` (#275, journey battles only): [{sticker, camo, mark?}, {sticker, camo, mark?}] by side (mark: the clash rule changed that camo), the same for both seats and onlookers, after
 //       the server's clash rule (src/journey/data/looks.js battleLooks); absent: the sides' own colours and emblems, as before.
 //       An optional field an older page ignores: no new protocol version.
@@ -84,10 +76,10 @@
 //       only those from `stamps.from` on, for a page that still holds the ones before (its hello's
 //       `resume`, or the stamps this connection was sent before it backed up): the page then keeps
 //       its log and adds them. Everything else is always whole. `level` as in the welcome.
-//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, structures?, cables?, build?, time, events, stamps}
+//   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, structures?, scorch?, build?, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
-//       Since protocol 5 (issue #114) routes, `structures`, `cables` (protocol 12) and `build` are sent only when
+//       Since protocol 5 (issue #114) routes, `structures`, `scorch` (protocol 24) and `build` are sent only when
 //       they changed for that connection since its last full or snap: `routesChanged` holds the routes
 //       (as in `routes`) of only the tanks whose route changed (the page keeps the others, and drops a
 //       tank's when it is no longer among the snap's `tanks`), the others are whole when present
@@ -95,47 +87,36 @@
 //       without `known`) is still read: it replaces them all.
 //   {type: 'refused', reason, x, z}
 //       A move order nobody could carry out ('blocked' or 'unreachable') at the ordered point.
-//       A salvage order refused 'blocked' or 'unreachable' is answered the same way at the wreck.
 //       Orders for tanks that are not the sender's live tanks are ignored without an answer.
 //   {type: 'refused', reason, buy}
 //       A buy the match refused: `buy` the kind, `reason` 'money' | 'locked' | 'cap' | 'queue' (orderBuy;
-//       no x or z: there is no point to mark). 'locked': no finished building that makes the kind (the HQ, or a Workshop of its level).
+//       no x or z: there is no point to mark). 'locked': no finished building that makes the kind (a Workshop of its level, the Tank Works).
 //       'loadout' (#271): the kind is not in the seat's loadout (full `loadout`).
 //   {type: 'refused', reason, upgrade}
 //       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop', `reason` 'invalid' | 'max' | 'money' (no point either).
 //   {type: 'refused', reason, drone: true, x?, z?}
 //       A drone order refused (uav.js orderDrone, issue #263): 'invalid' | 'drones' (none ready) | 'range'; x and z for a watch order.
-//   {type: 'refused', reason, repair: true} | {type: 'refused', reason, upgradeMule: true}
-//       A repair order refused 'bay' (the side has no repair bay), or a Mule upgrade refused (orderUpgradeMule's reason), issue #242.
 //   {type: 'refused', reason, place, x, z, dir}
 //       A building order the match refused (orderBuild): `place` the kind, `reason` one of orderBuild's or canPlace's
-//       (src/sim/jobs.js, structures.js), x, z and dir as ordered, so the page shows it at the spot.
-//   {type: 'refused', reason, join: [a, b]} | {type: 'refused', reason, mend: piece}
-//       A cable order the match refused (orderJoin, orderMend), the ids as ordered.
+//       (src/sim/structures.js), x, z and dir as ordered, so the page shows it at the spot.
 //
 // The fields:
 //   t        match time in seconds (match.time), for interpolating between snaps
 //   time     seconds left on the duel clock (RULES.matchTime - t, at least 0); null in a sandbox
 //   tanks    one tuple per live tank the receiver sees (its own, and the enemy's inside its vision: fog of war,
-//            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair]
-//            (kind 'light' | 'heavy' | 'salvage', angles in radians as atan2(dz, dx), mud 0-1,
-//            tow null or [wreck id, wreck side, wreck kind, x, z, heading, lift, turret] (the wreck's pose, it trails the tank; lift 0..1 while the crane hoists it from where it lay) for a salvage tank with a load,
-//            auto 0 | 1: automatic mode, exit 0 or [t, clear, door, hid, building]: a unit passing a door of its base (bay: driving out;
-//            salvage door: in and out), seconds since the door began to open, when it starts to close, the door's index
-//            (src/sim/doors.js) and hid (bit 1 tank, bit 2 its load: wholly inside, not drawn) (src/sim/build.js; the door state comes from it),
-//            building 0 for the HQ's doors, else the id of the Workshop whose door it passes (story 06),
-//            repair 0 or [phase, k, building, share, upgrade]: on a trip to a repair bay (src/sim/repair.js), phase 0 going / waiting
-//            (k its place in the queue, 0 the next), 1 rolling in, 2 rolling off, 3 on the bay (mending: hp is the progress), 4 driving to a
-//            spot to stop; building the bay's id, share 0..1 of a running Mule upgrade, upgrade 1 for a Mule sent to be upgraded (issue #242),
-//            then (story 01, appended) deploy 0 packed | 1 unfolding | 2 unfolded | 3 folding and unfold 0..1 (the Scorpion's legs
-//            and pod, src/sim/artillery.js; 0 and 0 for every other kind), then (Task 9, appended) serial: the unit number on its
+//            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, exit, deploy, unfold, serial, rank]
+//            (kind a src/sim/kinds.js kind, angles in radians as atan2(dz, dx), mud 0-1,
+//            exit 0 or [t, clear, door, hid, building]: a unit passing a door of its base (bay: driving out),
+//            seconds since the door began to open, when it starts to close, the door's index
+//            (src/sim/doors.js) and hid (bit 1: wholly inside, not drawn) (src/sim/build.js; the door state comes from it),
+//            building the id of the Workshop or Tank Works whose door it passes,
+//            deploy 0 packed | 1 unfolding | 2 unfolded | 3 folding and unfold 0..1 (the Scorpion's legs
+//            and pod, src/sim/artillery.js; 0 and 0 for every other kind), serial: the unit number on its
 //            plates (tank.serial: the shown tactical number 10..99 since #111, offset per match by unitNumber in
-//            src/sim/unit_numbers.js, wrapping after 90 units of a side; 0 none), then (issue #169, appended) rank 0..3 (src/sim/rank.js: own units
-//            and seen enemy units only, as every field here; a fog-memory ghost carries 0), then (issue #242, appended) upgraded 1 for an
-//            upgraded Mule (it may build turrets), else 0
-//   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null[, jobs]}}; `jobs` (issue #236, a Mule's, in
-//            the order it works them) [{type: 'build' | 'continue' | 'cable' | 'mend', state: 'wait' | 'go' | 'lay' | 'work', wait: null | 'money' |
-//            'needs' | 'power' | 'blocked', structure: id | null, kind}], absent without a job
+//            src/sim/unit_numbers.js, wrapping after 90 units of a side; 0 none), rank 0..3 (src/sim/rank.js: own units
+//            and seen enemy units only, as every field here; a fog-memory ghost carries 0). Protocol 24 (issue #294) dropped the Mule's
+//            tow, auto, repair and upgraded fields.
+//   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
 //            target and whether the tank sees it (combat.js; the ring is dashed while false); a Scorpion's also
@@ -146,30 +127,27 @@
 //            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 1 while it dives
 //   racks    (issue #263, full and snap; absent when none) [id, aboard] per Kestrel in `tanks`: the drones in its rack (a ghost shows a full one).
 //            A Kestrel's route also carries `drones` (how many it can send now), `make` (seconds to the next, 1/100) and `aboard`: own only
-//   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash, lob, aa] (lob: 1 for a Beetle shell lobbed over cover, else 0; aa: 1 for
 //            a Mantis interceptor, issue #246; a shell it destroys leaves the list early, with an 'intercept' event) per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
-//   soot     [x, z, r] per permanent explosion mark (src/sim/hq.js addSoot), rounded to 1/1000; the
+//   soot     [x, z, r] per permanent explosion mark of a building (src/sim/hq.js addSoot), rounded to 1/1000; the
 //            'soot' event passes through roundDeep
+//   scorch   (issue #294) [x, z, r] per destroyed unit (match.scorch, combat.js explode), rounded to 1/1000: the whole list in every full
+//            (a phone that joins or reconnects gets them all) and in a snap whenever it grew, never filtered by the fog, so both players
+//            draw the same marks. The 'exploded' event (where the side may see it) is the explosion itself
 //   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
 //            tell a crater it got as an event from the same one in a later full state
 //   money    [side 0, side 1] each side's money (src/sim/money.js), a whole number (x1000 since protocol 2, issue #32: a JSON number, no
 //            field width); the enemy's is null for a player (a spectator gets both)
 //   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
-//   build    the receiver's own build queues by the building that makes them, {hq, workshop, tankWorks}: each {queue: [kind, ...] (first is
+//   build    the receiver's own build queues by the building that makes them, {workshop, tankWorks}: each {queue: [kind, ...] (first is
 //            being built), left: seconds left of the first, ready: units finished and waiting to drive out} (src/sim/build.js), null without
 //            that building finished; `build` itself is null without a side. The enemy's are not sent
-//   planned  [[kind, x, z, dir, from], ...] the receiver's own ordered, not yet begun buildings (jobs.js orderedOf; `from` the id of the building its cable starts at, null: not set off, or none); the other side's never; seats only (protocol 13)
 //   structures  [id, side, kind, x, z, dir, hp, built, ruin, level, upgrade, power[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
 //            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
 //            upgrade to 1/1000, ruin 0 | 1; power (issue #234) 1 with power, 0 without (src/sim/power.js), a Plant's how many buildings it
 //            feeds (the enemy's: 1 for any). Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
-//   cables   (issue #234) [cable id, side, a, b, first piece id, states, x, z, x, z, ...] per run of pieces (power.js runsOf) the receiver may know of: all that
-//            lies of its own cables, and the enemy's pieces as last seen (fog memory; none that was never seen; without a memory those ever seen). `a` and
-//            `b` the buildings it joins (b null while it is being laid; both null for the enemy's), `states` one digit per piece: 0 cut, 1 no current, 2
-//            current; x and z the corners of its way in tenths of a metre. In full, and in a snap when anything in it changed
 //   felled   [id, t, dx, dz] per pine felled by a tank, a chain or a shell (issue #33, src/sim/trees.js match.felled): the prop's
 //            id, the match time it began (or begins: a chain's next pine) to fall, t to 1/1000, and the unit direction it falls in,
 //            to 1/1000. Full state only; a snap brings new ones as {type: 'felled', id, t, dx, dz, x, z} events. Like craters,
@@ -179,7 +157,7 @@
 //            real start time (drawn down at once). A spectator, and everyone after the result, gets all of them. A page
 //            from before the field reads none; an older server sends none (decodeFull: an empty list)
 //   result   null | {winner: 0 | 1 | null, reason}
-//   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result, its own lacks destroyed and hits until then: story 01, no count of kills in the fog), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
+//   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result, its own lacks destroyed and hits until then: story 01, no count of kills in the fog), each {destroyed, lost, shots, hits, bought} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
 //            at the end read the same numbers. Null from a match without them (an older
 //            server: the page then shows no table)
@@ -192,10 +170,9 @@
 // the text short (a full state can carry tens of thousands of stamps).
 // Fog memory (story 14, src/sim/fog_memory.js; the server keeps one per side and passes it as `memory`): for a
 // player, `structures` are the own live and the enemy's as last seen (a remembered tuple: index 12 the turret
-// or null, index 13 = 1), `wrecks`, `craters` and `soot` are as last seen, `stamps` come
+// or null, index 13 = 1), `craters` and `soot` are as last seen, `stamps` come
 // from the side's own track log (stamps made in the fog are appended once seen), `ghosts` (full and snap) are
-// tank tuples of the remembered enemy units, a snap carries `wrecks` only when the side's known wrecks changed,
-// and 'crater' / 'soot' / 'felled' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
+// tank tuples of the remembered enemy units, and 'crater' / 'soot' / 'felled' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
 // decodeSnap and decodeFull turn the tuples back into objects for the page.
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
@@ -207,8 +184,7 @@ import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
 import { STRUCTURES, finishedOf, footprint } from '../sim/structures.js';
-import { PIECE, isPieceId, isSource, partOf, pieceShape, runsOf, wayLength } from '../sim/power.js';
-import { orderedOf } from '../sim/jobs.js';
+import { isSource } from '../sim/power.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from '../sim/vision.js';
 
 /**
@@ -251,8 +227,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 23 (#263, after the Viper's 22, #262): the Kestrel, a new kind (an old page has no
  * KINDS or RULES row for it), the 'drone' order and its refusal, the `drones` and `racks` fields, a Kestrel's route `drones`, `make` and
  * `aboard`, and the drone events.
+ * 24 (#294): the Mule, salvage, wrecks, cables, repair and the planned places are gone: the tank tuple loses tow, auto, repair and upgraded
+ * (14 fields), no `wrecks`, `cables` or `planned`, the orders 'salvage', 'auto', 'repair', 'continue', 'join', 'mend' and 'upgradeMule' are
+ * gone and 'place' has no `ids`; `scorch` and the event 'exploded' are new. A page of 23 would read the tuples wrongly.
  */
-export const PROTOCOL_VERSION = 23;
+export const PROTOCOL_VERSION = 24;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -307,26 +286,12 @@ export function parseClientMessage(text) {
       return validIds(m.ids) && Number.isSafeInteger(m.target) ? { type: 'attack', ids: [...m.ids], target: m.target } : null;
     case 'buy':
       return isKind(m.kind) ? { type: 'buy', kind: m.kind } : null;
-    case 'salvage':
-      return validIds(m.ids) && Number.isSafeInteger(m.wreck) && m.wreck > 0 ? { type: 'salvage', ids: [...m.ids], wreck: m.wreck } : null;
-    case 'auto':
-      return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'auto', ids: [...m.ids], on: m.on } : null;
-    case 'repair':
-      return validIds(m.ids) ? { type: 'repair', ids: [...m.ids] } : null;
     case 'place':
-      return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) && Number.isInteger(m.dir) && m.dir >= 0 && m.dir < 4 && (m.ids === undefined || validIds(m.ids)) ? { type: 'place', kind: m.kind, x: m.x, z: m.z, dir: m.dir, ...(m.ids && { ids: [...m.ids] }) } : null;
-    case 'continue':
-      return Number.isSafeInteger(m.id) && (m.ids === undefined || validIds(m.ids)) ? { type: 'continue', id: m.id, ...(m.ids && { ids: [...m.ids] }) } : null;
-    case 'join':
-      return Number.isSafeInteger(m.a) && Number.isSafeInteger(m.b) && (m.ids === undefined || validIds(m.ids)) ? { type: 'join', a: m.a, b: m.b, ...(m.ids && { ids: [...m.ids] }) } : null;
-    case 'mend':
-      return isPieceId(m.piece) && Number.isSafeInteger(m.piece) && (m.ids === undefined || validIds(m.ids)) ? { type: 'mend', piece: m.piece, ...(m.ids && { ids: [...m.ids] }) } : null;
+      return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) && Number.isInteger(m.dir) && m.dir >= 0 && m.dir < 4 && m.kind !== 'hq' ? { type: 'place', kind: m.kind, x: m.x, z: m.z, dir: m.dir } : null;
     case 'upgrade':
       return { type: 'upgrade' };
     case 'deploy':
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'deploy', ids: [...m.ids], on: m.on } : null;
-    case 'upgradeMule':
-      return validIds(m.ids) ? { type: 'upgradeMule', ids: [...m.ids] } : null;
     case 'drone': // issue #263: a strike on `target`, else a watch at (x, z); `ids` the Kestrels that may send it (absent: any)
       if (m.ids !== undefined && !validIds(m.ids)) return null;
       if (m.target !== undefined && m.target !== null) return Number.isSafeInteger(m.target) ? { type: 'drone', target: m.target, ...(m.ids && { ids: [...m.ids] }) } : null;
@@ -364,14 +329,9 @@ function withRacks(tanks, racks) {
 const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], dive: a[6] === 1 });
 
 /** The tuple of a live tank. */
-const PHASES = ['go', 'in', 'out', 'fix', 'park']; // issue #242: 'fix' and 'park' appended, the old indices keep their meaning
-
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k, t.repair.building ?? 0, r3(t.repair.share ?? 0), t.repair.upgrade ? 1 : 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0, t.upgraded ? 1 : 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.deploy ?? 0, r3(t.unfold ?? 0), t.serial ?? 0, t.rank ?? 0];
 }
-
-/** What the page needs of a Mule's job (jobs.js): {type, state, wait, structure, kind}; the way, the cable and the money stay on the server. */
-const jobTuple = (j) => ({ type: j.type, state: j.state, wait: j.wait ?? null, structure: j.structure ?? null, kind: j.kind ?? null });
 
 /** The routes of the `side`'s own live tanks (none for side null). */
 function routesOf(match, side) {
@@ -389,7 +349,6 @@ function routesOf(match, side) {
       ...(t.wantDeploy !== undefined && !isAntiAir(t.kind) && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
       ...(isAntiAir(t.kind) && { rockets: t.rockets ?? 0, rearm: r2(Math.max(0, t.rearm ?? 0)) }), // a Mantis (issue #246): rockets ready, seconds to the next
       ...(hasDrones(t.kind) && { drones: readyOf(match, t), make: r2(Math.max(0, t.make ?? 0)), aboard: t.aboard ?? 0 }), // a Kestrel (issue #263): drones it can send now, seconds to the next, in the rack
-      ...(t.jobs?.length && { jobs: t.jobs.map(jobTuple) }), // a Mule's jobs (issue #236): the Mule button, "paused", the hints
     };
   }
   return routes;
@@ -437,7 +396,7 @@ export function stampLog(match, side, memory = null) {
  * whenever a message made with it was not sent.
  */
 export function createKnown() {
-  return { routes: new Map(), structures: null, cables: null, build: null, planned: null };
+  return { routes: new Map(), structures: null, scorch: null, build: null };
 }
 
 /** `routes` as sent to a connection that knows `known`: only the changed ones (null: none); `known` then holds them all. */
@@ -472,8 +431,8 @@ function statsOf(match, side = null) {
   // Mid-match a player's own `destroyed` and `hits` would count kills and hits it cannot see (a Scorpion volley into the fog,
   // story 01; splash): they come with the result only (the end card is their only reader).
   return match.stats.map((s, i) => (mid && i !== side ? null : mid
-    ? { lost: s.lost, shots: s.shots, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }
-    : { destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
+    ? { lost: s.lost, shots: s.shots, bought: s.bought ?? 0 }
+    : { destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0 }));
 }
 
 /** A build record as sent: {queue, left, ready}, or null. */
@@ -510,45 +469,11 @@ function structuresFor(match, side, memory = null) {
   return out;
 }
 
-const cableTuple = (r) => [r.id, r.side, r.a, r.b, r.pieces[0].id, r.pieces.map((p) => (p.hp <= 0 ? 0 : p.live ? 2 : 1)).join(''), ...r.points.flatMap((p) => [Math.round(p.x * 10), Math.round(p.z * 10)])];
-
-/** The cables `side` may know of (see the header), as tuples. */
-function cablesFor(match, side, memory = null) {
-  const all = match.result || (side !== 0 && side !== 1), out = [];
-  for (const c of match.cables ?? []) {
-    if (all || c.side === side) out.push(...runsOf(c));
-    else if (!memory) out.push(...runsOf({ ...c, a: null, b: null }, c.pieces.filter((p) => p.seen[side])));
-  }
-  if (memory) out.push(...memory.cables);
-  return out.map(cableTuple);
-}
-
-/**
- * A cable tuple as an object like a cable of the match: {id, side, a, b, points, pieces: [{id, cable, side, kind, k, x0, z0, x1, z1, via, x, z, length, hp,
- * live}]}, `k` counted from the run's first piece, `hp` full or 0. The pieces' ends are within a decimetre of the match's where a run begins inside a cable.
- */
-export function decodeCable(a) {
-  const states = a[5], points = [];
-  for (let i = 6; i < a.length; i += 2) points.push({ x: a[i] / 10, z: a[i + 1] / 10 });
-  const way = wayLength(points), length = Math.min(way, states.length * PIECE); // rounded ends can make it a hair longer than its pieces
-  return {
-    id: a[0], side: a[1], a: a[2], b: a[3], points: length < way ? partOf(points, 0, length) : points,
-    pieces: [...states].map((s, k) => ({ id: a[4] + k, cable: a[0], side: a[1], kind: 'cable', k, ...pieceShape(points, length, k), hp: s === '0' ? 0 : RULES.power.pieceHp, live: s === '2' })),
-  };
-}
-
-/** The buildings `side` has ordered and not begun (jobs.js orderedOf) as [kind, x, z, dir, from]; the other side's are never told. Seats only. */
-function plannedFor(match, side) {
-  if (side !== 0 && side !== 1) return [];
-  return orderedOf(match, side).map((j) => [j.kind, r2(j.x), r2(j.z), j.dir, j.from]);
-}
-
-/** The tuples of `planned` as the buildings spareFor, cablePreview and canPlace want: {kind, from, ...footprint}. */
-export const decodePlanned = (level, list) => list.map(([kind, x, z, dir, from = null]) => ({ kind, from, ...footprint(level, kind, x, z, dir) }));
-
 const felledTuple = (f) => [f.id, r3(f.t), r3(f.dx), r3(f.dz)];
-const wreckTuple = (w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)];
 const markTuple = (c) => [r3(c.x), r3(c.z), r3(c.r)]; // as their 'crater' / 'soot' events: the page's ledger matches the two by position
+const decodeMark = (a) => ({ x: a[0], z: a[1], r: a[2] });
+/** The scorch marks of the destroyed units (issue #294), as tuples: the whole match's, the same for every receiver (see the header). */
+const scorchOf = (match) => (match.scorch ?? []).map(markTuple);
 
 /** A structure tuple as an object {id, side, kind, x, z, dir, heading, hp, built, ruin, level, upgrade, powered[, feeds][, turret]}. */
 export function decodeStructure(a) {
@@ -576,8 +501,8 @@ function roundDeep(v) {
  */
 export function encodeFull(match, side = null, state = null, level = null, memory = null, { from = 0, known = null } = {}) {
   const mem = (side === 0 || side === 1) && !match.result ? memory : null; // after the result all is live (the end screen)
-  const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), cables = cablesFor(match, side, mem), planned = plannedFor(match, side);
-  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); changed(known, 'cables', cables); changed(known, 'build', build); changed(known, 'planned', planned); }
+  const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), scorch = scorchOf(match);
+  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); known.scorch = scorch.length; changed(known, 'build', build); }
   return {
     type: 'full',
     side, state, level, mode: match.mode,
@@ -585,16 +510,14 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     ...seenTanks(match, side),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
     routes,
-    wrecks: (mem ? mem.wrecks : match.wrecks).map(wreckTuple),
     shells: shellsFor(match, side).map(shellTuple),
     craters: (mem ? mem.craters : match.craters).map(markTuple),
     soot: (mem ? mem.soot : match.soot).map(markTuple),
+    scorch,
     money: moneyOf(match, side),
     rate: rateOf(match, side),
     build,
     structures,
-    cables,
-    planned,
     felled: (mem ? mem.felled : match.felled ?? []).map(felledTuple),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match, side),
@@ -612,26 +535,25 @@ export function encodeFull(match, side = null, state = null, level = null, memor
 export function encodeSnap(match, events, fromStamp, side = null, memory = null, known = null) {
   const seat = (side === 0 || side === 1) && memory ? memory : null; // its stamp log numbers this connection's stamps, also in the snap that ends the match
   const mem = seat && !match.result ? seat : null;
-  const wrecks = seat && match.result ? match.wrecks : mem?.wrecksChanged ? mem.wrecks : null; // the result: all live
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
     (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
-  const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), cables = cablesFor(match, side, mem), planned = plannedFor(match, side);
+  const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem);
+  const scorch = !known || known.scorch !== (match.scorch ?? []).length ? scorchOf(match) : null; // the whole list, when it grew
+  if (known && scorch) known.scorch = scorch.length;
   const routesChanged = known ? changedRoutes(all, known) : null;
   return {
     type: 'snap',
     t: r3(match.time), time: clock(match),
     ...seenTanks(match, side),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
-    ...(wrecks && { wrecks: wrecks.map(wreckTuple) }),
     ...(known ? routesChanged && { routesChanged } : { routes: all }),
     shells: shellsFor(match, side).map(shellTuple),
     money: moneyOf(match, side),
     rate: rateOf(match, side),
     ...((!known || changed(known, 'build', build)) && { build }),
     ...((!known || changed(known, 'structures', structures)) && { structures }),
-    ...((!known || changed(known, 'cables', cables)) && { cables }),
-    ...((!known || changed(known, 'planned', planned)) && { planned }),
+    ...(scorch && { scorch }),
     events: told,
     stamps: stampsFrom(seat ? seat.tracks : match.tracks, fromStamp),
   };
@@ -644,26 +566,24 @@ function seenTanks(match, side) {
   return { tanks: seen.map(tankTuple), ...(drones.length && { drones }), ...(racks.length && { racks }) };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair, deploy, unfold, serial, rank, upgraded} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, exit, deploy, unfold, serial, rank}. */
 export function decodeTank(a) {
-  const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0, building: a[11][4] || null } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0, building: a[12][2] || null, share: a[12][3] ?? 0, upgrade: a[12][4] === 1 } : null, deploy: a[13] ?? 0, unfold: a[14] ?? 0, serial: a[15] ?? 0, rank: a[16] ?? 0, upgraded: a[17] === 1 };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], exit: Array.isArray(a[9]) ? { t: a[9][0], clear: a[9][1], door: a[9][2] ?? 0, hid: a[9][3] ?? 0, building: a[9][4] || null } : null, deploy: a[10] ?? 0, unfold: a[11] ?? 0, serial: a[12] ?? 0, rank: a[13] ?? 0 };
 }
 
 function decodeShell(a) {
   return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8], arc: a[9] ?? 0, splash: a[10] ?? 0, lob: a[11] === 1, aa: a[12] === 1 };
 }
 
-const decodeWreck = (a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6] });
 /** Remembered enemy units (story 14): tank objects marked `memory`. */
 const decodeGhosts = (list) => (list ?? []).map((a) => ({ ...decodeTank(a), memory: true }));
 
-/** A received snap with its tanks and shells as objects (ghosts always a list; wrecks, structures and cables only when sent). */
+/** A received snap with its tanks and shells as objects (ghosts always a list; structures and scorch only when sent). */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: withRacks(msg.tanks.map(decodeTank), msg.racks), drones: (msg.drones ?? []).map(decodeDrone), ghosts: withRacks(decodeGhosts(msg.ghosts), null), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.cables && { cables: msg.cables.map(decodeCable) }), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
+  return { ...msg, tanks: withRacks(msg.tanks.map(decodeTank), msg.racks), drones: (msg.drones ?? []).map(decodeDrone), ghosts: withRacks(decodeGhosts(msg.ghosts), null), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.scorch && { scorch: msg.scorch.map(decodeMark) }) };
 }
 
-/** A received full state with its tanks, shells, wrecks and craters as objects. */
+/** A received full state with its tanks, shells, craters and marks as objects. */
 export function decodeFull(msg) {
   return {
     ...msg,
@@ -672,10 +592,9 @@ export function decodeFull(msg) {
     shells: msg.shells.map(decodeShell),
     ghosts: withRacks(decodeGhosts(msg.ghosts), null),
     structures: (msg.structures ?? []).map(decodeStructure),
-    cables: (msg.cables ?? []).map(decodeCable),
-    wrecks: msg.wrecks.map(decodeWreck),
-    craters: msg.craters.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
-    soot: msg.soot.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
+    craters: msg.craters.map(decodeMark),
+    soot: msg.soot.map(decodeMark),
+    scorch: (msg.scorch ?? []).map(decodeMark),
     felled: (msg.felled ?? []).map((a) => ({ id: a[0], t: a[1], dx: a[2], dz: a[3] })),
   };
 }

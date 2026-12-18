@@ -3,17 +3,15 @@
 //
 // match.result = null or {winner: 0 | 1 | null, reason}, evaluated after every step (after
 // combat and money, with match.time already advanced), the duel win rules in order:
-//   1. a side no longer standing (structures.js standing) loses: the other side wins, reason 'base' (the key from before story 11:
-//      the game log and the insights count old and new alike). Standing is: a vital structure (the HQ, the Workshop) that is no
-//      ruin, a rising one too; turrets never count. Until its first HQ is finished a side whose
-//      last Mule dies is out too, whatever rises: nothing can finish that HQ or make a Mule.
-//      Both sides down in the same step: a draw, {winner: null, reason: 'draw'}. This comes before the clock, so the last
-//      building dying in the step the clock runs out still wins;
+//   1. a side whose HQ is destroyed (structures.js standing: the HQ is the only vital structure since #294; the Workshop, the
+//      Tank Works, Plants and turrets never count) loses: the other side wins, reason 'base' (the key from before story 11:
+//      the game log and the insights count old and new alike). The HQ stands from the start (match.js placeStartHq) and is never
+//      rebuilt. Both HQs down in the same step: a draw, {winner: null, reason: 'draw'}. This comes before the clock, so the HQ
+//      dying in the step the clock runs out still wins;
 //   2. at RULES.matchTime (match.time >= matchTime, with TIME_SLACK for the float sum of the
-//      steps), reason 'damage': a side that never built an HQ loses to one that did; else the side whose vital buildings took
-//      more damage over the whole match loses (owner: "wie het meest schade heeft gedaan, wint"; damageTaken: a running
-//      total, so a rebuilt HQ wipes nothing out); equal damage: {winner: null, reason: 'damage'} (a draw on
-//      the clock; 'draw' is only the wipe of rule 1, so the page tells the two apart by the reason).
+//      steps), reason 'damage': the side whose HQ lost more hit points (absolute, damageTaken) loses; equal damage:
+//      {winner: null, reason: 'damage'} (a draw on the clock; 'draw' is only the double kill of rule 1, so the page tells the two
+//      apart by the reason).
 // A side with no tanks and no money is not out: its buildings are the life.
 // When the result is set, the event {type: 'ended', winner, reason} is added once, and
 // stepMatch does nothing more (match.js): the clock, the tanks, the shells in flight stay as
@@ -25,12 +23,12 @@
 // the snapshot: once match.result is set, match.shells is ignored (no shell is drawn or sent).
 
 import { RULES } from './rules.js';
-import { everHq, standing } from './structures.js';
+import { standing } from './structures.js';
 
 const TIME_SLACK = 1e-6; // seconds; the float sum of SIM_DT steps may fall this short of matchTime
 const DAMAGE_SLACK = 1e-6; // hp; float sums of the hits
 
-/** Hit points the vital buildings of `side` lost over the whole match (structures.js damageStructure). */
+/** Hit points the HQ of `side` lost over the whole match (structures.js damageStructure: its vital buildings, the HQ alone). */
 export const damageTaken = (match, side) => match.vitalDamage[side];
 
 /** The duel result for the match as it stands (see the header), or null while it runs. */
@@ -39,8 +37,6 @@ export function duelResult(match) {
   if (!up0 && !up1) return { winner: null, reason: 'draw' };
   if (!up0 || !up1) return { winner: up0 ? 0 : 1, reason: 'base' };
   if (match.time < RULES.matchTime - TIME_SLACK) return null;
-  const built0 = everHq(match, 0), built1 = everHq(match, 1);
-  if (built0 !== built1) return { winner: built0 ? 0 : 1, reason: 'damage' };
   const d0 = damageTaken(match, 0), d1 = damageTaken(match, 1);
   return { winner: Math.abs(d0 - d1) <= DAMAGE_SLACK ? null : d0 < d1 ? 0 : 1, reason: 'damage' };
 }
