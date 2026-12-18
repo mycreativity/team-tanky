@@ -39,7 +39,50 @@ const free = { 'name.check': () => ({ ok: true, free: true }) };
 const taken = { 'name.check': () => ({ ok: false, error: 'taken', names: ['Marten_77', 'MartenTanks', 'Iron_Marten'] }) };
 const answers = (error) => ({ 'name.check': () => ({ ok: false, error }) });
 
+// The loadout (#276). The Heron, the Mantis and the Rhino are in the pictures but are no kinds yet, so these states show them as made-up units
+// (params.units, with the cost the spec gives); the real kinds come from src/sim/kinds.js. J04n: 30 units, 9 light, 11 medium, 10 heavy.
+const DESIGN_UNITS = [
+  { kind: 'heron', name: 'Heron', level: 'medium', cost: 200000, buyAt: 'tankWorks' },
+  { kind: 'mantis', name: 'Mantis', level: 'heavy', cost: 250000, buyAt: 'workshop', needLevel: 2 },
+  { kind: 'rhino', name: 'Rhino', level: 'heavy', cost: 400000, buyAt: 'tankWorks', needLevel: 2 },
+];
+const LOADOUT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => (r.id === 5 ? { ...r, units: ['artillery', 'rhino'] } : r)), prices: { heron: 600, heavy: 1000, mantis: 1000 } });
+const LOADOUT_ALL = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
+const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isKind filter: the made-up kinds stay
+const atRank5 = (loadout, units = LOADOUT_ALL) => online(loadoutPlayer(units, loadout), { catalog: LOADOUT_CATALOG });
+const SAME_ROW = ['buggy', 'light', 'heavy', 'rhino', 'artillery']; // J04b and J04c: the Hare, the Jackal, the Bison, the Rhino, the Scorpion; the Beetle and the Lynx are at home
+const FULL_ROW = [...SAME_ROW, 'lynx']; // J04d and J04m: the Beetle is at home
+
+/** 30 made-up units: the 6 real ones, the 3 of the design and stand-ins "Light 3", "Medium 4" and so on; some owned, some to buy, some locked. */
+function crowd() {
+  const units = [...DESIGN_UNITS], prices = { heron: 600, heavy: 1000, mantis: 1000 }, opens = {}, own = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
+  const more = { light: [3, 9], medium: [4, 11], heavy: [5, 10] };
+  for (const [level, [from, to]] of Object.entries(more)) {
+    for (let n = from; n <= to; n++) {
+      const kind = `${level}${n}`, name = `${level[0].toUpperCase()}${level.slice(1)} ${n}`;
+      units.push({ kind, name, level, cost: { light: 70000 + n * 1000, medium: 120000 + n * 5000, heavy: 260000 + n * 10000 }[level], buyAt: 'workshop' });
+      if (n % 4 === 0) opens[kind] = 6; // locked until rank 6 (a rank above the player's)
+      if (n % 4 === 0 || n % 4 === 1) prices[kind] = 100 * n; // for sale (n % 4 === 0 is locked first: opens > rank)
+      else own.push(kind);
+    }
+  }
+  const catalog = freeze({ ...LOADOUT_CATALOG, prices, opens });
+  return { units, state: online(loadoutPlayer(own, ['heavy', 'rhino', 'artillery']), { catalog }) };
+}
+const CROWD = crowd();
+/** loadout.set answers like the server: the player with the new row and the next rev (so the made-up screen keeps what a tap did). */
+const saves = (state) => { let p = state.player; return { 'loadout.set': ({ loadout }) => { p = { ...p, rev: p.rev + 1, loadout }; return { ok: true, player: p }; } }; };
+const withSaves = (code) => ({ ...code, answers: saves(code.state) });
+
 export const STATES = {
+  J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE, { catalog: LOADOUT_CATALOG }) }),
+  J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(SAME_ROW) }),
+  J04c: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }),
+  J04d: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(FULL_ROW) }),
+  J04m: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, pending: 'mortar' }, state: atRank5(FULL_ROW) }),
+  J04n: withSaves({ route: 'loadout', params: { units: CROWD.units }, state: CROWD.state }),
+  S2: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }), // with &insets=0,59,21,59
+
   J03a: { route: 'hangar', state: online(ROOKIE) },
   J03b: { route: 'hangar', state: online(COMMANDER) },
   J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })) },
