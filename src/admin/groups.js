@@ -333,7 +333,29 @@ const AIRDEF = {
   launchGap: 'Seconds between two of its launches. Higher: fewer shells stopped out of one volley.',
   retryTime: 'After a miss, the least flight time in seconds a shell must have left to be fired at again. Higher: fewer second tries.',
 };
-const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF }; // per-kind overrides of the tank lines
+// The Bat (issue #264, src/sim/jammer.js): no gun; it charges and switches off the power in a circle.
+const JAMMER = {
+  hp: `Health of the ${U.jammer}. Light armour: a hit while it charges breaks the charge, so guards that reach it in time stop the blackout.`,
+  range: `Not used: the ${U.jammer} has no gun; its reach is reach.`,
+  damage: `Not used: the ${U.jammer} does no damage.`,
+  reload: `Not used: the ${U.jammer} waits for recharge.`,
+  shellSpeed: 'Not used: it fires nothing.',
+  crater: 'Not used: it fires nothing.',
+  muzzleForward: 'Not used: it fires nothing.',
+  muzzleHeight: 'Not used: it fires nothing.',
+  turretRate: 'Not used: it has no turret.',
+  reach: `Metres from the ${U.jammer} the middle of its blackout may lie at most. Higher: it can stay further back from the turrets it switches off.`,
+  radius: 'Metres round the chosen place where every building loses its power in a blackout. Higher: one blackout takes a whole base.',
+  chargeTime: 'Seconds it charges, standing, before the pulse; both sides see the ring all that time. Higher: more warning for the defender, more time to shoot it.',
+  raiseTime: 'Seconds its masts take to rise at the start of the charge. Looks only.',
+  foldTime: 'Seconds its masts take to fold before it can drive. Higher: harder to get away after a blackout.',
+  blackoutTime: 'Seconds the buildings in the circle stay without power after the pulse. Higher: more time to attack in the dark.',
+  recharge: 'Seconds after a blackout before it can charge again. Higher: fewer blackouts in a match.',
+  brokenRecharge: 'Seconds it must recharge after a hit broke its charge. Higher: breaking the charge is worth more to the defender.',
+  hintRadius: `Metres from an unseen ${U.jammer} within which the enemy sees a shimmer while it charges. Higher: harder to find; 0 gives its exact place away.`,
+  revealTime: 'Not used: it fires nothing.',
+};
+const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, jammer: JAMMER }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -364,6 +386,9 @@ Object.assign(EXPLAIN, {
   'cost.airdefence': `Price of a ${U.airdefence} (Workshop at level 2). Higher: fewer shields against artillery.`,
   'buildTime.airdefence': `Seconds the Workshop needs to build one ${U.airdefence}. Higher: it arrives later.`,
   'vision.airdefence': `Metres round a ${U.airdefence} that its side sees. It does not need to see a shell to stop it.`,
+  'cost.jammer': `Price of a ${U.jammer} (Workshop at level 2). Higher: fewer blackouts.`,
+  'buildTime.jammer': `Seconds the Workshop needs to build one ${U.jammer}. Higher: it arrives later.`,
+  'vision.jammer': `Metres round a ${U.jammer} that its side sees. It need not see the place it switches off.`,
   'structure.repairBay.hp': 'Health of a repair bay. Its ruin blocks the ground like every other ruin. Higher: repairs are harder to take away.',
   'structure.repairBay.cost': 'Price of a repair bay, built by a Mule. Higher: repairs come later.',
   'structure.repairBay.buildTime': 'Seconds a Mule works on a repair bay. Higher: a longer window to raid it.',

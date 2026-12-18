@@ -46,6 +46,7 @@ const SHAPES = {
   breaker: [['path', 'd="M3.6 7.6h10.8l-2.2 5.4H5.8z"', true]], // Rhino: a wide ram blade
   howitzer: [['path', 'd="M6 12.6 13.2 5.4"', false], ['path', 'd="M4.4 13.6h5.2"', false]], // Heron: a long barrel on its base
   airdefence: [['path', 'd="M9 4 14 9 9 14 4 9z"', true], ['circle', 'cx="9" cy="9" r=".6"', false]], // Mantis: a diamond sight
+  jammer: [['path', 'd="M9 13.4 5 4.6M9 13.4 13 4.6"', false], ['path', 'd="M6.6 14h4.8"', false]], // Bat: two masts in a V
 };
 export const SYMBOL_KINDS = Object.freeze(Object.keys(SHAPES));
 
