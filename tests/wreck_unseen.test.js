@@ -7,6 +7,7 @@ import { RULES } from '../src/sim/rules.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { canPlace, moveSeen, orderPlace, wreckKnown } from '../src/sim/structures.js';
+import { dropTow } from '../src/sim/salvage.js';
 import { orderBuild } from '../src/sim/jobs.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveHq } from './helpers/hq.js';
@@ -37,7 +38,7 @@ test('canPlace gives the same answer with and without a wreck the side has not s
 
 test('canPlace refuses for a wreck the side knows: its own, one it has seen, the level\'s scrap', () => {
   const m = based(), [x, z] = near(50, 20);
-  for (const w of [wreckAt(900, x, z, [true, false]), wreckAt(901, x, z, [false, false], 0), { ...wreckAt(902, x, z), seen: undefined, side: null }]) {
+  for (const w of [wreckAt(900, x, z, [true, false]), wreckAt(901, x, z, [true, false], 0), { ...wreckAt(902, x, z), seen: undefined, side: null }]) {
     m.wrecks.push(w);
     assert.equal(canPlace(m, 0, 'gunTurret', x, z).reason, 'unit', `${w.id}`);
     m.wrecks.length = 0;
@@ -69,7 +70,6 @@ test('a wreck is seen from when a unit of the side sees it, and not any more onc
   moveSeen(m, w);
   assert.equal(w.seen[0], false);
   assert.equal(w.seen[1], false);
-  assert.equal(wreckKnown({ ...w, side: 0 }, 0), true, 'an own one is always known');
 });
 
 test('a Mule that finds an unseen wreck on the place: it is seen, no building stands on it, the job ends after blockedFor with the money back', () => {
@@ -114,4 +114,25 @@ test('with the unseen wreck only in the gap round the building, the job ends the
   const built = m.structures.find((s) => s.kind === 'gunTurret');
   if (built) assert.ok(m.wrecks.every((w) => Math.hypot(w.x - built.x, w.z - built.z) > 1));
   else assert.equal(m.money[0], 1e6);
+});
+
+test('an own wreck the enemy shoves out of its side\'s sight is unknown to it: canPlace does not refuse over its new spot', () => {
+  const m = based(), [x, z] = near(50, 20), w = wreckAt(900, x - 80, z, [true, false], 0);
+  m.wrecks.push(w);
+  assert.equal(wreckKnown(w, 0), true);
+  w.x = x; w.z = z; // shoved onto the place, where no unit of side 0 sees (the Mule is at its HQ)
+  m.tanks = m.tanks.filter((k) => k.side !== 0);
+  m.structures = m.structures.filter((k) => k.side !== 0);
+  moveSeen(m, w);
+  assert.equal(w.seen[0], false);
+  assert.equal(canPlace(m, 0, 'gunTurret', x, z).reason === 'unit', false);
+});
+
+test('a towed wreck the enemy once saw is dropped where the enemy does not see: it is not seen by it, the dropper\'s side sees it', () => {
+  const m = based(), [x, z] = near(50, 20), tank = mule(m), w = wreckAt(900, x, z, [true, true]);
+  tank.tow = w; tank.x = x; tank.z = z;
+  dropTow(m, tank);
+  const dropped = m.wrecks.find((k) => k.id === 900);
+  assert.deepEqual(dropped.seen, [true, false]);
+  assert.equal(canPlace(m, 1, 'gunTurret', dropped.x, dropped.z).reason === 'unit', false);
 });

@@ -421,8 +421,8 @@ function outsideCells(nav, kind, fp) {
 /** Whether `side` knows of structure `b`: its own, or seen. The page's structures have no `seen`: it only holds what its side knows. */
 export const isKnown = (b, side) => b.side === side || (b.seen?.[side] ?? true);
 
-/** Whether `side` knows of wreck `w`: its own, or seen (`seen` [side 0, side 1] is set when its spot is seen: seeWrecks). The page's wrecks and the level's scrap have none: known. */
-export const wreckKnown = (w, side) => w.side === side || (w.seen?.[side] ?? true);
+/** Whether `side` knows of wreck `w`: seen (an own unit's wreck is seen by its side where it fell, and forgotten when shoved out of sight; `seen` [side 0, side 1] is set when its spot is seen: seeWrecks). The page's wrecks and the level's scrap have none: known. */
+export const wreckKnown = (w, side) => w.seen?.[side] ?? true;
 
 const knownGrids = new WeakMap(); // match -> [side 0's, side 1's] {key, nav, navS}, the last grid knownTo made, and the same without wrecks once asked for
 
@@ -699,7 +699,7 @@ function seeWrecks(match) {
 /** Wreck `w` was shoved to a new spot: a side that does not see it there does not know where it lies now. */
 export function moveSeen(match, w) {
   if (!w.seen) return;
-  for (const side of [0, 1]) if (w.side !== side && w.seen[side] && !visibleTo(match, side, w.x, w.z)) w.seen[side] = false;
+  for (const side of [0, 1]) if (w.seen[side] && !visibleTo(match, side, w.x, w.z)) w.seen[side] = false;
 }
 
 /** One step: construction where a Mule works (`builder`, jobs.js; hp grows with progress, 'finished' at 1), upgrades and, every SEEN_EVERY s, what each side has seen. */

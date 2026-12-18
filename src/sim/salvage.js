@@ -48,6 +48,7 @@ import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, se
 import { homePoint, homeRegion } from './match.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
 import { askPlan } from './plans.js';
+import { visibleTo } from './vision.js';
 import { RULES, bodyRadiusOf, damageSlowOf, hurtShare, pushesAll, wreckShareOf } from './rules.js';
 import { canPushAny, onPlan, plough, pushGround, pushNav } from './push.js';
 import { LANE_CLEAR } from './build.js';
@@ -250,7 +251,7 @@ export function dropTow(match, tank) {
   const p = nearestDrivable(nav, w.x, w.z, DROP_SNAP, region, regions) ?? { x: tank.x, z: tank.z };
   tank.tow = null; tank.liftFrom = null;
   delete w.lift; // a wreck dropped mid-lift lies where it hung
-  match.wrecks.push({ ...w, x: p.x, z: p.z, ...(w.seen && { seen: w.seen.map((k, side) => k || side === tank.side) }) }); // the tank's side sees where it drops it
+  match.wrecks.push({ ...w, x: p.x, z: p.z, ...(w.seen && { seen: w.seen.map((k, side) => side === tank.side || (k && visibleTo(match, side, p.x, p.z))) }) }); // the tank's side sees where it drops it, the other only if it sees the spot
   blockCircle(nav, p.x, p.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
   match.events.push({ type: 'dropped', id: tank.id, wreck: w.id, x: p.x, z: p.z, wreckSide: w.side, kind: w.kind, heading: w.heading, turret: w.turret });
 }
