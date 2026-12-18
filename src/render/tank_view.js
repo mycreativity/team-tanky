@@ -49,7 +49,8 @@
 // Looks (#275, setSideLooks; a journey battle's `full.looks`, src/render/battle_looks.js): a side that wears a player's look takes
 //   - its camo's three tones in place of the side's scheme, leaned and floored on the level as the scheme is (camo_tones.js), on the
 //     CAMO_KINDS by their mask; the other kinds and the buildings (whose masks have no camo bands) wear the same tones in a soft
-//     three-tone pattern in their own frame (lookPattern, LOOK_SPLIT: the same 45 / 35 / 20 shares) on their base zone (mask R 0):
+//     three-tone pattern in their own frame (lookPattern, LOOK_SPLIT: the same 45 / 35 / 20 shares) on their base zone (mask R 0) and on
+//     the grey roof sheets of the buildings (marked metal facing up, LOOK_ROOF_*):
 //     the Mule's load bed and crane, the Hare's number board keep their colours;
 //   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on the logo plates that face up (the roof, the deck)
 //     and on the flags (uStickerAll), and as a one-colour mark in STICKER_INK on the plates on the sides.
@@ -474,6 +475,7 @@ const STENCIL_SHARE = '0.92'; // the numbers' ink over the paint
 const LOGO_EDGE = ['0.35', '0.65']; // the logo's ink over its keyline (R); the plate is kept where G >= 0.5
 const LOOK_SCALE = '0.5'; // the look pattern's patches: about 2 m across
 const LOOK_SPLIT = ['0.483', '0.618']; // where the pattern's noise turns to the second and third tone: 45 / 35 / 20 % of the area (measured)
+const LOOK_ROOF_HIGH = '3.0', LOOK_ROOF_CHROMA = '0.06', LOOK_ROOF_GREY = '0.40'; // a building's roof under a look: metres up in its own frame, how grey (linear), the sheets' own grey (#a9a99a)
 const BARE_STEEL = '0.456, 0.445, 0.402';
 const WEAR_SHARE = '0.5';
 export const MEMORY_LOOK = '0.65'; // view constant: how far a remembered enemy (story 14) goes to a darker grey
@@ -603,6 +605,12 @@ const TANK_LIGHT = /* glsl */ `
     }
   }
   diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (tankFlag - 1.0);
+  // a look on the buildings' roofs (#275): marked metal that faces up, high up and in plain grey (the roof sheets; not a yellow crane,
+  // not the concrete foot) takes the look's pattern, its own shading kept by its brightness against LOOK_ROOF_GREY
+  if (uLookOn * uCamoPattern > 0.5 && vTankMarked > 0.5 && tankN.y > 0.25 && vTankL.y > ${LOOK_ROOF_HIGH}) {
+    vec3 own = diffuseColor.rgb;
+    if (max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b)) < ${LOOK_ROOF_CHROMA}) diffuseColor.rgb = tankPaint * min(dot(own, vec3(0.2126, 0.7152, 0.0722)) / ${LOOK_ROOF_GREY}, 1.25);
+  }
   if (vTankMarked > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb * markedG, vec3(${BARE_STEEL}), markedWear);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   if (vTankPlateOn.y >= 0.0) {
