@@ -19,11 +19,13 @@ export const GROW = 0.08, RELOOK = 0.03; // the chance, each time one comes back
 export const person = ({ name, rank, sticker, camo }) => ({ name, rank, sticker, camo });
 
 /**
- * `reward(p, result, {vs, side})` (#270) changes the player `p` in place, as in players.change, and returns the Result's `rewards` (or
- * null). `result` has everything else; `vs` is 'person', 'stand-in' (a computer that came by itself: rewards as for a person) or
- * 'computer' (the player chose it), and is never sent to a page.
+ * `reward(p, result, {vs, side, rates})` (#270, progress.js) changes the player `p` in place, as in players.change, and returns the
+ * Result's `rewards` (or null). `result` has everything else; `vs` is 'person', 'stand-in' (a computer that came by itself: rewards as
+ * for a person) or 'computer' (the player chose it), and is never sent to a page; `rates` the catalog's rewards of when the battle began
+ * (null: the ones of now). `finish(rewards, was, player)` then adds what the change opened (the player before and after it, ranks and
+ * deeds settled), in the same transaction.
  */
-export function createResults(players, { now = Date.now, reward = null } = {}) {
+export function createResults(players, { now = Date.now, reward = null, finish = null } = {}) {
   const { db } = players;
   const sql = {
     get: db.prepare('SELECT result, rewards FROM results WHERE player = ? AND battle = ?'),
@@ -37,13 +39,14 @@ export function createResults(players, { now = Date.now, reward = null } = {}) {
 
   return {
     /** Stores `result` (a Result without rewards) with `player`: {result, changed: the player changed}; null when there is no such player. */
-    save({ player, side, vs, result }) {
+    save({ player, side, vs, result, rates = null }) {
       return players.transaction(() => {
         const was = sql.get.get(player, result.id);
         if (was) return { result: toResult(was), changed: false };
         let rewards = null;
-        const out = players.change(player, (p) => { rewards = reward?.(p, result, { vs, side }) ?? null; });
+        const out = players.change(player, (p) => { rewards = reward?.(p, result, { vs, side, rates }) ?? null; });
         if (out.error) return null;
+        if (rewards && finish) rewards = finish(rewards, out.was, out.player);
         const row = { result: JSON.stringify(result), rewards: rewards && JSON.stringify(rewards) };
         sql.add.run(result.id, player, new Date(now()).toISOString(), vs, result.foe.name, row.result, row.rewards);
         sql.prune.run(player);

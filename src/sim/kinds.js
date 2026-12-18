@@ -45,3 +45,12 @@ export const isInfantry = (kind) => KINDS[kind]?.class === 'infantry';
 export const isManual = (kind) => KINDS[kind]?.manual === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
+// level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
+// It follows the price in the battle (light up to 80K, medium up to 200K, heavy from 250K) and is not the armour class: the Scorpion has light
+// armour and is heavy here. The Mule has none: it always comes along and is never in a loadout (src/sim/loadout.js). A new kind gets a row
+// in LEVEL_OF (tests/loadout.test.js checks every kind but the Mule has one). Set on the rows below the table, as KINDS[kind].level.
+export const LEVELS = ['light', 'medium', 'heavy'];
+const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy' };
+for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
+/** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for the Mule and every other kind. */
+export const levelOf = (kind) => KINDS[kind]?.level ?? null;

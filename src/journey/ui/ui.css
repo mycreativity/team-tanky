@@ -11,12 +11,18 @@
 .j-icon svg { display: block; }
 
 /* ---- A cut shape that works in every browser (corner-shape does not yet): the fill and the line are layers, so a badge may stick out. */
-.j-panel, .tile-body, .place .tile-body, .tab, .j-badge, .j-strip, .j-toast, .j-cut {
+.j-panel, .tile-body, .place .tile-body, .tab, .j-badge, .j-strip, .j-toast, .j-cut, .j-frame {
   --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
   --k: calc(var(--cut) + var(--line) * 0.414);
   --n: calc(100% - var(--line));
   --ring: polygon(evenodd, var(--o), var(--k) var(--line), calc(100% - var(--k)) var(--line), var(--n) var(--k), var(--n) calc(100% - var(--k)), calc(100% - var(--k)) var(--n), var(--k) var(--n), var(--line) calc(100% - var(--k)), var(--line) var(--k), var(--k) var(--line));
 }
+
+/* A cut frame for a field or a button: a fill and a line in one shape. --cut, --line, --fill and --edge are the user's. */
+.j-frame { position: relative; isolation: isolate; }
+.j-frame::before, .j-frame::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.j-frame::before { clip-path: polygon(var(--o)); background: var(--fill, var(--j-tile)); }
+.j-frame::after { clip-path: var(--ring); background: var(--edge, var(--j-tile-line)); }
 
 /* ---- Plates */
 .plate, .profile-plate, .parts-plate { position: relative; display: inline-grid; isolation: isolate; flex: none; }
@@ -45,26 +51,27 @@
 .plate-face { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; padding: 0 calc(var(--plate-h) * 0.5); text-shadow: var(--j-words-steel); transition: translate var(--j-fast); }
 .plate-label { display: block; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 20px; line-height: 1; letter-spacing: 0.035em; text-transform: uppercase; white-space: nowrap; }
 .plate-s .plate-label { font-size: 17px; }
-.plate-l .plate-label { font-size: 32px; }
+.plate-l .plate-label { font-size: 30px; letter-spacing: 0.07em; }
 .plate-s .plate-face { padding: 0 20px; gap: 7px; }
-.plate-l .plate-face { gap: 18px; }
+.plate-l .j-icon-play { translate: 3px 0; }
+.plate-l .plate-face { gap: 18px; padding-top: 4px; } /* measured against J03a: the words sit 2 px lower than the plate's middle */
 .plate-note { display: block; margin-top: 2px; font-size: var(--text-xs); line-height: 1.1; }
 .plate-yellow .plate-face { color: var(--j-ink); text-shadow: var(--j-words-yellow); }
 .plate-gunmetal .plate-face { flex-direction: column; gap: 7px; padding: 3px 0 0; }
 .plate-gunmetal .j-icon { height: 16px; align-items: center; } /* the tank fills the middle of its 34 px square */
 .plate-gunmetal .j-icon svg { margin: -9px 0; }
 
-:is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled) :is(.plate-art, .j-icon) { filter: brightness(0.78); }
-:is(.plate, .profile-plate):is(:active, .is-pressed):not(:disabled) .plate-face { translate: 0 1.5px; }
+:is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled, .is-off) :is(.plate-art, .j-icon) { filter: brightness(0.78); }
+:is(.plate, .profile-plate):is(:active, .is-pressed):not(:disabled, .is-off) .plate-face { translate: 0 1.5px; }
 .plate.is-selected .plate-art { filter: drop-shadow(1.5px 0 0 var(--accent)) drop-shadow(-1.5px 0 0 var(--accent)) drop-shadow(0 1.5px 0 var(--accent)) drop-shadow(0 -1.5px 0 var(--accent)); }
-:is(.plate, .profile-plate, .icon-button):disabled .plate-art { filter: grayscale(0.85) brightness(0.62); }
-:is(.plate, .profile-plate):disabled .plate-face { color: var(--j-dim); text-shadow: var(--j-words-steel); opacity: 0.85; }
-.profile-plate:disabled :is(.profile-rank, .profile-face) { color: inherit; filter: grayscale(1); }
+:is(.plate, .profile-plate, .icon-button):is(:disabled, .is-off) .plate-art { filter: grayscale(0.85) brightness(0.62); }
+:is(.plate, .profile-plate):is(:disabled, .is-off) .plate-face { color: var(--j-dim); text-shadow: var(--j-words-steel); opacity: 0.85; }
+.profile-plate:is(:disabled, .is-off) :is(.profile-rank, .profile-face) { color: inherit; filter: grayscale(1); }
 .plate.is-busy .plate-face { opacity: 0.45; }
 
 /* ---- Menu, close, back, next */
 .icon-button { position: relative; display: inline-grid; place-items: center; flex: none; width: 52px; height: 52px; background: url("../../../assets/ui/journey/part-frame.webp") center / 100% 100%, linear-gradient(var(--j-tile), var(--j-tile)) center / 70% 70% no-repeat; filter: var(--j-plate-shadow); }
-.icon-button:is(:active, .is-pressed):not(:disabled) { filter: brightness(0.78); }
+.icon-button:is(:active, .is-pressed):not(:disabled, .is-off) { filter: brightness(0.78); }
 .icon-button.is-selected { filter: drop-shadow(1.5px 0 0 var(--accent)) drop-shadow(-1.5px 0 0 var(--accent)) drop-shadow(0 1.5px 0 var(--accent)) drop-shadow(0 -1.5px 0 var(--accent)); }
 .icon-button:disabled { filter: grayscale(0.85) brightness(0.62); }
 
@@ -73,13 +80,13 @@
 .parts-plate .plate-face { justify-content: flex-start; gap: 8px; padding: 0 44px 0 12px; }
 .j-icon-nut { color: var(--accent); }
 .parts-number { font-weight: var(--weight-label); font-size: 20px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.profile-plate { width: 282px; height: 75px; text-align: left; }
-.profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 0 10px; }
+.profile-plate { width: 284px; height: 75px; text-align: left; }
+.profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 0 10px 0 12px; }
 .profile-face { width: 52px; height: 50px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
 .profile-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
 .profile-words { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: 25px; line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-rank { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 25px); line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-rank { margin-left: -2px; display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .player-block { display: inline-flex; align-items: center; filter: none; }
 .player-block .parts-plate { height: 52px; }
 .straps { position: relative; z-index: 1; align-self: center; width: 8px; height: 40px; }
@@ -126,7 +133,7 @@
 .tabs { display: flex; gap: 2px; }
 .tab { --cut: 7px; --line: 1px; flex: 1; min-width: 88px; height: 44px; clip-path: polygon(var(--o)); background: var(--j-tile); font-weight: var(--weight-label); font-size: var(--text-s); letter-spacing: 0.06em; text-transform: uppercase; }
 .tab[aria-selected="true"] { background: var(--on-glass); color: var(--j-ink); }
-.tab:is(:active, .is-pressed):not(:disabled) { filter: brightness(0.8); }
+.tab:is(:active, .is-pressed):not(:disabled, .is-off) { filter: brightness(0.8); }
 .tab:disabled { color: var(--j-tank-off); }
 [data-journey-ui] [tabindex="-1"]:focus-visible { outline: none; } /* a whole screen or dialog that got the focus (view.js) */
 [data-journey-ui] .tab:is(:focus-visible, .is-focus) { outline-offset: -4px; outline-color: currentColor; } /* inside: the shape cuts off what is outside */

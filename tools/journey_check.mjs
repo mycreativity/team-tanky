@@ -2,7 +2,7 @@
 // The player journey's checks that need a browser (#267). Against a running server:
 //   PORT=8267 node server/main.js & pid=$!; PORT=8267 node tools/journey_check.mjs; kill $pid
 // 1. ?kit=journey: every button at least 44 x 44 px; on the stages nothing to tap in the unsafe edge (852 x 393, 59 px left and right).
-// 2. Every made-up screen of src/journey/debug/states.js, at 844 x 390 and at 852 x 393 with those edges: the same.
+// 2. Every made-up screen of src/journey/debug/states.js (J00a to c: #loading), at 844 x 390 and at 852 x 393 with those edges: the same.
 // 3. The page without the switch asks for no file of the journey.
 // Exit 1 when one fails. Pictures: shots/journey-check-*.png.
 import { spawnSync } from 'node:child_process';
@@ -28,7 +28,7 @@ const kit = run('kit', 'kit=journey', '852,390', /* the widest stage: in a narro
 if (kit) { report('kit', kit.wrong, `${kit.parts} parts, ${kit.count} buttons`); for (const s of kit.stages) console.log(`       ${s}`); }
 for (const code of Object.keys(STATES)) {
   for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', '852,393', '&insets=0,59,21,59']]) {
-    const m = run(`${code}${edges && '-edges'}`, `journey=1&screen=${code}&stage=placeholder&reduced=1${edges}`, size, "import('/src/journey/debug/measure.js').then((m) => m.measureTouch(document.getElementById('journey')))");
+    const m = run(`${code}${edges && '-edges'}`, `journey=1&screen=${code}&stage=placeholder&reduced=1${edges}`, size, "import('/src/journey/debug/measure.js').then((m) => m.measureTouch(document.getElementById('journey') ?? document.getElementById('loading')))" /* J00a to c are #loading itself: no #journey */);
     if (m) report(`${code}${label}`, m.wrong, `${m.count} buttons, edges ${Object.values(m.safe)}`);
   }
 }
