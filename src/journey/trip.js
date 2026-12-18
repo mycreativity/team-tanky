@@ -31,6 +31,7 @@ export const AFTER_RESULT_MS = 3000; // provisional until #281: the battle's end
 export const LOST_MS = 60000; // #280 (J08j): a connection that stays away this long in a battle leads to the hangar; the battle goes on
 export const BACK_KEY = 'tanky.back'; // sessionStorage: {id, at} of the battle a reload left
 export const BACK_MS = 120000; // older than this, the mark counts for nothing: J03f asks
+export const QUEUE_MS = 1000; // Fight the AI: no `found` this long (every place taken, BATTLE_CAP) opens J06 after all, with its place and Cancel
 export const HORN_MS = 900; // found: the horn, then J06 fades into J07 (the plan's decision 5: no doors)
 
 /** The Person of the player itself, as `found` has it for both. */
@@ -39,7 +40,7 @@ export const personOf = (p) => (p ? { name: p.name, rank: p.rank, sticker: p.sti
 export function createTrip({
   store, link, host, ui, now = () => performance.now(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
-  afterResultMs = AFTER_RESULT_MS, lostMs = LOST_MS, hornMs = HORN_MS,
+  afterResultMs = AFTER_RESULT_MS, lostMs = LOST_MS, hornMs = HORN_MS, queueMs = QUEUE_MS,
   session = null, wall = () => Date.now(), // sessionStorage (null: none, private mode) and a clock that goes on over a reload
 }) {
   let phase = 'hangar';
@@ -73,8 +74,9 @@ export function createTrip({
     quietFor = null;
     vs = asked === 'computer' ? 'computer' : 'any';
     host.preload?.();
-    if (vs === 'any') openSearch();
     const mine = token;
+    if (vs === 'any') openSearch();
+    else later(() => { if (token === mine && phase === 'searching') openSearch(); }, queueMs); // waiting for a place: J06 says so, with Cancel
     link.ask('search.start', { vs }).then((a) => {
       if (a.ok || token !== mine || phase !== 'searching') return;
       if (a.error === 'offline' || a.error === 'timeout') return; // the link asks again by itself when the connection is back
@@ -100,6 +102,7 @@ export function createTrip({
   /** Out of a search or a J07 that has not started, without a word. */
   function toHangar() {
     const was = phase;
+    vs = 'any';
     token++;
     phase = 'hangar';
     b = null;
@@ -172,6 +175,7 @@ export function createTrip({
 
   function home() {
     token++;
+    vs = 'any'; // a battle that comes back without a search (another device, J07 after a reload) is not labelled the computer
     b = null;
     phase = 'hangar';
     shown = false;

@@ -1,7 +1,7 @@
 // The way from the hangar into a battle and back (#279, src/journey/trip.js), with a made-up link, battle and screens on a clock of its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTrip, AFTER_RESULT_MS, LOST_MS, HORN_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
+import { createTrip, AFTER_RESULT_MS, LOST_MS, HORN_MS, QUEUE_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { ROOKIE } from '../src/journey/debug/states.js';
@@ -113,6 +113,27 @@ test('Fight the AI (#283): no J06 and no horn, search.start asks for the compute
   w.link.say('found', found('b2'));
   assert.equal(w.trip.battle.vs, undefined, 'a battle found by Into battle says nothing of who it is (#269)');
   assert.equal(versusView({ battle: w.trip.battle, player: ROOKIE }).foe.rank, 'Marine'); // rank 4
+});
+
+test('Fight the AI while every place is taken (BATTLE_CAP): after QUEUE_MS J06 shows, with Cancel; a found then goes to J07 without the horn', async () => {
+  const w = setup();
+  w.trip.search({ vs: 'computer' });
+  w.pass(QUEUE_MS - 1);
+  assert.ok(!w.log.includes('J06'), 'not for the moment the server needs');
+  w.pass(1);
+  assert.ok(w.log.includes('J06'), 'waiting for a place: J06 says so');
+  w.link.say('found', found());
+  assert.ok(!w.log.includes('horn'));
+  assert.ok(w.log.includes('J07 Kestrel_77'));
+  assert.equal(w.trip.battle.vs, 'computer');
+  // and Cancel while waiting
+  const v = setup();
+  v.trip.search({ vs: 'computer' });
+  v.pass(QUEUE_MS);
+  v.answer('search', 'cancel');
+  await tick();
+  assert.equal(v.trip.phase, 'hangar');
+  assert.ok(v.asked().includes('search.stop'));
 });
 
 test('a slow page: the room starts before the level is there, the battle comes on screen when it is', async () => {
