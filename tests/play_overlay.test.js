@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { endChoices, islandCards, matchLength, overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
 import { DEFAULT_LEVEL, LEVELS as GAME_LEVELS, levelPicture } from '../src/net/levels.js';
-import { afterLeave, leaveRowModel, LEAVE_TEXT } from '../src/ui/leave_match.js';
+import { afterLeave, leaveRowModel, leaveQuestion, LEAVE_TEXT } from '../src/ui/leave_match.js';
 
 // The overlay's choice row is generic: it shows for two or more levels. The game lists one (the valley).
 const LEVELS = [{ name: 'island_01', label: 'Large' }, { name: 'island_02', label: 'Small' }, { name: 'island_03', label: 'Tiny' }];
@@ -200,17 +200,20 @@ test('the waiting card carries a quiet progress mark and today\'s text, nothing 
   assert.notEqual(overlayModel({ connected: true, state: 'idle' }).start.wait, true);
 });
 
-test('Leave match in the settings sheet: only with a seat, and it asks first', () => {
+test('Leave the battle (J08h, J08i): only with a seat, Stay is the first and yellow button, the parts sentence only behind the journey', () => {
   assert.equal(leaveRowModel({ seated: false }).hidden, true, 'a visitor has nothing to leave');
-  assert.deepEqual(leaveRowModel({ seated: true }), { hidden: false, asking: false, label: 'Leave match', failed: false });
-  assert.deepEqual(leaveRowModel({ seated: true, asking: true }), { hidden: false, asking: true, label: LEAVE_TEXT.ask, failed: false });
-  assert.equal(leaveRowModel({ seated: true, asking: true, failed: true }).failed, true, 'offline: it says so and stays');
-  assert.equal(leaveRowModel({ seated: false, asking: true }).asking, false);
-  // after [Leave]: sent closes the sheet; offline keeps the question and says so; a seat already gone is no failure
-  assert.deepEqual(afterLeave('sent'), { asking: false, failed: false, close: true });
-  assert.deepEqual(afterLeave('offline'), { asking: true, failed: true, close: false });
-  assert.deepEqual(afterLeave('not-seated'), { asking: false, failed: false, close: false });
-  assert.equal(leaveRowModel({ seated: false, ...afterLeave('not-seated') }).hidden, true);
+  assert.deepEqual(leaveRowModel({ seated: true }), { hidden: false, failed: false });
+  assert.equal(leaveRowModel({ seated: true, failed: true }).failed, true, 'offline: it says so and stays');
+  assert.equal(leaveRowModel({ seated: false, failed: true }).failed, false);
+  // after [Leave]: sent closes the question; offline keeps it and says so; a seat already gone is no failure
+  assert.deepEqual(afterLeave('sent'), { failed: false, close: true });
+  assert.deepEqual(afterLeave('offline'), { failed: true, close: false });
+  assert.deepEqual(afterLeave('not-seated'), { failed: false, close: true });
+  assert.equal(LEAVE_TEXT.title, 'Leave the battle?');
+  assert.equal(leaveQuestion(), 'You lose this battle and cannot come back to it.');
+  assert.equal(leaveQuestion({ parts: true }), 'You lose this battle and cannot come back to it. You keep the parts you earned with your damage.');
+  assert.match(leaveQuestion({ failed: true }), /Not connected/);
+  assert.equal(LEAVE_TEXT.stay, 'Stay');
 });
 
 test('the start screen: brand B\'s voice, the level line, and a key art picture at random from the pool', async () => {

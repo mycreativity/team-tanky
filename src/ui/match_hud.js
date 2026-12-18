@@ -178,7 +178,7 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime, hq =
  * @returns {{element: HTMLElement, endElement: HTMLElement, momentsElement: HTMLElement,
  *   update({time, side, result, units, stats, hq, hqHit}): void}}
  */
-export function createMatchHud({ onRematch } = {}) {
+export function createMatchHud({ onRematch, onAlert = null } = {}) {
   // the end card's two pictures (style.css --art-victory, --art-defeat), fetched a little after the HUD is made, so a win or a
   // loss never shows its card on bare steel first and the picture after (#108 review)
   setTimeout(() => { for (const f of ['victory', 'defeat']) { const img = new Image(); img.decoding = 'async'; img.src = `./assets/ui/end/${f}.jpg`; } }, 8000);
@@ -221,10 +221,13 @@ export function createMatchHud({ onRematch } = {}) {
   moments.id = 'match-moments';
   moments.innerHTML = `
     <div class="match-banner" role="status"><div class="match-banner-name"></div><div class="match-banner-goal"></div></div>
-    <div class="match-line" role="status">${icon('alert', 22)}<span class="match-line-text"></span>${icon('alert', 22)}</div>`;
+    <div class="match-line" role="status">${icon('alert', 22)}<span class="match-line-text"></span>${icon('alert', 22)}<span class="match-line-go">${icon('next', 22)}</span></div>`;
   const banner = $(moments, '.match-banner'), bannerName = $(moments, '.match-banner-name'), bannerGoal = $(moments, '.match-banner-goal');
   const line = $(moments, '.match-line'), lineText = $(moments, '.match-line-text');
   const model = createMoments();
+  let lastTime = 0, lastSide = 0;
+  let alertTarget = null; // #280 (J08f): where a tap on an attack alert glides the camera
+  line.addEventListener('click', () => { if (alertTarget && onAlert) onAlert(alertTarget.x, alertTarget.z); });
   let endTimer = 0; // the pending appearance of the end card
   const force = createForceCount();
   labelYou.after(force.you); // beside the name, on its line (style.css .match-player)
@@ -257,7 +260,9 @@ export function createMatchHud({ onRematch } = {}) {
     momentsElement: moments,
     /** The moments model's last state (for checks: tanky.moments). */
     get moments() { return model.state; },
-    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, ws = null, players = null } = {}) {
+    /** Test hook (?debug, tanky.moments.alert): an attack alert for a building at world (x, z), as if it was hit out of view now. */
+    alert(x, z, { hq = true, name = null } = {}) { this.update({ time: lastTime, side: lastSide, attacks: [{ id: 1e9, hq, name, x, z }] }); },
+    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, attacks = null, ws = null, players = null } = {}) {
       if (units) force.update(units, side);
       const who = playerLabels(players, side); // issue #109: names and avatars online, "You" / "Enemy" in the sandbox
       set('playerYou', `${who.you.name}|${who.you.avatar}`, () => showPlayer(labelYou, faceYou, $(table, '.stats-you'), who.you));
@@ -284,15 +289,21 @@ export function createMatchHud({ onRematch } = {}) {
         bannerName.textContent = o.name;
         bannerGoal.textContent = o.goal;
       });
-      const m = model.update(time, side, result, hqHit, buildingHit, news);
+      lastTime = time; lastSide = side;
+      const m = model.update(time, side, result, hqHit, buildingHit, news, attacks);
       set('banner', m.banner, (v) => banner.classList.toggle('on', v));
       if (m.seq !== shown.lineSeq) {
         shown.lineSeq = m.seq;
         lineText.textContent = TEXTS.lines[m.line].replace('{name}', m.name ?? '');
+        alertTarget = m.fired && m.target ? { x: m.target.x, z: m.target.z } : null; // a newer line that is not an alert is not a button
+        if (alertTarget) line.dataset.tap = ''; else delete line.dataset.tap;
         line.dataset.line = m.line; // style.css: a line about an attack or a loss shows the alert mark
         line.dataset.run = line.dataset.run === 'a' ? 'b' : 'a'; // restarts the fade
       }
-      set('lineOn', m.line !== null, (v) => line.classList.toggle('on', v));
+      set('lineOn', m.line !== null, (v) => { // a line that is gone is not a button either (#280)
+        line.classList.toggle('on', v);
+        if (!v) { alertTarget = null; delete line.dataset.tap; }
+      });
       // The result by its fields, not its identity (an online client gets a new object with every
       // snapshot); its time stops with it, so winner, reason and side say what is shown.
       const frameAt = performance.now();

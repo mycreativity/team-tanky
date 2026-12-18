@@ -4,7 +4,8 @@
 // 1. ?kit=journey: every button at least 44 x 44 px; on the stages nothing to tap in the unsafe edge (852 x 393, 59 px left and right).
 // 2. Every made-up screen of src/journey/debug/states.js (J00a to c: #loading), at 844 x 390 and at 852 x 393 with those edges: the same.
 // 3. The page without the switch asks for no file of the journey.
-// Exit 1 when one fails. Pictures: shots/journey-check-*.png.
+// 4. The unit page (#277): every unit's words fit the panel, at 844 x 390 and with the edges of S3 (debug/measure.js measureUnitFit).
+// `node tools/journey_check.mjs J04` checks only the made-up screens whose code starts with that. Exit 1 when one fails. Pictures: shots/journey-check-*.png.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { STATES } from '../src/journey/debug/states.js';
@@ -24,14 +25,20 @@ function report(name, wrong, text) {
   console.log(`${wrong.length ? 'FAIL' : 'ok  '} ${name}: ${text}${wrong.map((w) => `\n       ${w}`).join('')}`);
 }
 
-const kit = run('kit', 'kit=journey', '852,390', /* the widest stage: in a narrower window the kit draws it smaller */ "import('/src/journey/debug/measure.js').then((m) => m.measureKit())");
+const only = process.argv[2] ?? '';
+const kit = only ? null : run('kit', 'kit=journey', '852,390', /* the widest stage: in a narrower window the kit draws it smaller */ "import('/src/journey/debug/measure.js').then((m) => m.measureKit())");
 if (kit) { report('kit', kit.wrong, `${kit.parts} parts, ${kit.count} buttons`); for (const s of kit.stages) console.log(`       ${s}`); }
-for (const code of Object.keys(STATES)) {
+for (const code of Object.keys(STATES).filter((c) => c.startsWith(only))) {
   for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', '852,393', '&insets=0,59,21,59']]) {
     const m = run(`${code}${edges && '-edges'}`, `journey=1&screen=${code}&stage=placeholder&reduced=1${edges}`, size, "import('/src/journey/debug/measure.js').then((m) => m.measureTouch(document.getElementById('journey') ?? document.getElementById('loading')))" /* J00a to c are #loading itself: no #journey */);
     if (m) report(`${code}${label}`, m.wrong, `${m.count} buttons, edges ${Object.values(m.safe)}`);
   }
 }
-const files = run('off', '', '844,390', "performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.includes('journey')).concat('end')");
-if (files) report('without the switch', files.slice(0, -1), 'no file of the journey asked for');
+for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', '852,393', '&insets=0,59,21,59'], [' with unsafe edges at 844 x 390', '844,390', '&insets=0,59,21,59']]) {
+  if (!'J04e'.startsWith(only)) break; // only J04e, J04, J0, J or nothing given
+  const m = run(`unit-fit${edges && '-edges'}-${size}`, `journey=1&screen=J04e&reduced=1${edges}`, size, "import('/src/journey/debug/measure.js').then((m) => m.measureUnitFit())");
+  if (m) report(`unit page texts${label}`, m.wrong, `${m.units} units, ${m.checked} tabs fit the panel`);
+}
+const files = only ? [] : run('off', '', '844,390', "performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.includes('journey')).concat('end')");
+if (files && !only) report('without the switch', files.slice(0, -1), 'no file of the journey asked for');
 process.exit(failed ? 1 : 0);

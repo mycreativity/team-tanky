@@ -4,7 +4,7 @@
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TANK_RADIUS, buildNavGrid } from '../src/world/navgrid.js';
+import { TANK_RADIUS, buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { RULES, bodyRadiusOf, pushOf, pushesAll, weightOf } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
@@ -13,7 +13,7 @@ import { EXPLAIN } from '../src/admin/groups.js';
 import { createTank } from '../src/sim/drive.js';
 import { LANE_WAIT, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
-import { orderSalvage, reblockWrecks } from '../src/sim/salvage.js';
+import { driveNav, orderSalvage, reblockWrecks } from '../src/sim/salvage.js';
 import { orderBuild } from '../src/sim/jobs.js';
 import { helpText, pushText } from '../src/ui/help.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -320,4 +320,21 @@ test('a unit waiting for a lane stops waiting at a new order, and gives up when 
   assert.equal(b.lane, null);
   assert.ok(b.x < 230 && !b.path, 'it stays on its side');
   assert.ok(events.some((e) => e.type === 'halted' && e.id === b.id), 'and says it gave up');
+});
+
+test('a unit pushing a wreck along a single-file bridge never enters ground its own grid blocks; on the shared grid it stands in the wreck\'s footprint', () => {
+  // The shared grid (match.nav) blocks a wreck's footprint, its radius plus TANK_RADIUS, by whole cells: a unit in contact with the wreck it pushes
+  // stands inside it by design. It drives on its push grid (driveNav: pushNav), which blocks the terrain and the wrecks too heavy for it.
+  let inside = 0;
+  for (const kind of ['light', 'heavy']) for (const dz of [0, 0.4, 0.9]) {
+    const m = setup([{ kind, x: 190, z: 141 + dz }], [{ kind: 'light', x: 236, z: 141 }], fixtureLevel({ channel: { x: 240, bridge: { z: 141, width: 6 } } })), t = m.tanks[0];
+    assert.equal(orderMove(m, 0, [t.id], 300, 141).ok, true);
+    for (let i = 0; i < 60 * 30; i++) {
+      stepMatch(m);
+      if (t.path) assert.ok(speedAt(driveNav(m, t), t.x, t.z) > 0, `${kind} ${dz}: at (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) on ground its own grid blocks`);
+      if (t.overWrecks === 'push' && speedAt(m.nav, t.x, t.z) <= 0) inside++;
+    }
+    assert.ok(speedAt(m.nav, t.x, t.z) > 0, `${kind} ${dz}: it ends on open ground`);
+  }
+  assert.ok(inside > 0, 'it did stand in the footprint on the shared grid');
 });

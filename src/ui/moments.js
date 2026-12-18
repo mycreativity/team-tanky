@@ -14,6 +14,10 @@
 //     these turns are task 05's cues (src/audio/cues.js), fired from the events and the clock.
 //   - Your base under attack: update's `hqHit` (ownHqHit of this frame's events) raises the line
 //     'hqHit', at most once every HQ_ALERT_GAP seconds of match time (a new match starts afresh).
+//   - An attack outside the view (#280, J08f): update's `attacks` (ownAttacks of this frame's events, already without the hits that are
+//     in view) raises 'hqHit' / 'buildingHit' with `target` {x, z} (a tap glides the camera there) and `fired` true for that frame (the
+//     page then sounds and buzzes), at most once per ALERT_GAP seconds of match time PER BUILDING. A building hit for a minute gives
+//     at most six alerts. Without `attacks` the old rule (hqHit, buildingHit: one line per HQ_ALERT_GAP) holds.
 //   - Workshop news (story 06): update's `news` (workshopNews of this frame's events: 'workshopReady' when your Workshop finished,
 //     'workshopUpgraded' when its upgrade finished; story 11: 'hqLostFoe' / 'hqLostOwn' when an HQ fell and the match goes on,
 //     a Workshop or Tank Works still standing, over an attack line of the same frame; the step that ends the match has a result, which clears
@@ -33,6 +37,8 @@ import { shownNumber } from '../sim/unit_numbers.js';
 
 export const OPENING_S = 3; // seconds of match time the opening banner shows
 export const HQ_ALERT_GAP = 10; // seconds of match time between two 'your base is under attack' lines
+export const ALERT_GAP = 10; // #280: seconds of match time between two alerts for the same building
+export const ALERT_SHOWN_S = 4; // how long the alert shows (style.css --dur-line)
 const LAST_MINUTE = 60; // seconds left
 const NEW_MATCH_BACK = 1; // seconds the clock must go back to count as a new match (not interpolation jitter)
 
@@ -40,7 +46,7 @@ export const TEXTS = {
   goal: 'Destroy the enemy HQ, Workshop and Tank Works.',
   lines: {
     lastMinute: 'One minute left',
-    hqHit: 'Your base is under attack',
+    hqHit: 'Your HQ is under attack',
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
     workshopReady: 'Workshop ready',
     tankWorksReady: 'Tank Works ready',
@@ -74,6 +80,28 @@ export function ownBuildingHit(events, side, structures) {
     for (const s of structures) if (s.id === e.id && s.side === side) return structureName(s.kind);
   }
   return null;
+}
+
+const _attacks = [];
+/**
+ * The damaging hits of `events` on a placed building (the HQ too) of `side`, one entry per building, into a reused array:
+ * [{id, hq, name, x, z}] (name null for the HQ: its line has no name). `inView(x, z)` true drops the hit (the player sees it).
+ */
+export function ownAttacks(events, side, structures, inView = null) {
+  _attacks.length = 0;
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    if (e.type !== 'hit' || !(e.damage > 0) || !(e.id >= STRUCTURE_ID) || e.side !== side || e.kind === 'cable') continue;
+    if (inView && inView(e.x, e.z)) continue;
+    let dup = false;
+    for (let j = 0; j < _attacks.length; j++) if (_attacks[j].id === e.id) { dup = true; break; }
+    if (dup) continue;
+    let kind = e.kind;
+    if (!kind) for (const s of structures) if (s.id === e.id) { kind = s.kind; break; }
+    if (!kind) continue;
+    _attacks.push({ id: e.id, hq: kind === 'hq', name: kind === 'hq' ? null : structureName(kind), x: e.x, z: e.z });
+  }
+  return _attacks;
 }
 
 /** The rank-up line's {name} for a 'rank' event (issue #169): "Jackal #14 reached rank 2" (no number: "Jackal reached rank 2"). */
@@ -115,13 +143,15 @@ export function ownHqHit(events, side) {
 
 /** The moments model: update(t, side, result, hqHit) once per frame -> {banner, line, seq} (the same object). */
 export function createMoments() {
-  const out = { banner: false, line: null, name: null, seq: 0 };
+  const out = { banner: false, line: null, name: null, seq: 0, target: null, fired: false };
+  const lastAlert = new Map(); // building id -> match time of its last alert
   let primed = false, prevT = 0, prevSide = null, prevLeft = 0, lastHq = -Infinity, lastBuilding = -Infinity;
   return {
     /** The last state {banner, line, seq}. */
     get state() { return out; },
     /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame, `buildingHit` the name of your placed building hit this frame (or null). */
-    update(t, side, result, hqHit = false, buildingHit = null, news = null) {
+    update(t, side, result, hqHit = false, buildingHit = null, news = null, attacks = null) {
+      out.fired = false;
       let newsName = null;
       if (news && typeof news === 'object') { newsName = news.name; news = news.line; } // a rank-up carries its unit's name (issue #169)
       const time = Number.isFinite(t) ? t : 0;
@@ -131,12 +161,25 @@ export function createMoments() {
         out.line = null;
         primed = false;
         lastHq = lastBuilding = -Infinity;
+        lastAlert.clear();
       } else if (!primed || time < prevT - NEW_MATCH_BACK || side !== prevSide) {
         out.line = null;
         primed = true;
         lastHq = lastBuilding = -Infinity;
+        lastAlert.clear();
       } else if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE) {
         out.line = 'lastMinute'; out.seq++;
+      }
+      let alerted = false;
+      if (attacks && !result && isSide(side)) {
+        for (let i = 0; i < attacks.length; i++) {
+          const a = attacks[i];
+          if (time - (lastAlert.get(a.id) ?? -Infinity) < ALERT_GAP) continue;
+          lastAlert.set(a.id, time);
+          out.line = a.hq ? 'hqHit' : 'buildingHit'; out.name = a.name; out.seq++;
+          out.target = { x: a.x, z: a.z }; out.fired = alerted = true;
+        }
+        hqHit = false; buildingHit = null; // the alerts replace the old rule
       }
       const fell = news === 'hqLostOwn' || news === 'hqLostFoe'; // story 11: the killing shot is also a hit; the fall wins over the attack line
       if (fell && !result && isSide(side) && primed) {
@@ -145,6 +188,8 @@ export function createMoments() {
         out.line = 'hqHit'; out.seq++; lastHq = time;
       } else if (buildingHit && !result && isSide(side) && time - lastBuilding >= HQ_ALERT_GAP) {
         out.line = 'buildingHit'; out.name = buildingHit; out.seq++; lastBuilding = time;
+      } else if (alerted) {
+        // an alert is on screen this frame: it wins over the other news of the same frame
       } else if (news && !result && isSide(side) && primed) {
         out.line = news; out.seq++;
         if (newsName !== null) out.name = newsName;

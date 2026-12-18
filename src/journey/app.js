@@ -6,6 +6,7 @@
 // &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.tankyJourney.
 
 import { createStore, followLink } from './store.js';
+import { followRules } from './rules.js';
 import { createLink } from './link.js';
 import { createTrip } from './trip.js';
 import { createActions } from './actions.js';
@@ -44,7 +45,7 @@ const ERRORS = {
   rate: 'Too many tries. Wait a minute.', server: 'Something went wrong on the server. Try again in a minute.',
 };
 const FAILED = { route: 'Not ready yet.', files: 'This screen could not be loaded. Try again.', screen: 'This screen has a fault and cannot open.' }; // router.js onError
-const BACK = { full: 'Another battle is on. Try again in a few minutes.', silent: 'The battle did not start. Try again.', lost: 'The connection to the battle was lost.' }; // trip.js
+const BACK = { full: 'Another battle is on. Try again in a few minutes.', silent: 'The battle did not start. Try again.', lost: 'The connection to the battle was lost. Your battle is still running.' }; // trip.js
 const OPENING_WAIT_MS = 2500; // the app's check for a new version may hold the opening this long (J00b instead of J00a)
 const UPDATE_TRIES = 3; // a download that fails this often lets the player go on with the version there is: J00c is never a dead end
 const AFTER_RESULT_MS = 3000; // provisional, see fight()
@@ -156,6 +157,7 @@ async function boot() {
   link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage });
   if (!made) { // before anything else is waited for: the welcome must find its listeners
     followLink(store, link);
+    followRules(store, link); // #277: the published rules in the hangar too
     link.on('restart', () => renew(false));
     link.on('outdated', () => renew(true));
   }
@@ -242,6 +244,7 @@ function makeHost({ stage, store }) {
     // the battle opens one (host.connect is not given: connectGame).
     onRestart: () => renew(false), onOutdated: () => renew(true),
     onResult: () => setTimeout(() => host.battle.play.leave(), AFTER_RESULT_MS),
+    toHangar: () => host.trip?.hangar(), // J08j: the connection stayed away for 60 s, or the button
   });
   host.back = () => { host.park(); stage.resume(); stage.show(turntableUnit(store.get().player, lastOnTurntable()), { by: arrival.afterBattle(calmNow()) }); }; // the hangar again: the unit drives in (J03d)
   return host;

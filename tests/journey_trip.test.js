@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTrip, WAIT_MS } from '../src/journey/trip.js';
+import { createTrip, WAIT_MS, LOST_MS } from '../src/journey/trip.js';
 
 /** A trip on a clock of its own. `state` is the lobby's; asking and leaving make the lobby speak at once, as online_game.js does. */
 function setup({ leaves = 'sent' } = {}) {
@@ -53,14 +53,22 @@ test('the seat comes after the player went back: given up', () => {
   assert.deepEqual(w.log, ['ask', 'back silent', 'leave', 'leave']);
 });
 
-test('a lost connection in the battle: a short one is nothing, a long one leads back', () => {
-  const w = setup({ leaves: 'offline' });
+test('a lost connection in the battle: 20 s is nothing, 60 s leads to the hangar, and the seat is kept (J08j)', () => {
+  const w = setup({ leaves: 'sent' });
   w.say('idle'); w.say('playing');
-  w.trip.connection(false); w.pass(WAIT_MS - 1); w.trip.connection(true); w.pass(WAIT_MS);
+  w.trip.connection(false); w.pass(WAIT_MS + 1000); w.trip.connection(true); w.pass(LOST_MS);
+  assert.deepEqual(w.log, ['ask'], 'off for 20 s: the battle went on without a tap');
+  w.trip.connection(false); w.trip.connection(false); w.pass(LOST_MS - 1);
   assert.deepEqual(w.log, ['ask']);
-  w.trip.connection(false); w.trip.connection(false); w.pass(WAIT_MS);
-  assert.deepEqual(w.log, ['ask', 'back lost', 'leave']);
-  w.leaves = 'sent';
-  w.say('playing'); // connected again, the match still runs
-  assert.deepEqual(w.log.slice(3), ['leave']);
+  w.pass(1);
+  assert.deepEqual(w.log, ['ask', 'back lost'], 'off for 60 s: the hangar, the seat is not given up');
+  w.say('playing'); w.say('playing'); // connected again, the match still runs
+  assert.deepEqual(w.log, ['ask', 'back lost']);
+});
+
+test('the button of J08j goes to the hangar at once, once', () => {
+  const w = setup();
+  w.say('idle'); w.say('playing');
+  w.trip.hangar(); w.trip.hangar();
+  assert.deepEqual(w.log, ['ask', 'back lost']);
 });
