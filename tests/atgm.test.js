@@ -182,9 +182,14 @@ test('the computer buys two Vipers after it has seen two Bisons, sends each once
   orders = [];
   viperStep(s, m, { geo, mine, seenNow: [], used: new Set(), usable, orders, max: 3 });
   assert.equal(orders.length, 0, 'sent once, then it stays');
+  // The first dies; its replacement takes the first's spot, not the second's.
+  const next = createTank({ id: 602, side: 0, kind: 'atgm', x: 100, z: 100 });
+  orders = [];
+  viperStep(s, m, { geo, mine: [mine[1], next], seenNow: [], used: new Set(), usable, orders, max: 3 });
+  assert.deepEqual(orders.map((o) => [o.ids[0], o.x, o.z]), [[602, 100 + AMBUSH[0], 109]]);
   const hare = createTank({ id: 601, side: 0, kind: 'buggy', x: 150, z: 100 });
   orders = [];
-  viperStep(s, m, { geo, mine: [...mine, hare], seenNow: [{ id: 900, kind: 'atgm', x: 200, z: 100 }], used: new Set(), usable, orders, max: 3 });
+  viperStep(s, m, { geo, mine: [mine[1], next, hare], seenNow: [{ id: 900, kind: 'atgm', x: 200, z: 100 }], used: new Set(), usable, orders, max: 3 });
   assert.deepEqual(orders, [{ type: 'attack', ids: [601], target: 900, why: 'viper-hunt' }]);
 });
 

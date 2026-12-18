@@ -1760,7 +1760,7 @@ export function createTankView(stage, level, models, opts = {}) {
     for (let k = 0; k < events.length; k++) {
       const e = events[k];
       if (e.type === 'hit' && e.damage > 0 && e.id > 0) scorch(e.id, e.x, e.y, e.z, e.dx, e.dz);
-      else if (e.type === 'shot' && e.missile) { // a Viper's launch (#262): the launcher nods
+      else if (e.type === 'shot' && tanks.get(e.id)?.kind === 'atgm') { // a Viper's launch (#262): the launcher nods (by the shooter's kind: no event field needed online)
         const t = tanks.get(e.id);
         if (t) { t.launchAt = performance.now() / 1000; recoilUntil = Math.max(recoilUntil, t.launchAt + 0.5); }
       } else if (e.type === 'shot' && e.lob) {

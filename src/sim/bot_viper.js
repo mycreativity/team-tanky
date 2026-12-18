@@ -50,11 +50,13 @@ export function viperStep(s, match, { geo, mine, seenNow, used, usable, orders, 
     if (orders.length >= max || used.has(t.id)) return;
     let spot = s.spots.get(t.id);
     if (!spot) {
-      const k = [...s.spots.values()].length % VIPERS, ahead = AMBUSH[k], side = k === 0 ? 1 : -1;
+      const taken = new Set([...s.spots.values()].map((q) => q.k));
+      const k = [...Array(VIPERS).keys()].find((n) => !taken.has(n)) ?? 0; // the free spot: a new Viper takes the place of a dead one
+      const ahead = AMBUSH[k], side = k === 0 ? 1 : -1;
       const p = { x: geo.site.x + geo.ux * ahead + geo.nx * SPREAD * side, z: geo.site.z + geo.uz * ahead + geo.nz * SPREAD * side };
       spot = usable(match, t, p) ?? usable(match, t, { x: geo.site.x + geo.ux * ahead, z: geo.site.z + geo.uz * ahead });
       if (!spot) return;
-      spot.sent = false;
+      spot.sent = false; spot.k = k;
       s.spots.set(t.id, spot);
     }
     used.add(t.id);

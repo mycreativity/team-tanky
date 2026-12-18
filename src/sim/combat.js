@@ -755,9 +755,9 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   const lob = isIndirect(shooter.kind) && rule === RULES[shooter.kind]; // a Beetle's shell (not the HQ launcher's, whose rule is its own)
   const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, buildingShare: rule.buildingShare ?? 1, weapon: weaponOf(shooter.kind), friendly: splashFriendlyOf(shooter.kind), side: shooter.side, fells: rule === RULES[shooter.kind] && shellFells(shooter.kind) }; // fells: its miss may fell a pine (trees.js; decided at the shot: the shooter may be gone when it lands)
   if (lob) shell.lob = true;
-  if (isAmbush(shooter.kind) && rule === RULES[shooter.kind]) shell.missile = true; // a Viper's guided missile (issue #262): drawn with its own trail
+  if (isAmbush(shooter.kind) && rule === RULES[shooter.kind]) shell.missile = true; // a Viper's guided missile (issue #262): for the Mantis (#246) to tell it from a shell; not on the wire
   match.shells.push(shell);
-  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }), ...(shell.missile && { missile: true }) });
+  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
   const own = rule === RULES[shooter.kind]; // a tank's own gun
   if (own && isAir(shooter.kind)) shooter.fuel = Math.max(0, shooter.fuel - RULES[shooter.kind].shotFuel); // a rocket costs fuel (issue #265, air.js), not the HQ launcher's or a turret's (their rule is a copy)
   if (own && revealTimeOf(shooter.kind) > 0) shooter.revealUntil = match.time + SIM_DT + revealTimeOf(shooter.kind); // the enemy sees where it fires from (vision.js seesTank)
