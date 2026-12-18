@@ -88,6 +88,12 @@ export const STATES = {
   J04n: withSaves({ route: 'loadout', params: { units: CROWD.units }, state: CROWD.state }),
   S2: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }), // with &insets=0,59,21,59
 
+  // The profile (#278). J05d: Commander, 2 215 points; the others are the edges of the bar.
+  J05d: { route: 'profile', state: online(COMMANDER) },
+  'J05d-rookie': { route: 'profile', state: online(ROOKIE) },
+  'J05d-offline': { route: 'profile', state: { conn: 'offline', catalog: null, player: COMMANDER } }, // a cold start without the server: dashes
+  'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Steenweg1', rp: 17250, rank: 10, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
+
   J03a: { route: 'hangar', state: online(ROOKIE) },
   J03b: { route: 'hangar', state: online(COMMANDER) },
   // the stage alone (#272), for the comparisons with the design's clean pictures; J03d: the drive-in held at 1.014 s
