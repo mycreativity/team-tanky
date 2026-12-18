@@ -9,12 +9,15 @@
 //   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle', fn), kind, busy
 
 import { h } from '../ui/dom.js';
+import { stickerOf } from '../data/looks.js';
 
 const HANGAR = 'assets/ui/journey/hangar.webp';
 
 export function createStage({ root, pictureOf = () => null }) {
   const unit = h('img', { class: 'stage-unit', alt: '', hidden: true });
-  const el = h('div', { class: 'stage-still', 'data-frame': 'hub' }, h('img', { class: 'stage-hangar', src: HANGAR, alt: '' }), unit);
+  const sticker = h('img', { class: 'stage-sticker', alt: '' }); // the flag from the crane beam, with the sticker: the camo is the live stage's (#275)
+  const flag = h('div', { class: 'stage-flag', hidden: true }, sticker);
+  const el = h('div', { class: 'stage-still', 'data-frame': 'hub' }, h('img', { class: 'stage-hangar', src: HANGAR, alt: '' }), flag, unit);
   root.append(el);
   let kind = null;
   return {
@@ -25,7 +28,9 @@ export function createStage({ root, pictureOf = () => null }) {
       if (src) unit.src = src;
       return src ? 'done' : 'missing';
     },
-    skip() {}, turnable: () => () => {}, setAngle() {}, setLook() {}, setParked() {}, setFlag() {},
+    skip() {}, turnable: () => () => {}, setAngle() {}, setParked() {},
+    setLook({ sticker: id } = {}) { const file = stickerOf(id)?.file; sticker.hidden = !file; if (file) sticker.src = `assets/ui/journey/${file}`; },
+    setFlag(on) { flag.hidden = !on; },
     frame(name) { el.dataset.frame = name; },
     preload() {}, quiet() {}, suspend() { el.hidden = true; }, resume() { el.hidden = false; },
     on: () => () => {},

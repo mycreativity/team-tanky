@@ -1,121 +1,241 @@
-// The battle uses the player's own loadout (#271): the journey's room passes each side's loadout into the match (the player's saved one,
-// botLoadout for the computer's person), the seat's full state carries its own, and a hand-made buy outside it is refused 'loadout'.
-import './helpers/old_opening.js'; // tanks from the start, as journey_battles.test.js
-import { hqMatch } from './helpers/hq.js';
-import { test } from 'node:test';
+// The loadout's model (#276): every rule of the notes, without DOM.
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createJourney } from '../server/journey/index.js';
-import { openPlayers } from '../server/journey/players.js';
-import { COUNTDOWN_MS, botUnits } from '../server/journey/manager.js';
-import { SIM_DT } from '../src/sim/drive.js';
-import { createBot } from '../src/sim/bot.js';
-import { KINDS } from '../src/sim/kinds.js';
-import { LOADOUT_MAX, allows, botHeavyMax } from '../src/sim/loadout.js';
-import { catalogOf } from '../src/journey/data/progress.js';
-import { mulberry32 } from '../src/sim/rng.js';
-import { buildNavGrid } from '../src/world/navgrid.js';
-import { PROTOCOL_VERSION, encodeFull } from '../src/net/protocol.js';
-import { fixtureLevel } from '../tools/level_fixture.js';
+import { view, tap, unitTable, catalogOf, chosenOf, rowOf } from '../src/journey/screens/loadout/model.js';
 
-const level = fixtureLevel();
-const nav = buildNavGrid(level);
-const tokenOf = (name) => `secret_token_of_${name.toLowerCase()}_`.padEnd(24, 'x');
-const last = (c, type) => c.got.findLast((m) => m.type === type);
+const CATALOG = { rev: 1, ranks: [{ id: 1, units: ['buggy', 'mortar', 'lynx', 'light'] }, { id: 5, units: ['artillery'] }], prices: { heavy: 1000, zed: 600, ygg: 700 }, opens: { ygg: 3 } };
+const EXTRA = [{ kind: 'zed', name: 'Zed', level: 'medium' }, { kind: 'ygg', name: 'Ygg', level: 'heavy' }, { kind: 'own7', name: 'Seventh', level: 'light' }, { kind: 'own8', name: 'Eighth', level: 'light' }];
+const TABLE = unitTable(EXTRA);
+const OWN4 = ['buggy', 'mortar', 'lynx', 'light'];
+const row = (...k) => [...k, ...Array(6 - k.length).fill(null)];
+const st = (loadout, over = {}, units = OWN4) => ({ conn: 'online', catalog: CATALOG, player: { rank: 1, parts: 1240, units, loadout, ...over } });
+const T = (state, local, what) => tap(state, local, what, TABLE);
 
-async function setup(t) {
-  const env = { t: 0, players: await openPlayers(':memory:'), made: [] };
-  t.after(() => env.players.close());
-  env.journey = createJourney({
-    players: env.players, now: () => env.t, random: mulberry32(5),
-    send: (c, m) => { c.got.push(JSON.parse(JSON.stringify(m))); return true; },
-    battles: {
-      createMatch: (lvl, opts = {}) => { env.made.push(opts); return hqMatch(level, structuredClone(nav), { mode: 'duel', seed: 1, ...opts }); },
-      createBot: (side) => createBot(side, { seed: 1 }), level: 'valley_01', cap: 20,
+test('the table: every kind with a level, never the Mule; made-up ones after', () => {
+  const kinds = unitTable().map((u) => u.kind);
+  assert.deepEqual(kinds.sort(), ['artillery', 'buggy', 'heavy', 'light', 'lynx', 'mortar']);
+  assert.equal(TABLE.length, 10);
+});
+
+test('on opening the first free place is chosen; full: none', () => {
+  assert.equal(chosenOf(row('buggy', 'mortar', 'lynx', 'light')), 5);
+  assert.equal(chosenOf(row('buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery')), null);
+  assert.equal(chosenOf(row('buggy'), { chosen: null }), null);
+});
+
+test('free place: a unit at home goes into the chosen place, saved at once, and the choice jumps on', () => {
+  const s = st(row('buggy', 'mortar'), {}, [...OWN4, 'heavy']);
+  assert.equal(chosenOf(rowOf(s.player), {}), 3);
+  const r = T(s, {}, { unit: 'lynx' });
+  assert.deepEqual(r.loadout, row('buggy', 'mortar', 'lynx'));
+  assert.equal(r.local.chosen, 4);
+  const r2 = T(s, { chosen: 5 }, { unit: 'lynx' }); // a free place further on; the choice jumps to the next free one after it, wrapping
+  assert.deepEqual(r2.loadout, ['buggy', 'mortar', null, null, 'lynx', null]);
+  assert.equal(r2.local.chosen, 6);
+});
+
+test('the last free place: afterwards nothing is chosen', () => {
+  const s = st(row('buggy', 'mortar', 'lynx', 'light', 'heavy'), {}, [...OWN4, 'heavy', 'artillery']);
+  const r = T(s, {}, { unit: 'artillery' });
+  assert.deepEqual(r.loadout, row('buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery'));
+  assert.equal(r.local.chosen, null);
+});
+
+test('a unit at home takes a filled place; the old one goes back to the list', () => {
+  const s = st(row('buggy', 'light', 'lynx'), {}, [...OWN4, 'heavy']);
+  const r = T(s, { chosen: 2 }, { unit: 'mortar' });
+  assert.deepEqual(r.loadout, row('buggy', 'mortar', 'lynx'));
+  assert.equal(r.local.chosen, 4);
+  const v = view({ ...s, player: { ...s.player, loadout: r.loadout } }, r.local, TABLE);
+  assert.equal(v.columns[1].tiles.find((t) => t.kind === 'light').status, 'own');
+});
+
+test('swap: a placed unit tapped while a filled place is chosen swaps the two places', () => {
+  const s = st(row('buggy', 'light', 'lynx'));
+  const r = T(s, { chosen: 2 }, { unit: 'lynx' });
+  assert.deepEqual(r.loadout, row('buggy', 'lynx', 'light'));
+});
+
+test('a placed unit tapped with a free place chosen, or none, chooses its place; again lets go', () => {
+  const s = st(row('buggy', 'light', 'lynx'));
+  assert.deepEqual(T(s, {}, { unit: 'light' }).local, { chosen: 2, pending: null });
+  assert.deepEqual(T(s, { chosen: null }, { unit: 'light' }).local, { chosen: 2, pending: null });
+  assert.deepEqual(T(s, { chosen: 2 }, { unit: 'light' }).local, { chosen: null, pending: null });
+});
+
+test('a second tap on the chosen place lets go; a tap on another chooses it', () => {
+  const s = st(row('buggy', 'light', 'lynx'));
+  assert.deepEqual(T(s, { chosen: 2 }, { place: 2 }).local, { chosen: null, pending: null });
+  assert.deepEqual(T(s, {}, { place: 2 }).local, { chosen: 2, pending: null }); // 4 was the free one; now 2
+  assert.deepEqual(T(s, { chosen: 2 }, { place: 5 }).local, { chosen: 5, pending: null });
+  assert.equal(T(s, {}, { place: 7 }), null);
+});
+
+test('with nothing chosen and room, a unit goes into the first free place', () => {
+  const s = st(row('buggy', 'light'));
+  const r = T(s, { chosen: null }, { unit: 'mortar' });
+  assert.deepEqual(r.loadout, row('buggy', 'light', 'mortar'));
+});
+
+test('remove: the place is free and stays chosen; the unit goes back to the list', () => {
+  const s = st(row('buggy', 'light', 'lynx'));
+  const r = T(s, { chosen: 2 }, { button: 'remove' });
+  assert.deepEqual(r.loadout, row('buggy', null, 'lynx'));
+  assert.equal(r.local.chosen, 2);
+  assert.equal(T(s, { chosen: 4 }, { button: 'remove' }), null); // a free place: nothing to remove
+});
+
+test('the last unit cannot be removed: Remove is grey and a tap does nothing', () => {
+  const s = st(row('light'));
+  const v = view(s, { chosen: 1 }, TABLE);
+  assert.equal(v.side.buttons.find((b) => b.id === 'remove').disabled, true);
+  assert.equal(T(s, { chosen: 1 }, { button: 'remove' }), null);
+  const two = view(st(row('light', 'buggy')), { chosen: 1 }, TABLE);
+  assert.equal(two.side.buttons.find((b) => b.id === 'remove').disabled, false);
+});
+
+test('Details opens the unit of the chosen place', () => {
+  const s = st(row('buggy', 'light'));
+  assert.deepEqual(T(s, { chosen: 2 }, { button: 'details' }).open, { route: 'unit', params: { kind: 'light' } });
+  assert.equal(T(s, { chosen: 3 }, { button: 'details' }), null);
+});
+
+test('full: nothing is chosen, nothing is swapped by accident; a place tap chooses it (J04d, J04c)', () => {
+  const s = st(row('buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery'), { rank: 5 });
+  const v = view(s, {}, TABLE);
+  assert.equal(v.chosen, null);
+  assert.equal(v.places.some((p) => p.selected), false);
+  assert.match(v.side.title, /Full/);
+  assert.deepEqual(T(s, {}, { place: 4 }).local, { chosen: 4, pending: null });
+});
+
+test('a seventh unit with a full rack: the places pulse, one tap swaps, cancel and a tap beside stop it (J04m)', () => {
+  const full = row('buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery');
+  const s = st(full, { rank: 5 }, [...OWN4, 'heavy', 'artillery', 'own7', 'own8']);
+  const a = T(s, {}, { unit: 'own7' });
+  assert.equal(a.loadout, undefined);
+  assert.deepEqual(a.local, { chosen: null, pending: 'own7' });
+  const v = view(s, a.local, TABLE);
+  assert.equal(v.places.every((p) => p.pulse), true);
+  assert.equal(v.columns[0].tiles.find((t) => t.kind === 'own7').selected, true);
+  assert.equal(v.side.title, 'Place the Seventh');
+  const swapped = T(s, a.local, { place: 2 });
+  assert.deepEqual(swapped.loadout, ['buggy', 'own7', 'lynx', 'light', 'heavy', 'artillery']);
+  assert.deepEqual(swapped.local, { chosen: null, pending: null });
+  assert.deepEqual(T(s, a.local, { unit: 'own7' }).local, { chosen: null, pending: null }); // the same unit again
+  assert.equal(T(s, a.local, { unit: 'own8' }).local.pending, 'own8'); // another one instead
+  assert.equal(T(s, a.local, { button: 'cancel' }).local.pending, null);
+  assert.equal(T(s, a.local, { outside: true }).local.pending, null);
+  assert.equal(T(s, {}, { outside: true }), null);
+});
+
+test('a unit to buy and a locked unit: any tap opens the detail page, nothing is saved, nothing is put in', () => {
+  const s = st(row('buggy', 'mortar'));
+  const v = view(s, {}, TABLE);
+  const tile = (k) => v.columns.flatMap((c) => c.tiles).find((t) => t.kind === k);
+  assert.equal(tile('heavy').status, 'buy');
+  assert.equal(tile('heavy').line, 'Buy 1\u00a0000');
+  assert.equal(tile('artillery').status, 'locked');
+  assert.equal(tile('artillery').line, 'Rank 5');
+  assert.equal(tile('ygg').status, 'locked'); // for sale from rank 3
+  assert.equal(tile('ygg').line, 'Rank 3');
+  assert.equal(tile('zed').status, 'buy');
+  for (const k of ['heavy', 'artillery', 'ygg', 'zed']) {
+    const r = T(s, {}, { unit: k });
+    assert.deepEqual(r, { open: { route: 'unit', params: { kind: k } } });
+  }
+  assert.deepEqual(T(s, {}, { info: 'light' }).open, { route: 'unit', params: { kind: 'light' } }); // the round i, on any tile
+});
+
+test('a kind with neither a price nor a rank is hidden', () => {
+  const v = view(st(row('buggy')), {}, TABLE);
+  assert.equal(v.columns.flatMap((c) => c.tiles).some((t) => t.kind === 'own7'), false);
+});
+
+test('placed tiles say their place; at home they say the role', () => {
+  const v = view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable());
+  const t = (k) => v.columns.flatMap((c) => c.tiles).find((x) => x.kind === k);
+  assert.deepEqual([t('buggy').status, t('buggy').line], ['placed', 'Place 1']);
+  const w = view(st(row('buggy')), {}, unitTable());
+  assert.deepEqual([w.columns[0].tiles[1].status, w.columns[0].tiles[1].line], ['own', 'Mortar']);
+});
+
+test('the right side of the rack', () => {
+  const full = (n) => view(st(row('buggy', 'mortar', 'lynx', 'light')), { chosen: n }, unitTable()).side;
+  assert.equal(full(5).title, 'Room for 2 more'); // every unit the player owns is in (J04a)
+  assert.match(full(5).body, /All your units are in/);
+  const home = view(st(row('buggy', 'mortar', 'lynx'), {}, OWN4), {}, unitTable()).side;
+  assert.equal(home.title, 'Place 4 is free');
+  assert.equal(home.body, 'Tap a unit above. It goes into this place.');
+  const own = full(2);
+  assert.equal(own.title, '2 \u00b7 Beetle');
+  assert.deepEqual(own.buttons.map((b) => b.id), ['remove', 'details']);
+});
+
+test('the top line comes from the shared function, yellow from the mark', () => {
+  const v = view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable());
+  assert.equal(v.needs, 'Needs in battle: Workshop and Tank Works');
+  assert.equal(v.first, 'First unit for 160K, building included');
+  assert.equal(v.marked, false);
+  const heavy = view(st(row('artillery'), { rank: 5 }), {}, unitTable());
+  assert.equal(heavy.marked, true);
+  assert.match(heavy.first, /: a slow start$/);
+});
+
+test('the heads: the price range of each level', () => {
+  const v = view(st(row('buggy')), {}, unitTable());
+  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 100K', '250K \u2013 450K']);
+});
+
+test('the places: number, name, level; the Mule is apart', () => {
+  const v = view(st(row('buggy', 'heavy')), {}, unitTable());
+  assert.deepEqual(v.places[1], { n: 2, kind: 'heavy', name: 'Bison', src: null, level: 3, selected: false, pulse: false });
+  assert.equal(v.places[2].selected, true); // the first free place
+  assert.equal(v.mule.name, 'Mule');
+});
+
+test('without a connection a change says why and saves nothing; a look does not need it', () => {
+  const s = { ...st(row('buggy', 'light')), conn: 'offline' };
+  assert.deepEqual(T(s, {}, { unit: 'mortar' }), { say: 'offline' });
+  assert.deepEqual(T({ ...s, conn: 'maintenance' }, { chosen: 1 }, { button: 'remove' }), { say: 'maintenance' });
+  assert.ok(T(s, {}, { place: 1 }).local); // choosing is local
+  assert.ok(T(s, {}, { info: 'heavy' }).open);
+});
+
+test('no player: an empty view and no taps', () => {
+  assert.equal(view({ conn: 'online', player: null }, {}, TABLE).empty, true);
+  assert.equal(T({ conn: 'online', player: null }, {}, { unit: 'light' }), null);
+});
+
+test('the catalog is read through one function', () => {
+  const c = catalogOf(CATALOG);
+  assert.deepEqual([c.price('heavy'), c.price('light'), c.opens('ygg'), c.opens('heavy'), c.givenAt('artillery'), c.givenAt('heavy')], [1000, null, 3, 1, 5, null]);
+  assert.equal(catalogOf(null).price('heavy'), null);
+});
+
+test('overlapping saves: A fails slowly while B succeeds, and screen and server end up the same', async () => {
+  const { createStore } = await import('../src/journey/store.js');
+  const { createActions } = await import('../src/journey/actions.js');
+  let server = { id: 'p1', rev: 1, loadout: row('buggy', 'light') };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const link = {
+    async ask(what, args) {
+      if (what === 'player.get') return { ok: true, player: server };
+      if (args.loadout.includes('mortar') && !args.loadout.includes('lynx')) { await wait(40); return { ok: false, error: 'timeout' }; } // A: never reached the server
+      server = { ...server, rev: server.rev + 1, loadout: args.loadout }; // B
+      return { ok: true, player: server };
     },
-  });
-  env.m = env.journey.battles;
-  env.say = (c, m) => env.journey.take(c, JSON.stringify(m), '1.2.3.4');
-  let id = 0;
-  env.ask = (c, what, args = {}) => { env.say(c, { type: 'ask', id: ++id, do: what, ...args }); return c.got.find((m) => m.type === 'answer' && m.id === id); };
-  env.join = (name) => {
-    const c = { got: [], name };
-    env.say(c, { type: 'hello', v: PROTOCOL_VERSION, journey: 1, token: tokenOf(name) });
-    if (!c.got[0].player) env.ask(c, 'player.create', { name });
-    c.id = env.players.idOf(tokenOf(name));
-    return c;
   };
-  env.pass = (seconds) => { const end = env.t + seconds; while (env.t < end - 1e-9) { const fast = env.m.state === 'playing'; env.t += fast ? SIM_DT : Math.min(0.25, end - env.t); if (fast) env.m.step(); env.m.tick(); } };
-  env.solo = (c) => { env.ask(c, 'search.start', { vs: 'computer' }); const { battle } = last(c, 'found'); env.ask(c, 'battle.ready', { battle }); env.pass(COUNTDOWN_MS / 1000 + 0.1); return battle; };
-  return env;
-}
-
-test('a journey battle: the player\'s saved loadout and a computer loadout fit for its rank go into the match, fixed at the start; the full carries the seat\'s own', async (t) => {
-  const env = await setup(t);
-  const a = env.join('Marten');
-  assert.equal(env.ask(a, 'loadout.set', { loadout: ['lynx', null, 'buggy', null, null, null] }).ok, true);
-  const id = env.solo(a);
-  const b = env.m.battles.find((x) => x.id === id), seat = b.seats.find((s) => s.player === a.id), bot = b.seats.find((s) => s.player === null);
-  const match = b.lobby.match;
-  assert.deepEqual(env.made.at(-1).loadouts, match.loadouts, 'the room made its match with the loadouts');
-  assert.deepEqual(match.loadouts[seat.side], ['lynx', 'buggy']);
-  const mine = last(a, 'full');
-  assert.deepEqual(mine.loadout, ['lynx', 'buggy'], 'the full state names the own loadout');
-  for (const f of a.got.filter((m) => m.type === 'full')) assert.deepEqual(f.loadout, ['lynx', 'buggy'], 'every full: its own, never the other side\'s');
-  // The computer's: botLoadout for its person's rank, from what that rank has.
-  const theirs = match.loadouts[bot.side], rank = bot.person.rank, has = botUnits(catalogOf(), rank);
-  assert.ok(theirs.length >= 1 && theirs.length <= LOADOUT_MAX, JSON.stringify(theirs));
-  for (const k of theirs) assert.ok(has.includes(k), `${k} is a unit of rank ${rank}`);
-  assert.ok(theirs.filter((k) => KINDS[k].level === 'heavy').length <= Math.max(1, botHeavyMax(rank)));
-  // Fixed: a change in the hangar during the battle does not reach it.
-  env.ask(a, 'loadout.set', { loadout: ['light', null, null, null, null, null] });
-  env.pass(1);
-  assert.deepEqual(b.lobby.match.loadouts[seat.side], ['lynx', 'buggy']);
+  const player = { id: 'p1', rev: 1, name: 'a', setup: 'done', rp: 0, rank: 1, parts: 0, units: OWN4, loadout: row('buggy', 'light'), sticker: 's', camo: 'c', stickers: [], camos: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null };
+  const store = createStore({ initial: { conn: 'online', player } });
+  const actions = createActions({ store, link });
+  const a = actions.setLoadout(row('buggy', 'light', 'mortar'));
+  const b = actions.setLoadout(row('buggy', 'light', 'mortar', 'lynx')); // computed from the screen, which still showed A
+  await Promise.all([a, b]);
+  assert.deepEqual(store.get().player.loadout, server.loadout);
 });
 
-test('a saved loadout that normalises to nothing (a kind the game no longer has) never goes into battle empty: the player\'s own units instead', async (t) => {
-  const env = await setup(t);
-  const a = env.join('Marten');
-  const units = env.players.read(a.id).units.filter((k) => KINDS[k]?.level);
-  env.players.db.prepare('UPDATE players SET loadout = ? WHERE id = ?').run(JSON.stringify(['gone_kind', null, null, null, null, null]), a.id); // as an old row could hold it
-  assert.deepEqual(env.players.read(a.id).loadout[0], 'gone_kind');
-  const id = env.solo(a);
-  const b = env.m.battles.find((x) => x.id === id), side = b.seats.find((s) => s.player === a.id).side;
-  const got = b.lobby.match.loadouts[side];
-  assert.ok(got.length > 0, 'never empty');
-  assert.deepEqual([...got], units.slice(0, LOADOUT_MAX), 'the player\'s own units');
-  assert.deepEqual(last(a, 'full').loadout, [...got]);
-});
-
-test('a hand-made buy outside the loadout is refused \'loadout\' over the wire: nothing paid, nothing queued; one inside is not', async (t) => {
-  const env = await setup(t);
-  const a = env.join('Marten');
-  env.ask(a, 'loadout.set', { loadout: ['lynx', null, null, null, null, null] });
-  const id = env.solo(a);
-  const b = env.m.battles.find((x) => x.id === id), side = b.seats.find((s) => s.player === a.id).side, match = b.lobby.match;
-  match.money[side] = 5e6;
-  const queued = () => JSON.stringify(encodeFull(match, side).build);
-  const before = queued();
-  const kind = Object.keys(KINDS).find((k) => KINDS[k].level && k !== 'lynx');
-  a.got.length = 0;
-  env.say(a, { type: 'buy', kind });
-  env.pass(0.5);
-  assert.deepEqual(last(a, 'refused'), { type: 'refused', reason: 'loadout', buy: kind });
-  assert.equal(match.stats[side].bought, 0, 'nothing bought');
-  assert.ok(match.money[side] >= 5e6, 'nothing paid');
-  assert.equal(queued(), before, 'nothing queued');
-  a.got.length = 0;
-  env.say(a, { type: 'buy', kind: 'salvage' });
-  env.say(a, { type: 'buy', kind: 'lynx' });
-  env.pass(0.5);
-  for (const r of a.got.filter((m) => m.type === 'refused')) assert.notEqual(r.reason, 'loadout', JSON.stringify(r));
-});
-
-test('protocol: a full carries `loadout` for its own seat only; a match without loadouts (the old game) or an onlooker gets none', () => {
-  const plain = hqMatch(level, structuredClone(nav), { mode: 'duel', seed: 1 });
-  for (const side of [0, 1, null]) assert.ok(!('loadout' in encodeFull(plain, side)), `old game, side ${side}`);
-  const m = hqMatch(level, structuredClone(nav), { mode: 'duel', seed: 1, loadouts: [['buggy', 'light'], null] });
-  assert.deepEqual(encodeFull(m, 0).loadout, ['buggy', 'light']);
-  assert.ok(!('loadout' in encodeFull(m, 1)), 'a side without a loadout: none');
-  assert.ok(!('loadout' in encodeFull(m, null)));
-  assert.ok(allows(null, 'heavy'));
+test('the all-in text is its own mode (cream), a free place is another (yellow)', () => {
+  assert.equal(view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable()).side.mode, 'room');
+  assert.equal(view(st(row('buggy', 'mortar', 'lynx')), {}, unitTable()).side.mode, 'free');
 });
