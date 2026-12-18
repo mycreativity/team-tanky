@@ -25,6 +25,7 @@
 //                                   reserveVoices(n) holds n of the one-shot slots for the engines instead.
 //   audio.fadePhrases(seconds)      the interface sounds longer than 1 s (the end phrases) fade out; shorter ones
 //                                   (clicks) play on. A quick [Rematch] uses it, so a phrase is never cut.
+//   audio.graph()                   {ctx, bus(name)} while the context runs, else null: the hangar's own sounds (#272)
 //   audio.reserveVoices(n)          the engines in use: one-shots then get the budget less n
 //   audio.fadeEffects(on, seconds)  the effects bus (combat, engines) fades out or back; the ambience bus is
 //                                   not touched. onEvents does it itself: an 'ended' event fades the effects
@@ -395,6 +396,9 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       }
       phrases.clear();
     },
+
+    /** The context and the buses for a sound made elsewhere (the hangar's, #272), once unlocked and running; else null. */
+    graph() { return running() ? { ctx, bus: (name) => buses[name] } : null; },
 
     reserveVoices(n) { voices.reserve(n); },
 

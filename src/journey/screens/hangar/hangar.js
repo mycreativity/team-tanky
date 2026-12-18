@@ -83,6 +83,8 @@ export default {
       mount() {
         stageNow();
         offs.push(store.on((s) => JSON.stringify(stageOf(s.player, last())), stageNow));
+        const offTurn = stage?.turnable?.(el); // drag the hangar to turn the unit (J03a); the buttons over it stay buttons (#272)
+        if (typeof offTurn === 'function') offs.push(offTurn);
       },
       unmount() { for (const off of offs.splice(0)) off(); },
       refresh(state) {

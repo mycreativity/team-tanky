@@ -184,11 +184,11 @@ async function fetchModel(url) {
 
 /**
  * Loads assets/models/<name>.glb once: {parts: [{name, geometry, matrix}]} (meshes in file
- * order, each with its node transform), or null with one console.warn if it cannot be loaded.
+ * order, each with its node transform), or null with a console.warn if it cannot be loaded (not kept: a later ask tries again).
  */
 export function loadKitModel(name) {
   if (!modelCache.has(name)) {
-    modelCache.set(name, fetchModel(`${MODEL_DIR}${name}.glb`).then((data) => loader.parseAsync(data, MODEL_DIR)).then((gltf) => {
+    const p = fetchModel(`${MODEL_DIR}${name}.glb`).then((data) => loader.parseAsync(data, MODEL_DIR)).then((gltf) => {
       gltf.scene.updateMatrixWorld(true);
       const parts = [];
       gltf.scene.traverse((o) => {
@@ -209,10 +209,19 @@ export function loadKitModel(name) {
     }).catch((err) => {
       progress.done(`assets/models/${name}.glb`); // the loading bar does not wait for it
       console.warn(`props: model ${MODEL_DIR}${name}.glb could not be loaded (${err.message || err}); its props are not drawn`);
+      if (modelCache.get(name) === p) modelCache.delete(name); // not kept: a later ask tries again
       return null;
-    }));
+    });
+    modelCache.set(name, p);
   }
   return modelCache.get(name);
+}
+
+/** Forgets a model loaded by loadKitModel and frees its geometry (the hub's lod0 models, #272: at most three are kept). */
+export function dropKitModel(name) {
+  const p = modelCache.get(name);
+  modelCache.delete(name);
+  p?.then((m) => m?.parts.forEach((part) => part.geometry.dispose()));
 }
 
 /** Loads every model the level needs (opts as kitModelNames): Map(name -> model|null). */

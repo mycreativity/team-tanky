@@ -32,6 +32,11 @@ export const COMMANDER = player({
 
 const online = (p, over = {}) => ({ conn: 'online', catalog: CATALOG, player: p, ...over });
 
+// The hangar's units as in the design's pictures (art/brand-v2/render/README.md): `stage` (stage/parking.js applyMadeStage).
+const NEW_BAYS = KNOWN(['buggy', 'salvage', 'mortar', 'lynx']), FULL_BAYS = KNOWN(['salvage', 'artillery', 'light', 'lynx']);
+const ANCHOR = { sticker: 'anchor', camo: 'woodland' };
+const stageOnly = (stage, p = COMMANDER) => ({ route: 'stage', state: online(p), stage });
+
 // The first start (#273): the player J01 made, with a call sign, and the look of the start: six stickers and the first camo.
 const START_STICKERS = STICKERS.filter((s) => s.get.start).map((s) => s.id);
 const NEW_PLAYER = (setup, over) => player({ setup, stickers: START_STICKERS, ...over });
@@ -85,6 +90,14 @@ export const STATES = {
 
   J03a: { route: 'hangar', state: online(ROOKIE) },
   J03b: { route: 'hangar', state: online(COMMANDER) },
+  // the stage alone (#272), for the comparisons with the design's clean pictures; J03d: the drive-in held at 1.014 s
+  J03d: { route: 'hangar', state: online(ROOKIE), stage: { at: 1014 } },
+  'J03a-stage': stageOnly({ show: 'light', parked: NEW_BAYS, look: ANCHOR }, ROOKIE),
+  'J03b-stage': stageOnly({ show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
+  'J03d-stage': stageOnly({ show: 'light', by: 'drive', at: 1014, parked: NEW_BAYS, look: ANCHOR }, ROOKIE),
+  'J04e-stage': stageOnly({ frame: 'unit', show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
+  'J04h-stage': stageOnly({ frame: 'unit', from: 'heavy', show: 'mortar', by: 'lift', at: 170, parked: FULL_BAYS, look: ANCHOR }),
+  'J05a-stage': stageOnly({ frame: 'look', show: 'heavy', parked: FULL_BAYS, look: { sticker: 'wolf', camo: 'woodland' } }),
   J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })) },
   J03e: { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } } },
   S1: { route: 'hangar', state: online(COMMANDER) }, // with &insets=0,59,21,59 (top, right, bottom, left)

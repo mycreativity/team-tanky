@@ -15,6 +15,8 @@ import { createHost } from './host.js';
 import { SCREENS } from './screens/index.js';
 import { turntableUnit, arrival, TURNTABLE_KEY } from './screens/hangar/model.js';
 import { pickStage } from './stage/index.js';
+import { applyMadeStage } from './stage/made.js';
+import { PIXEL_RATIO_CAP } from '../render/quality.js';
 import { h, strip, createToast } from './ui/index.js';
 import * as ui from './ui/index.js';
 import { createLoadingScreen } from '../ui/loading_screen.js';
@@ -157,7 +159,13 @@ async function boot() {
     link.on('restart', () => renew(false));
     link.on('outdated', () => renew(true));
   }
-  const stage = await pickStage({ root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still: params.get('stage') === 'placeholder' });
+  const still = params.get('stage') === 'placeholder';
+  if (!still && !host) { try { makeHost({ stage: null }); } catch (err) { console.warn('no renderer:', err); } } // the hangar draws with the battle's renderer (#272)
+  const stage = await pickStage({
+    root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still,
+    renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1', // the system's setting the stage follows itself
+    maxRatio: host ? PIXEL_RATIO_CAP[host.page.quality.resolution] ?? 2 : 2,
+  });
   const actions = createActions({ store, link, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.') });
   opening.step('hangar');
   if (!made) {
@@ -190,9 +198,11 @@ async function boot() {
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
+  const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  if (stageShown) await stageShown; // it shows the units
   if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment
   if (!['update', 'ask'].includes(opening.mode)) opening.hide({ now: !!made }); // J00b stays until the app has reloaded
   html.dataset.state = 'ready'; // tools/screenshot.sh waits for a state
