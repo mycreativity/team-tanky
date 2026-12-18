@@ -1,0 +1,4 @@
+# The Mantis' radar mast (#246), medium: the node radar_mast.
+p5_beams = [box(2.34, 0.1, 0.26, at=(0.1, y, 2.28)) for y in [-0.17, 0.17]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_web = box(2.0, 0.24, 0.12, at=(0.1, 0, 2.28)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_head = box(0.3, 0.46, 0.3, at=(1.15, 0, 2.28)) | mat("p5_steel", color=(0.28, 0.29, 0.30))

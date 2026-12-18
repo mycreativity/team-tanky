@@ -1,0 +1,3 @@
+# The Mantis' launcher turntable (#246), far: the node turret.
+p2_platform = box(2.2, 1.24, 0.3, at=(-4.06, 0, 1.31)) | mat("p2_deck", color=(0.34, 0.38, 0.29))
+p2_towers = box(0.4, 1.1, 0.4, at=(-5.0, 0, 1.6)) | mat("p2_army", color=(0.27, 0.33, 0.23))

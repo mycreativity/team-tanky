@@ -1,0 +1,4 @@
+# The repair bay's arm (#242), medium: the carriage.
+p5_plate = box(1.0, 0.6, 0.22, at=(0, 3.65, 4.91)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_head = box(0.6, 0.6, 0.34, at=(0, 3.18, 4.67)) | mat("p7_robot", color=(0.69, 0.54, 0.24))
+p5_motor = box(0.94, 0.28, 0.3, at=(0, 3.72, 4.68)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
