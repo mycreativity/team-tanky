@@ -567,7 +567,7 @@ export function stepCombat(match) {
   // The destroyed become wrecks and block the grid.
   if (dead.length) {
     for (const { tank: t, by } of dead) {
-      match.wrecks.push({ id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, turret: t.turret });
+      match.wrecks.push({ id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, turret: t.turret, seen: [t.side === 0, t.side === 1] }); // the other side learns of it when it sees it (structures.js seeWrecks)
       blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius + TANK_RADIUS);
       events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
       addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
