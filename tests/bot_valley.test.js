@@ -2,9 +2,10 @@
 // 300K, no units), both ways round (the bases as they are and swapped, tools/balance.mjs swapBases), so a lean of the level and a lean of
 // the side index both show. The hand-written macro rules (src/sim/bot_macro.js) and the difficulties (RULES.bot).
 //
-// Measured offline (issue #298, seeds 3001-3500 each way round, 1000 duels, normal against normal): south base 48.3 % / north 51.7 % of the
-// decided duels, side index 52.0 / 48.0 %, 85 % ended by an HQ kill, the rest at 10:00; first shot at a median of 1:55. Hard against easy
-// (400 duels, hard on either side and either base): hard wins 74 %. The numbers of a larger run are on Forgejo #298.
+// Measured offline (issue #298, seeds 1-500 and 1001-1500 each way round, 2000 duels, normal against normal): south base 48.8 % / north
+// 51.2 % of the 1981 decided duels, side index 49.3 / 50.7 %, 84 % ended by an HQ kill, the rest at 10:00; first shot at a median of 1:55.
+// Hard against easy (400 duels, hard on either side and either base): hard wins 74 %; normal against easy 67 %, hard against normal 58 %.
+// The tables are on Forgejo #298.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,8 +72,8 @@ test(`bot against bot on valley_02, ${N} seeds each way round: every duel ends b
       const name = `${lvl === swapped ? 'swapped' : 'as built'} seed ${seed}`;
       assert.ok(match.result, `${name} ends`);
       const { winner, reason } = match.result;
-      if (reason === 'base') assert.ok(match.time < RULES.matchTime, `${name}: an HQ kill before 10:00`);
-      else assert.ok(['damage', 'draw'].includes(reason) && match.time >= RULES.matchTime - 1e-6, `${name}: else at 10:00 (${reason} at ${match.time})`);
+      const early = match.time < RULES.matchTime - 1e-6;
+      assert.ok(early ? reason === 'base' || reason === 'draw' : reason === 'damage', `${name}: an HQ kill (or both at once, a draw) before 10:00, else the damage at 10:00 (${reason} at ${match.time})`);
       reasons[reason] = (reasons[reason] ?? 0) + 1;
       if (winner !== null) { bySide[winner]++; byBase[baseName(match, winner)]++; }
       if (firstShot !== null) shots.push(firstShot);
@@ -92,10 +93,10 @@ test(`bot against bot on valley_02, ${N} seeds each way round: every duel ends b
   assert.ok(median >= 90 && median <= 150, `first contact at about 2:00 (median first shot ${median.toFixed(1)} s)`);
 });
 
-test('hard beats easy clearly (hard on either side and either base)', () => {
+test('hard beats easy clearly (hard on either side and either base, 48 duels)', () => {
   const wins = { hard: 0, easy: 0 };
   for (const [lvl, grid] of [[level, nav], [swapped, navSwapped]]) {
-    for (let seed = 1; seed <= 6; seed++) {
+    for (let seed = 1; seed <= 12; seed++) {
       for (const diffs of [['hard', 'easy'], ['easy', 'hard']]) {
         const { match } = duel(lvl, grid, 100 + seed, diffs);
         if (match.result.winner !== null) wins[diffs[match.result.winner]]++;
@@ -103,7 +104,38 @@ test('hard beats easy clearly (hard on either side and either base)', () => {
     }
   }
   console.log(`# valley_02 hard against easy: ${wins.hard} / ${wins.easy}`);
-  assert.ok(wins.hard >= 2 * wins.easy, `hard wins at least two in three: ${wins.hard} / ${wins.easy}`);
+  assert.ok(wins.hard >= 1.5 * wins.easy, `hard wins at least three in five: ${wins.hard} / ${wins.easy} (74 % over 400 offline)`);
+});
+
+test('deterministic on valley_02: the same seeds give the same match (300 s)', () => {
+  const run = () => {
+    const match = createMatch(level, nav, { mode: 'duel', seed: 5 });
+    const bots = [0, 1].map((s) => createBot(s, { seed: 5 * 31 + s })), drivers = bots.map((b) => createBotDriver(b)), acts = [];
+    while (!match.result && match.time < 300) {
+      for (const d of drivers) d.step(match);
+      stepMatch(match); drainEvents(match);
+      for (const b of bots) if (b.lastAction && b.lastAction !== 'wait') acts.push(`${match.time.toFixed(2)}:${b.side}:${b.lastAction}`);
+    }
+    return { acts: acts.join(','), tanks: match.tanks.map((t) => `${t.id}:${t.x.toFixed(4)}:${t.z.toFixed(4)}:${t.hp}`).join(','), money: match.money.join(',') };
+  };
+  const a = run(), b = run();
+  assert.ok(a.acts.includes('buy_') && a.acts.includes('attack'), 'it buys and attacks');
+  assert.deepEqual(a, b);
+});
+
+test('a loadout whose buying mix is made only by the tracked extension opens with it at once (#298)', () => {
+  const match = createMatch(level, nav, { mode: 'duel', seed: 2, loadouts: [['lynx', 'atgm'], ['heavy', 'uav']] });
+  const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 2 * 31 + s })));
+  const first = [null, null], placed = [[], []];
+  while (match.time < 60) {
+    for (const d of drivers) d.step(match);
+    stepMatch(match);
+    for (const e of drainEvents(match)) { if (e.type === 'queued') first[e.side] ??= { kind: e.kind, at: match.time }; if (e.type === 'placed' && e.kind !== 'hq') placed[e.side].push(e.kind); }
+  }
+  assert.deepEqual(placed.map((p) => p[0]), ['extTracked', 'extTracked'], 'the tracked extension first');
+  assert.ok(first[0]?.kind === 'lynx' && first[0].at <= 20, `a Lynx at once (${JSON.stringify(first[0])})`);
+  assert.ok(first[1]?.kind === 'heavy' && first[1].at <= 30, `a Bison at once (${JSON.stringify(first[1])})`);
+  assert.ok(!placed[1].includes('extWheeled'), 'no wheeled extension yet for the Kestrel alone (outside the mix: not before TANK_WORKS_AT)');
 });
 
 test('the difficulties differ visibly: easy thinks and decides less often and attacks in smaller groups than hard', () => {

@@ -1,4 +1,4 @@
-// The computer opponent within a loadout (issue #271): bot against bot on valley_01 (the level played) with the game's own opening
+// The computer opponent within a loadout (issue #271): bot against bot on valley_02 (the level played) with the game's own opening
 // (no units, RULES.startMoney) and mixed loadouts, one per side, from botLoadout (src/sim/loadout.js) at ranks 1 to 10 and a few made
 // by hand. It never orders a unit outside its loadout (and so the match never has to refuse one), both sides buy and fight, and every
 // battle ends.
@@ -18,7 +18,7 @@ import { maskOf, observe, fallbackPolicy, BUY_KIND, ACTION, ACTIONS } from '../s
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let valley;
-before(async () => { valley = await loadLevelFromDisk(ROOT, 'valley_01'); });
+before(async () => { valley = await loadLevelFromDisk(ROOT, 'valley_02'); });
 
 const BATTLES = 20;
 // no Jackal; the Jackal with a Bison and the Scorpion; tracks only (one unit); wheels only; the Bison alone; tracks only; wheels without a gun unit:
@@ -27,10 +27,9 @@ const BATTLES = 20;
 const BY_HAND = [['buggy', 'mortar', 'lynx'], ['light', 'heavy', 'artillery'], ['lynx'], ['buggy', 'light'], ['heavy'], ['lynx', 'heavy'], ['buggy', 'mortar'],
   ['buggy', 'lynx'], ['buggy', 'heavy'], ['buggy', 'lynx', 'heavy']];
 const IDLE = 1e6; // money a side may have left at the end at most: stuck bots ended with 1.5 to 2.8 million
-// Seconds by which each side has a fighting unit (not the scout). Was 180 (measured 40 to 132 s with a start Mule). #294: no start units; a loadout whose only
-// gun unit is the Bison waits for the Tank Works (200K) and the Bison (250K), and a gun turret after an early raid comes first: measured 21 to 221 s
-// (221: the Bison alone, and the scout with the Bison). #298 retunes the bot.
-const FIRST_GUN = 240;
+// Seconds by which each side has a fighting unit (not the scout). Was 240 (#294: up to 221 s with the trained model). #298 (hand-written macro on
+// valley_02, the first extension the one that makes a kind of its buying mix): at most 28 s measured over these battles.
+const FIRST_GUN = 45;
 
 /** The two loadouts of battle `i`: by hand for the first few, else botLoadout at a rank 1..10 from all units, seeded. */
 function loadoutsOf(i) {
@@ -109,9 +108,9 @@ test('maskOf and fallbackPolicy: the Scorpion alone with artillery off places no
   assert.equal(fallbackPolicy(nm, none), ACTION.wait);
 });
 
-test('without a model, a bot whose loadout has no Jackal buys its units on valley_01 (it never idles all match)', () => {
+test('a bot whose loadout has no Jackal buys its units on valley_02 (it never idles all match)', () => {
   const match = createMatch(valley, buildNavGrid(valley), { mode: 'duel', seed: 7, loadouts: [['buggy', 'mortar', 'lynx'], ['heavy', 'buggy']] });
-  const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 11 + s, model: null })));
+  const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 11 + s })));
   while (!match.result && match.time < 300) { for (const d of drivers) d.step(match); stepMatch(match); drainEvents(match); }
   for (const s of [0, 1]) {
     const by = Object.entries(match.stats[s].boughtBy).filter(([k, n]) => n);
@@ -121,7 +120,7 @@ test('without a model, a bot whose loadout has no Jackal buys its units on valle
   }
 });
 
-test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no buy outside the loadout, both sides buy and fight, every battle ends`, () => {
+test(`${BATTLES} bot-against-bot battles on valley_02 with mixed loadouts: no buy outside the loadout, both sides buy and fight, every battle ends`, () => {
   const wins = [0, 0, 0], reasons = {};
   let worstGun = 0, mostLeft = 0;
   let length = 0, stalls = 0;
@@ -130,7 +129,6 @@ test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no bu
     const { match, buys, refusedLoadout, drivers, events, firstGun } = battle(valley, seed, loadouts);
     const name = `battle ${i} (seed ${seed}, ${loadouts.map((l) => l.join('+')).join(' vs ')})`;
     assert.ok(match.result, `${name}: ends`);
-    // #297: at the unit cap of 15 the trained model can fill it with mortars and sit still (#298 replaces the model with a hand-written macro).
     const stalled = match.stats.every((x) => !(x.shots > 0));
     if (stalled) stalls++;
     for (const s of [0, 1]) {
@@ -153,6 +151,6 @@ test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no bu
     reasons[match.result.reason] = (reasons[match.result.reason] ?? 0) + 1;
     length += match.time;
   }
-  assert.ok(stalls <= 2, `${stalls} battles where nobody fired`);
-  console.log(`# loadout battles: side 0 / side 1 / draw ${wins.join(' / ')}, ${JSON.stringify(reasons)}, mean length ${(length / BATTLES).toFixed(0)} s, latest first fighting unit ${worstGun.toFixed(0)} s (at most ${FIRST_GUN}), most money left below the unit cap ${Math.round(mostLeft)} (under ${IDLE})`);
+  assert.equal(stalls, 0, `${stalls} battles where nobody fired`);
+  console.log(`# loadout battles:  side 0 / side 1 / draw ${wins.join(' / ')}, ${JSON.stringify(reasons)}, mean length ${(length / BATTLES).toFixed(0)} s, latest first fighting unit ${worstGun.toFixed(0)} s (at most ${FIRST_GUN}), most money left below the unit cap ${Math.round(mostLeft)} (under ${IDLE})`);
 });

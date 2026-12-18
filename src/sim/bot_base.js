@@ -10,8 +10,8 @@
 // whenever buildings stand without power (issue #298: the HQ's 2 feed both extensions, so the first Plant comes with the first turret). One that fell is wanted again at once, on
 // another place (its ruin stays). New places keep clear of enemy guns seen lately.
 // Saving: the price of what it cannot do without (the wheeled extension; a tracked extension or a Plant that fell) is kept back whole.
-// With a loadout (issue #271, match.loadouts) it builds the wheeled extension and the tracked extension only when the loadout has a unit made there; with no unit from the
-// wheeled extension (or only the scout) the tracked extension comes at once, first, and is kept back whole. For the tracked extension, the
+// With a loadout (issue #271, match.loadouts) it builds only the extensions that make a unit of it: first, at once and kept back whole, the
+// cheapest one that makes a kind of its buying mix (#298, bot_macro.js mixOf), then the other. For the second extension, the
 // first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
 // all of that goes to units, and while there is no place for the building nothing is kept.
 
@@ -21,6 +21,7 @@ import { RULES } from './rules.js';
 import { capCount, finishedOf, placeTerms } from './structures.js';
 import { makesAt } from './loadout.js';
 import { KINDS } from './kinds.js';
+import { mixOf } from './bot_macro.js';
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
 const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the tracked extension at the latest: before that, as soon as a first gun unit is bought
@@ -58,28 +59,32 @@ export function baseRules(match, side, { now, state, placing, calm, hurtAt, canT
 /** The kind the side builds next, or null. */
 function wanted(match, side, now, state) {
   const has = (kind) => capCount(match.structures, side, kind) > 0;
-  // Issue #271: with a loadout only the buildings that make one of its units; when the wheeled extension makes no fighting unit of it (only the
-  // scout, or nothing), the tracked extension comes first and at once.
-  const loadout = match.loadouts?.[side] ?? null, ws = makesAt(loadout, 'extWheeled'), tw = makesAt(loadout, 'extTracked');
+  // Issue #271, #298: only the extensions that make a unit of its loadout. First, at once, the cheapest one that makes a kind of its buying mix
+  // (bot_macro.js mixOf); a second one of the mix once the first stands and it has a fighting unit (or from TANK_WORKS_AT); one that makes
+  // only kinds outside the mix (the scout, the Viper, the Kestrel...) after that.
+  const loadout = match.loadouts?.[side] ?? null;
   const power = powerOf(match.structures.filter((s) => s.side === side), { promised: true }).nets[0], short = !power || power.made - power.used < RULES.power.use; // a rising Plant counts
   const need = (kind) => (short ? 'plant' : kind); // issue #298: a Plant only when the next building needs power the side has not got
-  if (tw && !has('extTracked') && !fightsAt(loadout, 'extWheeled')) return need('extTracked');
-  if (ws && !has('extWheeled') && (state.armed || fightsAt(loadout, 'extWheeled'))) return need('extWheeled'); // only the scout there: once it has a fighting unit
-  if (tw && !has('extTracked')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'extWheeled') ? need('extTracked') : null;
+  const [first, ...rest] = mixExtensions(loadout), later = state.armed || now >= TANK_WORKS_AT;
+  if (first && !has(first)) return need(first);
+  for (const b of rest) if (!has(b)) return later && finishedOf(match, side, first) ? need(b) : null;
+  for (const b of EXTENSION_KINDS) if (!has(b) && makesAt(loadout, b) && !rest.includes(b) && b !== first) return now >= TANK_WORKS_AT ? need(b) : null; // nothing of the mix there: not before TANK_WORKS_AT
   if (power && power.made < power.used) return 'plant'; // buildings stand without power (a Plant fell): a new one
   const turrets = capCount(match.structures, side, 'gunTurret');
   return turrets < Math.min(TURRETS_MAX, state.raids) ? need('gunTurret') : null;
 }
 
-/** Issue #271: whether `loadout` (null: every unit) has a fighting unit made at `building` : not the scout (as `armed`). */
-const fightsAt = (loadout, building) => !loadout || loadout.some((k) => KINDS[k].buyAt === building && k !== 'buggy');
-/** Issue #271: the tracked extension is the only building that makes a fighting unit of the side's loadout: it cannot do without it. */
-const onlyMaker = (match, side, kind) => { const l = match.loadouts?.[side] ?? null; return kind === 'extTracked' && !!l && !fightsAt(l, 'extWheeled') && makesAt(l, 'extTracked'); };
+const EXTENSION_KINDS = ['extWheeled', 'extTracked'];
+/** The HQ extensions that make a kind of the buying mix of `loadout` (null: every unit), the cheapest first (#298). */
+const mixExtensions = (loadout) => {
+  const at = new Set(mixOf(loadout).map(([k]) => KINDS[k].buyAt));
+  return EXTENSION_KINDS.filter((b) => at.has(b)).sort((a, b) => RULES.structure[a].cost - RULES.structure[b].cost);
+};
 
 /** The money kept back for `kind`, wanted since `state.since` (see the header); `calm`: no enemy near its base lately. */
 function saved(match, side, kind, state, now, calm) {
   const { cost } = placeTerms(match, side, kind);
-  if (kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret' || onlyMaker(match, side, kind)) return cost;
+  if (kind === mixExtensions(match.loadouts?.[side] ?? null)[0] || kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret') return cost; // the first maker of its mix: it cannot do without it
   if (!calm) { state.since = Math.max(state.since, now - (state.kept / Math.max(1, incomeAt(now) * SAVE_SHARE))); return 0; } // units first; what was saved counts again after it
   return state.kept = Math.min(cost, Math.round((now - state.since) * incomeAt(now) * SAVE_SHARE));
 }
