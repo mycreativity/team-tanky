@@ -23,7 +23,7 @@ export function view(state) {
   return {
     empty: false,
     name: player.name, rank, rankName: rankInfo(rank).name, figure: rankInfo(rank).figure,
-    rp, bar, top, known, toNext: top || nextPoints === null ? null : Math.max(0, nextPoints - rp), due: !top && nextPoints !== null && rp >= nextPoints, nextName: top ? null : rankInfo(rank + 1).name,
+    rp, bar, top, known, toNext: top ? 0 : nextPoints === null ? null : Math.max(0, nextPoints - rp), due: !top && nextPoints !== null && rp >= nextPoints, nextName: top ? null : rankInfo(rank + 1).name,
     ladder: RANKS.map((r) => ({ id: r.id, name: r.name, portrait: r.portrait, points: pointsOf(catalog, r.id), state: r.id < rank ? 'passed' : r.id === rank ? 'current' : 'locked' })),
     numbers: [
       { id: 'battles', label: 'Battles', value: stats.battles ?? 0 },
