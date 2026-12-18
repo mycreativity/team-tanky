@@ -266,18 +266,21 @@ function makeTrip({ root, store, stage, router, toast }) {
   const top = () => router.current?.route;
   const ui = {
     search: () => router.dialog('search'),
-    closeSearch() { if (top() === 'search') router.back(); },
+    closeSearch() { fader.classList.remove('is-on'); if (top() === 'search') router.back(); },
     horn: () => playHorn(audio()),
+    async fade() { if (!calmNow()) { fader.classList.add('is-on'); await wait(FADE_MS); } }, // J06 and its Cancel stay under it (trip.js)
     async versus(battle) {
-      const calm = calmNow();
-      if (!calm) { fader.classList.add('is-on'); await wait(FADE_MS); }
       warmSteel(); // J08j's pictures, while the connection is there
-      await router.replace('versus', { battle, progress: () => trip.progress() });
+      if (top() === 'search') router.back(); // J06 goes (it answers null: J07 is shown, so that is no Cancel)
+      // A step above the hangar, not in its place: back on J07 comes to versus.js back(), which keeps the step, so back does nothing here
+      // (at depth 0 the browser's back would leave the page). router.home() takes it away with the battle.
+      await router.open('versus', { battle, progress: () => trip.progress() });
       stage.suspend(); // J07 covers it: the hangar frees its target and its lod0 models for the battle, and gives the canvas up
       away = true;
       fader.classList.remove('is-on');
     },
     home() {
+      fader.classList.remove('is-on');
       router.home();
       if (!away) return;
       away = false;

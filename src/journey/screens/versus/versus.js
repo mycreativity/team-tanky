@@ -1,5 +1,5 @@
 // J07, you against them (#279): over the valley from above, the two figures, names, ranks and stickers, the real loading bar, a tip, and the
-// countdown in the middle. trip.js opens it in place of the hangar (router.replace) and leaves it when the battle takes the screen.
+// countdown in the middle. app.js opens it as a step above the hangar (router.open, after J06 fades) and router.home() takes it away after the battle.
 // params: {battle: {id, me, foe, level}, progress() -> 0..1}; made-up pictures: {still: true, progress: n, count: n}.
 // The stickers are those the battle shows: the server's looks after #275's clash rule, from `found` (model.js lookOf); else the person's own.
 
@@ -57,7 +57,7 @@ export default {
       el,
       mount() { draw(); if (!params.still) timer = setInterval(() => draw(), TICK_MS); },
       refresh: draw,
-      back: () => true, // no way back from here: the battle is on its way (Cancel was on J06)
+      back: () => true, // no way back from here: the battle is on its way (Cancel was on J06). The router keeps the step: back and Escape do nothing
       unmount() { clearInterval(timer); },
     };
   },
