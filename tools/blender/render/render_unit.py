@@ -58,6 +58,8 @@ def parse():
     ap.add_argument("--masts", type=float, default=None, help="the Bat (jammer, #264): its masts up 0..1 (jammer.py STEPS); or --rise/--lean in degrees")
     ap.add_argument("--rise", type=float, default=None, help="the Bat: its masts up by this many degrees (0..82)")
     ap.add_argument("--lean", type=float, default=None, help="the Bat: its masts leaning out by this many degrees (0..15)")
+    ap.add_argument("--az", type=float, default=None, help="sky: the shot's azimuth in degrees, overriding its own (0 = from the front, 90 = from the left)")
+    ap.add_argument("--el", type=float, default=None, help="sky: the shot's elevation in degrees, overriding its own")
     ap.add_argument("--camo", action="store_true", help="the side's camo tones for a kind src/ui/sides.js does not list yet (the Bat until its rules)")
     ap.add_argument("--mode", choices=["sky", "hangar"], default="sky")
     ap.add_argument("--side", type=int, choices=[0, 1], default=0)
@@ -490,6 +492,7 @@ def render_sky():
     print("BODY BOX", tuple(round(v, 2) for v in box[0]), tuple(round(v, 2) for v in box[1]))
     for name in ARGS.shots:
         az, el, lens, fstop, turret, gun, fill, centre, size = SHOT[name]
+        az, el = az if ARGS.az is None else ARGS.az, el if ARGS.el is None else ARGS.el
         set_pose(turret, gun)
         pos, look = fit_camera(box, az, el, lens, fill, centre, size, RES)
         cam.location, target.location = pos, look

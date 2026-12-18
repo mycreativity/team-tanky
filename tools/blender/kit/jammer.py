@@ -95,12 +95,29 @@ TONES = {
     "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
 }
 
+def upright(tone, ao_lo=0.45):
+    """Paint for the masts: as tanks.paint without the darker undersides and the grime low down: standing, a folded mast's underside faces
+    forward, and it is always high up."""
+    def sh(c):
+        return mul3(tone, kit.lerp(ao_lo, 1.04, kit.smooth(0.08, 0.6, c.ao)))
+    return sh
+
+
+def upright_metal(tone, ao_lo=0.5):
+    def sh(c):
+        return mul3(tone, kit.lerp(ao_lo, 1.06, kit.smooth(0.08, 0.6, c.ao)))
+    return sh
+
+
+MOVER_TONES = dict(TONES, army=upright(tanks.NEUTRAL), army2=upright(mul3(tanks.NEUTRAL, 0.9)), accent=upright(hexc("#e6e6e6"), 0.6),
+                   steel=upright_metal(tanks.METAL), dark=upright_metal(hexc("#1f2122"), 0.7), coil=upright_metal(hexc("#4f3626")))
+
 # camouflage in bands as the Mantis and the Viper. The seed: candidates from a search over seeds 1-200 (area-weighted zone shares on the painted
 # faces that get texels, all three levels, near the bands' 45 / 35 / 20 %), then measured by tests/tanks_kit.test.js: 14 gives 47 / 33 / 21 %
-# near, 44 / 36 / 21 medium and 45 / 30 / 25 far (the Mantis' 71 left the medium model's third tone on 6 %). Registered here, not in the
-# shared lists, so the Viper's and the Kestrel's branches merge round it.
+# near, 44 / 36 / 21 medium and 45 / 30 / 25 far (the Mantis' 71 left the medium model's third tone on 6 %). Registered here, not in
+# paint_mask.CAMO, so the Viper's and the Kestrel's branches merge round it.
 paint_mask.CAMO[KIND] = {"style": "bands", "cell": 1.9, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 14, "turn": (0.55, 0.2, -0.12)}
-tanks.CAMO_KINDS.add(KIND)  # the check tints and the buy picture use the camo tones (src/ui/sides.js CAMO_KINDS must list 'jammer' too)
+assert KIND in tanks.CAMO_KINDS  # set in tanks.CAMO_KINDS itself (tools/check_unit.mjs reads it); src/ui/sides.js CAMO_KINDS must list 'jammer' too
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +143,7 @@ def place(geo, node, lod):
             if mirrored:
                 b, c = c, b
             if (geo.v[ids[b]] - geo.v[ids[a]]).cross(geo.v[ids[c]] - geo.v[ids[a]]).length > 1e-7:
-                geo.tri(ids[a], ids[b], ids[c], TONES[tone], "smooth")  # Sculta splits the vertices along its sharp edges
+                geo.tri(ids[a], ids[b], ids[c], (MOVER_TONES if node in MOVERS else TONES)[tone], "smooth")  # Sculta splits the vertices along its sharp edges
     return geo
 
 
@@ -277,7 +294,7 @@ def _marks(p, n, part, texel):
     side, top, front = abs(n.y) > 0.6, n.z > 0.7, n.x > 0.6
     if part == 0 and -3.6 < x < 1.62 and 1.28 < z < 3.52 and (abs(y) > 1.2 or z > 3.37 or n.x < -0.6 or (n.x > 0.6 and x > 1.55)):
         return _shelter(x, y, z, n, w, b)
-    if part == 0 and 1.6 < x < 2.12 and z > 2.2:  # the cooling unit: two fans and a grille on its front, louvres on its sides
+    if part == 0 and 1.6 < x < 2.12 and 2.2 < z < 3.15:  # the cooling unit: two fans and a grille on its front, louvres on its sides
         if front:
             for c in (0.32, -0.32):
                 d = math.hypot(y - c, z - 2.66)
@@ -290,7 +307,7 @@ def _marks(p, n, part, texel):
         if side and 2.35 < z < 2.95:
             return SLAT_G if ((z - 2.35) / 0.07) % 1.0 < 0.45 else NONE_G
         return NONE_G
-    if part == 0 and x > 2.15 and z > 1.1:  # the cab: doors, window frames, the windscreen's pillar, the roof's seams
+    if part == 0 and x > 2.15 and 1.1 < z < 2.7:  # the cab: doors, window frames, the windscreen's pillar, the roof's seams
         if side:
             if _rect(x, z, 2.28, 3.08, 1.2, 2.44, w) or (abs(x - 3.08) < w / 2 and z < 2.44):
                 return LINE_G
