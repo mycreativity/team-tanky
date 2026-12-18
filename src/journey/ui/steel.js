@@ -1,7 +1,7 @@
 // The steel of the journey (#267): plates, the square buttons, the block with the parts and the player, the hazard bay. Style: ui.css.
 // `state` ('is-pressed', 'is-focus', 'is-selected') holds a state still on ?kit; `disabled` is the real one.
 
-import { h, cx, glyph, grouped } from './dom.js';
+import { h, cx, glyph, rankGlyph, grouped } from './dom.js';
 import { icon } from '../../ui/icons.js';
 import { rankInfo } from '../data/ranks.js';
 
@@ -55,7 +55,7 @@ export function profilePlate({ name, rank, rp, onTap = null, disabled = false, s
   return h('button', { type: 'button', class: cx('profile-plate', state), disabled, onclick: onTap, 'aria-label': `${name}, ${r.name}, ${grouped(rp)} rank points` },
     art(), h('span', { class: 'plate-face' },
       h('span', { class: 'profile-face' }, h('img', { src: r.portrait, alt: '' })),
-      h('span', { class: 'profile-words' }, h('span', { class: 'profile-name', style: `--name-size: ${nameSize(name)}px` }, name), h('span', { class: 'profile-rank' }, glyph('rank', 16), `${r.name} · ${grouped(rp)} RP`)),
+      h('span', { class: 'profile-words' }, h('span', { class: 'profile-name', style: `--name-size: ${nameSize(name)}px` }, name), h('span', { class: 'profile-rank' }, rankGlyph(rank, 16), `${r.name} · ${grouped(rp)} RP`)),
       glyph('next', 24)));
 }
 
