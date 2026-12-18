@@ -16,15 +16,25 @@ export function view(state) {
     empty: null, offline,
     name: player.name, rank: player.rank, rankName: rankInfo(player.rank).name, figure: rankInfo(player.rank).figure, rp: player.rp, parts: player.parts,
     newLoadout: !!player.news?.loadout, newLook: !!player.news?.look,
-    battle: { disabled: offline, busy: busy === 'search' },
+    battle: { disabled: offline, busy: busy === 'search' }, loadout: { disabled: offline }, look: { disabled: offline },
   };
 }
 
-/** What a tap does: {open: route, seen?: 'loadout' | 'look'} or {battle: true}; null when nothing happens. */
+/** What a grey button says when it is tapped. */
+export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
+
+/** The buttons whose screens change things on the server: without it they are grey, and a tap says why. */
+export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look']);
+
+/**
+ * What a tap does: {open: route, seen?: 'loadout' | 'look'}, {battle: true} or {say: 'offline' | 'maintenance'} (grey: the screen tells
+ * why); null when nothing happens.
+ */
 export function tap(state, what) {
   const v = view(state);
-  if (what === 'battle') return v.offline || v.battle?.busy ? null : { battle: true };
   if (v.empty) return what === 'menu' ? { open: 'settings' } : null;
+  if (NEEDS_SERVER.includes(what) && v.offline) return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
+  if (what === 'battle') return v.battle?.busy ? null : { battle: true };
   const route = { menu: 'settings', profile: 'profile', loadout: 'loadout', look: 'look' }[what];
   if (!route) return null;
   const seen = (what === 'loadout' && v.newLoadout) || (what === 'look' && v.newLook) ? what : null;
@@ -44,3 +54,18 @@ export function stageOf(player, last = null) {
   const parked = (player?.loadout ?? []).filter((k) => k && isKind(k) && k !== kind).slice(0, PARKED_MAX);
   return { kind, parked, look: { sticker: player?.sticker ?? null, camo: player?.camo ?? null } };
 }
+
+/**
+ * Whether a unit drives in (J03d): the first time the hangar shows on this page and after a battle; coming back from a menu it stands.
+ * With reduced motion it always stands.
+ */
+export function createArrival() {
+  let arrived = false;
+  return {
+    /** The first time the hangar puts a unit on the turntable. */
+    first(calm = false) { const by = arrived || calm ? 'stand' : 'drive'; arrived = true; return by; },
+    /** The hangar again after a battle. */
+    afterBattle(calm = false) { arrived = true; return calm ? 'stand' : 'drive'; },
+  };
+}
+export const arrival = createArrival();

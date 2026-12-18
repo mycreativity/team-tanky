@@ -43,8 +43,8 @@ export function rowsOf(tab, env) {
   ];
 }
 
-/** The version line: the deployed commit (version.txt), 'dev' on a laptop. */
-export const versionLine = (text) => `Version ${String(text ?? 'dev').trim().slice(0, 7) || 'dev'}`;
+/** The version line: 'Version ' and the short hash of the deployed commit (version.txt, 7 characters); 'dev' on a laptop or when the file is no hash. */
+export const versionLine = (text) => { const hash = String(text ?? '').trim(); return `Version ${/^[0-9a-f]{7,40}$/i.test(hash) ? hash.slice(0, 7) : 'dev'}`; };
 
 /** The address that opens the old game: ?journey=0 is read and remembered by the switch in index.html. */
 export function oldGameUrl(href) {

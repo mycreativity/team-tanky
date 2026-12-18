@@ -1,7 +1,7 @@
 // The hangar's and the settings sheet's models (#274): what is shown, what a tap does, what the stage is told. No DOM.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { view, tap, turntableUnit, stageOf, PARKED_MAX } from '../src/journey/screens/hangar/model.js';
+import { view, tap, turntableUnit, stageOf, createArrival, NEEDS_SERVER, PARKED_MAX } from '../src/journey/screens/hangar/model.js';
 import { rowsOf, TABS, versionLine, oldGameUrl, presetUrl } from '../src/journey/screens/settings/model.js';
 import { STATES, ROOKIE, COMMANDER } from '../src/journey/debug/states.js';
 import { nameSize } from '../src/journey/ui/steel.js';
@@ -33,13 +33,17 @@ test('every button of J03a opens something', () => {
   assert.equal(tap(online(ROOKIE), 'nonsense'), null);
 });
 
-test('without the server Into battle is grey and does nothing; the rest still opens', () => {
-  for (const conn of ['offline', 'maintenance', 'connecting']) {
+test('without the server the buttons that change things are grey and say why; the profile and the menu still open', () => {
+  for (const [conn, say] of [['offline', 'offline'], ['connecting', 'offline'], ['maintenance', 'maintenance']]) {
     const s = online(COMMANDER, { conn });
-    assert.equal(view(s).battle.disabled, true);
-    assert.equal(tap(s, 'battle'), null);
-    assert.equal(tap(s, 'loadout').open, 'loadout');
+    const v = view(s);
+    assert.deepEqual([v.battle.disabled, v.loadout.disabled, v.look.disabled], [true, true, true]);
+    for (const what of NEEDS_SERVER) assert.deepEqual(tap(s, what), { say }, `${conn} ${what}`);
+    assert.equal(tap(s, 'profile').open, 'profile');
+    assert.equal(tap(s, 'menu').open, 'settings');
   }
+  const on = view(online(COMMANDER));
+  assert.deepEqual([on.battle.disabled, on.loadout.disabled, on.look.disabled], [false, false, false]);
 });
 
 test('a search that waits answers no second tap', () => {
@@ -77,8 +81,8 @@ test('the stage gets the rest of the loadout in bay order, at most four, and the
 });
 
 test('a long name gets smaller letters, 16 characters fit', () => {
-  assert.equal(nameSize('Marten'), 25);
-  assert.ok(nameSize('Marten_Steenweg1') < 25);
+  assert.equal(nameSize('Marten'), 24);
+  assert.ok(nameSize('Marten_Steenweg1') < 24);
   assert.ok(nameSize('Marten_Steenweg1') * 0.54 * 16 <= 160.5);
 });
 
@@ -122,9 +126,23 @@ test('settings: the way back to the old game is in the Game tab', () => assert.o
 test('settings: the version line and the addresses', () => {
   assert.equal(versionLine('5f062f3f1e2d3c4b\n'), 'Version 5f062f3');
   assert.equal(versionLine('dev'), 'Version dev');
+  assert.equal(versionLine('unknown'), 'Version dev');
+  assert.equal(versionLine('<!doctype html>'), 'Version dev');
   assert.equal(versionLine(''), 'Version dev');
   assert.equal(oldGameUrl('http://x/?journey=1&screen=J03a&insets=0,0,0,0&debug'), 'http://x/?debug=&journey=0');
   assert.equal(presetUrl('http://x/?q=a&preset=low', 'high', true), 'http://x/');
   assert.equal(presetUrl('http://x/?q=a', 'high', false), 'http://x/?preset=high');
   assert.equal(presetUrl('http://x/?preset=low', 'auto', true), 'http://x/');
+});
+
+test('the drive-in: the first time on the page and after a battle, never from a menu, never with reduced motion', () => {
+  const a = createArrival();
+  assert.equal(a.first(), 'drive'); // the app starts
+  assert.equal(a.first(), 'stand'); // the hangar is shown again, from a menu
+  assert.equal(a.afterBattle(), 'drive');
+  assert.equal(a.first(), 'stand');
+  assert.equal(a.afterBattle(true), 'stand'); // reduced motion
+  const b = createArrival();
+  assert.equal(b.first(true), 'stand');
+  assert.equal(b.first(), 'stand'); // the page has had its arrival, calm or not
 });

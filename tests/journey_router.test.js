@@ -261,3 +261,19 @@ test('every screen is unmounted once', async () => {
   assert.equal(log.filter((l) => l.startsWith('mount loadout')).length, 20);
   assert.equal(log.filter((l) => l === 'unmount loadout').length, 20);
 });
+
+test('one navigation at a time: a tap on another screen while one is loading is ignored (#274)', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { router, history } = setup({ load: async (route) => { if (route === 'loadout') await gate; return { route, kind: 'screen', create: () => ({ el: route }) }; } });
+  await router.start('hangar');
+  const first = router.open('loadout');
+  assert.equal(await router.open('look'), false, 'taps on other buttons while it loads do nothing');
+  const again = router.open('loadout'); // the same one: the same answer
+  release();
+  assert.equal(await first, true);
+  assert.equal(await again, true);
+  assert.deepEqual(router.stack, ['hangar', 'loadout']);
+  assert.equal(history.length, 2, 'one history entry');
+  assert.equal(await router.open('look'), true, 'after it is up the next opens');
+});

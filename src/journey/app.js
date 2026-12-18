@@ -13,7 +13,7 @@ import { createRouter } from './router.js';
 import { createView } from './view.js';
 import { createHost } from './host.js';
 import { SCREENS } from './screens/index.js';
-import { turntableUnit, TURNTABLE_KEY } from './screens/hangar/model.js';
+import { turntableUnit, arrival, TURNTABLE_KEY } from './screens/hangar/model.js';
 import { pickStage } from './stage/index.js';
 import { h, strip, createToast } from './ui/index.js';
 import * as ui from './ui/index.js';
@@ -51,6 +51,7 @@ html.dataset.scene = 'hangar';
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 params.get('insets')?.split(',').map(Number).forEach((px, i) => { if (Number.isFinite(px) && i < 4) html.style.setProperty(`--safe-${'trbl'[i]}`, `${px}px`); });
 
+let root0 = null; // #journey
 let host = null, loading = null; // made for the first battle
 let fighting = false;
 let sound = null; // the one AudioContext: the first tap unlocks it (so the drive-in after J02b is heard); the battle gets the same one
@@ -112,6 +113,7 @@ function style(href) {
   return css.get(href);
 }
 const lastOnTurntable = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
+const calmNow = () => root0?.classList.contains('is-reduced') || !!matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const here = (path) => new URL(path, import.meta.url).href;
 
 const loadingEl = document.getElementById('loading');
@@ -137,6 +139,7 @@ async function boot() {
   const root = h('div', { id: 'journey', 'data-journey-ui': '', class: params.get('reduced') === '1' ? 'is-reduced' : null },
     h('div', { class: 'j-stage' }), h('div', { class: 'j-screens' }), h('div', { class: 'j-over' }), h('div', { class: 'j-notes' }));
   document.body.append(root);
+  root0 = root;
 
 
   const store = made ? createStore({ initial: made.state }) : createStore({ storage });
@@ -224,7 +227,7 @@ function makeHost({ stage, store }) {
     onRestart: () => renew(false), onOutdated: () => renew(true),
     onResult: () => setTimeout(() => host.battle.play.leave(), AFTER_RESULT_MS),
   });
-  host.back = () => { host.park(); stage.resume(); stage.show(turntableUnit(store.get().player, lastOnTurntable()), { by: 'drive' }); }; // the hangar again: the unit drives in (J03d)
+  host.back = () => { host.park(); stage.resume(); stage.show(turntableUnit(store.get().player, lastOnTurntable()), { by: arrival.afterBattle(calmNow()) }); }; // the hangar again: the unit drives in (J03d)
   return host;
 }
 
