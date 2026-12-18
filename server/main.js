@@ -274,7 +274,7 @@ export async function startServer({
 
   // Every publish is logged: what changed, the note, the time and the address it came from (#270).
   const published = (what) => (v, req) => log(`${what} published: version ${v.id} at ${v.time} from ${addressOf(req)}: ${JSON.stringify(v.diff)}${v.note ? ` (note: ${JSON.stringify(v.note)})` : ''}`);
-  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: published('rules') };
+  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: (v, req) => { published('rules')(v, req); journey.rulesPublished(); } }; // #277: the pages in a hangar get them at once
   const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v, req) => { published('progress')(v, req); progress.published(); } };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const server = http.createServer((req, res) => {

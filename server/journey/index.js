@@ -132,6 +132,8 @@ export function createJourney({
       return true;
     },
     close(conn) { conns.delete(conn); manager?.close(conn); },
+    /** After a publish of the rules in /admin (#277): the new rules to every page in a hangar; a battle keeps its room's version. */
+    rulesPublished() { const info = rules(); if (info) for (const conn of conns.keys()) send(conn, { type: 'rules', rules: info }); },
     /** The battles (manager.js), or null. */
     battles: manager,
     push,

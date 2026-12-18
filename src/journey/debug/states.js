@@ -79,7 +79,33 @@ const CROWD = crowd();
 const saves = (state) => { let p = state.player; return { 'loadout.set': ({ loadout }) => { p = { ...p, rev: p.rev + 1, loadout }; return { ok: true, player: p }; } }; };
 const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 
+// The unit page (#277). The new player of J04a about ten battles later (rank 2), with the units of the design's row of nine: the Heron, the
+// Mantis and the Rhino are made-up (DESIGN_UNITS). `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
+const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
+const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
+const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: LOADOUT_CATALOG, conn });
+const BOUGHT = { units: [...STARTERS, 'heavy'], parts: 200 };
+const buys = (state) => {
+  let p = state.player; // one player for both asks, as the server keeps it
+  return {
+    'unit.buy': ({ kind }) => { p = { ...p, rev: p.rev + 1, parts: p.parts - (LOADOUT_CATALOG.prices[kind] ?? 0), units: [...p.units, kind] }; return { ok: true, player: p }; },
+    'loadout.set': ({ loadout }) => { p = { ...p, rev: p.rev + 1, loadout }; return { ok: true, player: p }; },
+  };
+};
+const unitCode = (kind, over = {}, params = {}, extra = {}) => { const state = unitState(over, extra.conn); return { route: 'unit', params: { units: DESIGN_UNITS, kind, ...params }, state, answers: buys(state), stage: { look: ANCHOR, ...extra.stage }, ...(extra.over && { over: extra.over }) }; };
 export const STATES = {
+  J04e: unitCode('heavy'),
+  J04f: unitCode('heavy', BOUGHT, { tab: 'field' }),
+  J04g: unitCode('mortar', BOUGHT, { tab: 'field', angle: 145 }, { stage: { show: 'mortar', angle: 145 } }),
+  'J04g-last': unitCode('mortar', { ...BOUGHT, loadout: row(['mortar']) }), // the last unit: Remove is grey
+  J04h: unitCode('mortar', BOUGHT, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
+  J04i: unitCode('artillery', { parts: 0 }),
+  J04j: { route: 'unit_texts', params: { units: DESIGN_UNITS }, state: unitState({}) },
+  J04k: unitCode('heavy', {}, {}, { over: { route: 'unit_buy', params: { kind: 'heavy', units: DESIGN_UNITS } } }),
+  J04l: unitCode('heavy', { parts: 640 }),
+  'J04e-offline': unitCode('heavy', {}, {}, { conn: 'offline' }),
+  'J04f-full': unitCode('heavy', { ...BOUGHT, loadout: ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'rhino'], units: [...STARTERS, 'heavy', 'artillery', 'rhino'] }), // Put in loadout with a full rack: J04m
+  S3: unitCode('mortar', BOUGHT, { tab: 'field', angle: 145 }, { stage: { show: 'mortar', angle: 145 } }), // with &insets=0,59,21,59
   J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE, { catalog: LOADOUT_CATALOG }) }),
   J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(SAME_ROW) }),
   J04c: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }),

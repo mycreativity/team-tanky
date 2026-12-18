@@ -24,6 +24,7 @@
   --j-track: #1a1b1d;                             /* the empty part of the opening's bar */
   --j-tank-off: #7a8088;                        /* the grey tank of a unit without a picture, an unlit level bar */
   --j-good: #7ddc8c;
+  --j-watch: #f08a6e;                          /* the heading Watch out on the unit page (J04f) */
   --j-faint: #6c6b6f;                           /* the least words of the opening */
   --j-ink: #101112;                             /* words on yellow and on bone */
   --j-dim: #a3a29e;                             /* second-rank words on a panel */

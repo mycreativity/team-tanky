@@ -33,9 +33,11 @@ export default {
     }
 
     /** The player's loadout and look onto the stage. The unit on the turntable changes only when it has to. */
+    let stale = false; // the player changed while another screen was on top: the stage is told when the hangar shows again
     function stageNow() {
       const { player } = store.get();
       if (!player || !stage) return;
+      if (el.hidden) { stale = true; return; } // the unit page (#277) has the turntable now; it puts the hangar's unit back when it goes
       const next = stageOf(player, last());
       const key = JSON.stringify(next);
       if (key === JSON.stringify(shown)) return;
@@ -88,6 +90,7 @@ export default {
       },
       unmount() { for (const off of offs.splice(0)) off(); },
       refresh(state) {
+        if (stale && !el.hidden) { stale = false; stageNow(); }
         const v = view(state);
         if (v.empty) { if (mode !== v.empty) none(v); return; }
         if (mode !== 'player') make(v, state);

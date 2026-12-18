@@ -59,6 +59,8 @@ export function createActions({ store, link, onError = () => {} }) {
     setName: (name) => waiting('name', 'name.set', { name }),
     setupDone: (what) => waiting('setup', 'setup.done', { what }),
     buy: (kind) => waiting(`buy:${kind}`, 'unit.buy', { kind }),
+    /** The server's player again (after an answer that never came: did it go through?). */
+    refreshPlayer: async () => { const answer = await ask('player.get', {}); if (answer.ok && answer.player) store.setPlayer(answer.player); return answer; },
     search: (vs = 'any') => waiting('search', 'search.start', { vs }),
     stopSearch: () => waiting('search', 'search.stop', {}),
   };
