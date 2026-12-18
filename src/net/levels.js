@@ -1,7 +1,7 @@
 // The levels a match can be played on, shared by the server (server/main.js loads them all at
 // start), the protocol (a Play's `level` must be one of them) and the Play overlay (a choice
-// row only when there are two or more). The one level is valley_01 (#221, owner, 17 December
-// 2026); island_01 to island_04 left the game (their folders stay in levels/), so any other
+// row only when there are two or more). The one level is valley_02 (#293, owner, 18 December
+// 2026); island_01 to island_04 and valley_01 left the game (their folders stay in levels/), so any other
 // level a Play, a hello or a stored 'tanky.level' names is not one of them and falls back to
 // DEFAULT_LEVEL, with no error. Today's lobby (server/lobby.js, the battle page alone) starts the
 // match on the level its first player asks for; the journey's battles are on DEFAULT_LEVEL.
@@ -17,11 +17,11 @@
 // one more picture, and the server's level list (server/main.js loads LEVELS).
 
 export const LEVELS = [
-  { name: 'valley_01', label: 'Small', title: 'Dry River', blurb: 'One valley, three roads. Grass in the west, desert in the east.' },
+  { name: 'valley_02', label: 'Small', title: 'Rock Valley', blurb: 'A small valley between rock walls. One rock in the middle, a way round it on either side.' },
 ];
-export const DEFAULT_LEVEL = 'valley_01'; // Small
-/** Levels that left the choice (#221): their folders stay, but only a sandbox or debug page opens them by ?level. */
-export const RETIRED_LEVELS = ['island_01', 'island_02', 'island_03', 'island_04'];
+export const DEFAULT_LEVEL = 'valley_02'; // Small
+/** Levels that left the choice (#221, #293): their folders stay, but only a sandbox or debug page opens them by ?level. */
+export const RETIRED_LEVELS = ['island_01', 'island_02', 'island_03', 'island_04', 'valley_01'];
 export const LEVEL_KEY = 'tanky.level';
 
 /** The level's picture from above (tools/level_pictures.mjs), as a page-relative address. */
@@ -62,7 +62,7 @@ export function writeLevelChoice(storage, name) {
 
 /**
  * The level folder the page opens: ?level when given (any folder, for the sandbox and tests; a
- * retired level (island_01 to island_04) only on a ?sandbox or ?debug page, so an old bookmark
+ * retired level (island_01 to island_04, valley_01) only on a ?sandbox or ?debug page, so an old bookmark
  * of the online page opens the valley); else the sandbox's own default; else the device's last
  * choice; else DEFAULT_LEVEL.
  */

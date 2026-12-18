@@ -2,8 +2,9 @@
 //
 // The yaw is the camera's rotation.y: at 0 it looks along -Z. On the ground, forward is (-sin yaw, -cos yaw) and
 // screen right (cos yaw, -sin yaw), so looking along +X is -PI / 2. A level whose level.json says "camera": "behind"
-// is seen from behind the own start towards the other one; every other level along -Z by both sides. The camera never
-// turns freely: the yaw is a quarter turn that the level and the played side fix.
+// is seen from behind the own start towards the other one, along whichever axis the two starts lie on (west-east on
+// valley_01, south-north on valley_02, #293); every other level along -Z by both sides. The camera never turns freely:
+// the yaw is a quarter turn that the level and the played side fix.
 
 import { baseOf } from '../sim/match.js';
 
@@ -16,6 +17,18 @@ export function viewYaw(level, side) {
   const own = baseOf(level, s), other = baseOf(level, 1 - s);
   if (!own || !other) return 0;
   return Math.round(Math.atan2(own.x - other.x, own.z - other.z) / QUARTER) * QUARTER;
+}
+
+/**
+ * The names of side 0 and side 1 by where their starts lie on the level (the sandbox's side switch): ['West', 'East']
+ * when they lie further apart along x than along z, else ['South', 'North'] (north is -z); either pair in the bases'
+ * order. Without two bases ['West', 'East'].
+ */
+export function sideNames(level) {
+  const a = baseOf(level, 0), b = baseOf(level, 1);
+  if (!a || !b) return ['West', 'East'];
+  if (Math.abs(b.x - a.x) >= Math.abs(b.z - a.z)) return a.x <= b.x ? ['West', 'East'] : ['East', 'West'];
+  return a.z >= b.z ? ['South', 'North'] : ['North', 'South'];
 }
 
 /** sin or cos with the rounding error of a quarter turn taken off (cos(PI / 2) is 6e-17), so those turns are exact. */

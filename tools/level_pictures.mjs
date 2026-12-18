@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS } from '../src/net/levels.js';
+import { viewAxes, viewYaw } from '../src/render/view_yaw.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PICTURE_SIZE = [640, 360]; // CSS px at scale 1: twice the old start screen's island card (gone with #283; levels.js levelPicture)
@@ -39,14 +40,16 @@ const HIDE = `(async () => {
 
 /**
  * The island filling the picture: the level's middle, at 0.9 of its width (most levels have sea round the land).
- * A level with a `field` (the valley, #221) is seen from behind side 0, so the screen's width runs along its depth: the
- * view is the field's middle at 1.3 x the field's depth, which shows the rim on both sides and little haze beyond it.
+ * A level with a `field` (the valleys, #221, #293) is seen from behind side 0 (view_yaw.js), so the screen's width runs
+ * across that view: along z on valley_01, along x on valley_02. The view is the field's middle at 1.3 x the field's extent
+ * that way, which shows the rim on both sides and little haze beyond it.
  */
 function viewOf(name) {
   const l = JSON.parse(fs.readFileSync(path.join(ROOT, 'levels', name, 'level.json'), 'utf8'));
   if (l.field) {
-    const f = l.field;
-    return `${((f.minX + f.maxX) / 2).toFixed(1)},${((f.minZ + f.maxZ) / 2).toFixed(1)},${((f.maxZ - f.minZ) * 1.3).toFixed(1)}`;
+    const f = l.field, { rx } = viewAxes(viewYaw(l, 0));
+    const across = Math.abs(rx) > 0.5 ? f.maxX - f.minX : f.maxZ - f.minZ; // the field's extent along the screen's width
+    return `${((f.minX + f.maxX) / 2).toFixed(1)},${((f.minZ + f.maxZ) / 2).toFixed(1)},${(across * 1.3).toFixed(1)}`;
   }
   const [ox, oz] = l.origin ?? [0, 0], [w, d] = l.size;
   return `${(ox + w / 2).toFixed(1)},${(oz + d / 2).toFixed(1)},${(w * 0.9).toFixed(1)}`;
