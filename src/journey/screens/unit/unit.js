@@ -127,8 +127,7 @@ export default {
       const v = view(store.get(), local, table);
       if (v.empty) return;
       const kind = local.kind;
-      hint.classList.add('is-moving'); // no hint while the lift moves (J04h)
-      stage.show(kind, { by }).then(() => { if (shownKind === kind) hint.classList.remove('is-moving'); }); // not awaited: name and numbers change at once, the model follows
+      stage.show(kind, { by }).then((how) => { if (how === 'missing' && shownKind === kind) moving(false); }); // not awaited: name and numbers change at once, the model follows
       stage.preload([local.kind, v.next.kind, v.prev.kind]);
     }
 
@@ -181,6 +180,7 @@ export default {
       hint.classList.add('is-angle');
       hint.replaceChildren(chevron('prev'), h('span', {}, `${Math.round(((deg % 360) + 360) % 360)}\u00b0`), chevron('next'));
     }
+    const moving = (on) => hint.classList.toggle('is-moving', on); // no hint while the lift moves (J04h): from the stage's 'loading' to its 'ready'
     function hintBack() { angleTimer = 0; hint.classList.remove('is-angle'); hint.replaceChildren(chevron('prev'), h('span', {}, 'Drag to turn'), chevron('next')); }
     turn.addEventListener('pointerdown', () => { dragging = true; clearTimeout(angleTimer); angleTimer = 0; });
     const letGo = () => { if (!dragging) return; dragging = false; clearTimeout(angleTimer); angleTimer = setTimeout(hintBack, ANGLE_MS); };
@@ -191,6 +191,7 @@ export default {
       mount() {
         hintBack();
         draw(store.get());
+        for (const [name, on] of [['loading', true], ['ready', false]]) { const off = stage?.on?.(name, () => moving(on)); if (typeof off === 'function') offs.push(off); }
         showUnit('lift');
         const off = stage?.turnable?.(turn, { onAngle: angleShown });
         if (typeof off === 'function') offs.push(off);
