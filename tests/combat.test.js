@@ -10,6 +10,7 @@ import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttac
 import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
 import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
 import { shovesWreck } from '../src/sim/push.js';
+import { driveNav } from '../src/sim/salvage.js';
 import { damageStructure } from '../src/sim/structures.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
@@ -62,7 +63,7 @@ const STRANDED_LIMIT = 5;
 /**
  * Checks the driving rules after every step of a fight: no two live tanks overlap, no tank
  * comes closer to a wreck than its footprint clearance (wreck radius + TANK_RADIUS), none
- * enters blocked ground from drivable ground (it may find itself on blocked ground only on a
+ * enters blocked ground from drivable ground (the grid it drives on for a unit pushing its way through wrecks, #257; it may find itself on blocked ground only on a
  * cell a wreck of that step has just blocked, and is then off it within STRANDED_LIMIT
  * seconds), none stands still with a path for over 10 s. Returns
  * check(events of the step).
@@ -76,7 +77,9 @@ function watchRules(m, label) {
     const live = m.tanks.filter((t) => t.hp > 0);
     for (const t of live) {
       const where = `${label}: tank ${t.id} at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`;
-      const ok = speedAt(m.nav, t.x, t.z) > 0;
+      // A unit on a route through the wrecks it pushes (#257, overWrecks 'push') is judged on the grid it drives on (driveNav: pushNav, the terrain and the
+      // wrecks too heavy for it blocked): in contact with the wreck it pushes it stands inside that wreck's footprint on the shared grid by design.
+      const ok = speedAt(t.overWrecks === 'push' && t.path ? driveNav(m, t) : m.nav, t.x, t.z) > 0;
       if (!ok) {
         // From drivable ground only onto a cell a wreck of this step has just blocked.
         const cell = cellIndex(m.nav, t.x, t.z);
