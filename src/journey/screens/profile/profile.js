@@ -6,6 +6,9 @@ import { view, tap, SAY } from './model.js';
 
 const LOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2.2 0h5.6V7a2.8 2.8 0 0 0-5.6 0z"/></svg>';
 
+/** The number's size: 28 px up to 7 digits, then in proportion, so it stays in its box. */
+const valueSize = (n) => { const d = String(Math.round(n)).length; return d <= 7 ? 28 : Math.floor((28 * 7) / d); };
+
 export default {
   route: 'profile', kind: 'screen', css: new URL('./profile.css', import.meta.url).href, stage: { frame: 'dim', quiet: true },
   create({ router, store, toast = () => {} }) {
@@ -43,11 +46,11 @@ export default {
       of.textContent = `Rank ${v.rank} of ${v.ladder.length}`;
       bar.set(v.bar);
       points.textContent = `${grouped(v.rp)} rank points (RP)`;
-      next.textContent = v.top ? 'Highest rank' : `${grouped(v.toNext)} RP to ${v.nextName}`;
+      next.textContent = v.top ? 'Highest rank' : !v.known ? 'No connection. Thresholds not loaded.' : v.due ? 'Next rank coming up' : `${grouped(v.toNext)} RP to ${v.nextName}`;
       ladder.replaceChildren(...v.ladder.map((r) => h('div', { class: `pf-rank-item is-${r.state}`, ...(r.state === 'current' && { 'aria-current': 'true' }) },
         h('span', { class: 'pf-portrait' }, h('img', { src: r.portrait, alt: '' }), r.state === 'locked' && h('span', { class: 'pf-lock', 'aria-label': 'Not reached yet', role: 'img', html: LOCK })),
-        h('span', { class: 'pf-rank-name' }, r.name), h('span', { class: 'pf-rank-points' }, r.points === null ? '' : grouped(r.points)))));
-      numbers.replaceChildren(...v.numbers.map((n) => h('div', { class: 'pf-number' }, h('span', { class: 'pf-value' }, grouped(n.value)), h('span', { class: 'pf-label' }, n.label))));
+        h('span', { class: 'pf-rank-name' }, r.name), h('span', { class: 'pf-rank-points' }, r.points === null ? '\u2013' : grouped(r.points)))));
+      numbers.replaceChildren(...v.numbers.map((n) => h('div', { class: 'pf-number' }, h('span', { class: 'pf-value', style: `--pf-size:${valueSize(n.value)}px` }, grouped(n.value)), h('span', { class: 'pf-label' }, n.label))));
     }
 
     return { el, refresh: draw }; // the router calls refresh on every change of the store, the catalog push too

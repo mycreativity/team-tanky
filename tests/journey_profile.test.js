@@ -43,9 +43,22 @@ test('thresholds of the catalog (changed in /admin) show; the bar never leaves 0
   assert.equal(raised.bar, 0); assert.equal(raised.toNext, 350);
 });
 
-test('no player or no catalog: empty; Change look needs the server', () => {
+test('no catalog (cold start offline): the cached player shows, thresholds unknown', () => {
+  const v = view({ conn: 'offline', catalog: null, player: st(2215, 5).player });
+  assert.equal(v.empty, false); assert.equal(v.known, false); assert.equal(v.toNext, null); assert.equal(v.bar, 0); assert.equal(v.offline, true);
+  assert.deepEqual(v.ladder.map((r) => r.points), Array(10).fill(null));
+  assert.equal(view({ conn: 'offline', catalog: null, player: st(0, 10).player }).top, true);
+});
+
+test('rp already past the next threshold: the next rank is coming up', () => {
+  const v = view(st(3600, 5));
+  assert.equal(v.due, true); assert.equal(v.toNext, 0); assert.equal(v.bar, 1);
+  assert.equal(view(st(3499, 5)).due, false);
+  assert.equal(view(st(17500, 10)).due, false);
+});
+
+test('no player: empty; Change look needs the server', () => {
   assert.equal(view({ conn: 'online', catalog: catalog(), player: null }).empty, true);
-  assert.equal(view({ conn: 'online', catalog: null, player: st(0, 1).player }).empty, true);
   assert.deepEqual(tap(st(0, 1), 'look'), { open: 'look' });
   assert.deepEqual(tap(st(0, 1, { conn: 'offline' }), 'look'), { say: 'offline' });
   assert.deepEqual(tap(st(0, 1, { conn: 'maintenance' }), 'look'), { say: 'maintenance' });

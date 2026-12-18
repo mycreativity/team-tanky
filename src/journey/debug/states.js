@@ -91,6 +91,7 @@ export const STATES = {
   // The profile (#278). J05d: Commander, 2 215 points; the others are the edges of the bar.
   J05d: { route: 'profile', state: online(COMMANDER) },
   'J05d-rookie': { route: 'profile', state: online(ROOKIE) },
+  'J05d-offline': { route: 'profile', state: { conn: 'offline', catalog: null, player: COMMANDER } }, // a cold start without the server: dashes
   'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Steenweg1', rp: 17250, rank: 10, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
 
   J03a: { route: 'hangar', state: online(ROOKIE) },
