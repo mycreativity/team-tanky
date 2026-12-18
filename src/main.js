@@ -184,6 +184,7 @@ import { finishedOf } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createAirView } from './render/air_view.js';
+import { DRONE_MODEL, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
@@ -422,7 +423,7 @@ async function main() {
   // The tank models load alongside the props (a missing one is drawn as boxes).
   // Their masks (camo, markings, wear) load with them, into the same map (maskName(UNITS, kind, 1); a missing one is null: plain paint),
   // and the unit numbers' digit atlas (model_files.js DIGITS_NAME; null: no numbers) and the emblem atlas (EMBLEMS_NAME, #111; null: no emblems).
-  const tankModels = Promise.all([loadModels(tankModelNames()), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, [DIGITS_NAME, digits], [EMBLEMS_NAME, emblems]]));
+  const tankModels = Promise.all([loadModels([...tankModelNames(), DRONE_MODEL]), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, [DIGITS_NAME, digits], [EMBLEMS_NAME, emblems]]));
   const baseModels = Promise.all([loadModels(baseModelNames()), loadTankMasks(baseMaskNames()), tankModels]).then(([m, masks, units]) => new Map([...m, ...masks, [EMBLEMS_NAME, units.get(EMBLEMS_NAME)]])); // the HQs' model and paint mask, and the emblems for their flags
   const kitModels = await models;
   await loading.step('Placing trees and rocks');
@@ -1368,6 +1369,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // The Dragonfly trial (issue #265): its stand-in look and its Airbases' fittings (render/air_view.js); tank_view.js never gets a flying unit.
   const air = createAirView(stage, level);
   stage.scene.add(air.group);
+  // The Kestrel's drones in the air (issue #263): one instanced mesh, fed every frame from match.drones ({x, y, z, heading, side, dive}; none until the sim has them).
+  const drones = createDroneView(stage, models), NO_DRONES = [];
   const flyers = []; // the flying units drawn this frame, reused
   const centreOf = (id) => air.centreOf(id) ?? tanks.centreOf(id);
   const lengthOf = (id) => air.lengthOf(id) ?? tanks.lengthOf(id);
@@ -1535,7 +1538,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || air.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
+    busy() { return awake || tanks.animating || air.animating || drones.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire, the light in a cable) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active || cables.animating; },
     /**
@@ -1584,6 +1587,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) if (!isAir(g.kind)) drawn.push(g); // drawn only, never tapped or counted
       tanks.update(drawn, alpha, view);
       air.update(flyers, alpha, dt, selection.has, build.known, match);
+      drones.update(match.drones ?? NO_DRONES, time / 1000);
       tanks.setWrecks(wrecksShown());
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)

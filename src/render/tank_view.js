@@ -687,6 +687,9 @@ const LOGO_UNIFORMS = SIDES.map((s) => ({
 const LOOK_ON = SIDES.map(() => ({ value: 0 }));
 const NO_LOOK = { value: 0 }; // a side that is neither 0 nor 1
 
+/** Side `side`'s logo colour as it is now (setSideLogo), a THREE.Color not to be changed: the drones' mark (drone_view.js, #263). */
+export function sideAccent(side) { return (LOGO_UNIFORMS[side] ?? LOGO_UNIFORMS[0]).uFlag.value; }
+
 /**
  * Sets side `side`'s logo, {emblem, colour} as logos.js ids (a player's profile, issue #124; an unknown id falls back to
  * the side's default), on every tank, wreck and building of that side.
