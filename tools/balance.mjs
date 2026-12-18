@@ -17,6 +17,8 @@
 //                                            --no-artillery: bots without the Scorpion (createBot `artillery: false`, story 01)
 //                                            --level <name[,name]>: these levels instead (also one that is not in the choice yet)
 //                                            --no-heron-rhino: bots that never buy a Heron or a Rhino (createBot `heronRhino: false`)
+//   node tools/balance.mjs --drones [seeds]  the Kestrel's trial (issue #263, DRONE_CASES): one Kestrel against a target that stands still
+//                                            110 m away, alone or with Hares or a Mantis beside it; default 24 seeds per case
 //                                            --tank-works-2: a finished Tank Works is level 2 at once (until #249 adds the upgrade)
 //                                            --swap: side 0 takes the massif base (swapBases), to tell the base's share from the side index's
 //                                            --from <seed>: the first seed (default 1), to spread a long run over processes
@@ -53,13 +55,14 @@ import { createMatch, drainEvents, orderBlackout, orderMove, stepMatch } from '.
 import { orderAttack } from '../src/sim/combat.js';
 import { orderDeploy } from '../src/sim/artillery.js';
 import { isAmbush, isManual } from '../src/sim/kinds.js';
+import { orderDrone, readyOf } from '../src/sim/uav.js';
+import { seesTank } from '../src/sim/vision.js';
 import { RULES } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { BEHIND, NEAR, PUSH, STAND, aimAt } from '../src/sim/bot_jammer.js';
 import { addStructure, footprint, structureMaxHp } from '../src/sim/structures.js';
 import { joinCable, startCable } from '../src/sim/power.js';
-import { seesTank } from '../src/sim/vision.js';
 import { LEVELS } from '../src/net/levels.js';
 import { fixtureLevel } from './level_fixture.js';
 
@@ -117,6 +120,69 @@ export const CASES = [
   { name: '4 Vipers v 6 Beetles, 60 m', sides: [vipers(4), Array(6).fill('mortar')], d: 60 },
   { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },
 ];
+
+/**
+ * The Kestrel's trial (issue #263; wiki Spec-2026-12-17-viper-and-kestrel-design, "Trial fights"): one Kestrel, its rack open, against
+ * `target` standing still `d` m away, with `guards` beside it ([kind, metres across the axis, metres along it towards the Kestrel]); nobody
+ * on side 1 gets an order (Hares and a Mantis shoot drones by themselves). With `spotter` a Hare of side 0 stands still SPOT m short of the
+ * target and sees it (out of every gun's reach); without, the Kestrel keeps a watch drone WATCH_OFF m short of the target while it does not
+ * see it. It sends a strike whenever it sees the target and has a drone ready, as a player would. A trial ends when the target is destroyed or
+ * after `time` s.
+ */
+const SPOT = 70; // metres: a Hare sees 85 m, every gun of these targets reaches less than 30 m
+const WATCH_OFF = 30; // metres: within a drone's sight (RULES.uav.droneSight 35), beyond a Hare's reach (RULES.buggy.droneReach 25)
+export const DRONE_CASES = [
+  { name: 'Kestrel v Beetle, 110 m', target: 'mortar', d: 110, spotter: true },
+  { name: 'Kestrel v Mule, 110 m', target: 'salvage', d: 110, spotter: true },
+  { name: 'Kestrel v Scorpion, 110 m', target: 'artillery', d: 110, spotter: true },
+  { name: 'Kestrel v Bison, 110 m', target: 'heavy', d: 110, spotter: true, time: 400 },
+  { name: 'Kestrel v Mule with 1 Hare, 110 m', target: 'salvage', d: 110, spotter: true, guards: [['buggy', 5, 0]] },
+  { name: 'Kestrel v Mule with 2 Hares, 110 m', target: 'salvage', d: 110, spotter: true, guards: [['buggy', 5, 0], ['buggy', -5, 0]] },
+  { name: 'Kestrel v Mule under a Mantis, 110 m', target: 'salvage', d: 110, spotter: true, guards: [['airdefence', 0, -12]] },
+  { name: 'Kestrel v Mule, 110 m, its own watch drone', target: 'salvage', d: 110 },
+  { name: 'Kestrel v Mule with 1 Hare, 110 m, its own watch drone', target: 'salvage', d: 110, guards: [['buggy', 5, 0]] },
+];
+
+/** One seeded Kestrel trial: {destroyed, time (of the kill, or the end), strikes (drones sent to strike), down (drones shot down)}. */
+export function droneFight(arena, c, seed) {
+  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed });
+  m.tanks = [];
+  const add = (side, kind, x, z) => { const t = createTank({ id: m.nextId++, side, kind, x, z, heading: side ? Math.PI : 0 }); m.tanks.push(t); return t; };
+  const k = add(0, 'uav', arena.x - c.d / 2, arena.z);
+  k.deploy = 2; k.unfold = 1; // standing, its rack open
+  const target = add(1, c.target, arena.x + c.d / 2, arena.z);
+  for (const [kind, across, along] of c.guards ?? []) {
+    const g = add(1, kind, target.x - along, target.z + across);
+    if (kind === 'airdefence') { g.deploy = 2; g.unfold = 1; }
+  }
+  if (isManual(target.kind)) { target.deploy = 2; target.unfold = 1; }
+  if (c.spotter) add(0, 'buggy', target.x - SPOT, target.z);
+  let strikes = 0, down = 0, end = null;
+  while (end === null && m.time < (c.time ?? 240)) {
+    if (!m.droneOrders?.[0] && readyOf(m, k) > 0) {
+      if (seesTank(m, 0, target)) orderDrone(m, 0, { target: target.id });
+      else if (!m.drones.some((d) => d.side === 0 && d.mode === 'watch')) orderDrone(m, 0, { x: target.x - WATCH_OFF, z: target.z }); // short of it: out of a Hare's reach, the target within its sight
+    }
+    stepMatch(m);
+    for (const e of drainEvents(m)) {
+      if (e.type === 'droneLaunch' && e.mode === 'strike') strikes++;
+      if (e.type === 'droneDown' && e.side === 0) down++;
+      if (e.type === 'destroyed' && e.id === target.id) end = m.time;
+    }
+  }
+  return { destroyed: end !== null, time: end ?? m.time, strikes, down };
+}
+
+/** `seeds` Kestrel trials of `c`: {destroyed %, time (mean of the kills, s), strikes and down (means)}. */
+export function droneMeasure(arena, c, seeds) {
+  let kills = 0, time = 0, strikes = 0, down = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const r = droneFight(arena, c, seed);
+    if (r.destroyed) { kills++; time += r.time; }
+    strikes += r.strikes; down += r.down;
+  }
+  return { destroyed: Math.round((100 * kills) / seeds), time: kills ? time / kills : null, strikes: strikes / seeds, down: down / seeds };
+}
 
 function lights(n) { return Array(n).fill('light'); }
 function heavies(n) { return Array(n).fill('heavy'); }
@@ -209,7 +275,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, jammer: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, jammer: 0, uav: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
@@ -241,9 +307,9 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.jammer}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.jammer} / ${x.uav}`;
   return [
-    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper / Bat, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
+    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper / Bat / Kestrel, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.name}${r.swap ? ' (bases swapped)' : ''} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${r.draws} | ${r.wins.map((w) => `${((100 * w) / Math.max(1, r.wins[0] + r.wins[1])).toFixed(1)} %`).join(' / ')} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
   ].join('\n');
@@ -402,6 +468,17 @@ async function main() {
   if (argv[0] === '--bots') {
     const names = argAfter(argv, '--level')?.split(',');
     return console.log(botTable(await botDuels(Number(argv[1]) || 8, names, { artillery: !argv.includes('--no-artillery'), heronRhino: !argv.includes('--no-heron-rhino'), tankWorks2: argv.includes('--tank-works-2'), swap: argv.includes('--swap'), from: Number(argAfter(argv, '--from')) || 1 })));
+  }
+  if (argv[0] === '--drones') {
+    const seeds = Number(argv[1]) || 24, arena = (await arenas())[0];
+    console.log(`seeds ${seeds}, ${arena.name}`);
+    console.log('| case | destroyed % | time s | strikes | shot down |');
+    console.log('|---|---|---|---|---|');
+    for (const c of DRONE_CASES) {
+      const r = droneMeasure(arena, c, seeds);
+      console.log(`| ${c.name} | ${r.destroyed} | ${r.time === null ? '-' : r.time.toFixed(0)} | ${r.strikes.toFixed(1)} | ${r.down.toFixed(1)} |`);
+    }
+    return;
   }
   if (argv.includes('--baseline') && !argAfter(argv, '--baseline')) throw new Error('--baseline needs a file: node tools/balance.mjs [seeds] --baseline <file.json>');
   const baselineFile = argAfter(argv, '--baseline');

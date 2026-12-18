@@ -13,8 +13,8 @@ const T = (state, local, what) => tap(state, local, what, TABLE);
 
 test('the table: every kind with a level, never the Mule; made-up ones after', () => {
   const kinds = unitTable().map((u) => u.kind);
-  assert.deepEqual(kinds.sort(), ['airdefence', 'artillery', 'atgm', 'breaker', 'buggy', 'heavy', 'howitzer', 'jammer', 'light', 'lynx', 'mortar']);
-  assert.equal(TABLE.length, 15); // with the Viper (#262) and the Bat (#264)
+  assert.deepEqual(kinds.sort(), ['airdefence', 'artillery', 'atgm', 'breaker', 'buggy', 'heavy', 'howitzer', 'light', 'lynx', 'mortar', 'uav', 'jammer'].sort());
+  assert.equal(TABLE.length, 16); // with the Viper (#262), the Kestrel (#263) and the Bat (#264)
 });
 
 test('on opening the first free place is chosen; full: none', () => {

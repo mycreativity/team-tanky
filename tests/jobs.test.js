@@ -497,7 +497,7 @@ test('the same orders give the same match, step for step, and money is never mad
 // ---------- Who makes what
 
 test('each producer accepts only its own units', () => {
-  const MAKES = { hq: ['salvage'], workshop: ['airdefence', 'artillery', 'atgm', 'buggy', 'jammer', 'light', 'mortar'], tankWorks: ['breaker', 'heavy', 'howitzer', 'lynx'] };
+  const MAKES = { hq: ['salvage'], workshop: ['airdefence', 'artillery', 'atgm', 'buggy', 'jammer', 'light', 'mortar', 'uav'], tankWorks: ['breaker', 'heavy', 'howitzer', 'lynx'] };
   assert.deepEqual(Object.values(MAKES).flat().sort(), [...UNIT_KINDS].sort());
   for (const have of Object.keys(MAKES)) {
     const m = fresh({ mode: 'sandbox' });

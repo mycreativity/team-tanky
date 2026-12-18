@@ -197,14 +197,14 @@ export function createSnapshotBuffer({
 /** A unit with every field in place, the numbers as fractions so V8 gives them double slots it rewrites in place (a Smi slot would box a new number at the first fraction). */
 function blankUnit() {
   return {
-    id: 0, side: 0, kind: '', serial: 0, rank: 0, deploy: 0, upgraded: false, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
+    id: 0, side: 0, kind: '', serial: 0, rank: 0, deploy: 0, upgraded: false, aboard: 0, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
     tow: null, auto: false, repair: null, exit: null, prevX: 0.5, prevZ: 0.5, prevHeading: 0.5, prevTurret: 0.5,
   };
 }
 
 /** The fields that come from the newer snapshot, not interpolated. */
 function setStatic(u, t) {
-  u.id = t.id; u.side = t.side; u.kind = t.kind; u.serial = t.serial ?? 0; u.rank = t.rank ?? 0; u.deploy = t.deploy ?? 0; u.upgraded = t.upgraded ?? false; // an upgraded Mule (issue #242)
+  u.id = t.id; u.side = t.side; u.kind = t.kind; u.serial = t.serial ?? 0; u.rank = t.rank ?? 0; u.deploy = t.deploy ?? 0; u.upgraded = t.upgraded ?? false; u.aboard = t.aboard ?? 0; // an upgraded Mule (issue #242); a Kestrel's drones in its rack (#263)
   u.tow = t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null; // a tow is a new object (only a salvage tank with a load): not pooled
   u.auto = t.auto ?? false; u.repair = t.repair ?? null; u.exit = t.exit ?? null;
 }

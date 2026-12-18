@@ -71,6 +71,13 @@ export const LIMITS = {
     revealTime: NONNEG, deployTime: NONNEG, foldTime: NONNEG, radius: POS, rockets: { min: 0, max: 20, integer: true }, rearm: POS, hitChance: SHARE, aaSpeed: POS, launchGap: NONNEG, retryTime: NONNEG,
     push: NONNEG, weight: POS }).map(([f, l]) => [`airdefence.${f}`, l])),
   'cost.airdefence': POS, 'buildTime.airdefence': { min: 0.5 }, 'vision.airdefence': NONNEG,
+  // The Kestrel (issue #263, uav.js): no gun; its rack and its drones.
+  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, muzzleForward: NO_GUN, muzzleHeight: NO_GUN, crater: NO_GUN,
+    uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, splash: NO_GUN, splashShare: NO_GUN, splashFriendly: NO_GUN, size: SIZE, stealth: STEALTH, wreckOwn: SHARE, wreckEnemy: SHARE,
+    revealTime: NONNEG, openTime: NONNEG, foldTime: NONNEG, drones: { min: 1, max: 8, integer: true }, startDrones: { min: 0, max: 8, integer: true }, makeTime: POS, inAir: { min: 1, max: 4, integer: true },
+    launchHeight: NONNEG, flyHeight: { min: 2, max: 60 }, droneSight: NONNEG, watchRange: POS, watchSpeed: POS, hoverTime: NONNEG, strikeRange: POS, strikeSpeed: POS, diveTime: { min: 0.1, max: 10 },
+    diveReach: NONNEG, loiterTime: NONNEG, hitSlack: NONNEG, strikeDamage: NONNEG, droneCrater: NONNEG, push: NONNEG, weight: POS }).map(([f, l]) => [`uav.${f}`, l])),
+  'cost.uav': POS, 'buildTime.uav': { min: 0.5 }, 'vision.uav': NONNEG, 'buggy.droneReach': NONNEG, 'buggy.droneChance': SHARE,
   // The Bat (issue #264, jammer.js): no gun; it charges and sets off a blackout.
   ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, muzzleForward: { min: -10, max: 10 }, muzzleHeight: NONNEG, crater: NO_GUN,
     uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, size: SIZE, stealth: STEALTH, wreckOwn: SHARE, wreckEnemy: SHARE,

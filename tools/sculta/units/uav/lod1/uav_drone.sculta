@@ -1,0 +1,9 @@
+# The Kestrel's drone (#263): a four-rotor strike and watch drone, 2.4 m across, drawn far larger than life so it is seen from 130 m on a phone.
+# Frame: Z up, metres, the body's middle at the origin, flying +X. One mesh: the game draws every drone in the air in one draw call
+# (src/render/drone_view.js) and the truck's rack holds four of them at 0.75 of this size (tools/blender/kit/uav.py). Dark olive body, near-black
+# rotor discs (the blur of the blades; opaque, so it stays one draw call), the charge slung under the belly, one small player-colour mark on top.
+p5_body = extrude2d([(-0.62, -0.2), (-0.4, -0.3), (0.3, -0.3), (0.68, -0.12), (0.68, 0.12), (0.3, 0.3), (-0.4, 0.3), (-0.62, 0.2)], -0.1, 0.14) | mat("p5_drone", color=(0.22, 0.25, 0.19))
+p5_arms = [box(2.04, 0.11, 0.08, at=(0, 0, 0.04)) | rot(0, 0, a) for a in [45, -45]] | mat("p5_grey", color=(0.16, 0.17, 0.17))
+p5_rotors = cyl(0.46, 0.03, segs=8, at=[(0.72, 0.72, 0.1), (0.72, -0.72, 0.1), (-0.72, 0.72, 0.1), (-0.72, -0.72, 0.1)]) | mat("p5_rotor", color=(0.05, 0.05, 0.05))
+p5_charge = cyl(0.13, 0.62, segs=6, axis=x, at=(0.08, 0, -0.2)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p6_mark = box(0.2, 0.2, 0.03, at=(-0.32, 0, 0.15)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

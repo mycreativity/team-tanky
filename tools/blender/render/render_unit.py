@@ -76,6 +76,8 @@ def parse():
     ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
     ap.add_argument("--unfold", type=float, default=0.0, help="the Viper (atgm, #262): its arm up 0..1 (atgm_pose.js), the launcher riding on it")
     ap.add_argument("--haze", type=float, default=0.10, help="hangar: share of the plate's cool haze over the unit")
+    ap.add_argument("--unfold", type=float, default=0.0, help="the Kestrel (uav, #263): its launch banks out 0..1 (uav_pose.js)")
+    ap.add_argument("--aboard", type=int, default=4, help="the Kestrel (uav, #263): drones in the rack 0..4 (drone_N shows while N <= this)")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     a = ap.parse_args(argv)
     a.shots = [s for s in a.shots.split(",") if s]
@@ -439,6 +441,9 @@ def _ease(k, a, b):
     return t * t * (3 - 2 * t)
 
 
+UAV_OPEN = math.radians(76)  # the Kestrel's (#263): twin of tools/blender/kit/uav.py OPEN and src/render/uav_pose.js
+
+
 def set_pose(turret_deg, gun_deg):
     if "arm" in objs:  # the Viper: the arm up by --unfold, the launcher level on its tip, turning only once the arm is up
         a = ARM_UP * _ease(ARGS.unfold, 0.0, 0.85)
@@ -446,6 +451,15 @@ def set_pose(turret_deg, gun_deg):
         objs["arm"].rotation_mode = "XYZ"; objs["arm"].rotation_euler = (0, a, 0)
         objs["turret"].location = (HINGE[0] + rx * math.cos(a) + rz * math.sin(a), 0, HINGE[1] - rx * math.sin(a) + rz * math.cos(a))
         objs["turret"].rotation_mode = "XYZ"; objs["turret"].rotation_euler = (0, 0, math.radians(turret_deg) * _ease(ARGS.unfold, 0.85, 1.0))
+        return
+    if "bank_l" in objs:  # the Kestrel: both banks out by --unfold (glTF import keeps the node axes: + about X lifts the left bank's top outward only negated)
+        a = UAV_OPEN * min(1.0, max(0.0, ARGS.unfold))
+        objs["bank_l"].rotation_mode = "XYZ"; objs["bank_l"].rotation_euler = (-a, 0, 0)
+        objs["bank_r"].rotation_mode = "XYZ"; objs["bank_r"].rotation_euler = (a, 0, 0)
+        for k in range(1, 5):
+            d = objs.get("drone_%d" % k)
+            if d is not None:
+                d.hide_render = k > ARGS.aboard
         return
     for name, euler in (("turret", (0, 0, math.radians(turret_deg))), ("gun", (0, -math.radians(gun_deg), 0))):
         if name in objs:
@@ -493,6 +507,7 @@ def fit_camera(box, az, el, lens, fill, centre, size, aspect):
 
 def render_sky():
     set_pose(0, 0)
+    set_pose(0, 0)  # a pose that changes the outline (the Kestrel's open banks) before the box is measured
     box = body_box()  # before the ground is added
     sky_world()
     render_settings(False)

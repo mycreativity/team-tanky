@@ -26,6 +26,7 @@ export const ROLE = {
   jammer: `Blackout truck: select it, tap [Blackout] and a place within ${RULES.jammer.reach} m. It charges for ${RULES.jammer.chargeTime} s, seen and heard by both sides; then everything with power within ${RULES.jammer.radius} m goes dark for ${RULES.jammer.blackoutTime} s: turrets and the base launcher stop, Workshops pause, a Mantis stops, missiles and drones fall. Yours too: aim. A hit while it charges breaks it. Then ${RULES.jammer.recharge} s to recharge. No gun. At most ${KINDS.jammer.max} a side, built at an upgraded Workshop.`,
   breaker: `Heavy breaker: drives up to turrets and the HQ and tears them down (${RULES.damageTable.demo.building} times the damage to buildings), and pushes every wreck aside. Its gun reaches only ${RULES.breaker.range} m, is weak against light units and cannot hit helicopters: give it an escort. At most ${KINDS.breaker.max} a side. Built at the Tank Works, level 2.`,
   atgm: 'Missile car that hunts Bisons from an ambush: park it in a quiet spot and it raises its launcher by itself. Set up, the enemy sees it only up close; its missile reaches past a Bison\'s gun and fires by itself only at heavy and medium units. Dies quickly to Hares, Jackals and Beetles that find it.',
+  uav: `Drone truck, unarmed: it sends small drones from its rack while it stands (at most ${RULES.uav.inAir} in the air). Tap [Drone], then the ground: one watches there for ${RULES.uav.hoverTime} s (up to ${RULES.uav.watchRange} m); then an enemy you see: one dives on it (up to ${RULES.uav.strikeRange} m; a driving target can slip away). It makes a new drone every ${RULES.uav.makeTime} s, up to ${RULES.uav.drones}. Hares and the Mantis shoot drones down. At most ${KINDS.uav.max} a side.`,
 };
 export const STRUCTURE_ROLE = {
   hq: `Your main building: it makes Mules only, takes in wrecks, gives ${RULES.power.hq} power and has a rocket launcher. The first one is free and a Mule places it first, nothing else can be bought before; a new one after it fell costs money. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
@@ -48,6 +49,9 @@ const OPTION = {
   home: 'Return: the helicopter flies home to its Airbase, lands and refuels. It also turns home by itself when its fuel runs low.',
   deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). Deployed, it fires by itself at the most valuable target it sees within ${RULES.artillery.minRange}-${RULES.artillery.range} m (the red ring is the closest it fires, the outer one its reach); a move order folds it first (${RULES.artillery.foldTime} s). The Mantis plants its jacks and raises its launcher (${RULES.airdefence.deployTime} s); deployed, it guards the ring round it.`,
 };
+
+/** Why a drone order was refused (issue #263, uav.js orderDrone's reasons), for the line on screen. */
+export const droneRefusal = (reason) => ({ drones: 'No drone ready', range: 'Out of the drones\' reach', invalid: 'Not a target you see' })[reason] ?? 'That cannot be done';
 
 // Strong / weak against (issue #164): derived from RULES.damageTable, never typed. An armour class reads as its units (Hare, Beetle, ...).
 const ARMOUR_WORD = { light: 'light', medium: 'medium', heavy: 'heavy' };

@@ -77,6 +77,13 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
+        if (o.type === 'drone') { // issue #263: a Kestrel's watch or strike
+          const m = { type: 'drone', ...(o.target !== undefined ? { target: o.target } : { x: o.x, z: o.z }), ids: o.ids };
+          assert.deepEqual(parseClientMessage(JSON.stringify(m)), m, `a valid drone order: ${JSON.stringify(o)}`);
+          for (const id of o.ids) assert.equal(match.tanks.find((k) => k.id === id)?.kind, 'uav', 'drone orders only for own Kestrels');
+          log.push({ time: match.time, order: o });
+          continue;
+        }
         const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'auto' || o.type === 'deploy' ? { on: o.on } : o.type === 'repair' || o.type === 'upgradeMule' ? {} : { target: o.target }) };
         if (o.type === 'attack') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind !== 'salvage'), 'attack orders list no salvage ids');
         assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);

@@ -137,6 +137,8 @@
 // Mantis drives to where those shells came down lately (else over its HQ), no further than AA_REACH m from home, deploys within AA_AT m of that spot and
 // stays; it moves on only when the spot moved more than AA_MOVE m and no shell came for AA_QUIET s, and an enemy gun within ARTY_FLEE m sends it home. While
 // the side has a Scorpion or a Beetle, a seen enemy Mantis gets an attack order from up to AA_HUNT of its fast units (Hare, Jackal, Lynx) within ARTY_HUNT_R m.
+// The Kestrel (issue #263) has no action in the model either: bot_kestrel.js buys it, places its truck behind the front, sends its drones
+// (orders of type 'drone') and keeps a Hare beside each Mule once an enemy drone was seen (such a Hare tours no more).
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -180,6 +182,8 @@ import { canSee } from './sight.js';
 import { STRUCTURES, finishedOf, footprint, capCount, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel, wreckKnown } from './structures.js';
 import { seesTank, shellVisibleTo, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
+import { createKestrelBrain, kestrelBuy, kestrelSaw, kestrelStep } from './bot_kestrel.js';
+import { orderDrone } from './uav.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
 const OPENING = 2, OPENING_FOR = 240; // Jackals it buys before anything else the Workshop makes, and the seconds of the match in which it holds to that
@@ -321,6 +325,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let lastAction = null, macros = 0; // the macro action of the last tick (ACTIONS), and the macro ticks so far
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
+  const kestrel = createKestrelBrain(); // the Kestrel's hand-written rules (issue #263, bot_kestrel.js) until #251
   const incoming = new Map(); // issue #246: seen arcing enemy shell id -> {x, z, at}: where it comes down near the side's things, and when it was seen
   const aa = new Map(); // own Mantis id -> {sentAt, deployedAt}
   let aaUpgradeAt = -Infinity;
@@ -411,7 +416,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !t.repair && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet; one on its way to the repair door is left alone
     const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar' && t.kind !== 'howitzer' && t.kind !== 'atgm'); // the Beetle and the Heron: beetleStep; the Viper: viperStep
-    const scouts = mine.filter((t) => t.kind === 'buggy');
+    const guards = kestrel.guards.size ? new Set([...kestrel.guards.values()].map((g) => g.hare)) : null;
+    const scouts = mine.filter((t) => t.kind === 'buggy' && !guards?.has(t.id)); // a Hare guarding a Mule (bot_kestrel.js) tours no more
     const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out or in the repair bay
     if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
     if (buggies) everBuggy = true;
@@ -427,6 +433,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     prev = seenNow;
     // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their wreck
     // (public, it keeps the tank's id) or a sight of them back in their bay.
+    kestrelSaw(kestrel, seenNow); // the enemy Mules it has seen (issue #263)
     for (const e of seenNow) { lastSeen.set(e.id, e); if (e.kind === 'heavy') heavySeenAt = now; } // a Bison
     viperSaw(viper, seenNow); // the Bisons it has seen: two make it buy Vipers (issue #262)
     jammerSaw(bat, seenNow); // an enemy Mantis it has seen makes it buy a Bat (issue #264)
@@ -475,9 +482,10 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
     }
 
-    const built = baseStep(match, known, now) ?? viperBuy(viper, match, side, match.money[side] - owed(match) - reserve) ?? jammerBuy(bat, match, side, match.money[side] - owed(match) - reserve); // (issue #262: a Viper when nothing of the base is due; issue #264: then a Bat)
+    const built = baseStep(match, known, now) ?? viperBuy(viper, match, side, match.money[side] - owed(match) - reserve) ?? kestrelBuy(kestrel, match, side, match.money[side] - owed(match) - reserve) ?? jammerBuy(bat, match, side, match.money[side] - owed(match) - reserve); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due; issue #264: then a Bat)
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : built.type === 'upgradeMule' ? RULES.structure.repairBay.upgradeCost : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
+    kestrelStep(kestrel, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max: MAX_ORDERS }); // issue #263: the Kestrel's place and drones, Hares beside the Mules
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
@@ -1291,7 +1299,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids)
       : o.type === 'upgradeMule' ? orderUpgradeMule(match, bot.side, o.ids)
-      : o.type === 'blackout' ? orderBlackout(match, bot.side, o.id, o.x, o.z) : orderAttack(match, bot.side, o.ids, o.target);
+      : o.type === 'blackout' ? orderBlackout(match, bot.side, o.id, o.x, o.z)
+      : o.type === 'drone' ? orderDrone(match, bot.side, o) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
     stats.why[o.why] = (stats.why[o.why] ?? 0) + 1;
     stats.orders++; stats.orderMs += dt; stats.orderMaxMs = Math.max(stats.orderMaxMs, dt);

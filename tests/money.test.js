@@ -18,7 +18,7 @@ const duel = (level) => hqMatch(level, buildNavGrid(level), { mode: 'duel', seed
 test('income starts at RULES.income (2500, owner 8 December 2026) a second for both sides; prices are x1000 (issue #32)', () => {
   assert.equal(RULES.income, 2500);
   assert.equal(incomeRate(), 2500);
-  assert.deepEqual(RULES.cost, { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 400000, airdefence: 250000, dragonfly: 300000, atgm: 120000, jammer: 150000 }); // the Mantis (#246): 250K // dragonfly: the sandbox-only trial (issue #265) // the Scorpion (story 01; owner decision of 9 December 2026): 450K
+  assert.deepEqual(RULES.cost, { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 400000, airdefence: 250000, dragonfly: 300000, atgm: 120000, jammer: 150000, uav: 200000 }); // the Mantis (#246): 250K // dragonfly: the sandbox-only trial (issue #265) // the Scorpion (story 01; owner decision of 9 December 2026): 450K
 });
 
 test('issue #90: income rises in a straight line from RULES.income (2.5K/s) at 0:00 to RULES.incomeEnd (4K/s) at 15:00, and stays there', () => {

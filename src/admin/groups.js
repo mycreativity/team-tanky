@@ -322,12 +322,13 @@ const BREAKER = {
 // The damage table (issue #164): weapon type x armour class.
 const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket', demo: 'demolition gun',
   missile: 'guided anti-tank missile', // the Viper (#262)
+  drone: 'diving drone', // issue #263
 };
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
 const ARMOUR_TEXT = { light: 'light armour', medium: 'medium armour', heavy: 'heavy armour', building: 'buildings' };
 const victims = (a) => (a === 'building' ? 'every building' : who((k) => KINDS[k].armour === a));
-for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit and by splash. Above 1: strong against it, below 1: weak (tooltips, How to play).`;
+for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit or splash. Above 1: strong against it, below 1: weak (tooltips, How to play).`;
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
 // The Mantis (issue #246, src/sim/airdefence.js): no gun; deployed, it shoots enemy shells and rockets out of the air.
@@ -374,7 +375,40 @@ const JAMMER = {
   hintRadius: `Metres from an unseen ${U.jammer} within which the enemy sees a shimmer while it charges. Higher: harder to find; 0 gives its exact place away.`,
   revealTime: 'Not used: it fires nothing.',
 };
-const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, jammer: JAMMER }; // per-kind overrides of the tank lines
+// The Kestrel (issue #263, src/sim/uav.js): no gun; it sends drones that watch a place or dive on a target.
+const UAV = {
+  hp: `Health of the ${U.uav}. Light armour and no gun: it must stay behind the line and let its drones work.`,
+  range: `Not used: the ${U.uav} has no gun; its drones reach watchRange and strikeRange.`,
+  damage: `Not used: a diving drone does strikeDamage.`,
+  reload: `Not used: the ${U.uav} makes drones with makeTime.`,
+  shellSpeed: 'Not used: its drones fly at watchSpeed and strikeSpeed.',
+  crater: 'Not used: the truck fires no shells; a missed dive digs droneCrater.',
+  muzzleForward: 'Not used: a drone leaves the middle of the rack.',
+  muzzleHeight: 'Not used: a drone leaves the rack launchHeight metres up.',
+  turretRate: 'Not used: the truck has no turret; its rack opens to both sides.',
+  revealTime: `Seconds the enemy sees the ${U.uav} after it sends a drone. 0: sending a drone never gives the truck away.`,
+  openTime: 'Seconds the rack takes to open by itself once the truck stands. Only an open rack sends drones. Higher: it must stand longer before the first drone.',
+  foldTime: 'Seconds the rack takes to fold before the truck can drive. Higher: harder to run when found.',
+  drones: 'Drones a truck holds at most, in the rack and in the air together. Higher: longer raids before it runs dry.',
+  startDrones: 'Drones a new truck comes with. Higher: it can strike at once.',
+  makeTime: 'Seconds to make one new drone while the truck has room. Higher: fewer strikes a minute; the main brake on drone damage.',
+  inAir: 'Drones of one truck that fly at the same time at most. Higher: more pressure at once, and more for the phone to draw.',
+  launchHeight: 'Metres above the ground where a drone leaves the rack. Looks only.',
+  flyHeight: 'Metres over the ground a drone flies and hovers. Looks and its eye height only.',
+  droneSight: 'Metres round a flying drone that its side sees. Higher: a watch drone shows more of the enemy.',
+  watchRange: 'Metres from the truck a watch drone may be sent at most. Higher: it scouts deeper.',
+  watchSpeed: 'Metres a second a watch drone flies. Higher: it gets there and back sooner.',
+  hoverTime: 'Seconds a watch drone hangs over its place before it flies back. Higher: a longer look.',
+  strikeRange: 'Metres from the truck to a target a strike drone may be sent at most. Higher: it hits deeper behind the front.',
+  strikeSpeed: 'Metres a second a strike drone flies to its target. Higher: less time for the target to drive away.',
+  diveTime: 'Seconds the dive takes. Higher: a driving target slips away more often, and a Mantis or a Hare has longer to shoot.',
+  diveReach: 'Metres from the drone within which the target must still stand for it to dive. Higher: a target that drove off is still caught.',
+  loiterTime: 'Seconds a strike drone circles over the place, waiting for its target to come within diveReach, before it flies back.',
+  hitSlack: 'Metres beyond the target\'s body radius within which the dive still hits. Higher: a driving target escapes less often.',
+  strikeDamage: 'Damage of one diving drone before the damage table\'s drone row (light 1, heavy 0.4, buildings 2). The spec\'s 40: two do not kill a Scorpion, three do.',
+  droneCrater: 'Radius in metres of the crater a drone that misses digs. Looks only.',
+};
+const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM, uav: UAV, jammer: JAMMER }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -411,6 +445,11 @@ Object.assign(EXPLAIN, {
   'cost.atgm': `Price of a ${U.atgm}. Higher: fewer ambushes; lower: a cheap answer to every Bison.`,
   'buildTime.atgm': `Seconds a Workshop needs to build one ${U.atgm}. Higher: slower; lower: faster.`,
   'vision.atgm': `Metres round a ${U.atgm} that its side can see. Its range (70) is longer: it needs a scout or the target's own approach to fire at full range.`,
+  'cost.uav': `Price of a ${U.uav} (Workshop at level 2, at most two a side). Higher: fewer drone raids.`,
+  'buildTime.uav': `Seconds the Workshop needs to build one ${U.uav}. Higher: it arrives later.`,
+  'vision.uav': `Metres round a ${U.uav} itself that its side sees. Its drones see droneSight round them.`,
+  'buggy.droneReach': `Metres over the ground within which a ${U.buggy}'s machine gun shoots at an enemy drone by itself (issue #263).`,
+  'buggy.droneChance': `Chance that one burst of a ${U.buggy} downs a drone. Each burst costs it a reload. Spec: 0.2.`,
   'structure.repairBay.hp': 'Health of a repair bay. Its ruin blocks the ground like every other ruin. Higher: repairs are harder to take away.',
   'structure.repairBay.cost': 'Price of a repair bay, built by a Mule. Higher: repairs come later.',
   'structure.repairBay.buildTime': 'Seconds a Mule works on a repair bay. Higher: a longer window to raid it.',

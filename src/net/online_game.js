@@ -82,6 +82,9 @@
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
+import { createDroneView } from '../render/drone_view.js';
+import { pickDroneTap } from '../ui/drone_button.js';
+import { droneRefusal } from '../ui/help.js';
 import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { anyAuto, enemyInView, groundEvent } from '../ui/hints.js';
@@ -171,6 +174,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
+  const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
   combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
@@ -435,6 +439,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (msg.join || msg.mend) { cues?.fire('refused'); flash((msg.join ? REFUSALS.join : REFUSALS.mend)[msg.reason] ?? 'That cannot be done'); requestRender(); return; } // issue #236: no ring, no "No route there"
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy || msg.upgrade) { cues?.fire('refused'); requestRender(); return; } // a buy or upgrade the server refused: no point to mark
+      if (msg.drone) { cues?.fire('refused'); flash(droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
       if (msg.repair || msg.upgradeMule) { cues?.fire('refused'); flash(msg.reason === 'bay' ? 'Needs a repair bay' : msg.reason === 'money' ? 'Not enough money' : msg.reason === 'done' ? 'Already upgraded' : 'That cannot be done'); requestRender(); return; } // issue #242
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
@@ -607,6 +612,15 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The options bar's Repair: sends {type: 'repair', ids}. */
     repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
     upgradeMule(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'upgradeMule', ids }) ? 'move' : 'refused'); }, // issue #242
+    /** A Kestrel's drone (issue #263): {target} a strike, {x, z} a watch; `ids` the Kestrels that may send it. The server answers a refusal. */
+    drone(o) {
+      if (!seated() || state !== 'playing' || result) return;
+      const msg = o.target != null ? { type: 'drone', target: o.target } : { type: 'drone', x: o.x, z: o.z };
+      if (o.ids?.length) msg.ids = o.ids.slice(0, MAX_IDS);
+      const sent = client.send(msg);
+      cues?.fire(sent ? (o.target != null ? 'attack' : 'move') : 'refused');
+      if (o.target == null) tanks.showOrder({ x: o.x, z: o.z, ok: sent }); else if (sent) tanks.showTarget(o.target);
+    },
     get side() { return side; },
     /** issue #109: [side 0, side 1] each seat's {name, avatar} or null (the latest welcome's), null before one. */
     get players() { return players; },
@@ -710,7 +724,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || drones.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active || cables.animating; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
@@ -776,6 +790,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
       tanks.update(drawn, 1, viewRect);
+      drones.update(f.drones ?? [], nowS());
+      if (play.droneButton) { let ready = 0; if (!f.result && seated()) for (const u of units) if (u.side === side && u.drones) ready += u.drones; play.droneButton.update(ready); }
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
@@ -867,6 +883,12 @@ export function createOnline(level, stage, terrain, models, wear, {
         const gunners = act?.attack ? selectedUnits().filter((u) => !isMule(u)).map((u) => u.id).slice(0, MAX_IDS) : [];
         if (gunners.length) { cues?.fire(client.send({ type: 'attack', ids: gunners, target: act.attack }) ? 'attack' : 'refused'); return; }
       }
+      if (this.droneButton?.armed && !result) { // [Drone], then a tap: a strike on an enemy, else a watch at the ground (issue #263)
+        const pick = pickDroneTap(x, y, all, side, (u) => screen.get(u.id), ground);
+        this.droneButton.disarm();
+        if (pick) this.drone(pick);
+        return;
+      }
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks, wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
@@ -884,6 +906,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         const w = wrecks.find((x) => x.id === r.salvage.wreck);
         if (w) tanks.showOrder({ x: w.x, z: w.z, ok: sent });
       }
+      if (r.strike) this.drone({ target: r.strike.target, ids: r.strike.ids }); // a selected Kestrel: a drone dives on it (issue #263)
       if (r.attack) {
         if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) {
           cues?.fire('attack'); hints?.event('attack');

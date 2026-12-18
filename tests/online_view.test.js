@@ -483,3 +483,19 @@ test('#257: a pushed wreck slides to its new place instead of jumping; the place
   let w; for (let t = 102.3; t < 102.8; t += 1 / 60) { w = v.frame(t).wrecks[0]; assert.ok([32, 60].includes(w.sx ?? w.x)); }
   assert.equal(w.sx ?? w.x, 60);
 });
+
+test('issue #263: drones ease between snapshots, height too, and leave when a snapshot no longer has them (out of sight)', () => {
+  const v = createOnlineView();
+  const D = (x, y, dive = 0) => [50, 0, x, y, 100, 0.5, dive]; // [id, side, x, y, z, heading, dive]
+  v.applyFull(full({ drones: [D(100, 10)] }), 100);
+  v.frame(100);
+  v.applySnap(snap(5.1, { drones: [D(102, 12, 1)] }), 100.1);
+  const mid = v.frame(100.15); // render time 5.05: half way
+  assert.equal(mid.drones.length, 1);
+  const d = mid.drones[0];
+  assert.ok(Math.abs(d.x - 101) < 0.2 && Math.abs(d.y - 11) < 0.2, `eased: x ${d.x}, y ${d.y}`);
+  assert.ok(d.dive > 0 && d.dive < 1, 'the dive share eases too');
+  assert.equal(d.side, 0);
+  v.applySnap(snap(5.2, { drones: [] }), 100.2);
+  assert.equal(v.frame(100.35).drones.length, 0, 'gone once its last snapshot is drawn');
+});

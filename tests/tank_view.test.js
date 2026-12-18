@@ -102,7 +102,7 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
-  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
+  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
   // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
   const dir = new URL('../assets/models/units/', import.meta.url);
   const files = fs.readdirSync(dir).filter((id) => id !== '_shared').flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `units/${id}/${f.slice(0, -4)}`));
@@ -343,4 +343,29 @@ test('setSideLooks (#275): a side\'s look on every unit and building of that sid
   assert.deepEqual(tank.uEmblemGrid.value.toArray(), EMBLEM_GRID);
   assert.equal(tank.uEmblem.value, EMBLEMS.indexOf(DEFAULT_LOGOS[1].emblem));
   close(tank.uPaint.value, SIDES[1].camo[0]);
+});
+
+test('the Kestrel (#263): its pieces hang under hull and banks, the banks turn outward, drone_N hides when N > aboard, the wreck shows a half-open rack', async () => {
+  const { uavParts, buildUav, poseUav, uavGeometries } = await import('../src/render/uav_view.js');
+  const { OPEN, WRECK_UNFOLD, WRECK_ABOARD } = await import('../src/render/uav_pose.js');
+  const at = { hull: [0, 0, 0], bank_l: [-1.275, 1.52, -0.58], bank_r: [-1.275, 1.52, 0.58], drone_1: [-0.26, 2.55, -0.79], drone_3: [-2.29, 2.55, -0.79], drone_2: [-0.26, 2.55, 0.79], drone_4: [-2.29, 2.55, 0.79] };
+  const model = { parts: Object.entries(at).map(([name, p]) => ({ name, geometry: new THREE.BufferGeometry(), matrix: new THREE.Matrix4().makeTranslation(...p) })) };
+  assert.equal(uavParts({ parts: model.parts.filter((p) => p.name !== 'drone_4') }), null, 'a missing node: not a Kestrel model');
+  const a = uavParts(model), hull = new THREE.Object3D(), nodes = [];
+  assert.equal(uavGeometries(a).length, 6);
+  const rig = buildUav(a, hull, nodes, new THREE.MeshBasicMaterial());
+  assert.equal(nodes.length, 6);
+  assert.equal(rig.drone_1.parent, rig.bank_l); assert.equal(rig.drone_4.parent, rig.bank_r); assert.equal(rig.bank_l.parent, hull);
+  hull.updateMatrixWorld(true);
+  const world = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).toArray().map((v) => +v.toFixed(6));
+  assert.deepEqual(world(rig.drone_3), at.drone_3, 'closed: every piece where the model has it');
+  const t = { uavs: [rig] };
+  assert.equal(poseUav(t, 0.5, 4), true, 'moving: a frame is wanted');
+  assert.equal(poseUav(t, 1, 2), false);
+  hull.updateMatrixWorld(true);
+  assert.ok(Math.abs(rig.bank_r.rotation.x - OPEN) < 1e-9 && Math.abs(rig.bank_l.rotation.x + OPEN) < 1e-9);
+  assert.ok(world(rig.drone_1)[2] < at.drone_1[2] && world(rig.drone_2)[2] > at.drone_2[2], 'open: both banks swing outward, their drones with them');
+  assert.deepEqual(['drone_1', 'drone_2', 'drone_3', 'drone_4'].map((n) => rig[n].scale.x === 1), [true, true, false, false]);
+  poseUav(t, WRECK_UNFOLD, WRECK_ABOARD);
+  assert.ok(rig.bank_r.rotation.x > 0 && rig.bank_r.rotation.x < OPEN);
 });

@@ -443,6 +443,7 @@ export function createCombatView(stage, level, opts = {}) {
   const stampCrater = (x, z, r) => { if (stamped.add(x, z) && wear) wear.stampCrater(x, z, r); };
   const sooted = createCraterLedger(); // soot marks, by position: an event and a full state stamp each once
   const stampSoot = (x, z, r) => { if (sooted.add(x, z) && wear) wear.stampSoot(x, z, r); };
+  let droneBurst = 0; // ids of the bursts at drones (negative: never a shell's)
   function onEvents(events) {
     markLanes();
     for (let k = 0; k < events.length; k++) {
@@ -473,6 +474,15 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         case 'intercept': // a Mantis rocket arrives (issue #246): the burst in the air (the shell it downed is gone from the next snapshot)
           emitBlast(fx, e.hit ? 'air' : 'airMiss', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random);
+          break;
+        case 'droneShot': { // issue #263: a Hare's burst at a drone, a tracer from its gun up to the drone (none from a hidden Hare: no muzzle)
+          if (e.x === undefined || !e.to) break;
+          const id = --droneBurst, d = Math.hypot(e.to.x - e.x, e.to.y - e.y, e.to.z - e.z);
+          burstTail.set(id, { id, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: d / (RULES.buggy.shellSpeed || 140), arc: 0 });
+          break;
+        }
+        case 'droneDown': // issue #263: a drone shot down: a small burst in the air
+          emitBlast(fx, 'air', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, 0.6);
           break;
         case 'wreckMoved': // pushed aside (#257)
           emitScrape(fx, e.x, e.z, 2.9, groundAt(e.x, e.z), Math.random);
