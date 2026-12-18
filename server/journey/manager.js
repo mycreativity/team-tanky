@@ -25,6 +25,10 @@
 //   older ones count as seen). A store that fails is tried again every second; meanwhile nothing is sent.
 // stop() (the server goes down): every running battle ends as a draw with reason 'server', stored before the sockets close.
 //
+// Loadouts (#271): each side's is fixed when the room is made. A player's is its saved one (players.js); the computer's comes from
+// botLoadout for its person's rank, from the units that rank has (given by the ranks up to it, and those for sale it may buy: botUnits),
+// seeded by the battle and the name. The match (createMatch(level, {loadouts})) refuses a buy outside it, and each full state carries the
+// seat's own (protocol.js encodeFull `loadout`).
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -32,6 +36,8 @@ import crypto from 'node:crypto';
 import { createLobby, LEVEL_GRACE } from '../lobby.js';
 import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
+import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
+import { catalogOf } from '../../src/journey/data/progress.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
@@ -53,6 +59,16 @@ export function botReady(random) {
   return random() < 0.55 ? 0.5 + 2 * u : 2.5 + 11 * u ** 1.5;
 }
 
+/** The units a computer person of `rank` has in `catalog` (catalogOf): those the ranks up to it give, and those for sale it may buy. */
+export function botUnits(catalog, rank) {
+  const given = catalog.ranks.filter((r) => r.id <= rank).flatMap((r) => r.units);
+  const sale = Object.keys(catalog.prices).filter((k) => (catalog.opens[k] ?? 1) <= rank);
+  return [...new Set([...given, ...sale])];
+}
+
+/** A whole number 0 .. 2^32 - 1 from `text`: the same text, the same number. */
+const seedOf = (text) => [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+
 const id24 = () => crypto.randomBytes(18).toString('base64url');
 const tenth = (s) => Math.max(0, Math.round(s * 10) / 10);
 
@@ -73,7 +89,7 @@ export function numbersOf(match, side) {
  */
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, gameLog = () => {},
-  rules = { current: () => null, use() {} }, rates = () => null, level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
+  rules = { current: () => null, use() {} }, rates = () => null, catalog = () => catalogOf(), level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
 }) {
   const searches = new Map(); // player -> {player, conn | null, goneAt, vs, rank, since, botAt, place: in the line while busy, or 0}
   const battles = new Map(); // id -> {id, stage, vs, seats: [2], foundAt, zeroAt, lobby, rules, over, inStep}
@@ -205,10 +221,11 @@ export function createManager({
     const bot = b.seats.find((s) => s.player === null);
     const order = humans(b); // side 0 first: the lobby gives the first to play the side that random() says
     const away = new Map(order.map((s) => [s, {}]));
+    const loadouts = b.loadouts = [0, 1].map((side) => loadoutOf(b, b.seats.find((s) => s.side === side))); // #271: fixed from here on
     const enter = (lobby, seat, conn) => { lobby.open(conn); lobby.message(conn, { type: 'hello', token: seat.token, level, profile: profileOf(seat) }); };
     inRoom(b, () => {
       const lobby = b.lobby = createLobby({
-        createMatch, createBot, now, log, send: roomSend, defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
+        createMatch: (lvl) => createMatch(lvl, { loadouts }), createBot, now, log, send: roomSend, defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
         newMatchId: () => b.id, botWait: null, botProfile: bot && profileOf(bot), abandonTime: null, onEnd: (e) => { b.over ??= e; },
         gameLog: (record) => gameLog({ ...record, mode: { person: 'online', 'stand-in': 'auto-bot', computer: 'computer' }[b.vs] }),
       });
@@ -222,6 +239,12 @@ export function createManager({
     });
     b.emptySince = null;
     looked(b);
+  }
+  /** The loadout `seat` brings to battle `b` (see the header), as the match keeps it (normalLoadout). */
+  function loadoutOf(b, seat) {
+    if (seat.player !== null) return normalLoadout(players.read(seat.player)?.loadout ?? []);
+    const rank = seat.person.rank ?? 1;
+    return botLoadout(rank, botUnits(catalog(), rank), { seed: seedOf(`${b.id}:${seat.person.name}`) });
   }
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });
 

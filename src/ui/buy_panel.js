@@ -22,6 +22,8 @@
 //   - `levels` (levelsInto): the level of each of those buildings, 0 without a finished one (an upgrade under way does not count). A kind
 //     whose building is missing, or of too low a level (kinds.js needLevel), is 'locked': greyed, a lock and "Needs Workshop" (or "Needs
 //     Workshop upgrade") on its foot in place of the price; still tappable (the caller gives the refused cue).
+//   - `loadout` (#271, journey battles: the full state's): a building's menu shows only the kinds of the loadout it makes (tileShown); the Mule
+//     always. null (the old game, the sandbox, training): every kind, as before.
 //   - story 01 (owner, 9 December 2026): a kind with a per-side maximum (kinds.js `max`: the Scorpion, 1) is 'locked' too while the side
 //     has that many alive or in a build queue (ownedOf: the page's own units and queues; the server counts those waiting to drive out
 //     as well and refuses 'max'), its line "Max 1".
@@ -37,6 +39,7 @@ import { UNITS, buyPicture } from '../render/model_files.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
+import { allows } from '../sim/loadout.js';
 import { describe, hideHelp } from './help.js';
 import { icon } from './icons.js';
 import { fillOptionTile } from './options_bar.js';
@@ -82,6 +85,9 @@ export const atMax = (kind, owned = 0) => !!KINDS[kind]?.max && owned >= KINDS[k
 /** The kinds of building that make units, each with a menu of its own. */
 export const PRODUCERS = Object.keys(DOORS_OF);
 export const isProducer = (kind) => Object.hasOwn(DOORS_OF, kind);
+
+/** Whether the tile of `kind` is in the open menu `open` with `loadout` (#271; null: every kind): made there, and in the loadout (the Mule always). */
+export const tileShown = (kind, open, loadout = null) => KINDS[kind].buyAt === open && allows(loadout, kind);
 
 /** The level of each own building that makes units into `out` (0 without a finished one); `own(kind)` gives the finished building or null. */
 export function levelsInto(out, own) {
@@ -197,7 +203,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
   parent.appendChild(money);
   row.append(statusBox, menu);
 
-  const shown = { money: -1, rate: -1, live: -1, menu: null, status: '', options: '' };
+  const shown = { money: -1, rate: -1, live: -1, menu: null, loadout: null, status: '', options: '' };
   const _s = { state: 'short', fill: 0 };
   const _q = { head: null, progress: 0 };
   let noteText = '';
@@ -211,21 +217,22 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
      * `menu` a building that makes units (isProducer) or null: the open menu; `status` its line; `options` the building's option buttons
      * (options_bar.js optionButtons: [Upgrade]). The rest: the money and the buttons' states (see the header).
      */
-    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, levels = null, menu: open = null, status = '', options = [] } = {}) {
+    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, levels = null, menu: open = null, status = '', options = [], loadout = null } = {}) {
       const whole = formatMoney(wholeMoney(cash)), r = formatRate(rate);
       if (whole !== shown.money) { shown.money = whole; amount.textContent = whole; }
       if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; money.title = rateTitle(r); }
       const live = liveOf(units, side) + pendingOf(build);
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); countBox.classList.toggle('at-cap', live >= RULES.unitCap); }
-      if (open !== shown.menu) {
-        shown.menu = open;
+      if (open !== shown.menu || loadout !== shown.loadout) { // #271: the loadout is one list for a match (a new full state may bring another)
+        const moved = open !== shown.menu;
+        shown.menu = open; shown.loadout = loadout;
         menu.hidden = !open;
         hideHelp(); // no tooltip left over a closed or changed menu
         menu.dataset.menu = open ?? '';
         titleEl.textContent = open ? MENU_TITLE[open] ?? structureName(open) : '';
         menu.setAttribute('aria-label', open ? `${MENU_TITLE[open] ?? structureName(open)} menu` : 'Menu');
-        for (const k of buttons) k.b.hidden = k.at !== open;
-        if (open) queueMicrotask(() => menu.querySelector('.buy-button:not([hidden]), .build-card')?.focus({ preventScroll: true })); // after the build sheet's own update this frame
+        for (const k of buttons) k.b.hidden = !tileShown(k.kind, open, loadout);
+        if (open && moved) queueMicrotask(() => menu.querySelector('.buy-button:not([hidden]), .build-card')?.focus({ preventScroll: true })); // after the build sheet's own update this frame
       }
       if (!open) { if (!statusBox.hidden) statusBox.hidden = true; return; }
       if (status !== shown.status) { shown.status = status; statusEl.textContent = status; }
@@ -252,7 +259,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
       const at = build?.[open] ?? null, queued = at ? at.queue.length : 0; // the open building's own queue
       queueInfoInto(at, _q);
       for (const k of buttons) {
-        if (k.at !== open) continue;
+        if (k.b.hidden) continue; // another building's, or outside the loadout
         const owned = KINDS[k.kind].max ? ownedOf(k.kind, units, side, build) : 0; // story 01: one Scorpion a side
         const s = buyStateInto(cash, live, k.kind, _s, queued, levels, owned);
         const note = lockNote(k.kind, levels, owned);
