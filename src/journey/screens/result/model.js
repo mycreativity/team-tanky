@@ -2,7 +2,7 @@
 // (src/net/journey_protocol.js; `rewards` from #270): nothing is worked out again here, apart from the distance to the next rank, which is
 // the catalog's threshold less the server's points (as the profile does it).
 
-import { UNIT_KINDS, levelOf } from '../../../sim/kinds.js';
+import { UNIT_KINDS } from '../../../sim/kinds.js';
 import { unitName, structureName } from '../../../ui/names.js';
 import { rankInfo, RANKS } from '../../data/ranks.js';
 import { STICKERS, CAMOS } from '../../data/looks.js';
@@ -167,11 +167,8 @@ export function unitsView(r, extra = []) {
   const made = extra.filter((u) => newUnits(w).includes(u.kind) && !UNIT_KINDS.includes(u.kind));
   const kinds = UNIT_KINDS.filter((k) => newUnits(w).includes(k));
   const top = rankInfo(w.after?.rank ?? w.ranks?.[w.ranks.length - 1] ?? 1);
-  const heavy = [...kinds.filter((k) => levelOf(k) === 'heavy'), ...made.filter((u) => u.level === 'heavy')];
   const n = kinds.length + made.length;
-  const text = n && heavy.length === n
-    ? (n === 1 ? 'It is heavy: its building has to be at level 2 before it can make it.' : `${n === 2 ? 'Both' : 'All'} are heavy: their building has to be at level 2 before it can make them.`)
-    : n === 1 ? 'It is yours now, free. Put it in your loadout to take it into battle.' : 'They are yours now, free. Put them in your loadout to take them into battle.';
+  const text = n === 1 ? 'It is yours now, free. Put it in your loadout to take it into battle.' : 'They are yours now, free. Put them in your loadout to take them into battle.';
   return {
     code: 'J10d',
     rank: `Rank ${top.id} \u00b7 ${top.name}`, title: COUNT[n] ?? `${n} new units`, text,
