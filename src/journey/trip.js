@@ -23,7 +23,7 @@
 //
 // host: {built, start() -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
 // ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
-//        closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away)}
+//        fade?() -> Promise (J06 fades out; Cancel still counts), closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away)}
 
 export const AFTER_RESULT_MS = 3000; // provisional until #281: the battle's end stays this long before the hangar
 export const LOST_MS = 60000; // #280 (J08j): a connection that stays away this long in a battle leads to the hangar; the battle goes on
@@ -119,7 +119,8 @@ export function createTrip({
       loading();
       load(mine);
     };
-    if (fromSearch) { ui.horn(); later(show, hornMs); } else show();
+    const fade = () => { if (token !== mine) return; const f = ui.fade?.(); if (f) f.then(show); else show(); }; // J06 and Cancel stay through the fade; the level loads after it
+    if (fromSearch) { ui.horn(); later(fade, hornMs); } else show();
   }
 
   function load(mine) {

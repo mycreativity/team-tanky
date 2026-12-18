@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { RULES } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { view as searchView, clock, battleLine } from '../src/journey/screens/search/model.js';
-import { view as versusView, tipOf, countOf } from '../src/journey/screens/versus/model.js';
+import { view as versusView, tipOf, countOf, TIPS } from '../src/journey/screens/versus/model.js';
 import { runningText, leftOf } from '../src/journey/screens/running/model.js';
 import { stickerOf } from '../src/journey/data/looks.js';
+import { pathsOf, valueAt } from '../src/journey/data/advice.js';
+import { unitName } from '../src/ui/names.js';
 
 test('J06: the clock, the line of the battle, the place in line, found', () => {
   assert.equal(clock(7), '0:07');
@@ -34,15 +36,24 @@ test('J07: both people the same way, the countdown, a tip from the own loadout',
   assert.equal(countOf(3000, 0), 3);
   assert.equal(countOf(3000, 2100), 1);
   assert.equal(countOf(undefined, 0), null);
-  assert.match(v.tip, new RegExp(`^Hare: .*${RULES.vision.buggy} m.*${RULES.buggy.range} m`), 'the field advice, numbers from RULES');
+  assert.equal(v.tip, `A Hare sees ${RULES.vision.buggy} m but shoots only ${RULES.buggy.range} m. Send it ahead and let your tanks fire.`, 'the picture\'s words, numbers from RULES');
 });
 
-test('J07: every unit kind has a tip; the same battle always the same one; never a kind outside UNIT_KINDS', () => {
-  for (const k of UNIT_KINDS.filter((x) => x !== 'salvage')) assert.ok(!tipOf([k], 'b').startsWith('Mule'), k);
+test('J07: every unit kind has a tip of two plain sentences; the same battle always the same one; never a kind outside UNIT_KINDS', () => {
+  for (const k of UNIT_KINDS) {
+    const tip = tipOf([k], 'b');
+    assert.ok(tip.startsWith(`A ${unitName(k)} `), `${k}: ${tip}`);
+    assert.equal(tip.match(/\. /g)?.length, 1, `${k}: one sentence pair`);
+    assert.ok(tip.endsWith('.') && !/[{}]|undefined|NaN/.test(tip), k);
+    for (const path of pathsOf(TIPS[k]).filter((x) => x !== 'name')) assert.ok(Number.isFinite(valueAt(path)), `${k}: ${path} is a rule`);
+  }
+  assert.equal(Object.keys(TIPS).sort().join(), [...UNIT_KINDS].sort().join(), 'one per unit');
   const row = ['buggy', 'light', 'heavy', 'artillery'];
   assert.equal(tipOf(row, 'abc'), tipOf(row, 'abc'));
-  assert.ok(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => tipOf(row, id).split(':')[0])).size > 1, 'battles differ');
-  assert.match(tipOf(['dragonfly', 'nope', null], 'b'), /^Mule/);
+  assert.ok(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => tipOf(row, id))).size > 1, 'battles differ');
+  assert.match(tipOf(['dragonfly', 'nope', null], 'b'), /^A Mule /);
+  const rules = { ...RULES, buggy: { ...RULES.buggy, range: 31 } };
+  assert.match(tipOf(['buggy'], 'b', { rules }), /shoots only 31 m/, 'a changed rule shows by itself');
 });
 
 test('J03f: the opponent and the time to go', () => {

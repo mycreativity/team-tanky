@@ -2,28 +2,38 @@
 // player's own loadout, and 3, 2, 1. Both are drawn the same way whoever they are: the page never knows whether the other one is the
 // computer (#269).
 //
-// The tip is the "In the field" line (`how`) of the field advice of one unit of the player's own loadout (data/advice.js, #277), with its
-// numbers from RULES, so a changed rule shows here by itself.
+// The tip is one plain sentence pair about one unit of the player's own loadout, in the voice of the picture ("A Hare sees 85 m but shoots
+// only 25 m. Send it ahead and let your tanks fire."): TIPS, said from the unit's field advice (data/advice.js, #277, whose `holds` check the
+// claims against RULES). Its numbers come from RULES (`{path}`, advice.js fill) and its name from ui/names.js, so a change shows by itself.
 
 import { RULES } from '../../../sim/rules.js';
 import { KINDS, UNIT_KINDS } from '../../../sim/kinds.js';
 import { unitName } from '../../../ui/names.js';
-import { adviceOf } from '../../data/advice.js';
+import { fill } from '../../data/advice.js';
 import { rankInfo } from '../../data/ranks.js';
 import { stickerOf } from '../../data/looks.js';
 import { battleLine } from '../search/model.js';
 
-const MULE = () => `${unitName('salvage')}: builds and mends. Keep it out of the fight, and buy a second one early.`; // a loadout without words (never in a real one)
+/** Per unit kind (UNIT_KINDS): `{name}` its name, `{path}` a number of RULES. */
+export const TIPS = Object.freeze({
+  buggy: 'A {name} sees {vision.buggy} m but shoots only {buggy.range} m. Send it ahead and let your tanks fire.',
+  mortar: 'A {name} lobs shells over hills and buildings, up to {mortar.range} m. Park it behind cover and let a scout find the targets.',
+  lynx: 'A {name} shoots {lynx.range} m, just further than a Badger turret. Keep your distance and it takes one down without being hit.',
+  light: 'A {name} is fast but reaches only {light.range} m. Attack from the side, two or more together.',
+  heavy: 'A {name} shoots {heavy.range} m and has {heavy.hp} health. Put it on the front and let them come.',
+  artillery: 'A {name} reaches further than any other unit. Park it 100 m behind the front and let it deploy.',
+  salvage: 'A {name} builds and mends. Keep it out of the fight and buy a second one early.',
+});
+const tipFor = (kind, opts) => (Object.hasOwn(TIPS, kind) ? fill(TIPS[kind].replace('{name}', unitName(kind)), opts) : null);
 
 /** A whole number from `text`: the same battle gives the same tip on every look at it. */
 const seedOf = (text) => [...String(text)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
 /** The tip for this battle: one unit of the loadout, picked by the battle's id. */
 export function tipOf(loadout, battle = '', { rules = RULES, kinds = KINDS } = {}) {
-  const tips = (loadout ?? []).filter((k) => UNIT_KINDS.includes(k)).map((k) => [k, adviceOf(k, { rules, kinds })?.how]).filter(([, how]) => how);
-  if (!tips.length) return MULE();
-  const [kind, how] = tips[seedOf(battle) % tips.length];
-  return `${unitName(kind)}: ${how}`;
+  const tips = [...new Set(loadout ?? [])].filter((k) => UNIT_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
+  if (!tips.length) return tipFor('salvage', { rules, kinds }); // a loadout without words (never in a real one): the Mule is in every one
+  return tips[seedOf(battle) % tips.length];
 }
 
 const side = (p, own, look) => {

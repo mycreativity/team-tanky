@@ -13,7 +13,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 /** A sessionStorage stand-in. */
 const memory = (items = {}) => ({ items, getItem: (k) => items[k] ?? null, setItem: (k, v) => { items[k] = String(v); }, removeItem: (k) => { delete items[k]; } });
 
-function setup({ built = false, answers = {}, battle = null, startFails = false, session = null, wall = () => 1e12 } = {}) {
+function setup({ built = false, answers = {}, battle = null, startFails = false, session = null, wall = () => 1e12, fadeMs = 0 } = {}) {
   const log = [], timers = new Map();
   let t = 0, id = 0;
   const link = createFakeLink(answers);
@@ -41,6 +41,7 @@ function setup({ built = false, answers = {}, battle = null, startFails = false,
     giveUp: () => { log.push('question'); return new Promise((r) => { dialogs.giveUp = r; }); },
     say: (what) => log.push(`say ${what}`),
     inHangar: () => route === 'hangar',
+    ...(fadeMs && { fade: () => { log.push('fade'); return new Promise((r) => { timers.set(++id, { fn: r, at: t + fadeMs }); }); } }),
     lost: (on) => { if (on !== lostOn) log.push(on ? 'J08j' : 'J08j closed'); lostOn = on; },
   };
   let lostOn = false;
@@ -397,4 +398,29 @@ test('the result\'s Continue (#281): done() goes to the hangar at once, the end 
   const homes = w.log.filter((l) => l === 'home').length;
   w.pass(AFTER_RESULT_MS);
   assert.equal(w.log.filter((l) => l === 'home').length, homes, 'the end timer does not go home a second time');
+});
+
+test('Cancel during the fade after the horn (found + 1100 ms) still counts: the hangar, search.stop, no level loading', async () => {
+  const w = setup({ fadeMs: 300 });
+  w.trip.search();
+  w.link.say('found', found());
+  w.pass(HORN_MS);
+  assert.ok(w.log.includes('fade') && !w.log.some((l) => l.startsWith('J07')), 'J06 fades, J07 not yet');
+  assert.ok(!w.log.includes('start'), 'the level waits for the fade');
+  w.pass(1100 - HORN_MS);
+  w.answer('search', 'cancel'); await tick();
+  assert.equal(w.trip.phase, 'hangar');
+  assert.equal(w.asked().at(-1), 'search.stop');
+  assert.equal(w.store.get().battle, null, 'no seat');
+  w.pass(300); await tick();
+  assert.ok(!w.log.some((l) => l.startsWith('J07')) && !w.log.includes('start'), 'the fade ending changes nothing');
+});
+
+test('after the fade: J07, then the level loads', async () => {
+  const w = setup({ fadeMs: 300 });
+  w.trip.search();
+  w.link.say('found', found());
+  w.pass(HORN_MS); w.pass(300); await tick();
+  assert.ok(w.log.includes('J07 Kestrel_77'));
+  assert.ok(w.log.indexOf('start') > w.log.indexOf('J07 Kestrel_77'));
 });
