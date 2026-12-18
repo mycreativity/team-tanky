@@ -12,7 +12,7 @@ import { joinCable, startCable } from '../src/sim/power.js';
 import { blackoutAt, blackoutBusy, hintPoint, orderBlackout } from '../src/sim/jammer.js';
 import { orderDrone } from '../src/sim/uav.js';
 import { fireShell } from '../src/sim/combat.js';
-import { eventVisibleTo, maskEvent } from '../src/sim/vision.js';
+import { eventVisibleTo, maskEvent, seesTank } from '../src/sim/vision.js';
 import { blackoutsShown, decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { REAL_HQ_POWER } from './helpers/hq.js';
@@ -191,6 +191,11 @@ test('a Kestrel\'s drone in the air over the circle falls at the pulse (#263, ma
   orderBlackout(m, 1, bat.id, gun.x, gun.z);
   const ev = run(m, R.chargeTime + 0.2);
   assert.ok(ev.some((e) => e.type === 'droneDown' && e.id === inside.id && e.by === bat.id));
+  const down = ev.find((e) => e.type === 'droneDown' && e.id === inside.id);
+  assert.equal(maskEvent(m, 0, down).by, bat.id, 'a Bat it sees is named');
+  bat.x += 300; bat.prevX = bat.x; // out of everyone's sight
+  assert.equal(seesTank(m, 0, bat), false);
+  assert.equal('by' in maskEvent(m, 0, down), false, 'an unseen Bat is not named by the drone\'s loss (vision.js)');
   assert.ok(!ev.some((e) => e.type === 'droneDown' && e.id === outside.id));
   assert.deepEqual(m.drones.map((d) => d.id), [outside.id]);
   assert.equal(k.hp, RULES.uav.hp, 'nothing takes damage');
