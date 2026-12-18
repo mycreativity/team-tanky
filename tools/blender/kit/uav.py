@@ -247,7 +247,9 @@ def _marks(p, n, part, texel):
 
 paint_mask.MARKS[KIND] = _marks
 paint_mask.WEAR[KIND] = (0.055, 0.6)
-assert paint_mask.CAMO[KIND]["seed"] == 71  # set in paint_mask.CAMO itself
+# the camo's seed (a search over seeds 1-199, area-weighted on the painted faces of all three levels): 127 gives about 38 / 30 / 32 % near,
+# 39 / 30 / 31 medium and 35 / 33 / 32 far; 71 (the Mantis') left the third tone on 14 % (#263)
+assert paint_mask.CAMO[KIND]["seed"] == 127  # set in paint_mask.CAMO itself
 
 
 # ---------------------------------------------------------------------------

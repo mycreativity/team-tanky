@@ -436,7 +436,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); the Hare is R 0 but for its dark number
 // boards (R 255, PLATE_R); both keep their markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'uav']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = { buggy: 255 }; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -471,7 +471,10 @@ function paintedTexels(name, size) {
 // the Mantis (#246) is here before its rules: its paint, plates and mask are tested as the others', its nodes and poses in tests/airdefence_pose.test.js
 const AIRDEFENCE = { wear: 0.6, accent: true, // its chips are fainter: kit/airdefence.py paint_mask.WEAR
   plates: { 'hull left': 0.3, 'hull right': 0.3 }, logos: { 'hull top': 0.5 } };
-for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE]]) {
+// the Kestrel (#263; tools/blender/kit/uav.py): its own kit; numbers on both cab sides and the backs of the banks, the logo on the cab roof; nodes and poses in tests/uav_pose.test.js
+const UAV = { wear: 0.6, accent: true, // kit/uav.py paint_mask.WEAR (0.055, 0.6)
+  plates: { 'hull left': 0.26, 'hull right': 0.26, 'bank_l right': 0.42, 'bank_r left': 0.42 }, logos: { 'hull top': 0.4 } };
+for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['uav', UAV]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
