@@ -96,16 +96,21 @@ export function stickerCells(id) {
 
 // ---- the battle's looks (#275) ----
 // Both players see both looks; when the two camos are too alike to tell the sides apart, the server changes one: the clash rule of #124,
-// decided once by the server so that both screens show the same. Too alike: the OKLab distance of the two camos' area-weighted colours
-// (CAMO_AREA, as src/render/camo_tones.js mixes a unit's colour) is below CLASH. Then side 1 shows, in place of its own camo, the camo
-// nearest to its own that is at least CLASH from side 0's (whatever it owns: what it shows in one battle is not what it has). The stickers
-// stay as they are: the same sticker is allowed when the camos differ (#124: the same emblem when the colours differ). A look the game does
-// not know (an older or newer page) is the first sticker or camo.
+// decided once by the server so that both screens show the same. Too alike: tone by tone, the OKLab distance (lightness and colour) of the
+// two camos' tones weighted by the share of the unit each covers (CAMO_AREA, as src/render/camo_tones.js paints it) is below CLASH: the same camo or a near
+// twin (the three sand ones; Woodland and Shadow; Swamp and Forest), a handful of the 66 pairs. Then side 1 shows, in place of its own camo, one that is clearly
+// different from side 0's (at least CLEAR): one of its own if it has such (the nearest to the one it picked), else the nearest of all. What
+// it shows in one battle is not what it has. A changed side also gets a second cue (`mark`): its side plates show the side's own
+// one-colour emblem (DEFAULT_LOGOS, battle_looks.js) in place of its sticker's. The stickers stay: the same sticker is allowed when the
+// camos differ (#124: the same emblem when the colours differ). A look the game does not know (an older or newer page) is the first
+// sticker or camo.
 
 /** The share of a unit's painted area each tone covers (src/render/camo_tones.js AREA, paint_mask.py). */
 export const CAMO_AREA = [0.45, 0.35, 0.2];
-/** Below this OKLab distance two camos are too alike. */
-export const CLASH = 0.15;
+/** Below this OKLab distance two camos are too alike (the same one, or a near twin). */
+export const CLASH = 0.09;
+/** A camo shown in place of a clashing one is at least this far from the other side's: clearly different, not just over the line. */
+export const CLEAR = 0.18;
 
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const linear = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => toLinear(v / 255)); };
@@ -115,22 +120,30 @@ function oklab([r, g, b]) {
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
 }
-const mixOf = (tones) => { const mix = [0, 0, 0]; tones.forEach((hex, k) => linear(hex).forEach((v, c) => { mix[c] += CAMO_AREA[k] * v; })); return oklab(mix); };
-const MIX = new Map(CAMOS.map((c) => [c.id, mixOf(c.tones)]));
+const lab = (hex) => oklab(linear(hex));
+const TONES = new Map(CAMOS.map((c) => [c.id, c.tones.map(lab)]));
 
-/** The OKLab distance between camos `a` and `b` (ids) as a unit wears them. */
+/**
+ * How far apart camos `a` and `b` (ids) look on a unit: tone by tone (the large one with the large one: each covers the same share of
+ * the unit, CAMO_AREA), the OKLab distance of the two tones (lightness and colour), weighted by that share.
+ */
 export function camoDistance(a, b) {
-  const p = MIX.get(camoOf(a)?.id ?? CAMOS[0].id), q = MIX.get(camoOf(b)?.id ?? CAMOS[0].id);
-  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const p = TONES.get(camoOf(a)?.id ?? CAMOS[0].id), q = TONES.get(camoOf(b)?.id ?? CAMOS[0].id);
+  return p.reduce((sum, t, k) => sum + CAMO_AREA[k] * Math.hypot(t[0] - q[k][0], t[1] - q[k][1], t[2] - q[k][2]), 0);
 }
 
 /** A look as a battle shows it: known ids only. */
 export const knownLook = (l) => ({ sticker: stickerOf(l?.sticker)?.id ?? STICKERS[0].id, camo: camoOf(l?.camo)?.id ?? CAMOS[0].id });
 
-/** The looks a battle shows, by side, after the clash rule: [{sticker, camo}, {sticker, camo}] from each side's own. */
+/**
+ * The looks a battle shows, by side, after the clash rule: [{sticker, camo}, {sticker, camo, mark?}] from each side's own `[a, b]`
+ * ({sticker, camo, camos?}: camos, the ones that side has).
+ */
 export function battleLooks([a, b]) {
   const one = knownLook(a), two = knownLook(b);
   if (camoDistance(one.camo, two.camo) >= CLASH) return [one, two];
-  const other = CAMOS.filter((c) => camoDistance(c.id, one.camo) >= CLASH).sort((x, y) => camoDistance(x.id, two.camo) - camoDistance(y.id, two.camo))[0];
-  return [one, { ...two, camo: other.id }];
+  const clear = CAMOS.filter((c) => camoDistance(c.id, one.camo) >= CLEAR).map((c) => c.id);
+  const near = (list) => [...list].sort((x, y) => camoDistance(x, two.camo) - camoDistance(y, two.camo))[0];
+  const own = clear.filter((id) => (b?.camos ?? []).includes(id));
+  return [one, { ...two, camo: near(own.length ? own : clear), mark: true }];
 }

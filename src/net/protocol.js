@@ -72,7 +72,7 @@
 //   {type: 'full', side, state, level, match, mode, t, time, tanks, routes, wrecks, shells, craters,
 //    money, rate, structures, felled, result, stats, stamps, loadout?, looks?}
 //       `loadout` (#271, journey battles only): the seat's own loadout, the unit kinds it may buy (the Mule always); absent: every unit.
-//       `looks` (#275, journey battles only): [{sticker, camo}, {sticker, camo}] by side, the same for both seats and onlookers, after
+//       `looks` (#275, journey battles only): [{sticker, camo, mark?}, {sticker, camo, mark?}] by side (mark: the clash rule changed that camo), the same for both seats and onlookers, after
 //       the server's clash rule (src/journey/data/looks.js battleLooks); absent: the sides' own colours and emblems, as before.
 //       An optional field an older page ignores: no new protocol version.
 //       The whole match, for a player: when the match starts, after a reconnect, on a rematch, and
@@ -546,7 +546,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     stats: statsOf(match, side),
     stamps: { ...stampsFrom(mem ? mem.tracks : match.tracks, from), log: stampLog(match, side, mem) },
     ...((side === 0 || side === 1) && match.loadouts?.[side] && { loadout: [...match.loadouts[side]] }), // #271: the seat's own loadout, fixed at the start (none: every unit, as before)
-    ...(match.looks && { looks: match.looks.map((l) => ({ sticker: l.sticker, camo: l.camo })) }), // #275: both sides' looks, to every seat and onlooker
+    ...(match.looks && { looks: match.looks.map((l) => ({ sticker: l.sticker, camo: l.camo, ...(l.mark && { mark: true }) })) }), // #275: both sides' looks, to every seat and onlooker
   };
 }
 

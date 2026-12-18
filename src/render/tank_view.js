@@ -553,9 +553,6 @@ const TANK_LIGHT = /* glsl */ `
   float emblemSqueeze = min(1.0, 2.0 / max(max(length(emblemDx), length(emblemDy)) * ${EMBLEM_CELL.toFixed(1)}, 1e-6));
   emblemDx *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid; // the plate spans the cell inside its margin
   emblemDy *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid;
-  // Mirrored on screen: the plate's u runs to the left of its v (#275: the emblem is read the other way round, so it never shows mirrored)
-  float plateMirror = dFdx(vTankPlate.x) * dFdy(vTankPlate.y) - dFdy(vTankPlate.x) * dFdx(vTankPlate.y) < 0.0 ? 1.0 : 0.0;
-  bool plateUp = vTankN.y > 0.5; // a plate that faces up (roof, deck): a look's sticker in full colour there
   float markedG = 1.0, markedWear = 0.0; // marked metal (_part 7): G's factor (1 at G 128) and B's share
   if (uHasMask > 0.5) {
     // The mask (before mud, soot, char and memory, which go on top): the camo tone by R (linear
@@ -584,14 +581,16 @@ const TANK_LIGHT = /* glsl */ `
       // The side's logo, a decal: the emblem's cell (row 0 at the image's top; the texture is flipped on upload), the
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
       if (tankLogoOn < 0.5) discard;
-      bool colour = uSticker >= 0.0 && (plateUp || uStickerAll > 0.5);
+      bool colour = uSticker >= 0.0 && (vTankN.y > 0.5 || uStickerAll > 0.5); // a look's sticker in full colour on a plate that faces up (roof, deck)
       float which = colour ? uSticker : uEmblem;
       vec2 cell = vec2(mod(which, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(which / uEmblemGrid.x));
       // #174: the plate shows the cell inside its empty margin, so the keyline's outer edge meets the plate's edge (the
       // logo as large as the plate allows)
       float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)}; // the cell's empty margin
       vec2 local = clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0);
-      if (plateMirror > 0.5) local.x = 1.0 - local.x;
+      // mirrored on screen: the plate's u runs to the left of its v (the sign of emblemDx x emblemDy, scaled by positive factors only);
+      // the emblem is read the other way round, so it never shows mirrored (#275)
+      if (emblemDx.x * emblemDy.y - emblemDy.x * emblemDx.y < 0.0) local.x = 1.0 - local.x;
       vec2 logoUv = (cell + inset + local * (1.0 - 2.0 * inset)) / uEmblemGrid;
       vec4 logo = textureGrad(uEmblems, logoUv, emblemDx, emblemDy);
       if (colour) {

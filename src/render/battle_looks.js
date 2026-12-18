@@ -1,11 +1,11 @@
-// The players' looks in a battle (#275): `full.looks` ([{sticker, camo}, {sticker, camo}] by side, after the server's clash rule,
+// The players' looks in a battle (#275): `full.looks` ([{sticker, camo, mark?}, {sticker, camo, mark?}] by side, after the server's clash rule,
 // server/journey/manager.js) onto every unit and building of each side (tank_view.js setSideLooks). Loaded only when a battle sends
 // looks (src/net/online_game.js, a journey battle), so the page without the switch never asks for it, the look data or the stickers' atlas.
 // The atlas is loaded once; until it is there the sides wear their camo and keep their emblem. Applying the same looks again changes nothing.
 
 import * as THREE from 'three';
 import { camoOf, CAMOS, stickerCells } from '../journey/data/looks.js';
-import { STICKERS_FILE } from '../ui/logos.js';
+import { DEFAULT_LOGOS, STICKERS_FILE } from '../ui/logos.js';
 import { setSideLooks } from './tank_view.js';
 
 let atlas = null; // Promise of the texture (null: failed, the emblems stay)
@@ -30,11 +30,15 @@ export function loadStickers(load = (url) => new THREE.TextureLoader().loadAsync
   return atlas;
 }
 
-/** One side's look as tank_view.js wears it, or null. */
-export function lookFor(look) {
+/** The sides' own emblems (logos.js DEFAULT_LOGOS) as stickers: the second cue of a side whose camo the clash rule changed. */
+const OWN_MARK = { anchor: 'anchor', peak: 'mountain' };
+
+/** One side's look as tank_view.js wears it, or null. `mark` (the clash rule changed its camo): the side plates show the side's own emblem. */
+export function lookFor(look, side = 0) {
   if (!look) return null;
   const cells = stickerCells(look.sticker);
-  return { tones: (camoOf(look.camo) ?? CAMOS[0]).tones, colour: cells?.colour ?? 0, mono: cells?.mono ?? 30 };
+  const mark = look.mark ? stickerCells(OWN_MARK[DEFAULT_LOGOS[side]?.emblem]) : null;
+  return { tones: (camoOf(look.camo) ?? CAMOS[0]).tones, colour: cells?.colour ?? 0, mono: (mark ?? cells)?.mono ?? 30 };
 }
 
 /**
@@ -46,7 +50,7 @@ export async function applyLooks(looks, wake = () => {}, load) {
   if (key === shown) return;
   shown = key;
   if (!Array.isArray(looks)) { setSideLooks(null); wake(); return; }
-  const list = [0, 1].map((side) => lookFor(looks[side]));
+  const list = [0, 1].map((side) => lookFor(looks[side], side));
   setSideLooks(list, undefined); // the camo at once (the stickers too when the atlas is there from a battle before)
   wake();
   const t = await loadStickers(load);

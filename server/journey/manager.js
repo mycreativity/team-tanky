@@ -41,7 +41,7 @@ import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf } from '../../src/journey/data/progress.js';
-import { battleLooks } from '../../src/journey/data/looks.js';
+import { battleLooks, CAMOS, lookMet } from '../../src/journey/data/looks.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
@@ -263,7 +263,9 @@ export function createManager({
   /** The look `seat` brings to battle (#275): a player's own as it is now, the computer's from its person. */
   function lookOf(seat) {
     const p = seat?.player != null ? players.read(seat.player) : null;
-    return { sticker: p?.sticker ?? seat?.person?.sticker, camo: p?.camo ?? seat?.person?.camo };
+    if (p) return { sticker: p.sticker, camo: p.camo, camos: p.camos };
+    const person = seat?.person; // the computer's: what is open at its rank (results.js createComputers)
+    return { sticker: person?.sticker, camo: person?.camo, camos: person ? CAMOS.filter((c) => lookMet(c, { rank: person.rank })).map((c) => c.id) : [] };
   }
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });
 
