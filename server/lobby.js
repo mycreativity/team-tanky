@@ -130,6 +130,7 @@ import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair, orderUpgradeMule } from '../src/sim/repair.js';
+import { orderDrone } from '../src/sim/uav.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { hqOf, hqState } from '../src/sim/structures.js';
@@ -468,6 +469,10 @@ export function createLobby({
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
+    else if (o.type === 'drone') { // issue #263: a Kestrel's drone; a refusal at the point (a watch) or with no point (a strike)
+      const r = orderDrone(match, c.side, o);
+      if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, drone: true, ...(o.target === undefined && { x: o.x, z: o.z }) });
+    }
     else if (o.type === 'continue') orderContinue(match, c.side, o.ids ?? null, o.id);
     else if (o.type === 'join') {
       const r = orderJoin(match, c.side, o.ids ?? null, o.a, o.b);
@@ -587,7 +592,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'continue' || msg.type === 'join' || msg.type === 'mend' || msg.type === 'upgrade' || msg.type === 'upgradeMule' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'continue' || msg.type === 'join' || msg.type === 'mend' || msg.type === 'upgrade' || msg.type === 'upgradeMule' || msg.type === 'deploy' || msg.type === 'drone') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

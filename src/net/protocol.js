@@ -42,6 +42,8 @@
 //                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
 //   {type: 'deploy', ids, on}      the sender's Scorpions or Mantises `ids` unfold (`on` true) or fold (false) (deploy.js orderDeploy)
 //   {type: 'upgradeMule', ids}     the sender's Mules `ids` go to a repair bay to be upgraded (issue #242, repair.js orderUpgradeMule)
+//   {type: 'drone', target?, x?, z?, ids?}  issue #263: a Kestrel's drone strikes the enemy `target`, or (no target) watches the point (x, z);
+//                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -101,6 +103,8 @@
 //       'loadout' (#271): the kind is not in the seat's loadout (full `loadout`).
 //   {type: 'refused', reason, upgrade}
 //       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop', `reason` 'invalid' | 'max' | 'money' (no point either).
+//   {type: 'refused', reason, drone: true, x?, z?}
+//       A drone order refused (uav.js orderDrone, issue #263): 'invalid' | 'drones' (none ready) | 'range'; x and z for a watch order.
 //   {type: 'refused', reason, repair: true} | {type: 'refused', reason, upgradeMule: true}
 //       A repair order refused 'bay' (the side has no repair bay), or a Mule upgrade refused (orderUpgradeMule's reason), issue #242.
 //   {type: 'refused', reason, place, x, z, dir}
@@ -138,6 +142,10 @@
 //            `reload` (seconds left, 1/100) and `wait` (why a deployed one holds its fire: 'none' nothing in range, 'fast' only
 //            fast drivers in range, else null; issue #231): own only, never the enemy's (it would tell what it sees); a Mantis's
 //            `rockets` (ready) and `rearm` (seconds to the next, 1/100; issue #246)
+//   drones   (issue #263, full and snap; absent when none) [id, side, x, y, z, heading, dive] per Kestrel drone in the air the receiver sees:
+//            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 1 while it dives
+//   racks    (issue #263, full and snap; absent when none) [id, aboard] per Kestrel in `tanks`: the drones in its rack (a ghost shows a full one).
+//            A Kestrel's route also carries `drones` (how many it can send now), `make` (seconds to the next, 1/100) and `aboard`: own only
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash, lob, aa] (lob: 1 for a Beetle shell lobbed over cover, else 0; aa: 1 for
 //            a Mantis interceptor, issue #246; a shell it destroys leaves the list early, with an 'intercept' event) per shell in flight: it
@@ -192,7 +200,8 @@
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
-import { isAntiAir, isKind } from '../sim/kinds.js';
+import { hasDrones, isAntiAir, isKind } from '../sim/kinds.js';
+import { readyOf } from '../sim/uav.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
@@ -233,8 +242,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 18 (#270): the journey's rewards, unit.buy and the catalog push; nothing here changed.
  * 19 (#242, #246): the repair bay (the repair tuple [phase, k, building, share, upgrade]), the upgraded Mule (tank tuple index 17, the
  * upgradeMule order and its refusal) and the Mantis's intercepts (shell index 12 `aa`, its rockets in the route, the intercept event).
+ * 20 (#263; PLACEHOLDER: the number is set when it merges, after the other branches in flight): the Kestrel, a new kind (an old page has no
+ * KINDS or RULES row for it), the 'drone' order and its refusal, the `drones` and `racks` fields, a Kestrel's route `drones`, `make` and
+ * `aboard`, and the drone events.
  */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -309,6 +321,10 @@ export function parseClientMessage(text) {
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'deploy', ids: [...m.ids], on: m.on } : null;
     case 'upgradeMule':
       return validIds(m.ids) ? { type: 'upgradeMule', ids: [...m.ids] } : null;
+    case 'drone': // issue #263: a strike on `target`, else a watch at (x, z); `ids` the Kestrels that may send it (absent: any)
+      if (m.ids !== undefined && !validIds(m.ids)) return null;
+      if (m.target !== undefined && m.target !== null) return Number.isSafeInteger(m.target) ? { type: 'drone', target: m.target, ...(m.ids && { ids: [...m.ids] }) } : null;
+      return coord(m.x) && coord(m.z) ? { type: 'drone', x: m.x, z: m.z, ...(m.ids && { ids: [...m.ids] }) } : null;
     default:
       return null;
   }
@@ -321,6 +337,25 @@ function validIds(ids) {
 function coord(v) {
   return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= LIMIT;
 }
+
+/**
+ * The Kestrels' drones in the air the `side` may see (issue #263, uav.js): its own, and the enemy's while it sees the point under them, as
+ * [id, side, x, y, z, heading, dive 0 | 1]; only where it is now, so the launch place of one first seen far out is never sent.
+ */
+function dronesFor(match, side) {
+  const out = [];
+  for (const d of match.drones ?? []) if (side !== 0 && side !== 1 || d.side === side || visibleTo(match, side, d.x, d.z)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), d.phase === 'dive' ? 1 : 0]);
+  return out;
+}
+/** The drones aboard each Kestrel in `tanks` (the tuples sent): [[id, aboard], ...] (issue #263: the rack's cells). */
+const racksOf = (tanks) => tanks.filter((t) => hasDrones(t.kind)).map((t) => [t.id, t.aboard ?? 0]);
+/** `tanks` (decoded) with their `aboard` from `racks`; a Kestrel without an entry (a remembered one) shows a full rack. */
+function withRacks(tanks, racks) {
+  const m = new Map(racks ?? []);
+  for (const t of tanks) if (hasDrones(t.kind)) t.aboard = m.get(t.id) ?? RULES.uav.drones;
+  return tanks;
+}
+const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], dive: a[6] === 1 });
 
 /** The tuple of a live tank. */
 const PHASES = ['go', 'in', 'out', 'fix', 'park']; // issue #242: 'fix' and 'park' appended, the old indices keep their meaning
@@ -347,6 +382,7 @@ function routesOf(match, side) {
       sight: t.sight ?? null,
       ...(t.wantDeploy !== undefined && !isAntiAir(t.kind) && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
       ...(isAntiAir(t.kind) && { rockets: t.rockets ?? 0, rearm: r2(Math.max(0, t.rearm ?? 0)) }), // a Mantis (issue #246): rockets ready, seconds to the next
+      ...(hasDrones(t.kind) && { drones: readyOf(match, t), make: r2(Math.max(0, t.make ?? 0)), aboard: t.aboard ?? 0 }), // a Kestrel (issue #263): drones it can send now, seconds to the next, in the rack
       ...(t.jobs?.length && { jobs: t.jobs.map(jobTuple) }), // a Mule's jobs (issue #236): the Mule button, "paused", the hints
     };
   }
@@ -540,7 +576,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     type: 'full',
     side, state, level, mode: match.mode,
     t: r3(match.time), time: clock(match),
-    tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
+    ...seenTanks(match, side),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
     routes,
     wrecks: (mem ? mem.wrecks : match.wrecks).map(wreckTuple),
@@ -579,7 +615,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   return {
     type: 'snap',
     t: r3(match.time), time: clock(match),
-    tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
+    ...seenTanks(match, side),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
     ...(wrecks && { wrecks: wrecks.map(wreckTuple) }),
     ...(known ? routesChanged && { routesChanged } : { routes: all }),
@@ -593,6 +629,12 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
     events: told,
     stamps: stampsFrom(seat ? seat.tracks : match.tracks, fromStamp),
   };
+}
+
+/** The tanks the `side` sees as tuples, and (issue #263) the Kestrels' drones in the air it sees and their racks: {tanks, drones?, racks?}. */
+function seenTanks(match, side) {
+  const seen = match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)), racks = racksOf(seen), drones = dronesFor(match, side);
+  return { tanks: seen.map(tankTuple), ...(drones.length && { drones }), ...(racks.length && { racks }) };
 }
 
 /** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair, deploy, unfold, serial, rank, upgraded} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
@@ -611,16 +653,17 @@ const decodeGhosts = (list) => (list ?? []).map((a) => ({ ...decodeTank(a), memo
 
 /** A received snap with its tanks and shells as objects (ghosts always a list; wrecks, structures and cables only when sent). */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: msg.tanks.map(decodeTank), ghosts: decodeGhosts(msg.ghosts), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.cables && { cables: msg.cables.map(decodeCable) }), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
+  return { ...msg, tanks: withRacks(msg.tanks.map(decodeTank), msg.racks), drones: (msg.drones ?? []).map(decodeDrone), ghosts: withRacks(decodeGhosts(msg.ghosts), null), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.cables && { cables: msg.cables.map(decodeCable) }), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
 }
 
 /** A received full state with its tanks, shells, wrecks and craters as objects. */
 export function decodeFull(msg) {
   return {
     ...msg,
-    tanks: msg.tanks.map(decodeTank),
+    tanks: withRacks(msg.tanks.map(decodeTank), msg.racks),
+    drones: (msg.drones ?? []).map(decodeDrone),
     shells: msg.shells.map(decodeShell),
-    ghosts: decodeGhosts(msg.ghosts),
+    ghosts: withRacks(decodeGhosts(msg.ghosts), null),
     structures: (msg.structures ?? []).map(decodeStructure),
     cables: (msg.cables ?? []).map(decodeCable),
     wrecks: msg.wrecks.map(decodeWreck),

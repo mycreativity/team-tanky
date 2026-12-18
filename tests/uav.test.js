@@ -253,3 +253,31 @@ test('deterministic: the same seed gives the same drones and events', () => {
   };
   assert.equal(once(), once());
 });
+
+test('the wire: own drones always, the enemy\'s only while the point under them is seen; racks and the own route; the drone order', async () => {
+  const { encodeSnap, decodeSnap, encodeFull, decodeFull, parseClientMessage } = await import('../src/net/protocol.js');
+  const { m, k, foes } = setup({ enemy: [['salvage', 100, 0]] });
+  k.make = 1e9;
+  assert.equal(orderDrone(m, 0, { x: -120, z: 0 }).ok, true); // away from the enemy
+  run(m, 2);
+  const wire = (msg) => JSON.parse(JSON.stringify(msg));
+  const own = decodeSnap(wire(encodeSnap(m, [], 0, 0)));
+  assert.equal(own.drones.length, 1);
+  assert.equal(own.tanks.find((t) => t.id === k.id).aboard, 1);
+  const enemy = decodeSnap(wire(encodeSnap(m, [], 0, 1)));
+  assert.equal(enemy.drones.length, 0, 'not seen: not sent');
+  assert.equal(enemy.tanks.some((t) => t.id === k.id), false);
+  const d = m.drones[0];
+  const eye = createTank({ id: m.nextId++, side: 1, kind: 'buggy', x: d.x + 5, z: d.z, heading: 0 });
+  eye.reload = 1e9;
+  m.tanks.push(eye);
+  const seen = decodeFull(wire(encodeFull(m, 1)));
+  assert.equal(seen.drones.length, 1, 'seen now: sent where it is');
+  assert.deepEqual(Object.keys(seen.drones[0]).sort(), ['dive', 'heading', 'id', 'side', 'x', 'y', 'z']);
+  const route = encodeFull(m, 0).routes[k.id];
+  assert.deepEqual([route.drones, route.aboard], [1, 1]);
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'drone', target: 7 })), { type: 'drone', target: 7 });
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'drone', x: 1, z: 2, ids: [3] })), { type: 'drone', x: 1, z: 2, ids: [3] });
+  assert.equal(parseClientMessage(JSON.stringify({ type: 'drone', x: 'a', z: 2 })), null);
+  assert.equal(foes.length, 1);
+});
