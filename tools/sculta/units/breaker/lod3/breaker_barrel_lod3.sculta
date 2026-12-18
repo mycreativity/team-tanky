@@ -1,0 +1,3 @@
+# The Rhino (id breaker, #180), far: the node barrel: a fat stub with a dark mouth.
+p7_barrel = revolve([(0, 1.5), (0.34, 1.5), (0.35, 1.8), (0.49, 1.8), (0.48, 1.4), (0.43, 1.38), (0.43, 0.2), (0, 0.2)], segs=8) | smooth(50) | rot(0, 90, 0) | move(1.2, 0, 2.68) | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
+p6_ring = cyl(0.465, 0.14, segs=8, axis="x", at=(2.42, 0, 2.68)) | mat("p6_accent", color=(0.31, 0.72, 0.96))

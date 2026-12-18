@@ -174,3 +174,27 @@ test('deterministic: the same seed gives the same intercepts', () => {
   };
   assert.equal(trace(7), trace(7));
 });
+
+test('the Heron\'s shells arc, so a deployed Mantis shoots them down too (#179): interceptable, launched at and some destroyed, those do no damage', () => {
+  const { m, aa, mule } = setup();
+  m.tanks = m.tanks.filter((t) => t.kind !== 'artillery');
+  const heron = createTank({ id: m.nextId++, side: 1, kind: 'howitzer', x: 80, z: 0, heading: Math.PI });
+  heron.turret = Math.PI;
+  m.tanks.push(heron);
+  const ids = [], events = [];
+  for (let i = 0; i < 6; i++) {
+    const before = new Set(m.shells.map((s) => s.id));
+    fireShell(m, heron, mule);
+    const shell = m.shells.find((s) => !before.has(s.id) && s.side === 1);
+    assert.ok(shell && shell.arc > 0 && interceptable(shell), 'a Heron shell is an arcing shell the Mantis may shoot at');
+    ids.push(shell.id);
+    events.push(...run(m, 3));
+  }
+  events.push(...run(m, 5));
+  const at = events.filter((e) => e.type === 'intercept' && ids.includes(e.shell));
+  assert.ok(at.length >= 3, `the Mantis flew at ${at.length} of 6 Heron shells`);
+  assert.ok(at.some((e) => e.hit), 'and destroyed some');
+  const downed = new Set(at.filter((e) => e.hit).map((e) => e.shell));
+  assert.ok(mule.hp >= RULES.salvage.hp - RULES.howitzer.damage * (ids.length - downed.size) - 1e-9, `a downed shell does no damage: the Mule lost ${(RULES.salvage.hp - mule.hp).toFixed(0)} hp from ${ids.length - downed.size} shells that got through`);
+  assert.ok(aa.hp > 0);
+});

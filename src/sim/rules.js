@@ -88,6 +88,16 @@ export const RULES = {
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
   artillery: { hp: 90, speedFactor: 0.9, range: 150, minRange: 40, damage: 60, rackVolley: 3, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 400000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
+  // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked howitzer, the Beetle's big brother (kinds.js `indirect`). One heavy
+  // shell every `reload` s on a low arc (`arc` 0.25: about 24 m high at 95 m, `shellSpeed` 60 along it) at what its side sees from `minRange` to `range`,
+  // `splash` m round where it lands (`splashShare` of the damage at the centre). It fires while driving at `moveFire` of its hit chance (at top speed);
+  // a shell at a building never misses. Each shot shows it to the enemy for `revealTime` s. Measured on tools/blender/kit/tracked_units.py UNITS.howitzer:
+  // the muzzle with the turret ahead and the gun level, the body radius half the hull's length (the barrel reaches 6.8 m ahead when locked).
+  howitzer: { hp: 160, speedFactor: 0.7, range: 95, minRange: 30, damage: 60, reload: 7, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
+  // The Rhino (issue #180): a heavy breaker. A short, fat demolition gun (kinds.js weapon 'demo': damageTable.demo, x 2.5 on buildings), `splash` 2 m at
+  // 0.3 of the damage; slow (0.6: 4.2 m/s on grass), 600 health, repaired at 12 hp a second. Measured on tracked_units.py UNITS.breaker: the muzzle with
+  // the turret ahead; the body radius reaches the ram's edge (4.6 m ahead) and the rear (4.64 m), a little less so it still fits the Tank Works' lane.
+  breaker: { hp: 600, speedFactor: 0.6, range: 20, damage: 60, reload: 3.5, shellSpeed: 60, bodyRadius: 4.4, turretRate: 0.8, muzzleForward: 3.0, muzzleHeight: 2.68, crater: 1.6, uphillK: 2.2, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 12, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
   // The Mantis (issue #246; src/sim/airdefence.js): air defence, a truck with a trailer. No gun for the ground (range, damage, reload 0, as the Mule).
   // Deployed (deployTime s, folding foldTime s, deploy.js) it guards the ground within `radius` metres: a rocket of the Scorpion, a Hornet turret
   // or the HQ's launcher, or a Beetle's shell, that would land inside that circle is shot at while it is still in the air over the circle. It
@@ -134,6 +144,7 @@ export const RULES = {
     auto: { light: 1, medium: 1, heavy: 1, building: 1 },
     ap: { light: 1, medium: 1, heavy: 1, building: 1 },
     he: { light: 1, medium: 1, heavy: 1, building: 1 },
+    demo: { light: 0.25, medium: 0.4, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units
   },
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
   // A moving target is harder to hit (polish task 19): the hit chance is multiplied by
@@ -196,10 +207,10 @@ export const RULES = {
   incomeEnd: 4000, // money a second at RULES.matchTime (15:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 150000, // money per side at the start (owner, 16 December 2026: 150K and one Mule; 300K made the start too easy)
-  cost: { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, airdefence: 250000, dragonfly: 300000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
+  cost: { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 400000, airdefence: 250000, dragonfly: 300000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 20, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
-  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, airdefence: 15, dragonfly: 15 }, // seconds to build one unit of a kind
+  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15 }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   // Repair (t40; issue #242, src/sim/repair.js): only on the player's order (the Repair button): a damaged unit drives to a repair bay, one at a
   // time under the frame, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the unit's price spread
@@ -208,7 +219,7 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and finished buildings; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, airdefence: 40, hq: 80, workshop: 40, tankWorks: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40, repairBay: 30 },
+  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 35, breaker: 45, airdefence: 40, hq: 80, workshop: 40, tankWorks: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40, repairBay: 30 },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
   // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. Today both are 1, so a rank changes no
@@ -219,8 +230,7 @@ export const RULES = {
   bot: { easy: 1.2, normal: 0.5, hard: 0.2 },
 };
 
-// Pushing wrecks aside (issue #257): kind -> [push, weight] (see the header), one line a kind. To come with their kinds: the Rhino
-// (breaker) [24, 12], the Heron (howitzer) [6, 7]. The Mule pushes every wreck whatever its number (pushesAll).
+// Pushing wrecks aside (issue #257): kind -> [push, weight] (see the header), one line a kind. The Mule pushes every wreck whatever its number (pushesAll).
 const PUSH_WEIGHT = {
   light: [3, 3],
   heavy: [8, 8],
@@ -228,6 +238,8 @@ const PUSH_WEIGHT = {
   mortar: [3, 3],
   lynx: [4, 4],
   artillery: [2, 6],
+  howitzer: [6, 7], // the Heron (#179)
+  breaker: [24, 12], // the Rhino (#180): the strongest, it pushes every wreck aside with ease (pushesAll)
   airdefence: [2, 6], // issue #246: the Mantis, as the Scorpion
   salvage: [24, 4],
   dragonfly: [0, 1], // issue #265: it flies over wrecks, pushes none and leaves none

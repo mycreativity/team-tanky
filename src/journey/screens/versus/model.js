@@ -24,6 +24,8 @@ export const TIPS = Object.freeze({
   artillery: 'A {name} reaches further than any other unit. Park it 100 m behind the front and let it deploy.',
   salvage: 'A {name} builds and mends. Keep it out of the fight and buy a second one early.',
   airdefence: 'A {name} shoots shells and rockets out of the air within {airdefence.radius} m. Deploy it next to what the enemy shells.',
+  howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
+  breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',
 });
 const tipFor = (kind, opts) => (Object.hasOwn(TIPS, kind) ? fill(TIPS[kind].replace('{name}', unitName(kind)), opts) : null);
 

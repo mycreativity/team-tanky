@@ -38,13 +38,13 @@ import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { UNITS, buyPicture } from '../render/model_files.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { DOORS_OF } from '../sim/doors.js';
-import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
+import { KINDS, UNIT_KINDS, comingSoon } from '../sim/kinds.js';
 import { allows } from '../sim/loadout.js';
 import { describe, hideHelp } from './help.js';
 import { icon } from './icons.js';
 import { fillOptionTile } from './options_bar.js';
 
-export const BUY_KINDS = UNIT_KINDS.slice().sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive
+export const BUY_KINDS = UNIT_KINDS.filter((k) => !comingSoon(k)).sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive; not a kind whose building cannot reach its level yet (the Rhino until #249)
 const FILL_STEPS = 50; // the bar moves in 2 % steps
 /** The menus that are no building's (issue #236): a selected Mule's, and the one tile of a side that has no HQ yet. */
 const MENU_TITLE = { mule: 'Mule', start: 'HQ' };
@@ -104,6 +104,7 @@ export const isLocked = (kind, levels = null, owned = 0) => lacks(kind, levels) 
 /** The locked button's line: "Needs Workshop" without the building that makes it, "Needs Workshop upgrade" with one of too low a level, "Max 1" at its maximum; '' when not locked. */
 export function lockNote(kind, levels = null, owned = 0) {
   const at = KINDS[kind].buyAt;
+  if (comingSoon(kind)) return 'Coming soon'; // never "Needs Tank Works upgrade" for a level no upgrade reaches yet (#249)
   if (lacks(kind, levels)) return `Needs ${structureName(at)}${levels[at] >= 1 ? ' upgrade' : ''}`;
   return atMax(kind, owned) ? `Max ${KINDS[kind].max}` : '';
 }

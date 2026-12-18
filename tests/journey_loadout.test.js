@@ -13,8 +13,8 @@ const T = (state, local, what) => tap(state, local, what, TABLE);
 
 test('the table: every kind with a level, never the Mule; made-up ones after', () => {
   const kinds = unitTable().map((u) => u.kind);
-  assert.deepEqual(kinds.sort(), ['airdefence', 'artillery', 'buggy', 'heavy', 'light', 'lynx', 'mortar']);
-  assert.equal(TABLE.length, 11);
+  assert.deepEqual(kinds.sort(), ['airdefence', 'artillery', 'breaker', 'buggy', 'heavy', 'howitzer', 'light', 'lynx', 'mortar']);
+  assert.equal(TABLE.length, 13);
 });
 
 test('on opening the first free place is chosen; full: none', () => {
@@ -184,7 +184,7 @@ test('the top line comes from the shared function, yellow from the mark', () => 
 
 test('the heads: the price range of each level', () => {
   const v = view(st(row('buggy')), {}, unitTable());
-  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 100K', '250K \u2013 450K']);
+  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 200K', '250K \u2013 450K']);
 });
 
 test('the places: number, name, level; the Mule is apart', () => {
@@ -238,4 +238,19 @@ test('overlapping saves: A fails slowly while B succeeds, and screen and server 
 test('the all-in text is its own mode (cream), a free place is another (yellow)', () => {
   assert.equal(view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable()).side.mode, 'room');
   assert.equal(view(st(row('buggy', 'mortar', 'lynx')), {}, unitTable()).side.mode, 'free');
+});
+
+test('an owned Rhino is coming soon until #249: its tile says so and a tap opens its page, never a place; its page has nothing to press', async () => {
+  const { comingSoon } = await import('../src/sim/kinds.js');
+  const unitPage = await import('../src/journey/screens/unit/model.js');
+  assert.equal(comingSoon('breaker'), true, 'the Tank Works cannot reach level 2 yet');
+  assert.equal(comingSoon('howitzer'), false);
+  assert.equal(comingSoon('artillery'), false, 'the Workshop reaches level 2 and 3');
+  const s = st(row('buggy', 'mortar'), { rank: 5 }, [...OWN4, 'breaker']);
+  const tile = view(s, {}, TABLE).columns.flatMap((c) => c.tiles).find((t) => t.kind === 'breaker');
+  assert.deepEqual([tile.status, tile.line, tile.soon], ['soon', 'Coming soon', 'Coming soon: needs Tank Works level 2']);
+  assert.deepEqual(T(s, {}, { unit: 'breaker' }), { open: { route: 'unit', params: { kind: 'breaker' } } });
+  const page = unitPage.view(s, { kind: 'breaker' }, TABLE);
+  assert.deepEqual([page.button.mode, page.button.label], ['locked', 'Coming soon: needs Tank Works level 2']);
+  assert.equal(unitPage.tap(s, { kind: 'breaker' }, { button: 'main' }, TABLE), null);
 });

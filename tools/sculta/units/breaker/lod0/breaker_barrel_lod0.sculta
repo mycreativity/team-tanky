@@ -1,0 +1,8 @@
+# The Rhino (id breaker, #180), hub: the node barrel, which slides back 0.45 m when it fires. 0.98 m thick at the muzzle, with a real bore, half a metre
+# deep; the kit darkens it.
+p7_barrel = revolve([(0, 1.3), (0.325, 1.3), (0.335, 1.8), (0.42, 1.82), (0.49, 1.74), (0.49, 1.46), (0.43, 1.39), (0.43, 1.06), (0.47, 1.02), (0.47, 0.8), (0.42, 0.75), (0.42, 0.0), (0, 0.0)], segs=30) | smooth(35) | rot(0, 90, 0) | move(1.2, 0, 2.68) | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
+p6_ring = cyl(0.45, 0.09, segs=30, axis="x", at=(2.42, 0, 2.68)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# ---- only in the hub: the bolts of the muzzle ring and the clamp ----
+p7_muzzle_bolts = [cyl(0.03, 0.03, segs=6, axis="x") | move(3.015, 0.415 * cos(a), 2.68 + 0.415 * sin(a)) for a in [0.26, 0.79, 1.31, 1.83, 2.36, 2.88, 3.4, 3.93, 4.45, 4.97, 5.5, 6.02]] | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
+p5_clamp = [box(0.16, 0.12, 0.09, at=(2.11, 0, 3.17)) | bevel(all, 0.015), cyl(0.022, 0.2, segs=7, axis="y", at=(2.11, 0, 3.17))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_rifling = [box(0.5, 0.03, 0.02) | move(0, 0, 0.325) | rot(a, 0, 0) | move(2.74, 0, 2.68) for a in [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330]] | mat("p7_gunsteel", color=(0.29, 0.31, 0.31))
