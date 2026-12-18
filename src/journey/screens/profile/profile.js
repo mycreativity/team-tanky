@@ -1,0 +1,55 @@
+// The profile (J05d, #278): the rank's figure, the name, the rank and the bar to the next one, the ten portraits with the server's thresholds,
+// four numbers and Change look. model.js says what is drawn; this file draws it again whenever the store changes (the catalog push too).
+
+import { h, plate, iconButton, panel, progressBar, glyph, grouped } from '../../ui/index.js';
+import { view, tap, SAY } from './model.js';
+
+const LOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2.2 0h5.6V7a2.8 2.8 0 0 0-5.6 0z"/></svg>';
+
+export default {
+  route: 'profile', kind: 'screen', css: new URL('./profile.css', import.meta.url).href, stage: { frame: 'dim', quiet: true },
+  create({ router, store, toast = () => {} }) {
+    const figure = h('img', { class: 'pf-figure', alt: '' });
+    const name = h('h1', { class: 'pf-name' }), rank = h('h2', { class: 'pf-rank' }), of = h('span', { class: 'pf-of' });
+    const bar = progressBar({ value: 0, label: 'Rank points to the next rank' });
+    const points = h('span', { class: 'pf-points' }), next = h('span', { class: 'pf-next' });
+    const ladder = panel({ tone: 'glass', class: 'pf-ladder' });
+    const numbers = h('div', { class: 'pf-numbers' });
+    const look = plate({ label: 'Change look', icon: glyph('brush', 20), onTap: () => go() });
+    const el = h('section', { class: 'profile', 'aria-label': 'Profile' }, figure,
+      h('div', { class: 'j-safe' },
+        h('div', { class: 'pf-back' }, iconButton({ name: 'prev', label: 'Back', onTap: () => router.back() })),
+        h('div', { class: 'pf-text' }, name, h('div', { class: 'pf-line' }, rank, of), bar, h('p', { class: 'pf-points-line' }, points, next), ladder, numbers),
+        h('div', { class: 'pf-look' }, look)));
+    let key = '';
+
+    function go() {
+      const r = tap(store.get(), 'look');
+      if (!r) return;
+      if (r.say) { toast(SAY[r.say]); return; }
+      router.open(r.open);
+    }
+
+    function draw(state) {
+      const v = view(state);
+      if (v.empty) return;
+      look.classList.toggle('is-off', v.offline);
+      const k = JSON.stringify(v);
+      if (k === key) return;
+      key = k;
+      if (figure.getAttribute('src') !== v.figure) figure.src = v.figure;
+      name.textContent = v.name;
+      rank.textContent = v.rankName;
+      of.textContent = `Rank ${v.rank} of ${v.ladder.length}`;
+      bar.set(v.bar);
+      points.textContent = `${grouped(v.rp)} rank points (RP)`;
+      next.textContent = v.top ? 'Highest rank' : `${grouped(v.toNext)} RP to ${v.nextName}`;
+      ladder.replaceChildren(...v.ladder.map((r) => h('div', { class: `pf-rank-item is-${r.state}`, ...(r.state === 'current' && { 'aria-current': 'true' }) },
+        h('span', { class: 'pf-portrait' }, h('img', { src: r.portrait, alt: '' }), r.state === 'locked' && h('span', { class: 'pf-lock', 'aria-label': 'Not reached yet', role: 'img', html: LOCK })),
+        h('span', { class: 'pf-rank-name' }, r.name), h('span', { class: 'pf-rank-points' }, r.points === null ? '' : grouped(r.points)))));
+      numbers.replaceChildren(...v.numbers.map((n) => h('div', { class: 'pf-number' }, h('span', { class: 'pf-value' }, grouped(n.value)), h('span', { class: 'pf-label' }, n.label))));
+    }
+
+    return { el, refresh: draw }; // the router calls refresh on every change of the store, the catalog push too
+  },
+};

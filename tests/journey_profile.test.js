@@ -1,0 +1,53 @@
+// The profile's model (#278): the bar and the ladder at 0 points, exactly on a threshold and above the top rank; the catalog's thresholds.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { view, tap } from '../src/journey/screens/profile/model.js';
+
+const POINTS = [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000];
+const catalog = (points = POINTS) => ({ rev: 1, ranks: points.map((p, i) => ({ id: i + 1, points: p, units: [] })) });
+const st = (rp, rank, over = {}, cat = catalog()) => ({ conn: 'online', catalog: cat, player: { name: 'Marten', rp, rank, stats: { battles: 141, won: 84, destroyed: 1010, parts: 13900 } }, ...over });
+
+test('0 points: rank 1, empty bar, 100 to Corporal', () => {
+  const v = view(st(0, 1));
+  assert.equal(v.rankName, 'Rookie'); assert.equal(v.bar, 0); assert.equal(v.toNext, 100); assert.equal(v.nextName, 'Corporal'); assert.equal(v.top, false);
+  assert.deepEqual(v.ladder.map((r) => r.state), ['current', ...Array(9).fill('locked')]);
+});
+
+test('the design: 2 215 points at Commander, 1 285 to Lieutenant', () => {
+  const v = view(st(2215, 5));
+  assert.equal(v.toNext, 1285); assert.equal(v.nextName, 'Lieutenant');
+  assert.ok(Math.abs(v.bar - 215 / 1500) < 1e-9);
+  assert.deepEqual(v.ladder.map((r) => r.points), POINTS);
+  assert.deepEqual(v.ladder.map((r) => r.state), ['passed', 'passed', 'passed', 'passed', 'current', ...Array(5).fill('locked')]);
+  assert.deepEqual(v.numbers.map((n) => n.value), [141, 84, 1010, 13900]);
+});
+
+test('exactly on a threshold: the new rank starts with an empty bar', () => {
+  const v = view(st(3500, 6));
+  assert.equal(v.rankName, 'Lieutenant'); assert.equal(v.bar, 0); assert.equal(v.toNext, 2000);
+  const below = view(st(3499, 5));
+  assert.equal(below.toNext, 1); assert.ok(below.bar < 1);
+});
+
+test('the highest rank: full bar, nothing to go, even above the top threshold', () => {
+  for (const rp of [17000, 25000]) {
+    const v = view(st(rp, 10));
+    assert.equal(v.top, true); assert.equal(v.bar, 1); assert.equal(v.toNext, 0); assert.equal(v.nextName, null); assert.equal(v.ladder[9].state, 'current');
+  }
+});
+
+test('thresholds of the catalog (changed in /admin) show; the bar never leaves 0 to 1', () => {
+  const v = view(st(150, 2, {}, catalog([0, 200, 400, 900, 2000, 3500, 5500, 8000, 12000, 17000])));
+  assert.equal(v.ladder[1].points, 200); assert.equal(v.toNext, 250);
+  const raised = view(st(150, 2, {}, catalog([0, 300, 500, 900, 2000, 3500, 5500, 8000, 12000, 17000]))); // the rank follows the server: rp below its own threshold
+  assert.equal(raised.bar, 0); assert.equal(raised.toNext, 350);
+});
+
+test('no player or no catalog: empty; Change look needs the server', () => {
+  assert.equal(view({ conn: 'online', catalog: catalog(), player: null }).empty, true);
+  assert.equal(view({ conn: 'online', catalog: null, player: st(0, 1).player }).empty, true);
+  assert.deepEqual(tap(st(0, 1), 'look'), { open: 'look' });
+  assert.deepEqual(tap(st(0, 1, { conn: 'offline' }), 'look'), { say: 'offline' });
+  assert.deepEqual(tap(st(0, 1, { conn: 'maintenance' }), 'look'), { say: 'maintenance' });
+  assert.equal(tap(st(0, 1), 'x'), null);
+});
