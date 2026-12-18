@@ -44,7 +44,7 @@ export default {
     const rankName = h('span', { class: 'rw-rank-name' }), nextLine = h('span', { class: 'rw-next' });
     const bar = h('div', { class: 'rw-bar', role: 'progressbar', 'aria-label': 'Rank points to the next rank', 'aria-valuemin': 0, 'aria-valuemax': 100 }, old, fresh);
     const intoBattle = plate({ label: 'Into battle', tone: 'yellow', size: 'l', icon: glyph('play', 26), onTap: tapBattle });
-    const x = iconButton({ name: 'close', label: 'Close', onTap: () => finish() });
+    const x = iconButton({ name: 'close', label: 'Close', onTap: () => { if (!advance()) finish(); } });
     x.classList.add('rw-close');
     const earned = h('div', { class: 'rw-earned' },
       panel({ tone: 'steel', class: 'rw-panel' },
@@ -198,6 +198,14 @@ export default {
       if (then === 'battle') battle?.();
     }
 
+    /** Back and the X: skip the count, then step on through J10c and J10d; false on the last step (the caller closes). */
+    function advance() {
+      const s = step();
+      if (s === 'count') { if (!counted) done(); else next(); return true; }
+      if (s !== 'done') { next(); return true; }
+      return false;
+    }
+
     function tapBattle() {
       const s = step();
       if (s === 'count') { if (!counted) done(); else next(); return; } // grey: a tap skips the count, or goes on
@@ -218,9 +226,7 @@ export default {
         stage?.quiet(false);
       },
       back() {
-        const s = step();
-        if (s === 'count') { if (!counted) done(); else next(); return true; }
-        if (s !== 'done') { next(); return true; }
+        if (advance()) return true;
         flow?.finish(params.id, null); // seen; the router takes this dialog away itself (false), so no second step in the history
         return false;
       },

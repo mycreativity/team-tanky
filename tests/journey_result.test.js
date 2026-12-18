@@ -238,6 +238,17 @@ test('the flow: not while another screen is up, not over the battle without its 
   assert.deepEqual(a.opened.map(([route]) => route), ['loadout', 'result']);
 });
 
+test('the flow: a rewards dialog that answers null at once (it could not be built) is not opened again in a loop', async () => {
+  const r = { ...R('win', 'time'), rewards: REWARDS() };
+  const a = rig();
+  let n = 0;
+  a.router.dialog = (route) => { if (route === 'result') return Promise.resolve('continue'); n++; return Promise.resolve(null); };
+  a.store.set({ results: [r] });
+  for (let i = 0; i < 50; i++) await tick();
+  assert.equal(n, 1, 'one try');
+  assert.deepEqual(a.seen, [], 'not seen: it was never shown');
+});
+
 // ---- the rewards screen, on a small stand-in DOM
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.style = {}; this.dataset = {}; this.hidden = false; this.cls = new Set(); this.text = ''; }
@@ -303,6 +314,21 @@ test('the rewards: a tap skips the count to the end; two ranks show J10c twice i
   ranks.push(u.sc.el.all('rw-big')[0].textContent);
   assert.deepEqual(ranks, ['Marine', 'Commander']);
   u.done();
+});
+
+test('the rewards: the X during the count with a rank-up queued skips and shows J10c; it closes only on the last step', () => {
+  const t = screen('J10c', { params: { step: 'count' } });
+  const x = t.sc.el.all('rw-close')[0];
+  x.listeners.click[0]();
+  assert.equal(t.sc.step, 'count');
+  x.listeners.click[0]();
+  assert.equal(t.sc.step, 'rank:4');
+  assert.equal(t.calls.some(([k]) => k === 'close'), false);
+  x.listeners.click[0]();
+  assert.equal(t.sc.step, 'done');
+  x.listeners.click[0]();
+  assert.deepEqual(t.calls.filter(([k]) => k === 'close'), [['close']]);
+  t.done();
 });
 
 test('the rewards: a deed\'s J10d shows the look, Later goes on, Show my look opens the look; nothing earned shows its line', () => {
