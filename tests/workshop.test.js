@@ -252,7 +252,7 @@ test('protocol: the Workshop\'s queue in build, exit[4], refused locked, the str
   const s = decodeFull(wire(encodeFull(m, 0))).structures.find((k) => k.id === ws.id);
   assert.equal(s.level, 1);
   assert.ok(s.upgrade > 0);
-  assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'upgrade', extra: 1 })), { type: 'upgrade' });
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'upgrade', extra: 1 })), { type: 'upgrade', kind: 'workshop' }); // a page of before #249: the Workshop
   const e = { type: 'upgraded', id: ws.id, side: 0, level: 2 };
   assert.equal(eventVisibleTo(m, 0, e), true);
   assert.equal(eventVisibleTo(m, 1, e), false, 'the enemy has not seen it');

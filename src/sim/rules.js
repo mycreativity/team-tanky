@@ -174,6 +174,8 @@ export const RULES = {
   // The Workshop (story 06; issue #233) builds and repairs the wheeled units, the Tank Works the tracked ones; neither needs the other. A paid Workshop upgrade (upgradeCost,
   // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
   // A second upgrade at level 2, the Rocket rack (rackCost, rackTime seconds; story 01), makes it level 3: Scorpion volleys of artillery.rackVolley.
+  // The Tank Works has its own upgrade to level 2 (issue #249: upgradeCost, upgradeTime, upgradeHp, as the Workshop's), which unlocks the Rhino; level 2 of one
+  // building does not unlock the other.
   // The turrets (story 05; src/sim/hq_defence.js stepDefences): gunTurret "Badger" (straight shots) and rocketTurret "Hornet" (rockets on an arc,
   // a minimum range, splash). They fire by themselves at the nearest enemy unit they see within `range` metres of the footprint (height bonus as for tanks), turn the head at
   // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).
@@ -182,7 +184,7 @@ export const RULES = {
   structure: {
     hq: { hp: 1500, firstCost: 0, firstBuildTime: 8, cost: 150000, buildTime: 20, ruinHeight: 3.6 },
     workshop: { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20, ruinHeight: 2.4 },
-    tankWorks: { hp: 900, cost: 200000, buildTime: 20, ruinHeight: 5.3 },
+    tankWorks: { hp: 900, cost: 200000, buildTime: 20, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, ruinHeight: 5.3 },
     plant: { hp: 500, cost: 100000, buildTime: 15, ruinHeight: 5.3 },
     airbase: { hp: 600, cost: 150000, buildTime: 15 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
     // The repair bay (issue #242, src/sim/repair.js): built by a Mule, uses power. The Mule upgrade on it costs `upgradeCost` and takes `upgradeTime`

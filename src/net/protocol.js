@@ -37,9 +37,10 @@
 //   {type: 'continue', id, ids?}   one of the sender's Mules (of `ids`, else any) goes on with its unfinished building `id` (jobs.js orderContinue)
 //   {type: 'join', a, b, ids?}     one of the sender's Mules lays a cable between its buildings `a` and `b` (issue #234, jobs.js orderJoin)
 //   {type: 'mend', piece, ids?}    one of the sender's Mules mends its cut piece of cable `piece` (jobs.js orderMend). An 'attack' may name an enemy piece
-//   {type: 'upgrade'}              the sender's side upgrades its Workshop: to level 2, or at level 2 the Rocket rack to level 3 (story 01)
-//                                  (src/sim/structures.js orderUpgrade; no fields: a side has one Workshop). Refused 'invalid' | 'max' |
-//                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
+//   {type: 'upgrade', kind?}       the sender's side upgrades its building `kind` (structures.js UPGRADABLE; absent: 'workshop'; a side has one
+//                                  of each): the Workshop to level 2, or at level 2 the Rocket rack to level 3 (story 01); the Tank Works to
+//                                  level 2 (issue #249) (src/sim/structures.js orderUpgrade). Refused 'invalid' | 'max' |
+//                                  'money': {type: 'refused', reason, upgrade: kind}
 //   {type: 'deploy', ids, on}      the sender's Scorpions or Mantises `ids` unfold (`on` true) or fold (false) (deploy.js orderDeploy)
 //   {type: 'upgradeMule', ids}     the sender's Mules `ids` go to a repair bay to be upgraded (issue #242, repair.js orderUpgradeMule)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
@@ -100,7 +101,7 @@
 //       no x or z: there is no point to mark). 'locked': no finished building that makes the kind (the HQ, or a Workshop of its level).
 //       'loadout' (#271): the kind is not in the seat's loadout (full `loadout`).
 //   {type: 'refused', reason, upgrade}
-//       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop', `reason` 'invalid' | 'max' | 'money' (no point either).
+//       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop' or 'tankWorks', `reason` 'invalid' | 'max' | 'money' (no point either).
 //   {type: 'refused', reason, repair: true} | {type: 'refused', reason, upgradeMule: true}
 //       A repair order refused 'bay' (the side has no repair bay), or a Mule upgrade refused (orderUpgradeMule's reason), issue #242.
 //   {type: 'refused', reason, place, x, z, dir}
@@ -197,7 +198,7 @@ import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
 import { cleanProfile } from './profile.js';
-import { STRUCTURES, finishedOf, footprint } from '../sim/structures.js';
+import { STRUCTURES, UPGRADABLE, finishedOf, footprint } from '../sim/structures.js';
 import { PIECE, isPieceId, isSource, partOf, pieceShape, runsOf, wayLength } from '../sim/power.js';
 import { orderedOf } from '../sim/jobs.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from '../sim/vision.js';
@@ -238,7 +239,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 21 (#283): the journey is the game and the old start screen is gone; nothing on the wire changed, but every page of before reloads
  * into the journey (an app with an old bundle updates itself, platform/live_update.js).
  */
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 21; // PROTOCOL-BUMP(#249): the upgrade message names its building, the Rhino is reachable; the number is set at merge
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -307,8 +308,9 @@ export function parseClientMessage(text) {
       return Number.isSafeInteger(m.a) && Number.isSafeInteger(m.b) && (m.ids === undefined || validIds(m.ids)) ? { type: 'join', a: m.a, b: m.b, ...(m.ids && { ids: [...m.ids] }) } : null;
     case 'mend':
       return isPieceId(m.piece) && Number.isSafeInteger(m.piece) && (m.ids === undefined || validIds(m.ids)) ? { type: 'mend', piece: m.piece, ...(m.ids && { ids: [...m.ids] }) } : null;
-    case 'upgrade':
-      return { type: 'upgrade' };
+    case 'upgrade': // issue #249: `kind` names the building; absent, the Workshop (a page of before)
+      if (m.kind === undefined) return { type: 'upgrade', kind: 'workshop' };
+      return typeof m.kind === 'string' && Object.hasOwn(UPGRADABLE, m.kind) ? { type: 'upgrade', kind: m.kind } : null;
     case 'deploy':
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'deploy', ids: [...m.ids], on: m.on } : null;
     case 'upgradeMule':

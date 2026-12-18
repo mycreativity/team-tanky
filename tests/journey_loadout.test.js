@@ -240,17 +240,16 @@ test('the all-in text is its own mode (cream), a free place is another (yellow)'
   assert.equal(view(st(row('buggy', 'mortar', 'lynx')), {}, unitTable()).side.mode, 'free');
 });
 
-test('an owned Rhino is coming soon until #249: its tile says so and a tap opens its page, never a place; its page has nothing to press', async () => {
-  const { comingSoon } = await import('../src/sim/kinds.js');
-  const unitPage = await import('../src/journey/screens/unit/model.js');
-  assert.equal(comingSoon('breaker'), true, 'the Tank Works cannot reach level 2 yet');
+test('since #249 an owned Rhino is a unit like the others: its tile is placeable and a tap puts it in the chosen place', async () => {
+  const { comingSoon, comingSoonLine } = await import('../src/sim/kinds.js');
+  assert.equal(comingSoon('breaker'), false, 'the Tank Works reaches level 2 (#249)');
   assert.equal(comingSoon('howitzer'), false);
   assert.equal(comingSoon('artillery'), false, 'the Workshop reaches level 2 and 3');
+  const madeUp = { ...(await import('../src/sim/kinds.js')).KINDS, zed: { buyAt: 'hq', needLevel: 2 } }; // a level no building reaches still reads as coming soon
+  assert.equal(comingSoon('zed', madeUp), true);
+  assert.equal(comingSoonLine('zed', (k) => k.toUpperCase(), madeUp), 'Coming soon: needs HQ level 2');
   const s = st(row('buggy', 'mortar'), { rank: 5 }, [...OWN4, 'breaker']);
   const tile = view(s, {}, TABLE).columns.flatMap((c) => c.tiles).find((t) => t.kind === 'breaker');
-  assert.deepEqual([tile.status, tile.line, tile.soon], ['soon', 'Coming soon', 'Coming soon: needs Tank Works level 2']);
-  assert.deepEqual(T(s, {}, { unit: 'breaker' }), { open: { route: 'unit', params: { kind: 'breaker' } } });
-  const page = unitPage.view(s, { kind: 'breaker' }, TABLE);
-  assert.deepEqual([page.button.mode, page.button.label], ['locked', 'Coming soon: needs Tank Works level 2']);
-  assert.equal(unitPage.tap(s, { kind: 'breaker' }, { button: 'main' }, TABLE), null);
+  assert.equal(tile.status, 'own');
+  assert.deepEqual(T(s, {}, { unit: 'breaker' }).loadout, row('buggy', 'mortar', 'breaker'));
 });

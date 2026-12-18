@@ -59,7 +59,7 @@
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
 // story 09) the same, by orderBuild (one of the side's Mules takes the job; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
-// The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
+// The upgrade of the Workshop or the Tank Works ({type: 'upgrade', kind}, story 06, issue #249) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: kind} (not
 // `place`: the page would take that for a refused placement and reopen placement mode).
 // A cable ({type: 'join', a, b} by orderJoin, {type: 'mend', piece} by orderMend, issue #234): refused: {type: 'refused', reason, join: [a, b] | mend: piece}.
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
@@ -465,8 +465,8 @@ export function createLobby({
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgradeMule: true });
     }
     else if (o.type === 'upgrade') {
-      const r = orderUpgrade(match, c.side);
-      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
+      const r = orderUpgrade(match, c.side, o.kind);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: o.kind });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
     else if (o.type === 'continue') orderContinue(match, c.side, o.ids ?? null, o.id);
     else if (o.type === 'join') {

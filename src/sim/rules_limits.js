@@ -43,6 +43,7 @@ export const LIMITS = {
   'structure.hq.hp': POS, 'structure.hq.firstCost': NONNEG, 'structure.hq.firstBuildTime': { min: 0.5 }, 'structure.hq.cost': NONNEG, 'structure.hq.buildTime': { min: 0.5 }, 'structure.hq.ruinHeight': NONNEG,
   'structure.workshop.hp': POS, 'structure.workshop.cost': POS, 'structure.workshop.buildTime': { min: 0.5 }, 'structure.workshop.ruinHeight': NONNEG,
   'structure.tankWorks.hp': POS, 'structure.tankWorks.cost': POS, 'structure.tankWorks.buildTime': { min: 0.5 }, 'structure.tankWorks.ruinHeight': NONNEG, 'vision.tankWorks': NONNEG,
+  'structure.tankWorks.upgradeCost': POS, 'structure.tankWorks.upgradeTime': { min: 0.5 }, 'structure.tankWorks.upgradeHp': NONNEG, // issue #249
   'structure.plant.hp': POS, 'structure.plant.cost': POS, 'structure.plant.buildTime': { min: 0.5 }, 'structure.plant.ruinHeight': NONNEG, 'vision.plant': NONNEG,
   'power.hq': { min: 0, integer: true }, 'power.plant': { min: 0, integer: true }, 'power.use': { min: 0, integer: true }, 'power.freeCable': NONNEG, 'power.cost': NONNEG, 'power.pieceHp': POS, 'power.mendTime': NONNEG, // issue #234
   'structure.workshop.upgradeCost': POS, 'structure.workshop.upgradeTime': { min: 0.5 }, 'structure.workshop.upgradeHp': NONNEG, 'structure.workshop.rackCost': POS, 'structure.workshop.rackTime': { min: 0.5 },

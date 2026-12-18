@@ -41,7 +41,7 @@ test('every kind has all its entries', () => {
     if (k.model !== false) for (const p of [`assets/models/${modelName(UNITS, kind, 1)}.glb`, `assets/models/${modelName(UNITS, kind, 2)}.glb`, buyPicture(UNITS, kind)]) assert.ok(has(p), `${kind}: ${p}`);
     for (const s of createStats()) { assert.equal(s.boughtBy[kind], 0, `${kind}: stats.boughtBy`); assert.equal(s.lostBy[kind], 0, `${kind}: stats.lostBy`); }
     assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'buy', kind })), { type: 'buy', kind }, `${kind}: protocol buy`);
-    assert.equal(BUY_KINDS.includes(kind), !comingSoon(kind), `${kind}: buy panel (a kind coming soon, the Rhino until #249, is not in it)`);
+    assert.equal(BUY_KINDS.includes(kind), !comingSoon(kind), `${kind}: buy panel (a kind coming soon is not in it; none since #249)`);
     assert.equal(isVehicle(kind), k.class === 'vehicle');
   }
   assert.equal(parseClientMessage(JSON.stringify({ type: 'buy', kind: 'toString' })), null);
