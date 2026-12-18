@@ -353,7 +353,7 @@ function dronesFor(match, side) {
 }
 /** The drones aboard each Kestrel in `tanks` (the tuples sent): [[id, aboard], ...] (issue #263: the rack's cells). */
 const racksOf = (tanks) => tanks.filter((t) => hasDrones(t.kind)).map((t) => [t.id, t.aboard ?? 0]);
-/** `tanks` (decoded) with their `aboard` from `racks`; a Kestrel without an entry (a remembered one) shows a full rack. */
+/** `tanks` (decoded) with their `aboard` from `racks`; a Kestrel without an entry (an enemy's, or a remembered one) shows a full rack. */
 function withRacks(tanks, racks) {
   const m = new Map(racks ?? []);
   for (const t of tanks) if (hasDrones(t.kind)) t.aboard = m.get(t.id) ?? RULES.uav.drones;
@@ -635,9 +635,10 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
   };
 }
 
-/** The tanks the `side` sees as tuples, and (issue #263) the Kestrels' drones in the air it sees and their racks: {tanks, drones?, racks?}. */
+/** The tanks the `side` sees as tuples, and (issue #263) the Kestrels' drones in the air it sees and the racks of its own Kestrels (an enemy's
+ * rack count is never sent: the page shows it full): {tanks, drones?, racks?}. */
 function seenTanks(match, side) {
-  const seen = match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)), racks = racksOf(seen), drones = dronesFor(match, side);
+  const seen = match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)), racks = racksOf(side === 0 || side === 1 ? seen.filter((t) => t.side === side) : seen), drones = dronesFor(match, side);
   return { tanks: seen.map(tankTuple), ...(drones.length && { drones }), ...(racks.length && { racks }) };
 }
 

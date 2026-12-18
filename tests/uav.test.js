@@ -197,6 +197,28 @@ test('Hares shoot drones down: two beside a Mule stop most strikes', () => {
   assert.ok(down >= sent - 2, `most are shot down (${down} of ${sent}, ${hits} hits)`);
 });
 
+test('a watch point off the island is moved onto its edge', () => {
+  const { m, k } = setup();
+  k.x = m.level.minX + 20; k.z = 0; // the truck near the west edge
+  assert.equal(orderDrone(m, 0, { x: m.level.minX - 40, z: 0 }).ok, true);
+  assert.equal(m.droneOrders[0].x, m.level.minX);
+});
+
+test('a Hare fires only at a drone its side sees', () => {
+  const shotsWith = (sight) => {
+    const keep = RULES.vision.buggy;
+    RULES.vision.buggy = sight;
+    try {
+      const { m, k, foes } = setup({ enemy: [['buggy', 60, 0]] });
+      foes[0].reload = 0; k.make = 1e9;
+      assert.equal(orderDrone(m, 0, { x: 60, z: 18 }).ok, true); // a watch 18 m from the Hare: within its reach (25 m)
+      return run(m, 10).filter((e) => e.type === 'droneShot').length;
+    } finally { RULES.vision.buggy = keep; }
+  };
+  assert.equal(shotsWith(5), 0, 'a Hare that sees 5 m does not see the drone: no shot');
+  assert.ok(shotsWith(85) > 0, 'with its normal sight it fires');
+});
+
 test('a deployed Mantis shoots drones over its circle down', () => {
   let down = 0;
   for (let seed = 1; seed <= 8; seed++) {
@@ -292,4 +314,14 @@ test('the wire: own drones always, the enemy\'s only while the point under them 
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'drone', x: 1, z: 2, ids: [3] })), { type: 'drone', x: 1, z: 2, ids: [3] });
   assert.equal(parseClientMessage(JSON.stringify({ type: 'drone', x: 'a', z: 2 })), null);
   assert.equal(foes.length, 1);
+  // An enemy that sees the truck is never told how many drones lie in its rack: no rack entry, so its page shows it full.
+  const near = createTank({ id: m.nextId++, side: 1, kind: 'buggy', x: k.x + 10, z: k.z, heading: 0 });
+  near.reload = 1e9;
+  m.tanks.push(near);
+  for (const msg of [encodeFull(m, 1), encodeSnap(m, [], 0, 1)]) {
+    assert.ok(msg.tanks.some((t) => t[0] === k.id), 'the truck is seen');
+    assert.equal((msg.racks ?? []).length, 0, 'no rack count for an enemy Kestrel');
+  }
+  assert.equal(decodeFull(wire(encodeFull(m, 1))).tanks.find((t) => t.id === k.id).aboard, RULES.uav.drones, 'drawn full');
+  assert.deepEqual(wire(encodeFull(m, 0)).racks, [[k.id, 1]], 'the own side keeps its count');
 });

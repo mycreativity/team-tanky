@@ -25,14 +25,14 @@
 // At most `inAir` drones of one truck fly at once. While it flies a drone sees droneSight m round it for its side (vision.js). An enemy is
 // sent a drone only while it sees the point under it (protocol.js), so the launch place is never given away.
 //
-// Orders (orderDrone): watch a point, or strike a target the side sees now (a building or a piece of cable once seen). The side's trucks (or
+// Orders (orderDrone): watch a point (one off the island is moved onto its edge), or strike a target the side sees now (a building or a piece of cable once seen). The side's trucks (or
 // the given `ids`) with a drone ready (aboard, fewer than inAir up) and the point within reach: the order waits on the side
 // (match.droneOrders[side], one at a time: a new one replaces it) until one of them stands with its rack open; the nearest then sends it.
 // A strike whose target is gone or no longer seen before any truck could send it is dropped ('droneDropped'). Drones in the air cannot be
 // called back.
 //
 // Shot down (downDrone): by a Mantis rocket (airdefence.js) or a Hare's machine gun (stepDroneGuns): a Hare whose gun is ready, with an enemy
-// drone within its droneReach m over the ground, fires a burst at the nearest one (it costs its reload): one match.rng draw, droneChance to
+// drone within its droneReach m over the ground that its side sees (vision.js visibleTo at the point under it), fires a burst at the nearest one (it costs its reload): one match.rng draw, droneChance to
 // down it ('droneShot'). A downed drone falls ('droneDown') and is lost.
 // Events: {type: 'droneLaunch', id, truck, side, mode}, {type: 'droneHome' | 'droneLost', id, truck, side, x, y, z}, {type: 'droneDropped', side},
 //         {type: 'droneShot', id (the Hare), side, drone, x, y, z, to, hit}, {type: 'droneDown', id (the drone), side, by, x, y, z}.
@@ -45,7 +45,7 @@ import { sampleHeight } from '../world/level.js';
 import { targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
 import { isPieceId } from './power.js';
-import { seesTank } from './vision.js';
+import { seesTank, visibleTo } from './vision.js';
 import { landShell } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
@@ -142,7 +142,8 @@ export function orderDrone(match, side, { x, z, target = null, ids = null } = {}
     mode = 'strike'; p = pointOf(tgt);
   } else {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return invalid;
-    p = { x, z };
+    const L = match.level; // a point off the island is moved onto its edge
+    p = L ? { x: Math.min(L.minX + L.width, Math.max(L.minX, x)), z: Math.min(L.minZ + L.depth, Math.max(L.minZ, z)) } : { x, z };
   }
   const ready = trucks.filter((t) => readyOf(match, t) > 0);
   if (!ready.length) return { ok: false, reason: 'drones' };
@@ -327,7 +328,7 @@ export function stepDrones(match, dead) {
   stepDroneGuns(match);
 }
 
-/** The Hares fire at enemy drones within their droneReach (see the header): before the guns' own step, so a burst here costs the reload. */
+/** The Hares fire at enemy drones within their droneReach that their side sees (see the header): before the guns' own step, so a burst here costs the reload. */
 function stepDroneGuns(match) {
   if (!match.drones.length) return;
   const reach = RULES.buggy.droneReach;
@@ -337,7 +338,7 @@ function stepDroneGuns(match) {
     for (const d of match.drones) {
       if (d.side === t.side || d.downed) continue;
       const dist = Math.hypot(d.x - t.x, d.z - t.z);
-      if (dist <= reach && dist < bestD) { best = d; bestD = dist; }
+      if (dist <= reach && dist < bestD && visibleTo(match, t.side, d.x, d.z)) { best = d; bestD = dist; } // only a drone its side sees
     }
     if (!best) continue;
     turnTurret(t, Math.atan2(best.z - t.z, best.x - t.x), RULES.buggy.turretRate * 4);
