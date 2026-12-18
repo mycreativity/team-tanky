@@ -58,7 +58,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * Poses Mantis `t` (tank_view.js buildTank: t.aa the rigs of its levels) for unit `u`: `unfold` 0..1, the sim's `heading` and `turret` (rad, world),
- * `dt` s on, `wall` the wall clock (s). The trailer lags the truck in a turn, the radar turns while it stands deployed, a launch (t.aaShotAt) kicks
+ * `dt` s on, `wall` the wall clock (s). The trailer lags the truck in a turn, the radar turns while it stands deployed (not in a Bat's dark circle: `t.dark`, issue #264), a launch (t.aaShotAt) kicks
  * the launcher. The caller updates the frames.
  */
 export function poseAirDefence(t, unfold, heading, turret, dt, wall) {
@@ -66,7 +66,7 @@ export function poseAirDefence(t, unfold, heading, turret, dt, wall) {
   if (t.trailerYaw === undefined) t.trailerYaw = yaw;
   t.trailerYaw = yaw + wrap(t.trailerYaw - yaw) * Math.exp(-TRAILER_EASE * dt);
   const bend = wrap(t.trailerYaw - yaw);
-  if (unfold >= 1) t.radarTurn = ((t.radarTurn ?? 0) + dt * 2 * Math.PI / RADAR_TURN) % (2 * Math.PI);
+  if (unfold >= 1 && !t.dark) t.radarTurn = ((t.radarTurn ?? 0) + dt * 2 * Math.PI / RADAR_TURN) % (2 * Math.PI);
   _in.unfold = unfold;
   _in.bend = bend;
   _in.launcher = wrap(-turret - yaw - bend); // the launcher's turn on the trailer

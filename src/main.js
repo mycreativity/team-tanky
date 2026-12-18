@@ -1556,9 +1556,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         batState(match.result ? NO_DRONES : match.tanks, side, bats);
         play.blackoutButton.update(bats);
         aimBats.bats = play.blackoutButton.armed ? bats.bats : null;
-        blackoutView.update(match.blackouts?.length ? blackoutsShown(match, match.result ? null : side) : null, match.time + (alpha - 1) * SIM_DT, side, aimBats);
         play.blackoutVeil.set(!match.result && darkSide(match.structures ?? [], side));
       }
+      const rings = match.blackouts?.length && !match.result ? blackoutsShown(match, side) : null; // issue #264: the Bats' rings, as online
+      tanks.setBlackouts(rings); // a Mantis in a dark one stops its radar (next frame)
+      blackoutView.update(rings, match.time + (alpha - 1) * SIM_DT, side, aimBats);
       tanks.setWrecks(wrecksShown());
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)

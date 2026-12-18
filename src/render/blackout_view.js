@@ -17,6 +17,7 @@ import { RULES } from '../sim/rules.js';
 
 export const SHOCK = 0.4; // s the shock ring takes from the middle to the edge
 export const FADE = 1; // s the dark fades back at the end
+export const HINT_R = 10; // m: the shimmer is 20 m wide (the spec), its middle within hintRadius of an unseen Bat
 const CHARGE = '#58c4ff', CLOCK = '#f2fbff', SHOCK_HEX = '#ffffff', DARK = '#04070d', EDGE = '#2f5a88', REACH = '#9fd8ff';
 const TAU = Math.PI * 2, TOP = -Math.PI / 2; // arcs start at the top of the circle as the camera looks (north)
 const MARK_VERTS = 6000;
@@ -60,15 +61,16 @@ export function createBlackoutView(terrainUniforms) {
   function one(b, t, side) {
     const { x, z, r } = b;
     if (b.state !== 'dark' && t < b.pulse) { // the charge
-      const k = Math.min(1, Math.max(0, (t - b.start) / Math.max(1e-3, b.pulse - b.start)));
-      m.ring(x, z, r, 0, 2.4, CHARGE, 0.55 + 0.25 * Math.sin(t * TAU * (1 + k)));
+      const k = Math.min(1, Math.max(0, (t - b.start) / Math.max(1e-3, b.pulse - b.start))), left = b.pulse - t;
+      const breath = left < 1 && left > 0.3 ? Math.sin((Math.PI * (1 - left)) / 0.7) : 0; // the ring pulls in by a metre, like a breath
+      m.ring(x, z, r - breath, 0, 2.4, CHARGE, 0.55 + 0.25 * Math.sin(t * TAU * (1 + k)));
       if (k > 0) m.arc(x, z, r, 0, 3.2, CLOCK, 0.95, TOP, TOP + k * TAU);
       for (let i = 0; i < 3; i++) {
         const f = (t * 0.6 + i / 3) % 1; // inward
         m.ring(x, z, r * (1 - f), 0, 1.2, CHARGE, 0.28 * f * (0.4 + 0.6 * k));
       }
       if (b.bat == null && b.side !== side && Number.isFinite(b.hx)) { // where the signal comes from: never the unseen Bat's own place
-        const h = RULES.jammer.hintRadius;
+        const h = HINT_R;
         m.fillDisc(b.hx, b.hz, h, 0, CHARGE, 0.1 + 0.06 * Math.sin(t * TAU * 2), 3);
         m.ring(b.hx, b.hz, h, 0, 1, CHARGE, 0.35);
       }

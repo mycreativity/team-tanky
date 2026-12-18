@@ -499,3 +499,27 @@ test('issue #263: drones ease between snapshots, height too, and leave when a sn
   v.applySnap(snap(5.2, { drones: [] }), 100.2);
   assert.equal(v.frame(100.35).drones.length, 0, 'gone once its last snapshot is drawn');
 });
+
+test('issue #264: the Bats\' rings from the full state, kept by a snap without them, replaced by one with them, emptied by [] and by clear(); an own Bat\'s recharge', () => {
+  const v = createOnlineView();
+  const B = (state) => [7, 1, 40, 40, 40, state, 4, 8, 20, 44, 46, 0]; // protocol.js blackoutsFor: an unseen enemy Bat (0)
+  v.applyFull(full({ blackouts: [B(0)], tanks: [T(1, 0, 10, 10, { kind: 'jammer' }), T(6, 1, 50, 50)], routes: { 1: { dest: null, path: null, target: null, recharge: 12.5, charging: 0 } } }), 100);
+  let f = v.frame(100);
+  assert.deepEqual(f.blackouts.map((b) => [b.id, b.state, b.bat, b.hx]), [[7, 'charge', null, 44]]);
+  const bat = f.units.find((u) => u.id === 1);
+  assert.deepEqual([bat.recharge, bat.charging], [12.5, 0]);
+  v.applySnap(snap(5.1), 100.1);
+  f = v.frame(100.15);
+  assert.equal(f.blackouts[0].state, 'charge', 'a snap without the key keeps the rings');
+  v.applySnap(snap(5.2, { blackouts: [B(1)], routesChanged: { 1: { dest: null, path: null, target: null } } }), 100.2);
+  f = v.frame(100.3);
+  assert.equal(f.blackouts[0].state, 'dark');
+  assert.equal('recharge' in f.units.find((u) => u.id === 1), false, 'a route without it: no recharge kept from before');
+  v.applySnap(snap(5.3, { blackouts: [] }), 100.3);
+  assert.deepEqual(v.frame(100.4).blackouts, [], 'the last ring ended');
+  v.applySnap(snap(5.4, { blackouts: [B(0)] }), 100.4);
+  v.frame(100.5);
+  v.clear();
+  v.applyFull(full(), 101);
+  assert.deepEqual(v.frame(101).blackouts, [], 'a new match has none');
+});

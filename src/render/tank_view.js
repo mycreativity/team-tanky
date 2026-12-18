@@ -189,6 +189,8 @@ const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
 const RANGE_RING = { minPx: 0, halfPx: 1.1, alpha: 0.6, minHalfPx: 1.2, minAlpha: 0.85, dashes: 36, gap: 0.45, seg: 20, maxSeg: 160, dashPts: 3, gapPts: 2 }; // #172: a selected shooter's max ring (yellow, solid) and min ring (red, dashed); `seg`: metres per ring segment on a big ring, at most `maxSeg` round a circle
 const RING_SEGMENTS = 40;
+/** Whether (x, z) lies in a dark circle of `list` (the Bats' rings, issue #264). */
+const darkAt = (list, x, z) => { if (!list?.length) return false; for (const b of list) if (b.state === 'dark' && (x - b.x) ** 2 + (z - b.z) ** 2 <= b.r * b.r) return true; return false; };
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
@@ -1320,6 +1322,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const both = [tanks, wrecks, towed];
   const towSeen = new Set(), _seen = new Set();
   let selection = new Set();
+  let blackouts = null; // the Bats' rings (issue #264, setBlackouts)
   const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
@@ -1685,6 +1688,7 @@ export function createTankView(stage, level, models, opts = {}) {
         if (stepRig(t.rig, t.kind, u, speed, -(pose.turret - pose.heading), dt, wall)) rigging = true;
         poseRigs(t.rigs, t.kind, t.rig);
       }
+      if (t.aa.length) t.dark = darkAt(blackouts, t.drawn.x, t.drawn.z); // issue #264: a Mantis in a Bat's dark circle: its radar stops
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       if (t.uavs.length && poseUav(t, unfoldOf(u), u.aboard)) working = true; // the Kestrel (#263): its banks and the drones still in them
       if (t.jammers.length && poseJammer(t, unfoldOf(u))) working = true; // the Bat (#264): its masts rise and lean
@@ -2083,6 +2087,8 @@ export function createTankView(stage, level, models, opts = {}) {
       warmRoot ??= new THREE.Group();
       return warmRoot;
     },
+    /** The Bats' rings (issue #264; protocol.js decodeBlackout or blackoutsShown): a Mantis in a dark one stops its radar. */
+    setBlackouts(list) { blackouts = list; },
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);
