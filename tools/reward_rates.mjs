@@ -27,7 +27,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i
 
 /** One bot battle: {seed, level, time, winner, reason, damage: [2], destroyed: [2]}. */
 export function battle(level, nav, name, seed) {
-  const m = createMatch(level, nav, { mode: 'duel', seed });
+  const m = createMatch(level, structuredClone(nav), { mode: 'duel', seed }); // a nav grid of its own: buildings change it (base building)
   const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s })));
   while (!m.result && m.time < RULES.matchTime + 1) { for (const d of drivers) d.step(m); stepMatch(m); drainEvents(m); }
   return { seed, level: name, time: Math.round(m.time), winner: m.result?.winner ?? null, reason: m.result?.reason ?? 'none',
