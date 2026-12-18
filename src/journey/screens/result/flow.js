@@ -72,6 +72,7 @@ export function createResultFlow({
       if (answer !== 'continue') { m.pictured = true; queueMicrotask(check); return; } // taken away (back, the trip going home): put back
       if (!stepsOf(r).length) { finish(r.id); return; } // no rewards (a server before #270): the result alone
       m.step = 0;
+      if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; } // J07 under it (the trip kept it, #279): the hangar first
     }
     showing = router.open('rewards', { id: r.id, flow: api });
     await showing;

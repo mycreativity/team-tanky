@@ -12,7 +12,8 @@
 //                                   connection was lost before the answer (it may have been done: every ask can be sent again); 'timeout'
 //   link.on(type, fn)               returns off(). 'conn' (conn), 'welcome' (the hangar's, also after every reconnect: it replaces all that
 //                                   was known), every push by its type ('player', 'search', 'found', 'countdown', 'result', 'catalog': the
-//                                   message), 'restart' (welcomed after an update: reload), 'outdated' (the server's protocol: reload)
+//                                   message), 'room' (a welcome of the battle's room: its `state`), 'restart' (welcomed after an
+//                                   update: reload), 'outdated' (the server's protocol: reload)
 //   link.connect(opts)              for the battle, in place of connectGame (the same options and the same object back)
 //   link.battle                     the id of the battle this page is in (or loads), from `found` or battle.back until its result. A connection
 //                                   lost meanwhile comes straight back to it. A search that was on goes on by itself after a break too; a page
@@ -113,6 +114,7 @@ export function createLink({
     setConn('online');
     room = msg;
     battle?.onWelcome(msg);
+    emit('room', msg); // #279: the trip enters the battle on the room's 'playing', whether the battle listens yet or not
   }
 
   /** The hello's `resume`: the stamps the battle holds, or only which battle it is while that is still loading. */
