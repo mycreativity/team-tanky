@@ -207,12 +207,13 @@ async function boot() {
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
-  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', toHangar: () => trip?.done() }); // J09's Continue: the battle goes now, not after the trip's 3 s
+  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done() }); // J09's Continue: the battle goes now, not after the trip's 3 s
   if (window.tankyJourney) window.tankyJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
+  if (!made) setTimeout(warmScreens, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
   if (stageShown) await stageShown; // it shows the units
   if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment
@@ -262,6 +263,15 @@ function makeHost() {
  * The way into a battle and back (trip.js), on this page: J06 over the hangar, the horn and a fade, J07 in the hangar's place, the battle on
  * the same canvas, the hangar again with the unit driving in. Nothing on this way knows whether the other one is the computer (#269).
  */
+/** Every screen's module and style, loaded once in the background: the router opens it from memory later, also while the server is away
+ *  (a restart: the hangar and J09 must still open). Debug screens are left out. */
+function warmScreens() {
+  for (const [route, load] of Object.entries(SCREENS)) {
+    if (route === 'stage' || route === 'unit_texts') continue;
+    load().then(({ default: m }) => (m.css ? style(m.css) : null)).catch(() => {}); // not there now: the router tries again when it is opened
+  }
+}
+
 function makeTrip({ root, store, stage, router, toast }) {
   const fader = h('div', { class: 'j-fade', 'aria-hidden': 'true' });
   root.querySelector('.j-notes').prepend(fader);

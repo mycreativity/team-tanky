@@ -91,7 +91,7 @@ function page(port, storage = memory(), session = memory()) {
   const p = { link, store, actions, router, room, host, storage, get scene() { return scene; }, get net() { return net; } };
   p.go = () => { // the hangar is up (app.js makes trip and flow then)
     p.trip = createTrip({ store, link, host, ui, session, afterResultMs: 50, hornMs: 10 });
-    p.flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', toHangar: () => p.trip.done() });
+    p.flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', current: () => p.trip.battle?.id ?? null, toHangar: () => p.trip.done() });
   };
   p.close = () => { p.trip?.off(); p.flow?.stop(); link.close(); };
   return p;
@@ -178,7 +178,8 @@ test('two players: first start, name, look, loadout, search, battle, result, rew
     const r = pushed[i];
     assert.ok(resultView(r, p.store.get().player), 'J09 can be drawn');
     assert.ok(r.rewards, 'the result carries what the player earned');
-    assert.ok(r.rewards.rp.result > 0, 'a win or a draw against a person gives rank points');
+    if (r.outcome === 'loss') assert.equal(r.rewards.rp.result, 0, 'a loss gives no rank points');
+    else assert.ok(r.rewards.rp.result > 0, 'a win or a draw against a person gives rank points');
     await until('the player push', () => p.store.get().player.rp === r.rewards.after.rp);
     assert.deepEqual([p.store.get().player.rp, p.store.get().player.parts, p.store.get().player.rank], [r.rewards.after.rp, r.rewards.after.parts, r.rewards.after.rank]);
     assert.ok(stepsOf(r).length > 0 && rewardsView(r, p.store.get().catalog), 'J10 has something to show');
@@ -244,4 +245,26 @@ test('a page or an app of before (protocol 18, the old start screen) is told to 
     assert.equal(m.protocol, PROTOCOL_VERSION, JSON.stringify(extra));
     assert.ok(m.side === null || m.side === undefined, 'never seated');
   }
+});
+
+test('the server goes down in a battle: the battle ends as a draw (reason server), J09 shows, and the strip says the game is being worked on (#283)', { timeout: 60000 }, async (t) => {
+  const matchTime = RULES.matchTime;
+  RULES.matchTime = 120; // it must not end by itself
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:', botWait: 0.2 });
+  const p = page(server.port);
+  let closed = false;
+  t.after(async () => { RULES.matchTime = matchTime; p.close(); if (!closed) await server.close(); });
+  await firstStart(p, 'Stopped_e2e');
+  p.go();
+  p.trip.search(); // alone: the computer after botWait
+  await until('in the battle', () => p.trip.phase === 'battle' && p.scene === 'battle', 30000);
+  const battle = p.trip.battle.id;
+  await until('snaps', () => p.room.snaps > 3);
+  await server.close(); // as on SIGTERM (a redeploy): the result before the sockets close, then 1001
+  closed = true;
+  await until('J09', () => p.router.dialogs.find((d) => d.route === 'result' && d.params.id === battle)); // over the battle in the page (afterResultMs is 3 s there; 50 ms here)
+  const r = p.store.get().results.find((x) => x.id === battle);
+  assert.deepEqual([r.outcome, r.reason], ['draw', 'server']);
+  await until('maintenance', () => p.store.get().conn === 'maintenance');
+  assert.notEqual(p.trip.phase, 'battle', 'not J08j: the battle is over, not lost');
 });
