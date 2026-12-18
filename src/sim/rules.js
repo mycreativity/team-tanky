@@ -231,8 +231,15 @@ export const RULES = {
   // fight yet (the ranks are counted and shown); #170 sets the proposed 1.1 and 0.92 (wiki Research-2026-12-12-unit-balance).
   rank: { at: { 1: 1, 2: 2, 3: 4 }, hqValue: 1000000, hit: 1, reload: 1 },
   abandonTime: 120, // seconds with both players gone before a match ends
-  // The computer player's macro policy (story 12, src/sim/bot_brain.js): the sampling temperature per difficulty (low: it nearly always takes the model's top choice).
-  bot: { easy: 1.2, normal: 0.5, hard: 0.2 },
+  // The computer player's difficulty (issue #298, src/sim/bot_macro.js): `think` and `macro` seconds between two thinks and two macro decisions
+  // (its reaction), `firstStrike` the match second of its first attack at the earliest, `groupFirst` and `groupLast` the fighting units of its first and its later attacks (growing over bot_macro.js GROUP_AT), `sloppy` the share of focus
+  // fire on another enemy in range than the weakest, `notice` the chance per think of pulling a badly hurt unit back, `skip` the chance per think
+  // of a moment of inattention, `guard` 1: it defends against an enemy seen near its HQ before the first hit.
+  bot: {
+    easy: { firstStrike: 110, think: 2.2, macro: 4, groupFirst: 2, groupLast: 3, sloppy: 0.6, notice: 0.25, skip: 0.25, guard: 0 },
+    normal: { firstStrike: 110, think: 1, macro: 1.5, groupFirst: 3, groupLast: 6, sloppy: 0.2, notice: 0.65, skip: 0.08, guard: 0 },
+    hard: { firstStrike: 110, think: 0.6, macro: 1, groupFirst: 4, groupLast: 7, sloppy: 0.05, notice: 0.9, skip: 0.02, guard: 1 },
+  },
 };
 
 /**

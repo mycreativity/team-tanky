@@ -336,16 +336,7 @@ async function main() {
   // Constants derived from RULES at module load would not see them: match.js START_GAP and
   // SPAWN_CLEAR, audio/board.js SHELL_SPEED and audio/mix.js CRATER_* now read RULES at use.
   if (params.has('vsbot')) {
-    botMod = await import('./sim/bot.js'); // only the test match needs the computer
-    // Its macro model (story 12): the same file the server's bot reads; without it the bot plays its fallback (logged once).
-    const brain = await import('./sim/bot_brain.js');
-    try {
-      // The deployed commit busts the cache, so the page plays the file the server's bot plays (version.txt; 'dev' locally).
-      const v = await fetch('version.txt', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.text() : 'dev')).catch(() => 'dev');
-      const res = await fetch(`ai/rts_bot.onnx?v=${encodeURIComponent(v.trim())}`, { signal: AbortSignal.timeout(10000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      brain.loadBotModel(await res.arrayBuffer());
-    } catch (e) { brain.noBotModel(e.message); } // logged once; the bot plays its fallback
+    botMod = await import('./sim/bot.js'); // only the test match needs the computer (hand-written rules since #298: no model to fetch)
   }
   const overridden = sandbox ? applyStored(defaultStorage(), RULES, snapshot(RULES)) : 0;
   const wear = createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas });

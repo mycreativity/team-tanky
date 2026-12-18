@@ -1,19 +1,19 @@
-// The computer's base (issue #237, simplified in #294): the rules that build and rebuild it. The trained model (bot_brain.js) knows the rules of before the
-// base building, so what it has no action for, or never learned to save for, is decided here. Pure and deterministic, no randomness: bot.js asks once a
+// The computer's base (issue #237, simplified in #294 and #298): the rules that build and rebuild it; the unit buys and the postures are
+// bot_macro.js's. Pure and deterministic, no randomness: bot.js asks once a
 // think, and the micro draws never shift by what stands here. It reads what the side's player sees: its own things, and the enemies bot.js remembers.
 // The HQ stands from the start (match.js placeStartHq) and is never built; buildings rise on their own once placed (structures.js orderBuild).
 //
 // The HQ extensions (issue #295) take the old factories' places in these rules: the wheeled one ('extWheeled') where the Workshop was, the tracked
 // one ('extTracked') where the Tank Works was; their place is fixed on the HQ (structures.js extensionSpot), so `site` always finds it.
-// baseRules(match, side, view) -> {order, reserve}: at most one order, and the money the model must leave alone. The next building (wanted): the wheeled extension,
-// the tracked one, a Plant once the power is used up, then a gun turret for each raid it had, TURRETS_MAX at most. One that fell is wanted again at once, on
+// baseRules(match, side, view) -> {order, reserve}: at most one order, and the money the unit buys must leave alone. The next building (wanted): the wheeled extension,
+// the tracked one, then a gun turret for each raid it had, TURRETS_MAX at most; a Plant first whenever the next one needs power the side has not got (issue #298:
+// the HQ's 2 feed both extensions, so the first Plant comes with the first turret). One that fell is wanted again at once, on
 // another place (its ruin stays). New places keep clear of enemy guns seen lately.
 // Saving: the price of what it cannot do without (the wheeled extension; a tracked extension or a Plant that fell) is kept back whole.
 // With a loadout (issue #271, match.loadouts) it builds the wheeled extension and the tracked extension only when the loadout has a unit made there; with no unit from the
 // wheeled extension (or only the scout) the tracked extension comes at once, first, and is kept back whole. For the tracked extension, the
 // first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
 // all of that goes to units, and while there is no place for the building nothing is kept.
-// The full new computer opponent is issue #298.
 
 import { incomeAt } from './money.js';
 import { powerOf } from './power.js';
@@ -62,13 +62,12 @@ function wanted(match, side, now, state) {
   // scout, or nothing), the tracked extension comes first and at once.
   const loadout = match.loadouts?.[side] ?? null, ws = makesAt(loadout, 'extWheeled'), tw = makesAt(loadout, 'extTracked');
   const power = powerOf(match.structures.filter((s) => s.side === side), { promised: true }).nets[0], short = !power || power.made - power.used < RULES.power.use; // a rising Plant counts
-  const plant = () => 'plant';
-  if (tw && !has('extTracked') && !fightsAt(loadout, 'extWheeled')) return short ? plant() : 'extTracked';
-  if (ws && !has('extWheeled') && (state.armed || fightsAt(loadout, 'extWheeled'))) return short ? plant() : 'extWheeled'; // only the scout there: once it has a fighting unit
-  if (tw && !has('extTracked')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'extWheeled') ? (short ? plant() : 'extTracked') : null;
-  if (short) return plant();
+  const need = (kind) => (short ? 'plant' : kind); // issue #298: a Plant only when the next building needs power the side has not got
+  if (tw && !has('extTracked') && !fightsAt(loadout, 'extWheeled')) return need('extTracked');
+  if (ws && !has('extWheeled') && (state.armed || fightsAt(loadout, 'extWheeled'))) return need('extWheeled'); // only the scout there: once it has a fighting unit
+  if (tw && !has('extTracked')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'extWheeled') ? need('extTracked') : null;
   const turrets = capCount(match.structures, side, 'gunTurret');
-  return turrets < Math.min(TURRETS_MAX, state.raids) ? 'gunTurret' : null;
+  return turrets < Math.min(TURRETS_MAX, state.raids) ? need('gunTurret') : null;
 }
 
 /** Issue #271: whether `loadout` (null: every unit) has a fighting unit made at `building` : not the scout (as `armed`). */
