@@ -4,7 +4,7 @@
 // legend as the last card. Tanks: a card per unit kind (its picture, name, where it is built and
 // its role, help.js ROLE, and what it is strong and weak against, help.js counterText from RULES.damageTable, issue #164) and the repair line under them. The head (title, tabs, close, the goal)
 // stays; the cards scroll under it when they do not fit (a small phone). Opened from the settings
-// sheet's "How to play" row and from the Play card; closes with [x], a tap outside the cards and
+// sheet's "How to play" row (the battle's, and the hangar's settings in the journey); closes with [x], a tap outside the cards and
 // Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
 // frames are asked for.
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" and "Battle log" on/off switches and "Show hints again", which only resets the seen list.
@@ -109,6 +109,17 @@ export const HOW_TO_PLAY = [
     title: 'Salvage',
     text: `Wrecks and scrap are worth money. A ${U.salvage} tows one home to your HQ. The scrapyard in the middle belongs to nobody: fight for it. Tap Automatic to let a Mule work alone; a building job or a move order stops it.`,
     art: svg(`${WRECK(100, 40)}${TANK('htp-you', 52, 40)}<path class="htp-route" d="M64 40H88"/>${BASE_ART(18, 40, 'htp-you')}<path class="htp-route" d="M38 40H42"/>`),
+  },
+  // Outside the battle: the player journey (#266, #283). No numbers here: ranks, prices and rewards are tuned on the server (/admin, Progress).
+  {
+    title: 'Your hangar',
+    text: 'Between battles you stand in your hangar. Loadout picks up to six kinds of units for the battle, in any mix of light, medium and heavy. Change look puts your sticker and camo on every unit. Into battle finds you an opponent.',
+    art: svg(`${TANK('htp-you', 30, 44)}${TANK('htp-you', 60, 44)}${TANK('htp-you', 90, 44)}<path class="htp-route" d="M14 22H106"/>`),
+  },
+  {
+    title: 'Ranks and parts',
+    text: 'After a battle you earn rank points (a win gives the most) and parts for the damage you did. A new rank gives units, stickers or camos; parts buy units in the hangar, never for real money. Leaving a battle is a defeat, but you keep the parts from your damage.',
+    art: svg(`<path class="htp-hp" d="M14 48H106"/><path class="htp-hp htp-hp-left" d="M14 48H72"/>${TANK('htp-you', 60, 26)}`),
   },
 ];
 

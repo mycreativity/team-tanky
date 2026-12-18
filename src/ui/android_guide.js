@@ -1,8 +1,8 @@
-// The install guide for Android browsers (#119): a card over the start screen with three steps,
+// The install guide for Android browsers (#119): a card over the game with three steps,
 // [Download the app] (the APK, served at /downloads/team-tanky.apk) and [Play in the browser]
 // (closes the screen and is remembered on the device, platform/android_guide.js). The settings
 // sheet has a row "Get the Android app" that opens it again. The layer covers the page and
-// takes every tap, so nothing behind it (the start screen's [Play]) can be pressed meanwhile.
+// takes every tap, so nothing behind it (the journey's first screen) can be pressed meanwhile.
 // The version line comes from downloads/app.json, written next to the APK.
 
 import { versionLine } from '../platform/android_guide.js';

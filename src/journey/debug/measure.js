@@ -41,6 +41,7 @@ export function measureKit() {
  */
 export async function measureUnitFit() {
   const { RANKS } = await import('../data/ranks.js');
+  const { unitTable } = await import('../screens/loadout/model.js'); // every kind of the game with a level (src/sim/kinds.js): future ones too
   await document.fonts.ready;
   const page = document.querySelector('.unit:not([hidden])');
   const wrong = [];
@@ -51,8 +52,10 @@ export async function measureUnitFit() {
   const inside = (el, box) => { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.bottom <= b.bottom + 0.5 && a.right <= b.right + 0.5 && a.left >= b.left - 0.5; };
   const total = Number(page.querySelector('.un-count').textContent.split(' of ')[1]);
   let checked = 0;
+  const seen = new Set();
   for (let i = 0; i < total; i++) {
     const name = page.querySelector('.un-name').textContent;
+    seen.add(name);
     for (const tab of ['numbers', 'field']) {
       page.querySelector(`.un-tabs [data-id="${tab}"]`).click();
       await frame();
@@ -79,5 +82,6 @@ export async function measureUnitFit() {
     if (words.getBoundingClientRect().right > plate.getBoundingClientRect().right - 8) wrong.push(`"${label}" does not fit the button`);
   }
   plate.innerHTML = keep;
+  for (const u of unitTable()) if (!seen.has(u.name)) wrong.push(`${u.name} (${u.kind}): no page was measured`); // #283: every unit kind, not only the design's
   return { units: total, checked, wrong };
 }

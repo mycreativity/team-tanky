@@ -6,6 +6,7 @@ import { getSetting, setSetting } from '../../../ui/settings.js';
 import { fullscreenActive, fullscreenSupported, toggleFullscreen } from '../../../ui/fullscreen.js';
 import { SEEN_KEY, HINTS_RESET_EVENT } from '../../../ui/hints_view.js';
 import { pageQuality, storePreset, storeAutoTextures } from '../../../render/preset_choice.js';
+import { developerVisible } from '../../../ui/settings_sheet.js';
 import { isApp } from '../../../platform/app.js';
 import { SAY } from '../hangar/model.js';
 import { TABS, rowsOf, versionLine, oldGameUrl, presetUrl } from './model.js';
@@ -21,7 +22,7 @@ export default {
     const preset = pageQuality(params).preset;
     const env = () => ({
       isApp: isApp(), fullscreen: fullscreenSupported(document), vibrate: typeof navigator !== 'undefined' && !!navigator.vibrate, preset,
-      offline: store.get().conn !== 'online', accountRow: false, // the Account row comes with #282
+      offline: store.get().conn !== 'online', accountRow: false, developer: developerVisible(params), // the Account row comes with #282
     });
     let selected = null;
     try { selected = sessionStorage.getItem(TAB_KEY); } catch { /* private mode */ }
@@ -62,7 +63,7 @@ export default {
       }
       const tap = {
         howto: () => { close(); router.open('howto'); }, // the card is a router entry: back closes it
-        ai: () => { if (store.get().conn !== 'online') { toast(SAY[store.get().conn === 'maintenance' ? 'maintenance' : 'offline']); return; } close(); battle?.({ vs: 'computer' }); }, // gives parts, no rank points; today's lobby path until #279 makes the search
+        ai: () => { if (store.get().conn !== 'online') { toast(SAY[store.get().conn === 'maintenance' ? 'maintenance' : 'offline']); return; } close(); battle?.({ vs: 'computer' }); }, // gives parts, no rank points; no search: J07 says it is the computer (trip.js, #283)
         hintsAgain: () => { try { localStorage.setItem(SEEN_KEY, '[]'); } catch { /* private mode */ } dispatchEvent(new Event(HINTS_RESET_EVENT)); b2.querySelector('.row-value').textContent = 'Done'; },
         oldGame: () => location.replace(oldGameUrl(location.href)),
       }[row.id];

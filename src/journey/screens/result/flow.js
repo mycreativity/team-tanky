@@ -11,8 +11,9 @@
 // When: right after the battle's own end (`ended()`: the battle stays in sight behind the card), or whenever the hangar is up with nothing
 // on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
 //
-//   const after = createResultFlow({store, router, actions, storage, inBattle, toHangar})
-//   after.ended()        the battle's own end (host.onResult)
+//   const after = createResultFlow({store, router, actions, storage, inBattle, current, toHangar})
+//   after.ended()        the battle's own end (host.onResult). The result of the battle on screen (`current()`, its id) counts as its end
+//                        too: the server ended it without a last state (it is going down: a draw, J09c, #283)
 //   after.check()        look again; it follows the store's results and connection and the router by itself
 //   after.busy           a result or its rewards are on screen
 
@@ -24,7 +25,7 @@ export const ENDED_MS = 15000; // the result push may come this long after the b
 export const SETTLE_MS = 300; // after the end the battle takes its guard out of the history (ui/battle_back.js): J09's entry comes after that
 
 export function createResultFlow({
-  store, router, actions, storage = null, inBattle = () => false, toHangar = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
+  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
 }) {
   const done = new Set(read());
   const memo = new Map(); // id -> {step: 'result' | index into stepsOf, pictured, counted}
@@ -51,7 +52,7 @@ export function createResultFlow({
   function check() {
     sweep();
     if (showing || (open && ours())) return;
-    const r = results().find((x) => x.id === open) ?? results()[0];
+    const r = results().find((x) => x.id === open) ?? results().find((x) => x.id === current()) ?? results()[0]; // the battle on screen first
     if (!r) { open = null; return; }
     const since = now() - endedAt;
     if (inBattle() && since < SETTLE_MS) return; // ended() looks again then
@@ -96,8 +97,16 @@ export function createResultFlow({
     });
   }
 
+  let known = new Set(results().map((r) => r.id));
+  function arrived(list) {
+    const fresh = (list ?? []).filter((r) => !known.has(r.id));
+    known = new Set((list ?? []).map((r) => r.id));
+    if (inBattle() && current() !== null && fresh.some((r) => r.id === current())) api.ended(); // no last state came: the push is the end
+    else check();
+  }
+
   const offs = [
-    store.on((s) => s.results, () => check()),
+    store.on((s) => s.results, arrived),
     store.on((s) => s.conn, () => check()), // online again: seen goes again for the ones that came back
     router.onChange?.(() => check()),
   ].filter(Boolean);

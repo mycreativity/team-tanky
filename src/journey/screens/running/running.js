@@ -1,6 +1,7 @@
 // J03f, your battle is still running (#279): over the dimmed hangar after the app opens again, or the connection comes back, while a battle
 // runs without this page. Back to battle answers 'back', Give up 'giveup' (trip.js asks GIVE_UP first: params.mode 'giveup' answers true or
-// false). A dialog of the router: back closes it, and it stays closed until the next welcome or a tap on Into battle.
+// false). Back (#283) leaves J03f where it is: the battle runs on and the card asks until the player answers (keepsBack); on the question
+// of Give up back is Keep fighting (the router closes it with null, which trip.js reads as no).
 // params: {battle: Running (+ at: the page's clock when elapsed was known), still?: true}
 
 import { plate, dialog } from '../../ui/index.js';
@@ -29,6 +30,8 @@ export default {
     const draw = () => { text.textContent = runningText(b, params.still ? 0 : (performance.now() - at) / 1000); };
     return {
       el,
+      keepsBack: true,
+      back: () => true, // the card stays: Back to battle or Give up
       mount() { draw(); if (!params.still) timer = setInterval(draw, 1000); },
       unmount() { clearInterval(timer); },
     };

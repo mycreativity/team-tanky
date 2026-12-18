@@ -137,7 +137,7 @@ test('the steps: two ranks give two J10c in order, then J10d, then the buttons',
 });
 
 // ---- the flow, with a stand-in router
-function rig({ results = [], storage = null, scene = 'hangar', conn = 'online' } = {}) {
+function rig({ results = [], storage = null, scene = 'hangar', conn = 'online', current = null } = {}) {
   const store = createStore({ initial: { conn, catalog: CATALOG, player: null, results } });
   const seen = [], opened = [];
   let stack = ['hangar'];
@@ -153,7 +153,7 @@ function rig({ results = [], storage = null, scene = 'hangar', conn = 'online' }
   };
   const actions = { resultSeen: (id) => { seen.push(id); return Promise.resolve({ ok: true }); } };
   let clock = 1000, waiting = null;
-  const flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', now: () => clock, setTimeout: (fn) => { waiting = fn; } });
+  const flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', current: () => current, now: () => clock, setTimeout: (fn) => { waiting = fn; } });
   return { store, router, flow, seen, opened, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; const fn = waiting; waiting = null; fn?.(); } };
 }
 const tick = async () => { for (let i = 0; i < 10; i++) await null; };
@@ -198,6 +198,22 @@ test('the flow: after the battle J09 opens over it at once; taken away, it comes
   assert.equal(a.opened.length, 2);
   assert.equal(a.opened[1][0], 'result');
   assert.equal(a.opened[1][1].wait, false, 'the picture at once');
+});
+
+test('the flow: the server going down ends the battle with a push and no last state: J09 (a draw, reason server) over the battle all the same (#283)', async () => {
+  const r = { ...R('draw', 'server'), rewards: REWARDS() };
+  const a = rig({ scene: 'battle', current: r.id, conn: 'maintenance' });
+  a.store.set({ results: [{ ...R('win', 'time'), id: 'older' }] }); // an older one from a welcome: not this battle's end, not over the battle
+  await tick();
+  a.later(300);
+  await tick();
+  assert.deepEqual(a.opened, []);
+  a.store.set({ results: [...a.store.get().results, r] });
+  await tick();
+  a.later(300);
+  await tick();
+  assert.equal(a.opened.length, 1);
+  assert.deepEqual([a.opened[0][0], a.opened[0][1].id, a.opened[0][1].wait], ['result', r.id, true], 'this battle\'s result first, with the battle in sight');
 });
 
 test('the flow: a result without rewards shows J09 alone', async () => {

@@ -60,11 +60,17 @@ export function dialog({ title, text = null, body = null, actions = [], onClose 
   return { element: wrap, text: p, close };
 }
 
-const IMAGES = ['plate-steel-s', 'plate-steel-m', 'plate-steel-l', 'plate-steel-bolts', 'plate-steel-face', 'plate-yellow-s', 'plate-yellow-l', 'plate-yellow-bolts', 'plate-yellow-face', 'part-frame'];
-let warmed = false;
-/** Fetches the plates' pictures once, while there is a connection: a question over a lost connection has to draw without one (J08j). Called when a battle runs, never at page start. */
-export function warmSteel() {
-  if (warmed || typeof Image === 'undefined') return;
-  warmed = true;
-  for (const n of IMAGES) { const i = new Image(); i.decoding = 'async'; i.src = new URL(`../../assets/ui/journey/${n}.webp`, import.meta.url).href; }
+const IMAGES = ['plate-steel-s', 'plate-steel-m', 'plate-steel-l', 'plate-steel-bolts', 'plate-steel-face', 'plate-yellow-s', 'plate-yellow-l', 'plate-yellow-bolts', 'plate-yellow-face', 'part-frame', 'plate-gunmetal', 'part-strap'];
+/** The journey's own pictures besides the plates: the hangar's hazard bay and lamp, the hall, and J09's pictures (warmSteel(JOURNEY_IMAGES)). */
+export const JOURNEY_IMAGES = ['part-hazard', 'part-lamp', 'hangar', 'end-victory', 'end-defeat', 'match-wide'];
+const kept = new Map(); // name -> Image, decoded and held: the browser keeps them in memory, so a plate still draws after the server has gone (#283)
+/** Fetches the plates' pictures once (and `more`, names under assets/ui/journey/ without .webp), while there is a connection: a question over a
+ *  lost connection has to draw without one (J08j). The battle page calls it when a battle runs, never at page start; the journey when its
+ *  first screen is up (it shows plates anyway), with its own pictures and the figures of the player's rank and the next. */
+export function warmSteel(more = []) {
+  if (typeof Image === 'undefined') return;
+  for (const n of [...IMAGES, ...more]) {
+    if (kept.has(n)) continue;
+    const i = new Image(); i.decoding = 'async'; i.src = new URL(`../../assets/ui/journey/${n}.webp`, import.meta.url).href; i.decode?.().catch(() => {}); kept.set(n, i);
+  }
 }

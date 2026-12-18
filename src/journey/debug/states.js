@@ -155,6 +155,7 @@ export const STATES = {
   'J06-busy': { route: 'hangar', state: online(COMMANDER, { search: { state: 'busy', place: 2, elapsed: 31, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 31 } } },
   'J06-found': { route: 'hangar', state: online(COMMANDER, { battle: { ...VERSUS, phase: 'found' } }), over: { route: 'search', params: { still: true, elapsed: 12 } } },
   J07: { route: 'versus', params: { still: true, progress: 0.58, battle: VERSUS }, state: online(COMMANDER) },
+  'J07-computer': { route: 'versus', params: { still: true, progress: 0.58, battle: { ...VERSUS, vs: 'computer' } }, state: online(COMMANDER) }, // Fight the AI (#283)
   'J07-count': { route: 'versus', params: { still: true, progress: 1, count: 2, battle: VERSUS }, state: online(COMMANDER) },
   'J07-long': { route: 'versus', params: { still: true, progress: 0.2, battle: { ...VERSUS, me: { ...MARTEN, name: 'Marten_Steenweg1' }, foe: { ...KESTREL, name: 'WWWWWWWWWWWWWWWW', rank: 10 } } }, state: online(COMMANDER) },
   J03f: { route: 'hangar', state: online(COMMANDER), over: { route: 'running', params: { still: true, battle: RUNNING } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },

@@ -235,7 +235,8 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * upgradeMule order and its refusal) and the Mantis's intercepts (shell index 12 `aa`, its rockets in the route, the intercept event).
  * 20 (#179, #180): the Heron and the Rhino (kinds `howitzer` and `breaker`); a page of 18 or 19 has no KINDS or RULES for them and breaks on
  * their units.
- * 21 is the journey's #283 (on main first).
+ * 21 (#283): the journey is the game and the old start screen is gone; nothing on the wire changed, but every page of before reloads
+ * into the journey (an app with an old bundle updates itself, platform/live_update.js).
  * 22 (#262): the Viper, a new kind `atgm` (track code 12, the damage row `missile`); its set-up rides on the tank tuple's deploy and unfold,
  * which every kind already sends. A page of 21 has no KINDS or RULES for it and breaks on its units.
  */
