@@ -38,6 +38,8 @@ export default {
         body));
     const off = [];
     let held = null; // the kind of a tile that was held: its click is not a tap
+    const hold = { timer: 0, from: null }; // the one running hold: a new press, a cancel, a redraw and unmount all end it
+    const stop = () => { clearTimeout(hold.timer); hold.timer = 0; hold.from = null; };
 
     function go(what) {
       const state = store.get();
@@ -61,10 +63,13 @@ export default {
         onInfo: () => go({ info: t.kind }),
       });
       const main = el.querySelector('.tile-main');
-      let timer = 0, from = null;
-      const stop = () => { clearTimeout(timer); timer = 0; from = null; };
-      main.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; held = null; timer = setTimeout(() => { held = t.kind; go({ info: t.kind }); }, HOLD_MS); });
-      main.addEventListener('pointermove', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > MOVED) stop(); });
+      main.addEventListener('pointerdown', (e) => {
+        stop();
+        if (e.button !== 0) return; // a hold starts with the primary button only
+        hold.from = [e.clientX, e.clientY]; held = null;
+        hold.timer = setTimeout(() => { hold.timer = 0; held = t.kind; go({ info: t.kind }); }, HOLD_MS);
+      });
+      main.addEventListener('pointermove', (e) => { if (hold.from && Math.hypot(e.clientX - hold.from[0], e.clientY - hold.from[1]) > MOVED) stop(); });
       for (const type of ['pointerup', 'pointercancel', 'pointerleave']) main.addEventListener(type, stop);
       main.addEventListener('contextmenu', (e) => e.preventDefault());
       return el;
@@ -80,6 +85,7 @@ export default {
       const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected])]), v.places, v.side, v.offline]);
       if (next === key) return;
       key = next;
+      stop(); // a tile that is about to be replaced must not open a page afterwards
       const top = lists.scrollTop;
       heads.replaceChildren(...v.columns.map((c) => panel({ tone: 'glass', class: 'lo-col' }, h('div', { class: 'lo-head' }, levelBars(c.bars), h('h2', { class: 'lo-level' }, c.name), h('span', { class: 'lo-range' }, c.range && `${c.range} in battle`)))));
       lists.replaceChildren(...v.columns.map((c) => h('div', { class: 'lo-list', 'data-level': c.level }, ...c.tiles.map(tileOf))));
@@ -104,8 +110,10 @@ export default {
       if (!w) return;
       const tiles = ((w - 20) / 3 - 23) / 3 / 82; // three tiles in a column
       const rack = (w - 16 - 176 - 14 - 6 * 6) / (7 * 82); // seven places and a text of 176 px
-      const zoom = Math.max(44 / 82, Math.min(1, tiles, rack));
+      const fits = Math.min(tiles, rack);
+      const zoom = fits >= 1 ? 1 : Math.max(44 / 82, Math.min(0.84, fits)); // S2: 84 %, narrower only if even that does not fit; a place is never under 44 px
       el.style.setProperty('--lo-zoom', String(Math.round(zoom * 1000) / 1000));
+      el.classList.toggle('is-tight', zoom < 0.7);
     }
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
 
@@ -117,7 +125,7 @@ export default {
       mount() { resize?.observe(board); fit(); draw(store.get()); },
       refresh(state) { fit(); draw(state); },
       back() { if (local.pending) { local = { ...local, pending: null }; draw(store.get()); return true; } return false; },
-      unmount() { resize?.disconnect(); for (const f of off.splice(0)) f(); },
+      unmount() { stop(); resize?.disconnect(); for (const f of off.splice(0)) f(); },
     };
   },
 };

@@ -82,7 +82,7 @@ function sideOf(state, local, row, tiles) {
   if (chosen) {
     const room = PLACES - n;
     return home ? { mode: 'free', title: `Place ${chosen} is free`, body: 'Tap a unit above. It goes into this place.', buttons: [] }
-      : { mode: 'free', title: `Room for ${room} more`, body: 'All your units are in. Win battles and buy a new one from the list above.', buttons: [] };
+      : { mode: 'room', title: `Room for ${room} more`, body: 'All your units are in. Win battles and buy a new one from the list above.', buttons: [] };
   }
   return { mode: 'full', title: n >= PLACES ? `${n} of ${PLACES} \u00b7 Full` : `${n} of ${PLACES}`, body: n >= PLACES ? 'Tap a place to change or empty it.' : 'Tap a place, or a unit above.', buttons: [] };
 }

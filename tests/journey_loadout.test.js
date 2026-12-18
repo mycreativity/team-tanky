@@ -212,3 +212,30 @@ test('the catalog is read through one function', () => {
   assert.deepEqual([c.price('heavy'), c.price('light'), c.opens('ygg'), c.opens('heavy'), c.givenAt('artillery'), c.givenAt('heavy')], [1000, null, 3, 1, 5, null]);
   assert.equal(catalogOf(null).price('heavy'), null);
 });
+
+test('overlapping saves: A fails slowly while B succeeds, and screen and server end up the same', async () => {
+  const { createStore } = await import('../src/journey/store.js');
+  const { createActions } = await import('../src/journey/actions.js');
+  let server = { id: 'p1', rev: 1, loadout: row('buggy', 'light') };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const link = {
+    async ask(what, args) {
+      if (what === 'player.get') return { ok: true, player: server };
+      if (args.loadout.includes('mortar') && !args.loadout.includes('lynx')) { await wait(40); return { ok: false, error: 'timeout' }; } // A: never reached the server
+      server = { ...server, rev: server.rev + 1, loadout: args.loadout }; // B
+      return { ok: true, player: server };
+    },
+  };
+  const player = { id: 'p1', rev: 1, name: 'a', setup: 'done', rp: 0, rank: 1, parts: 0, units: OWN4, loadout: row('buggy', 'light'), sticker: 's', camo: 'c', stickers: [], camos: [], stats: { battles: 0, won: 0, destroyed: 0, parts: 0 }, lastParts: [], news: { loadout: false, look: false }, account: null };
+  const store = createStore({ initial: { conn: 'online', player } });
+  const actions = createActions({ store, link });
+  const a = actions.setLoadout(row('buggy', 'light', 'mortar'));
+  const b = actions.setLoadout(row('buggy', 'light', 'mortar', 'lynx')); // computed from the screen, which still showed A
+  await Promise.all([a, b]);
+  assert.deepEqual(store.get().player.loadout, server.loadout);
+});
+
+test('the all-in text is its own mode (cream), a free place is another (yellow)', () => {
+  assert.equal(view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable()).side.mode, 'room');
+  assert.equal(view(st(row('buggy', 'mortar', 'lynx')), {}, unitTable()).side.mode, 'free');
+});
