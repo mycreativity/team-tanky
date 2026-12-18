@@ -18,12 +18,18 @@ import { pickStage } from './stage/index.js';
 import { h, strip, createToast } from './ui/index.js';
 import * as ui from './ui/index.js';
 import { createLoadingScreen } from '../ui/loading_screen.js';
+import { createOpening } from './screens/loading/loading.js';
+import { ASK_MB } from './screens/loading/model.js';
+import { opening as decide } from './screens/start/model.js';
+import { createAudio } from '../audio/engine.js';
+import { pageQuality } from '../render/preset_choice.js';
+import { getSetting, onSettingChange } from '../ui/settings.js';
 import { createAndroidGuide } from '../ui/android_guide.js';
 import { progress } from '../level/loading.js';
 import { isKind } from '../sim/kinds.js';
 import { defaultStorage } from '../net/client.js';
 import { onOutdated } from '../net/outdated.js';
-import { gameSocketUrl, isApp } from '../platform/app.js';
+import { gameSocketUrl, isApp, isIOSApp } from '../platform/app.js';
 import { appReload, startLiveUpdates } from '../platform/live_update.js';
 import { showUpdateNotice } from '../platform/update_notice.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from '../platform/android_guide.js';
@@ -37,7 +43,8 @@ const ERRORS = {
 };
 const FAILED = { route: 'Not ready yet.', files: 'This screen could not be loaded. Try again.', screen: 'This screen has a fault and cannot open.' }; // router.js onError
 const BACK = { full: 'Another battle is on. Try again in a few minutes.', silent: 'The battle did not start. Try again.', lost: 'The connection to the battle was lost.' }; // trip.js
-const PLAYER_RETRY_MS = 15000;
+const OPENING_WAIT_MS = 2500; // the app's check for a new version may hold the opening this long (J00b instead of J00a)
+const UPDATE_TRIES = 3; // a download that fails this often lets the player go on with the version there is: J00c is never a dead end
 const AFTER_RESULT_MS = 3000; // provisional, see fight()
 
 html.dataset.scene = 'hangar';
@@ -47,6 +54,13 @@ params.get('insets')?.split(',').map(Number).forEach((px, i) => { if (Number.isF
 let root0 = null; // #journey
 let host = null, loading = null; // made for the first battle
 let fighting = false;
+let sound = null; // the one AudioContext: the first tap unlocks it (so the drive-in after J02b is heard); the battle gets the same one
+const audio = () => (sound ??= createAudio({ phone: pageQuality(params).phone, settings: { getSetting, onSettingChange } }));
+function unlockOnFirstTap() {
+  const types = ['pointerup', 'touchend', 'click'];
+  const once = () => { audio().unlock(); for (const t of types) removeEventListener(t, once, true); };
+  for (const t of types) addEventListener(t, once, { capture: true, passive: true });
+}
 let held = false; // a server bundle that is broken, or on another protocol: no battle
 let link = null;
 
@@ -54,7 +68,21 @@ let link = null;
 // screen shows (`shown`), never by a page that fails before it. With or without a connection, so well inside the plugin's 30 s.
 let shown;
 const firstScreen = new Promise((done) => { shown = done; });
+let decided; // the check for a new version has an answer (app only; the opening waits for it a moment, J00b)
+const checked = new Promise((done) => { decided = done; });
+let updateFailed = 0, began = false;
+const update = { // J00b (#273): platform/live_update.js tells, screens/loading/loading.js shows
+  askAbove: ASK_MB * 1e6, decided: () => decided(), confirm: (bytes) => opening.ask(bytes),
+  begin: ({ total }) => { began = true; opening.update({ done: 0, total }); }, progress: (p) => opening.update(p),
+  end(how) {
+    if (how === 'declined') { opening.hide(); return; }
+    if (how !== 'failed') return; // done: the app reloads, or on iOS the screen says to close and open the game
+    if (++updateFailed >= UPDATE_TRIES) { opening.hide(); return; }
+    opening.offline('offline'); // J00c: it tries the download again by itself
+  },
+};
 const updates = {
+  update,
   getLobbyState: () => (host?.parked ?? true ? 'idle' : 'playing'),
   notice: (text) => showUpdateNotice(document, text), holdPlay: () => { held = true; },
   closeSocket: () => { link?.close?.(); host?.battle?.play.closeSocket(); },
@@ -91,28 +119,39 @@ const here = (path) => new URL(path, import.meta.url).href;
 const loadingEl = document.getElementById('loading');
 /** #loading for the first battle (J07 takes its place, #279). */
 function showLoading() {
+  opening.reset();
   loadingEl.hidden = false;
   loadingEl.classList.remove('is-done');
   loading = createLoadingScreen(progress);
 }
 
+/** J00c after a failed download tries the download again. Whatever the retry ends in, it leads on: a new download shows J00b, anything else lets the player go on with this version. */
+async function retryUpdate() {
+  began = false;
+  try { await startLiveUpdates(updates); } catch (err) { console.warn('live update:', err); }
+  if (!began) { updateFailed = 0; opening.hide(); } // none, store, broken, ready() false, no network for the check: not a dead end
+}
+const opening = createOpening({ ios: isIOSApp(), retry: () => (updateFailed ? retryUpdate() : link?.retry?.()) }); // J00a to c on #loading
+style(here('./screens/loading/loading.css')).catch(() => {});
 await boot(); // what goes wrong here is told by the script in index.html, with [Try again]
 
 async function boot() {
-  await Promise.all(['./journey.css', './ui/ui.css', './stage/stage.css'].map((p) => style(here(p))));
+  await Promise.all(['./journey.css', './ui/ui.css', './stage/stage.css', './screens/loading/loading.css'].map((p) => style(here(p))));
+  opening.step('files');
+  const code = params.get('screen');
+  const made = code ? (await import('./debug/states.js')).STATES[code] : null;
+  if (code && !made) throw new Error(`no made-up state ${code} in debug/states.js`);
+  if (made?.loading) { madeLoading(made.loading); return; } // J00a to c are #loading itself: no screen, no router
   const root = h('div', { id: 'journey', 'data-journey-ui': '', class: params.get('reduced') === '1' ? 'is-reduced' : null },
     h('div', { class: 'j-stage' }), h('div', { class: 'j-screens' }), h('div', { class: 'j-over' }), h('div', { class: 'j-notes' }));
   document.body.append(root);
   root0 = root;
 
-  const code = params.get('screen');
-  const made = code ? (await import('./debug/states.js')).STATES[code] : null;
-  if (code && !made) throw new Error(`no made-up state ${code} in debug/states.js`);
 
   const store = made ? createStore({ initial: made.state }) : createStore({ storage });
   const notes = root.querySelector('.j-notes');
   const toast = createToast(notes);
-  link = made ? (await import('./debug/fake_link.js')).createFakeLink() : createLink({ url: gameSocketUrl(location), storage });
+  link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage });
   if (!made) { // before anything else is waited for: the welcome must find its listeners
     followLink(store, link);
     link.on('restart', () => renew(false));
@@ -120,7 +159,12 @@ async function boot() {
   }
   const stage = await pickStage({ root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still: params.get('stage') === 'placeholder' });
   const actions = createActions({ store, link, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.') });
-  if (!made) newPlayers({ store, actions, toast });
+  opening.step('hangar');
+  if (!made) {
+    unlockOnFirstTap();
+    store.on((s) => s.conn, (conn) => { if (conn === 'online') opening.step('server'); });
+    if (store.get().conn === 'online') opening.step('server');
+  }
   const router = createRouter({
     history, onPop: (fn) => addEventListener('popstate', (e) => fn(e.state)), view: createView({ root, store, stage }),
     async load(route) {
@@ -129,7 +173,7 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, stage, ui, toast, battle: (opts) => fight({ store, stage, toast, ...opts }), retry: () => link.retry?.() },
+    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (opts) => fight({ store, stage, toast, ...opts }), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
   router.onChange((top) => { root.dataset.route = top?.route ?? ''; });
@@ -142,36 +186,47 @@ async function boot() {
   notes.append(lost);
   if (code || params.has('debug')) window.tankyJourney = { store, router, stage, link, actions, get host() { return host ?? makeHost({ stage, store }); } };
 
-  const route = made?.route ?? 'hangar';
+  shown(); // the page has drawn: #loading shows J00a, or J00c below. The live update's ready() waits for no server
+  const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
-  shown();
+  opening.step('screen');
+  store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
-  loadingEl.hidden = true;
+  if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment
+  if (!['update', 'ask'].includes(opening.mode)) opening.hide({ now: !!made }); // J00b stays until the app has reloaded
   html.dataset.state = 'ready'; // tools/screenshot.sh waits for a state
   guideForAndroid(made);
 }
 
 /**
- * A token without a player gets one, under a free call sign of the server. PROVISIONAL: #273 asks for the name and the look first
- * (player.setup says how far it is); until then everybody goes on to the hangar.
+ * The first screen (screens/start/model.js `opening`): the hangar for a player kept on the device, J01 for a device without one, a step of the
+ * first start where it stopped. Until the server has said, J00a goes on; without a connection J00c shows, and the game goes on by itself when
+ * the server is back (the link tries again; J00c counts the seconds and also asks it).
  */
-function newPlayers({ store, actions, toast }) {
-  let timer = null;
-  async function make() {
-    timer = null;
-    if (link.conn !== 'online' || store.get().player) return;
-    const { error } = await actions.createPlayer();
-    if (store.get().player || error === 'offline') return; // offline: the next welcome says it again
-    if (error !== 'busy') toast(ERRORS[error] ?? 'That did not work. Trying again.');
-    timer ??= setTimeout(make, PLAYER_RETRY_MS);
-  }
-  link.on('conn', make);
+function firstRoute(store) {
+  return new Promise((resolve) => {
+    const check = () => {
+      const o = decide(store.get());
+      if (o.route) { off(); resolve(o.route); } else if (o.wait !== 'loading') { opening.offline(o.wait); html.dataset.state ??= 'ready'; } // J00c is a settled view (tools/screenshot.sh waits for a state)
+    };
+    const off = store.on((s) => `${s.conn}|${s.player?.id ?? ''}|${s.player?.setup ?? ''}`, check);
+    check();
+  });
+}
+
+/** ?screen=J00a to J00c: #loading in the shape of the code, held still. */
+function madeLoading(l) {
+  if (l.mode === 'start') { for (const [name, value] of Object.entries(l.steps)) opening.step(name, value); opening.start(); }
+  else if (l.mode === 'update') opening.update({ ios: l.ios ?? false, done: l.done, total: l.total });
+  else if (l.mode === 'ask') opening.ask(l.bytes);
+  else opening.offline(l.conn, { seconds: l.seconds, still: true });
+  html.dataset.state = 'ready';
 }
 
 function makeHost({ stage, store }) {
   host = createHost({
-    canvas: document.getElementById('view'), params,
+    canvas: document.getElementById('view'), params, audio: audio(), // the one the first tap unlocked
     loading: { step: (t) => loading?.step(t), finish: () => loading?.finish(), fail: (m) => loading?.fail(m) ?? false, show: (t) => loading?.show(t) },
     // connect: link.connect  #269: the battle over the hangar's socket. Today's lobby only seats a connection of its own, so until then
     // the battle opens one (host.connect is not given: connectGame).

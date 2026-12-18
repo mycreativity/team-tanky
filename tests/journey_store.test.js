@@ -141,5 +141,5 @@ test('ten ranks, each with a figure and a portrait on disk', () => {
 });
 
 test('every made-up state has a player with six places', () => {
-  for (const [code, s] of Object.entries(STATES)) assert.equal(s.state.player.loadout.length, 6, code);
+  for (const [code, s] of Object.entries(STATES)) if (!s.loading && s.state.player !== null) assert.equal(s.state.player.loadout.length, 6, code); // J00 are no screen; J01 is a device without a player
 });
