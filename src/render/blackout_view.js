@@ -17,7 +17,7 @@ import { RULES } from '../sim/rules.js';
 
 export const SHOCK = 0.4; // s the shock ring takes from the middle to the edge
 export const FADE = 1; // s the dark fades back at the end
-const CHARGE = '#9fd8ff', CLOCK = '#e8f6ff', SHOCK_HEX = '#ffffff', DARK = '#04070d', EDGE = '#2f5a88', REACH = '#9fd8ff';
+const CHARGE = '#58c4ff', CLOCK = '#f2fbff', SHOCK_HEX = '#ffffff', DARK = '#04070d', EDGE = '#2f5a88', REACH = '#9fd8ff';
 const TAU = Math.PI * 2, TOP = -Math.PI / 2; // arcs start at the top of the circle as the camera looks (north)
 const MARK_VERTS = 6000;
 
@@ -61,8 +61,8 @@ export function createBlackoutView(terrainUniforms) {
     const { x, z, r } = b;
     if (b.state !== 'dark' && t < b.pulse) { // the charge
       const k = Math.min(1, Math.max(0, (t - b.start) / Math.max(1e-3, b.pulse - b.start)));
-      m.ring(x, z, r, 0, 1.6, CHARGE, 0.45 + 0.25 * Math.sin(t * TAU * (1 + k)));
-      if (k > 0) m.arc(x, z, r, 0, 2.6, CLOCK, 0.9, TOP, TOP + k * TAU);
+      m.ring(x, z, r, 0, 2.4, CHARGE, 0.55 + 0.25 * Math.sin(t * TAU * (1 + k)));
+      if (k > 0) m.arc(x, z, r, 0, 3.2, CLOCK, 0.95, TOP, TOP + k * TAU);
       for (let i = 0; i < 3; i++) {
         const f = (t * 0.6 + i / 3) % 1; // inward
         m.ring(x, z, r * (1 - f), 0, 1.2, CHARGE, 0.28 * f * (0.4 + 0.6 * k));
@@ -98,7 +98,7 @@ export function createBlackoutView(terrainUniforms) {
       if (!any) { if (drawn) { m.begin(); m.end(); drawn = false; } return; }
       m.begin();
       if (blackouts) for (const b of blackouts) one(b, t, side);
-      if (aim?.bats) for (const p of aim.bats) m.ring(p.x, p.z, RULES.jammer.reach, 0, 1.3, REACH, 0.55 + 0.2 * Math.sin(t * TAU));
+      if (aim?.bats) for (const p of aim.bats) m.ring(p.x, p.z, RULES.jammer.reach, 0, 2, REACH, 0.6 + 0.2 * Math.sin(t * TAU));
       m.end();
       drawn = true;
     },
