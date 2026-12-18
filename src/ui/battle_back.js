@@ -19,6 +19,7 @@ export function backAction({ running, asking, blocked = false, modal = false }) 
 export function createBattleBack({ history, win, doc, running, asking, ask, stay, blocked, modal = () => false }) {
   let armed = false;
   function sync() {
+    if (!running() && armed) { armed = false; try { history.back(); } catch { /* nothing to go back to */ } return; } // no battle on screen: the guard goes, or the next back would be lost; armed is false first, so its own pop does nothing
     if (running() && !armed) {
       try { history.pushState({ ...(history.state ?? {}), battleGuard: 1 }, ''); armed = true; } catch { /* no history: Escape still works */ }
     }

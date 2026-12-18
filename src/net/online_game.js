@@ -222,6 +222,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let state = null; // the lobby state of the last welcome
   let playHeld = held; // the app's live update holds Play (a broken server bundle, or "Updating…"): [Play] greyed and refused
   let connected = false;
+  let away = false; // J08j on the old page: the start screen after 60 s without a connection; cleared by the next welcome
   let joining = false;
   let rematch = null;
   let result = null;
@@ -315,11 +316,12 @@ export function createOnline(level, stage, terrain, models, wear, {
   function showLobby() {
     const endLocked = nextLevel !== null;
     const shownEnd = endLocked ? nextLevel : endChoice;
+    const shown = away ? 'idle' : state; // #280: the player went to the start screen from a lost connection (J08j); it stays so until the next welcome
     overlay.set({
-      connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading,
+      connected, state: shown, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading,
       endChoice: shownEnd, endLocked, held: playHeld, profile: profileStore.get(),
     });
-    syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
+    syncMatchHud(hud, { seated: seated() && !away, state: shown, side, rematch, connected }); // also puts an old end card away
     for (const fn of lobbyListeners) fn();
     const asked = seated() && !!rematch?.[side];
     syncEndChoice(hud, state === 'ended' && seated() ? endChoices({ levels: LEVELS, endChoice: shownEnd, endLocked, asked, connected }) : null, chooseLevel);
@@ -388,6 +390,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       showLobby();
     },
     onWelcome(msg) {
+      away = false;
       syncRules(msg);
       side = msg.side ?? null;
       players = Array.isArray(msg.players) ? msg.players : null;
@@ -699,6 +702,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** `fn` runs after every lobby change (a welcome, the connection, a tap). */
     onLobbyChange(fn) { lobbyListeners.push(fn); },
     /** Debug hook (?debug: tanky.lobby): the overlay set to any state, for screenshots of states that do not hold still. */
+    /** J08j (old page): the start screen in place of the battle until the next welcome (a reconnect attempt must not draw the battle again). */
+    goAway() { away = true; showLobby(); },
+    get away() { return away; },
     showState(over) { overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading, profile: profileStore.get(), ...over }); },
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined: never seen). */
     get matchTime() { return matchT; },

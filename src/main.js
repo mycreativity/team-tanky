@@ -1080,8 +1080,7 @@ async function main() {
       hangar: !!host,
       toHangar: () => {
         if (host?.toHangar) { host.toHangar(); return; }
-        play.showState?.({ state: 'idle', joining: false }); // the start screen; the next welcome puts the battle back
-        if (play.hud) { play.hud.element.hidden = true; play.hud.momentsElement.hidden = true; } // syncMatchHud shows them again with the seat
+        play.goAway(); // the start screen, kept until the next welcome puts the battle back
       },
     });
     play.onLobbyChange(() => {
@@ -1107,16 +1106,17 @@ async function main() {
   sheet.onOpen(hintRows.refresh);
   if (leaveSource) { // J08h / J08i: under the hint rows, in the Game tab; the question is over the battle (the sentence about parts: only in the journey)
     const leaveRow = leaveApi = createLeaveRow({ ...leaveSource, closeSheet: () => sheet.close(), parts: !!host });
-    sheet.addRow(leaveRow.element, { wide: true });
+    sheet.addRow(leaveRow.element, { wide: true, footer: true }); // pinned under every tab: with 59 px insets all round it is never pushed off the screen
     sheet.onOpen(leaveRow.refresh);
     if (!sandbox) play.onLobbyChange?.(leaveRow.sync); // a seat lost while the question is up closes it at once
   }
   // Back, the browser's back and Escape in a battle open the question of J08i; again, or Stay, closes it (ui/battle_back.js).
-  const inBattle = () => !!leaveApi && !host?.parked && (sandbox || (play.seated && play.lobbyState === 'playing'));
+  const inBattle = () => !!leaveApi && !host?.parked && (sandbox || (play.seated && !play.away && play.lobbyState === 'playing'));
   const back = leaveApi ? createBattleBack({
     history, win: window, doc: document, running: inBattle, asking: () => leaveApi.isAsking(), ask: () => leaveApi.ask(), stay: () => leaveApi.stay(),
     blocked: () => sheet.isOpen() || howToPlay.isOpen(), modal: () => !!lostApi?.visible,
   }) : null;
+  if (sandbox) back?.sync(); // the sandbox and ?vsbot battle runs from the start: back opens the question there too
   onSettingChange((key, value) => {
     if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once, the pool made or removed
     if (key !== 'showFps') return;
@@ -1221,6 +1221,7 @@ async function main() {
       clearInterval(soundTimer); soundTimer = 0;
       soundscape.quiet();
       sheet.close();
+      back?.sync(); // no battle on screen: the guard of back goes
     },
     /** For tests and measurements. */
     play, stage, rig, resolution,

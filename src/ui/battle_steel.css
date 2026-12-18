@@ -110,7 +110,9 @@
 #settings-sheet .sheet-row { border-bottom: 1px solid var(--bs-line); font-size: var(--text-body); min-height: var(--tap); }
 #settings-sheet .sheet-value { font-size: var(--text-s); letter-spacing: 0.06em; }
 #settings-sheet .sheet-row[hidden] { display: none; }
-#settings-sheet .sheet-leave-row { padding: 14px 0 0; border: 0; min-height: 0; justify-content: flex-start; cursor: default; }
+#settings-sheet .sheet-foot { flex: 0 0 auto; padding: 10px var(--space-5) max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--bs-line); }
+#settings-sheet .sheet-foot:empty { display: none; }
+#settings-sheet .sheet-leave-row { padding: 0; border: 0; min-height: 0; justify-content: flex-start; cursor: default; }
 #settings-sheet .sheet-leave-row[hidden] { display: none; }
 #settings-sheet .sheet-leave-row .bs-plate { --plate-h: 48px; min-width: 200px; }
 #settings-sheet .sheet-leave-row .bs-plate-label { font-size: 20px; }
