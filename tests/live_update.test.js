@@ -1,5 +1,5 @@
-// Live updates in the Android app (src/platform/live_update.js): what to do with /app/latest.json,
-// the plugin calls in the right order, never a switch mid-match, and the browser left as it was.
+// Live updates in the Android and iOS app (src/platform/live_update.js): what to do with /app/latest.json,
+// the plugin calls in the right order, never a switch mid-match, iOS's second chance after a rollback (#304), and the browser left as it was.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 import {
   decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId,
-  STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT,
+  needsRestart, STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT, IOS_SWITCH_KEY,
 } from '../src/platform/live_update.js';
 import { showUpdateNotice, UPDATE_NOTICE_ID } from '../src/platform/update_notice.js';
 import { buildManifest } from '../server/app_bundle.js';
@@ -19,7 +19,7 @@ const LATEST = { bundleId: 'b'.repeat(16), protocol: PROTOCOL_VERSION, minShell:
 const digest = (alg, data) => webcrypto.subtle.digest(alg, data);
 
 /** A fake LiveUpdate plugin that records every call. */
-function fakeLiveUpdate({ current = null, blocked = [], versionCode = '1', downloadFails = false } = {}) {
+function fakeLiveUpdate({ current = null, blocked = [], versionCode = '1', downloadFails = false, readyResult = null } = {}) {
   const calls = [];
   const rec = (name, value) => async (arg) => { calls.push([name, arg]); return value; };
   return {
@@ -28,7 +28,8 @@ function fakeLiveUpdate({ current = null, blocked = [], versionCode = '1', downl
     getCurrentBundle: rec('getCurrentBundle', { bundleId: current }),
     getBlockedBundles: rec('getBlockedBundles', { bundleIds: blocked }),
     getVersionCode: rec('getVersionCode', { versionCode }),
-    ready: rec('ready', { previousBundleId: null, currentBundleId: current, rollback: false }),
+    ready: rec('ready', readyResult ?? { previousBundleId: null, currentBundleId: current, rollback: false }),
+    clearBlockedBundles: rec('clearBlockedBundles'),
     async downloadBundle(arg) { calls.push(['downloadBundle', arg]); if (downloadFails) throw new Error('no'); },
     setNextBundle: rec('setNextBundle'),
     reload: rec('reload'),
@@ -36,10 +37,13 @@ function fakeLiveUpdate({ current = null, blocked = [], versionCode = '1', downl
 }
 
 /** A fake globalThis of the app with that plugin, and a fetch that serves `latest` (or fails). */
-function fakeApp(LiveUpdate, { latest = LATEST, manifest = null, platform = 'android' } = {}) {
-  const reloads = [];
+function fakeApp(LiveUpdate, { latest = LATEST, manifest = null, platform = 'android', stored = null } = {}) {
+  const reloads = [], lost = [], items = new Map(stored === null ? [] : [[IOS_SWITCH_KEY, stored]]);
+  const canvas = { getContext: (kind) => (kind === 'webgl2' ? { getExtension: () => ({ loseContext: () => lost.push(kind) }) } : null) };
   return {
-    reloads,
+    reloads, lost, items,
+    localStorage: { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, String(v)), removeItem: (k) => items.delete(k) },
+    document: { querySelectorAll: (sel) => (sel === 'canvas' ? [canvas] : []) },
     Capacitor: { isNativePlatform: () => true, getPlatform: () => platform, Plugins: { LiveUpdate } },
     location: { reload: () => reloads.push('location') },
     crypto: webcrypto,
@@ -324,18 +328,66 @@ test('startLiveUpdates: store with the same protocol does not hold Play', async 
   assert.equal(held, 0);
 });
 
-test('iOS: startLiveUpdates downloads and sets the next bundle, then shows the restart notice; no reload, socket left open', async () => {
+test('iOS: startLiveUpdates outside a match switches in-process: socket closed, the try marked, WebGL let go, then reload (#304)', async () => {
   const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
   const g = fakeApp(LiveUpdate, { platform: 'ios' });
   const notices = [];
   let closed = 0;
   await startLiveUpdates({ g, getLobbyState: () => 'idle', notice: (t) => notices.push(t), closeSocket: () => closed++ });
+  assert.deepEqual(LiveUpdate.names().slice(-3), ['downloadBundle', 'setNextBundle', 'reload']);
+  assert.deepEqual(notices, []);
+  assert.equal(closed, 1);
+  assert.deepEqual(g.lost, ['webgl2']);
+  assert.equal(g.items.get(IOS_SWITCH_KEY), `try:${LATEST.bundleId}`);
+  assert.deepEqual(g.reloads, []);
+});
+
+test('iOS: the switch rolled back → unblocked once, downloaded again, then the restart notice instead of a second switch (#304)', async () => {
+  const id = LATEST.bundleId;
+  const LiveUpdate = fakeLiveUpdate({ readyResult: { previousBundleId: id, currentBundleId: null, rollback: true } });
+  const g = fakeApp(LiveUpdate, { platform: 'ios', stored: `try:${id}` });
+  const notices = [];
+  await startLiveUpdates({ g, getLobbyState: () => 'idle', notice: (t) => notices.push(t) });
+  assert.deepEqual(LiveUpdate.names().slice(0, 2), ['ready', 'clearBlockedBundles']);
+  assert.equal(g.items.get(IOS_SWITCH_KEY), `restart:${id}`);
   assert.deepEqual(LiveUpdate.names().slice(-2), ['downloadBundle', 'setNextBundle']);
   assert.ok(!LiveUpdate.names().includes('reload'));
   assert.deepEqual(notices, [RESTART_TEXT]);
   assert.equal(RESTART_TEXT, 'Update ready: close and reopen the app');
-  assert.equal(closed, 0);
-  assert.deepEqual(g.reloads, []);
+  assert.ok(needsRestart(id, g));
+  assert.ok(!needsRestart(id, fakeApp(LiveUpdate, { platform: 'android', stored: `restart:${id}` })));
+});
+
+test('iOS: the bundle also rolled back at the next start → it stays blocked, nothing downloaded, no notice, no loop (#304)', async () => {
+  const id = LATEST.bundleId;
+  const LiveUpdate = fakeLiveUpdate({ blocked: [id], readyResult: { previousBundleId: id, currentBundleId: null, rollback: true } });
+  const g = fakeApp(LiveUpdate, { platform: 'ios', stored: `restart:${id}` });
+  const notices = [];
+  await startLiveUpdates({ g, getLobbyState: () => 'idle', notice: (t) => notices.push(t) });
+  assert.ok(!LiveUpdate.names().includes('clearBlockedBundles'));
+  assert.ok(!LiveUpdate.names().includes('downloadBundle'));
+  assert.ok(!g.items.has(IOS_SWITCH_KEY));
+  assert.deepEqual(notices, []);
+});
+
+test('iOS: the switched-to bundle runs (ready, no rollback) → the mark is gone', async () => {
+  const id = LATEST.bundleId;
+  for (const stored of [`try:${id}`, `restart:${id}`]) {
+    const LiveUpdate = fakeLiveUpdate({ current: id, readyResult: { previousBundleId: null, currentBundleId: id, rollback: false } });
+    const g = fakeApp(LiveUpdate, { platform: 'ios', stored });
+    await startLiveUpdates({ g, getLobbyState: () => 'idle' });
+    assert.ok(!g.items.has(IOS_SWITCH_KEY), stored);
+    assert.ok(!LiveUpdate.names().includes('clearBlockedBundles'));
+  }
+});
+
+test('Android: a rollback leaves the blocked list and the storage alone', async () => {
+  const id = LATEST.bundleId;
+  const LiveUpdate = fakeLiveUpdate({ blocked: [id], readyResult: { previousBundleId: id, currentBundleId: null, rollback: true } });
+  const g = fakeApp(LiveUpdate, { platform: 'android', stored: `try:${id}` });
+  await startLiveUpdates({ g, getLobbyState: () => 'idle' });
+  assert.ok(!LiveUpdate.names().includes('clearBlockedBundles'));
+  assert.equal(g.items.get(IOS_SWITCH_KEY), `try:${id}`);
 });
 
 test('iOS: startLiveUpdates during a match sets the next bundle quietly, as on Android', async () => {
@@ -356,20 +408,20 @@ function manualWatch() {
   return w;
 }
 
-test('iOS: an update kept during a match shows the restart notice once the match ends, not before', async () => {
+test('iOS: an update kept during a match reloads once the match ends, not before', async () => {
   const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
   const notices = [];
   let state = 'playing';
   const w = manualWatch();
   await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => state, notice: (t) => notices.push(t), watch: w.watch });
   w.tick(); await flush();
-  assert.deepEqual(notices, []);
   state = 'ended'; w.tick(); await flush();
-  assert.deepEqual(notices, []);
-  state = 'idle'; w.tick(); await flush();
-  assert.deepEqual(notices, [RESTART_TEXT]);
-  assert.ok(w.stopped);
   assert.ok(!LiveUpdate.names().includes('reload'));
+  state = 'idle'; w.tick();
+  await new Promise((r) => setTimeout(r, 400)); // releasePage's settle
+  assert.equal(LiveUpdate.names().at(-1), 'reload');
+  assert.ok(w.stopped);
+  assert.deepEqual(notices, []);
 });
 
 test('Android: an update kept during a match reloads once the match ends, not before', async () => {
@@ -394,31 +446,34 @@ test('store wording: the iOS app says to install a new build, Android keeps the 
   }
 });
 
-test('iOS: appReload (protocol mismatch) with a new bundle → the restart notice and Play held; no LiveUpdate.reload(), no location.reload()', async () => {
-  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
-  const g = fakeApp(LiveUpdate, { platform: 'ios', latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } });
-  const notices = [];
-  let held = 0, closed = 0;
-  await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, closeSocket: () => closed++, outdated: true });
-  assert.ok(LiveUpdate.names().includes('setNextBundle'));
-  assert.ok(!LiveUpdate.names().includes('reload'));
-  assert.deepEqual(notices, [RESTART_TEXT]);
-  assert.equal(held, 1);
-  assert.equal(closed, 0);
-  assert.deepEqual(g.reloads, []);
+test('iOS: appReload with a new bundle switches in-process (redeploy and protocol mismatch), no location.reload()', async () => {
+  for (const outdated of [false, true]) {
+    const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+    const g = fakeApp(LiveUpdate, { platform: 'ios', latest: { ...LATEST, protocol: PROTOCOL_VERSION + (outdated ? 1 : 0) } });
+    const notices = [];
+    let held = 0, closed = 0;
+    await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, closeSocket: () => closed++, outdated });
+    assert.equal(LiveUpdate.names().at(-1), 'reload');
+    assert.deepEqual(notices, []);
+    assert.equal(held, 0);
+    assert.equal(closed, 1);
+    assert.deepEqual(g.reloads, []);
+  }
 });
 
-test('iOS: appReload (redeploy, same protocol) with a new bundle → the restart notice, Play not held, no reload', async () => {
-  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
-  const g = fakeApp(LiveUpdate, { platform: 'ios' });
-  const notices = [];
-  let held = 0;
-  await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++ });
-  assert.ok(LiveUpdate.names().includes('setNextBundle'));
-  assert.ok(!LiveUpdate.names().includes('reload'));
-  assert.deepEqual(notices, [RESTART_TEXT]);
-  assert.equal(held, 0);
-  assert.deepEqual(g.reloads, []);
+test('iOS: appReload for a bundle whose switch rolled back → the restart notice; Play held only on a protocol mismatch', async () => {
+  for (const outdated of [false, true]) {
+    const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+    const g = fakeApp(LiveUpdate, { platform: 'ios', stored: `restart:${LATEST.bundleId}`, latest: { ...LATEST, protocol: PROTOCOL_VERSION + (outdated ? 1 : 0) } });
+    const notices = [];
+    let held = 0;
+    await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, outdated });
+    assert.ok(LiveUpdate.names().includes('setNextBundle'));
+    assert.ok(!LiveUpdate.names().includes('reload'));
+    assert.deepEqual(notices, [RESTART_TEXT]);
+    assert.equal(held, outdated ? 1 : 0);
+    assert.deepEqual(g.reloads, []);
+  }
 });
 
 test('iOS: appReload (redeploy) with no new bundle still reloads the page', async () => {

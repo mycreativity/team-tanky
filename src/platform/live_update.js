@@ -1,21 +1,25 @@
-// Live updates in the Android app (@capawesome/capacitor-live-update, "manifest" mode): the app
+// Live updates in the Android and iOS app (@capawesome/capacitor-live-update, "manifest" mode): the app
 // carries a built-in copy of the game and replaces its files with the server's (/app/*,
 // server/app_bundle.js). Outside the app (window.Capacitor absent) nothing here runs: the browser
 // game reloads as it always did.
 //
 //   start      main.js calls startLiveUpdates once the level has loaded: ready() first (a bundle that
 //              cannot load the island misses it and the plugin rolls back to the built-in bundle,
-//              readyTimeout 15 s, and blocks it), then one check against /app/latest.json.
+//              readyTimeout 30 s in app/capacitor.config.json, and blocks it), then one check against /app/latest.json.
 //   download   the new bundle is fetched and set as the next; outside a match (canSwitchNow) the
 //              socket is closed and the WebView reloads into it, else it applies at the next start.
 //   store      the server's bundle needs a newer app: a notice, nothing downloaded.
 //   broken     the server's bundle was rolled back here and blocked, and this bundle speaks another
 //              protocol: a notice, and the Play card stays disabled.
-//   iOS        never an in-process switch: in WKWebView the first module load after the plugin's
-//              reload into a downloaded bundle can fail, the page stays white, the plugin rolls back
-//              and blocks the bundle (#120). The bundle is set as the next and RESTART_TEXT asks the
-//              player to close and reopen the app; it applies at that start, as mid-match on Android.
-//   update     an optional `update` in the options is the page's J00b (#273): {askAbove, decided(), confirm(bytes), begin({total}),
+//   iOS        the same in-process switch (#304), with two additions. Before reload() the old page
+//              lets go of its WebGL contexts and gets a moment to settle (releasePage): #120 saw a
+//              white page, a rollback and a blocked bundle after an in-process switch, and the old
+//              page's GPU memory in the same web process is the likeliest cause (wiki
+//              Research-iOS-live-update-reload). And a switch that rolls back anyway gets one more
+//              chance at the next start (afterReady): the bundle is unblocked, downloaded again, set
+//              as the next and RESTART_TEXT asks the player to close and reopen the app. A bundle that
+//              also fails at a start stays blocked.
+//   update     an optional `update` in the options is the page's J00b (#273): {askAbove, decided(), confirm(bytes), begin({total, bundleId}),
 //              progress({done, total}), end('done' | 'declined' | 'failed')}. The size is what the new manifest has that the running one has not.
 //   appReload  a redeploy (onRestart) or a server on another protocol (onOutdated): a check, then
 //              the new bundle, or location.reload() for a redeploy; on a protocol mismatch with no
@@ -37,6 +41,8 @@ export const STORE_TEXT_IOS = 'Install a new build of the app';
 export const BROKEN_TEXT = 'The server has a broken update; try again later';
 export const UPDATING_TEXT = 'Updating…';
 export const RESTART_TEXT = 'Update ready: close and reopen the app';
+export const IOS_SWITCH_KEY = 'tanky.update.ios'; // 'try:<id>' while an in-process switch runs, 'restart:<id>' once it rolled back (#304)
+const SETTLE_MS = 300; // iOS: the old page's wait between letting go of its WebGL contexts and reload()
 
 /**
  * What to do with the server's latest bundle. Rules, in order: no latest → none; the app is
@@ -112,7 +118,7 @@ export async function checkForUpdate({ LiveUpdate, fetchJson, fetchText = null, 
     const total = await downloadSize({ fetchJson, fetchText, url: latest.url });
     update.decided?.();
     if ((total === null || total > (update.askAbove ?? Infinity)) && !(await update.confirm?.(total))) { update.end?.('declined'); return { action: 'none' }; } // an unknown size asks too
-    update.begin?.({ total: total ?? 0 });
+    update.begin?.({ total: total ?? 0, bundleId: latest.bundleId });
     let listener = null;
     try { listener = await LiveUpdate.addListener?.('downloadBundleProgress', (e) => update.progress?.({ done: e?.downloadedBytes ?? 0, total: e?.totalBytes || total || 0 })); } catch { listener = null; }
     try {
@@ -146,9 +152,12 @@ const readyOf = new WeakMap();
 const checking = new WeakMap();
 const nextSet = new WeakMap();
 
-function ensureReady(LiveUpdate) {
+function ensureReady(LiveUpdate, g) {
   if (!readyOf.has(LiveUpdate)) {
-    readyOf.set(LiveUpdate, Promise.resolve().then(() => LiveUpdate.ready()).then(() => true, (err) => {
+    readyOf.set(LiveUpdate, Promise.resolve().then(() => LiveUpdate.ready()).then(async (res) => {
+      try { await afterReady(LiveUpdate, g, res); } catch (err) { console.warn('live update: after ready():', err); }
+      return true;
+    }, (err) => {
       console.warn('live update: ready() failed:', err);
       return false;
     }));
@@ -177,7 +186,7 @@ function check(LiveUpdate, g, opts) {
   if (checking.has(LiveUpdate)) return checking.get(LiveUpdate);
   const d = { ...defaults(g), ...opts };
   const run = (async () => {
-    if (!(await ensureReady(LiveUpdate))) return null;
+    if (!(await ensureReady(LiveUpdate, g))) return null;
     try {
       const r = await checkForUpdate({
         LiveUpdate, fetchJson: d.fetchJson, fetchText: d.fetchText, update: d.update, protocol: PROTOCOL_VERSION, base: serverBase(g),
@@ -210,14 +219,59 @@ function untilMatchEnds(getLobbyState, watch) {
   });
 }
 
-async function switchTo(LiveUpdate, closeSocket) {
+function stored(g) {
+  try { return g.localStorage?.getItem(IOS_SWITCH_KEY) ?? null; } catch { return null; }
+}
+function store(g, value) {
+  try { if (value === null) g.localStorage?.removeItem(IOS_SWITCH_KEY); else g.localStorage?.setItem(IOS_SWITCH_KEY, value); } catch { /* no storage */ }
+}
+
+/** iOS: whether this bundle applies only at the next start (its in-process switch rolled back once, #304). False on Android and in the browser. */
+export function needsRestart(bundleId, g = globalThis) {
+  return isIOSApp(g) && !!bundleId && stored(g) === `restart:${bundleId}`;
+}
+
+/**
+ * iOS, with ready()'s answer: the bookkeeping of the in-process switch (#304). The plugin rolled back from the bundle this page
+ * switched to (`try:<id>`): it blocked and deleted it, so it is unblocked to be downloaded again and applied at the next start
+ * (`restart:<id>`). It rolled back from a `restart:` bundle (that start failed too): the bundle stays blocked. The bundle runs: done.
+ */
+export async function afterReady(LiveUpdate, g, res) {
+  const value = isIOSApp(g) ? stored(g) : null;
+  if (!value) return;
+  const at = value.indexOf(':'), state = value.slice(0, at), id = value.slice(at + 1);
+  if (res?.rollback && res.previousBundleId === id) {
+    if (state !== 'try') { store(g, null); return; }
+    store(g, `restart:${id}`);
+    await LiveUpdate.clearBlockedBundles(); // shortcut: clears every blocked id; fine while the server offers only its latest bundle
+  } else if (state === 'try' || res?.currentBundleId === id) store(g, null);
+}
+
+/**
+ * iOS, before reload(): the old page lets go of its GPU memory, so the new page does not load next to it in the same web process
+ * (#304). Every canvas's WebGL context is lost (a canvas without one gets one and loses it at once: harmless), then a moment to settle.
+ */
+async function releasePage(g) {
+  for (const canvas of g.document?.querySelectorAll?.('canvas') ?? []) {
+    for (const kind of ['webgl2', 'webgl']) {
+      try { canvas.getContext(kind)?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* not this kind */ }
+    }
+  }
+  await new Promise((done) => setTimeout(done, SETTLE_MS));
+}
+
+async function switchTo(LiveUpdate, closeSocket, g, bundleId) {
   try { closeSocket(); } catch { /* already closed */ }
+  if (isIOSApp(g)) {
+    store(g, `try:${bundleId}`);
+    await releasePage(g);
+  }
   await LiveUpdate.reload();
 }
 
 /**
- * In the app only: ready(), then a check. A new bundle reloads at once outside a match (on iOS:
- * the restart notice instead), else at the next start; `store` and `broken` show their notice (`broken` also holds the Play card).
+ * In the app only: ready(), then a check. A new bundle reloads at once outside a match (on iOS the
+ * restart notice instead when its in-process switch rolled back before), else once the match ends; `store` and `broken` show their notice (`broken` also holds the Play card).
  * @param {{g?: object, getLobbyState: () => string|null, notice: (text: string) => void,
  *   closeSocket?: () => void, holdPlay?: () => void, fetchJson?, fetchText?, digest?}} opts
  */
@@ -229,7 +283,7 @@ export async function startLiveUpdates({ g = globalThis, getLobbyState = () => n
   if (!r) return;
   if (r.action === 'download') {
     // The bundle is set as the next; mid-match it is kept until the match ends, then applied.
-    const apply = () => (isIOSApp(g) ? notice(RESTART_TEXT) : switchTo(LiveUpdate, closeSocket));
+    const apply = () => (needsRestart(r.bundleId, g) ? notice(RESTART_TEXT) : switchTo(LiveUpdate, closeSocket, g, r.bundleId));
     if (canSwitchNow(getLobbyState())) await apply();
     else untilMatchEnds(getLobbyState, watch).then(apply).catch((err) => console.warn('live update: after the match:', err));
   } else if (r.action === 'store') {
@@ -253,13 +307,14 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
   delete opts.getLobbyState;
   const r = await check(LiveUpdate, g, opts);
   if (r?.action === 'download' || nextSet.has(LiveUpdate)) {
-    if (isIOSApp(g)) { // no in-process switch on iOS (see the header); Play waits for the restart only when this bundle cannot talk to the server
+    const bundleId = r?.action === 'download' ? r.bundleId : nextSet.get(LiveUpdate);
+    if (needsRestart(bundleId, g)) { // iOS, its in-process switch rolled back (see the header); Play waits for the restart only when this bundle cannot talk to the server
       notice(RESTART_TEXT);
       if (outdated) holdPlay();
       return;
     }
     try {
-      await switchTo(LiveUpdate, closeSocket);
+      await switchTo(LiveUpdate, closeSocket, g, bundleId);
       return;
     } catch (err) {
       console.warn('live update: reload() failed:', err);

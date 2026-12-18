@@ -204,7 +204,7 @@ export const STATES = {
   J00a: { loading: { mode: 'start', steps: { files: 1, hangar: 1, server: 0.425 } }, state: {} }, // 62 %
   J00b: { loading: { mode: 'update', done: 12.4e6, total: 30e6 } , state: {} },
   'J00b-ask': { loading: { mode: 'ask', bytes: 30e6 }, state: {} },
-  'J00b-ios': { loading: { mode: 'update', done: 30e6, total: 30e6, ios: true }, state: {} },
+  'J00b-ios': { loading: { mode: 'update', done: 30e6, total: 30e6, restart: true }, state: {} },
   J00c: { loading: { mode: 'offline', conn: 'offline', seconds: 8 }, state: {} },
   'J00c-maintenance': { loading: { mode: 'offline', conn: 'maintenance', seconds: 8 }, state: {} },
   J01: { route: 'start', state: online(null) },

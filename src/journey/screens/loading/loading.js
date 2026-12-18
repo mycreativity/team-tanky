@@ -4,7 +4,7 @@
 //
 //   const opening = createOpening({retry})
 //   opening.step(name)         J00a: a step of the start is done ('files' | 'hangar' | 'server' | 'screen'); the bar follows
-//   opening.update(view)       J00b: the download {done, total, ios}
+//   opening.update(view)       J00b: the download {done, total, restart}
 //   opening.ask(bytes)         J00b: the question before a big download; Promise of true (download) or false
 //   opening.offline(conn)      J00c: 'offline' | 'maintenance'; tries again every RETRY_S seconds by itself, and at a tap
 //   opening.hide()             the screen goes (it fades), opening.reset() gives #loading back to the battle's load
@@ -15,7 +15,7 @@ import { RETRY_S, LINE, startFraction, updateView, askView, offlineView, percent
 
 const FADE_MS = 450; // the fade of #loading in style.css
 
-export function createOpening({ doc = document, retry = () => {}, ios = false, timers = { set: (fn, ms) => setInterval(fn, ms), clear: (id) => clearInterval(id) } } = {}) {
+export function createOpening({ doc = document, retry = () => {}, timers = { set: (fn, ms) => setInterval(fn, ms), clear: (id) => clearInterval(id) } } = {}) {
   const root = doc.getElementById('loading');
   if (!root) return { step() {}, update() {}, ask: async () => true, offline() {}, hide() {}, reset() {}, mode: 'start' };
   root.setAttribute('data-journey-ui', '');
@@ -63,7 +63,7 @@ export function createOpening({ doc = document, retry = () => {}, ios = false, t
     start() { stop(); set('start'); head.textContent = ''; line.textContent = LINE; bar(startFraction(done)); },
     update(state) {
       stop();
-      const v = updateView({ ios, ...state });
+      const v = updateView(state);
       if (mode !== 'update') set('update');
       head.textContent = v.head; line.textContent = v.line; foot.textContent = v.foot; bar(v.fraction);
     },
