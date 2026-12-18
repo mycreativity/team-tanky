@@ -82,7 +82,7 @@
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
-import { unitBarInto, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
+import { unitBarInto, hiddenTag, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { anyAuto, enemyInView, groundEvent } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
@@ -560,7 +560,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
       it.progress = null; it.wide = false; it.tag = null; // the slot may have held a building's
-      if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
+      it.tag = hiddenTag(u, side); // issue #262: an own Viper set up shows "Hidden", also at full health
+      if (!unitBarInto(u, it) && !it.tag) continue; // fill, tone and rank (issue #169) straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
       _v.set(c.x, c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light), c.z).project(camera);

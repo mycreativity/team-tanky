@@ -75,6 +75,14 @@ export function unitBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
   return bar || out.rank > 0;
 }
 
+/**
+ * The Viper (issue #262): its own side sees a small "Hidden" sign over a unit that is set up and hidden (deploy 2 with RULES[kind].hiddenStealth),
+ * also at full health (the slot shows only the sign then). 'hidden' (a TAG_TEXT key) or null; never for the enemy's.
+ */
+export function hiddenTag(unit, side) {
+  return unit && unit.hp > 0 && unit.side === side && unit.deploy === 2 && RULES[unit.kind]?.hiddenStealth !== undefined ? 'hidden' : null;
+}
+
 /** True when a bar at (x, y) would touch `rect` {left, top, right, bottom} grown by `margin` px. */
 export function barUnder(x, y, rect, margin = AVOID_MARGIN, box = BAR_BOX) {
   if (!rect || !(rect.right > rect.left) || !(rect.bottom > rect.top)) return false;
@@ -149,7 +157,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         const col = it.tone === 'repair' ? '' : barColour(it.fill); // the repair tone keeps its CSS colour
         if (col !== b.col) { b.col = col; b.fill.style.background = col; }
         const tg = it.tag ? TAG_TEXT[it.tag] ?? '' : '';
-        if (tg !== b.tagText) { b.tagText = tg; b.tag.hidden = !tg; b.tag.textContent = tg; }
+        if (tg !== b.tagText) { b.tagText = tg; b.tag.hidden = !tg; b.tag.textContent = tg; b.tag.dataset.tag = it.tag ?? ''; }
         const r = it.rank > 0 ? String(it.rank) : ''; // issue #169 (unitBarInto); a building's item has none
         if (r !== b.r) { b.r = r; if (r) b.bar.dataset.rank = r; else delete b.bar.dataset.rank; }
         const off = it.bar === false; // a ranked unit at full health: only its chevrons

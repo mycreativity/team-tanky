@@ -66,7 +66,7 @@ export function buildingTag(s, side, working) {
   if (s.built < 1) return working.has(s.id) ? null : 'paused';
   return s.powered === false && s.kind !== 'hq' && s.kind !== 'plant' ? 'nopower' : null;
 }
-export const TAG_TEXT = { paused: 'Paused', nopower: 'No power' };
+export const TAG_TEXT = { paused: 'Paused', nopower: 'No power', hidden: 'Hidden' }; // hidden: an own Viper set up (issue #262, health_bars.js hiddenTag)
 
 const WAITS = { money: 'Waits for money', needs: 'Waits for the HQ', power: 'Waits for power', blocked: 'Place is blocked' };
 

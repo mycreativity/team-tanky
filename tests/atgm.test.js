@@ -14,6 +14,8 @@ import { seesTank } from '../src/sim/vision.js';
 import { encodeSnap, decodeTank } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf, giveBuilding } from './helpers/hq.js';
+import { hiddenTag } from '../src/ui/health_bars.js';
+import { TAG_TEXT } from '../src/ui/mule_ui.js';
 import { AMBUSH, createViperBrain, viperBuy, viperSaw, viperStep } from '../src/sim/bot_viper.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance counts
@@ -184,4 +186,14 @@ test('the computer buys two Vipers after it has seen two Bisons, sends each once
   orders = [];
   viperStep(s, m, { geo, mine: [...mine, hare], seenNow: [{ id: 900, kind: 'atgm', x: 200, z: 100 }], used: new Set(), usable, orders, max: 3 });
   assert.deepEqual(orders, [{ type: 'attack', ids: [601], target: 900, why: 'viper-hunt' }]);
+});
+
+test('its own side sees a small "Hidden" sign over a set-up Viper; the enemy never does, nor over a Viper that drives', () => {
+  const v = { kind: 'atgm', side: 0, hp: 60, deploy: 2 };
+  assert.equal(hiddenTag(v, 0), 'hidden');
+  assert.equal(TAG_TEXT.hidden, 'Hidden');
+  assert.equal(hiddenTag(v, 1), null);
+  assert.equal(hiddenTag({ ...v, deploy: 1 }, 0), null);
+  assert.equal(hiddenTag({ ...v, kind: 'artillery' }, 0), null, 'the Scorpion deploys too but is not hidden');
+  assert.equal(hiddenTag({ ...v, hp: 0 }, 0), null);
 });

@@ -40,7 +40,7 @@ test('a rising building is paused unless a Mule works on it; a finished one with
   assert.equal(buildingTag(b({ kind: 'plant', powered: false }), 0, working), null);
   assert.equal(buildingTag(b({ side: 1, built: 0.2 }), 0, working), null, 'the enemy\'s are not marked');
   assert.equal(buildingTag(b({ ruin: true, powered: false }), 0, working), null);
-  assert.deepEqual(TAG_TEXT, { paused: 'Paused', nopower: 'No power' });
+  assert.deepEqual(TAG_TEXT, { paused: 'Paused', nopower: 'No power', hidden: 'Hidden' });
 });
 
 test('a Mule\'s line says what it does and why it waits', () => {
