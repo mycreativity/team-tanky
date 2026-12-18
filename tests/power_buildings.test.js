@@ -8,8 +8,8 @@ import { CRANE, LAMP, POWER_MODELS, craneAt, lampPulse, powerLook, worldOf } fro
 import { FX_PRESET, K, createFx, emitChimney, setThin, stepFx } from '../src/render/combat_fx.js';
 import { nodeTriangles, readGlb, readMask } from './helpers/glb.js';
 
-const LIMITS = { tank_works: [7000, 2500, 1000], plant: [6000, 2500, 900] };
-const STILL = { tank_works: ['base', 'lights', 'flag', 'door_build', 'door_repair', 'crane_bridge', 'crane_trolley'], plant: ['base', 'lights', 'flag'] };
+const LIMITS = { tank_works: [8000, 2900, 1000], plant: [6000, 2500, 900] }; // the Tank Works with its level 2 bay (#249)
+const STILL = { tank_works: ['base', 'lvl2', 'lights', 'flag', 'door_build', 'door_repair', 'crane_bridge', 'crane_trolley'], plant: ['base', 'lights', 'flag'] };
 const FOOT = { tank_works: [7, 6], plant: [5, 5] };
 const name = (id, lod) => modelName(BUILDINGS, id, lod);
 const nodes = (n) => readGlb(n).json.nodes.filter((x) => x.mesh !== undefined);
@@ -25,7 +25,14 @@ for (const id of Object.keys(LIMITS)) {
 
   test(`${id}: its nodes`, () => {
     for (const lod of [1, 2]) assert.deepEqual(nodes(name(id, lod)).map((n) => n.name).sort(), [...STILL[id]].sort());
-    assert.deepEqual(nodes(name(id, 3)).map((n) => n.name).sort(), ['base', 'flag', 'lights']);
+    assert.deepEqual(nodes(name(id, 3)).map((n) => n.name).sort(), ['base', 'flag', 'lights', ...(id === 'tank_works' ? ['lvl2'] : [])]);
+  });
+
+  if (id === 'tank_works') test('tank_works: the level 2 bay (#249) in every level, at most 1000 triangles near, level 1 as before (at most 7000)', () => {
+    const l2 = [1, 2, 3].map((lod) => nodeTriangles(name(id, lod), 'lvl2').length);
+    assert.ok(l2.every((n) => n > 0), `lvl2 ${l2}`);
+    assert.ok(l2[0] <= 1000 && all(name(id, 1)).length - l2[0] <= 7000, `near: level 2 ${l2[0]}`);
+    assert.ok(l2[0] > l2[1] && l2[1] > l2[2]);
   });
 
   test(`${id}: stands on its footprint and under the height power_look.js gives`, () => {

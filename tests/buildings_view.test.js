@@ -151,7 +151,7 @@ async function powerView({ noRuin = false } = {}) {
   const { createStructureView } = await import('../src/render/structure_view.js');
   const part = (name, y = 0) => ({ name, geometry: box(1), matrix: new THREE.Matrix4().makeTranslation(0, y, 0) });
   const loadModel = async (name) => (noRuin && name.includes('_ruin_') ? Promise.reject(new Error('missing')) : { name, parts: name.includes('_ruin_') ? [part('base')] : name.includes('/turret_') ? [part('base'), part('head', 2)]
-    : ['base', 'lights', 'flag', ...(name.includes('tank_works') ? ['door_build', 'door_repair', 'crane_bridge', 'crane_trolley'] : [])].map((n) => part(n, 2)) });
+    : ['base', 'lights', 'flag', ...(name.includes('tank_works') ? ['lvl2', 'door_build', 'door_repair', 'crane_bridge', 'crane_trolley'] : [])].map((n) => part(n, 2)) });
   const casters = new Set(), movers = new Set();
   const stage = { shadows: 'high', staticCaster: (m) => casters.add(m), dropCaster: (m) => casters.delete(m), invalidateShadow() {}, addMover: (o) => { movers.add(o); return () => movers.delete(o); } };
   const view = createStructureView(fixtureLevel(), stage, null, { loadModel });
@@ -182,6 +182,24 @@ test('structure view: a Plant shows its lights, steam and lamp only while it fee
   assert.deepEqual([v.out.chimneys.length, v.shown('lights').length], [0, 3], 'remembered: lit as last seen, no steam');
   v.frame([{ ...plant, feeds: 2, built: 0.5 }]);
   assert.equal(v.shown('lights').length, 0, 'not while it rises');
+});
+
+test('structure view: the Tank Works\' level 2 bay (#249) is hidden at level 1, rises with its scaffold while upgrading, stands and casts at level 2', async () => {
+  const v = await powerView(), works = building('tankWorks', { height: 12.8 });
+  const scaffolds = () => { let n = 0; v.view.group.traverseVisible((o) => { if (o.isMesh && !o.userData.q0 && o.material?.color?.getHexString?.() === '9a8f7a') n++; }); return n; };
+  v.frame([works]);
+  assert.equal(v.shown('lvl2').length, 0, 'level 1: no bay');
+  const base = scaffolds(), casting = v.casters.size;
+  v.frame([{ ...works, upgrade: 0.4 }]);
+  assert.equal(v.shown('lvl2').length, 3, 'upgrading: it rises, in every level');
+  assert.equal(scaffolds(), base + 1, 'its scaffold stands');
+  assert.equal(v.view.animating, true, 'the dust moves');
+  v.frame([{ ...works, level: 2 }]);
+  assert.equal(v.shown('lvl2').length, 3);
+  assert.equal(scaffolds(), base);
+  assert.equal(v.casters.size, casting + 3, 'the bay of every level casts once it stands');
+  v.frame([{ ...works, level: 1 }]);
+  assert.equal(v.shown('lvl2').length, 0, 'a new Tank Works at level 1 (the old one fell): no bay');
 });
 
 test('structure view: the old loose rubble lies only round a ruin without a model of its own, not round the HQ\'s (base_view.js draws that ruin)', async () => {

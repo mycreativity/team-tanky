@@ -1,0 +1,5 @@
+# The Tank Works (#249), far model (lod3) of the level 2 heavy bay: its pale roof on two outer columns and the flue with its red band (the band in the side's colour on the eave is near and medium only: 1000 triangles).
+p5_bay_columns = [box(0.4, 0.4, 7.75, at=(x, -5.95, 3.88)) for x in [-6.95, -2.95]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_bay_roof = extrude2d([(-2.1, 8.42), (-6.15, 7.8), (-6.15, 7.96), (-2.1, 8.58)], -7.2, -2.7) | rot(90, 0, 90) | mat("p7_roof", color=(0.66, 0.66, 0.60))
+p5_flue = cone(0.5, 0.45, 2.3, segs=5, at=(-5.6, -4.7, 9.05)) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p7_flue_band = cone(0.45, 0.44, 1.0, segs=5, at=(-5.6, -4.7, 10.7)) | mat("p7_red", color=(0.55, 0.27, 0.22))

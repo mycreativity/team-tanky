@@ -12,6 +12,7 @@ levels), assets/ui/buildings/<id>.png.
 
 Nodes (flat, as loadKitModel gives them; src/render/power_look.js says how the game moves and hides them):
     base            all that stands still: the sun's static caster
+    lvl2            (Workshop; Tank Works, #249) what the upgrade to level 2 adds: shown from level 2 and while upgrading (structure_view.js)
     door_build, door_repair   (Tank Works) pivot the middle of the top edge, as the Workshop's
     crane_bridge    (Tank Works) rides along x on the runway; crane_trolley rides along y on the bridge and carries the hull (both are moved by
                     the bridge's x)
@@ -55,12 +56,12 @@ RUIN_LIMITS = {"tank_works": {1: 2200, 3: 520}, "plant": {1: 2000, 3: 520}, "bas
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "buildings")
 LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0), "base_hq": (12.0, 16.0), "workshop": (14.0, 12.0)}  # the footprints (the spec)
-LIMITS = {m: (*near, mf.lod3_limit(mf.BUILDINGS, m)) for m, near in {"tank_works": (7000, 2500), "plant": (6000, 2500), "base_hq": (8000, 3000), "workshop": (7800, 2500)}.items()}  # triangles: lod1, lod2, lod3 (the spec)
-NODES = {"tank_works": ["base", "crane_bridge", "crane_trolley", "lights"], "plant": ["base", "lights"],
+LIMITS = {m: (*near, mf.lod3_limit(mf.BUILDINGS, m)) for m, near in {"tank_works": (8000, 2900), "plant": (6000, 2500), "base_hq": (8000, 3000), "workshop": (7800, 2500)}.items()}  # triangles: lod1, lod2, lod3 (the spec)
+NODES = {"tank_works": ["base", "lvl2", "crane_bridge", "crane_trolley", "lights"], "plant": ["base", "lights"],
          "base_hq": ["base", "gantry", "radar", "new_mule", "lights", "opening_repair"],
          "workshop": ["base", "lvl2", "crane_arm", "lights", "lights_lvl2", "opening_repair"]}  # the Sculta nodes
 LOD2_NODES = {"base_hq": ["base", "gantry", "radar", "new_mule", "lights"]}  # where they differ from NODES
-LOD3_NODES = {"tank_works": ["base", "lights"], "plant": ["base", "lights"], "base_hq": LOD2_NODES["base_hq"], "workshop": NODES["workshop"]}  # the Tank Works' far crane stands still in its base
+LOD3_NODES = {"tank_works": ["base", "lvl2", "lights"], "plant": ["base", "lights"], "base_hq": LOD2_NODES["base_hq"], "workshop": NODES["workshop"]}  # the Tank Works' far crane stands still in its base
 PIVOTS = {"crane_bridge": Vector((3.0, -4.0, 6.74)), "crane_trolley": Vector((3.0, -4.0, 7.5)),
           "gantry": Vector((-2.7, 4.8, FLOOR)), "radar": Vector((-3.0, -4.9, 12.4)), "crane_arm": Vector((-6.3, -5.5, 8.4))}  # at rest, in the building
 # per model, name: (the axis it faces, {w, h} of the leaf, the middle of its top edge, the levels that have it)
@@ -69,7 +70,8 @@ DOORS = {"tank_works": {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLO
                      "door_repair": ("y", {"w": 4.0, "h": 4.4}, Vector((-3.0, 7.72, FLOOR + 4.4)), (1,))},
          "workshop": {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLOOR + 4.6)), (1, 2)), "door_repair": ("y", bk.REPAIR_DOOR, Vector((-2.0, 6.1, FLOOR + 4.6)), (1, 2))}}
 MASK_SIZE = 1024
-LEVEL2_NODES, LEVEL2_LIMIT = {"workshop": ("lvl2", "crane_arm", "lights_lvl2")}, 1800  # the near Workshop: level 1 6000 + level 2 1800 (the spec)
+LEVEL2_NODES = {"workshop": ("lvl2", "crane_arm", "lights_lvl2"), "tank_works": ("lvl2",)}  # what the upgrade adds: the nodes level 1 does not show
+LEVEL2_LIMITS = {"workshop": 1800, "tank_works": 1000}  # the near model: the Workshop level 1 6000 + level 2 1800 (the spec); the Tank Works 7000 + 1000 (#249)
 # the flag: the pole's foot (x, y, z), its top, the cloth (length, height); it flies along -y or +y, square to the player's view from behind
 FLAGS = {"tank_works": {"foot": (2.2, 5.6, 8.5), "top": 12.6, "cloth": (4.0, 2.5), "dir": -1}, "plant": {"foot": (-4.75, 4.75, 0.1), "top": 9.6, "cloth": (3.6, 2.3), "dir": -1},
          "base_hq": {"foot": (5.5, 0.6, 0.1), "top": 9.2, "cloth": (3.6, 2.3), "dir": 1},
@@ -614,8 +616,9 @@ def verify(models):
                 problems.append("over the limit")
             if model in LEVEL2_NODES and n == 1:  # the spec's split: what level 1 draws, and what the upgrade adds
                 l2 = sum(info["meshes"][k]["tris"] for k in LEVEL2_NODES[model])
-                if l2 > LEVEL2_LIMIT or info["tris"] - l2 > LIMITS[model][0] - LEVEL2_LIMIT:
-                    problems.append("level 1 %d of %d, level 2 %d of %d" % (info["tris"] - l2, LIMITS[model][0] - LEVEL2_LIMIT, l2, LEVEL2_LIMIT))
+                lim = LEVEL2_LIMITS[model]
+                if l2 > lim or info["tris"] - l2 > LIMITS[model][0] - lim:
+                    problems.append("level 1 %d of %d, level 2 %d of %d" % (info["tris"] - l2, LIMITS[model][0] - lim, l2, lim))
             if info["materials"] != 1 or info["textures"]:
                 problems.append("materials %d, textures %d" % (info["materials"], info["textures"]))
             for name, m in info["meshes"].items():
@@ -648,7 +651,7 @@ def masked(model, lod, colours, tint, skip=()):
     return bk.masked(objs, model, tint)
 
 
-CARD_SKIP = {"workshop": ("lvl2", "crane_arm", "lights_lvl2")}  # the card shows level 1
+CARD_SKIP = {"workshop": ("lvl2", "crane_arm", "lights_lvl2"), "tank_works": ("lvl2",)}  # the card shows level 1
 CARD_TURN = {"base_hq": 112.0, "workshop": 20.0}  # degrees a model turns for its buy picture (the others show their side as they stand), and is framed by its real outline
 
 

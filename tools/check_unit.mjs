@@ -151,6 +151,7 @@ export function neededNodes(tree, { group, id, kind }, lod) {
   const out = ['base'];
   if (tree.m.structures?.STRUCTURES[kind]?.gun) out.push('head');
   if (id === 'workshop') return [...out, 'lvl2', 'crane_arm', 'lights', 'lights_lvl2', 'flag', 'opening_repair', ...(lod < 3 ? (tree.m.doors?.DOORS_OF[kind] ?? []).map((d) => `door_${d.name}`) : [])];
+  if (id === 'tank_works') out.push('lvl2'); // #249: the level 2 heavy bay, in every level
   if (lod < 2) for (const d of tree.m.doors?.DOORS_OF[kind] ?? []) out.push(`door_${d.name}`);
   return out;
 }

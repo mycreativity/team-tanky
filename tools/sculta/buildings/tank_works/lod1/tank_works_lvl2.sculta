@@ -1,0 +1,20 @@
+# The Tank Works (#249), near model: what the upgrade to level 2 adds (node lvl2, the building's frame, as tank_works_base): the heavy bay, a
+# mono-pitch steel roof on four tall columns over the back end of the crane yard (x -7.1 .. -2.8: the crane's bridge rolls only from x -2.2 to
+# 3.2, power_look.js CRANE, so it stays clear), sloping from the hall side down to the outer edge, a rooflight strip and a band in the side's
+# colour on the eave; on that roof a steel flue stack with a red band, the second stack of the works. Below 12 m (the sim's height 12.8).
+# Tones as the base's: "p7_roof" the pale new sheet (it reads against the dark yard from far), "p6_accent" the player's colour.
+def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(0, -90, 0) | rot(0, 0, 0)
+# --- the frame: four columns (the outer two beside the runway's columns, the inner two against the hall), cross beams under the roof
+p5_bay_columns = [box(0.34, 0.34, 7.6, at=(x, y, 3.95)) for (x, y) in [(-6.95, -5.95), (-2.95, -5.95)]] + [box(0.34, 0.34, 8.25, at=(x, y, 4.28)) for (x, y) in [(-6.95, -2.15), (-2.95, -2.15)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_bay_feet = [box(0.7, 0.7, 0.3, at=(x, y, 0.27)) for (x, y) in [(-6.95, -5.95), (-2.95, -5.95)]] | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p5_bay_beams = [box(0.24, 4.15, 0.36, at=(x, -4.05, 7.62)) for x in [-6.95, -4.95, -2.95]] | rot(0, 0, 0) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_bay_eaves = [box(4.45, 0.26, 0.34, at=(-4.95, y, z)) for (y, z) in [(-5.95, 7.6), (-2.15, 8.25)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# --- the roof: one sheet from z 8.42 (hall side) to 7.8 (outer edge), a rooflight strip along it, the side's colour on the outer eave
+p7_bay_roof = extrude2d([(-2.1, 8.42), (-6.15, 7.8), (-6.15, 7.94), (-2.1, 8.56)], -7.2, -2.7) | rot(90, 0, 90) | mat("p7_roof", color=(0.66, 0.66, 0.60))
+p5_bay_light = extrude2d([(-3.4, 8.36), (-4.8, 8.145), (-4.8, 8.2), (-3.4, 8.415)], -6.6, -3.3) | rot(90, 0, 90) | mat("p5_glass", color=(0.20, 0.25, 0.27))
+p6_bay_band = box(4.5, 0.08, 0.26, at=(-4.95, -6.12, 7.72)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# --- the flue: a steel stack on the roof, a collar, a red band and a cap; a stay to the hall side
+p5_flue = revolve([(0, 7.9), (0.62, 7.9), (0.62, 8.25), (0.48, 8.35), (0.44, 11.0), (0, 11.0)], segs=16) | move(-5.6, -4.7, 0) | smooth(40) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p7_flue_band = revolve([(0, 10.2), (0.47, 10.2), (0.47, 10.9), (0, 10.9)], segs=16) | move(-5.6, -4.7, 0) | smooth(40) | mat("p7_red", color=(0.55, 0.27, 0.22))
+p5_flue_cap = revolve([(0, 10.9), (0.5, 10.9), (0.5, 11.15), (0.36, 11.15), (0.36, 11.3), (0, 11.3)], segs=16) | move(-5.6, -4.7, 0) | smooth(40) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_flue_stay = tube([(-5.6, -4.45, 9.6), (-5.6, -2.3, 8.5)], r=0.05, segs=6) | mat("p5_steel", color=(0.28, 0.29, 0.30))
