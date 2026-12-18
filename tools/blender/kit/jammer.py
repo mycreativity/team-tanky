@@ -95,10 +95,11 @@ TONES = {
     "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
 }
 
-# camouflage in bands as the Mantis and the Viper. The seed: a search over seeds 1-200, area-weighted on the painted faces that get texels,
-# all three levels, for the largest smallest zone: 48 gives about 34 / 35 / 31 % near, 35 / 34 / 32 medium and 35 / 33 / 32 far (the Mantis'
-# 71 left the medium model's third tone on 6 %). Registered here, not in the shared lists, so the Viper's and the Kestrel's branches merge round it.
-paint_mask.CAMO[KIND] = {"style": "bands", "cell": 1.9, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 48, "turn": (0.55, 0.2, -0.12)}
+# camouflage in bands as the Mantis and the Viper. The seed: candidates from a search over seeds 1-200 (area-weighted zone shares on the painted
+# faces that get texels, all three levels, near the bands' 45 / 35 / 20 %), then measured by tests/tanks_kit.test.js: 14 gives 47 / 33 / 21 %
+# near, 44 / 36 / 21 medium and 45 / 30 / 25 far (the Mantis' 71 left the medium model's third tone on 6 %). Registered here, not in the
+# shared lists, so the Viper's and the Kestrel's branches merge round it.
+paint_mask.CAMO[KIND] = {"style": "bands", "cell": 1.9, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 14, "turn": (0.55, 0.2, -0.12)}
 tanks.CAMO_KINDS.add(KIND)  # the check tints and the buy picture use the camo tones (src/ui/sides.js CAMO_KINDS must list 'jammer' too)
 
 

@@ -45,7 +45,7 @@ _spec = importlib.util.spec_from_file_location("model_files", os.path.join(ROOT,
 MF = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(MF)
 
-SHOT_NAMES = ["hero", "side", "low", "rear", "top", "wheels", "deck", "glacis", "game"]
+SHOT_NAMES = ["hero", "side", "low", "rear", "top", "wheels", "deck", "glacis", "game", "mid"]
 DEFAULT_SHOTS = "hero,side,low,rear"
 
 
@@ -445,6 +445,7 @@ SHOT = {
     "deck":   (93, 31, 45, 5.6, 25, 0, 0.90, (0.25, 0.5, 0.65), (0.4, 0.8, 0.25)),
     "glacis": (40, 25, 50, 5.6, 25, 0, 0.90, (0.85, 0.5, 0.4), (0.3, 1.0, 0.4)),
     "game":   (180, 59, 45, 11.0, 0, 0, 0.75, (0.5, 0.5, 0.3), None),  # the RTS view: from behind and above, nose up the frame
+    "mid":    (38, 24, 50, 11.0, 0, 0, 0.42, (0.5, 0.5, 0.4), None),  # a 3/4 view from further off, the unit small in its ground (#264)
 }
 
 
