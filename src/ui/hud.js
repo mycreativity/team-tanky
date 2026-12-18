@@ -1,7 +1,7 @@
 // The game's buttons over the canvas (landscape, thumb-sized, inside the safe area; style.css
 // #controls): [Box] (an icon, issue #161) on the left edge under the menu button, above the battle log, held while another finger
 // (or shift and the mouse) drags a rectangle, selects the tanks inside it (story 15: the [All] button is gone). The sandbox adds a
-// West / East switch at the bottom left (which side you order; the pressed one has a line in its side's colour).
+// West / East (or South / North, view_yaw.js sideNames) switch at the bottom left (which side you order; the pressed one has a line in its side's colour).
 // The money (ui/buy_panel.js, task 17, story 15) lives in this layer too, pinned over the top dock's reserved end (issue #106),
 // and so does the context row at the bottom right: the selection's line (no panel) left of one dock that holds either the
 // building menu (ui/buy_panel.js #build-menu) or the action tiles (ui/options_bar.js #options), never both. The fps readout
@@ -10,14 +10,14 @@
 import { SIDE_COLOR } from './sides.js';
 import { icon } from './icons.js';
 
-const SIDES = [{ side: 0, label: 'West' }, { side: 1, label: 'East' }];
 
 /**
- * @param {{onSide?: (side: number) => void, onBox?: (held: boolean) => void}} opts `onSide` given: the
- *   sandbox's side switch is shown.
+ * @param {{onSide?: (side: number) => void, onBox?: (held: boolean) => void, sideLabels?: string[]}} opts `onSide` given: the
+ *   sandbox's side switch is shown, its buttons named by `sideLabels` (default West, East).
  * @returns {{element: HTMLElement, setSide(side: number): void}}
  */
-export function createHud({ onSide, onBox = () => {} }) {
+export function createHud({ onSide, onBox = () => {}, sideLabels = ['West', 'East'] }) {
+  const SIDES = sideLabels.map((label, side) => ({ side, label }));
   const element = document.createElement('div');
   element.id = 'controls';
 

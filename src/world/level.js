@@ -28,6 +28,8 @@
 //     "field": {"minX", "maxX", "minZ", "maxZ"}              optional: the drivable rectangle of a level closed
 //                                                            in by slopes; such a level needs no bay and no
 //                                                            massif (level_check.js)
+//     "zoom": {"min", "max"}                                 optional: this level's closest and widest view, metres
+//                                                            of view width (render/quality.js zoomLimits; #293)
 //     "groundColors": {"sand": "#rrggbb", ...}               optional: ground channels whose flat colour
 //                                                            this level sets itself (terrain_view.js
 //                                                            groundColorsOf); the textures stay the same
@@ -228,6 +230,12 @@ export function parseLevelJson(text) {
     if (!(f.minX < f.maxX && f.minZ < f.maxZ)) invalid('field must have a width and a depth above 0');
     if (f.minX < minX || f.maxX > minX + w || f.minZ < minZ || f.maxZ > minZ + d) invalid('field lies outside the level');
   }
+  if (meta.zoom !== undefined) {
+    const z = meta.zoom;
+    if (!isObject(z)) invalid('zoom must be an object {min, max}');
+    num(z.min, 'zoom.min'); num(z.max, 'zoom.max');
+    if (!(z.min > 0 && z.min < z.max)) invalid('zoom must have 0 < min < max');
+  }
   if (meta.groundColors !== undefined) {
     if (!isObject(meta.groundColors)) invalid('groundColors must be an object');
     for (const [k, v] of Object.entries(meta.groundColors)) {
@@ -370,6 +378,7 @@ export function buildLevel(meta, files) {
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
     camera: meta.camera ?? null,
     field: meta.field ? { minX: meta.field.minX, maxX: meta.field.maxX, minZ: meta.field.minZ, maxZ: meta.field.maxZ } : null,
+    zoom: meta.zoom ? { min: meta.zoom.min, max: meta.zoom.max } : null,
     groundColors: meta.groundColors ?? null,
     groundContrast: meta.groundContrast ?? null,
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,

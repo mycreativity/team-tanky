@@ -111,7 +111,7 @@ import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
-import { viewYaw } from './render/view_yaw.js';
+import { viewYaw, sideNames } from './render/view_yaw.js';
 import { FIELD_OVERHANG } from './render/camera_math.js';
 import { projectInto, projectToScreen } from './render/screen_point.js';
 import { createTerrainView } from './render/terrain_view.js';
@@ -907,6 +907,7 @@ async function main() {
   if (play) {
     const controls = createHud({
       onBox(held) { gestures.setBoxHeld(held); },
+      sideLabels: sideNames(level), // West / East, or South / North on valley_02 (#293)
       onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);

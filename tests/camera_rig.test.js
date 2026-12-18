@@ -15,6 +15,9 @@ import { modelMeshesFromGlb, modelProfileFromGlb } from './helpers/model_sizes.j
 import { raycastLevel, sampleHeight } from '../src/world/level.js';
 import { WATER_LEVEL } from '../src/world/navgrid.js';
 import { ZOOM_LIMITS, zoomLimits } from '../src/render/quality.js';
+import { viewYaw, openingFocus } from '../src/render/view_yaw.js';
+import { baseOf } from '../src/sim/match.js';
+import { footprint, frontDir, STRUCTURES } from '../src/sim/structures.js';
 import {
   createCameraGround, propShapes, shapeHeightAt, radialProfile, MOVER_HEIGHT, PROFILE_STEP,
 } from '../src/render/camera_ground.js';
@@ -314,7 +317,7 @@ test('closest zoom over low open ground: the focus is the ground and nothing bac
   assert.ok(shortfall(w, rig) <= 0);
 });
 
-const YAWS = [0, -Math.PI / 2, Math.PI / 2]; // along -Z, and from behind the west and the east start (view_yaw.js)
+const YAWS = [0, -Math.PI / 2, Math.PI / 2, Math.PI]; // along -Z, from behind the west and the east start, and from the north start of valley_02 (view_yaw.js)
 
 test('every level, every zoom, from all three sides: nothing in view is closer than the near plane (sweep of focus points)', async () => {
   for (const name of LEVELS) {
@@ -628,4 +631,70 @@ test('on purpose: pinching out beside the border of a field slides the view inwa
     }
     for (const z of [117, 147, 178]) for (const { by } of slides(z).out) assert.ok(Math.abs(by) < 1e-6, `from z ${z}: slid ${by} m`);
   }
+});
+
+// ---- valley_02 (#293): a field seen along north-south, with its own widest zoom ----
+
+test('valley_02: the widest zoom on a phone in landscape shows the field\'s whole width on the bottom row, for both sides', async () => {
+  const w = await world('valley_02');
+  const { level } = w, field = level.field;
+  const zoom = zoomLimits(true, level);
+  assert.deepEqual(zoom, { min: 50, max: 270 });
+  const inner = { minX: field.minX + 5.4, maxX: field.maxX - 5.4 }; // the rim's foot at its furthest in (build.py RIM_WIDTH)
+  for (const [side, yaw] of [[0, viewYaw(level, 0)], [1, viewYaw(level, 1)]]) {
+    const rig = createCameraRig(PHONE, w.bounds, { focusY: w.meanY, focusBounds: field, overhang: FIELD_OVERHANG, minViewWidth: zoom.min, maxViewWidth: zoom.max, ground: w.ground, yaw });
+    const at = openingFocus(level, side, 270);
+    rig.zoomAt(1e-3, null);
+    place(rig, at.x, at.z, 1e4);
+    assert.equal(rig.viewWidth, 270);
+    const [l, r] = [0, SIZE.w].map((px) => rig.focusPlanePoint(px, SIZE.h, SIZE.w, SIZE.h));
+    assert.ok(Math.min(l.x, r.x) <= inner.minX && Math.max(l.x, r.x) >= inner.maxX, `side ${side}: the bottom row runs from x ${l.x.toFixed(1)} to ${r.x.toFixed(1)}`);
+    const own = baseOf(level, side), s = onScreen(rig, own.x, w.meanY, own.z);
+    assert.ok(s.y > SIZE.h / 2 && s.y < SIZE.h, `side ${side}: own HQ at ${s.y.toFixed(0)} px of ${SIZE.h}, in the lower half`);
+  }
+});
+
+test('valley_02: panning into any corner at any zoom, from both sides, ends at most 8 m past the field, 1 m at the bottom', async () => {
+  const w = await world('valley_02');
+  const { level } = w, field = level.field, zoom = zoomLimits(true, level);
+  for (const aspect of [PHONE, WIDE_PHONE, LAPTOP]) for (const side of [0, 1]) for (const width of [50, 130, 200, 270]) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const yaw = viewYaw(level, side);
+      const rig = createCameraRig(aspect, w.bounds, { focusY: 3, focusBounds: field, overhang: FIELD_OVERHANG, minViewWidth: zoom.min, maxViewWidth: zoom.max, yaw });
+      place(rig, 1000 * sx, 1000 * sz, width);
+      const [, , , bottom] = [[0, 0.5], [1, 0.5], [0.5, 0], [0.5, 1]].map(([u, v]) => rig.focusPlanePoint(u * 1000, v * 1000, 1000, 1000));
+      const past = side === 0 ? bottom.z - field.maxZ : field.minZ - bottom.z; // side 0 looks north: its bottom is south
+      assert.ok(past <= 1 + 1e-6, `${width} m, side ${side}, aspect ${aspect}: ${past} m past the field at the bottom`);
+    }
+  }
+});
+
+/**
+ * Whether some pan position at view width `width` shows both HQ footprints of valley_02 whole (their ground corners and
+ * roof corners) on a landscape phone, seen as `side`: the focus is swept along the view axis and clamped as a player's would be.
+ */
+function bothHqsFit(w, side, width) {
+  const { level } = w, zoom = { min: 50, max: width };
+  const rig = createCameraRig(PHONE, w.bounds, { focusY: w.meanY, focusBounds: level.field, overhang: FIELD_OVERHANG, minViewWidth: zoom.min, maxViewWidth: zoom.max, ground: w.ground, yaw: viewYaw(level, side) });
+  const corners = [0, 1].flatMap((s) => {
+    const b = baseOf(level, s), f = footprint(level, 'hq', b.x, b.z, frontDir(level, s));
+    const hx = (f.dir % 2 ? f.width : f.length) / 2, hz = (f.dir % 2 ? f.length : f.width) / 2, y = sampleHeight(level, f.x, f.z);
+    return [-1, 1].flatMap((sx) => [-1, 1].flatMap((sz) => [0, STRUCTURES.hq.height].map((up) => [f.x + sx * hx, y + up, f.z + sz * hz])));
+  });
+  for (let z = level.field.minZ; z <= level.field.maxZ; z += 2) {
+    place(rig, (level.field.minX + level.field.maxX) / 2, z, width);
+    if (rig.viewWidth < width - 1e-6) return false;
+    if (corners.every(([x, y, cz]) => { const s = onScreen(rig, x, y, cz); return s.x >= 0 && s.x <= SIZE.w && s.y >= 0 && s.y <= SIZE.h; })) return true;
+  }
+  return false;
+}
+
+test('valley_02: the widest zoom shows both HQs whole on a landscape phone, from either side; 10 m less does not (#293)', async () => {
+  const w = await world('valley_02');
+  let least = null;
+  for (let width = 200; width <= 450 && least === null; width += 1) if ([0, 1].every((side) => bothHqsFit(w, side, width))) least = width;
+  console.log(`# the least view width that shows both HQs from either side: ${least} m`);
+  const { max } = zoomLimits(true, w.level);
+  assert.ok([0, 1].every((side) => bothHqsFit(w, side, max)), `${max} m`);
+  assert.equal(max, Math.ceil(least / 10) * 10, `${least} m rounded up to 10 m`);
 });

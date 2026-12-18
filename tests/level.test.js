@@ -267,6 +267,19 @@ test('camera and field: absent gives null, valid ones load as given, broken ones
   assert.throws(() => load((m) => { m.field = { minX: 1 }; }), /field/);
 });
 
+test('zoom: absent gives null, {min, max} loads as given, a broken one is refused (#293)', () => {
+  const load = (change) => {
+    const m = structuredClone(goodMeta);
+    change(m);
+    return buildLevel(parseLevelJson(JSON.stringify(m)), goodBuffers);
+  };
+  assert.equal(load(() => {}).zoom, null);
+  assert.deepEqual(load((m) => { m.zoom = { min: 50, max: 250 }; }).zoom, { min: 50, max: 250 });
+  assert.throws(() => load((m) => { m.zoom = { min: 250, max: 50 }; }), /zoom/);
+  assert.throws(() => load((m) => { m.zoom = { min: 0, max: 50 }; }), /zoom/);
+  assert.throws(() => load((m) => { m.zoom = [50, 250]; }), /zoom/);
+});
+
 test('sites: absent field gives an empty list', () => {
   const level = buildLevel(parseLevelJson(withSites(undefined)), goodBuffers);
   assert.deepEqual(level.sites, []);

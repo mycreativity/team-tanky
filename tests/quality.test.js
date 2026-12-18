@@ -163,6 +163,14 @@ test('zoom limits follow the device: a phone 30 to 350 m, anything else 40 m to 
   assert.ok(Object.isFrozen(ZOOM_LIMITS.phone) && Object.isFrozen(ZOOM_LIMITS.desktop));
 });
 
+test('zoom limits on a level with a field: 50 to 200 m on every device, or the level\'s own zoom (#229, #293)', () => {
+  const field = { minX: 0, maxX: 200, minZ: 0, maxZ: 240 };
+  for (const phone of [true, false]) {
+    assert.deepEqual(zoomLimits(phone, { field }), { min: 50, max: 200 });
+    assert.deepEqual(zoomLimits(phone, { field, zoom: { min: 50, max: 250 } }), { min: 50, max: 250 });
+  }
+});
+
 test('lighterTextures steps down one notch and stops at low', () => {
   assert.equal(lighterTextures('high'), 'lite');
   assert.equal(lighterTextures('medium'), 'lite');

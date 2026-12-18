@@ -1,0 +1,97 @@
+{
+  "format": "team-tanky-level",
+  "version": 1,
+  "name": "valley_02",
+  "origin": [
+    0,
+    0
+  ],
+  "size": [
+    210,
+    252
+  ],
+  "sun": [
+    0.622087,
+    0.401347,
+    -0.672256
+  ],
+  "height": {
+    "file": "height.u16",
+    "cell": 0.5,
+    "nx": 421,
+    "nz": 505,
+    "min": 2.46,
+    "step": 0.01
+  },
+  "ground": {
+    "files": [
+      "ground_a.png",
+      "ground_b.png"
+    ],
+    "cell": 0.5,
+    "nx": 421,
+    "nz": 505,
+    "channels": [
+      "grass",
+      "grass_dry",
+      "earth",
+      "path",
+      "mud",
+      "sand",
+      "sand_wet",
+      "rock"
+    ]
+  },
+  "bake": {
+    "file": "bake.png",
+    "cell": 0.5,
+    "nx": 421,
+    "nz": 505,
+    "clearStep": 0.1
+  },
+  "shore": {
+    "file": "shore.png",
+    "cell": 1,
+    "nx": 211,
+    "nz": 253,
+    "unit": 0.5
+  },
+  "pathDir": {
+    "file": "path_dir.png",
+    "cell": 1,
+    "nx": 211,
+    "nz": 253
+  },
+  "props": "props.json",
+  "decals": "decals.json",
+  "bases": [
+    {
+      "kind": "bay",
+      "x": 105,
+      "z": 201,
+      "startRadius": 12
+    },
+    {
+      "kind": "massif",
+      "x": 105,
+      "z": 51,
+      "startRadius": 12
+    }
+  ],
+  "view": [
+    105,
+    126,
+    200
+  ],
+  "camera": "behind",
+  "field": {
+    "minX": 0,
+    "maxX": 210,
+    "minZ": 0,
+    "maxZ": 252
+  },
+  "zoom": {
+    "min": 50,
+    "max": 270
+  }
+}

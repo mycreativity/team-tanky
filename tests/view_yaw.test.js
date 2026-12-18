@@ -2,7 +2,7 @@
 // own start on one with `camera: 'behind'`; and when the online page turns it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewYaw, viewAxes, createSeatView, openingFocus } from '../src/render/view_yaw.js';
+import { viewYaw, viewAxes, createSeatView, openingFocus, sideNames } from '../src/render/view_yaw.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 const behind = (a, b) => ({ camera: 'behind', bases: [{ kind: 'bay', ...a }, { kind: 'massif', ...b }] });
@@ -69,4 +69,34 @@ test('the opening view: ahead of the start point on a level seen from behind, th
   delete level.camera;
   assert.deepEqual(openingFocus(level, 0, 100), { x: 100, z: 50 });
   assert.equal(openingFocus({ bases: [] }, 0, 100), null);
+});
+
+test('valley_02 (#293): bases south and north, so side 0 looks north (-Z) and side 1 south (+Z); screen right is east for side 0', async () => {
+  const { level } = await loadLevelFolder('valley_02');
+  assert.equal(level.camera, 'behind');
+  near(viewYaw(level, 0), 0);
+  near(Math.abs(viewYaw(level, 1)), Math.PI);
+  assert.deepEqual(Object.values(viewAxes(viewYaw(level, 0))).map((v) => v + 0), [0, -1, 1, 0]);
+  assert.deepEqual(Object.values(viewAxes(viewYaw(level, 1))).map((v) => v + 0), [0, 1, -1, 0]);
+});
+
+test('valley_02 (#293): the opening view puts each side\'s own base just below the middle of the screen, the enemy ahead', async () => {
+  const { level } = await loadLevelFolder('valley_02');
+  for (const side of [0, 1]) {
+    const own = level.bases.find((b) => b.kind === (side === 0 ? 'bay' : 'massif'));
+    const enemy = level.bases.find((b) => b !== own);
+    const { fx, fz } = viewAxes(viewYaw(level, side));
+    const p = openingFocus(level, side, 200);
+    const ahead = (q) => (q.x - p.x) * fx + (q.z - p.z) * fz; // metres up the screen from the focus
+    assert.ok(ahead(own) < 0 && ahead(own) > -20, `side ${side}: own base ${ahead(own)} m below the focus`);
+    assert.ok(ahead(enemy) > 100, `side ${side}: the enemy ${ahead(enemy)} m ahead`);
+  }
+});
+
+test('sideNames: the sandbox switch names each side by where its base lies, West / East or South / North (#293)', async () => {
+  assert.deepEqual(sideNames(behind({ x: 100, z: 120 }, { x: 400, z: 150 })), ['West', 'East']);
+  assert.deepEqual(sideNames(behind({ x: 400, z: 120 }, { x: 100, z: 150 })), ['East', 'West']);
+  assert.deepEqual(sideNames(behind({ x: 106, z: 201 }, { x: 106, z: 51 })), ['South', 'North']);
+  assert.deepEqual(sideNames((await loadLevelFolder('valley_02')).level), ['South', 'North']);
+  assert.deepEqual(sideNames({ bases: [] }), ['West', 'East']);
 });
