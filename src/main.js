@@ -1697,6 +1697,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       side = s;
       memory = createFogMemory(s); memory.update(match); // the other side's memory starts from what it sees now
       wear.clear(); wear.restampAll(memory.tracks);
+      combat.restamp(memory.craters, memory.soot, memory.scorch); // the ledgers would skip marks already stamped; this side knows its own set (#296)
+      scorchShown = memory.scorch.length;
       selection.clear();
       showSelection();
     },

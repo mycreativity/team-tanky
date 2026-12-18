@@ -631,6 +631,13 @@ export function createCombatView(stage, level, opts = {}) {
     syncScorch(list) {
       for (let k = 0; k < list.length; k++) stampSoot(list[k].x, list[k].z, list[k].r);
     },
+    /** The wear map was cleared and refilled by its owner (a side switch): forgets what was stamped and stamps `craters`, `soot` and `scorch` ({x, z, r} each) again. */
+    restamp(craters, soot, scorch) {
+      stamped.clear(); sooted.clear();
+      for (const c of craters) stampCrater(c.x, c.z, c.r);
+      for (const c of soot) stampSoot(c.x, c.z, c.r);
+      for (const c of scorch) stampSoot(c.x, c.z, c.r);
+    },
     /** A building falls now (#255, ruin_fall.js `burst`): `s` a structure with its length, width and height; with `blast` (a size, 1 a tank's) it also explodes, `lift` metres up. */
     collapse(s) {
       const y = groundAt(s.x, s.z);
