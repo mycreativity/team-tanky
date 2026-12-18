@@ -86,7 +86,7 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.deepEqual(numbersOf('howitzer').map((r) => r.value)[2], '30\u201395 m', 'the Heron (#179): its range from the rules');
   assert.equal(buildingLine({ kind: 'heavy' }), 'Tank Works \u00b7 250K \u00b7 15 s');
   assert.equal(buildingLine({ kind: 'artillery' }), 'Workshop level 2 \u00b7 450K \u00b7 20 s');
-  assert.equal(buildingLine({ kind: 'breaker' }), 'Tank Works level 2 \u00b7 400K \u00b7 22 s', 'the Rhino (#180)');
+  assert.equal(buildingLine({ kind: 'breaker' }), 'Coming soon: needs Tank Works level 2 \u00b7 400K \u00b7 22 s', 'the Rhino (#180), until #249');
   assert.equal(buildingLine({ kind: 'howitzer' }), 'Tank Works \u00b7 200K \u00b7 14 s', 'the Heron (#179)');
   assert.equal(buildingLine({ kind: 'mantis', level: 'heavy', buyAt: 'workshop', cost: 250000 }), 'Workshop level 2 \u00b7 250K');
 });

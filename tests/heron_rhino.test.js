@@ -140,3 +140,19 @@ test('the Rhino cannot hit a flying unit; it fells pines and pushes every wreck 
   assert.equal(pushesAll('breaker'), true);
   assert.equal(pushesAll('howitzer'), false);
 });
+
+test('fog: a Heron fires at an enemy building only while its side sees it, never at one seen once and now out of sight', () => {
+  const m = setup({ tanks: [{ ...HERON }, { id: 2, side: 0, kind: 'buggy', x: 150, z: 140 }] });
+  const ws = giveBuilding(m, 1, 'workshop', 175, 140);
+  const seen = run(m, 20);
+  assert.ok(ws.seen[0], 'the spotter saw it');
+  assert.ok(shotsOf(seen, 1).length > 0, 'with the spotter beside it the Heron shells it');
+  const spotter = m.tanks.find((t) => t.id === 2);
+  spotter.x = spotter.z = -500; // gone from there: nothing of side 0 sees the Workshop now (the Heron sees 35 m, it stands 75 m off)
+  run(m, 8); // a shell still in the air lands
+  const hp = ws.hp;
+  const after = run(m, 30);
+  assert.ok(ws.seen[0], 'the side still remembers the Workshop');
+  assert.equal(shotsOf(after, 1).length, 0, 'no shot at a building out of sight');
+  assert.equal(ws.hp, hp);
+});

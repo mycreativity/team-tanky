@@ -31,7 +31,8 @@ export const RANK_COUNT = 10;
 /** Units the design names that are not kinds yet: their numbers wait in TUNING until the kind exists. */
 export const FUTURE_KINDS = ['mantis'];
 
-const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'breaker', 'heavy', 'howitzer', 'mantis']; // a new player's loadout: the first four, in this order
+const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'heavy', 'howitzer', 'mantis']; // a new player's loadout: the first four, in this order; the Rhino
+// (`breaker`, given at rank 5) is not in it until #249 makes it buildable (kinds.js comingSoon); it comes in after these through UNIT_KINDS
 const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])].filter((k) => k !== MULE);
 
 export const TUNING = Object.freeze({

@@ -7,7 +7,7 @@
 // The units are a table [{kind, name, level, role, src}] (unitTable): the kinds of src/sim/kinds.js, or a made-up one (J04n, debug/states.js).
 // Prices and the ranks that open a unit are the server's, read through catalogOf() only.
 
-import { KINDS } from '../../../sim/kinds.js';
+import { KINDS, comingSoon, comingSoonLine } from '../../../sim/kinds.js';
 import { RULES } from '../../../sim/rules.js';
 import { loadoutSummary, needsLine, LOADOUT_MAX } from '../../../sim/loadout.js';
 import { unitName, structureName } from '../../../ui/names.js';
@@ -49,10 +49,14 @@ const count = (row) => row.filter(Boolean).length;
 /** The chosen place: 1..6 or null. */
 export const chosenOf = (row, local = {}) => (local.chosen === undefined ? freeFrom(row) : local.chosen);
 
-/** One unit's tile: status 'own' | 'placed' | 'buy' | 'locked', its line and, for a unit that is not owned, the price and the rank. */
+/**
+ * One unit's tile: status 'own' | 'placed' | 'buy' | 'locked' | 'soon', its line and, for a unit that is not owned, the price and the rank.
+ * 'soon': owned (or given at the player's rank) but its building cannot reach its level yet (the Rhino until #249): not put in a place.
+ */
 export function tileOf(unit, player, cat, row) {
   const { kind } = unit;
   const base = { kind, name: unit.name, level: unit.level, src: unit.src ?? null, place: placeOf(row, kind) || null };
+  if (comingSoon(kind) && player.units.includes(kind)) return { ...base, status: 'soon', soon: comingSoonLine(kind, structureName), line: 'Coming soon' };
   if (player.units.includes(kind)) return base.place ? { ...base, status: 'placed', line: `Place ${base.place}` } : { ...base, status: 'own', line: unit.role };
   const given = cat.givenAt(kind), price = cat.price(kind), opens = cat.opens(kind);
   if (given && given > player.rank) return { ...base, status: 'locked', rank: given, line: `Rank ${given}` };
@@ -159,7 +163,7 @@ export function tap(state, local, what, table = unitTable()) {
   if (what.unit) {
     const t = v.columns.flatMap((c) => c.tiles).find((u) => u.kind === what.unit);
     if (!t) return null;
-    if (t.status === 'buy' || t.status === 'locked') return detail(t.kind); // any tap
+    if (t.status === 'buy' || t.status === 'locked' || t.status === 'soon') return detail(t.kind); // any tap
     if (t.status === 'placed') {
       const mine = row.indexOf(t.kind);
       if (local.pending) return { local: { chosen: mine + 1, pending: null } };

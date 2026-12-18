@@ -61,7 +61,7 @@ test('the Rhino: only with the Tank Works at level 2, after minute 8, with four 
   const army = [0, 1, 2, 3].map((i) => ({ kind: 'light', x: 340, z: 130 + 6 * i }));
   const rich = setup({ tanks: army, works: 2 });
   const n = bought(run(rich, 40, { from: 500 }), 'breaker');
-  assert.ok(n >= 1 && n <= 2, `${n} Rhinos (at most two a side)`);
+  assert.equal(n, 2, 'two Rhinos, the most a side may have (deterministic: seed 5)');
   assert.equal(bought(run(setup({ tanks: army, works: 1 }), 40, { from: 500 }), 'breaker'), 0, 'Tank Works level 1: not before #249');
   assert.equal(bought(run(setup({ tanks: army, works: 2 }), 40, { from: 100 }), 'breaker'), 0, 'too early');
   assert.equal(bought(run(setup({ tanks: army.slice(0, 2), works: 2 }), 40, { from: 500 }), 'breaker'), 0, 'no escort');
@@ -80,7 +80,7 @@ test('a Heron keeps 70 to 90 m from a seen enemy turret behind its spotter, and 
   assert.ok(heron && heron.hp > 0);
   const badger = m.structures.filter((k) => k.kind === 'gunTurret').sort((a, b) => Math.hypot(a.x - heron.x, a.z - heron.z) - Math.hypot(b.x - heron.x, b.z - heron.z))[0];
   const d = Math.hypot(badger.x - heron.x, badger.z - heron.z);
-  assert.ok(d >= 55 && d <= 100, `it holds ${d.toFixed(0)} m from the Badger`);
+  assert.ok(d >= 70 && d <= 90, `it holds ${d.toFixed(0)} m from the Badger, in its siege band (bot.js HERON.siege)`);
   assert.ok(events.some((e) => e.type === 'shot' && e.id === heron.id), 'it fired');
 });
 
@@ -90,5 +90,6 @@ test('a Heron drives away from an enemy within 40 m', () => {
   const heron = m.tanks[0], foe = m.tanks[1];
   const d0 = Math.hypot(heron.x - foe.x, heron.z - foe.z);
   run(m, 12);
-  assert.ok(Math.hypot(heron.x - foe.x, heron.z - foe.z) > d0 + 5, 'it drove off');
+  const d = Math.hypot(heron.x - foe.x, heron.z - foe.z);
+  assert.ok(d0 < 40 && d > 55, `it drove off from ${d0.toFixed(0)} m to ${d.toFixed(0)} m, well past the 40 m it flees from`);
 });

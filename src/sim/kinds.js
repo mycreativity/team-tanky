@@ -49,6 +49,15 @@ export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] 
 /** The armour class of a unit kind; every other kind (the HQ 'hq', the Workshop, the turrets) is a building. */
 export const armourOf = (kind) => KINDS[kind]?.armour ?? 'building';
 export const shotOf = (kind) => KINDS[kind]?.shot ?? STRUCTURE_SHOTS[kind]?.shot;
+/**
+ * The highest level each building can reach in a match today (structures.js orderUpgrade upgrades only the Workshop, to 3). The Tank Works'
+ * upgrade is #249: it raises tankWorks to 2, and with that the Rhino comes back in the buy panel and the loadout (comingSoon).
+ */
+export const LEVEL_REACHABLE = Object.freeze({ hq: 1, workshop: 3, tankWorks: 1, airbase: 1 });
+/** True for a kind whose building cannot reach its needLevel yet (the Rhino until #249): not offered, shown as coming soon. */
+export const comingSoon = (kind, kinds = KINDS) => !!kinds[kind] && (kinds[kind].needLevel ?? 1) > (LEVEL_REACHABLE[kinds[kind].buyAt] ?? 1);
+/** "Coming soon: needs Tank Works level 2" (`nameOf` the buildings' names, ui/names.js structureName). */
+export const comingSoonLine = (kind, nameOf, kinds = KINDS) => `Coming soon: needs ${nameOf(kinds[kind].buyAt)} level ${kinds[kind].needLevel}`;
 export const UNIT_KINDS = Object.keys(KINDS).filter((k) => !KINDS[k].trial); // the buy-button order and the admin group order; a trial kind (the Dragonfly, #265) is left out
 /** The kinds on trial in the sandbox only (issue #265): not in UNIT_KINDS. */
 export const TRIAL_KINDS = Object.keys(KINDS).filter((k) => KINDS[k].trial);
