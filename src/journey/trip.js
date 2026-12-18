@@ -15,7 +15,7 @@
 // A late answer, a late `found` or a level that finishes loading after the player has gone elsewhere changes nothing (`token`).
 // Nothing here knows whether the opponent is a person or the computer, and nothing may (#269): one path for both.
 //
-// host: {built, start() -> Promise, enter(), park(), preload?(), progress() -> 0..1}
+// host: {built, start() -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
 // ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
 //        closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean}
 
@@ -117,6 +117,7 @@ export function createTrip({
     started.then(() => {
       if (token !== mine) return;
       loaded = true;
+      try { host.warm?.(); } catch (err) { console.warn('warm:', err); } // one frame under J07: the first one of the battle is not late
       if (phase === 'found') link.ask('battle.ready', { battle: b.id }); // only now: the whole 3, 2, 1 shows on a page that can play
       enterIfReady();
     }, (err) => {
@@ -170,6 +171,7 @@ export function createTrip({
 
   function check() {
     const s = store.get(), bt = s.battle;
+    if (asking === 'question') return;
     if (asking !== null && (bt?.id !== asking || phase !== 'hangar')) { asking = null; ui.closeRunning(); }
     if (asking !== null || phase !== 'hangar' || s.conn !== 'online' || bt?.phase !== 'running' || link.battle || quietFor === bt.id || !ui.inHangar()) return;
     const id = asking = bt.id;
@@ -178,7 +180,10 @@ export function createTrip({
       asking = null;
       if (answer === 'back') { rejoin(store.get().battle ?? bt); return; }
       if (answer !== 'giveup') { quietFor = id; return; }
-      if (!await ui.giveUp()) { check(); return; } // no: J03f again
+      asking = 'question'; // J03f must not come back over its own question
+      const yes = await ui.giveUp();
+      asking = null;
+      if (!yes) { check(); return; } // no: J03f again
       const a = await link.ask('battle.giveUp', { battle: id });
       if (a.ok || a.error === 'over') { quietFor = id; return; } // the result comes, and takes store.battle with it
       ui.say(a.error);
@@ -254,6 +259,7 @@ export function createTrip({
   // A page that opens in found or countdown (a reload in J07): the store has it from the `found` after the welcome.
   const was = store.get().battle;
   if (was && was.phase !== 'running') follow(was, false);
+  else check(); // a page that opens while its battle runs: the welcome came before this
 
   return {
     get phase() { return phase; },

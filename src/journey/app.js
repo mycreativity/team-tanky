@@ -265,6 +265,8 @@ function makeTrip({ root, store, stage, router, toast }) {
       const calm = calmNow();
       if (!calm) { fader.classList.add('is-on'); await wait(FADE_MS); }
       await router.replace('versus', { battle, progress: () => trip.progress() });
+      stage.suspend(); // J07 covers it: the hangar frees its target and its lod0 models for the battle, and gives the canvas up
+      away = true;
       fader.classList.remove('is-on');
     },
     home() {
@@ -288,6 +290,7 @@ function makeTrip({ root, store, stage, router, toast }) {
       return (host ?? makeHost()).start();
     },
     progress: () => progress.fraction(),
+    warm() { host.battle?.warm?.(); },
     enter() { stage.suspend(); away = true; host.enter(); },
     park() { host?.park(); },
   };

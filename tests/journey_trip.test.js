@@ -284,3 +284,17 @@ test('a level that cannot be loaded: the hangar, a word, the found stopped', asy
   assert.ok(w.log.includes('say load'));
   assert.ok(w.asked().includes('search.stop'));
 });
+
+test('a page whose welcome came before the trip was made (opening the app in a battle): J03f at once', () => {
+  const w = setup({ built: true, battle: { id: 'b9', level: 'valley_01', side: 1, foe: FOE, elapsed: 10, phase: 'running' } });
+  assert.ok(w.log.includes('J03f b9'));
+});
+
+test('J03f does not come back over its own give-up question, whatever the router says meanwhile', async () => {
+  const w = setup({ built: true });
+  w.link.say('welcome', { state: 'hub', player: ROOKIE, battle: { id: 'b9', level: 'valley_01', side: 0, foe: FOE, elapsed: 10 }, results: [] });
+  w.answer('running', 'giveup'); await tick();
+  w.trip.check(); w.store.set({ conn: 'offline' }); w.store.set({ conn: 'online' });
+  assert.equal(w.log.filter((l) => l === 'J03f b9').length, 1);
+  assert.ok(w.log.includes('question'));
+});
