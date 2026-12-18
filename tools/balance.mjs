@@ -11,7 +11,8 @@
 //                                            change against it (win 0, win 1, draw in points, length in seconds). Take the
 //                                            baseline, change RULES, run again with the same file and seed count.
 //   node tools/balance.mjs --bat [seeds]     the Bat's trial (issue #264, BAT_ROWS): attacks on a turret point with and without a Bat, default 20;
-//                                            --quiet: also the Bat rows with a Bat that never charges (BAT_QUIET)
+//                                            --quiet: also the Bat rows with a Bat that never charges (BAT_QUIET); --no-focus: the attackers
+//                                            keep their turret when a guard comes in range
 //   node tools/balance.mjs --bots [seeds] [--no-artillery]    bot against bot duels on the three islands, default 8;
 //                                            --no-artillery: bots without the Scorpion (createBot `artillery: false`, story 01)
 //                                            --level <name[,name]>: these levels instead (also one that is not in the choice yet)
@@ -251,7 +252,7 @@ export function botTable(rows) {
 // The Bat's trial (issue #264; wiki Spec-2026-12-17-viper-and-kestrel-design, "Trial fights"): a defended point of 3 Badgers and 2 Hornets
 // (850K) with power (a Plant behind them, out of the circle), sometimes with two guards in front of them. The attacker (side 0) starts
 // BAT_START m in front and buys about 600K with and without a Bat. Win: all five turrets destroyed within BAT_TIME s. Its armed units go for the
-// nearest live turret, or a guard they see that is nearer, and turn to a guard they see in their range (as the bot's focus fire); its Bat follows behind them and charges on the turrets' middle once its units are
+// nearest live turret, or a guard they see that is nearer, and turn to a guard they see in their range (as the bot's focus fire; `focus: false`: they keep their turret); its Bat follows behind them and charges on the turrets' middle once its units are
 // near, by the computer's rules (bot_jammer.js: PUSH of armed worth within NEAR m of the aim, or three quarters of what still lives when less
 // is left; it stands at reach - STAND m on the line from the aim through its units, BEHIND m behind them). The guards fight what they see; while
 // a ring charges they go for the Bat: an attack when they see it, else a move to the ring's shimmer point (what a defender is told).
@@ -270,8 +271,8 @@ const POINT = [['gunTurret', -6, -16], ['gunTurret', -6, 0], ['gunTurret', -6, 1
 const ARMED = (t) => t.hp > 0 && RULES[t.kind].range > 0;
 const worth = (units) => units.reduce((v, k) => v + RULES.cost[k], 0);
 
-/** One seeded fight of attacker row `row` against the point with guards `guard` (`onStep(match, turrets)` after each step, for a look inside): {win, time, damage (to the turrets), left, leftNoBat, bat: lives | null, charges, broken, pulses}. */
-export function batFight(arena, row, guard, seed, { onStep = null } = {}) {
+/** One seeded fight of attacker row `row` against the point with guards `guard` (`onStep(match, turrets)` after each step, for a look inside; `focus`: see above): {win, time, damage (to the turrets), left, leftNoBat, bat: lives | null, charges, broken, pulses}. */
+export function batFight(arena, row, guard, seed, { onStep = null, focus = true } = {}) {
   const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed, scrap: false });
   const jitter = mulberry32(seed * 7919 + 29);
   m.tanks = []; m.money = [1e9, 1e9];
@@ -316,7 +317,7 @@ export function batFight(arena, row, guard, seed, { onStep = null } = {}) {
       if (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0)) continue; // on a guard
       const live = liveTurrets(), g = nearest(t, enemies(t).filter((o) => seesTank(m, 0, o)));
       const onTurret = t.target !== null && live.some((b) => b.id === t.target);
-      if (g && Math.hypot(g.x - t.x, g.z - t.z) <= RULES[t.kind].range) { orderAttack(m, 0, [t.id], g.id); continue; } // a guard in range first (as the bot's focus fire)
+      if (focus && g && Math.hypot(g.x - t.x, g.z - t.z) <= RULES[t.kind].range) { orderAttack(m, 0, [t.id], g.id); continue; } // a guard in range first (as the bot's focus fire)
       if (onTurret) continue;
       const b = nearest(t, live);
       const pick = g && (!b || Math.hypot(g.x - t.x, g.z - t.z) < Math.hypot(b.x - t.x, b.z - t.z)) ? g : b;
@@ -334,7 +335,7 @@ export function batFight(arena, row, guard, seed, { onStep = null } = {}) {
       }
       if (near >= Math.min(PUSH, 0.75 * all) && !(bat.recharge > 0) && !bat.path && Math.hypot(bat.x - aim.x, bat.z - aim.z) <= R.reach - 0.5) orderBlackout(m, 0, bat.id, aim.x, aim.z);
       else if (follow > 0 && m.time - movedAt >= 1) {
-        const cx = mx / follow, cz = mz / follow, d = Math.hypot(cx - aim.x, cz - aim.z) || 1, back = d > R.reach - STAND ? d + BEHIND : R.reach - STAND;
+        const cx = mx / follow, cz = mz / follow, d = Math.hypot(cx - aim.x, cz - aim.z) || 1, back = d >= R.reach - 1 ? d + BEHIND : Math.max(R.reach - STAND, Math.min(d + BEHIND, R.reach - 1)); // as bot_jammer.js
         const p = { x: aim.x + (cx - aim.x) / d * back, z: aim.z + (cz - aim.z) / d * back };
         if (Math.hypot(bat.x - p.x, bat.z - p.z) > 6 && (!goal || !bat.path || Math.hypot(goal.x - p.x, goal.z - p.z) > 8)) { orderMove(m, 0, [bat.id], p.x, p.z); goal = p; movedAt = m.time; }
       }
@@ -354,13 +355,13 @@ export function batFight(arena, row, guard, seed, { onStep = null } = {}) {
 }
 
 /** `seeds` fights per row and guard: [{row, guard, money, win %, damage, left, leftNoBat (means), batLives %, charges, broken, pulses (sums)}]. */
-export function batTrial(arena, seeds, rows = BAT_ROWS, guards = BAT_GUARDS) {
+export function batTrial(arena, seeds, rows = BAT_ROWS, guards = BAT_GUARDS, { focus = true } = {}) {
   const out = [];
   for (const guard of guards) {
     for (const row of rows) {
       const r = { row: row.name, guard: guard.name, money: worth(row.units), win: 0, damage: 0, left: 0, leftNoBat: 0, batLives: 0, charges: 0, broken: 0, pulses: 0, hasBat: row.units.includes('jammer') };
       for (let seed = 1; seed <= seeds; seed++) {
-        const f = batFight(arena, row, guard, seed);
+        const f = batFight(arena, row, guard, seed, { focus });
         r.win += f.win ? 1 : 0; r.damage += f.damage; r.left += f.left; r.leftNoBat += f.leftNoBat; r.batLives += f.bat ? 1 : 0;
         r.charges += f.charges; r.broken += f.broken; r.pulses += f.pulses;
       }
@@ -395,7 +396,8 @@ async function main() {
   const argv = process.argv.slice(2);
   if (argv[0] === '--bat') { // the Bat's trial (issue #264)
     const seeds = Number(argv[1]) || 20, arena = (await arenas())[0];
-    return console.log(batTable(batTrial(arena, seeds, argv.includes('--quiet') ? [...BAT_ROWS, ...BAT_QUIET] : BAT_ROWS), seeds));
+    const focus = !argv.includes('--no-focus');
+    return console.log(`${focus ? '' : '(--no-focus: the attackers keep their turret target when a guard comes in range)\n'}${batTable(batTrial(arena, seeds, argv.includes('--quiet') ? [...BAT_ROWS, ...BAT_QUIET] : BAT_ROWS, BAT_GUARDS, { focus }), seeds)}`);
   }
   if (argv[0] === '--bots') {
     const names = argAfter(argv, '--level')?.split(',');

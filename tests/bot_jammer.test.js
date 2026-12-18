@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { baseOf, orderBlackout } from '../src/sim/match.js';
-import { createBot } from '../src/sim/bot.js';
+import { baseOf, drainEvents, orderBlackout, stepMatch } from '../src/sim/match.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { BATS, PUSH, aimAt, createJammerBrain, jammerBuy, jammerSaw, jammerStep } from '../src/sim/bot_jammer.js';
 import { addStructure, footprint, structureMaxHp } from '../src/sim/structures.js';
 import { seesTank } from '../src/sim/vision.js';
@@ -159,6 +159,9 @@ test('answer: an enemy ring sends the two nearest armed units to its shimmer poi
   assert.ok(!o.ids.includes(mule.id));
   assert.ok(dist(o, hint) < 1, 'at the shimmer point');
   assert.ok(dist(o, foeBat) > 5, 'not at the Bat');
+  // While the ring charges nothing else of the bot takes them back (they are `used` for its job).
+  const during = thinks(m, bot, 2.5).filter((k) => k.why !== 'bat-answer' && k.ids?.some((id) => o.ids.includes(id)));
+  assert.deepEqual(during, [], 'no other order for the two while the ring charges');
   // The Bat comes into sight: they go for it.
   unit(m, 'buggy', foeBat.x - 20, foeBat.z);
   assert.equal(seesTank(m, 0, foeBat), true);
@@ -189,4 +192,23 @@ test('cost: with no Bat and no ring jammerStep reads nothing but the blackouts a
   const m = scene();
   unit(m, 'light', b0.x + 20, b0.z); turrets(m);
   assert.ok(!thinks(m, createBot(0, { seed: 5 }), 6).some((o) => /^bat/.test(o.why)));
+});
+
+test('through the driver: the bot\'s blackout order is carried out (orderBlackout), the ring charges and pulses, no order refused', () => {
+  const m = scene(), ts = turrets(m), mid = middle(ts);
+  const bat = unit(m, 'jammer', mid.x - 55, mid.z);
+  for (let i = 0; i < 4; i++) unit(m, 'light', mid.x - 42, mid.z - 15 + i * 10);
+  const d = createBotDriver(createBot(0, { seed: 5 }));
+  let pulse = null;
+  for (let i = 0; i < Math.round(15 / SIM_DT) && !pulse; i++) {
+    d.step(m);
+    stepMatch(m);
+    pulse = drainEvents(m).find((e) => e.type === 'blackoutPulse' && e.side === 0) ?? null;
+  }
+  assert.ok(pulse, 'a pulse within 15 s');
+  assert.ok(dist(pulse, mid) < 0.5, 'on the turrets\' middle');
+  assert.equal(d.stats.why['bat-charge'], 1);
+  assert.equal(d.stats.invalid, 0, JSON.stringify(d.stats.invalidWhy));
+  assert.ok(ts.every((k) => k.dark), 'the five turrets are dark');
+  assert.ok(bat.recharge > 0);
 });
