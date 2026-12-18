@@ -34,9 +34,9 @@ for (const code of Object.keys(STATES).filter((c) => c.startsWith(only))) {
     if (m) report(`${code}${label}`, m.wrong, `${m.count} buttons, edges ${Object.values(m.safe)}`);
   }
 }
-for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', '852,393', '&insets=0,59,21,59']]) {
+for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', '852,393', '&insets=0,59,21,59'], [' with unsafe edges at 844 x 390', '844,390', '&insets=0,59,21,59']]) {
   if (!'J04e'.startsWith(only)) break; // only J04e, J04, J0, J or nothing given
-  const m = run(`unit-fit${edges && '-edges'}`, `journey=1&screen=J04e&reduced=1${edges}`, size, "import('/src/journey/debug/measure.js').then((m) => m.measureUnitFit())");
+  const m = run(`unit-fit${edges && '-edges'}-${size}`, `journey=1&screen=J04e&reduced=1${edges}`, size, "import('/src/journey/debug/measure.js').then((m) => m.measureUnitFit())");
   if (m) report(`unit page texts${label}`, m.wrong, `${m.units} units, ${m.checked} tabs fit the panel`);
 }
 const files = only ? [] : run('off', '', '844,390', "performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.includes('journey')).concat('end')");

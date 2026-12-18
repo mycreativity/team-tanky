@@ -26,7 +26,7 @@ const chevron = (name) => h('span', { class: `un-chevron un-chevron-${name}`, 'a
 
 /** The main button as a steel plate that is not a button (locked: J04i). */
 const notePlate = (label) => h('div', { class: `plate plate-steel plate-l un-plate is-locked${label.length > 18 ? ' is-long' : ''}`, role: 'note' },
-  h('span', { class: 'plate-art', 'aria-hidden': 'true' }, h('i')), h('span', { class: 'plate-face' }, small('lock', 22), h('span', { class: 'plate-words' }, h('span', { class: 'plate-label' }, label))));
+  h('span', { class: 'plate-art', 'aria-hidden': 'true' }, h('i')), h('span', { class: 'plate-face' }, small('lock', 17), h('span', { class: 'plate-words' }, h('span', { class: 'plate-label' }, label))));
 
 export default {
   route: 'unit', kind: 'screen', css: new URL('./unit.css', import.meta.url).href, stage: { frame: 'unit', quiet: false },
@@ -36,6 +36,7 @@ export default {
     const sounds = createUnitSounds(sound);
     const offs = [];
     let key = '', mainKey = '', shownKind = null;
+    let preloaded = false;
     let counting = null; // {raf} while the parts count down
     let angleTimer = 0, dragging = false;
 
@@ -128,7 +129,8 @@ export default {
       if (v.empty) return;
       const kind = local.kind;
       stage.show(kind, { by }).then((how) => { if (how === 'missing' && shownKind === kind) moving(false); }); // not awaited: name and numbers change at once, the model follows
-      stage.preload([local.kind, v.next.kind, v.prev.kind]);
+      if (!preloaded) { preloaded = true; stage.preload([local.kind, v.next.kind, v.prev.kind, ...v.walk.filter((k) => ![local.kind, v.next.kind, v.prev.kind].includes(k))]); } // every lod1 first, then the lod0 of this one and its neighbours (J04h)
+      else stage.preload([local.kind, v.next.kind, v.prev.kind]);
     }
 
     function numbers(v) {

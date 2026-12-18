@@ -23,20 +23,21 @@ export function createUnitSounds(audio) {
     src.connect(f).connect(v).connect(g.bus('interface'));
     src.start(at);
   }
+  const safe = (fn) => () => { try { fn(); } catch (err) { console.warn('unit sound:', err); } }; // a sound never stops the page
   return {
-    clang() {
+    clang: safe(() => {
       const g = graph();
       if (!g) return;
       const at = g.ctx.currentTime + 0.01;
       knock(g, at, 0.5, 3200);
       for (const [freq, decay, level] of [[392, 0.9, 0.16], [1013, 0.6, 0.08], [1587, 0.45, 0.05], [2281, 0.3, 0.03]]) tone(g, { freq, at, decay, level });
-    },
-    dull() {
+    }),
+    dull: safe(() => {
       const g = graph();
       if (!g) return;
       const at = g.ctx.currentTime + 0.005;
       knock(g, at, 0.35, 700);
       tone(g, { freq: 140, at, decay: 0.09, level: 0.12, type: 'triangle' });
-    },
+    }),
   };
 }

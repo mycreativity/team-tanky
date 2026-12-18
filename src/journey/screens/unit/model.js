@@ -113,7 +113,7 @@ export function view(state, local, table = unitTable(), { rules = RULES, kinds =
   const button = buttonOf(state, tile, count);
   const near = (d) => walk[(i + d + walk.length) % walk.length].unit;
   return {
-    empty: false, kind: unit.kind, index: i + 1, total: walk.length, tab: local.tab === 'field' ? 'field' : 'numbers',
+    empty: false, kind: unit.kind, index: i + 1, total: walk.length, walk: walk.map((x) => x.unit.kind), tab: local.tab === 'field' ? 'field' : 'numbers',
     name: unit.name, level: LEVEL_NAMES[unit.level] ?? '', bars: LEVEL_BARS[unit.level] ?? 0, role: unit.role, draft: words.draft ?? null,
     placed: tile.status === 'placed', status: tile.status,
     numbers: numbersOf(unit.kind, { rules, kinds }), plus: words.plus ?? null, minus: words.minus ?? null, building: buildingLine(unit, { rules, kinds }),

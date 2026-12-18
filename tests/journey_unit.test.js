@@ -10,6 +10,7 @@ import { askPlace, takePlace } from '../src/journey/screens/loadout/ask.js';
 import { createStore } from '../src/journey/store.js';
 import { createActions } from '../src/journey/actions.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
+import { createUnitSounds } from '../src/journey/screens/unit/sounds.js';
 
 const NB = '\u00a0';
 const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
@@ -193,4 +194,20 @@ test('buying twice quickly buys once; a refused purchase leaves the parts as the
   assert.equal(afterBuy({ ok: false, error: 'owned' }), null, 'owned: the first ask bought it');
   assert.equal(afterBuy({ ok: false, error: 'locked', rank: 5 }), 'This unit opens at Commander.');
   assert.equal(afterBuy({ ok: false, error: 'timeout' }), SAY.failed);
+});
+
+test('the clang and the dull click are made on the interface bus, and nothing plays before the first tap', () => {
+  const made = [];
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const node = (kind) => { const n = { kind, gain: param(), frequency: param(), connect: (to) => to, start() {}, stop() {} }; made.push(n); return n; };
+  const bus = node('bus');
+  const ctx = { currentTime: 1, sampleRate: 48000, createOscillator: () => node('osc'), createGain: () => node('gain'), createBiquadFilter: () => node('filter'), createBufferSource: () => node('source'), createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }) };
+  const sounds = createUnitSounds({ graph: () => ({ ctx, bus: (name) => { assert.equal(name, 'interface'); return bus; } }) });
+  sounds.clang();
+  assert.equal(made.filter((n) => n.kind === 'osc').length, 4);
+  sounds.dull();
+  assert.equal(made.filter((n) => n.kind === 'osc').length, 5);
+  createUnitSounds({ graph: () => null }).clang(); // before the first tap
+  createUnitSounds(null).dull(); // no engine (made-up states)
+  createUnitSounds({ graph: () => { throw new Error('gone'); } }).clang(); // never throws
 });

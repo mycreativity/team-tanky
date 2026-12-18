@@ -1,7 +1,8 @@
 /* The unit page (J04e to J04l, S3; #277). Sizes are those of art/brand-v2/screens/J04e.jpg at 844 x 390 (the picture is 2 x). The panel and
    the buttons stay inside the safe edges (S3); the turn layer and the hint follow the turntable, which the stage keeps where the picture has it. */
 .unit { --un-r: max(4px, calc(8px - var(--safe-r))); --un-l: max(2px, calc(6px - var(--safe-l))); --un-b: max(0px, calc(2px - var(--safe-b))); --un-w: 232px; --un-main: calc(62px - min(4px, var(--safe-b))); --un-gap: calc(6px - min(2px, var(--safe-b))); }
-.unit .j-safe > * { position: absolute; }
+.unit .j-safe { pointer-events: none; } /* the free middle belongs to the turn layer under it */
+.unit .j-safe > * { position: absolute; pointer-events: auto; }
 .un-turn { position: absolute; left: 0; top: 0; right: calc(var(--safe-r) + var(--un-r) + var(--un-w)); bottom: calc(var(--safe-b) + var(--un-main) + 8px); cursor: grab; }
 .un-turn:active { cursor: grabbing; }
 .un-back { top: 6px; left: var(--un-l); }
@@ -59,7 +60,7 @@
 .un-points li::before { position: absolute; left: 1px; top: 0; font-weight: var(--weight-display); font-size: 14px; line-height: 13px; }
 .un-points .is-plus::before { content: "+"; color: var(--j-good); }
 .un-points .is-minus::before { content: "\2212"; color: var(--alert); }
-.un-building { margin: auto 0 8px; padding-top: 4px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.un-building { flex: none; margin: auto 0 7px; padding-top: 3px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .un-none { margin: 10px 0 0; color: var(--j-dim); font-size: 11.5px; line-height: 14px; }
 
 /* In the field: how to use it, good with, watch out */
@@ -75,8 +76,8 @@
 .un-main .plate-face { padding: 0 18px; gap: 10px; }
 .un-main .plate-label { font-size: 25px; letter-spacing: 0.03em; }
 .un-main .is-add .plate-label { font-size: 23px; letter-spacing: 0.02em; }
-.un-main .is-locked .plate-label { font-size: 20px; letter-spacing: 0.01em; }
-.un-main .is-locked.is-long .plate-label { font-size: 18px; letter-spacing: 0; } /* the longest rank names (Opens at Lieutenant) */
+.un-main .is-locked .plate-label { font-size: 18.5px; letter-spacing: 0.01em; }
+.un-main .is-locked.is-long .plate-label { font-size: 17px; letter-spacing: 0; } /* the longest rank names (Opens at Lieutenant) */
 .un-main .is-locked .plate-face { gap: 8px; padding: 0 14px; }
 .un-main .plate-note { text-align: center; font-family: var(--font-body); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
 .un-plate.is-locked .plate-face { color: var(--on-glass); }
