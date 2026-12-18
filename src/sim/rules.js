@@ -92,10 +92,10 @@ export const RULES = {
   // Deployed (deployTime s, folding foldTime s, deploy.js) it guards the ground within `radius` metres: a rocket of the Scorpion, a Hornet turret
   // or the HQ's launcher, or a Beetle's shell, that would land inside that circle is shot at while it is still in the air over the circle. It
   // holds `rockets`, one comes back every `rearm` s while deployed; one rocket a target, `hitChance` to destroy it (one match.rng draw a launch),
-  // a second only when the first missed and there is still time; at most one launch every `launchGap` s. Its rockets fly at `shellSpeed` m/s from
+  // a second only when the first missed and the shell still has `retryTime` s to fly; at most one launch every `launchGap` s. Its rockets fly at `shellSpeed` m/s from
   // `muzzleHeight` metres up. The enemy sees it for `revealTime` s after each launch (vision.js seesTank).
   airdefence: { hp: 100, speedFactor: 1.1, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.6, turretRate: 2.0, muzzleForward: -3.4, muzzleHeight: 3.6, crater: 0, uphillK: 2, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, size: 1, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25, revealTime: 6,
-    deployTime: 5, foldTime: 4, radius: 60, rockets: 4, rearm: 6, hitChance: 0.75, aaSpeed: 150, launchGap: 0.5 },
+    deployTime: 5, foldTime: 4, radius: 60, rockets: 4, rearm: 6, hitChance: 0.75, aaSpeed: 150, launchGap: 0.5, retryTime: 2 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter. Its gun numbers as a tank's (rockets from its belly: muzzleHeight 0,
   // the shell leaves at its flying height), plus: flySpeed m/s straight over everything, flyHeight metres over the ground, climbRate m/s up and down,
   // fuel seconds of flight in a full tank (hovering burns too), shotFuel seconds a rocket costs, refuelTime seconds to fill it from empty on its

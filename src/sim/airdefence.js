@@ -14,8 +14,8 @@
 // at most, then `launchGap` s before the next (`t.aaGap`). A launch picks the earliest point of the shell's path, at least one step before it
 // lands, that its rocket reaches in time at `aaSpeed` m/s from the launcher (`muzzleHeight` up, `muzzleForward` along the launcher's facing);
 // it flies there in exactly that time. One match.rng draw a launch, nothing else: `hitChance` that it destroys the shell. The shell is marked
-// `engaged` with the rocket's id: no second rocket goes after it while the first flies. A miss frees it again: a second rocket only when there
-// is still time. The enemy sees the Mantis for `revealTime` s after each launch (`revealUntil`, vision.js seesTank).
+// `engaged` with the rocket's id: no second rocket goes after it while the first flies. A miss frees it again (`missed`): a second rocket only
+// while the shell still has RULES retryTime s to fly. The enemy sees the Mantis for `revealTime` s after each launch (`revealUntil`, vision.js seesTank).
 // The rocket is a shell of its own in match.shells, `aa: true`, `target` the shell it flies at and `kill` its drawn outcome. When it arrives
 // (combat.js land: landIntercept) and `kill` is true, the shell it met is destroyed in the air: `downed` true, combat.js drops it before it can
 // land, so it does no damage and leaves no crater. Either way an 'intercept' event {type, id (the Mantis), side, shell (the one it flew at),
@@ -84,6 +84,7 @@ function stepOne(match, t) {
   let best = null, bestShell = null;
   for (const s of match.shells) {
     if (s.side === t.side || !interceptable(s) || s.engaged != null) continue;
+    if (s.missed && landsAt(s) - match.time < rule.retryTime) continue; // a second try only with time to spare
     if (bestShell && !better(s, bestShell)) continue;
     const p = interceptPoint(match, t, s, rule);
     if (p) { best = p; bestShell = s; }
@@ -119,7 +120,7 @@ function launch(match, t, s, p, rule) {
 export function landIntercept(match, r) {
   const s = match.shells.find((k) => k.id === r.target);
   const hit = !!(r.kill && s && !s.downed);
-  if (s && !s.downed) { if (hit) s.downed = true; else if (s.engaged === r.id) s.engaged = null; }
+  if (s && !s.downed) { if (hit) s.downed = true; else if (s.engaged === r.id) { s.engaged = null; s.missed = true; } }
   if (hit && match.stats && (r.side === 0 || r.side === 1)) match.stats[r.side].stopped = (match.stats[r.side].stopped ?? 0) + 1;
   match.events.push({ type: 'intercept', id: r.shooter, side: r.side, shell: r.target, rocket: r.id, x: r.to.x, y: r.to.y, z: r.to.z, hit });
 }
