@@ -56,3 +56,5 @@ html[data-journey] #loading-art::after { content: ''; position: absolute; inset:
   html[data-journey] #loading-art img { animation: none; }
   html[data-journey] #loading-art img:first-child { opacity: 1; }
 }
+html[data-journey] #loading.is-calm #loading-art img { animation: none; }
+html[data-journey] #loading.is-calm #loading-art img:first-child { opacity: 1; }

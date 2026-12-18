@@ -30,6 +30,7 @@ export function createOpening({ doc = document, retry = () => {}, ios = false, t
   const question = h('div', { id: 'loading-ask' }, yes, no);
   // #303: key art behind the update and ask screens (loading.css shows it, crossfades it); the first picture is the one that stays when motion is reduced
   const art = h('div', { id: 'loading-art', 'aria-hidden': 'true' }, ...['forged.jpg', 'scorpion.webp', 'salvage.webp', 'convoy.webp'].map((f) => h('img', { src: `assets/ui/keyart/${f}`, alt: '', decoding: 'async' })));
+  if (new URLSearchParams(doc.defaultView?.location?.search).get('reduced') === '1') root.classList.add('is-calm'); // the game's own reduced setting (app.js: &reduced=1)
   root.append(art, head, number, foot, again, question);
 
   const done = {};
