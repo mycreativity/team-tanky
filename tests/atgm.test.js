@@ -13,14 +13,15 @@ import { orderAttack, matchBusy } from '../src/sim/combat.js';
 import { seesTank } from '../src/sim/vision.js';
 import { encodeSnap, decodeTank } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch, hqOf } from './helpers/hq.js';
+import { hqMatch, hqOf, giveBuilding } from './helpers/hq.js';
+import { AMBUSH, createViperBrain, viperBuy, viperSaw, viperStep } from '../src/sim/bot_viper.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance counts
 const nav = buildNavGrid(level);
 
 /** A match with a Viper of side 0 at (100, 100) and the given enemies [{kind, x, z}] of side 1; the HQs far away. */
-function field(enemies = [], viper = { x: 100, z: 100 }) {
-  const m = hqMatch(level, nav, { mode: 'sandbox', seed: 5, scrap: false });
+function field(enemies = [], viper = { x: 100, z: 100 }, on = { level, nav }) {
+  const m = hqMatch(on.level, on.nav, { mode: 'sandbox', seed: 5, scrap: false });
   hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
   let id = 500;
   const v = createTank({ id: id++, side: 0, kind: 'atgm', x: viper.x, z: viper.z });
@@ -152,4 +153,35 @@ test('the same seed gives the same fight', () => {
     return JSON.stringify(m.tanks.map((t) => [t.id, t.hp, t.x, t.z]));
   };
   assert.equal(fight(), fight());
+});
+
+test('the computer buys two Vipers after it has seen two Bisons, sends each once to its ambush and its Hares after an enemy Viper', () => {
+  const fresh = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // the earlier fights left craters in the shared one
+  const { m } = field([], undefined, { level: fresh, nav: buildNavGrid(fresh) });
+  const s = createViperBrain();
+  assert.equal(viperBuy(s, m, 0, 1e7), null, 'nothing seen: no Viper');
+  viperSaw(s, [{ id: 1, kind: 'heavy', x: 0, z: 0 }, { id: 1, kind: 'heavy', x: 5, z: 0 }]);
+  assert.equal(viperBuy(s, m, 0, 1e7), null, 'one Bison seen twice is one');
+  viperSaw(s, [{ id: 2, kind: 'heavy', x: 0, z: 0 }]);
+  assert.equal(viperBuy(s, m, 0, 1e7), null, 'no Workshop yet');
+  giveBuilding(m, 0, 'workshop', 40, 170);
+  assert.equal(m.tanks[0].path, null, 'the Workshop stands clear of the Viper');
+  assert.deepEqual(viperBuy(s, m, 0, 1e7), { type: 'buy', kind: 'atgm', why: 'viper' });
+  assert.equal(viperBuy(s, m, 0, RULES.cost.atgm - 1), null, 'not the money');
+  m.tanks.push(createTank({ id: 600, side: 0, kind: 'atgm', x: 100, z: 120 }));
+  assert.equal(viperBuy(s, m, 0, 1e7), null, 'two owned: no more');
+  // The ambush: 50 and 65 m ahead of the muster point, either side of the axis; one order each, then left alone.
+  const geo = { site: { x: 100, z: 100 }, ux: 1, uz: 0, nx: 0, nz: 1 };
+  const usable = (match, t, p) => ({ x: p.x, z: p.z });
+  const mine = m.tanks.filter((t) => t.side === 0);
+  let orders = [];
+  viperStep(s, m, { geo, mine, seenNow: [], used: new Set(), usable, orders, max: 3 });
+  assert.deepEqual(orders.map((o) => [o.ids[0], o.x, o.z]), [[500, 100 + AMBUSH[0], 109], [600, 100 + AMBUSH[1], 91]]);
+  orders = [];
+  viperStep(s, m, { geo, mine, seenNow: [], used: new Set(), usable, orders, max: 3 });
+  assert.equal(orders.length, 0, 'sent once, then it stays');
+  const hare = createTank({ id: 601, side: 0, kind: 'buggy', x: 150, z: 100 });
+  orders = [];
+  viperStep(s, m, { geo, mine: [...mine, hare], seenNow: [{ id: 900, kind: 'atgm', x: 200, z: 100 }], used: new Set(), usable, orders, max: 3 });
+  assert.deepEqual(orders, [{ type: 'attack', ids: [601], target: 900, why: 'viper-hunt' }]);
 });
