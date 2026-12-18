@@ -11,7 +11,7 @@
 // - the movers' shadow map (stage.js): while no tank is in the scene (the online start screen) its light casts no
 //   shadow, and the first tank turns it on, which changes every lit program's key. Both states are compiled;
 // - what is made later (a page that starts without tanks: the sandbox, the online start screen): stand-ins of every
-//   tank kind, both sides, a wreck and the outline (tank_view.js prewarmRoot), kept out of the scene;
+//   tank kind, both sides and the outline (tank_view.js prewarmRoot), kept out of the scene;
 // - the shadow pass's own depth programs for casters without a depth material of their own (three's shared depth
 //   material, one program per side setting): compiled from materials of the same settings, kept alive here so the
 //   programs are not released, under a plain render target as the shadow map is.

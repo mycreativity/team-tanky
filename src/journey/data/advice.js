@@ -25,12 +25,11 @@ export const ADVICE = Object.freeze({
   buggy: {
     plus: 'Sees furthest of all units, and is the fastest.',
     minus: 'The least health of all units.',
-    how: 'Send it ahead of your tanks. It sees {vision.buggy} m but shoots only {buggy.range} m, so look and drive on. Fast enough to hunt Mules.',
+    how: 'Send it ahead of your tanks. It sees {vision.buggy} m but shoots only {buggy.range} m, so look and drive on.',
     good: 'Beetle and Scorpion: they fire at what the Hare sees.',
     watch: '{buggy.hp} health is gone in a moment. Keep it moving: that makes it hard to hit.',
     holds: [
       ['sees further than it shoots', (R) => R.vision.buggy > R.buggy.range],
-      ['faster than a Mule', (R) => R.buggy.speedFactor > R.salvage.speedFactor],
       ['sees furthest', (R, K) => most(R, K, 'buggy', (r, k) => r.vision[k])],
       ['fastest', (R, K) => most(R, K, 'buggy', speed)],
       ['least health', (R, K) => most(R, K, 'buggy', (r, k) => -r[k].hp)],
@@ -62,7 +61,7 @@ export const ADVICE = Object.freeze({
   light: {
     plus: 'Fast, and more health than a Lynx.',
     minus: 'Short reach: only {light.range} m.',
-    how: 'Attack from the side, two or more together. Drive past the front and go for Mules, Beetles and a lone Lynx.',
+    how: 'Attack from the side, two or more together. Drive past the front and go for Beetles, Scorpions and a lone Lynx.',
     good: 'A Hare to find targets, a Lynx for cover from afar.',
     watch: 'Reaches only {light.range} m. Never drive straight at turrets or a Bison.',
     holds: [
@@ -137,7 +136,7 @@ export const ADVICE = Object.freeze({
   breaker: {
     plus: '{damageTable.demo.building} times the damage to buildings.',
     minus: 'Very slow, and weak against light units.',
-    how: 'Drive it behind an escort right up to turrets and the HQ. Its gun reaches only {breaker.range} m. It shoves every wreck out of its way.',
+    how: 'Drive it behind an escort right up to turrets and the HQ. Its gun reaches only {breaker.range} m. It shoves other units out of its way.',
     good: 'Jackals and a Lynx, to keep light units off it.',
     watch: 'Weak against light units, cannot hit helicopters, and very slow. Never send it alone. {kinds.breaker.max|count} per side.',
     holds: [

@@ -170,16 +170,16 @@ test('every RULES number has a limit, and every limit is for a RULES number', ()
 
 test('divisors stay above 0, counts whole, shares within 0 and 1, reload and build time above their floor', () => {
   const bad = [
-    { dodgeSpeed: 0 }, { exitSpeed: 0 }, { doorTime: 0 }, { hq: { hp: 0 } }, { light: { hp: 0 } }, { heavy: { hp: 0 } }, { salvage: { hp: 0 } },
+    { dodgeSpeed: 0 }, { exitSpeed: 0 }, { doorTime: 0 }, { hq: { hp: 0 } }, { light: { hp: 0 } }, { heavy: { hp: 0 } },
     { light: { speedFactor: 0 } }, { light: { turretRate: 0 } }, { light: { shellSpeed: 0 } }, { light: { bodyRadius: 0 } }, { light: { range: 0 } },
-    { hq: { defence: { shellSpeed: 0 } } }, { salvage: { pushSpeed: 0 } }, { salvage: { towSpeedFactor: 0 } }, { matchTime: 0 }, { cost: { light: 0 } },
-    { light: { reload: 0.05 } }, { heavy: { reload: 0 } }, { hq: { defence: { reload: 0 } } }, { salvage: { reload: 0.5 } }, { salvage: { range: 1 } },
+    { hq: { defence: { shellSpeed: 0 } } }, { matchTime: 0 }, { cost: { light: 0 } },
+    { light: { reload: 0.05 } }, { heavy: { reload: 0 } }, { hq: { defence: { reload: 0 } } }, { airdefence: { reload: 0.5 } }, { airdefence: { range: 1 } },
     { buildTime: { light: 0.4 } }, { buildTime: { heavy: 0 } }, { unitCap: 0 }, { unitCap: 2.5 }, { buildQueueMax: 0 }, { duelStart: { light: 1.5 } },
-    { treeCover: 1.1 }, { movingDodge: -0.1 }, { reloadJitter: 2 }, { salvage: { ownShare: 1.5 } }, { salvage: { enemyShare: -0.1 } }, { uphillMin: 3 },
+    { treeCover: 1.1 }, { movingDodge: -0.1 }, { reloadJitter: 2 }, { uphillMin: 3 },
     { startMoney: -1 }, { income: -1 }, { incomeEnd: -1 }, { incomeEnd: 4000.5 }, { incomeEnd: 2e9 }, { light: { damage: -1 } },
   ];
   for (const b of bad) assert.ok(validateDiff(b, DEFAULTS).error, JSON.stringify(b));
-  for (const good of [{ salvage: { reload: 0 } }, { light: { reload: 0.1 } }, { buildTime: { light: 0.5 } }, { unitCap: 1 }, { treeCover: 1 }, { startMoney: 0 }, { duelStart: { light: 0 } }, { incomeEnd: 0 }, { incomeEnd: 6000 }])
+  for (const good of [{ airdefence: { reload: 0 } }, { light: { reload: 0.1 } }, { buildTime: { light: 0.5 } }, { unitCap: 1 }, { treeCover: 1 }, { startMoney: 0 }, { duelStart: { light: 0 } }, { incomeEnd: 0 }, { incomeEnd: 6000 }])
     assert.equal(validateDiff(good, DEFAULTS).error, undefined, JSON.stringify(good));
   assert.match(describeLimit('light.hp'), /more than 0/);
   assert.match(describeLimit('treeCover'), /0 to 1/);
@@ -250,24 +250,24 @@ test('GET /admin/api/games needs the token, skips bad lines, and a missing log i
 
 test('an old version holding removed rules is cleaned for revert/load: valid paths kept, dropped paths named', async () => {
   const { cleanOldDiff } = await import('../src/sim/rules_diff.js');
-  const old = { repair: { rate: 7, ['auto' + 'Below']: 0.4, ['gr' + 'ace']: 15 }, light: { hp: 150 } };
+  const old = { repair: { rate: 7, ['auto' + 'Below']: 0.4 }, salvage: { hp: 400 }, light: { hp: 150 } }; // #294: repair and the Mule are gone
   assert.ok(validateDiff(old, DEFAULTS).error, 'published as it is, it is refused');
   const { diff, left } = cleanOldDiff(old, DEFAULTS);
-  assert.deepEqual(diff, { repair: { rate: 7 }, light: { hp: 150 } });
-  assert.deepEqual(left, ['repair.auto' + 'Below', 'repair.gr' + 'ace']);
+  assert.deepEqual(diff, { light: { hp: 150 } });
+  assert.deepEqual(left, ['repair', 'salvage']);
   assert.deepEqual(validateDiff(diff, DEFAULTS).diff, diff);
 });
 
 test('issue #32: a version published on the old money scale is scaled x1000 on load, never played 1000 times cheaper; its income override is dropped', () => {
   const dir = tmp();
   // As on the server volume before the money went x1000: no moneyScale marker, old units.
-  const old = [{ id: 3, time: 't', note: 'old', diff: { cost: { light: 120 }, income: 3, startMoney: 250, scrap: { heap: 40 }, structure: { workshop: { cost: 280, upgradeCost: 150, hp: 1000 } }, repair: { costShare: 0.5 }, trees: { fellCost: 7 }, light: { hp: 150 } } }];
+  const old = [{ id: 3, time: 't', note: 'old', diff: { cost: { light: 120 }, income: 3, startMoney: 250, structure: { workshop: { cost: 280, upgradeCost: 150, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } } }];
   fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(old));
   const logs = [];
   const s = createRulesStore({ dir, log: (m) => logs.push(m) });
   const v = s.current();
   assert.equal(v.moneyScale, MONEY_SCALE);
-  assert.deepEqual(v.diff, { cost: { light: 120000 }, startMoney: 250000, scrap: { heap: 40000 }, structure: { workshop: { cost: 280000, upgradeCost: 150000, hp: 1000 } }, repair: { costShare: 0.5 }, trees: { fellCost: 7 }, light: { hp: 150 } });
+  assert.deepEqual(v.diff, { cost: { light: 120000 }, startMoney: 250000, structure: { workshop: { cost: 280000, upgradeCost: 150000, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } });
   assert.ok(logs.some((m) => /version 3: money amounts scaled from 1 to 1000 \(its income override dropped/.test(m)), logs.join('\n'));
   // The next publish writes every version with the marker; a reload does not scale them again.
   assert.ok(s.publish({ light: { hp: 160 } }, 'new').version);
@@ -279,11 +279,11 @@ test('issue #32: a version published on the old money scale is scaled x1000 on l
 });
 
 test('issue #32: money amounts are whole numbers with a higher cap; shares and seconds are not money', () => {
-  for (const p of ['income', 'incomeEnd', 'startMoney', 'cost.light', 'cost.buggy', 'scrap.heap', 'structure.workshop.cost', 'structure.workshop.upgradeCost', 'structure.gunTurret.cost']) {
+  for (const p of ['income', 'incomeEnd', 'startMoney', 'cost.light', 'cost.buggy', 'structure.workshop.cost', 'structure.workshop.upgradeCost', 'structure.gunTurret.cost']) {
     assert.ok(isMoneyPath(p), p);
     assert.equal(LIMITS[p].integer, true, p);
   }
-  for (const p of ['repair.costShare', 'trees.fellCost', 'salvage.ownShare', 'light.hp']) assert.equal(isMoneyPath(p), false, p);
+  for (const p of ['rank.hit', 'trees.fellCost', 'light.accuracy', 'light.hp']) assert.equal(isMoneyPath(p), false, p);
   assert.equal(limitError('cost.light', 100000.5), 'must be a whole number');
   assert.equal(limitError('structure.workshop.cost', 5e6), null); // above MAX_VALUE, below MAX_MONEY
   assert.equal(limitError('light.hp', 5e6), 'must be at most 1000000');
@@ -311,4 +311,19 @@ test('issue #32 R1: a publish without the current money scale is refused with 40
     assert.equal(ok.status, 200);
     assert.equal(ok.json.version.moneyScale, MONEY_SCALE);
   });
+});
+
+test('issue #294: a stored version holding the removed Mule, scrap, repair, cable and repair-bay rules loads with them stripped (logged), the rest kept', () => {
+  const dir = tmp();
+  const old = [{ id: 7, time: 't', note: 'before #294', moneyScale: MONEY_SCALE, diff: {
+    salvage: { hp: 400, towSpeedFactor: 0.6 }, scrap: { heap: 40000 }, repair: { rate: 8, costShare: 0.5 }, power: { freeCable: 20, plant: 7 },
+    structure: { repairBay: { cost: 90000 }, hq: { firstCost: 0, hp: 1600 } }, cost: { salvage: 80000, light: 120000 }, duelStart: { salvage: 2 },
+    light: { repairRate: 9, wreckOwn: 0.4, push: 2, hp: 150 }, dragonfly: { rescueTime: 9 }, build: { queueMax: 3 },
+  } }];
+  fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(old));
+  const logs = [];
+  const s = createRulesStore({ dir, log: (m) => logs.push(m) });
+  assert.deepEqual(s.current().diff, { power: { plant: 7 }, structure: { hq: { hp: 1600 } }, cost: { light: 120000 }, light: { hp: 150 } });
+  assert.ok(logs.some((m) => /version 7: stripped unknown rule salvage/.test(m)), logs.join('\n'));
+  assert.ok(s.publish({ light: { hp: 160 } }, 'after').version, 'and the store publishes on');
 });

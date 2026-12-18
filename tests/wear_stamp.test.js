@@ -458,8 +458,7 @@ test('tiles are allocated only where something was written', () => {
   assert.ok(wearBytes(g) <= 4 * WEAR_TILE * WEAR_TILE * 4);
 });
 
-test('KIND_NAMES covers drive.js KIND_CODE including salvage (3)', () => {
-  assert.equal(KIND_CODE.salvage, 3);
+test('KIND_NAMES covers drive.js KIND_CODE', () => {
   for (const [kind, code] of Object.entries(KIND_CODE)) {
     assert.equal(KIND_NAMES[code], kind);
     if (KINDS[kind]?.air) continue; // a helicopter (issue #265) is stepped by sim/air.js and leaves no track stamps

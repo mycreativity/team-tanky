@@ -51,7 +51,7 @@ test('J07: every unit kind has a tip of two plain sentences; the same battle alw
   const row = ['buggy', 'light', 'heavy', 'artillery'];
   assert.equal(tipOf(row, 'abc'), tipOf(row, 'abc'));
   assert.ok(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => tipOf(row, id))).size > 1, 'battles differ');
-  assert.match(tipOf(['dragonfly', 'nope', null], 'b'), /^A Mule /);
+  assert.match(tipOf(['dragonfly', 'nope', null], 'b'), /^Your HQ /, 'no unit with words: the HQ tip (#294: no Mule)');
   const rules = { ...RULES, buggy: { ...RULES.buggy, range: 31 } };
   assert.match(tipOf(['buggy'], 'b', { rules }), /shoots only 31 m/, 'a changed rule shows by itself');
 });

@@ -1,5 +1,5 @@
 // The picture of combat without Three.js (so Node tests can check it): pooled particles for
-// muzzle flashes, explosions, splashes and the smoke of wrecks, and where a shell is drawn.
+// muzzle flashes, explosions, splashes and the smoke where a unit burnt out, and where a shell is drawn.
 // combat_view.js draws it. Picture only (never in the match
 // state), so Math.random is fine here; every emitter takes `rand` for the tests.
 //
@@ -14,7 +14,7 @@
 //     racing out over the ground and a brown-grey dust column; sized by the crater (the
 //     heavy gun's miss throws more than the light one's)
 //   - a destroyed tank: a clearly bigger fireball rolling up, more and higher debris, a big
-//     dust ring and a longer, thicker smoke column, after which the wreck smokes on (plumes)
+//     dust ring and a longer, thicker smoke column, after which its burnt-out spot (the scorch mark, #294: no wreck) smokes on (plumes)
 //   - a miss in the water: a white column of spray with drops falling back and mist at its foot
 //   - a Beetle's mortar round (issue #143): no rocket: no smoke trail, no exhaust flame (emitRocketTrail skips
 //     `sh.lob`); it lands in an earth-heavy burst, a small flash and no fireball (BLASTS.lob, COLUMN.lob). Its shot is
@@ -31,7 +31,7 @@
 //          itself (unlit, in the last lane, so it is drawn over the smoke: an orange ball that
 //          darkens into smoke, never added up into a white disc)
 // Each pool is split into lanes, each lane a ring of its own fixed size (LANES, times the
-// preset's scale), so one kind of effect can never push out another: ten wreck plumes cannot
+// preset's scale), so one kind of effect can never push out another: ten plumes cannot
 // evict the smoke of a fresh explosion. A full lane reuses its oldest slot.
 //
 // Kinds (KINDS, their numbers are what the shaders read; from SOLID_FROM on they are drawn as
@@ -45,29 +45,28 @@
 //   muzzle  light grey smoke at the muzzle, pushed forward, 1-1.6 s
 //   trail   the same smoke shed along a rocket's flight (its own lane: 80 puffs/s x 1.6 s x 2 rockets)
 //   dust    light earth dust racing out low over the ground
-//   plume   the slow column over a wreck (plumes below)
+//   plume   the slow column over a burnt-out spot (plumes below)
 //   earth   the brown fountain of thrown earth: soft, thrown up, slowed by the air and falling
 //   mist    the pale spray at the foot of a water splash
 //   spout   the white column of a water splash: thrown up, falling back
 //   dirt    clods: fall under gravity and are gone where they land again (no bouncing)
 //   metal   dark bits from a hit on a tank, falling the same way
 //   drop    water drops of a splash, falling back
-//   flame   small flames burning on a fresh wreck (PLUME.burn), drawn as the fire's puffs
+//   flame   small flames burning where a unit was just destroyed (PLUME.burn), drawn as the fire's puffs
 //   wisp    thin light grey smoke of a tank below half its hit points (damageSmoke)
 //   dsmoke  thick dark smoke of a tank below a quarter of them
 //   puff    grey smoke that curls up after a shot and hangs one to two seconds: out of a Beetle's tube
 //           (emitMortarShot, #143) and from the muzzle of a Bison, Jackal or Lynx (emitShotSmoke, #146); its own lane, faded in slowly so it reads as coming after the flash
 //   steam   the white plume of a working Plant's cooling tower; stack: the thin grey smoke of a working Tank Works (#240, emitChimney)
-//   weld, arc  glow: the sparks and the light of a Mule's torch (#241, emitWeld), in a lane of their own
 //   spark   glow: hot bits thrown out by a destruction, falling back
 //
 // Columns (one emitter each, at most COLUMN_MAX, the oldest reused): an explosion's smoke or
 // dust rises as a column, not a ball, because it is emitted over a second or more (COLUMN per
 // blast type), each puff thrown up fast at first and rising on by its buoyancy.
-// Plumes: a wreck burns for PLUME.burn seconds (flames on the deck, at most FIRE_MAX wrecks at
-// once: the oldest goes to smoulder early), its smoke column fading over PLUME.fade more seconds
-// to a light smoulder (PLUME.smoulder of the column), which lasts until PLUME.life; then the wreck
-// stands cold (not for ever: it would keep a phone drawing every frame after the match). One emitter
+// Plumes: the spot where a unit or a building was destroyed burns for PLUME.burn seconds (low flames, at most FIRE_MAX
+// at once: the oldest goes to smoulder early), its smoke column fading over PLUME.fade more seconds
+// to a light smoulder (PLUME.smoulder of the column), which lasts until PLUME.life; then it
+// is cold (not for ever: it would keep a phone drawing every frame after the match). One emitter
 // each, at most PLUME_MAX.
 // Damage smoke (emitDamageSmoke): a hurt tank sheds wisps or thick smoke from its engine deck
 // into the 'damage' lane (a ring: the oldest is reused, so the count is bounded).
@@ -89,7 +88,7 @@
 import { shellAt } from '../sim/combat.js';
 import { shotOf } from '../sim/kinds.js';
 
-export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'steam', 'stack', 'arc', 'dirt', 'metal', 'drop', 'spark', 'weld'];
+export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'steam', 'stack', 'dirt', 'metal', 'drop', 'spark'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 export const SOLID_FROM = K.dirt; // kinds from here on are firm lumps
 const GRAVITY = 9.8;
@@ -100,9 +99,9 @@ export const GAS_FLOOR = 0.3;
 // for about five impacts a second (ten tanks fighting) with room to spare (tests: no lane
 // fills in a long fight).
 export const LANES = {
-  glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48], ['weld', 96]], // weld: four torches at work at once (#241); past that the oldest sparks go, never a blast's
+  glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48]],
   // puff: 40 tanks firing about once a second at two puffs of up to 2 s each (#146): 160, the rest for the Beetles' (#143).
-  // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
+  // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so units dying
   // together never reach the cap (a full lane would drop the columns' tops).
   matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['trail', 256], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160], ['puff', 192],
     ['chimney', 192]], // #240: six Plants (CHIMNEY.steam: 21 live puffs each) and six Tank Works (6 each) at once; past that the oldest go,
@@ -133,26 +132,24 @@ export const SPEC = {
   puff: { pool: 'matte', lane: 'puff', life: [1.2, 2.0], size: [0.5, 0.8], grow: 1.1, drag: 1.6, falls: false, lift: 0.6, alpha: 0.6, fadeIn: 0.3, fadeOut: 1 }, // the grey smoke that hangs after a Beetle's shot (#143) or a Bison's, Jackal's or Lynx's (#146)
   steam: { pool: 'matte', lane: 'chimney', life: [4.5, 6], size: [2.2, 2.9], grow: 1.4, drag: 0.5, falls: false, lift: 1.6, alpha: 0.44, fadeIn: 0.35, fadeOut: 0.8 }, // #240
   stack: { pool: 'matte', lane: 'chimney', life: [3, 4.4], size: [1.1, 1.6], grow: 1.1, drag: 0.6, falls: false, lift: 0.4, alpha: 0.32, fadeIn: 0.3 },
-  weld: { pool: 'glow', lane: 'weld', life: [0.25, 0.55], size: [0.14, 0.24], grow: 0, drag: 0.6, falls: true, lift: 0, alpha: 1 }, // #241: a torch's sparks
-  arc: { pool: 'glow', lane: 'weld', life: [0.05, 0.1], size: [0.9, 1.4], grow: 0, drag: 0, falls: false, lift: 0, alpha: 0.9 }, // and its blue-white point of light
   spark: { pool: 'glow', lane: 'spark', life: [0.5, 1.1], size: [0.14, 0.26], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
 };
 
 const SPEC_BY_K = KINDS.map((k) => SPEC[k]);
 const SOFT_FALL = KINDS.map((k, i) => SPEC[k].falls && i < SOLID_FROM); // soft discs that fall (earth, spout)
 
-export const PLUME_MAX = 12; // wrecks smoking at once
-export const FIRE_MAX = 4; // wrecks with flames at once; a fifth sends the oldest to smoulder
+export const PLUME_MAX = 12; // burnt-out spots smoking at once
+export const FIRE_MAX = 4; // spots with flames at once; a fifth sends the oldest to smoulder
 export const PLUME = {
-  burn: 14, // seconds the flames burn on a fresh wreck (guttering towards the end)
+  burn: 14, // seconds the flames burn after a destruction (guttering towards the end)
   fade: 12, // seconds after that the column thins to the smoulder
   smoulder: 0.12, // share of the column's thickness that is left, until life
-  life: 75, // seconds a wreck smokes in all
+  life: 75, // seconds the spot smokes in all
   rate: 6, // puffs a second at first (times the strength)
   flames: 40, // flame puffs a second at first
   rise: [1.3, 2.1], // m/s up at the start
-  height: 1.6, // metres above the wreck's ground where the smoke leaves the engine deck
-  back: 1.6, // metres behind the hull's centre
+  height: 0.6, // metres above the ground where the flames and the smoke start (#294: no wreck, so low over the scorch mark)
+  back: 0, // metres behind the unit's centre where it burns
 };
 
 export const COLUMN_MAX = 24; // explosion columns rising at once
@@ -321,18 +318,6 @@ export function emitBackblast(fx, x, z, dx, dz, floor, rand) {
   return n;
 }
 
-export const SCRAPE = { count: 5, out: 1.6, size: 1.1 }; // a wreck pushed over the ground (issue #257): puffs an event (4 a second), m/s outwards
-
-/** Low dust round a wreck of radius `r` pushed to (x, z), over ground at height `floor`; counts as emitBackblast. Returns how many were born. */
-export function emitScrape(fx, x, z, r, floor, rand) {
-  const n = Math.max(1, Math.round(SCRAPE.count * fx.scale * fx.thin));
-  for (let k = 0; k < n; k++) {
-    const a = rand() * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), d = r * lerp(rand(), 0.6, 1.1), v = lerp(rand(), 0.4, 1) * SCRAPE.out;
-    spawn(fx, 'dust', x + c * d, floor + 0.3, z + s * d, c * v, lerp(rand(), 0.2, 0.7), s * v, floor, rand, SCRAPE.size * fx.thinSize);
-  }
-  return n;
-}
-
 // The Beetle's mortar shot (issue #143; owner, 11 December 2026): a small, short flame out of the tube's mouth, up along the
 // tube (the shell's launch direction), smaller than a cannon's flash; then a little grey smoke that curls up out of the tube and
 // hangs one to two seconds ('puff'). No backblast, no smoke pushed forward. flash: the cannon flash's scale; puffs: count at
@@ -476,7 +461,7 @@ export const BLASTS = {
     ['metal', 10, 1, 5, 8, 0], ['dirt', 6, 0.8, 4, 6, -1.0], ['smoke', 6, 1.1, 2, 1.5, 0.6], ['dust', 5, 1.1, 7, 0.4, -0.8],
   ],
   sparks: [['metal', 3, 0.8, 3, 5, 0], ['spark', 12, 1, 5, 8, 0.3]], // a splash hit: sparks on the hull, no second fireball
-  wreck: [['core', 1, 0.7, 0, 0, 0], ['fire', 3, 0.7, 1.5, 2, 0.3], ['metal', 4, 1, 3, 5, 0], ['smoke', 3, 0.8, 1, 1, 0.5]],
+  glance: [['core', 1, 0.7, 0, 0, 0], ['fire', 3, 0.7, 1.5, 2, 0.3], ['metal', 4, 1, 3, 5, 0], ['smoke', 3, 0.8, 1, 1, 0.5]], // a hit that does no damage
   destroyed: [
     ['core', 2, 2.2, 0.5, 0.5, 0], ['fire', 16, 2.0, 4.5, 5.5, 0.8], ['glare', 1, 2, 0, 0, -1.4],
     ['metal', 22, 1.2, 7, 15, 0.2], ['dirt', 14, 1, 6, 10, -1.2], ['earth', 10, 1.4, 3, 8, -1.2],
@@ -508,7 +493,7 @@ export const BREACH_SCALE = 2; // a Rhino's hit on a building: twice the size of
 const FIXED_COUNT = new Set(['flash', 'core', 'glare']); // one or two each: kept on every preset (the fire puffs are thinned too)
 
 /**
- * An explosion of `type` (BLASTS: 'ground', 'tank', 'wreck', 'destroyed', 'water') at
+ * An explosion of `type` (BLASTS: 'ground', 'tank', 'glance', 'destroyed', 'water', ...) at
  * (x, y, z), over ground at height `floor`; `scale` (default 1) sizes it (a heavy gun's miss
  * digs and throws more than a light one's): sizes times scale, speeds times its square root.
  * Counts times the preset's scale and the view's thin, soft sizes times fx.thinSize (setThin).
@@ -574,7 +559,7 @@ export function startColumn(fx, type, x, y, z, floor, scale = 1) {
   return i;
 }
 
-/** A wreck starts to smoke at (x, z) on ground height y, facing `heading`. Returns its emitter or -1. */
+/** A destroyed unit's or building's spot starts to burn and smoke at (x, z) on ground height y, facing `heading`. Returns its emitter or -1. */
 export function startPlume(fx, x, y, z, heading = 0) {
   const p = fx.plumes;
   // A free emitter, else the oldest (the next in the ring).
@@ -649,17 +634,6 @@ export function emitChimney(fx, c, floor, dt, rand) {
   }
 }
 
-export const WELD = { sparks: 34, arcs: 14 }; // births per second of a torch that burns (a Mule's, #241)
-/** A burning torch `w` ({x, y, z, k: 0..1, floor}; tank_view.js welds) for `dt` seconds: a flickering point and a spray of short falling sparks. */
-export function emitWeld(fx, w, dt, rand) {
-  for (let n = WELD.arcs * w.k * dt; n > 0; n -= 1) if (n >= 1 || rand() < n) spawn(fx, 'arc', w.x, w.y, w.z, 0, 0, 0, w.floor, rand);
-  for (let n = WELD.sparks * w.k * fx.scale * fx.thin * dt; n > 0; n -= 1) {
-    if (n < 1 && rand() >= n) continue;
-    const a = rand() * Math.PI * 2, v = lerp(rand(), 0.6, 2.6);
-    spawn(fx, 'weld', w.x, w.y, w.z, Math.cos(a) * v, lerp(rand(), 0.2, 2.6), Math.sin(a) * v, w.floor, rand);
-  }
-}
-
 /** Moves every particle on by `dt` seconds, feeds the columns and plumes, frees the dead and the landed. */
 export function stepFx(fx, dt, rand) {
   if (!(dt > 0)) return;
@@ -687,7 +661,7 @@ export function stepFx(fx, dt, rand) {
     if (strength <= 0) { p.live[i] = 0; continue; }
     const flame = flameStrength(p.age[i]);
     if (flame > 0) {
-      // flicker: the fire breathes (two sines per wreck, by its position) and gutters in gusts
+      // flicker: the fire breathes (two sines per plume, by its position) and gutters in gusts
       const flick = 0.7 + 0.3 * Math.sin(p.age[i] * 11 + p.x[i]) * Math.sin(p.age[i] * 4.3 + p.z[i]) + 0.25 * rand();
       p.fowed[i] += PLUME.flames * flame * flick * fx.thin * dt;
       p.gowed[i] += 5 * flame * flick * fx.thin * dt; // ember glow: short additive flashes at the base, night-dark spots show it most
@@ -763,7 +737,7 @@ export function poolAlive(pool) {
   return n;
 }
 
-/** True while anything is alive, a column still rises or a wreck still smokes. */
+/** True while anything is alive, a column still rises or a burnt-out spot still smokes. */
 export function fxActive(fx) {
   for (let i = 0; i < PLUME_MAX; i++) if (fx.plumes.live[i]) return true;
   for (let i = 0; i < COLUMN_MAX; i++) if (fx.columns.live[i]) return true;

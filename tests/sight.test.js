@@ -1,7 +1,7 @@
 // Line of sight (polish task 18; src/sim/sight.js, combat.js): a tank fires only at what it
 // sees. The line from the shooter's muzzle to the target's hull must clear the terrain (sampled
-// every metre), the blocking rocks and structures (collider circles with a height, or boxes) and
-// the wrecks; trees do not block. Auto-fire picks only targets in sight, and an attack order
+// every metre) and the blocking rocks and structures (collider circles with a height, or boxes);
+// trees do not block (#294: no wrecks). Auto-fire picks only targets in sight, and an attack order
 // on a target out of sight makes the tank drive until it sees it.
 
 import { test } from 'node:test';
@@ -78,7 +78,7 @@ test('a rock formation blocks the line; a tree does not', () => {
   assert.equal(canSee(coast, tank('heavy', 160), tank('heavy', 224)), false, 'right behind the rock: hidden');
 });
 
-test('blockers: boxes with a height (the hook for buildings), and wrecks', () => {
+test('blockers: boxes with a height (the hook for buildings)', () => {
   // A 16 x 12 m building, 7 m high, turned 30 degrees, between the tanks (level.sightShapes).
   const level = fixtureLevel({ rise: false, pocket: false });
   level.sightShapes = [{ x: 240, z: Z, hw: 8, hd: 6, rot: Math.PI / 6, top: sampleHeight(level, 240, Z) + 7 }];
@@ -87,19 +87,12 @@ test('blockers: boxes with a height (the hook for buildings), and wrecks', () =>
   // Over it from high up: a line 12 m up crosses it clear.
   const g = sampleHeight(level, 200, Z);
   assert.equal(lineClear(level, { x: 200, y: g + 12, z: Z }, { x: 280, y: g + 12, z: Z }), true, 'over the roof');
-  // A wreck hides a hull right behind it from a muzzle at its height, not one far beyond.
-  const wreck = [{ x: 240, z: Z, kind: 'heavy' }];
-  assert.equal(canSee(flat, tank('light', 220), tank('light', 243), wreck), false, 'right behind the wreck: hidden');
-  // Far beyond it, seen over it from a muzzle above its top (the light's, 2.25 m; since the task 16
-  // models the heavy's muzzle is 1.8 m, level with a wreck's top, so a wreck blocks its line).
-  assert.equal(canSee(flat, tank('light', 200), tank('heavy', 300), wreck), true, 'far beyond it, seen over it');
-  assert.equal(canSee(flat, tank('heavy', 200), tank('heavy', 300), wreck), false, 'not from a heavy\'s lower muzzle');
 });
 
 test('a building blocks the line: its footprint along its heading, up to its roof', () => {
   const m = matchWith(fixtureLevel({ rise: false, pocket: false }), []), { level } = m;
   const hq = giveBuilding(m, 0, 'hq', 240, Z, 1); // 12 m long, 16 m wide, 3.6 m high, its front to +z: its length runs along z
-  const boxes = sightBoxes(m), sees = (kind, dz) => canSee(level, tank(kind, 215, hq.z + dz), tank(kind, 265, hq.z + dz), [], boxes);
+  const boxes = sightBoxes(m), sees = (kind, dz) => canSee(level, tank(kind, 215, hq.z + dz), tank(kind, 265, hq.z + dz), boxes);
   for (const kind of ['light', 'heavy']) {
     assert.equal(sees(kind, 0), false, `${kind}: the building hides the tanks`);
     assert.equal(sees(kind, 5), false, `${kind}: 5 m off its centre along its length: still hidden`);
@@ -107,7 +100,7 @@ test('a building blocks the line: its footprint along its heading, up to its roo
   }
   // From high up a line clears its roof.
   const y = sampleHeight(level, hq.x, hq.z) + 4;
-  assert.equal(lineClear(level, { x: 200, y, z: hq.z }, { x: 280, y, z: hq.z }, [], boxes), true, 'over the roof');
+  assert.equal(lineClear(level, { x: 200, y, z: hq.z }, { x: 280, y, z: hq.z }, boxes), true, 'over the roof');
 });
 
 test('PROP_TOP is the height of every blocking model above its origin', () => {

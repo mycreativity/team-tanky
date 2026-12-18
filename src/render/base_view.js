@@ -15,7 +15,7 @@
 // A destroyed HQ is a ruin with a model of its own (#255: base_hq_ruin_lod1, _lod3 and their mask, loaded with the rest). One that falls in sight (ruin_fall.js:
 // its 'destroyed' event and the list together) goes inside a burst: the ruin appears in the blast and the standing HQ, leaning over the yard as its tower does,
 // comes down into it for HQ_FALL.drop seconds, with more explosions up to the one where the tower lands (BURSTS; dress() gives them to the combat view). Without
-// the ruin's model: the material's uChar is 1 (burnt, as a wreck), the building sinks RUIN_SINK metres and tilts
+// the ruin's model: the material's uChar is 1 (burnt), the building sinks RUIN_SINK metres and tilts
 // RUIN_TILT rad. Only a change of state touches anything (and redraws the cached sun map); the scorch on the ground is the soot map's.
 //
 // The rocket launcher (RULES.hq.defence, sim/hq_defence.js): the model's own nodes, masked like the rest:
@@ -24,15 +24,15 @@
 // shot event (onEvents) snaps it onto its target; between shots it turns at LAUNCHER_RATE rad/s (update's dt) to the nearest enemy
 // in range. It is not part of the cached sun map (it moves), but casts a normal shadow.
 //
-// The yard (#241, hq_look.js): the gantry over the open yard rolls while the HQ builds (update's fifth argument `yard`), a bare Mule stands under
-// it while one is built; the radar turns; the flag (the player's colour, the sticker from the emblem atlas) sways; the node `lights` (the lit
+// The yard (#241, hq_look.js): the gantry over the open yard rolls while the HQ builds (update's fifth argument `yard`); the model's
+// `new_mule` (a bare Mule on the stocks) is never drawn since the Mule is gone (#294); the radar turns; the flag (the player's colour, the sticker from the emblem atlas) sways; the node `lights` (the lit
 // windows and lamps, unlit as the Plant's: an HQ makes its own power) shows on a finished HQ. Each of them in every level. A rising HQ has no
-// flag, light or Mule, a ruin neither. The gantry and the Mule are movers (they cast into the movers' shadow map).
+// flag or light, a ruin neither. The gantry is a mover (it casts into the movers' shadow map).
 //
-// The garage doors (t33 build, t34 salvage, t40 repair on the yard's outer side wall; src/sim/doors.js DOORS lists them): the near model's own nodes
-// door_build (in the yard's gate), door_salvage and door_repair (#241), drawn from that one model at every distance, outside the LOD. Behind the last two the
-// model has the dark opening: the salvage door's in the base, the repair door's in the node opening_repair on a whole wall, drawn only while DOORS has a
-// repair door (#242 takes it away: no hole is left). A model without door nodes (the tests) gets plain boxes with dark panels. update's
+// The garage door (t33 build; src/sim/doors.js DOORS lists it): the near model's own node door_build (in the yard's gate), drawn from that
+// one model at every distance, outside the LOD. The model's door_salvage (t34; the Mule is gone, #294) stands outside the LOD too, shut for good
+// over the dark opening in the base (SHUT_DOORS); its door_repair and opening_repair are not drawn (#242: no hole is left). A model without
+// door nodes (the tests) gets plain boxes with dark panels. update's
 // third argument `doors` (Map id -> flags, doors.js doorWanted) says whether a door is wanted open (1)
 // or shut (0) (a unit is passing it); a door rolls up (its height shrinks into the lintel) or down
 // at 1 / RULES.doorTime a second. Only the door's own change touches anything; `animating` is true while a door
@@ -84,6 +84,7 @@ const RECOIL = 0.2, RECOIL_TIME = 0.7; // metres the head kicks back on a launch
 const DOOR_H = 4.4, DOOR_THICK = 0.25, DOOR_FLOOR = 0.13; // metres: the bay's clear opening (4.7 wide, bay roof 4.7 above the floor, story 13); the widths are in doors.js
 const PANEL_THICK = 0.06, PANEL_COLOUR = 0x1b1d1f; // the dark opening behind a door on a wall
 const DOOR_OPEN_SCALE = 0.04; // the rolled-up door's share of its height
+const SHUT_DOORS = ['door_salvage']; // the model's doors no unit passes any more (#294): drawn shut, so the opening behind stays closed
 const doorGeometry = (width) => new THREE.BoxGeometry(DOOR_THICK, DOOR_H, width).translate(0, -DOOR_H / 2, 0); // top edge at the origin
 
 /** The models of an HQ: base_hq near and far (and medium with an lod3), and its ruin. */
@@ -136,7 +137,7 @@ export function createBaseView(stage, level, models, opts = {}) {
     material.clippingPlanes = [plane]; material.clipShadows = true;
     material.userData.own.uStickerAll.value = 1; // a look's sticker in full colour on the HQ's flag (its plates are on the flag, #275)
     const materials = [material];
-    const movers = { gantry: [], radar: [], new_mule: [], flag: [], lights: [] }; // hq_look.js: one of each per level
+    const movers = { gantry: [], radar: [], flag: [], lights: [] }; // hq_look.js: one of each per level
     const lod = new THREE.LOD(), pivots = [], heads = [], casters = [];
     const levels = names.map((name, i) => [bases[i], i === 0 ? 0 : i === names.length - 1 ? (names.length === 3 ? lod3Far : LOD_DISTANCE) : lod3Mid, name]);
     for (const [geometry, distance, name] of levels) {
@@ -167,7 +168,7 @@ export function createBaseView(stage, level, models, opts = {}) {
         const m = new THREE.Mesh(p.geometry, key === 'lights' ? litMat : material);
         p.matrix.decompose(m.position, m.quaternion, m.scale);
         m.userData.x = m.position.x;
-        m.castShadow = shadows && (key === 'gantry' || key === 'new_mule');
+        m.castShadow = shadows && key === 'gantry';
         m.receiveShadow = key !== 'flag' && key !== 'lights'; // a thin double sheet; light
         m.visible = key === 'gantry' || key === 'radar';
         node.add(m);
@@ -214,6 +215,7 @@ export function createBaseView(stage, level, models, opts = {}) {
       }
       return { mesh, panel, open: 0, wantOpen: 0 };
     });
+    for (const name of SHUT_DOORS) { const leaf = part(names[0], name); if (leaf) doors.push({ mesh: fixed(leaf, `door ${s.side} ${name}`), panel: null, open: 0, wantOpen: 0, shut: true }); }
     group.add(own);
     return { site: s, own, lod, material, materials, plane, casters, y, look: '', settled: false, unmove: stage.addMover(lod), pivots, heads, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors, movers, unyard: [], workT: 0, ruin: null, burst: BURSTS.length };
   }
@@ -264,7 +266,7 @@ export function createBaseView(stage, level, models, opts = {}) {
       b.look = 'fallen';
       b.plane.constant = b.y + (s.built >= 1 ? 100 : ROOF * Math.max(0.02, s.built)); // one that was still rising falls as far as it was
       for (const d of b.doors) { d.mesh.visible = false; if (d.panel) d.panel.visible = false; }
-      for (const m of [...b.movers.lights, ...b.movers.new_mule]) m.visible = false;
+      for (const m of b.movers.lights) m.visible = false;
       if (!f.standing) for (const m of b.movers.flag) m.visible = false;
     }
     const up = s.built >= 1 ? ROOF : ROOF * Math.max(0.15, s.built); // a half-built one bursts no higher than it stood
@@ -306,15 +308,14 @@ export function createBaseView(stage, level, models, opts = {}) {
       b.settled = true;
       b.unmove(); b.unmove = null;
       for (const m of b.casters) { m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
-      b.unyard = [...b.movers.gantry, ...b.movers.new_mule].map((m) => stage.addMover(m));
+      b.unyard = b.movers.gantry.map((m) => stage.addMover(m));
     }
     if (b.settled) stage.invalidateShadow();
   }
 
-  /** The gantry, the Mule on the stocks, the radar and the flag (hq_look.js); `record` the HQ's build record, null: not known. */
+  /** The gantry, the radar and the flag (hq_look.js); `record` the HQ's build record, null: not known. */
   function moveYard(b, s, dt, record) {
     const look = hqLook(record, b.look !== 'done');
-    for (const m of b.movers.new_mule) m.visible = look.mule;
     if (b.look !== 'done') return;
     if (look.works) { b.workT += dt; moving = true; }
     const du = gantryAt(b.workT);
@@ -390,6 +391,7 @@ export function createBaseView(stage, level, models, opts = {}) {
         const want = doors?.get(s.id);
         for (let i = 0; i < b.doors.length; i++) {
           const d = b.doors[i];
+          if (d.shut) continue;
           if (doors) d.wantOpen = want?.[i] ?? 0;
           turnDoor(d, dt);
           if (d.open !== d.wantOpen) moving = true;

@@ -1,7 +1,7 @@
-// Issue #131: the tank view draws tanks and wrecks through instanced pools. The draw objects do not grow with the
+// Issue #131: the tank view draws tanks through instanced pools. The draw objects do not grow with the
 // number of tanks; the casters hold the movers (on screen or not) and reach only the movers' shadow map, never the
 // main pass or the sun's cached map; the pools hold only what is in the render camera's frustum, at that camera's LOD;
-// wrecks carry the burnt look per instance, and soot rows are handed back.
+// soot rows are handed back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -118,23 +118,6 @@ test('LOD: chosen with the camera of the render itself, from the first frame on'
   view.dispose();
 });
 
-test('wrecks: burnt, no logo and no number per instance; scrap the same; removed again', () => {
-  const { view, drawn, x0, z0 } = setup('off');
-  view.setWrecks([{ id: 5, side: 1, kind: 'heavy', x: x0, z: z0, heading: 1, turret: 2 }, { id: 6, side: null, kind: 'heap', x: x0 + 10, z: z0, heading: 0 }]);
-  const wrecks = drawn().filter((m) => m.name.startsWith('wrecks'));
-  assert.equal(wrecks.reduce((n, m) => n + m.count, 0), 3, 'the heavy wreck: hull and top; the heap: one mesh');
-  for (const m of wrecks) {
-    const look = m.geometry.attributes.aTankLook.array, plate = m.geometry.attributes.aTankPlate.array;
-    assert.ok(look[1] > 0.5, 'char');
-    assert.equal(plate[0], -1, 'no number');
-    assert.equal(plate[1], 0, 'no logo');
-    assert.equal(plate[2], -1, 'no soot row');
-  }
-  view.setWrecks([]);
-  assert.equal(drawn().length, 0);
-  view.dispose();
-});
-
 test('soot rows: a live tank has its own (read only once it has soot), a tank that leaves hands it back', () => {
   const { view, units, drawn } = setup('off');
   const list = units(3);
@@ -198,15 +181,3 @@ test('draw objects with an lod3: one more pool per part, only for the kind that 
   assert.equal(count({ lod3: none }), base, 'declared nowhere: as without');
 });
 
-test('#257: a pushed wreck is drawn where it slides (sx, sz), not yet at its place', () => {
-  const { view, drawn, x0, z0 } = setup('off');
-  const w = { id: 5, side: 1, kind: 'heavy', x: x0, z: z0, heading: 1, turret: 2 };
-  const at = () => { const m = new THREE.Matrix4(); drawn().find((k) => k.name.startsWith('wrecks')).getMatrixAt(0, m); return m.elements[12]; };
-  view.setWrecks([w]);
-  const first = at();
-  view.setWrecks([{ ...w, x: x0 + 2, sx: x0 + 1, sz: z0 }]);
-  assert.ok(Math.abs(at() - first - 1) < 0.05, `${at() - first} m on`);
-  view.setWrecks([{ ...w, x: x0 + 2, sx: x0 + 2, sz: z0 }]);
-  assert.ok(Math.abs(at() - first - 2) < 0.05);
-  view.dispose();
-});

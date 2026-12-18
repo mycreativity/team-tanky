@@ -3,7 +3,7 @@
 //
 // The models (tools/blender/kit/power_buildings.py): assets/models/buildings/<id>/<id>_lod1.glb, _lod2.glb, _lod3.glb and <id>_lod1_mask.png. Nodes:
 //   base           the static caster
-//   door_build, door_repair   (Tank Works, lod1 and lod2) as the Workshop's roller doors, the same pivots and sizes
+//   door_build, door_repair   (Tank Works, lod1 and lod2) as the Workshop's roller doors, the same pivots and sizes (door_repair stays shut since #294)
 //   crane_bridge, crane_trolley (Tank Works, lod1 and lod2; at rest in lod3's base): flat in the file, moved by craneAt
 //   lights         the lit glass and the lamps: hidden while the building does not work. Draw it unlit (MeshBasicMaterial with vertexColors, hazed) so it reads as light
 //                  in the shade too; no shadow
@@ -62,10 +62,9 @@ export function craneAt(seconds) {
 /** The flag's swing about its pole, radians, at wall time `t` (the wind blows with or without power). */
 export const flagSwing = (t, seed = 0) => 0.16 * Math.sin(t * 0.9 + seed) + 0.07 * Math.sin(t * 2.3 + seed * 1.7);
 
-/** What the power building `id` ('plant' | 'tank_works') shows for structure `s` ({built, ruin, and from the power task (#234): `feeds`, how many buildings a
- * Plant feeds through a whole cable now, or `powered`, whether a Tank Works gets power}): `works` (the steam or smoke, the green lamp, the crane's
- * clock), `lights` (the lit glass), `flag`, and `drop` (metres the crane's trolley hangs lower). A Plant without a cable, or with a cut one, feeds
- * nobody and looks dead. Left out, both count as not working: a missing input shows. */
+/** What the power building `id` ('plant' | 'tank_works') shows for structure `s` ({built, ruin, and from the power task (#234): `feeds`, how many buildings of its
+ * side a Plant gives power now (power.js, a sum per side since #294), or `powered`, whether a Tank Works gets power}): `works` (the steam or smoke, the green lamp, the crane's
+ * clock), `lights` (the lit glass), `flag`, and `drop` (metres the crane's trolley hangs lower). A Plant that feeds nobody looks dead. Left out, both count as not working: a missing input shows. */
 export function powerLook(id, s) {
   const works = !s.ruin && (s.built ?? 1) >= 1 && (id === 'plant' ? s.feeds > 0 : s.powered === true);
   return { works, lights: works, flag: !s.ruin, drop: s.ruin ? RUIN_DROP : 0 };

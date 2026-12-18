@@ -2,7 +2,7 @@
 
 /** The drive-in: at an even speed to `brake`, standing at `still`. `from`: where it starts, in front of the turntable's middle (just outside the door). */
 export const DRIVE = { brake: 1600, still: 2200, from: 26.6, curve: 12.4, dip: 0.035 };
-/** The lift: down with an ease in, up with an ease out; the Mule's crane is 4.5 m high. */
+/** The lift: down with an ease in, up with an ease out; the crane is 4.5 m high. */
 export const LIFT = { down: 300, up: 450, depth: 4.7, bump: 0.02 };
 export const FADE_MS = 150; // reduced motion: one unit into the other
 export const GLIDE_MS = 250; // between two frames

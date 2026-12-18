@@ -600,15 +600,3 @@ test('an interface sound plays with the budget full of effects; dropped effects 
   assert.equal(audio.play('phrase'), true);
   assert.equal(audio.status().dropped, 1);
 });
-
-test('#257: wrecks pushed several times a second give one scraping sound at a time, not a pile of them', async () => {
-  const manifest = { sounds: [{ name: 'wreck_scrape', files: ['scrape.m4a'], bus: 'effects', gain: 1 }] };
-  const audio = await ready({ manifest });
-  audio.setListener(0, 0, 60);
-  const before = last.made.source ?? 0, count = () => (last.made.source ?? 0) - before;
-  const push = (...ids) => audio.onEvents(ids.map((wreck) => ({ type: 'wreckMoved', wreck, x: 0, z: 0 })));
-  for (let i = 0; i < 4; i++) { push(1, 2, 3); last.currentTime += 0.25; } // one second, three wrecks
-  assert.ok(count() >= 1 && count() <= 2, `${count()} sounds in a second`);
-  last.currentTime += 2; push(1);
-  assert.ok(count() >= 2, 'and again later');
-});

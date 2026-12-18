@@ -166,7 +166,7 @@ function buttons(root) {
     for (const [st, name] of STATES) specimen(row, button('kit-secondary', 'Small', st), name);
   }, true);
   pair(s, 'A control over the island ([Box], the side switch, an option)', (row) => {
-    for (const [st, name] of STATES) specimen(row, button('kit-control', 'Repair · 228', st), name);
+    for (const [st, name] of STATES) specimen(row, button('kit-control', 'Deploy', st), name);
   });
   pair(s, 'Icon tile (the menu button, close)', (row) => {
     for (const [st, name] of STATES) if (st !== 'is-selected' && st !== 'is-disabled') specimen(row, button('kit-icon', icon('menu'), st), name);
@@ -189,7 +189,7 @@ const units = (n, m) => [
   ...Array.from({ length: n }, (_, i) => ({ id: i + 1, side: 0, kind: i % 3 === 2 ? 'heavy' : 'light', hp: i === 1 ? 0 : 50 })),
   ...Array.from({ length: m }, (_, i) => ({ id: 20 + i, side: 1, kind: i % 2 ? 'heavy' : 'light', hp: 50 })),
 ];
-const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7, salvaged: 310000 }, { destroyed: 2, lost: 4, shots: 96, hits: 40, bought: 6, salvaged: 120000 }];
+const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7 }, { destroyed: 2, lost: 4, shots: 96, hits: 40, bought: 6 }];
 
 /** The match HUD in `box` with `args` for update(); returns the HUD. */
 function hudIn(box, args) {
@@ -234,7 +234,7 @@ function match(root) {
     controlsIn(box, side);
     hintIn(box, 'move');
     const bars = createHealthBars(box);
-    bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'repair' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 },
+    bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'ok' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 },
       // issue #169: ranks 1, 2 and 3 at full health (chevrons only), rank 2 damaged (bar and chevrons)
       { x: 300, y: 230, fill: 1, tone: 'ok', rank: 1, bar: false }, { x: 350, y: 230, fill: 1, tone: 'ok', rank: 2, bar: false }, { x: 400, y: 230, fill: 1, tone: 'ok', rank: 3, bar: false }, { x: 450, y: 230, fill: 0.4, tone: 'low', rank: 2, bar: true }, { x: 600, y: 150, fill: 0.7, tone: 'ok', wide: true }]);
     const edge = createEdgeMarkers({ onTap() {}, parent: box });
@@ -268,10 +268,9 @@ function match(root) {
     return { box: b, layer };
   };
   const hurt = (id, kind, extra = {}) => ({ id, side: 0, kind, hp: RULES[kind].hp * 0.4, ...extra });
-  ({ box } = actionsIn('Three Bisons selected, hurt: [Repair] with its price; [Box] held; no side switch (online)', 'dark', [hurt(1, 'heavy'), hurt(2, 'heavy'), hurt(3, 'heavy')], 500000));
+  ({ box } = actionsIn('Three Bisons selected, hurt; [Box] held; no side switch (online)', 'dark', [hurt(1, 'heavy'), hurt(2, 'heavy'), hurt(3, 'heavy')], 500000));
   box.querySelector('#select-box').dataset.held = '';
-  ({ box } = actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; [Box] held on the light ground; the sandbox\'s side switch', 'light',
-    [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true));
+  ({ box } = actionsIn('Two Jackals, hurt; [Box] held on the light ground; the sandbox\'s side switch', 'light', [hurt(1, 'light'), hurt(2, 'light')], 500000, '', null, true));
   box.querySelector('#select-box').dataset.held = '';
   const scorpion = (extra) => [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, reload: 0, ...extra }];
   actionsIn('A Scorpion packed: [Deploy] only (a tap on the ground drives it)', 'dark', scorpion({ deploy: 0 }), 500000);
@@ -280,7 +279,6 @@ function match(root) {
   actionsIn('A Scorpion reloading: "Auto · Reloading 12 s"', 'dark', scorpion({ deploy: 2, reload: 11.2 }), 500000);
   actionsIn('A Scorpion with only fast drivers in range: "Waiting: targets too fast"', 'light', scorpion({ deploy: 2, wait: 'fast' }), 500000);
   actionsIn('One veteran selected (issue #169): its rank\'s chevrons over "Bison #14 · Rank 3"', 'light', [{ id: 1, side: 0, kind: 'heavy', hp: RULES.heavy.hp, serial: 14, rank: 3 }], 500000);
-  actionsIn('A repair paused for want of money: the line in alert', 'dark', [hurt(1, 'light', { repair: { phase: 'in', k: 0 } })], 0);
 }
 
 function menus(root) {
@@ -303,10 +301,10 @@ function menus(root) {
     box.append(t);
   };
 
-  let box = stage(grid, 'HQ menu: ready, short of money, a queue count and build bar; buildings ready, short, locked; the tooltip with strong / weak against (sample table)', 'light');
-  menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: 'Building: Mule 40 % · Queue: 2', build: { hq: { queue: ['salvage', 'salvage'], left: RULES.buildTime.salvage * 0.6, ready: [] } }, levels: { hq: 1 } },
+  let box = stage(grid, 'HQ menu (#294: the build sheet): buildings ready, short, locked; the tooltip with strong / weak against (sample table)', 'light');
+  menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: '', levels: { hq: 1 } },
     { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'rocketTurret' ? 'workshop' : null) });
-  tip(box, 'unit:salvage', 470, 96);
+  tip(box, 'unit:light', 470, 96);
   box = stage(grid, 'HQ menu at the unit limit ("full") and a full build list ("Max"), on the dark ground', 'dark');
   menuIn(box, { money: 900000, rate: 2500, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
     { open: true, money: 900000, live: (k) => (k === 'workshop' ? 99 : 0), missing: () => null });

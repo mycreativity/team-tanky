@@ -187,11 +187,11 @@ test('the heads: the price range of each level', () => {
   assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 200K', '250K \u2013 450K']);
 });
 
-test('the places: number, name, level; the Mule is apart', () => {
+test('the places: number, name, level; no Mule place (#294)', () => {
   const v = view(st(row('buggy', 'heavy')), {}, unitTable());
   assert.deepEqual(v.places[1], { n: 2, kind: 'heavy', name: 'Bison', src: null, level: 3, selected: false, pulse: false });
   assert.equal(v.places[2].selected, true); // the first free place
-  assert.equal(v.mule.name, 'Mule');
+  assert.equal(v.mule, undefined);
 });
 
 test('without a connection a change says why and saves nothing; a look does not need it', () => {

@@ -28,13 +28,12 @@ import { STRUCTURE_ID } from '../src/sim/structures.js';
 const level = fixtureLevel();
 const nav = buildNavGrid(level);
 
-/** A match with only `tanks` ({id, side, kind, x, z}), the HQs far off, and the wrecks `wrecks` ([x, z]: a Jackal wreck each). */
-function setup({ seed = 1, tanks = [], wrecks = [] } = {}) {
+/** A match with only `tanks` ({id, side, kind, x, z, quiet}; quiet: it never fires), the HQs far off. */
+function setup({ seed = 1, tanks = [] } = {}) {
   const m = hqMatch(level, nav, { mode: 'duel', seed });
   m.money = [10000000, 10000000];
   hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000; // no HQ vision, no HQ in range
-  m.tanks = tanks.map((t) => createTank(t));
-  wrecks.forEach(([x, z], k) => m.wrecks.push({ id: 90000 + k, side: 1, kind: 'light', x, z, heading: 0, turret: 0 }));
+  m.tanks = tanks.map((t) => { const k = createTank(t); if (t.quiet) k.reload = 1e9; return k; });
   m.nextId = 1000;
   return m;
 }
@@ -52,21 +51,18 @@ const shotsOf = (events, id) => events.filter((e) => e.type === 'shot' && e.id =
 const BEETLE = { id: 1, side: 0, kind: 'mortar', x: 100, z: 140 };
 
 test('fires at what its side sees, not what it sees', () => {
-  const foe = { id: 2, side: 1, kind: 'salvage', x: 150, z: 140 }; // a Mule: no gun, it stays put
+  const foe = { id: 2, side: 1, kind: 'light', x: 150, z: 140, quiet: true }; // a Jackal that never fires (the Mule of before is gone, #294)
   const spotter = { id: 9, side: 0, kind: 'buggy', x: 160, z: 150 };
-  const m = setup({ tanks: [BEETLE, foe, spotter], wrecks: [[144, 140]] });
+  const m = setup({ tanks: [BEETLE, foe, spotter] });
   const shots = shotsOf(run(m, 6), 1);
-  assert.ok(shots.length >= 1, 'the Beetle lobs over the wreck');
+  assert.ok(shots.length >= 1, 'the Beetle lobs at what the Hare sees');
   assert.equal(shots[0].target, 2);
   assert.equal(shots[0].lob, true);
   assert.equal(m.shells.length === 0 || m.shells.every((s) => s.shooter !== 1 || s.lob === true), true);
-  // A direct-fire gun with the range for it (a Bison, 55 m) in the Beetle's place: the wreck blocks its line, no shot.
-  const d = setup({ tanks: [{ ...BEETLE, kind: 'heavy' }, foe, spotter], wrecks: [[144, 140]] });
-  assert.equal(shotsOf(run(d, 6), 1).length, 0);
 });
 
 test('without a spotter it does not fire beyond its own vision', () => {
-  const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'salvage', x: 155, z: 140 }] }); // a clear line, but 55 m is beyond its 40 m vision
+  const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'mortar', x: 155, z: 140, quiet: true }] }); // a clear line, but 55 m is beyond its 40 m vision (and the quiet enemy Beetle's)
   assert.equal(shotsOf(run(m, 6), 1).length, 0);
 });
 
@@ -102,8 +98,8 @@ test('a building out of sight now is no target', () => {
 });
 
 test('a shot reveals it for revealTime', () => {
-  // An enemy Mule 55 m off (its vision is 45 m), a side-0 Hare spotting it from 80 m (beyond its reach).
-  const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'salvage', x: 155, z: 140 }, { id: 9, side: 0, kind: 'buggy', x: 155, z: 220 }] });
+  // An enemy Beetle 55 m off (its vision is 40 m), a side-0 Hare spotting it from 80 m (beyond its reach).
+  const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'mortar', x: 155, z: 140, quiet: true }, { id: 9, side: 0, kind: 'buggy', x: 155, z: 220 }] });
   const beetle = byId(m, 1);
   assert.equal(seesTank(m, 1, beetle), false);
   let shot = null;
@@ -139,7 +135,7 @@ import { hqMatch, hqOf } from './helpers/hq.js';
 
 test('the lob flag travels: full state, snap, shot event; an 11-field tuple is not a lob; protocol 6 or later', () => {
   assert.ok(PROTOCOL_VERSION >= 6); // 6 brought the lob flag
-  const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'salvage', x: 150, z: 140 }, { id: 9, side: 0, kind: 'buggy', x: 160, z: 150 }] });
+  const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'light', x: 150, z: 140, quiet: true }, { id: 9, side: 0, kind: 'buggy', x: 160, z: 150 }] });
   const events = run(m, 6);
   const shot = shotsOf(events, 1)[0];
   assert.ok(shot && shot.lob === true, 'the sim made a lob shot');

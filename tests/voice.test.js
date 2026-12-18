@@ -195,13 +195,3 @@ test('review: reset drops the old match\'s waiting warning, cooldowns and busy l
   advance(10000);
   assert.ok(!played.some((n) => n.startsWith('vo_lose_')), 'the old warning never speaks');
 });
-
-test('issue #236: a Mule that waits for money says "funds low"; waiting for power says nothing new', () => {
-  const r = rig();
-  r.voice.onEvents([{ type: 'jobWaits', side: ME, id: 4, kind: 'workshop', reason: 'money' }], ME);
-  assert.equal(r.played.length, 1);
-  assert.ok(MOMENTS.funds_low.lines.includes(r.played[0]));
-  const q = rig();
-  q.voice.onEvents([{ type: 'jobWaits', side: ME, id: 4, kind: 'workshop', reason: 'power' }, { type: 'cableCut', side: ME, id: 1 }], ME);
-  assert.equal(q.played.length, 0);
-});

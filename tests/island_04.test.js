@@ -17,7 +17,6 @@ import { checkLevel } from '../src/world/level_check.js';
 import { createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
 import { baseOf, createMatch } from '../src/sim/match.js';
 import { findNavPath } from '../src/sim/navpath.js';
-import { context, checkLayout } from '../tools/scrap_layout.mjs';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
@@ -47,7 +46,7 @@ async function island() {
   }
   return cached;
 }
-/** The level as the server loads it: with its scrap. */
+/** The level as the server loads it. */
 async function real() {
   const r = await loadLevelFromDisk(new URL('..', import.meta.url).pathname, NAME), level = r.level ?? r;
   return { level, nav: buildNavGrid(level) };
@@ -152,7 +151,7 @@ test('island_04: a tank drives from base to base and back over each road alone',
 });
 
 test('island_04: both sides have about as many spots to build on (within 10 %)', async () => {
-  const { level, nav } = await real(); // the scrap takes building room too
+  const { level, nav } = await real();
   const m = createMatch(level, nav, { mode: 'duel', seed: 1 });
   for (const kind of ['workshop', 'gunTurret']) {
     const n = [0, 1].map((s) => spotsOf(m, s, kind).length);
@@ -234,10 +233,4 @@ test('island_04: the shore map: the sea reads as sea, the oasis, the pools and t
   const s = level.shore, at = (x, z) => s.data[Math.round((z - level.minZ) / s.cell) * s.nx + Math.round((x - level.minX) / s.cell)];
   for (const [x, z] of [[8, 8], [530, 160], [270, 322]]) assert.ok(at(x, z) < 128, `(${x}, ${z}) is sea`);
   for (const p of [OASIS, ...POOLS, { x: 298, z: 138 }]) assert.ok(at(p.x, p.z) >= 128, `(${p.x}, ${p.z}) is land`);
-});
-
-test('island_04: the first scrap layout is fair by tools/scrap_layout.mjs', async () => {
-  const { level } = await real();
-  assert.ok(level.scrap.length >= 12);
-  assert.deepEqual(checkLayout(context(level), level.scrap).problems, []);
 });

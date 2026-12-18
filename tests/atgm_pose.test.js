@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { ARM_UP, HINGE, KNUCKLE, KICK, STEPS, WRECK_UNFOLD, atgmPose, emptyPose, kickOf, knuckleAt } from '../src/render/atgm_pose.js';
+import { ARM_UP, HINGE, KNUCKLE, KICK, STEPS, atgmPose, emptyPose, kickOf, knuckleAt } from '../src/render/atgm_pose.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
 
 const kit = readFileSync(new URL('../tools/blender/kit/atgm.py', import.meta.url), 'utf8');
@@ -47,12 +47,10 @@ test('in order and without a jump: the launcher turns only once the arm is up', 
   }
 });
 
-test('a launch nods the launcher once it is ready, never while it moves; a wreck has the arm half up', () => {
+test('a launch nods the launcher once it is ready, never while it moves', () => {
   near(kickOf(undefined), 0, 'none'); near(kickOf(KICK.rise), 1, 'full'); near(kickOf(KICK.time), 0, 'over');
   near(atgmPose({ unfold: 1, sinceLaunch: KICK.rise }).turret.z, KICK.nod, 'nod');
   near(atgmPose({ unfold: 0.95, sinceLaunch: KICK.rise }).turret.z, 0, 'not ready');
-  const w = atgmPose({ unfold: WRECK_UNFOLD });
-  assert.ok(w.arm.z < -0.3 * ARM_UP && w.arm.z > -0.7 * ARM_UP, `wreck arm ${deg(w.arm.z)}`);
 });
 
 test('every level has the nodes the pose moves, at the kit\'s pivots', () => {

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { KINDS, isIndirect, levelOf, weaponOf } from '../src/sim/kinds.js';
-import { RULES, damageFactor, pushesAll } from '../src/sim/rules.js';
+import { RULES, damageFactor } from '../src/sim/rules.js';
 import { UNIT_NAMES } from '../src/ui/names.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -17,12 +17,12 @@ import { giveBuilding, hqMatch, hqOf } from './helpers/hq.js';
 const level = fixtureLevel();
 const nav = buildNavGrid(level);
 
-function setup({ seed = 1, tanks = [], wrecks = [] } = {}) {
+function setup({ seed = 1, tanks = [] } = {}) {
   const m = hqMatch(level, nav, { mode: 'duel', seed });
   m.money = [10000000, 10000000];
   hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000; // no HQ vision, no HQ in range
   m.tanks = tanks.map((t) => createTank(t));
-  wrecks.forEach(([x, z], k) => m.wrecks.push({ id: 90000 + k, side: 1, kind: 'light', x, z, heading: 0, turret: 0 }));
+  for (const t of m.tanks) if (t.id === 2 && tanks.find((k) => k.id === 2)?.quiet) t.reload = 1e9; // a target that never fires
   m.nextId = 1000;
   return m;
 }
@@ -46,8 +46,8 @@ test('the Heron and the Rhino: the kinds and numbers of the spec', () => {
   assert.deepEqual([RULES.cost.howitzer, RULES.buildTime.howitzer, h.hp, h.range, h.minRange, h.damage, h.reload, h.splash, h.splashShare, RULES.vision.howitzer, h.turretRate, h.speedFactor, h.moveFire, h.revealTime],
     [200000, 14, 160, 95, 30, 60, 7, 4, 0.5, 35, 0.6, 0.7, 0.5, 6]);
   const r = RULES.breaker;
-  assert.deepEqual([RULES.cost.breaker, RULES.buildTime.breaker, r.hp, r.range, r.damage, r.reload, r.splash, r.splashShare, RULES.vision.breaker, r.speedFactor, r.repairRate],
-    [400000, 22, 600, 20, 60, 3.5, 2, 0.3, 45, 0.6, 12]);
+  assert.deepEqual([RULES.cost.breaker, RULES.buildTime.breaker, r.hp, r.range, r.damage, r.reload, r.splash, r.splashShare, RULES.vision.breaker, r.speedFactor],
+    [400000, 22, 600, 20, 60, 3.5, 2, 0.3, 45, 0.6]);
   assert.deepEqual(RULES.damageTable.demo, { light: 0.25, medium: 0.4, heavy: 1, building: 2.5 });
   assert.ok(r.speedFactor < RULES.heavy.speedFactor && h.speedFactor < RULES.heavy.speedFactor, 'both slower than the Bison');
 });
@@ -71,11 +71,11 @@ test('bought only at the Tank Works: the Heron at level 1, the Rhino at level 2;
 });
 
 test('the Heron fires at what its side sees from 30 to 95 m, also over cover, never closer', () => {
-  const foe = { id: 2, side: 1, kind: 'salvage', x: 170, z: 140 }; // a Mule: no gun, it stays put
+  const foe = { id: 2, side: 1, kind: 'light', x: 170, z: 140, quiet: true }; // a Jackal that never fires (the Mule of before is gone, #294)
   const spotter = { id: 9, side: 0, kind: 'buggy', x: 175, z: 150 };
-  const m = setup({ tanks: [HERON, foe, spotter], wrecks: [[150, 140]] });
+  const m = setup({ tanks: [HERON, foe, spotter] });
   const shots = shotsOf(run(m, 12), 1);
-  assert.ok(shots.length >= 1, 'it fires at 70 m over the wreck at what the Hare sees');
+  assert.ok(shots.length >= 1, 'it fires at 70 m at what the Hare sees');
   assert.equal(shots[0].lob, true);
   assert.equal(shots[0].target, 2);
   assert.ok(shots[0].arc > 0 && shots[0].arc < 0.3 * 70, 'a low arc, flatter than the Beetle\'s');
@@ -88,7 +88,7 @@ test('the Heron fires at what its side sees from 30 to 95 m, also over cover, ne
     stepMatch(far);
     for (const e of drainEvents(far)) if (e.type === 'shot' && e.id === 1) assert.ok(Math.hypot(target.x - heron.x, target.z - heron.z) <= RULES.howitzer.range + 0.5, 'nothing beyond 95 m');
   }
-  const close = setup({ tanks: [HERON, { id: 2, side: 1, kind: 'salvage', x: 100 + RULES.howitzer.minRange - 4, z: 140 }] });
+  const close = setup({ tanks: [HERON, { id: 2, side: 1, kind: 'light', x: 100 + RULES.howitzer.minRange - 4, z: 140, quiet: true }] });
   assert.equal(shotsOf(run(close, 10), 1).length, 0, 'not by itself inside 30 m');
   assert.ok(orderAttack(close, 0, [1], 2).ok);
   assert.equal(shotsOf(run(close, 10), 1).length, 0, 'not on an order either');
@@ -132,13 +132,11 @@ test('the Rhino breaks a Badger in three shells and an HQ in ten; it does a quar
   assert.ok(Math.abs(hp0 - t.hp - RULES.breaker.damage * 0.25) < 1e-9, `${hp0 - t.hp}`);
 });
 
-test('the Rhino cannot hit a flying unit; it fells pines and pushes every wreck aside', () => {
+test('the Rhino cannot hit a flying unit; it fells pines', () => {
   assert.equal(canHitAir('breaker'), false);
   assert.equal(canHitAir('heavy'), true);
   assert.equal(canHitAir('howitzer'), false, 'an indirect gun cannot either');
   assert.equal(KINDS.breaker.fells, true);
-  assert.equal(pushesAll('breaker'), true);
-  assert.equal(pushesAll('howitzer'), false);
 });
 
 test('fog: a Heron fires at an enemy building only while its side sees it, never at one seen once and now out of sight', () => {

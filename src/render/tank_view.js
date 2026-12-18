@@ -1,11 +1,11 @@
-// The tanks on the island, their wrecks, and the marks the player's orders leave on the
+// The tanks on the island, and the marks the player's orders leave on the
 // ground: selection rings, route lines, destination rings and the ring at a tapped point.
 //
-// Models (tools/blender/kit/tanks.py): both sides drive units/<id>/<id>_lod1 (light, heavy, salvage),
+// Models (tools/blender/kit/tanks.py): both sides drive units/<id>/<id>_lod1 (light, heavy, ...),
 // each a near and a _far GLB with the nodes hull > turret > gun (the muzzle empty is not kept by
 // loadKitModel; shells will need it). The gun does not move on its own yet, so it is merged into
 // the turret's geometry. Tanks are drawn instanced (issue #131, "Pools" in createTankView): one InstancedMesh per kind,
-// side, look (live or wreck), LOD level and part, so the draw calls do not grow with the number of tanks. Each tank
+// side, LOD level and part, so the draw calls do not grow with the number of tanks. Each tank
 // shows the near model within LOD_DISTANCE (300 m, the props' distance) of the camera and the far model beyond (three's
 // LOD rule, tank_instances.js lodLevel); their boxes match (tanks_kit.test.js), so the switch does
 // not jump. The switch can be set (setLodDistance, #117: main.js sets props_layout.js tankLodDistanceFor, 300 m
@@ -16,16 +16,16 @@
 //
 // Paint (src/ui/sides.js paintOf, issue #111): a unit's paint belongs to its kind, not its side. The models carry
 // a neutral paint, marked by _part (tanks.py: 0 hull, 2 turret, 3 gun), which the shader multiplies by the kind's
-// paint (the CAMO_KINDS: the side's camo scheme; the Mule olive, the Hare galvanised steel; the buildings a neutral
+// paint (the CAMO_KINDS: the side's camo scheme; the Hare galvanised steel; the buildings a neutral
 // olive concrete); _part 4 (stowage, racks) by FITTINGS (canvas khaki, every side), _part 6 (the Hare's pennant, the
 // base's flag) by the side's logo colour (SIDES accent).
 // Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) and the structures use
 // this material too (kind null: the building paint).
 // Mask (tools/blender/kit/paint_mask.py, assets/models/units/<id>/<id>_lod1_mask.png, TEXCOORD_0): on the
 // painted parts R picks the tone (0 the paint, 128 the second, 255 the third tone), G darkens or
-// lightens the markings (seams, grilles, chevrons; below HAZARD_G nearly black: the Mule crane's hazard
+// lightens the markings (seams, grilles, chevrons; below HAZARD_G nearly black: hazard
 // stripes), B wears the paint towards bare steel; all under the mud, soot, char and memory looks. The
-// CAMO_KINDS have camo bands in R, the Mule its load bed (128) and crane (255); the Hare and the buildings keep R 0.
+// CAMO_KINDS have camo bands in R; the Hare and the buildings keep R 0.
 // A model without a mask (uHasMask 0) the plain paint. The camo kinds' three tones are the level's
 // (Task 12b, camo_tones.js: the side's scheme leaning a little towards the level's ground, with a contrast
 // floor), set by createTankView through setCamoTones into one uniform set per side that every camo material
@@ -36,14 +36,14 @@
 //   u 0..2, v 0..1  a tactical number plate (issue #111: on the roof and the sides): the unit's two-digit number
 //                   (plateNumber: 10..99) as a large off-white stencil (STENCIL) over the plain paint, from the digit
 //                   atlas (assets/models/units/_shared/digits_lod1.png, paint_mask.py bake_digits; loadTankDigits, once, shared);
-//                   slot 0 the tens, slot 1 the ones. uNumber -1 (wrecks, no serial, no atlas): none
+//                   slot 0 the tens, slot 1 the ones. uNumber -1 (no serial, no atlas): none
 //   u 4..5, v 0..1  a logo plate (issue #111: on the roof and the turret's or hull's sides, a painted part): the
 //                   side's logo (src/ui/logos.js), its emblem from the emblem atlas (assets/models/units/_shared/emblems.png,
 //                   6 x 4 cells: R the ink, G the keyline area; tools/images/emblem_atlas.py; loadTankEmblems) in
 //                   the logo colour, a keyline round it, and the plate discarded round the keyline: a decal over
 //                   the face's own camo (the mask under a logo plate is the camo of its place). The logo is one
 //                   uniform set per side (setSideLogo; #124 sets a player's own). The shape tells the sides
-//                   apart for colour-blind players. Wrecks, and no atlas: the plate is discarded. A plate whose UVs show
+//                   apart for colour-blind players. Without an atlas the plate is discarded. A plate whose UVs show
 //                   mirrored on screen (the sign of their screen-space derivatives) is read mirrored back, so an emblem never
 //                   reads the wrong way round, on either side of a unit or a flag
 // Looks (#275, setSideLooks; a journey battle's `full.looks`, src/render/battle_looks.js): a side that wears a player's look takes
@@ -51,7 +51,7 @@
 //     CAMO_KINDS by their mask; the other kinds and the buildings (whose masks have no camo bands) wear the same tones in a soft
 //     three-tone pattern in their own frame (lookPattern, LOOK_SPLIT: the same 45 / 35 / 20 shares) on their base zone (mask R 0) and on
 //     the grey roof sheets of the buildings (marked metal facing up, LOOK_ROOF_*):
-//     the Mule's load bed and crane, the Hare's number board keep their colours;
+//     the Hare's number board keeps its colours;
 //   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on the logo plates that face up (the roof, the deck)
 //     and on the flags (uStickerAll), and as a one-colour mark in STICKER_INK on the plates on the sides.
 //   Uniforms only, in the one 'tank' program: no draw call and no program more. A side without a look is drawn exactly as before.
@@ -83,39 +83,19 @@
 // has an attack target, the target wears an amber ring: solid while the tank sees it, dashed
 // (ATTACK_RING.dashes arcs) while it does not (`sight` false: it turns its turret but holds
 // fire; line of sight, polish task 18). A soft dark contact
-// blob under every tank and wreck (as under the props) keeps it on the ground when the live
+// blob under every tank (as under the props) keeps it on the ground when the live
 // shadows fade at wide zoom.
 //
-// Wrecks (setWrecks, from match.wrecks or a snapshot): a tank that is destroyed leaves the
-// units (update drops it) and its wreck appears in the same place: the same model with the
-// char on (uChar: cool soot black, ash grey on top, small rust spots, a little old paint), sunk WRECK.sink
-// into the ground, tilted a few degrees and with the turret at its last angle knocked askew.
-// Neutral scrap (side null, kind heap | car | bars; wreck records like any other, assets/models/scrap_<kind>.glb) is drawn the
-// same way with the same burnt look: one mesh as the hull, no turret, sunk SCRAP_SINK into the ground; lifted and towed like a wreck.
-// A wreck being picked up (tow.lift 0..1, salvage.js: the sim moves it from where it lay to the tow point) is the same
-// mesh: the jib lowers over the first LIFT_LAG of the lift, the cable runs from the hook at once, the wreck rises up to
-// LIFT_RISE m (a sine over the lift) and turns from its lying tilt to the tow tilt, so nothing jumps. A tank wholly
-// inside a base door (unit.exit.hid bit 1) is not drawn, nor its load (bit 2).
-// A wreck in tow (a salvage tank's unit.tow {id, side, kind, x, z, heading, turret, lift}) is drawn the same way
-// at the sim's trailer pose (towedPose; it lags the tank in turns), its front lifted TOW_LIFT, reposed
-// every frame, and removed when the tank loses the tow or dies (the sim then lists the dropped wreck
-// in setWrecks). While a salvage tank tows, its jib (the gun node, a mesh of its own on that kind only)
-// pitches down TOW_JIB and one thin dark cable (a shared unit cylinder, scaled and turned each frame
-// with reused vectors) runs from the hook (the muzzle, HOOK in the jib's frame) to the wreck's front.
-// It is posed once and stays for the whole match; it casts into the movers' map like a tank
-// when in view. Its smoke is combat_view.js's.
+// A destroyed unit leaves nothing (issue #294): update drops it; its explosion and scorch mark are combat_view.js's. A tank wholly
+// inside a base door (unit.exit.hid bit 1) is not drawn.
 //
 // The Scorpion (story 01, tank_artillery): its `gun` node is the launcher pod, a mesh of its own pitching about its rear end, and
 // its four leg_* nodes are meshes on the hull turning about the length axis at their hinges; both follow the unit's `unfold`
-// (artillery_pose.js: legs out first, then the pod up). A missing `unfold` (an older page, a wreck) is packed.
-//
-// The Mule (#241, kind salvage): its two robot arms and its cable reel move while it builds or lays cable (mule_pose.js says when and how, mule_view.js
-// draws them); at rest they are part of the hull's geometry, so it costs three draws as before. Its jib comes down for a tow only once the crane has swung past
-// the cab and the arms (jibRoom). `welds` lists the torches that burn, for combat_view.js's sparks.
+// (artillery_pose.js: legs out first, then the pod up). A missing `unfold` (an older page) is packed.
 //
 // The Heron and the Rhino (#179 howitzer, #180 breaker): their turret, gun, barrel and the hull's moving pieces (the Heron's travel lock and spade,
 // the Rhino's ram and its cylinders) are meshes of their own, posed by unit_rigs.js from what the page sees of the unit (its movement, its shots,
-// pushed wrecks and felled pines near it). A Heron's shot does not dip it as a Beetle's does: its barrel recoils and the hull rocks on the spade.
+// felled pines near it). A Heron's shot does not dip it as a Beetle's does: its barrel recoils and the hull rocks on the spade.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -123,16 +103,13 @@ import { applyHaze, LIVE_SHADOW_GLSL } from './stage.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from './props_layout.js';
 import { groundColorsOf, TERRAIN_GLSL } from './terrain_view.js';
-import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
+import { tankPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
-import { WRECK_UNFOLD, atgmPose, emptyPose as emptyAtgmPose } from './atgm_pose.js';
-import { isUpgraded, jibRoom } from './mule_pose.js';
-import { buildMule, muleGeometries, muleParts, poseMule, showUpgrade } from './mule_view.js';
-import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, rigWreckMoved, stepRig } from './unit_rigs.js';
+import { atgmPose, emptyPose as emptyAtgmPose } from './atgm_pose.js';
+import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, stepRig } from './unit_rigs.js';
 import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { buildUav, poseUav, uavGeometries, uavParts } from './uav_view.js';
-import { WRECK_ABOARD, WRECK_UNFOLD as UAV_WRECK_UNFOLD } from './uav_pose.js';
-import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } from '../world/level.js';
+import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
@@ -146,7 +123,6 @@ import { progress, track } from '../level/loading.js';
 import { createSlots, createPack, lodLevel, lodLevels, createCasterSelect } from './tank_instances.js';
 import { TANK_SHADOW_CAP } from './quality.js';
 
-export { towedPose };
 export const KINDS = UNIT_KINDS;
 const NEUTRAL = '#ececec'; // the placeholder boxes' paint (tinted by the side, as the models')
 const TRACK_COLOR = '#3b3631';
@@ -158,20 +134,10 @@ const SKY_FADE_HEIGHT = 6; // as props_view.js
 // Painted steel: a little wrap (the hull's soft rounding), the vertex colours lifted as the
 // props' are for the calibrated sun, the sky's blue mostly kept on the shade side.
 const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.75 };
-// Wrecks: soot and burnt-off rust colours (linear albedo, over the vertex colours), how far the
-// hull sinks into the ground (m), its tilt (rad, roll and pitch, either way by the wreck's
-// id), the turret knocked askew (rad), the contact blob's darkness.
-// Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
-const SCRAP_CHAR = 0.55; // how much of the burnt-out look scrap gets: sooty, but the rust still shows
-const SCRAP_SINK = 0.1; // metres a scrap item sinks into the ground (a wreck's hull: WRECK.sink)
-const TOW_LIFT = 0.105; // rad (6 degrees): a towed wreck's front end is lifted by the hook
-const LIFT_RISE = 1.1; // metres a wreck rises while the crane swings it
-const LIFT_LAG = 0.15; // the share of the lift the hook takes to come down (as salvage.js)
-const TOW_JIB = 0.35; // rad: the jib pitches down this much while towing
-const POD_KINDS = new Set(['salvage', 'artillery']); // kinds whose `gun` node is a mesh of its own (the salvage jib, the Scorpion's pod)
-const HOOK = { fwd: 2.95, up: 1.35 }; // the hook (muzzle) from the jib's pivot, tanks.py SPECS tank_salvage barrel and rise
-const CABLE = { radius: 0.08, colour: 0x1c1b1a }; // metres, sRGB
-const WRECK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055'], rustShare: '0.25', ash: ['0.16', '0.155', '0.15'], ashShare: '0.35', sink: 0.28, roll: 0.06, pitch: 0.035, turretTilt: 0.07, blob: 0.62 };
+// The burnt-out look (uChar; the ruins of base_view.js and structure_view.js): soot and burnt-off rust colours (linear albedo,
+// over the vertex colours) and the ash on the top faces. Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
+const POD_KINDS = new Set(['artillery']); // kinds whose `gun` node is a mesh of its own (the Scorpion's pod)
+const CHAR_LOOK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055'], rustShare: '0.25', ash: ['0.16', '0.155', '0.15'], ashShare: '0.35' };
 
 // Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
 const MARK = SELECT_COLOR; // story 19: one yellow for every selection and route mark
@@ -198,16 +164,16 @@ const BLOB_FADE_S = 0.6;
 // ---------------------------------------------------------------------------
 // Models
 
-// metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
-export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 4.75, W: 2.0, H: 1.0, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
+// metres: stand-in boxes (hull length, width and height, gun length) and the size fallback
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 4.75, W: 2.0, H: 1.0, gun: 1.8 }, uav: { L: 7.5, W: 2.5, H: 2.4, gun: 1.0 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead) The Kestrel (#263): its truck, bumper to hitch
 
-/** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3), and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
+/** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3). */
 export function tankModelNames(lod3 = LOD3) {
-  return [...KINDS.flatMap((k) => matchModelNames(UNITS, k, lod3)), ...SCRAP_KINDS.map((k) => `scrap_${k}`)];
+  return KINDS.flatMap((k) => matchModelNames(UNITS, k, lod3));
 }
 
 /** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `units/<id>/<id>_lod1_mask` for the kinds with one. */
-const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm',
+const MASKED_KINDS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm',
   'uav', // the Kestrel (#263)
 ];
 export function tankMaskNames() {
@@ -287,10 +253,10 @@ export async function loadTankEmblems(load = trackedLoad) {
   }
 }
 
-/** The number on a unit's plates: its serial (already the shown number, src/sim/unit_numbers.js: 10..99, offset per match) kept to 10..99; -1 for none (no serial, a wreck). */
-export function plateNumber(unit, burnt = false) {
+/** The number on a unit's plates: its serial (already the shown number, src/sim/unit_numbers.js: 10..99, offset per match) kept to 10..99; -1 for none (no serial). */
+export function plateNumber(unit) {
   const n = shownNumber(unit?.serial);
-  return burnt || !n ? -1 : n;
+  return n || -1;
 }
 /**
  * Loads the masks `names` (tankMaskNames): Map(name -> THREE.Texture|null). Data, not colour:
@@ -316,20 +282,6 @@ export async function loadTankMasks(names = tankMaskNames(), load = trackedLoad)
   return new Map(names.map((n, i) => [n, textures[i]]));
 }
 
-/** A scrap model's drawing parts: its one mesh `scrap` as the hull, no turret (`top` null); a box of the kind's size when the model is missing. */
-function scrapParts(model, kind) {
-  let g = model?.parts.find((p) => p.name === 'scrap')?.geometry;
-  if (!g) {
-    console.warn(`tanks: model scrap_${kind} is not available; scrap ${kind} is drawn as a box`);
-    const r = bodyRadiusOf(kind);
-    g = new THREE.BoxGeometry(r * 1.6, r * 0.7, r * 1.2).toNonIndexed().translate(0, r * 0.35, 0);
-    const n = g.getAttribute('position').count;
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.45), 3));
-    g.setAttribute('_part', new THREE.BufferAttribute(new Float32Array(n).fill(5), 1));
-  }
-  return { hull: g, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null };
-}
-
 /** Box stand-in in the model format of loadKitModel: hull (with tracks), turret, gun. */
 function placeholderModel(kind) {
   const { L, W } = HULL_DIMS[kind] ?? HULL_DIMS.light;
@@ -352,7 +304,7 @@ function placeholderModel(kind) {
   ]);
   const ty = 0.5 + hullH, tr = W * 0.32;
   const turret = box(tr * 2.2, 0.9, tr * 2, 0, 0.45, 0, colour, 2);
-  const gunL = HULL_DIMS[kind].gun; // the salvage tank's jib
+  const gunL = HULL_DIMS[kind].gun;
   const gun = box(gunL, 0.3, 0.3, gunL / 2, 0, 0, colour, 3);
   for (const g of [hull, turret, gun]) g.computeBoundingSphere();
   const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
@@ -377,12 +329,12 @@ function tankParts(model, jib = false, kind = null) {
   const aa = airDefenceParts(model); // the Mantis (#246): its trailer, launcher, radar and legs are its own pieces, posed by airdefence_view.js
   if (aa) {
     const hull = model.parts.find((p) => p.name === 'hull');
-    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], mule: null, aa };
+    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], aa };
   }
   const uav = uavParts(model); // the Kestrel (#263): its two launch banks and the four drones in them, posed by uav_view.js
   if (uav) {
     const hull = model.parts.find((p) => p.name === 'hull');
-    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], mule: null, uav };
+    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], uav };
   }
   const rig = RIG_KINDS.has(kind) ? rigParts(model, kind) : null; // the Heron's and the Rhino's gun, barrel and hull pieces on their own (unit_rigs.js)
   const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, at: new THREE.Vector3().setFromMatrixPosition(p.matrix) })); // the Scorpion's (story 01)
@@ -392,13 +344,12 @@ function tankParts(model, jib = false, kind = null) {
   const turretAt = new THREE.Vector3().setFromMatrixPosition(turret.matrix);
   const gunAt = new THREE.Vector3().setFromMatrixPosition(gun.matrix).sub(turretAt);
   const gunGeometry = gun.geometry.clone().translate(gunAt.x, gunAt.y, gunAt.z);
-  const top = jib || rig ? turret.geometry : mergeGeometries([turret.geometry, gunGeometry]); // the salvage kind's jib pitches: its own mesh
+  const top = jib || rig ? turret.geometry : mergeGeometries([turret.geometry, gunGeometry]); // the Scorpion's pod pitches: its own mesh
   gunGeometry.dispose();
   if (!top) return null;
   top.computeBoundingSphere();
-  const mule = jib ? muleParts(model, turretAt) : null; // the Mule's arms and reel (#241): merged into the hull while they rest
   const armPart = find('arm'), arm = armPart ? { geometry: armPart.geometry, at: new THREE.Vector3().setFromMatrixPosition(armPart.matrix) } : null; // the Viper's (#262)
-  return { hull: mule ? mule.rest.geometry : hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null, legs, mule, rig, arm };
+  return { hull: hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null, legs, rig, arm };
 }
 
 /** Hull length and width (x and z extent of the hull mesh, tracks included). */
@@ -489,7 +440,7 @@ const TANK_VERTEX_MAIN = /* glsl */ `
 // The mask (Task 8): R's two smoothsteps (around 0.25 and 0.75: zone values 0, 0.5, 1), G's
 // darkest and lightest factor (0.5 = none), the bare steel B wears towards (linear, a multiplier
 // of the neutral vertex paint as the kind's paint is: tanks.py's check #b4b2aa) and how far.
-// HAZARD_G: below the first value G goes to the near black of the second (the Mule's hazard stripes, #111;
+// HAZARD_G: below the first value G goes to the near black of the second (hazard stripes, #111;
 // every other marking is above it: paint_mask.py SLAT_G 52 is the darkest).
 const CAMO_EDGE = ['0.15', '0.35', '0.65', '0.85'];
 const MARK_RANGE = ['0.8', '1.15'];
@@ -512,12 +463,12 @@ uniform float uHasMask;  // 0: no mask (bases, structures, kinds without one): t
 uniform vec3 uCamo1, uCamo2; // the second and third tone by the mask's R (a camo kind: its side's scheme) (linear)
 varying vec2 vTankUv;
 uniform sampler2D uDigits; // the unit numbers' digit atlas (digits_lod1.png: 0-9 left to right)
-varying vec4 vTankLook;    // char (0 a live tank, 1 a burnt-out wreck), fade (fog of war: 1 shown, below 1 an enemy fading in,
+varying vec4 vTankLook;    // char (0 a live tank, 1 a burnt-out ruin), fade (fog of war: 1 shown, below 1 an enemy fading in,
                            // a dither, no blending), memory (story 14: 1 a remembered enemy under the fog), plate number (-1 none)
-varying vec2 vTankPlateOn; // logo on (0: a wreck), soot row (-1: none)
+varying vec2 vTankPlateOn; // logo on (0 or 1), soot row (-1: none)
 uniform sampler2D uEmblems; // the emblem atlas (emblems.png: R ink, G keyline area; cells row by row from the top)
 uniform float uEmblem;      // the side's emblem cell (logos.js EMBLEMS; resolveLogo always gives one)
-uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded (a wreck: vTankPlateOn.x 0)
+uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
 uniform float uSticker;     // a look's full-colour cell in the stickers' atlas (then uEmblem is its one-colour mark there); -1: none
 uniform float uStickerAll;  // 1: every plate of this material in full colour (a flag), else only those that face up
@@ -658,10 +609,10 @@ const TANK_LIGHT = /* glsl */ `
     float n1 = wNoise(vTankP * 2.5);
     float n2 = wNoise(vTankP * 0.9 + 7.0);
     float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 soot = vec3(${WRECK.soot.join(', ')}) * (0.75 + 0.5 * n1);
-    vec3 rust = vec3(${WRECK.rust.join(', ')}) * (0.8 + 0.4 * n1);
-    vec3 burnt = mix(soot, rust, smoothstep(0.62, 0.8, n2) * ${WRECK.rustShare});
-    burnt = mix(burnt, vec3(${WRECK.ash.join(', ')}) * (0.8 + 0.4 * n2), smoothstep(0.5, 0.9, tankN.y) * ${WRECK.ashShare} * (0.5 + n1));
+    vec3 soot = vec3(${CHAR_LOOK.soot.join(', ')}) * (0.75 + 0.5 * n1);
+    vec3 rust = vec3(${CHAR_LOOK.rust.join(', ')}) * (0.8 + 0.4 * n1);
+    vec3 burnt = mix(soot, rust, smoothstep(0.62, 0.8, n2) * ${CHAR_LOOK.rustShare});
+    burnt = mix(burnt, vec3(${CHAR_LOOK.ash.join(', ')}) * (0.8 + 0.4 * n2), smoothstep(0.5, 0.9, tankN.y) * ${CHAR_LOOK.ashShare} * (0.5 + n1));
     burnt = mix(burnt, diffuseColor.rgb * 0.3, smoothstep(0.72, 0.86, n1) * 0.4) + grey * 0.03;
     diffuseColor.rgb = mix(diffuseColor.rgb, burnt, tankChar);
   }
@@ -700,7 +651,7 @@ export function sideAccent(side) { return (LOGO_UNIFORMS[side] ?? LOGO_UNIFORMS[
 
 /**
  * Sets side `side`'s logo, {emblem, colour} as logos.js ids (a player's profile, issue #124; an unknown id falls back to
- * the side's default), on every tank, wreck and building of that side.
+ * the side's default), on every tank and building of that side.
  */
 export function setSideLogo(side, logo) {
   const u = LOGO_UNIFORMS[side];
@@ -812,7 +763,7 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uDigits: { value: digits },
     uNumber: { value: -1 }, // buildTank: plateNumber(unit)
     uEmblems: logo.uEmblems, // the side's: the emblems, or the stickers' while it wears a look
-    uLogoOn: { value: emblems ? 1 : 0 }, // buildTank: 0 on a wreck
+    uLogoOn: { value: emblems ? 1 : 0 },
     uEmblemGrid: logo.uEmblemGrid,
     uEmblem: logo.uEmblem,
     uSticker: logo.uSticker,
@@ -1123,7 +1074,7 @@ void main() {
 }
 `;
 
-const BLOB_MAX = 128; // blobs drawn (a 100-tank fight, wrecks too); more are left out
+const BLOB_MAX = 128; // blobs drawn (a 100-tank fight); more are left out
 function createBlobs(terrainUniforms, capacity) {
   const plane = new THREE.PlaneGeometry(2, 2, 6, 6);
   plane.rotateX(-Math.PI / 2);
@@ -1169,7 +1120,7 @@ function createBlobs(terrainUniforms, capacity) {
  *   null: the plain paint)
  * @param {{terrain?: object, preset?: string, shadowCap?: {threshold, nearest}}} [opts] preset / shadowCap: the cap on real tank shadows (quality.js TANK_SHADOW_CAP; none by default); terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
- * @returns {{group, update(units, alpha, view?), setWrecks(wrecks), setSelection(ids), showOrder({x, z, ok}),
+ * @returns {{group, update(units, alpha, view?), setSelection(ids), showOrder({x, z, ok}),
  *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
  */
 
@@ -1250,9 +1201,6 @@ export function createOccluders(level, buildings) {
   };
 }
 
-/** +1 or -1 from bit `k` of a hash of the wreck's id: which way its lying tilt leans. */
-function wreckSign(id, k) { return (Math.imul(id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1; }
-
 export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
@@ -1284,7 +1232,7 @@ export function createTankView(stage, level, models, opts = {}) {
   // Per kind: its levels' parts (models or boxes, near first: near and far, or near, medium and far for a kind with an lod3) and the hull size.
   const kits = new Map();
   for (const kind of KINDS) {
-    const own = POD_KINDS.has(kind); // the gun pitches on its own: the crane jib, the Scorpion's pod
+    const own = POD_KINDS.has(kind); // the gun pitches on its own: the Scorpion's pod
     const names = matchModelNames(UNITS, kind, opts.lod3 ?? LOD3);
     let levels = names.map((n) => tankParts(models?.get(n), own, kind));
     let mask = models?.get(maskName(UNITS, kind, 1)) ?? null; // loadTankMasks, in the same map
@@ -1298,10 +1246,6 @@ export function createTankView(stage, level, models, opts = {}) {
   }
   const digits = models?.get(DIGITS_NAME) ?? null; // loadTankDigits, in the same map (one for all)
   const emblems = models?.get(EMBLEMS_NAME) ?? null; // loadTankEmblems, likewise
-  for (const kind of SCRAP_KINDS) {
-    const parts = scrapParts(models?.get(`scrap_${kind}`), kind);
-    kits.set(kind, { levels: [parts, parts], size: hullSize(parts, kind), scrap: true });
-  }
 
   const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
   if (marks) group.add(marks.mesh);
@@ -1312,10 +1256,7 @@ export function createTankView(stage, level, models, opts = {}) {
   let lodDistance = LOD_DISTANCE; // the (medium-)to-far switch (setLodDistance; props_layout.js tankLodDistanceFor)
   let lod3Mid = LOD3_PHONE_MID, lod3Far = LOD3_PHONE_FAR; // the switches of a kind with an lod3 (setLod3Distances; props_layout.js lod3DistancesFor); no model has one yet
   const tanks = new Map(); // id -> tank object (below)
-  const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
-  const towed = new Map(); // wreck id -> a burnt wreck mesh hanging behind a salvage tank (update), reposed every frame
-  const both = [tanks, wrecks, towed];
-  const towSeen = new Set(), _seen = new Set();
+  const _seen = new Set();
   let selection = new Set();
   const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
   let routeCount = 0;
@@ -1324,14 +1265,14 @@ export function createTankView(stage, level, models, opts = {}) {
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   // ---- Pools (issue #131): the tanks are drawn instanced
-  // Every kind, side (null: scrap), look (live or wreck) and LOD level has one InstancedMesh per part (the hull, the
-  // turret with its gun, the jib or pod, each leg), sharing the material of its kind, side and look, so a frame draws
+  // Every kind, side and LOD level has one InstancedMesh per part (the hull, the
+  // turret with its gun, the pod, each leg), sharing the material of its kind and side, so a frame draws
   // a few dozen tank draw calls however many tanks there are. The pools are made up front, all of them in `group`
   // (prewarm.js compiles them with the scene) and hidden while empty, and packed again every frame (pack): each drawn
   // tank writes each part's world matrix and its per-tank values (aTankBake, aTankLook, aTankPlate: the material's
   // instance attributes) into the pool of that part. A tank keeps its pose as before in an Object3D hierarchy of its
   // own, `lod` (meshes with the model's geometry, never drawn and never in the scene: the movers' map is fitted round
-  // them, stage.addMover, and scorch, the hook and the cable read their frames). The live pools also have an outline
+  // them, stage.addMover, and scorch reads their frames). The live pools also have an outline
   // pool per part (story 13) holding only the tanks with something in front of them.
   // Culling and LOD: the pools are packed at the start of every render (stage.onRender) with that render's camera, so
   // the LOD level is the one for this frame and a pool holds only the tanks whose bounding sphere is in the camera's
@@ -1377,9 +1318,9 @@ export function createTankView(stage, level, models, opts = {}) {
   const pack = createPack();
   const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sphere = new THREE.Sphere();
   let cull = false; // a camera of this render is known: pack only what is in its frustum
-  const pools = []; // every pool, live and wreck, the casters and the outline pools
+  const pools = []; // every pool, the casters and the outline pools
   const casters = new Map(); // model geometry -> its caster pool
-  const lookOf = new Map(); // `${kit}|${side}|${burnt}` -> {material, levels: [[pool per part], [...]]}
+  const lookOf = new Map(); // `${kit}|${side}` -> {material, levels: [[pool per part], [...]]}
 
   /** A geometry of its own over the model's attributes (shared, uploaded once), with this pool's instance attributes. */
   function poolGeometry(base, names) {
@@ -1417,7 +1358,7 @@ export function createTankView(stage, level, models, opts = {}) {
     } else {
       mesh.castShadow = false;
       mesh.receiveShadow = true;
-      if (shadows) { // one caster per geometry: the depth pass does not care for side or look, so the sides and the wrecks of a kind share it
+      if (shadows) { // one caster per geometry: the depth pass does not care for side, so the sides of a kind share it
         let c = casters.get(base);
         if (!c) { c = makePool(base, material, `${name.replace(/^\S+ (\S+) \S+/, 'tank $1')} caster`, 'caster'); casters.set(base, c); }
         pool.caster = c;
@@ -1434,37 +1375,35 @@ export function createTankView(stage, level, models, opts = {}) {
     for (const [name, size] of pool.attrs) pool.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(pool.cap * size), size).setUsage(THREE.DynamicDrawUsage));
     pool.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(pool.cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
   }
-  /** The geometries of a level's parts, in the order buildTank lists their nodes: hull, top, jib or pod, legs, the Mule's pieces. */
+  /** The geometries of a level's parts, in the order buildTank lists their nodes: hull, top, pod, legs, arm, rig pieces. */
   function partGeometries(parts) {
     const list = [parts.hull];
     if (parts.top) list.push(parts.top);
     if (parts.jib) list.push(parts.jib);
     for (const l of parts.legs ?? []) list.push(l.geometry);
     if (parts.arm) list.push(parts.arm.geometry);
-    if (parts.mule) list.push(...muleGeometries(parts.mule));
     if (parts.rig) list.push(...rigGeometries(parts.rig));
     if (parts.aa) list.push(...airDefenceGeometries(parts.aa));
     if (parts.uav) list.push(...uavGeometries(parts.uav));
     return list;
   }
-  /** The material and pools of a kit's kind, side and look (made once). */
-  function lookFor(kitName, kit, side, burnt) {
-    const key = `${kitName}|${side}|${burnt ? 1 : 0}`;
+  /** The material and pools of a kit's kind and side (made once). */
+  function lookFor(kitName, kit, side) {
+    const key = `${kitName}|${side}`;
     let look = lookOf.get(key);
     if (look) return look;
-    const material = createTankMaterial(shared, side, kit.mask ?? null, digits, { kind: kit.scrap ? null : kitName, emblems, sootMap });
-    if (outline && !burnt) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
+    const material = createTankMaterial(shared, side, kit.mask ?? null, digits, { kind: kitName, emblems, sootMap });
+    if (outline) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
     const levels = kit.levels.map((parts, level) => partGeometries(parts).map((g, i) =>
-      makePool(g, material, `${burnt ? 'wrecks' : 'tanks'} ${kitName} ${side} ${level === 0 ? 'near' : level === kit.levels.length - 1 ? 'far' : 'mid'} ${i}`, outline && !burnt)));
+      makePool(g, material, `tanks ${kitName} ${side} ${level === 0 ? 'near' : level === kit.levels.length - 1 ? 'far' : 'mid'} ${i}`, outline)));
     look = { material, levels };
     lookOf.set(key, look);
     return look;
   }
-  for (const kind of KINDS) for (const side of [0, 1]) for (const burnt of [false, true]) lookFor(kind, kits.get(kind), side, burnt);
-  // Pack at every render with its camera; update and setWrecks only pack themselves without the hook (repack).
+  for (const kind of KINDS) for (const side of [0, 1]) lookFor(kind, kits.get(kind), side);
+  // Pack at every render with its camera; update only packs itself without the hook (repack).
   const renderHook = stage.onRender?.((camera) => packAll(camera)) ?? null;
   const repack = () => { if (!renderHook) packAll(); };
-  for (const kind of SCRAP_KINDS) lookFor(kind, kits.get(kind), null, true);
 
   const _cam = new THREE.Vector3(), _at = new THREE.Vector3(), _edges = [0, 0]; // _edges: a three-level model's switches
   /** Puts tank `t`'s parts at its LOD level into their pools when it is on screen (and its outline), and into the casters when it is a mover. */
@@ -1491,7 +1430,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (!shown) return;
     const occ = t.occ > 0 ? TINTS[t.occ] : null;
     for (let k = 0; k < nodes.length; k++) {
-      if (nodes[k].userData.off) continue; // a Mule's piece that is not drawn now (mule_view.js)
+      if (nodes[k].userData.off) continue; // a piece that is not drawn now
       const pool = pls[k], i = pack.put(pool, pool.cap);
       if (i < 0) continue;
       const a = pool.geometry.attributes;
@@ -1508,7 +1447,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
   }
-  /** Packs every drawn tank, wreck and towed wreck into the pools and casters (header), for `camera` (null: no culling, the last LOD). */
+  /** Packs every drawn tank into the pools and casters (header), for `camera` (null: no culling, the last LOD). */
   function packAll(camera = null) {
     cull = !!camera;
     if (camera) {
@@ -1518,7 +1457,7 @@ export function createTankView(stage, level, models, opts = {}) {
     }
     for (let attempt = 0; attempt < 8; attempt++) {
       pack.begin();
-      for (const map of both) for (const t of map.values()) if (t.lod.visible) packTank(t);
+      for (const t of tanks.values()) if (t.lod.visible) packTank(t);
       if (pack.end()) break;
       for (const p of pack.overflow) growPool(p);
     }
@@ -1532,21 +1471,21 @@ export function createTankView(stage, level, models, opts = {}) {
     }
   }
 
-  /** A tank's pose hierarchy (an LOD of the near and the far parts, never drawn) and its per-tank values; `burnt` a wreck's. */
-  function buildTank(unit, burnt = false) {
+  /** A tank's pose hierarchy (an LOD of the near and the far parts, never drawn) and its per-tank values. */
+  function buildTank(unit) {
     const kitName = kits.has(unit.kind) ? unit.kind : 'light';
     const kit = kits.get(kitName);
-    const look = lookFor(kitName, kit, kit.scrap ? null : unit.side, burnt);
+    const look = lookFor(kitName, kit, unit.side);
     const lod = new THREE.Object3D();
-    lod.name = `${burnt ? 'wreck' : 'tank'} ${unit.id}`;
+    lod.name = `tank ${unit.id}`;
     const pivots = [];
     const meshes = [];
     const levels = [];
-    const jibs = [], hooks = [], pods = [], legs = [], mules = [], rigs = [], aa = [], arms = [], uavs = [];
+    const pods = [], legs = [], rigs = [], aa = [], arms = [], uavs = [];
     for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
-      let top = null; // scrap has no turret
+      let top = null; // the Mantis and the Kestrel have no turret
       if (parts.top) {
         top = new THREE.Mesh(parts.top, hiddenMaterial); // turret and gun, turning about the turret node
         top.position.copy(parts.turretAt);
@@ -1558,14 +1497,6 @@ export function createTankView(stage, level, models, opts = {}) {
         pod.position.copy(parts.gunAt);
         top.add(pod);
         pods.push(pod); nodes.push(pod);
-      } else if (parts.jib) {
-        const jib = new THREE.Mesh(parts.jib, hiddenMaterial); // the crane jib, pitching about the mantlet
-        jib.position.copy(parts.gunAt);
-        top.add(jib);
-        const hook = new THREE.Object3D();
-        hook.position.set(HOOK.fwd, HOOK.up, 0);
-        jib.add(hook);
-        jibs.push(jib); hooks.push(hook); nodes.push(jib);
       }
       for (const l of parts.legs ?? []) { // its stabiliser legs, turning about the hull's length axis at their hinges
         const leg = new THREE.Mesh(l.geometry, hiddenMaterial);
@@ -1581,7 +1512,6 @@ export function createTankView(stage, level, models, opts = {}) {
         hull.add(arm);
         arms.push(arm); nodes.push(arm);
       }
-      if (parts.mule) mules.push(buildMule(parts.mule, hull, top, nodes, hiddenMaterial));
       if (parts.rig) rigs.push(buildRig(parts.rig, hull, top, nodes, hiddenMaterial));
       if (parts.aa) aa.push(buildAirDefence(parts.aa, hull, nodes, hiddenMaterial));
       if (parts.uav) uavs.push(buildUav(parts.uav, hull, nodes, hiddenMaterial));
@@ -1590,12 +1520,11 @@ export function createTankView(stage, level, models, opts = {}) {
       lod.add(hull);
       levels.push(nodes);
     }
-    if (mules.length) showUpgrade(mules, isUpgraded(unit));
     lod.updateMatrixWorld(true);
-    if (!kit.bounds) { // the kind's bounding sphere in the hull's frame, wide enough for the turret, jib, pod and legs to turn
+    if (!kit.bounds) { // the kind's bounding sphere in the hull's frame, wide enough for the turret, pod and legs to turn
       const box = new THREE.Box3().setFromObject(lod.children[0]);
       kit.bounds = box.getBoundingSphere(new THREE.Sphere());
-      kit.bounds.radius += 1.5; // (the Mule's arms reach 2 m out over the side: within it, its crane makes the sphere)
+      kit.bounds.radius += 1.5;
       const rig = kit.levels[0].rig;
       if (rig) { // the Heron's long barrel turned aft, or the Rhino's gun raised: round the turret's pivot as far as its gun reaches
         const b = rig.rest.boundingBox, reach = Math.max(b.max.length(), b.min.length()) + 0.5;
@@ -1603,21 +1532,20 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, mules, rigs, rig: rigs.length && !burnt ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
-      radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, pods, legs, rigs, rig: rigs.length ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, meshes, size: kit.size,
+      radius: RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
-      bakeV: [0, 0, 1, 1], mud: 0, char: burnt ? (kit.scrap ? SCRAP_CHAR : 1) : 0, fade: 1, memory: 0,
-      number: kit.mask && digits ? plateNumber(unit, burnt) : -1, // Task 9: wrecks none
-      logoOn: burnt ? 0 : 1, // #111: a wreck shows no logo
-      sootRow: burnt ? -1 : sootRow(),
+      bakeV: [0, 0, 1, 1], mud: 0, char: 0, fade: 1, memory: 0,
+      number: kit.mask && digits ? plateNumber(unit) : -1,
+      logoOn: 1,
+      sootRow: sootRow(),
     };
   }
 
   function disposeTank(t) {
     setMover(t, false);
-    if (t.cable) group.remove(t.cable); // the geometry and material are shared
     freeSootRow(t.sootRow);
     t.sootRow = -1;
   }
@@ -1632,9 +1560,8 @@ export function createTankView(stage, level, models, opts = {}) {
     }
   }
 
-  const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3();
-  // Scratch for the frame loop (update, poseWreck): the tank's pose, the tow's pose, the wreck record handed to poseWreck, the wreck's input and pose. No objects are allocated per frame; only V8's boxing of doubles remains.
-  const _pose = {}, _bk = {}, _bw = {}, _tp = {}, _tw = { id: 0, side: 0, kind: '', x: 0, z: 0, heading: 0, turret: 0 }, _wu = { x: 0, z: 0, heading: 0, turret: 0 }, _wp = {};
+  // Scratch for the frame loop (update): the tank's pose and the bake under it. No objects are allocated per frame; only V8's boxing of doubles remains.
+  const _pose = {}, _bk = {};
   const _q = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 
   /**
@@ -1645,10 +1572,10 @@ export function createTankView(stage, level, models, opts = {}) {
    */
   function update(units, alpha, view = null) {
     frameNo++;
-    const wall = performance.now() / 1000; // a Beetle's recoil dip and a Mule's arms run on the wall clock (view only)
+    const wall = performance.now() / 1000; // a Beetle's recoil dip and the rigs run on the wall clock (view only)
     const dt = Math.min(0.1, Math.max(0, wall - lastWall));
     lastWall = wall;
-    welds.length = 0; working = false; rigging = false;
+    working = false; rigging = false;
     const seen = _seen; // reused
     seen.clear();
     for (const u of units) {
@@ -1663,16 +1590,9 @@ export function createTankView(stage, level, models, opts = {}) {
       _qy.setFromAxisAngle(_up, -pose.heading); // the sim's heading is atan2(dz, dx), the model's front +X
       t.lod.quaternion.copy(_q).multiply(_qy);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
-      const tp = towedPose(u, alpha, _tp);
-      // How far the crane has swung round to its load (1: pointing at it). Just after a pick-up it
-      // is still turning (turretRate), so the jib lowers and the cable shows only as it comes round.
-      const lifting = tp !== null && tp.lift < 1;
-      const align = tp ? (lifting ? Math.min(1, tp.lift / LIFT_LAG) : Math.max(0, Math.cos(pose.turret - Math.atan2(tp.z - pose.z, tp.x - pose.x)))) : 0;
       t.lod.visible = !(u.exit && (u.exit.hid & 1));
       if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
       if (t.arms.length) poseAtgm(t, unfoldOf(u), -(pose.turret - pose.heading), wall - t.launchAt); // the Viper's arm and launcher (#262)
-      if (t.jibs.length) { const droop = -TOW_JIB * align * (align ? jibRoom(pose.turret - pose.heading) : 0); for (const j of t.jibs) j.rotation.z = droop; } // the crane: the jib hangs down over the load while towing (not while it still swings over the cab and the arms)
-      if (t.mules.length) poseMule(t, u, pose.x, pose.z, pose.heading, dt); // its arms and reel (#241)
       if (t.rig) { // the Heron's and the Rhino's moving parts (unit_rigs.js); before t.drawn moves on: its speed is from the drawn positions
         const step = Math.hypot(pose.x - t.drawn.x, pose.z - t.drawn.z), speed = dt > 0 && step < 5 ? step / dt : 0; // (a jump of 5 m is a new place, not a drive)
         if (stepRig(t.rig, t.kind, u, speed, -(pose.turret - pose.heading), dt, wall)) rigging = true;
@@ -1681,10 +1601,6 @@ export function createTankView(stage, level, models, opts = {}) {
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       if (t.uavs.length && poseUav(t, unfoldOf(u), u.aboard)) working = true; // the Kestrel (#263): its banks and the drones still in them
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
-      if (t.mules.length && !t.mulePose.rest) {
-        working = true;
-        if (t.mulePose.spark > 0 && t.lod.visible) welds.push(weldOf(t));
-      }
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
       if (outline && camRef && ((frameNo + t.id) & 3) === 0) { // what is in front of it, a few times a second: the outline is drawn only behind a tree, bush, rock or building
@@ -1692,37 +1608,13 @@ export function createTankView(stage, level, models, opts = {}) {
         camPos.setFromMatrixPosition(camRef.matrixWorld);
         t.occ = inBay ? 0 : occluderOf(pose.x, pose.y + 1.5, pose.z);
       }
-      if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired (src/sim/repair.js): hp back at max clears the soot
       const b = bakeAt(level, pose.x, pose.z, _bk);
       t.bakeV[0] = pose.y; t.bakeV[1] = b.clear; t.bakeV[2] = b.sun; t.bakeV[3] = b.sky;
       t.mud = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.fade = fadeOf ? fadeOf(u.id) : 1;
       t.memory = u.memory ? 1 : 0;
       t.sky = b.sky;
-      if (tp) {
-        const w = _tw; // reused; buildTank and poseWreck keep nothing of it
-        w.id = u.tow.id; w.side = u.tow.side; w.kind = u.tow.kind; w.x = tp.x; w.z = tp.z; w.heading = tp.heading; w.turret = tp.turret;
-        if (t.hook) { // the load hangs from the hook: it follows the crane's slew (the sim's pose is for a crane straight behind), eased in as the lift starts
-          t.lod.updateMatrixWorld(true);
-          t.hook.getWorldPosition(_hook);
-          t.lod.worldToLocal(_hl.copy(_hook));
-          const top = (t.pivots[0] ?? t.meshes[0]).position, reach = Math.hypot(_hl.x - top.x, _hl.z - top.z);
-          t.lod.localToWorld(_hr.set(top.x - reach, _hl.y, top.z));
-          const k = lifting ? tp.lift : 1;
-          w.x += (_hook.x - _hr.x) * k; w.z += (_hook.z - _hr.z) * k;
-        }
-        const blend = lifting ? Math.min(1, tp.lift / (1 - LIFT_LAG)) : 1, rise = lifting ? LIFT_RISE * Math.sin(Math.PI * tp.lift) : 0;
-        towSeen.add(w.id);
-        let tw = towed.get(w.id);
-        if (tw && (tw.side !== w.side || tw.kind !== w.kind)) { disposeTank(tw); towed.delete(w.id); tw = null; }
-        if (tw) poseWreck(tw, w, TOW_LIFT, blend, rise); else { tw = buildWreck(w, TOW_LIFT, blend, rise); towed.set(w.id, tw); }
-        tw.lod.visible = !(u.exit && (u.exit.hid & 2));
-        if (t.hook && tw.lod.visible && !(u.exit && (u.exit.hid & 1)) && (lifting ? tp.lift > 0 : align > CABLE_ALIGN)) drawCable(t, tw);
-        else if (tw.cable) tw.cable.visible = false;
-      }
     }
-    if (towed.size !== towSeen.size) for (const [id, t] of towed) if (!towSeen.has(id)) { disposeTank(t); towed.delete(id); } // (every seen id is in towed: equal sizes, nothing to drop; no iterator per frame)
-    towSeen.clear();
     if (tanks.size !== seen.size) for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
     for (const id of selection) if (!tanks.has(id)) selection.delete(id);
     lastView = view;
@@ -1732,17 +1624,8 @@ export function createTankView(stage, level, models, opts = {}) {
     drawGround();
   }
 
-  const welds = []; // the torches that burn now (welds below)
-  let working = false, lastWall = 0; // a Mule's arms or reel moved in the last update
+  let working = false, lastWall = 0; // a Mantis' or a Kestrel's parts moved in the last update
   let rigging = false; // a Heron's or Rhino's parts moved in the last update (unit_rigs.js stepRig)
-  /** A burning torch's record {x, y, z, k, floor}: its tip in the world, how hard it burns, the ground under it. One per tank, reused. */
-  function weldOf(t) {
-    const w = t.weld ?? (t.weld = { x: 0, y: 0, z: 0, k: 0, floor: 0 });
-    t.mules[0].tip.getWorldPosition(_at);
-    w.x = _at.x; w.y = _at.y; w.z = _at.z; w.k = t.mulePose.spark; w.floor = t.lod.position.y;
-    return w;
-  }
-
   const _atgm = emptyAtgmPose(), _atgmIn = { unfold: 0, launcher: 0, sinceLaunch: undefined };
   /** The Viper's arm and launcher for `unfold` 0..1, the launcher's aim against the hull and the seconds since its last missile (atgm_pose.js). */
   function poseAtgm(t, unfold, launcher, sinceLaunch) {
@@ -1757,7 +1640,7 @@ export function createTankView(stage, level, models, opts = {}) {
   }
 
   const _art = {};
-  /** The Scorpion's legs and pod for `unfold` 0..1 (artillery_pose.js); a wreck keeps 0: pod down, legs folded. */
+  /** The Scorpion's legs and pod for `unfold` 0..1 (artillery_pose.js). */
   function poseArtillery(t, unfold) {
     const p = artilleryPose(unfold, _art);
     for (const pod of t.pods) pod.rotation.z = p.pitch;
@@ -1800,7 +1683,7 @@ export function createTankView(stage, level, models, opts = {}) {
   let recoilUntil = 0; // wall time (s) until which a Beetle's recoil dip runs (animating)
   /**
    * The 'hit' events of `events` that struck a live tank leave their soot marks; a Beetle's shot (lob, #143) dips the truck. A Heron's or Rhino's
-   * shot, a wreck pushed and a pine felled near a Rhino move their rigs (unit_rigs.js).
+   * shot and a pine felled near a Rhino move their rigs (unit_rigs.js).
    */
   function onHits(events) {
     const now = performance.now() / 1000;
@@ -1813,16 +1696,12 @@ export function createTankView(stage, level, models, opts = {}) {
         else if (t?.rig) { rigShot(t.rig, e, now); recoilUntil = Math.max(recoilUntil, now + 0.1); } // its own recoil (stepRig keeps the view busy)
         else if (t && e.lob) { t.shotAt = now; recoilUntil = t.shotAt + RECOIL_DIP.time; }
         else if (t?.kind === 'atgm') { t.launchAt = now; recoilUntil = Math.max(recoilUntil, t.launchAt + 0.5); } // a Viper's launch (#262): the launcher nods (by the shooter's kind: no event field needed online)
-      } else if ((e.type === 'wreckMoved' || e.type === 'felled')) {
-        for (const t of tanks.values()) {
-          if (t.kind !== 'breaker' || !t.rig) continue;
-          if (e.type === 'wreckMoved') rigWreckMoved(t.rig, t.drawn.x, t.drawn.z, e.x, e.z, now);
-          else rigFelled(t.rig, t.drawn.x, t.drawn.z, t.heading, e.x, e.z, now);
-        }
+      } else if (e.type === 'felled') {
+        for (const t of tanks.values()) if (t.kind === 'breaker' && t.rig) rigFelled(t.rig, t.drawn.x, t.drawn.z, t.heading, e.x, e.z, now);
       }
     }
   }
-  /** Cleans tank `id` of soot (it was repaired). */
+  /** Cleans tank `id` of soot. */
   function clearSoot(id) {
     const t = tanks.get(id);
     if (!t) return;
@@ -1836,21 +1715,21 @@ export function createTankView(stage, level, models, opts = {}) {
   let lastView = null;
   let fadeOf = null; // id -> alpha 0..1 of an enemy fading in or out of vision (fog of war; unit_fade.js)
   /**
-   * Movers: the tanks and wrecks in view, else the one nearest to it (the map stays on: at
+   * Movers: the tanks in view, else the one nearest to it (the map stays on: at
    * least one mover always, so the lit materials are never recompiled by the map switching).
    */
   function updateMovers() {
     const view = lastView;
-    if (!shadows || (!tanks.size && !wrecks.size)) return;
+    if (!shadows || !tanks.size) return;
     let nearest = null, nearestD = Infinity, any = false;
-    for (const map of both) for (const t of map.values()) {
+    for (const t of tanks.values()) {
       const d = view ? Math.hypot(t.drawn.x - view.x, t.drawn.z - view.z) : 0;
       const inView = !view || !Number.isFinite(view.radius) || d <= view.radius + t.radius + MOVER_MARGIN;
       if (inView) any = true;
       if (d < nearestD) { nearest = t; nearestD = d; }
       t.inView = inView;
     }
-    for (const map of both) for (const t of map.values()) setMover(t, t.inView || (!any && t === nearest));
+    for (const t of tanks.values()) setMover(t, t.inView || (!any && t === nearest));
   }
 
   // #133: on the phone presets (opts.shadowCap, else TANK_SHADOW_CAP[opts.preset]) only the live tanks nearest the camera focus keep a real shadow
@@ -1880,97 +1759,12 @@ export function createTankView(stage, level, models, opts = {}) {
     }
   }
 
-  const _qt = new THREE.Quaternion(), _e = new THREE.Euler();
-  /**
-   * A wreck {id, side, kind, x, z, heading, turret}: the tank's model burnt out, sunk a little
-   * into the ground and tilted (either way by its id), the turret at its last angle and
-   * knocked askew. Posed again only when a salvage tank shoves it (setWrecks).
-   */
-  function buildWreck(w, lift, blend, rise) {
-    const t = buildTank(w, true);
-    t.wreck = true;
-    poseWreck(t, w, lift, blend, rise);
-    t.wx = w.x; t.wz = w.z;
-    return t;
-  }
-
-  const CABLE_ALIGN = 0.9; // the cable shows once the crane points within about 25 degrees of its load
-  let cableGeo = null, cableMat = null;
-  /** The cable from the tank's hook to the front of the wreck `tw` in its tow (one shared mesh pair, reused vectors). */
-  function drawCable(t, tw) {
-    if (!tw.cable) {
-      cableGeo ??= new THREE.CylinderGeometry(CABLE.radius, CABLE.radius, 1, 4).translate(0, 0.5, 0);
-      cableMat ??= new THREE.MeshBasicMaterial({ color: CABLE.colour });
-      tw.cable = new THREE.Mesh(cableGeo, cableMat);
-      tw.cable.frustumCulled = false; // its bounds are the unit cylinder at the origin
-      group.add(tw.cable);
-    }
-    t.hook.getWorldPosition(_hook);
-    tw.lod.localToWorld(_hitch.set(tw.size.length / 2, 0.9, 0)); // the wreck's front, on its hull
-    _n.subVectors(_hitch, _hook);
-    const len = _n.length() || 1e-6;
-    tw.cable.position.copy(_hook);
-    tw.cable.quaternion.setFromUnitVectors(_up, _n.divideScalar(len));
-    tw.cable.scale.set(1, len, 1);
-    tw.cable.visible = true;
-    tw.cable.updateMatrixWorld();
-  }
-
-  /** (Re)poses a wreck mesh at `w` (once for a wreck on the ground, every frame for one in tow). */
-  function poseWreck(t, w, lift, blend = 1, rise = 0) {
-    _wu.x = w.sx ?? w.x; _wu.z = w.sz ?? w.z; _wu.heading = w.heading ?? 0; _wu.turret = w.turret ?? w.heading ?? 0; // sx, sz: sliding after a push (online_view.js); the turret was behind this comment before #179 (every wreck took the last one's turret)
-    const pose = tankPose(_wu, 1, heightAt, t.size, _wp);
-    const sink = t.scrap ? SCRAP_SINK : WRECK.sink;
-    t.lod.position.set(pose.x, pose.y - sink + rise, pose.z);
-    _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
-    _qy.setFromAxisAngle(_up, -pose.heading);
-    const lr = wreckSign(w.id, 3) * WRECK.roll, lp = wreckSign(w.id, 7) * WRECK.pitch; // lying tilt; in tow: front up, blended in while it is lifted
-    _qt.setFromEuler(lift ? _e.set(lr * (1 - blend), 0, lp + (lift - lp) * blend) : _e.set(lr, 0, lp));
-    t.lod.quaternion.copy(_q).multiply(_qy).multiply(_qt);
-    for (const p of t.pivots) { p.rotation.set(wreckSign(w.id, 11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
-    if (t.arms.length) { poseAtgm(t, WRECK_UNFOLD, 0); for (const p of t.pivots) p.rotation.x = wreckSign(w.id, 11) * WRECK.turretTilt; } // a Viper's wreck: the arm half up (#262)
-    if (t.uavs.length) poseUav(t, UAV_WRECK_UNFOLD, WRECK_ABOARD); // a Kestrel's wreck: the banks half open, two burnt drones left (#263)
-    t.lod.updateMatrixWorld(true);
-    t.drawn.set(pose.x, pose.y, pose.z);
-    t.heading = pose.heading;
-    const b = bakeAt(level, pose.x, pose.z, _bw);
-    t.bakeV[0] = pose.y - sink; t.bakeV[1] = b.clear; t.bakeV[2] = b.sun; t.bakeV[3] = b.sky;
-    t.mud = MUD_DARK * 0.4;
-    t.sky = b.sky;
-  }
-
-  /**
-   * The wrecks to draw (match.wrecks or a snapshot's: {id, side, kind, x, z, heading,
-   * turret}): a new id gets its wreck, an id no longer listed loses it (a new match).
-   */
-  function setWrecks(list) {
-    // The usual frame: the same wrecks as before (checked without allocating).
-    if (list.length === wrecks.size) {
-      let same = true, shoved = false;
-      for (let i = 0; i < list.length && same; i++) {
-        const t = wrecks.get(list[i].id);
-        same = !!t;
-        const x = list[i].sx ?? list[i].x, z = list[i].sz ?? list[i].z;
-        if (t && (t.wx !== x || t.wz !== z)) { poseWreck(t, list[i]); t.wx = x; t.wz = z; shoved = true; }
-      }
-      if (same) { if (shoved) { updateMovers(); repack(); drawGround(); } return; }
-    }
-    let changed = false;
-    const seen = new Set();
-    for (const w of list) {
-      seen.add(w.id);
-      if (!wrecks.has(w.id)) { wrecks.set(w.id, buildWreck(w)); changed = true; }
-    }
-    for (const [id, t] of wrecks) if (!seen.has(id)) { disposeTank(t); wrecks.delete(id); changed = true; }
-    if (changed) { updateMovers(); repack(); drawGround(); }
-  }
-
   function drawGround() {
     if (blobs) {
       let i = 0;
-      for (const map of both) for (const t of map.values()) {
+      for (const t of tanks.values()) {
         if (i >= BLOB_MAX) break;
-        blobs.blob.setXYZW(i, t.drawn.x, t.drawn.z, t.heading, (t.wreck ? WRECK.blob : BLOB.strength * (1 + BLOB_NO_CAST * (1 - t.castK))) * (0.7 + 0.3 * (t.sky ?? 1)));
+        blobs.blob.setXYZW(i, t.drawn.x, t.drawn.z, t.heading, (BLOB.strength * (1 + BLOB_NO_CAST * (1 - t.castK))) * (0.7 + 0.3 * (t.sky ?? 1)));
         blobs.size.setXY(i, (t.size.length / 2) * BLOB.scale, (t.size.width / 2) * BLOB.scale);
         i++;
       }
@@ -2043,14 +1837,13 @@ export function createTankView(stage, level, models, opts = {}) {
   return {
     group,
     update,
-    setWrecks,
     /** The camo tones are shared by every tank material of the page: this view's again after the journey's hangar set its own (#267). */
     claim,
     /** The fog's fade source: fn(id) -> alpha 0..1, or null (every tank fully shown). */
     setFade(fn) { fadeOf = fn; },
     /**
      * The near-to-far switch in metres (#117: by size on screen, props_layout.js tankLodDistanceFor; main.js sets it at
-     * every resize), for every tank and wreck now and later. Debug: 0 far models only, Infinity near models only.
+     * every resize), for every tank now and later. Debug: 0 far models only, Infinity near models only.
      */
     setLodDistance(d) {
       lodDistance = d;
@@ -2066,7 +1859,7 @@ export function createTankView(stage, level, models, opts = {}) {
       repack();
     },
     /**
-     * For prewarm.js (#117): nothing to add since #131. Every pool (each kind, side, look and LOD level, and the
+     * For prewarm.js (#117): nothing to add since #131. Every pool (each kind, side and LOD level, and the
      * outline pools) is made with the view and stays in `group`, hidden while empty, so compiling the scene compiles
      * their programs (and their depth programs: the pools cast) before the first tank appears. An empty group.
      */
@@ -2120,20 +1913,13 @@ export function createTankView(stage, level, models, opts = {}) {
       const t = tanks.get(id);
       return t ? t.drawn : null;
     },
-    /** The Mules' torches that burn in this frame (#241): [{x, y, z, k: 0..1, floor}], for combat_view.js setWelds. The list is the view's own: read it, do not keep it. */
-    welds,
-    /** True while a mark animates, a Beetle dips from its recoil or a Mule's arms or reel move (the page keeps drawing). */
+    /** True while a mark animates, a Beetle dips from its recoil or a unit's moving parts move (the page keeps drawing). */
     get animating() { return working || rigging || orders.length > 0 || performance.now() / 1000 < recoilUntil; },
     scorch, onHits, clearSoot,
     dispose() {
       for (const t of tanks.values()) disposeTank(t);
       tanks.clear();
-      for (const t of wrecks.values()) disposeTank(t);
-      wrecks.clear();
-      for (const t of towed.values()) disposeTank(t);
-      towed.clear();
       renderHook?.();
-      cableGeo?.dispose(); cableMat?.dispose();
       for (const p of pools) { group.remove(p.mesh); p.mesh.dispose(); p.geometry.dispose(); }
       for (const look of lookOf.values()) look.material.dispose();
       silhouette?.dispose(); hiddenMaterial.dispose(); sootMap.value?.dispose();

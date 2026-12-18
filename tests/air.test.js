@@ -1,5 +1,5 @@
 // Issue #265: the Dragonfly trial (src/sim/air.js, src/sim/air_trial.js): fuel, the way home by itself, refuelling, the emergency landing,
-// the rescue by a Mule, who can hit it, not for sale outside the sandbox, and the same match twice from the same orders.
+// a dry one stays down (the Mule rescue went with #294), who can hit it, not for sale outside the sandbox, and the same match twice from the same orders.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -12,10 +12,10 @@ import { SIM_DT } from '../src/sim/drive.js';
 import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { baseOf, createMatch, drainEvents, orderAttack, orderBuild, orderBuy, orderBuyAir, orderHome, orderMove, stepMatch } from '../src/sim/match.js';
 import { damageStructure } from '../src/sim/structures.js';
-import { damagePiece } from '../src/sim/power.js';
 import { blast } from '../src/sim/combat.js';
 import { airCount, airborne, canHitAir, padOf, timeTo } from '../src/sim/air.js';
-import { placeNear, setupTrial, unitAt, wire } from '../src/sim/air_trial.js';
+import { placeNear, setupTrial, unitAt } from '../src/sim/air_trial.js';
+import { updatePower } from '../src/sim/power.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -46,8 +46,8 @@ test('not for sale in a normal match: the Dragonfly and the Airbase are refused 
   const { m } = scene({ trial: false });
   assert.equal(orderBuy(m, 0, 'dragonfly').reason, 'kind');
   assert.equal(orderBuyAir(m, 0).reason, 'kind');
-  const mule = m.tanks.find((t) => t.kind === 'salvage' && t.side === 0), b = baseOf(level, 0);
-  assert.equal(orderBuild(m, 0, [mule.id], 'airbase', b.x, b.z + 30, 0).reason, 'kind');
+  const b = baseOf(level, 0);
+  assert.equal(orderBuild(m, 0, 'airbase', b.x, b.z + 30, 0).reason, 'kind');
   const t = createMatch(level, buildNavGrid(level), { mode: 'duel' }); // what the server makes
   assert.equal(t.trial, false);
 });
@@ -73,7 +73,7 @@ test('the sandbox sells it at a free powered Airbase, one per Airbase and two a 
   const hq = m.structures.find((x) => x.kind === 'hq' && x.side === 0);
   const third = placeNear(m, 0, 'airbase', hq.x, hq.z - 45);
   assert.ok(third);
-  wire(m, hq, third);
+  updatePower(m);
   assert.equal(third.powered, true);
   assert.equal(orderBuyAir(m, 0, third.id).reason, 'max');
   assert.equal(orderBuy(m, 0, 'dragonfly').reason, 'max');
@@ -112,7 +112,8 @@ test('fuel runs down in the air, rockets cost extra, and it turns home by itself
   assert.ok(Math.hypot(heli.x - pad.x, heli.z - pad.z) < 1.5);
   // A rocket costs shotFuel.
   const { m: m2, heli: h2 } = scene({ quiet: false });
-  const foe = m2.tanks.find((t) => t.side === 1 && t.kind === 'salvage');
+  const foe = m2.tanks.find((t) => t.side === 1 && t.kind === 'light');
+  foe.hp = 1e6; foe.speed = 0; // a target that lasts and stands
   m2.tanks = m2.tanks.filter((t) => t.side === 0 || t === foe);
   foe.x = baseOf(level, 0).x + 60; foe.z = baseOf(level, 0).z; foe.prevX = foe.x; foe.prevZ = foe.z;
   assert.ok(orderAttack(m2, 0, [h2.id], foe.id).ok);
@@ -132,19 +133,23 @@ test('on its powered pad it fills up in about 15 s; without power it waits', () 
   assert.ok(ev.some((e) => e.type === 'airRefuelled'));
   assert.equal(heli.low, false, 'full again: the fuel bar is amber');
   assert.ok(Math.abs(m.time - t0 - RULES.dragonfly.refuelTime * (1 - 0.5 / 60)) < 0.2, `${(m.time - t0).toFixed(2)} s`);
-  // A cut cable: no power, no fuel.
+  // No power (#294: a side sum; the Plant down and an HQ that makes none): no fuel.
   heli.fuel = 10;
-  const cable = m.cables.find((c) => (c.a === hq.id && c.b === base.id) || (c.b === hq.id && c.a === base.id));
-  for (const p of cable.pieces) damagePiece(m, p, p.hp);
-  steps(m, 1);
-  assert.equal(base.powered, false);
-  steps(m, 5);
-  assert.equal(heli.fuel, 10);
-  assert.equal(orderBuyAir(m, 0, m.structures.filter((s) => s.kind === 'airbase')[1].id).ok, true, 'the other one still has power');
+  const was = RULES.power.hq;
+  try {
+    RULES.power.hq = 0;
+    const plant = m.structures.find((s) => s.kind === 'plant' && s.side === 0);
+    damageStructure(m, plant, plant.hp + 1, null);
+    steps(m, 1);
+    assert.equal(base.powered, false);
+    assert.ok(hq.built >= 1, 'the HQ stands');
+    steps(m, 5);
+    assert.equal(heli.fuel, 10);
+  } finally { RULES.power.hq = was; }
 });
 
-test('Airbase gone and dry: an emergency landing, defenceless, until a Mule fills it again', () => {
-  const { m, heli, mule, airbases } = scene();
+test('Airbase gone and dry: an emergency landing, defenceless, and it stays down (no Mule rescue since #294)', () => {
+  const { m, heli, airbases } = scene();
   for (const s of airbases) damageStructure(m, s, s.hp + 1, null);
   const b1 = baseOf(level, 1);
   orderMove(m, 0, [heli.id], (heli.x + b1.x) / 2, (heli.z + b1.z) / 2);
@@ -162,14 +167,8 @@ test('Airbase gone and dry: an emergency landing, defenceless, until a Mule fill
   const shots = steps(m, 3).filter((e) => e.type === 'shot' && e.id === heli.id);
   assert.equal(shots.length, 0);
   m.tanks = m.tanks.filter((t) => t !== foe);
-  // The rescue: the Mule drives up and fills it.
-  assert.ok(orderMove(m, 0, [mule.id], heli.x + 8, heli.z).ok);
-  const r = until(m, () => !heli.dry, 120);
-  assert.ok(r.some((e) => e.type === 'airRescued'));
-  assert.equal(heli.fuel, RULES.dragonfly.fuel);
-  assert.ok(orderMove(m, 0, [heli.id], b1.x, b1.z).ok);
-  steps(m, 2);
-  assert.equal(heli.mode, 'air', 'it flies again');
+  steps(m, 20);
+  assert.ok(heli.dry && heli.fuel === 0 && heli.mode === 'ground', 'nobody fills it: it stays down');
 });
 
 test('who hits it: no mortar, Scorpion or splash in the air; guns and the Hornet do', () => {

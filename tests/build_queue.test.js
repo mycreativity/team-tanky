@@ -8,7 +8,6 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, bodyRadius, createTank } from '../src/sim/drive.js';
 import { orderAttack } from '../src/sim/combat.js';
-import { orderAuto, orderSalvage } from '../src/sim/salvage.js';
 import { targetOf } from '../src/sim/hq.js';
 import { RULES } from '../src/sim/rules.js';
 import { drainEvents, orderBuy, orderMove, spawnSpot, stepMatch } from '../src/sim/match.js';
@@ -40,7 +39,7 @@ const exiting = (m, side) => m.tanks.find((t) => t.side === side && t.exit);
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
 test('RULES: build times 8 / 10 / 15 s and a queue of 5', () => {
-  assert.deepEqual(RULES.buildTime, { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15, atgm: 8, uav: 14 }); // dragonfly: the sandbox-only trial (issue #265)
+  assert.deepEqual(RULES.buildTime, { light: 8, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15, atgm: 8, uav: 14 }); // dragonfly: the sandbox-only trial (issue #265)
   assert.equal(RULES.buildQueueMax, 5);
 });
 
@@ -154,25 +153,6 @@ test('a tank still driving out takes no move order; once out it does', () => {
   assert.ok(r.ok, JSON.stringify(r));
 });
 
-test('a blocked exit makes the finished unit wait inside; the next build goes on, and it leaves when the way is clear', () => {
-  const m = fresh({});
-  const wall = { id: 9999, side: 1, kind: 'heavy', ...beside(shop(m, 0), 14), r: 60 }; // covers the apron's front
-  m.wrecks.push(wall);
-  const have = live(m, 0).length;
-  orderBuy(m, 0, 'light'); orderBuy(m, 0, 'light');
-  stepUntil(m, () => false, RULES.buildTime.light + 1);
-  assert.equal(live(m, 0).length, have, 'nobody left through the wreck');
-  assert.deepEqual(shop(m, 0).build.ready, ['light'], 'the finished unit waits inside');
-  assert.equal(shop(m, 0).build.queue.length, 1, 'the next is being built');
-  assert.equal(pendingCount(m, 0), 2);
-  stepUntil(m, () => false, RULES.buildTime.light + 1);
-  assert.deepEqual(shop(m, 0).build.ready, ['light', 'light'], 'the second waits too (the build went on)');
-  m.wrecks.length = 0; // the way is clear
-  stepUntil(m, () => live(m, 0).length === have + 2 && live(m, 0).every((t) => !t.exit), 30);
-  assert.equal(live(m, 0).length, have + 2);
-  assert.equal(shop(m, 0).build.ready.length, 0);
-});
-
 test('a unit that dies while driving out frees the bay for the next one', () => {
   const m = fresh({});
   const have = live(m, 0).length;
@@ -192,7 +172,7 @@ test('the queue is deterministic: the same buys and steps give the same match', 
     for (let i = 0; i < 25 / SIM_DT; i++) {
       if (i === 30) orderBuy(m, 0, 'buggy');
       if (i === 90) orderBuy(m, 1, 'light');
-      if (i === 120) orderBuy(m, 0, 'salvage');
+      if (i === 120) orderBuy(m, 0, 'lynx');
       stepMatch(m);
       for (const e of drainEvents(m)) out.push(e);
     }
@@ -223,7 +203,7 @@ test('the protocol carries the own queue and the exit of a unit; a reconnect get
   const t = exiting(m, 0);
   const tuple = wire(encodeSnap(m, [], 0, null)).tanks.find((a) => a[0] === t.id);
   const u = decodeSnap(wire(encodeSnap(m, [], 0, null))).tanks.find((k) => k.id === t.id);
-  assert.ok(Array.isArray(tuple[11]) && u.exit && Math.abs(u.exit.clear - t.exit.clear) < 1e-3, 'an onlooker sees the exit (the door follows it)');
+  assert.ok(Array.isArray(tuple[9]) && u.exit && Math.abs(u.exit.clear - t.exit.clear) < 1e-3, 'an onlooker sees the exit (the door follows it)');
   assert.equal(wire(encodeSnap(m, [], 0, 1)).tanks.some((a) => a[0] === t.id), false, 'the enemy in the fog does not');
   assert.deepEqual([...doorWanted([u], new Map())], [[shop(m, 0).id, [1, 0, 0]]]);
 });
@@ -271,46 +251,19 @@ test('the bot counts a unit still driving out against the cap', () => {
   assert.equal(live(m, 1).length, RULES.unitCap);
   for (let i = 0; i < 20; i++) {
     const orders = bot.think(m);
-    assert.ok(!orders.some((o) => o.type === 'buy' && o.why !== 'mule'), 'no buy at the cap');
+    assert.ok(!orders.some((o) => o.type === 'buy'), 'no buy at the cap');
     m.time += 2;
   }
 });
 const buyOutFor = (m, side) => { orderBuy(m, side, 'light'); stepUntil(m, () => shop(m, side).build.queue.length === 0 && shop(m, side).build.ready.length === 0 && !exiting(m, side), 60); };
 
-test('attack, salvage and auto orders ignore a tank still driving out; enemies cannot target it', () => {
+test('enemies cannot target a tank still driving out', () => {
   const m = fresh({});
-  orderBuy(m, 0, 'salvage');
+  orderBuy(m, 0, 'buggy');
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
-  assert.equal(orderAuto(m, 0, [t.id], false).ok, false);
-  assert.equal(t.auto, true, 'a newly built salvage tank is in automatic mode (story 15) and keeps it');
-  assert.equal(orderSalvage(m, 0, [t.id], 1).ok, false);
-  assert.equal(t.fetch ?? null, null);
   assert.equal(targetOf(m, t.id), null, 'not a target inside the bay');
   assert.deepEqual(orderAttack(m, 1, [m.tanks.find((k) => k.side === 1 && k.hp > 0 && !k.exit)?.id ?? -99], t.id), { ok: false, reason: 'invalid' });
-});
-
-test('story 15: a newly built salvage tank starts in automatic mode; other kinds do not', () => {
-  const m = fresh({});
-  const before = new Set(m.tanks.map((t) => t.id));
-  orderBuy(m, 0, 'salvage'); orderBuy(m, 0, 'light');
-  const mine = () => m.tanks.filter((t) => t.side === 0 && !before.has(t.id));
-  stepUntil(m, () => mine().length === 2, 60);
-  assert.equal(mine().find((t) => t.kind === 'salvage').auto, true);
-  assert.equal(mine().find((t) => t.kind === 'light').auto, false);
-});
-
-test('story 15: the bot drives its Mules as before: once a new one is out of the bay its driver switches Automatic off', () => {
-  const m = fresh({});
-  const driver = createBotDriver(createBot(0, { seed: 5 }));
-  const before = new Set(m.tanks.map((t) => t.id));
-  orderBuy(m, 0, 'salvage');
-  const mule = () => m.tanks.find((t) => t.side === 0 && t.kind === 'salvage' && !before.has(t.id));
-  stepUntil(m, () => mule() && !(mule().exit && !mule().exit.arrived), 60);
-  assert.equal(mule().auto, true, 'out of the bay in Automatic');
-  assert.equal(mule().fetch ?? null, null, 'no decision yet in the step it left');
-  driver.step(m);
-  assert.equal(mule().auto, false, 'the bot switched it off, as a player could');
 });
 
 test('an exiting light tank cannot be ordered to attack', () => {
@@ -325,12 +278,12 @@ test('an exiting light tank cannot be ordered to attack', () => {
 
 test('a unit finding its spot taken on arrival picks a free one: no overlap', () => {
   const m = fresh({});
-  orderBuy(m, 0, 'salvage');
+  orderBuy(m, 0, 'buggy');
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
   const squatter = buyOutSquat(m, t);
   stepUntil(m, () => !t.exit, 20);
-  assert.ok(Math.hypot(t.x - squatter.x, t.z - squatter.z) >= RULES.salvage.bodyRadius + RULES.light.bodyRadius, 'no overlap');
+  assert.ok(Math.hypot(t.x - squatter.x, t.z - squatter.z) >= RULES.buggy.bodyRadius + RULES.light.bodyRadius, 'no overlap');
 });
 function buyOutSquat(m, t) {
   const sq = createTank({ id: m.nextId++, side: 0, kind: 'light', x: t.exit.to.x + 0.5, z: t.exit.to.z, heading: 0 });
@@ -338,14 +291,14 @@ function buyOutSquat(m, t) {
   return sq;
 }
 
-test('a saturated apron: idle heavies and salvage tanks in front of the bay give way to a waiting unit', () => {
+test('a saturated apron: idle heavies and scouts in front of the bay give way to a waiting unit', () => {
   const m = fresh({});
   m.tanks = m.tanks.filter((t) => t.side !== 0); // the two opening lights out of the way
   const site = shop(m, 0), h = site.heading, { x: fx, z: fz } = doorPlane(site, 0);
   // Idle tanks in a tight block just beyond the building's front, across the lane.
   const spots = [[3, 0], [3, 4], [3, -4], [7, 0], [7, 4], [7, -4], [11, 0]];
   const parked = spots.map(([a, l], i) => {
-    const t = createTank({ id: m.nextId++, side: 0, kind: i % 2 ? 'salvage' : 'heavy', x: fx + Math.cos(h) * a - Math.sin(h) * l, z: fz + Math.sin(h) * a + Math.cos(h) * l, heading: h });
+    const t = createTank({ id: m.nextId++, side: 0, kind: i % 2 ? 'buggy' : 'heavy', x: fx + Math.cos(h) * a - Math.sin(h) * l, z: fz + Math.sin(h) * a + Math.cos(h) * l, heading: h });
     m.tanks.push(t);
     return t;
   });

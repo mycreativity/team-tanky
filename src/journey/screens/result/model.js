@@ -38,21 +38,18 @@ function gone(kinds = []) {
 export function lineOf(r) {
   const me = r.me ?? {}, foe = r.foe ?? {};
   const key = `${r.outcome}/${r.reason}`;
-  if (r.reason === 'time' && r.why === 'hq' && r.outcome !== 'draw') return r.outcome === 'win' ? 'Time is up. They never built an HQ.' : 'Time is up. You never built an HQ.'; // src/sim/result.js decides that first
   switch (key) {
     case 'win/buildings': {
-      if (foe.hq === false) return 'Their Mule was destroyed before they built an HQ.'; // src/sim/result.js rule 1: out before a first HQ
       const words = gone(foe.buildingsLost);
       if (!words.length) return 'Their base is gone.';
       return `Their ${list(words)} ${words.length === 1 ? 'is' : 'are'} gone.`;
     }
-    case 'win/time': return 'Time is up. Their buildings took more damage.';
+    case 'win/time': return 'Time is up. Their HQ took more damage.';
     case 'win/left': return 'They left the battle.';
-    case 'loss/buildings': if (me.hq === false) return 'Your Mule was destroyed before you built an HQ.';
-      return (foe.damage ?? 0) > (me.damage ?? 0) ? 'Your base is gone. They did more damage, too.' : 'Your base is gone.';
-    case 'loss/time': return 'Time is up. Your buildings took more damage.';
+    case 'loss/buildings': return (foe.damage ?? 0) > (me.damage ?? 0) ? 'Your HQ is gone. They did more damage, too.' : 'Your HQ is gone.';
+    case 'loss/time': return 'Time is up. Your HQ took more damage.';
     case 'loss/left': return 'You left the battle.';
-    case 'draw/buildings': return 'Both bases fell in the same moment.';
+    case 'draw/buildings': return 'Both HQs fell in the same moment.';
     case 'draw/time': return 'Time is up. The damage is equal.';
     case 'draw/server': return 'The server had to stop the battle. Your score still counts.';
     default: return r.outcome === 'win' ? 'You won the battle.' : r.outcome === 'loss' ? 'You lost the battle.' : 'Nobody won the battle.';

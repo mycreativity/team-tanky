@@ -55,13 +55,12 @@
 // stalls the loop; a person tapping orders never notices the limit. Only while playing, only for the
 // sender's side; orders for tanks that are not its live tanks change nothing (orderMove and
 // orderAttack ignore them), and only a move refused as 'blocked' or 'unreachable' is answered
-// ('refused'; a salvage order the same, at the wreck; an auto order is never answered). A buy ({type: 'buy', kind}, task 17) is an order like the others: the same queue
+// ('refused'). A buy ({type: 'buy', kind}, task 17) is an order like the others: the same queue
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
-// story 09) the same, by orderBuild (one of the side's Mules takes the job; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
+// story 09) the same, by orderBuild (paid and started at once, issue #294; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
 // The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
 // `place`: the page would take that for a refused placement and reopen placement mode).
-// A cable ({type: 'join', a, b} by orderJoin, {type: 'mend', piece} by orderMend, issue #234): refused: {type: 'refused', reason, join: [a, b] | mend: piece}.
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
@@ -71,7 +70,7 @@
 // build queues only where they changed for that connection (`known`, protocol.js createKnown,
 // issue #114). When send() returns false for a snap or a full (the connection is backed up),
 // that connection is marked stale and what it knows is forgotten: the events it missed are
-// gone, so instead of its next snap it gets a 'full' again (wrecks, craters, routes, buildings:
+// gone, so instead of its next snap it gets a 'full' again (scorch, craters, routes, buildings:
 // everything a missed snap can lose), as soon as send() takes one. Once the match has ended
 // there are no snaps, so tick() keeps retrying the full (it carries the result) instead.
 // The stamps of a full (issue #114): from the connection's cursor on when that cursor is of the
@@ -127,9 +126,7 @@
 
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
-import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
-import { orderRepair, orderUpgradeMule } from '../src/sim/repair.js';
+import { orderMove, orderAttack, orderBuy, orderBuild, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderDrone } from '../src/sim/uav.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
@@ -327,7 +324,7 @@ export function createLobby({
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
           player: seats[s]?.bot ? 'bot' : 'human', hq: hqOf(match, s)?.hp ?? 0, hqState: hqState(match, s), bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
-          salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
+          spent: st[s].spent, buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0, turretKills: st[s].turretKills ?? 0,
           workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null, hqLostAt: st[s].hqLostAt ?? null,
           leftAt: leftAt[s], // match seconds when this side's player left (Leave match; the computer played it from then), or null
@@ -451,21 +448,7 @@ export function createLobby({
     } else if (o.type === 'buy') {
       const r = orderBuy(match, c.side, o.kind);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, buy: o.kind });
-    } else if (o.type === 'salvage') {
-      const r = orderSalvage(match, c.side, o.ids, o.wreck);
-      const w = match.wrecks.find((k) => k.id === o.wreck);
-      if (!r.ok && w && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: w.x, z: w.z });
-    } else if (o.type === 'auto') {
-      orderAuto(match, c.side, o.ids, o.on);
-    }
-    else if (o.type === 'repair') {
-      const r = orderRepair(match, c.side, o.ids);
-      if (!r.ok && r.reason === 'bay') send(conn, { type: 'refused', reason: r.reason, repair: true }); // issue #242: no repair bay
-    } else if (o.type === 'upgradeMule') {
-      const r = orderUpgradeMule(match, c.side, o.ids);
-      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgradeMule: true });
-    }
-    else if (o.type === 'upgrade') {
+    } else if (o.type === 'upgrade') {
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
@@ -473,15 +456,8 @@ export function createLobby({
       const r = orderDrone(match, c.side, o);
       if (!r.ok && r.reason !== 'ended') send(conn, { type: 'refused', reason: r.reason, drone: true, ...(o.target === undefined && { x: o.x, z: o.z }) });
     }
-    else if (o.type === 'continue') orderContinue(match, c.side, o.ids ?? null, o.id);
-    else if (o.type === 'join') {
-      const r = orderJoin(match, c.side, o.ids ?? null, o.a, o.b);
-      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, join: [o.a, o.b] });
-    } else if (o.type === 'mend') {
-      const r = orderMend(match, c.side, o.ids ?? null, o.piece);
-      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, mend: o.piece });
-    } else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderBuild: the server validates every placement
-      const r = orderBuild(match, c.side, o.ids ?? null, o.kind, o.x, o.z, o.dir);
+    else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderBuild: the server validates every placement
+      const r = orderBuild(match, c.side, o.kind, o.x, o.z, o.dir);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z, dir: o.dir });
     } else {
       const foe = match.tanks.find((k) => k.id === o.target);
@@ -592,7 +568,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'continue' || msg.type === 'join' || msg.type === 'mend' || msg.type === 'upgrade' || msg.type === 'upgradeMule' || msg.type === 'deploy' || msg.type === 'drone') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'upgrade' || msg.type === 'deploy' || msg.type === 'drone') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

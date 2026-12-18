@@ -85,7 +85,7 @@ export function numbersOf(match, side) {
   const s = match.stats[side];
   const gone = [...(match.hqs ?? []).filter((h) => h.hp <= 0), ...(match.structures ?? []).filter((b) => b.ruin)].filter((b) => b.side === side);
   return { damage: Math.round(s.damageDone), destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, buildingsLost: [...new Set(gone.map((b) => b.kind ?? 'hq'))],
-    baseDamage: Math.round(match.vitalDamage?.[side] ?? 0), hq: everHq(match, side) }; // what decides on time (src/sim/result.js): its HQ and Workshop's lost hit points, and whether it ever built an HQ
+    baseDamage: Math.round(match.vitalDamage?.[side] ?? 0), hq: everHq(match, side) }; // what decides on time (src/sim/result.js): its HQ's lost hit points (#294: only the HQ is vital), and whether it ever had an HQ
 }
 
 /**

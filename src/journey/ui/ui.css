@@ -175,7 +175,7 @@
 .place-number, .place-level { position: absolute; top: 0; display: grid; place-items: center; height: 17px; background: var(--j-bay-tag); }
 .place-number { left: 0; width: 19px; padding-left: 3px; font-weight: var(--weight-label); font-size: 12px; }
 .place-level { right: 0; width: 24px; }
-.rack-line { align-self: stretch; width: 1px; margin: 2px 0; background: var(--j-bay-line); } /* after the Mule */
+.rack-line { align-self: stretch; width: 1px; margin: 2px 0; background: var(--j-bay-line); } /* a divider in the rack */
 .place.is-selected .place-number { background: var(--accent); color: var(--j-ink); }
 .place.is-free .tile-picture { background: var(--j-free); color: var(--j-dim); }
 .place.is-free .tile-name { color: var(--j-dim); font-weight: var(--weight-body); }

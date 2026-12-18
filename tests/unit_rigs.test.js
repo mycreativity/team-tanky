@@ -1,6 +1,6 @@
 // The Heron's and the Rhino's moving parts in the match (#179, #180; src/render/unit_rigs.js): the state each takes from what the page sees, then
 // on the real models in tank_view.js: every part drawn, the spade in the ground and the gun up when a Heron stands and fires, the ram down when
-// a Rhino pushes and raised in the pines, its cylinders still on the ram's pins, and the view busy only while something moves.
+// a Rhino shoots at a building and raised in the pines, its cylinders still on the ram's pins, and the view busy only while something moves.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
 const { createTankView } = await import('../src/render/tank_view.js');
-const { ENGAGED, STILL, READY_TIME, SPADE_TIME, createRigState, rigShot, rigWreckMoved, rigFelled, stepRig } = await import('../src/render/unit_rigs.js');
+const { ENGAGED, STILL, READY_TIME, SPADE_TIME, createRigState, rigShot, rigFelled, stepRig } = await import('../src/render/unit_rigs.js');
 
 const DT = 1 / 60;
 const run = (s, kind, u, seconds, speed = 0, now = { t: 0 }) => { for (let t = 0; t < seconds; t += DT) { now.t += DT; stepRig(s, kind, u, speed, 0, DT, now.t); } return s; };
@@ -49,19 +49,12 @@ test('Heron: a first shot from the travel lock (an enemy online: no target, only
   assert.ok(Math.abs(s.pose.barrel.dx) < 1e-9, 'and comes forward again');
 });
 
-test('Rhino: the ram goes down for a push and a building, up for the pines, back as it drives; only its own push and its own pine count', () => {
+test('Rhino: the ram goes down for a building, up for the pines, back as it drives; only its own pine counts', () => {
   const s = createRigState(), now = { t: 0 }, u = {};
-  run(s, 'breaker', { pushing: 0.5 }, 1, 2, now);
-  assert.equal(s.ram, RAM.down, 'pushing (offline: the sim says so)');
+  run(s, 'breaker', { target: STRUCTURE_ID + 3 }, 1, 2, now);
+  assert.equal(s.ram, RAM.down, 'a building as its target (offline: the sim says so)');
   run(s, 'breaker', u, 2, 2, now);
   assert.equal(s.ram, RAM.drive);
-  rigWreckMoved(s, 0, 0, 30, 0, now.t);
-  run(s, 'breaker', u, 0.5, 2, now);
-  assert.equal(s.ram, RAM.drive, 'a wreck 30 m away is not its push');
-  rigWreckMoved(s, 0, 0, 5, 1, now.t);
-  run(s, 'breaker', u, 0.5, 2, now);
-  assert.ok(s.ram < RAM.drive, 'a wreck at its ram is');
-  run(s, 'breaker', u, 2, 2, now);
   rigFelled(s, 0, 0, 0, -8, 0, now.t);
   run(s, 'breaker', u, 0.5, 2, now);
   assert.equal(s.ram, RAM.drive, 'a pine behind it is not its own');
@@ -146,11 +139,11 @@ test('Rhino in the view: six parts drawn; the ram lower when it pushes, higher i
   };
   const edge0 = minY(points(4));
   assert.ok(pinOk() < 0.02, `driving: on the pin (${pinOk().toFixed(3)} m)`);
-  unit.pushing = 0.5;
+  unit.target = STRUCTURE_ID + 3;
   play(view, unit, 1);
-  assert.ok(minY(points(4)) < edge0 - 0.2, `pushing: the ram edge lower (${minY(points(4)).toFixed(2)} from ${edge0.toFixed(2)} m)`);
+  assert.ok(minY(points(4)) < edge0 - 0.2, `at a building: the ram edge lower (${minY(points(4)).toFixed(2)} from ${edge0.toFixed(2)} m)`);
   assert.ok(pinOk() < 0.02, `down: on the pin (${pinOk().toFixed(3)} m)`);
-  unit.pushing = false;
+  unit.target = null;
   play(view, unit, 0.05, [{ type: 'felled', id: 3, x: unit.x + 6, z: unit.z, dx: 1, dz: 0, t: 0 }]);
   play(view, unit, 1.4);
   assert.ok(minY(points(4)) > edge0 + 0.2, `in the pines: the ram edge higher (${minY(points(4)).toFixed(2)} m)`);

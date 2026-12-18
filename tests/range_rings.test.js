@@ -11,7 +11,7 @@ import { register } from 'node:module';
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createGroundMarks } = await import('../src/render/tank_view.js');
 
-test('every unit with a gun gets a max ring at its range, a circle; the salvage truck gets none', () => {
+test('every unit with a gun gets a max ring at its range, a circle; an unknown kind gets none', () => {
   for (const kind of UNIT_KINDS) {
     const r = rangeRings(kind);
     if (kind === 'airdefence') { assert.equal(r.max, RULES.airdefence.radius, 'the Mantis rings the circle it guards'); continue; }
@@ -19,7 +19,7 @@ test('every unit with a gun gets a max ring at its range, a circle; the salvage 
     assert.equal(r.min, RULES[kind].range > 0 ? RULES[kind].minRange ?? 0 : 0, kind);
     assert.equal(r.foot, false, kind);
   }
-  assert.deepEqual(rangeRings('salvage'), { max: 0, min: 0, foot: false });
+  assert.deepEqual(rangeRings('nothing'), { max: 0, min: 0, foot: false });
 });
 
 test('min rings: Scorpion 40, Beetle 12, Heron 30; the other units have none', () => {

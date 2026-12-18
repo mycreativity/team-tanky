@@ -16,10 +16,10 @@ test('the kit has the same numbers (its angles are + down)', () => {
   assert.equal(+kit.match(/"recoil": ([\d.]+)/)[1], RECOIL.back);
 });
 
-test('the ram goes down to push a wreck or break a building, up in the pines, and gets there without a jump', () => {
+test('the ram goes down to break a building, up in the pines, and gets there without a jump', () => {
   assert.equal(ramTarget(), RAM.drive);
   assert.equal(ramTarget({ pines: true }), RAM.raised);
-  assert.equal(ramTarget({ pushing: true, pines: true }), RAM.down);
+  assert.equal(ramTarget({ breaking: true, pines: true }), RAM.down);
   assert.equal(ramTarget({ breaking: true }), RAM.down);
   let a = RAM.raised;
   for (let i = 0; i < 200; i++) { const b = ramStep(a, RAM.down, 0.016); assert.ok(Math.abs(b - a) <= RAM_SPEED * 0.016 + 1e-12); a = b; }

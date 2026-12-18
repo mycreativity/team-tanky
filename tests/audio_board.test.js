@@ -40,7 +40,7 @@ test('volley: most of it in view, some just off screen and some far off (distanc
   assert.ok(far > 0, 'some far off');
 });
 
-test('volley: a miss on land carries its crater; hits after the kill are on the wreck', () => {
+test('volley: a miss on land carries its crater; hits after the kill do no damage', () => {
   const { steps } = volley(5);
   const all = steps.flatMap((s) => s.events);
   for (const step of steps) {
@@ -57,8 +57,8 @@ test('volley: a miss on land carries its crater; hits after the kill are on the 
   assert.ok(kill > 0);
   const dead = all[kill].id;
   for (const e of all.slice(kill + 1)) {
-    if (e.type === 'hit' && e.id === dead) assert.equal(e.damage, 0, 'a wreck takes no damage');
-    if (e.type === 'shot') assert.notEqual(e.id, dead, 'a wreck does not shoot');
+    if (e.type === 'hit' && e.id === dead) assert.equal(e.damage, 0, 'the dead tank takes no damage');
+    if (e.type === 'shot') assert.notEqual(e.id, dead, 'a dead tank does not shoot');
   }
 });
 

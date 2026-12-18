@@ -77,7 +77,7 @@ test('a full lane reuses its own oldest slots and never takes another lane', () 
   assert.equal(laneCount(fx.matte, 'plume'), plumeSize, 'the plumes keep theirs');
 });
 
-test('a wreck smokes thinner and thinner and stops after PLUME.life', () => {
+test('a burnt-out spot smokes thinner and thinner and stops after PLUME.life', () => {
   const fx = createFx(), rand = mulberry32(4);
   startPlume(fx, 50, 3, 60, 0);
   assert.equal(plumeStrength(0), 1);
@@ -90,7 +90,7 @@ test('a wreck smokes thinner and thinner and stops after PLUME.life', () => {
   }
   assert.ok(counts[1] > counts[counts.length - 3], `thins out: ${counts}`);
   assert.equal(fx.plumes.live[0], 0);
-  assert.equal(fxActive(fx), false, 'then the wreck stands cold and the page may sleep');
+  assert.equal(fxActive(fx), false, 'then the spot is cold and the page may sleep');
 });
 
 test('plume smoke rises and drifts with the wind', () => {
@@ -101,7 +101,7 @@ test('plume smoke rises and drifts with the wind', () => {
   const pool = fx.matte, l = pool.lanes.plume;
   let n = 0, x = 0, y = 0, z = 0;
   for (let i = l.start; i < l.start + l.size; i++) if (pool.kind[i] === K.plume) { n++; x += pool.x[i]; y += pool.y[i]; z += pool.z[i]; }
-  assert.ok(n > 0 && y / n > PLUME.height + 0.5, 'risen above the deck');
+  assert.ok(n > 0 && y / n > PLUME.height + 0.5, 'risen above where it starts');
   // Drifted downwind, along WIND (the puffs' own sideways push averages out): over 3 s a puff
   // of mean age about 1.5 s has drifted about a third of a metre per 0.7 m/s of wind.
   const dx = x / n - ex, dz = z / n - ez;
@@ -110,7 +110,7 @@ test('plume smoke rises and drifts with the wind', () => {
   assert.ok(Math.abs(dz / dx - WIND.z / WIND.x) < 0.25, `in the wind's direction: ${(dz / dx).toFixed(2)}`);
 });
 
-test('at most PLUME_MAX wrecks smoke, and wrecks dying together never fill the plume lane', () => {
+test('at most PLUME_MAX spots smoke, and units dying together never fill the plume lane', () => {
   const fx = createFx(), rand = mulberry32(9);
   for (let k = 0; k < PLUME_MAX + 3; k++) startPlume(fx, k * 10, 0, 0, 0);
   assert.equal(fx.plumes.live.reduce((a, b) => a + b, 0), PLUME_MAX);
@@ -282,7 +282,7 @@ test('a cheaper preset: smaller pools and fewer particles per blast, of the same
 });
 
 test('soft kinds before SOLID_FROM, firm lumps after; columns are capped', () => {
-  assert.deepEqual(KINDS.slice(SOLID_FROM), ['dirt', 'metal', 'drop', 'spark', 'weld']);
+  assert.deepEqual(KINDS.slice(SOLID_FROM), ['dirt', 'metal', 'drop', 'spark']);
   const fx = createFx(), rand = mulberry32(26);
   for (let k = 0; k < COLUMN_MAX + 5; k++) emitBlast(fx, 'tank', k, 1, 0, 0, rand);
   assert.equal(fx.columns.live.reduce((a, b) => a + b, 0), COLUMN_MAX);
@@ -340,7 +340,7 @@ test('a thinned blast: fewer and smaller soft puffs, the fire too; bits keep the
   assert.ok(mean(sizes(thin.matte, K.metal)) > 0.6 * mean(sizes(full.matte, K.metal)), 'bits keep their size');
   assert.equal(kindCount(thin.glow, K.core), kindCount(full.glow, K.core));
   assert.equal(kindCount(thin.glow, K.glare), kindCount(full.glow, K.glare));
-  // The column and a wreck's plume are fed thinner too.
+  // The column and a plume are fed thinner too.
   startPlume(full, 0, 0, 0); startPlume(thin, 0, 0, 0);
   const r1 = mulberry32(32), r2 = mulberry32(32);
   for (let s = 0; s < 60; s++) { stepFx(full, 1 / 30, r1); stepFx(thin, 1 / 30, r2); }
@@ -367,7 +367,7 @@ test('damage smoke: none above half hp, wisps below, thick below a quarter; boun
   void FIRE_MAX;
 });
 
-test('at most FIRE_MAX wrecks burn; the oldest goes to smoulder, and every wreck smoulders until PLUME.life', async () => {
+test('at most FIRE_MAX spots burn; the oldest goes to smoulder, and every one smoulders until PLUME.life', async () => {
   const { FIRE_MAX } = await import('../src/render/combat_fx.js');
   const fx = createFx(), rand = mulberry32(12);
   for (let k = 0; k < FIRE_MAX + 2; k++) { startPlume(fx, k * 10, 0, 0, 0); stepFx(fx, 0.5, rand); }
@@ -573,19 +573,6 @@ test('#146 a Bison and a Jackal shot spawn the same flash and forward smoke (own
   assert.deepEqual(slots(turret, 'glow', 'flash'), slots(plain, 'glow', 'flash'));
   emitShotEvent(hare, shotEvent(5), 'buggy', null, flat, mulberry32(11));
   assert.ok(slots(hare, 'glow', 'flash')[0][3] < slots(jackal, 'glow', 'flash')[0][3]);
-});
-
-test('#257 emitScrape: a pushed wreck stirs up a little dust low on the ground around it, less on a phone', async () => {
-  const { emitScrape, SCRAPE, FX_PRESET, setThin, viewThin } = await import('../src/render/combat_fx.js');
-  const fx = createFx(), rand = mulberry32(5), n = emitScrape(fx, 10, 20, 2.9, 1, rand);
-  assert.equal(n, SCRAPE.count);
-  let found = 0;
-  for (let i = 0; i < fx.matte.x.length; i++) if (fx.matte.kind[i] !== -1) { found++; assert.ok(Math.hypot(fx.matte.x[i] - 10, fx.matte.z[i] - 20) < 3.5 && fx.matte.y[i] < 2); }
-  assert.equal(found, n);
-  const low = Object.values(FX_PRESET).reduce((a, p) => (p.scale < a.scale ? p : a)), phone = createFx({ scale: low.scale });
-  setThin(phone, viewThin(40, low.thinFloor));
-  const few = emitScrape(phone, 0, 0, 2.9, 0, rand);
-  assert.ok(few >= 1 && few < n);
 });
 
 // ---- #179, #180: the Heron's and the Rhino's shots look apart from the Beetle's and the Bison's

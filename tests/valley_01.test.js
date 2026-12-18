@@ -12,12 +12,11 @@ import { MAX_SLOPE_TAN, TANK_RADIUS, buildNavGrid, nearestDrivable, regionAt, re
 import { checkLevel } from '../src/world/level_check.js';
 import { createTank, createTrackLog, leaveBlocked, planRoute, stepDrive } from '../src/sim/drive.js';
 import { baseOf, createMatch, orderMove, spawnSpot, stepMatch } from '../src/sim/match.js';
-import { dropTow, towPoint } from '../src/sim/salvage.js';
 import { findNavPath } from '../src/sim/navpath.js';
-import { hqSite, pickSite } from '../src/sim/bot_build.js';
+import { pickSite } from '../src/sim/bot_build.js';
 import { RULES } from '../src/sim/rules.js';
-import { frontDir } from '../src/sim/structures.js';
-import { checkLayout, context } from '../tools/scrap_layout.mjs';
+import { DOOR_OUT, frontDir, hqOf } from '../src/sim/structures.js';
+import { doorPlane } from '../src/sim/doors.js';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
 import { spotsOf } from './helpers/spots.js';
 import { checkInlandWater } from './helpers/water_bodies.js';
@@ -227,7 +226,9 @@ test('valley_01: both flanks are ground to play on: open nearly everywhere, and 
 });
 
 test('valley_01: the village and the other side are equally far for both, from the starts and from the HQ doors, within 5 %', () => {
-  for (const [from, [w, e]] of [['start', bases], ['door', context(level).door]]) {
+  const duel = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); // the HQs stand from the start (#294)
+  const doors = [0, 1].map((s) => { const d = doorPlane(hqOf(duel, s), 0); return nearestDrivable(nav, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT, 8, home); });
+  for (const [from, [w, e]] of [['start', bases], ['door', doors]]) {
     for (const [to, a, b] of [['the village', time(w, VILLAGE), time(e, VILLAGE)], ['the other side', time(w, e), time(e, w)]]) {
       console.log(`# ${from} to ${to}: west ${a.toFixed(1)} s, east ${b.toFixed(1)} s (${(100 * off(a, b)).toFixed(1)} %)`);
       assert.ok(off(a, b) <= FAIR, `${from} to ${to}: ${a.toFixed(1)} and ${b.toFixed(1)} s`);
@@ -253,40 +254,16 @@ test('valley_01: a tank drives from start to start and back over each road alone
   }
 });
 
-test('valley_01: all along the foot of the slopes a pushed wreck, a dropped load and a unit stay on reachable ground', () => {
-  const spots = feet(18), near = (f, d) => nearestDrivable(nav, f.x - d * Math.cos(f.a), f.z - d * Math.sin(f.a), 12, home);
+test('valley_01: all along the foot of the slopes a unit that leaves a building or stands on the slope stays on reachable ground', () => {
+  const spots = feet(18);
   assert.ok(spots.length >= 50, `${spots.length} spots`);
   for (const p of [{ x: 0, z: 148 }, { x: 460, z: 148 }, { x: 140, z: -64 }, { x: 330, z: -64 }, { x: 110, z: 358 }, { x: 330, z: 358 }, ...GULLIES]) {
     assert.ok(spots.some((f) => Math.hypot(f.x - p.x, f.z - p.z) < 50), `no spot near (${p.x}, ${p.z})`);
   }
-  let moved = 0, spawned = 0;
+  let spawned = 0;
   for (const f of spots) {
     const at = `(${f.x}, ${f.z})`, ux = Math.cos(f.a), uz = Math.sin(f.a);
-    const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1, scrap: false });
-    const from = near(f, 14), lies = near(f, 5);
-    const mule = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: from.x, z: from.z, heading: Math.atan2(lies.z - from.z, lies.x - from.x) });
-    m.tanks = [mule];
-    const w = { id: m.nextId++, side: 1, kind: 'light', x: lies.x, z: lies.z, heading: 0, turret: 0 };
-    m.wrecks.push(w);
-    for (let k = 0; k < 2; k++) { // two runs into the slope, the second order up on its shoulder
-      orderMove(m, 0, [mule.id], f.x + (k ? 14 * ux : 0), f.z + (k ? 14 * uz : 0));
-      for (let n = 0; n < 30 * 6; n++) {
-        stepMatch(m);
-        assert.equal(regionAt(nav, w.x, w.z), home, `the wreck at ${at} left the field: (${w.x.toFixed(1)}, ${w.z.toFixed(1)})`);
-        assert.equal(regionAt(nav, mule.x, mule.z), home, `the Mule at ${at} left the field: (${mule.x.toFixed(1)}, ${mule.z.toFixed(1)})`);
-      }
-      orderMove(m, 0, [mule.id], from.x, from.z);
-      for (let n = 0; n < 30 * 3; n++) stepMatch(m);
-    }
-    if (Math.hypot(w.x - lies.x, w.z - lies.z) > 0.5) moved++;
-    // a Mule killed at the foot with its load hanging up the slope
-    for (const turn of [0, Math.PI / 4, -Math.PI / 4]) {
-      const t = createTank({ id: 98, side: 0, kind: 'salvage', x: f.x, z: f.z, heading: f.a + Math.PI + turn });
-      t.tow = { id: 97, side: 1, kind: 'light', ...towPoint(t, 'light'), heading: t.heading, turret: t.heading };
-      dropTow(m, t);
-      const d = m.wrecks.pop();
-      assert.equal(regionAt(nav, d.x, d.z), home, `the load of a Mule killed at ${at} lies at (${d.x}, ${d.z})`);
-    }
+    const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
     // a unit that leaves a building whose door looks at the slope
     const spot = spawnSpot(m, { side: 0, kind: 'workshop', x: f.x - 12 * ux, z: f.z - 12 * uz, heading: f.a, length: 14, width: 12 }, 'light');
     if (spot) { // none where rocks fill the place
@@ -299,12 +276,12 @@ test('valley_01: all along the foot of the slopes a pushed wreck, a dropped load
     const p = t.path ? t.path.at(-1) : t;
     assert.equal(regionAt(nav, p.x, p.z), home, `a unit on the slope at ${at} drives out of the field`);
   }
-  console.log(`# ${spots.length} spots along the foot, the wreck pushed at ${moved}`);
-  assert.ok(moved >= 0.8 * spots.length && spawned >= 0.8 * spots.length, `pushed at ${moved}, spawned at ${spawned}`);
+  console.log(`# ${spots.length} spots along the foot, spawned at ${spawned}`);
+  assert.ok(spawned >= 0.8 * spots.length, `spawned at ${spawned}`);
 });
 
 test('valley_01: as many spots to build on for both sides, within 7 %', () => {
-  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); // with the scrap: it takes room too
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   for (const kind of ['workshop', 'gunTurret']) {
     const n = [0, 1].map((s) => spotsOf(m, s, kind).length);
     console.log(`# ${kind}: west ${n[0]}, east ${n[1]} (${(100 * off(...n)).toFixed(1)} %)`);
@@ -319,11 +296,11 @@ test('valley_01: the computer\'s Workshops are as far from the enemy\'s start fo
   assert.ok(off(...t) <= FAIR, `${t}`);
 });
 
-test('valley_01: the computer\'s HQ, Workshop, Tank Works and Plant stand on twin places for both sides, close together', () => {
-  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, hqs: false });
+test('valley_01: the start HQs and the computer\'s Workshop, Tank Works and Plant stand on twin places for both sides, close together', () => {
+  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); // the HQs stand from the start (#294)
   const bases = [0, 1].map((s) => baseOf(level, s)), c = { x: (bases[0].x + bases[1].x) / 2, z: (bases[0].z + bases[1].z) / 2 };
   for (const kind of ['hq', 'workshop', 'tankWorks', 'plant']) {
-    const [a, b] = [0, 1].map((s) => { const o = kind === 'hq' ? hqSite(m, s) : pickSite(m, s, kind, 'behind'); return giveBuilding(m, s, kind, o.x, o.z, o.dir); });
+    const [a, b] = [0, 1].map((s) => { if (kind === 'hq') return hqOf(m, s); const o = pickSite(m, s, kind, 'behind'); return giveBuilding(m, s, kind, o.x, o.z, o.dir); });
     const gap = Math.hypot(2 * c.x - a.x - b.x, 2 * c.z - a.z - b.z);
     assert.ok(gap <= 8, `${kind}: (${a.x}, ${a.z}) and (${b.x}, ${b.z}), ${gap.toFixed(1)} m from twins`); // the lattice the buildings stand on is not turned round the middle
   }
@@ -356,19 +333,6 @@ test('valley_01: no building stands on the slopes, above them or outside the lev
     for (let d = 0; d < 2 * Math.PI && !near; d += Math.PI / 4) near = regionAt(nav, q.x + 8 * Math.cos(d), q.z + 8 * Math.sin(d)) === home;
     assert.ok(near && inBox(INSIDE, q.x, q.z), `${kind} at (${q.x.toFixed(0)}, ${q.z.toFixed(0)})`);
   }
-});
-
-test('valley_01: 22 pieces of scrap worth 460K, worth as much to both sides for the way to them, within 5 %', () => {
-  const items = JSON.parse(fs.readFileSync(`${ROOT}levels/${NAME}/scrap.json`, 'utf8')).items; // the loaded level.scrap has no group and pair
-  const r = checkLayout(context(level), items);
-  assert.deepEqual(r.problems, []);
-  assert.equal(items.length, 22);
-  assert.equal(items.reduce((s, i) => s + RULES.scrap[i.kind], 0), 460000);
-  assert.equal(r.rows.filter((q) => q.item.group === 'yard').length + 2 * r.pairs.length, items.length, 'every item is a yard item or half of a pair');
-  for (const { id } of r.pairs) assert.equal(new Set(items.filter((i) => i.pair === id).map((i) => i.kind)).size, 1, `pair ${id}: two kinds`);
-  const worth = [0, 1].map((s) => r.rows.reduce((sum, q) => sum + RULES.scrap[q.item.kind] / q.out[s], 0));
-  console.log(`# value per second of way, summed: west ${worth[0].toFixed(0)}, east ${worth[1].toFixed(0)} (${(100 * off(...worth)).toFixed(1)} %)`);
-  assert.ok(off(...worth) <= FAIR, `${worth}`);
 });
 
 test('valley_01: trees stand on dry, even ground', () => {

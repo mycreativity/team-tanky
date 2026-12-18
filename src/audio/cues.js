@@ -45,7 +45,7 @@ export const CUES = {
   buy: { sound: 'cue_move', haptic: 'tick' }, // task 17: a tank bought; the order sound until a buy sound of its own is chosen
   button: { sound: 'cue_button', haptic: null },
   tank_lost: { sound: 'cue_tank_lost', haptic: 'long' },
-  hq_hit: { sound: 'cue_plateau_lost', haptic: 'long' }, // your base is hit (salvage task 7)
+  hq_hit: { sound: 'cue_plateau_lost', haptic: 'long' }, // your base is hit
   last_minute: { sound: 'cue_last_minute', haptic: null },
   win: { sound: 'cue_win', haptic: 'long' },
   lose: { sound: 'cue_lose', haptic: 'long' },

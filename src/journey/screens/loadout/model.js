@@ -23,7 +23,7 @@ export const ORDER = Object.freeze(['buggy', 'mortar', 'lynx', 'light', 'howitze
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
 export const SUMMARY_SLOW = ': a slow start';
 
-/** The units the loadout can show: every kind with a level (never the Mule), then `extra` (made-up ones). */
+/** The units the loadout can show: every kind with a level, then `extra` (made-up ones). */
 export function unitTable(extra = [], kinds = KINDS) {
   const real = Object.keys(kinds).filter((k) => kinds[k].level).map((kind) => ({ kind, name: unitName(kind), level: kinds[kind].level, role: ROLES[kind] ?? 'New unit' }));
   const rank = (u) => { const i = ORDER.indexOf(u.kind); return i < 0 ? ORDER.length : i; };
@@ -113,7 +113,7 @@ export function view(state, local = {}, table = unitTable()) {
   return {
     empty: false, offline: state.conn !== 'online', parts: player.parts,
     needs: sum.needs.length ? `Needs in battle: ${needsLine(sum.needs, structureName)}` : 'Needs in battle: nothing', first, marked: sum.marked,
-    columns, places, mule: { name: unitName('salvage') }, side: sideOf(state, local, row, tiles), chosen,
+    columns, places, side: sideOf(state, local, row, tiles), chosen,
   };
 }
 

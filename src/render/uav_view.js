@@ -1,7 +1,7 @@
 // The Kestrel's moving pieces in tank_view.js (#263): what it draws of the model's nodes and how uav_pose.js poses them.
 //
 // The model (tools/blender/kit/uav.py): hull > bank_l > drone_1, drone_3; hull > bank_r > drone_2, drone_4. Every node is its own pose mesh (one
-// instanced pool per piece, as the Mantis' and the Mule's): the banks turn about x at their hinges, a drone that has left its cell is drawn at
+// instanced pool per piece, as the Mantis'): the banks turn about x at their hinges, a drone that has left its cell is drawn at
 // HIDE scale (the pools keep a slot per piece; a vanishing scale draws nothing).
 
 import * as THREE from 'three';

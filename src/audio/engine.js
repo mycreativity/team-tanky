@@ -35,7 +35,7 @@
 //   audio.onEvents(events, kindOf)  the match events, the same lists the combat view gets; kindOf(id)
 //                                   is a shooter's kind ('light' / 'heavy'). mix.js eventSound maps
 //                                   each event to its sound (shot_light, shot_heavy, hit_armour,
-//                                   hit_wreck, miss_land sized by its crater, miss_water, destroyed).
+//                                   hit_wreck (a hit that does no damage), miss_land sized by its crater, miss_water, destroyed).
 //   audio.has(name)                 true once the sound is decoded (the sound board's status)
 //   audio.length(name)              the longest variant's seconds, 0 when not decoded (voice.js)
 //   audio.voices                    one-shot voices playing now (?debug: tanky.audio.voices)
@@ -60,7 +60,6 @@ import { place, createVoices, vary, parseManifest, eventSound, VOICE_BUDGET, BUS
 const MANIFEST_URL = 'assets/audio/manifest.json';
 const BACK_QUIET_MS = 600; // after the page shows again, match events are not heard this long (online_view.js hands out the last 0.5 s)
 const LIGHT = () => 'light'; // onEvents without a kind lookup
-const SCRAPE_EVERY = 0.7; // seconds between two scrapes of pushed wrecks (#257): their events come 4 times a second for every wreck
 const RAMP = 0.03; // seconds: level changes, a loop's start and stop, a voice that gives way
 
 /**
@@ -95,7 +94,6 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   let seed = 1;
   const phrases = new Set(); // interface sounds longer than a second, playing: {source, gain}
   const spot = { gain: 0, pan: 0, cutoff: 0, rate: 1 }, variation = { index: 0, rate: 1, gain: 1 };
-  let scrapedAt = -Infinity; // context time of the last wreck_scrape
   const heard = { name: '', gain: 1, rate: 1 }; // onEvents: the sound of one event (mix.js eventSound)
 
   const level = (key) => { const v = settings.getSetting(key); return v * v; };
@@ -382,8 +380,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
         const e = events[i];
         if (e.type === 'ended') { endedAt = now; audio.fadeEffects(false, 3); continue; }
         if (e.type === 'shot' && endedAt > -Infinity && now - endedAt > 5000) audio.fadeEffects(true, 0.3); // a new match
-        if (e.type === 'wreckMoved' && ctx && ctx.currentTime - scrapedAt < SCRAPE_EVERY) continue;
-        if (eventSound(events, i, kindOf, heard) && audio.play(heard.name, e, heard) && e.type === 'wreckMoved') scrapedAt = ctx.currentTime;
+        if (eventSound(events, i, kindOf, heard)) audio.play(heard.name, e, heard);
       }
     },
 

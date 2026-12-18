@@ -69,7 +69,7 @@ export function ambienceLevels(share, groundY, viewWidth, out) {
 // ---- Engines
 
 export const ENGINE_SLOTS = 4;
-export const ENGINE_TOP = { light: 9, heavy: 6, salvage: 7, buggy: 12, mortar: 7, lynx: 8, artillery: 6.5, howitzer: 5.2, breaker: 4.5, airdefence: 7.5, atgm: 8,
+export const ENGINE_TOP = { light: 9, heavy: 6, buggy: 12, mortar: 7, lynx: 8, artillery: 6.5, howitzer: 5.2, breaker: 4.5, airdefence: 7.5, atgm: 8,
   uav: 7.5, // the Kestrel (#263), a truck as the Mantis
 }; // m/s: the engine at its highest pitch (tests/kinds.test.js: one entry per kind; about 7 x the kind's speedFactor)
 const IDLE_TO_DRIVE = 1.5; // m/s over which the idle loop gives way to the driving loop

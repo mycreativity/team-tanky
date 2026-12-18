@@ -20,7 +20,6 @@ test('a kind is locked without the building that makes it: the Jackal "Needs Wor
   assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, { tankWorks: 1 }).state, 'ready');
   assert.equal(lockNote('heavy', { tankWorks: 1 }), '');
   assert.equal(lockNote('light', { hq: 1, workshop: 0, tankWorks: 1 }), 'Needs Workshop');
-  assert.equal(lockNote('salvage', { hq: 0, workshop: 1, tankWorks: 1 }), 'Needs HQ');
   assert.equal(lockNote('light'), '', 'without levels nothing is locked');
   KINDS.testArty = { ...KINDS.light, needLevel: 2 };
   assert.ok(isLocked('testArty', { workshop: 1 }));

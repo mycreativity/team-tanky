@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { CELLS, DRONES, HINGE, OPEN, WRECK_ABOARD, WRECK_UNFOLD, emptyPose, uavPose } from '../src/render/uav_pose.js';
+import { CELLS, DRONES, HINGE, OPEN, emptyPose, uavPose } from '../src/render/uav_pose.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
 
 const kit = readFileSync(new URL('../tools/blender/kit/uav.py', import.meta.url), 'utf8');
@@ -30,7 +30,6 @@ test('the drones in the rack: drone_N shows while N <= aboard; undefined is a fu
   assert.deepEqual(uavPose({ aboard: 2 }).show, [true, true, false, false]);
   assert.deepEqual(uavPose({ aboard: 9 }).show, [true, true, true, true]);
   assert.deepEqual(uavPose({}).show, [true, true, true, true]);
-  assert.ok(WRECK_UNFOLD > 0 && WRECK_UNFOLD < 1 && WRECK_ABOARD >= 0 && WRECK_ABOARD <= CELLS);
 });
 
 test('every match level has the hull, both banks and the four drones, each bank\'s drones its children, with the same pivots', () => {

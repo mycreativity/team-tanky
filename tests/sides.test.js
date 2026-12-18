@@ -104,7 +104,7 @@ test('camo schemes (#174): realistic tones, west cool and dark (green, blue-grey
   }
 });
 
-test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a steel bed and a yellow crane, the Hare bare steel, both tinted per side; buildings neutral', () => {
+test('paint per kind: the camo kinds wear the side scheme, the Hare bare steel, tinted per side; buildings neutral', () => {
   assert.deepEqual(CAMO_KINDS, ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav']); // the Viper (#262); the Kestrel (#263); the Heron and the Rhino (#179, #180): tanks.py CAMO_KINDS tank_howitzer, tank_breaker; the Mantis (#246) and the Kestrel (#263) too
   for (const kind of CAMO_KINDS) for (const side of [0, 1]) {
     const p = paintOf(kind, side);
@@ -112,7 +112,8 @@ test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a
     assert.deepEqual([p.paint, ...p.tones], SIDES[side].camo);
     assert.equal(p.fittings, FITTINGS, 'stowage is not team coloured');
   }
-  for (const kind of ['salvage', 'buggy']) {
+  assert.equal(KIND_PAINT.salvage, undefined, 'the Mule is gone (#294)');
+  for (const kind of ['buggy']) {
     assert.equal(KIND_PAINT[kind].length, 2, `${kind}: a paint per side`);
     for (const side of [0, 1]) {
       const p = paintOf(kind, side);
@@ -126,11 +127,6 @@ test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a
     assert.ok(luminance(e[0]) > luminance(w[0]), `${kind}: east's paint the lighter`);
     assert.equal(w[2], e[2], `${kind}: the third tone the same for both sides`);
   }
-  const [olive, steel, crane] = KIND_PAINT.salvage[0];
-  assert.ok(hsv(olive).h >= 60 && hsv(olive).h <= 110, 'the west Mule is a green olive');
-  assert.ok(hsv(KIND_PAINT.salvage[1][0]).h >= 35 && hsv(KIND_PAINT.salvage[1][0]).h <= 60, 'the east Mule a brown olive');
-  for (const side of [0, 1]) assert.ok(hsv(KIND_PAINT.salvage[side][1]).s <= 0.1, 'its load bed steel grey');
-  assert.ok(hsv(crane).h >= 35 && hsv(crane).h <= 50 && hsv(crane).s >= 0.5 && hsv(crane).s < 0.8, 'its crane a weathered yellow');
   for (const side of [0, 1]) {
     const hare = KIND_PAINT.buggy[side];
     assert.ok(hare.slice(0, 2).every((c) => hsv(c).s <= 0.2 && luminance(c) >= 0.25), `the Hare is bare galvanised steel (side ${side})`);

@@ -11,7 +11,6 @@ import { createTank, planRoute, SIM_DT } from '../src/sim/drive.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { amongTrees, fireShell, matchBusy } from '../src/sim/combat.js';
 import { fellAt, fellableIds, isFellable, shellFells } from '../src/sim/trees.js';
-import { salvageNav } from '../src/sim/salvage.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { hqMatch, hqOf, link, orderPlace } from './helpers/hq.js';
@@ -126,7 +125,6 @@ test('the Bison fells along its heading, is held until the pines are down, then 
   const level = wallLevel(215);
   const match = matchOn(level);
   const { nav } = match;
-  salvageNav(match); // the salvage grid exists, so it must follow
   const t = addTank(match, 'heavy', 200, 140);
   assert.ok(planRoute(nav, t, 280, 140).ok);
   let fellAtT = null, heldFrom = null, heldX = null, released = null;
@@ -148,8 +146,7 @@ test('the Bison fells along its heading, is held until the pines are down, then 
     assert.ok(nav.felled.has(p.id), 'down: in nav.felled');
     for (const o of cellsOf(nav, p)) {
       assert.equal(nav.baseSpeed[o], nav.bare[o], 'baseSpeed back to the bare grid');
-      assert.equal(nav.speed[o], nav.bare[o], 'speed too (no wrecks)');
-      assert.equal(match.navS.speed[o], nav.bare[o], 'the salvage grid too');
+      assert.equal(nav.speed[o], nav.bare[o], 'speed too');
       assert.equal(nav.fellTree[o], 0, 'no pine left to fell there');
     }
   }
@@ -163,9 +160,9 @@ test('only the Bison fells: the other kinds go round, and none of them can cross
   assert.notEqual(regionAt(nav, 200, 140), regionAt(nav, 280, 140), 'the bridge is closed for driving');
   const fr = fellRegions(nav);
   assert.equal(fr[cellIndex(nav, 200, 140)], fr[cellIndex(nav, 280, 140)], 'open for a kind that fells');
-  for (const kind of ['light', 'buggy', 'salvage']) {
+  for (const kind of ['light', 'buggy']) {
     const t = addTank(match, kind, 200, 140);
-    assert.deepEqual(planRoute(kind === 'salvage' ? salvageNav(match) : nav, t, 280, 140), { ok: false, reason: 'unreachable' }, kind);
+    assert.deepEqual(planRoute(nav, t, 280, 140), { ok: false, reason: 'unreachable' }, kind);
   }
   const h = addTank(match, 'heavy', 200, 146);
   assert.ok(orderMove(match, 0, [h.id], 280, 140).ok, 'the Bison may go');
@@ -232,7 +229,6 @@ test('who fells with a missed shell (#175): cannon (Jackal, Bison, Lynx) and mor
   };
   assert.deepEqual(['light', 'heavy', 'lynx', 'mortar', 'buggy'].map((k) => fells(k)), [true, true, true, true, false]);
   assert.equal(shellFells('artillery'), false, 'the Scorpion: rockets (its shells are artillery.js\'s, without fells)');
-  assert.equal(shellFells('salvage'), false);
   assert.equal(fells('light', { ...RULES.light }), false, 'a shell fired with a rule of its own (a turret, the HQ launcher) never fells');
   const keep = { ...RULES.trees };
   try {
@@ -263,9 +259,9 @@ function shootingMatch() {
   match.money = [1e8, 1e8];
   return match;
 }
-/** A gunless enemy that never dies, at (x, z). */
+/** A gunless enemy that never dies, at (x, z): the Kestrel's truck (#294: the Mule is gone). */
 function dummy(match, x, z) {
-  const t = addTank(match, 'salvage', x, z, 0, 1);
+  const t = addTank(match, 'uav', x, z, 0, 1);
   t.hp = 1e6;
   return t;
 }

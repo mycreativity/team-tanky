@@ -8,7 +8,7 @@ const END = { winner: 0, reason: 'base' };
 test('the opening names the two players and the goal, never a colour or a place (#186)', () => {
   assert.deepEqual(openingText(0, 'Marten', 'Kestrel_77'), { name: 'Marten vs Kestrel_77', goal: TEXTS.goal });
   assert.deepEqual(openingText(1), { name: 'You vs Enemy', goal: TEXTS.goal }, 'the sandbox: the names the dock shows');
-  assert.equal(TEXTS.goal, 'Destroy the enemy HQ, Workshop and Tank Works.');
+  assert.equal(TEXTS.goal, 'Destroy the enemy HQ.');
   assert.equal(openingText(null), null);
   assert.doesNotMatch(JSON.stringify(TEXTS), /Blue|White|west|east/i);
   const all = JSON.stringify(TEXTS).toLowerCase();
@@ -73,13 +73,12 @@ test('the end statistics from your side: tanks destroyed, hit rate', () => {
   assert.deepEqual(rows, [
     { label: 'Tanks destroyed', you: '3', enemy: '1' },
     { label: 'Hit rate', you: '58%', enemy: '–' },
-    { label: 'Salvage earned', you: '0', enemy: '0' },
   ]);
-  assert.deepEqual(endStats(stats, 1).map((r) => [r.you, r.enemy]), [['1', '3'], ['–', '58%'], ['0', '0']]);
+  assert.deepEqual(endStats(stats, 1).map((r) => [r.you, r.enemy]), [['1', '3'], ['–', '58%']]);
   assert.equal(endStats(null, 0), null, 'no statistics (an older server): no table');
   // Task 17: tanks bought, after tanks destroyed.
   const bought = endStats([{ ...stats[0], bought: 4 }, { ...stats[1], bought: 2 }], 1);
-  assert.deepEqual(bought.map((r) => r.label), ['Tanks destroyed', 'Tanks bought', 'Hit rate', 'Salvage earned']);
+  assert.deepEqual(bought.map((r) => r.label), ['Tanks destroyed', 'Tanks bought', 'Hit rate']);
   assert.deepEqual(bought[1], { label: 'Tanks bought', you: '2', enemy: '4' });
 });
 
@@ -111,27 +110,18 @@ test('ownHqHit: only a damaging hit on your own HQ counts', () => {
   assert.equal(ownHqHit([], 0), false);
 });
 
-test('endStats rows are destroyed, bought, hit rate, salvage earned (no score, no points)', () => {
+test('endStats rows are destroyed, bought, hit rate (no score, no points, no salvage: #294)', () => {
   const s = (x) => ({ destroyed: 2, lost: 1, shots: 4, hits: 2, bought: 3, ...x });
   const rows = endStats([s({ salvaged: 120700 }), s({ salvaged: 40000 })], 0);
-  assert.deepEqual(rows.map((r) => r.label), ['Tanks destroyed', 'Tanks bought', 'Hit rate', 'Salvage earned']);
-  assert.deepEqual(rows[3], { label: 'Salvage earned', you: '120K', enemy: '40K' });
-  assert.ok(!JSON.stringify(rows).match(/score|point/i));
+  assert.deepEqual(rows.map((r) => r.label), ['Tanks destroyed', 'Tanks bought', 'Hit rate']);
+  assert.ok(!JSON.stringify(rows).match(/score|point|salvage/i));
 });
 
 test('endStats: a margin under one whole unit shows as one decimal, not as equal numbers (#46)', () => {
   const s = (x) => ({ destroyed: 2, lost: 1, shots: 4, hits: 2, bought: 3, ...x });
-  const salvage = (a, b, side = 0) => endStats([s({ salvaged: a }), s({ salvaged: b })], side).at(-1);
-  assert.deepEqual(salvage(120700, 120300), { label: 'Salvage earned', you: '120.7K', enemy: '120.3K' }, 'a win by 0.4: distinct');
-  assert.deepEqual(salvage(120300, 120700, 1), { label: 'Salvage earned', you: '120.7K', enemy: '120.3K' }, 'seen from side 1');
-  assert.deepEqual(salvage(120700, 40000), { label: 'Salvage earned', you: '120K', enemy: '40K' }, 'a clear gap stays whole');
-  assert.deepEqual(salvage(50000, 50000), { label: 'Salvage earned', you: '50K', enemy: '50K' }, 'equal stays equal');
   const rate = (a, b) => endStats([s({ shots: 1000, hits: a }), s({ shots: 1000, hits: b })], 0)[2];
   assert.deepEqual(rate(501, 504), { label: 'Hit rate', you: '50.1%', enemy: '50.4%' });
   assert.deepEqual(rate(500, 600), { label: 'Hit rate', you: '50%', enemy: '60%' });
-  // under a tenth apart: both would show 120.3, so they stay whole (equal) rather than pretend
-  assert.deepEqual(salvage(120310, 120390), { label: 'Salvage earned', you: '120K', enemy: '120K' }, 'no tenth tells them apart: whole, not a fake margin');
-  assert.deepEqual(salvage(120390, 120410), { label: 'Salvage earned', you: '120.3K', enemy: '120.4K' });
   assert.deepEqual(rate(504, 496), { label: 'Hit rate', you: '50.4%', enemy: '49.6%' }, 'rounds to 50 and 50 whole; the decimals use the same rounding');
   assert.deepEqual(rate(505, 505), { label: 'Hit rate', you: '51%', enemy: '51%' }, 'equal stays equal');
 });
@@ -152,23 +142,9 @@ test('issue #169: an own unit ranking up raises the rank-up line with its name; 
   assert.equal(s.seq, seq + 1);
 });
 
-test('issue #233: a Mule\'s job that found no place, or waits for money, is told to its own side only; the Tank Works says when it stands', () => {
-  const ended = (reason, side = 0) => ({ type: 'jobEnded', side, kind: 'workshop', reason });
-  assert.deepEqual(workshopNews([ended('blocked')], 0), { line: 'jobBlocked', name: 'Workshop' });
-  assert.deepEqual(workshopNews([ended('unreachable')], 0), { line: 'jobBlocked', name: 'Workshop' });
-  assert.equal(workshopNews([ended('order'), ended('blocked', 1)], 0), null, 'your own order says nothing, nor do the enemy\'s jobs');
-  assert.deepEqual(workshopNews([{ type: 'jobWaits', side: 0, kind: 'gunTurret', reason: 'money' }], 0), { line: 'jobMoney', name: 'Badger' });
-  assert.equal(workshopNews([{ type: 'jobWaits', side: 0, kind: 'gunTurret', reason: 'needs' }], 0), null);
+test('the Tank Works says when it stands', () => {
   assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'tankWorks' }], 0), 'tankWorksReady');
-});
-
-test('issue #236: an own cut cable is news; the enemy\'s is not; a cable job that waits is named', () => {
-  const cut = { type: 'cableCut', id: 1, cable: 1, side: 0 };
-  assert.equal(workshopNews([cut], 0), 'cableCut');
-  assert.equal(workshopNews([cut], 1), null);
-  assert.equal(TEXTS.lines.cableCut, 'Your cable was cut: tap it to mend');
-  const w = workshopNews([{ type: 'jobWaits', id: 4, side: 0, kind: 'cable', reason: 'money' }], 0);
-  assert.equal(TEXTS.lines[w.line].replace('{name}', w.name), 'Mule waits for money: cable');
+  assert.equal(workshopNews([{ type: 'finished', side: 1, kind: 'tankWorks' }], 0), null);
 });
 
 // ---- #280, J08f: an attack outside the view
@@ -205,7 +181,7 @@ test('the gap is per building: two buildings give an alert each, the same one ag
 });
 
 test('ownAttacks: only damaging hits on own buildings, none in view, one per building', () => {
-  const ev = [hit(1, 'plant'), hit(1, 'plant'), hit(2, 'hq', { side: 1 }), hit(3, 'workshop', { damage: 0 }), hit(4, 'cable'), { type: 'hit', id: 5, side: 0, damage: 9 }, hit(6, 'workshop')];
+  const ev = [hit(1, 'plant'), hit(1, 'plant'), hit(2, 'hq', { side: 1 }), hit(3, 'workshop', { damage: 0 }), { type: 'hit', id: 5, side: 0, damage: 9 }, hit(6, 'workshop')];
   assert.deepEqual(ownAttacks(ev, 0, []).map((a) => a.id - STRUCTURE_ID), [1, 6]);
   assert.deepEqual(ownAttacks(ev, 0, [], (x) => x === 11).map((a) => a.id - STRUCTURE_ID), [6], 'the one in view is dropped');
   assert.equal(ownAttacks([hit(7, 'hq')], 0, [])[0].hq, true);
@@ -219,9 +195,7 @@ test('a new match forgets the alerts', () => {
   assert.equal(m.update(1, 0, null, false, null, null, ownAttacks([hit(1, 'plant')], 0, [])).fired, true);
 });
 
-test('issue #242: a repair bay finished and a Mule upgraded are news for their side', () => {
-  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'repairBay' }], 0), 'repairBayReady');
-  assert.equal(workshopNews([{ type: 'muleUpgraded', side: 0, id: 4 }], 0), 'muleUpgraded');
-  assert.equal(workshopNews([{ type: 'muleUpgraded', side: 1, id: 4 }], 0), null);
+test('the Workshop upgrade names what it opens', () => {
   assert.match(TEXTS.lines.workshopUpgraded, /Mantis/);
+  assert.ok(!/Mule|cable|repair|job/i.test(JSON.stringify(TEXTS)), 'no news of the removed Mule economy (#294)');
 });

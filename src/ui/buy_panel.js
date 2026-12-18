@@ -22,8 +22,8 @@
 //   - `levels` (levelsInto): the level of each of those buildings, 0 without a finished one (an upgrade under way does not count). A kind
 //     whose building is missing, or of too low a level (kinds.js needLevel), is 'locked': greyed, a lock and "Needs Workshop" (or "Needs
 //     Workshop upgrade") on its foot in place of the price; still tappable (the caller gives the refused cue).
-//   - `loadout` (#271, journey battles: the full state's): a building's menu shows only the kinds of the loadout it makes (tileShown); the Mule
-//     always. null (the old game, the sandbox, training): every kind, as before.
+//   - `loadout` (#271, journey battles: the full state's): a building's menu shows only the kinds of the loadout it makes (tileShown).
+//     null (the old game, the sandbox, training): every kind, as before.
 //   - story 01 (owner, 9 December 2026): a kind with a per-side maximum (kinds.js `max`: the Scorpion, 1) is 'locked' too while the side
 //     has that many alive or in a build queue (ownedOf: the page's own units and queues; the server counts those waiting to drive out
 //     as well and refuses 'max'), its line "Max 1".
@@ -46,8 +46,6 @@ import { fillOptionTile } from './options_bar.js';
 
 export const BUY_KINDS = UNIT_KINDS.filter((k) => !comingSoon(k)).sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive; not a kind whose building cannot reach its level yet (the Rhino until #249)
 const FILL_STEPS = 50; // the bar moves in 2 % steps
-/** The menus that are no building's (issue #236): a selected Mule's, and the one tile of a side that has no HQ yet. */
-const MENU_TITLE = { mule: 'Mule', start: 'HQ' };
 const LABEL = UNIT_NAMES;
 export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, buyPicture(UNITS, k)])); // rendered by tools/blender/kit/tanks.py
 
@@ -86,7 +84,7 @@ export const atMax = (kind, owned = 0) => !!KINDS[kind]?.max && owned >= KINDS[k
 export const PRODUCERS = Object.keys(DOORS_OF);
 export const isProducer = (kind) => Object.hasOwn(DOORS_OF, kind);
 
-/** Whether the tile of `kind` is in the open menu `open` with `loadout` (#271; null: every kind): made there, and in the loadout (the Mule always). */
+/** Whether the tile of `kind` is in the open menu `open` with `loadout` (#271; null: every kind): made there, and in the loadout. */
 export const tileShown = (kind, open, loadout = null) => KINDS[kind].buyAt === open && allows(loadout, kind);
 
 /** The level of each own building that makes units into `out` (0 without a finished one); `own(kind)` gives the finished building or null. */
@@ -230,8 +228,8 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
         menu.hidden = !open;
         hideHelp(); // no tooltip left over a closed or changed menu
         menu.dataset.menu = open ?? '';
-        titleEl.textContent = open ? MENU_TITLE[open] ?? structureName(open) : '';
-        menu.setAttribute('aria-label', open ? `${MENU_TITLE[open] ?? structureName(open)} menu` : 'Menu');
+        titleEl.textContent = open ? structureName(open) : '';
+        menu.setAttribute('aria-label', open ? `${structureName(open)} menu` : 'Menu');
         for (const k of buttons) k.b.hidden = !tileShown(k.kind, open, loadout);
         if (open && moved) queueMicrotask(() => menu.querySelector('.buy-button:not([hidden]), .build-card')?.focus({ preventScroll: true })); // after the build sheet's own update this frame
       }
@@ -251,7 +249,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           fillOptionTile(el, o); // an action tile: an icon and a short word or the price (the whole label is its name)
           if (o.busy || (o.short && cash < o.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the line or the money
           if (o.toggle) el.setAttribute('aria-pressed', String(!!o.on));
-          el.addEventListener('click', () => onOption(o.id, o)); // o.ids, o.on: the Mule menu's Automatic and Repair act on the selected Mules
+          el.addEventListener('click', () => onOption(o.id, o)); // o.ids, o.on: what the option acts on
           describe(el, `option:${o.id}`);
           return el;
         }));

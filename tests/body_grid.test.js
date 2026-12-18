@@ -59,12 +59,11 @@ test('a grid query holds every body within its radius, ascending, below the limi
   }
 });
 
-test('the grid keeps each body\'s radius and whether it is a wreck, as drive.js reach counts them', () => {
+test('the grid keeps each body\'s radius, as drive.js reach counts them (no wrecks since #294)', () => {
   const g = fillBodyGrid(createBodyGrid(), [
-    { kind: 'light', hp: 110, x: 0, z: 0 }, { kind: 'heavy', x: 5, z: 0 }, { x: 9, z: 9, r: 1.5 }, { kind: 'car', x: 1, z: 1 },
-  ], 1);
-  assert.deepEqual(Array.from(g.rad.subarray(0, 4)), [2.9, 3.6, 1.5, 2.2]);
-  assert.deepEqual(Array.from(g.wreck.subarray(0, 4)), [0, 1, 0, 1]);
+    { kind: 'light', hp: 110, x: 0, z: 0 }, { kind: 'heavy', hp: 1, x: 5, z: 0 }, { x: 9, z: 9, r: 1.5 },
+  ], 2);
+  assert.deepEqual(Array.from(g.rad.subarray(0, 3)), [2.9, 3.6, 1.5]);
   assert.equal(g.maxRad, 3.6);
 });
 
@@ -79,7 +78,7 @@ test('with BODY_GRID off a query is the whole list', () => {
   assert.deepEqual(query(g, 0, 0, 1, 10), [0]);
 });
 
-// A fight and a march of 40 tanks on valley_01, as tools/perf_units.mjs sets them up: every step's tanks, wrecks and
+// A fight and a march of 40 tanks on valley_01, as tools/perf_units.mjs sets them up: every step's tanks, scorch marks and
 // events with the grid equal those of the brute force over every body (BODY_GRID off).
 const level = await loadLevelFromDisk(ROOT, 'valley_01');
 
@@ -125,7 +124,7 @@ function record(scene, grid, steps) {
       stepMatch(m);
       out.push(JSON.stringify([
         m.tanks.map((t) => [t.id, t.x, t.z, t.heading, t.turret, t.hp, t.speed, t.held, t.blocker, t.target, t.pick?.id ?? null]),
-        m.wrecks.map((w) => [w.id, w.x, w.z]), drainEvents(m),
+        m.scorch.map((w) => [w.x, w.z, w.r]), drainEvents(m),
       ]));
     }
     return out;

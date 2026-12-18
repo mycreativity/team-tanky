@@ -35,14 +35,14 @@ export const SAY = Object.freeze({
 const kilo = (n) => `${Math.round(n / 1000)}K`;
 const has = (rules, k) => !!rules[k] && Number.isFinite(rules[k].hp);
 
-/** The kinds the bars are measured against: every unit with a level and rules (never the Mule). */
+/** The kinds the bars are measured against: every unit with a level and rules. */
 const pool = (rules, kinds) => Object.keys(kinds).filter((k) => kinds[k].level && has(rules, k));
 const dps = (rules, k) => (rules[k].reload > 0 ? (rules[k].damage * (rules[k].salvo ?? 1)) / rules[k].reload : 0);
 const kmh = (rules, k) => GROUND_SPEED.grass * rules[k].speedFactor * KMH; // rules.js topSpeedOf, for the rules given
 
 /** The five numbers of `kind`: [{id, name, value, bar 0..1}], null for a unit the rules do not have yet (a draft). */
 export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
-  if (!has(rules, kind) || !kinds[kind]?.level) return null; // the Mule has no page
+  if (!has(rules, kind) || !kinds[kind]?.level) return null; // a kind without a level has no page
   const all = pool(rules, kinds);
   const r = rules[kind];
   const best = (get) => Math.max(...all.map((k) => get(k)).filter(Number.isFinite), 0);

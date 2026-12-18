@@ -11,7 +11,7 @@ const full = (o = {}) => ({
   type: 'full', side: 0, state: 'playing', mode: 'duel', t: 5, time: 595,
   tanks: [T(1, 0, 10, 10), T(6, 1, 50, 50)],
   routes: { 1: { dest: { x: 20, z: 10 }, path: [{ x: 15, z: 10 }, { x: 20, z: 10 }], target: null } },
-  wrecks: [[3, 0, 'heavy', 30, 30, 1, 1.5]], shells: [], craters: [[40, 40, 2.5]], soot: [],
+  scorch: [[30, 30, 3.5]], shells: [], craters: [[40, 40, 2.5]], soot: [],
   result: null, stamps: stamps(0, 3), ...o,
 });
 const snap = (t, o = {}) => ({
@@ -35,7 +35,7 @@ test('track log appends contiguous stamps, skips an overlap, refuses a gap or a 
   assert.equal(log.data[3003 * STAMP_FLOATS], 1 + 2999 * STAMP_FLOATS);
 });
 
-test('a full state gives units with own routes, wrecks, craters and the match clock for the HUD', () => {
+test('a full state gives units with own routes, scorch, craters and the match clock for the HUD', () => {
   const v = createOnlineView();
   assert.deepEqual(v.applyFull(full(), 100), { newMatch: true });
   const f = v.frame(100.2);
@@ -44,7 +44,8 @@ test('a full state gives units with own routes, wrecks, craters and the match cl
   assert.deepEqual(own.dest, { x: 20, z: 10 });
   assert.equal(own.path.length, 2);
   assert.equal(f.units[1].path, undefined, 'the enemy has no route');
-  assert.deepEqual(f.wrecks, [{ id: 3, side: 0, kind: 'heavy', x: 30, z: 30, heading: 1, turret: 1.5 }]);
+  assert.deepEqual(f.scorch, [{ x: 30, z: 30, r: 3.5 }]);
+  assert.equal('wrecks' in f, false, 'no wrecks (#294)');
   assert.deepEqual(f.craters, [{ x: 40, z: 40, r: 2.5 }]);
   assert.equal(f.tracks.count, 3);
   assert.equal(f.rebuild, true);
@@ -65,23 +66,21 @@ test('snap stamps and events wait until their time is drawn', () => {
   v.frame(100);
   v.applySnap(snap(5.1, {
     stamps: stamps(3, 2, 50),
-    events: [{ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0.5, by: 1 }, { type: 'crater', x: 1, z: 2, r: 3 }],
-    tanks: [T(1, 0, 11, 10)],
+    events: [{ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0.5, by: 1 }, { type: 'exploded', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0.5 }, { type: 'crater', x: 1, z: 2, r: 3 }],
+    tanks: [T(1, 0, 11, 10)], scorch: [[30, 30, 3.5], [50, 50, 3.3]],
   }), 100.1);
   const early = v.frame(100.15); // render time 5.05: before the snap
   assert.equal(early.tracks.count, 3);
   assert.equal(early.events.length, 0);
-  assert.equal(early.wrecks.length, 1);
+  assert.equal(early.scorch.length, 1, 'a snap\'s scorch waits for its time');
   assert.ok(early.units.some((u) => u.id === 6), 'tank 6 still drawn');
   const late = v.frame(100.21); // render time 5.11: past it
   assert.equal(late.tracks.count, 5);
   assert.equal(late.tracks.data[3 * STAMP_FLOATS], 50);
-  assert.deepEqual(late.events.map((e) => e.type), ['destroyed', 'crater']);
-  assert.equal(late.wrecks.length, 2);
-  assert.equal(late.wrecks[1].id, 6);
-  assert.equal(late.wrecks[1].turret, 0, 'the last drawn turret of tank 6');
+  assert.deepEqual(late.events.map((e) => e.type), ['destroyed', 'exploded', 'crater']);
+  assert.deepEqual(late.scorch, [{ x: 30, z: 30, r: 3.5 }, { x: 50, z: 50, r: 3.3 }], 'the snap\'s whole list');
   assert.deepEqual(late.craters.at(-1), { x: 1, z: 2, r: 3 });
-  assert.ok(!late.units.some((u) => u.id === 6), 'tank 6 gone as its wreck appears');
+  assert.ok(!late.units.some((u) => u.id === 6), 'tank 6 gone as it blows up');
   assert.equal(v.frame(100.3).events.length, 0, 'events once');
   // a snap's routes replace the older ones (tank 1 arrived: no route any more)
   const own = late.units.find((u) => u.id === 1);
@@ -114,19 +113,20 @@ test('a rematch full is a new match; a reconnect full is not; clear() empties', 
   assert.equal(r.rebuild, true);
   assert.equal(r.newMatch, false);
   assert.equal(r.tracks.count, 9);
-  // rematch: time back to 0, no stamps, no wrecks
-  assert.deepEqual(v.applyFull(full({ t: 0, wrecks: [], craters: [], stamps: stamps(0, 0) }), 110), { newMatch: true });
+  // rematch: time back to 0, no stamps, no scorch
+  assert.deepEqual(v.applyFull(full({ t: 0, scorch: [], craters: [], stamps: stamps(0, 0) }), 110), { newMatch: true });
   const m = v.frame(110.1);
   assert.equal(m.newMatch, true);
   assert.equal(m.tracks.count, 0);
-  assert.deepEqual(m.wrecks, []);
+  assert.deepEqual(m.scorch, []);
   // a full at the same time but with fewer stamps than the log is a new match too
   v.applySnap(snap(0.1, { stamps: stamps(0, 4) }), 110.1);
   v.frame(110.3);
-  assert.deepEqual(v.applyFull(full({ t: 0.1, wrecks: [], craters: [], stamps: stamps(0, 1) }), 111), { newMatch: true });
+  assert.deepEqual(v.applyFull(full({ t: 0.1, scorch: [], craters: [], stamps: stamps(0, 1) }), 111), { newMatch: true });
   v.clear();
   const c = v.frame(111);
   assert.deepEqual(c.units, []);
+  assert.deepEqual(c.scorch, []);
   assert.equal(c.rebuild, true);
   assert.equal(c.tracks.count, 0);
   assert.equal(v.hasMatch, false);
@@ -169,18 +169,18 @@ test('back after snapshots kept coming with no frames: state applied, only the l
     const t = 5 + k / 15;
     const events = [{ type: 'shot', id: 1, shell: k, target: 6, x: 0, y: 0, z: 0, to: { x: 1, y: 0, z: 1 }, flight: 0.5 }];
     if (k === 75) {
-      events.push({ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0, by: 1 }, { type: 'crater', x: 7, z: 8, r: 2 });
+      events.push({ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0, by: 1 }, { type: 'exploded', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0 }, { type: 'crater', x: 7, z: 8, r: 2 });
     }
     if (k === n - 20) events.push({ type: 'ended', winner: 0, reason: 'eliminated' });
-    v.applySnap(snap(t, { tanks: [T(1, 0, 10, 10)], stamps: stamps(3 + k - 1, 1), events }), 95 + t);
+    v.applySnap(snap(t, { tanks: [T(1, 0, 10, 10)], stamps: stamps(3 + k - 1, 1), events, ...(k === 75 && { scorch: [[30, 30, 3.5], [50, 50, 3.3]] }) }), 95 + t);
   }
   const f = v.frame(130.05); // render time 34.95; the newest snapshot is t 35
   const shots = f.events.filter((e) => e.type === 'shot').map((e) => e.shell);
   assert.ok(shots.length > 0 && shots.length <= 8, `only the recent shots (${shots.length})`);
   for (const k of shots) assert.ok(5 + k / 15 >= 34.95 - 0.5 - 1e-9, `shot of snapshot ${k} is recent`);
-  assert.ok(!f.events.some((e) => e.type === 'destroyed'), 'no plume for a tank destroyed 25 s ago');
+  assert.ok(!f.events.some((e) => e.type === 'destroyed' || e.type === 'exploded'), 'no blast for a tank destroyed 25 s ago');
   assert.ok(f.events.some((e) => e.type === 'ended'), 'a stale ended still goes out (not an effect)');
-  assert.equal(f.wrecks.at(-1).id, 6, 'the wreck is there');
+  assert.deepEqual(f.scorch.at(-1), { x: 50, z: 50, r: 3.3 }, 'its scorch is there');
   assert.deepEqual(f.craters.at(-1), { x: 7, z: 8, r: 2 }, 'the crater is there');
   assert.deepEqual(f.result, { winner: 0, reason: 'eliminated' });
   assert.equal(f.tracks.count, 3 + n - 1, 'every stamp up to render time');
@@ -196,7 +196,7 @@ function fakeViews() {
   const log = [];
   const wear = {
     craters: [], restamps: 0, clears: 0,
-    clear() { wear.craters = []; wear.soot = []; wear.clears++; },
+    clear() { wear.craters = []; wear.soot = []; wear.scorch = []; wear.clears++; },
     restampAll() { wear.restamps++; },
     stampNew() {},
     stampCrater(x, z, r) { wear.craters.push({ x, z, r }); },
@@ -207,60 +207,67 @@ function fakeViews() {
   const stamp = (c) => { if (ledger.add(c.x, c.z)) wear.stampCrater(c.x, c.z, c.r); };
   const sootLedger = createCraterLedger();
   const stampSoot = (c) => { if (sootLedger.add(c.x, c.z)) wear.stampSoot(c.x, c.z, c.r); };
+  const scorchLedger = createCraterLedger();
+  const stampScorch = (c) => { if (scorchLedger.add(c.x, c.z)) wear.scorch.push({ x: c.x, z: c.z, r: c.r }); };
+  wear.scorch = [];
   const combat = {
-    resets: 0, effects: [],
+    resets: 0, effects: [], scorchCalls: 0,
     syncSoot(list) { for (const c of list) stampSoot(c); },
+    syncScorch(list) { combat.scorchCalls++; for (const c of list) stampScorch(c); },
     onEvents(events) { for (const e of events) { if (e.type === 'crater') stamp(e); else if (e.type === 'soot') stampSoot(e); else combat.effects.push(e.type); } },
     syncCraters(list) { for (const c of list) stamp(c); },
-    reset() { ledger.clear(); sootLedger.clear(); combat.resets++; },
+    reset() { ledger.clear(); sootLedger.clear(); scorchLedger.clear(); combat.resets++; },
   };
-  const tanks = { wrecks: null, setWrecks(w) { tanks.wrecks = w.map((x) => x.id); log.push(tanks.wrecks); } };
+  const tanks = { hits: 0, onHits() { tanks.hits++; log.push('hits'); } };
   return { wear, combat, tanks, log };
 }
 
-test('scene sync: craters once from events and lists, kept on a reconnect, cleared with wrecks on a rematch', () => {
+test('scene sync: craters and scorch once from events and lists, kept on a reconnect, cleared on a rematch', () => {
   const v = createOnlineView();
   const { wear, combat, tanks, log } = fakeViews();
   const sync = createSceneSync({ wear, combat, tanks });
-  // First full state: a new match with one crater and one wreck.
+  // First full state: a new match with one crater and one scorch mark.
   v.applyFull(full(), 100);
   sync.apply(v.frame(100.1));
   assert.equal(wear.clears, 1);
   assert.equal(combat.resets, 1);
   assert.deepEqual(wear.craters, [{ x: 40, z: 40, r: 2.5 }]);
-  assert.deepEqual(tanks.wrecks, [3]);
+  assert.deepEqual(wear.scorch, [{ x: 30, z: 30, r: 3.5 }]);
+  const calls = combat.scorchCalls;
+  sync.apply(v.frame(100.15));
+  assert.equal(combat.scorchCalls, calls, 'syncScorch only on a rebuild or when the list grows');
   // A snap with a destruction and a crater: the event stamps it, the grown list does not again.
   v.applySnap(snap(5.1, {
     events: [{ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0.5, by: 1 }, { type: 'crater', x: 1, z: 2, r: 3 }],
-    tanks: [T(1, 0, 11, 10)],
+    tanks: [T(1, 0, 11, 10)], scorch: [[30, 30, 3.5], [50, 50, 3.3]],
   }), 100.1);
   sync.apply(v.frame(100.21));
   assert.deepEqual(wear.craters.map((c) => c.x), [40, 1]);
-  assert.deepEqual(tanks.wrecks, [3, 6]);
+  assert.deepEqual(wear.scorch.map((c) => c.x), [30, 50], 'the grown list adds the new mark once');
   assert.deepEqual(combat.effects, ['destroyed']);
   // A reconnect into the same match: the wear map is not cleared, the crater made while away is
   // added once, the old ones are not stamped again.
   v.applyFull(full({ t: 8, stamps: stamps(0, 9), craters: [[40, 40, 2.5], [1, 2, 3], [70, 70, 2.5]],
-    wrecks: [[3, 0, 'heavy', 30, 30, 1, 1.5], [6, 1, 'light', 50, 50, 0.5, 0], [7, 1, 'light', 60, 60, 0, 0]] }), 103);
+    scorch: [[30, 30, 3.5], [50, 50, 3.3], [60, 60, 3.3]] }), 103);
   const r = v.frame(103.1);
   sync.apply(r);
   assert.equal(r.newMatch, false);
   assert.equal(wear.clears, 1, 'no clear on a reconnect');
   assert.equal(combat.resets, 1, 'smoke kept on a reconnect');
   assert.deepEqual(wear.craters.map((c) => c.x), [40, 1, 70]);
-  assert.deepEqual(tanks.wrecks, [3, 6, 7]);
-  // A rematch: wear map cleared, combat view reset (its ledger too), wrecks emptied first.
-  v.applyFull(full({ t: 0, wrecks: [], craters: [], stamps: stamps(0, 0) }), 110);
+  assert.deepEqual(wear.scorch.map((c) => c.x), [30, 50, 60], 'the mark made while away, once');
+  // A rematch: wear map cleared, combat view reset (its ledgers too).
+  v.applyFull(full({ t: 0, scorch: [], craters: [], stamps: stamps(0, 0) }), 110);
   sync.apply(v.frame(110.1));
   assert.equal(wear.clears, 2);
   assert.equal(combat.resets, 2);
   assert.deepEqual(wear.craters, []);
-  assert.deepEqual(tanks.wrecks, []);
+  assert.deepEqual(wear.scorch, []);
   // A crater at a place used in the old match is stamped again in the new one (ledger reset).
   v.applySnap(snap(0.1, { events: [{ type: 'crater', x: 40, z: 40, r: 2.5 }], tanks: [T(1, 0, 10, 10)] }), 110.1);
   sync.apply(v.frame(110.3));
   assert.deepEqual(wear.craters, [{ x: 40, z: 40, r: 2.5 }]);
-  assert.ok(log.length >= 4);
+  assert.ok(log.length >= 2, 'the tank view heard the hits');
 });
 
 test('scene sync: the audio gets the same event lists as the combat view, with the kind lookup, and is optional', () => {
@@ -407,27 +414,11 @@ test('a destroyed HQ is a ruin among the buildings, never a tank wreck, also fro
   f = v.frame(100.21);
   sync.apply(f);
   assert.deepEqual(shown(f), [[1, 0, true]]);
-  assert.deepEqual(tanks.wrecks, [3], 'no wreck for the HQ');
-  assert.equal(f.wrecks.some((w) => w.kind === 'hq'), false);
+  assert.deepEqual(f.scorch, [{ x: 30, z: 30, r: 3.5 }], 'no scorch for the HQ (a building keeps its soot)');
   v.applyFull(full({ t: 8, stamps: stamps(0, 9), structures: [HQ(0, 1)] }), 103);
   assert.deepEqual(shown(v.frame(103.1)), [[1, 0, true]], 'a reconnect restores the ruin');
   v.applyFull(full({ t: 0, stamps: stamps(0, 0) }), 110);
   assert.deepEqual(shown(v.frame(110.1)), []);
-});
-
-test('a wreck picked up for tow leaves the ground list, and a dropped load comes back where it fell', () => {
-  const v = createOnlineView();
-  v.applyFull(full(), 100);
-  v.frame(100);
-  v.applySnap(snap(5.1, { events: [{ type: 'towed', id: 1, wreck: 3, side: 0, kind: 'heavy' }] }), 100.1);
-  const towed = v.frame(100.21);
-  assert.ok(!towed.wrecks.some((w) => w.id === 3), 'the towed wreck is no longer on the ground');
-  v.applySnap(snap(5.2, { events: [{ type: 'dropped', id: 1, wreck: 3, x: 33, z: 34, wreckSide: 0, kind: 'heavy', heading: 0.4, turret: 0.6 }] }), 100.2);
-  const dropped = v.frame(100.31);
-  const w = dropped.wrecks.find((x) => x.id === 3);
-  assert.deepEqual(w, { id: 3, side: 0, kind: 'heavy', x: 33, z: 34, heading: 0.4, turret: 0.6 });
-  v.applySnap(snap(5.3, { events: [{ type: 'dropped', id: 1, wreck: 3, x: 33, z: 34, wreckSide: 0, kind: 'heavy', heading: 0.4, turret: 0.6 }] }), 100.3);
-  assert.equal(v.frame(100.41).wrecks.filter((x) => x.id === 3).length, 1, 'a repeated drop adds no second wreck');
 });
 
 test('a building\'s build progress and hit points ease towards the newest message\'s; a ruin snaps', () => {
@@ -460,28 +451,6 @@ test('felled pines (issue #33): from the full state, then from the due felled ev
   assert.equal(f.felled, before, 'a repeat changes nothing');
   v.applyFull(full({ t: 1, stamps: stamps(0, 0) }), 103); // a new match, from a server without the field
   assert.deepEqual(v.frame(103.2).felled, []);
-});
-
-test('#257: a pushed wreck slides to its new place instead of jumping; the place itself is the true one at once', () => {
-  const v = createOnlineView();
-  v.applyFull(full(), 100);
-  v.frame(100.1);
-  v.applySnap(snap(5.25, { events: [{ type: 'wreckMoved', wreck: 3, x: 31, z: 30 }] }), 100.25);
-  const seen = [];
-  for (let t = 100.3; t < 101; t += 1 / 60) { const w = v.frame(t).wrecks[0]; seen.push({ x: w.x, s: w.sx ?? w.x, z: w.sz ?? w.z }); }
-  const at = seen.findIndex((k) => k.x === 31);
-  assert.ok(at >= 0, 'moved');
-  for (let i = Math.max(1, at); i < seen.length; i++) assert.ok(seen[i].s - seen[i - 1].s >= 0 && seen[i].s - seen[i - 1].s < 0.15, `frame ${i}: ${seen[i - 1].s} -> ${seen[i].s}`);
-  assert.equal(seen.at(-1).s, 31, 'and gets there'); assert.equal(seen.at(-1).z, 30);
-  // The side's wreck list (new objects) in the middle of a slide does not make it jump; a far move does (it is no push).
-  v.applySnap(snap(6.25, { events: [{ type: 'wreckMoved', wreck: 3, x: 32, z: 30 }] }), 101.25);
-  v.applySnap(snap(6.3, { wrecks: [[3, 0, 'heavy', 32, 30, 1, 1.5]] }), 101.3);
-  let was = 31;
-  for (let t = 101.2; t < 102; t += 1 / 60) { const w = v.frame(t).wrecks[0], s = w.sx ?? w.x; assert.ok(s - was >= 0 && s - was < 0.15, `${was} -> ${s}`); was = s; }
-  assert.equal(was, 32);
-  v.applySnap(snap(7.4, { wrecks: [[3, 0, 'heavy', 60, 30, 1, 1.5]] }), 102.4);
-  let w; for (let t = 102.3; t < 102.8; t += 1 / 60) { w = v.frame(t).wrecks[0]; assert.ok([32, 60].includes(w.sx ?? w.x)); }
-  assert.equal(w.sx ?? w.x, 60);
 });
 
 test('issue #263: drones ease between snapshots, height too, and leave when a snapshot no longer has them (out of sight)', () => {

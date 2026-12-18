@@ -19,7 +19,7 @@
 //     Neither catches a tap. syncMatchHud (play_overlay.js) hides the layer with the HUD.
 //   - the end screen once there is a result (brand B, #108): "Match result · m:ss", "Victory" / "Defeat" /
 //     "Stalemate", the reason in plain words, the statistics (a row per figure, you then the enemy: tanks
-//     destroyed, tanks bought, hit rate, salvage earned; left out without them), and [Fight again] (calls
+//     destroyed, tanks bought, hit rate; left out without them), and [Fight again] (calls
 //     onRematch); behind it the victory or the defeat picture (style.css #match-end[data-outcome]). The card appears
 //     END_DELAY_MS after the result when this page saw the match run, at once on a reconnect into an ended match (a timer, since frames stop once the smoke is gone), so it
 //     follows the last blast instead of covering it; [Rematch] is armed REMATCH_ARM_MS after
@@ -79,16 +79,10 @@ const hqPercent = (hp) => (Number.isFinite(hp) ? Math.round(100 * Math.min(1, Ma
  * Into `out` [side 0, side 1] the hit points of each side's HQ among the known `structures`: the standing one's (rising or finished), 0 when
  * only ruins are known, null when none is known (the meter then stays full). Returns `out`; allocates nothing.
  */
-/** The `out` arrays of hqLeftInto -> [side 0, side 1] whether that side's HQ was ever finished (kept apart so `out` stays a plain pair). */
-const STOOD = new WeakMap();
-export const hqStood = (out) => STOOD.get(out) ?? null;
 export function hqLeftInto(out, structures) {
   out[0] = out[1] = null;
-  let stood = STOOD.get(out); if (!stood) STOOD.set(out, stood = [false, false]); // issue #236: whether a side's HQ was ever finished (a ruin keeps `built`): the end card's "lost its last Mule before its HQ stood"
-  stood[0] = stood[1] = false;
   for (const s of structures) {
     if (s.kind !== 'hq') continue;
-    if (s.built >= 1) stood[s.side] = true;
     if (!s.ruin) out[s.side] = s.hp;
     else if (out[s.side] === null) out[s.side] = 0;
   }
@@ -147,27 +141,19 @@ export function resultKicker(time, matchTime = RULES.matchTime) {
 }
 
 /** The reason of a result in plain words, from `side`'s view (the reason tells the two draws apart: 'draw' the wipe, 'damage' with no winner the clock; `time` is unused since story 11). */
-export function reasonText(result, side, time, matchTime = RULES.matchTime, hq = null) {
+export function reasonText(result, side, time, matchTime = RULES.matchTime, hq = null) { // `hq` is unused since #294, kept for callers
   if (!result) return '';
   const won = result.winner === side;
-  // Issue #236: `hq` [hp0, hp1] (hqLeftInto) is null for a side that never had an HQ: it lost its last Mule before the first one stood, or never built one.
-  const loser = won ? 1 - side : side, decided = result.winner === 0 || result.winner === 1;
-  const never = decided && hq?.[loser] === null; // never had an HQ at all
-  const unfinished = decided && (hqStood(hq) ? !hqStood(hq)[loser] : never); // its HQ never stood: still rising, or none (a Mule death before the first HQ was finished ends the match)
   switch (result.reason) {
-    case 'base':
-      if (unfinished) return won ? 'The enemy lost its last Mule before its HQ stood.' : 'You lost your last Mule before your HQ stood.';
-      return won ? 'The enemy base is destroyed.' : 'Your base is destroyed.'; // story 11: the HQ, the Workshop and the Tank Works
-    case 'damage': // story 11: the damage to every building that counts (HQ, Workshop, Tank Works); no winner: equal
+    case 'base': // #294: the HQ is the only building that counts; it stands from the start and is never rebuilt
+      return won ? 'The enemy HQ is destroyed.' : 'Your HQ is destroyed.';
+    case 'damage': // the damage to the HQ (sim/result.js damageTaken); no winner: equal
       if (result.winner !== 0 && result.winner !== 1) return 'Time ran out with equal damage on both sides.';
-      if (never) return won ? 'Time ran out; the enemy never built an HQ.' : 'Time ran out; you never built an HQ.';
-      return won
-        ? 'Time ran out; the enemy HQ, Workshop and Tank Works had taken more damage.'
-        : 'Time ran out; your HQ, Workshop and Tank Works had taken more damage.';
+      return won ? 'Time ran out; the enemy HQ had taken more damage.' : 'Time ran out; your HQ had taken more damage.';
     case 'left': // #176: the other player left the running match
       return won ? 'Your opponent left the match.' : 'You left the match.';
     case 'draw':
-      return 'Both sides lost their base at the same moment. What a finish.';
+      return 'Both HQs fell at the same moment. What a finish.';
     default:
       return 'That\'s the show.';
   }

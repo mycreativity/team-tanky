@@ -1,5 +1,5 @@
-// Story 06: the Workshop. Its units (here the Jackal) are queued, built and repaired there, in parallel with the HQ's Mules, a paid upgrade
-// makes it level 2, losing it refunds what was not started and locks them again.
+// Story 06: the Workshop. Its units (here the Jackal) are queued and built there, in parallel with the Tank Works' (#294: no Mules, no repair),
+// a paid upgrade makes it level 2, losing it refunds what was not started and locks them again.
 import { test, before, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -13,14 +13,13 @@ import { KINDS } from '../src/sim/kinds.js';
 import { drainEvents, orderBuild, orderBuy } from '../src/sim/match.js';
 import { pendingCount } from '../src/sim/build.js';
 import { WORKSHOP_DOORS, doorIndex, doorPlane, doorWanted } from '../src/sim/doors.js';
-import { orderRepair } from '../src/sim/repair.js';
 import { APRON, DOOR_OUT, STRUCTURES, canPlace, footprint, damageStructure, orderUpgrade, structureMaxHp, workshopLevel } from '../src/sim/structures.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { pickSite } from '../src/sim/bot_build.js';
-import { giveWorkshop } from './helpers/workshop.js';
+import { giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 import { stepUntil } from './helpers/queue.js';
-import { beside, giveBuilding, hqMatch, hqOf, giveMule } from './helpers/hq.js';
+import { beside, giveBuilding, hqMatch, hqOf } from './helpers/hq.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -35,14 +34,14 @@ const fresh = () => {
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
 test('the table: a 14 x 12 x 5 Workshop, one per side, after the HQ; the Jackal is bought there at level 1; every kind needs level 1 or 2', () => {
-  assert.deepEqual(STRUCTURES.workshop, { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true, vital: true });
+  assert.deepEqual(STRUCTURES.workshop, { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true }); // #294: only the HQ is vital
   assert.deepEqual(RULES.structure.workshop, { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20, ruinHeight: 2.4 });
   assert.equal(RULES.vision.workshop, 40);
   assert.equal(KINDS.light.buyAt, 'workshop');
   for (const k of Object.keys(KINDS)) assert.ok(KINDS[k].needLevel === 1 || KINDS[k].needLevel === 2, k);
 });
 
-test('a Jackal without a finished Workshop is refused \'locked\' (nothing changes); with one it is queued there, drives out of its door while a Mule builds at the HQ in parallel; the cap counts both queues', () => {
+test('a Jackal without a finished Workshop is refused \'locked\' (nothing changes); with one it is queued there, drives out of its door while a Bison is built at the Tank Works in parallel; the cap counts both queues', () => {
   const m = fresh();
   const money = m.money[0];
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'locked' });
@@ -51,27 +50,27 @@ test('a Jackal without a finished Workshop is refused \'locked\' (nothing change
   rising.built = 0.5;
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'locked' }, 'still rising');
   rising.built = 1;
-  const ws = rising;
+  const ws = rising, tw = giveTankWorks(m, 0);
   assert.ok(orderBuy(m, 0, 'light').ok);
-  assert.ok(orderBuy(m, 0, 'salvage').ok);
+  assert.ok(orderBuy(m, 0, 'heavy').ok);
   assert.deepEqual(ws.build.queue, ['light']);
-  assert.deepEqual(hqOf(m, 0).build.queue, ['salvage']);
+  assert.deepEqual(tw.build.queue, ['heavy']);
   assert.equal(pendingCount(m, 0), 2);
   const built = {};
-  const flags = new Map(), hq = hqOf(m, 0);
-  let hqDoorForJackal = false, wsDoor = false;
+  const flags = new Map();
+  let twDoorForJackal = false, wsDoor = false;
   stepUntil(m, () => {
     for (const e of drainEvents(m)) if (e.type === 'built') built[e.kind] = { at: m.time, t: m.tanks.find((k) => k.id === e.id) };
     doorWanted(m.tanks, flags);
     const jackal = built.light?.t;
-    if (jackal?.exit && flags.get(hq.id)?.[0] && !m.tanks.some((k) => k.kind === 'salvage' && k.exit)) hqDoorForJackal = true;
+    if (jackal?.exit && flags.get(tw.id)?.[0] && !m.tanks.some((k) => k.kind === 'heavy' && k.exit)) twDoorForJackal = true;
     if (flags.get(ws.id)?.[0]) wsDoor = true;
-    return built.light && built.salvage && !built.light.t.exit;
+    return built.light && built.heavy && !built.light.t.exit;
   }, 40);
-  assert.ok(Math.abs(built.salvage.at - RULES.buildTime.salvage) < 0.1, 'the Mule on its own clock');
+  assert.ok(Math.abs(built.heavy.at - RULES.buildTime.heavy) < 0.1, 'the Bison on its own clock');
   assert.ok(Math.abs(built.light.at - RULES.buildTime.light) < 0.1, 'the Jackal in parallel, not after it');
   assert.ok(wsDoor, 'the Workshop\'s build door opened');
-  assert.ok(!hqDoorForJackal, 'the HQ\'s door did not open for the Jackal');
+  assert.ok(!twDoorForJackal, 'the Tank Works\' door did not open for the Jackal');
   const t = built.light.t, d = doorPlane(ws, 0);
   assert.ok(baseDistance(ws, t.x, t.z) >= RULES.light.bodyRadius - 1e-6, 'it stands outside the Workshop');
   assert.ok((t.x - d.x) * d.nx + (t.z - d.z) * d.nz > 0, 'in front of its build door');
@@ -81,20 +80,20 @@ test('a Jackal without a finished Workshop is refused \'locked\' (nothing change
   const queueMax = RULES.buildQueueMax;
   RULES.buildQueueMax = RULES.unitCap;
   try {
-    for (let i = 0; i < room - 1; i++) assert.ok(orderBuy(m, 0, i % 2 ? 'light' : 'salvage').ok);
+    for (let i = 0; i < room - 1; i++) assert.ok(orderBuy(m, 0, i % 2 ? 'light' : 'heavy').ok);
     assert.ok(orderBuy(m, 0, 'light').ok);
-    assert.equal(orderBuy(m, 0, 'salvage').reason, 'cap');
+    assert.equal(orderBuy(m, 0, 'heavy').reason, 'cap');
     assert.equal(orderBuy(m, 0, 'light').reason, 'cap');
   } finally { RULES.buildQueueMax = queueMax; }
 });
 
-test('the queue limit is per building: a full HQ queue does not stop a Jackal', () => {
+test('the queue limit is per building: a full Tank Works queue does not stop a Jackal', () => {
   const m = fresh();
-  giveWorkshop(m, 0);
+  giveWorkshop(m, 0); giveTankWorks(m, 0);
   RULES.unitCap += 10;
   try {
-    for (let i = 0; i < RULES.buildQueueMax; i++) assert.ok(orderBuy(m, 0, 'salvage').ok);
-    assert.equal(orderBuy(m, 0, 'salvage').reason, 'queue');
+    for (let i = 0; i < RULES.buildQueueMax; i++) assert.ok(orderBuy(m, 0, 'heavy').ok);
+    assert.equal(orderBuy(m, 0, 'heavy').reason, 'queue');
     assert.ok(orderBuy(m, 0, 'light').ok);
   } finally { RULES.unitCap -= 10; }
 });
@@ -176,29 +175,7 @@ test('the upgrade: refusals in order, the price at once, 20 s, the Jackal queue 
   assert.deepEqual(run(), run());
 });
 
-test('repair (issue #242): the Workshop mends nobody; with a repair bay a Jackal is mended there, and a fallen bay puts a mending Jackal out', () => {
-  const m = fresh();
-  const hq = hqOf(m, 0);
-  const jackal = createTank({ id: m.nextId++, side: 0, kind: 'light', ...beside(hq, 25), heading: hq.heading });
-  jackal.hp = 50;
-  m.tanks.push(jackal);
-  giveWorkshop(m, 0);
-  assert.deepEqual(orderRepair(m, 0, [jackal.id]), { ok: false, reason: 'bay' }, 'a Workshop is no repair bay');
-  let spot = null;
-  for (let r = 20; !spot && r < 90; r += 4) for (let a = 0; a < 16 && !spot; a++) { const p = { x: hq.x + Math.cos(a * Math.PI / 8) * r, z: hq.z + Math.sin(a * Math.PI / 8) * r }; if (canPlace(m, 0, 'repairBay', p.x, p.z).ok) spot = p; }
-  const bay = giveBuilding(m, 0, 'repairBay', spot.x, spot.z);
-  assert.ok(orderRepair(m, 0, [jackal.id]).ok);
-  assert.equal(jackal.repair.building, bay.id);
-  stepUntil(m, () => jackal.repair?.phase === 'fix' && jackal.hp > 51, 120);
-  assert.equal(jackal.repair?.phase, 'fix', 'mending on the bay');
-  const hp = jackal.hp;
-  damageStructure(m, bay, 1e6, null);
-  stepUntil(m, () => !jackal.repair, 5);
-  assert.equal(jackal.repair, null, 'the trip ends with the bay');
-  assert.ok(jackal.hp < RULES.light.hp && jackal.hp >= hp, 'not mended to full, keeps what it paid for');
-});
-
-test('the door apron: a building cannot stand in front of the Workshop\'s build or repair door', () => {
+test('the door apron: a building cannot stand in front of the Workshop\'s doors', () => {
   const m = fresh();
   const hq = hqOf(m, 0), ws = giveBuilding(m, 0, 'workshop', hq.x + 40, hq.z); // away from the HQ, whose own doors look at the yard between them
   STRUCTURES.test = { length: 4, width: 4, height: 3, cap: 4, needs: 'hq', vision: false };
@@ -247,7 +224,7 @@ test('protocol: the Workshop\'s queue in build, exit[4], refused locked, the str
   stepUntil(m, () => (t = m.tanks.find((k) => k.kind === 'light' && k.exit)), 30);
   const u = decodeSnap(wire(encodeSnap(m, [], 0, 0))).tanks.find((k) => k.id === t.id);
   assert.equal(u.exit.building, ws.id);
-  assert.equal(wire(encodeSnap(m, [], 0, 0)).tanks.find((a) => a[0] === t.id)[11][4], ws.id);
+  assert.equal(wire(encodeSnap(m, [], 0, 0)).tanks.find((a) => a[0] === t.id)[9][4], ws.id); // exit: tuple index 9 since #294 (protocol 24)
   orderUpgrade(m, 0);
   const s = decodeFull(wire(encodeFull(m, 0))).structures.find((k) => k.id === ws.id);
   assert.equal(s.level, 1);
@@ -258,15 +235,14 @@ test('protocol: the Workshop\'s queue in build, exit[4], refused locked, the str
   assert.equal(eventVisibleTo(m, 1, e), false, 'the enemy has not seen it');
   ws.seen[1] = true;
   assert.equal(eventVisibleTo(m, 1, e), false, 'seen once is not enough: only while seen now (story 14)');
-  m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'salvage', x: ws.x, z: ws.z, heading: 0 })); // an enemy right on it
+  m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'uav', x: ws.x, z: ws.z, heading: 0 })); // an enemy right on it
   assert.equal(eventVisibleTo(m, 1, e), true, 'in sight');
 });
 
 test('stats: workshopAt and workshopL2At from the events', () => {
   const m = fresh();
-  giveMule(m, 0);
   const at = pickSite(m, 0, 'workshop');
-  assert.ok(orderBuild(m, 0, null, 'workshop', at.x, at.z, at.dir).ok);
+  assert.ok(orderBuild(m, 0, 'workshop', at.x, at.z, at.dir).ok);
   stepUntil(m, () => m.structures.some((k) => k.kind === 'workshop'), 60);
   const from = m.time;
   stepUntil(m, () => m.stats[0].workshopAt !== null, 40);

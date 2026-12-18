@@ -67,7 +67,7 @@ function fromEvents(events, sideOf) {
 
 test('a new match starts with zero statistics for both sides', () => {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel' });
-  const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 };
+  const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, spent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 }, lostBy: { light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 };
   assert.deepEqual(m.stats, [zero, zero]);
   assert.deepEqual(createStats(), [zero, zero]);
 });
@@ -87,7 +87,7 @@ test('a scripted duel: the statistics match the events and add up', () => {
     assert.ok(got.hits <= got.shots, 'hits never exceed shots');
   }
   assert.ok(m.stats[0].shots > 5 && m.stats[1].shots > 0, `they fought (${m.stats[0].shots} / ${m.stats[1].shots} shots)`);
-  assert.equal(m.stats[0].lost + m.stats[1].lost, m.wrecks.length, 'every wreck is one tank lost');
+  assert.equal(m.stats[0].lost + m.stats[1].lost, m.scorch.length, 'every scorch mark is one tank lost (#294: no wrecks)');
   console.log(`# scripted duel: ${JSON.stringify(m.result)} at ${m.time.toFixed(1)} s, stats ${JSON.stringify(m.stats)}`);
 });
 
@@ -111,9 +111,9 @@ test('a sandbox match counts shots, hits and losses the same way', () => {
 });
 
 test('damageDone is the health taken off the enemy, never more than there was, and nothing for own units (#269)', () => {
-  const { m } = scriptedDuel();
+  const { m, events } = scriptedDuel();
   const gone = (side) => m.tanks.filter((t) => t.side === side).reduce((n, t) => n + RULES[t.kind].hp - t.hp, 0)
-    + m.wrecks.filter((w) => w.side === side).reduce((n, w) => n + RULES[w.kind].hp, 0) + m.structures.filter((b) => b.side === side).reduce((n, b) => n + RULES.structure[b.kind].hp - b.hp, 0); // the HQ is a building (#232)
+    + events.filter((e) => e.type === 'exploded' && e.side === side).reduce((n, e) => n + RULES[e.kind].hp, 0) + m.structures.filter((b) => b.side === side).reduce((n, b) => n + RULES.structure[b.kind].hp - b.hp, 0); // the HQ is a building (#232)
   for (const side of [0, 1]) {
     assert.ok(m.stats[side].damageDone > 0);
     assert.ok(Math.abs(m.stats[side].damageDone - gone(1 - side)) < 1e-6, `side ${side}: ${m.stats[side].damageDone} of ${gone(1 - side)}`);

@@ -10,14 +10,12 @@
 // Axes as in the GLB: x forward, y up, z to the right.
 //
 // The drones: drone_N shows while N <= aboard (the sim's drones in the rack, 0..4), so the last ones go first and the front cells stay full
-// longest. A wreck has the banks half open (WRECK_UNFOLD) and WRECK_ABOARD drones left in them.
+// longest.
 
 const RAD = Math.PI / 180;
 export const OPEN = 76 * RAD; // the twin of uav.py OPEN
 export const HINGE = Object.freeze([-1.275, 1.52, 0.58]); // x, y, |z| of the left bank's hinge in the truck's frame (GLB axes), m
 export const CELLS = 4;
-export const WRECK_UNFOLD = 0.5;
-export const WRECK_ABOARD = 2;
 export const DRONES = Object.freeze(['drone_1', 'drone_2', 'drone_3', 'drone_4']);
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t || 0));

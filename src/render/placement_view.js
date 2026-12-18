@@ -19,9 +19,7 @@ export const PLACE_LOOK = {
   outlineAlpha: 0.95,
   rustFill: 0.34, rustLine: 0.8,
   linePx: 0.5, outlinePx: 1.1, arrowPx: 1.3, // half widths, CSS px
-  cablePx: 1.3, cableAlpha: 0.9, cableMoving: 0.4, // the cable the Mule will lay (#234): pale, rust without power; fainter and straight while the outline moves
   minLinePx: 6, // a square narrower than this on the screen has no lines: only the outline stays
-  plannedAlpha: 0.7, plannedFill: 0.1, plannedPx: 1.0, // an ordered place that no Mule has begun: a calm outline, nothing more
   capacity: 8192, // vertices (an HQ with its ring is about 2500)
 };
 
@@ -41,7 +39,7 @@ export function createPlacementView(terrainUniforms) {
 
   const seg = (x0, z0, x1, z1, px, hex, alpha) => { _pt[0].x = x1; _pt[0].z = z1; builder.line(x0, z0, _pt, px, hex, alpha); };
 
-  /** model: {fp, kind, cells: [{x, z}] in the way, cable: power.js cablePreview or null}; the squares are those of the grid the sim uses (cell centres on the level's origin + k * SQUARE, fp snaps to them). */
+  /** model: {fp, kind, cells: [{x, z}] in the way}; the squares are those of the grid the sim uses (cell centres on the level's origin + k * SQUARE, fp snaps to them). */
   function draw(model, lines) {
     const L = PLACE_LOOK, fp = model.fp, N = L.ring;
     const hx = (fp.dir % 2 ? fp.width : fp.length) / 2, hz = (fp.dir % 2 ? fp.length : fp.width) / 2;
@@ -88,8 +86,6 @@ export function createPlacementView(terrainUniforms) {
       }
     }
     builder.outlineRect(fp, 0, L.outlinePx, L.pale, L.outlineAlpha);
-    const cable = model.cable?.points;
-    if (cable) builder.line(cable[0].x, cable[0].z, cable.slice(1), L.cablePx, model.cable.ok ? L.pale : L.rust, model.cable.whole ? L.cableAlpha : L.cableMoving);
     // where units come out: an arrow from the front edge at the build door's lane, outward along the heading
     if (DOORS_OF[model.kind]) {
       const door = DOORS_OF[model.kind][0], c = Math.cos(fp.heading), n = Math.sin(fp.heading), u0 = fp.length / 2 + 0.5, u1 = u0 + 5, v = door.v;
@@ -105,29 +101,8 @@ export function createPlacementView(terrainUniforms) {
     builder.end();
   }
 
-  // the own ordered places (jobs.js plannedOf): an outline and a faint fill each, redrawn only when the list changes
-  const plan = createGroundMarks(terrainUniforms, 2048);
-  plan.mesh.name = 'planned places'; plan.mesh.visible = false;
-  let planKey = '';
-  function showPlanned(list) {
-    let key = '';
-    for (const f of list) key += `${f.x},${f.z},${f.dir};`;
-    if (key === planKey) return;
-    planKey = key;
-    plan.mesh.visible = list.length > 0;
-    plan.builder.begin();
-    for (const f of list) {
-      plan.builder.fillRect(f, -0.05, PLACE_LOOK.pale, PLACE_LOOK.plannedFill);
-      plan.builder.outlineRect(f, 0, PLACE_LOOK.plannedPx, PLACE_LOOK.pale, PLACE_LOOK.plannedAlpha);
-    }
-    plan.builder.end();
-  }
-
   return {
     mesh,
-    plannedMesh: plan.mesh,
-    /** The own ordered places: footprints {x, z, heading, length, width, dir}; the same list draws nothing again. */
-    showPlanned,
     /**
      * The marks for `model` ({fp, kind, cells}); redrawn only when `revision` or the lines' state (`squarePx`, the size of
      * one square on the screen) changed. null hides everything.

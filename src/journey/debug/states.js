@@ -33,7 +33,7 @@ export const COMMANDER = player({
 const online = (p, over = {}) => ({ conn: 'online', catalog: CATALOG, player: p, ...over });
 
 // The hangar's units as in the design's pictures (art/brand-v2/render/README.md): `stage` (stage/parking.js applyMadeStage).
-const NEW_BAYS = KNOWN(['buggy', 'salvage', 'mortar', 'lynx']), FULL_BAYS = KNOWN(['salvage', 'artillery', 'light', 'lynx']);
+const NEW_BAYS = KNOWN(['buggy', 'mortar', 'lynx']), FULL_BAYS = KNOWN(['buggy', 'artillery', 'light', 'lynx']);
 const ANCHOR = { sticker: 'anchor', camo: 'woodland' };
 const stageOnly = (stage, p = COMMANDER) => ({ route: 'stage', state: online(p), stage });
 
@@ -136,8 +136,6 @@ export const STATES = {
   'J09a-one': ended(as(WIN, { foe: { ...WIN.foe, buildingsLost: ['hq'] } })), // the HQ alone
   'J09b-left': ended(as(LOSS, { reason: 'left', seconds: 214, rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 } } })),
   'J09b-time': ended(as(LOSS, { reason: 'time', why: 'damage', seconds: 900, me: { ...LOSS.me, baseDamage: 3100, hq: true }, foe: { ...LOSS.foe, baseDamage: 1200, hq: true } })), // more damage in all, less to their base
-  'J09b-hq': ended(as(LOSS, { reason: 'time', why: 'hq', seconds: 900, me: { ...LOSS.me, buildingsLost: [], baseDamage: 0, hq: false }, foe: { ...LOSS.foe, baseDamage: 0, hq: true } })),
-  'J09b-mule': ended(as(LOSS, { seconds: 95, me: { ...numbers(0, 0, 1), hq: false }, foe: { ...LOSS.foe, hq: true } })),
   'J09c-time': ended(as(DRAW, { reason: 'time', seconds: 900 })),
   'J09c-server': ended(as(DRAW, { reason: 'server', seconds: 431 })),
   'J09a-long': ended(as(WIN, { foe: { ...WIN.foe, name: 'Marten_Steenweg1', damage: 1234567, destroyed: 1234, lost: 999 }, me: numbers(987654, 4321, 1234) })),

@@ -231,63 +231,39 @@ test('box select: own live tanks whose centre is inside, any drag direction; els
   assert.deepEqual(sel.ids(), [1], 'an empty box keeps the selection');
 });
 
-// Salvage step 1 task 5: enemy buildings, wrecks, gunless tanks.
+// Salvage step 1 task 5: enemy buildings and gunless units (the Mule and its wrecks went in #294).
 const hq = (side, sx, sy, hp = 500) => ({ id: 200000 + side, side, kind: 'hq', building: true, sx, sy, hp, x: sx, z: sy });
-const wreck = (id, sx, sy) => ({ id, side: 1, kind: 'light', sx, sy });
-const wreckScreenOf = (w) => ({ x: w.sx, y: w.sy });
-const salv = (id, side, sx, sy) => unit(id, side, 'salvage', sx, sy);
+const scorpion = (id, side, sx, sy) => unit(id, side, 'artillery', sx, sy);
 
-function tapW(sel, units, wrecks, x, y, now = 0, side = 0) {
-  return sel.tap({ x, y, units, side, screenOf, visibleIds: units.map((u) => u.id), ground: GROUND, now, wrecks, wreckScreenOf });
+function tapW(sel, units, x, y, now = 0, side = 0) {
+  return sel.tap({ x, y, units, side, screenOf, visibleIds: units.map((u) => u.id), ground: GROUND, now });
 }
 
 test('tap on an enemy HQ with a selection is an attack on it', () => {
   const sel = createSelection();
   const units = [unit(1, 0, 'light', 100, 100), hq(1, 800, 100)];
   all(sel, units, 0);
-  assert.deepEqual(tapW(sel, units, [], 800, 100), { attack: { ids: [1], target: 200001 } });
+  assert.deepEqual(tapW(sel, units, 800, 100), { attack: { ids: [1], target: 200001 } });
   const units1 = [unit(1, 1, 'light', 100, 100), hq(0, 800, 100)];
   const sel1 = createSelection();
   all(sel1, units1, 1);
-  assert.deepEqual(tapW(sel1, units1, [], 800, 100, 0, 1), { attack: { ids: [1], target: 200000 } });
+  assert.deepEqual(tapW(sel1, units1, 800, 100, 0, 1), { attack: { ids: [1], target: 200000 } });
 });
 
-test('a salvage tank among the selected is left out of an attack order', () => {
+test('a Scorpion among the selected is left out of an attack order', () => {
   const sel = createSelection();
-  const units = [unit(1, 0, 'light', 100, 100), salv(2, 0, 200, 100), unit(5, 1, 'light', 600, 300), hq(1, 800, 100)];
+  const units = [unit(1, 0, 'light', 100, 100), scorpion(2, 0, 200, 100), unit(5, 1, 'light', 600, 300), hq(1, 800, 100)];
   all(sel, units, 0);
-  assert.deepEqual(tapW(sel, units, [], 600, 300), { attack: { ids: [1], target: 5 } });
-  assert.deepEqual(tapW(sel, units, [], 800, 100), { attack: { ids: [1], target: 200001 } });
+  assert.deepEqual(tapW(sel, units, 600, 300), { attack: { ids: [1], target: 5 } });
+  assert.deepEqual(tapW(sel, units, 800, 100), { attack: { ids: [1], target: 200001 } });
 });
 
-test('only salvage tanks selected: an attack tap returns null and does not throw', () => {
+test('only Scorpions selected: an attack tap returns null and does not throw', () => {
   const sel = createSelection();
-  const units = [salv(2, 0, 200, 100), unit(5, 1, 'light', 600, 300), hq(1, 800, 100)];
+  const units = [scorpion(2, 0, 200, 100), unit(5, 1, 'light', 600, 300), hq(1, 800, 100)];
   all(sel, units, 0);
-  assert.equal(tapW(sel, units, [], 600, 300), null);
-  assert.equal(tapW(sel, units, [], 800, 100), null);
-});
-
-test('with a salvage tank selected a tap on a wreck is {salvage:{ids: salvage ids only, wreck}}', () => {
-  const sel = createSelection();
-  const units = [unit(1, 0, 'light', 100, 100), salv(2, 0, 200, 100)];
-  all(sel, units, 0);
-  assert.deepEqual(tapW(sel, units, [wreck(9, 500, 300)], 502, 298), { salvage: { ids: [2], wreck: 9 } });
-});
-
-test('with no salvage tank selected a wreck tap is a ground move', () => {
-  const sel = createSelection();
-  const units = [unit(1, 0, 'light', 100, 100), salv(2, 0, 200, 100)];
-  tapW(sel, units, [], 100, 100); // selects only the light tank
-  assert.deepEqual(sel.ids(), [1]);
-  assert.deepEqual(tapW(sel, units, [wreck(9, 500, 300)], 502, 298, 5000), { move: { ids: [1], x: GROUND.x, z: GROUND.z } });
-});
-
-test('a tank under the tap beats a wreck under it', () => {
-  const sel = createSelection();
-  const units = [salv(2, 0, 200, 100), unit(3, 0, 'light', 500, 300)];
-  all(sel, units, 0);
-  assert.deepEqual(tapW(sel, units, [wreck(9, 500, 300)], 500, 300), { select: [3] });
+  assert.equal(tapW(sel, units, 600, 300), null);
+  assert.equal(tapW(sel, units, 800, 100), null);
 });
 
 test('story 15: a double tap on the ground clears the selection; far apart, slow, or after a unit tap it does not', () => {

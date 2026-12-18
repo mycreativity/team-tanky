@@ -32,7 +32,7 @@ export function createHallSound(audio) {
   const graph = () => audio?.graph?.() ?? null; // {ctx, bus(name)} once unlocked, else null
   const loops = (k) => {
     const engine = KINDS[k]?.engine;
-    const name = engine === 'heavy' ? 'heavy' : 'light'; // the manifest has the light and the heavy loops; the Mule's engine is a heavy one
+    const name = engine === 'heavy' ? 'heavy' : 'light'; // the manifest has the light and the heavy loops
     return [`engine_idle_${name}`, `engine_drive_${name}`];
   };
   function stopEngine(fade = FADE_S) {

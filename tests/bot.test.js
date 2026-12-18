@@ -1,6 +1,6 @@
 // The computer opponent (src/sim/bot.js): whole seeded duels bot against bot and bot against
 // an idle player on valley_01 (the level played) and on the open fixture, the orders it gives, its behaviours
-// (salvage buying and auto, the base strike, defence, focus fire, pulling back, dead ends) and its cost.
+// (the base strike, defence, focus fire, pulling back, dead ends) and its cost.
 
 import './helpers/old_opening.js';
 import { test, before } from 'node:test';
@@ -13,7 +13,7 @@ import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { SEEN_FOR, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
-import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
+import { STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
 // Story 12: the scripted macro rules live on as the teacher. Tests of rules in states no duel reaches (no units with 5000K money,
 // a raised unitCap) play the teacher as the bot's policy: they test the rules, the mask and act(); bot_brain.test.js checks the model follows it.
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
@@ -21,12 +21,12 @@ import { orderAttack, orderBuild } from '../src/sim/match.js';
 import { hqGap, targetOf } from '../src/sim/hq.js';
 import { STRUCTURES, damageStructure } from '../src/sim/structures.js';
 import { parseClientMessage } from '../src/net/protocol.js';
-import { givePlant, giveRepairBay, giveTankWorks, giveWorkshop } from './helpers/workshop.js';
+import { givePlant, giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { ACTION } from '../src/sim/bot_brain.js';
 import { REAL_HQ_POWER, hqMatch, hqOf, orderPlace } from './helpers/hq.js';
-import { damagePiece, networkOf, updatePower } from '../src/sim/power.js';
+import { networkOf, updatePower } from '../src/sim/power.js';
 
 RULES.power.hq = REAL_HQ_POWER; // the game's own power: these duels are the real thing
 
@@ -57,12 +57,6 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
-        if (['continue', 'mend', 'join'].includes(o.type)) { // jobs for any of its Mules
-          const m = o.type === 'continue' ? { type: 'continue', id: o.structure } : o.type === 'mend' ? { type: 'mend', piece: o.piece } : { type: 'join', a: o.a, b: o.b };
-          assert.deepEqual(parseClientMessage(JSON.stringify(m)), m, `a valid ${o.type}: ${JSON.stringify(o)}`);
-          log.push({ time: match.time, order: o });
-          continue;
-        }
         if (o.type === 'place' || o.type === 'upgrade') { // story 06: the Workshop
           const m = o.type === 'place' ? { type: 'place', kind: o.kind, x: o.x, z: o.z, dir: o.dir } : { type: 'upgrade' };
           assert.deepEqual(parseClientMessage(JSON.stringify(m)), m, `a valid ${o.type}: ${JSON.stringify(o)}`);
@@ -76,8 +70,7 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
-        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'auto' || o.type === 'deploy' ? { on: o.on } : o.type === 'repair' || o.type === 'upgradeMule' ? {} : { target: o.target }) };
-        if (o.type === 'attack') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind !== 'salvage'), 'attack orders list no salvage ids');
+        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'deploy' ? { on: o.on } : { target: o.target }) };
         assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);
         for (const id of o.ids) {
           const t = match.tanks.find((k) => k.id === id);
@@ -85,7 +78,7 @@ function checked(bot, log) {
         }
         if (o.type === 'attack') {
           const e = targetOf(match, o.target);
-          assert.ok(e && e.side !== bot.side && e.hp > 0, 'attack on a live enemy, HQ, building or cable');
+          assert.ok(e && e.side !== bot.side && e.hp > 0, 'attack on a live enemy, HQ or building');
           if (o.target >= 200000) assert.ok(e.seen[bot.side], 'one its side has seen');
         }
         log.push({ time: match.time, order: o });
@@ -131,7 +124,6 @@ function botMatches(level, n, name, botOpts = {}) {
     assert.ok(events.some((e) => e.type === 'destroyed'), `${name} seed ${seed}: tanks are destroyed`);
     for (const d of drivers) {
       assert.equal(d.stats.invalid, 0, `${name} seed ${seed}: no order is ignored as invalid (${JSON.stringify(d.stats.invalidWhy)})`);
-      // Issue #147: a tank walled in by wrecks (seed 9 since #138's unitCap 20) drives over them (salvage.js walled), so no order is refused.
       assert.equal(d.stats.refused, 0, `${name}: no move is refused (every goal the bot picks can be reached)`);
       assert.ok(d.stats.orders >= 5, `${name}: the bot gives orders`);
     }
@@ -531,21 +523,6 @@ function carryOut(m, orders) {
   for (const o of orders) if (o.type === 'attack') orderAttack(m, 0, o.ids, o.target);
 }
 
-test('salvage: with no Mule left it buys one first, before anything that fights (issue #233), and it is set to auto at the next think', () => {
-  const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
-  const bot = createBot(0, { seed: 3 });
-  giveWorkshop(m, 0);
-  m.money[0] = 1000000;
-  const buy = nextThink(m, bot).find((o) => o.type === 'buy');
-  assert.equal(buy?.kind, 'salvage');
-  const t = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141 });
-  m.tanks.push(t);
-  const auto = nextThink(m, bot).find((o) => o.type === 'auto');
-  assert.deepEqual({ ids: auto?.ids, on: auto?.on }, { ids: [t.id], on: true });
-  t.auto = true;
-  assert.equal(nextThink(m, bot).find((o) => o.type === 'auto'), undefined, 'no repeat once it is on');
-});
-
 /** A side that would buy its second Mule now (the teacher's rules): one Mule, a Workshop and 3 wrecks; and one enemy light more than at the start, far off. */
 function secondMule() {
   const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
@@ -555,14 +532,6 @@ function secondMule() {
   for (let i = 0; i < 3; i++) m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 200 + 10 * i, z: 200, heading: 0, turret: 0 });
   return { m, bot: createBot(0, { seed: 3, ...TEACH }), near: (dx) => { for (const t of m.tanks) if (t.side === 1 && t.kind === 'light') t.x += dx; }, buys: (bot) => { for (let i = 0; i < 4; i++) { const o = nextThink(m, bot).find((k) => k.type === 'buy'); if (o) return o.kind; } return null; } };
 }
-
-test('salvage: facing more enemy combat tanks, the bot buys a light before its next salvage tank; with none of them seen the salvage tank', () => {
-  const { m, bot, near, buys } = secondMule();
-  assert.equal(buys(bot), 'salvage', 'nothing in sight');
-  near(-220); // in sight of its start tanks: unseen ones do not count (t44)
-  nextThink(m, bot); // the bot sees the enemy a think late
-  assert.equal(buys(bot), 'light', 'outnumbered: a light first');
-});
 
 test('building by rule (issue #233): the Workshop right after the HQ, then the Tank Works, an unfinished building goes on', () => {
   const setup = (money) => {
@@ -648,19 +617,6 @@ test('saving for the Tank Works never starves the defence: an enemy near its bas
   }
 });
 
-test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
-  const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
-  const bot = createBot(0, { seed: 3 });
-  m.time = 250; // past the opening, in which the Jackals come first
-  m.money[0] = 1000000;
-  giveWorkshop(m, 0); // story 06: without a Workshop the second salvage tank waits for it
-  m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141, auto: true }));
-  for (let i = 0; i < 2; i++) m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 200 + 10 * i, z: 141, heading: 0, turret: 0 });
-  for (let i = 0; i < 5; i++) assert.notEqual(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'salvage');
-  m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 230, z: 141, heading: 0, turret: 0 });
-  assert.equal(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'salvage', 'with 3 wrecks a second one');
-});
-
 const STRAIGHT = 3; // a seed whose strikes take the straight road first (issue #237: two in three go round; tests/bot_base.test.js)
 /** A staged match with `n` lights of side 0 near its base and one enemy light far off. */
 function strikeMatch(n, seed = 1) {
@@ -704,35 +660,6 @@ test('strike: an enemy HQ its side has not found yet (#232): the strike drives t
   let strike = null;
   for (let i = 0; i < 5 && !strike; i++) strike = nextThink(m, bot).find((o) => o.type === 'attack' && o.target === foeHq.id);
   assert.ok(strike, 'found: an attack on it');
-});
-
-test('#257: through a field of wrecks the heavy units go first; the lighter ones wait until those will be there before them, and not for ever', () => {
-  const stage = (wrecks, kinds = ['heavy', 'light', 'light']) => {
-    const m = staged([...kinds.map((kind, i) => ({ side: 0, kind, x: 110 + 4 * i, z: 130 + 12 * i })), { side: 1, kind: 'light', x: 380, z: 141 }], 1);
-    const hq = hqOf(m, 1);
-    for (let i = 0; i < wrecks; i++) m.wrecks.push({ id: 800 + i, side: 0, kind: 'heavy', x: hq.x - 40 + 7 * (i % 2), z: hq.z - 18 + 7 * i, heading: 0, turret: 0 });
-    return m;
-  };
-  const strikes = (m, bot) => nextThink(m, bot).filter((o) => o.type === 'attack' && o.target === hqOf(m, 1).id);
-  const first = (m, bot) => { for (let i = 0; i < 6; i++) { const o = strikes(m, bot); if (o.length) return o[0]; } return null; };
-  { // no wrecks: all together, as before
-    const m = stage(0); assert.equal(first(m, createBot(0, { seed: STRAIGHT })).ids.length, 3);
-  }
-  { // only equals: nobody waits
-    const m = stage(6, ['light', 'light', 'light']); assert.equal(first(m, createBot(0, { seed: STRAIGHT })).ids.length, 3);
-  }
-  const m = stage(6), bot = createBot(0, { seed: STRAIGHT }), [bison, a, b] = m.tanks;
-  const o = first(m, bot);
-  assert.deepEqual(o.ids, [bison.id], 'the Bison goes first'); carryOut(m, [o]);
-  assert.deepEqual(strikes(m, bot), [], 'the Jackals wait');
-  bison.x = 300; // well on its way: it will be at the wrecks before them
-  assert.deepEqual(strikes(m, bot)[0]?.ids, [a.id, b.id], 'now the Jackals follow');
-  { // a Bison that does not get on: they go after a while all the same
-    const n = stage(6), slow = createBot(0, { seed: STRAIGHT }), t0 = first(n, slow); carryOut(n, [t0]);
-    let at = null; const from = n.time;
-    for (let i = 0; i < 120 && at === null; i++) if (strikes(n, slow).some((k) => k.ids.includes(n.tanks[1].id))) at = n.time - from;
-    assert.ok(at !== null && at > 5 && at <= 45, `after ${at} s`);
-  }
 });
 
 /** A finished Workshop of `side` 20 m behind its HQ on the open fixture (no placement site there): only what the bot reads. */
@@ -783,47 +710,6 @@ test('defence: when its HQ loses hp the combat tanks go for the nearest enemy ta
   const back = [];
   for (let i = 0; i < 3; i++) back.push(...nextThink(m, bot).filter((k) => k.type === 'attack' && k.target === hqOf(m, 1).id));
   assert.ok(back.length, 'back to the base attack');
-});
-
-test('gunless tanks: attack orders never list a salvage tank, and a side of only salvage tanks gives no attack order', () => {
-  const m = staged([
-    { side: 0, kind: 'light', x: 110, z: 141 }, { side: 0, kind: 'light', x: 114, z: 150 }, { side: 0, kind: 'light', x: 118, z: 132 },
-    { side: 0, kind: 'salvage', x: 105, z: 141 }, { side: 1, kind: 'light', x: 380, z: 141 },
-  ]);
-  const log = [];
-  runBot(m, checked(createBot(0, { seed: 2 }), log), 30);
-  assert.ok(log.some((l) => l.order.type === 'attack'), 'it attacked');
-  const only = staged([{ side: 0, kind: 'salvage', x: 105, z: 141 }, { side: 1, kind: 'light', x: 380, z: 141 }]);
-  const log2 = [];
-  runBot(only, checked(createBot(0, { seed: 2 }), log2), 30);
-  assert.ok(!log2.some((l) => l.order.type === 'attack' || l.order.type === 'move'), 'no combat order for a gunless-only side');
-});
-
-test('repair: a retreated tank below the auto level goes to the repair bay when no enemy is near; not while one is, not again for a while; never without a bay', () => {
-  const setupRepair = (foe, bay = true) => {
-    const m = staged([
-      { side: 0, kind: 'heavy', x: 150, z: 141, hp: 50 }, { side: 0, kind: 'light', x: 150, z: 160 }, { side: 0, kind: 'light', x: 150, z: 120 },
-      { side: 1, kind: 'light', ...foe },
-    ], 2);
-    giveWorkshop(m, 0); giveTankWorks(m, 0);
-    if (bay) { givePlant(m, 0); giveRepairBay(m, 0); } // issue #242: units are mended only there, and the HQ's power is used by the two shops
-    updatePower(m);
-    m.money[0] = 500000; // enough for a full repair plus the reserve
-    return { m, bot: createBot(0, { seed: 2 }) };
-  };
-  const none = setupRepair({ x: 385, z: 141 }, false);
-  for (let i = 0; i < 6; i++) assert.equal(nextThink(none.m, none.bot).find((k) => k.type === 'repair'), undefined, 'no repair bay');
-  const far = setupRepair({ x: 385, z: 141 });
-  let o = null;
-  for (let i = 0; i < 6 && !o; i++) o = nextThink(far.m, far.bot).find((k) => k.type === 'repair');
-  assert.ok(o, 'a repair order');
-  assert.deepEqual(o.ids, [far.m.tanks[0].id]);
-  assert.equal(nextThink(far.m, far.bot).find((k) => k.type === 'repair'), undefined, 'not again at once');
-  const poor = setupRepair({ x: 385, z: 141 });
-  poor.m.money[0] = 10000; // a full repair of the hurt heavy costs ~122K: it stays out
-  for (let i = 0; i < 6; i++) assert.equal(nextThink(poor.m, poor.bot).find((k) => k.type === 'repair'), undefined, 'cannot pay');
-  const near = setupRepair({ x: 170, z: 141 });
-  for (let i = 0; i < 6; i++) assert.equal(nextThink(near.m, near.bot).find((k) => k.type === 'repair'), undefined, 'an enemy is near');
 });
 
 test('fog of war: the bot does not go for an enemy tank its side cannot see, and does once it is in sight', () => {
@@ -881,20 +767,6 @@ test('fog of war: the driver drops a queued attack whose target left sight befor
   assert.equal(mine.target, null);
 });
 
-test('repair money: what the tank in the repair bay still costs stays out of the buy money', () => {
-  const think = (repairing) => {
-    const m = staged([{ side: 0, kind: 'light', x: 150, z: 141, hp: 10 }, { side: 0, kind: 'light', x: 150, z: 150 }, { side: 0, kind: 'heavy', x: 150, z: 130 },
-      { side: 0, kind: 'salvage', x: 150, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 170 }, { side: 1, kind: 'light', x: 385, z: 141 }], 2);
-    giveWorkshop(m, 0); // story 06: not saving up for one
-    m.money[0] = 160000; // a light is 100K and RESERVE 50K: it fits; the repair of the hurt light (about 53K) does not
-    m.time = 61; // past RESERVE_AFTER (60)
-    if (repairing) m.tanks[0].repair = { seq: 0, phase: 'fix', k: 0, at: 0, building: null }; // on a repair bay (issue #242)
-    return nextThink(m, createBot(0, { seed: 2, ...TEACH })).find((o) => o.type === 'buy'); // story 12: the teacher (the mask keeps the owed money out for the model too)
-  };
-  assert.equal(think(false)?.kind, 'light', 'control: it buys with 160');
-  assert.equal(think(true), undefined, 'the repair is owed first');
-});
-
 /** For the rest of test `t` a match starts as in the game, not as in old_opening.js: with the Workshop, the Tank Works and their units to pay, the old one (no money, two Jackals) is too poor for the times asked here. */
 function gameStart(t) {
   const old = { duelStart: RULES.duelStart, startMoney: RULES.startMoney };
@@ -903,27 +775,6 @@ function gameStart(t) {
 }
 
 // Issue #139 (the Beetle, schema version 3): the teacher buys it to guard its Mules, and bot.js drives it (the model has no driving).
-test('Beetle: a teacher run on the fixture with a Mule out buys a Beetle, the first only after its Workshop is placed (F2, no Badger seen)', async (t) => {
-  // The fixture has no neutral scrap: a scrapyard in the middle, so the Mule has something to fetch ("scrap left on the island").
-  const yard = { ...fixture, scrap: [['heap', 240, 130], ['car', 236, 152], ['bars', 246, 141]].map(([kind, x, z]) => ({ kind, x, z, heading: 0 })) };
-  gameStart(t);
-  for (const seed of [1, 2]) {
-    const muleAt = [Infinity, Infinity];
-    const { logs, events } = duel(yard, seed, { maxTime: 400, botOpts: TEACH, onStep: (m) => {
-      for (const t of m.tanks) if (t.kind === 'salvage' && t.hp > 0 && !(t.exit && !t.exit.arrived)) muleAt[t.side] = Math.min(muleAt[t.side], m.time);
-    } });
-    for (const s of [0, 1]) {
-      const buy = logs[s].find((l) => l.order.type === 'buy' && l.order.kind === 'mortar');
-      assert.ok(muleAt[s] < 180, `seed ${seed} side ${s}: a Mule is out`);
-      const ws = events.find((e) => e.type === 'placed' && e.side === s && e.kind === 'workshop');
-      console.log(`# seed ${seed} side ${s}: Mule out ${muleAt[s].toFixed(0)} s, Workshop placed ${ws?.time.toFixed(0)} s, first Beetle ${buy?.time.toFixed(0)} s`);
-      assert.ok(buy && buy.time > muleAt[s], `seed ${seed} side ${s}: a Beetle bought after its Mule came out`);
-      assert.ok(ws && buy.time > ws.time, `seed ${seed} side ${s}: the first Beetle after the Workshop saving`);
-      await t.test(`seed ${seed} side ${s}: within 120 s of it`, () => assert.ok(buy.time <= ws.time + 120));
-    }
-  }
-});
-
 test('Beetle: a bot Beetle near an enemy Hare at 10 m drives away (never holds inside its minRange)', () => {
   for (let seed = 1; seed <= 3; seed++) {
     const m = staged([{ side: 0, kind: 'mortar', x: 200, z: 141 }, { side: 1, kind: 'buggy', x: 210, z: 141 }], seed);
@@ -934,16 +785,6 @@ test('Beetle: a bot Beetle near an enemy Hare at 10 m drives away (never holds i
     const away = Math.hypot(beetle.x - from.x, beetle.z - from.z);
     assert.ok(beetle.hp <= 0 || away > 10 + 8, `seed ${seed}: the Beetle drove away from the Hare (${away.toFixed(1)} m from where it was)`);
   }
-});
-
-test('Beetle: with a Mule out it escorts it, holding 15 to 25 m behind it', () => {
-  const m = staged([{ side: 0, kind: 'mortar', x: 120, z: 141 }, { side: 0, kind: 'salvage', x: 200, z: 141 }, { side: 1, kind: 'light', x: 380, z: 100 }]);
-  const [beetle, mule] = m.tanks;
-  const d = runBot(m, createBot(0, { seed: 2 }), 25, (mm) => { mule.path = null; mule.auto = false; }); // the Mule stands still
-  const gap = Math.hypot(beetle.x - mule.x, beetle.z - mule.z);
-  assert.ok(d.stats.why['beetle-escort'] >= 1, JSON.stringify(d.stats.why));
-  assert.ok(gap >= 15 - 3 && gap <= 25 + 3, `the Beetle holds ${gap.toFixed(1)} m from the Mule`);
-  assert.ok(beetle.x < mule.x, 'on the Mule\'s home side (behind it)');
 });
 
 test('Beetle (F3): it besieges a seen Badger from 50 to 58 m, but never holds where a seen Hornet reaches (range plus the full height bonus)', async () => {
@@ -979,23 +820,6 @@ test('Beetle (F3): it besieges a seen Badger from 50 to 58 m, but never holds wh
 });
 
 // Issue #140 (the Lynx, schema version 4): the teacher buys it as the Mule's escort and against a seen Badger; bot.js holds it outside a Badger's reach.
-test('Lynx: a teacher run on the fixture with a Mule out buys a Lynx (and still a Beetle), the first only after its Workshop is placed, within 250 s of it', (t) => {
-  const yard = { ...fixture, scrap: [['heap', 240, 130], ['car', 236, 152], ['bars', 246, 141]].map(([kind, x, z]) => ({ kind, x, z, heading: 0 })) };
-  gameStart(t);
-  for (const seed of [1, 2]) {
-    const { logs, events } = duel(yard, seed, { maxTime: 400, botOpts: TEACH });
-    for (const s of [0, 1]) {
-      const buys = logs[s].filter((l) => l.order.type === 'buy');
-      const lynx = buys.find((l) => l.order.kind === 'lynx'), beetle = buys.find((l) => l.order.kind === 'mortar');
-      const ws = events.find((e) => e.type === 'placed' && e.side === s && e.kind === 'workshop');
-      assert.ok(beetle, `seed ${seed} side ${s}: a Beetle bought (${buys.map((l) => l.order.kind).join(' ')})`);
-      assert.ok(lynx, `seed ${seed} side ${s}: a Lynx bought (${buys.map((l) => l.order.kind).join(' ')})`);
-      console.log(`# seed ${seed} side ${s}: Workshop placed ${ws?.time.toFixed(0)} s, first Beetle ${beetle.time.toFixed(0)} s, first Lynx ${lynx.time.toFixed(0)} s`);
-      assert.ok(ws && lynx.time > ws.time && lynx.time <= ws.time + 250, `seed ${seed} side ${s}: the first Lynx after the Workshop, within 250 s of it: the Tank Works and the Plant come first, and once a Jackal (150 s before the base building)`);
-    }
-  }
-});
-
 test('Lynx: against a seen enemy Badger it holds 46 to 47 m from its footprint (outside its 45 m), kills it and takes no hit there', () => {
   for (const [x, seed] of [[185, 1], [205, 2], [225, 3]]) { // 53 m out, 33 m in, 13 m in
     const m = staged([{ side: 0, kind: 'lynx', x, z: 141 }], seed);

@@ -17,7 +17,7 @@
 // - vary(): a deterministic variant and a small pitch and level spread from a seed.
 // - parseManifest(): assets/audio/manifest.json, checked.
 // - eventSound(): which sound a match event makes (src/sim/combat.js events): a shot by its
-//   shooter's kind, a hit on armour or on a wreck, a miss on land (sized by its crater) or in
+//   shooter's kind, a hit on armour or one that does no damage (a shell landing where its target just died: hit_wreck), a miss on land (sized by its crater) or in
 //   the water, a destruction. A killing hit sounds as well as the 'destroyed' that follows it. A Scorpion's
 //   (kind 'artillery', story 01) rockets sound by its kinds.js `shot` ('rocket': shot_rocket); its 'deploy' event
 //   (unfolding, on true, or folding back) plays deploy_servo, folding a little lower (DEPLOY_FOLD_RATE). Each rocket of a
@@ -167,8 +167,7 @@ export function eventSound(events, k, kindOf, out) {
     case 'droneShot': if (e.x === undefined) return false; out.name = 'shot_mg'; return true; // issue #263: a Hare's burst at a drone
     case 'droneDown': out.name = 'hit_wreck'; out.gain = 0.7; out.rate = 1.3; return true; // issue #263: a drone shot down, a small pop in the air
     case 'deploy': out.name = 'deploy_servo'; out.rate = e.on === false ? DEPLOY_FOLD_RATE : 1; return true; // story 01: the Scorpion's legs and pod
-    case 'wreckMoved': out.name = 'wreck_scrape'; return true; // #257: a wreck pushed aside; engine.js plays one at a time
-    case 'destroyed': out.name = 'destroyed'; if (e.id >= STRUCTURE_ID) out.gain = BUILDING_BLAST_GAIN; return true;
+    case 'destroyed': out.name = 'destroyed'; if (e.id >= STRUCTURE_ID) out.gain = BUILDING_BLAST_GAIN; return true; // a unit's 'exploded' (#294, its scorch mark) comes with it and makes no sound of its own
     case 'miss': {
       if (e.water) { out.name = 'miss_water'; return true; }
       out.name = 'miss_land';

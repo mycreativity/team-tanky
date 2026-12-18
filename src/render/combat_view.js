@@ -1,5 +1,5 @@
-// Combat on screen: shells in flight, muzzle flashes, explosions, splashes, the smoke over
-// wrecks, craters in the ground. Driven by plain data only (shells,
+// Combat on screen: shells in flight, muzzle flashes, explosions, splashes, the smoke where
+// a unit burnt out, craters and scorch marks in the ground. Driven by plain data only (shells,
 // events), so the sandbox and the online game (Task 9, the server's snapshots) draw
 // the same way; nothing here reads the match object.
 //
@@ -29,7 +29,7 @@
 //     and lingers some seconds. A miss on land throws more earth than fire, sized by its
 //     crater (the 'crater' event that follows it: a heavy gun's miss throws more); a miss in
 //     the water throws up a white column of spray. A destroyed tank's explosion is clearly
-//     bigger, with a longer column, and its wreck then smokes for about 26 s (PLUME).
+//     bigger, with a longer column, and its spot then burns low and smokes (PLUME; #294: no wreck is left).
 //   - A crater event stamps the crater into the wear map (wear_map.js stampCrater; the
 //     terrain draws the burnt bowl and the raised rim). syncCraters(craters) stamps the
 //     craters of a list that are not in the ground yet (a snapshot after joining late).
@@ -38,6 +38,10 @@
 //   - A soot event stamps a soot mark (wear_map.js stampSoot) the same way: syncSoot(list) after
 //     every full state, its own ledger by position, reset() forgets it. The 'destroyed' effect of
 //     an HQ is the tank's at scale HQ_BLAST_SCALE.
+//   - A destroyed unit (#294) leaves no wreck, only a scorch mark: the 'exploded' event stamps it (radius
+//     RULES.soot.factor x its kind's body radius, as the sim's match.scorch) through the soot ledger, and
+//     syncScorch(list) stamps a snapshot's `scorch` list ({x, z, r}), so a page that joins late draws the same marks.
+//     The explosion itself, its fire and its smoke come with the 'destroyed' event that comes with it.
 //
 // Cost: everything is pooled. Two point clouds (combat_fx.js: matte smoke, dust, earth,
 // debris, water and the unlit fireball; additive muzzle flash, hot core and glare) of fixed
@@ -54,7 +58,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitScrape, emitChimney, emitCollapse, emitWeld, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -98,10 +102,10 @@ const COLORS = {
   steam: ['#ffffff', '#f3f6f7'], // a Plant's cooling tower (#240)
   stack: ['#7d7a75', '#a5a29c'], // a Tank Works' chimney
   spark: ['#ffd890', '#ff7a28'],
-  weld: ['#fff1c4', '#ffa038'],
-  arc: ['#e8f4ff', '#9fd0ff'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
+/** The scorch mark's radius of a destroyed unit of `kind` (#294): as the sim's (combat.js explode: RULES.soot.factor x the kind's body radius). */
+export const scorchRadius = (kind) => RULES.soot.factor * (RULES[kind]?.bodyRadius ?? 3);
 const blastScale = (splash) => 1 + (splash ?? 0) / 4; // a splash shell's landing blast grows with its radius (1 for a plain shell)
 const CRATER_REF = 1.6; // metres: the crater radius of a miss drawn at scale 1 (between light and heavy)
 const SHADE_DIM = 0.55; // colour in full baked shade (as the spray)
@@ -229,7 +233,7 @@ void main() {
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
- * @returns {{group, update(shells, now, dt?, camera?, units?), onEvents(events), syncCraters(craters), syncSoot(soot),
+ * @returns {{group, update(shells, now, dt?, camera?, units?), onEvents(events), syncCraters(craters), syncSoot(soot), syncScorch(scorch),
  *   reset(), readonly active: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
@@ -465,7 +469,7 @@ export function createCombatView(stage, level, opts = {}) {
           const big = e.splash ? null : bigShells.get(e.shell);
           if (big === 'howitzer') { emitBlast(fx, 'howitzer', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, blastScale(e.blast ?? splashOf.get(e.shell))); break; } // its column of earth, on a unit too (as the Beetle's)
           if (big === 'breaker' && isBuildingId(e.id)) { emitBlast(fx, 'breach', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, BREACH_SCALE); break; } // dust and chunks out of the wall
-          emitBlast(fx, e.splash ? 'sparks' : lobbed.has(e.shell) ? 'lob' : e.damage > 0 ? 'tank' : 'wreck', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, e.splash ? 1 : blastScale(e.blast ?? splashOf.get(e.shell)));
+          emitBlast(fx, e.splash ? 'sparks' : lobbed.has(e.shell) ? 'lob' : e.damage > 0 ? 'tank' : 'glance', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, e.splash ? 1 : blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
         }
         case 'miss':
@@ -484,14 +488,14 @@ export function createCombatView(stage, level, opts = {}) {
         case 'droneDown': // issue #263: a drone shot down: a small burst in the air
           emitBlast(fx, 'air', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, 0.6);
           break;
-        case 'wreckMoved': // pushed aside (#257)
-          emitScrape(fx, e.x, e.z, 2.9, groundAt(e.x, e.z), Math.random);
-          break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);
           break;
         case 'soot':
           stampSoot(e.x, e.z, e.r);
+          break;
+        case 'exploded': // a unit is gone (#294): its scorch mark; its blast and plume come with its 'destroyed'
+          stampSoot(e.x, e.z, scorchRadius(e.kind));
           break;
         case 'destroyed': {
           const y = groundAt(e.x, e.z);
@@ -523,8 +527,6 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
-  let welds = []; // #241: the Mules' torches that burn now
-  let bayWelds = []; // issue #242: the repair bays' torches that burn now (structure_view.js)
   let chimneys = []; // #240: the mouths that give steam or smoke now
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
@@ -570,8 +572,6 @@ export function createCombatView(stage, level, opts = {}) {
       markLanes();
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
-      for (let k = 0; k < welds.length; k++) emitWeld(fx, welds[k], dt, Math.random);
-      for (let k = 0; k < bayWelds.length; k++) emitWeld(fx, bayWelds[k], dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();
     }
@@ -613,6 +613,10 @@ export function createCombatView(stage, level, opts = {}) {
     syncSoot(list) {
       for (let k = 0; k < list.length; k++) stampSoot(list[k].x, list[k].z, list[k].r);
     },
+    /** Stamps the scorch marks of destroyed units (#294; match.scorch or a snapshot's `scorch`, {x, z, r}) not in the ground yet; the 'exploded' events' marks count as stamped. */
+    syncScorch(list) {
+      for (let k = 0; k < list.length; k++) stampSoot(list[k].x, list[k].z, list[k].r);
+    },
     /** A building falls now (#255, ruin_fall.js `burst`): `s` a structure with its length, width and height; with `blast` (a size, 1 a tank's) it also explodes, `lift` metres up. */
     collapse(s) {
       const y = groundAt(s.x, s.z);
@@ -623,10 +627,6 @@ export function createCombatView(stage, level, opts = {}) {
     },
     /** The chimneys at work from now on (#240; power_look.js POWER_MODELS.chimney at worldOf, of every building whose powerLook says works): [{x, y, z, r, tone}]. An empty list: the plumes that are out drift away. */
     setChimneys(list) { chimneys = list; },
-    /** The Mules' torches (#241): tank_view.js `welds`, its own live list, given once. */
-    setWelds(list) { welds = list; },
-    /** The repair bays' torches (issue #242): structure_view.js's own live list, given each frame. */
-    setBayWelds(list) { bayWelds = list; },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
@@ -642,7 +642,7 @@ export function createCombatView(stage, level, opts = {}) {
       tips.clear();
       for (const c of clouds) c.obj.visible = false;
     },
-    /** True while a particle lives, a wreck smokes or a hurt tank smokes (the page keeps drawing). */
+    /** True while a particle lives, a burnt-out spot smokes or a hurt tank smokes (the page keeps drawing). */
     get active() { return smoking > 0 || chimneys.length > 0 || fxActive(fx); },
   };
 }

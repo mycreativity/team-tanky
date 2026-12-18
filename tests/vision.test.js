@@ -126,11 +126,11 @@ test('the protocol sends an enemy tank, its shells and events only inside the re
   assert.deepEqual(Object.keys(encodeSnap(m, [], 0, 0).routes).map(Number), [a.id]);
 });
 
-test('without a fog memory wrecks are sent as they are, an HQ once seen; an attack on the own base reaches its owner', () => {
+test('scorch is sent whole, also out of sight (#294), an HQ once seen; an attack on the own base reaches its owner', () => {
   const m = duel({ x: 100, z: 100 }, { x: 300, z: 100 });
-  m.wrecks.push({ id: 77, side: 1, kind: 'light', x: 350, z: 100, heading: 0, turret: 0 });
+  m.scorch.push({ x: 350, z: 100, r: 3 });
   const f = encodeFull(m, 0);
-  assert.deepEqual(f.wrecks.map((w) => w[0]), [77]);
+  assert.deepEqual(decodeFull(wire(f)).scorch, [{ x: 350, z: 100, r: 3 }]);
   assert.deepEqual(decodeFull(wire(f)).structures.map((s) => s.side), [0], 'the own HQ only');
   hqOf(m, 1).seen[0] = true;
   assert.deepEqual(decodeFull(wire(encodeFull(m, 0))).structures.map((s) => s.side), [0, 1]);
@@ -168,7 +168,7 @@ test('unit fade: own at once, an enemy fades in over FADE_S, gone at once when o
   assert.deepEqual(f.update([own, foe], null, 0.1), [own, foe]);
 });
 
-test('fog review: routes hide a hidden target, towed by its salvage tank\'s spot, wreckMoved by its own spot, own money/stats only', () => {
+test('fog review: routes hide a hidden target, an enemy unit explodes only where seen, own money/stats only', () => {
   const m = duel({ x: 100, z: 100 }, { x: 300, z: 100 });
   const [a, b] = m.tanks;
   Object.assign(a, { target: b.id, dest: { x: 280, z: 100 }, path: [{ x: 200, z: 100 }, { x: 280, z: 100 }], sight: false });
@@ -177,14 +177,13 @@ test('fog review: routes hide a hidden target, towed by its salvage tank\'s spot
   b.x = 100 + 20; b.z = 100;
   assert.equal(encodeSnap(m, [], 0, 0).routes[a.id].target, b.id, 'seen: the route is sent');
   b.x = 300;
-  // towed: only where its salvage tank is seen (story 14: the fog memory keeps the pile until then); salvaged stays hidden
-  b.kind = 'salvage';
-  assert.equal(eventVisibleTo(m, 0, { type: 'towed', id: b.id, wreck: 9, side: 1, kind: 'light' }), false);
-  assert.equal(eventVisibleTo(m, 0, { type: 'towed', id: a.id, wreck: 9, side: 0, kind: 'light' }), true, 'its own');
-  assert.equal(eventVisibleTo(m, 0, { type: 'salvaged', id: b.id, side: 1, wreck: 9, kind: 'light', value: 5 }), false);
-  // wreckMoved follows the wreck's own spot
-  assert.equal(eventVisibleTo(m, 0, { type: 'wreckMoved', wreck: 9, x: 300, z: 100 }), false);
-  assert.equal(eventVisibleTo(m, 0, { type: 'wreckMoved', wreck: 9, x: 110, z: 100 }), true);
+  // 'exploded' (#294) as 'destroyed': an own loss always, an enemy's only where the side sees
+  const boom = (u, x) => ({ type: 'exploded', id: u.id, side: u.side, kind: u.kind, x, z: 100, heading: 0 });
+  for (const type of ['exploded', 'destroyed']) {
+    assert.equal(eventVisibleTo(m, 0, { ...boom(b, 300), type }), false, `${type} out of sight`);
+    assert.equal(eventVisibleTo(m, 0, { ...boom(b, 110), type }), true, `${type} in sight`);
+    assert.equal(eventVisibleTo(m, 0, { ...boom(a, 100), type }), true, `${type}: its own`);
+  }
   // money, rate, stats: the receiver's own side only, a spectator and a finished match both
   m.money = [10, 20]; m.rate = [1, 2];
   m.stats = [{ destroyed: 1, lost: 0, shots: 3, hits: 2 }, { destroyed: 0, lost: 1, shots: 4, hits: 1 }];

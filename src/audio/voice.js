@@ -71,7 +71,6 @@ export function createVoice({ play, length = () => 2, enabled = () => true, now 
         if (e.side !== side) continue;
         if (e.type === 'queued') got.add('build_started');
         else if (e.type === 'built') got.add('unit_ready');
-        else if (e.type === 'jobWaits' && e.reason === 'money') got.add('funds_low'); // #236: a Mule cannot pay its building yet
         else if (e.type === 'placed') got.add('building_placed');
         else if (e.type === 'finished' || e.type === 'upgraded') got.add('structure_done');
         else if (e.type === 'destroyed' && KINDS[e.kind]) got.add('unit_lost'); // a vehicle: a lost building is not "unit down"

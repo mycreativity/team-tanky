@@ -7,11 +7,10 @@
 //     Error('Could not load level <name>: <file>: <reason>')
 //   - a level name other than letters, digits, '_' and '-' (only folders directly in levels/):
 //     Error('Could not load level <name>: not a level name')
-//   - scrap.json is optional: HTTP 404 means the level has none (level.js)
 //   - a file that is there but wrong: Error('Invalid level: <what>'), from level.js, or
 //     'Invalid level: <file>: <reason>' for a PNG or JSON file that does not decode.
 
-import { parseLevelJson, buildLevel, SCRAP_FILE } from '../world/level.js';
+import { parseLevelJson, buildLevel } from '../world/level.js';
 import { decodePng } from '../world/png.js';
 import { progress, track } from './loading.js';
 
@@ -87,19 +86,11 @@ export async function loadLevel(name, opts = {}) {
     }
   };
 
-  const optionalJson = async (file) => {
-    const response = await get(file, true);
-    if (!response) return null;
-    let t;
-    try { t = await response.text(); } catch (err) { throw new Error(`Could not load level ${name}: ${file}: ${err && err.message ? err.message : err}`); }
-    try { return JSON.parse(t); } catch (err) { throw new Error(`Invalid level: ${file} is not JSON (${err.message})`); }
-  };
-
   const meta = parseLevelJson(await text('level.json')); // throws 'Invalid level: ...'
   // the size list may name files this level does not fetch (path_dir.png): they leave the total
   progress.only('level', ['level.json', meta.height.file, ...meta.ground.files, meta.bake.file, meta.shore.file, meta.props, meta.decals,
-    ...(meta.pathDir ? [meta.pathDir.file] : []), SCRAP_FILE].map((f) => dir + f));
-  const [height, groundA, groundB, bake, shore, props, decals, pathDir, scrap] = await Promise.all([
+    ...(meta.pathDir ? [meta.pathDir.file] : [])].map((f) => dir + f));
+  const [height, groundA, groundB, bake, shore, props, decals, pathDir] = await Promise.all([
     bytes(meta.height.file),
     png(meta.ground.files[0]),
     png(meta.ground.files[1]),
@@ -108,7 +99,6 @@ export async function loadLevel(name, opts = {}) {
     json(meta.props),
     json(meta.decals),
     meta.pathDir ? png(meta.pathDir.file) : undefined, // optional: only when level.json names it
-    optionalJson(SCRAP_FILE), // optional: a 404 is no scrap
   ]);
-  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir, scrap });
+  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir });
 }

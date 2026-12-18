@@ -23,13 +23,12 @@
 //     a Workshop or Tank Works still standing, over an attack line of the same frame; the step that ends the match has a result, which clears
 //     the line) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
-//     destroyed, tanks bought, hit rate, salvage earned.
+//     destroyed, tanks bought, hit rate.
 // TEXTS holds every string, from wiki Art-Brand's string table where it has them; the
 // rest is plain. The factions are paused (task 16): a side is its colour (src/ui/sides.js) and
 // its base.
 // The computer opponent is never named.
 
-import { formatMoney } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { structureName, unitName } from './names.js';
@@ -43,27 +42,20 @@ const LAST_MINUTE = 60; // seconds left
 const NEW_MATCH_BACK = 1; // seconds the clock must go back to count as a new match (not interpolation jitter)
 
 export const TEXTS = {
-  goal: 'Destroy the enemy HQ, Workshop and Tank Works.',
+  goal: 'Destroy the enemy HQ.',
   lines: {
     lastMinute: 'One minute left',
     hqHit: 'Your HQ is under attack',
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
     workshopReady: 'Workshop ready',
     tankWorksReady: 'Tank Works ready',
-    repairBayReady: 'Repair bay ready: send hurt units to it', // issue #242
-    muleUpgraded: 'Mule upgraded: it can build turrets', // issue #242 ('muleUpgraded')
-    jobBlocked: '{name} not built, money back', // issue #233: a Mule found the place blocked ('jobEnded')
-    jobMoney: 'Mule waits for money: {name}', // and one that cannot pay its building yet ('jobWaits')
-    jobPower: 'Mule waits for power: {name}', // issue #234: a Plant that gives it is still rising ('jobWaits')
-    jobNoPower: 'No power for it, money back: {name}', // and one no Plant gives it ('jobEnded')
-    cableCut: 'Your cable was cut: tap it to mend',
     workshopUpgraded: 'Workshop upgraded: Scorpion and Mantis ready',
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
     hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // story 11: the match goes on while a Workshop or a Tank Works stands
     hqLostOwn: 'Your HQ is destroyed: defend what is left',
     rankUp: '{name}', // issue #169: one of your units ranked up ('rank' event): "Jackal #14 reached rank 2" (rankName)
   },
-  stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate', salvaged: 'Salvage earned' },
+  stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate' },
 };
 
 const isSide = (s) => s === 0 || s === 1;
@@ -93,7 +85,7 @@ export function ownAttacks(events, side, structures, inView = null) {
   _attacks.length = 0;
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
-    if (e.type !== 'hit' || !(e.damage > 0) || !(e.id >= STRUCTURE_ID) || e.side !== side || e.kind === 'cable') continue;
+    if (e.type !== 'hit' || !(e.damage > 0) || !(e.id >= STRUCTURE_ID) || e.side !== side) continue;
     if (inView && inView(e.x, e.z)) continue;
     let dup = false;
     for (let j = 0; j < _attacks.length; j++) if (_attacks[j].id === e.id) { dup = true; break; }
@@ -112,24 +104,17 @@ export function rankName(e) {
   return `${unitName(e.kind)}${n ? ` #${n}` : ''} reached rank ${e.rank}`;
 }
 
-const jobName = (kind) => (kind === 'cable' ? 'cable' : structureName(kind));
-const READY = { workshop: 'workshopReady', tankWorks: 'tankWorksReady', repairBay: 'repairBayReady' };
+const READY = { workshop: 'workshopReady', tankWorks: 'tankWorksReady' };
 
-/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else {line: 'jobBlocked' | 'jobMoney', name} for a Mule's job that ended or waits (issue #233), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
+/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.type === 'destroyed' && e.kind === 'hq' && isSide(side)) return e.side === side ? 'hqLostOwn' : 'hqLostFoe';
     if (e.side !== side) continue;
-    if (e.type === 'cableCut') news = 'cableCut'; // issue #236
     if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
     if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
-    if (e.type === 'muleUpgraded') news = 'muleUpgraded'; // issue #242
-    if (e.type === 'jobEnded' && (e.reason === 'blocked' || e.reason === 'unreachable')) news = { line: 'jobBlocked', name: jobName(e.kind) };
-    if (e.type === 'jobEnded' && e.reason === 'power') news = { line: 'jobNoPower', name: jobName(e.kind) };
-    if (e.type === 'jobWaits' && e.reason === 'power' && !news) news = { line: 'jobPower', name: jobName(e.kind) };
-    if (e.type === 'jobWaits' && e.reason === 'money' && !news) news = { line: 'jobMoney', name: jobName(e.kind) };
     if (e.type === 'rank' && (!news || news.line === 'rankUp')) news = { line: 'rankUp', name: rankName(e) }; // the last rank-up of the frame
   }
   return news;
@@ -218,16 +203,6 @@ function pair(a, b, whole, tenth, unit = '') {
   }
   return [`${whole(a)}${unit}`, `${whole(b)}${unit}`];
 }
-/**
- * Two money amounts as money_format.js shows them (issue #32). When both read the same but differ (a win by a hair) and are 100K or
- * more, they get one more decimal, rounded down: 120.7K and 120.3K rather than 120K and 120K, 1.23M and 1.27M rather than 1.2M twice.
- */
-function moneyPair(a, b) {
-  const fa = formatMoney(a), fb = formatMoney(b);
-  if (fa !== fb || Math.floor(a) === Math.floor(b) || Math.min(a, b) < 100000) return [fa, fb];
-  const ga = formatMoney(a, 'down', 1), gb = formatMoney(b, 'down', 1);
-  return ga === gb ? [fa, fb] : [ga, gb]; // no decimal tells them apart: as they are, not a fake margin
-}
 const roundTenth = (x) => Math.round(x * 10) / 10; // the decimal of Math.round
 
 /**
@@ -240,12 +215,10 @@ export function endStats(stats, side) {
   const you = stats[me], enemy = stats[1 - me];
   const L = TEXTS.stats;
   const [rateYou, rateEnemy] = pair(pct(you), pct(enemy), Math.round, roundTenth, '%');
-  const [salvYou, salvEnemy] = moneyPair(you.salvaged ?? 0, enemy.salvaged ?? 0);
   const rows = [
     { label: L.destroyed, you: String(you.destroyed), enemy: String(enemy.destroyed) },
     ...(Number.isFinite(you.bought) ? [{ label: L.bought, you: String(you.bought), enemy: String(enemy.bought ?? 0) }] : []), // task 17; not from an older server
     { label: L.hitRate, you: rateYou, enemy: rateEnemy },
-    { label: L.salvaged, you: salvYou, enemy: salvEnemy },
   ];
   return rows;
 }

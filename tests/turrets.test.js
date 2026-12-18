@@ -7,7 +7,6 @@ import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { matchBusy } from '../src/sim/combat.js';
-import { orderRepair } from '../src/sim/repair.js';
 import { STRUCTURES, STRUCTURE_ID, canPlace, capOf, damageStructure, structureMaxHp } from '../src/sim/structures.js';
 import { createStats, tallyStep } from '../src/sim/stats.js';
 import { maskEvent } from '../src/sim/vision.js';
@@ -39,7 +38,7 @@ function turret(m, kind = 'gunTurret', { built = true, at = SPOT } = {}) {
   return link(m, s);
 }
 /** An enemy unit without a gun (so it never shoots back) `gap` metres east of the turret's footprint edge. */
-const target = (m, s, gap, z = 0, kind = 'salvage') => {
+const target = (m, s, gap, z = 0, kind = 'uav') => { // the Kestrel's truck: gunless (#294: the Mule is gone)
   const t = createTank({ id: m.nextId++, side: 1, kind, x: s.x + s.length / 2 + gap, z: s.z + z });
   t.hp = 1e6;
   m.tanks.push(t);
@@ -151,15 +150,6 @@ test('placement: at any distance from the HQ; the cap counts both kinds and come
   assert.ok(orderPlace(m, 0, 'gunTurret', at(130).x, at(130).z).ok);
 });
 
-test('a turret cannot be repaired: no repair order takes its id', () => {
-  const m = matchWith(fixtureLevel());
-  const s = turret(m);
-  s.hp = 100;
-  const r = orderRepair(m, 0, [s.id]);
-  assert.ok(!r.ok);
-  assert.equal(s.hp, 100);
-});
-
 test('enemy tanks auto-aim at a turret before the HQ, and a turret keeps its lock until the target is gone', () => {
   const m = matchWith(fixtureLevel());
   const s = turret(m);
@@ -224,7 +214,7 @@ test('matchBusy: a finished turret with an enemy in range keeps the match awake'
   const m = matchWith(fixtureLevel());
   m.mode = 'sandbox';
   const s = turret(m);
-  const t = target(m, s, 600);
+  const t = target(m, s, 600, 0, 'airdefence'); // the Mantis: no gun on the ground and, packed with no shell about, never busy itself (the Kestrel truck fills its rack)
   t.speed = 0;
   m.shells.length = 0;
   assert.equal(matchBusy(m), false);

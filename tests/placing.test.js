@@ -32,7 +32,7 @@ function envAt(cx, cz, S = 8) {
 
 test('every refusal canPlace gives has a short line, and so has an order refusal', () => {
   for (const r of ['kind', 'edge', 'start', 'water', 'steep', 'blocked', 'unreachable', 'unit', 'door', 'cut']) assert.ok(REASONS[r], r);
-  for (const r of ['ended', 'locked', 'mule', 'cap', 'money', 'power', 'cable']) assert.ok(REASONS[r], r);
+  for (const r of ['ended', 'locked', 'cap', 'money', 'power']) assert.ok(REASONS[r], r);
   for (const [r, t] of Object.entries(REASONS)) assert.ok(t.length <= 36 && !/[.!]$/.test(t), `${r}: "${t}" is short, no full stop`);
   assert.equal(reasonText('nonsense'), REASONS.kind, 'an unknown reason still says something');
   assert.equal(reasonText(null), '');
@@ -315,34 +315,13 @@ test('after [OK] or [cancel] a tap on the dock\'s place is swallowed for 400 ms,
   assert.equal(s2.swallows(at.x + 400, at.y + 20, 5100), false, 'beside the dock it is a tap');
 });
 
-// Issue #234: the cable a building gets, shown with the outline.
-test('the cable: a straight one while the outline moves, its way and price when it rests; no power is a calm refusal, not a red square', () => {
-  const level = fixtureLevel(), base = baseOf(level, 0), asked = [];
-  let power = true;
-  const cable = (kind, fp, whole) => { asked.push(whole); return { ok: power, reason: power ? null : 'power', points: [{ x: 0, z: 0 }, { x: 1, z: 0 }], length: 45, cost: power && whole ? 12500 : 0, whole }; };
-  const placing = createPlacing({ level, check: () => ({ ok: true, reason: null, cells: [] }), cable, cost: () => 100000 });
+// #294: no cable: the note is the price alone; a power refusal (an order's) is calm, not a red square.
+test('the note is the building price; a power refusal is calm', () => {
+  const level = fixtureLevel(), base = baseOf(level, 0);
+  const placing = createPlacing({ level, check: () => ({ ok: true, reason: null, cells: [] }), cost: () => 100000 });
   placing.start('workshop', base.x + 20, base.z, 0, 0);
-  assert.deepEqual([placing.model.cable.whole, placing.note, placing.text, placing.tone], [true, '100K + 12.5K cable', '', 'price']);
-  placing.aim(base.x + 30, base.z);
-  assert.deepEqual([placing.model.cable.whole, placing.note], [false, '100K'], 'on the move: no price of the cable yet');
-  const n = asked.length;
-  placing.tick(0); placing.tick(0.05);
-  assert.equal(asked.length, n, 'nothing is worked out per frame');
-  placing.tick(1);
-  assert.deepEqual([asked.at(-1), placing.note], [true, '100K + 12.5K cable']);
-  power = false;
-  placing.recheck(); placing.tick(2);
-  assert.deepEqual([placing.result.ok, placing.text, placing.tone, placing.model.cells.length, placing.confirmable()], [false, REASONS.power, 'calm', 0, false]);
-  power = true;
-  placing.recheck(); placing.tick(3);
-  assert.equal(placing.confirmable(), true, 'a Plant came: it goes');
+  assert.deepEqual([placing.note, placing.text, placing.tone, 'cable' in placing.model], ['100K', '', 'price', false]);
+  placing.refused('power');
+  assert.deepEqual([placing.text, placing.tone], [REASONS.power, 'calm']);
   placing.stop();
-  assert.equal(placing.model.cable, null);
-});
-
-test('the cable: where the place itself is refused, that is the reason, and no way is looked for', () => {
-  const level = fixtureLevel(), asked = [];
-  const placing = createPlacing({ level, check: () => ({ ok: false, reason: 'steep', cells: [{ x: 1, z: 1 }] }), cable: (k, fp, whole) => { asked.push(whole); return { ok: false, reason: 'power', points: null, length: 0, cost: 0, whole }; } });
-  placing.start('workshop', 100, 100, 0, 0);
-  assert.deepEqual([placing.text, placing.tone, asked.includes(true)], [REASONS.steep, 'refused', false]);
 });

@@ -4,48 +4,28 @@ import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus, optionTile }
 import { RULES } from '../src/sim/rules.js';
 import { formatPrice } from '../src/ui/money_format.js';
 
-const salvage = (id, auto = false) => ({ id, kind: 'salvage', auto });
 const light = (id) => ({ id, kind: 'light' });
 
-test('no Automatic for a selection without a salvage tank; Repair (with its price) only for a damaged one; no second toggle', () => {
+test('#294: no repair, no Automatic, no Mule upgrade; a damaged unit gets no button', () => {
   assert.deepEqual(optionButtons([light(1), light(2)]), []);
   assert.deepEqual(optionButtons([]), []);
-  const hurt = { id: 3, kind: 'light', hp: 55 };
-  const b = optionButtons([light(1), hurt]);
-  assert.deepEqual(b.map((x) => [x.id, x.ids]), [['repair', [3]]]);
-  assert.equal(b[0].label, 'Repair · 32.5K'); // 55 hp x 590 per hp = 32450: a price, shown rounded up (issue #32 R7)
-  assert.equal(b[0].toggle, false);
-  for (const busy of [{ repair: { phase: 'go' } }, { tow: {} }, { exit: { arrived: false } }]) assert.deepEqual(optionButtons([{ ...hurt, ...busy }]), []);
-});
-
-test('Automatic is listed for a selection with a salvage tank and applies to the salvage tanks only (ids)', () => {
-  const b = optionButtons([light(1), salvage(2), salvage(3)]).filter((x) => x.id === 'auto');
-  assert.equal(b.length, 1);
-  assert.equal(b[0].id, 'auto');
-  assert.equal(b[0].label, 'Automatic');
-  assert.equal(b[0].toggle, true);
-  assert.deepEqual(b[0].ids, [2, 3]);
-  assert.equal(OPTION_DEFS[0].id, 'auto');
-});
-
-test('on only when every selected salvage tank is auto (two tanks, one on: off)', () => {
-  assert.equal(optionButtons([salvage(1, true), salvage(2, true)])[0].on, true);
-  assert.equal(optionButtons([salvage(1, true), salvage(2, false)])[0].on, false);
-  assert.equal(optionButtons([salvage(1, true), light(2)])[0].on, true, 'a combat tank does not count');
+  assert.deepEqual(optionButtons([light(1), { id: 3, kind: 'light', hp: 55 }]), []);
+  for (const id of ['auto', 'repair', 'upgradeMule']) assert.ok(!OPTION_DEFS.some((d) => d.id === id), id);
 });
 
 test('a def added to defs adds a button and the descriptor code is unchanged', () => {
   const defs = [...OPTION_DEFS, { id: 'hold', label: 'Hold', toggle: true, appliesTo: (u) => u.kind === 'light' }];
-  const b = optionButtons([light(1), salvage(2)], defs);
-  assert.deepEqual(b.map((x) => x.id), ['auto', 'upgradeMule', 'hold']); // a Mule that is not upgraded gets [Upgrade] (issue #242)
-  assert.deepEqual(b[2].ids, [1]);
-  assert.equal(b[2].on, false);
+  const b = optionButtons([light(1), { id: 2, kind: 'heavy' }], defs);
+  assert.deepEqual(b.map((x) => x.id), ['hold']);
+  assert.deepEqual(b[0].ids, [1]);
+  assert.equal(b[0].on, false);
 });
 
 test('a tap toggles to the opposite of the current state for all applicable ids', () => {
-  const [off] = optionButtons([salvage(1, true), salvage(2, false)]);
+  const arty = (id, deploy) => ({ id, kind: 'artillery', deploy });
+  const [off] = optionButtons([arty(1, 2), arty(2, 0)]);
   assert.equal(toggleTarget(off), true);
-  const [on] = optionButtons([salvage(1, true), salvage(2, true)]);
+  const [on] = optionButtons([arty(1, 2), arty(2, 2)]);
   assert.equal(toggleTarget(on), false);
 });
 
@@ -83,7 +63,7 @@ test('selectionLabel: one unit by name and number, several by numbers (at most f
   const { selectionLabel } = await import('../src/ui/options_bar.js');
   assert.equal(selectionLabel([{ kind: 'heavy', serial: 14 }]), 'Bison #14');
   assert.equal(selectionLabel([{ kind: 'buggy', serial: 99 }]), 'Hare #99');
-  assert.equal(selectionLabel([{ kind: 'heavy', serial: 14 }, { kind: 'light', serial: 25 }, { kind: 'salvage', serial: 36 }]), '#14 #25 #36');
+  assert.equal(selectionLabel([{ kind: 'heavy', serial: 14 }, { kind: 'light', serial: 25 }, { kind: 'buggy', serial: 36 }]), '#14 #25 #36');
   const seven = [11, 12, 13, 14, 15, 16, 17].map((serial) => ({ kind: 'light', serial }));
   assert.equal(selectionLabel(seven), '#11 #12 #13 #14 #15 +2');
   assert.equal(selectionLabel([]), '');
@@ -92,10 +72,6 @@ test('selectionLabel: one unit by name and number, several by numbers (at most f
 });
 
 test('issue #106: an action tile shows an icon and a short word, or the price of an option that costs money; [Deploy] reads [Fold] when on', () => {
-  const hurt = { id: 1, kind: 'heavy', hp: RULES.heavy.hp - 55 };
-  const [repair] = optionButtons([hurt]);
-  assert.deepEqual(optionTile(repair), { icon: 'repair', text: formatPrice(repair.price) });
-  assert.deepEqual(optionTile(optionButtons([{ id: 2, kind: 'salvage', hp: RULES.salvage.hp, auto: true }])[0]), { icon: 'auto', text: 'Auto' });
   const arty = (deploy) => ({ id: 3, kind: 'artillery', hp: RULES.artillery.hp, deploy });
   const tiles = (u) => optionButtons([u], OPTION_DEFS).map(optionTile);
   assert.deepEqual(tiles(arty(0)), [{ icon: 'deploy', text: 'Deploy' }]);
@@ -114,7 +90,7 @@ test('issue #169: one selected unit with a rank shows it on the selection line, 
   assert.equal(selectionRank([{ kind: 'heavy', serial: 14, rank: 2 }, { kind: 'light', serial: 25, rank: 1 }]), 0);
 });
 
-test('issue #169: the chevrons show over whichever line the one selected unit has (a Scorpion\'s, a repair trip\'s)', async () => {
+test('issue #169: the chevrons show over whichever line the one selected unit has (a Scorpion\'s)', async () => {
   const { createOptionsBar } = await import('../src/ui/options_bar.js');
   const el = () => ({ hidden: false, style: {}, dataset: {}, children: [], className: '', classList: { toggle() {} }, setAttribute() {}, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); }, replaceChildren() { this.children = []; }, contains() { return false; }, addEventListener() {}, querySelector() { return null; } });
   const saved = globalThis.document;

@@ -1,4 +1,4 @@
-// What moves on the HQ (#241): the gantry, the Mule on the stocks, the radar and the flag (src/render/hq_look.js) and how base_view.js draws the real
+// What moves on the HQ (#241): the gantry, the radar and the flag (the Mule on the stocks is gone, #294) (src/render/hq_look.js) and how base_view.js draws the real
 // model: the doors from its near level, where doors.js says; the repair door's two nodes can be left out; the launcher where the sim fires from.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,12 +26,11 @@ test('the gantry starts at its rest, visits both ends, never jumps or leaves its
   assert.ok(Math.abs(lo - GANTRY.from) < 1e-3 && Math.abs(hi - GANTRY.to) < 1e-3, `${lo} .. ${hi}`);
 });
 
-test('the yard works while the HQ builds; the Mule on the stocks only while a Mule is built; nothing for an unknown queue or a ruin', () => {
-  assert.deepEqual(hqLook({ queue: ['salvage', 'light'] }), { works: true, mule: true });
-  assert.deepEqual(hqLook({ queue: ['light'] }), { works: true, mule: false });
-  assert.deepEqual(hqLook({ queue: [] }), { works: false, mule: false });
-  assert.deepEqual(hqLook(null), { works: false, mule: false });
-  assert.deepEqual(hqLook({ queue: ['salvage'] }, true), { works: false, mule: false });
+test('the yard works while the HQ builds; nothing for an unknown queue or a ruin', () => {
+  assert.deepEqual(hqLook({ queue: ['light'] }), { works: true });
+  assert.deepEqual(hqLook({ queue: [] }), { works: false });
+  assert.deepEqual(hqLook(null), { works: false });
+  assert.deepEqual(hqLook({ queue: ['light'] }, true), { works: false });
 });
 
 test('every level has the moving nodes at the same pivots; the doors and the repair opening are in the near one', () => {
@@ -84,34 +83,39 @@ test('base view: the doors hang where doors.js has them, once, and roll up; a ru
     assert.ok(list[0].scale.y < 0.1, `${d.name} rolls up`);
   }
   assert.equal(meshesOf(view, 'opening_repair').length, 0, 'no repair door since #242 (the repair bay): no hole in the wall');
+  const shut = meshesOf(view, 'door_salvage');
+  assert.equal(shut.length, 1, 'the salvage door stays, shut (#294: no Mule passes it)');
+  for (let k = 0; k < 20; k++) view.update([b], 0.1, new Map([[b.id, [1, 1, 1]]]));
+  assert.ok(shut[0].visible && shut[0].scale.y === 1, 'it never rolls up');
   view.update([{ ...b, ruin: true, hp: 0 }], 0.1);
-  for (const n of ['door_build', 'door_repair', 'opening_repair', 'flag', 'lights']) assert.ok(meshesOf(view, n).every((m) => !m.visible), n);
+  for (const n of ['door_build', 'door_salvage', 'door_repair', 'opening_repair', 'flag', 'lights']) assert.ok(meshesOf(view, n).every((m) => !m.visible), n);
 });
 
-test('base view: while a Mule is built the gantry rolls in every level and the bare Mule stands under it; then both stop', () => {
+test('base view: while a unit is built the gantry rolls in every level; then it stops; the Mule on the stocks is never drawn (#294)', () => {
   const { hq, view, movers } = build();
   const g = meshesOf(view, 'gantry'), m = meshesOf(view, 'new_mule'), x = g[0].position.x;
   assert.equal(g.length, 3);
-  view.update([hq], 1, null, null, { side: 1, build: { queue: ['salvage'] } }); // the other side's queue
-  assert.ok(g[0].position.x === x && m.every((o) => !o.visible) && !view.animating);
-  for (let k = 0; k < 5; k++) view.update([hq], 0.1, null, null, { side: 0, build: { queue: ['salvage'] } });
-  assert.ok(view.animating && m.every((o) => o.visible));
+  assert.equal(m.length, 0, 'no Mule on the stocks');
+  view.update([hq], 1, null, null, { side: 1, build: { queue: ['light'] } }); // the other side's queue
+  assert.ok(g[0].position.x === x && !view.animating);
+  for (let k = 0; k < 5; k++) view.update([hq], 0.1, null, null, { side: 0, build: { queue: ['light'] } });
+  assert.ok(view.animating);
   assert.ok(g.every((o) => Math.abs(o.position.x - g[0].position.x) < 1e-9) && g[0].position.x !== x);
   const stop = g[0].position.x;
   view.update([hq], 0.1, null, null, { side: 0, build: { queue: [] } });
-  assert.ok(g[0].position.x === stop && m.every((o) => !o.visible));
-  assert.equal(movers.size, 6, 'the gantry and the Mule of each level cast live');
+  assert.ok(g[0].position.x === stop);
+  assert.equal(movers.size, 3, 'the gantry of each level casts live');
   view.update([]);
   assert.equal(movers.size, 0);
 });
 
-test('base view: an HQ that rises has no flag, light or Mule yet and its doors are shut away; finished, it is lit; remembered under the fog, nothing moves', () => {
-  const { hq, view } = build(), rising = { ...hq, id: 200001, built: 0.5 }, yard = { side: 0, build: { queue: ['salvage'] } };
+test('base view: an HQ that rises has no flag or light yet and its doors are shut away; finished, it is lit; remembered under the fog, nothing moves', () => {
+  const { hq, view } = build(), rising = { ...hq, id: 200001, built: 0.5 }, yard = { side: 0, build: { queue: ['light'] } };
   view.reset();
   view.update([rising], 0.1, null, null, yard);
-  for (const n of ['flag', 'lights', 'new_mule', 'door_build']) assert.ok(meshesOf(view, n).length > 0 && meshesOf(view, n).every((m) => !m.visible), n);
+  for (const n of ['flag', 'lights', 'door_build']) assert.ok(meshesOf(view, n).length > 0 && meshesOf(view, n).every((m) => !m.visible), n);
   view.update([{ ...rising, built: 1 }], 0.1, null, null, yard);
-  for (const n of ['flag', 'lights', 'new_mule', 'door_build']) assert.ok(meshesOf(view, n).every((m) => m.visible), n);
+  for (const n of ['flag', 'lights', 'door_build']) assert.ok(meshesOf(view, n).every((m) => m.visible), n);
   const radar = meshesOf(view, 'radar')[0], at = radar.rotation.y;
   view.update([{ ...rising, built: 1, memory: true }], 1);
   assert.equal(radar.rotation.y, at);
@@ -147,7 +151,7 @@ test('base view: an HQ that falls in sight comes down into its ruin in steps, wi
   for (let t = 0; t < v.HQ_FALL.drop + 0.1; t += 1 / 60) {
     v.frame(dead);
     assert.ok(v.shown('base') > 0 || v.shown('ruin') > 0);
-    assert.equal(v.shown('lights') + v.shown('new_mule'), 0);
+    assert.equal(v.shown('lights') + v.shown('new_mule'), 0); // new_mule: never drawn (#294)
     assert.ok(standing.position.y <= y && y - standing.position.y < 0.5, 'never vanishes in one frame');
     if (standing.position.y < y) { steps++; assert.ok(v.view.animating, 'the page keeps drawing'); }
     y = standing.position.y;

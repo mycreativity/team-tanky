@@ -1,5 +1,5 @@
 // island_03 side fairness (story 17, t68): a cheap guard on the cause, not a measurement of the fairness itself.
-// Since the base building (issue #237) each side places its HQ itself and the computer builds round it at fixed places (bot_build.js PLACES). The
+// Since #294 both HQs stand from the start on the base sites (match.js placeStartHq) and the computer builds round them at fixed places (bot_build.js PLACES). The
 // ground of island_03 is not the same to the metre for both sides, so the twins of before are gone there: what holds is that both sides find room
 // for the whole base, close together. The level played now is valley_01: tests/valley_01.test.js holds its four buildings to twin places. Before:
 // Since story 11 a side's Workshop is half its life (the clock counts the damage to every vital building, a base win needs the
@@ -19,18 +19,27 @@ import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
-import { hqSite, pickSite } from '../src/sim/bot_build.js';
-import { giveBuilding } from './helpers/hq.js';
-import { gapOf } from '../src/sim/power.js';
+import { pickSite } from '../src/sim/bot_build.js';
+import { giveBuilding, hqOf } from './helpers/hq.js';
+import { hqGap } from '../src/sim/hq.js';
+
+/** Metres between the footprints of buildings `a` and `b` (sampled along b's outline every half metre). */
+function gapOf(a, b) {
+  const c = Math.cos(b.heading), s = Math.sin(b.heading), hl = b.length / 2, hw = b.width / 2;
+  let best = Infinity;
+  for (let u = -hl; u <= hl + 1e-9; u += 0.5) for (const v of [-hw, hw]) best = Math.min(best, hqGap(a, b.x + c * u - s * v, b.z + s * u + c * v));
+  for (let v = -hw; v <= hw + 1e-9; v += 0.5) for (const u of [-hl, hl]) best = Math.min(best, hqGap(a, b.x + c * u - s * v, b.z + s * u + c * v));
+  return best;
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-test('island_03: both sides find room for an HQ, a Workshop, a Tank Works and a Plant, at most 40 m apart, at the start and with the field clear', async () => {
+test('island_03: both sides find room for a Workshop, a Tank Works and a Plant beside the start HQ, at most 40 m apart, at the start and with the field clear', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   for (const when of ['start', 'clear']) {
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-    if (when === 'clear') { m.tanks = []; m.wrecks = []; } // later in a duel: the start units moved off, the scrap salvaged
+    if (when === 'clear') m.tanks = []; // later in a duel: the start units moved off
     for (const s of [0, 1]) {
-      const o = hqSite(m, s), hq = giveBuilding(m, s, 'hq', o.x, o.z, o.dir);
+      const hq = hqOf(m, s); // standing from the start (#294)
       for (const kind of ['workshop', 'tankWorks', 'plant']) {
         const p = pickSite(m, s, kind, 'behind');
         assert.ok(p, `${when}: side ${s} finds a site for its ${kind}`);

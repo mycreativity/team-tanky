@@ -32,7 +32,7 @@ test('without a mask: uHasMask 0; no kind (a building, base_view.js and structur
   assert.equal(createTankMaterial(shared).userData.own.uHasMask.value, 0);
 });
 
-test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mule and the Hare their own paint per side, the accent per side', () => {
+test('paint per kind: the camo kinds their side scheme (shared uniforms), the Hare its own paint per side, the accent per side', () => {
   const tex = new THREE.Texture();
   for (const side of [0, 1]) {
     for (const kind of ['heavy', 'light', 'artillery']) {
@@ -45,7 +45,7 @@ test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mu
       close(own.uFlag.value, SIDES[side].accent);
       close(own.uFit.value, FITTINGS);
     }
-    for (const kind of ['salvage', 'buggy']) {
+    for (const kind of ['buggy']) {
       const own = createTankMaterial(shared, side, tex, null, { kind }).userData.own;
       close(own.uPaint.value, KIND_PAINT[kind][side][0]);
       close(own.uCamo1.value, KIND_PAINT[kind][side][1]);
@@ -63,7 +63,7 @@ test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mu
 test("setCamoTones: the level's schemes reach the camo materials already made and those made later; null restores SIDES camo; other kinds untouched", () => {
   const tex = new THREE.Texture();
   const before = [0, 1].map((side) => createTankMaterial(shared, side, tex, null, { kind: 'heavy' }).userData.own);
-  const mule = createTankMaterial(shared, 0, tex, null, { kind: 'salvage' }).userData.own;
+  const hare = createTankMaterial(shared, 0, tex, null, { kind: 'buggy' }).userData.own;
   const tones = [['#4a5a30', '#5a4a30', '#202818'], ['#505530', '#a09060', '#383d22']];
   try {
     setCamoTones(tones);
@@ -73,7 +73,7 @@ test("setCamoTones: the level's schemes reach the camo materials already made an
       close(own.uCamo1.value, tones[side][1]);
       close(own.uCamo2.value, tones[side][2]);
     }
-    close(mule.uPaint.value, KIND_PAINT.salvage[0][0]);
+    close(hare.uPaint.value, KIND_PAINT.buggy[0][0]);
   } finally {
     setCamoTones(null);
   }
@@ -102,10 +102,11 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
-  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
+  for (const k of ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
   // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
   const dir = new URL('../assets/models/units/', import.meta.url);
-  const files = fs.readdirSync(dir).filter((id) => id !== '_shared').flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `units/${id}/${f.slice(0, -4)}`));
+  const files = fs.readdirSync(dir).filter((id) => id !== '_shared' && id !== 'salvage').flatMap( // the Mule's model stays on disk, unused since #294
+    (id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `units/${id}/${f.slice(0, -4)}`));
   assert.deepEqual([...names].sort(), files.sort());
 });
 
@@ -127,7 +128,7 @@ test('loadTankMasks: a mask that cannot be loaded is null, the others load', asy
 // the off-white stencil, from the digit atlas (assets/models/units/_shared/digits_lod1.png); the side's logo on the logo plates
 // (u 4..5), a decal from the emblem atlas (assets/models/units/_shared/emblems.png) in the logo colour with a keyline.
 
-test("plateNumber: the serial as the plates' two-digit number 10..99 (an older serial wraps into it); none for no serial or a wreck", () => {
+test("plateNumber: the serial as the plates' two-digit number 10..99 (an older serial wraps into it); none for no serial", () => {
   assert.equal(plateNumber({ serial: 10 }), 10);
   assert.equal(plateNumber({ serial: 42 }), 42);
   assert.equal(plateNumber({ serial: 99 }), 99);
@@ -135,7 +136,6 @@ test("plateNumber: the serial as the plates' two-digit number 10..99 (an older s
   assert.equal(plateNumber({ serial: 7 }), 97, 'an older serial below 10 wraps too');
   assert.equal(plateNumber({ serial: 0 }), -1);
   assert.equal(plateNumber({}), -1, 'an older tuple or a test tank without one');
-  assert.equal(plateNumber({ serial: 17 }, true), -1, 'a wreck');
 });
 
 test('the material: uNumber -1 and the atlases null by default; given, bound, with the side\'s logo', () => {
@@ -289,7 +289,7 @@ test('#238: with no lod3 declared the views ask for exactly the files they asked
   const { tankModelNames, KINDS } = await import('../src/render/tank_view.js');
   const { baseModelNames } = await import('../src/render/base_view.js');
   const { LOD3 } = await import('../src/render/model_files.js');
-  const before = [...KINDS.flatMap((k) => [`units/${k}/${k}_lod1`, `units/${k}/${k}_lod2`]), 'scrap_heap', 'scrap_car', 'scrap_bars'];
+  const before = KINDS.flatMap((k) => [`units/${k}/${k}_lod1`, `units/${k}/${k}_lod2`]);
   assert.deepEqual(tankModelNames({ units: [], buildings: [] }), before);
   assert.deepEqual(tankModelNames().filter((n) => !n.endsWith('_lod3')), before, 'by default: the declared lod3 files come on top (src/render/model_files.js)');
   const withOne = tankModelNames({ units: ['heavy'], buildings: [] });
@@ -300,7 +300,7 @@ test('#238: with no lod3 declared the views ask for exactly the files they asked
 test('setSideLooks (#275): a side\'s look on every unit and building of that side at once, uniforms only; null puts everything back', () => {
   const emblems = new THREE.Texture(), stickers = new THREE.Texture(), mask = new THREE.Texture();
   const tank = createTankMaterial(shared, 1, mask, null, { kind: 'heavy', emblems }).userData.own;
-  const mule = createTankMaterial(shared, 1, mask, null, { kind: 'salvage', emblems }).userData.own;
+  const hare = createTankMaterial(shared, 1, mask, null, { kind: 'buggy', emblems }).userData.own;
   const house = createTankMaterial(shared, 1, mask).userData.own; // a building of side 1
   const other = createTankMaterial(shared, 0, mask, null, { kind: 'heavy', emblems }).userData.own;
   const tones = ['#b09a6e', '#8d7148', '#5f4c36'];
@@ -308,12 +308,12 @@ test('setSideLooks (#275): a side\'s look on every unit and building of that sid
   const base = tank.uEmblems.value; // the first emblem atlas any material was given (one for the whole page)
   assert.ok(base?.isTexture);
   assert.equal(tank.uLookOn.value, 0);
-  assert.equal(mule.uCamoPattern.value, 1, 'the Mule has no camo bands: the pattern');
+  assert.equal(hare.uCamoPattern.value, 1, 'the Hare has no camo bands: the pattern');
   assert.equal(tank.uCamoPattern.value, 0, 'the Bison wears the look by its mask');
   assert.equal(house.uCamoPattern.value, 1, 'a building: the pattern');
   try {
     setSideLooks([null, { tones, colour: 9, mono: 39 }], stickers);
-    for (const own of [tank, mule, house]) {
+    for (const own of [tank, hare, house]) {
       assert.equal(own.uLookOn.value, 1);
       assert.equal(own.uSticker.value, 9);
       assert.equal(own.uEmblem.value, 39);
@@ -324,8 +324,8 @@ test('setSideLooks (#275): a side\'s look on every unit and building of that sid
     }
     close(tank.uPaint.value, tones[0]); // no level: the tones as they are
     close(tank.uCamo1.value, tones[1]);
-    close(mule.uLook2.value, tones[2]);
-    close(mule.uPaint.value, KIND_PAINT.salvage[1][0]); // its own paint stays for the zones the pattern leaves (the load bed, the crane)
+    close(hare.uLook2.value, tones[2]);
+    close(hare.uPaint.value, KIND_PAINT.buggy[1][0]); // its own paint stays for the zones the pattern leaves
     assert.equal(other.uLookOn.value, 0, 'the other side keeps its own');
     assert.equal(other.uSticker.value, -1);
     close(other.uPaint.value, SIDES[0].camo[0]);
@@ -345,9 +345,9 @@ test('setSideLooks (#275): a side\'s look on every unit and building of that sid
   close(tank.uPaint.value, SIDES[1].camo[0]);
 });
 
-test('the Kestrel (#263): its pieces hang under hull and banks, the banks turn outward, drone_N hides when N > aboard, the wreck shows a half-open rack', async () => {
+test('the Kestrel (#263): its pieces hang under hull and banks, the banks turn outward, drone_N hides when N > aboard, a half-open rack', async () => {
   const { uavParts, buildUav, poseUav, uavGeometries } = await import('../src/render/uav_view.js');
-  const { OPEN, WRECK_UNFOLD, WRECK_ABOARD } = await import('../src/render/uav_pose.js');
+  const { OPEN } = await import('../src/render/uav_pose.js');
   const at = { hull: [0, 0, 0], bank_l: [-1.275, 1.52, -0.58], bank_r: [-1.275, 1.52, 0.58], drone_1: [-0.26, 2.55, -0.79], drone_3: [-2.29, 2.55, -0.79], drone_2: [-0.26, 2.55, 0.79], drone_4: [-2.29, 2.55, 0.79] };
   const model = { parts: Object.entries(at).map(([name, p]) => ({ name, geometry: new THREE.BufferGeometry(), matrix: new THREE.Matrix4().makeTranslation(...p) })) };
   assert.equal(uavParts({ parts: model.parts.filter((p) => p.name !== 'drone_4') }), null, 'a missing node: not a Kestrel model');
@@ -366,6 +366,6 @@ test('the Kestrel (#263): its pieces hang under hull and banks, the banks turn o
   assert.ok(Math.abs(rig.bank_r.rotation.x - OPEN) < 1e-9 && Math.abs(rig.bank_l.rotation.x + OPEN) < 1e-9);
   assert.ok(world(rig.drone_1)[2] < at.drone_1[2] && world(rig.drone_2)[2] > at.drone_2[2], 'open: both banks swing outward, their drones with them');
   assert.deepEqual(['drone_1', 'drone_2', 'drone_3', 'drone_4'].map((n) => rig[n].scale.x === 1), [true, true, false, false]);
-  poseUav(t, WRECK_UNFOLD, WRECK_ABOARD);
+  poseUav(t, 0.5, 2);
   assert.ok(rig.bank_r.rotation.x > 0 && rig.bank_r.rotation.x < OPEN);
 });

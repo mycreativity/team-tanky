@@ -256,7 +256,7 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
           s.x = e.x; s.z = e.z; s.until = now + HIT_LINGER; s.pulse = true;
         } else if (e.type === 'hit') {
           const u = findUnit(units, e.id);
-          if (!u || u.side !== side || !(u.hp > 0)) continue; // not yours, or a wreck
+          if (!u || u.side !== side || !(u.hp > 0)) continue; // not yours, or dead
           const r = tankRecord(e.id);
           r.t = now; r.pulse = true;
         } else if (e.type === 'destroyed' && e.kind !== 'hq' && e.side === side) {

@@ -4,36 +4,34 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
-import { RULES } from '../src/sim/rules.js';
 import { structureMaxHp } from '../src/sim/structures.js';
+import { RULES } from '../src/sim/rules.js';
+
+const RULES_COST = (kind) => RULES.structure[kind].cost;
 import { createSandboxBuild } from '../src/ui/sandbox_build.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { plannedOf } from '../src/sim/jobs.js';
-import { giveMule, hqMatch, hqOf, killHq, link, orderPlace } from './helpers/hq.js';
+import { hqMatch, hqOf, killHq, link, orderPlace } from './helpers/hq.js';
 
 function setup(remembered = null) {
   const level = fixtureLevel();
   const match = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-  const fired = [], views = [], planned = [];
-  const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, setPlacement() {}, setPlanned(list) { planned.push(list.length); }, reset() {} };
+  const fired = [], views = [];
+  const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, setPlacement() {}, reset() {} };
   const selected = new Set(), selection = { count: () => selected.size, has: (id) => selected.has(id), clear() { selected.clear(); } };
-  const mule = giveMule(match, 0);
   const b = createSandboxBuild({ level, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {}, remembered });
-  return { match, b, fired, views, selected, mule, planned };
+  return { match, b, fired, views, selected };
 }
 
-test('sandbox: the HQ menu, the Workshop card, a spot and [✓] order a Workshop from a Mule; the Jackal unlocks when it stands', () => {
-  const { match, b, fired, selected, mule } = setup();
+test('sandbox: the HQ menu, the Workshop card, a spot and [✓] start a Workshop at once (#294); the Jackal unlocks when it stands', () => {
+  const { match, b, fired } = setup();
   match.money[0] = 1000000;
   assert.equal(b.lockedBuy('light'), true, 'the Jackal is locked');
   assert.deepEqual(fired.slice(-1), ['refused']);
   b.frame(0.1, null);
   assert.ok(b.tapOwn((k) => k.kind === 'hq', false), 'a tap on the own HQ is used');
   assert.equal(b.menu(), 'hq', 'and opens its menu');
-  const head = b.menuInto({});
-  assert.deepEqual(head, { status: '', options: [] });
   b.pick('workshop');
   assert.equal(b.menu(), null, 'placing closes the menu');
   assert.equal(b.placing, 'workshop');
@@ -45,17 +43,11 @@ test('sandbox: the HQ menu, the Workshop card, a spot and [✓] order a Workshop
   assert.ok(r.ok, JSON.stringify(r));
   assert.equal(b.placing, null);
   const ws = () => match.structures.find((k) => k.kind === 'workshop');
-  for (let i = 0; i < 900 && !ws(); i++) stepMatch(match);
-  assert.equal(mule.jobs[0].structure, ws().id, 'its Mule drove there and started it');
+  assert.ok(ws(), 'no Mule: it stands there at once, rising');
+  assert.equal(match.money[0], 1000000 - RULES_COST('workshop'), 'paid');
   assert.equal(b.levels().workshop, 0, 'still rising');
-  orderMove(match, 0, [mule.id], mule.x, mule.z + 20);
   b.frame(0.1, null);
-  const half = (k) => k.id === ws().id;
-  assert.equal(b.tapOwn(half, false), false, 'an unfinished building with no Mule selected: nothing');
-  selected.add(mule.id);
-  assert.equal(b.tapOwn(half, false), true, 'with one selected: it goes on with it');
-  assert.deepEqual(mule.jobs.map((j) => [j.type, j.structure]), [['continue', ws().id]]);
-  selected.clear();
+  assert.equal(b.tapOwn((k) => k.id === ws().id, false), false, 'an unfinished building: nothing');
   ws().built = 1;
   assert.equal(b.levels().workshop, 1);
   assert.equal(b.lockedBuy('light'), false, 'the Jackal unlocks');
@@ -72,13 +64,27 @@ test('sandbox: the HQ menu, the Workshop card, a spot and [✓] order a Workshop
   assert.equal(b.menu(), null, '[✕] / Escape closes it');
   b.openMenu('hq');
   killHq(match, 0);
+  stepMatch(match);
   b.frame(0.1, null);
   assert.equal(b.selected, null, 'a fallen HQ is no longer selected');
-  assert.equal(b.menu(), 'start', 'and without an HQ the one large HQ tile stands open, to place a new one (#236)');
-  b.pick('workshop');
-  assert.equal(b.placing, null, 'the Workshop is locked without an HQ');
+  assert.equal(b.menu(), null, 'and nothing opens: the match is over, the HQ is never rebuilt');
   b.pick('hq');
-  assert.equal(b.placing, 'hq');
+  assert.equal(b.placing, null, 'no HQ can be placed');
+});
+
+test('sandbox: the build sheet is open while the HQ menu is (#294), and has no HQ, Mule or cable', () => {
+  const { b } = setup();
+  const seen = [];
+  const sheet = { update(o) { seen.push(o); }, setPlacement() {}, setHintSpot() {} };
+  b.frame(0.1, sheet);
+  assert.equal(seen.at(-1).open, false);
+  b.openMenu('hq');
+  b.frame(0.1, sheet);
+  assert.equal(seen.at(-1).open, true);
+  for (const key of ['start', 'cableOn', 'buildings']) assert.ok(!(key in seen.at(-1)), key);
+  b.openMenu('workshop'); // none stands: closes
+  b.frame(0.1, sheet);
+  assert.equal(seen.at(-1).open, false);
 });
 
 test('sandbox: a tap on the own Workshop selects it, [Upgrade] runs orderUpgrade, an unseen enemy building stays hidden', () => {
@@ -136,7 +142,7 @@ test('sandbox: a damaged gun and rocket turret each get a bar (#173)', () => {
     assert.ok(r.ok, r.reason);
     const k = match.structures.find((x) => x.id === r.id);
     k.built = 1; k.hp = structureMaxHp(k);
-    link(match, k); // on a cable: a turret without power gets the mark "No power" (#236), not a bar of health
+    link(match, k); // power worked out again: a turret without power gets the mark "No power", not a bar of health
     return k;
   });
   b.frame(0.1, null);
@@ -201,6 +207,8 @@ test('sandbox placing (#235): the second tap of a double tap on [OK] does not re
   const env = { width: 852, height: 393, safe: { x0: 24, y0: 24, x1: 828, y1: 369 }, project(x, y, z, out) { out.x = (x - 100) * 8 + 426; out.y = (z - 150) * 8 + 196; return true; }, ground() { return null; } };
   b.env = env;
   b.pick('workshop');
+  const h = pickSite(match, 0, 'workshop');
+  b.placeAt(h.x, h.z, 0);
   const dock = []; // the dock as the page's DOM shows it
   const buildMode = { update() {}, setPlacement(p) { if (p) dock.push(p); }, setHintSpot() {} };
   b.frame(0.1, buildMode);
@@ -210,48 +218,4 @@ test('sandbox placing (#235): the second tap of a double tap on [OK] does not re
   assert.equal(b.placeSwallow(p.x + 30, p.y + 30, t0 + 100), true, 'a tap on the dock\'s place just after [OK]');
   assert.equal(b.placeSwallow(p.x + 30, p.y + 30, t0 + 600), false, 'later it is a tap');
   assert.equal(b.placeSwallow(5, 5, t0 + 100), false, 'elsewhere it is a tap');
-});
-
-test('sandbox: an ordered place stays drawn until its Mule begins it (#235); the selected Mule takes the job', () => {
-  const { match, b, selected, mule, planned } = setup();
-  match.money[0] = 1000000;
-  const other = giveMule(match, 0); // a second Mule, not selected... the first is
-  selected.add(other.id);
-  b.pick('workshop');
-  b.frame(0.2, null);
-  const h = pickSite(match, 0, 'workshop');
-  b.placeAt(h.x, h.z, 0);
-  b.frame(0.2, null);
-  assert.equal(b.confirm().ok, true);
-  assert.equal(plannedOf(match, 0).length, 1);
-  assert.equal(other.jobs.length, 1, 'the selected Mule has the job, the other has none');
-  assert.equal(mule.jobs.length, 0);
-  planned.length = 0;
-  b.frame(0.2, null);
-  assert.deepEqual(planned, [1], 'one outline is told to the view');
-  other.jobs[0].structure = 12345; // the Mule has begun: it is no longer a place
-  b.frame(0.2, null);
-  assert.equal(planned.at(-1), 0, 'and it goes when the job starts');
-});
-
-test('sandbox: the outline has its cable, no power is told on the spot, and a Plant that comes lifts it while the outline rests', () => {
-  const { match, b } = setup(), was = RULES.power.hq, shown = [];
-  match.money[0] = 1e6;
-  const dom = { update() {}, setPlacement: (p, text, ok, kind, tone) => { if (p) shown.push([text, ok, tone]); } };
-  b.env = { width: 852, height: 393, safe: { x0: 16, y0: 56, x1: 836, y1: 377 }, project: (x, y, z, o) => { o.x = 426; o.y = 200; return true; }, ground: () => null };
-  try {
-    RULES.power.hq = 0;
-    b.frame(0.1, dom);
-    b.pick('workshop');
-    const h = pickSite(match, 0, 'workshop');
-    b.placeAt(h.x, h.z);
-    b.frame(0.1, dom);
-    assert.deepEqual(shown.at(-1), ['No power: build a Plant', false, 'calm']);
-    assert.equal(b.confirm().reason, 'power');
-    RULES.power.hq = 2; match.cableRev++; // as when a source comes
-    for (let i = 0; i < 4; i++) b.frame(0.1, dom);
-    assert.deepEqual(shown.at(-1).slice(1), [true, 'price']);
-    assert.match(shown.at(-1)[0], /^100K( \+ [\d.]+K cable)?$/);
-    assert.equal(b.confirm().ok, true);
-  } finally { RULES.power.hq = was; }
 });

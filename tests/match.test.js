@@ -59,11 +59,11 @@ function run(m, seconds) {
 test('duel start places RULES.duelStart per side on drivable ground near their base', () => {
   for (const level of [flatLevel, bridgeLevel]) {
     const nav = buildNavGrid(level);
-    const m = hqMatch(level, nav, { mode: 'duel', seed: 3 });
+    const m = createMatch(level, nav, { mode: 'duel', seed: 3 }); // the HQs at the base sites (#294): the start units in front of them
     assert.equal(m.level, level); assert.equal(m.nav, nav); assert.equal(m.mode, 'duel'); assert.equal(m.time, 0);
-    assert.deepEqual(m.wrecks, []); assert.deepEqual(m.shells, []); assert.deepEqual(m.craters, []);
+    assert.deepEqual(m.scorch, []); assert.deepEqual(m.shells, []); assert.deepEqual(m.craters, []);
     assert.equal(m.result, null);
-    assert.deepEqual(m.events, []); assert.equal(typeof m.rng, 'function'); assert.equal(m.tracks.count, 0);
+    assert.deepEqual(m.events.map((e) => [e.type, e.kind, e.side]), [['placed', 'hq', 0], ['placed', 'hq', 1]], 'only the start HQs (#294)'); assert.equal(typeof m.rng, 'function'); assert.equal(m.tracks.count, 0);
     const perSide = RULES.duelStart.light + RULES.duelStart.heavy;
     assert.equal(m.tanks.length, 2 * perSide);
     const ids = new Set(m.tanks.map((t) => t.id));
@@ -77,7 +77,7 @@ test('duel start places RULES.duelStart per side on drivable ground near their b
       for (const t of mine) {
         const where = `${level.name} side ${side} tank ${t.id} at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`;
         assert.ok(speedAt(nav, t.x, t.z) > 0, `${where}: not drivable`);
-        assert.equal(regionAt(nav, t.x, t.z), regionAt(nav, base.x, base.z), `${where}: not in the base's region`);
+        assert.equal(regionAt(nav, t.x, t.z), regionAt(nav, (base.x + centre.x) / 2, (base.z + centre.z) / 2), `${where}: not in the base's region (the base point lies under the HQ since #294: the way to the centre)`);
         assert.ok(Math.hypot(t.x - base.x, t.z - base.z) <= 30, `${where}: too far from its base`);
         assert.ok((t.x - base.x) * (centre.x - base.x) + (t.z - base.z) * (centre.z - base.z) > 0, `${where}: not in front of its base`);
         const face = Math.atan2(centre.z - t.z, centre.x - t.x);
@@ -87,7 +87,7 @@ test('duel start places RULES.duelStart per side on drivable ground near their b
       }
     }
     assertApart(m, level.name);
-    const sandbox = hqMatch(level, nav, { mode: 'sandbox', seed: 3 });
+    const sandbox = createMatch(level, nav, { mode: 'sandbox', seed: 3, startHq: true });
     assert.equal(sandbox.mode, 'sandbox');
     assert.deepEqual(sandbox.tanks, m.tanks);
   }

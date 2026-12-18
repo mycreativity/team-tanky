@@ -16,7 +16,8 @@ const { createBaseView, baseMaskNames, baseModelNames } = await import('../src/r
 test('the building masks the views load (structureMaskNames, baseMaskNames) are exactly the building mask files there are', () => {
   const names = [...structureMaskNames(), ...baseMaskNames()].sort();
   const dir = new URL('../assets/models/buildings/', import.meta.url);
-  const files = fs.readdirSync(dir).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
+  const files = fs.readdirSync(dir).filter((id) => id !== 'repair_bay').flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)) // the repair bay's model stays on disk, unused since #294
+   .filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
   assert.deepEqual(names, files.sort());
 });
 
@@ -273,19 +274,4 @@ test('structure view: a Workshop shows its lit glass and green lamp with power o
   const turn = meshes('crane_arm').map((m) => m.quaternion.y);
   assert.ok(turn.every((y) => y !== 0 && y === turn[0]), 'the arm swings alike in every level while the rack is bought');
   assert.deepEqual(lamps({ ...base, level: 2, ruin: true, hp: 0 }), [false, false, true, false], 'a ruin');
-});
-
-test('cable feed: the mesh is built again for a new or longer run only, a changed state writes its piece', async () => {
-  const { createCableFeed } = await import('../src/render/cable_feed.js');
-  const calls = [], feed = createCableFeed({ set: (l) => calls.push(['set', l.map((c) => [c.id, [...c.states]])]), setState: (...a) => calls.push(a) });
-  const run = (states, id = 400000) => ({ id: 1, side: 0, points: [{ x: 0, z: 0 }, { x: 10 * states.length, z: 0 }], pieces: states.map((s, k) => ({ id: id + k, hp: s === 'cut' ? 0 : 120, live: s === 'live' })) });
-  const one = [run(['live', 'dead'])];
-  feed.update(one); feed.update(one); feed.update([run(['live', 'dead'])]);
-  assert.deepEqual(calls.splice(0), [['set', [[400000, ['live', 'dead']]]]]);
-  feed.update([run(['cut', 'dead'])]);
-  assert.deepEqual(calls.splice(0), [[400000, 0, 'cut']]);
-  feed.update([run(['cut', 'dead', 'dead']), run(['live'], 400010)]);
-  assert.deepEqual(calls.splice(0), [['set', [[400000, ['cut', 'dead', 'dead']], [400010, ['live']]]]]);
-  feed.update([]);
-  assert.deepEqual(calls, [['set', []]]);
 });

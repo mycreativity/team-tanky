@@ -22,7 +22,7 @@ export function unitTile({ name, src = null, status = 'own', line = '', isNew = 
     isNew && badge());
 }
 
-/** A place in the rack. n: 1 to 6, null for the Mule's (fixed: not a button). Without a name it is free. level 1 to 3. */
+/** A place in the rack. n: 1 to 6, null for a fixed place (not a button). Without a name it is free. level 1 to 3. */
 export function place({ n = null, name = null, src = null, level = 0, selected = false, disabled = false, onTap = null, state = '' }) {
   const free = name === null;
   return h(n === null ? 'div' : 'button', {

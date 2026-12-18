@@ -4,7 +4,7 @@
 // z to the right; + about y turns the front to the left, + about z lifts it.
 
 const RAD = Math.PI / 180;
-/** The ram's angle about its pins in each state, rad, + up: driving, pushing a wreck or standing at a building (the edge on the ground), over pines. */
+/** The ram's angle about its pins in each state, rad, + up: driving, standing at a building (the edge on the ground), over pines. */
 export const RAM = Object.freeze({ drive: 0, down: -8 * RAD, raised: 12 * RAD }); // the twins of tracked_units.py
 export const RAM_SPEED = 14 * RAD; // rad a second: from driving to down in little more than half a second
 export const GUN_DOWN = -2 * RAD, GUN_UP = 30 * RAD;
@@ -18,8 +18,8 @@ export const LIFT = Object.freeze({ foot: [2.85, 1.36], pin: [3.44, 1.0], pivot:
 const smooth = (t) => t * t * (3 - 2 * t); // ease in and out
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v || 0));
 
-/** Where the ram goes: down to push a wreck aside or to break a building, up in the pines, else as it drives. Pushing and breaking win over the pines. */
-export const ramTarget = ({ pushing = false, breaking = false, pines = false } = {}) => (pushing || breaking ? RAM.down : pines ? RAM.raised : RAM.drive);
+/** Where the ram goes: down to break a building, up in the pines, else as it drives. Breaking wins over the pines. */
+export const ramTarget = ({ breaking = false, pines = false } = {}) => (breaking ? RAM.down : pines ? RAM.raised : RAM.drive);
 
 /** The ram's angle `dt` s later on its way from `angle` to `target`. */
 export const ramStep = (angle, target, dt) => angle + clamp(target - angle, -RAM_SPEED * dt, RAM_SPEED * dt);

@@ -1,5 +1,5 @@
 // The loadout (J04a to d, m, n; S2; #276): first the place, then the unit. The overview of every unit in light, medium and heavy above;
-// the rack below with the Mule (always there) and six places that look like lit steel bays, so they never look like the list.
+// the rack below with six places that look like lit steel bays, so they never look like the list.
 // model.js says what is drawn and what a tap does; this file draws it and calls actions.setLoadout (saved at once: the store shows the new row
 // before the answer and puts the old one back with a toast on an error). The three lists are one scroller over three panels, so they scroll
 // together and the heads and the rack stay. The detail page is #277 (screens/unit).
@@ -93,8 +93,6 @@ export default {
       lists.scrollTop = top;
       rackEl.querySelector('.lo-places')?.remove();
       const slots = h('div', { class: 'lo-places' },
-        place({ name: v.mule.name, src: picture('salvage') }),
-        h('i', { class: 'rack-line', 'aria-hidden': 'true' }),
         ...v.places.map((p) => place({ n: p.n, name: p.kind ? p.name : null, src: p.src, level: p.level, selected: p.selected, state: p.pulse ? 'is-pulse' : '', onTap: () => go({ place: p.n }) })),
         side);
       rackEl.append(slots);

@@ -45,7 +45,7 @@ export async function addJourneyKit(root) {
   const given = new URLSearchParams(location.search).get('insets')?.split(',').map(Number);
   const edges = { width: 852, height: 393, insets: given?.length === 4 && given.every(Number.isFinite) ? given : [0, 59, 21, 59] };
   const { ROOKIE, COMMANDER } = { ROOKIE: STATES.J03a.state, COMMANDER: STATES.J03g.state };
-  const units = UNIT_KINDS.filter((k) => k !== 'salvage');
+  const units = UNIT_KINDS;
   const tile = (kind, over) => (s) => ui.unitTile({ name: unitName(kind), src: picture(kind), onInfo() {}, ...over, ...s });
   const el = h('section', { id: 'journey-kit', 'data-journey-ui': '' },
     h('h2', { class: 'kit-title' }, 'Player journey'),
@@ -73,7 +73,7 @@ export async function addJourneyKit(root) {
     row('unit tile, no picture yet', (s) => ui.unitTile({ name: 'Heron', status: 'buy', line: 'Buy 600', onInfo() {}, ...s })),
     row('place', (s) => ui.place({ n: 2, name: unitName('light'), src: picture('light'), level: 2, ...s })),
     row('place, free', (s) => ui.place({ n: 6, ...s })),
-    box('the rack', ui.panel({ tone: 'steel', class: 'jk-rack' }, ui.place({ name: unitName('salvage'), src: picture('salvage') }), h('i', { class: 'rack-line' }), ...units.slice(0, 5).map((k, i) => ui.place({ n: i + 1, name: unitName(k), src: picture(k), level: 1 + (i % 3), selected: i === 1 })), ui.place({ n: 6 }))),
+    box('the rack', ui.panel({ tone: 'steel', class: 'jk-rack' }, ...units.slice(0, 5).map((k, i) => ui.place({ n: i + 1, name: unitName(k), src: picture(k), level: 1 + (i % 3), selected: i === 1 })), ui.place({ n: 6 }))),
     row('sticker tile', (s) => ui.lookTile({ name: 'Wolf', src: asset('sticker-7'), ...s })),
     row('sticker tile, locked', (s) => ui.lookTile({ name: 'Flame', src: asset('sticker-9'), locked: true, ...s })),
     row('camo tile', (s) => ui.lookTile({ what: 'camo', name: 'Desert', src: asset('camo-2'), ...s })),

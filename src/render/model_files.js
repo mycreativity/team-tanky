@@ -50,5 +50,4 @@ export const STRUCTURE_MODEL = {
   hq: 'base_hq', workshop: 'workshop',
   tankWorks: 'tank_works', plant: 'plant',
   gunTurret: 'turret_gun', rocketTurret: 'turret_rocket',
-  repairBay: 'repair_bay', // issue #242
 };

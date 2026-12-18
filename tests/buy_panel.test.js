@@ -44,8 +44,8 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
   assert.equal(tankCountText(RULES.unitCap), `${RULES.unitCap}/${RULES.unitCap}`);
 });
 
-test('BUY_KINDS is cheap to expensive (story 15): buggy, salvage, mortar, lynx, light, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['buggy', 'salvage', 'mortar', 'lynx', 'light', 'atgm', 'howitzer', 'uav', 'heavy', 'airdefence', 'artillery']); // the Viper 120K (#262); the Heron 200K (#179), the Kestrel 200K (#263); not the Rhino until #249 (comingSoon)
+test('BUY_KINDS is cheap to expensive (story 15): buggy, mortar, lynx, light, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
+  assert.deepEqual(BUY_KINDS, ['buggy', 'mortar', 'lynx', 'light', 'atgm', 'howitzer', 'uav', 'heavy', 'airdefence', 'artillery']); // the Viper 120K (#262); the Heron 200K (#179), the Kestrel 200K (#263); not the Rhino until #249 (comingSoon)
   assert.equal(lockNote('breaker', { tankWorks: 1 }), 'Coming soon', 'never "Needs Tank Works upgrade" for a level no upgrade reaches yet');
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);
@@ -53,15 +53,15 @@ test('BUY_KINDS is cheap to expensive (story 15): buggy, salvage, mortar, lynx, 
   }
 });
 
-test('the salvage button: ready at its price, short below with a fill, full at the cap', () => {
-  const out = {}, c = RULES.cost.salvage;
-  assert.deepEqual(buyStateInto(c, 2, 'salvage', out), { state: 'ready', fill: 1 });
-  assert.equal(buyStateInto(c / 2, 2, 'salvage', out).state, 'short');
-  assert.equal(buyStateInto(c / 2, 2, 'salvage', out).fill, 0.5);
-  assert.equal(buyStateInto(c, RULES.unitCap, 'salvage', out).state, 'full');
+test('the Hare button: ready at its price, short below with a fill, full at the cap', () => {
+  const out = {}, c = RULES.cost.buggy;
+  assert.deepEqual(buyStateInto(c, 2, 'buggy', out), { state: 'ready', fill: 1 });
+  assert.equal(buyStateInto(c / 2, 2, 'buggy', out).state, 'short');
+  assert.equal(buyStateInto(c / 2, 2, 'buggy', out).fill, 0.5);
+  assert.equal(buyStateInto(c, RULES.unitCap, 'buggy', out).state, 'full');
 });
 
-test('#271: a building menu shows only the loadout kinds it makes (the Mule always); without a loadout every kind it makes, as before', async () => {
+test('#271: a building menu shows only the loadout kinds it makes; without a loadout every kind it makes, as before', async () => {
   const { tileShown, PRODUCERS } = await import('../src/ui/buy_panel.js');
   const loadout = ['buggy', 'light', 'artillery', 'heavy']; // J04b's units that the game has (the Rhino is still to come)
   for (const open of PRODUCERS) {
@@ -70,8 +70,7 @@ test('#271: a building menu shows only the loadout kinds it makes (the Mule alwa
       assert.equal(tileShown(kind, open, loadout), KINDS[kind].buyAt === open && (loadout.includes(kind) || !KINDS[kind].level), `${kind} in ${open} with J04b`);
     }
   }
-  assert.equal(tileShown('salvage', KINDS.salvage.buyAt, []), true, 'the Mule comes along with any loadout, also an empty one');
   assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'workshop', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'workshop' && k !== 'mortar' && k !== 'airdefence' && k !== 'atgm' && k !== 'uav'), 'J08d: no Beetle (and no Mantis, #246, nor Viper, #262, nor Kestrel, #263: not in J04b)');
   assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'tankWorks', loadout)), ['heavy'], 'no Lynx');
-  assert.equal(tileShown('light', 'mule', loadout), false, 'menus that are no building show no unit');
+  assert.equal(tileShown('light', 'hq', loadout), false, 'the HQ makes no unit (#294)');
 });

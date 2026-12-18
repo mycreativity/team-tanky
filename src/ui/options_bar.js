@@ -1,30 +1,22 @@
 // The options bar: action tiles for what the selected units can be set to, in the dock flush with the bottom right corner
 // (style.css #options, issue #106: the same place the building menu uses, never both at once). A tile is 52 px: an icon and a
-// short word, or the price for an option that costs money (optionTile); the whole label ("Repair · 32.5K") is its name and
-// tooltip. The selection's line (repair, the Scorpion, a turret) sits left of the dock with no panel (.option-status).
+// short word, or the price for an option that costs money (optionTile); the whole label ("Upgrade · 200K") is its name and
+// tooltip. The selection's line (the Scorpion, the Mantis, a turret, the units' numbers) sits left of the dock with no panel (.option-status).
 // One def per option; a unit kind that needs a new option adds a def, this code stays.
 // The pure part (OPTION_DEFS, optionButtons, toggleTarget) has Node tests; createOptionsBar is the
 // thin DOM layer, which writes the DOM only when the list of buttons or a state changes.
 //
-// Automatic (toggle) applies to the selected salvage tanks only; it shows on only when all of them
-// are on. A tap sets all of them to the opposite of what is shown.
-
-// Repair (a button, not a toggle) shows for selected tanks that are damaged and not already on their way, in a door or loaded;
-// its label carries the price of mending the selected ones to full (src/sim/repair.js: money per hp; no automatic repair exists).
-// Repairs happen only at a repair bay (issue #242): without a finished, standing one of the side the tile is greyed (still tappable: the
-// refused cue) and the line says "Needs a repair bay". [Upgrade] on a selected Mule that is not upgraded (issue #242: only an upgraded Mule
-// builds turrets) sends it to a repair bay for the upgrade, greyed the same way without one or the money.
+// Nothing is repaired (#294: no repair, no Mule; units and buildings keep their damage).
 // Upgrade (story 06) shows for a selected own level-1 Workshop that is finished and not upgrading: "Upgrade · 200", greyed (still
 // tappable: the caller gives the refused cue) while the money is short. Rocket rack (story 01) is the same for a level-2 Workshop:
 // "Rocket rack · 200K" (the Workshop's third level: a Scorpion volley of rackVolley rockets); the caller sends the same upgrade. A selected Workshop's line (structureStatus) says what it
-// builds ("Building: Bison 60 % · Queue: 2") or "Upgrading 40 %". No structure ever gets Repair (buildings are never repaired).
+// builds ("Building: Bison 60 % · Queue: 2") or "Upgrading 40 %".
 import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
-import { repairCost, repairStepCost } from '../sim/repair.js';
 import { describe, hideHelp } from './help.js';
-import { KINDS, deploys, isAntiAir, isManual } from '../sim/kinds.js';
+import { deploys, isAntiAir, isManual } from '../sim/kinds.js';
 import { waitOf } from '../sim/artillery.js';
 import { rocketsOf } from '../sim/airdefence.js';
 import { shownNumber } from '../sim/unit_numbers.js';
@@ -35,15 +27,8 @@ import { icon } from './icons.js';
 // deployed "Auto" (with " · Firing" or " · Reloading 12 s"; plain "Auto" while nothing is in range) or "Waiting: targets too fast" when
 // only fast drivers are in range.
 const deployed = (u) => u.deploy === 1 || u.deploy === 2;
-let bays = true; // whether the player's side has a finished, standing repair bay (setBays, from the caller each frame)
-/** The caller says whether the side has a repair bay (issue #242): Repair and the Mule's Upgrade are greyed without one. */
-export const setBays = (on) => { bays = !!on; };
-const onTrip = (u) => !!u.repair || !!u.tow || !!(u.exit && !u.exit.arrived);
 
 export const OPTION_DEFS = [
-  { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
-  { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => !u.building && !KINDS[u.kind]?.air && u.hp < RULES[u.kind]?.hp && !onTrip(u), busy: () => !bays, price: repairCost },
-  { id: 'upgradeMule', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => !u.building && u.kind === 'salvage' && !u.upgraded && !onTrip(u), busy: () => !bays, price: () => RULES.structure.repairBay.upgradeCost },
   { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.upgradeCost },
   { id: 'rack', label: 'Rocket rack', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 2 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.rackCost },
   // The Dragonfly trial (issue #265, src/sim/air.js): [Dragonfly] on a selected own Airbase without its helicopter (greyed while one is built); [Return] on a flying one.
@@ -89,15 +74,15 @@ export function withPower(work, s, net) {
   return work && power ? `${work} · ${power}` : work || power;
 }
 
-/** The power line of a building (issue #234): what its network uses of what it makes (`net`, power.js networkOf), or that it stands without. Plain until #236. */
+/** The power line of a building (issue #234): what its side uses of what it makes (`net`, power.js networkOf: a sum per side since #294), or that it stands without. */
 export function powerStatus(s, net) {
   if (!net || !s || s.ruin || s.built < 1) return '';
-  return s.powered === false ? (net.made > 0 ? `No power: ${net.used} needed, ${net.made} made` : 'No power: no cable to a source') : `Power: ${net.used} of ${net.made} used`;
+  return s.powered === false ? (net.made > 0 ? `No power: ${net.used} needed, ${net.made} made` : 'No power') : `Power: ${net.used} of ${net.made} used`;
 }
 
 function workStatus(s, build) {
   if (!s || s.ruin) return '';
-  if (STRUCTURES[s.kind]?.gun || s.kind === 'plant') return `${structureName(s.kind)} · ${Math.ceil(s.hp)}/${structureMaxHp(s)}`; // a turret (story 05): its health; no options, it cannot be repaired
+  if (STRUCTURES[s.kind]?.gun || s.kind === 'plant') return `${structureName(s.kind)} · ${Math.ceil(s.hp)}/${structureMaxHp(s)}`; // a turret (story 05): its health; no options
   if (s.kind === 'airbase') return s.make ? `Building: Dragonfly ${Math.max(0, Math.min(99, Math.floor(100 * (1 - s.make.left / RULES.buildTime[s.make.kind]))))} %` : ''; // issue #265
   if (s.upgrade > 0) return `Upgrading ${Math.min(99, Math.floor(100 * s.upgrade))} %`;
   const q = build?.queue ?? [];
@@ -109,8 +94,8 @@ function workStatus(s, build) {
 /**
  * The selection line (issue #111): the tactical numbers the selected units carry on their plates, so the player can
  * match the unit on screen: one unit "Bison #14", several "#14 #25 #36" (at most SELECTION_SHOWN, then "+2"). '' when
- * no unit with a number is selected (a building, or an older tuple without one). The line yields to the repair and the
- * Scorpion lines. Issue #169: one selected unit with a rank adds " · Rank 2" (selectionRank gives the chevrons above the line).
+ * no unit with a number is selected (a building, or an older tuple without one). The line yields to the Scorpion's and the
+ * Mantis' lines. Issue #169: one selected unit with a rank adds " · Rank 2" (selectionRank gives the chevrons above the line).
  */
 export const SELECTION_SHOWN = 5;
 export function selectionLabel(units) {
@@ -135,8 +120,6 @@ export function selectionRank(units) {
   return n === 1 ? rank : 0;
 }
 
-const BAY_DEFS = OPTION_DEFS.filter((d) => d.id === 'repair' || d.id === 'upgradeMule');
-
 /** The buttons for `units` (the selected ones): [{id, label, toggle, on, ids}], none when no def applies. */
 export function optionButtons(units, defs = OPTION_DEFS) {
   const out = [];
@@ -156,32 +139,8 @@ export function optionButtons(units, defs = OPTION_DEFS) {
   return out;
 }
 
-const PHASE = { go: 1, fix: 2, out: 3, park: 3, in: 5 };
-/**
- * A number that changes when what the repair line says changes: 0 for a unit not on a repair trip, else phase, queue place and progress in per cent;
- * phase 4: on the bay with `money` below one step of repair (as repair.js stepBay); 5 rolling in; 6 a Mule's upgrade under way (its share).
- */
-export function repairKey(u, money = Infinity) {
-  const r = u.repair;
-  if (!r) return 0;
-  const full = u.hp >= (RULES[u.kind]?.hp ?? 0) - 1e-9;
-  if (r.phase === 'fix' && full && r.upgrade && !u.upgraded) return 6e6 + Math.min(99, Math.floor(100 * (r.share ?? 0)));
-  if (r.phase === 'fix' && !full && money < repairStepCost(u)) return 4e6; // the sim's own test: one step's cost
-  return (PHASE[r.phase] ?? 1) * 1e6 + Math.min(99, r.k | 0) * 1e3 + (r.phase === 'fix' ? Math.min(99, Math.floor((100 * u.hp) / (RULES[u.kind]?.hp || 1))) : 0);
-}
-
-/** The repair line for a repairKey: the queue place while waiting, the progress while mending. */
-export function repairText(key) {
-  const phase = Math.floor(key / 1e6), k = Math.floor((key % 1e6) / 1e3), pct = key % 1e3;
-  return phase === 1 ? (k === 0 ? 'Repair: next in line' : `Repair queue: ${k + 1}`) : phase === 2 ? `Repairing ${pct} %` : phase === 3 ? 'Repaired'
-    : phase === 4 ? 'Repair paused: no money' : phase === 5 ? 'Repair: driving onto the bay' : phase === 6 ? `Upgrading ${pct} %` : '';
-}
-
 /** Per option id: [icon, word] and, for a toggle that reads otherwise when on, [icon, word] when on (src/ui/icons.js). */
 export const OPTION_LOOK = {
-  auto: ['auto', 'Auto'],
-  repair: ['repair', 'Repair'],
-  upgradeMule: ['upgrade', 'Upgrade'],
   upgrade: ['upgrade', 'Upgrade'],
   rack: ['rack', 'Rack'],
   deploy: ['deploy', 'Deploy', 'fold', 'Fold'],
@@ -221,18 +180,18 @@ export function createOptionsBar(parent, { onToggle }) {
   element.setAttribute('role', 'toolbar');
   element.setAttribute('aria-label', 'Options for the selected tanks');
   element.hidden = true;
-  const status = document.createElement('div'); // the selection's line (first selected tank on a trip, the Scorpion, a turret), left of the dock
+  const status = document.createElement('div'); // the selection's line (the Scorpion, the Mantis, a turret, the numbers), left of the dock
   status.className = 'context-status option-status';
   status.setAttribute('aria-live', 'polite');
   status.hidden = true;
   const row = parent.querySelector('.context-row') ?? parent; // ui/hud.js
   row.append(status, element);
-  let statusKey = 0, statusRank = 0, buttons = 0;
+  let statusKey = '', statusRank = 0, buttons = 0;
   let sig = []; // per def: [count, on, hash of the ids], to see a change without allocating
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
     element,
-    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line. Allocates and writes the DOM only when the buttons change; returns true when it wrote (the dock's box changed: it is an edge-marker keep-out). */
+    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the selection's line. Allocates and writes the DOM only when the buttons change; returns true when it wrote (the dock's box changed: it is an edge-marker keep-out). */
     update(selected, money = Infinity, note = '') {
       let changed = sig.length !== now.length;
       OPTION_DEFS.forEach((def, i) => {
@@ -247,18 +206,14 @@ export function createOptionsBar(parent, { onToggle }) {
         const o = sig[i];
         if (!o || o[0] !== n[0] || o[1] !== n[1] || o[2] !== n[2]) changed = true;
       });
-      let key = 0;
-      for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
-      for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k]); // the Scorpion's line (story 01)
-      for (let k = 0; k < selected.length && !key && !note; k++) if (isAntiAir(selected[k].kind) && !selected[k].building) note = airDefenceStatus(selected[k]); // the Mantis's (issue #246)
-      if (!key && !note && !bays && selected.some((u) => !u.building && BAY_DEFS.some((d) => d.appliesTo(u)))) note = 'Needs a repair bay'; // issue #242
-      if (!key && !note) note = selectionLabel(selected); // #111: the selected units' tactical numbers
-      if (note) key = note;
-      const rank = key ? selectionRank(selected) : 0; // #169: the one selected unit's chevrons over whichever line shows (a Scorpion's, a repair trip's too)
+      for (let k = 0; k < selected.length && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k]); // the Scorpion's line (story 01)
+      for (let k = 0; k < selected.length && !note; k++) if (isAntiAir(selected[k].kind) && !selected[k].building) note = airDefenceStatus(selected[k]); // the Mantis's (issue #246)
+      if (!note) note = selectionLabel(selected); // #111: the selected units' tactical numbers
+      const key = note;
+      const rank = key ? selectionRank(selected) : 0; // #169: the one selected unit's chevrons over whichever line shows (a Scorpion's too)
       let wrote = false;
       if (key !== statusKey) {
-        statusKey = key; status.textContent = note || repairText(key); status.hidden = !key;
-        status.classList.toggle('is-alert', key === 4e6); // "Repair paused: no money"
+        statusKey = key; status.textContent = note; status.hidden = !key;
         wrote = true;
       }
       if (rank !== statusRank) { statusRank = rank; if (rank) status.dataset.rank = String(rank); else delete status.dataset.rank; wrote = true; } // style.css: the chevrons

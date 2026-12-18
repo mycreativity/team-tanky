@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HINTS } from '../src/ui/hints.js';
-import { HOW_TO_PLAY, ROLES, GOAL, RINGS_NOTE, REPAIR_NOTE, TANK_CARDS } from '../src/ui/how_to_play.js';
+import { HOW_TO_PLAY, ROLES, GOAL, RINGS_NOTE, TANK_CARDS } from '../src/ui/how_to_play.js';
 import { reasonText } from '../src/ui/match_hud.js';
 import { TEXTS, endStats } from '../src/ui/moments.js';
 import { OPTION_DEFS } from '../src/ui/options_bar.js';
@@ -12,7 +12,7 @@ test('no player-facing copy names the computer opponent', () => {
   const strings = [
     ...Object.values(HINTS).map((h) => h.text),
     ...HOW_TO_PLAY.flatMap((c) => [c.title, c.text]),
-    ROLES, GOAL, RINGS_NOTE, REPAIR_NOTE, ...TANK_CARDS.flatMap((c) => [c.name, c.at, c.role]),
+    ROLES, GOAL, RINGS_NOTE, ...TANK_CARDS.flatMap((c) => [c.name, c.at, c.role]),
     TEXTS.goal, ...Object.values(TEXTS.lines), ...Object.values(TEXTS.stats),
     ...OPTION_DEFS.map((d) => d.label),
     ...Object.values(LABEL),
@@ -23,7 +23,7 @@ test('no player-facing copy names the computer opponent', () => {
     }
   }
   const st = (x) => ({ destroyed: 2, lost: 1, shots: 1000, hits: 500, bought: 3, ...x });
-  for (const rows of [endStats([st({ salvaged: 120.7, hits: 501 }), st({ salvaged: 120.3, hits: 504 })], 0), endStats([st({ salvaged: 9 }), st({ salvaged: 3 })], 1)]) {
+  for (const rows of [endStats([st({ hits: 501 }), st({ hits: 504 })], 0), endStats([st({ destroyed: 9 }), st({ destroyed: 3 })], 1)]) {
     for (const r of rows) strings.push(r.label, r.you, r.enemy); // the end card's table, decimals included
   }
   assert.ok(strings.length > 40 && strings.every((s) => typeof s === 'string' && s.length > 0));

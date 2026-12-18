@@ -1,6 +1,6 @@
 // What moves on the HQ besides its launcher and doors (#241), pure: base_view.js draws it. Apart from the view so tests run without three.js,
 // as workshop_look.js and power_look.js. The model's nodes (tools/blender/kit/power_buildings.py): `gantry`, the crane over the open yard, rolls
-// along the building while a unit is built; `new_mule`, the bare frame of a Mule under it, stands there only while a Mule is built;
+// along the building while a unit is built (the model's `new_mule`, a Mule on the stocks, is no longer drawn: the Mule is gone, #294);
 // `radar` turns on the tower all the time; `flag` sways (power_look.js flagSwing). A ruin shows none of the moving ones turning.
 
 /** Where the gantry may go from its rest, metres along u (its legs stay between the yard's back wall and the gate), its speed and how long it waits at each end. */
@@ -30,8 +30,8 @@ export function gantryAt(seconds) {
 }
 
 /** What the HQ shows for its build record `b` (match.build[side] or what the server sends of the own side's: {queue: [kind, ...]}; null: not known, as
- * the enemy's): `works`, the gantry rolls; `mule`, a Mule is on the stocks. */
+ * the enemy's): `works`, the gantry rolls. */
 export function hqLook(b, ruin = false) {
   const first = ruin ? null : b?.queue?.[0] ?? null;
-  return { works: first !== null, mule: first === 'salvage' };
+  return { works: first !== null };
 }

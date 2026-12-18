@@ -89,7 +89,7 @@ test('the crane stays on its runway, stops without power, and starts and ends ev
 test('what a power building shows: a Plant works only while it feeds a building, a Tank Works while it has power; never rising or as a ruin', () => {
   const off = { works: false, lights: false, flag: true, drop: 0 }, on = { ...off, works: true, lights: true };
   assert.deepEqual(powerLook('plant', { built: 1, feeds: 2 }), on);
-  assert.deepEqual(powerLook('plant', { built: 1, feeds: 0 }), off, 'no cable, or a cut one');
+  assert.deepEqual(powerLook('plant', { built: 1, feeds: 0 }), off, 'it feeds nobody');
   assert.deepEqual(powerLook('plant', { built: 1 }), off, 'nothing known: not at work');
   assert.deepEqual(powerLook('plant', { built: 0.9, feeds: 1 }), off);
   assert.deepEqual(powerLook('tank_works', { built: 1, powered: true }), on);

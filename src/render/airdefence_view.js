@@ -1,7 +1,7 @@
 // The Mantis' moving pieces in tank_view.js (#246): what it draws of the model's nodes and how airdefence_pose.js poses them.
 //
 // The model (tools/blender/kit/airdefence.py) is a truck with a trailer: hull > radar_yaw > radar_mast > radar, radar_yaw > mast_lift; hull > trailer >
-// leg_<fl|fr|rl|rr> > foot_*, trailer > turret > gun, turret > lift. Every node is its own pose mesh (one instanced pool per piece, as the Mule's arms);
+// leg_<fl|fr|rl|rr> > foot_*, trailer > turret > gun, turret > lift. Every node is its own pose mesh (one instanced pool per piece);
 // the turret is posed here, not by tank_view's turret pivot, since it sits on the trailer. The nodes carry no rotation of their own but the two lifting
 // cylinders (lift, mast_lift), whose angle and stretch the pose gives whole.
 

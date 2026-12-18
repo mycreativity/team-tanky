@@ -5,7 +5,7 @@
 //   heavy tanks trade fire in view, one more tank fires from just off the right edge and a
 //   second fight runs far off to the right, so placement and distance are heard too. Each shot
 //   lands after its flight time as a hit or a miss (on land with its crater, or in the water);
-//   one tank is destroyed at KILL.t and a shell already on its way hits the wreck.
+//   one tank is destroyed at KILL.t and a shell already on its way lands where it died (a hit without damage, as the sim's).
 // - manifestLines(board, picks): the manifest lines of the picked candidates (candidates.json
 //   `board`), to paste into the manifest.
 
@@ -29,7 +29,7 @@ const TANKS = [
 ];
 const FOES = { 1: [4, 5, 6], 2: [4, 5, 6], 3: [4, 5, 6], 4: [1, 2, 3], 5: [1, 2, 3], 6: [1, 2, 3], 7: [8], 8: [7] };
 const KILL = { t: 5.4, by: 3, target: 4 }; // a heavy shell lands on tank 4 at t ...
-const WRECK_HIT = { t: 5.9, by: 1 }; // ... and a light one already on its way hits the wreck
+const LATE_HIT = { t: 5.9, by: 1 }; // ... and a light one already on its way lands where it died
 const WATER_MISS = { t: 2.2, by: 2, target: 5 }; // one miss in the water at least
 const tank = (id) => TANKS.find((t) => t.id === id);
 
@@ -54,18 +54,18 @@ export function volley(seed) {
   // the scripted moments
   const killer = tank(KILL.by), victim = tank(KILL.target);
   fire(KILL.t, killer, victim, (to) => [hit(to, RULES[killer.kind].damage), { type: 'destroyed', id: to.id, side: to.side, kind: to.kind, x: to.x, z: to.z, heading: 0, by: killer.id }]);
-  fire(WRECK_HIT.t, tank(WRECK_HIT.by), victim, (to) => [hit(to, 0)]);
+  fire(LATE_HIT.t, tank(LATE_HIT.by), victim, (to) => [hit(to, 0)]);
   fire(WATER_MISS.t, tank(WATER_MISS.by), tank(WATER_MISS.target), (to) => miss(tank(WATER_MISS.by), to, true));
 
   // every tank fires on its reload, from a random first moment, at a random foe
   for (const from of TANKS) {
     const reload = RULES[from.kind].reload;
     for (let t = rnd() * reload; t < SECONDS - 0.6; t += reload * (0.9 + 0.3 * rnd())) {
-      if (from.id === KILL.target && t >= KILL.t) break; // a wreck does not shoot
+      if (from.id === KILL.target && t >= KILL.t) break; // a dead tank does not shoot
       const foes = FOES[from.id];
       const to = tank(foes[Math.floor(rnd() * foes.length)]);
       const flight = Math.hypot(to.x - from.x, to.z - from.z) / shellSpeed();
-      if (to.id === KILL.target && t + flight >= KILL.t - 0.3) continue; // after the kill only the scripted wreck hit
+      if (to.id === KILL.target && t + flight >= KILL.t - 0.3) continue; // after the kill only the scripted late hit
       const r = rnd();
       fire(t + flight, from, to, (target) => (r < HIT_CHANCE ? [hit(target, RULES[from.kind].damage)] : miss(from, target, rnd() < WATER_CHANCE)));
     }

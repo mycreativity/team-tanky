@@ -8,7 +8,7 @@ import { RULES } from '../src/sim/rules.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { STAMP_FLOATS } from '../src/sim/drive.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
-import { createFogMemory, RECHECK_S, WRECK_MOVE_S } from '../src/sim/fog_memory.js';
+import { createFogMemory, RECHECK_S } from '../src/sim/fog_memory.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
@@ -17,9 +17,9 @@ const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: o
 const R = RULES.vision.light;
 const wire = (m) => JSON.parse(JSON.stringify(m));
 
-/** One light tank per side at the given spots, the HQs far off, no scrap; side 0's memory updated once. */
+/** One light tank per side at the given spots, the HQs far off; side 0's memory updated once. */
 function setup(a, b, extra = {}) {
-  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, scrap: false, ...extra });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, ...extra });
   m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)];
   Object.assign(m.tanks[0], { kind: 'light', ...a });
   Object.assign(m.tanks[1], { kind: 'light', ...b });
@@ -92,29 +92,6 @@ test('buildings: state frozen in the fog, ruin only after re-sight, never-seen o
   assert.deepEqual(mem.structures.map((k) => [k.ruin, k.memory]), [[true, false]], 'seen again: the ruin replaces the building');
 });
 
-test('scrap pickup and wrecks show only after re-sight; an own wreck is known where it fell', () => {
-  const { m, mem, own } = setup({ x: 100, z: 100 }, { x: 900, z: 900 });
-  m.wrecks.push({ id: 100000, side: null, kind: 'light', x: 300, z: 100, heading: 0, turret: 0 });
-  const mem2 = createFogMemory(0);
-  mem2.update(m);
-  assert.deepEqual(mem2.wrecks.map((w) => w.id), [100000], 'the level scrap is known from the start');
-  m.wrecks.splice(0, 1); // picked up in the fog
-  mem2.settle(); mem2.update(m);
-  assert.deepEqual(mem2.wrecks.map((w) => w.id), [100000], 'still there under the fog');
-  assert.equal(mem2.wrecksChanged, false);
-  own.x = 290;
-  mem2.update(m);
-  assert.deepEqual(mem2.wrecks, [], 'seen again: gone');
-  assert.equal(mem2.wrecksChanged, true);
-  m.wrecks.push({ id: 77, side: 1, kind: 'light', x: -200, z: 100, heading: 0, turret: 0 }); // an enemy wreck in the fog
-  m.wrecks.push({ id: 78, side: 0, kind: 'light', x: -300, z: 100, heading: 0, turret: 0 }); // an own one where the unit fell
-  mem.update(m);
-  assert.deepEqual(mem.wrecks.map((w) => w.id), [78]);
-  own.x = -190;
-  mem.update(m);
-  assert.deepEqual(mem.wrecks.map((w) => w.id).sort(), [77, 78]);
-});
-
 test('craters, soot and track stamps made in the fog come once seen, the seen ones at once and once', () => {
   const { m, mem, own } = setup({ x: 100, z: 100 }, { x: 900, z: 900 });
   m.craters.push({ x: 110, z: 100, r: 2 }, { x: 400, z: 100, r: 3 });
@@ -153,7 +130,7 @@ test('the enemy HQ is a building like any other: unknown until seen, then as las
   assert.deepEqual(known(), [[hq.id, full]]);
 });
 
-test('events from the fog are not told: destructions, pickups, craters, building news', () => {
+test('events from the fog are not told: destructions, explosions, craters, building news', () => {
   const { m } = setup({ x: 100, z: 100 }, { x: 900, z: 900 });
   const s = building(m, 600, 600);
   const far = { x: 600, z: 100 };
@@ -162,8 +139,8 @@ test('events from the fog are not told: destructions, pickups, craters, building
   assert.equal(eventVisibleTo(m, 0, { type: 'destroyed', id: hqOf(m, 1).id, side: 1, kind: 'hq', ...far }), false, 'an HQ too');
   assert.equal(eventVisibleTo(m, 0, { type: 'destroyed', id: 5, side: 1, kind: 'light', x: 110, z: 100 }), true);
   assert.equal(eventVisibleTo(m, 0, { type: 'crater', ...far, r: 2 }), false);
-  assert.equal(eventVisibleTo(m, 0, { type: 'dropped', ...far }), false);
-  assert.equal(eventVisibleTo(m, 0, { type: 'towed', id: m.tanks[1].id, side: 1, wreck: 1 }), false);
+  assert.equal(eventVisibleTo(m, 0, { type: 'exploded', id: 5, side: 1, kind: 'light', heading: 0, ...far }), false, 'an explosion in the fog (#294)');
+  assert.equal(eventVisibleTo(m, 0, { type: 'exploded', id: 5, side: 1, kind: 'light', heading: 0, x: 110, z: 100 }), true, 'and one in sight');
   s.seen = [true, true];
   assert.equal(eventVisibleTo(m, 0, { type: 'finished', id: s.id, side: 1 }), false, 'seen once is not seen now');
   assert.equal(eventVisibleTo(null, null, { type: 'crater', ...far }), true, 'a spectator: all');
@@ -172,29 +149,25 @@ test('events from the fog are not told: destructions, pickups, craters, building
 test('protocol: a player gets the memory, a reconnect gets it back, a spectator gets everything live', () => {
   const { m, mem, own, foe } = setup({ x: 100, z: 100 }, { x: 120, z: 100 });
   const s = building(m, 140, 100);
-  m.wrecks.push({ id: 66, side: 1, kind: 'light', x: 500, z: 500, heading: 0, turret: 0 });
   mem.update(m);
   foe.x = 600; own.x = -100; s.hp = 1; hqOf(m, 1).hp = 3;
   mem.update(m);
-  const before = JSON.stringify(wire({ tanks: m.tanks, structures: m.structures, wrecks: m.wrecks}));
+  const before = JSON.stringify(wire({ tanks: m.tanks, structures: m.structures }));
   const f = decodeFull(wire(encodeFull(m, 0, 'playing', null, mem)));
   assert.deepEqual(f.ghosts.map((g) => [g.id, g.x, g.memory]), [[foe.id, 120, true]]);
   assert.ok(foe.serial > 0);
   assert.equal(f.ghosts[0].serial, foe.serial, 'a remembered enemy keeps its number (Task 9)');
   assert.deepEqual(f.tanks.map((t) => t.id), [own.id], 'the hidden enemy is not sent live');
   assert.deepEqual(f.structures.filter((k) => k.side === 1).map((k) => [k.id, k.hp, k.memory]), [[s.id, 100, true]], 'the building as remembered, no HQ: it was never seen');
-  assert.deepEqual(f.wrecks, [], 'a wreck never seen is not sent');
   assert.equal(f.stamps.data.length, mem.tracks.count * STAMP_FLOATS, 'stamps from the side\'s own log');
   mem.settle();
   const snap = decodeSnap(wire(encodeSnap(m, [], 0, 0, mem)));
   assert.equal(snap.ghosts.length, 1);
-  assert.equal(snap.wrecks, undefined, 'wrecks only when they changed');
   const all = decodeFull(wire(encodeFull(m, null, null, null, mem)));
   assert.equal(all.ghosts.length, 0, 'a spectator has no memory');
   assert.deepEqual(all.tanks.map((t) => t.id).sort(), [own.id, foe.id].sort());
   assert.equal(all.structures.find((k) => k.id === s.id).hp, 1);
-  assert.equal(all.wrecks.length, 1);
-  assert.equal(JSON.stringify(wire({ tanks: m.tanks, structures: m.structures, wrecks: m.wrecks})), before, 'the memory never writes to the match');
+  assert.equal(JSON.stringify(wire({ tanks: m.tanks, structures: m.structures })), before, 'the memory never writes to the match');
 });
 
 test('determinism: a match stepped with a memory updating beside it is the same as one without', () => {
@@ -202,39 +175,16 @@ test('determinism: a match stepped with a memory updating beside it is the same 
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 9 });
     const mems = withMemory ? [createFogMemory(0), createFogMemory(1)] : [];
     for (let i = 0; i < 600; i++) { stepMatch(m); if (i % 2) for (const k of mems) k.update(m); }
-    return JSON.stringify({ t: m.tanks.map((t) => [t.id, t.x, t.z, t.hp]), w: m.wrecks, c: m.craters, n: m.tracks.count });
+    return JSON.stringify({ t: m.tanks.map((t) => [t.id, t.x, t.z, t.hp]), s: m.scorch, c: m.craters, n: m.tracks.count });
   };
   assert.equal(run(true), run(false));
 });
 
-test('a wreck shoved from a seen spot into the fog leaves no ghost in sight; moves are sent at most every WRECK_MOVE_S', () => {
-  const { m, mem, own } = setup({ x: 100, z: 100 }, { x: 900, z: 900 });
-  const w = { id: 55, side: 1, kind: 'light', x: 120, z: 100, heading: 0, turret: 0 };
-  m.wrecks.push(w);
-  mem.update(m); mem.settle();
-  w.x = 125; mem.update(m);
-  assert.equal(mem.wrecks[0].x, 125, 'the known list follows at once (a full sends it)');
-  assert.equal(mem.wrecksChanged, false, 'a move right after the last list waits');
-  m.time += 0.25; w.x = 130; mem.update(m);
-  assert.equal(mem.wrecksChanged, false, 'the next move waits');
-  m.time += WRECK_MOVE_S; mem.update(m);
-  assert.equal(mem.wrecksChanged, true, 'and goes out after WRECK_MOVE_S, at its last spot');
-  assert.equal(mem.wrecks[0].x, 130);
-  mem.settle();
-  w.x = 400; // shoved off into the fog (no update while it went)
-  mem.update(m);
-  assert.deepEqual(mem.wrecks, [], 'not at its seen spot any more: gone from sight');
-  assert.equal(mem.wrecksChanged, true);
-  own.x = 390; mem.update(m);
-  assert.deepEqual(mem.wrecks.map((k) => k.x), [400], 'seen where it is now');
-});
-
-test('after the result a player gets everything live: no ghosts, live buildings, wrecks and HQ', () => {
+test('after the result a player gets everything live: no ghosts, live buildings and HQ', () => {
   const { m, mem, own, foe } = setup({ x: 100, z: 100 }, { x: 120, z: 100 });
   const s = building(m, 140, 100);
   mem.update(m);
   foe.x = 600; own.x = -100; s.hp = 1; hqOf(m, 1).hp = 3;
-  m.wrecks.push({ id: 66, side: 1, kind: 'light', x: 500, z: 500, heading: 0, turret: 0 });
   mem.update(m); mem.settle();
   m.result = { winner: 0, reason: 'base' };
   const f = decodeFull(wire(encodeFull(m, 0, 'ended', null, mem)));
@@ -243,12 +193,10 @@ test('after the result a player gets everything live: no ghosts, live buildings,
   const live = (id) => f.structures.find((k) => k.id === id);
   assert.equal(live(s.id).hp, 1);
   assert.equal(live(s.id).memory, undefined);
-  assert.deepEqual(f.wrecks.map((w) => w[0] ?? w.id), [66]);
   assert.equal(live(hqOf(m, 1).id).hp, 3, 'the HQ never seen before too');
   assert.equal(f.stamps.data.length, m.tracks.count * STAMP_FLOATS, 'the match\'s own log');
   const snap = decodeSnap(wire(encodeSnap(m, [], mem.tracks.count, 0, mem)));
   assert.equal(snap.ghosts.length, 0);
-  assert.deepEqual(snap.wrecks.map((w) => w.id), [66], 'the snap that ends the match carries the live wrecks');
   assert.equal(snap.stamps.from, mem.tracks.count, 'its stamps still follow on from the side\'s own log');
 });
 

@@ -55,22 +55,6 @@ export function tankPose(unit, alpha, heightAt, { length, width }, out = null) {
   return out;
 }
 
-/**
- * Where the wreck in tow is drawn at `alpha`: the unit's tow pose {x, z, heading, turret, lift (0..1 while hoisted, else 1)} (the sim's
- * trailer, interpolated like a tank when it carries prev*; the online page interpolates it in
- * interp.js and sets prev* equal). Null without a tow.
- */
-export function towedPose(unit, alpha, out = null) {
-  const w = unit.tow;
-  if (!w) return null;
-  const a = Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 1));
-  const px = w.prevX ?? w.x, pz = w.prevZ ?? w.z;
-  const x = px + (w.x - px) * a, z = pz + (w.z - pz) * a, heading = lerpAngle(w.prevHeading ?? w.heading, w.heading, a);
-  if (!out) return { x, z, heading, turret: w.turret ?? w.heading, lift: w.lift ?? 1 };
-  out.x = x; out.z = z; out.heading = heading; out.turret = w.turret ?? w.heading; out.lift = w.lift ?? 1;
-  return out;
-}
-
 // A Beetle's recoil (issue #143, view only): the truck dips `depth` metres at once as the mortar fires and eases back up
 // within `time` seconds (the springs taking the kick).
 export const RECOIL_DIP = { depth: 0.15, time: 0.25, down: 0.04 };

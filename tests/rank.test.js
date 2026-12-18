@@ -59,7 +59,7 @@ test('a direct hit\'s last shot credits its shooter: value counted, rank 1 with 
   assert.equal(buggy.killValue, RULES.cost.light);
   assert.equal(buggy.rank, 1, 'a Jackal (100K) is more than a Buggy\'s price (60K)');
   assert.deepEqual(ev.find((e) => e.type === 'rank'), { type: 'rank', id: buggy.id, side: 0, kind: 'buggy', serial: 0, rank: 1 });
-  assert.equal(m.wrecks.find((w) => w.id === light.id).rank, undefined, 'a wreck carries no rank');
+  assert.equal(ev.find((e) => e.type === 'exploded' && e.id === light.id)?.rank, undefined, 'its explosion carries no rank (no wreck since #294)');
 });
 
 test('a shared kill: only the shooter of the last hit gets the value', () => {

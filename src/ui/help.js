@@ -5,43 +5,36 @@
 // tooltip does not click the button; letting go closes it. Pure part (helpText, HELP_KEYS) has Node tests.
 
 import { formatPrice } from './money_format.js';
-import { RULES, pushOf, pushesAll } from '../sim/rules.js';
+import { RULES } from '../sim/rules.js';
 import { ARMOURS, KINDS, UNIT_KINDS, weaponOf } from '../sim/kinds.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { UNIT_NAMES, structureName } from './names.js';
-import { repairCostPerHp } from '../sim/repair.js';
 
 export const LONG_MS = 450;
 
 export const ROLE = {
   light: 'Fast tank: strikes up close and from the side.',
   heavy: 'Heavy tank: long range, holds ground. Built at the Tank Works.',
-  salvage: `Builds every building and lays the cables, and tows wrecks and scrap home for money once an HQ stands. Automatic is on until you give it a job. Lose your last one before the first HQ stands and you lose the match.`,
   buggy: 'Scout: very fast, sees far ahead, light gun.',
   mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
   lynx: 'Light tracked tank: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
   airdefence: `Air defence: deployed, it shoots enemy rockets and shells out of the air within ${RULES.airdefence.radius} m (Scorpion, Beetle, Hornet, the base launcher), about half of a two-rocket volley. ${RULES.airdefence.rockets} rockets, one more every ${RULES.airdefence.rearm} s. No gun: it never fires at the ground. Packed it protects nothing. At most ${KINDS.airdefence.max} at a time, built at an upgraded Workshop.`,
   artillery: 'Rocket artillery that supports the front from behind it: 150 m range, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. It sees only 30 m and cannot hit anything nearer than 40 m, so on its own it never fires: another unit has to spot for it. The enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
   howitzer: `Self-propelled howitzer: one heavy shell from ${RULES.howitzer.minRange} to ${RULES.howitzer.range} m at what your side sees, also over cover; never at anything closer. Breaks turrets and parked tanks from beyond their reach. It fires while it drives, but hits half as often; the enemy sees it for a moment after each shot. Loses to anything that reaches it. At most ${KINDS.howitzer.max} a side. Built at the Tank Works.`,
-  breaker: `Heavy breaker: drives up to turrets and the HQ and tears them down (${RULES.damageTable.demo.building} times the damage to buildings), and pushes every wreck aside. Its gun reaches only ${RULES.breaker.range} m, is weak against light units and cannot hit helicopters: give it an escort. At most ${KINDS.breaker.max} a side. Built at the Tank Works, level 2.`,
+  breaker: `Heavy breaker: drives up to turrets and the HQ and tears them down (${RULES.damageTable.demo.building} times the damage to buildings). Its gun reaches only ${RULES.breaker.range} m, is weak against light units and cannot hit helicopters: give it an escort. At most ${KINDS.breaker.max} a side. Built at the Tank Works, level 2.`,
   atgm: 'Missile car that hunts Bisons from an ambush: park it in a quiet spot and it raises its launcher by itself. Set up, the enemy sees it only up close; its missile reaches past a Bison\'s gun and fires by itself only at heavy and medium units. Dies quickly to Hares, Jackals and Beetles that find it.',
   uav: `Drone truck, unarmed: it sends small drones from its rack while it stands (at most ${RULES.uav.inAir} in the air). Tap [Drone], then the ground: one watches there for ${RULES.uav.hoverTime} s (up to ${RULES.uav.watchRange} m); then an enemy you see: one dives on it (up to ${RULES.uav.strikeRange} m; a driving target can slip away). It makes a new drone every ${RULES.uav.makeTime} s, up to ${RULES.uav.drones}. Hares and the Mantis shoot drones down. At most ${KINDS.uav.max} a side.`,
 };
 export const STRUCTURE_ROLE = {
-  hq: `Your main building: it makes Mules only, takes in wrecks, gives ${RULES.power.hq} power and has a rocket launcher. The first one is free and a Mule places it first, nothing else can be bought before; a new one after it fell costs money. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
+  hq: `Your main building, standing from the start: it gives ${RULES.power.hq} power and has a rocket launcher. Tap it to place buildings. It is never rebuilt: lose it and you lose the match.`,
   workshop: `Builds the wheeled units: Hare, Jackal, Beetle and Viper; upgrade it for the Scorpion and the Mantis. Uses ${RULES.power.use} power.`,
   tankWorks: `Builds the tracked tanks: Lynx, Bison and Heron; the Rhino comes with its level 2. Uses ${RULES.power.use} power.`,
-  repairBay: `Repair bay: an open frame with welding arms. Units drive through it and are mended one at a time, paid per hp; the others wait in line behind it. It upgrades a Mule for ${formatPrice(RULES.structure.repairBay?.upgradeCost ?? 0)} (only an upgraded Mule builds turrets). Works only with power (uses ${RULES.power.use}). Its ruin blocks the ground.`,
-  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings. Its cables carry it; an enemy can cut a cable or destroy the Plant, and what it fed stops. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
-  gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire. Only an upgraded Mule builds it.`,
-  rocketTurret: `Rocket turret: long range, hits groups. Uses ${RULES.power.use} power; without it, it does not fire. Only an upgraded Mule builds it.`,
+  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, what it fed stops. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
+  gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  rocketTurret: `Rocket turret: long range, hits groups. Uses ${RULES.power.use} power; without it, it does not fire.`,
   airbase: `Airbase (trial, sandbox only): home of one Dragonfly helicopter, bought here. It refuels it on the pad while it has power (uses ${RULES.power.use}).`,
 };
 const OPTION = {
-  auto: 'Automatic: the Mule finds wrecks and tows them home by itself. A building job or a move order stops it; tap again to give orders yourself.',
-  cable: () => `Cable: tap two of your buildings and a Mule lays a cable between them, so one cut does not switch everything off. The first ${RULES.power.freeCable} m are free, then ${formatPrice(RULES.power.cost)} a metre. Cables come by themselves when a Mule builds. An enemy can cut a piece; tap it and a Mule mends it for its price.`,
-  repair: () => `Repair: the unit drives to your repair bay, waits its turn, is mended on it and drives off at the far end. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp). Needs a repair bay with power.`,
-  upgradeMule: () => `Upgrade: the Mule drives to your repair bay and is upgraded there in ${RULES.structure.repairBay.upgradeTime} s for ${formatPrice(RULES.structure.repairBay.upgradeCost)}. Only an upgraded Mule builds turrets.`,
   upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
   rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.salvo}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
   buyAir: () => `Dragonfly (trial): an attack helicopter for this Airbase, ${formatPrice(RULES.cost.dragonfly)}. It flies on fuel and comes back here to refuel; at most ${KINDS.dragonfly.max} a side.`,
@@ -65,7 +58,7 @@ export function counterOf(kind, table = RULES.damageTable) {
 
 /**
  * "Strong against light armour (Hare, Beetle, Scorpion). Weak against buildings." for a unit or turret kind, from `table`; '' with a flat
- * row (the same factor against every armour: nothing to tell, today's 1.0 table) and for a kind without a weapon (the salvage tank, the Workshop). `names` false: the armour
+ * row (the same factor against every armour: nothing to tell, today's 1.0 table) and for a kind without a weapon (the Kestrel, the Workshop). `names` false: the armour
  * classes without their units, "Strong against medium, heavy armour. Weak against light armour, buildings." (How to play's narrow cards).
  */
 export function counterText(kind, table = RULES.damageTable, names = true) {
@@ -76,13 +69,6 @@ export function counterText(kind, table = RULES.damageTable, names = true) {
   return [line('Strong', strong), line('Weak', weak)].filter(Boolean).join(' ');
 }
 
-/** "Pushes wrecks: none / light / heavy / all." (issue #257), from the kind's strength: heavy from what moves a Bison's wreck, all from what drives straight through every wreck. */
-export function pushText(kind) {
-  const s = pushOf(kind);
-  const word = pushesAll(kind) ? 'all' : !(s > 0) ? 'none' : s < RULES.heavy.weight ? 'light' : 'heavy';
-  return `Pushes wrecks: ${word}.`;
-}
-
 /** Every key a button may have (for the test that each one has a text). */
 export const HELP_KEYS = [...UNIT_KINDS.map((k) => `unit:${k}`), ...Object.keys(STRUCTURES).map((k) => `structure:${k}`), ...Object.keys(OPTION).map((k) => `option:${k}`), 'close'];
 
@@ -91,13 +77,13 @@ export function helpText(key, table = RULES.damageTable) {
   const [type, id] = String(key).split(':');
   if (type === 'unit' && KINDS[id]) {
     const r = RULES[id], gun = r.damage > 0 ? `, range ${r.range} m, damage ${r.damage}` : '';
-    return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}. ${pushText(id)}${tail(counterText(id, table))}`;
+    return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}.${tail(counterText(id, table))}`;
   }
   if (type === 'structure' && STRUCTURES[id]) {
     const r = RULES.structure?.[id] ?? {}, gun = r.range ? `, range ${r.range} m, damage ${r.damage}` : '';
     const role = typeof STRUCTURE_ROLE[id] === 'function' ? STRUCTURE_ROLE[id]() : STRUCTURE_ROLE[id] ?? '';
-    const price = id === 'hq' ? `Cost ${formatPrice(r.firstCost)} the first time, then ${formatPrice(r.cost)}` : `Cost ${formatPrice(r.cost)}`;
-    return `${structureName(id)}. ${role} ${price}, hp ${r.hp}${gun}, builds in ${id === 'hq' ? `${r.firstBuildTime} s the first time, then ${r.buildTime} s` : `${r.buildTime} s`}.${tail(counterText(id, table))} Buildings cannot be repaired; one that falls stays as a ruin that nobody can clear or build on.`;
+    const made = id === 'hq' ? `Hp ${r.hp}${gun}` : `Cost ${formatPrice(r.cost)}, hp ${r.hp}${gun}, builds in ${r.buildTime} s`; // the HQ is nobody's to buy (#294)
+    return `${structureName(id)}. ${role} ${made}.${tail(counterText(id, table))} Buildings cannot be repaired; one that falls stays as a ruin that nobody can clear or build on.`;
   }
   if (type === 'option' && OPTION[id]) return typeof OPTION[id] === 'function' ? OPTION[id]() : OPTION[id];
   if (type === 'close') return 'Close this menu (Esc). A tap on the ground closes it too.';

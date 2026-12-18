@@ -11,7 +11,7 @@
 // when the event says), a building finished, a unit built, your HQ, Workshop or Tank Works under attack (one line a
 // ATTACK_GAP seconds), a Workshop upgraded. Enemy lines come only for what the events tell (the fog's work).
 
-import { STRUCTURES, STRUCTURE_ID } from '../sim/structures.js';
+import { STRUCTURE_ID } from '../sim/structures.js';
 import { RULES } from '../sim/rules.js';
 import { structureName, unitName, DEFENCE_NAME } from './names.js';
 
@@ -33,7 +33,6 @@ export function clockText(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const WAITS = { money: 'money', needs: 'the HQ', power: 'power' };
 const owner = (own) => (own ? 'Your' : 'Enemy');
 const article = (name) => (/^(HQ|[AEIOU])/i.test(name) ? 'an' : 'a');
 
@@ -56,34 +55,21 @@ export function lineOf(e, side, structures, kindOf) {
       return { actor: `${owner(by.own)} ${by.name}`, text: `destroyed ${own ? 'your' : `${article(victim)}`} ${victim}` };
     }
     case 'finished': return { actor: `${owner(own)} ${structureName(e.kind)}`, text: 'is built' };
-    case 'placed': return { actor: `${owner(own)} ${structureName(e.kind)}`, text: e.kind === 'hq' && own ? 'is placed' : 'is started' };
-    case 'jobWaits': return { actor: 'Your Mule', text: `waits for ${WAITS[e.reason] ?? 'a moment'}` };
-    case 'jobEnded': {
-      const what = e.kind === 'cable' || e.job === 'cable' || e.job === 'mend' ? 'cable' : structureName(e.kind);
-      switch (e.reason) {
-        case 'order': return { actor: 'Your Mule', text: `stopped the ${what}${e.refund > 0 ? ', money back' : ''}` };
-        case 'blocked': return { actor: 'Your Mule', text: `cannot build the ${what} there` };
-        case 'unreachable': return { actor: 'Your Mule', text: `cannot reach the ${what}` };
-        case 'locked': return { actor: 'Your Mule', text: `cannot build the ${what} yet` };
-        case 'power': return { actor: 'Your Mule', text: `stopped the ${what}: no power` };
-        case 'gone': return { actor: 'Your Mule', text: `stopped the ${what}: it fell` };
-        default: return null; // 'dead': the unit's loss has its own line
-      }
-    }
-    case 'cableCut': return { actor: `${owner(own)} cable`, text: 'was cut' };
-    case 'cableMended': return { actor: `${owner(own)} cable`, text: 'is mended' };
-    case 'cableLaid': return { actor: `${owner(own)} cable`, text: 'is laid' };
+    case 'placed': return { actor: `${owner(own)} ${structureName(e.kind)}`, text: 'is started' };
     case 'upgraded': return { actor: `${owner(own)} Workshop`, text: `is upgraded to level ${e.level}` };
-    case 'muleUpgraded': return own ? { actor: 'Your Mule', text: 'is upgraded: it builds turrets' } : null; // issue #242 (own side only, vision.js)
     case 'intercept': return e.hit ? { actor: `${owner(own)} ${unitName('airdefence')}`, text: own ? 'shot a shell down' : 'shot your shell down' } : null; // issue #246
     case 'built': return { actor: own ? 'You' : 'Enemy', text: `built ${article(unitName(e.kind))} ${unitName(e.kind)}` };
     default: return null;
   }
 }
 
+// The buildings with an "under attack" line: the ones that were vital before #294 (only the HQ is now), named here so the
+// Workshop and the Tank Works keep their line.
+const ATTACK_KINDS = new Set(['hq', 'workshop', 'tankWorks']);
+
 /** Your HQ, Workshop or Tank Works that `e` damages as {key, name}, else null. */
 function attacked(e, side) {
-  if (e.type !== 'hit' || !(e.damage > 0) || e.side !== side || !STRUCTURES[e.kind]?.vital) return null;
+  if (e.type !== 'hit' || !(e.damage > 0) || e.side !== side || !ATTACK_KINDS.has(e.kind)) return null;
   return { key: e.id, name: structureName(e.kind) };
 }
 

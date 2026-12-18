@@ -445,7 +445,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (now + 1e-9 >= macroAt) {
       const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
-      f.owed += Math.max(spent, reserve); // what the base rules order in this think or save for is not there to spend
+      const opening = !policy && now < OPENING_FOR && f.combat + f.pending < OPENING; // its first Jackals come before any saving (#294: no scrap pays for them)
+      f.owed += Math.max(spent, opening ? 0 : reserve); // what the base rules order in this think or save for is not there to spend
       const mask = maskOf(f);
       const fit = fighting.filter((t) => !mem.get(t.id).lastStand).length, strong = fit >= forceAt(now); // a last stand holds at home
       if (!policy && !strong) mask[ACTION.attack_enemy] = false;

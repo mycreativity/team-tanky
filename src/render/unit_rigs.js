@@ -7,12 +7,12 @@
 // A model without these nodes (the stand-in boxes) is drawn as any tank: hull and turret with the gun merged.
 //
 // The state comes from what every page has (no field of its own on the wire): the unit's own movement between frames, the turret's angle,
-// its shot events (when, how steep, at what), the 'wreckMoved' events near its ram and the 'felled' events in front of it; offline also
-// the sim's `target` and `pushing` where the unit carries them.
+// its shot events (when, how steep, at what) and the 'felled' events in front of it; offline also
+// the sim's `target` where the unit carries it.
 //   Heron: `ready` (gun out of its travel lock, lock folded down) goes to 1 while it is engaged: a target, or a shot within ENGAGED s; the
 //          spade drops only once it has also stood still for STILL s (the design page: firing while driving, lock down and spade up).
 //          The gun takes the elevation of its last shot (the shell's launch direction); the barrel recoils and the hull rocks on each shot.
-//   Rhino: the ram goes down while it pushes a wreck or shoots at a building, up while it fells pines (breaker_pose.js ramTarget), at its
+//   Rhino: the ram goes down while it shoots at a building, up while it fells pines (breaker_pose.js ramTarget), at its
 //          RAM_SPEED; the gun takes its last shot's elevation (over the gun floor) and the barrel recoils.
 
 import * as THREE from 'three';
@@ -33,9 +33,7 @@ export const MOVING = 0.6; // m/s over which a unit counts as driving (its drawn
 export const GUN_RATE = 0.6; // rad/s the gun lifts or drops to its next elevation
 export const AIM_HOLD = 6; // s a Rhino's gun keeps its last shot's elevation before it drops back to level
 export const BREAK_HOLD = 8; // s after a shot at a building the Rhino keeps its ram down (its reload is 3.5 s)
-export const PUSH_HOLD = 0.6; // s after a wreck moved near its ram the Rhino keeps it down (the sim announces a push every 0.25 s)
 export const PINE_HOLD = 1.5; // s after a pine fell in front of it the Rhino keeps its ram raised
-export const RAM_REACH = 4.6 + 3.5; // m from the Rhino's centre within which a pushed wreck counts as its push (its ram's edge plus a wreck's radius)
 export const PINE_REACH = 9; // m from the Rhino's centre, ahead of it, within which a felled pine counts as its own
 const HERON_DEFAULT_GUN = 0.35; // rad: the gun's elevation while it is engaged before its first shot shows the angle
 
@@ -87,7 +85,7 @@ export function buildRig(r, hull, top, nodes, material) {
 
 /** A tank's rig state (one per tank, reused): see the header. */
 export function createRigState() {
-  return { ready: 0, spade: 0, gun: 0, gunTo: 0, ram: RAM.drive, shotAt: -Infinity, aimAt: -Infinity, buildingAt: -Infinity, pushAt: -Infinity, pineAt: -Infinity, still: 0, speed: 0, pose: null };
+  return { ready: 0, spade: 0, gun: 0, gunTo: 0, ram: RAM.drive, shotAt: -Infinity, aimAt: -Infinity, buildingAt: -Infinity, pineAt: -Infinity, still: 0, speed: 0, pose: null };
 }
 
 /** What a shot event `e` of this unit tells its rig: when, how steep (the shell's launch direction), and whether at a building. `now` wall seconds. */
@@ -101,11 +99,6 @@ export function rigShot(s, e, now) {
   if (isBuildingId(e.target)) s.buildingAt = now;
 }
 
-/** A 'wreckMoved' event at (x, z) near a Rhino at (ux, uz): its ram pushes it. */
-export function rigWreckMoved(s, ux, uz, x, z, now) {
-  if (Math.hypot(x - ux, z - uz) <= RAM_REACH) s.pushAt = now;
-}
-
 /** A 'felled' pine at (x, z), ahead of a Rhino at (ux, uz) facing `heading` (sim: atan2(dz, dx)) within PINE_REACH: its ram goes up. */
 export function rigFelled(s, ux, uz, heading, x, z, now) {
   const dx = x - ux, dz = z - uz;
@@ -114,7 +107,7 @@ export function rigFelled(s, ux, uz, heading, x, z, now) {
 
 const approach = (v, to, step) => v + Math.max(-step, Math.min(step, to - v));
 const _heron = emptyHeron(), _rhino = emptyRhino();
-const _hIn = { ready: 0, turret: 0, gun: 0, sinceShot: undefined }, _rIn = { turret: 0, gun: 0, ram: 0, sinceShot: undefined }, _ram = { pushing: false, breaking: false, pines: false };
+const _hIn = { ready: 0, turret: 0, gun: 0, sinceShot: undefined }, _rIn = { turret: 0, gun: 0, ram: 0, sinceShot: undefined }, _ram = { breaking: false, pines: false };
 
 /**
  * Steps the state `s` of a unit `u` of `kind` by `dt` s at wall time `now`: `speed` its drawn speed (m/s), `turret` the turret against the hull (rad,
@@ -138,7 +131,6 @@ export function stepRig(s, kind, u, speed, turret, dt, now) {
     s.pose.barrel.dx = -HERON_RECOIL.back * kick;
     s.pose.hull.z = HERON_RECOIL.nod * kick * Math.cos(s.pose.turret.y) * spade; // the hull rocks on its spade, not on its tracks
   } else {
-    _ram.pushing = !!u.pushing || now - s.pushAt < PUSH_HOLD;
     _ram.breaking = isBuildingId(u.target) || (now - s.buildingAt < BREAK_HOLD && s.still > 0); // (a shot at a building holds the ram down until it drives off)
     _ram.pines = now - s.pineAt < PINE_HOLD;
     const ram = ramStep(s.ram, ramTarget(_ram), dt);

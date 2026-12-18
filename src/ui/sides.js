@@ -22,8 +22,6 @@
 //                camo_tones.js); these are the tones without one
 // KIND_PAINT, per kind outside the camo schemes, per side [west, east]: [paint, second, third] tone by the mask's R
 // zone (as the camo):
-//   salvage  the Mule: a cab and hull in green (west) or brown olive (east), a steel-grey load bed a touch cooler or
-//            warmer, the crane in the same yellow (its black-yellow hazard stripes are mask lines, paint_mask.py)
 //   buggy    the Hare: bare galvanised steel all over, a little blue-grey (west) or warm grey (east) (the roll cage is dark metal, the seats canvas: model colours);
 //            the third tone is the dark board under its tactical numbers (paint_mask.py PLATE_R), as the off-white
 //            would not read on bare steel
@@ -53,7 +51,6 @@ export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'how
 
 /** The other kinds' paint per side [west, east]: [paint (R 0), second tone (R 128), third tone (R 255)]. */
 export const KIND_PAINT = {
-  salvage: [['#46533a', '#6a7072', '#b08f45'], ['#74603f', '#74716b', '#b08f45']],
   buggy: [['#8a979e', '#8a979e', '#2b2d2b'], ['#a89e8b', '#a89e8b', '#2b2d2b']],
 };
 

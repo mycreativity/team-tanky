@@ -161,23 +161,13 @@ test('the log has no swipe and no tab: the Settings switch alone decides, read a
   assert.equal(c.state, 'open');
 });
 
-// Issue #236: the new events of the Mule rules.
-test('placed, job and cable events have lines', () => {
-  assert.equal(text({ type: 'placed', id: W, side: 0, kind: 'hq' }), 'Your HQ is placed');
+// Issue #236 / #294: a building placed starts; the removed Mule and cable events have no line.
+test('placed events have lines; old Mule, job and cable events say nothing', () => {
   assert.equal(text({ type: 'placed', id: W, side: 0, kind: 'workshop' }), 'Your Workshop is started');
   assert.equal(text({ type: 'placed', id: W + 1, side: 1, kind: 'gunTurret' }), 'Enemy Badger is started');
-  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'workshop', reason: 'money' }), 'Your Mule waits for money');
-  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'workshop', reason: 'needs' }), 'Your Mule waits for the HQ');
-  assert.equal(text({ type: 'jobWaits', id: 4, side: 0, kind: 'cable', reason: 'power' }), 'Your Mule waits for power');
-  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'workshop', reason: 'order', refund: 5 }), 'Your Mule stopped the Workshop, money back');
-  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'workshop', reason: 'order', refund: 0 }), 'Your Mule stopped the Workshop');
-  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'plant', reason: 'blocked', refund: 0 }), 'Your Mule cannot build the Plant there');
-  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'cable', kind: 'cable', reason: 'power', refund: 0 }), 'Your Mule stopped the cable: no power');
-  assert.equal(text({ type: 'jobEnded', id: 4, side: 0, job: 'build', kind: 'plant', reason: 'dead', refund: 0 }), null, 'its loss has its own line');
-  assert.equal(text({ type: 'cableCut', id: 1, cable: 1, side: 0 }), 'Your cable was cut');
-  assert.equal(text({ type: 'cableCut', id: 1, cable: 1, side: 1 }), 'Enemy cable was cut');
-  assert.equal(text({ type: 'cableMended', id: 1, cable: 1, side: 0 }), 'Your cable is mended');
-  assert.equal(text({ type: 'cableLaid', id: 1, side: 0 }), 'Your cable is laid');
+  for (const type of ['jobWaits', 'jobEnded', 'cableCut', 'cableMended', 'cableLaid', 'muleUpgraded']) {
+    assert.equal(text({ type, id: 4, side: 0, kind: 'workshop', reason: 'money' }), null, type);
+  }
 });
 
 test('a building that loses its power says so once', () => {
@@ -193,9 +183,7 @@ test('a building that loses its power says so once', () => {
   n.power(ctx(true, 0.5)); assert.equal(n.power(ctx(false, 0.5)), false, 'a building that is not finished has no power to lose');
 });
 
-test('issue #242 / #246: an upgraded Mule (own side only) and a shell the Mantis shot down', () => {
-  assert.deepEqual(lineOf({ type: 'muleUpgraded', side: 0, id: 5 }, 0, [], () => 'salvage'), { actor: 'Your Mule', text: 'is upgraded: it builds turrets' });
-  assert.equal(lineOf({ type: 'muleUpgraded', side: 1, id: 5 }, 0, [], () => 'salvage'), null);
+test('issue #246: a shell the Mantis shot down', () => {
   assert.deepEqual(lineOf({ type: 'intercept', side: 0, id: 3, hit: true }, 0, [], () => 'airdefence'), { actor: 'Your Mantis', text: 'shot a shell down' });
   assert.deepEqual(lineOf({ type: 'intercept', side: 1, id: 3, hit: true }, 0, [], () => 'airdefence'), { actor: 'Enemy Mantis', text: 'shot your shell down' });
   assert.equal(lineOf({ type: 'intercept', side: 0, id: 3, hit: false }, 0, [], () => 'airdefence'), null, 'a miss says nothing');

@@ -10,7 +10,6 @@
 // get and comes into the catalog by itself once the kind exists. The Heron and the Rhino became kinds with #179 and #180 (their TUNING
 // keys were 'heron' and 'rhino' before: a published diff with those keys is stripped with a log line, rules_store.js).
 // A player who passed rank 5 before that gets the Rhino then (server/journey/players.js settle).
-// The Mule ('salvage') is in no list: everybody has it, it takes no place and is never in `units`.
 //
 // TUNING is what /admin changes (server/journey/progress.js): numbers only, in objects, so the diff of src/sim/rules_diff.js works on it.
 //   points.<rank>    rank points needed for rank 2 to 10 (rank 1 is 0)
@@ -25,6 +24,7 @@
 import { isKind, UNIT_KINDS } from '../../sim/kinds.js';
 import { STICKERS, CAMOS, looksAtRank, lookMet } from './looks.js';
 
+/** The old Mule's kind (gone since #294; isKind refuses it). Still exported for src/net/journey_protocol.js until that drops it. */
 export const MULE = 'salvage';
 export const LOADOUT_PLACES = 6;
 export const RANK_COUNT = 10;
@@ -33,7 +33,7 @@ export const FUTURE_KINDS = []; // none now: the Mantis is the kind airdefence s
 
 const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'heavy', 'howitzer', 'airdefence']; // a new player's loadout: the first four, in this order; the Rhino
 // (`breaker`, given at rank 5) is not in it until #249 makes it buildable (kinds.js comingSoon); it comes in after these through UNIT_KINDS
-const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])].filter((k) => k !== MULE);
+const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])];
 
 export const TUNING = Object.freeze({
   rewards: { win: 20, draw: 10, rpPer: 900, partsPer: 30 },
@@ -89,13 +89,13 @@ export function checkTuning(diff, defaults = TUNING) {
   for (let r = 3; r <= RANK_COUNT; r++) if (points[r] <= points[r - 1]) problems.push(`points.${r} must be more than points.${r - 1}`);
   if (merged.rewards.draw > merged.rewards.win) problems.push('rewards.draw must be at most rewards.win');
   // A new player gets the units rank 1 gives as its loadout: without one, no player could be made (players.js create).
-  if (!progressOf(merged).ranks[0].units.some((k) => isKind(k) && k !== MULE)) problems.push('opens: rank 1 must give at least one unit of the game for free (a new player\'s loadout)');
+  if (!progressOf(merged).ranks[0].units.some((k) => isKind(k))) problems.push('opens: rank 1 must give at least one unit of the game for free (a new player\'s loadout)');
   return { diff: out, problems };
 }
 
 /** The catalog for `values` (PROGRESS, or that with the server's changes): only kinds that exist, and the looks of each rank. */
 export function catalogOf(values = PROGRESS, rev = 1) {
-  const real = (kind) => isKind(kind) && kind !== MULE;
+  const real = (kind) => isKind(kind);
   const only = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([kind]) => real(kind)));
   return {
     rev,

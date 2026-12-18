@@ -4,7 +4,7 @@
 // every live tank a row of the soot texture this way (the soot marks of shell hits, t36), so a tank keeps its row for
 // as long as it lives while the instance buffers are packed again every frame.
 //
-// Packing (createPack): one pool per kind, side, look (live or wreck), LOD level and part, and a caster beside each
+// Packing (createPack): one pool per kind, side, LOD level and part, and a caster beside each
 // (the movers, for the movers' shadow map). Each render every tank on screen puts each of its parts into the pool of
 // that part, every mover into the casters. The pools are dense: an instance's index means nothing from one frame to
 // the next.

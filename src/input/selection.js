@@ -17,17 +17,14 @@
 //   double-tap into an attack). Otherwise the tap selects only that tank, or clears the
 //   selection when it is the only one selected.
 // - Enemy tank, with a selection: attack it with the selected tanks that have a gun (hasGun);
-//   none left (only salvage tanks or Scorpions selected: a Scorpion takes no attack order, it fires by itself): nothing happens. An enemy
+//   none left (only Scorpions selected: a Scorpion takes no attack order, it fires by itself): nothing happens. An enemy
 //   building the side knows of (in `units` with its structure id and `building`, a disc like a tank) is attacked the same way. Own buildings
 //   are never in `units`.
-// - Wreck (wrecks + wreckScreenOf, discs like tanks), only when no unit is hit and the selection
-//   holds an own salvage tank: {salvage: {ids: the selected salvage tanks, wreck}}. Otherwise a
-//   wreck is just ground.
 // - Ground, with a selection: the selected tanks drive there, the Scorpion too (a deployed one folds first).
 //   Without a selection, or without a ground point (above the horizon), nothing happens.
 // - Double tap on the ground (story 15): a second ground tap within doubleTapMs and GROUND_DOUBLE_PX of the first clears the
 //   selection ({select: []}). The first tap stays a plain tap (with a selection it has sent the move: waiting for a second
-//   tap would delay every move order). A tap on a unit or a wreck, or a box, starts over.
+//   tap would delay every move order). A tap on a unit, or a box, starts over.
 // - The selection keeps only live tanks of the side tapping (pruned at every tap).
 
 import { hasGun } from '../sim/combat.js';
@@ -74,12 +71,10 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
      * A tap at (x, y) CSS px. `units` [{id, side, kind, hp, ...}], `side` the player's side,
      * `screenOf(unit) -> {x, y, r?}` (r: the tank's radius on screen in px; null when behind
      * the camera), `visibleIds` the ids on
-     * screen (array or Set), `ground` {x, z} under the tap or null, `now` in ms, `wrecks` the
-     * wrecks [{id, ...}] with `wreckScreenOf(wreck)` as screenOf.
-     * Returns {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} and / or {strike: {ids, target}} (selected Kestrels, issue #263) |
-     * {salvage: {ids, wreck}} | null.
+     * screen (array or Set), `ground` {x, z} under the tap or null, `now` in ms.
+     * Returns {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} and / or {strike: {ids, target}} (selected Kestrels, issue #263) | null.
      */
-    tap({ x, y, units, side, screenOf, visibleIds, ground, now, wrecks = [], wreckScreenOf = null }) {
+    tap({ x, y, units, side, screenOf, visibleIds, ground, now }) {
       prune(units, side);
       const live = units.filter((u) => u.hp > 0);
       let target = hit(x, y, selected.length ? live : live.filter((u) => u.side === side), screenOf);
@@ -106,11 +101,6 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
         const trucks = selected.filter((id) => hasDrones(live.find((u) => u.id === id)?.kind)); // issue #263: a selected Kestrel strikes it with a drone
         if (!ids.length && !trucks.length) return null;
         return { ...(ids.length && { attack: { ids, target: target.id } }), ...(trucks.length && { strike: { ids: trucks, target: target.id } }) };
-      }
-      if (selected.length && wreckScreenOf && wrecks.length) {
-        const w = hit(x, y, wrecks, wreckScreenOf);
-        const ids = w ? selected.filter((id) => live.find((u) => u.id === id)?.kind === 'salvage') : [];
-        if (ids.length) { lastGround = null; return { salvage: { ids, wreck: w.id } }; }
       }
       const double = lastGround && now - lastGround.now <= doubleTapMs && Math.hypot(x - lastGround.x, y - lastGround.y) <= GROUND_DOUBLE_PX;
       lastGround = double ? null : { x, y, now };

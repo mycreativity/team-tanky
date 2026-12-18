@@ -36,7 +36,7 @@ const STICKER_PICTURES = 'assets/ui/journey/';
 const DRAG_DEG_PER_PX = 0.5;
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
 const TABLE_HALL = { x: TABLE.x + 3, y: 11.5, z: TABLE.z - 6, w: 6, d: 10 };
-const NUMBERS = { heavy: 23, light: 12, salvage: 14, buggy: 31, mortar: 64, lynx: 31, artillery: 52 }; // the design's plates; others by their code
+const NUMBERS = { heavy: 23, light: 12, buggy: 31, mortar: 64, lynx: 31, artillery: 52 }; // the design's plates; others by their code
 const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37) % 90;
 const rad = (deg) => deg * Math.PI / 180;
 

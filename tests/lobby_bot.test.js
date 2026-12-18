@@ -80,7 +80,7 @@ test('the wait: a lone player plays the computer after 15 s, not before, and is 
   assert.ok(env.lobby.match.tanks.some((t) => t.side === 1 && (t.dest || t.target !== null)), 'the bot gave orders');
   assert.ok(env.lobby.bot.stats.orders > 0);
   const snap = env.last(a, 'snap');
-  const ON_CHANGE = ['wrecks', 'routesChanged', 'structures', 'build']; // wrecks: only when the fog memory's changed (story 14); the others only when they changed for this connection (issue #114)
+  const ON_CHANGE = ['scorch', 'routesChanged', 'structures', 'build']; // scorch: only when the list grew (#294); the others only when they changed for this connection (issue #114)
   assert.deepEqual(Object.keys(snap).filter((k) => !ON_CHANGE.includes(k)).sort(), ['events', 'ghosts', 'money', 'rate', 'shells', 'stamps', 't', 'tanks', 'time', 'type']);
   for (const m of env.sent.get(a)) for (const id of Object.keys(m.routes ?? m.routesChanged ?? {})) assert.equal(env.lobby.match.tanks.find((t) => t.id === Number(id)).side, 0, 'own routes only');
 });
@@ -386,7 +386,7 @@ test('random side: first player by random(), second the other, bot the free side
   }
 });
 
-test('a bot match on fixtureLevel reaches a result within matchTime + 1 s without errors and the bot salvaged at least once or had no wreck to salvage', () => {
+test('a bot match on fixtureLevel reaches a result within matchTime + 1 s without errors', () => {
   const env = setup();
   const a = env.join();
   env.at(0);
@@ -398,7 +398,7 @@ test('a bot match on fixtureLevel reaches a result within matchTime + 1 s withou
   assert.equal(env.lobby.state, 'ended', 'the match has a result by the clock');
   assert.ok(m.time <= RULES.matchTime + 1);
   assert.deepEqual(env.logs, [], 'the bot did not throw');
-  assert.ok(m.stats[env.lobby.botSide].salvaged >= 0);
+  assert.ok(m.stats[env.lobby.botSide].bought > 0, 'the bot bought units');
 });
 
 test('closed computer match (playBot): visitor is told full, Play/playBot/rematch never take the seat, the owner returns', () => {
@@ -464,7 +464,7 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   assert.deepEqual([g.level, g.seed, g.winner, g.reason, g.sides[1].hq], ['fixture', 1, 0, 'base', 0]);
   assert.deepEqual(g.sides.map((s) => s.hqState), ['standing', 'fallen']);
   assert.deepEqual(g.sides.map((s) => s.player), ['human', 'bot']);
-  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 });
+  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 });
   assert.equal(g.sides[0].spent, 200);
   assert.ok(!Number.isNaN(Date.parse(g.ended)));
   env.lobby.close(a);
@@ -530,7 +530,7 @@ test('the Scorpion over the lobby (story 01, issue #231): deploy is carried out,
   say(a, { type: 'deploy', ids: [s.id], on: true });
   for (let i = 0; i < Math.round((RULES.artillery.deployTime + 0.5) / SIM_DT); i++) env.lobby.step();
   assert.equal(s.deploy, 2, 'deployed over the wire');
-  assert.equal(tuples(a)[0][13], 2, 'its own side sees deploy 2');
+  assert.equal(tuples(a)[0][10], 2, 'its own side sees deploy 2');
   assert.equal(tuples(b).length, 0, 'the enemy is not sent it');
   const own = env.route(a, s.id);
   assert.ok(own && 'reload' in own && 'wait' in own && !('fire' in own), 'reload and wait in own routes');
@@ -542,34 +542,27 @@ test('the Scorpion over the lobby (story 01, issue #231): deploy is carried out,
   let seen = false;
   for (let i = 0; i < 400 && !seen; i++) { env.lobby.step(); seen = tuples(b).length > 0; }
   assert.ok(seen && m.stats[sa].volleys === 1, 'its own volley reveals it to the enemy');
-  assert.equal(tuples(b)[0][13], 2);
+  assert.equal(tuples(b)[0][10], 2);
   for (let i = 0; i < Math.round((RULES.artillery.revealTime + 0.5) / SIM_DT); i++) env.lobby.step();
   assert.equal(tuples(b).length, 0, 'hidden again after the reveal');
 });
 
-test('issue #233 over the lobby: the named Mule builds; with the building half done another goes on with continue, not for the enemy', () => {
+test('#294 over the lobby: a place order starts the building at once and pays it, it rises by itself; an HQ or another side\'s money never', () => {
   const env = setup({ botWait: null });
-  const a = env.join(), b = env.join(), steps = (done) => { for (let i = 0; i < 40 * 30 && !done(); i++) env.lobby.step(); assert.ok(done()); };
+  const a = env.join(), b = env.join();
   env.lobby.message(a, { type: 'play' });
   env.lobby.message(b, { type: 'play' });
-  const m = env.lobby.match, side = env.last(a).side, hq = m.structures.find((k) => k.side === side), to = side ? -1 : 1;
+  const m = env.lobby.match, side = env.last(a).side, hq = m.structures.find((k) => k.side === side && k.kind === 'hq'), to = side ? -1 : 1;
+  assert.ok(hq && hq.built === 1, 'the HQ stands from the start');
   m.combat = false; m.money = [1e6, 1e6];
-  const add = (dz) => { const t = createTank({ id: m.nextId++, side, kind: 'salvage', x: hq.x + to * 40, z: hq.z + dz }); m.tanks.push(t); return t; };
-  const far = add(50), near = add(30);
-  env.lobby.message(a, { type: 'place', kind: 'workshop', x: hq.x + to * 60, z: hq.z + 20, dir: side * 2, ids: [far.id] });
+  env.lobby.message(a, parseClientMessage(JSON.stringify({ type: 'place', kind: 'hq', x: hq.x + to * 60, z: hq.z, dir: side * 2 })));
+  env.lobby.message(a, { type: 'place', kind: 'workshop', x: hq.x + to * 60, z: hq.z + 20, dir: side * 2 });
   env.lobby.step(); env.lobby.step(); // orders are carried out in a step
   assert.equal(env.last(a, 'refused'), undefined);
-  assert.deepEqual([far.jobs.length, near.jobs.length], [1, 0], 'the one that was named, not the nearest');
-  const ws = () => m.structures.find((k) => k.kind === 'workshop');
-  steps(() => ws()?.built > 0.5);
-  env.lobby.message(a, { type: 'move', ids: [far.id], x: far.x, z: far.z + 20 });
-  env.lobby.step(); env.lobby.step();
-  const left = ws().built;
-  for (let i = 0; i < 60; i++) env.lobby.step();
-  assert.equal(ws().built, left, 'nobody works on it');
-  env.lobby.message(b, { type: 'continue', id: ws().id });
-  env.lobby.step(); env.lobby.step();
-  assert.ok(m.tanks.every((t) => !t.jobs?.length), 'not the other side\'s');
-  env.lobby.message(a, { type: 'continue', id: ws().id, ids: [near.id] });
-  steps(() => ws().built === 1);
+  const ws = m.structures.find((k) => k.kind === 'workshop');
+  assert.ok(ws && ws.side === side && ws.built < 1, 'started at once, no Mule');
+  assert.equal(m.money[1 - side] - m.money[side], RULES.structure.workshop.cost, 'paid by its side alone (both earned the same meanwhile)');
+  assert.equal(m.structures.filter((k) => k.kind === 'hq').length, 2, 'no second HQ');
+  for (let i = 0; i < Math.ceil((RULES.structure.workshop.buildTime + 1) * 30); i++) env.lobby.step();
+  assert.equal(ws.built, 1, 'risen by itself');
 });

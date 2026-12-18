@@ -1,5 +1,5 @@
 // Fog of war, the picture (t37). Owns the vision texture the haze chunk of every hazed material
-// samples (stage.js hazeUniforms uFogTex: terrain, props, water, decals, wrecks, bases, tanks).
+// samples (stage.js hazeUniforms uFogTex: terrain, props, water, decals, bases, tanks).
 // Why in the materials and not a composite pass: the haze chunk already has the world position and
 // runs in every island shader, so the fog costs one bilinear texture fetch per fragment there, and
 // no extra full-screen pass, render target or depth read (phones).

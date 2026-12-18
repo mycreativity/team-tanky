@@ -14,7 +14,7 @@
 //
 // Which units: draw(units, seen, place) is given the units the player may see; `seen(u)` is the sandbox's fog test (null
 // online, where the server sends no hidden enemy), `place(u, out)` writes the bar's screen point and says whether it is on
-// screen. Nothing is drawn for a unit that is dead (wrecks are a different list), unseen, off screen, or of a kind
+// screen. Nothing is drawn for a unit that is dead, unseen, off screen, or of a kind
 // without a shape. The Rhino (breaker) and Heron (howitzer) are kinds and show their shapes; the Mantis (airdefence) has a
 // shape already and shows as soon as the kind is in sim/kinds.js.
 
@@ -41,7 +41,6 @@ const SHAPES = {
   mortar: [['path', 'd="M4 13.2A6.2 6.2 0 0 1 12 6.8"', false], ['circle', 'cx="13" cy="12.2" r="1.9"', true]], // Beetle: a shell falling
   lynx: [['circle', 'cx="9" cy="9" r="3.1"', false], ['path', 'd="M9 3.2v2.6M9 12.2v2.6M3.2 9h2.6M12.2 9h2.6"', false]], // Lynx: a crosshair
   artillery: [['path', 'd="M5.4 13.4V7M9 13.4V4.8M12.6 13.4V7"', false]], // Scorpion: three rockets
-  salvage: [['path', 'd="M9 4.6v8.8M4.6 9h8.8"', false]], // Mule: a plus
   atgm: [['path', 'd="M3.8 9h8.6M9.6 5.4 13.6 9l-4 3.6"', false]], // Viper (#262): a missile, an arrow in flight
   // Not in the game yet (they show once the kind is in kinds.js):
   breaker: [['path', 'd="M3.6 7.6h10.8l-2.2 5.4H5.8z"', true]], // Rhino: a wide ram blade

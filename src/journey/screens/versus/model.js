@@ -22,13 +22,14 @@ export const TIPS = Object.freeze({
   light: 'A {name} is fast but reaches only {light.range} m. Attack from the side, two or more together.',
   heavy: 'A {name} shoots {heavy.range} m and has {heavy.hp} health. Put it on the front and let them come.',
   artillery: 'A {name} reaches further than any other unit. Park it 100 m behind the front and let it deploy.',
-  salvage: 'A {name} builds and mends. Keep it out of the fight and buy a second one early.',
   airdefence: 'A {name} shoots shells and rockets out of the air within {airdefence.radius} m. Deploy it next to what the enemy shells.',
   atgm: 'A {name} fires only after standing still {atgm.setupTime} s, then hides. Park it where Bisons will come and leave it.', // issue #262
   uav: 'A {name} sends drones that watch and dive up to {uav.strikeRange} m away. Park it behind the front and strike what a drone sees.', // issue #263
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
   breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',
 });
+/** The tip when no unit of the loadout has one. */
+const NO_TIP = 'Your HQ stands from the start and is never rebuilt. Keep it standing and destroy theirs.';
 const tipFor = (kind, opts) => (Object.hasOwn(TIPS, kind) ? fill(TIPS[kind].replace('{name}', unitName(kind)), opts) : null);
 
 /** A whole number from `text`: the same battle gives the same tip on every look at it. */
@@ -37,7 +38,7 @@ const seedOf = (text) => [...String(text)].reduce((h, c) => Math.imul(h ^ c.char
 /** The tip for this battle: one unit of the loadout, picked by the battle's id. */
 export function tipOf(loadout, battle = '', { rules = RULES, kinds = KINDS } = {}) {
   const tips = [...new Set(loadout ?? [])].filter((k) => UNIT_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
-  if (!tips.length) return tipFor('salvage', { rules, kinds }); // a loadout without words (never in a real one): the Mule is in every one
+  if (!tips.length) return NO_TIP; // a loadout without words (never in a real one)
   return tips[seedOf(battle) % tips.length];
 }
 

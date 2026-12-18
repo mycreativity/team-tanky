@@ -20,7 +20,7 @@ test('unit texts take their numbers from RULES', () => {
   const save = RULES.cost.light;
   RULES.cost.light = 123;
   try { assert.match(helpText('unit:light'), /Cost 123, hp \d+, range \d+ m/); } finally { RULES.cost.light = save; }
-  assert.doesNotMatch(helpText('unit:salvage'), /damage/, 'no gun, no damage line');
+  assert.doesNotMatch(helpText('unit:uav'), /damage/, 'no gun, no damage line');
 });
 
 import { ROLE, STRUCTURE_ROLE, installHelp, describe, hideHelp, LONG_MS } from '../src/ui/help.js';
@@ -95,7 +95,7 @@ test('installHelp: a short press, a move or a cancel shows nothing and leaves no
   const { doc, timers } = fakeDom();
   const { tip } = installHelp(doc, timers);
   const b = doc.body.appendChild(doc.createElement('button'));
-  b.dataset.help = 'option:repair';
+  b.dataset.help = 'option:upgrade';
   doc.fire('pointerdown', b);
   doc.fire('pointerup', b);
   assert.ok(timers.pending.every((p) => p.ms === 0), 'the long-press timer is cleared');
@@ -122,9 +122,10 @@ test('installHelp: a short press, a move or a cancel shows nothing and leaves no
   assert.equal(doc.fire('contextmenu', b).prevented, true, 'no phone context menu on a long press');
 });
 
-test('issue #236: the HQ tooltip names the first build time and the later one', async () => {
-  const { helpText } = await import('../src/ui/help.js');
+test('#294: the HQ tooltip has no price and no build time (it stands from the start); no Mule, repair or cable help is left', async () => {
+  const { helpText, HELP_KEYS } = await import('../src/ui/help.js');
   const t = helpText('structure:hq');
-  assert.match(t, new RegExp(`builds in ${RULES.structure.hq.firstBuildTime} s the first time, then ${RULES.structure.hq.buildTime} s`));
-  assert.doesNotMatch(t, /\(8 s\)/);
+  assert.match(t, new RegExp(`Hp ${RULES.structure.hq.hp}`));
+  assert.doesNotMatch(t, /Cost|builds in|undefined/);
+  for (const k of HELP_KEYS) assert.doesNotMatch(helpText(k), /Mule|wreck|cable|[Rr]epair bay|undefined/, k);
 });

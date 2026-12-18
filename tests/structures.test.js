@@ -10,8 +10,6 @@ import { RULES } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
 import { drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack, sightKey, sightKeyIds } from '../src/sim/combat.js';
-import { orderRepair } from '../src/sim/repair.js';
-import { reblockWrecks } from '../src/sim/salvage.js';
 import { lineClear } from '../src/sim/sight.js';
 import { STRUCTURES, STRUCTURE_ID, canPlace, footprint, missingUnlock, sightBoxes, startStructure, syncPlacementGrid } from '../src/sim/structures.js';
 import { buildVisionGrid, createVisionGrid, eventVisibleTo } from '../src/sim/vision.js';
@@ -87,7 +85,7 @@ test('a placed structure snaps to the squares, faces where it is told, is paid a
   assert.deepEqual(e, { type: 'placed', id: s.id, side: 0, kind: 'test', x: s.x, z: s.z, heading: s.heading });
 });
 
-test('canPlace refuses steep or wet ground, a tank or a wreck, another building and the ground in front of a door, each with its reason', () => {
+test('canPlace refuses steep or wet ground, a tank, another building and the ground in front of a door, each with its reason', () => {
   const level = fixtureLevel({ hills: [{ x: 120, z: 100, h: -1.7, r: 7 }], cliffs: [{ x0: 140, z0: 170, x1: 150, z1: 180 }] });
   const m = matchWith(level), c = footprint(level, 'test', SPOT.x, SPOT.z);
   const why = (x, z, side = 0) => canPlace(m, side, 'test', x, z).reason;
@@ -98,13 +96,10 @@ test('canPlace refuses steep or wet ground, a tank or a wreck, another building 
   const hq = hqOf(m, 0);
   assert.equal(why(hq.x + 14, hq.z - 5), 'door', 'in front of the bay door');
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'light', x: c.x + 3, z: c.z }));
-  assert.equal(why(SPOT.x, SPOT.z), null, 'an own unit steps aside (jobs.js)');
+  assert.equal(why(SPOT.x, SPOT.z), null, 'an own unit steps aside');
   m.tanks[0].side = 1;
   assert.equal(why(SPOT.x, SPOT.z), 'unit', 'an enemy tank stands there');
   m.tanks.length = 0;
-  m.wrecks.push({ id: 99, side: 1, kind: 'light', x: c.x, z: c.z + 6, heading: 0, turret: 0 });
-  assert.equal(why(SPOT.x, SPOT.z), 'unit', 'a wreck lies there');
-  m.wrecks.length = 0;
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
   assert.equal(why(SPOT.x, SPOT.z), 'building', 'taken by an own building: named, not "rocks or trees" (#236)');
   assert.equal(why(SPOT.x + 8, SPOT.z), 'building', 'too close to the other building');
@@ -132,7 +127,7 @@ test('canPlace refuses a spot that would cut the only way between the bases', ()
   assert.deepEqual(orderPlace(m, 0, 'test', p.x, p.z), { ok: false, reason: 'cut' });
 });
 
-test('the grid: the cells under a structure are blocked in speed and baseSpeed, and stay blocked after a wreck is picked up', () => {
+test('the grid: the cells under a structure are blocked in speed and baseSpeed', () => {
   const m = matchWith(fixtureLevel());
   const r = orderPlace(m, 0, 'test', SPOT.x, SPOT.z);
   const s = placedIn(m);
@@ -143,10 +138,6 @@ test('the grid: the cells under a structure are blocked in speed and baseSpeed, 
     return true;
   });
   assert.ok(r.ok && n > 16);
-  m.wrecks.push({ id: 77, side: 1, kind: 'light', x: 200, z: 141, heading: 0, turret: 0 });
-  reblockWrecks(m);
-  m.wrecks.length = 0;
-  reblockWrecks(m);
   assert.equal(m.nav.speed[cellIndex(m.nav, s.x, s.z)], 0);
 });
 
@@ -168,9 +159,9 @@ test('line of sight: a structure between two tanks blocks their shots, and its r
   const c = SPOT;
   const m = matchWith(fixtureLevel(), [{ side: 0, kind: 'light', x: c.x - 12, z: c.z }, { side: 1, kind: 'light', x: c.x + 12, z: c.z }]);
   const a = { x: c.x - 12, y: 3, z: c.z }, b = { x: c.x + 12, y: 2.8, z: c.z };
-  assert.ok(lineClear(m.level, a, b, [], sightBoxes(m)));
+  assert.ok(lineClear(m.level, a, b, sightBoxes(m)));
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
-  assert.ok(!lineClear(m.level, a, b, [], sightBoxes(m)));
+  assert.ok(!lineClear(m.level, a, b, sightBoxes(m)));
   assert.ok(!run(m, 60).some((e) => e.type === 'shot' && m.tanks.some((k) => k.id === e.target)), 'nobody fires at the hidden tank through it (the structure itself may be shot, auto-aim at buildings)');
   placedIn(m).ruin = true; placedIn(m).hp = 0;
   m.sight?.clear();
@@ -220,11 +211,9 @@ test('construction: hp grows from startShare, damage taken stays, finished at bu
   assert.equal(ev.filter((e) => e.type === 'finished').length, 1);
 });
 
-test('no repair for buildings: no message, no order', () => {
+test('no repair for buildings (nor units, #294): no message', () => {
   assert.equal(parseClientMessage(JSON.stringify({ type: 'repairStructure', id: STRUCTURE_ID })), null);
-  const m = matchWith(fixtureLevel());
-  assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
-  assert.equal(orderRepair(m, 0, [STRUCTURE_ID]).ok, false);
+  assert.equal(parseClientMessage(JSON.stringify({ type: 'repair', ids: [1] })), null);
 });
 
 test('sightKey: no collisions for shooters below 2^20 and tank and building targets; ids decode', () => {
@@ -258,7 +247,7 @@ test('determinism: the same seed and orders, places included, give the same matc
     }
     assert.ok(orders[0].ok && orders[1].ok, JSON.stringify(orders));
     assert.ok(m.structures.some((s) => s.side === 1 && s.kind === 'test' && s.hp < 400), 'the attack hurt it');
-    return JSON.stringify({ orders, log, tanks: m.tanks, structures: m.structures, stats: m.stats, wrecks: m.wrecks, next: m.nextId });
+    return JSON.stringify({ orders, log, tanks: m.tanks, structures: m.structures, stats: m.stats, scorch: m.scorch, next: m.nextId });
   };
   const a = once(), b = once();
   assert.ok(a.includes('"placed"'));
@@ -303,10 +292,8 @@ test('the page grid: syncPlacementGrid gives the server grid back', async () => 
   const { syncPlacementGrid } = await import('../src/sim/structures.js');
   const m = matchWith(fixtureLevel());
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
-  m.wrecks.push({ id: 5, side: 1, kind: 'light', x: 200, z: 141, heading: 0, turret: 0 });
-  reblockWrecks(m);
   const nav = buildNavGrid(m.level), pristine = Float32Array.from(nav.baseSpeed);
-  syncPlacementGrid(nav, pristine, m.structures, m.wrecks);
+  syncPlacementGrid(nav, pristine, m.structures);
   assert.deepEqual(Array.from(nav.speed), Array.from(m.nav.speed));
   assert.deepEqual(Array.from(nav.baseSpeed), Array.from(m.nav.baseSpeed));
 });
@@ -344,7 +331,7 @@ test('damage smoke: 2 or 3 roof points per damaged finished building; none while
   assert.equal(smokePoints([{ ...s, ruin: true }], max).length, 0, 'ruin');
 });
 
-test('a unit cut off only by wrecks still counts: a building may not seal its pocket for good', () => {
+test('a unit cut off only by cells closed for now (speed, not baseSpeed) still counts: a building may not seal its pocket for good', () => {
   const g = { x: 205, z: 141 }; // a walled box east of a gap here; its only way in is the gap
   const cliffs = [
     { x0: g.x - 5, z0: g.z - 25, x1: g.x + 5, z1: g.z - 9 }, { x0: g.x - 5, z0: g.z + 9, x1: g.x + 5, z1: g.z + 25 },
@@ -356,10 +343,10 @@ test('a unit cut off only by wrecks still counts: a building may not seal its po
   const p = fillGap(m, g.x, g.z);
   assert.equal(canPlace(m, 0, 'test', p.x, p.z, 0, { connect: false }).reason, null, 'fits the ground');
   assert.equal(canPlace(m, 0, 'test', p.x, p.z).reason, 'cut', 'the unit in the box would be shut in');
-  // Wrecks (speed only, not baseSpeed) cut the box across between the gap and the unit.
+  // Cells closed for now (speed only, not baseSpeed) cut the box across between the gap and the unit.
   for (let z = g.z - 16; z <= g.z + 16; z += 1) for (let dx = 0; dx <= 4; dx += 1) m.nav.speed[cellIndex(m.nav, g.x + 14 + dx, z)] = 0;
   relabelRegions(m.nav);
-  assert.equal(canPlace(m, 0, 'test', p.x, p.z).reason, 'cut', 'still refused: the wrecks go, the building stays');
+  assert.equal(canPlace(m, 0, 'test', p.x, p.z).reason, 'cut', 'still refused: those cells open again, the building stays');
 });
 
 test('placing through the fog: an unseen enemy unit does not refuse the spot (it is nudged out); an unseen enemy building counts as free ground until work starts there', () => {
@@ -429,8 +416,8 @@ test('locked: a kind that needs a finished building first is refused before cap 
 function pageOf(m, side) {
   const known = decodeFull(JSON.parse(JSON.stringify(encodeFull(m, side)))).structures.map((s) => ({ ...s, ...footprint(m.level, s.kind, s.x, s.z, s.dir) })); // shapedStructures
   const nav = buildNavGrid(m.level);
-  syncPlacementGrid(nav, Float32Array.from(nav.baseSpeed), known, [], m.level);
-  return { level: m.level, nav, structures: known, tanks: [], wrecks: [] };
+  syncPlacementGrid(nav, Float32Array.from(nav.baseSpeed), known, m.level);
+  return { level: m.level, nav, structures: known, tanks: [] };
 }
 
 test('the page: canPlace for a building with doors works with an enemy building known (decoded structures have no `seen`)', () => {
@@ -458,10 +445,7 @@ test('canPlace gives the server and the page the same answer everywhere round a 
   const foe = giveBuilding(m, 1, 'gunTurret', pine.x, pine.z, 0), page = pageOf(m, 0);
   assert.ok(m.nav.felled.size > 0, 'it stands where trees stood');
   assert.ok(!page.structures.some((b) => b.id === foe.id), 'the page knows nothing of it');
-  const wrecks = [{ id: 900, side: 1, kind: 'light', x: foe.x + 6, z: foe.z + 6, heading: 0, turret: 0 }];
-  m.wrecks = page.wrecks = wrecks;
-  reblockWrecks(m);
-  syncPlacementGrid(page.nav, Float32Array.from(buildNavGrid(level).baseSpeed), page.structures, wrecks, level);
+  syncPlacementGrid(page.nav, Float32Array.from(buildNavGrid(level).baseSpeed), page.structures, level);
   const reasons = new Set();
   for (let dx = -30; dx <= 30; dx += 4) for (let dz = -30; dz <= 30; dz += 4) for (const kind of ['gunTurret', 'workshop']) {
     const at = [0, kind, foe.x + dx, foe.z + dz, 1, { connect: (dx + dz) % 24 === 0 }], a = canPlace(m, ...at);

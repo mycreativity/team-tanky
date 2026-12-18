@@ -1,5 +1,5 @@
 // #172: the range rings a selected shooter shows. Pure model (no three.js): which kinds get a max ring and which a min ring, and their radii in metres.
-//   - a unit with a gun (RULES[kind].range > 0; the salvage truck has none): max = range, min = minRange, both from its centre;
+//   - a unit with a gun (RULES[kind].range > 0): max = range, min = minRange, both from its centre;
 //   - the Mantis (KINDS antiAir, #246): max = the circle it guards (RULES.airdefence.radius);
 //   - a turret (STRUCTURES[kind].gun) and the HQ (kind 'hq', RULES.hq.defence): the sim measures to the footprint (hqGap = baseDistance), so the
 //     rings are the footprint's outline offset by the radius (mark_shapes.js roundedRectLoop).
@@ -12,7 +12,7 @@ import { KINDS } from '../sim/kinds.js';
 /**
  * The rings of `kind` into `out` ({max, min, foot}, reused: no allocation). Radii are the sim's range and minRange in metres;
  * `foot` is true for a turret or the HQ, whose rings are the footprint's outline offset by that radius (the sim's baseDistance),
- * false for a unit (a circle round its centre). Unknown kinds, salvage and structures without a gun give 0 and 0.
+ * false for a unit (a circle round its centre). Unknown kinds and structures without a gun give 0 and 0.
  */
 export function rangeRings(kind, out = { max: 0, min: 0, foot: false }) {
   let rule = null;

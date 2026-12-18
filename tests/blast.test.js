@@ -64,7 +64,7 @@ test('blast: a unit in a door and the skipped target take nothing; cover halves,
   try { assert.ok(Math.abs(open(woods, 300) - full / 2) < 1e-9); assert.equal(open(woods, 100), full); } finally { delete RULES.light.coverShare; }
 });
 
-test('a splash shell: the wreck and stats credit the shooter, hits stay at the one direct hit, buildings take splash, same events twice', () => {
+test('a splash shell: the kill and stats credit the shooter, hits stay at the one direct hit, buildings take splash, same events twice', () => {
   const run = () => {
     const m = matchWith([
       { side: 0, kind: 'heavy', x: 100, z: 141 },
@@ -84,8 +84,8 @@ test('a splash shell: the wreck and stats credit the shooter, hits stay at the o
     return { m, hq, hp0, victim };
   };
   const { m, hq, hp0, victim } = run();
-  assert.equal(m.wrecks.length >= 1, true);
-  assert.ok(m.wrecks.some((w) => w.id === victim), 'the splash kill is a wreck');
+  assert.ok(m.scorch.length >= 1, 'a scorch mark');
+  assert.ok(m.events.some((e) => e.type === 'exploded' && e.id === victim), 'the splash kill explodes (no wreck since #294)');
   assert.ok(splashEvents(m).length >= 2);
   assert.equal(m.stats[0].hits + m.stats[1].hits, m.events.filter((e) => e.type === 'hit' && !e.splash).length, 'splash hits are not counted');
   assert.ok(m.stats[0].destroyed >= 1);

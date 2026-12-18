@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pickTab } from '../src/ui/sheet_tabs.js';
-import { TANK_CARDS, builtAt, ROLES, REPAIR_NOTE } from '../src/ui/how_to_play.js';
+import { TANK_CARDS, builtAt, ROLES } from '../src/ui/how_to_play.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { UNIT_NAMES } from '../src/ui/names.js';
 
@@ -22,10 +22,9 @@ test('How to play\'s Tanks tab has a card per unit kind, with its name, where it
     assert.match(c.at, /^Built at /);
     assert.doesNotMatch(c.role, /Built at the Workshop/, 'the card says where once');
   }
-  assert.equal(builtAt('salvage'), 'Built at the HQ');
   assert.equal(builtAt('light'), 'Built at the Workshop');
   assert.equal(builtAt('heavy'), 'Built at the Tank Works');
   assert.equal(builtAt('artillery'), 'Built at an upgraded Workshop');
   assert.equal(builtAt('nothing'), '');
-  assert.ok(ROLES.endsWith(REPAIR_NOTE), 'the repair line is still in the roles text');
+  assert.doesNotMatch(ROLES, /repair|Mule|salvage|cable/i, 'no removed mechanic in the roles text (#294)');
 });

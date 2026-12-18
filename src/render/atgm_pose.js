@@ -10,14 +10,13 @@
 // Axes as in the GLB: x forward, y up, z to the right; + about y turns the front to the left.
 //
 // The order, in shares of `unfold` (STEPS): the arm rises (the launcher rides up with it), and only then does the launcher turn to aim. Folding runs
-// it backwards: the launcher turns back to the front first. A wreck has the arm half up (WRECK_UNFOLD) and the launcher to the front.
+// it backwards: the launcher turns back to the front first.
 
 const RAD = Math.PI / 180;
 export const ARM_UP = 84 * RAD; // the twin of atgm.py ARM_UP
 export const HINGE = Object.freeze([-0.85, 1.4]); // x, y of the arm's hinge in the car's frame (m)
 export const KNUCKLE = Object.freeze([-2.75, 1.4]); // x, y of the arm's tip, folded: the launcher's pivot
 export const STEPS = Object.freeze({ arm: [0, 0.85], aim: [0.85, 1] });
-export const WRECK_UNFOLD = 0.5 * STEPS.arm[1]; // a wreck: the arm half up
 /** A launch: the launcher nods back on its knuckle and returns. */
 export const KICK = Object.freeze({ nod: 3 * RAD, rise: 0.06, time: 0.5 });
 

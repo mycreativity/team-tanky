@@ -17,12 +17,12 @@ const REWARDS = (over = {}) => ({ rp: { result: 20, score: 5 }, parts: 124, dama
 test('every ending shows the right card and the right line', () => {
   const cases = [
     ['win', 'buildings', 'J09a', 'Victory', 'Their HQ, Workshop and Tank Works are gone.', 'end-victory'],
-    ['win', 'time', 'J09a', 'Victory', 'Time is up. Their buildings took more damage.', 'end-victory'],
+    ['win', 'time', 'J09a', 'Victory', 'Time is up. Their HQ took more damage.', 'end-victory'],
     ['win', 'left', 'J09a', 'Victory', 'They left the battle.', 'end-victory'],
-    ['loss', 'buildings', 'J09b', 'Defeat', 'Your base is gone.', 'end-defeat'],
-    ['loss', 'time', 'J09b', 'Defeat', 'Time is up. Your buildings took more damage.', 'end-defeat'], // the plan's decision 8 (owner)
+    ['loss', 'buildings', 'J09b', 'Defeat', 'Your HQ is gone.', 'end-defeat'],
+    ['loss', 'time', 'J09b', 'Defeat', 'Time is up. Your HQ took more damage.', 'end-defeat'], // the plan's decision 8 (owner)
     ['loss', 'left', 'J09b', 'Defeat', 'You left the battle.', 'end-defeat'],
-    ['draw', 'buildings', 'J09c', 'Draw', 'Both bases fell in the same moment.', 'match-wide'],
+    ['draw', 'buildings', 'J09c', 'Draw', 'Both HQs fell in the same moment.', 'match-wide'],
     ['draw', 'time', 'J09c', 'Draw', 'Time is up. The damage is equal.', 'match-wide'],
     ['draw', 'server', 'J09c', 'Draw', 'The server had to stop the battle. Your score still counts.', 'match-wide'],
   ];
@@ -33,7 +33,7 @@ test('every ending shows the right card and the right line', () => {
     assert.equal(v.line, line, `${outcome}/${reason}`);
     assert.match(v.picture, new RegExp(`${picture}\\.webp$`));
   }
-  assert.equal(lineOf(R('loss', 'buildings', { foe: { name: 'K', ...N(20000, 1, 1) } })), 'Your base is gone. They did more damage, too.');
+  assert.equal(lineOf(R('loss', 'buildings', { foe: { name: 'K', ...N(20000, 1, 1) } })), 'Your HQ is gone. They did more damage, too.');
   assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, ['hq']) } })), 'Their HQ is gone.');
   assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(1, 1, 1, []) } })), 'Their base is gone.');
 });
@@ -47,24 +47,20 @@ test('J09 has both sides\' numbers, as sent', () => {
   assert.equal(clock(548), '9:08');
 });
 
-test('on time: never built an HQ says so; otherwise the base damage that decided is the first row, agreeing with the line', () => {
-  const hq = (me, foe) => ({ me: { ...N(9000, 5, 2), baseDamage: 0, hq: me }, foe: { name: 'K', ...N(100, 0, 5), baseDamage: 0, hq: foe } });
-  assert.equal(lineOf(R('loss', 'time', { why: 'hq', ...hq(false, true) })), 'Time is up. You never built an HQ.');
-  assert.equal(lineOf(R('win', 'time', { why: 'hq', ...hq(true, false) })), 'Time is up. They never built an HQ.');
-  assert.equal(resultView(R('loss', 'time', { why: 'hq', ...hq(false, true) })).rows[0].label, 'Damage done', 'no HQ decided: the usual rows');
+test('on time: the base damage that decided is the first row, agreeing with the line (#294: every side has an HQ from the start)', () => {
   // more damage done in all, but its own HQ and Workshop lost more: a defeat, and the row shows why
   const lost = R('loss', 'time', { why: 'damage', me: { ...N(12400, 12, 7), baseDamage: 3100, hq: true }, foe: { name: 'K', ...N(7900, 7, 12), baseDamage: 1200, hq: true } });
   const v = resultView(lost);
-  assert.equal(v.line, 'Time is up. Your buildings took more damage.');
+  assert.equal(v.line, 'Time is up. Your HQ took more damage.');
   assert.deepEqual([v.rows[0].label, v.rows[0].me, v.rows[0].foe, v.rows[0].deciding], ['Base damage done', '1.2K', '3.1K', true]);
   assert.ok(Number(v.rows[0].me.replace('K', '')) < Number(v.rows[0].foe.replace('K', '')), 'the loser did less damage to the base');
   assert.equal(resultView(R('loss', 'time')).rows[0].label, 'Damage done', 'a result from before (no baseDamage): the usual rows');
 });
 
-test('out before a first HQ: the Mule line, not "Your base is gone"', () => {
-  assert.equal(lineOf(R('loss', 'buildings', { me: { ...N(0, 0, 1), hq: false } })), 'Your Mule was destroyed before you built an HQ.');
-  assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(0, 0, 1), hq: false } })), 'Their Mule was destroyed before they built an HQ.');
-  assert.match(lineOf(R('loss', 'buildings', { me: { ...N(0, 0, 1), hq: true } })), /^Your base is gone\./);
+test('#294: no Mule line; a side whose HQ is gone reads so, whatever `hq` an older result carries', () => {
+  assert.match(lineOf(R('loss', 'buildings', { me: { ...N(0, 0, 1), hq: false } })), /^Your HQ is gone\./);
+  assert.match(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(0, 0, 1), hq: false } })), /gone\.$/);
+  assert.equal(lineOf(R('loss', 'time', { why: 'hq' })), 'Time is up. Your HQ took more damage.');
 });
 
 test('nothing earned: one plain line, no rows of zeros', () => {

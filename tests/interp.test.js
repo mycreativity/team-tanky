@@ -137,25 +137,6 @@ test('render clock: a late snapshot does not hold the picture back; render time 
   near(lastRt, 150 * step + 0.3 - 0.3 - 0.1, 1e-9);
 });
 
-test('tow and auto are carried through the buffer', () => {
-  const buf = createSnapshotBuffer({ delay: 0.1 });
-  const tow = { id: 9, side: 1, kind: 'light', x: 20, z: 4, heading: 0.5 };
-  buf.push(snap(1.0, [tank(1, { kind: 'salvage', x: 0, tow: { ...tow, x: 10, z: 0, heading: 0 } })]), 1.0);
-  buf.push(snap(1.1, [tank(1, { kind: 'salvage', x: 10, tow, auto: true })]), 1.1);
-  const u = byId(buf.sample(1.15), 1); // half way: the tow pose is interpolated like a tank's
-  assert.deepEqual([u.tow.id, u.tow.side, u.tow.kind], [9, 1, 'light']);
-  near(u.tow.x, 15);
-  near(u.tow.z, 2);
-  near(u.tow.heading, 0.25);
-  assert.equal(u.tow.prevX, u.tow.x);
-  assert.equal(u.auto, true);
-  assert.equal(byId(buf.sample(1.4), 1).auto, true, 'held past the newest snapshot too');
-  const plain = createSnapshotBuffer({ delay: 0.1 });
-  plain.push(snap(1.0, [tank(2)]), 1.0);
-  assert.equal(byId(plain.sample(1.2), 2).tow, null);
-  assert.equal(byId(plain.sample(1.2), 2).auto, false);
-});
-
 test('a sampled unit keeps its serial (Task 9: the number on its plates)', () => {
   const buf = createSnapshotBuffer({ delay: 0.1 });
   buf.push(snap(1.0, [tank(1, { serial: 5 })]), 1.0);
