@@ -279,7 +279,7 @@ test('nothing a page sends sets points, parts or ownership', async (t) => {
   assert.equal(env.progress.catalog().prices.heavy, 1000);
 });
 
-// --- two buys at once, from several processes on one file ---
+// --- two buys at once, from several worker threads, each with its own SQLite connection to one file (as two server processes would be) ---
 
 const WORKER = `
 const { workerData, parentPort } = require('node:worker_threads');
@@ -299,7 +299,7 @@ const { workerData, parentPort } = require('node:worker_threads');
 })().catch((err) => parentPort.postMessage({ crash: err.message }));
 `;
 
-test('two buys at the same moment from separate processes, with parts for one: one unit, paid once, never below zero', async (t) => {
+test('two buys at the same moment from separate threads, each with its own connection to the file, with parts for one: one unit, paid once, never below zero', async (t) => {
   const file = path.join(tmp(t), 'p.db');
   const players = await openPlayers(file);
   const progress = createProgress({ dir: null });
@@ -308,7 +308,7 @@ test('two buys at the same moment from separate processes, with parts for one: o
     const id = players.create({ token: `secret_token_round_${round}`.padEnd(24, 'x'), name: `Buyer_${round}`, setup: 'done' }).player.id;
     players.change(id, (p) => { p.parts = 1000; });
     const go = new SharedArrayBuffer(8), flag = new Int32Array(go);
-    // Four processes ask for the same unit at once (two taps on two devices, two servers during a deploy).
+    // Four threads ask for the same unit at once (two taps on two devices, two servers during a deploy).
     const workers = Array.from({ length: 4 }, () => new Worker(WORKER, { eval: true, workerData: { file, go, id, kind: 'heavy', players: url('server/journey/players.js'), progress: url('server/journey/progress.js'), ask: url('server/journey/ask.js') } }));
     const answers = workers.map((w) => new Promise((resolve) => w.once('message', resolve)));
     while (Atomics.load(flag, 1) < workers.length) await new Promise((r) => setTimeout(r, 5));
