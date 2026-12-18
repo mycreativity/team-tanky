@@ -235,11 +235,11 @@ export async function startServer({
   };
   const rulesOf = (v) => ({ version: `${boot}.${v?.id ?? 0}`, diff: v?.diff ?? {} });
   const rulesInfo = store ? () => (lobby.state === 'idle' || !applied ? rulesOf(store.current()) : applied) : null;
-  /** A match on the rules that are in RULES now. */
-  const newMatch = (name) => {
+  /** A match on the rules that are in RULES now; `opts` more createMatch options (#271: the journey's `loadouts`). */
+  const newMatch = (name, opts = {}) => {
     const lvl = all.get(name);
     if (!lvl) throw new Error(`no level ${name} on this server`); // the lobby checks names with hasLevel
-    return createMatch(lvl, buildNavGrid(lvl), { mode, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+    return createMatch(lvl, buildNavGrid(lvl), { mode, seed: seed ?? (Math.random() * 2 ** 32) >>> 0, ...opts });
   };
   const makeMatch = (name) => {
     const next = store ? rulesOf(store.current()) : null;

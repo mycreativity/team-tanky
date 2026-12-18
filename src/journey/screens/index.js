@@ -14,5 +14,5 @@ export const SCREENS = {
   unit: () => import('./unit/unit.js'), // #277: J04e to l, S3
   unit_buy: () => import('./unit/buy.js'), // #277: J04k, the question before buying
   look: stand('look'), // a stand-in until #275
-  profile: stand('profile'), // a stand-in until #278
+  profile: () => import('./profile/profile.js'), // #278: J05d
 };

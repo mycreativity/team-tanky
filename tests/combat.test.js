@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { sampleHeight } from '../src/world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, buildNavGrid, cellIndex, regionAt, speedAt } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { RULES } from '../src/sim/rules.js';
+import { RULES, pushOf, weightOf } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
 import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
-import { shovesWreck } from '../src/sim/push.js';
+import { driveNav } from '../src/sim/salvage.js';
 import { damageStructure } from '../src/sim/structures.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
 
@@ -62,13 +62,13 @@ const STRANDED_LIMIT = 5;
 /**
  * Checks the driving rules after every step of a fight: no two live tanks overlap, no tank
  * comes closer to a wreck than its footprint clearance (wreck radius + TANK_RADIUS), none
- * enters blocked ground from drivable ground (it may find itself on blocked ground only on a
+ * enters blocked ground from drivable ground (the grid it drives on for a unit pushing its way through wrecks, #257; it may find itself on blocked ground only on a
  * cell a wreck of that step has just blocked, and is then off it within STRANDED_LIMIT
  * seconds), none stands still with a path for over 10 s. Returns
  * check(events of the step).
  */
 function watchRules(m, label) {
-  const onBlocked = new Map(), still = new Map();
+  const onBlocked = new Map(), still = new Map(), ownDrivable = new Map();
   const drivable = new Map(m.tanks.map((t) => [t.id, speedAt(m.nav, t.x, t.z) > 0]));
   let speedBefore = m.nav.speed.slice(); // the grid as it was before the last wreck
   return (events) => {
@@ -77,18 +77,31 @@ function watchRules(m, label) {
     for (const t of live) {
       const where = `${label}: tank ${t.id} at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`;
       const ok = speedAt(m.nav, t.x, t.z) > 0;
-      if (!ok) {
-        // From drivable ground only onto a cell a wreck of this step has just blocked.
-        const cell = cellIndex(m.nav, t.x, t.z);
-        const newly = wrecked && cell >= 0 && speedBefore[cell] > 0;
-        assert.ok(drivable.get(t.id) === false || newly, `${where} entered blocked ground`);
-        const n = (onBlocked.get(t.id) ?? 0) + 1;
-        onBlocked.set(t.id, n);
-        assert.ok(n <= STRANDED_LIMIT * 30, `${where} on blocked ground for over ${STRANDED_LIMIT} s`);
-      } else onBlocked.set(t.id, 0);
-      drivable.set(t.id, ok);
-      // A wreck the unit can push (issue #257) gives way as the hull touches it: that comes closer than the footprint's clearance, never into the wreck.
-      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) * (shovesWreck(t, w) ? 0.8 : 1) - 1e-9, `${where} inside wreck ${w.id}`);
+      if (t.overWrecks === 'push' && t.path) {
+        // A unit on a route through the wrecks it pushes (#257) drives on its own grid (driveNav: pushNav, the terrain and the wrecks too heavy for it
+        // blocked) and never enters ground that grid blocks; in contact with the wreck it pushes it stands inside that wreck's footprint on the shared
+        // grid by design. Where its route ends, the rules below hold from where it stands: from inside a footprint it must be out in STRANDED_LIMIT s.
+        const own = speedAt(driveNav(m, t), t.x, t.z) > 0;
+        assert.ok(own || ownDrivable.get(t.id) === false, `${where} entered ground its own grid blocks`);
+        ownDrivable.set(t.id, own);
+        onBlocked.set(t.id, 0);
+        drivable.set(t.id, ok);
+      } else {
+        ownDrivable.delete(t.id);
+        if (!ok) {
+          // From drivable ground only onto a cell a wreck of this step has just blocked.
+          const cell = cellIndex(m.nav, t.x, t.z);
+          const newly = wrecked && cell >= 0 && speedBefore[cell] > 0;
+          assert.ok(drivable.get(t.id) === false || newly, `${where} entered blocked ground`);
+          const n = (onBlocked.get(t.id) ?? 0) + 1;
+          onBlocked.set(t.id, n);
+          assert.ok(n <= STRANDED_LIMIT * 30, `${where} on blocked ground for over ${STRANDED_LIMIT} s`);
+        } else onBlocked.set(t.id, 0);
+        drivable.set(t.id, ok);
+      }
+      // A wreck the unit is strong enough for (issue #257) gives way as the hull touches it: that comes closer than the footprint's clearance, never into
+      // the wreck; also when it has just jammed (push.js t.jam: it can go nowhere, a body again), which finds the unit in contact.
+      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) * (pushOf(t.kind) >= weightOf(w.kind) ? 0.8 : 1) - 1e-9, `${where} inside wreck ${w.id}`);
       for (const o of live) if (o.id > t.id) assert.ok(Math.hypot(t.x - o.x, t.z - o.z) >= radius(t) + radius(o) - 1e-9, `${where} overlaps tank ${o.id}`);
       const n = t.speed === 0 && t.path ? (still.get(t.id) ?? 0) + 1 : 0;
       still.set(t.id, n);

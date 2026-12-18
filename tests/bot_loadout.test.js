@@ -10,7 +10,8 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
-import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createMatch, drainEvents, liveCount, stepMatch } from '../src/sim/match.js';
+import { pendingCount } from '../src/sim/build.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { allows, botLoadout } from '../src/sim/loadout.js';
 import { maskOf, observe, fallbackPolicy, BUY_KIND, ACTION, ACTIONS } from '../src/sim/bot_brain.js';
@@ -20,11 +21,17 @@ let valley;
 before(async () => { valley = await loadLevelFromDisk(ROOT, 'valley_01'); });
 
 const BATTLES = 20;
-const BY_HAND = [['buggy', 'mortar', 'lynx'], ['light', 'heavy', 'artillery'], ['lynx'], ['buggy', 'light']]; // no Jackal; Jackal and the Workshop's units; one unit; wheels only
+// no Jackal; the Jackal with a Bison and the Scorpion; tracks only (one unit); wheels only; the Bison alone; tracks only; wheels without a gun unit:
+// a player's loadout can be any of these, and the bot plays it when it takes over a seat (#271)
+// and the scout with tracked units only
+const BY_HAND = [['buggy', 'mortar', 'lynx'], ['light', 'heavy', 'artillery'], ['lynx'], ['buggy', 'light'], ['heavy'], ['lynx', 'heavy'], ['buggy', 'mortar'],
+  ['buggy', 'lynx'], ['buggy', 'heavy'], ['buggy', 'lynx', 'heavy']];
+const IDLE = 1e6; // money a side may have left at the end at most: stuck bots ended with 1.5 to 2.8 million
+const FIRST_GUN = 180; // seconds by which each side has a fighting unit (not a Mule, not the scout): measured 40 to 132 s (tracks only), was about 250 s
 
 /** The two loadouts of battle `i`: by hand for the first few, else botLoadout at a rank 1..10 from all units, seeded. */
 function loadoutsOf(i) {
-  if (i < BY_HAND.length) return [BY_HAND[i], BY_HAND[(i + 1) % BY_HAND.length]];
+  if (i < BY_HAND.length) return [BY_HAND[i], BY_HAND[(i + 3) % BY_HAND.length]];
   return [0, 1].map((s) => botLoadout(1 + ((i * 3 + s * 7) % 10), UNIT_KINDS, { seed: i * 2 + s }));
 }
 
@@ -40,13 +47,14 @@ function battle(level, seed, loadouts) {
     bot.report = (o, r, m) => { if (!r.ok && r.reason === 'loadout') refusedLoadout++; return report(o, r, m); };
     return createBotDriver(bot);
   });
-  const events = [];
+  const events = [], firstGun = [null, null];
   while (!match.result && match.time < RULES.matchTime + 1) {
     for (const d of drivers) d.step(match);
     stepMatch(match);
     for (const e of drainEvents(match)) events.push(e);
+    for (const s of [0, 1]) if (firstGun[s] === null && match.tanks.some((t) => t.side === s && t.hp > 0 && t.kind !== 'salvage' && t.kind !== 'buggy')) firstGun[s] = match.time;
   }
-  return { match, buys, refusedLoadout, drivers, events };
+  return { match, buys, refusedLoadout, drivers, events, firstGun };
 }
 
 test('maskOf: a buy outside the loadout, a Workshop with nothing to make there, an upgrade with no level-2 unit are masked; without a loadout as before', () => {
@@ -112,10 +120,11 @@ test('without a model, a bot whose loadout has no Jackal buys its units on valle
 
 test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no buy outside the loadout, both sides buy and fight, every battle ends`, () => {
   const wins = [0, 0, 0], reasons = {};
+  let worstGun = 0, mostLeft = 0;
   let length = 0;
   for (let i = 0; i < BATTLES; i++) {
     const seed = 101 + i, loadouts = loadoutsOf(i);
-    const { match, buys, refusedLoadout, drivers, events } = battle(valley, seed, loadouts);
+    const { match, buys, refusedLoadout, drivers, events, firstGun } = battle(valley, seed, loadouts);
     const name = `battle ${i} (seed ${seed}, ${loadouts.map((l) => l.join('+')).join(' vs ')})`;
     assert.ok(match.result, `${name}: ends`);
     for (const s of [0, 1]) {
@@ -126,6 +135,11 @@ test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no bu
       assert.ok(drivers[s].stats.orders >= 5, `${name}: side ${s} gives orders`);
       assert.equal(drivers[s].stats.refused, 0, `${name}: side ${s}: no move refused`);
       assert.ok(match.stats[s].shots > 0, `${name}: side ${s} fires`);
+      assert.ok(firstGun[s] !== null && firstGun[s] <= FIRST_GUN, `${name}: side ${s} has a fighting unit by ${FIRST_GUN} s (${firstGun[s]?.toFixed(0)})`);
+      worstGun = Math.max(worstGun, firstGun[s] ?? Infinity);
+      if (liveCount(match, s) + pendingCount(match, s) < RULES.unitCap) mostLeft = Math.max(mostLeft, match.money[s]);
+      const full = liveCount(match, s) + pendingCount(match, s) >= RULES.unitCap; // at the unit cap money may pile up
+      assert.ok(full || match.money[s] < IDLE, `${name}: side ${s} spends its money (${Math.round(match.money[s])} left, ${liveCount(match, s)} units)`);
     }
     assert.equal(refusedLoadout, 0, `${name}: the match never had to refuse a buy for the loadout`);
     assert.ok(events.some((e) => e.type === 'destroyed'), `${name}: units are destroyed`);
@@ -133,5 +147,5 @@ test(`${BATTLES} bot-against-bot battles on valley_01 with mixed loadouts: no bu
     reasons[match.result.reason] = (reasons[match.result.reason] ?? 0) + 1;
     length += match.time;
   }
-  console.log(`# loadout battles: side 0 / side 1 / draw ${wins.join(' / ')}, ${JSON.stringify(reasons)}, mean length ${(length / BATTLES).toFixed(0)} s`);
+  console.log(`# loadout battles: side 0 / side 1 / draw ${wins.join(' / ')}, ${JSON.stringify(reasons)}, mean length ${(length / BATTLES).toFixed(0)} s, latest first fighting unit ${worstGun.toFixed(0)} s (at most ${FIRST_GUN}), most money left below the unit cap ${Math.round(mostLeft)} (under ${IDLE})`);
 });

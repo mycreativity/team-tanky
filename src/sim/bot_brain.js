@@ -16,7 +16,7 @@
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
-import { allows } from './loadout.js';
+import { allows, makesAt } from './loadout.js';
 import { canAfford } from './money.js';
 import { parseOnnx, runOnnx } from './onnx.js';
 
@@ -178,8 +178,7 @@ export function maskOf(f) {
 
 /** Issue #271: true when the loadout of facts `f` (null: every unit) holds a kind made at `building` from `level` that this bot may buy
  * (not the Scorpion with `artillery: false`), so building or upgrading it buys something. */
-const madeAt = (f, building, level = 1) => !f.loadout
-  || f.loadout.some((k) => KINDS[k].buyAt === building && KINDS[k].needLevel >= level && !(f.noArtillery && k === BUY_KIND.buy_scorpion));
+const madeAt = (f, building, level = 1) => makesAt(f.noArtillery && f.loadout ? f.loadout.filter((k) => k !== BUY_KIND.buy_scorpion) : f.loadout, building, level);
 
 /** The action drawn from `probs` (ACTIONS order) with `mask` and temperature `temp` (log p / temp, renormalised); `rng` gives the draw. */
 export function sample(probs, mask, temp, rng) {
