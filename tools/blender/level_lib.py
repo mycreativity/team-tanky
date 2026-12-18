@@ -387,6 +387,7 @@ class Level:
         self.ground_rule = None  # fn(ground bytes (nz, nx, 8)) -> the bytes to export: a last repaint (optional)
         self.ground_colors = None  # {channel: "#rrggbb"}: this level's own flat colours, level.json "groundColors" (optional)
         self.view = None  # the opening view (x, z, width), exported as level.json "view"
+        self.zoom = None  # (closest, widest) metres of view width on this level, level.json "zoom" (optional)
         self.sites = []  # {kind, x, z, r}, exported sorted as level.json "sites" (site())
         self.ramp_checks = []  # (name, centre line) re-checked at export (add_ramp_check)
         self.bake_clear_max = None  # (metres, x, z): the largest sun-clear height, set by bake()
@@ -948,6 +949,11 @@ class Level:
             meta["camera"] = self.camera
         if self.field:
             meta["field"] = dict(zip(("minX", "maxX", "minZ", "maxZ"), self.field))
+        if self.zoom:
+            lo, hi = (float(c) for c in self.zoom)
+            if not 0 < lo < hi:
+                raise ValueError(f"zoom {self.zoom} must be (closest, widest) with 0 < closest < widest")
+            meta["zoom"] = {"min": _num(lo), "max": _num(hi)}
         if self.ground_contrast:
             assert all(k in GROUND for k in self.ground_contrast), self.ground_contrast
             meta["groundContrast"] = {k: self.ground_contrast[k] for k in GROUND if k in self.ground_contrast}

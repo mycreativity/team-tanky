@@ -15,6 +15,8 @@ import { modelMeshesFromGlb, modelProfileFromGlb } from './helpers/model_sizes.j
 import { raycastLevel, sampleHeight } from '../src/world/level.js';
 import { WATER_LEVEL } from '../src/world/navgrid.js';
 import { ZOOM_LIMITS, zoomLimits } from '../src/render/quality.js';
+import { viewYaw, openingFocus } from '../src/render/view_yaw.js';
+import { baseOf } from '../src/sim/match.js';
 import {
   createCameraGround, propShapes, shapeHeightAt, radialProfile, MOVER_HEIGHT, PROFILE_STEP,
 } from '../src/render/camera_ground.js';
@@ -627,5 +629,41 @@ test('on purpose: pinching out beside the border of a field slides the view inwa
       for (const { by, wider } of s.out) assert.ok(by * inward >= -1e-6 && Math.abs(by) <= wider / 2 + 1e-6, `from z ${z}: a step ${wider} m wider slid ${by} m`);
     }
     for (const z of [117, 147, 178]) for (const { by } of slides(z).out) assert.ok(Math.abs(by) < 1e-6, `from z ${z}: slid ${by} m`);
+  }
+});
+
+// ---- valley_02 (#293): a field seen along north-south, with its own widest zoom ----
+
+test('valley_02: the widest zoom on a phone in landscape shows the field\'s whole width on the bottom row, for both sides', async () => {
+  const w = await world('valley_02');
+  const { level } = w, field = level.field;
+  const zoom = zoomLimits(true, level);
+  assert.deepEqual(zoom, { min: 50, max: 250 });
+  const inner = { minX: field.minX + 5.4, maxX: field.maxX - 5.4 }; // the rim's foot at its furthest in (build.py RIM_WIDTH)
+  for (const [side, yaw] of [[0, viewYaw(level, 0)], [1, viewYaw(level, 1)]]) {
+    const rig = createCameraRig(PHONE, w.bounds, { focusY: w.meanY, focusBounds: field, overhang: FIELD_OVERHANG, minViewWidth: zoom.min, maxViewWidth: zoom.max, ground: w.ground, yaw });
+    const at = openingFocus(level, side, 250);
+    rig.zoomAt(1e-3, null);
+    place(rig, at.x, at.z, 1e4);
+    assert.equal(rig.viewWidth, 250);
+    const [l, r] = [0, SIZE.w].map((px) => rig.focusPlanePoint(px, SIZE.h, SIZE.w, SIZE.h));
+    assert.ok(Math.min(l.x, r.x) <= inner.minX && Math.max(l.x, r.x) >= inner.maxX, `side ${side}: the bottom row runs from x ${l.x.toFixed(1)} to ${r.x.toFixed(1)}`);
+    const own = baseOf(level, side), s = onScreen(rig, own.x, w.meanY, own.z);
+    assert.ok(s.y > SIZE.h / 2 && s.y < SIZE.h, `side ${side}: own HQ at ${s.y.toFixed(0)} px of ${SIZE.h}, in the lower half`);
+  }
+});
+
+test('valley_02: panning into any corner at any zoom, from both sides, ends at most 8 m past the field, 1 m at the bottom', async () => {
+  const w = await world('valley_02');
+  const { level } = w, field = level.field, zoom = zoomLimits(true, level);
+  for (const aspect of [PHONE, WIDE_PHONE, LAPTOP]) for (const side of [0, 1]) for (const width of [50, 130, 200, 250]) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const yaw = viewYaw(level, side);
+      const rig = createCameraRig(aspect, w.bounds, { focusY: 3, focusBounds: field, overhang: FIELD_OVERHANG, minViewWidth: zoom.min, maxViewWidth: zoom.max, yaw });
+      place(rig, 1000 * sx, 1000 * sz, width);
+      const [, , , bottom] = [[0, 0.5], [1, 0.5], [0.5, 0], [0.5, 1]].map(([u, v]) => rig.focusPlanePoint(u * 1000, v * 1000, 1000, 1000));
+      const past = side === 0 ? bottom.z - field.maxZ : field.minZ - bottom.z; // side 0 looks north: its bottom is south
+      assert.ok(past <= 1 + 1e-6, `${width} m, side ${side}, aspect ${aspect}: ${past} m past the field at the bottom`);
+    }
   }
 });

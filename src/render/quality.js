@@ -175,7 +175,8 @@ export function isPhone({ coarsePointer, screenWidth, screenHeight }) {
  * ?preset=medium keeps the laptop's). A phone (isPhone) zooms in to 30 m and out to at most
  * 350 m (owner decision, mobile-geometry task: on a 6" screen a wider view shows the woods as
  * specks, and it is the view that costs the most); anything else from 40 m to the whole level. On a level with a `field`
- * every device zooms from 50 m to 200 m (owner, 17 December 2026, #229).
+ * every device zooms from 50 m to 200 m (owner, 17 December 2026, #229); a level with its own "zoom" in level.json
+ * (valley_02, #293) zooms as that says, on every device.
  */
 export const ZOOM_LIMITS = Object.freeze({
   phone: Object.freeze({ min: 30, max: 350 }),
@@ -185,6 +186,7 @@ export const ZOOM_LIMITS = Object.freeze({
 
 /** The zoom limits {min, max} for a phone or not (ZOOM_LIMITS), on `level`. */
 export function zoomLimits(phone, level = null) {
+  if (level?.zoom) return level.zoom; // the level's own (level.json "zoom", valley_02: #293)
   if (level?.field) return ZOOM_LIMITS.field;
   return phone ? ZOOM_LIMITS.phone : ZOOM_LIMITS.desktop;
 }
