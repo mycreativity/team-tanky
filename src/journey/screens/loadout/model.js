@@ -17,9 +17,9 @@ export const PLACES = LOADOUT_MAX;
 export const LEVELS = ['light', 'medium', 'heavy'];
 export const LEVEL_NAMES = { light: 'Light', medium: 'Medium', heavy: 'Heavy' };
 export const LEVEL_BARS = { light: 1, medium: 2, heavy: 3 };
-export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', heron: 'Howitzer', heavy: 'Battle tank', mantis: 'Air defence', rhino: 'Breaker', artillery: 'Rockets' });
+export const ROLES = Object.freeze({ buggy: 'Scout', mortar: 'Mortar', lynx: 'Escort', light: 'Raider', heron: 'Howitzer', heavy: 'Battle tank', airdefence: 'Air defence', rhino: 'Breaker', artillery: 'Rockets' });
 /** The order of the design (the table of Spec-2026-12-17-unit-field-advice); a kind it does not name comes after, in the order it is given. */
-export const ORDER = Object.freeze(['buggy', 'mortar', 'lynx', 'light', 'heron', 'heavy', 'mantis', 'rhino', 'artillery']);
+export const ORDER = Object.freeze(['buggy', 'mortar', 'lynx', 'light', 'heron', 'heavy', 'airdefence', 'rhino', 'artillery']);
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
 export const SUMMARY_SLOW = ': a slow start';
 

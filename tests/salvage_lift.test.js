@@ -90,7 +90,7 @@ test('lift and the door state ride in snapshots and full state: a reconnect mid-
 });
 
 test('the salvage door is on another face than the build door, off the footprint, reachable on every level and side', () => {
-  assert.deepEqual(DOORS.map((d) => d.name), ['build', 'salvage', 'repair']);
+  assert.deepEqual(DOORS.map((d) => d.name), ['build', 'salvage']); // the repair door went with #242 (the repair bay)
   for (const name of LEVELS) {
     const { nav, structures } = hqMatch(levels[name], buildNavGrid(levels[name]), { mode: 'duel', seed: 1 });
     for (const site of structures) {

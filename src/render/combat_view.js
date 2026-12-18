@@ -455,6 +455,9 @@ export function createCombatView(stage, level, opts = {}) {
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
           else emitBlast(fx, lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
+        case 'intercept': // a Mantis rocket arrives (issue #246): the burst in the air (the shell it downed is gone from the next snapshot)
+          emitBlast(fx, e.hit ? 'air' : 'airMiss', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random);
+          break;
         case 'wreckMoved': // pushed aside (#257)
           emitScrape(fx, e.x, e.z, 2.9, groundAt(e.x, e.z), Math.random);
           break;
@@ -495,6 +498,7 @@ export function createCombatView(stage, level, opts = {}) {
   }
 
   let welds = []; // #241: the Mules' torches that burn now
+  let bayWelds = []; // issue #242: the repair bays' torches that burn now (structure_view.js)
   let chimneys = []; // #240: the mouths that give steam or smoke now
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
@@ -541,6 +545,7 @@ export function createCombatView(stage, level, opts = {}) {
       if (units) smokeHurt(units, dt, camera); else smoking = 0;
       for (let k = 0; k < chimneys.length; k++) emitChimney(fx, chimneys[k], groundAt(chimneys[k].x, chimneys[k].z), dt, Math.random);
       for (let k = 0; k < welds.length; k++) emitWeld(fx, welds[k], dt, Math.random);
+      for (let k = 0; k < bayWelds.length; k++) emitWeld(fx, bayWelds[k], dt, Math.random);
       stepFx(fx, dt, Math.random);
       lightNew();
     }
@@ -594,6 +599,8 @@ export function createCombatView(stage, level, opts = {}) {
     setChimneys(list) { chimneys = list; },
     /** The Mules' torches (#241): tank_view.js `welds`, its own live list, given once. */
     setWelds(list) { welds = list; },
+    /** The repair bays' torches (issue #242): structure_view.js's own live list, given each frame. */
+    setBayWelds(list) { bayWelds = list; },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);

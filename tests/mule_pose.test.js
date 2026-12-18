@@ -29,6 +29,7 @@ test('muleInput: the word, or the first job while it is worked at; anything else
   assert.equal(muleInput({ job: 'dance' }).job, null);
   assert.equal(isUpgraded({}), false);
   assert.equal(isUpgraded({ level: 2 }), true);
+  assert.equal(isUpgraded({ upgraded: true }), true, 'the sim\'s flag (#242)');
 });
 
 test('at rest nothing turns and nothing is stepped', () => {

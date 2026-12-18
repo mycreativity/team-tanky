@@ -7,7 +7,8 @@ import { RULES } from '../src/sim/rules.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { canPlace, moveSeen, orderPlace, wreckKnown } from '../src/sim/structures.js';
-import { dropTow } from '../src/sim/salvage.js';
+import { createBot } from '../src/sim/bot.js';
+import { dropTow, orderAuto } from '../src/sim/salvage.js';
 import { orderBuild } from '../src/sim/jobs.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveHq } from './helpers/hq.js';
@@ -21,7 +22,7 @@ const based = () => {
   m.combat = false;
   return m;
 };
-const mule = (m) => m.tanks.find((t) => t.side === 0 && t.kind === 'salvage');
+const mule = (m) => Object.assign(m.tanks.find((t) => t.side === 0 && t.kind === 'salvage'), { upgraded: true }); // only an upgraded Mule builds a turret (#242)
 const near = (dx, dz = 0) => { const b = baseOf(level, 0); return [b.x + dx, b.z + dz]; };
 const wreckAt = (id, x, z, seen = [false, false], side = 1) => ({ id, side, kind: 'heavy', x, z, heading: 0, turret: 0, seen });
 const answer = (m, x, z, side = 0) => { const r = canPlace(m, side, 'gunTurret', x, z); return JSON.stringify([r.ok, r.reason, r.cells]); };
@@ -135,4 +136,37 @@ test('a towed wreck the enemy once saw is dropped where the enemy does not see: 
   const dropped = m.wrecks.find((k) => k.id === 900);
   assert.deepEqual(dropped.seen, [true, false]);
   assert.equal(canPlace(m, 1, 'gunTurret', dropped.x, dropped.z).reason === 'unit', false);
+});
+
+// Issue #286: automatic salvage and the computer look only at the wrecks the side knows.
+test('an automatic Mule does not set off for a wreck its side has not seen, and does for one it has', () => {
+  const m = based(), t = mule(m), [x, z] = near(80, 0);
+  m.wrecks.push(wreckAt(900, x, z, [false, false], 1));
+  assert.deepEqual(orderAuto(m, 0, [t.id], true), { ok: true, ids: [t.id] });
+  for (let i = 0; i < 30 / SIM_DT; i++) { stepMatch(m); drainEvents(m); if (m.wrecks[0].seen[0]) break; assert.equal(t.fetch, null, 'not set off'); }
+  const w = wreckAt(901, x, z + 20, [true, false], 1);
+  m.wrecks.length = 0; m.wrecks.push(w);
+  t.autoAt = 0;
+  until(m, () => t.fetch === 901, 30);
+});
+
+test('the computer thinks the same with and without a wreck its side has not seen', () => {
+  const run = (extra) => {
+    const m = based(), bot = createBot(0, { seed: 1 }), out = [], [x, z] = near(80, 0);
+    m.combat = true;
+    if (extra) m.wrecks.push(wreckAt(900, x, z, [false, false], 1));
+    for (let i = 0; i < 600; i++) { out.push(JSON.stringify(bot.think(m))); m.time += 0.5; }
+    return out;
+  };
+  assert.deepEqual(run(true), run(false));
+});
+
+test('an automatic Mule on its way drops a wreck that is no longer known to its side', () => {
+  const m = based(), t = mule(m), [x, z] = near(120, 0);
+  const w = wreckAt(901, x, z, [true, false], 1);
+  m.wrecks.push(w);
+  orderAuto(m, 0, [t.id], true);
+  until(m, () => t.fetch === 901, 30);
+  w.seen = [false, false]; // shoved out of sight
+  until(m, () => t.fetch === null, 10);
 });

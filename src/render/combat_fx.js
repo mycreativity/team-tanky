@@ -432,6 +432,10 @@ export const BLASTS = {
     ['flame', 9, 1.7, 3.5, 4, 0.2], ['spark', 30, 1, 9, 15, 0.3],
   ],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
+  // A Mantis rocket meets a shell in the air (issue #246): a hit bursts both (a flash, a fireball, fragments falling, a black puff that hangs);
+  // a miss is the rocket's own small burst beside it. No earth, no dust: nothing touches the ground.
+  air: [['core', 1, 1.0, 0, 0, 0], ['fire', 4, 0.9, 3, 1.5, 0], ['glare', 1, 0.9, 0, 0, 0], ['metal', 8, 0.8, 6, 4, 0], ['spark', 16, 1, 8, 6, 0], ['smoke', 4, 1.1, 1.5, 0.5, 0]],
+  airMiss: [['glare', 1, 0.5, 0, 0, 0], ['spark', 6, 0.7, 5, 3, 0], ['smoke', 2, 0.7, 1, 0.3, 0]],
   // A Beetle's mortar round landing (issue #143): earth-heavy, a small flash, no fireball: clods and brown dust thrown up steeply.
   lob: [
     ['core', 1, 0.5, 0, 0, 0.4], ['glare', 1, 0.35, 0, 0, 0.2],

@@ -22,3 +22,6 @@ export const giveTankWorks = (m, side) => giveWorkshop(m, side, { kind: 'tankWor
 
 /** The same for a Plant. */
 export const givePlant = (m, side) => giveWorkshop(m, side, { kind: 'plant' });
+
+/** The same for a repair bay (issue #242): where the bot puts one. */
+export const giveRepairBay = (m, side) => giveWorkshop(m, side, { kind: 'repairBay' });

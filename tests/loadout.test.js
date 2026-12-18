@@ -57,7 +57,7 @@ function withLevel2() {
 }
 
 test('level: every unit has light, medium or heavy as in the wiki table, apart from the armour class; the Mule none', () => {
-  const want = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy' };
+  const want = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', airdefence: 'heavy' }; // the Mantis (#246): 250K, heavy by price
   for (const kind of UNIT_KINDS) {
     if (kind === 'salvage') { assert.equal(KINDS[kind].level, undefined, 'the Mule has no level'); assert.equal(levelOf(kind), null); continue; }
     assert.ok(LEVELS.includes(KINDS[kind].level), `${kind}: a level`);

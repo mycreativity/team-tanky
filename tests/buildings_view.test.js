@@ -16,8 +16,7 @@ const { createBaseView, baseMaskNames, baseModelNames } = await import('../src/r
 test('the building masks the views load (structureMaskNames, baseMaskNames) are exactly the building mask files there are', () => {
   const names = [...structureMaskNames(), ...baseMaskNames()].sort();
   const dir = new URL('../assets/models/buildings/', import.meta.url);
-  const waiting = ['repair_bay']; // #242: its model is in the repository, the rules task puts the kind in the game (then this line goes)
-  const files = fs.readdirSync(dir).filter((id) => !waiting.includes(id)).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
+  const files = fs.readdirSync(dir).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
   assert.deepEqual(names, files.sort());
 });
 

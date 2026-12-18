@@ -178,9 +178,10 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, burst: null, chase: null, pick: null, home: null, skipPick: {}, sight: null, rank: 0, killValue: 0, // combat (combat.js); rank and the value it destroyed (rank.js)
     tow: null, back: null, backT: 0, backTried: false, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
-    ...(kind === 'salvage' && { jobs: [] }), // a Mule's jobs, the current one first (jobs.js)
+    ...(kind === 'salvage' && { jobs: [], upgraded: false }), // a Mule's jobs, the current one first (jobs.js); upgraded at a repair bay: it may start turrets (repair.js, issue #242)
     ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
-    ...(KINDS[kind]?.manual && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }), // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
+    ...(KINDS[kind]?.deploys && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }),
+    ...(KINDS[kind]?.antiAir && { rockets: RULES[kind].rockets, rearm: RULES[kind].rearm, aaGap: 0 }), // the Mantis (issue #246, airdefence.js): rockets ready, seconds to the next, seconds to its next launch // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
   };
 }
 

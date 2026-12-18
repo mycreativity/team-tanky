@@ -17,7 +17,7 @@ import { damagePiece, gapOf, networkOf, powered } from '../src/sim/power.js';
 import { damageStructure, finishedOf } from '../src/sim/structures.js';
 import { RULES } from '../src/sim/rules.js';
 import { REAL_HQ_POWER, beside, giveBuilding, giveMule, hqMatch, hqOf, killHq } from './helpers/hq.js';
-import { giveTankWorks, giveWorkshop } from './helpers/workshop.js';
+import { giveRepairBay, giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 
 RULES.power.hq = REAL_HQ_POWER;
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -224,6 +224,7 @@ test('strikes do not all take the same road: some go round the middle to each si
 test('money does not lie idle: where the model waits with more than 150K in hand, a Lynx or a Bison is bought', () => {
   const m = staged({ time: 500 });
   giveWorkshop(m, 0); giveTankWorks(m, 0); giveBuilding(m, 0, 'plant', hqOf(m, 0).x - 26, hqOf(m, 0).z);
+  giveRepairBay(m, 0); // #242: the base is complete, so the money is not for a bay
   ['mortar', 'mortar', 'light', 'lynx', 'buggy', 'buggy', 'salvage', 'light', 'lynx'].forEach((kind, k) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 112 + 6 * k, z: 141, heading: 0 })));
   const bot = createBot(0, { seed: 1 });
   let bought = null;
@@ -231,10 +232,11 @@ test('money does not lie idle: where the model waits with more than 150K in hand
   assert.ok(bought && m.time < 510, `${bought?.kind} after ${(m.time - 500).toFixed(0)} s`);
 });
 
-test('a Jackal at half health that holds near home goes for repair, and not while an enemy is near', () => {
+test('a Jackal at half health that holds near home goes for repair on its bay, and not while an enemy is near', () => {
   const at = (foe) => {
     const m = staged({ money: 1e6, time: 420 }); // past the raids: one alone holds
     giveWorkshop(m, 0); giveTankWorks(m, 0); giveBuilding(m, 0, 'plant', hqOf(m, 0).x - 26, hqOf(m, 0).z);
+    giveRepairBay(m, 0); // #242: units are mended only on a repair bay
     const t = createTank({ id: m.nextId++, side: 0, kind: 'light', x: 130, z: 141, heading: 0 });
     t.hp = 0.5 * RULES.light.hp;
     m.tanks.push(t);

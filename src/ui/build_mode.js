@@ -24,9 +24,13 @@ import { DOCK, TURNABLE } from './placing.js';
 
 const priceOf = (kind) => RULES.structure?.[kind]?.cost ?? Infinity;
 /** The order of the tiles in a Mule's menu (the design's "On the screen"); the HQ's tile is there only while the side has none (issue #236). */
-const CARD_ORDER = ['hq', 'workshop', 'tankWorks', 'plant', 'gunTurret', 'rocketTurret'];
+const CARD_ORDER = ['hq', 'workshop', 'tankWorks', 'plant', 'repairBay', 'gunTurret', 'rocketTurret'];
 const orderOf = (kind) => { const i = CARD_ORDER.indexOf(kind); return i < 0 ? CARD_ORDER.length : i; };
 export const CABLE_NOTE = 'Needs 2 buildings';
+/** What `missing` says for a turret while the side has no upgraded Mule (issue #242: only one builds a turret, jobs.js orderBuild). */
+export const UPGRADE = 'upgrade';
+/** The kind a building of `kind` still needs (`need`: the building its STRUCTURES row needs, unless it comes), or UPGRADE for a turret without an upgraded Mule (`units` the side's). */
+export const missingFor = (kind, need, units, side) => need ?? (STRUCTURES[kind]?.group === 'turret' && !units.some((u) => u.side === side && u.kind === 'salvage' && u.hp > 0 && u.upgraded) ? UPGRADE : null);
 
 /**
  * A card's look into `out`: `state` 'ready' | 'short' | 'full' | 'locked' and `note` ('Max N' when full, 'Needs <name>'
@@ -35,7 +39,7 @@ export const CABLE_NOTE = 'Needs 2 buildings';
 export function cardStateInto(kind, money, live, out, missing = null, cost = priceOf(kind)) {
   const cap = capOf(kind);
   out.state = missing ? 'locked' : live >= cap ? 'full' : money >= cost ? 'ready' : 'short';
-  out.note = out.state === 'locked' ? `Needs ${structureName(missing)}` : out.state === 'full' ? `Max ${cap}` : '';
+  out.note = out.state === 'locked' ? (missing === UPGRADE ? 'Needs an upgraded Mule' : `Needs ${structureName(missing)}`) : out.state === 'full' ? `Max ${cap}` : '';
   return out;
 }
 

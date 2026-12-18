@@ -34,7 +34,7 @@ const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0 }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 }));
 }
 
 /** `side` is about to take `amount` off the health of `victim` (a unit or a building). */
@@ -61,6 +61,7 @@ export function tallyStep(match, from) {
   for (let i = from; i < events.length; i++) {
     const e = events[i];
     if (e.type === 'shot') {
+      if (e.aa) continue; // a Mantis rocket (issue #246) is no shot at a target: `stopped` counts what it destroyed
       const s = sideOf(match, e.id);
       if (isSide(s)) stats[s].shots++;
     } else if (e.type === 'hit' && !e.splash) { // a splash hit is no shell's own target

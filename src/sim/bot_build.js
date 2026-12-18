@@ -2,14 +2,13 @@
 // sides. Pure and deterministic (no randomness). Each kind has places it likes (PLACES), in metres ahead of the HQ and to its right as it looks at the
 // enemy; the site is the free point of a lattice nearest to one of them: canPlace without the 'cut' check, then at most FULL_CHECKS times in full.
 // So the cables are short and mostly free, the Mules lose no time on the road, and one launcher and one muster guard all of it.
-//   'behind'  the Workshop, the Tank Works and the Plant: beside and behind the HQ, never nearer to the enemy's start point than it
+//   'behind'  the Workshop, the Tank Works, the Plant and the repair bay: beside and behind the HQ, never nearer to the enemy's start point than it
 //   'front'   the turrets: before the base, one to each side of the way in, high ground first
 // With no such place it takes one anywhere round the HQ, on the looser ground a player may build on.
 // The HQ goes near the start point (hqSite), its front towards the enemy. What is built when: bot_base.js and the model.
 
 import { sampleHeight } from '../world/level.js';
 import { speedAt } from '../world/navgrid.js';
-import { doorIndex, doorPlane } from './doors.js';
 import { baseOf } from './match.js';
 import { plannedOf } from './jobs.js';
 import { canPlace, footprint, frontDir, hqOf } from './structures.js';
@@ -23,6 +22,7 @@ const PLACES = { // [metres ahead of the HQ, metres to its right]; a kind withou
   workshop: [[-8, 32]],
   tankWorks: [[-8, -32]],
   plant: [[-26, 0]],
+  repairBay: [[-4, 20], [-4, -20]], // issue #242: beside the HQ, its lane along the front, so the hurt come in from the base side and leave towards the front
   turret: [[28, 14], [28, -14]],
 };
 
@@ -64,9 +64,11 @@ export function pickSite(match, side, kind, prefer = 'behind', skip = () => fals
   return firstFit(match, side, kind, sites, dir, { strict: true }, skip) ?? firstFit(match, side, kind, rest, dir, {}, skip);
 }
 
-/** Whether a hurt unit gets in and out of the repair door of an HQ at `p` with front `dir`: the ground before it and to both sides is drivable. */
+const SIDE = { u: -3, v: -7.6 }; // metres in an HQ's frame: the middle of its yard-side wall (where the repair door was before issue #242)
+/** Whether the ground beside the yard-side wall of an HQ at `p` with front `dir` is drivable: units gather there and pass round it (the HQ keeps the place it had). */
 function doorFree(match, p, dir) {
-  const d = doorPlane({ kind: 'hq', ...footprint(match.level, 'hq', p.x, p.z, dir) }, doorIndex('hq', 'repair'));
+  const f = footprint(match.level, 'hq', p.x, p.z, dir), c = Math.cos(f.heading), s = Math.sin(f.heading), a = f.heading - Math.PI / 2;
+  const d = { x: f.x + c * SIDE.u - s * SIDE.v, z: f.z + s * SIDE.u + c * SIDE.v, nx: Math.cos(a), nz: Math.sin(a), tx: -Math.sin(a), tz: Math.cos(a) };
   return [[4, 0], [5, 5], [6, -5]].every(([out, off]) => speedAt(match.nav, d.x + d.nx * out + d.tx * off, d.z + d.nz * out + d.tz * off) > 0);
 }
 

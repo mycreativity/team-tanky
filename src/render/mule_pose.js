@@ -41,8 +41,8 @@ export function muleInput(u, out = {}) {
   return out;
 }
 
-/** True when an upgraded Mule (#242): its up_* pieces are drawn. */
-export const isUpgraded = (u) => (u?.level ?? 1) > 1;
+/** True when an upgraded Mule (#242; the sim's `upgraded`, repair.js, on the wire as the tank tuple's last field): its up_* pieces are drawn. `level` 2 is the older stand-in. */
+export const isUpgraded = (u) => !!u?.upgraded || (u?.level ?? 1) > 1;
 
 /** A Mule's pose, at rest. */
 export function createMulePose() {
