@@ -1,0 +1,6 @@
+# The tracked annex's lights (#295), near: node lights, shown only with power (a dark pane lies behind each in ext_tracked_base). The
+# monitor's glass and the back windows face the player, who looks from behind; a lamp under the lintel. The green working lamp is drawn by
+# the game (signal_lamps.js) over its glass in the base.
+p5_mon_panes = [box(7.7, 0.04, 0.3, at=(-0.3, y, 5.56)) for y in [-1.2, 1.2]] + [box(0.04, 1.8, 0.3, at=(-4.65, 0, 5.56))] | mat("p5_lit", color=(1.0, 0.86, 0.55))
+p5_win_panes = [box(0.04, 1.28, 0.68, at=(-4.92, y, 3.7)) for y in [-1.9, 0, 1.9]] | mat("p5_lit", color=(1.0, 0.86, 0.55))
+p5_lamps = [box(0.06, 0.4, 0.03, at=(4.95, y, 4.71)) for y in [-1.6, 1.6]] | mat("p5_lit", color=(1.0, 0.86, 0.55))

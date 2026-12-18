@@ -1,7 +1,8 @@
-"""The base's buildings made of Sculta parts: the Tank Works and the Plant (#240), the HQ and the Workshop (#241), from their parts to the game's files.
+"""The base's buildings made of Sculta parts: the Tank Works and the Plant (#240), the HQ and the Workshop (#241), the HQ's two annexes (#295:
+ext_wheeled, ext_tracked), from their parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/power_buildings.py -- \\
-        [--only tank_works|plant|base_hq] [--ruins] [--no-render] [--save-blend shots/blend/<id>/NN-<step>.blend]
+        [--only tank_works|plant|base_hq|ext_wheeled,ext_tracked] [--ruins] [--no-render] [--save-blend shots/blend/<id>/NN-<step>.blend]
 
 Sculta makes the shapes: one file per node and per level, tools/sculta/buildings/<id>/lod<N>/<id>_<node>.sculta (lod2 and lod3:
 <id>_<node>_lod<N>), at the node's own origin. This script adds what Sculta cannot: _PART per vertex (from the material's name,
@@ -51,24 +52,34 @@ FLOOR, FOOT_DROP = bk.FLOOR, bk.FOOT_DROP
 P_PAINT, P_GROUND, P_METAL, P_FLAG, P_MARKED = 0, 1, 5, 6, paint_mask.MARKED_PART
 NONE_G, LINE_G, RIM_G, SLAT_G, SIGN_G = bk.NONE_G, bk.LINE_G, bk.RIM_G, bk.SLAT_G, bk.SIGN_G
 
-RUIN_LIMITS = {"tank_works": {1: 2200, 3: 520}, "plant": {1: 2000, 3: 520}, "base_hq": {1: 2300, 3: 416}, "workshop": {1: 2300, 3: 460}}  # #255: near under a third of lod1, far about half of lod3
+RUIN_LIMITS = {"tank_works": {1: 2200, 3: 520}, "plant": {1: 2000, 3: 520}, "base_hq": {1: 2300, 3: 416}, "workshop": {1: 2300, 3: 460},
+               "ext_wheeled": {1: 480, 3: 160}, "ext_tracked": {1: 480, 3: 160}}  # #255: near under a third of lod1, far about half of lod3
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "buildings")
-LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0), "base_hq": (12.0, 16.0), "workshop": (14.0, 12.0)}  # the footprints (the spec)
-LIMITS = {m: (*near, mf.lod3_limit(mf.BUILDINGS, m)) for m, near in {"tank_works": (7000, 2500), "plant": (6000, 2500), "base_hq": (8000, 3000), "workshop": (7800, 2500)}.items()}  # triangles: lod1, lod2, lod3 (the spec)
+LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0), "base_hq": (12.0, 16.0), "workshop": (14.0, 12.0), "ext_wheeled": (10.0, 8.0), "ext_tracked": (10.0, 8.0)}
+# The HQ's annexes (#295): built onto the HQ's side walls, one long side (y = +4 or -4) against the HQ, so that side is plain; no flag (the HQ has one)
+ANNEXES = ("ext_wheeled", "ext_tracked")  # the footprints (the spec)
+LIMITS = {m: (*near, mf.lod3_limit(mf.BUILDINGS, m)) for m, near in {"tank_works": (7000, 2500), "plant": (6000, 2500), "base_hq": (8000, 3000), "workshop": (7800, 2500), "ext_wheeled": (5000, 2000), "ext_tracked": (5000, 2000)}.items()}  # triangles: lod1, lod2, lod3 (the spec)
 NODES = {"tank_works": ["base", "crane_bridge", "crane_trolley", "lights"], "plant": ["base", "lights"],
          "base_hq": ["base", "gantry", "radar", "new_mule", "lights", "opening_repair"],
-         "workshop": ["base", "lvl2", "crane_arm", "lights", "lights_lvl2", "opening_repair"]}  # the Sculta nodes
+         "workshop": ["base", "lvl2", "crane_arm", "lights", "lights_lvl2", "opening_repair"], "ext_wheeled": ["base", "lights"], "ext_tracked": ["base", "lights"]}  # the Sculta nodes
 LOD2_NODES = {"base_hq": ["base", "gantry", "radar", "new_mule", "lights"]}  # where they differ from NODES
-LOD3_NODES = {"tank_works": ["base", "lights"], "plant": ["base", "lights"], "base_hq": LOD2_NODES["base_hq"], "workshop": NODES["workshop"]}  # the Tank Works' far crane stands still in its base
+LOD3_NODES = {"tank_works": ["base", "lights"], "plant": ["base", "lights"], "base_hq": LOD2_NODES["base_hq"], "workshop": NODES["workshop"], "ext_wheeled": ["base", "lights"], "ext_tracked": ["base", "lights"]}  # the Tank Works' far crane stands still in its base
 PIVOTS = {"crane_bridge": Vector((3.0, -4.0, 6.74)), "crane_trolley": Vector((3.0, -4.0, 7.5)),
           "gantry": Vector((-2.7, 4.8, FLOOR)), "radar": Vector((-3.0, -4.9, 12.4)), "crane_arm": Vector((-6.3, -5.5, 8.4))}  # at rest, in the building
 # per model, name: (the axis it faces, {w, h} of the leaf, the middle of its top edge, the levels that have it)
 DOORS = {"tank_works": {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLOOR + 4.6)), (1, 2)), "door_repair": ("y", bk.REPAIR_DOOR, Vector((-2.0, 6.0, FLOOR + 4.6)), (1, 2))},
          "base_hq": {"door_build": ("x", {"w": 4.6, "h": 4.56}, Vector((0.45, 4.9, 4.68)), (1,)), "door_salvage": ("-y", {"w": 4.0, "h": 4.4}, Vector((-3.4, -7.73, FLOOR + 4.4)), (1,)),
                      "door_repair": ("y", {"w": 4.0, "h": 4.4}, Vector((-3.0, 7.72, FLOOR + 4.4)), (1,))},
-         "workshop": {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLOOR + 4.6)), (1, 2)), "door_repair": ("y", bk.REPAIR_DOOR, Vector((-2.0, 6.1, FLOOR + 4.6)), (1, 2))}}
+         "workshop": {"door_build": ("x", bk.BUILD_DOOR, Vector((7.1, 2.0, FLOOR + 4.6)), (1, 2)), "door_repair": ("y", bk.REPAIR_DOOR, Vector((-2.0, 6.1, FLOOR + 4.6)), (1, 2))},
+         "ext_wheeled": {"door_build": ("x", {"w": 5.0, "h": 4.2}, Vector((4.78, 0.0, FLOOR + 4.2)), (1, 2))},  # lod3 shows it closed in its base
+         "ext_tracked": {"door_build": ("x", {"w": 5.0, "h": 4.6}, Vector((4.75, 0.0, FLOOR + 4.6)), (1, 2))}}
 MASK_SIZE = 1024
+MASK_SIZES = {m: 512 for m in ANNEXES}  # a small building's mask (the skill build-units); the others 1024
+
+
+def mask_size(model):
+    return MASK_SIZES.get(model, MASK_SIZE)
 LEVEL2_NODES, LEVEL2_LIMIT = {"workshop": ("lvl2", "crane_arm", "lights_lvl2")}, 1800  # the near Workshop: level 1 6000 + level 2 1800 (the spec)
 # the flag: the pole's foot (x, y, z), its top, the cloth (length, height); it flies along -y or +y, square to the player's view from behind
 FLAGS = {"tank_works": {"foot": (2.2, 5.6, 8.5), "top": 12.6, "cloth": (4.0, 2.5), "dir": -1}, "plant": {"foot": (-4.75, 4.75, 0.1), "top": 9.6, "cloth": (3.6, 2.3), "dir": -1},
@@ -157,6 +168,8 @@ cull_buried = paint_mask.cull_buried
 def plinth(g, model, lod):
     """The slab on sloped earth sides reaching below the floor, as the Workshop's (buildings.py plinth), for this footprint."""
     hx, hy = LENGTH_WIDTH[model][0] / 2, LENGTH_WIDTH[model][1] / 2
+    if model in ANNEXES:  # its lip ends on the footprint's long sides, where it meets the HQ's slab (no overlap to flicker)
+        hy -= 0.06
     r, k = (0.3, 2) if lod == 1 else (0.0, 1)
     bk.block(g, [(-FOOT_DROP, hx + 0.9, hy + 0.9, 0, 0), (-0.1, hx + 0.06, hy + 0.06, 0, 0)], P_GROUND, bk.concrete(bk.EARTH, 0.6), r, k, close_ends=False)
     rings = [(-0.1, hx + 0.06, hy + 0.06, 0, 0), (FLOOR - 0.05, hx + 0.06, hy + 0.06, 0, 0), (FLOOR, hx, hy, 0, 0)]
@@ -399,7 +412,26 @@ def _workshop_marks(p, n, part, texel):
     return _concrete_joints(along, z, texel) if abs(n.z) < 0.3 and z < 1.12 else NONE_G
 
 
-_MARKS_OF = {"workshop": _workshop_marks, "tank_works": _tank_works_marks, "plant": _plant_marks, "base_hq": _hq_marks}
+def _annex_marks(model):
+    """An annex's G (#295): the door's ribs, the sheet walls' seams, the roof's corrugation, the concrete's joints, the louvres."""
+    def marks(p, n, part, texel):
+        x, y, z = p.x, p.y, p.z
+        along = x if abs(n.y) > abs(n.x) else y
+        if part == P_PAINT:
+            if _in_door(model, p, n):
+                return _door_ribs(z)
+            return _wall_marks(along, z, 4.8, texel) if abs(n.z) < 0.3 else NONE_G
+        if part != P_MARKED:
+            return NONE_G
+        if n.z > 0.3 and z > 4.4:  # the roofs: a standing seam every 0.9 m along, faint corrugation between
+            return LINE_G if _grid(x, 0.9, texel, 0.025) else (112 if texel < 0.08 and _grid(x, 0.225, texel, 0.012) else NONE_G)
+        if abs(n.z) < 0.3 and n.x < -0.9 and x < -4.8 and ((model == "ext_wheeled" and abs(y + 1.8) < 0.65) or (model == "ext_tracked" and 1.3 < abs(y) < 2.5)) and z < 2.6:
+            return _louvres(z)  # the air unit, the louvres
+        return _concrete_joints(along, z, texel) if abs(n.z) < 0.3 and z < 1.6 else NONE_G
+    return marks
+
+
+_MARKS_OF = {"workshop": _workshop_marks, "tank_works": _tank_works_marks, "plant": _plant_marks, "base_hq": _hq_marks, **{m: _annex_marks(m) for m in ANNEXES}}
 MODELS = list(NODES)
 paint_mask.NO_CAMO.update(MODELS)
 paint_mask.MARKS.update(_MARKS_OF)
@@ -443,7 +475,8 @@ def build(model, lod):
         pivot = PIVOTS.get(node, Vector((0, 0, 0)))
         if node == "base":
             plinth(g, model, lod)
-            flag_pole(g, model, lod)
+            if model in FLAGS:
+                flag_pole(g, model, lod)
         place(g, model, node, lod, pivot)
         if not node.startswith("lights"):
             cull_buried(g)
@@ -465,7 +498,8 @@ def build(model, lod):
     if model == "base_hq":
         out["launcher"] = (hqk.launcher(lod > 1), Vector(hqk.LAUNCHER))
         out["launcher_head"] = (hqk.launcher_head(lod > 1), Vector(hqk.LAUNCHER) + Vector((0, 0, hqk.TRUNNION)))
-    out["flag"] = flag(model, lod)
+    if model in FLAGS:
+        out["flag"] = flag(model, lod)
     geos = [g for g, _ in out.values()]
     kit.finalize(geos, FLOOR, 2.0)
     for g in geos:
@@ -477,7 +511,7 @@ def built(model, lod):
     """build(), once; every level is unwrapped into its own region of the one mask (paint_mask.level_regions: lod1 the top three quarters, lod2
     and lod3 each half of the bottom quarter)."""
     if not _BUILT.get(model):
-        s = MASK_SIZE
+        s = mask_size(model)
         region = dict(enumerate(paint_mask.level_regions(s, lod3=True), 1))
         _BUILT[model] = {}
         for n in levels():
@@ -490,6 +524,7 @@ def built(model, lod):
 
 def bake(model):
     geos = {n: [g for node, (g, _) in built(model, n).items() if node != "flag"] for n in levels()}
+    MASK_SIZE = mask_size(model)
     img = [paint_mask.EMPTY] * (MASK_SIZE * MASK_SIZE)
     path = mf.mask_png(mf.BUILDINGS, model, 1)
     # one _raster per level (each level has its own metres a texel), then bake_mask's own last steps
@@ -606,7 +641,7 @@ def verify(models):
     for model in models:
         for n in levels():
             info = kit.inspect_glb(glb(model, n))
-            want = set(nodes_of(model, n)) | {"flag"} | set(doors_of(model, n)) | ({"launcher", "launcher_head"} if model == "base_hq" else set())
+            want = set(nodes_of(model, n)) | ({"flag"} if model in FLAGS else set()) | set(doors_of(model, n)) | ({"launcher", "launcher_head"} if model == "base_hq" else set())
             problems = []
             if set(info["meshes"]) != want:
                 problems.append("meshes %s" % sorted(info["meshes"]))
