@@ -131,6 +131,7 @@ import { buildMule, muleGeometries, muleParts, poseMule, showUpgrade } from './m
 import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, rigWreckMoved, stepRig } from './unit_rigs.js';
 import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { buildUav, poseUav, uavGeometries, uavParts } from './uav_view.js';
+import { buildJammer, jammerGeometries, jammerParts, poseJammer, poseJammerWreck } from './jammer_view.js';
 import { WRECK_ABOARD, WRECK_UNFOLD as UAV_WRECK_UNFOLD } from './uav_pose.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
@@ -384,6 +385,8 @@ function tankParts(model, jib = false, kind = null) {
     const hull = model.parts.find((p) => p.name === 'hull');
     return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], mule: null, uav };
   }
+  const jammer = jammerParts(model); // the Bat (#264): its two masts with their lean hinges and coils, posed by jammer_view.js; vent and aerial are in its hull
+  if (jammer) return { hull: jammer.hull, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], mule: null, jammer };
   const rig = RIG_KINDS.has(kind) ? rigParts(model, kind) : null; // the Heron's and the Rhino's gun, barrel and hull pieces on their own (unit_rigs.js)
   const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, at: new THREE.Vector3().setFromMatrixPosition(p.matrix) })); // the Scorpion's (story 01)
   const find = (n) => model.parts.find((p) => p.name === n);
@@ -1445,6 +1448,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (parts.rig) list.push(...rigGeometries(parts.rig));
     if (parts.aa) list.push(...airDefenceGeometries(parts.aa));
     if (parts.uav) list.push(...uavGeometries(parts.uav));
+    if (parts.jammer) list.push(...jammerGeometries(parts.jammer));
     return list;
   }
   /** The material and pools of a kit's kind, side and look (made once). */
@@ -1542,7 +1546,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const pivots = [];
     const meshes = [];
     const levels = [];
-    const jibs = [], hooks = [], pods = [], legs = [], mules = [], rigs = [], aa = [], arms = [], uavs = [];
+    const jibs = [], hooks = [], pods = [], legs = [], mules = [], rigs = [], aa = [], arms = [], uavs = [], jammers = [];
     for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
@@ -1585,6 +1589,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (parts.rig) rigs.push(buildRig(parts.rig, hull, top, nodes, hiddenMaterial));
       if (parts.aa) aa.push(buildAirDefence(parts.aa, hull, nodes, hiddenMaterial));
       if (parts.uav) uavs.push(buildUav(parts.uav, hull, nodes, hiddenMaterial));
+      if (parts.jammer) jammers.push(buildJammer(parts.jammer, hull, nodes, hiddenMaterial));
       meshes.push(...nodes);
       if (top) pivots.push(top);
       lod.add(hull);
@@ -1593,7 +1598,9 @@ export function createTankView(stage, level, models, opts = {}) {
     if (mules.length) showUpgrade(mules, isUpgraded(unit));
     lod.updateMatrixWorld(true);
     if (!kit.bounds) { // the kind's bounding sphere in the hull's frame, wide enough for the turret, jib, pod and legs to turn
+      if (jammers.length) { poseJammer({ jammers: [jammers[0]] }, 1); lod.updateMatrixWorld(true); } // the Bat: wide enough for the raised masts (10.6 m high, 8.75 m across)
       const box = new THREE.Box3().setFromObject(lod.children[0]);
+      if (jammers.length) { poseJammer({ jammers: [jammers[0]] }, 0); lod.updateMatrixWorld(true); box.union(new THREE.Box3().setFromObject(lod.children[0])); }
       kit.bounds = box.getBoundingSphere(new THREE.Sphere());
       kit.bounds.radius += 1.5; // (the Mule's arms reach 2 m out over the side: within it, its crane makes the sphere)
       const rig = kit.levels[0].rig;
@@ -1603,7 +1610,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, mules, rigs, rig: rigs.length && !burnt ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, mules, rigs, rig: rigs.length && !burnt ? createRigState() : null, aa, arms, launchAt: -Infinity, uavs, jammers, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
@@ -1680,6 +1687,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       if (t.uavs.length && poseUav(t, unfoldOf(u), u.aboard)) working = true; // the Kestrel (#263): its banks and the drones still in them
+      if (t.jammers.length && poseJammer(t, unfoldOf(u))) working = true; // the Bat (#264): its masts rise and lean
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       if (t.mules.length && !t.mulePose.rest) {
         working = true;
@@ -1930,6 +1938,7 @@ export function createTankView(stage, level, models, opts = {}) {
     for (const p of t.pivots) { p.rotation.set(wreckSign(w.id, 11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
     if (t.arms.length) { poseAtgm(t, WRECK_UNFOLD, 0); for (const p of t.pivots) p.rotation.x = wreckSign(w.id, 11) * WRECK.turretTilt; } // a Viper's wreck: the arm half up (#262)
     if (t.uavs.length) poseUav(t, UAV_WRECK_UNFOLD, WRECK_ABOARD); // a Kestrel's wreck: the banks half open, two burnt drones left (#263)
+    if (t.jammers.length) poseJammerWreck(t); // a Bat's wreck: one mast up and leaning, the other folded (#264)
     t.lod.updateMatrixWorld(true);
     t.drawn.set(pose.x, pose.y, pose.z);
     t.heading = pose.heading;
