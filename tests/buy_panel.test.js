@@ -59,3 +59,18 @@ test('the salvage button: ready at its price, short below with a fill, full at t
   assert.equal(buyStateInto(c / 2, 2, 'salvage', out).fill, 0.5);
   assert.equal(buyStateInto(c, RULES.unitCap, 'salvage', out).state, 'full');
 });
+
+test('#271: a building menu shows only the loadout kinds it makes (the Mule always); without a loadout every kind it makes, as before', async () => {
+  const { tileShown, PRODUCERS } = await import('../src/ui/buy_panel.js');
+  const loadout = ['buggy', 'light', 'artillery', 'heavy']; // J04b's units that the game has (the Rhino is still to come)
+  for (const open of PRODUCERS) {
+    for (const kind of BUY_KINDS) {
+      assert.equal(tileShown(kind, open), KINDS[kind].buyAt === open, `${kind} in ${open} without a loadout`);
+      assert.equal(tileShown(kind, open, loadout), KINDS[kind].buyAt === open && (loadout.includes(kind) || !KINDS[kind].level), `${kind} in ${open} with J04b`);
+    }
+  }
+  assert.equal(tileShown('salvage', KINDS.salvage.buyAt, []), true, 'the Mule comes along with any loadout, also an empty one');
+  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'workshop', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'workshop' && k !== 'mortar'), 'J08d: no Beetle');
+  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'tankWorks', loadout)), ['heavy'], 'no Lynx');
+  assert.equal(tileShown('light', 'mule', loadout), false, 'menus that are no building show no unit');
+});

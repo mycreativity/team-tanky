@@ -66,7 +66,8 @@
 // Workshop, the Tank Works, the Plant and a turret after a raid, in that order, what waits or fell, cut cables and a second way for the power. What it saves
 // for is in the model's facts as owed, so the model spends the rest on units. Where things stand: bot_build.js.
 // With the model (not with an injected policy, the teacher) three more rules hold:
-//   - its first OPENING fighting units are Jackals (the model would buy Beetles, and nothing happens for minutes);
+//   - its first OPENING fighting units are Jackals (the model would buy Beetles, and nothing happens for minutes); with a loadout without the
+//     Jackal (issue #271) the cheapest fighting unit of the loadout it can make;
 //   - it strikes as soon as forceAt(now) units fight, and not with fewer: raids of two first, then larger ones;
 //   - where the model waits with more than SPARE in hand, a unit is bought (spareBuy);
 // and for both: FLANK_SHARE of the strikes drive round the middle (pickVia), else the two armies only ever meet there. A strike takes the enemy Plant first
@@ -122,6 +123,7 @@ import { RULES, pushOf, topSpeedOf, weightOf } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
+import { allows } from './loadout.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, canMake, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { hqSite, pickSite } from './bot_build.js';
@@ -157,6 +159,7 @@ const FORCE = [2, 6], FORCE_AT = [240, 450]; // fighting units it strikes with b
 const forceAt = (now) => Math.round(FORCE[0] + (FORCE[1] - FORCE[0]) * Math.max(0, Math.min(1, (now - FORCE_AT[0]) / (FORCE_AT[1] - FORCE_AT[0]))));
 const STRIKE_LEFT = 2; // a strike ends with fewer of its units left
 const SPARE = 150000; // money it does not leave idle (spareBuy)
+const BUY_OF = Object.fromEntries(Object.entries(BUY_KIND).map(([a, k]) => [k, ACTION[a]])); // unit kind -> its buy action (issue #271: spareBuy within a loadout)
 const FLANK_SHARE = 0.67, FLANK_OFF = 0.33; // share of its strikes that go round the middle, and how far beside it (of the metres between the start points)
 const BISON_EVERY = 3; // Lynxes for each Bison it buys with idle money
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
@@ -441,7 +444,10 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       if (!policy && strong && mask[ACTION.attack_enemy]) a = ACTION.attack_enemy;
       else if (!policy && a === ACTION.wait && f.money - f.owed >= SPARE) a = spareBuy(f, mask) ?? a;
       const postures = [ACTION.attack_enemy, ACTION.defend_base, ACTION.scout];
-      if (!policy && now < OPENING_FOR && !postures.includes(a) && f.combat + f.pending < OPENING && canMake(f, 'light')) a = mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
+      if (!policy && now < OPENING_FOR && !postures.includes(a) && f.combat + f.pending < OPENING) {
+        if (canMake(f, 'light') && allows(f.loadout, 'light')) a = mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
+        else if (f.loadout && !allows(f.loadout, 'light')) { const o = openingBuy(f); if (o !== null) a = mask[o] ? o : ACTION.wait; } // issue #271: no Jackal in the loadout
+      }
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
@@ -835,13 +841,29 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       noArtillery: !artillery, artyReady: ready.length, artyGroup: ready.some((r) => r.group),
       mortars: ownedCount(match, side, 'mortar'), // issue #139: own Beetles live or queued (own_mortar)
       lynxes: ownedCount(match, side, 'lynx'), // issue #140: own Lynxes live or queued (own_lynx)
+      loadout: match.loadouts?.[side] ?? null, // issue #271: the units it may buy (createMatch `loadouts`; null: every unit); bot_brain.js maskOf keeps to it
     };
   }
 
-  /** What idle money buys: a Lynx, after BISON_EVERY of them a Bison (it waits for its price), without a Tank Works a Jackal; null: nothing now. */
+  /**
+   * What idle money buys: a Lynx, after BISON_EVERY of them a Bison (it waits for its price), without a Tank Works a Jackal; null: nothing now.
+   * Issue #271: with a loadout the Bison only when it is in it; with neither a Lynx nor a Jackal to buy, the first unit of the loadout it can buy
+   * now (the scout last), else the Workshop's level 2 when the loadout has a unit made there.
+   */
   function spareBuy(f, mask) {
-    if (canMake(f, 'heavy') && (f.own.heavy ?? 0) * BISON_EVERY < f.lynxes) return mask[ACTION.buy_heavy] ? ACTION.buy_heavy : null;
-    return [ACTION.buy_lynx, ACTION.buy_light].find((k) => mask[k]) ?? null;
+    if (canMake(f, 'heavy') && allows(f.loadout, 'heavy') && (f.own.heavy ?? 0) * BISON_EVERY < f.lynxes) return mask[ACTION.buy_heavy] ? ACTION.buy_heavy : null;
+    const pick = [ACTION.buy_lynx, ACTION.buy_light].find((k) => mask[k]);
+    if (pick !== undefined || !f.loadout) return pick ?? null;
+    const buys = [...f.loadout].sort((a, b) => (a === 'buggy') - (b === 'buggy')).map((k) => BUY_OF[k]).filter((k) => k !== undefined && mask[k]);
+    if (buys.length) return buys[0];
+    return mask[ACTION.upgrade_workshop] && f.ws?.level === 1 ? ACTION.upgrade_workshop : null;
+  }
+
+  /** Issue #271: the opening's unit for a loadout without the Jackal: the cheapest fighting unit of it (not the scout) a finished building makes now; its buy action, or null. */
+  function openingBuy(f) {
+    let best = null;
+    for (const k of f.loadout) if (k !== 'buggy' && BUY_OF[k] !== undefined && canMake(f, k) && !(k === 'artillery' && f.noArtillery) && (best === null || RULES.cost[k] < RULES.cost[best])) best = k;
+    return best === null ? null : BUY_OF[best];
   }
 
   /** Carries out macro action `a` (ACTIONS): returns its order, or null (a posture or a scout send needs none; no site found). */

@@ -4,3 +4,18 @@
 .stage-unit { position: absolute; left: 50%; bottom: 16%; width: 26%; translate: -50% 0; filter: var(--tile-picture); }
 .stage-still[data-frame="dim"]::after { content: ""; position: absolute; inset: 0; background: var(--j-screen-shade); }
 .stage-still[data-frame="dim"] .stage-unit { display: none; }
+
+/* The live hangar (stage/hangar.js, #272): the canvas (#view) draws it; here only the picture until the first frame and the design's
+   shade over the stage per frame (measured: the screens over their clean pictures, art/brand-v2/screens against art/brand-v2/img). */
+.stage-live { position: absolute; inset: 0; pointer-events: none; }
+.stage-live .stage-hangar { position: absolute; inset: 0; object-position: 100% 0; }
+.stage-shade { position: absolute; inset: 0; background: var(--j-stage-hub); transition: background var(--j-move); }
+.stage-live[data-frame="unit"] .stage-shade, .stage-live[data-frame="first"] .stage-shade { background: var(--j-stage-unit); }
+.stage-live[data-frame="look"] .stage-shade { background: var(--j-stage-look); }
+.stage-live[data-frame="dim"] .stage-shade { background: var(--j-screen-shade); }
+/* the flag and the first look (#273): the placeholder's stand-in for the live cloth and the framing of J02b */
+.stage-flag { position: absolute; left: 12%; top: 0; width: 15.3%; aspect-ratio: 1.29; display: grid; place-items: center; background: var(--j-flag); border-radius: 0 0 var(--radius-xs) var(--radius-xs); box-shadow: var(--shadow-sticker); }
+.stage-flag[hidden], .stage-still[data-frame="dim"] .stage-flag { display: none; }
+.stage-sticker { width: 70%; }
+.stage-still[data-frame="first"] .stage-hangar { scale: 1.32; transform-origin: 36% 68%; }
+.stage-still[data-frame="first"] .stage-unit { left: 36%; bottom: 20%; width: 36%; }

@@ -27,15 +27,22 @@ function el(tag, className, text) {
   return e;
 }
 
+/** J08h: the Developer row exists in a test build only: with ?debug, or on a device that asked for it (localStorage 'tanky.dev' = '1'). */
+export function developerVisible(params, { storage = globalThis.localStorage } = {}) {
+  let asked = false;
+  try { asked = storage?.getItem('tanky.dev') === '1'; } catch { /* private mode */ }
+  return params.has('debug') || asked;
+}
+
 /**
  * @param {{
  *   settings: {getSetting(k): any, setSetting(k, v): any, onSettingChange(fn): any},
  *   preset: {name: string, source: string},
  *   onPreset: (choice: string) => void,   // 'auto' | 'high' | 'medium' | 'low'; the page reloads
- *   onDeveloper: () => void, developerOpen?: () => boolean,
+ *   onDeveloper: () => void, developerOpen?: () => boolean, developer?: boolean, // developer false: no Developer row (the live game)
  * }} opts
  */
-export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, developerOpen = () => false }) {
+export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, developerOpen = () => false, developer: withDeveloper = true }) {
   const root = el('div');
   root.id = 'settings-sheet';
   root.hidden = true;
@@ -148,6 +155,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   const developerState = el('span', 'sheet-value');
   developer.append(el('span', 'sheet-label', 'Developer'), developerState);
   developer.addEventListener('click', () => { api.close(); onDeveloper(); });
+  developer.hidden = !withDeveloper;
   rows.append(developer);
 
   const openers = [];

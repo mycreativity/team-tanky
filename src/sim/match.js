@@ -124,6 +124,7 @@ import { updatePower } from './power.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
 import { relabelRegions } from '../world/navgrid.js';
 import { isAir, orderBuyAir, orderFly, stepAir, stepAirbases } from './air.js';
+import { allows, normalLoadout } from './loadout.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 export { orderUpgrade } from './structures.js';
@@ -170,7 +171,7 @@ function addScrap(match) {
  * tests of driving alone); the game always fights. `scrap: false` leaves the level's neutral scrap (level.scrap) out. `trial: true` (the ?sandbox page only, never
  * the server) sells the kinds on trial: the Dragonfly and its Airbase (issue #265, air.js); without it both are refused ('kind').
  */
-export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, scrap = true, trial = false } = {}) {
+export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, scrap = true, trial = false, loadouts = null } = {}) {
   const match = {
     level, nav, mode, combat, seed, time: 0,
     trial: trial === true, // issue #265: the kinds on trial (the Dragonfly and its Airbase, air.js) are for sale; only the ?sandbox page sets it
@@ -195,6 +196,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   initTrees(match); // the pines the Bison and shells may fell (trees.js)
   relabelRegions(nav); // and the felling kinds' regions
   if (scrap) addScrap(match);
+  match.loadouts = Object.freeze([0, 1].map((side) => normalLoadout(loadouts?.[side]))); // issue #271: per side the units it may buy, fixed at the start; null: every unit (loadout.js)
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
     const base = baseOf(level, side);
@@ -354,6 +356,7 @@ function slotsThrough(match, tanks, x, z, facing) {
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
+  if (isKind(kind) && !allows(match.loadouts?.[side], kind)) return { ok: false, reason: 'loadout' }; // issue #271: outside the side's loadout (the Mule always comes along)
   if (!isKind(kind) || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (KINDS[kind].trial && !match.trial) return { ok: false, reason: 'kind' }; // issue #265: not for sale outside the sandbox
   if (isAir(kind)) return orderBuyAir(match, side, null, kind); // at its own Airbase (air.js)

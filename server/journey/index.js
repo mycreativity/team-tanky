@@ -39,18 +39,27 @@ export function addressOf(req) {
 /**
  * `send(conn, message)` as for the lobby, `now()` seconds, `rules()` the published rules {version, diff} or null, `catalog()` the ranks,
  * prices and rewards that count now. `more`: the answers of later parts (ask.js). `battles`: what the battles need of the server
- * (manager.js: createMatch, createBot, rules, level, cap, ...), null for a server without them; `reward`: results.js (#270).
+ * (manager.js: createMatch, createBot, rules, level, cap, ...), null for a server without them; `reward` for a test. `progress` (#270, progress.js createProgress):
+ * the catalog, the rewards of a battle, unit.buy, and the push 'catalog' after a change in /admin; without it the defaults and no rewards.
  */
 export function createJourney({
-  players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = () => catalogOf(), limits, more,
-  battles = null, reward = null,
+  progress = null, players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
+  limits, more, battles = null, reward = progress?.reward ?? null,
 }) {
   const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page}
   const manager = players && battles && createManager({
-    send, log, now, random, ...battles, players, results: createResults(players, { reward }), computers: createComputers(players, { random }),
+    send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
+    results: createResults(players, { reward, finish: progress?.finish }), computers: createComputers(players, { random }),
     push, changed: (id) => pushPlayer(toPlayer(players.read(id))),
   });
-  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...more } });
+  const answer = players && createAnswers({ players, now, random, limits, more: { ...manager?.asks, ...progress?.asks, ...more } });
+  // After a change in /admin: the catalog to every page, and what the new ladder opens to every player online now (the others at their hello).
+  progress?.onChange((c) => {
+    for (const [conn, x] of conns) if (!x.off) send(conn, { type: 'catalog', catalog: c });
+    for (const id of new Set([...conns.values()].filter((x) => !x.off && x.id !== null).map((x) => x.id))) {
+      safely('a new catalog', () => { const out = players.change(id); if (out.changed) pushPlayer(toPlayer(out.player)); });
+    }
+  });
 
   /** The same message to every connection of player `id`, but `except`. */
   function push(id, message, except = null) {

@@ -6,7 +6,8 @@
 
 import { createHints, HINTS } from './hints.js';
 
-const SEEN_KEY = 'tanky.hints.seen';
+export const SEEN_KEY = 'tanky.hints.seen';
+export const HINTS_RESET_EVENT = 'tanky:hints-reset'; // the hangar's "Show hints again" (#274) while this page already has a battle
 const AVOID_PX = 40; // clear space around a selected tank's centre
 
 function readSeen(storage) {
@@ -42,6 +43,7 @@ export function createHintsView({ getSetting, onSettingChange, storage = typeof 
     },
   });
   onSettingChange((key) => { if (key === 'hints') model.refresh(); });
+  addEventListener(HINTS_RESET_EVENT, () => model.reset());
 
   let rect = null; // the bottom position's box, measured when the text changes or the window resizes
   let covered = false;

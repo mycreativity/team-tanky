@@ -21,8 +21,18 @@ export function createActions({ store, link, onError = () => {} }) {
     const id = store.change(apply);
     const answer = await ask(what, args);
     store.settle(id, answer.player ?? null);
-    if (!answer.ok) onError(answer.error, what);
+    if (!answer.ok) {
+      onError(answer.error, what);
+      await resync(answer.error); // saves that overlap: the screen must end up as the server has it, whatever order they answered in
+    }
     return answer;
+  }
+
+  /** The server's player after a failed change (not when there is no connection: nothing could have been applied there that we can ask for). */
+  async function resync(error) {
+    if (error === 'offline' || error === 'maintenance' || error === 'no-player') return;
+    const answer = await ask('player.get', {});
+    if (answer.ok && answer.player) store.setPlayer(answer.player);
   }
 
   async function waiting(name, what, args) {

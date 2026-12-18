@@ -70,7 +70,8 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, match, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    money, rate, structures, felled, result, stats, stamps}
+//    money, rate, structures, felled, result, stats, stamps, loadout?}
+//       `loadout` (#271, journey battles only): the seat's own loadout, the unit kinds it may buy (the Mule always); absent: every unit.
 //       The whole match, for a player: when the match starts, after a reconnect, on a rematch, and
 //       in place of a snap after the connection was backed up. `match` names the match (a random id
 //       per match, server/lobby.js). Its `stamps` hold every track stamp so far (from 0), or (issue #114)
@@ -93,6 +94,7 @@
 //   {type: 'refused', reason, buy}
 //       A buy the match refused: `buy` the kind, `reason` 'money' | 'locked' | 'cap' | 'queue' (orderBuy;
 //       no x or z: there is no point to mark). 'locked': no finished building that makes the kind (the HQ, or a Workshop of its level).
+//       'loadout' (#271): the kind is not in the seat's loadout (full `loadout`).
 //   {type: 'refused', reason, upgrade}
 //       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop', `reason` 'invalid' | 'max' | 'money' (no point either).
 //   {type: 'refused', reason, place, x, z, dir}
@@ -218,8 +220,9 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * server to talk to.
  * 16 (#269): the journey's search and battles; nothing here changed.
  * 17 (base building, #224): versions 10 to 14 together with 15 and 16; a page of 16 would show no HQ, queue, cable or planned place.
+ * 18 (#270): the journey's rewards, unit.buy and the catalog push; nothing here changed.
  */
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -539,6 +542,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match, side),
     stamps: { ...stampsFrom(mem ? mem.tracks : match.tracks, from), log: stampLog(match, side, mem) },
+    ...((side === 0 || side === 1) && match.loadouts?.[side] && { loadout: [...match.loadouts[side]] }), // #271: the seat's own loadout, fixed at the start (none: every unit, as before)
   };
 }
 
