@@ -1,7 +1,7 @@
 // The way from the end of a battle through the result and the rewards (#281). Pure: no DOM; app.js gives it the store, the router and the
 // actions, tests/journey_result.test.js steps it with stand-ins.
 //
-//   J09 (route 'result', a dialog: it also shows over the battle, in .j-over) -> J10 (route 'rewards', a screen over the hangar) -> home
+//   J09 (route 'result', a dialog: it also shows over the battle, in .j-over) -> J10 (route 'rewards', a dialog over the hangar) -> home
 //
 // What it shows comes from store.results: the `result` push at the end of a battle, or welcome.results after a break (the app was closed,
 // the connection was lost). Each result shows once: `result.seen {battle}` goes when the player leaves its J10 (or its J09 when it has no
@@ -75,12 +75,13 @@ export function createResultFlow({
       m.step = 0;
       if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; } // J07 under it (the trip kept it, #279): the hangar first
     }
-    showing = router.open('rewards', { id: r.id, flow: api });
+    showing = router.dialog('rewards', { id: r.id, flow: api }); // over the hangar (#305); it answers when it is closed
     await showing;
     showing = null;
+    check(); // the next result; or, when it was taken away before the player was through, this one again
   }
 
-  /** The player is through with result `id`: seen, here and on the server. `then` 'hangar' | a route to open over the hangar | null (no move). */
+  /** The player is through with result `id`: seen, here and on the server. `then` 'hangar' | a route to open over the hangar | null (no move: the dialog closes itself). */
   function finish(id, then = 'hangar') {
     if (done.has(id)) return;
     done.add(id);

@@ -124,7 +124,7 @@ const COMMANDER_UP = fight('b-commander', 'win', 'buildings', 702, numbers(12400
   { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 4, parts: 1240 }, after: { rp: 2000, rank: 5, parts: 1364 }, ranks: [5], units: ['artillery', 'rhino'], stickers: [], camos: [] });
 const as = (r, over) => freeze({ ...r, ...over });
 const ended = (r, p = COMMANDER) => ({ route: 'hangar', state: online(p, { catalog: RESULT_CATALOG, results: [r] }), over: { route: 'result', params: { id: r.id } } });
-const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'rewards', params: { id: r.id, step, ...params }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
+const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
 const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 4, parts: 602 });
 
 export const STATES = {

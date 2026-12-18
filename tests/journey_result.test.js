@@ -271,7 +271,7 @@ function screen(code, { reduced = false, params = {} } = {}) {
   const store = createStore({ initial: s.state });
   const calls = [];
   const stage = { frame: (f) => calls.push(['frame', f]), show: (k) => calls.push(['show', k]) };
-  const sc = rewards.create({ store, router: { open: async () => true, home: async () => calls.push(['home']) }, stage, actions: {}, battle: () => calls.push(['battle']), params: { ...s.params, ...params } });
+  const sc = rewards.create({ store, router: { open: async () => true }, stage, actions: {}, battle: () => calls.push(['battle']), close: () => calls.push(['close']), params: { ...s.over.params, ...params } });
   sc.mount();
   return { sc, store, calls, plate: () => sc.el.all('parts-number')[0].textContent, done: () => { sc.unmount(); globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; } };
 }
@@ -321,18 +321,29 @@ test('the rewards: a deed\'s J10d shows the look, Later goes on, Show my look op
   n.done();
 });
 
-test('the rewards: Into battle goes home and searches; To the hangar goes home', () => {
-  const t = screen('J10a');
+test('the rewards: Into battle closes the dialog and searches; the X, the backdrop and Back close it alone; the result is seen each time', () => {
+  const seenBy = [];
+  const make = (code) => { const t = screen(code, { params: { flow: { memo: () => null, finish: (id, then) => seenBy.push([id, then]) } } }); return t; };
+  const t = make('J10a');
   assert.equal(t.sc.step, 'done');
-  const [hangar, battle] = t.sc.el.all('plate').filter((p) => p.tag === 'button').slice(-2);
-  battle.listeners.click[0]();
-  assert.deepEqual(t.calls.filter(([k]) => k === 'home' || k === 'battle').map(([k]) => k), ['home', 'battle']);
+  assert.equal(t.sc.el.all('plate').filter((p) => p.tag === 'button').length, 1, 'To the hangar is gone');
+  t.sc.el.all('plate').filter((p) => p.tag === 'button')[0].listeners.click[0]();
+  assert.deepEqual(t.calls.filter(([k]) => k === 'close' || k === 'battle').map(([k]) => k), ['close', 'battle']);
+  assert.deepEqual(seenBy, [['b-win', null]]);
   t.done();
-  const h = screen('J10b');
-  h.sc.el.all('plate').filter((p) => p.tag === 'button').slice(-2)[0].listeners.click[0]();
-  assert.deepEqual(h.calls.map(([k]) => k), ['home']);
-  h.done();
-  void hangar;
+  const x = make('J10b');
+  x.sc.el.all('rw-close')[0].listeners.click[0]();
+  assert.deepEqual(x.calls.map(([k]) => k), ['close']);
+  x.done();
+  const b = make('J10b');
+  b.sc.el.all('rw-backdrop')[0].listeners.click[0]();
+  assert.deepEqual(b.calls.map(([k]) => k), ['close']);
+  b.done();
+  const k = make('J10b');
+  assert.equal(k.sc.keepsBack, true);
+  assert.equal(k.sc.back(), false, 'Back on the buttons: the router closes the dialog');
+  assert.equal(seenBy.length, 4);
+  k.done();
 });
 
 test('opened and closed 20 times, the count running and J09 waiting for its picture: no timer, frame or subscription is left', async () => {
