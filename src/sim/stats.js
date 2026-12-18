@@ -69,7 +69,7 @@ export function tallyStep(match, from) {
       if (isSide(s)) stats[1 - s].hits++;
     } else if (e.type === 'finished' && e.kind === 'workshop' && isSide(e.side)) {
       stats[e.side].workshopAt ??= Math.round(match.time * 10) / 10;
-    } else if (e.type === 'upgraded' && e.level !== 3 && isSide(e.side)) { // level 2 (the Rocket rack, level 3, is not counted here)
+    } else if (e.type === 'upgraded' && e.level !== 3 && (e.kind ?? 'workshop') === 'workshop' && isSide(e.side)) { // the Workshop's level 2 (the Rocket rack, level 3, and the Tank Works' upgrade, #249, are not counted here)
       stats[e.side].workshopL2At ??= Math.round(match.time * 10) / 10;
     } else if (e.type === 'salvaged') {
       if (isSide(e.side)) stats[e.side].salvaged += e.value;

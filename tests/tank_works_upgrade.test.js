@@ -15,6 +15,9 @@ import { decodeFull, encodeFull, parseClientMessage } from '../src/net/protocol.
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { LIMITS } from '../src/sim/rules_limits.js';
 import { EXPLAIN } from '../src/admin/groups.js';
+import { optionButtons } from '../src/ui/options_bar.js';
+import { helpText } from '../src/ui/help.js';
+import { workshopNews } from '../src/ui/moments.js';
 import { giveWorkshop, giveTankWorks } from './helpers/workshop.js';
 import { stepUntil } from './helpers/queue.js';
 import { hqMatch } from './helpers/hq.js';
@@ -122,4 +125,27 @@ test('protocol: the upgrade names its building (absent: the Workshop); the level
   const theirs = decodeFull(wire(encodeFull(m, 1))).structures.find((k) => k.id === tw.id);
   assert.equal(theirs.level, 2, 'the enemy sees its level');
   assert.equal(KINDS.breaker.needLevel, 2);
+});
+
+test('screens: [Upgrade] on a selected level 1 Tank Works (greyed while it runs, gone at level 2), its help text, its own moment; the Workshop\'s stays', () => {
+  const tw = { id: 9, building: true, kind: 'tankWorks', level: 1, built: 1, upgrade: 0, ruin: false };
+  const b = optionButtons([tw]).find((o) => o.id === 'upgradeWorks');
+  assert.ok(b && b.price === RULES.structure.tankWorks.upgradeCost && !b.busy);
+  assert.equal(optionButtons([tw]).some((o) => o.id === 'upgrade'), false, 'not the Workshop\'s button');
+  assert.ok(optionButtons([{ ...tw, upgrade: 0.3 }]).find((o) => o.id === 'upgradeWorks').busy);
+  assert.equal(optionButtons([{ ...tw, level: 2 }]).some((o) => o.id === 'upgradeWorks'), false);
+  assert.equal(optionButtons([{ ...tw, built: 0.5 }]).some((o) => o.id === 'upgradeWorks'), false);
+  assert.equal(optionButtons([{ ...tw, kind: 'workshop' }]).some((o) => o.id === 'upgradeWorks'), false);
+  assert.match(helpText('option:upgradeWorks'), /Tank Works.*Rhino/);
+  assert.match(helpText('structure:tankWorks'), /upgrade it for the Rhino/);
+  assert.equal(workshopNews([{ type: 'upgraded', side: 0, kind: 'tankWorks', level: 2 }], 0), 'tankWorksUpgraded');
+  assert.equal(workshopNews([{ type: 'upgraded', side: 0, kind: 'workshop', level: 2 }], 0), 'workshopUpgraded');
+});
+
+test('stats: the Tank Works\' upgrade is not the Workshop\'s level-2 time', () => {
+  const m = fresh();
+  const tw = giveTankWorks(m, 0);
+  orderUpgrade(m, 0, 'tankWorks');
+  stepUntil(m, () => tw.level === 2, 40);
+  assert.equal(m.stats[0].workshopL2At, null);
 });

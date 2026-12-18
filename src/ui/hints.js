@@ -11,6 +11,7 @@
 //   mule      "Tap your HQ to buy a second Mule"   once a unit is bought, until there are two Mules
 //   plant     "Build a Plant for more power"       when the power of the HQ's network is used up, until a Plant is ordered
 //   scorpion  a Scorpion on its own never fires (it sees 30 m, hits nothing nearer than 40 m): shows while one stands without another unit
+//   works     "Upgrade the Tank Works for the Rhino" while an own finished Tank Works at level 1 is selected, until one is upgraded or upgrading (#249)
 //   noRoute  "No route there"    the first time a red ring appears (event 'refused'); over any other hint
 //   select   until a tank is selected
 //   move     while something is selected, until a move order (an attack order ends it too)
@@ -32,7 +33,7 @@
 import { gradeAt } from '../sim/drive.js';
 import { UNIT_NAMES as U } from './names.js';
 import { RULES } from '../sim/rules.js';
-export const HINT_ORDER = ['noRoute', 'hq', 'workshop', 'pick', 'buy', 'mule', 'plant', 'scorpion', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'salvage', 'tips'];
+export const HINT_ORDER = ['noRoute', 'hq', 'workshop', 'pick', 'buy', 'mule', 'plant', 'scorpion', 'works', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'salvage', 'tips'];
 export const HINTS = {
   noRoute: { text: 'No route there', ms: 4000 },
   hq: { text: 'Place your HQ: tap the HQ tile, it is free', ms: 60000 },
@@ -42,6 +43,7 @@ export const HINTS = {
   mule: { text: `Tap your HQ to buy a second ${U.salvage}`, ms: 45000 },
   plant: { text: 'Power is used up: build a Plant with a Mule', ms: 60000 },
   scorpion: { text: `A ${U.artillery} alone never fires: it sees ${RULES.vision.artillery} m, hits nothing nearer than ${RULES.artillery.minRange} m`, ms: 12000 },
+  works: { text: `Upgrade the Tank Works to build the ${U.breaker}`, ms: 10000 }, // issue #249
   select: { text: 'Tap one of your tanks to select it', ms: 30000 },
   move: { text: 'Tap the ground to send it there', ms: 20000 },
   attack: { text: 'Tap an enemy to attack it', ms: 20000 },
@@ -111,6 +113,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       case 'mule': return !!game && game.hqDone && game.bought && game.mules < 2;
       case 'plant': return !!game && game.powerFull && !game.plant;
       case 'scorpion': return !!game && game.lonelyScorpion;
+      case 'works': return !!game && game.worksSelected && !game.worksUp;
       case 'select': return selected === 0 && (!game || game.fighters > 0);
       case 'move': return selFighters > 0;
       case 'attack': return enemy && selFighters > 0;
@@ -169,6 +172,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
         if (game.bought) markSeen('buy');
         if (game.mules >= 2) markSeen('mule');
         if (game.plant) markSeen('plant');
+        if (game.worksUp) markSeen('works'); // issue #249: done once a Tank Works is upgraded or upgrading
       }
       if (salvager) markSeen('salvage'); // it knows
       if (enemyVisible) enemy = true; // once seen, kept for the match

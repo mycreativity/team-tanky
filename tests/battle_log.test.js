@@ -32,6 +32,7 @@ test('a building destroyed, finished, upgraded; a unit built', () => {
   assert.equal(text({ type: 'finished', id: W, side: 0, kind: 'workshop' }), 'Your Workshop is built');
   assert.equal(text({ type: 'finished', id: W + 1, side: 1, kind: 'gunTurret' }), 'Enemy Badger is built');
   assert.equal(text({ type: 'upgraded', id: W, side: 0, level: 2 }), 'Your Workshop is upgraded to level 2');
+  assert.equal(text({ type: 'upgraded', id: W + 2, side: 1, kind: 'tankWorks', level: 2 }), 'Enemy Tank Works is upgraded to level 2', 'issue #249');
   assert.equal(text({ type: 'built', side: 0, kind: 'artillery', id: 3 }), 'You built a Scorpion');
   assert.equal(text({ type: 'built', side: 1, kind: 'light', id: 3 }), 'Enemy built a Jackal');
 });

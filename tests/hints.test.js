@@ -309,7 +309,24 @@ test('the opening: HQ, Workshop (the Mule first, then the card), buy a unit, a s
   assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2 }, 96), null);
   assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2, powerFull: true }, 112), 'plant');
   assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2, powerFull: true, plant: true }, 128), null);
-  assert.equal(h.remaining(), 1, 'all but the Scorpion\'s are done');
+  assert.equal(h.remaining(), 2, 'all but the Scorpion\'s and the Tank Works upgrade\'s are done');
+});
+
+test('issue #249: a selected level 1 Tank Works gets the upgrade hint, until a Tank Works is upgraded or upgrading; createOpening reads both', () => {
+  const h = createHints({ seen: ['hq', 'workshop', 'pick', 'buy', 'mule', 'plant', 'scorpion', 'select', 'move', 'attack'] });
+  h.start();
+  const game = { hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, mules: 2, fighters: 1, selectedFighters: 0, worksSelected: false, worksUp: false };
+  assert.equal(h.frame(0, 0, false, false, false, 0, game), null, 'not selected: no hint');
+  assert.equal(h.frame(16, 0, false, false, false, 0, { ...game, worksSelected: true }), 'works');
+  assert.match(HINTS.works.text, /Tank Works/);
+  assert.equal(h.frame(32, 0, false, false, false, 0, { ...game, worksSelected: true, worksUp: true }), null, 'upgrading: done');
+  assert.ok(h.seenIds().includes('works'));
+  const o = createOpening();
+  const tw = { id: 7, side: 0, kind: 'tankWorks', built: 1, level: 1, upgrade: 0 };
+  const base = { units: [], structures: [tw], planned: [], side: 0, build: null, selected: (id) => id === 7, hqNet: { made: 0, used: 0 } };
+  assert.deepEqual([o.update(base).worksSelected, o.state.worksUp], [true, false]);
+  assert.deepEqual([o.update({ ...base, structures: [{ ...tw, upgrade: 0.2 }] }).worksSelected, o.state.worksUp], [false, true]);
+  assert.deepEqual([o.update({ ...base, selected: () => false }).worksSelected, o.state.worksUp], [false, false]);
 });
 
 test('a player who jumps ahead never sees the steps he skipped, and they stay seen', () => {

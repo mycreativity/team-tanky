@@ -58,6 +58,7 @@ export const TEXTS = {
     jobNoPower: 'No power for it, money back: {name}', // and one no Plant gives it ('jobEnded')
     cableCut: 'Your cable was cut: tap it to mend',
     workshopUpgraded: 'Workshop upgraded: Scorpion and Mantis ready',
+    tankWorksUpgraded: 'Tank Works upgraded: Rhino ready', // issue #249
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
     hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // story 11: the match goes on while a Workshop or a Tank Works stands
     hqLostOwn: 'Your HQ is destroyed: defend what is left',
@@ -123,7 +124,7 @@ export function workshopNews(events, side) {
     if (e.type === 'destroyed' && e.kind === 'hq' && isSide(side)) return e.side === side ? 'hqLostOwn' : 'hqLostFoe';
     if (e.side !== side) continue;
     if (e.type === 'cableCut') news = 'cableCut'; // issue #236
-    if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
+    if (e.type === 'upgraded') return e.kind === 'tankWorks' ? 'tankWorksUpgraded' : e.level === 3 ? 'rackReady' : 'workshopUpgraded'; // issue #249: the Tank Works' own line
     if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
     if (e.type === 'muleUpgraded') news = 'muleUpgraded'; // issue #242
     if (e.type === 'jobEnded' && (e.reason === 'blocked' || e.reason === 'unreachable')) news = { line: 'jobBlocked', name: jobName(e.kind) };

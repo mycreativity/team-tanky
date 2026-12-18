@@ -45,6 +45,7 @@ export const OPTION_DEFS = [
   { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => !u.building && !KINDS[u.kind]?.air && u.hp < RULES[u.kind]?.hp && !onTrip(u), busy: () => !bays, price: repairCost },
   { id: 'upgradeMule', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => !u.building && u.kind === 'salvage' && !u.upgraded && !onTrip(u), busy: () => !bays, price: () => RULES.structure.repairBay.upgradeCost },
   { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.upgradeCost },
+  { id: 'upgradeWorks', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'tankWorks' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.tankWorks.upgradeCost }, // issue #249: the Tank Works' level 2 (the Rhino)
   { id: 'rack', label: 'Rocket rack', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 2 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.rackCost },
   // The Dragonfly trial (issue #265, src/sim/air.js): [Dragonfly] on a selected own Airbase without its helicopter (greyed while one is built); [Return] on a flying one.
   { id: 'buyAir', label: 'Dragonfly', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'airbase' && u.built >= 1 && !u.ruin && !u.hasAir, busy: (u) => !!u.make, price: () => RULES.cost.dragonfly },
@@ -183,6 +184,7 @@ export const OPTION_LOOK = {
   repair: ['repair', 'Repair'],
   upgradeMule: ['upgrade', 'Upgrade'],
   upgrade: ['upgrade', 'Upgrade'],
+  upgradeWorks: ['upgrade', 'Upgrade'],
   rack: ['rack', 'Rack'],
   deploy: ['deploy', 'Deploy', 'fold', 'Fold'],
   buyAir: ['unit', 'Dragonfly'], // the trial has no helicopter icon (icons.js is generated): the generic unit

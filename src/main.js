@@ -926,6 +926,7 @@ async function main() {
       onClose() { play.openMenu(null); requestRender(); },
       onOption(id, o) { // the building's [Upgrade] / [Rocket rack]; the Mule menu's Automatic and Repair act on the selected Mules (issue #236)
         if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
+        else if (id === 'upgradeWorks' && play.upgrade) play.upgrade('tankWorks'); // issue #249
         else if (id === 'auto' && o) play.auto(o.ids, !o.on);
         else if (id === 'repair' && o) play.repair(o.ids);
         else if (id === 'upgradeMule' && o && play.upgradeMule) play.upgradeMule(o.ids); // issue #242
@@ -962,6 +963,7 @@ async function main() {
         else if (id === 'repair') play.repair(ids);
         else if (id === 'upgradeMule' && play.upgradeMule) play.upgradeMule(ids); // issue #242
         else if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
+        else if (id === 'upgradeWorks' && play.upgrade) play.upgrade('tankWorks'); // issue #249
         else if (id === 'deploy' && play.deploy) play.deploy(ids, on);
         else if (id === 'buyAir' && play.buyAir) play.buyAir(ids[0]); // issue #265
         else if (id === 'home' && play.home) play.home(ids);
@@ -1453,8 +1455,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     placeMove: (x, y, t) => build.placeMove(x, y, t),
     placeUp: () => build.placeUp(),
     set env(e) { build.env = e; },
-    /** The options bar's Upgrade (story 06). */
-    upgrade() { return build.upgrade(); },
+    /** The options bar's Upgrade of the building `kind` (story 06; the Workshop, or the Tank Works, #249). */
+    upgrade(kind = 'workshop') { return build.upgrade(kind); },
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
     events: [],
     onEvents: null,

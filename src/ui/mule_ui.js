@@ -149,17 +149,21 @@ export function createPowerSampler(every = 0.25) {
  * hqNet ({made, used}, the HQ's network)}. `reset()` for a new match.
  */
 export function createOpening() {
-  const g = { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false };
+  const g = { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false, worksSelected: false, worksUp: false, worksSelected: false, worksUp: false };
   return {
     state: g,
-    reset() { Object.assign(g, { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false }); },
+    reset() { Object.assign(g, { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false, worksSelected: false, worksUp: false, worksSelected: false, worksUp: false }); },
     update({ units, structures, planned, side, build, selected, hqNet }) {
       g.hq = comes(structures, planned, side, 'hq');
       g.workshop = comes(structures, planned, side, 'workshop') || comes(structures, planned, side, 'tankWorks');
       g.plant = comes(structures, planned, side, 'plant');
-      g.hqDone = g.workshopDone = false;
+      g.hqDone = g.workshopDone = g.worksSelected = g.worksUp = false;
       for (const s of structures) {
         if (s.side !== side || s.ruin || s.built < 1) continue;
+        if (s.kind === 'tankWorks') { // issue #249: its upgrade, the Rhino's level
+          if (s.level >= 2 || s.upgrade > 0) g.worksUp = true;
+          else if (selected(s.id)) g.worksSelected = true;
+        }
         if (s.kind === 'hq') g.hqDone = true;
         else if (s.kind === 'workshop' || s.kind === 'tankWorks') g.workshopDone = true;
       }

@@ -73,7 +73,7 @@ export function lineOf(e, side, structures, kindOf) {
     case 'cableCut': return { actor: `${owner(own)} cable`, text: 'was cut' };
     case 'cableMended': return { actor: `${owner(own)} cable`, text: 'is mended' };
     case 'cableLaid': return { actor: `${owner(own)} cable`, text: 'is laid' };
-    case 'upgraded': return { actor: `${owner(own)} Workshop`, text: `is upgraded to level ${e.level}` };
+    case 'upgraded': return { actor: `${owner(own)} ${structureName(e.kind ?? 'workshop')}`, text: `is upgraded to level ${e.level}` }; // the Workshop or the Tank Works (#249)
     case 'muleUpgraded': return own ? { actor: 'Your Mule', text: 'is upgraded: it builds turrets' } : null; // issue #242 (own side only, vision.js)
     case 'intercept': return e.hit ? { actor: `${owner(own)} ${unitName('airdefence')}`, text: own ? 'shot a shell down' : 'shot your shell down' } : null; // issue #246
     case 'built': return { actor: own ? 'You' : 'Enemy', text: `built ${article(unitName(e.kind))} ${unitName(e.kind)}` };

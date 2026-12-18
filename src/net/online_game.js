@@ -77,7 +77,7 @@
 // - The Workshop (story 06): the buy panel gets the own queues by building (build) and those buildings' levels; a tap on a locked buy button flashes
 //   [Build] (no Workshop) or selects the Workshop (one of too low a level), so [Upgrade · 200] shows in the options bar. A selected
 //   own Workshop feeds the options bar (Upgrade, and its line: what it builds, or the upgrade's progress); [Upgrade] sends
-//   {type: 'upgrade'} (a refusal answers {type: 'refused', upgrade}). Its doors roll from doorWanted's per-building flags.
+//   {type: 'upgrade', kind} (a refusal answers {type: 'refused', upgrade}). Its doors roll from doorWanted's per-building flags.
 
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
@@ -594,10 +594,10 @@ export function createOnline(level, stage, terrain, models, wear, {
     optionsBar: null,
     /** The options bar's Automatic: sends {type: 'auto', ids, on}. */
     auto(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'auto', ids, on }) ? 'move' : 'refused'); },
-    /** The options bar's Upgrade (story 06): sends {type: 'upgrade'} when the picture says it can pay, else the refused cue. */
-    upgrade() {
+    /** The options bar's Upgrade of the building `kind` (story 06; the Tank Works, #249): sends {type: 'upgrade', kind} when the picture says it can pay, else the refused cue. */
+    upgrade(kind = 'workshop') {
       if (!seated() || state !== 'playing' || result) return;
-      const ok = (money[side] ?? 0) >= upgradeCostAt(own('workshop')?.level ?? 0) && client.send({ type: 'upgrade' }); // level 1: Upgrade, level 2: Rocket rack (story 01)
+      const ok = (money[side] ?? 0) >= upgradeCostAt(own(kind)?.level ?? 0, kind) && client.send({ type: 'upgrade', kind }); // the Workshop: level 1 Upgrade, level 2 Rocket rack (story 01)
       cues?.fire(ok ? 'button' : 'refused');
     },
     /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */

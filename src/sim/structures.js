@@ -67,7 +67,7 @@
 //
 // Events: {type: 'placed', id, side, kind, x, z, heading}, {type: 'finished', id, side, kind},
 // {type: 'destroyed', id, side, kind, x, z, heading, by} (and its soot), 'hit' from combat.js land(),
-// {type: 'upgrading', id, side} and {type: 'upgraded', id, side, level} (story 06).
+// {type: 'upgrading', id, side, kind} and {type: 'upgraded', id, side, kind, level} (story 06; `kind` 'workshop' or 'tankWorks', issue #249).
 
 import { RULES, bodyRadiusOf } from './rules.js';
 import { creditKill } from './rank.js';
@@ -727,7 +727,7 @@ export function orderUpgrade(match, side, kind = 'workshop') {
   if (match.money[side] < cost) return { ok: false, reason: 'money' };
   match.money[side] -= cost;
   s.upgrade = UPGRADE_START;
-  match.events.push({ type: 'upgrading', id: s.id, side });
+  match.events.push({ type: 'upgrading', id: s.id, side, kind });
   if (match.stats) match.stats[side].buildSpent += cost;
   return { ok: true, id: s.id };
 }
@@ -741,7 +741,7 @@ function stepUpgrade(match, s) {
   if (s.upgrade < 1 - 1e-9) return;
   s.upgrade = 0; s.level = rack ? 3 : 2;
   if (!rack) s.hp += rule.upgradeHp;
-  match.events.push({ type: 'upgraded', id: s.id, side: s.side, level: s.level });
+  match.events.push({ type: 'upgraded', id: s.id, side: s.side, kind: s.kind, level: s.level });
 }
 
 /** One step of work on the unfinished building `s`. */

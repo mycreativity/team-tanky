@@ -136,9 +136,9 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     cancel() { leave(); tool.cancel(); },
     /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
     placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
-    /** The options bar's Upgrade: orderUpgrade on the match (story 06). */
-    upgrade() {
-      const r = orderUpgrade(match(), side());
+    /** The options bar's Upgrade: orderUpgrade on the match (story 06) of the building `kind` (the Workshop, or the Tank Works, #249). */
+    upgrade(kind = 'workshop') {
+      const r = orderUpgrade(match(), side(), kind);
       cues?.fire(r.ok ? 'button' : 'refused');
       if (r.ok) wake();
       return r;

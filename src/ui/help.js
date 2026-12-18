@@ -28,7 +28,7 @@ export const ROLE = {
 export const STRUCTURE_ROLE = {
   hq: `Your main building: it makes Mules only, takes in wrecks, gives ${RULES.power.hq} power and has a rocket launcher. The first one is free and a Mule places it first, nothing else can be bought before; a new one after it fell costs money. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
   workshop: `Builds the wheeled units: Hare, Jackal and Beetle; upgrade it for the Scorpion and the Mantis. Uses ${RULES.power.use} power.`,
-  tankWorks: `Builds the tracked tanks: Lynx, Bison and Heron; the Rhino comes with its level 2. Uses ${RULES.power.use} power.`,
+  tankWorks: `Builds the tracked tanks: Lynx, Bison and Heron; upgrade it for the Rhino. Uses ${RULES.power.use} power.`,
   repairBay: `Repair bay: an open frame with welding arms. Units drive through it and are mended one at a time, paid per hp; the others wait in line behind it. It upgrades a Mule for ${formatPrice(RULES.structure.repairBay?.upgradeCost ?? 0)} (only an upgraded Mule builds turrets). Works only with power (uses ${RULES.power.use}). Its ruin blocks the ground.`,
   plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings. Its cables carry it; an enemy can cut a cable or destroy the Plant, and what it fed stops. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
   gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire. Only an upgraded Mule builds it.`,
@@ -40,7 +40,8 @@ const OPTION = {
   cable: () => `Cable: tap two of your buildings and a Mule lays a cable between them, so one cut does not switch everything off. The first ${RULES.power.freeCable} m are free, then ${formatPrice(RULES.power.cost)} a metre. Cables come by themselves when a Mule builds. An enemy can cut a piece; tap it and a Mule mends it for its price.`,
   repair: () => `Repair: the unit drives to your repair bay, waits its turn, is mended on it and drives off at the far end. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp). Needs a repair bay with power.`,
   upgradeMule: () => `Upgrade: the Mule drives to your repair bay and is upgraded there in ${RULES.structure.repairBay.upgradeTime} s for ${formatPrice(RULES.structure.repairBay.upgradeCost)}. Only an upgraded Mule builds turrets.`,
-  upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
+  upgrade: () => `Upgrade: the Workshop gets stronger and can build the Scorpion and the Mantis. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}, takes ${RULES.structure.workshop.upgradeTime} s.`,
+  upgradeWorks: () => `Upgrade: the Tank Works gets stronger and can build the Rhino. Costs ${formatPrice(RULES.structure.tankWorks.upgradeCost)}, takes ${RULES.structure.tankWorks.upgradeTime} s; it keeps building meanwhile. Lost with the Tank Works.`,
   rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.salvo}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
   buyAir: () => `Dragonfly (trial): an attack helicopter for this Airbase, ${formatPrice(RULES.cost.dragonfly)}. It flies on fuel and comes back here to refuel; at most ${KINDS.dragonfly.max} a side.`,
   home: 'Return: the helicopter flies home to its Airbase, lands and refuels. It also turns home by itself when its fuel runs low.',
