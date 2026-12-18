@@ -7,6 +7,8 @@ p0_body = slab_y([(-2.3, 0.45), (-2.3, 1.12), (1.0, 1.12), (1.0, 1.2), (1.98, 1.
 p0_guards = [box(1.2, 0.4, 0.1, at=(x, s * 0.97, 1.07)) for (x, s) in [(1.42, 1), (1.42, -1), (-1.42, 1), (-1.42, -1)]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
 p0_cab = slab_y([(-0.68, 1.1), (-0.56, 1.8), (0.72, 1.8), (1.1, 1.1)], -0.76, 0.76) | mat("p0_army", color=(0.27, 0.33, 0.23))
 p5_glass = slab_y([(0.6, 1.3), (0.7, 1.62), (0.86, 1.62), (1.02, 1.3)], -0.7, 0.7) | mat("p5_glass", color=(0.12, 0.15, 0.17))
-p6_bonnet_plate = box(0.2, 0.3, 0.03) | rot(0, 6.9, 0) | move(1.62, -0.46, 1.15) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p6_bonnet_plate = box(0.32, 0.36, 0.03) | rot(0, 6.9, 0) | move(1.62, -0.47, 1.15) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the player's colour on each side of the cab, in front of the door
+p6_side_plates = box(0.34, 0.03, 0.26, at=[(0.62, 0.772, 1.34), (0.62, -0.772, 1.34)]) | mat("p6_accent", color=(0.31, 0.72, 0.96))
 p5_aerial = cone(0.03, 0, 1.12, segs=3, at=(0.52, -0.56, 2.36)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p0_pedestal = box(0.48, 1.2, 0.2, at=(-0.86, 0, 1.22)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
