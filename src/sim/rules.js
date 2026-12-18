@@ -182,15 +182,15 @@ export const RULES = {
   // a minimum range, splash). They fire by themselves at the nearest enemy unit they see within `range` metres of the footprint (height bonus as for tanks), turn the head at
   // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).
   // `ruinHeight` (issue #255): metres a kind's ruin stands high, for the line of sight; a kind without one keeps its full height (sightBoxes).
-  // The Plant (issue #234) makes power; see `power` below.
+  // The Plant (issue #234) makes power; see `power` below. Issue #298 (owner's tempo): the Plant, Airbase and Badger build in 9 s (were 15), the Hornet in 11 s (was 18).
   structure: {
     hq: { hp: 1500, ruinHeight: 3.6 },
     extWheeled: { hp: 800, cost: 80000, buildTime: 6, ruinHeight: 3.1 }, // issue #295; the spec's 80K and 6 s
     extTracked: { hp: 900, cost: 120000, buildTime: 8, ruinHeight: 3.3 }, // issue #295; the spec's 120K and 8 s
-    plant: { hp: 500, cost: 100000, buildTime: 15, ruinHeight: 5.3 },
-    airbase: { hp: 600, cost: 150000, buildTime: 15 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
-    gunTurret: { hp: 350, cost: 150000, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
-    rocketTurret: { hp: 300, cost: 200000, buildTime: 18, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
+    plant: { hp: 500, cost: 100000, buildTime: 9, ruinHeight: 5.3 },
+    airbase: { hp: 600, cost: 150000, buildTime: 9 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
+    gunTurret: { hp: 350, cost: 150000, buildTime: 9, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
+    rocketTurret: { hp: 300, cost: 200000, buildTime: 11, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
   },
   // Power (issue #234, #294, #295; src/sim/power.js): a sum per side, no cables. The HQ makes `hq`, a Plant `plant`; each extension and turret uses `use`
   // (the HQ's own launcher none). Short of power the building finished most recently stops first.
