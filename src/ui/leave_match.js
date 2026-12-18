@@ -36,7 +36,7 @@ export const leaveQuestion = ({ parts = false, failed = false } = {}) => LEAVE_T
 
 /**
  * @param {{seated: () => boolean, leave: () => 'sent' | 'not-seated' | 'offline', closeSheet: () => void, parts?: boolean}} opts
- * @returns {{element: HTMLElement, refresh(): void, sync(): void, ask(): void, isAsking(): boolean}}
+ * @returns {{element: HTMLElement, refresh(): void, sync(): void, ask(): void, stay(): void, isAsking(): boolean}}
  *   refresh: the sheet opens; sync: follow the lobby (a seat lost while the question is up closes it)
  */
 export function createLeaveRow({ seated, leave, closeSheet, parts = false }) {
@@ -67,6 +67,7 @@ export function createLeaveRow({ seated, leave, closeSheet, parts = false }) {
     refresh: show,
     sync() { if (!seated()) stay(); show(); },
     ask: () => ask(),
+    stay,
     isAsking: () => open !== null,
   };
 }

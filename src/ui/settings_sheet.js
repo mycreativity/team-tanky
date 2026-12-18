@@ -27,14 +27,11 @@ function el(tag, className, text) {
   return e;
 }
 
-/**
- * J08h: the Developer row exists in a test build only: with ?debug, on a device that asked for it (localStorage 'tanky.dev' = '1'), in the
- * app (a build that talks to a server it was not served from: its page is on localhost) and on any host but the live game.
- */
-export function developerVisible(params, { storage = globalThis.localStorage, hostname = globalThis.location?.hostname ?? '' } = {}) {
+/** J08h: the Developer row exists in a test build only: with ?debug, or on a device that asked for it (localStorage 'tanky.dev' = '1'). */
+export function developerVisible(params, { storage = globalThis.localStorage } = {}) {
   let asked = false;
   try { asked = storage?.getItem('tanky.dev') === '1'; } catch { /* private mode */ }
-  return params.has('debug') || asked || !/^team-tanky\./.test(hostname);
+  return params.has('debug') || asked;
 }
 
 /**

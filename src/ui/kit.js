@@ -402,10 +402,9 @@ function sheets(root) {
   s.append(grid);
 
   // The settings sheet, one stage per tab (issue #107); the Game tab with the Leave match row (online, seated),
-  // once plain and once asking.
   const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true };
   const settings = { getSetting: (k) => values[k], setSetting: (k, v) => { values[k] = v; }, onSettingChange() {} };
-  const settingsIn = (caption, tab, asking = false) => {
+  const settingsIn = (caption, tab) => {
     const box = stage(grid, caption, 'light');
     const sheet = createSettingsSheet({ settings, preset: { name: 'medium', source: 'auto' }, onPreset() {}, onDeveloper() {} });
     const leave = createLeaveRow({ seated: () => true, leave: () => 'sent', closeSheet() {} });
@@ -414,14 +413,13 @@ function sheets(root) {
     for (const row of rows.rows) sheet.addRow(row);
     sheet.open();
     sheet.tabs.select(tab);
-    if (asking) leave.ask(); // the question opens over the sheet (src/ui/leave_match.js)
     into(box, sheet.button, sheet.element);
     requestAnimationFrame(() => sheet.tabs.refresh());
   };
   settingsIn('The settings sheet: Sound (sliders; Haptics only where the phone can vibrate)', 'Sound');
   settingsIn('The settings sheet: Display (the quality choice, switches off; Full screen where the browser has it)', 'Display');
   settingsIn('The settings sheet: Game (rows, a switch on, Developer, Leave the battle)', 'Game');
-  settingsIn('The settings sheet: Game, Leave match asking first; the body scrolls', 'Game', true);
+  settingsIn('The settings sheet: Game, the body scrolls (the leave question is a dialog over the battle: ui/steel.js)', 'Game');
 
   // The debug panel (Developer), one stage per tab.
   for (const tab of ['Stats', 'Quality', 'Overlays']) {

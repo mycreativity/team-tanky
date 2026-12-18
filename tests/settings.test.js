@@ -114,12 +114,11 @@ test('storage that throws on only one side: reads fall back, a failed write stil
   assert.deepEqual(heard, [['sound', 0.9, 0.3]]);
 });
 
-test('#280 (J08h): the Developer row only in a test build', async () => {
+test('#280 (J08h): the Developer row only with ?debug or tanky.dev, whatever the host', async () => {
   const { developerVisible } = await import('../src/ui/settings_sheet.js');
-  const live = { hostname: 'team-tanky.home.mycreativity.nl', storage: { getItem: () => null } };
-  assert.equal(developerVisible(new URLSearchParams(''), live), false);
-  assert.equal(developerVisible(new URLSearchParams('debug'), live), true);
-  assert.equal(developerVisible(new URLSearchParams(''), { ...live, storage: { getItem: () => '1' } }), true);
-  assert.equal(developerVisible(new URLSearchParams(''), { ...live, hostname: 'localhost' }), true);
-  assert.equal(developerVisible(new URLSearchParams(''), { hostname: 'team-tanky.x', storage: { getItem() { throw new Error('denied'); } } }), false);
+  const none = { storage: { getItem: () => null } };
+  assert.equal(developerVisible(new URLSearchParams(''), none), false, 'also on localhost: the app would show it to everybody');
+  assert.equal(developerVisible(new URLSearchParams('debug'), none), true);
+  assert.equal(developerVisible(new URLSearchParams(''), { storage: { getItem: () => '1' } }), true);
+  assert.equal(developerVisible(new URLSearchParams(''), { storage: { getItem() { throw new Error('denied'); } } }), false);
 });

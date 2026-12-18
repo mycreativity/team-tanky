@@ -45,3 +45,11 @@ test('the question appears after 3 s, goes away when the connection returns, and
   assert.equal(c.visible, false);
   assert.equal(tick, null, 'the clock stops');
 });
+
+import { backAction } from '../src/ui/battle_back.js';
+test('#280: back or Escape in a battle opens the question, again closes it; not in a battle, nothing; a sheet open blocks Escape only', () => {
+  assert.equal(backAction({ running: true, asking: false }), 'ask');
+  assert.equal(backAction({ running: true, asking: true }), 'stay');
+  assert.equal(backAction({ running: false, asking: false }), null);
+  assert.equal(backAction({ running: true, asking: false, blocked: true }), null);
+});

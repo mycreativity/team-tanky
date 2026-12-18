@@ -148,6 +148,7 @@ import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from 
 import { createLeaveRow } from './ui/leave_match.js';
 import { createLostConnection } from './ui/lost_connection.js';
 import { warmSteel } from './ui/steel.js';
+import { createBattleBack } from './ui/battle_back.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
@@ -1073,8 +1074,9 @@ async function main() {
   const leaveSource = sandbox
     ? { seated: () => true, leave: () => { location.replace(new URL('.', location.href).pathname); return 'sent'; } }
     : play?.leave ? { seated: () => play.seated, leave: () => play.leave() } : null;
+  let leaveApi = null, lostApi = null; // for back in a battle (below)
   if (!sandbox && play?.onLobbyChange) { // J08j: a lost connection in a running battle. The journey's hangar, else the start screen (it comes back by itself with the connection).
-    const lost = createLostConnection({
+    const lost = lostApi = createLostConnection({
       hangar: !!host,
       toHangar: () => {
         if (host?.toHangar) { host.toHangar(); return; }
@@ -1086,6 +1088,7 @@ async function main() {
       const running = play.seated && play.lobbyState === 'playing';
       if (running && play.connected) warmSteel(); // the question of J08j must not wait for a picture it cannot fetch
       lost.set(play.connected || !running);
+      back?.sync();
     });
   }
   if (androidGuide) { // the guide itself is made early (top of the file); this is its way back in
@@ -1103,11 +1106,17 @@ async function main() {
   for (const row of hintRows.rows) sheet.addRow(row);
   sheet.onOpen(hintRows.refresh);
   if (leaveSource) { // J08h / J08i: under the hint rows, in the Game tab; the question is over the battle (the sentence about parts: only in the journey)
-    const leaveRow = createLeaveRow({ ...leaveSource, closeSheet: () => sheet.close(), parts: !!host });
+    const leaveRow = leaveApi = createLeaveRow({ ...leaveSource, closeSheet: () => sheet.close(), parts: !!host });
     sheet.addRow(leaveRow.element, { wide: true });
     sheet.onOpen(leaveRow.refresh);
     if (!sandbox) play.onLobbyChange?.(leaveRow.sync); // a seat lost while the question is up closes it at once
   }
+  // Back, the browser's back and Escape in a battle open the question of J08i; again, or Stay, closes it (ui/battle_back.js).
+  const inBattle = () => !!leaveApi && !host?.parked && (sandbox || (play.seated && play.lobbyState === 'playing'));
+  const back = leaveApi ? createBattleBack({
+    history, win: window, doc: document, running: inBattle, asking: () => leaveApi.isAsking(), ask: () => leaveApi.ask(), stay: () => leaveApi.stay(),
+    blocked: () => sheet.isOpen() || howToPlay.isOpen() || !!lostApi?.visible,
+  }) : null;
   onSettingChange((key, value) => {
     if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once, the pool made or removed
     if (key !== 'showFps') return;
@@ -1205,6 +1214,7 @@ async function main() {
       stage.renderer.setPixelRatio(resolution.ratio);
       lastFrameAt = chainAt = 0;
       onResize();
+      back?.sync(); // the guard of back in a battle (ui/battle_back.js) is made when the battle takes the screen
     },
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
