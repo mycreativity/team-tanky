@@ -52,4 +52,6 @@ test('#280: back or Escape in a battle opens the question, again closes it; not 
   assert.equal(backAction({ running: true, asking: true }), 'stay');
   assert.equal(backAction({ running: false, asking: false }), null);
   assert.equal(backAction({ running: true, asking: false, blocked: true }), null);
+  assert.equal(backAction({ running: true, asking: false, modal: true }), null, 'the lost-connection question: never the leave question over it');
+  assert.equal(backAction({ running: true, asking: true, modal: true }), null);
 });

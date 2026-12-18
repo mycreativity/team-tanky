@@ -1115,7 +1115,7 @@ async function main() {
   const inBattle = () => !!leaveApi && !host?.parked && (sandbox || (play.seated && play.lobbyState === 'playing'));
   const back = leaveApi ? createBattleBack({
     history, win: window, doc: document, running: inBattle, asking: () => leaveApi.isAsking(), ask: () => leaveApi.ask(), stay: () => leaveApi.stay(),
-    blocked: () => sheet.isOpen() || howToPlay.isOpen() || !!lostApi?.visible,
+    blocked: () => sheet.isOpen() || howToPlay.isOpen(), modal: () => !!lostApi?.visible,
   }) : null;
   onSettingChange((key, value) => {
     if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once, the pool made or removed

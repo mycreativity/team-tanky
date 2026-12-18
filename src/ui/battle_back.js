@@ -5,18 +5,18 @@
 // backAction is pure (tests/lost_connection.test.js holds its test); createBattleBack is the thin DOM layer.
 
 /** What a back press or Escape does: 'ask' (open the question), 'stay' (close it) or null (not in a battle, or something else is open). */
-export function backAction({ running, asking, blocked = false }) {
-  if (!running) return null;
+export function backAction({ running, asking, blocked = false, modal = false }) {
+  if (!running || modal) return null; // modal: the lost-connection question is up; it has its own button
   if (asking) return 'stay';
   return blocked ? null : 'ask';
 }
 
 /**
  * @param {{history: History, win: EventTarget, doc: EventTarget, running: () => boolean, asking: () => boolean, ask: () => void, stay: () => void,
- *   blocked: () => boolean}} env blocked: a sheet, How to play or the lost-connection question is open
+ *   blocked: () => boolean, modal: () => boolean}} env blocked: a sheet or How to play is open (Escape leaves them be); modal: the lost-connection question is open (back and Escape do nothing)
  * @returns {{sync(): void}} sync: call after every lobby change (the guard is made while a battle runs)
  */
-export function createBattleBack({ history, win, doc, running, asking, ask, stay, blocked }) {
+export function createBattleBack({ history, win, doc, running, asking, ask, stay, blocked, modal = () => false }) {
   let armed = false;
   function sync() {
     if (running() && !armed) {
@@ -24,7 +24,7 @@ export function createBattleBack({ history, win, doc, running, asking, ask, stay
     }
   }
   function act(from) {
-    const what = backAction({ running: running(), asking: asking(), blocked: from === 'back' ? false : blocked() });
+    const what = backAction({ running: running(), asking: asking(), blocked: from === 'back' ? false : blocked(), modal: modal() });
     if (what === 'ask') { if (from === 'back') ask(); else setTimeout(ask, 0); } // after this Escape: the question's own Escape must not see it
     else if (what === 'stay') stay();
     return what;
@@ -32,7 +32,9 @@ export function createBattleBack({ history, win, doc, running, asking, ask, stay
   win.addEventListener('popstate', () => {
     if (!armed) return;
     armed = false; // the guard was popped
-    if (running()) { act('back'); sync(); } // a sheet open when back is pressed: the question still opens, over it
+    if (!running()) { history.back(); return; } // no battle on screen (parked in the hangar, or over): the guard is only a spacer, so the press goes on to the step before it
+    act('back'); // a sheet open when back is pressed: the question still opens, over it; the lost-connection question: nothing
+    sync();
   });
   doc.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
