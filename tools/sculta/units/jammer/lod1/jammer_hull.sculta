@@ -1,0 +1,54 @@
+# The Bat's truck (id jammer, #264), near: the node hull, in the vehicle's frame (Z up, metres, the ground at z = 0, the front +X, +Y left).
+# A 6-wheeled cab-over truck, 7.4 m long, with a closed box shelter (5.1 x 2.5 x 2.2 m), a cooling unit on the shelter's front wall over the
+# cab, a generator under the left side, a fuel tank under the right, a ladder at the rear. On the roof, at the back, the two mast feet:
+# bearing blocks round the lean hinges (along X) at (-3.2, +-0.8, 3.8); the masts (nodes splay_*, mast_*) are files of their own.
+# Grilles, seams, the shelter door's outline, hinges, rivets and the cab's window frames are mask marks (jammer.py), not geometry.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+# ---- wheels: tyre and dished rim in one turned shape; the kit colours them by the distance from the axle ----
+def wheel(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, 0.3 * w), (0.9 * r, w / 2), (0.62 * r, w / 2), (0.3 * r, 0.1 * w), (0, 0.38 * w)], segs=16) | smooth(38) | rot(-90, 0, 0)
+_t = wheel(0.55, 0.42) | mat("p1_wheel", color=(0.17, 0.17, 0.16))
+wheels = inst(_t, at=[(x, s * 1.04, 0.55) for (x, s) in [(2.75, 1), (-1.5, 1), (-2.85, 1), (2.75, -1), (-1.5, -1), (-2.85, -1)]], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180), (0, 0, 180)])
+p5_axles = [box(0.16, 1.7, 0.16, at=(x, 0, 0.55)) for x in [2.75, -1.5, -2.85]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- the chassis: frame rails, the sub-frame under the shelter, mud flaps ----
+p5_frame = [box(7.1, 0.9, 0.28, at=(-0.15, 0, 0.86)), box(5.1, 1.1, 0.18, at=(-0.95, 0, 1.1))] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_flaps = [box(0.03, 0.42, 0.4, at=(x, s * 1.04, 0.5)) for (x, s) in [(2.08, 1), (2.08, -1), (-3.38, 1), (-3.38, -1)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- the cab: cab-over, a sloped windscreen, the front wheels under flared guards ----
+p0_cab = slab_y([(2.2, 1.12), (2.2, 2.55), (3.1, 2.55), (3.65, 1.7), (3.72, 1.12)], -1.2, 1.2) | bevel(sharp, 0.03) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_nose = box(0.44, 2.36, 0.46, at=(3.5, 0, 0.92)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_engine = box(1.12, 1.3, 0.4, at=(2.76, 0, 0.98)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+def guard(x, s) = slab_y([(x - 0.68, 0.72), (x - 0.5, 1.2), (x + 0.5, 1.2), (x + 0.68, 0.72), (x + 0.6, 0.72), (x + 0.44, 1.12), (x - 0.44, 1.12), (x - 0.6, 0.72)], s - 0.25, s + 0.25)
+p0_guards = [guard(2.75, 1.0), guard(2.75, -1.0)] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_cab_roof = box(0.96, 2.3, 0.06, at=(2.64, 0, 2.57)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+# glass a little proud of the faces (the frames and the middle pillar are mask lines)
+p5_screen = box(0.03, 2.1, 0.72) | rot(0, -32.9, 0) | move(3.33, 0, 2.18) | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p5_side_glass = box(0.62, 0.02, 0.5, at=[(2.72, 1.205, 2.1), (2.72, -1.205, 2.1)]) | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p0_mirrors = [box(0.08, 0.06, 0.3, at=(3.3, s * 1.42, 2.0)) for s in [1, -1]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_mirror_arms = [box(0.04, 0.24, 0.03, at=(3.3, s * 1.3, 2.12)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p6_cab_plate = box(0.34, 0.62, 0.03, at=(2.42, 0, 2.615)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p0_hatch = cyl(0.26, 0.06, segs=12, at=(2.82, -0.6, 2.63)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_steps = [box(0.4, 0.16, 0.05, at=(2.3, s * 1.22, 0.62)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- front: bumper, lamps, tow eyes (the grille between the lamps is painted) ----
+p5_bumper = [box(0.2, 2.42, 0.3, at=(3.82, 0, 0.68)), box(0.12, 0.14, 0.18, at=[(3.95, 0.7, 0.6), (3.95, -0.7, 0.6)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_lamp_pods = [box(0.08, 0.36, 0.22, at=(3.74, s * 0.88, 1.32)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_lamps = [box(0.012, 0.26, 0.14, at=(3.785, s * 0.88, 1.32)) for s in [1, -1]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
+# ---- the shelter: a closed box on the sub-frame, its roof a little wider ----
+p0_shelter = box(5.1, 2.5, 2.2, at=(-0.95, 0, 2.3)) | bevel(vertical, 0.04) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_shelter_roof = box(5.2, 2.56, 0.12, at=(-0.95, 0, 3.44)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_skirt = box(5.14, 2.54, 0.08, at=(-0.95, 0, 1.24)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+# the side door's step (folded), the cooling unit on the front wall (its fan and grille painted), the generator, the fuel tank
+p5_door_step = box(0.8, 0.22, 0.06, at=(-2.6, -1.36, 1.02)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_door_rail = box(0.05, 0.05, 0.9, at=(-3.12, -1.28, 2.15)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_cooler = box(0.5, 1.3, 0.86, at=(1.85, 0, 2.66)) | bevel(sharp, 0.03) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_generator = box(1.3, 0.48, 0.66, at=(0.62, 1.04, 0.88)) | bevel(sharp, 0.03) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_exhaust = cyl(0.05, 0.5, segs=6, at=(0.1, 1.2, 1.05)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_tank = cyl(0.28, 1.1, segs=12, axis=x, at=(0.6, -1.0, 0.86)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_box = box(0.6, 0.36, 0.44, at=(-0.55, -1.05, 0.92)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+# cables from the generator up the left side to the roof
+p5_cables = tube([(0.2, 1.27, 1.2), (-0.4, 1.3, 1.6), (-0.4, 1.3, 3.2), (-0.7, 1.1, 3.5)], r=0.045) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- the rear: ladder to the roof, tail lamps, tow hook ----
+p5_ladder = [box(0.05, 0.05, 2.5, at=[(-3.575, 0.45, 2.45), (-3.575, 0.95, 2.45)])] + [box(0.04, 0.5, 0.04, at=(-3.575, 0.7, z)) for z in [1.45, 1.8, 2.15, 2.5, 2.85, 3.2]] + [box(0.08, 0.05, 0.05, at=[(-3.53, 0.45, 1.6), (-3.53, 0.95, 1.6), (-3.53, 0.45, 3.1), (-3.53, 0.95, 3.1)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_tail = [box(0.06, 0.2, 0.12, at=(-3.68, s * 0.42, 0.88)) for s in [1, -1]] | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
+p5_hook = [box(0.16, 0.14, 0.14, at=(-3.76, 0, 0.62)), box(0.12, 1.4, 0.14, at=(-3.72, 0, 0.62))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# ---- the masts' feet and rests on the roof: a base plate and two bearing blocks round each lean hinge (the barrel turns in them) ----
+p5_feet = [box(0.86, 0.44, 0.06, at=(-3.2, s * 0.8, 3.53)) for s in [1, -1]] + [box(0.1, 0.26, 0.18, at=(x, s * 0.8, 3.65)) for (x, s) in [(-3.5, 1), (-2.9, 1), (-3.5, -1), (-2.9, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rests = [box(0.24, 0.4, 0.26, at=(1.1, s * 0.8, 3.63)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

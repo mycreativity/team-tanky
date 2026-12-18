@@ -1,0 +1,4 @@
+# The Bat's left coil ring (#264), near: the node coil_l (mirrored for coil_r), round the mast's boom just behind the paddle. Its centre is the
+# node's pivot (1.45, 0.8, 3.94): the game puts the glow there. Dark copper; the windings are mask lines (_PART 7, marked metal).
+p7_coil = torus(0.27, 0.09, segs=16, rings=6) | rot(0, 90, 0) | move(1.45, 0.8, 3.94) | smooth(50) | mat("p7_coil", color=(0.29, 0.2, 0.14))
+p5_collar = cyl(0.19, 0.32, segs=10, axis=x, at=(1.45, 0.8, 3.94)) | mat("p5_dark", color=(0.10, 0.11, 0.11))

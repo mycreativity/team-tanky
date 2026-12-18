@@ -1,0 +1,5 @@
+# The Bat's left lean hinge (#264), near: the node splay_l (the kit mirrors it through y = 0 for splay_r), in the vehicle's frame as it drives.
+# Pivot (-3.2, 0.8, 3.8). It turns about X (the truck's long axis): the barrel turns in the hull's two bearing blocks, the yoke on it (two cheeks
+# joined behind the hinge) carries the mast's rise hinge (along Y, the same pivot). Ready it leans the mast 15 degrees out (jammer.py SPLAY).
+p5_barrel = cyl(0.13, 0.48, segs=12, axis=x, at=(-3.2, 0.8, 3.8)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_yoke = [box(0.36, 0.04, 0.3, at=(-3.2, 0.8 + s * 0.175, 3.86)) for s in [1, -1]] + [box(0.08, 0.39, 0.1, at=(-3.4, 0.8, 3.8))] | mat("p0_army2", color=(0.35, 0.39, 0.29))

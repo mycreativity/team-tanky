@@ -55,6 +55,10 @@ def parse():
     ap.add_argument("--group", choices=[MF.UNITS, MF.BUILDINGS], default=MF.UNITS)
     ap.add_argument("--lod", type=int, choices=[0, 1, 2, 3], default=1)
     ap.add_argument("--upgraded", action="store_true", help="with the upgrade's nodes (up_*, the Mule #242)")
+    ap.add_argument("--masts", type=float, default=None, help="the Bat (jammer, #264): its masts up 0..1 (jammer.py STEPS); or --rise/--lean in degrees")
+    ap.add_argument("--rise", type=float, default=None, help="the Bat: its masts up by this many degrees (0..82)")
+    ap.add_argument("--lean", type=float, default=None, help="the Bat: its masts leaning out by this many degrees (0..15)")
+    ap.add_argument("--camo", action="store_true", help="the side's camo tones for a kind src/ui/sides.js does not list yet (the Bat until its rules)")
     ap.add_argument("--mode", choices=["sky", "hangar"], default="sky")
     ap.add_argument("--side", type=int, choices=[0, 1], default=0)
     ap.add_argument("--shots", default=DEFAULT_SHOTS, help="comma list of: " + ", ".join(SHOT_NAMES))
@@ -144,7 +148,7 @@ def level_tones():
     kind's own paint (sides.js paintOf: the Mule's olive, steel grey and crane yellow). The fixed camo values only if node fails, with a warning."""
     node = shutil.which("node")
     try:
-        r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT, IDENT if ARGS.group == "units" else "-"], capture_output=True, text=True, timeout=60, cwd=ROOT)
+        r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT, ("heavy" if ARGS.camo else IDENT) if ARGS.group == "units" else "-"], capture_output=True, text=True, timeout=60, cwd=ROOT)
         line = [l for l in r.stdout.splitlines() if l.startswith("TONES")][0]
         t = json.loads(line[5:])
         assert len(t) == 2 and all(len(s) == 3 for s in t)
@@ -397,6 +401,19 @@ def render_settings(film_transparent):
     sc.render.resolution_x, sc.render.resolution_y = RES
     sc.render.film_transparent = film_transparent
     sc.view_settings.exposure = ARGS.exposure
+
+
+# ---- the Bat's masts (#264): twins of tools/blender/kit/jammer.py MAST_UP, SPLAY, STEPS; posed before the box is measured
+if "splay_l" in objs and "mast_l" in objs:
+    def _bat_step(k, a, b):
+        t = min(1.0, max(0.0, (k - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+    _rise = math.radians(82) * _bat_step(ARGS.masts or 0.0, 0.0, 0.75) if ARGS.rise is None else math.radians(ARGS.rise)
+    _lean = math.radians(15) * _bat_step(ARGS.masts or 0.0, 0.35, 1.0) if ARGS.lean is None else math.radians(ARGS.lean)
+    for _s, _sign in (("l", -1.0), ("r", 1.0)):
+        objs["splay_" + _s].rotation_mode = objs["mast_" + _s].rotation_mode = "XYZ"
+        objs["splay_" + _s].rotation_euler = (_sign * _lean, 0, 0)
+        objs["mast_" + _s].rotation_euler = (0, -_rise, 0)
 
 
 # ---- the model's size, from its meshes at the neutral pose (turret forward, gun level)
