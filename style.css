@@ -674,7 +674,7 @@ button, input { font-family: inherit; }
 #box-select[hidden] { display: none; }
 /* Online (ui/play_overlay.js sets data-lobby; the sandbox never does): [Box] only while this
    player's match is playing, not behind the lobby card or for a third visitor. */
-html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
+html[data-lobby]:not([data-lobby="playing"]) #controls #select-box { display: none; } /* #controls: as the rule that shows it */
 /* The sandbox's side switch: one pill in two halves; the pressed half is filled and carries its side's pip. */
 #side-switch {
   --side-switch-w: 88px; /* each half; fixed, so the options bar can start right of it (below) */
