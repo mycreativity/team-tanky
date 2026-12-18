@@ -19,6 +19,7 @@ const level = fixtureLevel();
 function setup() {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const a = giveMule(m, 0), b = giveMule(m, 1);
+  a.upgraded = b.upgraded = true; // only an upgraded Mule builds a turret (#242)
   m.money = [1e6, 1e6];
   const at = (side, d) => { const p = baseOf(level, side); return [p.x + (side ? -d : d), p.z]; };
   return { m, a, b, at };

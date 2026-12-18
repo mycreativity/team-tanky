@@ -379,6 +379,7 @@ test('snaps send routes, structures, cables and build queues only on a change, a
   m.money = [900000, 900000];
   const hq = hqOf(m, 0);
   if (!m.tanks.some((t) => t.kind === 'salvage' && t.side === 0)) for (const side of [0, 1]) giveMule(m, side);
+  for (const t of m.tanks) if (t.kind === 'salvage') t.upgraded = true; // only an upgraded Mule builds a turret (#242)
   env.run(60);
   env.lobby.message(a, { type: 'buy', kind: 'salvage' });
   env.lobby.message(a, { type: 'place', kind: 'gunTurret', x: hq.x + 20, z: hq.z + 20, dir: 0 });

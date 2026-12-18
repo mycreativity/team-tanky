@@ -192,3 +192,11 @@ test('a building that loses its power says so once', () => {
   const n = createLogModel();
   n.power(ctx(true, 0.5)); assert.equal(n.power(ctx(false, 0.5)), false, 'a building that is not finished has no power to lose');
 });
+
+test('issue #242 / #246: an upgraded Mule (own side only) and a shell the Mantis shot down', () => {
+  assert.deepEqual(lineOf({ type: 'muleUpgraded', side: 0, id: 5 }, 0, [], () => 'salvage'), { actor: 'Your Mule', text: 'is upgraded: it builds turrets' });
+  assert.equal(lineOf({ type: 'muleUpgraded', side: 1, id: 5 }, 0, [], () => 'salvage'), null);
+  assert.deepEqual(lineOf({ type: 'intercept', side: 0, id: 3, hit: true }, 0, [], () => 'airdefence'), { actor: 'Your Mantis', text: 'shot a shell down' });
+  assert.deepEqual(lineOf({ type: 'intercept', side: 1, id: 3, hit: true }, 0, [], () => 'airdefence'), { actor: 'Enemy Mantis', text: 'shot your shell down' });
+  assert.equal(lineOf({ type: 'intercept', side: 0, id: 3, hit: false }, 0, [], () => 'airdefence'), null, 'a miss says nothing');
+});

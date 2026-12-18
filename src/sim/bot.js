@@ -112,6 +112,16 @@
 // fires at it from there, instead of driving into its reach on a strike or a chase (an attack order on a building ends at ATTACK_RING,
 // 0.8 of the range: inside the Badger's). The band is narrowed by the height bonus of both guns (no hold where none is left), and it
 // never holds where a seen Hornet or the enemy HQ's launcher reaches (as the Beetle's siege). A focus-fire order on a unit comes first.
+// The repair bay and the Mule upgrade (issue #242): bot_base.js builds a bay after the Tank Works and its Plant, and before the first turret sends a Mule
+// there for the upgrade. A hurt tank is sent for repair only while a finished bay of its side has power.
+// The Mantis (issue #246, airdefence.js) has no action in the model: these rules buy and drive it (aaStep, each think). Arcing enemy shells and rockets
+// the side sees landing within AA_NEAR m of its HQ or its units count as pressure (one per shell); with AA_PRESSURE of them in the last AA_WINDOW s it
+// upgrades its Workshop for the Mantis if need be and buys one (a second at twice that pressure; not with `artillery: false`, which leaves level 2 out,
+// nor with `airDefence: false`, the createBot option the duels with and without the Mantis use),
+// when the money pays it beyond what it keeps back. A
+// Mantis drives to where those shells came down lately (else over its HQ), no further than AA_REACH m from home, deploys within AA_AT m of that spot and
+// stays; it moves on only when the spot moved more than AA_MOVE m and no shell came for AA_QUIET s, and an enemy gun within ARTY_FLEE m sends it home. While
+// the side has a Scorpion or a Beetle, a seen enemy Mantis gets an attack order from up to AA_HUNT of its fast units (Hare, Jackal, Lynx) within ARTY_HUNT_R m.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -132,7 +142,7 @@ import { pendingCount } from './build.js';
 import { plannedOf, powerFor } from './jobs.js';
 import { gapOf, isPieceId } from './power.js';
 import { navOf, orderSalvage, orderAuto, salvageable } from './salvage.js';
-import { orderRepair, repairCost } from './repair.js';
+import { baysOf, orderRepair, orderUpgradeMule, repairCost } from './repair.js';
 
 export { ARTY_MAX, BUGGY_MAX, SALVAGE_MAX, DEFEND_FOR };
 const BUGGY_RETRY = 60; // seconds before a dead scout is replaced
@@ -150,7 +160,7 @@ import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
 import { STRUCTURES, finishedOf, footprint, capCount, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel, wreckKnown } from './structures.js';
-import { seesTank, visibleTo } from './vision.js';
+import { seesTank, shellVisibleTo, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
@@ -192,6 +202,7 @@ const SAME_PLACE = 2; // metres within which two places for a building are the s
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 const SITE_RETRY = 60; // seconds before the base rules look for a place again after none was found
 const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
+const HQ_BACKOFF = 2; // after that many searches in a row found no place, the wait doubles, then doubles once more (8 s): a search that fails costs 10 to 30 ms
 const PLANT_NEAR = 14; // metres from an own building at most where it puts a Plant: well inside RULES.power.freeCable, so its cable comes by itself
 const FIELD_WRECKS = 4, FIELD_WIDE = 12, FIELD_DEEP = 90; // issue #257: wrecks that make a field, metres off the line to the strike's goal and metres before it within which they count
 const LEAD_WAIT = 40; // seconds at most of one strike that the lighter units wait for the heavy ones to go first through such a field
@@ -224,6 +235,8 @@ const BEETLE_RESEND = 3; // seconds between two hold orders to the same Beetle
 const LYNX_HOLD = [46, 47]; // metres from a seen enemy Badger's footprint a Lynx holds (issue #140: its range 48, the Badger's 45)
 const LYNX_ENGAGE = 60; // metres from a seen Badger's footprint within which a fighting Lynx holds against it (about its vision)
 const LYNX_RESEND = 3; // seconds between two hold moves to the same Lynx
+const AA_NEAR = 60, AA_PRESSURE = 4, AA_WINDOW = 120; // the Mantis (issue #246): metres from the HQ or an own unit a seen arcing shell counts within, how many make it worth one, and in how many seconds
+const AA_RECENT = 40, AA_REACH = 90, AA_AT = 10, AA_MOVE = 40, AA_QUIET = 20, AA_SETTLE = 20, AA_RESEND = 4, AA_HUNT = 2; // seconds of landings its spot follows, metres from home at most, deploy distance, metres before a new spot is worth folding for, seconds without shells before it moves, seconds it stays deployed at least, seconds between moves, units sent after an enemy Mantis
 const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half its footprint and a little) a sieging Beetle keeps
 
 /**
@@ -236,7 +249,7 @@ const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half 
  * `model` is the macro model (bot_brain.js botModel(); null plays the fallback); `policy({obs, mask, facts})` -> action index
  * replaces the model (tools/ai/record.mjs plugs the teacher in).
  */
-export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true } = {}) {
+export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true, airDefence = true } = {}) {
   const rng = mulberry32(seed);
   const macroRng = mulberry32((seed ^ 0x9e3779b9) >>> 0); // the macro draws: their own stream, so micro draws never shift them
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
@@ -258,7 +271,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let striking = false; // the base attack is on
   let begun = false; // it began in this think: nobody is on the way yet
   let lastHq = null; // the own HQ at the previous think, {id, hp}
-  let hqAt = 0; // match time from which it tries to place an HQ while it has none
+  let hqAt = 0, hqMissed = 0; // match time from which it tries to place an HQ while it has none; searches in a row that found no place
   let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Bison in sight (story 05)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let everSalvage = false; // a salvage tank of its own has been seen
@@ -280,6 +293,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let lastAction = null, macros = 0; // the macro action of the last tick (ACTIONS), and the macro ticks so far
   const arty = { active: false, deployedAt: -Infinity, idleSince: null, sentAt: -Infinity, fleeUntil: -Infinity, goal: null }; // the Scorpion's plan state (artyStep)
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
+  const incoming = new Map(); // issue #246: seen arcing enemy shell id -> {x, z, at}: where it comes down near the side's things, and when it was seen
+  const aa = new Map(); // own Mantis id -> {sentAt, deployedAt}
+  let aaUpgradeAt = -Infinity;
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
 
@@ -352,8 +368,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (match.result) return [];
     if (!geo) setup(match);
     if (!hqOf(match, side) && !ordered(match, 'hq') && match.time >= hqAt && hasMule(match, side) && match.money[side] >= placeTerms(match, side, 'hq').cost) { // before anything else, from the first step on
-      hqAt = match.time + HQ_RETRY;
       const o = siteFor(match, (skip) => hqSite(match, side, (s) => skip(s) || threatened(match, s)));
+      hqMissed = o ? 0 : hqMissed + 1;
+      hqAt = match.time + HQ_RETRY * 2 ** Math.min(2, Math.max(0, hqMissed - HQ_BACKOFF + 1));
       if (o) { decisions++; return [{ ...o, why: 'build' }]; }
     }
     if (match.time + 1e-9 < nextAt) return [];
@@ -428,7 +445,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     }
 
     const built = baseStep(match, known, now);
-    if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
+    if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : built.type === 'upgradeMule' ? RULES.structure.repairBay.upgradeCost : 0; }
+    spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
@@ -457,7 +475,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); } // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
     // Repair: a tank that pulled back or holds near home, below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
-    const hurt = combat.filter((t) => (mem.get(t.id).role === 'retreat' || mem.get(t.id).role === 'hold' && distTo(t, home) < REPAIR_NEAR) && !used.has(t.id) && finishedOf(match, side, KINDS[t.kind].buyAt) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
+    const bayWorks = baysOf(match, side).some((s) => s.powered); // issue #242: only a repair bay with power mends
+    const hurt = combat.filter((t) => (mem.get(t.id).role === 'retreat' || mem.get(t.id).role === 'hold' && distTo(t, home) < REPAIR_NEAR) && !used.has(t.id) && bayWorks && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
       let purse = match.money[side] - REPAIR_RESERVE - owed(match) - Math.max(spent, reserve); // each repair ordered takes its share, so the bay never waits for money
       const pay = [];
@@ -622,6 +641,62 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (go.length === ids.length) return;
     leadFrom ??= now;
     ids.splice(0, ids.length, ...go);
+  }
+
+  /**
+   * The Mantis rules (see the header): the pressure of arcing shells, the buy (and the Workshop upgrade it needs), each own Mantis's spot and deploy, and the
+   * hunt for a seen enemy Mantis. Returns the money its buy or upgrade order costs. No rng: the other rules' draws stay as they were.
+   */
+  function aaStep(match, { mine, fighting, seenNow, home, ws, used, now, spent }) {
+    const own = match.tanks.filter((t) => t.side === side && t.hp > 0);
+    for (const s of match.shells) {
+      if (s.side !== foe || !(s.arc > 0) || s.aa || incoming.has(s.id) || !shellVisibleTo(match, side, s)) continue;
+      if (distTo(s.to, home) <= AA_NEAR || own.some((t) => distTo(s.to, t) <= AA_NEAR)) incoming.set(s.id, { x: s.to.x, z: s.to.z, at: now });
+    }
+    for (const [id, p] of incoming) if (now - p.at > AA_WINDOW) incoming.delete(id);
+    let cost = 0;
+    const pressure = incoming.size, want = pressure >= 2 * AA_PRESSURE ? 2 : pressure >= AA_PRESSURE ? 1 : 0;
+    const have = ownedCount(match, side, 'airdefence'), free = match.money[side] - owed(match) - Math.max(spent, reserve);
+    if (artillery && airDefence && allows(match.loadouts?.[side] ?? null, 'airdefence') && want > have && orders.length < MAX_ORDERS && ws && ws.built >= 1) { // `artillery: false` leaves level 2 out (see the header)
+      if (workshopLevel(match, side) >= KINDS.airdefence.needLevel) {
+        if (free >= RULES.cost.airdefence && have < KINDS.airdefence.max) { orders.unshift({ type: 'buy', kind: 'airdefence', why: 'aa' }); cost = RULES.cost.airdefence; }
+      } else if (!(ws.upgrade > 0) && now - aaUpgradeAt >= UPGRADE_RETRY && free >= upgradeCostAt(ws.level)) { aaUpgradeAt = now; orders.unshift({ type: 'upgrade', why: 'aa' }); cost = upgradeCostAt(ws.level); }
+    }
+    // Each own Mantis: to the spot, deployed there.
+    let sx = 0, sz = 0, n = 0;
+    for (const p of incoming.values()) if (now - p.at <= AA_RECENT) { sx += p.x; sz += p.z; n++; }
+    let spot = n ? { x: sx / n, z: sz / n } : { x: home.x + geo.ux * 15, z: home.z + geo.uz * 15 };
+    const far = distTo(spot, home);
+    if (far > AA_REACH) spot = { x: home.x + (spot.x - home.x) * AA_REACH / far, z: home.z + (spot.z - home.z) * AA_REACH / far };
+    const lastShell = Math.max(-Infinity, ...[...incoming.values()].map((p) => p.at));
+    for (const id of [...aa.keys()]) if (!mine.some((t) => t.id === id)) aa.delete(id);
+    for (const t of mine) {
+      if (t.kind !== 'airdefence' || orders.length >= MAX_ORDERS) continue;
+      const m = aa.get(t.id) ?? { sentAt: -Infinity, deployedAt: -Infinity };
+      aa.set(t.id, m);
+      if (seenNow.some((e) => hasGun(e.kind) && distTo(e, t) <= ARTY_FLEE)) { // an enemy gun close by: home
+        if (!t.path && now - m.sentAt >= AA_RESEND && distTo(t, home) > 25) { m.sentAt = now; orders.push({ type: 'move', ids: [t.id], x: round(home.x + geo.ux * 10), z: round(home.z + geo.uz * 10), why: 'aa-flee', kind: 'aa' }); }
+        continue;
+      }
+      if (t.path || (t.deploy !== 0 && t.deploy !== 2)) continue; // on its way, or unfolding / folding
+      if (t.deploy === 0) {
+        if (t.wantDeploy) continue;
+        if (distTo(t, spot) <= AA_AT) { m.deployedAt = now; orders.push({ type: 'deploy', ids: [t.id], on: true, why: 'aa' }); }
+        else if (now - m.sentAt >= AA_RESEND) { m.sentAt = now; orders.push({ type: 'move', ids: [t.id], x: round(spot.x), z: round(spot.z), why: 'aa-spot', kind: 'aa' }); }
+      } else if (distTo(t, spot) > AA_MOVE && now - lastShell >= AA_QUIET && now - m.deployedAt >= AA_SETTLE && now - m.sentAt >= AA_RESEND) {
+        m.sentAt = now; orders.push({ type: 'move', ids: [t.id], x: round(spot.x), z: round(spot.z), why: 'aa-spot', kind: 'aa' }); // the route folds it first
+      }
+    }
+    // The hunt for a seen enemy Mantis while the side has shells for it to stop.
+    if (own.some((t) => t.kind === 'artillery' || t.kind === 'mortar')) {
+      for (const e of seenNow) {
+        if (e.kind !== 'airdefence' || orders.length >= MAX_ORDERS) continue;
+        const ids = fighting.filter((t) => (t.kind === 'buggy' || t.kind === 'light' || t.kind === 'lynx') && !used.has(t.id) && t.target !== e.id && distTo(t, e) <= ARTY_HUNT_R)
+          .sort((a, b) => distTo(a, e) - distTo(b, e) || a.id - b.id).slice(0, AA_HUNT).map((t) => t.id);
+        if (ids.length) { for (const id of ids) used.add(id); orders.push({ type: 'attack', ids, target: e.id, why: 'aa-hunt' }); }
+      }
+    }
+    return cost;
   }
 
   /** Whether the side has ordered a building of `kind` that has not started. */
@@ -839,6 +914,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       tankWorks: !!finishedOf(match, side, 'tankWorks'),
       needsLevel2: Object.values(BUY_KIND).some((k) => KINDS[k].needLevel >= 2 && (artillery || k !== 'artillery')), // the upgrade unlocks something the model buys (story 01: the Scorpion)
       noArtillery: !artillery, artyReady: ready.length, artyGroup: ready.some((r) => r.group),
+      upgradedMule: match.tanks.some((t) => t.side === side && t.hp > 0 && t.kind === 'salvage' && t.upgraded), // issue #242: only an upgraded Mule builds a turret (the mask)
       mortars: ownedCount(match, side, 'mortar'), // issue #139: own Beetles live or queued (own_mortar)
       lynxes: ownedCount(match, side, 'lynx'), // issue #140: own Lynxes live or queued (own_lynx)
       loadout: match.loadouts?.[side] ?? null, // issue #271: the units it may buy (createMatch `loadouts`; null: every unit); bot_brain.js maskOf keeps to it
@@ -1051,7 +1127,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   }
 
   /** What the own tank in the repair bay still costs to finish: kept back so it never waits for money. Tanks only queued are not held back: that starved the bot's buying (the base-kill balance test dropped from 5 to 2 of 12). */
-  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'in' ? repairCost(t) : 0), 0)
+  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'fix' ? repairCost(t) : 0), 0)
     + plannedOf(match, side).reduce((s, j) => s + (j.terms ? 0 : placeTerms(match, side, j.kind).cost), 0); // and a building ordered: paid when its Mule sets off
 
   /** How an order this bot returned was carried out (orderMove / orderAttack's result). */
@@ -1111,7 +1187,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'join' ? orderJoin(match, bot.side, null, o.a, o.b)
       : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
-      : o.type === 'repair' ? orderRepair(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
+      : o.type === 'repair' ? orderRepair(match, bot.side, o.ids)
+      : o.type === 'upgradeMule' ? orderUpgradeMule(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
     stats.why[o.why] = (stats.why[o.why] ?? 0) + 1;
     stats.orders++; stats.orderMs += dt; stats.orderMaxMs = Math.max(stats.orderMaxMs, dt);
@@ -1153,7 +1230,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       const unseen = (id) => { const t = match.tanks.find((k) => k.id === id); return !t || !seesTank(match, bot.side, t); };
       const targetGone = (id) => (isBuildingId(id) || isPieceId(id) ? !targetOf(match, id) : gone(id) || unseen(id));
       const forMule = (o) => o.type === 'place' || o.type === 'continue' || o.type === 'mend' || o.type === 'join'; // its last Mule died: nobody to do it
-      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (forMule(queue[0]) && !hasMule(match, bot.side)) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
+      const turretGone = (o) => o.type === 'place' && STRUCTURES[o.kind]?.group === 'turret' && !match.tanks.some((t) => t.side === bot.side && t.hp > 0 && t.kind === 'salvage' && t.upgraded); // issue #242: its upgraded Mule died
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (forMule(queue[0]) && !hasMule(match, bot.side)) || turretGone(queue[0]) || (queue[0].type === 'attack' && targetGone(queue[0].target)))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;

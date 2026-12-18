@@ -1,7 +1,7 @@
 // The build queue (t33): a bought unit is not spawned, it is built. Pure JavaScript, no randomness.
 //
 // Every structure with doors (doors.js DOORS_OF: the HQ, the Workshop) has a record `s.build` =
-// {queue, left, ready, exitId, dockId, repairId, repairSeq, roomId}:
+// {queue, left, ready, exitId, dockId, roomId} (no repair door any more: units are mended at the repair bay, repair.js, issue #242):
 //   queue   kinds bought and not finished, first in first out; queue[0] is being built and
 //           `left` seconds remain of it (RULES.buildTime[kind]); one unit builds at a time
 //   ready   kinds finished and waiting inside the base for the bay to clear
@@ -22,7 +22,7 @@
 // An exiting tank cannot be targeted (hq.js targetOf, combat.js) and takes no order until it is at the spot.
 //
 // Each building builds one unit at a time, in parallel with the others. stepBuild steps the records in match.structures order (by
-// id). A ruin's record keeps stepping the trips already under way (a unit driving out, a tank in its repair door) until they are
+// id). A ruin's record keeps stepping the trips already under way (a unit driving out, a Mule in its salvage door) until they are
 // done; its queue was cleared and refunded by structures.js (producerLost). RULES.unitCap counts the queued and ready units of
 // every building (pendingCount).
 
@@ -32,14 +32,14 @@ import { nextSerial } from './unit_numbers.js';
 import { DOORS_OF } from './doors.js';
 import { KINDS } from './kinds.js';
 import { AUTO_EVERY, finishDock } from './salvage.js';
-import { beginFix, stepFix, stepRepair } from './repair.js';
+import { stepRepair } from './repair.js';
 import { finishedOf } from './structures.js';
 
 export const LANE_CLEAR = 0.5; // metres past the door the tank's rear must be before the door closes
 const EXIT_TURN = 3; // rad/s a scripted tank turns to the direction of its leg
 
 /** An empty build record (a building's queue, exits and repair door). */
-export const createRecord = () => ({ queue: [], left: 0, ready: [], exitId: null, dockId: null, repairId: null, repairSeq: 0, roomId: null });
+export const createRecord = () => ({ queue: [], left: 0, ready: [], exitId: null, dockId: null, roomId: null });
 
 /** The structures of `side` (of both sides without one) that have a build record, live or ruined, in match.structures order. */
 const producers = (match, side) => match.structures.filter((s) => s.build && (side === undefined || s.side === side));
@@ -54,7 +54,7 @@ export function pendingCount(match, side) {
   return n;
 }
 
-const busyRecord = ({ build: b, powered }) => (b.queue.length > 0 && powered) || b.ready.length > 0 || b.exitId !== null || b.dockId !== null || b.repairId !== null;
+const busyRecord = ({ build: b, powered }) => (b.queue.length > 0 && powered) || b.ready.length > 0 || b.exitId !== null || b.dockId !== null;
 
 /** True while either side is building a unit or has one driving out (the page keeps stepping for it). */
 export function buildBusy(match) {
@@ -84,7 +84,7 @@ function stepBuildRecord(match, building, spawnSpot, makeRoom) {
       b.left = b.queue.length ? b.left + RULES.buildTime[b.queue[0]] : 0;
     }
   }
-  for (const key of ['exitId', 'dockId', 'repairId']) { // the build door's exit, the salvage door's trip (salvage.js startDock), the repair door's (repair.js): one tank each at a time
+  for (const key of ['exitId', 'dockId']) { // the build door's exit, the salvage door's trip (salvage.js startDock): one tank each at a time
     if (b[key] === null) continue;
     const t = match.tanks.find((k) => k.id === b[key]);
     if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
@@ -113,7 +113,6 @@ function startExit(match, building, spawnSpot, makeRoom) {
 function stepExit(match, t, spawnSpot) {
   const e = t.exit;
   e.t += SIM_DT;
-  if (e.fix) { stepFix(match, t); return; } // inside the repair door, mending
   if (!e.arrived) {
     t.prevX = t.x; t.prevZ = t.z; t.prevHeading = t.heading; t.prevTurret = t.turret;
     const s = Math.min(e.len, Math.max(0, e.t - e.go) * RULES.exitSpeed);
@@ -126,7 +125,6 @@ function stepExit(match, t, spawnSpot) {
       if (!t.tow) t.turret = t.heading; // a crane with a load follows it (combat.js)
     }
     if (e.plane) e.hid = hiddenBits(t, e.plane);
-    if (e.repair && e.enter && ((e.hid & 1) || s >= e.len)) { beginFix(t); return; } // wholly inside: the door shuts and the mending starts
     if (e.enter && ((e.hid & 2) || s >= e.len)) { finishDock(match, t); return; } // the wreck is inside: paid, gone, the tank turns round and drives out
     if (s >= e.len) {
       if (e.plane || !spotTaken(match, t)) e.arrived = true;

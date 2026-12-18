@@ -114,7 +114,7 @@ test('without an HQ: its queue refunded but for the unit in progress, the Mule l
   assert.deepEqual(hq.build.queue, []);
   assert.deepEqual(orderBuy(m, 1, 'salvage'), { ok: false, reason: 'locked' });
   assert.equal(orderBuy(m, 1, 'light').ok, true, 'the Workshop still builds');
-  assert.deepEqual(orderRepair(m, 1, [mule.id]), { ok: false, reason: 'invalid' });
+  assert.deepEqual(orderRepair(m, 1, [mule.id]), { ok: false, reason: 'bay' }); // no repair bay (#242): repairs happen only there
   for (let i = 0; i < 1 / SIM_DT; i++) stepMatch(m);
   assert.equal(m.result, null);
   assert.equal(ws.seen[0], true, 'the enemy is shown the Workshop');

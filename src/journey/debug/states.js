@@ -44,14 +44,13 @@ const free = { 'name.check': () => ({ ok: true, free: true }) };
 const taken = { 'name.check': () => ({ ok: false, error: 'taken', names: ['Marten_77', 'MartenTanks', 'Iron_Marten'] }) };
 const answers = (error) => ({ 'name.check': () => ({ ok: false, error }) });
 
-// The loadout (#276). The Heron, the Mantis and the Rhino are in the pictures but are no kinds yet, so these states show them as made-up units
+// The loadout (#276). The Heron and the Rhino are in the pictures but are no kinds yet (the Mantis is the kind airdefence since #246), so these states show them as made-up units
 // (params.units, with the cost the spec gives); the real kinds come from src/sim/kinds.js. J04n: 30 units, 9 light, 11 medium, 10 heavy.
 const DESIGN_UNITS = [
   { kind: 'heron', name: 'Heron', level: 'medium', cost: 200000, buyAt: 'tankWorks' },
-  { kind: 'mantis', name: 'Mantis', level: 'heavy', cost: 250000, buyAt: 'workshop', needLevel: 2 },
   { kind: 'rhino', name: 'Rhino', level: 'heavy', cost: 400000, buyAt: 'tankWorks', needLevel: 2 },
 ];
-const LOADOUT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => (r.id === 5 ? { ...r, units: ['artillery', 'rhino'] } : r)), prices: { heron: 600, heavy: 1000, mantis: 1000 } });
+const LOADOUT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => (r.id === 5 ? { ...r, units: ['artillery', 'rhino'] } : r)), prices: { heron: 600, heavy: 1000, airdefence: 1000 } });
 const LOADOUT_ALL = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
 const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isKind filter: the made-up kinds stay
 const atRank5 = (loadout, units = LOADOUT_ALL) => online(loadoutPlayer(units, loadout), { catalog: LOADOUT_CATALOG });
@@ -60,7 +59,7 @@ const FULL_ROW = [...SAME_ROW, 'lynx']; // J04d and J04m: the Beetle is at home
 
 /** 30 made-up units: the 6 real ones, the 3 of the design and stand-ins "Light 3", "Medium 4" and so on; some owned, some to buy, some locked. */
 function crowd() {
-  const units = [...DESIGN_UNITS], prices = { heron: 600, heavy: 1000, mantis: 1000 }, opens = {}, own = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
+  const units = [...DESIGN_UNITS], prices = { heron: 600, heavy: 1000, airdefence: 1000 }, opens = {}, own = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
   const more = { light: [3, 9], medium: [4, 11], heavy: [5, 10] };
   for (const [level, [from, to]] of Object.entries(more)) {
     for (let n = from; n <= to; n++) {

@@ -250,10 +250,10 @@ test('GET /admin/api/games needs the token, skips bad lines, and a missing log i
 
 test('an old version holding removed rules is cleaned for revert/load: valid paths kept, dropped paths named', async () => {
   const { cleanOldDiff } = await import('../src/sim/rules_diff.js');
-  const old = { repair: { rate: 8, ['auto' + 'Below']: 0.4, ['gr' + 'ace']: 15 }, light: { hp: 150 } };
+  const old = { repair: { rate: 7, ['auto' + 'Below']: 0.4, ['gr' + 'ace']: 15 }, light: { hp: 150 } };
   assert.ok(validateDiff(old, DEFAULTS).error, 'published as it is, it is refused');
   const { diff, left } = cleanOldDiff(old, DEFAULTS);
-  assert.deepEqual(diff, { repair: { rate: 8 }, light: { hp: 150 } });
+  assert.deepEqual(diff, { repair: { rate: 7 }, light: { hp: 150 } });
   assert.deepEqual(left, ['repair.auto' + 'Below', 'repair.gr' + 'ace']);
   assert.deepEqual(validateDiff(diff, DEFAULTS).diff, diff);
 });

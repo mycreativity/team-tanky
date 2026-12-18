@@ -37,9 +37,9 @@ test('on only when every selected salvage tank is auto (two tanks, one on: off)'
 test('a def added to defs adds a button and the descriptor code is unchanged', () => {
   const defs = [...OPTION_DEFS, { id: 'hold', label: 'Hold', toggle: true, appliesTo: (u) => u.kind === 'light' }];
   const b = optionButtons([light(1), salvage(2)], defs);
-  assert.deepEqual(b.map((x) => x.id), ['auto', 'hold']);
-  assert.deepEqual(b[1].ids, [1]);
-  assert.equal(b[1].on, false);
+  assert.deepEqual(b.map((x) => x.id), ['auto', 'upgradeMule', 'hold']); // a Mule that is not upgraded gets [Upgrade] (issue #242)
+  assert.deepEqual(b[2].ids, [1]);
+  assert.equal(b[2].on, false);
 });
 
 test('a tap toggles to the opposite of the current state for all applicable ids', () => {

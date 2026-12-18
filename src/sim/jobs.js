@@ -52,6 +52,7 @@ import { cableCost, cablePlan, cableWay, isPieceId, isSource, joinCable, laidOf,
 import { RULES } from './rules.js';
 import { dropTow, lifted, navOf, salvageNav } from './salvage.js';
 import { STRUCTURES, canPlace, capCount, capOf, finishedOf, footprint, isKnown, knownSalvageNav, liveStructure, onWay, orderPlace, placeTerms } from './structures.js';
+import { endRepair } from './repair.js'; // repair.js imports from here too: safe, both are only used inside functions
 
 const WORK_AT = 4; // metres from the building where its Mule stands: clear of the ground it blocks (TANK_RADIUS)
 const WORK_MIN = 3.4, WORK_REACH = 6; // metres from the building between which a standing Mule works
@@ -236,8 +237,12 @@ export function orderBuild(match, side, ids, kind, x, z, dir = 0) {
   const need = STRUCTURES[kind].needs;
   if (need && !comes(match, side, need)) return { ok: false, reason: 'locked' };
   if (capUsed(match, side, kind) >= capOf(kind)) return { ok: false, reason: 'cap' };
-  const mules = mulesOf(match, side, ids);
+  let mules = mulesOf(match, side, ids);
   if (!mules.length) return { ok: false, reason: 'mule' };
+  if (STRUCTURES[kind].group === 'turret') { // issue #242: only an upgraded Mule starts a turret (repair.js orderUpgradeMule); any Mule goes on with one
+    mules = mules.filter((t) => t.upgraded);
+    if (!mules.length) return { ok: false, reason: 'upgrade' };
+  }
   if (mules.every((t) => t.jobs.length >= queueSize())) return { ok: false, reason: 'queue' };
   const place = canPlace(match, side, kind, x, z, dir, { planned: plannedOf(match, side) });
   if (!place.ok) return { ok: false, reason: place.reason };
@@ -370,7 +375,7 @@ function setOff(match, t, job, type) {
   if (wait) return false;
   type.pay(match, t, job);
   job.state = 'go';
-  t.fetch = null; t.back = null; t.repair = null; t.path = null; t.dest = null; t.groupSlot = null;
+  t.fetch = null; t.back = null; endRepair(match, t); t.path = null; t.dest = null; t.groupSlot = null;
   if (t.tow) putDown(match, t);
   return true;
 }

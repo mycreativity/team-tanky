@@ -160,7 +160,7 @@ export function maskOf(f) {
     && !(k === 'artillery' && (f.noArtillery || (f.own.artillery ?? 0) >= ARTY_MAX))
     && !(k === 'mortar' && KINDS.mortar.max && (f.mortars ?? f.own.mortar ?? 0) >= KINDS.mortar.max); // kinds.js max (issue #139: the sim refuses more)
   const w = f.ws, upgradable = !!(w && w.built >= 1 && !(w.upgrade > 0)) && f.now >= f.upgradeAt && f.now >= UPGRADE_FROM;
-  const turret = (k) => f.hqHp > 0 && f.turrets < Math.min(TURRET_MAX, RULES.turretCap) && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
+  const turret = (k) => f.hqHp > 0 && f.upgradedMule !== false && f.turrets < Math.min(TURRET_MAX, RULES.turretCap) && free >= s[k].cost && f.now >= f.placeAt && !f.placing; // issue #242: an upgraded Mule (a fact older records lack: allowed)
   return ACTIONS.map((a) => {
     if (a === 'wait') return true;
     if (BUY_KIND[a]) return buy(BUY_KIND[a]) && allows(f.loadout, BUY_KIND[a]); // issue #271: only within its loadout (loadout.js; null: every unit)

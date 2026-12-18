@@ -42,7 +42,7 @@ function landAll(m) {
 test('every unit kind has an armour class; every gun kind, turret and the HQ launcher a weapon type; buildings are armour "building"', () => {
   for (const k of UNIT_KINDS) {
     assert.ok(['light', 'medium', 'heavy'].includes(KINDS[k].armour), k);
-    if (k === 'salvage') assert.equal(weaponOf(k), null);
+    if (k === 'salvage' || KINDS[k].antiAir) assert.equal(weaponOf(k), null); // the Mantis (#246) has no gun for the ground
     else assert.ok(WEAPONS.includes(weaponOf(k)), k);
   }
   assert.deepEqual([weaponOf('gunTurret'), weaponOf('rocketTurret'), weaponOf('hq'), weaponOf('workshop')], ['ap', 'he', 'he', null]);
@@ -245,9 +245,9 @@ test('strong / weak against comes from the table: a flat row and the salvage tan
   assert.equal(counterText('heavy', { ap: { light: 2, medium: 2, heavy: 2, building: 2 } }), '', 'any flat row');
   const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 } };
   assert.deepEqual(counterOf('buggy', sample), { strong: ['light'], weak: ['medium', 'heavy', 'building'] });
-  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Mule, Lynx), heavy armour (Bison). Weak against light armour (Hare, Beetle, Scorpion), buildings.');
+  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Mule, Lynx), heavy armour (Bison). Weak against light armour (Hare, Beetle, Scorpion, Mantis), buildings.');
   assert.equal(counterText('heavy', sample, false), 'Strong against medium armour, heavy armour. Weak against light armour, buildings.');
-  assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion\)\. Weak against/);
+  assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion, Mantis\)\. Weak against/);
   assert.match(helpText('structure:gunTurret', sample), /Strong against medium armour/);
   assert.doesNotMatch(helpText('structure:workshop', sample), /against/);
 });

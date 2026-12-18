@@ -7,8 +7,9 @@
 //   2. No HQ: bot.js places it, before any think; here its price is kept back.
 //   3. A building nobody works on goes on, the one the side misses most first (NEED). Not while an enemy gun stands near it.
 //   4. A cut cable is mended, one Mule each, the first laid first.
-//   5. The next building (wanted): the Workshop, the Tank Works, a Plant once the power is used up, then a gun turret for each raid it had, TURRETS_MAX at most. One that fell is
-//      wanted again at once, on another place (its ruin stays). New places keep clear of enemy guns seen lately.
+//   5. The next building (wanted): the Workshop, the Tank Works, a Plant once the power is used up, a repair bay (issue #242), then a gun turret for each raid it
+//      had, TURRETS_MAX at most. One that fell is wanted again at once, on another place (its ruin stays). New places keep clear of enemy guns seen lately.
+//      Only an upgraded Mule builds a turret: before the first one, a free Mule is sent to the repair bay for the upgrade (repair.js orderUpgradeMule), one at a time.
 //   6. A second way for the power (secondRoute): once a Plant stands, a free Mule joins two buildings that stand near each other, where one cut would
 //      otherwise switch something off.
 // Saving: the price of what it cannot do without (a Mule, the HQ, the Workshop; a Tank Works or a Plant that fell) is kept back whole.
@@ -21,6 +22,7 @@ import { incomeAt } from './money.js';
 import { onJob, plannedOf, powerFor } from './jobs.js';
 import { cableCost, gapOf, mendCost, powerOf } from './power.js';
 import { RULES } from './rules.js';
+import { baysOf } from './repair.js';
 import { capCount, finishedOf, hqOf, liveStructure, placeTerms } from './structures.js';
 import { makesAt } from './loadout.js';
 import { KINDS } from './kinds.js';
@@ -33,7 +35,7 @@ const DANGER_FOR = 8; // seconds such an enemy counts after it left sight
 const ROUTE_MAX = 30; // metres between two buildings a second cable may join
 const JOB_RETRY = 25; // seconds before a Mule is sent again to a building or a cut that another left without finishing (it may be out of reach)
 const ROUTE_RETRY = 45; // seconds before the second way is looked for again after a try
-const NEED = ['hq', 'workshop', 'tankWorks', 'plant']; // what to go on with first; the turrets after these
+const NEED = ['hq', 'workshop', 'tankWorks', 'plant', 'repairBay']; // what to go on with first; the turrets after these
 
 /** The state of the rules for one match: since when a building is wanted, which kinds it has had, whether it ever had a gun unit (a Hare only scouts), when the second way was last tried, and when a Mule was sent to what (id -> time). */
 export const createBase = () => ({ wanted: null, since: 0, had: new Set(), armed: false, raids: 0, raidAt: -Infinity, routeAt: 0, sent: new Map(), kept: 0 });
@@ -41,6 +43,7 @@ export const createBase = () => ({ wanted: null, since: 0, had: new Set(), armed
 /** The own Mules, also one in a door. */
 const mulesOf = (match, side) => match.tanks.filter((t) => t.side === side && t.kind === 'salvage' && t.hp > 0);
 const need = (kind) => { const i = NEED.indexOf(kind); return i < 0 ? NEED.length : i; };
+const STRUCTURES_TURRET = new Set(['gunTurret', 'rocketTurret']);
 
 /** Whether an enemy gun of `known` ([{kind, x, z, at}], bot.js) was seen within DANGER_R metres of `p` in the last DANGER_FOR seconds. */
 export const danger = (known, p, now) => known.some((e) => RULES[e.kind].range > 0 && now - e.at <= DANGER_FOR && Math.hypot(e.x - p.x, e.z - p.z) <= DANGER_R);
@@ -76,6 +79,12 @@ export function baseRules(match, side, { now, known, state, placing, calm, hurtA
     if (cut && money >= mendCost(cut)) { state.sent.set(cut.id, now); return out({ type: 'mend', piece: cut.id, why: 'mend' }); }
   }
   if (placing) return out(null);
+  if (kind && STRUCTURES_TURRET.has(kind) && !mules.some((t) => t.upgraded)) { // issue #242: a turret needs an upgraded Mule first
+    const cost = RULES.structure.repairBay.upgradeCost;
+    if (mules.some((t) => t.repair?.upgrade) || !baysOf(match, side).some((s) => s.powered)) return { order: null, reserve: 0 }; // under way, or no bay that works
+    const m = mules.filter((t) => !t.tow && !t.repair && !t.jobs.length && !(t.exit && !t.exit.arrived)).sort((a, b) => a.id - b.id)[0];
+    return { order: m && money >= cost ? { type: 'upgradeMule', ids: [m.id], why: 'upgrade' } : null, reserve: cost };
+  }
   if (kind && kind !== 'hq' && canTry && !ordered(kind) && money >= RULES.structure[kind].cost) {
     const o = site(kind);
     return { order: o && { ...o, why: 'build' }, reserve: o ? reserve : 0, tried: kind };
@@ -94,10 +103,13 @@ function wanted(match, side, now, ordered, state) {
   // Issue #271: with a loadout only the buildings that make one of its units; when the Workshop makes no fighting unit of it (only the
   // scout, or nothing), the Tank Works comes first and at once.
   const loadout = match.loadouts?.[side] ?? null, ws = makesAt(loadout, 'workshop'), tw = makesAt(loadout, 'tankWorks');
-  if (tw && !has('tankWorks') && !fightsAt(loadout, 'workshop')) return 'tankWorks';
-  if (ws && !has('workshop') && (state.armed || fightsAt(loadout, 'workshop'))) return 'workshop'; // only the scout there: once it has a fighting unit
-  if (tw && !has('tankWorks')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'workshop') ? 'tankWorks' : null;
-  if (powerFor(match, side, 'plant', hqOf(match, side) ?? match.structures[0]).spare < RULES.power.use) return ordered('plant') ? null : 'plant';
+  const at = hqOf(match, side) ?? match.structures.find((k) => k.side === side && !k.ruin), plant = () => (ordered('plant') ? null : 'plant');
+  const short = !!at && powerFor(match, side, 'plant', at).spare < RULES.power.use; // the repair bay may use the HQ's power: a fallen shop is rebuilt after a Plant
+  if (tw && !has('tankWorks') && !fightsAt(loadout, 'workshop')) return short ? plant() : 'tankWorks';
+  if (ws && !has('workshop') && (state.armed || fightsAt(loadout, 'workshop'))) return short ? plant() : 'workshop'; // only the scout there: once it has a fighting unit
+  if (tw && !has('tankWorks')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'workshop') ? (short ? plant() : 'tankWorks') : null;
+  if (short) return plant();
+  if (!has('repairBay') && state.armed) return 'repairBay'; // issue #242: repairs happen only there; once it has a fighting unit (the first unit comes first)
   const turrets = capCount(match.structures, side, 'gunTurret');
   return !ordered('gunTurret') && turrets < Math.min(TURRETS_MAX, state.raids) ? 'gunTurret' : null;
 }
