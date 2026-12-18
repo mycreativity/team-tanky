@@ -190,7 +190,7 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: () => trip?.search(), retry: () => link.retry?.() },
+    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
   router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); });

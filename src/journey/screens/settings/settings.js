@@ -63,7 +63,7 @@ export default {
       }
       const tap = {
         howto: () => { close(); router.open('howto'); }, // the card is a router entry: back closes it
-        ai: () => { if (store.get().conn !== 'online') { toast(SAY[store.get().conn === 'maintenance' ? 'maintenance' : 'offline']); return; } close(); battle?.({ vs: 'computer' }); }, // gives parts, no rank points; today's lobby path until #279 makes the search
+        ai: () => { if (store.get().conn !== 'online') { toast(SAY[store.get().conn === 'maintenance' ? 'maintenance' : 'offline']); return; } close(); battle?.({ vs: 'computer' }); }, // gives parts, no rank points; no search: J07 says it is the computer (trip.js, #283)
         hintsAgain: () => { try { localStorage.setItem(SEEN_KEY, '[]'); } catch { /* private mode */ } dispatchEvent(new Event(HINTS_RESET_EVENT)); b2.querySelector('.row-value').textContent = 'Done'; },
         oldGame: () => location.replace(oldGameUrl(location.href)),
       }[row.id];
