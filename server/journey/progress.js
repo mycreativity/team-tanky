@@ -63,7 +63,7 @@ export function createProgress({ dir = null, log = () => {} } = {}) {
   /** The ask unit.buy (ask.js `more`). */
   const asks = {
     'unit.buy': (c, { kind }, { change, players, toPlayer }) => {
-      if (!isKind(kind) || kind === 'salvage') return { error: 'unknown' };
+      if (!isKind(kind)) return { error: 'unknown' };
       const out = change(c, (p) => {
         if (p.units.includes(kind)) return { error: 'owned' };
         const { prices, opens, ranks } = catalog();

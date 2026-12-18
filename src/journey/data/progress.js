@@ -24,8 +24,6 @@
 import { isKind, UNIT_KINDS } from '../../sim/kinds.js';
 import { STICKERS, CAMOS, looksAtRank, lookMet } from './looks.js';
 
-/** The old Mule's kind (gone since #294; isKind refuses it). Still exported for src/net/journey_protocol.js until that drops it. */
-export const MULE = 'salvage';
 export const LOADOUT_PLACES = 6;
 export const RANK_COUNT = 10;
 /** Units the design names that are not kinds yet: their numbers wait in TUNING until the kind exists. */
