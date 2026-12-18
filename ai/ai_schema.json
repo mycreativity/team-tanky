@@ -127,27 +127,27 @@
     {
       "index": 22,
       "name": "ws_state",
-      "doc": "own Workshop: 0 none, 0.5 rising, 1 finished"
+      "doc": "own wheeled extension (was: wheeled extension): 0 none, 0.5 rising, 1 finished"
     },
     {
       "index": 23,
       "name": "ws_level",
-      "doc": "own Workshop level / 2"
+      "doc": "own wheeled extension level / 2 (always level 1 since #295)"
     },
     {
       "index": 24,
       "name": "ws_upgrading",
-      "doc": "1 while the own Workshop is being upgraded"
+      "doc": "always 0 (no upgrades since #295)"
     },
     {
       "index": 25,
       "name": "ws_lost_long",
-      "doc": "1 when its Workshop fell more than SAVE_HOLD s ago and none stands"
+      "doc": "1 when its wheeled extension fell more than SAVE_HOLD s ago and none stands"
     },
     {
       "index": 26,
       "name": "siteless",
-      "doc": "1 when the last Workshop placement found no site"
+      "doc": "1 when the last wheeled extension placement found no site"
     },
     {
       "index": 27,
@@ -157,7 +157,7 @@
     {
       "index": 28,
       "name": "enemy_ws_seen",
-      "doc": "1 when a standing enemy Workshop was seen"
+      "doc": "1 when a standing enemy wheeled extension was seen"
     },
     {
       "index": 29,
@@ -172,7 +172,7 @@
     {
       "index": 31,
       "name": "raider_near",
-      "doc": "1 when a seen enemy is within reach of the own HQ or Workshop"
+      "doc": "1 when a seen enemy is within reach of the own HQ or wheeled extension"
     },
     {
       "index": 32,
@@ -182,7 +182,7 @@
     {
       "index": 33,
       "name": "base_hit_fresh",
-      "doc": "1 when the own HQ or Workshop lost health since the previous macro tick"
+      "doc": "1 when the own HQ or wheeled extension lost health since the previous macro tick"
     },
     {
       "index": 34,
@@ -197,7 +197,7 @@
     {
       "index": 36,
       "name": "heavy_seen_recent",
-      "doc": "an enemy Workshop unit (Bison) seen: 1 just now, 0 after RECENT s"
+      "doc": "an enemy wheeled extension unit (Bison) seen: 1 just now, 0 after RECENT s"
     },
     {
       "index": 37,
@@ -262,12 +262,12 @@
     {
       "index": 49,
       "name": "afford_workshop",
-      "doc": "1 when money pays the Workshop"
+      "doc": "1 when money pays the wheeled extension"
     },
     {
       "index": 50,
       "name": "spare_upgrade",
-      "doc": "1 when money minus owed minus SPARE pays the upgrade"
+      "doc": "always 0 (no upgrades since #295)"
     },
     {
       "index": 51,
@@ -302,17 +302,17 @@
     {
       "index": 57,
       "name": "spare_upgrade_scorpion",
-      "doc": "1 when money minus owed pays the upgrade and a Scorpion"
+      "doc": "1 when money minus owed pays a Scorpion (no upgrade since #295)"
     },
     {
       "index": 58,
       "name": "spare_rack",
-      "doc": "1 when money minus owed minus SPARE pays the Rocket rack"
+      "doc": "always 0 (no Rocket rack since #295)"
     },
     {
       "index": 59,
       "name": "ws_rack",
-      "doc": "1 when the own Workshop has the Rocket rack (level 3)"
+      "doc": "always 0 (no Rocket rack since #295)"
     },
     {
       "index": 60,
