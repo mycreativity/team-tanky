@@ -35,6 +35,7 @@
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
+import { DIFFICULTIES } from '../../src/net/protocol.js';
 import crypto from 'node:crypto';
 import { createLobby, LEVEL_GRACE } from '../lobby.js';
 import { AVATAR_COUNT } from '../../src/net/profile.js';
@@ -123,7 +124,7 @@ export function createManager({
     const first = seat(a, side);
     const second = b ? seat(b, 1 - side)
       : { player: null, side: 1 - side, person: computers.pick({ rank: a.rank, not: [...battles.values()].flatMap((x) => x.seats.map((s) => s.person.name)) }), readyAt: t + (a.vs === 'computer' ? 0 : botReady(random)) };
-    const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
+    const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', ...(!b && a.vs === 'computer' && a.difficulty && { difficulty: a.difficulty }), seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
     battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
     for (const s of humans(battle)) { searches.delete(s.player); battleOf.set(s.player, battle); showFound(battle, s); }
@@ -235,13 +236,13 @@ export function createManager({
       const lobby = b.lobby = createLobby({
         createMatch: (lvl) => Object.assign(createMatch(lvl, { loadouts }), { looks }), createBot, now, log, send: roomSend, defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
         newMatchId: () => b.id, botWait: null, botProfile: bot && profileOf(bot), abandonTime: null, onEnd: (e) => { b.over ??= e; },
-        gameLog: (record) => gameLog({ ...record, mode: { person: 'online', 'stand-in': 'auto-bot', computer: 'computer' }[b.vs] }),
+        gameLog: ({ difficulty, ...record }) => gameLog({ ...record, ...(b.vs === 'computer' && difficulty && { difficulty }), mode: { person: 'online', 'stand-in': 'auto-bot', computer: 'computer' }[b.vs] }),
       });
       for (const seat of order) {
         for (const conn of seat.conns) { rooms.set(conn, { battle: b, seat, welcome: null }); enter(lobby, seat, conn); }
         enter(lobby, seat, away.get(seat)); // also for a player who just dropped: it has a seat all the same
       }
-      for (const seat of order) lobby.message(away.get(seat), { type: bot ? 'playBot' : 'play', level });
+      for (const seat of order) lobby.message(away.get(seat), { type: bot ? 'playBot' : 'play', level, ...(bot && b.vs === 'computer' && b.difficulty && { difficulty: b.difficulty }) });
       for (const conn of away.values()) lobby.close(conn);
       if (!lobby.match) throw new Error('no match');
     });
@@ -367,7 +368,7 @@ export function createManager({
 
   /** The asks of #269 (ask.js `more`). `after` runs when the answer has been sent. */
   const asks = {
-    'search.start'(c, { vs }) {
+    'search.start'(c, { vs, difficulty }) {
       if (stopping) return { error: 'restarting' };
       const b = battleOf.get(c.id);
       if (b?.stage === 'running') return { error: 'in-battle', battle: runningOf(b, c.id) };
@@ -380,7 +381,7 @@ export function createManager({
       const t = now();
       const s = searches.get(c.id) ?? { player: c.id, since: t, botAt: t + between(botAfter), place: 0 };
       if (s.conn && s.conn !== c.conn) stopped(s.conn);
-      Object.assign(s, { conn: c.conn, goneAt: null, vs, rank: players.read(c.id).rank });
+      Object.assign(s, { conn: c.conn, goneAt: null, vs, difficulty: vs === 'computer' && DIFFICULTIES.includes(difficulty) ? difficulty : undefined, rank: players.read(c.id).rank });
       searches.set(c.id, s);
       return { after: () => { tell(s); match(); } };
     },

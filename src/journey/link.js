@@ -48,6 +48,7 @@ export function createLink({
   let current = null; // {id, side}: the battle the page is in (#269)
   let searching = null; // 'any' | 'computer' while a search is on
   let lastVs = 'any';
+  let lastDifficulty; // #302: the computer's difficulty of the last search.start, asked again with it after a break
   let closed = false;
   let first = true; // no connection has been lost or refused yet
 
@@ -108,7 +109,7 @@ export function createLink({
       missed = false;
       emit('welcome', msg); // before 'conn': whoever hears 'online' finds the player there
       setConn('online');
-      if (searching) api.ask('search.start', { vs: searching }); // the server kept its place for a while (manager.js AWAY)
+      if (searching) api.ask('search.start', { vs: searching, ...(lastDifficulty && { difficulty: lastDifficulty }) }); // the server kept its place for a while (manager.js AWAY)
       return;
     }
     setConn('online');
@@ -165,7 +166,7 @@ export function createLink({
     },
     ask(what, fields = {}) {
       const id = ++lastId;
-      if (what === 'search.start') searching = lastVs = fields.vs;
+      if (what === 'search.start') { searching = lastVs = fields.vs; lastDifficulty = fields.difficulty; }
       if (what === 'search.stop') searching = null;
       return new Promise((done) => {
         const resolve = (answer) => {

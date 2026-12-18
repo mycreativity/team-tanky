@@ -111,3 +111,11 @@ test('a loadout: 1 to 6 owned kinds, no doubles, no Mule', () => {
   assert.equal(loadoutError(row('light', 'salvage'), [...owned, 'salvage']), 'unknown');
   assert.equal(loadoutError(row('toString'), owned), 'unknown');
 });
+
+test('search.start (#302): an optional difficulty; an unknown one is not an error (the manager drops it)', () => {
+  const p = (m) => parseJourneyMessage(JSON.stringify({ type: 'ask', id: 1, do: 'search.start', ...m }));
+  assert.deepEqual(p({ vs: 'computer', difficulty: 'hard' }).args, { vs: 'computer', difficulty: 'hard' });
+  assert.deepEqual(p({ vs: 'computer' }).args, { vs: 'computer' });
+  assert.equal(p({ vs: 'computer', difficulty: 'brutal' }).error, undefined);
+  assert.equal(p({ difficulty: 'hard' }).error, 'bad', 'vs is still needed');
+});

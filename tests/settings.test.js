@@ -10,7 +10,7 @@ const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new
 
 test('defaults on a first visit, and the contract keys', () => {
   const s = createSettings(memory());
-  assert.deepEqual(SETTING_DEFAULTS, { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, voice: true, unitSymbols: false });
+  assert.deepEqual(SETTING_DEFAULTS, { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, voice: true, unitSymbols: false, aiDifficulty: 'normal' });
   for (const [k, v] of Object.entries(SETTING_DEFAULTS)) assert.equal(s.getSetting(k), v);
   assert.equal(SETTINGS_KEY, 'tanky.settings');
 });
@@ -121,4 +121,17 @@ test('#280 (J08h): the Developer row only with ?debug or tanky.dev, whatever the
   assert.equal(developerVisible(new URLSearchParams('debug'), none), true);
   assert.equal(developerVisible(new URLSearchParams(''), { storage: { getItem: () => '1' } }), true);
   assert.equal(developerVisible(new URLSearchParams(''), { storage: { getItem() { throw new Error('denied'); } } }), false);
+});
+
+test('aiDifficulty (#302): easy, normal or hard, remembered; anything else is refused; it equals the protocol list', async () => {
+  const { AI_DIFFICULTIES } = await import('../src/ui/settings.js');
+  const { DIFFICULTIES } = await import('../src/net/protocol.js');
+  assert.deepEqual([...AI_DIFFICULTIES], DIFFICULTIES);
+  const storage = memory();
+  const s = createSettings(storage);
+  assert.equal(s.getSetting('aiDifficulty'), 'normal');
+  assert.equal(s.setSetting('aiDifficulty', 'hard'), true);
+  assert.equal(s.setSetting('aiDifficulty', 'brutal'), false);
+  assert.equal(s.setSetting('aiDifficulty', 3), false);
+  assert.equal(createSettings(storage).getSetting('aiDifficulty'), 'hard', 'after a reload');
 });

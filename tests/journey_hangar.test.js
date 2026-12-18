@@ -111,7 +111,7 @@ test('settings: Sound and Display have the battle sheet\'s rows', () => {
 
 test('settings: Game has the hangar\'s rows, no Leave the battle, no Account before #282', () => {
   const game = ids('Game', env());
-  assert.deepEqual(game.slice(0, 5), ['howto', 'ai', 'hints', 'battleLog', 'hintsAgain']);
+  assert.deepEqual(game.slice(0, 6), ['howto', 'ai', 'aiDifficulty', 'hints', 'battleLog', 'hintsAgain']);
   assert.ok(!game.includes('account') && !game.includes('leave'));
   assert.ok(ids('Game', env({ accountRow: true })).includes('account'));
 });
@@ -148,4 +148,12 @@ test('the drive-in: the first time on the page and after a battle, never from a 
   const b = createArrival();
   assert.equal(b.first(true), 'stand');
   assert.equal(b.first(), 'stand'); // the page has had its arrival, calm or not
+});
+
+test('settings: the AI difficulty row (#302) is a choice of three, Normal by default, the stored pick pressed', () => {
+  const row = (e) => rowsOf('Game', env(e)).find((r) => r.id === 'aiDifficulty');
+  assert.equal(row().type, 'choice');
+  assert.deepEqual(row().choices.map((c) => c.label), ['Easy', 'Normal', 'Hard']);
+  assert.deepEqual(row().choices.filter((c) => c.pressed).map((c) => c.id), ['normal']);
+  assert.deepEqual(row({ aiDifficulty: 'hard' }).choices.filter((c) => c.pressed).map((c) => c.id), ['hard']);
 });

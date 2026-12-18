@@ -471,3 +471,12 @@ test('after the fade: J07, then the level loads', async () => {
   assert.ok(w.log.includes('J07 Kestrel_77'));
   assert.ok(w.log.indexOf('start') > w.log.indexOf('J07 Kestrel_77'));
 });
+
+test('Fight the AI sends the difficulty picked (#302); an unknown one and a search for anyone send none', async () => {
+  for (const [args, want] of [[{ vs: 'computer', difficulty: 'hard' }, { vs: 'computer', difficulty: 'hard' }], [{ vs: 'computer', difficulty: 'easy' }, { vs: 'computer', difficulty: 'easy' }],
+    [{ vs: 'computer', difficulty: 'brutal' }, { vs: 'computer' }], [{ vs: 'any', difficulty: 'hard' }, { vs: 'any' }]]) {
+    const w = setup();
+    w.trip.search(args);
+    assert.deepEqual(w.link.asked[0], { do: 'search.start', args: want });
+  }
+});

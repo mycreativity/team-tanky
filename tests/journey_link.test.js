@@ -288,3 +288,15 @@ test('a search goes on by itself after a break, and not when it was stopped (#26
   await ask('search.start', { vs: 'computer' }, { ok: false, error: 'in-battle' });
   assert.deepEqual(again(), []);
 });
+
+test('a search for the computer goes on after a break with its difficulty (#302)', async () => {
+  const env = world();
+  env.up();
+  const a = env.link.ask('search.start', { vs: 'computer', difficulty: 'hard' });
+  env.ws.get({ type: 'answer', id: env.ws.sent.at(-1).id, ok: true });
+  await a;
+  env.ws.get({ type: 'search', state: 'searching', elapsed: 0 });
+  env.ws.close(1006); env.pass(600); env.up();
+  const asks = env.ws.sent.filter((m) => m.type === 'ask' && m.do === 'search.start');
+  assert.deepEqual([asks.at(-1).vs, asks.at(-1).difficulty], ['computer', 'hard']);
+});

@@ -2,13 +2,14 @@
 // and the same settings (src/ui/settings.js); here the sheet has no Leave the battle, and under Game the hangar's own rows.
 
 import { SETTINGS_TABS } from '../../../ui/settings_sheet.js';
-import { QUALITY_CHOICES, qualityPressed } from '../../../ui/settings.js';
+import { QUALITY_CHOICES, qualityPressed, AI_DIFFICULTIES } from '../../../ui/settings.js';
 
 export const TABS = SETTINGS_TABS;
+export const DIFFICULTY_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 export const QUALITY_LABEL = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 
 /**
- * env: {isApp, fullscreen (the browser has it), vibrate, offline, preset: {name, source}, account: null | 'apple' | 'google' | 'play',
+ * env: {aiDifficulty ('easy' | 'normal' | 'hard', #302), isApp, fullscreen (the browser has it), vibrate, offline, preset: {name, source}, account: null | 'apple' | 'google' | 'play',
  *       accountRow: false until #282 is done, developer: ?debug or localStorage tanky.dev (ui/settings_sheet.js developerVisible)}.
  * A row: {id, type: 'slider' | 'switch' | 'choice' | 'action', label, key?, value?, choices?, note?, disabled?}.
  */
@@ -34,6 +35,7 @@ export function rowsOf(tab, env) {
     ...(env.accountRow ? [{ id: 'account', type: 'action', label: 'Account', note: env.account ? 'Signed in' : 'Not signed in', value: env.account ? 'Open' : 'Sign in' }] : []),
     { id: 'howto', type: 'action', label: 'How to play', value: 'Open' },
     { id: 'ai', type: 'action', label: 'Fight the AI', note: 'Earns parts, no rank points', value: 'Start', disabled: !!env.offline },
+    { id: 'aiDifficulty', type: 'choice', label: 'AI difficulty', choices: AI_DIFFICULTIES.map((id) => ({ id, label: DIFFICULTY_LABEL[id], pressed: id === (env.aiDifficulty ?? 'normal') })) },
     { id: 'hints', type: 'switch', label: 'Hints', key: 'hints' },
     { id: 'battleLog', type: 'switch', label: 'Battle log', key: 'battleLog' },
     { id: 'hintsAgain', type: 'action', label: 'Show hints again', value: 'Reset' },

@@ -27,6 +27,8 @@
 // ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
 //        fade?() -> Promise (J06 fades out; Cancel still counts), closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away)}
 
+import { AI_DIFFICULTIES } from '../ui/settings.js';
+
 export const AFTER_RESULT_MS = 3000; // provisional until #281: the battle's end stays this long before the hangar
 export const LOST_MS = 60000; // #280 (J08j): a connection that stays away this long in a battle leads to the hangar; the battle goes on
 export const BACK_KEY = 'tanky.back'; // sessionStorage: {id, at} of the battle a reload left
@@ -68,7 +70,7 @@ export function createTrip({
   }
 
   /** Into battle (`vs` 'any'), or Fight the AI (`vs` 'computer': no J06, the server finds it at once). */
-  function search({ vs: asked = 'any' } = {}) {
+  function search({ vs: asked = 'any', difficulty } = {}) {
     if (phase !== 'hangar') return;
     phase = 'searching';
     quietFor = null;
@@ -77,7 +79,7 @@ export function createTrip({
     const mine = token;
     if (vs === 'any') openSearch();
     else later(() => { if (token === mine && phase === 'searching') openSearch(); }, queueMs); // waiting for a place: J06 says so, with Cancel
-    link.ask('search.start', { vs }).then((a) => {
+    link.ask('search.start', { vs, ...(vs === 'computer' && AI_DIFFICULTIES.includes(difficulty) && { difficulty }) }).then((a) => {
       if (a.ok || token !== mine || phase !== 'searching') return;
       if (a.error === 'offline' || a.error === 'timeout') return; // the link asks again by itself when the connection is back
       toHangar();

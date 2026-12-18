@@ -22,7 +22,7 @@
 //   setup.done     what: 'name'|'look' -> player. That step of the first start is done: 'name' keeps the name as it is
 //   news.seen      what: 'loadout'|'look' -> player
 // The asks of #269 (what happens: server/journey/manager.js):
-//   search.start   vs: 'any'|'computer' -> {}, then `search`. Again: the same search goes on, on the connection that asked last.
+//   search.start   vs: 'any'|'computer', difficulty?: 'easy'|'normal'|'hard' (#302: the computer's, only read for vs 'computer') -> {}, then `search`. Again: the same search goes on, on the connection that asked last.
 //                                         'in-battle' (with `battle`: Running), 'restarting'
 //   search.stop                        -> {}; also while found. 'started': the countdown runs, the battle comes
 //   battle.ready   battle              -> {}; the level is there and drawn. 'over'
@@ -82,7 +82,7 @@ export const ASKS = {
   'look.set': { may: { sticker: isText, camo: isText } },
   'setup.done': { need: { what: oneOf('name', 'look') } },
   'news.seen': { need: { what: oneOf('loadout', 'look') } },
-  'search.start': { need: { vs: oneOf('any', 'computer') } },
+  'search.start': { need: { vs: oneOf('any', 'computer') }, may: { difficulty: () => true } }, // an unknown value is dropped by the manager (normal), never a refused ask,
   'search.stop': {},
   'battle.ready': { need: { battle: isText } },
   'battle.back': { need: { battle: isText } },

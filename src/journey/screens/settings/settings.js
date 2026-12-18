@@ -22,7 +22,7 @@ export default {
     const preset = pageQuality(params).preset;
     const env = () => ({
       isApp: isApp(), fullscreen: fullscreenSupported(document), vibrate: typeof navigator !== 'undefined' && !!navigator.vibrate, preset,
-      offline: store.get().conn !== 'online', accountRow: false, developer: developerVisible(params), // the Account row comes with #282
+      offline: store.get().conn !== 'online', aiDifficulty: getSetting('aiDifficulty'), accountRow: false, developer: developerVisible(params), // the Account row comes with #282
     });
     let selected = null;
     try { selected = sessionStorage.getItem(TAB_KEY); } catch { /* private mode */ }
@@ -59,17 +59,18 @@ export default {
       }
       if (row.type === 'choice') {
         return h('div', { class: 'row row-choice' }, label(row), h('div', { class: 'row-choices', role: 'group', 'aria-label': row.label },
-          ...row.choices.map((c) => h('button', { type: 'button', 'aria-pressed': String(c.pressed), onclick: c.pressed ? null : () => choose(c.id) }, c.label))));
+          ...row.choices.map((c) => h('button', { type: 'button', 'aria-pressed': String(c.pressed), onclick: c.pressed ? null : () => (row.id === 'aiDifficulty' ? chooseAi(c.id) : choose(c.id)) }, c.label))));
       }
       const tap = {
         howto: () => { close(); router.open('howto'); }, // the card is a router entry: back closes it
-        ai: () => { if (store.get().conn !== 'online') { toast(SAY[store.get().conn === 'maintenance' ? 'maintenance' : 'offline']); return; } close(); battle?.({ vs: 'computer' }); }, // gives parts, no rank points; no search: J07 says it is the computer (trip.js, #283)
+        ai: () => { if (store.get().conn !== 'online') { toast(SAY[store.get().conn === 'maintenance' ? 'maintenance' : 'offline']); return; } close(); battle?.({ vs: 'computer', difficulty: getSetting('aiDifficulty') }); }, // gives parts, no rank points; no search: J07 says it is the computer (trip.js, #283)
         hintsAgain: () => { try { localStorage.setItem(SEEN_KEY, '[]'); } catch { /* private mode */ } dispatchEvent(new Event(HINTS_RESET_EVENT)); b2.querySelector('.row-value').textContent = 'Done'; },
         oldGame: () => location.replace(oldGameUrl(location.href)),
       }[row.id];
       const b2 = action(row, tap);
       return b2;
     }
+    function chooseAi(name) { setSetting('aiDifficulty', name); draw(); } // #302: kept on the device, sent with Fight the AI
     function choose(name) {
       if (name === 'auto') { storePreset(null); storeAutoTextures(null); } 
       const remembered = name === 'auto' ? true : storePreset(name);

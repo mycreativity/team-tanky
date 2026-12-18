@@ -7,11 +7,14 @@
 export const SETTINGS_KEY = 'tanky.settings';
 
 /** Every key with its default; the default's type is the key's type. Sliders are 0 to 1. */
-export const SETTING_DEFAULTS = Object.freeze({ sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, voice: true, unitSymbols: false });
+export const SETTING_DEFAULTS = Object.freeze({ sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true, battleLog: true, voice: true, unitSymbols: false, aiDifficulty: 'normal' });
+/** #302: the computer's difficulties, as src/net/protocol.js DIFFICULTIES (tests/lobby_difficulty.test.js keeps the two equal). */
+export const AI_DIFFICULTIES = Object.freeze(['easy', 'normal', 'hard']);
 
 /** The value a key accepts for `value` (sliders clamped), or undefined. */
 function accept(key, value) {
   const base = SETTING_DEFAULTS[key];
+  if (typeof base === 'string') return AI_DIFFICULTIES.includes(value) ? value : undefined;
   if (typeof base === 'boolean') return typeof value === 'boolean' ? value : undefined;
   return typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
 }

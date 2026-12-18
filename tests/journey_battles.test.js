@@ -796,3 +796,26 @@ test('#279: a page that left its battle while connected (J08j in the hangar) and
   env.win(battle, side);
   assert.equal(count(a, 'result'), 1, 'one result: not seated twice');
 });
+
+// #302: the pick of Fight the AI reaches the bot of a computer battle; a stand-in stays normal.
+test('Fight the AI: the difficulty picked reaches createBot and the game log; no pick and a stand-in are normal', async (t) => {
+  const made = [];
+  const env = await setup(t, { createBot: (side, o) => { made.push(o?.difficulty); return createBot(side, { seed: 1, ...o }); } });
+  const run = (c, args, vs = 'computer') => {
+    env.ask(c, 'search.start', { vs, ...args });
+    if (vs === 'any') env.pass(26);
+    const { battle } = last(c, 'found');
+    env.ask(c, 'battle.ready', { battle });
+    env.pass(13);
+    env.win(battle, 0);
+    return battle;
+  };
+  run(env.join('Marten'), { difficulty: 'hard' });
+  run(env.join('Raven'), { difficulty: 'easy' });
+  run(env.join('Otter'), {});
+  run(env.join('Puma'), { difficulty: 'hard' }, 'any'); // a stand-in: whatever was asked
+  run(env.join('Wren'), { difficulty: 'bogus' });
+  assert.deepEqual(made, ['hard', 'easy', 'normal', 'normal', 'normal']);
+  assert.deepEqual(env.games.map((g) => g.difficulty), ['hard', 'easy', 'normal', undefined, 'normal'], 'a computer battle notes it; a stand-in does not');
+  assert.deepEqual(env.games.map((g) => g.mode), ['computer', 'computer', 'computer', 'auto-bot', 'computer']);
+});
