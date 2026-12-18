@@ -115,7 +115,8 @@
 // there for the upgrade. A hurt tank is sent for repair only while a finished bay of its side has power.
 // The Mantis (issue #246, airdefence.js) has no action in the model: these rules buy and drive it (aaStep, each think). Arcing enemy shells and rockets
 // the side sees landing within AA_NEAR m of its HQ or its units count as pressure (one per shell); with AA_PRESSURE of them in the last AA_WINDOW s it
-// upgrades its Workshop for the Mantis if need be and buys one (a second at twice that pressure; not with `artillery: false`, which leaves level 2 out),
+// upgrades its Workshop for the Mantis if need be and buys one (a second at twice that pressure; not with `artillery: false`, which leaves level 2 out,
+// nor with `airDefence: false`, the createBot option the duels with and without the Mantis use),
 // when the money pays it beyond what it keeps back. A
 // Mantis drives to where those shells came down lately (else over its HQ), no further than AA_REACH m from home, deploys within AA_AT m of that spot and
 // stays; it moves on only when the spot moved more than AA_MOVE m and no shell came for AA_QUIET s, and an enemy gun within ARTY_FLEE m sends it home. While
@@ -244,7 +245,7 @@ const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half 
  * `model` is the macro model (bot_brain.js botModel(); null plays the fallback); `policy({obs, mask, facts})` -> action index
  * replaces the model (tools/ai/record.mjs plugs the teacher in).
  */
-export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true } = {}) {
+export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true, airDefence = true } = {}) {
   const rng = mulberry32(seed);
   const macroRng = mulberry32((seed ^ 0x9e3779b9) >>> 0); // the macro draws: their own stream, so micro draws never shift them
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
@@ -648,7 +649,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     let cost = 0;
     const pressure = incoming.size, want = pressure >= 2 * AA_PRESSURE ? 2 : pressure >= AA_PRESSURE ? 1 : 0;
     const have = ownedCount(match, side, 'airdefence'), free = match.money[side] - owed(match) - Math.max(spent, reserve);
-    if (artillery && want > have && orders.length < MAX_ORDERS && ws && ws.built >= 1) { // `artillery: false` leaves level 2 out (see the header)
+    if (artillery && airDefence && want > have && orders.length < MAX_ORDERS && ws && ws.built >= 1) { // `artillery: false` leaves level 2 out (see the header)
       if (workshopLevel(match, side) >= KINDS.airdefence.needLevel) {
         if (free >= RULES.cost.airdefence && have < KINDS.airdefence.max) { orders.unshift({ type: 'buy', kind: 'airdefence', why: 'aa' }); cost = RULES.cost.airdefence; }
       } else if (!(ws.upgrade > 0) && now - aaUpgradeAt >= UPGRADE_RETRY && free >= upgradeCostAt(ws.level)) { aaUpgradeAt = now; orders.unshift({ type: 'upgrade', why: 'aa' }); cost = upgradeCostAt(ws.level); }
