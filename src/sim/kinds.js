@@ -32,7 +32,7 @@ export const KINDS = {
   airdefence: { class: 'vehicle', armour: 'light', weapon: null, gun: null, buyAt: 'workshop', needLevel: 2, code: 9, engine: 'heavy', shot: 'rocket', deploys: true, antiAir: true, max: 2 },
   // The Kestrel (issue #263; src/sim/uav.js): a drone truck. No gun for the ground (gun null, range 0); `drones`: it opens its rack when it stands
   // and sends small drones that watch a place or dive on a target (weapon 'drone', the damage table's row for the dive). At most two a side.
-  uav: { class: 'vehicle', armour: 'light', weapon: 'drone', gun: null, buyAt: 'workshop', needLevel: 2, code: 12, engine: 'light', shot: null, drones: true, max: 2 },
+  uav: { class: 'vehicle', armour: 'light', weapon: 'drone', gun: null, buyAt: 'workshop', needLevel: 2, code: 13, engine: 'light', shot: null, drones: true, max: 2 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).

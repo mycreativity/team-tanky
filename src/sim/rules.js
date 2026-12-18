@@ -106,7 +106,7 @@ export const RULES = {
   // Strike: to the point over a seen target at most `strikeRange` m away at `strikeSpeed` m/s; there it dives in `diveTime` s on the target if it
   // stands within `diveReach` m, else it circles up to `loiterTime` s and flies back. The dive hits when the target is still within its body radius
   // plus `hitSlack` m of the point it dived at: `strikeDamage` x the damage table's `drone` row. A drone that dives is spent.
-  uav: { hp: 90, speedFactor: 0.95, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, size: 1, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25, revealTime: 0,
+  uav: { hp: 90, speedFactor: 0.95, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25, revealTime: 0,
     openTime: 2, foldTime: 1.5, drones: 4, startDrones: 2, makeTime: 25, inAir: 2, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
     watchRange: 150, watchSpeed: 20, hoverTime: 25, strikeRange: 120, strikeSpeed: 18, diveTime: 1, diveReach: 20, loiterTime: 6, hitSlack: 1, strikeDamage: 40, droneCrater: 0.6 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter. Its gun numbers as a tank's (rockets from its belly: muzzleHeight 0,

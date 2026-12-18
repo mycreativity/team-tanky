@@ -47,11 +47,13 @@ test('every unit kind has an armour class; every gun kind, turret and the HQ lau
   }
   assert.deepEqual([weaponOf('gunTurret'), weaponOf('rocketTurret'), weaponOf('hq'), weaponOf('workshop')], ['ap', 'he', 'he', null]);
   for (const b of ['hq', 'workshop', 'gunTurret', 'rocketTurret']) assert.equal(armourOf(b), 'building');
-  for (const w of WEAPONS) for (const a of ARMOURS) assert.equal(RULES.damageTable[w][a], 1, `${w}.${a} starts at 1 (no balance change, #170 sets them)`);
+  for (const w of WEAPONS.filter((x) => x !== 'drone')) for (const a of ARMOURS) assert.equal(RULES.damageTable[w][a], 1, `${w}.${a} starts at 1 (no balance change, #170 sets them)`);
+  // The Kestrel's strike drone (#263, wiki Spec-2026-12-17-viper-and-kestrel-design) is new, so it starts at its own row: weak against heavy armour.
+  assert.deepEqual(RULES.damageTable.drone, { light: 1, medium: 1, heavy: 0.4, building: 2 });
 });
 
 test('a direct hit takes damage x damageTable[weapon][armour], for every weapon and armour pair (units and an HQ)', () => withTable(TABLE, () => {
-  for (const w of WEAPONS) {
+  for (const w of WEAPONS.filter((x) => x !== 'drone')) { // the drone's dive: tests/uav.test.js (it lands through the same code)
     const kind = SHOOTER[w];
     for (const a of ['light', 'medium', 'heavy']) {
       const m = matchWith([{ side: 0, kind, x: 100, z: 141 }, { side: 1, kind: TARGET[a], x: 125, z: 141 }]);
@@ -99,7 +101,7 @@ test('splash takes damage x damageTable[weapon][armour] too, for every pair (uni
 }));
 
 test('with the table at 1.0 a hit and a splash do exactly the plain damage (no balance change)', () => {
-  for (const w of [...WEAPONS, null, undefined]) for (const a of ARMOURS) assert.equal(damageFactor(w, a), 1);
+  for (const w of [...WEAPONS.filter((x) => x !== 'drone'), null, undefined]) for (const a of ARMOURS) assert.equal(damageFactor(w, a), 1); // drone: the Kestrel's own row (#263)
   const m = matchWith([{ side: 1, kind: 'light', x: 200, z: 141 }]);
   blast(m, 200, 141, 4, 40, 0.5, 0, 99, null, [], 1, 'ap');
   assert.equal(RULES.light.hp - m.tanks[0].hp, 20);
@@ -240,12 +242,14 @@ test('a published rules diff sets a damage table value, a kind\'s splash and fri
 });
 
 test('strong / weak against comes from the table: a flat row and the salvage tank say nothing; the tooltip carries it', () => {
-  for (const k of UNIT_KINDS) assert.equal(counterText(k), '', `${k}: the 1.0 table has nothing to tell`);
-  for (const k of UNIT_KINDS) assert.doesNotMatch(helpText(`unit:${k}`), /(Strong|Weak) against|every armour/);
+  const flat = UNIT_KINDS.filter((k) => weaponOf(k) !== 'drone');
+  for (const k of flat) assert.equal(counterText(k), '', `${k}: the 1.0 table has nothing to tell`);
+  for (const k of flat) assert.doesNotMatch(helpText(`unit:${k}`), /(Strong|Weak) against|every armour/);
+  assert.equal(counterText('uav'), 'Strong against buildings. Weak against heavy armour (Bison).', 'the Kestrel (#263)');
   assert.equal(counterText('heavy', { ap: { light: 2, medium: 2, heavy: 2, building: 2 } }), '', 'any flat row');
   const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 } };
   assert.deepEqual(counterOf('buggy', sample), { strong: ['light'], weak: ['medium', 'heavy', 'building'] });
-  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Mule, Lynx), heavy armour (Bison). Weak against light armour (Hare, Beetle, Scorpion, Mantis), buildings.');
+  assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Mule, Lynx), heavy armour (Bison). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Kestrel), buildings.');
   assert.equal(counterText('heavy', sample, false), 'Strong against medium armour, heavy armour. Weak against light armour, buildings.');
   assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion, Mantis\)\. Weak against/);
   assert.match(helpText('structure:gunTurret', sample), /Strong against medium armour/);
