@@ -2,7 +2,8 @@
 const stand = (route) => () => import('./placeholder/placeholder.js').then((m) => ({ default: m.placeholderScreen(route) }));
 
 export const SCREENS = {
-  stage: () => import('../debug/stage_screen.js'), // the hangar alone, for its pictures (#272, debug/states.js)
+  stage: () => import('../debug/stage_screen.js'),
+  unit_texts: () => import('../debug/unit_texts.js'), // every unit's words together (#277, J04j), debug only // the hangar alone, for its pictures (#272, debug/states.js)
   hangar: () => import('./hangar/hangar.js'), // #274
   howto: () => import('./howto/howto.js'), // today's card, #274
   settings: () => import('./settings/settings.js'), // #274
@@ -10,7 +11,8 @@ export const SCREENS = {
   name: () => import('./name/name.js'), // #273: J02a, J02c
   first_look: () => import('./first_look/first_look.js'), // #273: J02b
   loadout: () => import('./loadout/loadout.js'), // #276: J04a to d, m, n
-  unit: stand('unit'), // a stand-in until #277 (the detail page, J04e to l)
+  unit: () => import('./unit/unit.js'), // #277: J04e to l, S3
+  unit_buy: () => import('./unit/buy.js'), // #277: J04k, the question before buying
   look: stand('look'), // a stand-in until #275
   profile: stand('profile'), // a stand-in until #278
 };
