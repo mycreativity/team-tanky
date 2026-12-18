@@ -113,7 +113,7 @@ export const tokenOk = (header, token) => !!token && typeof header === 'string' 
  * The HTTP side of /admin/api/rules: handles `req` and returns true when the path is ours.
  * GET: {enabled, current, history} (no token). POST {diff, note, moneyScale} with `Authorization: Bearer <token>`; a missing or
  * other moneyScale than MONEY_SCALE is refused with 409 (STALE_ADMIN), so an old admin tab never publishes old-scale prices.
- * `at` another path (the journey's progress: /admin/api/progress), `scaled` false: no money scale asked.
+ * `at` another path (the journey's progress: /admin/api/progress), `scaled` false: no money scale asked. `onPublish(version, req)`.
  */
 export function handleRulesRequest(req, res, { store, token, onPublish = () => {}, at = '/admin/api/rules', scaled = true }) {
   let pathname;
@@ -152,7 +152,7 @@ export function handleRulesRequest(req, res, { store, token, onPublish = () => {
     if (scaled && body.moneyScale !== MONEY_SCALE) return reply(409, { error: STALE_ADMIN });
     const out = store.publish(body.diff, body.note);
     if (out.error) return reply(out.error.startsWith('the server') ? 500 : 400, { error: out.error });
-    onPublish(out.version);
+    onPublish(out.version, req);
     reply(200, { ok: true, version: out.version });
   });
   return true;

@@ -82,8 +82,11 @@ export function checkTuning(diff, defaults = TUNING) {
       if (v !== defaults[group][k]) (out[group] ??= {})[k] = v;
     }
   }
-  const points = tuningOf(out).points;
+  const merged = tuningOf(out), points = merged.points;
   for (let r = 3; r <= RANK_COUNT; r++) if (points[r] <= points[r - 1]) problems.push(`points.${r} must be more than points.${r - 1}`);
+  if (merged.rewards.draw > merged.rewards.win) problems.push('rewards.draw must be at most rewards.win');
+  // A new player gets the units rank 1 gives as its loadout: without one, no player could be made (players.js create).
+  if (!progressOf(merged).ranks[0].units.some((k) => isKind(k) && k !== MULE)) problems.push('opens: rank 1 must give at least one unit of the game for free (a new player\'s loadout)');
   return { diff: out, problems };
 }
 
@@ -114,6 +117,10 @@ export function earned({ rp, stats }, ranks) {
   return { rank, units: ranks.filter((r) => r.id <= rank).flatMap((r) => r.units), stickers: open(STICKERS), camos: open(CAMOS) };
 }
 
+/** A count from a battle as a whole number from 0 to MAX_COUNT: anything else (NaN, Infinity, a negative) is 0. */
+export const MAX_COUNT = 1e7;
+const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(Math.min(v, MAX_COUNT)) : 0);
+
 /**
  * The rewards of one battle for one player (#270), as plain numbers: {rp: {result, score}, parts, damage, counts}. `result` is a Result
  * (src/net/journey_protocol.js), `rates` the catalog's `rewards` of when the battle began, `vs` 'person' | 'stand-in' | 'computer'.
@@ -124,7 +131,7 @@ export function earned({ rp, stats }, ranks) {
  *   - counts for the stats: every battle; `won` and `destroyed` not for the computer by choice (deeds open stickers and camos)
  */
 export function rewardOf(result, rates, vs) {
-  const damage = Math.max(0, Math.floor(result.me?.damage ?? 0));
+  const damage = count(result.me?.damage);
   const parts = Math.floor(damage / Math.max(1, rates.partsPer));
   const chosen = vs === 'computer', left = result.reason === 'left' && result.outcome === 'loss';
   const ranked = !chosen && !left;
@@ -133,7 +140,7 @@ export function rewardOf(result, rates, vs) {
     rp: { result: ranked ? points : 0, score: ranked ? Math.floor(damage / Math.max(1, rates.rpPer)) : 0 },
     parts,
     damage,
-    counts: { battles: 1, won: !chosen && result.outcome === 'win' ? 1 : 0, destroyed: chosen ? 0 : Math.max(0, Math.floor(result.me?.destroyed ?? 0)) },
+    counts: { battles: 1, won: !chosen && result.outcome === 'win' ? 1 : 0, destroyed: chosen ? 0 : count(result.me?.destroyed) },
   };
 }
 

@@ -384,7 +384,8 @@ async function client(port) {
 test('the real server: /admin/api/progress publishes with the token, kept on disk; pages get the catalog; two devices buy at once', async (t) => {
   const dir = tmp(t);
   const opts = { port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, botWait: null, random: () => 0, rulesDir: path.join(dir, 'rules'), adminToken: ADMIN, playersFile: path.join(dir, 'players.db') };
-  let server = await startServer(opts);
+  const logs = [];
+  let server = await startServer({ ...opts, log: (l) => logs.push(l) });
   t.after(() => server.close().catch(() => {}));
   const a = await client(server.port), b = await client(server.port);
   const token = 'secret_token_of_marten_x';
@@ -399,6 +400,8 @@ test('the real server: /admin/api/progress publishes with the token, kept on dis
   const pushed = await b.next((m) => m.type === 'catalog');
   assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 1000, artillery: 1000 }]);
   assert.equal((await request(server.port, 'GET', '/admin/api/progress')).json.current.note, 'a Scorpion for parts');
+  assert.ok(logs.some((l) => /^progress published: version 1 at \S+ from 127\.0\.0\.1: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
+  assert.ok(!logs.join('\n').includes(ADMIN), 'never the token');
   assert.equal((await request(server.port, 'GET', '/admin/api/rules')).json.history.length, 0, 'the battle rules are apart');
 
   server.journey.players.change(player.id, (p) => { p.parts = 1000; });
@@ -424,4 +427,73 @@ test('/admin Progress: a row for every number with its default and limits; the f
   assert.ok(groups[2].rows.find((r) => r.key === 'opens.rhino').later, 'the Rhino is not in the game yet');
   assert.deepEqual(diffOf({ 'rewards.partsPer': 25, 'rewards.win': 20 }), { diff: { rewards: { partsPer: 25 } }, problems: [] });
   assert.ok(diffOf({ 'points.3': 50 }).problems.length);
+});
+
+test('a publish that would leave a new player without units, or a draw worth more than a win, is refused', () => {
+  const none = checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0 } });
+  assert.match(none.problems.join(), /rank 1 must give at least one unit/);
+  assert.match(checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0, rhino: 1 } }).problems.join(), /rank 1/, 'a unit that is no kind yet does not count');
+  assert.match(checkTuning({ opens: { buggy: 2, mortar: 2, lynx: 2 }, prices: { light: 100 } }).problems.join(), /rank 1/, 'one for sale is no loadout');
+  assert.deepEqual(checkTuning({ opens: { buggy: 0, mortar: 0, lynx: 0 } }).problems, []);
+  assert.match(checkTuning({ rewards: { draw: 30 } }).problems.join(), /draw must be at most/);
+  const store = createProgress();
+  assert.match(store.store.publish({ opens: { buggy: 0, mortar: 0, lynx: 0, light: 0 } }).error, /rank 1/);
+});
+
+test('damage that is no sane number gives nothing and never breaks the save', async (t) => {
+  const s = await store(t);
+  for (const bad of [NaN, Infinity, -5, null, '9000']) {
+    const r = s.save(end('win', 'buildings', bad, bad));
+    assert.deepEqual([r.damage, r.parts, r.rp.score], [0, 0, 0], String(bad));
+  }
+  const huge = s.save(end('win', 'buildings', 1e300, 1e300));
+  assert.equal(huge.damage, 1e7);
+  assert.ok(Number.isSafeInteger(s.read().rp) && Number.isSafeInteger(s.read().stats.destroyed));
+});
+
+test('/admin Progress asks before a publish that moves a unit to another rank, and says it is never taken back', async () => {
+  const { opensMoved, OPENS_WARNING } = await import('../src/admin/progress_section.js');
+  assert.deepEqual(opensMoved({}, { rewards: { win: 30 } }), []);
+  const moved = opensMoved({ opens: { artillery: 3 } }, { opens: { artillery: 1, heavy: 0 } });
+  assert.deepEqual(moved, ['Scorpion: rank 3 -> 1', 'Bison: rank 1 -> none']);
+  assert.match(OPENS_WARNING(moved), /NEVER takes a unit back/);
+});
+
+const CHILD = `
+import fs from 'node:fs';
+const [file, id, kind, go, players, progress, ask] = process.argv.slice(2);
+const { openPlayers } = await import(players);
+const { createProgress } = await import(progress);
+const { createAnswers } = await import(ask);
+const store = await openPlayers(file);
+const answer = createAnswers({ players: store, now: () => 0, more: createProgress().asks, limits: { create: {}, name: {}, write: { conn: { burst: 1e9, per: 1 } } } });
+process.stdout.write('ready\\n');
+while (!fs.existsSync(go)) { /* spin: all start in the same millisecond */ }
+const out = answer({ id, token: 'x', address: '' }, { do: 'unit.buy', args: { kind } });
+store.close();
+process.stdout.write(JSON.stringify({ ok: !out.error, error: out.error ?? null }) + '\\n');
+`;
+
+test('two buys at the same moment from separate OS processes on one file: one unit, paid once', async (t) => {
+  const { spawn } = await import('node:child_process');
+  const dir = tmp(t), file = path.join(dir, 'p.db'), go = path.join(dir, 'go'), script = path.join(dir, 'buy.mjs');
+  fs.writeFileSync(script, CHILD);
+  const players = await openPlayers(file);
+  const id = players.create({ token: 'secret_token_processes_x', name: 'Buyer_os', setup: 'done' }).player.id;
+  players.change(id, (p) => { p.parts = 1000; });
+  players.close();
+  const url = (f) => pathToFileURL(path.join(ROOT, f)).href;
+  const kids = Array.from({ length: 3 }, () => spawn(process.execPath, [script, file, id, 'heavy', go, url('server/journey/players.js'), url('server/journey/progress.js'), url('server/journey/ask.js')], { stdio: ['ignore', 'pipe', 'inherit'] }));
+  const lines = kids.map((k) => { const got = []; let text = ''; k.stdout.on('data', (d) => { text += d; got.splice(0, got.length, ...text.trim().split('\n')); }); return got; });
+  const done = kids.map((k) => new Promise((resolve) => k.once('exit', resolve)));
+  t.after(() => { for (const k of kids) k.kill(); });
+  while (!lines.every((l) => l[0] === 'ready')) await new Promise((r) => setTimeout(r, 5));
+  fs.writeFileSync(go, '');
+  await Promise.all(done);
+  const got = lines.map((l) => JSON.parse(l[1]));
+  assert.equal(got.filter((g) => g.ok).length, 1, JSON.stringify(got));
+  assert.ok(got.filter((g) => !g.ok).every((g) => g.error === 'owned'), JSON.stringify(got));
+  const again = await openPlayers(file);
+  t.after(() => again.close());
+  assert.deepEqual([again.read(id).parts, again.db.prepare("SELECT count(*) n FROM owned WHERE player = ? AND id = 'heavy'").get(id).n], [0, 1]);
 });

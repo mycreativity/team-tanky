@@ -49,10 +49,19 @@ export function diffOf(values) {
   return checkTuning(diff);
 }
 
+/** The units whose opening rank `next` changes against the published `now` (both diffs), by name. */
+export function opensMoved(now, next) {
+  const a = tuningOf(now).opens, b = tuningOf(next).opens;
+  return Object.keys(b).filter((k) => a[k] !== b[k]).map((k) => `${unitName(k)}: rank ${a[k] || 'none'} -> ${b[k] || 'none'}`);
+}
+
+/** The question before a publish that changes which rank opens a unit. */
+export const OPENS_WARNING = (moved) => `This changes which rank opens a unit:\n${moved.join('\n')}\n\nEvery player who reaches that rank, also the players online now, gets the unit for good. A later publish NEVER takes a unit back. Publish?`;
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Builds the pane; returns {refresh}. */
-export function createProgressSection({ pane, storage, tokenKey, fetchFn = (...a) => fetch(...a), ask = (t) => window.prompt(t) }) {
+export function createProgressSection({ pane, storage, tokenKey, fetchFn = (...a) => fetch(...a), ask = (t) => window.prompt(t), confirm = (t) => window.confirm(t) }) {
   pane.innerHTML = '<div class="prog"><div class="prog-bar"><input id="gnote" maxlength="200" placeholder="Note for this version (optional)" aria-label="Note"><button class="pub" id="gpub">Publish</button><button id="gref">Reload</button><span class="prog-msg" id="gmsg" role="status"></span></div><div id="gform"></div><section class="prog-hist"><h2>History</h2><div id="ghist"></div></section></div>';
   const $ = (id) => pane.querySelector(`#${id}`);
   const say = (t) => { $('gmsg').textContent = t; };
@@ -95,6 +104,8 @@ export function createProgressSection({ pane, storage, tokenKey, fetchFn = (...a
     let token = storage?.getItem?.(tokenKey);
     if (!token) { token = (ask('Admin token (kept in this browser)') ?? '').trim(); if (!token) return; try { storage.setItem(tokenKey, token); } catch { /* ignore */ } }
     const { diff } = diffOf(values());
+    const moved = opensMoved(current, diff);
+    if (moved.length && !confirm(OPENS_WARNING(moved))) return say('Not published.');
     try {
       const r = await fetchFn('/admin/api/progress', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ diff, note: $('gnote').value }) });
       const body = await r.json().catch(() => ({}));

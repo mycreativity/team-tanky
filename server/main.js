@@ -272,8 +272,10 @@ export async function startServer({
       rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,
     } });
 
-  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null };
-  const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: () => progress.published() };
+  // Every publish is logged: what changed, the note, the time and the address it came from (#270).
+  const published = (what) => (v, req) => log(`${what} published: version ${v.id} at ${v.time} from ${addressOf(req)}: ${JSON.stringify(v.diff)}${v.note ? ` (note: ${JSON.stringify(v.note)})` : ''}`);
+  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null, onPublish: published('rules') };
+  const progressApi = { store: progress.store, token: store ? token : null, at: '/admin/api/progress', scaled: false, onPublish: (v, req) => { published('progress')(v, req); progress.published(); } };
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }

@@ -5,9 +5,9 @@
 // The lists are in the order in which a player earns them (J05a: yours first, then the locked ones in this order).
 // Fixed by the design: the six start stickers and the first camo, Desert at rank 2, Wolf and Swamp at rank 4, Eagle at rank 8. The rest
 // is spread so that something opens every 5 to 15 battles at first and every 50 to 100 later, and the last ones take over a thousand
-// battles. The comments give the battle it opens at for a player who wins half of them, earns 15 rank points and destroys 8 units in
-// each. The 8 was a guess: #270 measured about 19 per side in a 15-minute battle of the computer against itself (people may end sooner);
-// the `destroyed` numbers were left as they are, for the owner to decide (wiki: Spec-2026-12-17-player-journey).
+// battles. The comments give the battle it opens at for a player who wins half of them, earns 15 rank points and destroys 17 units in
+// each: 17 a side is what #270 measured in battles of the computer against itself with base building (wiki: Spec-2026-12-17-player-journey,
+// "Rates, measured"). Units destroyed against the computer by choice do not count.
 
 const look = (id, name, file, get) => Object.freeze({ id, name, file, get: Object.freeze(get) });
 
@@ -19,25 +19,25 @@ export const STICKERS = Object.freeze([
   look('crosshair', 'Crosshair', 'sticker-5.webp', { start: true }),
   look('shield', 'Shield', 'sticker-6.webp', { start: true }),
   look('flame', 'Flame', 'sticker-8.webp', { battles: 5 }), // 5
-  look('skull', 'Skull', 'sticker-7.webp', { destroyed: 100 }), // 12
+  look('skull', 'Skull', 'sticker-7.webp', { destroyed: 200 }), // 12
   look('paw', 'Paw', 'sticker-9.webp', { won: 10 }), // 20
   look('swords', 'Swords', 'sticker-11.webp', { battles: 40 }), // 40
   look('wolf', 'Wolf', 'sticker-10.webp', { rank: 4 }), // 60
-  look('bull', 'Bull', 'sticker-13.webp', { destroyed: 600 }), // 75
+  look('bull', 'Bull', 'sticker-13.webp', { destroyed: 1300 }), // 75
   look('wheel', 'Winged wheel', 'sticker-18.webp', { battles: 100 }), // 100
   look('scorpion', 'Scorpion', 'sticker-20.webp', { rank: 5 }), // 133, with the unit of that name
   look('raven', 'Raven', 'sticker-21.webp', { won: 75 }), // 150
-  look('grenade', 'Grenade', 'sticker-23.webp', { destroyed: 1500 }), // 190
+  look('grenade', 'Grenade', 'sticker-23.webp', { destroyed: 3200 }), // 190
   look('fist', 'Fist', 'sticker-17.webp', { rank: 6 }), // 233
   look('wrench', 'Wrench', 'sticker-24.webp', { battles: 260 }), // 260
   look('shark', 'Shark', 'sticker-15.webp', { won: 150 }), // 300
-  look('cobra', 'Cobra', 'sticker-16.webp', { destroyed: 2700 }), // 340
+  look('cobra', 'Cobra', 'sticker-16.webp', { destroyed: 5800 }), // 340
   look('rhino', 'Rhino', 'sticker-19.webp', { won: 200 }), // 400
   look('tank', 'Tank', 'sticker-22.webp', { battles: 450 }), // 450
   look('eagle', 'Eagle', 'sticker-14.webp', { rank: 8 }), // 533
   look('mammoth', 'Mammoth', 'sticker-27.webp', { won: 300 }), // 600
   look('moonwolf', 'Night wolf', 'sticker-29.webp', { battles: 650 }), // 650
-  look('kraken', 'Kraken', 'sticker-28.webp', { destroyed: 6000 }), // 750
+  look('kraken', 'Kraken', 'sticker-28.webp', { destroyed: 12750 }), // 750
   look('lion', 'Lion', 'sticker-30.webp', { rank: 9 }), // 800
   look('phoenix', 'Phoenix', 'sticker-26.webp', { won: 500 }), // 1000
   look('crown', 'Crown', 'sticker-12.webp', { rank: 10 }), // 1133
@@ -53,10 +53,10 @@ export const CAMOS = Object.freeze([
   look('night', 'Night', 'camo-6.webp', { won: 60 }), // 120
   look('rust', 'Rust', 'camo-7.webp', { battles: 210 }), // 210
   look('shadow', 'Shadow', 'camo-8.webp', { rank: 7 }), // 367
-  look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 4000 }), // 500
+  look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 8500 }), // 500
   look('savanna', 'Savanna', 'camo-10.webp', { won: 350 }), // 700
   look('forest', 'Forest', 'camo-11.webp', { battles: 900 }), // 900
-  look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 9000 }), // 1125
+  look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 19000 }), // 1125
 ]);
 
 const index = (list) => new Map(list.map((l) => [l.id, l]));
