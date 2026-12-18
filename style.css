@@ -174,7 +174,7 @@
   --chevron-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 6'%3E%3Cpath d='M1.5 5L7 1.5 12.5 5' fill='none' stroke='%23000' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); /* the same chevron, thicker: its dark edge */
   --still-light: url("./assets/ui/kit-light.jpg");   /* ?kit: the island's brightest sand and its darkest forest */
   --still-dark: url("./assets/ui/kit-dark.jpg");
-  --level-still: url("./assets/levels/valley_01.jpg");   /* behind the loading screen: the valley from above */
+  --level-still: url("./assets/levels/valley_02.jpg");   /* behind the loading screen: the valley from above */
   --scrim-loading: rgba(10, 11, 12, 0.72);
   --scrim-strong: rgba(10, 11, 12, 0.96);   /* behind How to play: its cards sit straight on the dimmed island (no blur: the match keeps drawing) */
   /* the docked sheets (issue #107): settings right, debug left, both the full height of the screen */

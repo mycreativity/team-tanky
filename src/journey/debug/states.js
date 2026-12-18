@@ -78,8 +78,8 @@ const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 // Into battle (#279): J06 over the hangar, J07 in its place, J03f over it. Clocks held still (params.still). Kestrel_77 as in the pictures.
 const KESTREL = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'woodland' };
 const MARTEN = { name: COMMANDER.name, rank: COMMANDER.rank, sticker: COMMANDER.sticker, camo: COMMANDER.camo };
-const VERSUS = { id: 'J07', level: 'valley_01', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
-const RUNNING = { id: 'J03f', level: 'valley_01', side: 0, foe: KESTREL, elapsed: 900 - 372 }; // 6:12 to go
+const VERSUS = { id: 'J07', level: 'valley_02', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
+const RUNNING = { id: 'J03f', level: 'valley_02', side: 0, foe: KESTREL, elapsed: 900 - 372 }; // 6:12 to go
 
 // Your look (#275). The Marine of J05a: the six start stickers, the Wolf (rank 4) and the Skull; Woodland and the camos of J05b. look.set answers as
 // the server (the next rev), so a tap on the made-up screen stays on. The stage shows the Bison, as the pictures.

@@ -13,7 +13,7 @@ import { unitName } from '../src/ui/names.js';
 test('J06: the clock, the line of the battle, the place in line, found', () => {
   assert.equal(clock(7), '0:07');
   assert.equal(clock(75.9), '1:15');
-  assert.equal(battleLine(), `Dry River · 1 against 1 · up to ${RULES.matchTime / 60} min`);
+  assert.equal(battleLine(), `Rock Valley · 1 against 1 · up to ${RULES.matchTime / 60} min`);
   assert.equal(searchView({ search: { state: 'searching', elapsed: 0, at: 0 } }, 7.4).clock, '0:07');
   assert.equal(searchView({ search: { state: 'searching', elapsed: 30, at: 1000 } }, 2, 3000).clock, '0:32', 'the server\'s count runs on over a break');
   assert.equal(searchView({ search: null }, 12).clock, '0:12', 'the connection is away: the page\'s own count');

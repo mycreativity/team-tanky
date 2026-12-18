@@ -14,6 +14,7 @@ import { connectGame } from '../src/net/client.js';
 import { openPlayers } from '../server/journey/players.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { DEFAULT_LEVEL } from '../src/net/levels.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const level = fixtureLevel();
@@ -37,7 +38,7 @@ function page(port, storage = memory()) {
   const note = (type) => (m) => { heard.push({ type, m }); for (const e of [...ears]) e(); };
   const link = createLink({ url: `ws://127.0.0.1:${port}/ws`, connect, WebSocket, storage, document: null, navigator: null, window: null });
   for (const type of ['welcome', 'search', 'found', 'countdown', 'result', 'conn', 'restart']) link.on(type, note(type));
-  const battle = () => link.connect({ level: 'valley_01', onWelcome: note('room'), onFull: note('full'), onSnap: note('snap') });
+  const battle = () => link.connect({ level: DEFAULT_LEVEL, onWelcome: note('room'), onFull: note('full'), onSnap: note('snap') });
   const next = (type, pred = () => true, ms = 8000) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => { ears.delete(look); reject(new Error(`no ${type}; heard ${[...new Set(heard.map((h) => h.type))]}`)); }, ms);
     const look = () => { const i = heard.findIndex((h) => h.type === type && pred(h.m)); if (i < 0) return; ears.delete(look); clearTimeout(timer); resolve(heard.splice(i, 1)[0].m); };
@@ -48,7 +49,7 @@ function page(port, storage = memory()) {
 }
 
 test('two pages: search, found, countdown, the battle, a lost connection, the result; today\'s lobby plays next to them', async (t) => {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: DEFAULT_LEVEL, seed: 1, log: () => {}, playersFile: ':memory:' });
   const pages = [page(server.port), page(server.port)];
   t.after(async () => { for (const p of pages) p.link.close(); await server.close(); });
   for (const [i, p] of pages.entries()) { await p.next('welcome'); await p.next('conn', (c) => c === 'online'); await p.link.ask('player.create', { name: ['Marten', 'Raven'][i] }); }

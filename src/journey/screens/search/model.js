@@ -7,7 +7,7 @@ import { levelOf, DEFAULT_LEVEL } from '../../../net/levels.js';
 /** 7 -> "0:07", 75 -> "1:15". */
 export const clock = (s) => { const n = Math.max(0, Math.floor(s)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 
-/** "Dry River · 1 against 1 · up to 15 min": the level, the sides, the length (RULES.matchTime). */
+/** "Rock Valley · 1 against 1 · up to 15 min": the level, the sides, the length (RULES.matchTime). */
 export const battleLine = (level = DEFAULT_LEVEL) => `${levelOf(level)?.title ?? levelOf(DEFAULT_LEVEL).title} · 1 against 1 · up to ${Math.round(RULES.matchTime / 60)} min`;
 
 /** 1 -> "1st", 2 -> "2nd", 11 -> "11th". */
