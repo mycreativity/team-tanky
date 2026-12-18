@@ -144,7 +144,7 @@ export function buildNavGrid(level, { maxShoreDepth = MAX_SHORE_DEPTH } = {}) {
   }
   nav.bare = Float32Array.from(nav.speed); // the grid before the props (structures.js: what a felled tree gives back)
   applyObstacles(nav, level.props);
-  nav.baseSpeed = Float32Array.from(nav.speed); // the grid without wrecks: salvage.js reblockWrecks starts from it
+  nav.baseSpeed = Float32Array.from(nav.speed); // the grid before buildings: structures.js blocks them into it and copies it into speed
   return nav;
 }
 
