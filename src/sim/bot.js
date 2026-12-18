@@ -202,6 +202,7 @@ const SAME_PLACE = 2; // metres within which two places for a building are the s
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 const SITE_RETRY = 60; // seconds before the base rules look for a place again after none was found
 const HQ_RETRY = 2; // seconds before a placement of the HQ is tried again
+const HQ_BACKOFF = 2; // after that many searches in a row found no place, the wait doubles, then doubles once more (8 s): a search that fails costs 10 to 30 ms
 const PLANT_NEAR = 14; // metres from an own building at most where it puts a Plant: well inside RULES.power.freeCable, so its cable comes by itself
 const FIELD_WRECKS = 4, FIELD_WIDE = 12, FIELD_DEEP = 90; // issue #257: wrecks that make a field, metres off the line to the strike's goal and metres before it within which they count
 const LEAD_WAIT = 40; // seconds at most of one strike that the lighter units wait for the heavy ones to go first through such a field
@@ -270,7 +271,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let striking = false; // the base attack is on
   let begun = false; // it began in this think: nobody is on the way yet
   let lastHq = null; // the own HQ at the previous think, {id, hp}
-  let hqAt = 0; // match time from which it tries to place an HQ while it has none
+  let hqAt = 0, hqMissed = 0; // match time from which it tries to place an HQ while it has none; searches in a row that found no place
   let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Bison in sight (story 05)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let everSalvage = false; // a salvage tank of its own has been seen
@@ -367,8 +368,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (match.result) return [];
     if (!geo) setup(match);
     if (!hqOf(match, side) && !ordered(match, 'hq') && match.time >= hqAt && hasMule(match, side) && match.money[side] >= placeTerms(match, side, 'hq').cost) { // before anything else, from the first step on
-      hqAt = match.time + HQ_RETRY;
       const o = siteFor(match, (skip) => hqSite(match, side, (s) => skip(s) || threatened(match, s)));
+      hqMissed = o ? 0 : hqMissed + 1;
+      hqAt = match.time + HQ_RETRY * 2 ** Math.min(2, Math.max(0, hqMissed - HQ_BACKOFF + 1));
       if (o) { decisions++; return [{ ...o, why: 'build' }]; }
     }
     if (match.time + 1e-9 < nextAt) return [];
