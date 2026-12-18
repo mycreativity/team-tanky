@@ -116,8 +116,9 @@
 // The Heron (issue #179; kinds.js `indirect`) and the Rhino (issue #180): the trained model has no action for them (that comes with #251), so
 // hand-written rules buy and drive them (wiki Spec-2026-12-17-heron-and-rhino-design, "The computer opponent"), without a draw of `rng`:
 //   - buying (ruleBuy, in the macro tick when the model chose no posture): a Heron when its side has seen HERON_TURRETS enemy turrets, or
-//     HERON_HEAVIES enemy Bisons or Rhinos, and owns a Hare to spot for it; one at a time. A Rhino from RHINO_AT s on, with RHINO_MONEY in hand and
-//     RHINO_ESCORT other fighting units, once its Tank Works is at level 2 (the Tank Works' upgrade comes with #249: until then the rule never fires).
+//     HERON_HEAVIES enemy Bisons or Rhinos, and owns a Hare to spot for it; one at a time. A Rhino from RHINO_AT s on, with RHINO_ESCORT other
+//     fighting units, once its Tank Works is at level 2 (the Tank Works' upgrade comes with #249: until then the rule never fires): with RHINO_SAVE
+//     in hand it saves (the model's unit buys become waits, buildings go on) until it can pay the Rhino, since it otherwise spends all it earns.
 //   - the Heron is no combat tank (as the Beetle): beetleStep drives it with its own numbers (HERON): away from an enemy within
 //     its minRange + BEETLE_FLEE m (40 m), else HERON_SIEGE m from a seen enemy turret or the strike's building, behind its own unit nearest to it,
 //     outside a seen Hornet's or the HQ launcher's reach, else behind the muster. It fires by itself at what its side sees.
@@ -173,6 +174,7 @@ const FORCE = [2, 6], FORCE_AT = [240, 450]; // fighting units it strikes with b
 const forceAt = (now) => Math.round(FORCE[0] + (FORCE[1] - FORCE[0]) * Math.max(0, Math.min(1, (now - FORCE_AT[0]) / (FORCE_AT[1] - FORCE_AT[0]))));
 const STRIKE_LEFT = 2; // a strike ends with fewer of its units left
 const SPARE = 150000; // money it does not leave idle (spareBuy)
+const BUY_ACTIONS = new Set(Object.keys(BUY_KIND).filter((a) => BUY_KIND[a] !== 'salvage').map((a) => ACTION[a])); // the model's unit buys but the Mule's (saving for a Rhino)
 const BUY_OF = Object.fromEntries(Object.entries(BUY_KIND).map(([a, k]) => [k, ACTION[a]])); // unit kind -> its buy action (issue #271: spareBuy within a loadout)
 const FLANK_SHARE = 0.67, FLANK_OFF = 0.33; // share of its strikes that go round the middle, and how far beside it (of the metres between the start points)
 const BISON_EVERY = 3; // Lynxes for each Bison it buys with idle money
@@ -240,7 +242,7 @@ const HERON = { kind: 'howitzer', siege: [70, 90], clear: 60, escort: false }; /
 const BEETLE = { kind: 'mortar', siege: BEETLE_SIEGE, clear: BEETLE_CLEAR, escort: true };
 const HERON_TURRETS = 2, HERON_HEAVIES = 3; // seen enemy turrets, or known enemy Bisons and Rhinos, that make it buy a Heron
 const HERON_HUNT = 2, HERON_HUNT_R = 120; // fast units sent at a seen enemy Heron, and from how far
-const RHINO_AT = 480, RHINO_MONEY = 600000, RHINO_ESCORT = 4; // from minute 8, with 600K in hand, and four other fighting units
+const RHINO_AT = 480, RHINO_SAVE = 200000, RHINO_ESCORT = 4; // from minute 8, with four other fighting units, it starts saving with 200K in hand
 const LYNX_HOLD = [46, 47]; // metres from a seen enemy Badger's footprint a Lynx holds (issue #140: its range 48, the Badger's 45)
 const LYNX_ENGAGE = 60; // metres from a seen Badger's footprint within which a fighting Lynx holds against it (about its vision)
 const LYNX_RESEND = 3; // seconds between two hold moves to the same Lynx
@@ -260,6 +262,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   const rng = mulberry32(seed);
   const macroRng = mulberry32((seed ^ 0x9e3779b9) >>> 0); // the macro draws: their own stream, so micro draws never shift them
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
+  let savingRhino = false; // issue #180: saving for a Rhino (rhinoWanted), the model's unit buys wait
   let via = null; // the point {x, z} beside the straight road this strike drives through first, or null
   let macroAt = null, lastMacroAt = -Infinity, wsHurtAt = -Infinity; // the next macro tick, the previous one, the last hit on its Workshop
   const toured = new Set(); // scouts sent on their tour (scout)
@@ -469,6 +472,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         if (canMake(f, 'light') && allows(f.loadout, 'light')) a = mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
         else if (f.loadout && !allows(f.loadout, 'light')) { const o = openingBuy(f); if (o !== null) a = mask[o] ? o : ACTION.wait; } // issue #271: no Jackal in the loadout
       }
+      savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
+      if (savingRhino && BUY_ACTIONS.has(a)) a = ACTION.wait; // issue #180: save for the Rhino
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       const rule = !policy && heronRhino && !postures.includes(a) ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
       lastAction = rule ? `buy_${rule}` : ACTIONS[a];
@@ -917,14 +922,24 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   function ruleBuy(match, f, combat, now) {
     if (f.pending > 0 || f.live + f.pending >= RULES.unitCap) return null; // one unit in the queue at a time, as the model's buys (maskOf)
     const can = (k) => allows(f.loadout, k) && ownedCount(match, side, k) < (KINDS[k].max ?? Infinity) && f.money - f.owed >= RULES.cost[k];
-    if (can('breaker') && now >= RHINO_AT && f.money - f.owed >= RHINO_MONEY && combat.filter((t) => t.kind !== 'breaker').length >= RHINO_ESCORT
-      && (finishedOf(match, side, 'tankWorks')?.level ?? 0) >= KINDS.breaker.needLevel) return 'breaker';
+    if (can('breaker') && savingRhino) return 'breaker';
     if (can('howitzer') && canMake(f, 'howitzer') && ownedCount(match, side, 'howitzer') < 1 && (f.own.buggy ?? 0) > 0) {
       let turrets = 0;
       for (const k of match.structures) if (k.side === foe && !k.ruin && k.seen[side] && STRUCTURES[k.kind]?.group === 'turret') turrets++;
       if (turrets >= HERON_TURRETS || (f.foe.heavy ?? 0) + (f.foe.breaker ?? 0) >= HERON_HEAVIES) return 'howitzer';
     }
     return null;
+  }
+
+  /**
+   * Whether it wants a Rhino now (issue #180; see the header): from RHINO_AT s, a level 2 Tank Works, RHINO_ESCORT other fighting units, fewer
+   * than the most, and RHINO_SAVE in hand to start saving (once saving, it goes on below that, so a building it pays for does not end it).
+   */
+  function rhinoWanted(match, f, combat, now) {
+    if (!allows(f.loadout, 'breaker') || ownedCount(match, side, 'breaker') >= KINDS.breaker.max || now < RHINO_AT) return false;
+    if ((finishedOf(match, side, 'tankWorks')?.level ?? 0) < KINDS.breaker.needLevel) return false;
+    if (combat.filter((t) => t.kind !== 'breaker').length < RHINO_ESCORT) return false;
+    return savingRhino || f.money - f.owed >= RHINO_SAVE;
   }
 
   /**
