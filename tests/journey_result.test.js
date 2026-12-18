@@ -3,7 +3,7 @@
 // each result once, also after the app was closed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resultView, lineOf, rewardsView, stepsOf, rankView, unitsView, short, clock } from '../src/journey/screens/result/model.js';
+import { resultView, lineOf, rewardsView, stepsOf, rankView, unitsView, looksView, short, clock } from '../src/journey/screens/result/model.js';
 import { createResultFlow, SEEN_KEY } from '../src/journey/screens/result/flow.js';
 import { createStore } from '../src/journey/store.js';
 import { STATES } from '../src/journey/debug/states.js';
@@ -45,6 +45,52 @@ test('J09 has both sides\' numbers, as sent', () => {
   assert.equal(v.foe.name, 'Kestrel_77');
   assert.deepEqual([short(640), short(6149), short(12400), short(124900), short(1234567)], ['640', '6.1K', '12.4K', '124K', '1.2M']);
   assert.equal(clock(548), '9:08');
+});
+
+test('on time: never built an HQ says so; otherwise the base damage that decided is the first row, agreeing with the line', () => {
+  const hq = (me, foe) => ({ me: { ...N(9000, 5, 2), baseDamage: 0, hq: me }, foe: { name: 'K', ...N(100, 0, 5), baseDamage: 0, hq: foe } });
+  assert.equal(lineOf(R('loss', 'time', { why: 'hq', ...hq(false, true) })), 'Time is up. You never built an HQ.');
+  assert.equal(lineOf(R('win', 'time', { why: 'hq', ...hq(true, false) })), 'Time is up. They never built an HQ.');
+  assert.equal(resultView(R('loss', 'time', { why: 'hq', ...hq(false, true) })).rows[0].label, 'Damage done', 'no HQ decided: the usual rows');
+  // more damage done in all, but its own HQ and Workshop lost more: a defeat, and the row shows why
+  const lost = R('loss', 'time', { why: 'damage', me: { ...N(12400, 12, 7), baseDamage: 3100, hq: true }, foe: { name: 'K', ...N(7900, 7, 12), baseDamage: 1200, hq: true } });
+  const v = resultView(lost);
+  assert.equal(v.line, 'Time is up. Your buildings took more damage.');
+  assert.deepEqual([v.rows[0].label, v.rows[0].me, v.rows[0].foe, v.rows[0].deciding], ['Base damage done', '1.2K', '3.1K', true]);
+  assert.ok(Number(v.rows[0].me.replace('K', '')) < Number(v.rows[0].foe.replace('K', '')), 'the loser did less damage to the base');
+  assert.equal(resultView(R('loss', 'time')).rows[0].label, 'Damage done', 'a result from before (no baseDamage): the usual rows');
+});
+
+test('out before a first HQ: the Mule line, not "Your base is gone"', () => {
+  assert.equal(lineOf(R('loss', 'buildings', { me: { ...N(0, 0, 1), hq: false } })), 'Your Mule was destroyed before you built an HQ.');
+  assert.equal(lineOf(R('win', 'buildings', { foe: { name: 'K', ...N(0, 0, 1), hq: false } })), 'Their Mule was destroyed before they built an HQ.');
+  assert.match(lineOf(R('loss', 'buildings', { me: { ...N(0, 0, 1), hq: true } })), /^Your base is gone\./);
+});
+
+test('nothing earned: one plain line, no rows of zeros', () => {
+  const zero = REWARDS({ rp: { result: 0, score: 0 }, parts: 0, damage: 0, after: { rp: 2215, rank: 5, parts: 1240 } });
+  const v = rewardsView(R('loss', 'left', { rewards: zero }), CATALOG);
+  assert.deepEqual(v.lines, []);
+  assert.equal(v.nothing, 'Nothing earned this time.');
+  assert.notEqual(v.title, 'You still earned');
+  const some = rewardsView(R('loss', 'time', { rewards: REWARDS({ rp: { result: 0, score: 0 }, parts: 3 }) }), CATALOG);
+  assert.deepEqual(some.lines.map((l) => l.id), ['parts']);
+  assert.equal(some.nothing, '');
+  assert.equal(rewardsView(R('loss', 'left', { rewards: { ...zero, stickers: ['flame'] } }), CATALOG).nothing, '', 'a look came: not "nothing"');
+});
+
+test('a deed\'s look (the Flame after five battles, no new rank) gets its own J10d with Show my look; a rank\'s looks stay on J10c', () => {
+  const deed = R('win', 'left', { rewards: REWARDS({ stickers: ['flame'] }) });
+  assert.deepEqual(stepsOf(deed), ['count', 'looks', 'done']);
+  const k = looksView(deed);
+  assert.deepEqual([k.code, k.kicker, k.title, k.looks.map((x) => x.id)], ['J10d', '5 battles played', 'A new sticker', ['flame']]);
+  const both = R('win', 'buildings', { rewards: REWARDS({ ranks: [4], stickers: ['wolf', 'flame'], camos: ['swamp', 'city'] }) });
+  assert.deepEqual(stepsOf(both), ['count', 'rank:4', 'looks', 'done']);
+  assert.equal(rankView(both, 4, CATALOG).looksLine, 'The Wolf sticker and the Swamp camo');
+  assert.equal(rankView(both, 4).looksLine, 'The Wolf sticker and the Swamp camo', 'without the catalog too');
+  assert.deepEqual(looksView(both).looks.map((x) => x.id), ['flame', 'city']);
+  assert.equal(looksView(both).title, 'New looks');
+  assert.equal(looksView(both).kicker, '5 battles played \u00b7 25 victories');
 });
 
 test('J10a/b: the lines, the bar and the plate are the server\'s numbers', () => {
@@ -245,6 +291,22 @@ test('the rewards: a tap skips the count to the end; two ranks show J10c twice i
   ranks.push(u.sc.el.all('rw-big')[0].textContent);
   assert.deepEqual(ranks, ['Marine', 'Commander']);
   u.done();
+});
+
+test('the rewards: a deed\'s J10d shows the look, Later goes on, Show my look opens the look; nothing earned shows its line', () => {
+  const t = screen('J10d-looks', { params: { step: 'count' } });
+  t.sc.el.listeners.pointerdown[0]({ target: { closest: () => null } });
+  t.sc.back();
+  assert.equal(t.sc.step, 'looks');
+  assert.equal(t.sc.el.dataset.code, 'J10d');
+  assert.equal(t.sc.el.all('rw-big')[0].textContent, 'A new sticker');
+  t.sc.back();
+  assert.equal(t.sc.step, 'done');
+  t.done();
+  const n = screen('J10b-nothing');
+  assert.equal(n.sc.el.all('rw-line').length, 0, 'no rows of zeros');
+  assert.equal(n.sc.el.all('rw-nothing')[0].textContent, 'Nothing earned this time.');
+  n.done();
 });
 
 test('the rewards: Into battle goes home and searches; To the hangar goes home', () => {

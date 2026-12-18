@@ -430,12 +430,14 @@ test('the result: outcome, reason and the numbers of both sides; a page that los
     const { match } = env.m.battles[0].lobby;
     Object.assign(match.stats[side], { damageDone: 1234.4, destroyed: 5, lost: 2, shots: 30, hits: 20 });
     Object.assign(match.structures.find((x) => x.kind === 'hq' && x.side === 1 - side), { hp: 0, ruin: true }); // the HQ is a building (#232)
+    match.vitalDamage[side] = 300.4; match.vitalDamage[1 - side] = 700; // what decides on time (#281): sent, so J09 shows it
     const { winner, reason: why } = result(side);
     env.win(battle, winner, why);
     const r = last(a, 'result');
     assert.deepEqual(r, {
-      type: 'result', id: battle, outcome, reason, seconds: r.seconds, me: { damage: 1234, destroyed: 5, lost: 2, shots: 30, hits: 20, buildingsLost: [] },
-      foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'] },
+      type: 'result', id: battle, outcome, reason, ...(reason === 'time' && { why: 'damage' }), seconds: r.seconds,
+      me: { damage: 1234, destroyed: 5, lost: 2, shots: 30, hits: 20, buildingsLost: [], baseDamage: 300, hq: true },
+      foe: { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland', damage: 0, destroyed: 0, lost: 0, shots: 0, hits: 0, buildingsLost: ['hq'], baseDamage: 700, hq: true },
     });
     assert.equal(last(b, 'result').outcome, { win: 'loss', loss: 'win', draw: 'draw' }[outcome]);
     assert.equal(last(a, 'welcome').state, 'ended');
@@ -443,6 +445,14 @@ test('the result: outcome, reason and the numbers of both sides; a page that los
     env.say(a, { type: 'play' });
     assert.deepEqual(size(env), nothing);
   }
+  // on time, a side that never built an HQ loses to one that did (src/sim/result.js): why 'hq', so the page says that and not the damage
+  const battle = env.fight(a, b);
+  const { side } = last(a, 'full');
+  const { match } = env.m.battles[0].lobby;
+  match.structures = match.structures.filter((x) => !(x.kind === 'hq' && x.side === side));
+  env.win(battle, 1 - side, 'damage');
+  const r = last(a, 'result');
+  assert.deepEqual([r.outcome, r.reason, r.why, r.me.hq, r.foe.hq], ['loss', 'time', 'hq', false, true]);
 });
 
 test('giving up, from the battle and from the hangar, against a person and against the computer: a defeat, the damage stays', async (t) => {

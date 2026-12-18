@@ -139,7 +139,9 @@ export const STATES = {
   'J09a-left': ended(as(WIN, { reason: 'left', seconds: 214 })),
   'J09a-one': ended(as(WIN, { foe: { ...WIN.foe, buildingsLost: ['hq'] } })), // the HQ alone
   'J09b-left': ended(as(LOSS, { reason: 'left', seconds: 214, rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 } } })),
-  'J09b-time': ended(as(LOSS, { reason: 'time', seconds: 900 })),
+  'J09b-time': ended(as(LOSS, { reason: 'time', why: 'damage', seconds: 900, me: { ...LOSS.me, baseDamage: 3100, hq: true }, foe: { ...LOSS.foe, baseDamage: 1200, hq: true } })), // more damage in all, less to their base
+  'J09b-hq': ended(as(LOSS, { reason: 'time', why: 'hq', seconds: 900, me: { ...LOSS.me, buildingsLost: [], baseDamage: 0, hq: false }, foe: { ...LOSS.foe, baseDamage: 0, hq: true } })),
+  'J09b-mule': ended(as(LOSS, { seconds: 95, me: { ...numbers(0, 0, 1), hq: false }, foe: { ...LOSS.foe, hq: true } })),
   'J09c-time': ended(as(DRAW, { reason: 'time', seconds: 900 })),
   'J09c-server': ended(as(DRAW, { reason: 'server', seconds: 431 })),
   'J09a-long': ended(as(WIN, { foe: { ...WIN.foe, name: 'Marten_Steenweg1', damage: 1234567, destroyed: 1234, lost: 999 }, me: numbers(987654, 4321, 1234) })),
@@ -147,6 +149,8 @@ export const STATES = {
   J10b: earned(LOSS, 'done', player({ ...COMMANDER, rp: 2217, parts: 1301 })),
   'J10b-draw': earned(DRAW, 'done', player({ ...COMMANDER, rp: 2228, parts: 1336 })),
   'J10b-parts': earned(as(LOSS, { reason: 'left', rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 } } }), 'done'), // gave up: the parts alone
+  'J10b-nothing': earned(as(LOSS, { reason: 'left', rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 }, parts: 0, damage: 0, after: LOSS.rewards.before } }), 'done'), // gave up at once
+  'J10d-looks': earned(as(WIN, { reason: 'left', rewards: { ...WIN.rewards, stickers: ['flame'] } }), 'looks', player({ ...COMMANDER, rp: 2240, parts: 1364 })), // a deed's look: five battles
   'J10a-count': earned(WIN, 'count', player({ ...COMMANDER, rp: 2240, parts: 1364 })), // the count runs (with &reduced=1: at once)
   J10c: earned(MARINE_UP, 'rank:4', AFTER_MARINE),
   'J10c-two': earned(TWO_UP, 'rank:4', player({ ...COMMANDER, rp: 2020, parts: 820 })), // Next leads to the second J10c
