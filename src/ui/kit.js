@@ -414,13 +414,13 @@ function sheets(root) {
     for (const row of rows.rows) sheet.addRow(row);
     sheet.open();
     sheet.tabs.select(tab);
-    if (asking) leave.element.querySelector('.sheet-leave-open').click();
+    if (asking) leave.ask(); // the question opens over the sheet (src/ui/leave_match.js)
     into(box, sheet.button, sheet.element);
     requestAnimationFrame(() => sheet.tabs.refresh());
   };
   settingsIn('The settings sheet: Sound (sliders; Haptics only where the phone can vibrate)', 'Sound');
   settingsIn('The settings sheet: Display (the quality choice, switches off; Full screen where the browser has it)', 'Display');
-  settingsIn('The settings sheet: Game (rows, a switch on, Developer, Leave match)', 'Game');
+  settingsIn('The settings sheet: Game (rows, a switch on, Developer, Leave the battle)', 'Game');
   settingsIn('The settings sheet: Game, Leave match asking first; the body scrolls', 'Game', true);
 
   // The debug panel (Developer), one stage per tab.

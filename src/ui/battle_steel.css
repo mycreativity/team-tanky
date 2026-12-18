@@ -90,6 +90,7 @@
 #match-moments .match-line[data-tap] .match-line-go { display: block; color: var(--on-glass); }
 #match-moments .match-line[data-tap] .icon { filter: none; }
 #match-moments .match-line[data-tap]:active { filter: brightness(0.8); }
+#match-moments .match-line[data-tap]:not(.on) { pointer-events: none; }
 
 /* ---- J08h: the settings sheet in the new look. The battle goes on behind it; the head, the tabs and the rows are steel, the main values yellow. */
 #settings-sheet .sheet-panel { background: linear-gradient(var(--bs-dialog-foot), var(--bs-edge)); border-left: 1px solid var(--bs-line); }

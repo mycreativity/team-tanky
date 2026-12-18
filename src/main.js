@@ -147,6 +147,7 @@ import { isApp } from './platform/app.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from './platform/android_guide.js';
 import { createLeaveRow } from './ui/leave_match.js';
 import { createLostConnection } from './ui/lost_connection.js';
+import { warmSteel } from './ui/steel.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
@@ -1081,7 +1082,11 @@ async function main() {
         if (play.hud) { play.hud.element.hidden = true; play.hud.momentsElement.hidden = true; } // syncMatchHud shows them again with the seat
       },
     });
-    play.onLobbyChange(() => lost.set(play.connected || !(play.seated && play.lobbyState === 'playing')));
+    play.onLobbyChange(() => {
+      const running = play.seated && play.lobbyState === 'playing';
+      if (running && play.connected) warmSteel(); // the question of J08j must not wait for a picture it cannot fetch
+      lost.set(play.connected || !running);
+    });
   }
   if (androidGuide) { // the guide itself is made early (top of the file); this is its way back in
     const getApp = document.createElement('button');

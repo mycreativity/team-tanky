@@ -59,3 +59,12 @@ export function dialog({ title, text = null, body = null, actions = [], onClose 
   actions[0]?.focus({ preventScroll: true });
   return { element: wrap, text: p, close };
 }
+
+const IMAGES = ['plate-steel-s', 'plate-steel-m', 'plate-steel-l', 'plate-steel-bolts', 'plate-steel-face', 'plate-yellow-s', 'plate-yellow-l', 'plate-yellow-bolts', 'plate-yellow-face', 'part-frame'];
+let warmed = false;
+/** Fetches the plates' pictures once, while there is a connection: a question over a lost connection has to draw without one (J08j). Called when a battle runs, never at page start. */
+export function warmSteel() {
+  if (warmed || typeof Image === 'undefined') return;
+  warmed = true;
+  for (const n of IMAGES) { const i = new Image(); i.decoding = 'async'; i.src = new URL(`../../assets/ui/journey/${n}.webp`, import.meta.url).href; }
+}

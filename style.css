@@ -808,7 +808,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   box-sizing: content-box;
   height: var(--tile);
   /* On the bottom edge, under the home indicator (#187); at the right only the rounded corner's room, on a screen that has one (a safe area). */
-  padding: var(--dock-pad) calc(var(--dock-pad) + min(max(var(--safe-r), var(--safe-b)), var(--screen-corner))) var(--dock-pad) var(--dock-pad);
+  padding: var(--dock-pad) calc(var(--dock-pad) + max(var(--safe-r), min(var(--safe-b), var(--screen-corner)))) var(--dock-pad) var(--dock-pad);
   border-top: 1px solid var(--panel-border);
   border-left: 1px solid var(--panel-border);
   border-radius: var(--radius-dock) 0 0 0;

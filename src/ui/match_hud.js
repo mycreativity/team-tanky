@@ -300,7 +300,10 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
         line.dataset.line = m.line; // style.css: a line about an attack or a loss shows the alert mark
         line.dataset.run = line.dataset.run === 'a' ? 'b' : 'a'; // restarts the fade
       }
-      set('lineOn', m.line !== null, (v) => line.classList.toggle('on', v));
+      set('lineOn', m.line !== null, (v) => { // a line that is gone is not a button either (#280)
+        line.classList.toggle('on', v);
+        if (!v) { alertTarget = null; delete line.dataset.tap; }
+      });
       // The result by its fields, not its identity (an online client gets a new object with every
       // snapshot); its time stops with it, so winner, reason and side say what is shown.
       const frameAt = performance.now();
