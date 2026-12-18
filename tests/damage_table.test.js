@@ -255,7 +255,7 @@ test('strong / weak against comes from the table: a flat row and the salvage tan
   assert.deepEqual(counterOf('buggy', sample), { strong: ['light'], weak: ['medium', 'heavy', 'building'] });
   assert.equal(counterText('heavy', sample), 'Strong against medium armour (Jackal, Mule, Lynx, Heron), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Kestrel), buildings.');
   assert.equal(counterText('heavy', sample, false), 'Strong against medium armour, heavy armour. Weak against light armour, buildings.');
-  assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion, Mantis\)\. Weak against/);
+  assert.match(helpText('unit:buggy', sample), /Strong against light armour \(Hare, Beetle, Scorpion, Mantis, Kestrel\)\. Weak against/);
   assert.match(helpText('structure:gunTurret', sample), /Strong against medium armour/);
   assert.doesNotMatch(helpText('structure:workshop', sample), /against/);
 });
