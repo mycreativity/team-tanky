@@ -359,11 +359,11 @@ const JAMMER = {
   range: `Not used: the ${U.jammer} has no gun; its reach is reach.`,
   damage: `Not used: the ${U.jammer} does no damage.`,
   reload: `Not used: the ${U.jammer} waits for recharge.`,
-  shellSpeed: 'Not used: it fires nothing.',
-  crater: 'Not used: it fires nothing.',
-  muzzleForward: 'Not used: it fires nothing.',
-  muzzleHeight: 'Not used: it fires nothing.',
-  turretRate: 'Not used: it has no turret.',
+  shellSpeed: `Not used: the ${U.jammer} has no gun and fires nothing.`,
+  crater: `Not used: the ${U.jammer} fires nothing, so it digs no crater.`,
+  muzzleForward: `Not used: the ${U.jammer} has no gun and so no muzzle.`,
+  muzzleHeight: `Not used: the ${U.jammer} has no gun and so no muzzle.`,
+  turretRate: `Not used: the ${U.jammer} has no turret to turn.`,
   reach: `Metres from the ${U.jammer} the middle of its blackout may lie at most. Higher: it can stay further back from the turrets it switches off.`,
   radius: 'Metres round the chosen place where every building loses its power in a blackout. Higher: one blackout takes a whole base.',
   chargeTime: 'Seconds it charges, standing, before the pulse; both sides see the ring all that time. Higher: more warning for the defender, more time to shoot it.',
@@ -373,7 +373,7 @@ const JAMMER = {
   recharge: 'Seconds after a blackout before it can charge again. Higher: fewer blackouts in a match.',
   brokenRecharge: 'Seconds it must recharge after a hit broke its charge. Higher: breaking the charge is worth more to the defender.',
   hintRadius: `Metres from an unseen ${U.jammer} within which the enemy sees a shimmer while it charges. Higher: harder to find; 0 gives its exact place away.`,
-  revealTime: 'Not used: it fires nothing.',
+  revealTime: `Not used: the ${U.jammer} never fires, so a shot never shows it.`,
 };
 // The Kestrel (issue #263, src/sim/uav.js): no gun; it sends drones that watch a place or dive on a target.
 const UAV = {

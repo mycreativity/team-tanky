@@ -356,7 +356,7 @@ test('snaps send routes, structures, cables and build queues only on a change, a
   const seen = { routesChanged: 0, structures: 0, build: 0, snaps: 0, whole: 0, sent: 0 };
   env.onSend = (conn, raw) => {
     const msg = wire(raw);
-    if (msg.type === 'full') { state.set(conn, { side: msg.side, routes: msg.routes, structures: msg.structures, cables: msg.cables, build: msg.build, planned: msg.planned }); return; }
+    if (msg.type === 'full') { state.set(conn, { side: msg.side, routes: msg.routes, structures: msg.structures, cables: msg.cables, build: msg.build, planned: msg.planned, blackouts: msg.blackouts }); return; }
     if (msg.type !== 'snap') return;
     const s = state.get(conn);
     assert.equal(msg.routes, undefined, 'never every route in a snap');
@@ -364,12 +364,12 @@ test('snaps send routes, structures, cables and build queues only on a change, a
     if ('planned' in msg) s.planned = msg.planned; // sent only on a change (issue #235)
     Object.assign(s.routes, msg.routesChanged);
     for (const id of Object.keys(s.routes)) if (!msg.tanks.some((t) => String(t[0]) === id)) delete s.routes[id];
-    for (const k of ['structures', 'cables', 'build']) if (k in msg) s[k] = msg[k];
+    for (const k of ['structures', 'cables', 'build', 'blackouts']) if (k in msg) s[k] = msg[k]; // blackouts: the Bat's rings (issue #264), also only on a change
     // The whole snap, as it was sent before issue #114 (and as the fog rules make it): encoded again for this side at this moment.
     const whole = wire(encodeSnap(env.lobby.match, [], 0, s.side, env.lobby.memories[s.side]));
-    assert.deepEqual({ routes: s.routes, structures: s.structures, cables: s.cables, build: s.build, planned: s.planned }, { routes: whole.routes, structures: whole.structures, cables: whole.cables, build: whole.build, planned: whole.planned });
+    assert.deepEqual({ routes: s.routes, structures: s.structures, cables: s.cables, build: s.build, planned: s.planned, blackouts: s.blackouts }, { routes: whole.routes, structures: whole.structures, cables: whole.cables, build: whole.build, planned: whole.planned, blackouts: whole.blackouts });
     for (const k of Object.keys(msg)) if (!['routesChanged', 'events', 'stamps'].includes(k)) assert.deepEqual(msg[k], whole[k], `${k} as in the whole snap`);
-    for (const k of Object.keys(whole)) if (!['routes', 'structures', 'cables', 'build', 'planned'].includes(k)) assert.ok(k in msg, `${k} in every snap`);
+    for (const k of Object.keys(whole)) if (!['routes', 'structures', 'cables', 'build', 'planned', 'blackouts'].includes(k)) assert.ok(k in msg, `${k} in every snap`);
     seen.snaps++;
     seen.sent += JSON.stringify(msg).length;
     seen.whole += JSON.stringify({ ...whole, events: msg.events, stamps: msg.stamps }).length;

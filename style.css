@@ -198,6 +198,13 @@
   --black-rgb: var(--shadow-rgb);
   --late: var(--alert);
   --danger: var(--alert);
+  --blackout: #9fd8ff;                      /* the Bat's blackout (issue #264): its pale blue, as the ring on the ground */
+  --blackout-deep: #04070d;                 /* ... the blue-black of the dark */
+  --blackout-halo: rgba(159, 216, 255, 0.25);
+  --blackout-veil: rgba(4, 9, 20, 0.5);     /* the veil over the screen's edges while an own building is dark */
+  --blackout-veil-edge: rgba(4, 9, 20, 0.85);
+  --blackout-line: rgba(88, 196, 255, 0.55);
+  --blackout-glow: rgba(88, 196, 255, 0.25);
 }
 
 html,
@@ -1819,11 +1826,11 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
   cursor: pointer;
 }
 #controls .blackout-button[hidden] { display: none; }
-#controls .blackout-button .blackout-count { font-size: var(--text-m); color: #9fd8ff; }
-#controls .blackout-button .blackout-icon { width: 22px; height: 22px; border-radius: var(--radius-round); background: radial-gradient(circle, #04070d 0 45%, transparent 46%); box-shadow: inset 0 0 0 2px #9fd8ff, 0 0 0 3px rgba(159, 216, 255, 0.25); }
+#controls .blackout-button .blackout-count { font-size: var(--text-m); color: var(--blackout); }
+#controls .blackout-button .blackout-icon { width: 22px; height: 22px; border-radius: var(--radius-round); background: radial-gradient(circle, var(--blackout-deep) 0 45%, transparent 46%); box-shadow: inset 0 0 0 2px var(--blackout), 0 0 0 3px var(--blackout-halo); }
 #controls .blackout-button.waiting { opacity: 0.55; cursor: default; }
 #controls .blackout-button.waiting .blackout-count { font-size: var(--text-xs); color: var(--on-glass); }
-#controls .blackout-button.armed { border-color: #9fd8ff; box-shadow: 0 0 0 2px #9fd8ff; }
+#controls .blackout-button.armed { border-color: var(--blackout); box-shadow: 0 0 0 2px var(--blackout); }
 
 /* ---- The blackout veil (issue #264, ui/blackout_veil.js): an own building in a Bat's dark circle: the screen's edges go blue-black and the
    HUD flickers once. A gradient, no blur. ---- */
@@ -1831,8 +1838,8 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(4, 9, 20, 0.5) 75%, rgba(4, 9, 20, 0.85) 100%);
-  box-shadow: inset 0 0 0 3px rgba(88, 196, 255, 0.55), inset 0 0 40px rgba(88, 196, 255, 0.25);
+  background: radial-gradient(ellipse at center, transparent 40%, var(--blackout-veil) 75%, var(--blackout-veil-edge) 100%);
+  box-shadow: inset 0 0 0 3px var(--blackout-line), inset 0 0 40px var(--blackout-glow);
   animation: blackout-in 0.7s steps(1, end) 1;
 }
 #controls .blackout-veil[hidden] { display: none; }
