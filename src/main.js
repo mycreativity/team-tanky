@@ -156,7 +156,11 @@ import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { plannedOf } from './sim/jobs.js';
-import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
+import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots, orderBlackout } from './sim/match.js';
+import { blackoutsShown } from './net/protocol.js';
+import { createBlackoutView, darkSide } from './render/blackout_view.js';
+import { batState, createBlackoutButton, pickBat } from './ui/blackout_button.js';
+import { createBlackoutVeil } from './ui/blackout_veil.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { DIGITS_NAME, EMBLEMS_NAME, LOD3, UNITS, BUILDINGS } from './render/model_files.js';
@@ -960,6 +964,11 @@ async function main() {
     }
     // The [Drone] button (issue #263, ui/drone_button.js): while an own Kestrel has a drone ready; the play's tap asks it first.
     if (play.drone) play.droneButton = createDroneButton(controls.element, { onArm() { audio.unlock(); cues.fire('button'); requestRender(); } });
+    // The [Blackout] button (issue #264, ui/blackout_button.js): while the side owns a Bat; the play's tap asks it first. The veil: an own building dark.
+    if (play.blackout) {
+      play.blackoutButton = createBlackoutButton(controls.element, { onArm() { audio.unlock(); cues.fire('button'); requestRender(); } });
+      play.blackoutVeil = createBlackoutVeil(controls.element);
+    }
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
       onToggle(id, ids, on) {
@@ -1321,6 +1330,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   stage.scene.add(air.group);
   // The Kestrel's drones in the air (issue #263): one instanced mesh, fed every frame from match.drones ({x, y, z, heading, side, dive}; none until the sim has them).
   const drones = createDroneView(stage, models), NO_DRONES = [], droneList = [], dronePool = [];
+  // The Bats' rings (issue #264, render/blackout_view.js): the per-side list as online (protocol.js blackoutsShown: an unseen Bat's id left out).
+  const blackoutView = createBlackoutView(terrain.uniforms), bats = { count: 0, ready: 0, wait: 0, bats: [] }, aimBats = { bats: null };
+  stage.scene.add(blackoutView.mesh);
   const flyers = []; // the flying units drawn this frame, reused
   const centreOf = (id) => air.centreOf(id) ?? tanks.centreOf(id);
   const lengthOf = (id) => air.lengthOf(id) ?? tanks.lengthOf(id);
@@ -1489,7 +1501,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || air.animating || drones.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
+    busy() { return awake || tanks.animating || air.animating || drones.animating || blackoutView.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire, the light in a cable) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active || cables.animating; },
     /**
@@ -1540,6 +1552,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.droneButton) { let ready = 0; if (!match.result) for (const t of match.tanks) if (t.side === side && t.kind === 'uav') ready += readyOf(match, t); play.droneButton.update(ready); }
       drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
+      if (play.blackoutButton) { // issue #264
+        batState(match.result ? NO_DRONES : match.tanks, side, bats);
+        play.blackoutButton.update(bats);
+        aimBats.bats = play.blackoutButton.armed ? bats.bats : null;
+        blackoutView.update(match.blackouts?.length ? blackoutsShown(match, match.result ? null : side) : null, match.time + (alpha - 1) * SIM_DT, side, aimBats);
+        play.blackoutVeil.set(!match.result && darkSide(match.structures ?? [], side));
+      }
       tanks.setWrecks(wrecksShown());
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
@@ -1649,6 +1668,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (pick) this.drone(pick);
         return;
       }
+      if (this.blackoutButton?.armed && !match.result) { // [Blackout], then a tap on the ground (issue #264)
+        const bat = ground ? pickBat(bats.bats, ground.x, ground.z, selection) : null;
+        this.blackoutButton.disarm();
+        if (bat) this.blackout(bat.id, ground.x, ground.z);
+        return;
+      }
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       if (!match.result && build.tapCable(x, y, project, units.some((u) => hitAt(screen.get(u.id))), cableRuns)) { showSelection(); return; } // a piece of cable: mend it, or attack it (issue #236)
       // Issue #265: with only Mules selected, a tap on an own helicopter down on the ground (not on its pad) sends them to fill it.
@@ -1715,6 +1740,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     repair(ids) {
       const result = orderRepair(match, side, ids);
       cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** A Bat's blackout at (x, z) (issue #264, sim/jammer.js orderBlackout); refused: the red ring and the reason. */
+    blackout(id, x, z) {
+      const result = orderBlackout(match, side, id, x, z);
+      cues.fire(result.ok ? 'attack' : 'refused');
+      tanks.showOrder({ x, z, ok: result.ok });
       if (result.ok) wake();
       return result;
     },

@@ -13,7 +13,7 @@ import { blackoutAt, blackoutBusy, hintPoint, orderBlackout } from '../src/sim/j
 import { orderDrone } from '../src/sim/uav.js';
 import { fireShell } from '../src/sim/combat.js';
 import { eventVisibleTo, maskEvent } from '../src/sim/vision.js';
-import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
+import { blackoutsShown, decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { REAL_HQ_POWER } from './helpers/hq.js';
 
@@ -245,4 +245,12 @@ test('determinism: two matches with the same orders end the same', () => {
     return JSON.stringify([m.tanks.map((t) => [t.x, t.z, t.hp, t.recharge ?? 0]), m.structures.map((s) => [s.hp, s.powered]), m.blackouts]);
   };
   assert.equal(play(), play());
+});
+
+test('the sandbox draws the rings as online does (protocol.js blackoutsShown): the same list a full state gives the side', () => {
+  const { m, gun, bat } = setup();
+  orderBlackout(m, 1, bat.id, gun.x, gun.z);
+  run(m, 1);
+  for (const side of [0, 1]) assert.deepEqual(blackoutsShown(m, side), decodeFull(wire(encodeFull(m, side))).blackouts);
+  assert.equal(blackoutsShown(m, 1)[0].bat, bat.id);
 });

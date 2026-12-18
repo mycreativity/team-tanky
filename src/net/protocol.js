@@ -421,6 +421,8 @@ function blackoutsFor(match, side) {
   });
 }
 const decodeBlackout = (a) => ({ id: a[0], side: a[1], x: a[2], z: a[3], r: a[4], state: a[5] === 1 ? 'dark' : 'charge', start: a[6], pulse: a[7], end: a[8], hx: a[9], hz: a[10], bat: a[11] || null });
+/** The rings `side` is told of (null: all, as they are), as a page decodes them: the sandbox draws through this, so it shows what online shows (issue #264). */
+export const blackoutsShown = (match, side) => blackoutsFor(match, side).map(decodeBlackout);
 
 function shellTuple(s) {
   return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0), s.lob ? 1 : 0, s.aa ? 1 : 0];

@@ -65,8 +65,9 @@ export const flagSwing = (t, seed = 0) => 0.16 * Math.sin(t * 0.9 + seed) + 0.07
 /** What the power building `id` ('plant' | 'tank_works') shows for structure `s` ({built, ruin, and from the power task (#234): `feeds`, how many buildings a
  * Plant feeds through a whole cable now, or `powered`, whether a Tank Works gets power}): `works` (the steam or smoke, the green lamp, the crane's
  * clock), `lights` (the lit glass), `flag`, and `drop` (metres the crane's trolley hangs lower). A Plant without a cable, or with a cut one, feeds
- * nobody and looks dead. Left out, both count as not working: a missing input shows. */
+ * nobody and looks dead. Left out, both count as not working: a missing input shows. In a Bat's dark circle (`dark`, issue #264) it looks dead too:
+ * a Plant there still feeds the buildings outside, but its own lights are out. */
 export function powerLook(id, s) {
-  const works = !s.ruin && (s.built ?? 1) >= 1 && (id === 'plant' ? s.feeds > 0 : s.powered === true);
+  const works = !s.ruin && !s.dark && (s.built ?? 1) >= 1 && (id === 'plant' ? s.feeds > 0 : s.powered === true);
   return { works, lights: works, flag: !s.ruin, drop: s.ruin ? RUIN_DROP : 0 };
 }

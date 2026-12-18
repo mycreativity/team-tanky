@@ -84,7 +84,9 @@ import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { createDroneView } from '../render/drone_view.js';
 import { pickDroneTap } from '../ui/drone_button.js';
-import { droneRefusal } from '../ui/help.js';
+import { blackoutRefusal, droneRefusal } from '../ui/help.js';
+import { createBlackoutView, darkSide, markDark } from '../render/blackout_view.js';
+import { batState, pickBat } from '../ui/blackout_button.js';
 import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { anyAuto, enemyInView, groundEvent } from '../ui/hints.js';
@@ -175,6 +177,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
+  const blackoutView = createBlackoutView(terrain.uniforms), bats = { count: 0, ready: 0, wait: 0, bats: [] }, aimBats = { bats: null }; // the Bats' rings (issue #264)
+  stage.scene.add(blackoutView.mesh);
   combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
@@ -439,6 +443,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (msg.join || msg.mend) { cues?.fire('refused'); flash((msg.join ? REFUSALS.join : REFUSALS.mend)[msg.reason] ?? 'That cannot be done'); requestRender(); return; } // issue #236: no ring, no "No route there"
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy || msg.upgrade) { cues?.fire('refused'); requestRender(); return; } // a buy or upgrade the server refused: no point to mark
+      if (msg.blackout !== undefined) { cues?.fire('refused'); flash(blackoutRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #264
       if (msg.drone) { cues?.fire('refused'); flash(droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
       if (msg.repair || msg.upgradeMule) { cues?.fire('refused'); flash(msg.reason === 'bay' ? 'Needs a repair bay' : msg.reason === 'money' ? 'Not enough money' : msg.reason === 'done' ? 'Already upgraded' : 'That cannot be done'); requestRender(); return; } // issue #242
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
@@ -612,6 +617,13 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The options bar's Repair: sends {type: 'repair', ids}. */
     repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
     upgradeMule(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'upgradeMule', ids }) ? 'move' : 'refused'); }, // issue #242
+    /** A Bat's blackout at (x, z) (issue #264): sends {type: 'blackout', id, x, z}; the server answers a refusal. */
+    blackout(id, x, z) {
+      if (!seated() || state !== 'playing' || result) return;
+      const sent = client.send({ type: 'blackout', id, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 });
+      cues?.fire(sent ? 'attack' : 'refused');
+      tanks.showOrder({ x, z, ok: sent });
+    },
     /** A Kestrel's drone (issue #263): {target} a strike, {x, z} a watch; `ids` the Kestrels that may send it. The server answers a refusal. */
     drone(o) {
       if (!seated() || state !== 'playing' || result) return;
@@ -724,7 +736,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || drones.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || drones.animating || blackoutView.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active || cables.animating; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
@@ -751,6 +763,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       doorWanted(units, doors);
+      markDark(structures, f.blackouts); // issue #264: lamps out and turret heads down in a dark circle (the rings are public)
       structView.update(structures, selStructure ?? tool.first, dt, doors, units); // the first end of a cable stands out like a selected building
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
       cableFeed.update(known.cables);
@@ -792,6 +805,13 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(drawn, 1, viewRect);
       drones.update(f.drones ?? [], nowS());
       if (play.droneButton) { let ready = 0; if (!f.result && seated()) for (const u of units) if (u.side === side && u.drones) ready += u.drones; play.droneButton.update(ready); }
+      if (play.blackoutButton) { // issue #264
+        batState(!f.result && seated() ? units : NO_STRUCTURES, side, bats);
+        play.blackoutButton.update(bats);
+        aimBats.bats = play.blackoutButton.armed ? bats.bats : null;
+        play.blackoutVeil.set(!f.result && seated() && darkSide(structures, side));
+      }
+      blackoutView.update(f.result ? null : f.blackouts, f.t, seated() ? side : null, aimBats);
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
@@ -887,6 +907,12 @@ export function createOnline(level, stage, terrain, models, wear, {
         const pick = pickDroneTap(x, y, all, side, (u) => screen.get(u.id), ground);
         this.droneButton.disarm();
         if (pick) this.drone(pick);
+        return;
+      }
+      if (this.blackoutButton?.armed && !result) { // [Blackout], then a tap on the ground (issue #264)
+        const bat = ground ? pickBat(bats.bats, ground.x, ground.z, selection) : null;
+        this.blackoutButton.disarm();
+        if (bat) this.blackout(bat.id, ground.x, ground.z);
         return;
       }
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);

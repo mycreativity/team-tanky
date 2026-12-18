@@ -52,6 +52,7 @@ const OPTION = {
 
 /** Why a drone order was refused (issue #263, uav.js orderDrone's reasons), for the line on screen. */
 export const droneRefusal = (reason) => ({ drones: 'No drone ready', range: 'Out of the drones\' reach', invalid: 'Not a target you see' })[reason] ?? 'That cannot be done';
+export const blackoutRefusal = (reason) => ({ reach: 'Out of the Bat\'s reach', recharge: 'The Bat is still recharging', busy: 'The Bat is already charging', invalid: 'No Bat can do that' })[reason] ?? 'That cannot be done'; // issue #264
 
 // Strong / weak against (issue #164): derived from RULES.damageTable, never typed. An armour class reads as its units (Hare, Beetle, ...).
 const ARMOUR_WORD = { light: 'light', medium: 'medium', heavy: 'heavy' };

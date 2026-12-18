@@ -166,6 +166,13 @@ export function eventSound(events, k, kindOf, out) {
     case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; out.gain = big; out.rate = 1 / big; return true;
     case 'droneShot': if (e.x === undefined) return false; out.name = 'shot_mg'; return true; // issue #263: a Hare's burst at a drone
     case 'droneDown': out.name = 'hit_wreck'; out.gain = 0.7; out.rate = 1.3; return true; // issue #263: a drone shot down, a small pop in the air
+    // The Bat's blackout (issue #264), from the sounds there are (no new files): the masts' whine as it charges, a deep thoom at the pulse,
+    // the power coming back, a missile that drops and a charge that breaks. At the circle's middle (never at an unseen Bat's own place).
+    case 'blackoutCharge': out.name = 'deploy_servo'; out.rate = 0.6; out.gain = 0.9; return true;
+    case 'blackoutPulse': out.name = 'shot_howitzer'; out.rate = 0.45; out.gain = 1.4; return true;
+    case 'blackoutEnd': out.name = 'deploy_servo'; out.rate = 1.5; out.gain = 0.5; return true;
+    case 'blackoutDrop': out.name = 'hit_wreck'; out.rate = 1.2; out.gain = 0.6; return true;
+    case 'blackoutBroken': out.name = 'hit_wreck'; out.rate = 0.7; out.gain = 0.7; return true;
     case 'deploy': out.name = 'deploy_servo'; out.rate = e.on === false ? DEPLOY_FOLD_RATE : 1; return true; // story 01: the Scorpion's legs and pod
     case 'wreckMoved': out.name = 'wreck_scrape'; return true; // #257: a wreck pushed aside; engine.js plays one at a time
     case 'destroyed': out.name = 'destroyed'; if (e.id >= STRUCTURE_ID) out.gain = BUILDING_BLAST_GAIN; return true;

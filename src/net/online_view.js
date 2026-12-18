@@ -29,6 +29,7 @@
 //             state and the due 'felled' events; a new array whenever one is added
 //   structures  the buildings this side knows of (protocol.js decodeStructure: with `powered`, a Plant `feeds`), `built` and `hp` eased
 //   cables    the runs of cable it knows of (protocol.js decodeCable; issue #234), the newest message's: a new array when anything in it changed
+//   blackouts the Bats' rings (protocol.js decodeBlackout; issue #264), the newest message's: both sides' rings; an unseen Bat's id is 0
 //   result    null | {winner, reason}
 //   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, bought},
 //             src/net/protocol.js) from the last full state or the 'ended' event; null without
@@ -132,6 +133,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   const pushDrones = (s, arrival) => droneBuffer.push({ t: s.t, tanks: (s.drones ?? []).map(asTank) }, arrival);
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
   let cables = []; // the cables this side knows of (protocol.js), the newest message's
+  let blackouts = []; // the Bats' rings (protocol.js decodeBlackout, issue #264), the newest message's
   const slides = new Map(); // wreck id -> {x, z: its place, fx, fz: where it was drawn when that changed, t0: when} (slideWrecks)
   const eased = new Map(); // id -> {built, hp} as last drawn, the message `src` it was made from and its drawn copy `o`
   const easedOut = []; // easeStructures' result, reused
@@ -168,6 +170,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     ghosts = [];
     structures = [];
     cables = [];
+    blackouts = [];
     eased.clear(); easedAt[0] = NaN;
     routes = {};
     money = [0, 0];
@@ -317,6 +320,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       ghosts = f.ghosts;
       structures = f.structures;
       cables = f.cables;
+      blackouts = f.blackouts ?? [];
       routes = { ...f.routes };
       money = f.money ?? money;
       rate = f.rate ?? rate;
@@ -344,6 +348,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       for (const sh of s.shells) shells.set(sh.id, sh);
       if (s.structures) structures = s.structures; // absent: unchanged (protocol 5, issue #114)
       if (s.cables) cables = s.cables; // the same
+      if (s.blackouts) blackouts = s.blackouts; // the same (the Bat, issue #264)
       if (s.routes) routes = { ...s.routes }; // all of them (a snap made without a connection's `known`)
       if (s.routesChanged) for (const id of Object.keys(s.routesChanged)) routes[id] = s.routesChanged[id]; // only the changed ones are sent
       for (const id of Object.keys(routes)) if (!s.tanks.some((t) => String(t.id) === id)) delete routes[id]; // a tank that is gone: as a full state, own live tanks only
@@ -378,7 +383,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
           if (r.reload !== undefined) { u.reload = r.reload; u.wait = r.wait ?? null; } else if ('reload' in u) { delete u.reload; delete u.wait; }
           if (r.rockets !== undefined) { u.rockets = r.rockets; u.rearm = r.rearm; } else if ('rockets' in u) { delete u.rockets; delete u.rearm; } // a Mantis (issue #246)
           if (r.drones !== undefined) { u.drones = r.drones; u.make = r.make; } else if ('drones' in u) { delete u.drones; delete u.make; } // a Kestrel (issue #263)
-        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.jobs; delete u.rockets; delete u.rearm; delete u.drones; delete u.make; } // pooled unit: no route keys from an earlier frame
+          if (r.recharge !== undefined) { u.recharge = r.recharge; u.charging = r.charging; } else if ('recharge' in u) { delete u.recharge; delete u.charging; } // a Bat (issue #264)
+        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.jobs; delete u.rockets; delete u.rearm; delete u.drones; delete u.make; delete u.recharge; delete u.charging; } // pooled unit: no route keys from an earlier frame
         const lt = lastTurret.get(u.id);
         if (lt) lt.turret = u.turret; else lastTurret.set(u.id, { turret: u.turret });
       }
@@ -399,7 +405,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       const view = viewOut; // one object, rewritten (every field every frame)
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
       view.build = build; view.shells = flying; view.wrecks = slideWrecks(now); view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.planned = planned; view.result = result; view.stats = stats; view.events = events; view.drones = result ? NO_DRONES : dronesOut;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.cables = cables; view.blackouts = blackouts; view.planned = planned; view.result = result; view.stats = stats; view.events = events; view.drones = result ? NO_DRONES : dronesOut;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;

@@ -15,6 +15,7 @@ test('every unit with a gun gets a max ring at its range, a circle; the salvage 
   for (const kind of UNIT_KINDS) {
     const r = rangeRings(kind);
     if (kind === 'airdefence') { assert.equal(r.max, RULES.airdefence.radius, 'the Mantis rings the circle it guards'); continue; }
+    if (kind === 'jammer') { assert.deepEqual(r, { max: RULES.jammer.reach, min: 0, foot: false }, 'the Bat rings how far it may set off a blackout (#264)'); continue; }
     assert.equal(r.max, RULES[kind].range > 0 ? RULES[kind].range : 0, kind);
     assert.equal(r.min, RULES[kind].range > 0 ? RULES[kind].minRange ?? 0 : 0, kind);
     assert.equal(r.foot, false, kind);

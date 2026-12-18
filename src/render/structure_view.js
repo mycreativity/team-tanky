@@ -23,7 +23,7 @@
 //   - Turrets (STRUCTURES gun; models turret_gun / turret_rocket, nodes `base` and `head`): the head yaws about its node origin to the sim's
 //     `turret` angle (a world angle, as a tank's), eased at TURN_VIEW rad/s so the snapshots' steps do not show; a 'shot' event of the turret
 //     (onEvents) kicks the head back (RECOIL metres, easing out in RECOIL_TIME) and a rocket head tips to the launch pitch (launchPitch) and
-//     settles at IDLE_PITCH. A ruin's head droops (RUIN_DROOP). Selected, a ring on the ground (draped) at its range.
+//     settles at IDLE_PITCH. A ruin's head droops (RUIN_DROOP). In a Bat's dark circle (`dark`, issue #264) the head sinks DARK_SINK m and droops. Selected, a ring on the ground (draped) at its range.
 //   - Construction: a clip plane rises from the floor to the roof with `built` (the box is cut off above it, its
 //     shadow too), a scaffold of thin poles (generated here) stands round the footprint and a little dust rises at
 //     its foot until it is done. While it is built it is a mover (stage.addMover: the cached sun map is not redrawn
@@ -75,6 +75,7 @@ const SEL_GROW = 0.4; // metres the selection outline stands off the footprint
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
 const RUBBLE = 5; // rubble props round a ruin
+const DARK_SINK = 1.5, DARK_SINK_TIME = 0.6, DARK_DROOP = 0.2; // issue #264: a turret in a Bat's dark circle: its head sinks (m) in (s) and droops (rad)
 const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
@@ -465,7 +466,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   const _q = new THREE.Quaternion(), _x = new THREE.Vector3(1, 0, 0), _d = new THREE.Vector3();
   /** A repair bay's lights, flag and welding arms (see the header): `unit` the unit on it being mended (or null). */
   function bayFrame(it, s, dt, unit) {
-    const b = it.rb, works = !s.ruin && s.built >= 1 && s.powered === true && !s.memory;
+    const b = it.rb, works = !s.ruin && !s.dark && s.built >= 1 && s.powered === true && !s.memory;
     for (const m of b.lights) m.visible = works;
     for (const m of b.flags) {
       m.visible = !s.ruin;
@@ -512,11 +513,13 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       } else u.pitch = 0;
       u.recoil = Math.max(0, u.recoil - dt / RECOIL_TIME);
     }
-    u.moving = !s.ruin && s.turret !== undefined && u.yaw !== s.turret;
-    const k = RECOIL * u.recoil * u.recoil * (3 - 2 * u.recoil), rel = u.yaw - s.heading;
+    const wantSink = s.dark && !s.ruin ? 1 : 0; // issue #264: in a Bat's dark circle the head sinks DARK_SINK m and droops, and rises again after
+    u.sink = (u.sink ?? 0) + Math.max(-dt / DARK_SINK_TIME, Math.min(dt / DARK_SINK_TIME, wantSink - (u.sink ?? 0)));
+    u.moving = (!s.ruin && s.turret !== undefined && u.yaw !== s.turret) || u.sink !== wantSink;
+    const k = RECOIL * u.recoil * u.recoil * (3 - 2 * u.recoil), rel = u.yaw - s.heading, e = u.sink * u.sink * (3 - 2 * u.sink);
     u.heads.forEach((h, i) => {
-      h.rotation.set(0, -rel, u.pitch);
-      h.position.set(u.base[i].x - Math.cos(rel) * k, u.base[i].y, u.base[i].z - Math.sin(rel) * k);
+      h.rotation.set(0, -rel, u.pitch - DARK_DROOP * e);
+      h.position.set(u.base[i].x - Math.cos(rel) * k, u.base[i].y - DARK_SINK * e, u.base[i].z - Math.sin(rel) * k);
     });
   }
 

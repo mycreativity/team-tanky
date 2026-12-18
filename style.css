@@ -1795,3 +1795,48 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 #controls .drone-button .drone-count { font-size: var(--text-m); color: var(--accent); }
 #controls .drone-button .drone-icon { width: 22px; height: 22px; border-radius: var(--radius-round); box-shadow: inset 0 0 0 2px currentColor, 7px 7px 0 -5px currentColor, -7px 7px 0 -5px currentColor, 7px -7px 0 -5px currentColor, -7px -7px 0 -5px currentColor; }
 #controls .drone-button.armed { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+/* ---- The [Blackout] button (issue #264, ui/blackout_button.js): under the [Drone] button, while the side owns a Bat. Armed it glows pale
+   blue: the next tap on the ground sets off a blackout there. Greyed with the seconds while every Bat recharges. ---- */
+#controls .blackout-button {
+  position: absolute;
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  top: calc(50% + 76px);
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 64px;
+  min-height: 64px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-tile);
+  background: var(--glass);
+  color: var(--on-glass);
+  font: var(--weight-strong) var(--text-xs)/1.1 var(--font-body);
+  pointer-events: auto;
+  cursor: pointer;
+}
+#controls .blackout-button[hidden] { display: none; }
+#controls .blackout-button .blackout-count { font-size: var(--text-m); color: #9fd8ff; }
+#controls .blackout-button .blackout-icon { width: 22px; height: 22px; border-radius: var(--radius-round); background: radial-gradient(circle, #04070d 0 45%, transparent 46%); box-shadow: inset 0 0 0 2px #9fd8ff, 0 0 0 3px rgba(159, 216, 255, 0.25); }
+#controls .blackout-button.waiting { opacity: 0.55; cursor: default; }
+#controls .blackout-button.waiting .blackout-count { font-size: var(--text-xs); color: var(--on-glass); }
+#controls .blackout-button.armed { border-color: #9fd8ff; box-shadow: 0 0 0 2px #9fd8ff; }
+
+/* ---- The blackout veil (issue #264, ui/blackout_veil.js): an own building in a Bat's dark circle: the screen's edges go blue-black and the
+   HUD flickers once. A gradient, no blur. ---- */
+#controls .blackout-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(4, 9, 20, 0.6) 100%);
+  box-shadow: inset 0 0 0 2px rgba(159, 216, 255, 0.35);
+  animation: blackout-in 0.7s steps(1, end) 1;
+}
+#controls .blackout-veil[hidden] { display: none; }
+@keyframes blackout-in { 0% { opacity: 1; } 15% { opacity: 0.2; } 30% { opacity: 1; } 45% { opacity: 0.4; } 60% { opacity: 1; } }
+html.blackout-hit #match-hud { animation: blackout-hud 0.7s steps(1, end) 1; }
+@keyframes blackout-hud { 0% { opacity: 1; } 20% { opacity: 0.3; } 40% { opacity: 1; } 55% { opacity: 0.5; } 70% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #controls .blackout-veil, html.blackout-hit #match-hud { animation: none; } }
