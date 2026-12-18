@@ -1,7 +1,7 @@
 // The way from the end of a battle through the result and the rewards (#281). Pure: no DOM; app.js gives it the store, the router and the
 // actions, tests/journey_result.test.js steps it with stand-ins.
 //
-//   J09 (route 'result', a dialog: it also shows over the battle, in .j-over) -> J10 (route 'rewards', a screen over the hangar) -> home
+//   J09 (route 'result', a dialog: it also shows over the battle, in .j-over) -> J10 (route 'rewards', a dialog over the hangar) -> home
 //
 // What it shows comes from store.results: the `result` push at the end of a battle, or welcome.results after a break (the app was closed,
 // the connection was lost). Each result shows once: `result.seen {battle}` goes when the player leaves its J10 (or its J09 when it has no
@@ -22,6 +22,7 @@ import { stepsOf } from './model.js';
 export const SEEN_KEY = 'tanky.results.done';
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
+export const FAST_MS = 50; // a dialog that answers within this did not open
 export const SETTLE_MS = 300; // after the end the battle takes its guard out of the history (ui/battle_back.js): J09's entry comes after that
 
 export function createResultFlow({
@@ -75,12 +76,15 @@ export function createResultFlow({
       m.step = 0;
       if (!idle()) { showing = Promise.resolve(router.home?.()); await showing; showing = null; } // J07 under it (the trip kept it, #279): the hangar first
     }
-    showing = router.open('rewards', { id: r.id, flow: api });
+    const t0 = now();
+    showing = router.dialog('rewards', { id: r.id, flow: api }); // over the hangar (#305); it answers when it is closed
     await showing;
     showing = null;
+    if (!done.has(r.id) && now() - t0 < FAST_MS) return; // answered at once (it could not be built): no second try, or this would loop
+    check(); // the next result; or, when it was taken away before the player was through, this one again
   }
 
-  /** The player is through with result `id`: seen, here and on the server. `then` 'hangar' | a route to open over the hangar | null (no move). */
+  /** The player is through with result `id`: seen, here and on the server. `then` 'hangar' | a route to open over the hangar | null (no move: the dialog closes itself). */
   function finish(id, then = 'hangar') {
     if (done.has(id)) return;
     done.add(id);

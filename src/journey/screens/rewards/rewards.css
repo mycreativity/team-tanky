@@ -1,15 +1,19 @@
-/* The rewards (J10a to d; #281). Sizes are those of art/brand-v2/screens/J10a.jpg, J10c.jpg and J10d.jpg at 844 x 390 (the pictures are 2 x). */
+/* The rewards (J10a to d; #281), a dialog over the hangar (#305). Sizes are those of art/brand-v2/screens/J10a.jpg, J10c.jpg and J10d.jpg at 844 x 390 (the pictures are 2 x). */
 .rewards .j-safe > * { position: absolute; }
-.rw-figure { position: absolute; left: max(20px, calc(var(--safe-l) + 2px)); bottom: 0; height: 96%; width: auto; pointer-events: none; filter: var(--j-plate-shadow); }
-.rw-parts { top: 4px; right: max(8px, calc(10px - var(--safe-r))); }
-.rw-parts .parts-plate { min-width: 128px; }
+/* exactly on the hangar's own parts plate (the player block: top right, the plate left of the 284 px profile plate and its strap), so it reads as one plate counting up */
+.rw-count { top: 0; right: 0; height: 75px; display: flex; align-items: center; padding-right: 292px; }
+.rw-count .parts-plate { height: 52px; min-width: 128px; }
 
+.rewards { position: absolute; inset: 0; }
+.rw-backdrop { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); } /* as the sheets' */
+.rw-close { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; background-size: contain; }
+.rw-close .j-icon svg { width: 20px; height: 20px; }
 /* J10a and J10b */
 .rewards .rw-earned { inset: 0; }
 .rw-earned > * { position: absolute; }
 .rw-panel { top: max(56px, calc(66px - var(--safe-t))); right: max(8px, calc(29px - var(--safe-r))); width: 444px; padding: 14px 19px 17px; }
 .rw-panel::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); opacity: 0.94; }
-.rw-title { margin: -2px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 30px; line-height: 30px; letter-spacing: 0.03em; text-transform: uppercase; }
+.rw-title { margin: -2px 44px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 30px; line-height: 30px; letter-spacing: 0.03em; text-transform: uppercase; }
 .rw-lines { margin-top: 5px; padding-bottom: 10px; border-bottom: 1px solid var(--j-steel-line); }
 .rw-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 136px; align-items: baseline; height: 25px; opacity: 0; transition: opacity 160ms ease-out; }
 .rw-line.is-in { opacity: 1; }
@@ -27,8 +31,7 @@
 .rw-buttons .plate { --plate-h: 55px; }
 .rw-buttons .plate-label { font-size: 21px; letter-spacing: 0.04em; }
 .rw-buttons .plate-face { gap: 12px; padding-top: 2px; }
-.rewards:is([data-step="rank"], [data-step="units"]) .rw-parts { display: none; }
-.rw-earned .rw-buttons .plate-steel { width: 197px; }
+.rewards:is([data-step="rank"], [data-step="units"]) .rw-count { display: none; }
 .rw-earned .rw-buttons .plate-yellow { width: 231px; }
 .rw-buttons .plate.is-off .plate-art { filter: grayscale(0.85) brightness(0.62); }
 .rw-buttons .plate.is-off .plate-face { color: var(--j-dim); text-shadow: var(--j-words-steel); }
