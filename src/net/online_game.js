@@ -168,7 +168,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
   const kindOf = (id) => kinds.get(id) ?? 'light';
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset, partsOf: tanks.wreckParts });
   const drones = createDroneView(stage, models); // the Kestrels' drones in the air (issue #263): only those the server sends this seat
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });

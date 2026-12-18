@@ -597,9 +597,12 @@ export function stepCombat(match) {
  */
 export function explode(match, t) {
   const mark = { x: t.x, z: t.z, r: RULES.soot.factor * bodyRadius(t) };
+  const stealth = t.revealUntil > match.time ? null : stealthOfUnit(t);
+  // Who died and how well hidden: not enumerable (never sent, a mark is [x, z, r]); the fog memory tells each side only the marks of deaths it saw (vision.js unitDeathSeen, issue #296).
+  Object.defineProperties(mark, { side: { value: t.side }, kind: { value: t.kind }, stealth: { value: stealth } });
   match.scorch.push(mark);
   const e = { type: 'exploded', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading };
-  Object.defineProperty(e, 'stealth', { value: t.revealUntil > match.time ? null : stealthOfUnit(t) }); // as 'destroyed': told where the enemy would have seen it
+  Object.defineProperty(e, 'stealth', { value: stealth }); // as 'destroyed': told where the enemy would have seen it
   match.events.push(e);
 }
 

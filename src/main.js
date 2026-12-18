@@ -1297,7 +1297,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     for (const s of match.structures ?? []) if (s.id === id) return s.kind; // a turret's shot (story 05)
     return 'light';
   };
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName, partsOf: tanks.wreckParts });
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
@@ -1513,7 +1513,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.droneButton) { let ready = 0; if (!match.result) for (const t of match.tanks) if (t.side === side && t.kind === 'uav') ready += readyOf(match, t); play.droneButton.update(ready); }
       drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
-      if (match.scorch.length !== scorchShown) { scorchShown = match.scorch.length; combat.syncScorch(match.scorch); } // whole, as online (the ledger stamps each mark once)
+      const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
+      if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
       yard.side = side; yard.build = finishedOf(match, side, 'hq')?.build ?? null; // the enemy's queue is not shown, as online
@@ -1579,7 +1580,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       showSelection();
       wear.clear();
       combat.reset();
-      scorchShown = -1; combat.syncScorch(match.scorch);
+      scorchShown = -1; combat.syncScorch(memory.scorch);
       tanks.update(match.tanks, 1);
       build.reset(); bases.reset();
       play.events = [];

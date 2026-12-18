@@ -19,10 +19,12 @@
 // until then, so an extra update (the server's before a full) loses nothing for the next snapshot.
 //   tracks      the side's own track log {count, data} (drive.js layout): stamps seen when made, and the ones
 //               made in the fog once their spot is seen.
-// The scorch marks of destroyed units (match.scorch, issue #294) are not part of it: every side is told all of them. Hidden stamps, craters
+//   scorch      the marks of destroyed units (match.scorch, issue #294, #296) this side knows: those of a death it saw (vision.js unitDeathSeen, the
+//               rule of the 'exploded' event: an own loss always) and, later, those whose spot it sees now. Never taken away; a new array
+//               each time one is added (so `scorch.length` tells the protocol when to send the list). Not in `fresh`: the list itself is sent. Hidden stamps, craters
 // and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
 
-import { nearSight, seesTank, visibleTo } from './vision.js';
+import { nearSight, seesTank, unitDeathSeen, visibleTo } from './vision.js';
 import { stealthOf, stealthOfUnit } from './rules.js';
 import { footprintSeen } from './structures.js';
 import { KIND_CODE, STAMP_FLOATS, STAMP_SIDE1 } from './drive.js';
@@ -43,6 +45,7 @@ export function createFogMemory(side) {
   const liveIds = new Set();
   const craters = [], soot = [], fresh = [];
   const hiddenCraters = [], hiddenSoot = [];
+  let scorch = []; const hiddenScorch = []; let scorchAt = 0;
   let felled = []; const hiddenFelled = []; let felledAt = 0, propById = null; // felled pines (issue #33)
   const hiddenStamps = new Map(); // square key -> {x, z (its centre), list: stamp numbers}
   const tracks = { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) };
@@ -112,6 +115,14 @@ export function createFogMemory(side) {
     // Craters, soot, track stamps.
     craterAt = newMarks(match.craters, craterAt, craters, hiddenCraters, match);
     sootAt = newMarks(match.soot ?? [], sootAt, soot, hiddenSoot, match);
+    if (scorchAt < (match.scorch ?? []).length) { // a death seen as the 'exploded' event is (unitDeathSeen); the rest wait for their spot to be seen
+      const seen = [];
+      for (; scorchAt < (match.scorch ?? []).length; scorchAt++) {
+        const c = match.scorch[scorchAt];
+        if (unitDeathSeen(match, side, c)) seen.push({ x: c.x, z: c.z, r: c.r }); else hiddenScorch.push(c);
+      }
+      if (seen.length) scorch = [...scorch, ...seen];
+    }
     const src = match.tracks;
     // Issue #167: an enemy stamp is seen where its maker would have been seen, at its kind's stealth (an own one at the plain radius).
     const stampSeen = (o) => {
@@ -155,6 +166,15 @@ export function createFogMemory(side) {
       }
       revealMarks(hiddenCraters, craters, 'crater', match);
       revealMarks(hiddenSoot, soot, 'soot', match);
+      if (hiddenScorch.length) {
+        let k = 0; const seen = [];
+        for (const c of hiddenScorch) {
+          if (!visibleTo(match, side, c.x, c.z)) { hiddenScorch[k++] = c; continue; }
+          seen.push({ x: c.x, z: c.z, r: c.r });
+        }
+        hiddenScorch.length = k;
+        if (seen.length) scorch = [...scorch, ...seen];
+      }
       let reach = 1; for (const k of UNIT_KINDS) reach = Math.max(reach, stealthOf(k)); // the bucket pre-check at the widest stealth (above 1: seen further)
       for (const [key, b] of hiddenStamps) {
         if (!nearSight(match, side, b.x, b.z, BUCKET * 0.71, reach)) continue;
@@ -176,5 +196,6 @@ export function createFogMemory(side) {
     get structures() { return structList; },
     get fresh() { return fresh; },
     get felled() { return felled; },
+    get scorch() { return scorch; },
   };
 }

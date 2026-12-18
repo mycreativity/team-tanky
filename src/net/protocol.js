@@ -132,9 +132,10 @@
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
 //   soot     [x, z, r] per permanent explosion mark of a building (src/sim/hq.js addSoot), rounded to 1/1000; the
 //            'soot' event passes through roundDeep
-//   scorch   (issue #294) [x, z, r] per destroyed unit (match.scorch, combat.js explode), rounded to 1/1000: the whole list in every full
-//            (a phone that joins or reconnects gets them all) and in a snap whenever it grew, never filtered by the fog, so both players
-//            draw the same marks. The 'exploded' event (where the side may see it) is the explosion itself
+//   scorch   (issues #294, #296) [x, z, r] per destroyed unit (match.scorch, combat.js explode), rounded to 1/1000: the whole list in every full
+//            (a phone that joins or reconnects gets them all) and in a snap whenever it grew. A player gets the marks of the deaths it saw and
+//            those of spots it has seen since (fog_memory.js scorch; the 'exploded' event's rule), not those of kills hidden in the fog, so the two
+//            players may know different marks; a spectator and the end screen get all of them. The 'exploded' event is the explosion itself
 //   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
 //            tell a crater it got as an event from the same one in a later full state
 //   money    [side 0, side 1] each side's money (src/sim/money.js), a whole number (x1000 since protocol 2, issue #32: a JSON number, no
@@ -472,8 +473,8 @@ function structuresFor(match, side, memory = null) {
 const felledTuple = (f) => [f.id, r3(f.t), r3(f.dx), r3(f.dz)];
 const markTuple = (c) => [r3(c.x), r3(c.z), r3(c.r)]; // as their 'crater' / 'soot' events: the page's ledger matches the two by position
 const decodeMark = (a) => ({ x: a[0], z: a[1], r: a[2] });
-/** The scorch marks of the destroyed units (issue #294), as tuples: the whole match's, the same for every receiver (see the header). */
-const scorchOf = (match) => (match.scorch ?? []).map(markTuple);
+/** The scorch marks of the destroyed units (issues #294, #296), as tuples: the ones `mem` (the receiver's fog memory) knows, all of them without it (see the header). */
+const scorchOf = (match, mem) => (mem ? mem.scorch : match.scorch ?? []).map(markTuple);
 
 /** A structure tuple as an object {id, side, kind, x, z, dir, heading, hp, built, ruin, level, upgrade, powered[, feeds][, turret]}. */
 export function decodeStructure(a) {
@@ -501,7 +502,7 @@ function roundDeep(v) {
  */
 export function encodeFull(match, side = null, state = null, level = null, memory = null, { from = 0, known = null } = {}) {
   const mem = (side === 0 || side === 1) && !match.result ? memory : null; // after the result all is live (the end screen)
-  const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), scorch = scorchOf(match);
+  const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), scorch = scorchOf(match, mem);
   if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); known.scorch = scorch.length; changed(known, 'build', build); }
   return {
     type: 'full',
@@ -539,7 +540,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
     (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
   const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem);
-  const scorch = !known || known.scorch !== (match.scorch ?? []).length ? scorchOf(match) : null; // the whole list, when it grew
+  const scorch = !known || known.scorch !== (mem ? mem.scorch : match.scorch ?? []).length ? scorchOf(match, mem) : null; // the whole list, when it grew
   if (known && scorch) known.scorch = scorch.length;
   const routesChanged = known ? changedRoutes(all, known) : null;
   return {

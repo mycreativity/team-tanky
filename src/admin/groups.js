@@ -14,7 +14,7 @@ export const BY_KEY = {
   damageSlow: 'Damage', splashFriendly: 'Damage', damageTable: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
   trees: 'Trees', build: 'Buildings', structure: 'Production buildings', turretCap: 'Turrets', power: 'Power',
-  soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player', rank: 'Ranks',
+  soot: 'Wear', wreckage: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player', rank: 'Ranks',
 };
 /** The group of a top-level RULES key; `sub` (the second part of the path) puts the turret kinds of `structure` in 'Turrets'. */
 export const groupOf = (key, sub) => (key === 'structure' && /Turret$/.test(sub ?? '') ? 'Turrets' : GROUPS[key] ?? BY_KEY[key] ?? 'Other');
@@ -131,6 +131,8 @@ const E = {
   'soot.factor': 'Size of the scorch mark a destroyed tank leaves, as a multiple of its body radius. Higher: bigger marks. Looks only.',
   'soot.hq': 'Radius in metres of the permanent scorch of a destroyed base. Higher: a bigger burn mark. Looks only.',
   'soot.structure': 'Radius in metres of the scorch a destroyed building leaves. Higher: a bigger burn mark. Looks only.',
+  'wreckage.sinkTime': 'Seconds the pieces of a destroyed unit take to sink into the ground and vanish. Higher: the wreckage lies longer; they never block anything. Looks only.',
+  'wreckage.pieces': 'Pieces a destroyed unit breaks into (3 to 5). Higher: more to see, more to draw. Looks only.',
   'build.enemyStart': 'Metres an HQ and a Plant must keep from the enemy\'s start point, measured from their edge. Higher: no HQ as a forward gun, no power for turrets there; 0: they may stand anywhere.',
   'build.minGap': 'Metres a new building must keep from other buildings and the level\'s blocked ground. Higher: a looser base, more room to drive between buildings.',
   'build.maxTilt': 'Metres of height difference the ground under a new building may have (the picture levels a pad). Higher: more spots on hills.',

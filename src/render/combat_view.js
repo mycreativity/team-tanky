@@ -42,6 +42,8 @@
 //     RULES.soot.factor x its kind's body radius, as the sim's match.scorch) through the soot ledger, and
 //     syncScorch(list) stamps a snapshot's `scorch` list ({x, z, r}), so a page that joins late draws the same marks.
 //     The explosion itself, its fire and its smoke come with the 'destroyed' event that comes with it.
+//   - The same event throws 3 to 5 pieces of the unit's model (wreckage_view.js; client only, they block nothing) that sink into the
+//     ground over RULES.wreckage.sinkTime and go; the scorch mark stays the whole match (it is in the wear map, no cost per mark).
 //
 // Cost: everything is pooled. Two point clouds (combat_fx.js: matte smoke, dust, earth,
 // debris, water and the unlit fireball; additive muzzle flash, hot core and glare) of fixed
@@ -56,6 +58,7 @@
 import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
+import { createWreckageView } from './wreckage_view.js';
 import { sampleHeight } from '../world/level.js';
 import {
   KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
@@ -230,6 +233,7 @@ void main() {
  * @param {object} level the Level (heights, bake)
  * @param {{terrain?: object, wear?: object, kindOf?: (id: number) => string, preset?: string, fxScale?: number}} [opts]
  *   wear: the wear map craters go into;
+ *   partsOf: (kind) => {hull, top, turretAt} the unit model's geometries (tank_view.js wreckParts) for the wreckage of a destroyed unit (#296; none: no pieces);
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
@@ -246,6 +250,8 @@ export function createCombatView(stage, level, opts = {}) {
   const gpuMaxPx = (gl && gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)?.[1]) || 64;
   const kindOf = opts.kindOf ?? (() => 'light');
   const wear = opts.wear ?? null;
+  const wreckage = createWreckageView({ partsOf: opts.partsOf ?? (() => null), groundAt: (x, z) => sampleHeight(level, x, z) }); // the pieces of the destroyed (#296)
+  group.add(wreckage.group);
 
   // ---- Particles
   const colorsA = KINDS.map((k) => new THREE.Color(COLORS[k][0]));
@@ -496,6 +502,7 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         case 'exploded': // a unit is gone (#294): its scorch mark; its blast and plume come with its 'destroyed'
           stampSoot(e.x, e.z, scorchRadius(e.kind));
+          wreckage.spawn(e); // 3 to 5 pieces of its model that sink away (#296)
           break;
         case 'destroyed': {
           const y = groundAt(e.x, e.z);
@@ -565,6 +572,7 @@ export function createCombatView(stage, level, opts = {}) {
     tMaterial.uniforms.uViewport.value.set(_size.x / 2, _size.y / 2);
     tMaterial.uniforms.uPxRatio.value = pxRatio;
     lastNow = now;
+    wreckage.update(dt);
     drawShells(shells, now, camera);
     rocketTrail(shells, now, dt, camera);
 
@@ -630,6 +638,7 @@ export function createCombatView(stage, level, opts = {}) {
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
+      wreckage.reset();
       chimneys = [];
       smoking = 0;
       stamped.clear();
@@ -643,6 +652,6 @@ export function createCombatView(stage, level, opts = {}) {
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a burnt-out spot smokes or a hurt tank smokes (the page keeps drawing). */
-    get active() { return smoking > 0 || chimneys.length > 0 || fxActive(fx); },
+    get active() { return smoking > 0 || wreckage.active || chimneys.length > 0 || fxActive(fx); },
   };
 }

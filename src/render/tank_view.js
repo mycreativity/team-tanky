@@ -1121,7 +1121,7 @@ function createBlobs(terrainUniforms, capacity) {
  * @param {{terrain?: object, preset?: string, shadowCap?: {threshold, nearest}}} [opts] preset / shadowCap: the cap on real tank shadows (quality.js TANK_SHADOW_CAP; none by default); terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
  * @returns {{group, update(units, alpha, view?), setSelection(ids), showOrder({x, z, ok}),
- *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
+ *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), wreckParts(kind), animating: boolean, dispose()}}
  */
 
 // Story 13: a unit hidden behind trees, rocks or a building shows its outline through them (a second draw of the near parts
@@ -1916,6 +1916,11 @@ export function createTankView(stage, level, models, opts = {}) {
     /** True while a mark animates, a Beetle dips from its recoil or a unit's moving parts move (the page keeps drawing). */
     get animating() { return working || rigging || orders.length > 0 || performance.now() / 1000 < recoilUntil; },
     scorch, onHits, clearSoot,
+    /** The geometries of `kind`'s model, far level (the wreckage's pieces, wreckage_view.js): {hull, top, turretAt}; null for an unknown kind. */
+    wreckParts(kind) {
+      const k = kits.get(kind), p = k?.levels[k.levels.length - 1];
+      return p ? { hull: p.hull, top: p.top, turretAt: p.turretAt } : null;
+    },
     dispose() {
       for (const t of tanks.values()) disposeTank(t);
       tanks.clear();

@@ -227,13 +227,23 @@ export function eventVisibleTo(match, side, e) {
     case 'destroyed': case 'exploded': { // story 14: an own loss always, an enemy's only where the side sees
       if (e.side === side) return true;
       const s = e.id >= STRUCTURE_ID ? match.structures?.find((k) => k.id === e.id) : null;
-      if (e.stealth === null) return true; // it had just fired: seen wherever it was (seesTank's reveal)
-      return s ? footprintSeen(match, side, s) : visibleTo(match, side, e.x, e.z, e.stealth ?? stealthOf(e.kind)); // a unit where it would be seen (#167; a set-up Viper: its own stealth at its death, combat.js, #262)
+      return s ? footprintSeen(match, side, s) : unitDeathSeen(match, side, e); // a unit where it would be seen (#167; a set-up Viper: its own stealth at its death, combat.js, #262)
     }
     case 'crater': case 'soot': return visibleTo(match, side, e.x, e.z); // made in the fog: the fog memory tells of it once seen
     case 'felled': return visibleTo(match, side, e.x, e.z); // a pine felled in the fog (issue #33) would show where a Bison or its shell is: told once its spot is seen (fog memory)
     default: return true; // queued, ended. A new event type must get its own case above (story 01's 'deploy' has one)
   }
+}
+
+/**
+ * Whether `side` sees the death of a unit, `e` the 'destroyed' / 'exploded' event or the scorch mark of match.scorch (both carry side, kind, x, z and the
+ * non-enumerable `stealth`): its own always, one that had just fired wherever it was (stealth null), else where it would be seen. One rule for the event
+ * and for the mark (issue #296), so a page that drew the explosion keeps its scorch mark when it reconnects.
+ */
+export function unitDeathSeen(match, side, e) {
+  if (e.side === side) return true;
+  if (e.stealth === null) return true; // it had just fired: seen wherever it was (seesTank's reveal)
+  return visibleTo(match, side, e.x, e.z, e.stealth ?? stealthOf(e.kind));
 }
 
 /** Is the tank `id` one `side` cannot see? Unknown ids count as hidden. */
