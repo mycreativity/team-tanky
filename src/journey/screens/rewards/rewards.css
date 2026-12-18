@@ -56,6 +56,9 @@
 .rw-looks .look-tile { width: 52px; height: 52px; }
 .rw-looks .look-tile:disabled { opacity: 1; }
 .rw-looks .look-sticker img { width: 44px; height: 44px; }
+.rw-deed-looks { flex-wrap: wrap; gap: 10px 16px; margin-top: 22px; }
+.rw-deed-look { display: flex; align-items: center; gap: 8px; }
+.rw-nothing { margin: 14px 0 6px; font-weight: 400; font-size: 15px; text-shadow: var(--j-words-steel); }
 .rw-looks-line { margin-left: 4px; font-weight: 400; font-size: 13px; text-shadow: var(--j-words-steel); }
 .rw-units { display: flex; gap: 15px; margin-top: 12px; }
 .rw-unit { --cut: 8px; --line: 1.5px; /* the cut of ui.css, here because a screen names only its own and the tokens */

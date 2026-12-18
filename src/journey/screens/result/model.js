@@ -38,15 +38,18 @@ function gone(kinds = []) {
 export function lineOf(r) {
   const me = r.me ?? {}, foe = r.foe ?? {};
   const key = `${r.outcome}/${r.reason}`;
+  if (r.reason === 'time' && r.why === 'hq' && r.outcome !== 'draw') return r.outcome === 'win' ? 'Time is up. They never built an HQ.' : 'Time is up. You never built an HQ.'; // src/sim/result.js decides that first
   switch (key) {
     case 'win/buildings': {
+      if (foe.hq === false) return 'Their Mule was destroyed before they built an HQ.'; // src/sim/result.js rule 1: out before a first HQ
       const words = gone(foe.buildingsLost);
       if (!words.length) return 'Their base is gone.';
       return `Their ${list(words)} ${words.length === 1 ? 'is' : 'are'} gone.`;
     }
     case 'win/time': return 'Time is up. Their buildings took more damage.';
     case 'win/left': return 'They left the battle.';
-    case 'loss/buildings': return (foe.damage ?? 0) > (me.damage ?? 0) ? 'Your base is gone. They did more damage, too.' : 'Your base is gone.';
+    case 'loss/buildings': if (me.hq === false) return 'Your Mule was destroyed before you built an HQ.';
+      return (foe.damage ?? 0) > (me.damage ?? 0) ? 'Your base is gone. They did more damage, too.' : 'Your base is gone.';
     case 'loss/time': return 'Time is up. Your buildings took more damage.';
     case 'loss/left': return 'You left the battle.';
     case 'draw/buildings': return 'Both bases fell in the same moment.';
@@ -55,6 +58,9 @@ export function lineOf(r) {
     default: return r.outcome === 'win' ? 'You won the battle.' : r.outcome === 'loss' ? 'You lost the battle.' : 'Nobody won the battle.';
   }
 }
+
+/** Whether the damage to the bases decided the battle on time and the server sent it (a result from before #281's fix has no baseDamage). */
+const onBase = (r) => r.reason === 'time' && r.why !== 'hq' && Number.isFinite(r.me?.baseDamage) && Number.isFinite(r.foe?.baseDamage);
 
 /** J09: the card. `me` is the player (its portrait follows its rank before the battle when the rewards say it). */
 export function resultView(r, player = null) {
@@ -69,7 +75,9 @@ export function resultView(r, player = null) {
     me: { name: 'You', portrait: rankInfo(myRank).portrait },
     foe: { name: r.foe?.name ?? '', portrait: rankInfo(r.foe?.rank ?? 1).portrait },
     rows: [
-      { label: 'Damage done', me: short(num(r.me, 'damage')), foe: short(num(r.foe, 'damage')) },
+      onBase(r) // on time the damage to the HQ and Workshop decided (src/sim/result.js): that row, so it agrees with the line
+        ? { label: 'Base damage done', me: short(num(r.foe, 'baseDamage')), foe: short(num(r.me, 'baseDamage')), deciding: true }
+        : { label: 'Damage done', me: short(num(r.me, 'damage')), foe: short(num(r.foe, 'damage')) },
       { label: 'Units destroyed', me: grouped(num(r.me, 'destroyed')), foe: grouped(num(r.foe, 'destroyed')) },
       { label: 'Units lost', me: grouped(num(r.me, 'lost')), foe: grouped(num(r.foe, 'lost')) },
     ],
@@ -84,7 +92,15 @@ export function stepsOf(r) {
   const w = r?.rewards;
   if (!w) return [];
   const ranks = (w.ranks ?? []).filter((id) => Number.isInteger(id));
-  return ['count', ...ranks.map((id) => `rank:${id}`), ...(newUnits(w).some((k) => UNIT_KINDS.includes(k)) ? ['units'] : []), 'done']; // J10d only for kinds of the game
+  return ['count', ...ranks.map((id) => `rank:${id}`), ...(newUnits(w).some((k) => UNIT_KINDS.includes(k)) ? ['units'] : []), // J10d only for kinds of the game
+    ...(deedLooks(w).length ? ['looks'] : []), 'done'];
+}
+
+/** The looks of the rewards that no new rank gave: a deed's (battles played, won, units destroyed), shown on their own J10d. */
+function deedLooks(w) {
+  const ranks = new Set(w?.ranks ?? []);
+  const of = (all, ids, what) => (ids ?? []).map((id) => lookOf(all, id)).filter((x) => x && !ranks.has(x.get.rank)).map((x) => ({ what, look: x }));
+  return [...of(STICKERS, w?.stickers, 'sticker'), ...of(CAMOS, w?.camos, 'camo')];
 }
 const newUnits = (w) => (w?.units ?? []).filter((k) => typeof k === 'string');
 
@@ -102,7 +118,8 @@ export function rewardsView(r, catalog = null, { counting = false } = {}) {
   const lines = [];
   if (rp.result > 0) lines.push({ id: 'result', label: r.outcome === 'draw' ? 'Draw' : 'Victory', note: '', value: `+${grouped(rp.result)} RP` });
   if (rp.result > 0 || rp.score > 0) lines.push({ id: 'score', label: 'Score', note: `${damage} damage`, value: `+${grouped(rp.score)} RP` });
-  lines.push({ id: 'parts', label: 'Parts', note: `${damage} damage`, value: `+${grouped(w.parts ?? 0)}` });
+  const nothing = !(rp.result > 0 || rp.score > 0 || w.parts > 0) && stepsOf(r).length === 2; // no rows of zeros, and no rank or look after it: one plain line
+  if (!nothing) lines.push({ id: 'parts', label: 'Parts', note: `${damage} damage`, value: `+${grouped(w.parts ?? 0)}` });
   const before = w.before ?? { rp: 0, rank: 1, parts: 0 }, after = w.after ?? before;
   const up = counting && after.rank > before.rank;
   const rank = rankInfo(up ? before.rank : after.rank).id, top = rank >= RANKS.length;
@@ -111,8 +128,8 @@ export function rewardsView(r, catalog = null, { counting = false } = {}) {
   const share = (v) => (top ? 1 : span ? Math.min(1, Math.max(0, (v - here) / span)) : 0);
   return {
     code: r.outcome === 'win' ? 'J10a' : 'J10b',
-    title: r.outcome === 'loss' ? 'You still earned' : 'You earned',
-    lines,
+    title: nothing ? 'Battle over' : r.outcome === 'loss' ? 'You still earned' : 'You earned',
+    lines, nothing: nothing ? 'Nothing earned this time.' : '',
     figure: rankInfo(rank).figure,
     rankLine: `${rankInfo(rank).name} \u00b7 ${grouped(after.rp)} RP`,
     toNext: up ? `${rankInfo(after.rank).name} reached` : top ? 'Highest rank' : next === null ? '' : `${grouped(Math.max(0, next - after.rp))} RP to ${rankInfo(rank + 1).name}`,
@@ -129,8 +146,9 @@ export function rankView(r, id, catalog = null) {
   const w = r.rewards ?? {};
   const now = rankInfo(id), was = rankInfo(Math.max(1, id - 1));
   const of = catalog?.ranks?.find((x) => x.id === id);
-  const stickers = (w.stickers ?? []).filter((s) => !of || of.stickers?.includes(s)).map((s) => lookOf(STICKERS, s)).filter(Boolean);
-  const camos = (w.camos ?? []).filter((c) => !of || of.camos?.includes(c)).map((c) => lookOf(CAMOS, c)).filter(Boolean);
+  const mine = (x) => (of ? of[x.list]?.includes(x.look.id) : x.look.get.rank === id); // a deed's look is not this rank's: it has its own step
+  const stickers = (w.stickers ?? []).map((s) => lookOf(STICKERS, s)).filter((x) => x && mine({ list: 'stickers', look: x }));
+  const camos = (w.camos ?? []).map((c) => lookOf(CAMOS, c)).filter((x) => x && mine({ list: 'camos', look: x }));
   const parts = [...stickers.map((s) => `the ${s.name} sticker`), ...camos.map((c) => `the ${c.name} camo`)];
   const words = list(parts);
   return {
@@ -163,5 +181,20 @@ export function unitsView(r, extra = []) {
     units: [...kinds.map((kind) => ({ kind, name: unitName(kind), role: ROLES[kind] ?? 'New unit', src: `assets/ui/units/${kind}.png` })),
       ...made.map((u) => ({ kind: u.kind, name: u.name, role: ROLES[u.kind] ?? u.role ?? 'New unit', src: null }))],
     show: kinds[0] ?? null,
+  };
+}
+
+const DEED = { battles: (n) => `${grouped(n)} battles played`, won: (n) => `${grouped(n)} ${n === 1 ? 'victory' : 'victories'}`, destroyed: (n) => `${grouped(n)} units destroyed` };
+/** J10d for looks a deed gave (no new rank): what earned them, the looks, and Show my look. */
+export function looksView(r) {
+  const found = deedLooks(r?.rewards);
+  const deeds = [...new Set(found.map(({ look }) => { const [k] = Object.keys(look.get); return DEED[k]?.(look.get[k]) ?? ''; }).filter(Boolean))];
+  const one = found.length === 1 ? found[0] : null;
+  return {
+    code: 'J10d',
+    kicker: deeds.join(' \u00b7 '),
+    title: one ? `A new ${one.what}` : 'New looks',
+    text: `${one ? 'It is' : 'They are'} yours now. Others see ${one ? 'it' : 'them'} on the loading screen and in the battle.`,
+    looks: found.map(({ what, look }) => ({ what, id: look.id, name: look.name, src: lookFile(look) })),
   };
 }

@@ -5,7 +5,7 @@
 // Every number is the server's (result/model.js); the flow (result/flow.js) keeps the step, so a screen that is put back starts there.
 
 import { h, plate, panel, partsPlate, glyph, lookTile } from '../../ui/index.js';
-import { rewardsView, rankView, unitsView, stepsOf } from '../result/model.js';
+import { rewardsView, rankView, unitsView, looksView, stepsOf } from '../result/model.js';
 import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 import { icon } from '../../../ui/icons.js';
 import { createRewardSounds } from './sounds.js';
@@ -48,7 +48,7 @@ export default {
     const earned = h('div', { class: 'rw-earned' },
       panel({ tone: 'steel', class: 'rw-panel' },
         h('h1', { class: 'rw-title' }, v.title),
-        h('div', { class: 'rw-lines' }, ...lines),
+        h('div', { class: 'rw-lines' }, ...lines, v.nothing ? h('p', { class: 'rw-nothing' }, v.nothing) : null),
         h('div', { class: 'rw-rank' }, rankName, nextLine),
         bar),
       h('div', { class: 'rw-buttons' }, toHangar, intoBattle));
@@ -66,11 +66,11 @@ export default {
       earned.hidden = !onEarned;
       figure.hidden = !onEarned;
       pane.hidden = onEarned;
-      el.dataset.code = onEarned ? v.code : s === 'units' ? 'J10d' : 'J10c';
+      el.dataset.code = onEarned ? v.code : s === 'units' || s === 'looks' ? 'J10d' : 'J10c';
       const ready = s === 'done';
       grey(toHangar, !ready);
       grey(intoBattle, !ready);
-      if (onEarned) drawEarned(); else if (s === 'units') drawUnits(); else drawRank(Number(s.slice(5)));
+      if (onEarned) drawEarned(); else if (s === 'units') drawUnits(); else if (s === 'looks') drawLooks(); else drawRank(Number(s.slice(5)));
       if (s !== 'units') unitBack();
     }
 
@@ -140,6 +140,20 @@ export default {
         h('div', { class: 'rw-buttons rw-buttons-wide' }, ...buttons));
       pane.classList.toggle('is-calm', calm());
       sounds.drum(); // the new figure steps into the light
+    }
+
+    /** J10d for the looks of a deed (no new rank): what earned them, the looks, Later or Show my look. */
+    function drawLooks() {
+      const k = looksView(r);
+      pane.replaceChildren(
+        h('div', { class: 'rw-text rw-units-text rw-deed-text' },
+          h('p', { class: 'rw-kicker' }, k.kicker), h('h1', { class: 'rw-big rw-big-units' }, k.title), h('p', { class: 'rw-say' }, k.text),
+          h('div', { class: 'rw-looks rw-deed-looks' }, ...k.looks.map((x) => h('span', { class: 'rw-deed-look' },
+            lookTile({ what: x.what, name: x.name, src: x.src, disabled: true }), h('span', { class: 'rw-looks-line' }, x.name))))),
+        h('div', { class: 'rw-buttons rw-buttons-wide' },
+          plate({ label: 'Later', size: 'l', onTap: next }),
+          plate({ label: 'Show my look', tone: 'yellow', size: 'l', onTap: () => { next(); openOver('look', 'look'); } })));
+      pane.classList.toggle('is-calm', calm());
     }
 
     function drawUnits() {
