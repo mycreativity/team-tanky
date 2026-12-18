@@ -190,7 +190,7 @@ function launch(match, t, o, now) {
   const from = { x: t.x, y: ground(match, t.x, t.z) + rule.launchHeight, z: t.z };
   const to = { x: o.x, y: ground(match, o.x, o.z) + rule.flyHeight, z: o.z };
   const d = { id: match.nextId++, side: t.side, truck: t.id, mode: o.mode, target: o.target, phase: 'out', from: null, to: null, t0: 0, flight: 0,
-    until: 0, centre: null, phase0: 0, since: 0, x: from.x, y: from.y, z: from.z, heading: Math.atan2(to.z - from.z, to.x - from.x), engaged: null, missed: false, downed: false };
+    until: 0, centre: null, phase0: 0, since: 0, x: from.x, y: from.y, z: from.z, prevX: from.x, prevY: from.y, prevZ: from.z, heading: Math.atan2(to.z - from.z, to.x - from.x), engaged: null, missed: false, downed: false };
   setLeg(d, from, to, now, o.mode === 'strike' ? rule.strikeSpeed : rule.watchSpeed);
   t.aboard--;
   match.drones.push(d);
@@ -287,6 +287,7 @@ export function stepDrones(match, dead) {
   let keep = 0;
   for (const d of match.drones) {
     if (d.downed) continue;
+    d.prevX = d.x; d.prevY = d.y; d.prevZ = d.z; // where it was a step ago (the sandbox draws between the two)
     let alive = true;
     if (now >= phaseEnd(d) - EPS) {
       if (d.phase === 'out') {
@@ -349,6 +350,22 @@ function stepDroneGuns(match) {
   let keep = 0;
   for (const d of match.drones) if (!d.downed) match.drones[keep++] = d;
   match.drones.length = keep;
+}
+
+/**
+ * The drones `side` sees (side null: all; its own always, the enemy's where it sees the point under them, as protocol.js sends them), drawn
+ * `alpha` of the way from the last step to this one, as {x, y, z, heading, side, dive} into `out` (objects reused from `pool`). For the sandbox.
+ */
+export function dronesShown(match, side, alpha, out, pool, visible) {
+  out.length = 0;
+  for (const d of match.drones ?? []) {
+    if (side === 0 || side === 1) { if (d.side !== side && !visible(match, side, d.x, d.z)) continue; }
+    const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5 };
+    o.x = d.prevX + (d.x - d.prevX) * alpha; o.y = d.prevY + (d.y - d.prevY) * alpha; o.z = d.prevZ + (d.z - d.prevZ) * alpha;
+    o.heading = d.heading; o.side = d.side; o.dive = d.phase === 'dive' ? 1 : 0;
+    out.push(o);
+  }
+  return out;
 }
 
 /** The line a selected own Kestrel shows (options bar): {aboard, max, ready, next (s, null when full)}, or null for another kind. */

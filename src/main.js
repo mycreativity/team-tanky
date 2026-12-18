@@ -119,7 +119,8 @@ import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
-import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from './sim/vision.js';
+import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from './sim/vision.js';
+import { dronesShown, orderDrone, readyOf } from './sim/uav.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { networkOf, runsOf } from './sim/power.js';
 import { createCableView } from './render/cable_view.js';
@@ -170,6 +171,7 @@ import { installHelp } from './ui/help.js';
 import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, setBays, withPower } from './ui/options_bar.js';
+import { createDroneButton, pickDroneTap } from './ui/drone_button.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { createMuleHud } from './ui/mule_hud.js';
 import { createOpening, createPowerSampler, muleCounts, pickMule } from './ui/mule_ui.js';
@@ -993,6 +995,8 @@ async function main() {
       play.muleHud = createMuleHud(controls.element, { onMule() { audio.unlock(); const at = play.muleJump(); if (at) glideTo(at.x, at.z); requestRender(); } });
       play.env = placeEnv;
     }
+    // The [Drone] button (issue #263, ui/drone_button.js): while an own Kestrel has a drone ready; the play's tap asks it first.
+    if (play.drone) play.droneButton = createDroneButton(controls.element, { onArm() { audio.unlock(); cues.fire('button'); requestRender(); } });
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
       onToggle(id, ids, on) {
@@ -1370,7 +1374,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const air = createAirView(stage, level);
   stage.scene.add(air.group);
   // The Kestrel's drones in the air (issue #263): one instanced mesh, fed every frame from match.drones ({x, y, z, heading, side, dive}; none until the sim has them).
-  const drones = createDroneView(stage, models), NO_DRONES = [];
+  const drones = createDroneView(stage, models), NO_DRONES = [], droneList = [], dronePool = [];
   const flyers = []; // the flying units drawn this frame, reused
   const centreOf = (id) => air.centreOf(id) ?? tanks.centreOf(id);
   const lengthOf = (id) => air.lengthOf(id) ?? tanks.lengthOf(id);
@@ -1587,7 +1591,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) if (!isAir(g.kind)) drawn.push(g); // drawn only, never tapped or counted
       tanks.update(drawn, alpha, view);
       air.update(flyers, alpha, dt, selection.has, build.known, match);
-      drones.update(match.drones ?? NO_DRONES, time / 1000);
+      if (play.droneButton) { let ready = 0; if (!match.result) for (const t of match.tanks) if (t.side === side && t.kind === 'uav') ready += readyOf(match, t); play.droneButton.update(ready); }
+      drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
       tanks.setWrecks(wrecksShown());
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
@@ -1691,6 +1696,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       for (const w of wrecksShown()) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
+      if (this.droneButton?.armed && !match.result) { // [Drone], then a tap: a strike on an enemy, else a watch at the ground (issue #263)
+        const pick = pickDroneTap(x, y, units, side, (u) => screen.get(u.id), ground);
+        this.droneButton.disarm();
+        if (pick) this.drone(pick);
+        return;
+      }
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       if (!match.result && build.tapCable(x, y, project, units.some((u) => hitAt(screen.get(u.id))), cableRuns)) { showSelection(); return; } // a piece of cable: mend it, or attack it (issue #236)
       // Issue #265: with only Mules selected, a tap on an own helicopter down on the ground (not on its pad) sends them to fill it.
@@ -1722,6 +1733,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (w) tanks.showOrder({ x: w.x, z: w.z, ok: result.ok });
         if (result.ok) wake();
       }
+      if (r.strike) this.drone({ target: r.strike.target, ids: r.strike.ids }); // a selected Kestrel: a drone dives on it (issue #263)
       if (r.attack) {
         // An accepted attack: the amber ring on the target; refused (the match has ended):
         // the red ring under it.
@@ -1756,6 +1768,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     repair(ids) {
       const result = orderRepair(match, side, ids);
       cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** A Kestrel's drone (issue #263): {target} a strike, {x, z} a watch; `ids` the Kestrels that may send it (sim/uav.js orderDrone). */
+    drone(o) {
+      const result = orderDrone(match, side, o);
+      cues.fire(result.ok ? (o.target != null ? 'attack' : 'move') : 'refused');
+      if (o.target == null && Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: result.ok });
+      else if (o.target != null) { if (result.ok) tanks.showTarget(o.target); }
       if (result.ok) wake();
       return result;
     },
