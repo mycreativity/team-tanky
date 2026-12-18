@@ -68,12 +68,12 @@ export function numbersOf(match, side) {
 
 /**
  * `createMatch(level)`, `createBot(side)`, `gameLog` and `now` as for a lobby; `rules` {current(), use(version)}: the published version for
- * a new battle, and what makes it the one in RULES; `others()`: battles outside this file that run now. `push(player, message)` sends to
+ * a new battle, and what makes it the one in RULES; `rates()`: the catalog's rewards for a new battle (#270), kept with it until its end; `others()`: battles outside this file that run now. `push(player, message)` sends to
  * every connection of a player and `changed(player)` tells them that the player itself changed.
  */
 export function createManager({
   players, results, computers, createMatch, createBot, send, push, changed = () => {}, now, random = Math.random, log = () => {}, gameLog = () => {},
-  rules = { current: () => null, use() {} }, level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
+  rules = { current: () => null, use() {} }, rates = () => null, level, cap = CAP, others = () => 0, botAfter = BOT_AFTER, clock = () => performance.now(),
 }) {
   const searches = new Map(); // player -> {player, conn | null, goneAt, vs, rank, since, botAt, place: in the line while busy, or 0}
   const battles = new Map(); // id -> {id, stage, vs, seats: [2], foundAt, zeroAt, lobby, rules, over, inStep}
@@ -201,6 +201,7 @@ export function createManager({
   function start(b) {
     b.stage = 'running';
     b.rules = rules.current();
+    b.rates = rates(); // #270: the rewards count as they were when the battle began
     const bot = b.seats.find((s) => s.player === null);
     const order = humans(b); // side 0 first: the lobby gives the first to play the side that random() says
     const away = new Map(order.map((s) => [s, {}]));
@@ -263,7 +264,7 @@ export function createManager({
         if (!m) { for (const conn of s.conns) stopped(conn); continue; } // it never began
         const foe = foeOf(b, s);
         entries.push({
-          player: s.player, side: s.side, vs: b.vs, conns: [...s.conns],
+          player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns],
           result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });
       }
