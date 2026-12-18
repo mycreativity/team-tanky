@@ -684,7 +684,7 @@ def masked(model, lod, colours, tint, skip=()):
 
 
 CARD_SKIP = {"workshop": ("lvl2", "crane_arm", "lights_lvl2")}  # the card shows level 1
-CARD_TURN = {"base_hq": 112.0, "workshop": 20.0}  # degrees a model turns for its buy picture (the others show their side as they stand), and is framed by its real outline
+CARD_TURN = {"base_hq": 112.0, "workshop": 20.0, "ext_wheeled": -68.0, "ext_tracked": -68.0}  # the annexes show their door  # degrees a model turns for its buy picture (the others show their side as they stand), and is framed by its real outline
 
 
 def spin(objs, degrees):
