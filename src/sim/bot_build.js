@@ -10,7 +10,7 @@
 
 import { sampleHeight } from '../world/level.js';
 import { baseOf } from './match.js';
-import { canPlace, extensionSpot, frontDir, hqOf, isExtension } from './structures.js';
+import { canPlace, enemyInWay, extensionSpot, footprint, frontDir, hqOf, isExtension } from './structures.js';
 
 export const FULL_CHECKS = 10; // candidates checked with the 'cut' check per call at most
 const REACH = 60, STEP = 4; // metres from the HQ, and between two places of the lattice
@@ -46,7 +46,10 @@ function firstFit(match, side, kind, sites, dir, rules, skip) {
 export function pickSite(match, side, kind, prefer = 'behind', skip = () => false) {
   const hq = hqOf(match, side);
   if (!hq) return null;
-  if (isExtension(kind)) { const at = extensionSpot(hq, kind); return { type: 'place', kind, x: at.x, z: at.z, dir: at.dir }; }
+  if (isExtension(kind)) { // no site while a seen enemy unit stands on it (orderBuild would refuse 'unit'): it waits
+    const at = extensionSpot(hq, kind);
+    return enemyInWay(match, side, footprint(match.level, kind, at.x, at.z, at.dir)) ? null : { type: 'place', kind, x: at.x, z: at.z, dir: at.dir };
+  }
   const enemy = baseOf(match.level, 1 - side), dir = frontDir(match.level, side), far = Math.hypot(hq.x - enemy.x, hq.z - enemy.z);
   const turret = prefer === 'front', places = turret ? PLACES.turret : PLACES[kind] ?? PLACES.plant;
   const sites = [], rest = [];

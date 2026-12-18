@@ -426,8 +426,7 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   if (hi - lo > (strict ? STRICT.maxTilt : RULES.build.maxTilt)) return no('steep');
   // An own unit never refuses the spot: it is nudged out (leaveBlocked).
   // An enemy unit the side cannot see does not refuse it either (no oracle through the fog): placing nudges it out (leaveBlocked).
-  const inWay = (b) => baseDistance(fp, b.x, b.z) < bodyRadius(b) + TANK_RADIUS;
-  const body = match.tanks.find((t) => t.side !== side && t.hp > 0 && t.mode !== 'air' && inWay(t) && seesTank(match, side, t));
+  const body = enemyInWay(match, side, fp);
   if (body) return no('unit', (c) => Math.hypot(c.x - body.x, c.z - body.z) < bodyRadius(body) + TANK_RADIUS + SQUARE);
   // The doors, both ways.
   const apron = (b, d) => baseDistance(b, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap;
@@ -547,10 +546,16 @@ export function orderBuild(match, side, kind, x, z, dir = 0) {
  * An extension of `kind` for `side` at its place on the own finished HQ (extensionSpot; orderBuild checked the rest): no placing rule. A ruin of an
  * earlier one there is `replaced`. Pays the cost; {ok: true, id}.
  */
+/** A live ground enemy unit of `side` that the side sees and that stands on footprint `fp` (with its body and a tank's margin), or undefined. */
+export function enemyInWay(match, side, fp) {
+  return match.tanks.find((t) => t.side !== side && t.hp > 0 && t.mode !== 'air' && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS && seesTank(match, side, t));
+}
+
 function buildExtension(match, side, kind, terms) {
-  const hq = finishedOf(match, side, 'hq'), at = extensionSpot(hq, kind);
+  const hq = finishedOf(match, side, 'hq'), at = extensionSpot(hq, kind), fp = footprint(match.level, kind, at.x, at.z, at.dir);
+  if (enemyInWay(match, side, fp)) return { ok: false, reason: 'unit' }; // as canPlace: a seen enemy unit on the spot refuses it; own units are nudged out (addStructure)
   for (const s of match.structures) if (s.side === side && s.kind === kind && s.ruin) s.replaced = true;
-  const s = addStructure(match, side, kind, footprint(match.level, kind, at.x, at.z, at.dir), terms);
+  const s = addStructure(match, side, kind, fp, terms); // blockStructure: every tank on it leaves (leaveBlocked)
   match.money[side] -= terms.cost;
   return { ok: true, id: s.id };
 }

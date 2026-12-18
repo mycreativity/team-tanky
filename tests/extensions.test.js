@@ -9,7 +9,7 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
-import { SIM_DT } from '../src/sim/drive.js';
+import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
 import { STRUCTURES, canPlace, damageStructure, extensionSpot, finishedOf, footprint, hqOf, orderBuild, structureMaxHp } from '../src/sim/structures.js';
 import { updatePower } from '../src/sim/power.js';
@@ -248,4 +248,40 @@ test('every extension on both sides of valley_02 and island_03 lets its largest 
       }
     }
   }
+});
+
+/** A tank of `side` of `kind` at (x, z), in the match. */
+const tankAt = (m, side, kind, x, z) => { const t = createTank({ id: m.nextId++, side, kind, x, z }); m.tanks.push(t); return t; };
+/** Whether (x, z) lies on building `b`'s footprint. */
+const onFootprint = (b, x, z) => { const p = local(b, x, z); return Math.abs(p.u) < b.length / 2 && Math.abs(p.v) < b.width / 2; };
+
+test('an own unit on an extension\'s spot is nudged out when it is bought, and again when it is bought again', () => {
+  const m = fresh();
+  for (const round of ['first', 'again']) {
+    if (round === 'again') { const old = finishedOf(m, 0, 'extTracked'); damageStructure(m, old, old.hp, null); steps(m, 1); }
+    const at = extensionSpot(hqOf(m, 0), 'extTracked');
+    const t = tankAt(m, 0, 'heavy', at.x, at.z);
+    stepMatch(m);
+    const r = orderBuild(m, 0, 'extTracked', at.x, at.z, at.dir);
+    assert.ok(r.ok, `${round}: an own unit never refuses the spot (${r.reason})`);
+    const b = m.structures.find((k) => k.id === r.id);
+    steps(m, 3);
+    assert.ok(t.hp > 0 && !onFootprint(b, t.x, t.z), `${round}: the Bison left the footprint (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`);
+    assert.ok(m.nav.speed[Math.round((t.z - m.nav.minZ) / m.nav.cell) * m.nav.nx + Math.round((t.x - m.nav.minX) / m.nav.cell)] > 0, `${round}: on drivable ground`);
+    steps(m, RULES.structure.extTracked.buildTime);
+    m.tanks.splice(m.tanks.indexOf(t), 1);
+  }
+});
+
+test('a seen enemy unit on an extension\'s spot refuses the order with \'unit\'; nothing is built or paid; once it is gone the order goes through', () => {
+  const m = fresh();
+  const at = extensionSpot(hqOf(m, 0), 'extWheeled');
+  const foe = tankAt(m, 1, 'light', at.x, at.z);
+  stepMatch(m); // the side's sight takes it in
+  const money = m.money[0], count = m.structures.length;
+  assert.deepEqual(orderBuild(m, 0, 'extWheeled', at.x, at.z, at.dir), { ok: false, reason: 'unit' });
+  assert.equal(m.money[0], money, 'not paid');
+  assert.equal(m.structures.length, count, 'nothing built');
+  m.tanks.splice(m.tanks.indexOf(foe), 1);
+  assert.ok(orderBuild(m, 0, 'extWheeled', at.x, at.z, at.dir).ok);
 });

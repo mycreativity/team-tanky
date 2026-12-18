@@ -11,7 +11,7 @@
 import { canPlace, capCount, capOf, extensionSpot, finishedOf, frontDir, hqOf, isExtension, missingUnlock, orderBuild, placeTerms, structureMaxHp } from '../sim/structures.js';
 import { buildingTag } from './mule_ui.js';
 import { baseOf } from '../sim/match.js';
-import { createPlacing, orderState } from './placing.js';
+import { createPlacing, orderState, reasonText } from './placing.js';
 import { createPlaceScreen } from './place_screen.js';
 import { cardStateInto } from './build_mode.js';
 import { hqStatus, optionButtons, structureStatus } from './options_bar.js';
@@ -86,7 +86,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
         const at = extensionSpot(hqOf(match(), side()), kind);
         const r = orderBuild(match(), side(), kind, at.x, at.z, at.dir);
         cues?.fire(r.ok ? 'move' : 'refused');
-        if (r.ok) wake();
+        if (r.ok) wake(); else flash(reasonText(r.reason)); // e.g. 'unit': an enemy unit stands on its spot
         return;
       }
       selStructure = null;

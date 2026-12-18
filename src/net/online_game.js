@@ -109,7 +109,7 @@ import { hqLeftInto, workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
 import { networkOf } from '../sim/power.js';
-import { createPlacing, orderState } from '../ui/placing.js';
+import { createPlacing, orderState, reasonText } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
 import { MAX_IDS } from './protocol.js';
@@ -412,6 +412,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     onRefused(msg) {
       if (msg.place) { // a placement the server refused: placement mode again, the outline where it stood, with the reason
         cues?.fire('refused');
+        if (isExtension(msg.place)) { flash(reasonText(msg.reason)); requestRender(); return; } // its place is fixed: no outline, the reason in the build sheet (#295)
         if (STRUCTURES[msg.place] && placeMatch.nav) { spot.start(msg.place, msg.x, msg.z, msg.dir, nowS()); spot.refused(msg.reason, stateNow()); }
         requestRender();
         return;

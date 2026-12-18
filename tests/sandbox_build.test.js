@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
+import { createTank } from '../src/sim/drive.js';
 import { orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { canPlace, damageStructure, extensionSpot, structureMaxHp } from '../src/sim/structures.js';
 import { RULES } from '../src/sim/rules.js';
@@ -94,6 +95,19 @@ test('sandbox: a destroyed extension bought again is drawn once: its old ruin is
   b.frame(0.1, null);
   assert.ok(!views.at(-1).includes(old.id), 'the replaced ruin is gone');
   assert.ok(views.at(-1).includes(now.id));
+});
+
+test('sandbox: an extension refused for an enemy unit on its spot says why in the build sheet (#295)', () => {
+  const { match, b, fired } = setup();
+  match.money[0] = 1000000;
+  const at = extensionSpot(hqOf(match, 0), 'extWheeled');
+  match.tanks.push(createTank({ id: match.nextId++, side: 1, kind: 'light', x: at.x, z: at.z }));
+  stepMatch(match);
+  b.frame(0.1, null);
+  b.pick('extWheeled');
+  assert.deepEqual(fired.slice(-1), ['refused']);
+  assert.equal(b.line, 'A unit is in the way');
+  assert.ok(!match.structures.some((k) => k.kind === 'extWheeled'));
 });
 
 test('sandbox: the build sheet is open while the HQ menu is (#294), and has no HQ, Mule or cable', () => {
