@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import { sampleHeight } from '../src/world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, buildNavGrid, cellIndex, regionAt, speedAt } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { RULES } from '../src/sim/rules.js';
+import { RULES, pushOf, weightOf } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
 import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
-import { shovesWreck } from '../src/sim/push.js';
 import { driveNav } from '../src/sim/salvage.js';
 import { damageStructure } from '../src/sim/structures.js';
 import { hqMatch, hqOf } from './helpers/hq.js';
@@ -90,8 +89,9 @@ function watchRules(m, label) {
         assert.ok(n <= STRANDED_LIMIT * 30, `${where} on blocked ground for over ${STRANDED_LIMIT} s`);
       } else onBlocked.set(t.id, 0);
       drivable.set(t.id, ok);
-      // A wreck the unit can push (issue #257) gives way as the hull touches it: that comes closer than the footprint's clearance, never into the wreck.
-      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) * (shovesWreck(t, w) ? 0.8 : 1) - 1e-9, `${where} inside wreck ${w.id}`);
+      // A wreck the unit is strong enough for (issue #257) gives way as the hull touches it: that comes closer than the footprint's clearance, never into
+      // the wreck; also when it has just jammed (push.js t.jam: it can go nowhere, a body again), which finds the unit in contact.
+      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) * (pushOf(t.kind) >= weightOf(w.kind) ? 0.8 : 1) - 1e-9, `${where} inside wreck ${w.id}`);
       for (const o of live) if (o.id > t.id) assert.ok(Math.hypot(t.x - o.x, t.z - o.z) >= radius(t) + radius(o) - 1e-9, `${where} overlaps tank ${o.id}`);
       const n = t.speed === 0 && t.path ? (still.get(t.id) ?? 0) + 1 : 0;
       still.set(t.id, n);
