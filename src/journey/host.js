@@ -2,8 +2,10 @@
 // renderer: src/main.js is imported once, for the first battle, and between battles it is parked (no frames, no sound,
 // its interface hidden by journey.css). The next battle is a new match in the same scene, as a rematch is.
 //
-//   const host = createHost({canvas, params, loading, connect, onResult, onRestart, onOutdated})
+//   const host = createHost({canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload})
+//                                beforeReload: main.js calls it before a reload of its own (another preset), so trip.js can mark the battle
 //   host.renderer, host.page     the page's renderer and its quality (render/preset_choice.js); the hangar draws with both
+//   host.preload()               J06 (#279): the battle's code, and the level's files into the HTTP cache; nothing is built
 //   await host.start()           imports and builds the battle behind the loading bar; a second call changes nothing
 //   host.enter(), host.park()    the battle takes the canvas, or gives it back
 //   host.parked, host.battle     battle: what startBattle resolved, null before start()
@@ -13,6 +15,7 @@
 // sun): the battle does it in enter(), the hangar in its resume().
 
 import { createRenderer } from '../render/stage.js';
+import { DEFAULT_LEVEL } from '../net/levels.js';
 import { pageQuality } from '../render/preset_choice.js';
 import { createAudio } from '../audio/engine.js';
 import { getSetting, onSettingChange } from '../ui/settings.js';
@@ -21,23 +24,33 @@ import { getSetting, onSettingChange } from '../ui/settings.js';
 export const noOverlay = () => ({ set() {}, model: null, pictures: () => Promise.resolve() });
 
 export function createHost({
-  canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar,
+  canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar, beforeReload,
   load = () => import('../main.js'), // a test passes its own
+  level = DEFAULT_LEVEL, fetchFn = (url) => globalThis.fetch(url, { priority: 'low' }),
   page = pageQuality(params),
   renderer = createRenderer(canvas, { antialias: page.quality.effects !== 'on' }), // fixed for the renderer's life, as in createStage
   audio = createAudio({ phone: page.phone, settings: { getSetting, onSettingChange } }),
 }) {
-  const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, toHangar, parked: true };
+  const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, toHangar, beforeReload, parked: true };
   globalThis.tankyHost = lent;
-  let starting = null, battle = null, asks = null;
+  let starting = null, battle = null, asks = null, loaded = null, fetched = false;
   return {
     renderer, page, audio,
     get parked() { return lent.parked; },
     get battle() { return battle; },
     /** What the battle's own start screen would call: {onPlay, onPlayBot, onRematch, …}; null before start(). */
     get asks() { return asks; },
+    preload() {
+      loaded ??= load().catch((err) => { loaded = null; throw err; });
+      loaded.catch(() => {}); // start() says it
+      if (fetched || battle) return;
+      fetched = true;
+      fetchFn(`levels/${level}/sizes.json`).then((r) => (r.ok ? r.json() : null)).then((list) => {
+        for (const path of Object.keys(list?.files ?? {})) fetchFn(path).then((r) => r.arrayBuffer()).catch(() => {}); // only for the cache
+      }).catch(() => { fetched = false; });
+    },
     start() {
-      starting ??= load().then((m) => m.startBattle()).then((b) => (battle = b), (err) => { starting = null; throw err; });
+      starting ??= (loaded ?? load()).then((m) => m.startBattle()).then((b) => (battle = b), (err) => { starting = null; throw err; });
       return starting;
     },
     enter() {

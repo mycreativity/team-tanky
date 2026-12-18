@@ -138,6 +138,20 @@ test('a journey battle: both seats get both looks, the same on both screens, aft
   assert.deepEqual(last(back, 'full').looks, fa.looks, 'a reconnect brings the same looks');
 });
 
+test('J07 (#279): `found` brings the looks the battle shows, after the clash rule, and a welcome while it runs brings them again', async (t) => {
+  const env = await setup(t);
+  const a = env.join('Marten'), b = env.join('Raven'); // the same start camo: the clash rule changes side 1's
+  const id = env.fight(a, b);
+  const full = last(a, 'full').looks;
+  assert.deepEqual(last(a, 'found').looks, full, 'the found of one seat');
+  assert.deepEqual(last(b, 'found').looks, full, 'and of the other');
+  assert.equal(full[1].mark, true, 'the rule changed a camo, and J07 has the changed one');
+  env.journey.close(a);
+  const back = env.join('Marten');
+  assert.deepEqual(last(back, 'welcome').battle.looks, full, 'Running carries them (J03f, then J07 on the way back)');
+  assert.equal(last(back, 'welcome').battle.id, id);
+});
+
 test('against the computer: its person\'s look goes into the battle too, with the same fields', async (t) => {
   const env = await setup(t);
   const a = env.join('Marten');

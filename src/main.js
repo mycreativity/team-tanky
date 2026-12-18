@@ -1157,6 +1157,7 @@ async function main() {
     reload(next);
   }
   function reload(next) {
+    host?.beforeReload?.(); // the journey (#279): a reload in a battle goes straight back into it
     next.set('view', `${rig.focus.x.toFixed(1)},${rig.focus.z.toFixed(1)},${rig.viewWidth.toFixed(1)}`);
     if (panelOpen) next.set('debug', ''); // the panel stays open across the reload
     location.search = next.toString().replace(/=(?=&|$)/g, '');
@@ -1226,6 +1227,8 @@ async function main() {
       onResize();
       back?.sync(); // the guard of back in a battle (ui/battle_back.js) is made when the battle takes the screen
     },
+    /** One frame while parked, under the journey's J07 (#279): textures go up and programs link before the countdown, not in the first frame. */
+    warm() { this.enter(); if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera); },
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
       clearInterval(soundTimer); soundTimer = 0;

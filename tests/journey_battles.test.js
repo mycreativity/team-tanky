@@ -119,7 +119,7 @@ test('two who search meet at once; the same side and id from found to the match'
   env.pass(2);
   env.search(b);
   const [fa, fb] = [last(a, 'found'), last(b, 'found')];
-  assert.deepEqual(fa, { type: 'found', battle: fb.battle, level: 'valley_01', side: 1 - fb.side, me: fb.foe, foe: fb.me });
+  assert.deepEqual(fa, { type: 'found', battle: fb.battle, level: 'valley_01', side: 1 - fb.side, me: fb.foe, foe: fb.me, looks: fb.looks }); // looks: tests/journey_looks.test.js
   assert.deepEqual(fa.foe, { name: 'Raven', rank: 1, sticker: 'anchor', camo: 'woodland' });
   env.ask(a, 'battle.ready', { battle: fa.battle });
   env.pass(2);
@@ -356,7 +356,10 @@ test('one player, two devices: the search is on the one that asked last, and nev
   assert.equal(env.ask(a2, 'battle.back', { battle }).ok, true);
   assert.equal(last(a2, 'full').side, last(a3, 'full').side);
   env.ask(a2, 'battle.back', { battle });
-  assert.equal(count(a2, 'full'), 1, 'twice: no harm');
+  env.pass(0.1);
+  assert.equal(count(a2, 'full'), 2, 'twice (a page that left while connected, #279): the room\'s full again');
+  assert.equal(last(a2, 'welcome').state, 'playing');
+  assert.equal(last(a2, 'full').side, last(a3, 'full').side, 'the same seat');
   env.win(battle, 0);
   assert.deepEqual([count(a2, 'result'), count(a3, 'result')], [1, 1]);
 });
@@ -380,7 +383,7 @@ test('dropped for 90 seconds, and the app closed: the same side of the same batt
   env.drop(b); // nobody is there: it goes on all the same, longer than RULES.abandonTime
   env.pass(RULES.abandonTime + 5);
   const app = env.join('Marten');
-  assert.deepEqual(app.welcome.battle, { id: battle, level: 'valley_01', side, foe: last(a, 'found').foe, elapsed: app.welcome.battle.elapsed });
+  assert.deepEqual(app.welcome.battle, { id: battle, level: 'valley_01', side, foe: last(a, 'found').foe, looks: last(a, 'found').looks, elapsed: app.welcome.battle.elapsed });
   assert.ok(app.welcome.battle.elapsed > 210);
   assert.equal(count(app, 'full'), 0, 'a new page is asked first');
   assert.equal(env.ask(app, 'battle.back', { battle: 'another_one' }).error, 'over');
@@ -759,4 +762,23 @@ test('away means no connection at all: a player in the hangar keeps the battle; 
   assert.equal(count(f, 'found'), 1);
   const [r] = env.join('Raven').welcome.results;
   assert.deepEqual([r.id, r.outcome, r.reason], [pvp, 'loss', 'left']);
+});
+
+test('#279: a page that left its battle while connected (J08j in the hangar) and taps Back to battle gets the room\'s playing and full again', async (t) => {
+  const env = await setup(t);
+  const a = env.join('Marten'), b = env.join('Raven');
+  const battle = env.fight(a, b);
+  const { side } = last(a, 'full');
+  env.pass(2);
+  const [welcomes, fulls] = [count(a, 'welcome'), count(a, 'full')];
+  assert.equal(env.ask(a, 'battle.back', { battle }).ok, true); // the same connection, still in the room on the server
+  env.pass(0.1);
+  assert.equal(count(a, 'welcome'), welcomes + 1);
+  assert.equal(last(a, 'welcome').state, 'playing');
+  assert.equal(count(a, 'full'), fulls + 1);
+  assert.deepEqual([last(a, 'full').side, last(a, 'full').match], [side, battle]);
+  env.pass(1);
+  assert.ok(last(a, 'snap'), 'and the battle goes on for it');
+  env.win(battle, side);
+  assert.equal(count(a, 'result'), 1, 'one result: not seated twice');
 });

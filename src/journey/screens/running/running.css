@@ -1,0 +1,6 @@
+/* J03f (#279): the hangar under the question shows only its 3D, dimmed; the dialog is ui.css's, measured on J03f. */
+[data-route="running"] .hangar { visibility: hidden; }
+.running .dialog-box { width: min(440px, 100%); padding: 22px 24px 22px 23px; }
+.running .dialog-title { font-size: 30.5px; white-space: nowrap; }
+.running .dialog-text { margin-top: 1px; font-size: 14.2px; max-width: 360px; line-height: 1.15; }
+.running .dialog-actions { margin-top: 39px; gap: 16px; }

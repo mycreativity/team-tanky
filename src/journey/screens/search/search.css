@@ -1,0 +1,21 @@
+/* J06, finding an opponent (#279): the box where Into battle was, measured on J06 (1688 x 780, halved). The hangar's buttons go while it
+   is up; its figure and the 3D stay. */
+[data-route="search"] .hangar .j-safe { visibility: hidden; }
+.search { position: absolute; inset: 0; pointer-events: none; }
+.search-box { --cut: 4px; position: absolute; right: max(13px, var(--safe-r)); bottom: max(13px, var(--safe-b)); width: min(400px, calc(100% - 26px));
+  min-height: 180px; padding: 30px 20px 15px 19px; display: flex; flex-direction: column; pointer-events: auto; animation: j-fade var(--j-move); }
+.search-box::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); }
+.search-hazard { position: absolute; top: 8px; left: 7px; right: 7px; height: 11px; background: url("../../../../assets/ui/journey/part-hazard.webp") -150px -120px / 420px; filter: brightness(0.95); }
+.search-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 2px; }
+.search-title { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 31px; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.search-clock { color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 31px; line-height: 1; font-variant-numeric: tabular-nums; }
+/* The bar runs while it searches: a glint goes to and fro on the track. Still with reduced motion, and in a made-up picture. */
+.search-bar { position: relative; height: 5px; margin-top: 9px; overflow: hidden; background: var(--j-track); }
+.search-bar i { position: absolute; top: 0; bottom: 0; left: 36%; width: 28%; background: var(--j-glint); animation: search-glint 1.6s ease-in-out infinite alternate; }
+.search.is-found .search-bar i { left: 0; width: 100%; background: var(--accent); animation: none; }
+.search.is-still .search-bar i { animation: none; }
+@keyframes search-glint { from { translate: -120% 0; } to { translate: 120% 0; } }
+.search-line { margin: 11px 0 0; font-weight: 400; font-size: var(--text-s); line-height: 1.2; }
+.search-busy { margin: 6px 0 0; color: var(--j-dim); font-size: var(--text-s); line-height: 1.2; }
+.search-actions { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 12px; }
+.search-actions .plate { width: 148px; }
