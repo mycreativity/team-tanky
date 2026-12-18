@@ -1,0 +1,18 @@
+# The Bat's left mast (#264), near: the node mast_l (mirrored through y = 0 for mast_r), in the vehicle's frame as it drives: lying forward along
+# the roof from its rise hinge at (-3.2, 0.8, 3.8) to the paddle over the cab. It turns about Y at the hinge (jammer.py MAST_UP: -82 degrees
+# about the kit's Y stands it up). A square boom (its lattice is mask lines), a cable tray on top, the player's colour as one band near the foot,
+# and at its tip the paddle: a log-periodic aerial, a flat panel 2.3 m long, 0.7 to 1.5 m wide, with its elements across it. The coil ring (node coil_l) is
+# a file of its own.
+p0_boom = box(4.8, 0.26, 0.26, at=(-0.5, 0.8, 3.94)) | bevel(sharp, 0.02) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_knuckle = cyl(0.14, 0.3, segs=12, axis=y, at=(-3.2, 0.8, 3.8)) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_foot = box(0.4, 0.3, 0.28, at=(-2.7, 0.8, 3.95)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+# the neck: two cheeks from the knuckle to the boom, outside the lean hinge's barrel
+p0_neck = [box(0.23, 0.015, 0.22, at=(-3.085, 0.8 + s * 0.1425, 3.81)) for s in [1, -1]] + [box(0.14, 0.015, 0.1, at=(-2.89, 0.8 + s * 0.1425, 3.87)) for s in [1, -1]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p6_band = box(0.3, 0.29, 0.29, at=(-2.35, 0.8, 3.94)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_tray = [box(4.3, 0.1, 0.06, at=(-0.55, 0.8, 4.13))] + [box(0.06, 0.06, 0.06, at=(x, 0.8, 4.08)) for x in [-2.4, -1.2, 0.0, 1.2]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# the paddle: a thin panel 2.3 m long round the boom's tip, narrow at the coil and 1.5 m wide at the top, its outer top corner cut back (an
+# ear's tip); the log-periodic elements across it on its back face (the front face gets them painted)
+p0_paddle = extrude2d([(1.7, 0.45), (3.75, 0.05), (4.0, 0.05), (4.0, 1.25), (3.7, 1.55), (1.7, 1.15)], 3.92, 3.97) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_head = box(0.3, 0.22, 0.2, at=(1.85, 0.8, 3.94)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_elements = [box(0.05, w, 0.04, at=(x, 0.8, 3.99)) for (x, w) in [(2.05, 0.72), (2.3, 0.82), (2.55, 0.92), (2.8, 1.02), (3.05, 1.12), (3.3, 1.22), (3.55, 1.3), (3.8, 1.36)]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_feed = box(2.1, 0.08, 0.04, at=(2.95, 0.8, 4.03)) | mat("p5_dark", color=(0.10, 0.11, 0.11))

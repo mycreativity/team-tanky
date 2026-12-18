@@ -1,0 +1,2 @@
+# The Bat's left coil ring (#264), far: the node coil_l (mirrored for coil_r), pivot at its centre (1.45, 0.8, 3.94).
+p7_coil = cyl(0.34, 0.2, segs=6, axis=x, at=(1.45, 0.8, 3.94)) | mat("p7_coil", color=(0.29, 0.2, 0.14))

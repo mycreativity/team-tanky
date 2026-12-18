@@ -45,7 +45,7 @@ _spec = importlib.util.spec_from_file_location("model_files", os.path.join(ROOT,
 MF = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(MF)
 
-SHOT_NAMES = ["hero", "side", "low", "rear", "top", "wheels", "deck", "glacis", "game"]
+SHOT_NAMES = ["hero", "side", "low", "rear", "top", "wheels", "deck", "glacis", "game", "mid"]
 DEFAULT_SHOTS = "hero,side,low,rear"
 
 
@@ -55,6 +55,12 @@ def parse():
     ap.add_argument("--group", choices=[MF.UNITS, MF.BUILDINGS], default=MF.UNITS)
     ap.add_argument("--lod", type=int, choices=[0, 1, 2, 3], default=1)
     ap.add_argument("--upgraded", action="store_true", help="with the upgrade's nodes (up_*, the Mule #242)")
+    ap.add_argument("--masts", type=float, default=None, help="the Bat (jammer, #264): its masts up 0..1 (jammer.py STEPS); or --rise/--lean in degrees")
+    ap.add_argument("--rise", type=float, default=None, help="the Bat: its masts up by this many degrees (0..82)")
+    ap.add_argument("--lean", type=float, default=None, help="the Bat: its masts leaning out by this many degrees (0..25)")
+    ap.add_argument("--az", type=float, default=None, help="sky: the shot's azimuth in degrees, overriding its own (0 = from the front, 90 = from the left)")
+    ap.add_argument("--el", type=float, default=None, help="sky: the shot's elevation in degrees, overriding its own")
+    ap.add_argument("--camo", action="store_true", help="the side's camo tones for a kind src/ui/sides.js does not list yet (the Bat until its rules)")
     ap.add_argument("--mode", choices=["sky", "hangar"], default="sky")
     ap.add_argument("--side", type=int, choices=[0, 1], default=0)
     ap.add_argument("--shots", default=DEFAULT_SHOTS, help="comma list of: " + ", ".join(SHOT_NAMES))
@@ -144,7 +150,7 @@ def level_tones():
     kind's own paint (sides.js paintOf: the Mule's olive, steel grey and crane yellow). The fixed camo values only if node fails, with a warning."""
     node = shutil.which("node")
     try:
-        r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT, IDENT if ARGS.group == "units" else "-"], capture_output=True, text=True, timeout=60, cwd=ROOT)
+        r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT, ("heavy" if ARGS.camo else IDENT) if ARGS.group == "units" else "-"], capture_output=True, text=True, timeout=60, cwd=ROOT)
         line = [l for l in r.stdout.splitlines() if l.startswith("TONES")][0]
         t = json.loads(line[5:])
         assert len(t) == 2 and all(len(s) == 3 for s in t)
@@ -399,6 +405,19 @@ def render_settings(film_transparent):
     sc.view_settings.exposure = ARGS.exposure
 
 
+# ---- the Bat's masts (#264): twins of tools/blender/kit/jammer.py MAST_UP, SPLAY, STEPS; posed before the box is measured
+if "splay_l" in objs and "mast_l" in objs:
+    def _bat_step(k, a, b):
+        t = min(1.0, max(0.0, (k - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+    _rise = math.radians(82) * _bat_step(ARGS.masts or 0.0, 0.0, 0.75) if ARGS.rise is None else math.radians(ARGS.rise)
+    _lean = math.radians(25) * _bat_step(ARGS.masts or 0.0, 0.35, 1.0) if ARGS.lean is None else math.radians(ARGS.lean)
+    for _s, _sign in (("l", -1.0), ("r", 1.0)):
+        objs["splay_" + _s].rotation_mode = objs["mast_" + _s].rotation_mode = "XYZ"
+        objs["splay_" + _s].rotation_euler = (_sign * _lean, 0, 0)
+        objs["mast_" + _s].rotation_euler = (0, -_rise, 0)
+
+
 # ---- the model's size, from its meshes at the neutral pose (turret forward, gun level)
 def body_box():
     bpy.context.view_layer.update()
@@ -428,6 +447,7 @@ SHOT = {
     "deck":   (93, 31, 45, 5.6, 25, 0, 0.90, (0.25, 0.5, 0.65), (0.4, 0.8, 0.25)),
     "glacis": (40, 25, 50, 5.6, 25, 0, 0.90, (0.85, 0.5, 0.4), (0.3, 1.0, 0.4)),
     "game":   (180, 59, 45, 11.0, 0, 0, 0.75, (0.5, 0.5, 0.3), None),  # the RTS view: from behind and above, nose up the frame
+    "mid":    (38, 24, 50, 11.0, 0, 0, 0.42, (0.5, 0.5, 0.4), None),  # a 3/4 view from further off, the unit small in its ground (#264)
 }
 
 
@@ -472,6 +492,7 @@ def render_sky():
     print("BODY BOX", tuple(round(v, 2) for v in box[0]), tuple(round(v, 2) for v in box[1]))
     for name in ARGS.shots:
         az, el, lens, fstop, turret, gun, fill, centre, size = SHOT[name]
+        az, el = az if ARGS.az is None else ARGS.az, el if ARGS.el is None else ARGS.el
         set_pose(turret, gun)
         pos, look = fit_camera(box, az, el, lens, fill, centre, size, RES)
         cam.location, target.location = pos, look
