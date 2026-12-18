@@ -125,6 +125,7 @@ import { isManual } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './artillery.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
 import { relabelRegions } from '../world/navgrid.js';
+import { allows, normalLoadout } from './loadout.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 export { orderPlace, orderUpgrade } from './structures.js';
@@ -169,7 +170,7 @@ function addScrap(match) {
  * with `opening: false` in front of their bases, else inside the bases driving out one after the other, see build.js). `seed` seeds match.rng. `combat: false` leaves combat out of the step (for
  * tests of driving alone); the game always fights. `scrap: false` leaves the level's neutral scrap (level.scrap) out.
  */
-export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, opening = true, scrap = true } = {}) {
+export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, opening = true, scrap = true, loadouts = null } = {}) {
   const match = {
     level, nav, mode, combat, seed, time: 0,
     tanks: [], wrecks: [], shells: [], craters: [], soot: [], // soot: permanent explosion marks (hq.js addSoot)
@@ -193,6 +194,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   initTrees(match); // the pines the Bison and shells may fell (trees.js)
   relabelRegions(nav); // and the felling kinds' regions
   if (scrap) addScrap(match);
+  match.loadouts = Object.freeze([0, 1].map((side) => normalLoadout(loadouts?.[side]))); // issue #271: per side the units it may buy, fixed at the start; null: every unit (loadout.js)
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
     const base = baseOf(level, side);
@@ -307,6 +309,7 @@ export function orderMove(match, side, ids, x, z) {
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
+  if (isKind(kind) && !allows(match.loadouts?.[side], kind)) return { ok: false, reason: 'loadout' }; // issue #271: outside the side's loadout (the Mule always comes along)
   if (!isKind(kind) || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (KINDS[kind].buyAt === 'workshop' && workshopLevel(match, side) < KINDS[kind].needLevel) return { ok: false, reason: 'locked' };
   if (KINDS[kind].buyAt !== 'workshop' && match.hqs[side].hp <= 0) return { ok: false, reason: 'locked' }; // story 11: no HQ, no HQ kinds
