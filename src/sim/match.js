@@ -123,11 +123,13 @@ import { endJobs, onJob, stepJobs } from './jobs.js';
 import { updatePower } from './power.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
 import { relabelRegions } from '../world/navgrid.js';
+import { isAir, orderBuyAir, orderFly, stepAir, stepAirbases } from './air.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 export { orderUpgrade } from './structures.js';
 export { orderBuild, orderContinue, orderJoin, orderMend } from './jobs.js';
 export { orderDeploy } from './artillery.js';
+export { orderBuyAir, orderHome } from './air.js';
 
 const HOME_R = 20; // metres round a side's HQ or start point that tell its region (homeRegion): beyond an HQ standing on the very point
 const FRONT_R = 10; // metres round the search's start in front of a building that tell the region its units come out in
@@ -165,11 +167,13 @@ function addScrap(match) {
 /**
  * A new match on a level and its own navigation grid (buildNavGrid(level); the match changes
  * it). `mode` is 'sandbox' or 'duel'; both start with RULES.duelStart units per side at its start point (see the header). `seed` seeds match.rng. `combat: false` leaves combat out of the step (for
- * tests of driving alone); the game always fights. `scrap: false` leaves the level's neutral scrap (level.scrap) out.
+ * tests of driving alone); the game always fights. `scrap: false` leaves the level's neutral scrap (level.scrap) out. `trial: true` (the ?sandbox page only, never
+ * the server) sells the kinds on trial: the Dragonfly and its Airbase (issue #265, air.js); without it both are refused ('kind').
  */
-export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, scrap = true } = {}) {
+export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, scrap = true, trial = false } = {}) {
   const match = {
     level, nav, mode, combat, seed, time: 0,
+    trial: trial === true, // issue #265: the kinds on trial (the Dragonfly and its Airbase, air.js) are for sale; only the ?sandbox page sets it
     tanks: [], wrecks: [], shells: [], craters: [], soot: [], // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
     cables: [], nextCable: 0, nextPiece: 0, cableRev: 0, power: null, // the cables between them and who gets power (src/sim/power.js)
@@ -229,6 +233,14 @@ export function orderMove(match, side, ids, x, z) {
   }
   if (!tanks.length) return { ok: false, reason: ids.some((id) => isLifting(match, side, id)) ? 'busy' : 'no tanks' };
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'blocked' };
+  if (tanks.some((t) => isAir(t.kind))) { // the flying ones fly straight there (issue #265, air.js); the others as ever
+    const flyers = tanks.filter((t) => isAir(t.kind)), rest = tanks.filter((t) => !isAir(t.kind));
+    const air = orderFly(match, flyers, x, z);
+    if (!rest.length) return air;
+    const ground = orderMove(match, side, rest.map((t) => t.id), x, z);
+    if (!ground.ok) return air.ok ? air : ground;
+    return { ...ground, dests: { ...ground.dests, ...(air.dests ?? {}) } };
+  }
   // Wrecks do not stop a salvage tank, nor one they wall in (#147): each tank plans on its own grid (navOf); the slots lie on the shared one.
   const navs = new Map(tanks.map((t) => [t, navOf(match, t)]));
   const nav = tanks.every((t) => navs.get(t) !== match.nav) ? salvageNav(match) : match.nav;
@@ -343,6 +355,8 @@ function slotsThrough(match, tanks, x, z, facing) {
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
   if (!isKind(kind) || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
+  if (KINDS[kind].trial && !match.trial) return { ok: false, reason: 'kind' }; // issue #265: not for sale outside the sandbox
+  if (isAir(kind)) return orderBuyAir(match, side, null, kind); // at its own Airbase (air.js)
   const building = finishedOf(match, side, KINDS[kind].buyAt);
   if (!building || building.level < KINDS[kind].needLevel) return { ok: false, reason: 'locked' };
   if (KINDS[kind].max && ownedCount(match, side, kind) >= KINDS[kind].max) return { ok: false, reason: 'max' }; // story 01: one Scorpion a side
@@ -400,7 +414,7 @@ export function spawnSpot(match, building, kind) {
     near[4 * count] = o.x; near[4 * count + 1] = o.z; near[4 * count + 2] = body; near[4 * count + 3] = lane;
     count++;
   };
-  for (const o of match.tanks) if (o.hp > 0) add(o);
+  for (const o of match.tanks) if (o.hp > 0 && !isAir(o.kind)) add(o); // a helicopter is not in the way (issue #265)
   for (const o of match.wrecks) add(o);
   const free = (x, z) => {
     if (!(speedAt(nav, x, z) > 0) || (region && regionAt(nav, x, z) !== region)) return false;
@@ -436,7 +450,7 @@ function makeRoom(match, building) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !t.exit && !t.repair && (!t.path || isSoft(t)) && t.target === null && !t.tow && !t.fetch && !onJob(t) && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !isAir(t.kind) && !t.exit && !t.repair && (!t.path || isSoft(t)) && t.target === null && !t.tow && !t.fetch && !onJob(t) && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -499,6 +513,7 @@ export function stepMatch(match) {
   const from = match.events.length; // this step's events, for the statistics
   updatePower(match); // what was built, cut or lost since the last step (power.js; cheap when nothing was)
   stepBuild(match, spawnSpot, makeRoom);
+  if (match.trial) stepAirbases(match); // issue #265: an Airbase builds its Dragonfly (air.js)
   stepTrees(match); // felled pines that are down open their cells, the tanks waiting for them drive on (trees.js)
   startPlans(match);
   stepJobs(match); // the Mules' jobs: who works on which building now (jobs.js)
@@ -508,15 +523,16 @@ export function stepMatch(match) {
   const fell = (t, o) => fellAt(match, t, o);
   if (match.combat) steerAttacks(match);
   const bodies = [];
-  for (const t of match.tanks) if (t.hp > 0) bodies.push(t);
+  for (const t of match.tanks) if (t.hp > 0 && !isAir(t.kind)) bodies.push(t); // a flying unit is no body on the ground (issue #265)
   const tanks = bodies.length;
   for (const w of match.wrecks) bodies.push(w);
   // The bodies in a grid (issue #132): each tank looks only at those near it. A salvage tank sees no wrecks (salvage.js): the tank view.
   const grid = fillBodyGrid(bodyGrid, bodies, tanks);
   let bi = -1; // t's index in bodies
   for (const t of match.tanks) {
-    if (t.hp > 0) bi++;
+    if (t.hp > 0 && !isAir(t.kind)) bi++;
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
+    if (isAir(t.kind)) { stepAir(match, t); continue; } // it flies (issue #265, air.js)
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (isManual(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing || 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));

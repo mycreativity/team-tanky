@@ -73,14 +73,14 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
   const _c = { state: 'ready', note: '' };
   const shown = { sheet: false, hint: '', bottom: false, dock: false, x: NaN, y: NaN, text: null, tone: null, ok: null, turn: null };
 
-  function buildCards() {
+  function buildCards(trial = false) {
     sheet.textContent = '';
-    cards = Object.keys(STRUCTURES).sort((a, b) => orderOf(a) - orderOf(b) || priceOf(a) - priceOf(b)).map((kind) => { // the HQ, then the design's order
+    cards = Object.keys(STRUCTURES).filter((kind) => trial || !STRUCTURES[kind].trial).sort((a, b) => orderOf(a) - orderOf(b) || priceOf(a) - priceOf(b)).map((kind) => { // the HQ, then the design's order; a kind on trial (the Airbase, #265) only in the sandbox
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'build-card';
       b.dataset.ownCue = '';
-      b.innerHTML = `<span class="tile-picture" aria-hidden="true">${kind === 'hq' ? icon('hq', 34) : `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false">`}</span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price"></span><span class="build-note"></span></span>`;
+      b.innerHTML = `<span class="tile-picture" aria-hidden="true">${kind === 'hq' ? icon('hq', 34) : !STRUCTURE_MODEL[kind] ? `<span class="build-word">${structureName(kind)}</span>` : `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false">`}</span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price"></span><span class="build-note"></span></span>`;
       b.querySelector('.build-picture')?.addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
       describe(b, `structure:${kind}`); // the long-press tooltip (help.js)
@@ -106,9 +106,9 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel, onTu
      * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null),
      * `cost(kind)` its price for this side now. Writes the DOM only on change.
      */
-    update({ open = false, placing = null, hint: wantHint = true, money = 0, live = () => 0, missing = () => null, cost = priceOf, start = false, showHq = false, cableOn = false, buildings = 0, toolLine = '' }) {
-      const key = Object.keys(STRUCTURES).join();
-      if (key !== kindsKey) { kindsKey = key; buildCards(); }
+    update({ trial = false, open = false, placing = null, hint: wantHint = true, money = 0, live = () => 0, missing = () => null, cost = priceOf, start = false, showHq = false, cableOn = false, buildings = 0, toolLine = '' }) {
+      const key = `${Object.keys(STRUCTURES).join()}/${trial}`;
+      if (key !== kindsKey) { kindsKey = key; buildCards(trial); }
       const sheetOn = cards.length > 0 && open && !placing;
       if (sheetOn !== shown.sheet) { shown.sheet = sheetOn; sheet.hidden = !sheetOn; }
       if (sheetOn) for (const c of cards) {

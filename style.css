@@ -40,6 +40,8 @@
   --alert: #f05a44;                         /* losses, the last minute and the live dot, always with words */
   --alert-rgb: 240, 90, 68;
   --warn: #f0a23a;                          /* a health bar under half */
+  --fuel: #f2b233;                         /* a helicopter's fuel bar under its health bar (the Dragonfly trial, issue #265) */
+  --fuel-low-rim: rgba(240, 90, 68, 0.75);  /* its rim when low or empty (--alert at 75 %); the fill is --alert then */
   --paper: #f1ece2;                         /* a sticker's ground: bone */
   /* colour: the two sides. SIDE_COLOR in src/ui/sides.js (tests/sides.test.js); the factions are paused, so the
      team colours below are not wired to anything yet */
@@ -1129,6 +1131,13 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
 #health-bars .health-bar[hidden] { display: none; }
 #health-bars .health-fill { width: 100%; height: 100%; border-radius: var(--radius-bar); background: var(--on-glass); transform-origin: left center; }
 #health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--accent); }
+/* The Dragonfly trial (issue #265): fuel under the health bar, 3 px, amber; red when low (health_bars.js FUEL_LOW). */
+#health-bars .health-fuel { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 3px; border-radius: var(--radius-pill); background: rgba(var(--glass-rgb), 0.8); box-shadow: 0 0 0 1.5px rgba(var(--glass-rgb), 0.8); }
+.tile-picture .build-word { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: var(--weight-label) var(--text-xs)/1.1 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--steel-foot); } /* a trial building with no model yet (issue #265): its name in place of the picture */
+#health-bars .health-fuel[hidden] { display: none; }
+#health-bars .health-fuel i { display: block; width: 100%; height: 100%; border-radius: var(--radius-bar); background: var(--fuel); transform-origin: left center; }
+#health-bars .health-fuel[data-low="true"] { box-shadow: 0 0 0 1.5px var(--fuel-low-rim); } /* low or empty: a red rim, so an empty bar still shows */
+#health-bars .health-fuel[data-low="true"] i { background: var(--alert); }
 #health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: var(--on-glass-dim); transform-origin: left center; }
 /* Ranks (issue #169, ui/health_bars.js): 1-3 chevrons over a unit's bar, the same size near and far; a ranked unit at full
    health shows only them (data-bar="off"). The outer box is the dark edge (a thicker chevron mask, no filter: cheap with 64 slots), the inner one the yellow. */

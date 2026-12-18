@@ -29,6 +29,7 @@ export const STRUCTURE_ROLE = {
   plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings. Its cables carry it; an enemy can cut a cable or destroy the Plant, and what it fed stops. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
   gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire.`,
   rocketTurret: `Rocket turret: long range, hits groups. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  airbase: `Airbase (trial, sandbox only): home of one Dragonfly helicopter, bought here. It refuels it on the pad while it has power (uses ${RULES.power.use}).`,
 };
 const OPTION = {
   auto: 'Automatic: the Mule finds wrecks and tows them home by itself. A building job or a move order stops it; tap again to give orders yourself.',
@@ -36,6 +37,8 @@ const OPTION = {
   repair: () => `Repair: the tank drives to its repair door and is mended there, then stays by the door. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp).`,
   upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
   rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.salvo}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
+  buyAir: () => `Dragonfly (trial): an attack helicopter for this Airbase, ${formatPrice(RULES.cost.dragonfly)}. It flies on fuel and comes back here to refuel; at most ${KINDS.dragonfly.max} a side.`,
+  home: 'Return: the helicopter flies home to its Airbase, lands and refuels. It also turns home by itself when its fuel runs low.',
   deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). Deployed, it fires by itself at the most valuable target it sees within ${RULES.artillery.minRange}-${RULES.artillery.range} m (the red ring is the closest it fires, the outer one its reach); a move order folds it first (${RULES.artillery.foldTime} s).`,
 };
 

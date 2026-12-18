@@ -232,6 +232,7 @@ const queueSize = () => 1 + RULES.build.queueMax; // the current job and those a
 export function orderBuild(match, side, ids, kind, x, z, dir = 0) {
   if (match.result) return { ok: false, reason: 'ended' };
   if (!Object.hasOwn(STRUCTURES, kind) || !RULES.structure[kind] || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
+  if (STRUCTURES[kind].trial && !match.trial) return { ok: false, reason: 'kind' }; // issue #265: the Airbase only in the sandbox
   const need = STRUCTURES[kind].needs;
   if (need && !comes(match, side, need)) return { ok: false, reason: 'locked' };
   if (capUsed(match, side, kind) >= capOf(kind)) return { ok: false, reason: 'cap' };

@@ -59,6 +59,12 @@ export const LIMITS = {
   'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
   'rank.at.1': POS, 'rank.at.2': POS, 'rank.at.3': POS, 'rank.hqValue': NONNEG, 'rank.hit': { min: 0.5, max: 2 }, 'rank.reload': { min: 0.25, max: 2 }, // issue #169
+  // The Dragonfly trial (issue #265, air.js): its gun numbers as a tank's, plus the flying ones.
+  ...Object.fromEntries(Object.entries(GUN_TANK).map(([f, l]) => [`dragonfly.${f}`, l])), 'dragonfly.muzzleHeight': NONNEG,
+  'dragonfly.flySpeed': POS, 'dragonfly.flyHeight': POS, 'dragonfly.climbRate': POS, 'dragonfly.fuel': POS, 'dragonfly.shotFuel': NONNEG, 'dragonfly.refuelTime': POS,
+  'dragonfly.rescueTime': POS, 'dragonfly.rescueReach': NONNEG, 'dragonfly.reserve': NONNEG, 'dragonfly.hoverShare': { min: 0.1, max: 1 }, 'dragonfly.separation': NONNEG,
+  'cost.dragonfly': POS, 'buildTime.dragonfly': { min: 0.5 }, 'vision.dragonfly': NONNEG,
+  'structure.airbase.hp': POS, 'structure.airbase.cost': POS, 'structure.airbase.buildTime': { min: 0.5 }, 'vision.airbase': NONNEG,
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },
 };
 
