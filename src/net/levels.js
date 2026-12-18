@@ -3,15 +3,15 @@
 // row only when there are two or more). The one level is valley_01 (#221, owner, 17 December
 // 2026); island_01 to island_04 left the game (their folders stay in levels/), so any other
 // level a Play, a hello or a stored 'tanky.level' names is not one of them and falls back to
-// DEFAULT_LEVEL, with no error. The first player to tap Play starts the match; the other
-// player, the computer opponent and a takeover of its side play that level (server/lobby.js).
+// DEFAULT_LEVEL, with no error. Today's lobby (server/lobby.js, the battle page alone) starts the
+// match on the level its first player asks for; the journey's battles are on DEFAULT_LEVEL.
 // Pure, no browser or Node APIs.
 //
 // A welcome naming another level than the page shows moves the page there (client.js onLevel;
 // online_game.js reloads with ?level=).
 //
-// The start screen (ui/play_overlay.js, polish task 13) shows one card per level, made from
-// these entries: `title` the level's proper name, `label` its size as a note, `blurb` what it
+// The old start screen showed one card per level (gone with #283: one level, no choice); the
+// entries stay for the battle line of J06 and J07 and for tools: `title` the level's proper name, `label` its size as a note, `blurb` what it
 // means for a match in plain words, and the picture from above at levelPicture(name) (made by
 // tools/level_pictures.mjs, never by the Blender build). A new level is one more entry here,
 // one more picture, and the server's level list (server/main.js loads LEVELS).

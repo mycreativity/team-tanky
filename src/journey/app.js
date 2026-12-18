@@ -11,7 +11,8 @@ import { createLink } from './link.js';
 import { createTrip } from './trip.js';
 import { playHorn } from './horn.js';
 import { createLostConnection } from '../ui/lost_connection.js';
-import { warmSteel } from '../ui/steel.js';
+import { warmSteel, JOURNEY_IMAGES } from '../ui/steel.js';
+import { rankInfo } from './data/ranks.js';
 import { createActions } from './actions.js';
 import { createRouter } from './router.js';
 import { createView } from './view.js';
@@ -213,7 +214,12 @@ async function boot() {
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
-  if (!made) setTimeout(() => { warmScreens(); warmSteel(); }, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
+  if (!made) setTimeout(() => { // J10c's figure: this rank's and the next one's, again when the rank changes
+    warmScreens();
+    const figures = (rank) => (rank ? [rank, rank + 1].flatMap((r) => { const k = rankInfo(r); return [k.figure, k.portrait]; }).map((f) => f.split('/').pop().replace('.webp', '')) : []);
+    warmSteel([...JOURNEY_IMAGES, ...figures(store.get().player?.rank)]);
+    store.on((s) => s.player?.rank ?? 0, (rank) => warmSteel(figures(rank)));
+  }, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
   if (stageShown) await stageShown; // it shows the units
   if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment

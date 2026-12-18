@@ -1,7 +1,7 @@
 // A lost connection in the battle (J08j, #280). The page tries again by itself (net/client.js). A blip is nothing: after SHOW_AFTER_MS without a
 // connection the question "Connection lost" goes up, with the seconds left to come back and a way to the hangar; when the connection returns it goes
 // away by itself and the battle goes on, without a tap. After LIMIT_MS, or with the button, the player goes to the hangar (the journey: J03f says the
-// battle still runs; without the journey the start screen). The seat stays free for the player until the battle ends, so nothing is given up here.
+// battle still runs; on the battle page alone, ?journey=0, the page watches the island). The seat stays free for the player until the battle ends, so nothing is given up here.
 // lostView is pure (Node tests, tests/lost_connection.test.js); createLostConnection is DOM only.
 
 import { plate, dialog } from './steel.js';

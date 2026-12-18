@@ -9,10 +9,10 @@
 //   waiting card are gone (#283). Without the journey (?journey=0, a page for tools) ui/play_overlay.js createLobbyMark
 //   draws nothing: the page watches the island, and ?bot=now takes a seat against the computer ({type: 'playBot'}).
 //   The end screen's [Rematch] sends {type: 'rematch'}.
-// - Level (src/net/levels.js): under [Play] the level choice (Large / Small / Tiny), while
-//   the welcome's `level` is null (nobody has tapped Play). It starts on the island this page
+// - Level (src/net/levels.js): the level a seat asks for (the old start screen's choice, gone
+//   with #283), while the welcome's `level` is null (nobody has asked yet). It starts on the island this page
 //   shows (`levelName`) when that is one of them, else on the device's last choice; a tap
-//   remembers it (localStorage) and [Play] sends it ({type: 'play', level}). When a welcome or
+//   remembers it (localStorage) and a seat sends it ({type: 'play', level}). When a welcome or
 //   full state names another level than this page shows (the first player chose it, or this
 //   player chose another island than the one behind the card), client.js calls onLevel: the
 //   card says "Building the arena…" and the page reloads on that level (?level=, the rest of
@@ -147,7 +147,7 @@ const CLIENT_DEFAULTS = RULES_DEFAULTS; // taken once, before any published diff
  *   preset: the quality preset's name, for the size of the combat effects (combat_view.js FX_SCALE);
  *   levelName: the level folder this page loaded; storage: for the remembered level choice;
  *   moveTo: opens the page on another level (location.replace); audio: the sound (src/audio/engine.js),
- *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view;
+ *   unlocked by the first tap (the journey's, or the map's) and handed the same events as the combat view;
  *   turnView(side | null): the view from behind that side's start, or an onlooker's;
  *   hints: the first-match hints model (ui/hints.js), fed per frame and by taps
  *   cues: the interface cues (src/audio/cues.js): a sound and a haptic for taps, orders, a refusal, point and
@@ -220,9 +220,9 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   let side = null;
   let state = null; // the lobby state of the last welcome
-  let playHeld = held; // the app's live update holds Play (a broken server bundle, or "Updating…"): [Play] greyed and refused
+  let playHeld = held; // the app's live update holds Play (a broken server bundle, or "Updating…"): a seat is refused
   let connected = false;
-  let away = false; // J08j on the old page: the start screen after 60 s without a connection; cleared by the next welcome
+  let away = false; // J08j on the battle page alone (?journey=0): watching after 60 s without a connection; cleared by the next welcome
   let joining = false;
   let rematch = null;
   let result = null;
@@ -234,7 +234,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let settleUntil = 0;
   let focusedSide = null;
   let holdView = keepView; // ?view: no camera move until the first match state has come
-  let choice = isLevel(levelName) ? levelName : readLevelChoice(storage) ?? DEFAULT_LEVEL; // the level [Play] asks for
+  let choice = isLevel(levelName) ? levelName : readLevelChoice(storage) ?? DEFAULT_LEVEL; // the level a seat asks for
   let matchLevel = null; // the welcome's level: the match's, once somebody tapped Play
   let loading = false; // on the way to the match's level
   let endChoice = null; // the end screen's level choice (the next match's level this player asks for)

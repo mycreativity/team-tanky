@@ -45,8 +45,8 @@
 //   Outside 'playing' it is let go after `wakeIdleMs` (3 min) without a welcome or a tap, so a
 //   phone left on the couch on the end screen or on "Waiting…" still turns its screen off;
 //   every welcome (a lobby change, also the other player asking for a rematch) and every
-//   keepAwake() starts that time again. keepAwake() asks for it straight from the [Play] and
-//   [Rematch] taps (user gestures). It is asked for again when the page becomes visible (the
+//   keepAwake() starts that time again. keepAwake() asks for it straight from a tap that seats the
+//   player (a user gesture: the journey's link, or ?journey=0&bot=now). It is asked for again when the page becomes visible (the
 //   browser releases it when the page is hidden), unless the time ran out.
 // The browser APIs are injectable, so the logic has Node tests (tests/client.test.js).
 
@@ -361,7 +361,7 @@ export function connectGame({
     resume,
     /** Drops the socket and opens a new one at once (the page could not use what it was sent: online_view.js applyFull `lost`). */
     reconnect: reconnectNow,
-    /** Asks for the wake lock now (the [Play] or [Rematch] tap), for wakeIdleMs outside 'playing'; the next welcome decides whether it stays. */
+    /** Asks for the wake lock now (a tap that seats the player: a user gesture), for wakeIdleMs outside 'playing'; the next welcome decides whether it stays. */
     keepAwake() { if (!closed) wake(true); },
     close() {
       closed = true;
