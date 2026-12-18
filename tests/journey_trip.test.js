@@ -1,10 +1,11 @@
 // The way from the hangar into a battle and back (#279, src/journey/trip.js), with a made-up link, battle and screens on a clock of its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTrip, AFTER_RESULT_MS, LOST_MS, HORN_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
+import { createTrip, AFTER_RESULT_MS, LOST_MS, HORN_MS, QUEUE_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { ROOKIE } from '../src/journey/debug/states.js';
+import { view as versusView, COMPUTER } from '../src/journey/screens/versus/model.js';
 
 const ME = { name: 'Marten', rank: 1, sticker: 'anchor', camo: 'woodland' }, FOE = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'desert' };
 const found = (id = 'b1') => ({ battle: id, level: 'valley_01', side: 0, me: ME, foe: FOE });
@@ -87,6 +88,52 @@ test('a whole battle: J06, the horn, J07 while the level loads, ready, the count
   assert.deepEqual(w.log.slice(-2), ['park', 'home']);
   assert.equal(w.trip.phase, 'hangar');
   assert.ok(!w.log.some((l) => l.startsWith('J03f')), 'no J03f after a battle that ended');
+});
+
+test('Fight the AI (#283): no J06 and no horn, search.start asks for the computer, J07 at once and says it is the computer; the next Into battle searches for anyone again', async () => {
+  const w = setup();
+  w.trip.search({ vs: 'computer' });
+  assert.deepEqual(w.link.asked[0], { do: 'search.start', args: { vs: 'computer' } });
+  assert.ok(!w.log.includes('J06'), 'no search to pretend');
+  assert.equal(w.store.get().search ?? null, null);
+  w.link.say('found', found());
+  assert.ok(!w.log.includes('horn'));
+  assert.ok(w.log.includes('J07 Kestrel_77'), 'J07 at once');
+  assert.equal(w.trip.battle.vs, 'computer');
+  assert.equal(versusView({ battle: w.trip.battle, player: ROOKIE }).foe.rank, COMPUTER);
+  w.finishLoad(); await tick();
+  w.link.say('room', { state: 'playing' });
+  assert.equal(w.trip.phase, 'battle');
+  w.link.say('result', { id: 'b1', outcome: 'win' });
+  w.pass(AFTER_RESULT_MS);
+  assert.equal(w.trip.phase, 'hangar');
+  w.trip.search();
+  assert.deepEqual(w.link.asked.at(-1), { do: 'search.start', args: { vs: 'any' } });
+  assert.ok(w.log.includes('J06'));
+  w.link.say('found', found('b2'));
+  assert.equal(w.trip.battle.vs, undefined, 'a battle found by Into battle says nothing of who it is (#269)');
+  assert.equal(versusView({ battle: w.trip.battle, player: ROOKIE }).foe.rank, 'Marine'); // rank 4
+});
+
+test('Fight the AI while every place is taken (BATTLE_CAP): after QUEUE_MS J06 shows, with Cancel; a found then goes to J07 without the horn', async () => {
+  const w = setup();
+  w.trip.search({ vs: 'computer' });
+  w.pass(QUEUE_MS - 1);
+  assert.ok(!w.log.includes('J06'), 'not for the moment the server needs');
+  w.pass(1);
+  assert.ok(w.log.includes('J06'), 'waiting for a place: J06 says so');
+  w.link.say('found', found());
+  assert.ok(!w.log.includes('horn'));
+  assert.ok(w.log.includes('J07 Kestrel_77'));
+  assert.equal(w.trip.battle.vs, 'computer');
+  // and Cancel while waiting
+  const v = setup();
+  v.trip.search({ vs: 'computer' });
+  v.pass(QUEUE_MS);
+  v.answer('search', 'cancel');
+  await tick();
+  assert.equal(v.trip.phase, 'hangar');
+  assert.ok(v.asked().includes('search.stop'));
 });
 
 test('a slow page: the room starts before the level is there, the battle comes on screen when it is', async () => {

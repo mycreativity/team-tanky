@@ -11,7 +11,8 @@ import { createLink } from './link.js';
 import { createTrip } from './trip.js';
 import { playHorn } from './horn.js';
 import { createLostConnection } from '../ui/lost_connection.js';
-import { warmSteel } from '../ui/steel.js';
+import { warmSteel, JOURNEY_IMAGES } from '../ui/steel.js';
+import { rankInfo } from './data/ranks.js';
 import { createActions } from './actions.js';
 import { createRouter } from './router.js';
 import { createView } from './view.js';
@@ -190,7 +191,7 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: () => trip?.search(), retry: () => link.retry?.() },
+    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
   router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); });
@@ -207,12 +208,18 @@ async function boot() {
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
-  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', toHangar: () => trip?.done() }); // J09's Continue: the battle goes now, not after the trip's 3 s
+  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', current: () => trip?.battle?.id ?? null, toHangar: () => trip?.done() }); // J09's Continue: the battle goes now, not after the trip's 3 s
   if (window.tankyJourney) window.tankyJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
+  if (!made) setTimeout(() => { // J10c's figure: this rank's and the next one's, again when the rank changes
+    warmScreens();
+    const figures = (rank) => (rank ? [rank, rank + 1].flatMap((r) => { const k = rankInfo(r); return [k.figure, k.portrait]; }).map((f) => f.split('/').pop().replace('.webp', '')) : []);
+    warmSteel([...JOURNEY_IMAGES, ...figures(store.get().player?.rank)]);
+    store.on((s) => s.player?.rank ?? 0, (rank) => warmSteel(figures(rank)));
+  }, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
   if (stageShown) await stageShown; // it shows the units
   if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment
@@ -262,6 +269,15 @@ function makeHost() {
  * The way into a battle and back (trip.js), on this page: J06 over the hangar, the horn and a fade, J07 in the hangar's place, the battle on
  * the same canvas, the hangar again with the unit driving in. Nothing on this way knows whether the other one is the computer (#269).
  */
+/** Every screen's module and style, loaded once in the background: the router opens it from memory later, also while the server is away
+ *  (a restart: the hangar and J09 must still open). Debug screens are left out. */
+function warmScreens() {
+  for (const [route, load] of Object.entries(SCREENS)) {
+    if (route === 'stage' || route === 'unit_texts') continue;
+    load().then(({ default: m }) => (m.css ? style(m.css) : null)).catch(() => {}); // not there now: the router tries again when it is opened
+  }
+}
+
 function makeTrip({ root, store, stage, router, toast }) {
   const fader = h('div', { class: 'j-fade', 'aria-hidden': 'true' });
   root.querySelector('.j-notes').prepend(fader);
@@ -293,7 +309,7 @@ function makeTrip({ root, store, stage, router, toast }) {
       stage.show(turntableUnit(store.get().player, lastOnTurntable()), { by: arrival.afterBattle(calmNow()) }); // the unit drives in (J03d)
     },
     running: (battle) => router.dialog('running', { battle }),
-    closeRunning() { if (top() === 'running') router.back(); },
+    closeRunning() { if (top() === 'running') router.back({ force: true }); }, // J03f keeps a player's back (#283), not ours
     giveUp: () => router.dialog('running', { mode: 'giveup' }).then((yes) => yes === true),
     say: (what) => toast(SAY[what] ?? ERRORS[what] ?? 'That did not work. Try again.'),
     inHangar: () => router.stack.length === 1 && top() === 'hangar',

@@ -174,6 +174,7 @@ export default {
         tabEl.select(v.tab);
         body.dataset.tab = v.tab;
         body.replaceChildren(...(v.tab === 'field' ? field(v) : numbers(v)));
+        fit();
         prevName.textContent = v.prev.name;
         nextName.textContent = v.next.name;
         counter.textContent = `${v.index} of ${v.total}`;
@@ -181,6 +182,14 @@ export default {
       const b = JSON.stringify(v.button);
       if (b !== mainKey) { mainKey = b; main.replaceChildren(mainOf(v)); }
     }
+
+    /** Words that do not fit the panel (a long text of a unit to come, the Mantis's #246) are set tighter, never cut (#283). */
+    function fit() {
+      body.classList.remove('is-tight');
+      if (body.clientHeight > 0 && body.scrollHeight > body.clientHeight + 0.5) body.classList.add('is-tight');
+    }
+    const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null; // a turned phone, the safe edges, the fonts arriving
+    sized?.observe(body);
 
     function angleShown(deg) {
       if (!dragging && !angleTimer) return;
@@ -207,6 +216,7 @@ export default {
       refresh(state) { draw(state); },
       unmount() {
         gone = true;
+        sized?.disconnect();
         for (const f of offs.splice(0)) f();
         clearTimeout(angleTimer); angleTimer = 0;
         if (counting) cancelAnimationFrame(counting.raf);

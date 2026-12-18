@@ -50,14 +50,17 @@ export const lookOf = (battle, own) => {
   return k === null ? null : battle?.looks?.[k] ?? null;
 };
 
+/** The foe's line on J07 in a battle the player chose against the computer (Fight the AI), in place of the rank. */
+export const COMPUTER = 'The computer';
+
 /**
- * `battle` {id, me, foe, level, side?, looks?}: with `looks` the stickers (and camos) are the battle's, so J07 and the battle agree; `count` the seconds of the countdown left (null: none yet, or over). The middle says VS until the countdown,
+ * `battle` {id, me, foe, level, side?, looks?, vs?}: with `looks` the stickers (and camos) are the battle's, so J07 and the battle agree; `count` the seconds of the countdown left (null: none yet, or over). The middle says VS until the countdown,
  * then 3, 2, 1.
  */
 export function view({ battle, player = null, count = null }) {
   return {
     me: side(battle?.me ?? player, true, lookOf(battle, true)),
-    foe: side(battle?.foe, false, lookOf(battle, false)),
+    foe: { ...side(battle?.foe, false, lookOf(battle, false)), ...(battle?.vs === 'computer' ? { rank: COMPUTER } : {}) }, // Fight the AI: the player chose it, so J07 says so (#283)
     line: battleLine(battle?.level).toUpperCase(),
     middle: count === null || count <= 0 ? 'VS' : String(Math.min(3, count)),
     counting: count !== null && count > 0,

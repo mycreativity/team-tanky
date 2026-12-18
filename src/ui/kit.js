@@ -2,8 +2,8 @@
 // and a dark still of the island (assets/ui/kit-light.jpg: the brightest sand; kit-dark.jpg: the darkest forest), for
 // review and for later regressions. Nothing of the game loads.
 //
-// The page is built from the game's own modules wherever one makes the DOM (the match HUD and its end card, the lobby
-// card, the settings sheet, How to play, the buy panel, the build sheet, the options bar, the edge markers, the health
+// The page is built from the game's own modules wherever one makes the DOM (the match HUD and its end card,
+// the settings sheet, How to play, the buy panel, the build sheet, the options bar, the edge markers, the health
 // bars), fed with made-up data, so a change to a module or to its rule in style.css shows here. A component made in
 // index.html or by the page itself (the loading screen, the rotate notice, the hint bubble, the tooltip) is written
 // out again with the same ids and classes. A "stage" is a box of 844 x 390 px (a phone in landscape) that holds what
@@ -17,7 +17,6 @@ import { formatPrice } from './money_format.js';
 import { ICON_NAMES, icon } from './icons.js';
 import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from './sides.js';
 import { createMatchHud } from './match_hud.js';
-import { createPlayOverlay } from './play_overlay.js';
 import { createSettingsSheet } from './settings_sheet.js';
 import { createHowToPlay, makeHintRows } from './how_to_play.js';
 import { createLeaveRow } from './leave_match.js';
@@ -332,45 +331,13 @@ function menus(root) {
   }
 }
 
-// Three made-up islands for the start screen's cards (the game has one today: src/net/levels.js); all show island_03's picture.
+// Three made-up islands for the end card's arena choice (the game has one today: src/net/levels.js); all show island_03's picture.
 const PICTURE = 'assets/levels/island_03.jpg';
 const LEVELS = [
   { name: 'a', label: 'Large', title: 'Longreach', blurb: 'Long drives, room to flank.', picture: PICTURE },
   { name: 'b', label: 'Small', title: 'Twin Coves', blurb: 'Two bays, one ridge between.', picture: PICTURE },
   { name: 'c', label: 'Tiny', title: 'Tableland', blurb: 'Short drives. Three roads meet at the plateau.', picture: PICTURE },
 ];
-
-function lobby(root) {
-  const s = section(root, 'The lobby', 'Every state listed in src/ui/play_overlay.js.');
-  const grid = el('div', 'kit-stages');
-  s.append(grid);
-  let n = 0; // each menu stage shows the next key art of the pool
-  const overlayIn = (box, state) => {
-    const k = n++;
-    const o = createPlayOverlay({ onPlay() {}, onRematch() {}, onHowToPlay() {}, onSettings() {}, rand: () => ((k % 5) + 0.5) / 5 });
-    o.set(state);
-    into(box, o.backdrop, o.element);
-    return o;
-  };
-  const base = { connected: true, levels: LEVELS, choice: 'b' };
-  overlayIn(stage(grid, 'connecting: the menu over the key art, the buttons greyed', 'light'), { ...base, connected: false, state: null });
-  overlayIn(stage(grid, 'idle with three islands: the choice under the level line (the chosen one lit), the two buttons, How to play and Settings', 'dark'), { ...base, state: 'idle' });
-  overlayIn(stage(grid, 'idle with one island (the game today): the level line names it, no choice', 'dark'), { ...base, levels: [LEVELS[2]], choice: 'c', state: 'idle' });
-  overlayIn(stage(grid, 'idle, the arena already chosen by the other player: which island', 'light'), { ...base, state: 'idle', locked: true, matchLevel: 'a' });
-  overlayIn(stage(grid, 'Play tapped: joining', 'dark'), { ...base, state: 'idle', joining: true });
-  overlayIn(stage(grid, 'waiting: the island strip, You VS the empty seat, the sweep never fills', 'light'), { ...base, state: 'waiting', side: 0 });
-  overlayIn(stage(grid, 'loading: moving to the match’s level', 'dark'), { ...base, state: 'idle', loading: true });
-  let box = stage(grid, 'full: a third visitor watches ("On air", the live dot, which island) at the bottom', 'light');
-  overlayIn(box, { ...base, state: 'full', matchLevel: 'b' });
-  box = stage(grid, 'playing, the connection lost: the small banner under the HUD', 'dark');
-  hudIn(box, {});
-  overlayIn(box, { connected: false, state: 'playing', side: 0 });
-  overlayIn(stage(grid, 'ended, without the match HUD: the overlay’s own card (won)', 'light'),
-    { ...base, state: 'ended', side: 0, result: { winner: 0, reason: 'base' }, endChoice: 'b' });
-  overlayIn(stage(grid, 'ended, rematch asked: the button greyed, the choice locked', 'dark'),
-    { ...base, state: 'ended', side: 0, rematch: [true, false], result: { winner: 1, reason: 'damage' }, endChoice: 'c', endLocked: true });
-  delete document.documentElement.dataset.lobby; // the overlay's page-wide mark: style.css hides [Box] and the menus by it
-}
 
 function endCards(root) {
   const s = section(root, 'The end card', 'Win over the victory picture, lose over the defeat picture, draw over the dimmed island, with the reasons and the statistics; the arena choice under [Fight again] online.');
@@ -481,7 +448,7 @@ export async function openKitPage() {
   root.append(el('h1', 'kit-title', 'Team <span class="wordmark-accent">Tanky</span> interface kit'));
   root.append(el('p', 'kit-text', 'Every component of style.css in every state, over the island’s brightest sand and darkest forest. A stage is a phone in landscape: 844 x 390 px. wiki Art-Brand is the source.'));
   document.body.append(root);
-  if (new URLSearchParams(location.search).get('kit') !== 'journey') for (const part of [tokens, icons, buttons, match, menus, lobby, endCards, sheets]) part(root);
+  if (new URLSearchParams(location.search).get('kit') !== 'journey') for (const part of [tokens, icons, buttons, match, menus, endCards, sheets]) part(root);
   await (await import('../journey/ui/kit_page.js')).addJourneyKit(root); // the screens outside the battle (#267); ?kit=journey shows only them
   for (const key of ['tanky.tab.settings', 'tanky.tab.debug', 'tanky.tab.howToPlay']) try { sessionStorage.removeItem(key); } catch { /* none */ } // the kit's tabs are not the player's
   document.activeElement?.blur?.();

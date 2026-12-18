@@ -4,6 +4,18 @@ export function createView({ root, store, stage = null }) {
   let from = null; // what had the focus before the dialog that has just gone
   let last = null; // ... before the screen that has just come on top: show() of that one runs before hide() of this one
   const layer = (kind) => root.querySelector(kind === 'screen' ? '.j-screens' : '.j-over');
+  /** A dialog or sheet on top: everything under it is out of reach (Tab, a screen reader, a tap), the screens, the stage and the battle's
+   *  own interface beside #journey; the page's notices and J08j stay (the list of journey.css's hangar rule). #283 review. */
+  const KEEP = '#journey, #view, #loading, #rotate, #message, #update-notice, #new-version, #android-guide, .bs-lost, script, style, link';
+  let covered = [];
+  function cover(on) {
+    for (const el of covered) el.inert = false;
+    covered = [];
+    if (!on) return;
+    const doc = root.ownerDocument;
+    const under = [root.querySelector('.j-screens'), root.querySelector('.j-stage'), ...(root.parentElement === doc?.body ? [...doc.body.children].filter((el) => !el.matches(KEEP)) : [])];
+    for (const el of under) if (el && !el.inert) { el.inert = true; covered.push(el); }
+  }
   return {
     add(entry) {
       const { el } = entry.screen;
@@ -20,6 +32,7 @@ export function createView({ root, store, stage = null }) {
       if (fresh) entry.screen.refresh?.(store.get());
       if (!isTop) return;
       root.classList.toggle('has-over', entry.kind !== 'screen');
+      cover(entry.kind !== 'screen');
       root.classList.toggle('has-sheet', entry.kind === 'sheet');
       if (entry.kind === 'screen' && entry.module.stage) {
         stage?.frame(entry.module.stage.frame ?? 'hub');
@@ -45,6 +58,7 @@ export function createView({ root, store, stage = null }) {
       if (entry.kind === 'screen') return;
       from = entry.from ?? null; // show() of what is under it gives it back: until then that is inert
       root.classList.remove('has-over', 'has-sheet');
+      cover(false);
     },
   };
 }
