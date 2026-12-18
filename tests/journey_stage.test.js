@@ -7,7 +7,6 @@ import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
 import { PLATE, TABLE, TURN_R, BAYS, toPlate, frameRect, standing, backFor, turnRadius } from '../src/journey/stage/frames.js';
 import { DRIVE, LIFT, driveAt, liftDown, liftUp, runOut, swayAt, ease } from '../src/journey/stage/motion.js';
-import { camoTones, emblemOf, DEFAULT_CAMO } from '../src/journey/stage/look_paint.js';
 
 const root = new URL('../', import.meta.url);
 const file = (p) => new URL(p, root);
@@ -134,9 +133,4 @@ test('the run-out slows a flick to a stop; the flag\'s sway dies out to 0, so dr
   assert.equal(ease(0), 0); assert.equal(ease(1), 1);
 });
 
-test('the look: every camo has three tones, a sticker maps to an emblem or none', () => {
-  const t = camoTones(DEFAULT_CAMO);
-  assert.equal(t.length, 3);
-  assert.deepEqual(camoTones('no such camo'), t);
-  assert.equal(emblemOf('no such sticker'), null);
-});
+// the look's data (tones, the stickers' cells) is src/journey/data/looks.js's since #275: tests/journey_looks.test.js
