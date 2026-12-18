@@ -150,6 +150,8 @@ import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderCo
 import { KINDS } from './kinds.js';
 import { allows } from './loadout.js';
 import { createViperBrain, viperBuy, viperSaw, viperStep } from './bot_viper.js';
+import { createJammerBrain, jammerBuy, jammerSaw, jammerStep } from './bot_jammer.js';
+import { orderBlackout } from './jammer.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, canMake, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { hqSite, pickSite } from './bot_build.js';
@@ -297,6 +299,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   let hqAt = 0, hqMissed = 0; // match time from which it tries to place an HQ while it has none; searches in a row that found no place
   const viper = createViperBrain(); // the Viper's hand-written rules (issue #262, bot_viper.js) until #251
+  const bat = createJammerBrain(); // the Bat's hand-written rules (issue #264, bot_jammer.js) until #251
   let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Bison in sight (story 05)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let everSalvage = false; // a salvage tank of its own has been seen
@@ -426,6 +429,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     // (public, it keeps the tank's id) or a sight of them back in their bay.
     for (const e of seenNow) { lastSeen.set(e.id, e); if (e.kind === 'heavy') heavySeenAt = now; } // a Bison
     viperSaw(viper, seenNow); // the Bisons it has seen: two make it buy Vipers (issue #262)
+    jammerSaw(bat, seenNow); // an enemy Mantis it has seen makes it buy a Bat (issue #264)
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const w of match.wrecks) if (wreckKnown(w, side)) lastSeen.delete(w.id); // an unseen wreck tells nothing (#286)
     for (const t of match.tanks) if (t.side === foe && t.exit && !t.exit.arrived && seesTank(match, side, t)) lastSeen.delete(t.id);
@@ -471,7 +475,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
     }
 
-    const built = baseStep(match, known, now) ?? viperBuy(viper, match, side, match.money[side] - owed(match) - reserve); // (issue #262: a Viper when nothing of the base is due)
+    const built = baseStep(match, known, now) ?? viperBuy(viper, match, side, match.money[side] - owed(match) - reserve) ?? jammerBuy(bat, match, side, match.money[side] - owed(match) - reserve); // (issue #262: a Viper when nothing of the base is due; issue #264: then a Bat)
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : built.type === 'upgradeMule' ? RULES.structure.repairBay.upgradeCost : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
 
@@ -536,6 +540,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     // 2b. The Lynx against a seen Badger (issue #140): it holds outside the Badger's reach and fires from there.
     if (now >= defendUntil) lynxHold(match, fighting, used, now);
     viperStep(viper, match, { geo, mine, seenNow, used, usable, orders, max: MAX_ORDERS }); // 2c. the Vipers to their ambush, the Hares after an enemy one (issue #262)
+    jammerStep(bat, match, { side, geo, mine, seenNow, used, usable, orders, max: MAX_ORDERS }); // 2d. the Bat behind its attack, two units at an enemy ring (issue #264)
 
     // 3. Strike or muster: who goes for the enemy HQ.
     const goalUp = (id) => (id === null ? foeHq.hp > 0 && foeHq.id === null : !!liveStructure(match, id));
@@ -1285,7 +1290,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids)
-      : o.type === 'upgradeMule' ? orderUpgradeMule(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
+      : o.type === 'upgradeMule' ? orderUpgradeMule(match, bot.side, o.ids)
+      : o.type === 'blackout' ? orderBlackout(match, bot.side, o.id, o.x, o.z) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
     stats.why[o.why] = (stats.why[o.why] ?? 0) + 1;
     stats.orders++; stats.orderMs += dt; stats.orderMaxMs = Math.max(stats.orderMaxMs, dt);

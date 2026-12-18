@@ -63,6 +63,14 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
+        if (o.type === 'blackout') { // issue #264: the Bat's charge (bot_jammer.js)
+          const m = { type: 'blackout', id: o.id, x: o.x, z: o.z };
+          assert.deepEqual(parseClientMessage(JSON.stringify(m)), m, `a valid blackout: ${JSON.stringify(o)}`);
+          const t = match.tanks.find((k) => k.id === o.id);
+          assert.ok(t && t.side === bot.side && t.hp > 0 && t.kind === 'jammer' && o.ids[0] === o.id, `blackout of own live Bat ${o.id}`);
+          log.push({ time: match.time, order: o });
+          continue;
+        }
         if (o.type === 'place' || o.type === 'upgrade') { // story 06: the Workshop
           const m = o.type === 'place' ? { type: 'place', kind: o.kind, x: o.x, z: o.z, dir: o.dir } : { type: 'upgrade' };
           assert.deepEqual(parseClientMessage(JSON.stringify(m)), m, `a valid ${o.type}: ${JSON.stringify(o)}`);
