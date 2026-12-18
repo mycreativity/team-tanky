@@ -72,6 +72,20 @@ test('a journey battle: the player\'s saved loadout and a computer loadout fit f
   assert.deepEqual(b.lobby.match.loadouts[seat.side], ['lynx', 'buggy']);
 });
 
+test('a saved loadout that normalises to nothing (a kind the game no longer has) never goes into battle empty: the player\'s own units instead', async (t) => {
+  const env = await setup(t);
+  const a = env.join('Marten');
+  const units = env.players.read(a.id).units.filter((k) => KINDS[k]?.level);
+  env.players.db.prepare('UPDATE players SET loadout = ? WHERE id = ?').run(JSON.stringify(['gone_kind', null, null, null, null, null]), a.id); // as an old row could hold it
+  assert.deepEqual(env.players.read(a.id).loadout[0], 'gone_kind');
+  const id = env.solo(a);
+  const b = env.m.battles.find((x) => x.id === id), side = b.seats.find((s) => s.player === a.id).side;
+  const got = b.lobby.match.loadouts[side];
+  assert.ok(got.length > 0, 'never empty');
+  assert.deepEqual([...got], units.slice(0, LOADOUT_MAX), 'the player\'s own units');
+  assert.deepEqual(last(a, 'full').loadout, [...got]);
+});
+
 test('a hand-made buy outside the loadout is refused \'loadout\' over the wire: nothing paid, nothing queued; one inside is not', async (t) => {
   const env = await setup(t);
   const a = env.join('Marten');

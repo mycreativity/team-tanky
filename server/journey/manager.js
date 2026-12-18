@@ -240,11 +240,20 @@ export function createManager({
     b.emptySince = null;
     looked(b);
   }
-  /** The loadout `seat` brings to battle `b` (see the header), as the match keeps it (normalLoadout). */
+  /**
+   * The loadout `seat` brings to battle `b` (see the header), as the match keeps it (normalLoadout). Never an empty one: a saved loadout that
+   * normalises to [] (only kinds the game no longer has) falls back to the player's own units, then to botLoadout of them (never empty).
+   */
   function loadoutOf(b, seat) {
-    if (seat.player !== null) return normalLoadout(players.read(seat.player)?.loadout ?? []);
+    const seed = seedOf(`${b.id}:${seat.person.name}`);
+    if (seat.player !== null) {
+      const p = players.read(seat.player), saved = normalLoadout(p?.loadout ?? []);
+      if (saved.length) return saved;
+      const own = normalLoadout(p?.units ?? []);
+      return own.length ? own : botLoadout(p?.rank ?? 1, p?.units ?? [], { seed });
+    }
     const rank = seat.person.rank ?? 1;
-    return botLoadout(rank, botUnits(catalog(), rank), { seed: seedOf(`${b.id}:${seat.person.name}`) });
+    return botLoadout(rank, botUnits(catalog(), rank), { seed });
   }
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });
 
