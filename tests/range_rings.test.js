@@ -14,6 +14,7 @@ const { createGroundMarks } = await import('../src/render/tank_view.js');
 test('every unit with a gun gets a max ring at its range, a circle; the salvage truck gets none', () => {
   for (const kind of UNIT_KINDS) {
     const r = rangeRings(kind);
+    if (kind === 'airdefence') { assert.equal(r.max, RULES.airdefence.radius, 'the Mantis rings the circle it guards'); continue; }
     assert.equal(r.max, RULES[kind].range > 0 ? RULES[kind].range : 0, kind);
     assert.equal(r.min, RULES[kind].range > 0 ? RULES[kind].minRange ?? 0 : 0, kind);
     assert.equal(r.foot, false, kind);

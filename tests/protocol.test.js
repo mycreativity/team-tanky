@@ -122,7 +122,7 @@ test('full carries wrecks, craters, shells, stamps, and result', () => {
   assert.equal(full.tanks.length, match.tanks.length);
   assert.deepEqual(full.wrecks, [{ id: 99, side: 1, kind: 'heavy', x: 200.12, z: 130.46, heading: 0.5, turret: 1.5 }]);
   assert.deepEqual(full.craters, [{ x: 210.5, z: 133.25, r: 1.2 }]);
-  assert.deepEqual(full.shells, [{ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5, arc: 0, splash: 0, lob: false }]);
+  assert.deepEqual(full.shells, [{ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5, arc: 0, splash: 0, lob: false, aa: false }]);
   for (const k of ['points', 'capture', 'score']) assert.equal(k in full, false, `full has no ${k}`);
   const snap = decodeSnap(wire(encodeSnap(match, [], 0, 0)));
   assert.deepEqual(full.result, { winner: 0, reason: 'base' });
@@ -234,9 +234,9 @@ test('the removed toggle message is ignored and the tank tuple has repair at ind
   m.tanks = [createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 })];
   m.tanks[0].repair = { phase: 'in', k: 0 };
   const tuple = encodeFull(m, null).tanks[0];
-  assert.equal(tuple.length, 17); // story 01 appended deploy and unfold (0 and 0 for every kind but the Scorpion), Task 9 the serial, #169 the rank
-  assert.deepEqual(tuple[12], [1, 0]);
-  assert.deepEqual(tuple.slice(13), [0, 0, 0, 0]);
+  assert.equal(tuple.length, 18); // story 01 appended deploy and unfold (0 and 0 for every kind but the Scorpion), Task 9 the serial, #169 the rank, #242 upgraded
+  assert.deepEqual(tuple[12], [1, 0, 0, 0, 0]); // #242: phase, k, then the bay's id, the upgrade's share and the upgrade flag
+  assert.deepEqual(tuple.slice(13), [0, 0, 0, 0, 0]);
 });
 
 test('the tank tuple has the serial (Task 9) at 15 and ends with the rank (#169); snap and full decode them, the old fields keep their indices', () => {
@@ -245,7 +245,7 @@ test('the tank tuple has the serial (Task 9) at 15 and ends with the rank (#169)
   m.tanks = [createTank({ id: 4, side: 1, kind: 'heavy', x: 10, z: 20, heading: 0.5, serial: 12 })];
   m.tanks[0].rank = 2;
   const tuple = wire(encodeFull(m, null)).tanks[0];
-  assert.equal(tuple.length, 17);
+  assert.equal(tuple.length, 18);
   assert.equal(tuple[16], 2);
   assert.equal(decodeSnap(wire(encodeSnap(m, [], 0, null))).tanks[0].rank, 2);
   assert.deepEqual(tuple.slice(0, 3), [4, 1, 'heavy']);

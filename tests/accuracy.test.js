@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { RULES, accuracyOf, topSpeedOf } from '../src/sim/rules.js';
-import { UNIT_KINDS } from '../src/sim/kinds.js';
+import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { hitChance } from '../src/sim/combat.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -30,7 +30,7 @@ const near = (x, y, msg) => assert.ok(Math.abs(x - y) < 1e-12, `${msg}: ${x} vs 
 test('every kind starts with today\'s values (no balance change)', () => {
   for (const k of UNIT_KINDS) {
     assert.equal(RULES[k].size, 1, k);
-    if (k !== 'salvage') assert.deepEqual([RULES[k].accuracy, RULES[k].accuracyFalloff, RULES[k].moveFire], [0.95, 0.5, k === 'howitzer' ? 0.5 : 1], k); // the Heron hits half as often while driving (#179)
+    if (k !== 'salvage' && !KINDS[k].antiAir) assert.deepEqual([RULES[k].accuracy, RULES[k].accuracyFalloff, RULES[k].moveFire], [0.95, 0.5, k === 'howitzer' ? 0.5 : 1], k); // the Heron hits half as often while driving (#179)
   }
   const { m, a, b } = duel(20);
   near(hitChance(m, a, b), 0.95 - 0.5 * 20 / RULES.heavy.range, 'today\'s formula');

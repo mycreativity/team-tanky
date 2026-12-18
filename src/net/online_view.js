@@ -200,6 +200,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       const i = wrecks.findIndex((w) => w.id === e.wreck); // picked up: drawn behind its salvage tank now
       if (i >= 0) wrecks.splice(i, 1);
       slides.delete(e.wreck);
+    } else if (e.type === 'intercept') { // a Mantis rocket arrived (issue #246): it is gone, and so is the shell it destroyed
+      shells.delete(e.rocket);
+      if (e.hit) shells.delete(e.shell);
     } else if (e.type === 'wreckMoved') {
       const w = wrecks.find((k) => k.id === e.wreck); // pushed aside (salvage.js, push.js)
       if (w) { w.x = e.x; w.z = e.z; }
@@ -363,7 +366,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
           u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null;
           if (r.jobs) u.jobs = r.jobs; else if ('jobs' in u) delete u.jobs; // a Mule's jobs (issue #236)
           if (r.reload !== undefined) { u.reload = r.reload; u.wait = r.wait ?? null; } else if ('reload' in u) { delete u.reload; delete u.wait; }
-        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.jobs; } // pooled unit: no route keys from an earlier frame
+          if (r.rockets !== undefined) { u.rockets = r.rockets; u.rearm = r.rearm; } else if ('rockets' in u) { delete u.rockets; delete u.rearm; } // a Mantis (issue #246)
+        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.jobs; delete u.rockets; delete u.rearm; } // pooled unit: no route keys from an earlier frame
         const lt = lastTurret.get(u.id);
         if (lt) lt.turret = u.turret; else lastTurret.set(u.id, { turret: u.turret });
       }

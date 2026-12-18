@@ -29,6 +29,9 @@
 // botLoadout for its person's rank, from the units that rank has (given by the ranks up to it, and those for sale it may buy: botUnits),
 // seeded by the battle and the name. The match (createMatch(level, {loadouts})) refuses a buy outside it, and each full state carries the
 // seat's own (protocol.js encodeFull `loadout`).
+// Looks (#275): each side's sticker and camo are fixed at found (so J07 shows what the battle shows, #279), a player's as it is at that moment, the computer's from its person, and the
+// clash rule of #124 (looks.js battleLooks: two camos too alike, side 1 shows another) is applied once, so every full state of the battle
+// (both seats, onlookers, a reconnect) carries the same `looks`.
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -38,6 +41,8 @@ import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf } from '../../src/journey/data/progress.js';
+import { battleLooks, CAMOS, lookMet } from '../../src/journey/data/looks.js';
+import { everHq } from '../../src/sim/structures.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
@@ -79,7 +84,8 @@ export const avatarOf = (name) => 1 + ([...name].reduce((h, c) => (h * 31 + c.ch
 export function numbersOf(match, side) {
   const s = match.stats[side];
   const gone = [...(match.hqs ?? []).filter((h) => h.hp <= 0), ...(match.structures ?? []).filter((b) => b.ruin)].filter((b) => b.side === side);
-  return { damage: Math.round(s.damageDone), destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, buildingsLost: [...new Set(gone.map((b) => b.kind ?? 'hq'))] };
+  return { damage: Math.round(s.damageDone), destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, buildingsLost: [...new Set(gone.map((b) => b.kind ?? 'hq'))],
+    baseDamage: Math.round(match.vitalDamage?.[side] ?? 0), hq: everHq(match, side) }; // what decides on time (src/sim/result.js): its HQ and Workshop's lost hit points, and whether it ever built an HQ
 }
 
 /**
@@ -103,7 +109,7 @@ export function createManager({
   const seatOf = (b, player) => b.seats.find((s) => s.player === player);
   const foeOf = (b, seat) => b.seats[1 - seat.side];
   const running = (player) => { const b = battleOf.get(player); return b?.stage === 'running' ? b : null; };
-  const runningOf = (b, player) => { const s = seatOf(b, player); return { id: b.id, level, side: s.side, foe: foeOf(b, s).person, elapsed: tenth(b.lobby.match.time) }; };
+  const runningOf = (b, player) => { const s = seatOf(b, player); return { id: b.id, level, side: s.side, foe: foeOf(b, s).person, looks: b.looks, elapsed: tenth(b.lobby.match.time) }; };
 
   // --- searching ---
 
@@ -118,13 +124,14 @@ export function createManager({
     const second = b ? seat(b, 1 - side)
       : { player: null, side: 1 - side, person: computers.pick({ rank: a.rank, not: [...battles.values()].flatMap((x) => x.seats.map((s) => s.person.name)) }), readyAt: t + (a.vs === 'computer' ? 0 : botReady(random)) };
     const battle = { id: id24(), stage: 'found', vs: b ? 'person' : a.vs === 'computer' ? 'computer' : 'stand-in', seats: side ? [second, first] : [first, second], foundAt: t, zeroAt: null };
+    battle.looks = battleLooks([0, 1].map((k) => lookOf(battle.seats.find((x) => x.side === k)))); // #275 after the clash rule, fixed at found: J07 (#279) and the battle show the same
     battles.set(battle.id, battle);
     for (const s of humans(battle)) { searches.delete(s.player); battleOf.set(s.player, battle); showFound(battle, s); }
   }
 
   function showFound(b, seat, only = null) {
     for (const conn of only ? [only] : seat.conns) {
-      send(conn, { type: 'found', battle: b.id, level, side: seat.side, me: seat.person, foe: foeOf(b, seat).person });
+      send(conn, { type: 'found', battle: b.id, level, side: seat.side, me: seat.person, foe: foeOf(b, seat).person, looks: b.looks });
       if (b.stage === 'countdown') send(conn, { type: 'countdown', battle: b.id, ms: Math.max(0, Math.round((b.zeroAt - now()) * 1000)) });
     }
   }
@@ -222,10 +229,11 @@ export function createManager({
     const order = humans(b); // side 0 first: the lobby gives the first to play the side that random() says
     const away = new Map(order.map((s) => [s, {}]));
     const loadouts = b.loadouts = [0, 1].map((side) => loadoutOf(b, b.seats.find((s) => s.side === side))); // #271: fixed from here on
+    const looks = b.looks ??= battleLooks([0, 1].map((side) => lookOf(b.seats.find((s) => s.side === side)))); // #275: fixed at found (found() above), after the clash rule
     const enter = (lobby, seat, conn) => { lobby.open(conn); lobby.message(conn, { type: 'hello', token: seat.token, level, profile: profileOf(seat) }); };
     inRoom(b, () => {
       const lobby = b.lobby = createLobby({
-        createMatch: (lvl) => createMatch(lvl, { loadouts }), createBot, now, log, send: roomSend, defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
+        createMatch: (lvl) => Object.assign(createMatch(lvl, { loadouts }), { looks }), createBot, now, log, send: roomSend, defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
         newMatchId: () => b.id, botWait: null, botProfile: bot && profileOf(bot), abandonTime: null, onEnd: (e) => { b.over ??= e; },
         gameLog: (record) => gameLog({ ...record, mode: { person: 'online', 'stand-in': 'auto-bot', computer: 'computer' }[b.vs] }),
       });
@@ -255,11 +263,22 @@ export function createManager({
     const rank = seat.person.rank ?? 1;
     return botLoadout(rank, botUnits(catalog(), rank), { seed });
   }
+  /** The look `seat` brings to battle (#275): a player's own as it is now, the computer's from its person. */
+  function lookOf(seat) {
+    const p = seat?.player != null ? players.read(seat.player) : null;
+    if (p) return { sticker: p.sticker, camo: p.camo, camos: p.camos };
+    const person = seat?.person; // the computer's: what is open at its rank (results.js createComputers)
+    return { sticker: person?.sticker, camo: person?.camo, camos: person ? CAMOS.filter((c) => lookMet(c, { rank: person.rank })).map((c) => c.id) : [] };
+  }
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });
 
   /** Connection `conn` takes (or has) the player's seat. `resume`: its hello's, the stamps it still holds. */
   function seat(b, player, conn, resume = null) {
-    if (rooms.has(conn)) return;
+    const was = rooms.get(conn);
+    if (was) { // already in a room: the page left it while connected (J08j, then Back to battle): the room's welcome and full again, nothing seated twice
+      if (was.battle === b) inRoom(b, (lobby) => { lobby.close(conn); lobby.open(conn); lobby.message(conn, { type: 'hello', token: was.seat.token, level, resume }); }); // a known connection would get its welcome only
+      return;
+    }
     const s = seatOf(b, player);
     s.conns.add(conn);
     rooms.set(conn, { battle: b, seat: s, welcome: null });
@@ -297,7 +316,7 @@ export function createManager({
         const foe = foeOf(b, s);
         entries.push({
           player: s.player, side: s.side, vs: b.vs, rates: b.rates ?? null, conns: [...s.conns],
-          result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
+          result: { id: b.id, outcome: walked?.includes(s.side) ? 'loss' : winner === null ? 'draw' : winner === s.side ? 'win' : 'loss', reason, ...(reason === 'time' && { why: everHq(m, 0) !== everHq(m, 1) ? 'hq' : 'damage' }), seconds: Math.round(m.time), me: numbersOf(m, s.side), foe: { ...foe.person, ...numbersOf(m, foe.side) } },
         });
       }
       b.lobby = null;

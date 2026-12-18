@@ -82,7 +82,8 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.equal(bars.range, Math.round((55 / 95) * 1000) / 1000, 'against the best range but the Scorpion\'s, the Heron 95 m (#179); the Scorpion does not count');
   assert.equal(numbersOf('artillery')[2].bar, 1, 'more than the best direct range: a full bar');
   assert.equal(numbersOf('salvage'), null, 'the Mule has no page');
-  assert.equal(numbersOf('mantis'), null, 'a draft has no numbers yet');
+  const mantis = Object.fromEntries(numbersOf('airdefence').map((r) => [r.id, r.value]));
+  assert.deepEqual([mantis.damage, mantis.range], ['none on the ground', '60 m, in the air'], 'the Mantis (#246) shows no ground damage and its air circle');
   assert.deepEqual(numbersOf('howitzer').map((r) => r.value)[2], '30\u201395 m', 'the Heron (#179): its range from the rules');
   assert.equal(buildingLine({ kind: 'heavy' }), 'Tank Works \u00b7 250K \u00b7 15 s');
   assert.equal(buildingLine({ kind: 'artillery' }), 'Workshop level 2 \u00b7 450K \u00b7 20 s');
@@ -128,18 +129,15 @@ test('the main button in every state', () => {
 });
 
 test('previous and next walk through the overview in its order, round; the tab stays chosen', () => {
-  const table = unitTable([{ kind: 'mantis', name: 'Mantis', level: 'heavy' }]);
-  const s = { ...st(), catalog: { ...CATALOG, prices: { howitzer: 600, heavy: 1000, mantis: 1000 }, ranks: [{ id: 1, units: STARTERS }, { id: 5, units: ['artillery', 'breaker'] }] } };
+  const table = unitTable(); // every unit of the design's row of nine is a kind now (#179, #180, #246)
+  const s = { ...st(), catalog: { ...CATALOG, prices: { howitzer: 600, heavy: 1000, airdefence: 1000 }, ranks: [{ id: 1, units: STARTERS }, { id: 5, units: ['artillery', 'breaker'] }] } };
   const v = view(s, { kind: 'heavy', tab: 'field' }, table);
   assert.equal(`${v.index} of ${v.total}`, '6 of 9');
   assert.deepEqual([v.prev.name, v.next.name], ['Heron', 'Mantis']);
   const last = view(s, { kind: 'artillery' }, table);
   assert.deepEqual([last.index, last.prev.name, last.next.name], [9, 'Rhino', 'Hare']);
-  assert.deepEqual(tap(s, { kind: 'heavy', tab: 'field' }, { step: 1 }, table).local, { kind: 'mantis', tab: 'field' });
+  assert.deepEqual(tap(s, { kind: 'heavy', tab: 'field' }, { step: 1 }, table).local, { kind: 'airdefence', tab: 'field' });
   assert.deepEqual(tap(s, { kind: 'artillery', tab: 'numbers' }, { step: 1 }, table).local.kind, 'buggy');
-  const mantis = view(s, { kind: 'mantis', tab: 'field' }, table);
-  assert.equal(mantis.draft, '#246');
-  assert.equal(mantis.numbers, null);
   const heron = view(s, { kind: 'howitzer', tab: 'field' }, table);
   assert.equal(heron.draft, null, 'the Heron is a kind (#179)');
   assert.match(heron.field[0].text, /up to 95 m/);

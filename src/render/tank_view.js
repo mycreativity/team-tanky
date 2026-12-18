@@ -43,7 +43,18 @@
 //                   the logo colour, a keyline round it, and the plate discarded round the keyline: a decal over
 //                   the face's own camo (the mask under a logo plate is the camo of its place). The logo is one
 //                   uniform set per side (setSideLogo; #124 sets a player's own). The shape tells the sides
-//                   apart for colour-blind players. Wrecks, and no atlas: the plate is discarded
+//                   apart for colour-blind players. Wrecks, and no atlas: the plate is discarded. A plate whose UVs show
+//                   mirrored on screen (the sign of their screen-space derivatives) is read mirrored back, so an emblem never
+//                   reads the wrong way round, on either side of a unit or a flag
+// Looks (#275, setSideLooks; a journey battle's `full.looks`, src/render/battle_looks.js): a side that wears a player's look takes
+//   - its camo's three tones in place of the side's scheme, leaned and floored on the level as the scheme is (camo_tones.js), on the
+//     CAMO_KINDS by their mask; the other kinds and the buildings (whose masks have no camo bands) wear the same tones in a soft
+//     three-tone pattern in their own frame (lookPattern, LOOK_SPLIT: the same 45 / 35 / 20 shares) on their base zone (mask R 0) and on
+//     the grey roof sheets of the buildings (marked metal facing up, LOOK_ROOF_*):
+//     the Mule's load bed and crane, the Hare's number board keep their colours;
+//   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on the logo plates that face up (the roof, the deck)
+//     and on the flags (uStickerAll), and as a one-colour mark in STICKER_INK on the plates on the sides.
+//   Uniforms only, in the one 'tank' program: no draw call and no program more. A side without a look is drawn exactly as before.
 //
 // Pose (tank_pose.js): between the previous and the current sim step by `alpha`, standing on
 // and tilted with the ground under the hull's footprint. The turret is a world angle in the
@@ -117,6 +128,7 @@ import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { isUpgraded, jibRoom } from './mule_pose.js';
 import { buildMule, muleGeometries, muleParts, poseMule, showUpgrade } from './mule_view.js';
 import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries, rigParts, rigShot, rigWreckMoved, stepRig } from './unit_rigs.js';
+import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
@@ -124,9 +136,9 @@ import { UNIT_KINDS } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
-import { EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, resolveLogo } from '../ui/logos.js';
+import { DEFAULT_LOGOS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, KEYLINE_DARK, STICKER_GRID, STICKER_INK, resolveLogo } from '../ui/logos.js';
 import { UNITS, modelName, maskName, matchModelNames, LOD3, DIGITS_NAME, EMBLEMS_NAME } from './model_files.js';
-import { levelCamoTones } from './camo_tones.js';
+import { camoTones, groundTones } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
 import { createSlots, createPack, lodLevel, lodLevels, createCasterSelect } from './tank_instances.js';
 import { TANK_SHADOW_CAP } from './quality.js';
@@ -184,7 +196,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
-const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead)
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, howitzer: { L: 7.94, W: 3.44, H: 1.5, gun: 7.0 }, breaker: { L: 7.7, W: 4.38, H: 1.9, gun: 2.3 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 } }; // the Heron: hull -3.99..3.95 m, barrel tip 6.8 m ahead; the Rhino: hull -4.64..3.06 m, 4.72 m wide over the ram (to 4.6 m ahead)
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3), and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames(lod3 = LOD3) {
@@ -192,7 +204,7 @@ export function tankModelNames(lod3 = LOD3) {
 }
 
 /** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `units/<id>/<id>_lod1_mask` for the kinds with one. */
-const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker'];
+const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence'];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
 }
@@ -357,6 +369,11 @@ function placeholderModel(kind) {
  */
 function tankParts(model, jib = false, kind = null) {
   if (!model) return null;
+  const aa = airDefenceParts(model); // the Mantis (#246): its trailer, launcher, radar and legs are its own pieces, posed by airdefence_view.js
+  if (aa) {
+    const hull = model.parts.find((p) => p.name === 'hull');
+    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], mule: null, aa };
+  }
   const rig = RIG_KINDS.has(kind) ? rigParts(model, kind) : null; // the Heron's and the Rhino's gun, barrel and hull pieces on their own (unit_rigs.js)
   const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, at: new THREE.Vector3().setFromMatrixPosition(p.matrix) })); // the Scorpion's (story 01)
   const find = (n) => model.parts.find((p) => p.name === n);
@@ -468,6 +485,9 @@ const MARK_RANGE = ['0.8', '1.15'];
 const HAZARD_G = ['0.08', '0.17', '0.08'];
 const STENCIL_SHARE = '0.92'; // the numbers' ink over the paint
 const LOGO_EDGE = ['0.35', '0.65']; // the logo's ink over its keyline (R); the plate is kept where G >= 0.5
+const LOOK_SCALE = '0.5'; // the look pattern's patches: about 2 m across
+const LOOK_SPLIT = ['0.483', '0.618']; // where the pattern's noise turns to the second and third tone: 45 / 35 / 20 % of the area (measured)
+const LOOK_ROOF_HIGH = '3.0', LOOK_ROOF_CHROMA = '0.06', LOOK_ROOF_GREY = '0.40'; // a building's roof under a look: metres up in its own frame, how grey (linear), the sheets' own grey (#a9a99a)
 const BARE_STEEL = '0.456, 0.445, 0.402';
 const WEAR_SHARE = '0.5';
 export const MEMORY_LOOK = '0.65'; // view constant: how far a remembered enemy (story 14) goes to a darker grey
@@ -488,6 +508,11 @@ uniform sampler2D uEmblems; // the emblem atlas (emblems.png: R ink, G keyline a
 uniform float uEmblem;      // the side's emblem cell (logos.js EMBLEMS; resolveLogo always gives one)
 uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded (a wreck: vTankPlateOn.x 0)
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
+uniform float uSticker;     // a look's full-colour cell in the stickers' atlas (then uEmblem is its one-colour mark there); -1: none
+uniform float uStickerAll;  // 1: every plate of this material in full colour (a flag), else only those that face up
+uniform float uLookOn;      // 1: the side wears a look
+uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
+uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
 uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
 varying vec2 vTankPlate;
 uniform highp sampler2D uSootMap; // the soot marks (t36): SOOT_MAX texels per row, one row per live tank (tank_view.js)
@@ -512,6 +537,15 @@ float wNoise(vec3 p) {
   return mix(mix(mix(wHash(i), wHash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(wHash(i + vec3(0.0, 1.0, 0.0)), wHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
              mix(mix(wHash(i + vec3(0.0, 0.0, 1.0)), wHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(wHash(i + vec3(0.0, 1.0, 1.0)), wHash(i + 1.0), f.x), f.y), f.z);
 }
+// A look's camo on what has no camo bands (#275): two octaves of noise in the object's own frame (so it moves with it), cut into the three
+// tones at LOOK_SPLIT, with edges one screen pixel wide.
+vec3 lookPattern(vec3 p) {
+  vec3 q = p * ${LOOK_SCALE};
+  float n = wNoise(q) * 0.62 + wNoise(q * 2.13 + 17.0) * 0.38;
+  float w = max(fwidth(n), 1e-4) * 0.75;
+  vec3 c = mix(uLook0, uLook1, smoothstep(${LOOK_SPLIT[0]} - w, ${LOOK_SPLIT[0]} + w, n));
+  return mix(c, uLook2, smoothstep(${LOOK_SPLIT[1]} - w, ${LOOK_SPLIT[1]} + w, n));
+}
 `;
 
 const TANK_LIGHT = /* glsl */ `
@@ -520,6 +554,7 @@ const TANK_LIGHT = /* glsl */ `
   if (tankFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > tankFade) discard;
   vec3 tankN = normalize(vTankN);
   vec3 tankPaint = uPaint;
+  if (uLookOn * uCamoPattern > 0.5) tankPaint = lookPattern(vTankL); // the look's camo where the mask has no bands (#275)
   vec3 tankFlag = uFlag; // the pennant and the base's flag: the side's logo colour
   // The plates' atlas coordinate: x = (digit + fract(u)) / 10 jumps between slots, so the mip level
   // comes from the continuous u (derivatives here, outside every branch).
@@ -558,17 +593,35 @@ const TANK_LIGHT = /* glsl */ `
       // The side's logo, a decal: the emblem's cell (row 0 at the image's top; the texture is flipped on upload), the
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
       if (tankLogoOn < 0.5) discard;
-      vec2 cell = vec2(mod(uEmblem, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(uEmblem / uEmblemGrid.x));
+      bool colour = uSticker >= 0.0 && (vTankN.y > 0.5 || uStickerAll > 0.5); // a look's sticker in full colour on a plate that faces up (roof, deck)
+      float which = colour ? uSticker : uEmblem;
+      vec2 cell = vec2(mod(which, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(which / uEmblemGrid.x));
       // #174: the plate shows the cell inside its empty margin, so the keyline's outer edge meets the plate's edge (the
       // logo as large as the plate allows)
       float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)}; // the cell's empty margin
-      vec2 logoUv = (cell + inset + clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0) * (1.0 - 2.0 * inset)) / uEmblemGrid;
-      vec3 logo = textureGrad(uEmblems, logoUv, emblemDx, emblemDy).rgb;
-      if (logo.g < 0.5) discard;
-      tankPaint = mix(uKeyline, uLogo, smoothstep(${LOGO_EDGE[0]}, ${LOGO_EDGE[1]}, logo.r));
+      vec2 local = clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0);
+      // mirrored on screen: the plate's u runs to the left of its v (the sign of emblemDx x emblemDy, scaled by positive factors only);
+      // the emblem is read the other way round, so it never shows mirrored (#275)
+      if (emblemDx.x * emblemDy.y - emblemDy.x * emblemDx.y < 0.0) local.x = 1.0 - local.x;
+      vec2 logoUv = (cell + inset + local * (1.0 - 2.0 * inset)) / uEmblemGrid;
+      vec4 logo = textureGrad(uEmblems, logoUv, emblemDx, emblemDy);
+      if (colour) {
+        // a look's sticker in full colour (straight alpha, sRGB in a texture read as data): cut at half alpha
+        if (logo.a < 0.5) discard;
+        tankPaint = mix(logo.rgb / 12.92, pow((logo.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, logo.rgb));
+      } else {
+        if (logo.g < 0.5) discard;
+        tankPaint = mix(uKeyline, uLogo, smoothstep(${LOGO_EDGE[0]}, ${LOGO_EDGE[1]}, logo.r));
+      }
     }
   }
   diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (tankFlag - 1.0);
+  // a look on the buildings' roofs (#275): marked metal that faces up, high up and in plain grey (the roof sheets; not a yellow crane,
+  // not the concrete foot) takes the look's pattern, its own shading kept by its brightness against LOOK_ROOF_GREY
+  if (uLookOn * uCamoPattern > 0.5 && vTankMarked > 0.5 && tankN.y > 0.25 && vTankL.y > ${LOOK_ROOF_HIGH}) {
+    vec3 own = diffuseColor.rgb;
+    if (max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b)) < ${LOOK_ROOF_CHROMA}) diffuseColor.rgb = tankPaint * min(dot(own, vec3(0.2126, 0.7152, 0.0722)) / ${LOOK_ROOF_GREY}, 1.25);
+  }
   if (vTankMarked > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb * markedG, vec3(${BARE_STEEL}), markedWear);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   if (vTankPlateOn.y >= 0.0) {
@@ -617,12 +670,19 @@ const TANK_LIGHT = /* glsl */ `
 
 // The side's logo (uEmblem, uLogo, uKeyline, and uFlag: the pennant and the base's flag in the logo colour): one uniform
 // set per side, shared by every material of that side, so setSideLogo reaches the materials already made.
+// Also the atlas the side's plates read (the emblems, or the stickers' while the side wears a look) and a look's full-colour cell.
 const LOGO_UNIFORMS = SIDES.map((s) => ({
   uEmblem: { value: s.logo.emblem },
   uLogo: { value: new THREE.Color(s.logo.colour.hex) },
   uKeyline: { value: new THREE.Color(s.logo.colour.keyline) },
   uFlag: { value: new THREE.Color(s.logo.colour.hex) },
+  uEmblems: { value: null },
+  uEmblemGrid: { value: new THREE.Vector2(...EMBLEM_GRID) },
+  uSticker: { value: -1 },
 }));
+/** 1 while the side wears a look (#275): the pattern of the kinds without camo bands and of the buildings. */
+const LOOK_ON = SIDES.map(() => ({ value: 0 }));
+const NO_LOOK = { value: 0 }; // a side that is neither 0 nor 1
 
 /**
  * Sets side `side`'s logo, {emblem, colour} as logos.js ids (a player's profile, issue #124; an unknown id falls back to
@@ -659,6 +719,57 @@ export function setCamoTones(tones) {
   });
 }
 
+// The looks (#275): module state, as the camo tones and the logos are. `ground`: the level's (camo_tones.js groundTones, from the last
+// createTankView's claim); `atlas`: the emblems' (the first material given one) and the stickers' (setSideLooks).
+const looks = { sides: [null, null], ground: null, emblems: null, stickers: null, wore: [false, false] };
+
+/** The emblem atlas (loadTankEmblems) for the sides without a look; the first one given counts (createTankMaterial, structure_view.js). */
+export function setBaseEmblems(texture) {
+  if (!texture || looks.emblems) return;
+  looks.emblems = texture;
+  applyLogos();
+}
+
+/**
+ * The sides' looks, by side: [{tones: [base, second, third] (sRGB hex), colour, mono} | null, ...] (`colour` and `mono` the sticker's
+ * cells in the stickers' atlas, src/journey/data/looks.js stickerCells), and that atlas (`stickers`, a texture read as data; undefined
+ * keeps the one given before, null: not loaded yet, the plates keep the side's emblem meanwhile). null: no looks, every side as before.
+ */
+export function setSideLooks(list, stickers) {
+  looks.sides = [0, 1].map((side) => list?.[side] ?? null);
+  if (stickers !== undefined) looks.stickers = stickers;
+  applyLooks();
+}
+
+/** What the sides wear now: {on: [bool, bool], sticker: [cell, cell]} (tests, the debug hooks). */
+export const sideLooks = () => ({ on: LOOK_ON.map((u) => u.value === 1), sticker: LOGO_UNIFORMS.map((u) => u.uSticker.value) });
+
+function applyLooks() {
+  setCamoTones(camoTones(looks.ground, SIDES.map((s, side) => (looks.sides[side] ? { camo: looks.sides[side].tones } : s))));
+  applyLogos();
+}
+function applyLogos() {
+  LOGO_UNIFORMS.forEach((u, side) => {
+    const look = looks.sides[side];
+    LOOK_ON[side].value = look ? 1 : 0;
+    if (look && looks.stickers) {
+      u.uEmblems.value = looks.stickers;
+      u.uEmblemGrid.value.set(...STICKER_GRID);
+      u.uEmblem.value = look.mono;
+      u.uSticker.value = look.colour;
+      u.uLogo.value.set(STICKER_INK);
+      u.uKeyline.value.set(KEYLINE_DARK);
+      looks.wore[side] = true;
+    } else {
+      if (looks.wore[side]) setSideLogo(side, DEFAULT_LOGOS[side]); // back to the side's own (a logo set by setSideLogo stays otherwise)
+      looks.wore[side] = false;
+      u.uEmblems.value = looks.emblems;
+      u.uEmblemGrid.value.set(...EMBLEM_GRID);
+      u.uSticker.value = -1;
+    }
+  });
+}
+
 /**
  * One tank's (or a building's) material: vertex colours, the props' light, the paint of unit kind `kind` for side
  * `side` (sides.js paintOf; kind null: a building; THREE.Color converts the sRGB hex to linear), its own bake and mud
@@ -673,6 +784,8 @@ export function setCamoTones(tones) {
 export function createTankMaterial(shared, side = 0, mask = null, digits = null, { kind = null, emblems = null, sootMap = null } = {}) {
   const colours = paintOf(kind, side);
   const logo = LOGO_UNIFORMS[side] ?? LOGO_UNIFORMS[0];
+  setBaseEmblems(emblems);
+  const camoOfSide = CAMO_UNIFORMS[side] ?? CAMO_UNIFORMS[0];
   const tones = colours.camo ? CAMO_UNIFORMS[side] ?? CAMO_UNIFORMS[0] : {
     uPaint: { value: new THREE.Color(colours.paint) },
     uCamo1: { value: new THREE.Color(colours.tones[0]) },
@@ -684,10 +797,17 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uHasMask: { value: mask ? 1 : 0 },
     uDigits: { value: digits },
     uNumber: { value: -1 }, // buildTank: plateNumber(unit)
-    uEmblems: { value: emblems },
+    uEmblems: logo.uEmblems, // the side's: the emblems, or the stickers' while it wears a look
     uLogoOn: { value: emblems ? 1 : 0 }, // buildTank: 0 on a wreck
-    uEmblemGrid: { value: new THREE.Vector2(...EMBLEM_GRID) },
+    uEmblemGrid: logo.uEmblemGrid,
     uEmblem: logo.uEmblem,
+    uSticker: logo.uSticker,
+    uStickerAll: { value: 0 }, // a flag's material: 1 (structure_view.js)
+    uLookOn: LOOK_ON[side] ?? NO_LOOK,
+    uCamoPattern: { value: colours.camo ? 0 : 1 },
+    uLook0: camoOfSide.uPaint,
+    uLook1: camoOfSide.uCamo1,
+    uLook2: camoOfSide.uCamo2,
     uLogo: logo.uLogo,
     uKeyline: logo.uKeyline,
     uStencil: { value: new THREE.Color(STENCIL) },
@@ -1123,7 +1243,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
   const shared = lightUniforms(level);
-  const claim = () => setCamoTones(levelCamoTones(level, groundColorsOf(level))); // Task 12b: this level's camo tones, for every material
+  const claim = () => { looks.ground = groundTones(level, groundColorsOf(level)); applyLooks(); }; // Task 12b: this level's camo tones, for every material (and the sides' looks, #275)
   claim();
   const shadows = stage.shadows !== 'off';
   const outline = opts.outline ?? shadows;
@@ -1308,6 +1428,7 @@ export function createTankView(stage, level, models, opts = {}) {
     for (const l of parts.legs ?? []) list.push(l.geometry);
     if (parts.mule) list.push(...muleGeometries(parts.mule));
     if (parts.rig) list.push(...rigGeometries(parts.rig));
+    if (parts.aa) list.push(...airDefenceGeometries(parts.aa));
     return list;
   }
   /** The material and pools of a kit's kind, side and look (made once). */
@@ -1405,7 +1526,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const pivots = [];
     const meshes = [];
     const levels = [];
-    const jibs = [], hooks = [], pods = [], legs = [], mules = [], rigs = [];
+    const jibs = [], hooks = [], pods = [], legs = [], mules = [], rigs = [], aa = [];
     for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
@@ -1439,6 +1560,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       if (parts.mule) mules.push(buildMule(parts.mule, hull, top, nodes, hiddenMaterial));
       if (parts.rig) rigs.push(buildRig(parts.rig, hull, top, nodes, hiddenMaterial));
+      if (parts.aa) aa.push(buildAirDefence(parts.aa, hull, nodes, hiddenMaterial));
       meshes.push(...nodes);
       if (top) pivots.push(top);
       lod.add(hull);
@@ -1457,7 +1579,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, mules, rigs, rig: rigs.length && !burnt ? createRigState() : null, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, mules, rigs, rig: rigs.length && !burnt ? createRigState() : null, aa, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
@@ -1531,6 +1653,7 @@ export function createTankView(stage, level, models, opts = {}) {
         if (stepRig(t.rig, t.kind, u, speed, -(pose.turret - pose.heading), dt, wall)) rigging = true;
         poseRigs(t.rigs, t.kind, t.rig);
       }
+      if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       if (t.mules.length && !t.mulePose.rest) {
         working = true;
@@ -1557,7 +1680,7 @@ export function createTankView(stage, level, models, opts = {}) {
           t.lod.updateMatrixWorld(true);
           t.hook.getWorldPosition(_hook);
           t.lod.worldToLocal(_hl.copy(_hook));
-          const top = t.pivots[0].position, reach = Math.hypot(_hl.x - top.x, _hl.z - top.z);
+          const top = (t.pivots[0] ?? t.meshes[0]).position, reach = Math.hypot(_hl.x - top.x, _hl.z - top.z);
           t.lod.localToWorld(_hr.set(top.x - reach, _hl.y, top.z));
           const k = lifting ? tp.lift : 1;
           w.x += (_hook.x - _hr.x) * k; w.z += (_hook.z - _hr.z) * k;
@@ -1614,7 +1737,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (!t) return;
     if (!(dx || dz)) { const a = rand() * 2 * Math.PI; dx = Math.cos(a); dz = Math.sin(a); } // a hidden shooter's hit carries no way (vision.js maskEvent, #167): any side
     t.lod.updateMatrixWorld(true);
-    const hull = t.meshes[0], top = t.pivots[0];
+    const hull = t.meshes[0], top = t.pivots[0] ?? hull; // the Mantis has no turret pivot (airdefence_view.js)
     const onTop = rand() < 0.4;
     const part = onTop ? top : hull;
     // Direction of travel and the centre in the part's frame (the shell is aimed at the hull's centre).
@@ -1647,7 +1770,8 @@ export function createTankView(stage, level, models, opts = {}) {
       if (e.type === 'hit' && e.damage > 0 && e.id > 0) scorch(e.id, e.x, e.y, e.z, e.dx, e.dz);
       else if (e.type === 'shot') {
         const t = tanks.get(e.id);
-        if (t?.rig) { rigShot(t.rig, e, now); recoilUntil = Math.max(recoilUntil, now + 0.1); } // its own recoil (stepRig keeps the view busy)
+        if (e.aa) { if (t) { t.aaShotAt = now; recoilUntil = Math.max(recoilUntil, t.aaShotAt + AA_KICK_TIME); } } // a Mantis launch (#246): the launcher kicks (airdefence_pose.js KICK)
+        else if (t?.rig) { rigShot(t.rig, e, now); recoilUntil = Math.max(recoilUntil, now + 0.1); } // its own recoil (stepRig keeps the view busy)
         else if (t && e.lob) { t.shotAt = now; recoilUntil = t.shotAt + RECOIL_DIP.time; }
       } else if ((e.type === 'wreckMoved' || e.type === 'felled')) {
         for (const t of tanks.values()) {

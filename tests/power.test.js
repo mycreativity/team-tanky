@@ -25,12 +25,12 @@ const of = (m, kind, side = 0) => m.structures.filter((s) => s.kind === kind && 
 const mule = (m, side = 0) => m.tanks.find((t) => t.side === side && t.kind === 'salvage');
 const ended = (ev) => ev.filter((e) => e.type === 'jobEnded');
 
-/** A sandbox match, side 0 with a Mule and a finished HQ, `money`; no scrap. */
+/** A sandbox match, side 0 with a Mule (upgraded: it may build the turrets these tests use, issue #242) and a finished HQ, `money`; no scrap. */
 function based(money = 5e6) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 3, scrap: false });
   put(m, 'hq', -16, 0);
   m.money = [money, money];
-  m.tanks.forEach((t) => { t.auto = false; });
+  m.tanks.forEach((t) => { t.auto = false; if (t.kind === 'salvage') t.upgraded = true; });
   return m;
 }
 /** A finished building, joined to nothing. */
@@ -181,6 +181,7 @@ test('the way goes round a hill that cannot be driven', () => {
   const m = createMatch(lv, buildNavGrid(lv), { mode: 'sandbox', seed: 3, scrap: false });
   m.money = [5e6, 5e6];
   giveBuilding(m, 0, 'hq', ...at(-16), 0);
+  for (const t of m.tanks) if (t.kind === 'salvage') t.upgraded = true; // issue #242: only an upgraded Mule builds a turret
   orderBuild(m, 0, null, 'gunTurret', ...at(100, 0));
   until(m, () => of(m, 'gunTurret').length, 90);
   const c = m.cables[0];

@@ -191,6 +191,7 @@ test('a Mule builds behind a cut cable, the player reconnects: power, cables and
   const env = online(), { m } = env, token = env.last(env.a, 'welcome').token;
   const hq = put(m, 'hq', b0.x - 16, b0.z), mule = m.tanks.find((t) => t.side === 0);
   mule.auto = false;
+  mule.upgraded = true; // only an upgraded Mule builds a turret (#242)
   env.say(env.a, { type: 'place', kind: 'workshop', x: b0.x + 50, z: b0.z, dir: 0 });
   env.until(() => m.structures.some((s) => s.kind === 'workshop' && s.built > 0.2 && s.built < 0.6));
   const ws = m.structures.find((s) => s.kind === 'workshop'), c = m.cables[0];

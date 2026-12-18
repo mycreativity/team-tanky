@@ -54,7 +54,7 @@ const TANK = {
   stealth: 'Factor on the enemy\'s vision radius at which this unit is seen (1 = as before, 0.8 = only within 80 % of a viewer\'s sight, 1.2 = from 20 % further). Lower: a scout that sees before it is seen, an ambusher; 0: never seen unless revealed by firing.',
   push: 'Strength for pushing wrecks aside. Below a wreck\'s weight it stays put; from 1 time: at half speed; from 2 times: hardly any delay. At 2 times the heaviest wreck of all, routes go straight through wrecks. 0: it moves nothing.',
   weight: 'What its own wreck weighs against the push strength of the unit that comes by. Higher: only heavy units get its wreck out of the way, so it is a better road block.',
-  repairRate: 'Hit points this tank gets back every second inside the repair door (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
+  repairRate: 'Hit points this unit gets back every second on a powered repair bay (paid per hp, see repair.costShare). Each kind has its own value; repair.rate is only the default for a kind without one. Higher: back in the fight sooner.',
 };
 const SALVAGE = {
   hp: `Health of the ${U.salvage}, in hit points. Higher: it survives enemy fire longer on its trips to wrecks.`,
@@ -275,7 +275,7 @@ const E = {
   buildQueueMax: 'Units a building (the HQ, the Workshop, the Tank Works) may have in its build queue (the one being built plus those waiting). Higher: more can be queued ahead; lower: buying must be paced.',
   doorTime: 'Seconds the garage door takes to open, and again to close. Higher: a longer wait before each unit rolls out; lower: quicker exits.',
   exitSpeed: 'Speed in m/s at which a finished unit rolls out of the bay across the apron. Higher: units clear the door sooner; lower: a longer traffic jam.',
-  'repair.rate': 'Hit points a tank gets back every second inside the repair door (paid per hp, see repair.costShare). Only the default: each kind has its own repairRate, which wins. Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
+  'repair.rate': 'Hit points a unit gets back every second on a powered repair bay (paid per hp, see repair.costShare). Only the default: each kind has its own repairRate, which wins. Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
   'repair.costShare': 'Share of a unit\'s price that a repair from nothing to full costs, paid per hp (0.65: a full Bison repair costs 162K of 250K). Higher: repairs cost more; 0: free. Max 0.95.',
   'bot.easy': 'Sampling temperature of the easy computer player (its learned choices, ai/rts_bot.onnx). Higher: more random, weaker play; lower: closer to the model\'s best choice.',
   'bot.normal': 'Sampling temperature of the normal computer player (the default). Higher: more random; lower: more like its best choice.',
@@ -311,7 +311,29 @@ const victims = (a) => (a === 'building' ? 'every building' : who((k) => KINDS[k
 for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit and by splash. Above 1: strong against it; below 1: weak (shown in the tooltips and How to play).`;
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
-const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER }; // per-kind overrides of the tank lines
+// The Mantis (issue #246, src/sim/airdefence.js): no gun; deployed, it shoots enemy shells and rockets out of the air.
+const AIRDEF = {
+  hp: `Health of the ${U.airdefence}. Light armour: it must stand behind the line it protects.`,
+  range: `Not used: the ${U.airdefence} has no gun; its reach is radius.`,
+  damage: `Not used: the ${U.airdefence} does no damage; it stops shells.`,
+  reload: `Not used: the ${U.airdefence} reloads with rearm.`,
+  shellSpeed: `Not used: its interceptor rockets fly at aaSpeed.`,
+  crater: 'Not used: an interceptor digs no crater.',
+  muzzleForward: 'Metres in front of (or, below 0, behind) the middle of the body where its interceptors leave. Looks only.',
+  muzzleHeight: 'Metres above the ground where its interceptors leave. Looks only.',
+  turretRate: 'Radians a second the launcher turns towards a shell. Looks only.',
+  deployTime: `Seconds the ${U.airdefence} takes to plant its jacks and raise the launcher before it protects. Higher: slower to cover a new spot.`,
+  foldTime: 'Seconds it takes to fold back before it can drive. Higher: harder to move with the front.',
+  revealTime: `Seconds the enemy sees the ${U.airdefence} after each launch, wherever it stands. 0: it stays hidden in the fog.`,
+  radius: `Metres round a deployed ${U.airdefence} where it stops arcing enemy shells and rockets (Scorpion, Beetle, Hornet, base defence). Higher: one covers more of a base or a line.`,
+  rockets: 'Interceptor rockets it holds. Each shot uses one. Higher: it stops more of a big volley.',
+  rearm: 'Seconds to load one rocket again while it stands deployed. Higher: a second volley soon after the first gets through.',
+  hitChance: 'Chance that one interceptor destroys the shell it is fired at (a miss may be tried again). Owner: about half of a two-rocket volley stopped.',
+  aaSpeed: 'Speed of an interceptor in m/s. Higher: it reaches shells further out and sooner.',
+  launchGap: 'Seconds between two of its launches. Higher: fewer shells stopped out of one volley.',
+  retryTime: 'After a miss, the least flight time in seconds a shell must have left to be fired at again. Higher: fewer second tries.',
+};
+const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -338,6 +360,19 @@ const AIR = {
   separation: 'Metres two flying helicopters keep apart. Higher: they spread wider.',
 };
 for (const k of Object.keys(RULES.dragonfly)) EXPLAIN[`dragonfly.${k}`] = AIR[k] || TANK[k];
+Object.assign(EXPLAIN, {
+  'cost.airdefence': `Price of a ${U.airdefence} (Workshop at level 2). Higher: fewer shields against artillery.`,
+  'buildTime.airdefence': `Seconds the Workshop needs to build one ${U.airdefence}. Higher: it arrives later.`,
+  'vision.airdefence': `Metres round a ${U.airdefence} that its side sees. It does not need to see a shell to stop it.`,
+  'structure.repairBay.hp': 'Health of a repair bay. Its ruin blocks the ground like every other ruin. Higher: repairs are harder to take away.',
+  'structure.repairBay.cost': 'Price of a repair bay, built by a Mule. Higher: repairs come later.',
+  'structure.repairBay.buildTime': 'Seconds a Mule works on a repair bay. Higher: a longer window to raid it.',
+  'structure.repairBay.upgradeCost': 'Price of the Mule upgrade on a repair bay (only an upgraded Mule builds turrets). Higher: turrets come later.',
+  'structure.repairBay.upgradeTime': 'Seconds of powered work on a repair bay to upgrade one Mule. Higher: turrets come later.',
+  'structure.repairBay.dragTime': 'Seconds the welding arms need to drag a wreck out of the bay\'s lane. Higher: a wreck blocks repairs longer.',
+  'structure.repairBay.ruinHeight': 'Metres the ruin of a repair bay stands high: lower shots are stopped by it, higher ones pass over. Matches the model.',
+  'vision.repairBay': 'Metres round a finished repair bay that its side sees. Higher: it doubles as a watch post.',
+});
 Object.assign(EXPLAIN, {
   'cost.dragonfly': `Price of a ${U.dragonfly} (trial, sandbox only), bought at a free Airbase. Higher: a dearer strike.`,
   'buildTime.dragonfly': `Seconds an Airbase with power needs to build its ${U.dragonfly}. Higher: it arrives later.`,

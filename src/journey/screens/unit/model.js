@@ -58,6 +58,10 @@ export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
     speed: [`${Math.round(speed)} km/h`, share(speed, best((k) => kmh(rules, k)))],
     sight: [`${figure(sight)} m`, share(sight, best((k) => rules.vision?.[k] ?? 0))],
   };
+  if (kinds[kind].antiAir) { // the Mantis (#246): no damage on the ground; its range is the circle it guards in the air
+    values.damage = ['none on the ground', 0];
+    values.range = [`${figure(r.radius)} m, in the air`, share(r.radius, direct)];
+  }
   return ROWS.map((id) => ({ id, name: ROW_NAMES[id], value: values[id][0], bar: Math.round(values[id][1] * 1000) / 1000 }));
 }
 

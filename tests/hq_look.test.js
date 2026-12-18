@@ -83,7 +83,7 @@ test('base view: the doors hang where doors.js has them, once, and roll up; a ru
     for (let k = 0; k < 60; k++) view.update([b], 0.1, new Map([[b.id, open]]));
     assert.ok(list[0].scale.y < 0.1, `${d.name} rolls up`);
   }
-  assert.equal(meshesOf(view, 'opening_repair').length, 1);
+  assert.equal(meshesOf(view, 'opening_repair').length, 0, 'no repair door since #242 (the repair bay): no hole in the wall');
   view.update([{ ...b, ruin: true, hp: 0 }], 0.1);
   for (const n of ['door_build', 'door_repair', 'opening_repair', 'flag', 'lights']) assert.ok(meshesOf(view, n).every((m) => !m.visible), n);
 });

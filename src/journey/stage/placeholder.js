@@ -4,7 +4,7 @@
 //   show(kind, {by: 'stand' | 'drive' | 'lift', lod0})   Promise 'done' | 'replaced' | 'missing'. Never throws
 //   skip()                          ends a drive-in or a lift now
 //   turnable(el, {onAngle(deg)})    drag on `el` turns the unit; returns off()
-//   setAngle(deg), setLook({sticker, camo}), setParked([kind]), setFlag(on)
+//   setAngle(deg), setLook({sticker, camo}), setParked([kind]), setFlag(on), preloadStickers([id])
 //   frame('hub' | 'unit' | 'look' | 'first' | 'dim')     where the unit stands in the picture, or the hangar dimmed
 //   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle', fn), kind, busy
 
@@ -29,7 +29,8 @@ export function createStage({ root, pictureOf = () => null }) {
       return src ? 'done' : 'missing';
     },
     skip() {}, turnable: () => () => {}, setAngle() {}, setParked() {},
-    setLook({ sticker: id } = {}) { const file = stickerOf(id)?.file; sticker.hidden = !file; if (file) sticker.src = `assets/ui/journey/${file}`; },
+    setLook({ sticker: id } = {}) { if (id === undefined) return; const file = stickerOf(id)?.file; sticker.hidden = !file; if (file) sticker.src = `assets/ui/journey/${file}`; }, // a camo alone leaves the flag
+    preloadStickers() {},
     setFlag(on) { flag.hidden = !on; },
     frame(name) { el.dataset.frame = name; },
     preload() {}, quiet() {}, suspend() { el.hidden = true; }, resume() { el.hidden = false; },

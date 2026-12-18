@@ -37,10 +37,10 @@ test('the defaults: the ladder of the wiki, the Bison for parts, the Scorpion at
   assert.deepEqual(PROGRESS.ranks.map((r) => r.points), [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000]);
   assert.deepEqual(PROGRESS.ranks[0].units, ['buggy', 'mortar', 'lynx', 'light']);
   assert.deepEqual(PROGRESS.ranks[4].units, ['artillery', 'breaker']);
-  assert.deepEqual(PROGRESS.prices, { heavy: 1000, howitzer: 600, mantis: 1000 });
+  assert.deepEqual(PROGRESS.prices, { heavy: 1000, howitzer: 600, airdefence: 1000 });
   assert.deepEqual(PROGRESS.rewards, { win: 20, draw: 10, rpPer: 900, partsPer: 30 });
   const c = catalogOf();
-  assert.deepEqual([c.prices, c.opens, c.ranks[4].units], [{ heavy: 1000, howitzer: 600 }, { heavy: 1, howitzer: 1 }, ['artillery', 'breaker']], 'the Heron and the Rhino are kinds (#179, #180); the Mantis waits until it is one');
+  assert.deepEqual([c.prices, c.opens, c.ranks[4].units], [{ heavy: 1000, howitzer: 600, airdefence: 1000 }, { heavy: 1, howitzer: 1, airdefence: 1 }, ['artillery', 'breaker']], 'the Heron and the Rhino (#179, #180) and the Mantis (#246) are kinds');
 });
 
 test('a diff of the numbers: whole numbers in their limits, the ladder rises, unknown parts refused', () => {
@@ -398,7 +398,7 @@ test('the real server: /admin/api/progress publishes with the token, kept on dis
   const ok = await request(server.port, 'POST', '/admin/api/progress', { diff: { opens: { artillery: 1 }, prices: { artillery: 1000 } }, note: 'a Scorpion for parts' }, ADMIN);
   assert.equal(ok.status, 200);
   const pushed = await b.next((m) => m.type === 'catalog');
-  assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 1000, howitzer: 600, artillery: 1000 }]);
+  assert.deepEqual([pushed.catalog.rev, pushed.catalog.prices], [2, { heavy: 1000, howitzer: 600, artillery: 1000, airdefence: 1000 }]);
   assert.equal((await request(server.port, 'GET', '/admin/api/progress')).json.current.note, 'a Scorpion for parts');
   assert.ok(logs.some((l) => /^progress published: version 1 at \S+ from 127\.0\.0\.1: .*artillery.*a Scorpion for parts/.test(l)), logs.join('\n'));
   assert.ok(!logs.join('\n').includes(ADMIN), 'never the token');
@@ -424,7 +424,7 @@ test('/admin Progress: a row for every number with its default and limits; the f
   const parts = groups[0].rows.find((r) => r.key === 'rewards.partsPer');
   assert.deepEqual([parts.value, parts.def, parts.min], [25, 30, 1]);
   assert.equal(groups[1].rows[3].label, 'Commander (rank 5)');
-  assert.ok(groups[2].rows.find((r) => r.key === 'opens.mantis').later, 'the Mantis is not in the game yet');
+  assert.ok(groups[2].rows.some((r) => r.key === 'opens.breaker') && groups[2].rows.every((r) => !r.later), 'every unit is a kind now (#179, #180, #246): none waits as later');
   assert.deepEqual(diffOf({ 'rewards.partsPer': 25, 'rewards.win': 20 }), { diff: { rewards: { partsPer: 25 } }, problems: [] });
   assert.ok(diffOf({ 'points.3': 50 }).problems.length);
 });

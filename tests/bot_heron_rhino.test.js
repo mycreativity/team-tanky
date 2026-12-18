@@ -66,10 +66,10 @@ test('the Rhino: only with the Tank Works at level 2, after minute 8, with four 
   assert.equal(bought(run(setup({ tanks: army, works: 2 }), 40, { from: 100 }), 'breaker'), 0, 'too early');
   assert.equal(bought(run(setup({ tanks: army.slice(0, 2), works: 2 }), 40, { from: 500 }), 'breaker'), 0, 'no escort');
   assert.equal(bought(run(setup({ tanks: army, works: 2, money: 150000 }), 40, { from: 500 }), 'breaker'), 0, 'too little money to start saving');
-  const poor = setup({ tanks: army, works: 2, money: 350000 }); // no income here: it saves, then 100K more pays the Rhino
+  const poor = setup({ tanks: army, works: 2, money: 350000 }); // no income here: it saves (its base rules still build), then 500K in hand pays the Rhino
   const saving = run(poor, 30, { from: 500 });
   assert.deepEqual(saving.filter((e) => e.type === 'queued' && e.side === BOT && e.kind !== 'salvage').map((e) => e.kind), [], 'while it saves for the Rhino it buys no other unit');
-  poor.money[BOT] += 100000;
+  poor.money[BOT] = 500000;
   assert.equal(bought(run(poor, 20, { from: poor.time }), 'breaker'), 1, 'saved up: it buys the Rhino');
 });
 

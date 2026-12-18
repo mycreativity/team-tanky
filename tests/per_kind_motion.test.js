@@ -15,7 +15,7 @@ import { orderRepair } from '../src/sim/repair.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { beside, hqMatch, hqOf } from './helpers/hq.js';
-import { giveWorkshop } from './helpers/workshop.js';
+import { giveRepairBay } from './helpers/workshop.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let island;
@@ -34,9 +34,9 @@ function withLight(field, value, fn) {
   try { return fn(); } finally { if (had) RULES.light[field] = old; else delete RULES.light[field]; }
 }
 
-test('every kind starts with today\'s values: accel 4, turnRate 1.6, damageSlow 0.2, damageReload 0.25, repairRate 5', () => {
+test('every kind starts with today\'s values: accel 4, turnRate 1.6, damageSlow 0.2, damageReload 0.25, repairRate 8 (#242: the repair bay)', () => {
   for (const k of UNIT_KINDS) {
-    const rate = k === 'breaker' ? 12 : 5; // the Rhino is repaired faster, so it blocks the door for less long (#180)
+    const rate = k === 'breaker' ? 12 : 8; // the Rhino is repaired faster at the bay, so it holds the line for less long (#180)
     assert.deepEqual([RULES[k].accel, RULES[k].turnRate, RULES[k].damageSlow, RULES[k].damageReload, RULES[k].repairRate], [4, 1.6, 0.2, 0.25, rate], k);
     assert.deepEqual([damageSlowOf(k), damageReloadOf(k), repairRateOf(k)], [0.2, 0.25, rate], k);
   }
@@ -107,22 +107,22 @@ test('repairRate: a kind with its own value mends faster; without one it follows
   const mended = () => {
     const m = hqMatch(island, buildNavGrid(island), { mode: 'duel', seed: 1 }), front = beside(hqOf(m, 0), 25);
     const t = createTank({ id: m.nextId++, side: 0, kind: 'light', ...front, heading: 0 });
-    giveWorkshop(m, 0); // where a Jackal is mended
+    giveRepairBay(m, 0); // where every unit is mended (#242)
     t.hp = 20; m.tanks = [t];
     assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
-    for (let i = 0; i < 60 / SIM_DT && !t.exit?.fix; i++) stepMatch(m);
+    for (let i = 0; i < 60 / SIM_DT && t.repair?.phase !== 'fix'; i++) stepMatch(m);
     const h = t.hp;
     for (let i = 0; i < 2 / SIM_DT; i++) stepMatch(m);
     return t.hp - h;
   };
-  assert.ok(Math.abs(mended() - 10) < 0.5, 'today: 5 hp/s');
+  assert.ok(Math.abs(mended() - 16) < 0.5, 'today: 8 hp/s');
   assert.ok(Math.abs(withLight('repairRate', 20, mended) - 40) < 0.5, 'own value 20 hp/s');
-  assert.ok(Math.abs(withLight('repairRate', undefined, mended) - 10) < 0.5, 'no field: the global 5');
+  assert.ok(Math.abs(withLight('repairRate', undefined, mended) - 16) < 0.5, 'no field: the global 8');
 });
 
 test('the new numbers are in a published rules diff: valid values apply, bad ones are refused', () => {
   const defaults = JSON.parse(JSON.stringify(RULES)), rules = JSON.parse(JSON.stringify(RULES));
-  const diff = { buggy: { accel: 9, turnRate: 3, damageSlow: 0.1, damageReload: 0.5, repairRate: 8 }, salvage: { accel: 2 } };
+  const diff = { buggy: { accel: 9, turnRate: 3, damageSlow: 0.1, damageReload: 0.5, repairRate: 12 }, salvage: { accel: 2 } };
   assert.deepEqual(validateDiff(diff, defaults), { diff });
   assert.equal(applyDiff(rules, defaults, diff), 6);
   assert.equal(rules.buggy.accel, 9);

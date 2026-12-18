@@ -118,11 +118,11 @@ import { baseOf } from '../sim/match.js';
 import { MAX_IDS, decodePlanned } from './protocol.js';
 import { STRUCTURES, everHq, footprint, capCount, canPlace, capOf, finishedOf, frontDir, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
-import { cardStateInto } from '../ui/build_mode.js';
+import { cardStateInto, missingFor } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews, ownAttacks } from '../ui/moments.js';
 import { doorWanted } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
-import { optionButtons, structureStatus } from '../ui/options_bar.js';
+import { optionButtons, setBays, structureStatus } from '../ui/options_bar.js';
 import { isLocked, isProducer, levelsInto, ownedOf } from '../ui/buy_panel.js';
 import { createProfileStore } from '../ui/profile_store.js';
 
@@ -415,6 +415,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       const { newMatch, lost } = view.applyFull(msg, nowS());
       if (lost) { client.reconnect(); return; } // stamps that do not follow on from the kept log: ask again, without a cursor
       buyArgs.loadout = msg.loadout ?? null; // #271: the units this seat may buy (journey battles); none: every unit
+      if (msg.looks || looksOn) { looksOn = !!msg.looks; import('../render/battle_looks.js').then((m) => m.applyLooks(msg.looks ?? null, requestRender)); } // #275: only a journey battle sends looks
       settleUntil = nowS() + SETTLE_S;
       if (newMatch) {
         selection.clear();
@@ -440,6 +441,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (msg.join || msg.mend) { cues?.fire('refused'); flash((msg.join ? REFUSALS.join : REFUSALS.mend)[msg.reason] ?? 'That cannot be done'); requestRender(); return; } // issue #236: no ring, no "No route there"
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy || msg.upgrade) { cues?.fire('refused'); requestRender(); return; } // a buy or upgrade the server refused: no point to mark
+      if (msg.repair || msg.upgradeMule) { cues?.fire('refused'); flash(msg.reason === 'bay' ? 'Needs a repair bay' : msg.reason === 'money' ? 'Not enough money' : msg.reason === 'done' ? 'Already upgraded' : 'That cannot be done'); requestRender(); return; } // issue #242
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -468,6 +470,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let build = null; // the own side's build queues by building (online_view.js)
   const yard = { side: 0, build: null }; // bases.update: the own HQ's build record
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, levels: {}, loadout: null }; // reused every frame
+  let looksOn = false; // #275: the sides wear the looks of a journey battle (full.looks)
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
   const known = { structures: [], cables: [] }; // the known buildings and runs of cable as structures.js and power.js read them from a match
   /** The own finished building of `kind` on the picture, or null. */
@@ -529,7 +532,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     return _smoke;
   }
 
-  const missingOf = (kind) => { const need = STRUCTURES[kind]?.needs; return need && !comesNow(need) ? need : null; }; // the HQ ordered or rising is enough (jobs.js orderBuild)
+  const missingOf = (kind) => { const need = STRUCTURES[kind]?.needs; return missingFor(kind, need && !comesNow(need) ? need : null, units, side); }; // the HQ ordered or rising is enough (jobs.js orderBuild); a turret needs an upgraded Mule (issue #242)
   const costOf = (kind) => placeTerms(known, side, kind).cost;
   const liveOfKind = (kind) => capCount(structures, side, kind); // counts the whole cap group (both turret kinds)
   /** What an order's refusal depends on, now (placing.js orderState): the refusal goes when the money is back. */
@@ -607,6 +610,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     deploy(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'deploy', ids, on }) ? 'move' : 'refused'); },
     /** The options bar's Repair: sends {type: 'repair', ids}. */
     repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
+    upgradeMule(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'upgradeMule', ids }) ? 'move' : 'refused'); }, // issue #242
     get side() { return side; },
     /** issue #109: [side 0, side 1] each seat's {name, avatar} or null (the latest welcome's), null before one. */
     get players() { return players; },
@@ -741,7 +745,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       doorWanted(units, doors);
-      structView.update(structures, selStructure ?? tool.first, dt, doors); // the first end of a cable stands out like a selected building
+      structView.update(structures, selStructure ?? tool.first, dt, doors, units); // the first end of a cable stands out like a selected building
       structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
       cableFeed.update(known.cables);
       cables.update(dt);
@@ -788,6 +792,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         if (hud.moments.fired) cues?.fire('hq_hit'); // J08f: sound and a buzz for the alert, per building at most every 10 s
       }
       money = f.money; build = f.build;
+      setBays(structures.some((s) => s.side === side && s.kind === 'repairBay' && !s.ruin && s.built >= 1)); // issue #242: Repair and the Mule's Upgrade need one
       if (play.optionsBar) {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);

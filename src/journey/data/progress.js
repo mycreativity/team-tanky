@@ -6,9 +6,9 @@
 //     prices          units bought with parts; `opens[kind]` is the rank from which one may be bought (1: at once)
 //     rewards         `win` and `draw`: rank points for the result; `rpPer` and `partsPer`: damage done for one rank point and one part
 // A catalog names only kinds the game has (src/sim/kinds.js). The design gives the Rhino (`breaker`, rank 5) and sells the Heron (`howitzer`)
-// and the Mantis: a unit that is no kind yet (the Mantis, `mantis` until its kind `airdefence` exists, #246) is named in TUNING under the
-// kind it is expected to get and comes into the catalog by itself once the kind exists. The Heron and the Rhino became kinds with #179 and
-// #180 (their TUNING keys were 'heron' and 'rhino' before: a published diff with those keys is stripped with a log line, rules_store.js).
+// and the Mantis (`airdefence`). A unit that is no kind yet (FUTURE_KINDS, none now) is named in TUNING under the kind it is expected to
+// get and comes into the catalog by itself once the kind exists. The Heron and the Rhino became kinds with #179 and #180 (their TUNING
+// keys were 'heron' and 'rhino' before: a published diff with those keys is stripped with a log line, rules_store.js).
 // A player who passed rank 5 before that gets the Rhino then (server/journey/players.js settle).
 // The Mule ('salvage') is in no list: everybody has it, it takes no place and is never in `units`.
 //
@@ -29,17 +29,17 @@ export const MULE = 'salvage';
 export const LOADOUT_PLACES = 6;
 export const RANK_COUNT = 10;
 /** Units the design names that are not kinds yet: their numbers wait in TUNING until the kind exists. */
-export const FUTURE_KINDS = ['mantis'];
+export const FUTURE_KINDS = []; // none now: the Mantis is the kind airdefence since #246, the Heron and the Rhino howitzer and breaker since #179/#180
 
-const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'heavy', 'howitzer', 'mantis']; // a new player's loadout: the first four, in this order; the Rhino
+const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'heavy', 'howitzer', 'airdefence']; // a new player's loadout: the first four, in this order; the Rhino
 // (`breaker`, given at rank 5) is not in it until #249 makes it buildable (kinds.js comingSoon); it comes in after these through UNIT_KINDS
 const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])].filter((k) => k !== MULE);
 
 export const TUNING = Object.freeze({
   rewards: { win: 20, draw: 10, rpPer: 900, partsPer: 30 },
   points: { 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000 },
-  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, breaker: 5, heavy: 1, howitzer: 1, mantis: 1 }[k] ?? 0])),
-  prices: Object.fromEntries(KINDS.map((k) => [k, { howitzer: 600, heavy: 1000, mantis: 1000 }[k] ?? 0])),
+  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, breaker: 5, heavy: 1, howitzer: 1, airdefence: 1 }[k] ?? 0])),
+  prices: Object.fromEntries(KINDS.map((k) => [k, { howitzer: 600, heavy: 1000, airdefence: 1000 }[k] ?? 0])),
 });
 
 /** The limits of each part of TUNING: [min, max], whole numbers. */

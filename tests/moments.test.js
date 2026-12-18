@@ -218,3 +218,10 @@ test('a new match forgets the alerts', () => {
   m.update(0, 0, null);
   assert.equal(m.update(1, 0, null, false, null, null, ownAttacks([hit(1, 'plant')], 0, [])).fired, true);
 });
+
+test('issue #242: a repair bay finished and a Mule upgraded are news for their side', () => {
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'repairBay' }], 0), 'repairBayReady');
+  assert.equal(workshopNews([{ type: 'muleUpgraded', side: 0, id: 4 }], 0), 'muleUpgraded');
+  assert.equal(workshopNews([{ type: 'muleUpgraded', side: 1, id: 4 }], 0), null);
+  assert.match(TEXTS.lines.workshopUpgraded, /Mantis/);
+});

@@ -1,5 +1,4 @@
 // Route -> module of the player journey's screens (#267). Each part adds its line; a module loads when its screen is first opened.
-const stand = (route) => () => import('./placeholder/placeholder.js').then((m) => ({ default: m.placeholderScreen(route) }));
 
 export const SCREENS = {
   stage: () => import('../debug/stage_screen.js'),
@@ -13,6 +12,11 @@ export const SCREENS = {
   loadout: () => import('./loadout/loadout.js'), // #276: J04a to d, m, n
   unit: () => import('./unit/unit.js'), // #277: J04e to l, S3
   unit_buy: () => import('./unit/buy.js'), // #277: J04k, the question before buying
-  look: stand('look'), // a stand-in until #275
+  look: () => import('./look/look.js'), // #275: J05a to c
   profile: () => import('./profile/profile.js'), // #278: J05d
+  result: () => import('./result/result.js'), // #281: J09a to c
+  rewards: () => import('./rewards/rewards.js'), // #281: J10a to d
+  search: () => import('./search/search.js'), // #279: J06
+  versus: () => import('./versus/versus.js'), // #279: J07
+  running: () => import('./running/running.js'), // #279: J03f
 };
