@@ -250,13 +250,13 @@ test('a page or an app of before (protocol 18, the old start screen) is told to 
 test('the server goes down in a battle: the battle ends as a draw (reason server), J09 shows, and the strip says the game is being worked on (#283)', { timeout: 60000 }, async (t) => {
   const matchTime = RULES.matchTime;
   RULES.matchTime = 120; // it must not end by itself
-  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:', botWait: 0.2 });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
   const p = page(server.port);
   let closed = false;
   t.after(async () => { RULES.matchTime = matchTime; p.close(); if (!closed) await server.close(); });
   await firstStart(p, 'Stopped_e2e');
   p.go();
-  p.trip.search(); // alone: the computer after botWait
+  p.trip.search({ vs: 'computer' }); // Fight the AI: found at once
   await until('in the battle', () => p.trip.phase === 'battle' && p.scene === 'battle', 30000);
   const battle = p.trip.battle.id;
   await until('snaps', () => p.room.snaps > 3);
