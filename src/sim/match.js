@@ -117,8 +117,9 @@ import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
 import { finishedOf, hqOf, stepStructures } from './structures.js';
-import { deploys } from './kinds.js';
+import { deploys, hasDrones } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
+import { stepRack } from './uav.js';
 import { endRepair } from './repair.js';
 import { endJobs, onJob, stepJobs } from './jobs.js';
 import { updatePower } from './power.js';
@@ -176,7 +177,9 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   const match = {
     level, nav, mode, combat, seed, time: 0,
     trial: trial === true, // issue #265: the kinds on trial (the Dragonfly and its Airbase, air.js) are for sale; only the ?sandbox page sets it
-    tanks: [], wrecks: [], shells: [], craters: [], soot: [], // soot: permanent explosion marks (hq.js addSoot)
+    tanks: [], wrecks: [], shells: [], craters: [], soot: [],
+    drones: [], droneOrders: [null, null], // the Kestrels' drones in the air and each side's waiting drone order (issue #263, uav.js)
+    // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
     cables: [], nextCable: 0, nextPiece: 0, cableRev: 0, power: null, // the cables between them and who gets power (src/sim/power.js)
     result: null,
@@ -539,6 +542,7 @@ export function stepMatch(match) {
     if (t.repair?.roll) continue; // rolling in under a repair bay's frame or off it: repair.js moves it (issue #242)
     if (isAir(t.kind)) { stepAir(match, t); continue; } // it flies (issue #265, air.js)
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
+    if (hasDrones(t.kind) && stepRack(match, t)) continue; // the Kestrel's rack opens while it stands and folds before it drives (issue #263, uav.js)
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing || 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
     const nav = driveNav(match, t);
@@ -575,7 +579,7 @@ function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
   if (onJob(idle)) return; // a Mule at work
-  if (idle.deploy || idle.volley) return; // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
+  if ((idle.deploy && !hasDrones(idle.kind)) || idle.volley) return; // (a Kestrel folds its rack by itself: it makes way) // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (idle.repair?.phase !== 'go' && Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; } // a unit waiting in a repair bay's queue (repair.js) always makes way
   const nav = navOf(match, idle);

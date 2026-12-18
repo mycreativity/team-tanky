@@ -22,12 +22,17 @@
 // rocket, x, y, z, hit} tells both pages (vision.js: the own side, a side that sees the Mantis, its launch revealed it, or the point).
 // The launcher (`t.turret`) turns at turretRate to the point it fires at, and holds there.
 // Stats: `stopped` per side, the rockets and shells it destroyed.
+// Drones (issue #263, uav.js): a Kestrel's drone over its circle is a target too, wherever it flies to (not only where it ends): a strike drone
+// (not on its way back) between the Hornet's rockets and the Beetle's shells, any other drone last (dronePriority). It aims where the drone will
+// be if it keeps its present phase (uav.js droneAt), at most DRONE_AHEAD s ahead; the same one rng draw a launch and hitChance. A drone it
+// hits is shot down (uav.js downDrone); a miss frees it for the next rocket. No draw and no search while no enemy drone flies.
 
 import { RULES, revealTimeOf } from './rules.js';
 import { isAntiAir } from './kinds.js';
 import { SIM_DT, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
-import { shellAt } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
+import { shellAt } from './combat.js';
+import { downDrone, droneAt, phaseEnd } from './uav.js'; // uav.js imports combat.js, which imports here: safe, all used inside functions only // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
 const ROCKET_ARC = 0.04; // the interceptor's small arc: drawn as a rocket with a smoke trail (combat_view.js); never a target itself (`aa`)
@@ -38,6 +43,23 @@ export const interceptable = (s) => s.arc > 0 && !s.aa && !s.downed;
 
 /** How much a Mantis wants shell `s`: a Scorpion rocket 3, a Hornet's or the HQ launcher's rocket 2, a Beetle's shell 1. */
 export const priorityOf = (s) => (s.arty ? 3 : s.lob ? 1 : 2);
+
+/** How much a Mantis wants drone `d`, on priorityOf's scale: a strike drone on its way in or diving 1.5, any other drone 0.5. */
+export const dronePriority = (d) => (d.mode === 'strike' && d.phase !== 'back' ? 1.5 : 0.5);
+const DRONE_AHEAD = 3; // seconds ahead a Mantis looks for where its rocket meets a drone
+
+/** Where and when a rocket of Mantis `t`, launched in this step, meets drone `d` over its circle: {at, x, y, z} or null. Pure. */
+export function droneInterceptPoint(match, t, d, rule = RULES[t.kind]) {
+  if (Math.hypot(d.x - t.x, d.z - t.z) > rule.radius + 30 * DRONE_AHEAD) return null; // too far to come over the circle in time
+  const from = muzzleOf(match, t, rule), start = match.time + SIM_DT, end = Math.min(start + DRONE_AHEAD, phaseEnd(d) - SIM_DT);
+  for (let at = start + SIM_DT; at <= end + EPS; at += SIM_DT) {
+    droneAt(d, at, _p);
+    if (Math.hypot(_p.x - t.x, _p.z - t.z) > rule.radius) continue;
+    const dist = Math.hypot(_p.x - from.x, _p.y - from.y, _p.z - from.z);
+    if (dist / rule.aaSpeed <= at - start + EPS) return { at, x: _p.x, y: _p.y, z: _p.z };
+  }
+  return null;
+}
 
 /** The match time at which shell `s` lands. */
 const landsAt = (s) => s.t0 + s.flight;
@@ -81,7 +103,7 @@ function stepOne(match, t) {
     t.rearm -= SIM_DT;
     if (t.rearm <= EPS) { t.rockets++; t.rearm = rule.rearm; }
   } else t.rearm = rule.rearm;
-  if (t.rockets <= 0 || t.aaGap > EPS || !match.shells.length) return;
+  if (t.rockets <= 0 || t.aaGap > EPS || (!match.shells.length && !match.drones?.length)) return;
   let best = null, bestShell = null;
   for (const s of match.shells) {
     if (s.side === t.side || !interceptable(s) || s.engaged != null) continue;
@@ -89,6 +111,18 @@ function stepOne(match, t) {
     if (bestShell && !better(s, bestShell)) continue;
     const p = interceptPoint(match, t, s, rule);
     if (p) { best = p; bestShell = s; }
+  }
+  if (match.drones?.length) { // a drone of a higher priority than the best shell (issue #263)
+    const floor = bestShell ? priorityOf(bestShell) : -Infinity;
+    let bestDrone = null, bestAt = null;
+    for (const d of match.drones) {
+      if (d.side === t.side || d.downed || d.engaged != null) continue;
+      const p = dronePriority(d);
+      if (p <= floor || (bestDrone && (p < dronePriority(bestDrone) || (p === dronePriority(bestDrone) && d.id > bestDrone.id)))) continue;
+      const at = droneInterceptPoint(match, t, d, rule);
+      if (at) { bestDrone = d; bestAt = at; }
+    }
+    if (bestDrone) { best = bestAt; bestShell = bestDrone; }
   }
   if (!best) return;
   launch(match, t, bestShell, best, rule);
@@ -119,9 +153,10 @@ function launch(match, t, s, p, rule) {
 
 /** A Mantis rocket arrives (combat.js land): the shell it flew at is destroyed when it drew a hit and still flies; else that shell is free again. */
 export function landIntercept(match, r) {
-  const s = match.shells.find((k) => k.id === r.target);
+  const drone = match.drones?.find((k) => k.id === r.target) ?? null; // a Kestrel's drone (issue #263)
+  const s = drone ?? match.shells.find((k) => k.id === r.target);
   const hit = !!(r.kill && s && !s.downed);
-  if (s && !s.downed) { if (hit) s.downed = true; else if (s.engaged === r.id) { s.engaged = null; s.missed = true; } }
+  if (s && !s.downed) { if (hit) { if (drone) downDrone(match, drone, r.shooter); else s.downed = true; } else if (s.engaged === r.id) { s.engaged = null; s.missed = true; } }
   if (hit && match.stats && (r.side === 0 || r.side === 1)) match.stats[r.side].stopped = (match.stats[r.side].stopped ?? 0) + 1;
   match.events.push({ type: 'intercept', id: r.shooter, side: r.side, shell: r.target, rocket: r.id, x: r.to.x, y: r.to.y, z: r.to.z, hit });
 }

@@ -62,6 +62,7 @@ const structureEye = (s, side) => (s.side !== side || s.ruin || s.built < 1 || !
 function eachSource(match, side, f) {
   for (const t of match.tanks) if (t.side === side && t.hp > 0) f(t.x, t.z, radiusOf(t), EYE_TANK);
   for (const s of match.structures ?? []) { const r = structureEye(s, side); if (r > 0) f(s.x, s.z, r, EYE_BASE); }
+  if (match.drones?.length) for (const d of match.drones) if (d.side === side) f(d.x, d.z, RULES.uav.droneSight, d.y - (match.level ? sampleHeight(match.level, d.x, d.z) : 0)); // a Kestrel's drone in the air (issue #263) looks from its height
 }
 
 /** True when some viewer of `side` has (x, z) within its radius x `scale` plus `pad` metres (no hill test): a cheap pre-check before visibleTo. */
@@ -82,6 +83,12 @@ export function visibleTo(match, side, x, z, scale = 1) {
     const r = radiusOf(t) * scale;
     if ((t.x - x) ** 2 + (t.z - z) ** 2 > r * r) continue;
     if (!level || clearLine(level, t.x, t.mode === 'air' && typeof t.y === 'number' ? t.y : sampleHeight(level, t.x, t.z) + EYE_TANK, t.z, x, ty, z)) return true; // a flying one looks from its height (issue #265)
+  }
+  const drones = match.drones; // a Kestrel's drones in the air (issue #263, uav.js) see droneSight round them, from their height
+  if (drones?.length) for (let k = 0; k < drones.length; k++) {
+    const d = drones[k], r = RULES.uav.droneSight * scale;
+    if (d.side !== side || (d.x - x) ** 2 + (d.z - z) ** 2 > r * r) continue;
+    if (!level || clearLine(level, d.x, d.y, d.z, x, ty, z)) return true;
   }
   const list = match.structures;
   if (list) for (let k = 0; k < list.length; k++) {
@@ -205,6 +212,11 @@ export function eventVisibleTo(match, side, e) {
       const t = match.tanks.find((k) => k.id === e.id);
       return (!!t && seesTank(match, side, t)) || visibleTo(match, side, e.x, e.z);
     }
+    // The Kestrel's drones (issue #263, uav.js): a launch, a landing, a dropped order are news for its own side only; a drone lost or shot down
+    // where the side sees the point; a Hare's burst at a drone where either end is seen.
+    case 'droneLaunch': case 'droneHome': case 'droneDropped': return e.side === side;
+    case 'droneLost': case 'droneDown': return e.side === side || visibleTo(match, side, e.x, e.z);
+    case 'droneShot': return e.side === side || visibleTo(match, side, e.x, e.z) || visibleTo(match, side, e.to.x, e.to.z);
     case 'muleUpgrading': case 'muleUpgraded': return e.side === side; // issue #242: the enemy sees an upgraded Mule on its tuple
     case 'cableLaid': return e.side === side; // it names both buildings
     case 'cableCut': case 'cableMended': return e.side === side || visibleTo(match, side, e.x, e.z); // power.js
@@ -261,6 +273,9 @@ export function maskEvent(match, side, e) {
     if (isTankId(shooter) && (!t || !(t.side === side || seesTank(match, side, t)))) { delete rest.dx; delete rest.dz; }
     return rest;
   }
+  // A Hare's burst at a drone (issue #263): a hidden Hare's id and muzzle are dropped; a drone shot down names its shooter only when seen.
+  if (e.type === 'droneShot' && e.side !== side && hiddenTank(match, side, e.id)) { const { id, x, y, z, ...rest } = e; return rest; }
+  if (e.type === 'droneDown' && 'by' in e && e.by < STRUCTURE_ID && hiddenTank(match, side, e.by) && !match.tanks.some((k) => k.id === e.by && k.side === side)) { const { by, ...rest } = e; return rest; }
   if (e.type === 'destroyed' && e.by >= STRUCTURE_ID) { // a building's kill: its id only once seen
     if (match.structures?.find((k) => k.id === e.by)?.seen[side]) return e;
     const { by, ...rest } = e; return rest;

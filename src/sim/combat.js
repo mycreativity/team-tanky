@@ -169,7 +169,7 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOf, topSpeedOf, pushesAll } from './rules.js';
-import { KINDS, armourOf, isAntiAir, isIndirect, isManual, weaponOf } from './kinds.js';
+import { KINDS, armourOf, hasDrones, isAntiAir, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, hqGap, targetOf } from './hq.js';
@@ -184,7 +184,8 @@ import { fellNear, shellFells, treesFalling } from './trees.js';
 import { endJobs, jobsBusy } from './jobs.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
 import { countDamage } from './stats.js';
-import { airborne, isAir, mayAim } from './air.js'; // air.js imports from here too: safe, both are only used inside functions
+import { airborne, isAir, mayAim } from './air.js';
+import { dronesBusy, rackBusy, stepDrones } from './uav.js'; // uav.js imports from here too: safe, both are only used inside functions // air.js imports from here too: safe, both are only used inside functions
 
 /** Whether `id` is of something that stands still and is hit by every shell: a building or a piece of cable. */
 const isFixed = (id) => isBuildingId(id) || isPieceId(id);
@@ -482,6 +483,8 @@ export function stepCombat(match) {
     match.shells.length = keep;
     if (downed) { keep = 0; for (const s of match.shells) if (!s.downed) match.shells[keep++] = s; match.shells.length = keep; }
   }
+  // The Kestrels' drones (issue #263, uav.js): orders sent, legs flown, dives strike; the Hares fire at drones in reach (before their own guns).
+  stepDrones(match, dead);
 
   // Every live tank reloads, aims and fires.
   const live = match.tanks.filter((t) => t.hp > 0);
@@ -610,6 +613,7 @@ export function stepCombat(match) {
 }
 
 /** A shell lands (see the header); a target it destroys goes on `dead`; a splash shell then blasts round the landing point. */
+export { land as landShell }; // a Kestrel's drone ends its dive as a shell that lands (issue #263, uav.js)
 function land(match, s, dead) {
   landOne(match, s, dead);
   if (!(s.splash > 0)) return;
@@ -886,11 +890,11 @@ export function amongTrees(level, x, z, fallen = null, felled = null) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length || buildBusy(match) || jobsBusy(match) || treesFalling(match)) return true;
+  if (match.shells.length || dronesBusy(match) || buildBusy(match) || jobsBusy(match) || treesFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading)) return true;
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : hasDrones(t.kind) ? rackBusy(match, t) : t.turret !== t.heading)) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's
