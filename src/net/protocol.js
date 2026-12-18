@@ -256,8 +256,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 23 (#263, after the Viper's 22, #262): the Kestrel, a new kind (an old page has no
  * KINDS or RULES row for it), the 'drone' order and its refusal, the `drones` and `racks` fields, a Kestrel's route `drones`, `make` and
  * `aboard`, and the drone events.
+ * 24 (#264, after the Kestrel's 23): the Bat, a new kind `jammer` (track code 14; an old page has no KINDS or RULES row for it), the 'blackout'
+ * order and its refusal, the `blackouts` field, a Bat's route `recharge` and `charging`, and the blackout events. Its masts ride on deploy and unfold.
  */
-export const PROTOCOL_VERSION = 23;
+export const PROTOCOL_VERSION = 24;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
