@@ -141,11 +141,12 @@ import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { getSetting, setSetting, onSettingChange } from './ui/settings.js';
-import { createSettingsSheet } from './ui/settings_sheet.js';
+import { createSettingsSheet, developerVisible } from './ui/settings_sheet.js';
 import { createAndroidGuide } from './ui/android_guide.js';
 import { isApp } from './platform/app.js';
 import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from './platform/android_guide.js';
 import { createLeaveRow } from './ui/leave_match.js';
+import { createLostConnection } from './ui/lost_connection.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
@@ -184,11 +185,11 @@ import { createCues, FADE_S } from './audio/cues.js';
 import { createVoice } from './audio/voice.js';
 import { createHintsView } from './ui/hints_view.js';
 import { createBattleLog } from './ui/battle_log.js';
-import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
+import { createAwareness, glideAt, GLIDE_S, pointInView } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
 import { anyAuto, enemyInView, groundEvent } from './ui/hints.js';
-import { ownHqHit, ownBuildingHit, workshopNews } from './ui/moments.js';
+import { ownHqHit, ownBuildingHit, workshopNews, ownAttacks } from './ui/moments.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
 import { hitChance } from './sim/combat.js';
@@ -487,6 +488,12 @@ async function main() {
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
   let marks = null;
   const viewProj = new THREE.Matrix4();
+  const alertVP = new THREE.Matrix4();
+  /** True when the world point is on screen (the attack alert, #280 J08f, is for an attack outside the view). */
+  function alertInView(x, z) {
+    alertVP.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
+    return pointInView(alertVP.elements, x, sampleHeight(level, x, z), z);
+  }
   const markIn = {
     now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id),
     matrix: viewProj.elements, width: 0, height: 0, ring: null, keepouts: null, keepCount: 0,
@@ -530,7 +537,7 @@ async function main() {
   }
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
   await loading.step('Getting the tanks ready');
-  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints, bases) : startOnline(await tankModels);
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints, bases, alertInView) : startOnline(await tankModels);
   const fog = createFogView(level); // fog of war: the vision texture the island's materials sample (render/fog_view.js)
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
@@ -553,6 +560,7 @@ async function main() {
       hints,
       onHowToPlay: () => howToPlay.open(),
       onSettings: () => sheet.open(), // the start screen's quiet Settings link (the sheet is made further down)
+      inView: alertInView, // #280: an attack alert is for what is out of view
       glide: (x, z, width) => glideTo(x, z, width), // the match begins: from the start screen to the base (task 13)
       requestRender: () => requestRender(),
       turnView: (side) => turnView(side), // the seat is known, or gone: from behind that side's start (#226)
@@ -993,6 +1001,7 @@ async function main() {
     // duel's clock runs at once; online it asks the server, and online_game.js moves the
     // camera when the new match's state comes.
     play.hud = createMatchHud({
+      onAlert: (x, z) => { cues.fire('button'); glideTo(x, z); }, // J08f: a tap on the attack alert moves the camera there
       onRematch() {
         awareness.reset(); // tank ids repeat in the next match
         battleLog.reset();
@@ -1055,6 +1064,7 @@ async function main() {
   const sheet = createSettingsSheet({
     settings: { getSetting, setSetting, onSettingChange }, preset,
     onPreset: reloadWithPreset, onDeveloper: () => setPanel(!panelOpen), developerOpen: () => panelOpen,
+    developer: developerVisible(params), // J08h: only in a test build
   });
   // [Leave match] (task 13, #176) in the sheet's footer, in every mode, with a confirmation; back to the start screen.
   // Online: while this page holds a seat. Sandbox (also ?vsbot): always (the match runs in this page); leaving
@@ -1062,11 +1072,16 @@ async function main() {
   const leaveSource = sandbox
     ? { seated: () => true, leave: () => { location.replace(new URL('.', location.href).pathname); return 'sent'; } }
     : play?.leave ? { seated: () => play.seated, leave: () => play.leave() } : null;
-  if (leaveSource) {
-    const leaveRow = createLeaveRow({ ...leaveSource, closeSheet: () => sheet.close() });
-    sheet.addRow(leaveRow.element, { wide: true, footer: true });
-    sheet.onOpen(leaveRow.refresh);
-    if (!sandbox) play.onLobbyChange?.(leaveRow.sync); // a seat lost while the sheet is open hides the row at once
+  if (!sandbox && play?.onLobbyChange) { // J08j: a lost connection in a running battle. The journey's hangar, else the start screen (it comes back by itself with the connection).
+    const lost = createLostConnection({
+      hangar: !!host,
+      toHangar: () => {
+        if (host?.toHangar) { host.toHangar(); return; }
+        play.showState?.({ state: 'idle', joining: false }); // the start screen; the next welcome puts the battle back
+        if (play.hud) { play.hud.element.hidden = true; play.hud.momentsElement.hidden = true; } // syncMatchHud shows them again with the seat
+      },
+    });
+    play.onLobbyChange(() => lost.set(play.connected || !(play.seated && play.lobbyState === 'playing')));
   }
   if (androidGuide) { // the guide itself is made early (top of the file); this is its way back in
     const getApp = document.createElement('button');
@@ -1082,6 +1097,12 @@ async function main() {
   const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close() });
   for (const row of hintRows.rows) sheet.addRow(row);
   sheet.onOpen(hintRows.refresh);
+  if (leaveSource) { // J08h / J08i: under the hint rows, in the Game tab; the question is over the battle (the sentence about parts: only in the journey)
+    const leaveRow = createLeaveRow({ ...leaveSource, closeSheet: () => sheet.close(), parts: !!host });
+    sheet.addRow(leaveRow.element, { wide: true });
+    sheet.onOpen(leaveRow.refresh);
+    if (!sandbox) play.onLobbyChange?.(leaveRow.sync); // a seat lost while the question is up closes it at once
+  }
   onSettingChange((key, value) => {
     if (key === 'unitSymbols') { play?.symbols?.setEnabled(value); requestRender(); return; } // #260: at once, the pool made or removed
     if (key !== 'showFps') return;
@@ -1132,7 +1153,7 @@ async function main() {
       },
       // the match moments (ui/moments.js): moments.state the model's last {banner, line, seq}; the opening banner,
       // turn lines and end card come from the match itself (sandbox: tanky.sandbox.rematch / place / skip / setSide)
-      moments: { get state() { return play.hud?.moments ?? null; } },
+      moments: { get state() { return play.hud?.moments ?? null; }, alert: (x, z, o) => { play.hud?.alert(x, z, o); requestRender(); } },
       // the start screen (task 13): lobby.show({state: 'waiting', side: 0, ...}) sets the overlay to any lobby state;
       // drift: the camera drift ({on}); lobby.stopDrift() as a touch would
       lobby: { show: (over) => { play.showState?.(over); requestRender(); }, drift, stopDrift, get startScreen() { return !!play?.startScreen; } },
@@ -1293,7 +1314,7 @@ async function loadModels(names) {
  * busy() says whether the page must keep drawing. play.hud and play.bars (set by the caller)
  * are the match HUD and the health bars.
  */
-function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues, hints, bases) {
+function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues, hints, bases, alertInView) {
   let nav = buildNavGrid(level); // the match changes it (wrecks block their cells)
   let match = createMatch(level, nav, { mode: 'duel' });
   const tanks = createTankView(stage, level, models, { terrain, buildings: () => match.structures ?? [], preset: presetName });
@@ -1548,7 +1569,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         hudArgs.buildingHit = ownBuildingHit(play.events, side, build.known); hudArgs.news = workshopNews(play.events, side);
         workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, build.known), build.known); // story 11: the Workshop left once an HQ fell
+        hudArgs.attacks = ownAttacks(play.events, side, build.known, alertInView); // #280
         play.hud.update(hudArgs);
+        if (play.hud.moments.fired) cues.fire('hq_hit');
       }
       if (play.optionsBar) {
         selUnits.length = 0;

@@ -113,3 +113,13 @@ test('storage that throws on only one side: reads fall back, a failed write stil
   assert.equal(s.getSetting('sound'), 0.9);
   assert.deepEqual(heard, [['sound', 0.9, 0.3]]);
 });
+
+test('#280 (J08h): the Developer row only in a test build', async () => {
+  const { developerVisible } = await import('../src/ui/settings_sheet.js');
+  const live = { hostname: 'team-tanky.home.mycreativity.nl', storage: { getItem: () => null } };
+  assert.equal(developerVisible(new URLSearchParams(''), live), false);
+  assert.equal(developerVisible(new URLSearchParams('debug'), live), true);
+  assert.equal(developerVisible(new URLSearchParams(''), { ...live, storage: { getItem: () => '1' } }), true);
+  assert.equal(developerVisible(new URLSearchParams(''), { ...live, hostname: 'localhost' }), true);
+  assert.equal(developerVisible(new URLSearchParams(''), { hostname: 'team-tanky.x', storage: { getItem() { throw new Error('denied'); } } }), false);
+});

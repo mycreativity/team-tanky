@@ -35,7 +35,7 @@ const ERRORS = {
   rate: 'Too many tries. Wait a minute.', server: 'Something went wrong on the server. Try again in a minute.',
 };
 const FAILED = { route: 'Not ready yet.', files: 'This screen could not be loaded. Try again.', screen: 'This screen has a fault and cannot open.' }; // router.js onError
-const BACK = { full: 'Another battle is on. Try again in a few minutes.', silent: 'The battle did not start. Try again.', lost: 'The connection to the battle was lost.' }; // trip.js
+const BACK = { full: 'Another battle is on. Try again in a few minutes.', silent: 'The battle did not start. Try again.', lost: 'The connection to the battle was lost. Your battle is still running.' }; // trip.js
 const PLAYER_RETRY_MS = 15000;
 const AFTER_RESULT_MS = 3000; // provisional, see fight()
 
@@ -175,6 +175,7 @@ function makeHost({ stage }) {
     // the battle opens one (host.connect is not given: connectGame).
     onRestart: () => renew(false), onOutdated: () => renew(true),
     onResult: () => setTimeout(() => host.battle.play.leave(), AFTER_RESULT_MS),
+    toHangar: () => host.trip?.hangar(), // J08j: the connection stayed away for 60 s, or the button
   });
   host.back = () => { host.park(); stage.resume(); };
   return host;

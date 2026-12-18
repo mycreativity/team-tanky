@@ -218,3 +218,11 @@ test('an own HQ hit raises an hq marker at the HQ when it is out of view; an ene
   assert.equal(m.length, 1, 'merged');
   assert.equal(m[0].kind, 'hit', 'the tank under fire wins the merged marker');
 });
+
+test('#280: pointInView says whether a world point is on screen (the attack alert is for what is not)', async () => {
+  const { pointInView } = await import('../src/ui/awareness.js');
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; // w = 1: the clip box is the unit square
+  assert.equal(pointInView(identity, 0.5, 0.5, 0), true);
+  assert.equal(pointInView(identity, 1.5, 0, 0), false);
+  assert.equal(pointInView(identity, 0, -2, 0), false);
+});

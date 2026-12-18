@@ -119,7 +119,7 @@ import { MAX_IDS, decodePlanned } from './protocol.js';
 import { STRUCTURES, everHq, footprint, capCount, canPlace, capOf, finishedOf, frontDir, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
-import { ownBuildingHit, workshopNews } from '../ui/moments.js';
+import { ownBuildingHit, workshopNews, ownAttacks } from '../ui/moments.js';
 import { doorWanted } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { optionButtons, structureStatus } from '../ui/options_bar.js';
@@ -158,6 +158,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = gameSocketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
   onSettings = null, glide = null, held = false, turnView = () => {},
+  inView = null, // (x, z) -> true when the world point is on screen: an attack alert (#280) shows only for what is not
   host = null, // the player journey's (#267, main.js): its start screen and socket in place of ours, and it decides on a reload
 }) {
   const seatView = createSeatView(turnView); // the view from behind the own start (#226): turned once when the seat is known
@@ -689,6 +690,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     leave,
     /** The lobby state of the last welcome, or null before one (the app's live update switches only outside a match). */
     get lobbyState() { return state; },
+    /** The socket is open right now (#280: the lost-connection question of J08j). */
+    get connected() { return connected; },
     /** The app's live update: hold the Play card (a broken server bundle). */
     holdPlay,
     /** Closes the game's socket for good (the app's live update, before the WebView reloads into a new bundle). */
@@ -772,7 +775,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.players = players; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, structures), structures);
+        hudArgs.attacks = ownAttacks(events, side, structures, inView); // #280: only what is out of view
         hud.update(hudArgs);
+        if (hud.moments.fired) cues?.fire('hq_hit'); // J08f: sound and a buzz for the alert, per building at most every 10 s
       }
       money = f.money; build = f.build;
       if (play.optionsBar) {

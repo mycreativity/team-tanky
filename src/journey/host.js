@@ -21,13 +21,13 @@ import { getSetting, onSettingChange } from '../ui/settings.js';
 export const noOverlay = () => ({ set() {}, model: null, pictures: () => Promise.resolve() });
 
 export function createHost({
-  canvas, params, loading, connect, onResult, onRestart, onOutdated,
+  canvas, params, loading, connect, onResult, onRestart, onOutdated, toHangar,
   load = () => import('../main.js'), // a test passes its own
   page = pageQuality(params),
   renderer = createRenderer(canvas, { antialias: page.quality.effects !== 'on' }), // fixed for the renderer's life, as in createStage
   audio = createAudio({ phone: page.phone, settings: { getSetting, onSettingChange } }),
 }) {
-  const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, parked: true };
+  const lent = { page, renderer, audio, loading, connect, overlay(a) { asks = a; return noOverlay(); }, onResult, onRestart, onOutdated, toHangar, parked: true };
   globalThis.tankyHost = lent;
   let starting = null, battle = null, asks = null;
   return {

@@ -1,0 +1,126 @@
+/* The battle's interface in the new look (#280): the attack alert (J08f), the settings sheet (J08h), the question before leaving (J08i) and the lost
+   connection (J08j). The look is the player journey's (assets/ui/journey: plates, steel, rivets), made here with its own tokens because the battle goes
+   live for everybody and loads nothing from src/journey. Loaded by index.html after style.css. Every colour is a token of the block below or of style.css. */
+:root {
+  --bs-dialog-top: #38424b;                     /* a dialog: lit from above, like the journey's */
+  --bs-dialog-foot: #1f242a;
+  --bs-steel-line: #7d8791;
+  --bs-edge: #0e1012;                           /* the darkest line: a rivet's ring, the track of a bar */
+  --bs-tile: #2b3036;                           /* a tab that is not chosen, the frame of a button */
+  --bs-ink: #101112;                            /* words on yellow and on bone */
+  --bs-line: #50575e;                           /* a rule between rows */
+  --bs-scrim: rgba(13, 16, 19, 0.66);
+  --bs-alert-fill: #26191b;                     /* the attack alert's plate */
+  --bs-plate-shadow: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+  --bs-words-steel: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 5px rgba(0, 0, 0, 0.5);
+  --bs-words-yellow: 0 1px 0 rgba(255, 255, 255, 0.25);
+  --bs-fast: 90ms ease-out;
+}
+
+/* ---- A cut shape that works in every browser: the fill and the line are layers. */
+.bs-box, #match-moments .match-line[data-tap], #settings-sheet .sheet-tab {
+  --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0;
+  --k: calc(var(--cut) + var(--line) * 0.414);
+  --n: calc(100% - var(--line));
+  --ring: polygon(evenodd, var(--o), var(--k) var(--line), calc(100% - var(--k)) var(--line), var(--n) var(--k), var(--n) calc(100% - var(--k)), calc(100% - var(--k)) var(--n), var(--k) var(--n), var(--line) calc(100% - var(--k)), var(--line) var(--k), var(--k) var(--line));
+}
+
+/* ---- Plates: the ends keep their shape, the middle is the same in every column (the slices are tools/images/journey_assets.py's). */
+.bs-plate { position: relative; display: inline-grid; isolation: isolate; flex: none; --plate-h: 54px; height: var(--plate-h); min-width: 185px; margin: 0; padding: 0; border: 0; background: none; color: var(--on-glass); font: inherit; cursor: pointer; touch-action: manipulation; }
+.bs-plate-art { position: absolute; inset: 0; z-index: -1; container-type: size; filter: var(--bs-plate-shadow); transition: filter var(--bs-fast); pointer-events: none; }
+.bs-plate-art i { position: absolute; inset: 0; border-style: solid; --l: 192; --r: 193; --file: url("../../assets/ui/journey/plate-steel-s.webp");
+  --bolts: url("../../assets/ui/journey/plate-steel-bolts.webp"); --face: url("../../assets/ui/journey/plate-steel-face.webp");
+  border-width: 0 calc(var(--r) / 216 * 100cqh) 0 calc(var(--l) / 216 * 100cqh); border-image: var(--file) 0 var(--r) 0 var(--l) fill stretch; }
+.bs-plate-art i::before { content: ""; position: absolute; inset: 0; background: var(--face) center / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, var(--bs-ink) 14cqh, var(--bs-ink) calc(100% - 14cqh), transparent); mask-image: linear-gradient(90deg, transparent, var(--bs-ink) 14cqh, var(--bs-ink) calc(100% - 14cqh), transparent); }
+.bs-plate-art i::after { content: ""; position: absolute; inset: 0; background: var(--bolts) center / auto 100% space; }
+@container (aspect-ratio < 1.94) { .bs-plate-art i::after { display: none; } }
+@container (aspect-ratio >= 2.38) { .bs-plate-art i { --r: 295; --file: url("../../assets/ui/journey/plate-steel-m.webp"); } }
+@container (aspect-ratio >= 2.87) { .bs-plate-art i { --l: 295; --r: 295; --file: url("../../assets/ui/journey/plate-steel-l.webp"); } }
+.bs-plate-yellow .bs-plate-art i { --l: 193; --r: 194; --file: url("../../assets/ui/journey/plate-yellow-s.webp"); --bolts: url("../../assets/ui/journey/plate-yellow-bolts.webp"); --face: url("../../assets/ui/journey/plate-yellow-face.webp"); }
+@container (aspect-ratio >= 2.6) { .bs-plate-yellow .bs-plate-art i { --l: 266; --r: 266; --file: url("../../assets/ui/journey/plate-yellow-l.webp"); } }
+.bs-plate-face { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0 calc(var(--plate-h) * 0.5); text-shadow: var(--bs-words-steel); transition: translate var(--bs-fast); }
+.bs-plate-label { display: block; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 21px; line-height: 1; letter-spacing: 0.035em; text-transform: uppercase; white-space: nowrap; }
+.bs-plate-yellow .bs-plate-face { color: var(--bs-ink); text-shadow: var(--bs-words-yellow); }
+.bs-plate:active .bs-plate-art { filter: brightness(0.78); }
+.bs-plate:active .bs-plate-face { translate: 0 1.5px; }
+.bs-plate:focus-visible { outline: 2px solid var(--on-glass); outline-offset: 2px; }
+
+/* ---- A question over the battle: the box with a rivet in every corner. Over the sheet (35), under the rotate notice (40). */
+.bs-dialog { position: fixed; inset: 0; z-index: 36; display: grid; place-items: center; box-sizing: border-box; padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(12px, var(--safe-b)) max(12px, var(--safe-l)); background: var(--bs-scrim); touch-action: none; animation: bs-fade 250ms ease-out; }
+.bs-dialog[hidden] { display: none; }
+.bs-box { --cut: 10px; --line: 1.5px; position: relative; isolation: isolate; box-sizing: border-box; width: min(440px, 100%); max-height: 100%; padding: 20px 24px 14px; display: grid; gap: 8px; overflow: auto; }
+.bs-box::before, .bs-box::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.bs-box::before { clip-path: polygon(var(--o)); background: linear-gradient(var(--bs-dialog-top), var(--bs-dialog-foot)); }
+.bs-box::after { clip-path: var(--ring); background: var(--bs-steel-line); }
+.bs-rivet { position: absolute; width: 3px; height: 3px; border-radius: var(--radius-round); background: var(--bs-tile); box-shadow: 0 0 0 1px var(--bs-steel-line); }
+.bs-rivet:nth-child(1) { top: 5px; left: 5px; } .bs-rivet:nth-child(2) { top: 5px; right: 5px; } .bs-rivet:nth-child(3) { bottom: 5px; left: 5px; } .bs-rivet:nth-child(4) { bottom: 5px; right: 5px; }
+.bs-title { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 30px; line-height: 0.95; letter-spacing: 0.05em; text-transform: uppercase; color: var(--on-glass); }
+.bs-text { margin: 0; white-space: pre-line; max-width: 44ch; font: 400 var(--text-l)/1.2 var(--font-body); color: var(--on-glass); }
+.bs-text[hidden], .bs-actions[hidden] { display: none; }
+.bs-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+@keyframes bs-fade { from { opacity: 0; } }
+
+/* The wait of J08j: a black track and a yellow stretch that runs along it; still when the player asks for no motion. */
+.bs-progress { position: relative; height: 10px; margin-top: 22px; overflow: hidden; background: var(--bs-edge); }
+.bs-progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: var(--accent); animation: bs-run 1.8s ease-in-out infinite alternate; }
+@keyframes bs-run { to { left: 70%; } }
+.bs-lost .bs-actions { justify-content: center; margin-top: 26px; }
+.bs-lost .bs-text { max-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-dialog, .bs-progress i, #settings-sheet .sheet-panel { animation: none !important; }
+  .bs-progress i { left: 35%; }
+  .bs-plate-art, .bs-plate-face { transition: none; }
+}
+
+/* ---- J08f: the attack alert. The line under the clock turns into a plate you can tap: a dark fill, a red edge, a mark on both sides and a chevron. */
+#match-moments .match-line .match-line-go { display: none; }
+#match-moments .match-line[data-tap] {
+  --cut: 9px; --line: 2px;
+  pointer-events: auto; cursor: pointer; touch-action: manipulation;
+  box-sizing: border-box; min-height: var(--tap); padding: 0 var(--space-4) 0 var(--space-4); isolation: isolate;
+  gap: var(--space-4); font-size: 20px; text-shadow: none;
+}
+#match-moments .match-line[data-tap] .icon { width: 19px; height: 19px; }
+#match-moments .match-line[data-tap] .match-line-go .icon { width: 22px; height: 22px; }
+#match-moments .match-line[data-tap]::before, #match-moments .match-line[data-tap]::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+#match-moments .match-line[data-tap]::before { clip-path: polygon(var(--o)); background: var(--bs-alert-fill); }
+#match-moments .match-line[data-tap]::after { clip-path: var(--ring); background: var(--alert); }
+#match-moments .match-line[data-tap] .match-line-go { display: block; color: var(--on-glass); }
+#match-moments .match-line[data-tap] .icon { filter: none; }
+#match-moments .match-line[data-tap]:active { filter: brightness(0.8); }
+
+/* ---- J08h: the settings sheet in the new look. The battle goes on behind it; the head, the tabs and the rows are steel, the main values yellow. */
+#settings-sheet .sheet-panel { background: linear-gradient(var(--bs-dialog-foot), var(--bs-edge)); border-left: 1px solid var(--bs-line); }
+#settings-sheet .sheet-head { align-items: start; gap: 1px var(--space-3); padding: max(3px, env(safe-area-inset-top)) var(--space-4) var(--space-3) var(--space-5); box-shadow: none; }
+#settings-sheet .sheet-head h2 { margin: 9px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 28px; letter-spacing: 0.05em; text-transform: uppercase; }
+#settings-sheet .sheet-close:not(#none) { position: relative; width: 52px; height: 52px; border-radius: 0; background: url("../../assets/ui/journey/part-frame.webp") center / 100% 100%, linear-gradient(var(--bs-tile), var(--bs-tile)) center / 70% 70% no-repeat; filter: var(--bs-plate-shadow); color: var(--on-glass); }
+#settings-sheet .sheet-close:not(#none):active { background: url("../../assets/ui/journey/part-frame.webp") center / 100% 100%, linear-gradient(var(--bs-tile), var(--bs-tile)) center / 70% 70% no-repeat; filter: brightness(0.78); }
+#settings-sheet .sheet-tabs { gap: 2px; padding: 0; border-radius: 0; background: none; box-shadow: none; margin-right: 0; }
+#settings-sheet .sheet-tab { --cut: 7px; --line: 1px; height: 44px; min-width: 0; padding: 0; border-radius: 0; clip-path: polygon(var(--o)); background: var(--bs-tile); font-size: var(--text-s); letter-spacing: 0.06em; }
+#settings-sheet .sheet-tab[aria-selected="true"] { background: var(--on-glass); color: var(--bs-ink); }
+#settings-sheet .sheet-tab:active { filter: brightness(0.8); background-color: var(--bs-tile); }
+#settings-sheet .sheet-tab[aria-selected="true"]:active { background-color: var(--on-glass); }
+#settings-sheet .sheet-tab:focus-visible { outline-offset: -4px; outline-color: currentColor; }
+#settings-sheet .sheet-rows { padding: 0 var(--space-5) var(--space-5); }
+#settings-sheet { background: var(--bs-scrim); }
+#menu-button[aria-expanded="true"] { color: var(--on-glass); } /* J08h: the button stays as it is while the sheet is open */
+#settings-sheet .sheet-row { border-bottom: 1px solid var(--bs-line); font-size: var(--text-body); min-height: var(--tap); }
+#settings-sheet .sheet-value { font-size: var(--text-s); letter-spacing: 0.06em; }
+#settings-sheet .sheet-row[hidden] { display: none; }
+#settings-sheet .sheet-leave-row { padding: 14px 0 0; border: 0; min-height: 0; justify-content: flex-start; cursor: default; }
+#settings-sheet .sheet-leave-row[hidden] { display: none; }
+#settings-sheet .sheet-leave-row .bs-plate { --plate-h: 48px; min-width: 200px; }
+#settings-sheet .sheet-leave-row .bs-plate-label { font-size: 20px; }
+#settings-sheet .sheet-track { border-radius: 8px; }
+#settings-sheet .sheet-track::after { border-radius: 5px; }
+#settings-sheet .sheet-track { background: rgba(var(--on-glass-rgb), 0.18); box-shadow: inset 0 0 0 1px var(--bs-edge); }
+#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track { background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-press); }
+#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track::after { background: var(--bs-ink); }
+#settings-sheet .sheet-choices button { border-radius: 0; background: var(--bs-tile); box-shadow: none; }
+#settings-sheet .sheet-choices button[aria-pressed="true"] { background: var(--accent); color: var(--bs-ink); }
+
+/* ---- S4: the battle on a phone with a notch. The field runs on to the edge; what is tapped or read stays inside the safe edges. The menu button's dock starts at the
+   safe edge, not under the notch (it is drawn 32 px wide, its touch area is 44 x 44 from there). */
+#menu-button { left: var(--safe-l); padding: var(--safe-t) 0 0 0; border-left: 1px solid var(--panel-border); }

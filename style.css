@@ -658,7 +658,7 @@ button, input { font-family: inherit; }
 /* [Box] (issue #161): an icon-only square on the left edge, under the menu button's dock and above the battle log. */
 #controls #select-box { /* #controls: outranks the control pill's min-width and padding */
   position: absolute;
-  left: max(var(--edge), env(safe-area-inset-left));
+  left: calc(var(--edge) + env(safe-area-inset-left));
   top: calc(var(--safe-t) + var(--hud-h) + var(--space-3));
   display: flex;
   align-items: center;
@@ -692,7 +692,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #side-switch {
   --side-switch-w: 88px; /* each half; fixed, so the options bar can start right of it (below) */
   position: absolute;
-  left: max(var(--edge), env(safe-area-inset-left)); /* the bottom-left corner: [Box] is under the menu button (#161) */
+  left: calc(var(--edge) + env(safe-area-inset-left)); /* the bottom-left corner: [Box] is under the menu button (#161) */
   bottom: max(var(--edge), env(safe-area-inset-bottom));
   display: flex;
   gap: 2px;
@@ -732,16 +732,16 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 #money {
   position: absolute;
   top: 0;
-  right: 0;
+  right: var(--safe-r); /* S4 (#280): the dock ends at the safe edge; the field runs on under the notch */
   z-index: 1;
   box-sizing: border-box;
-  width: calc(var(--money-w) + var(--safe-r));
+  width: var(--money-w);
   height: calc(var(--hud-h) + var(--safe-t));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--safe-t) calc(10px + var(--safe-r)) 0 var(--space-4);
+  padding: var(--safe-t) 10px 0 var(--space-4);
   pointer-events: auto; /* part of the solid top plate */
   color: var(--on-glass);
   font-size: calc(var(--text-l) * 8 / 9);
@@ -766,7 +766,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   position: absolute;
   right: 0;
   bottom: 0;
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-4));
+  left: calc(calc(var(--edge) + env(safe-area-inset-left)) + var(--box-w) + var(--space-4));
   display: flex;
   flex-direction: row-reverse;
   flex-wrap: wrap-reverse;
@@ -775,7 +775,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   pointer-events: none;
 }
 /* The sandbox: right of the West / East switch (two halves of 88 px and the 2 px between them). */
-#controls:has(#side-switch) .context-row { left: calc(max(var(--edge), env(safe-area-inset-left)) + 2 * 88px + 2px + var(--space-4)); }
+#controls:has(#side-switch) .context-row { left: calc(calc(var(--edge) + env(safe-area-inset-left)) + 2 * 88px + 2px + var(--space-4)); }
 #controls .context-status {
   order: 1; /* left of the dock: the row runs from the right */
   flex: 0 1 auto;
@@ -936,14 +936,14 @@ html[data-lobby]:not([data-lobby="playing"]) #build-dock { display: none; }
 #match-hud {
   position: fixed;
   top: 0;
-  right: 0;
+  right: var(--safe-r);
   z-index: 17;
   box-sizing: content-box;
   height: var(--hud-h);
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--safe-t) calc(var(--money-w) + var(--safe-r)) 0 var(--space-3);
+  padding: var(--safe-t) var(--money-w) 0 var(--space-3);
   border-left: 1px solid var(--panel-border);
   border-bottom: 1px solid var(--panel-border);
   border-radius: 0 0 0 var(--radius-dock);
@@ -953,7 +953,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-dock { display: none; }
   pointer-events: auto; /* the plate is solid: a tap on it never orders the field under it */
 }
 /* An ended online match hides the money (above): the panel's reserved end shrinks to a small padding. */
-html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(var(--space-3) + var(--safe-r)); }
+html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
 /* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count beside it, one line. */
 #match-hud .match-player { flex: none; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; } /* one line: avatar, name, force count (#121 follow-up: nothing under the name) */
 #match-hud .match-player > :not(.player-face) { min-width: 0; }
@@ -1108,8 +1108,8 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
 /* Two identical keyframes: swapping data-run restarts the fade without a reflow (as the edge markers' pulse). */
 #match-moments .match-line.on[data-run="a"] { animation: moment-line-a var(--dur-line) ease-out both; }
 #match-moments .match-line.on[data-run="b"] { animation: moment-line-b var(--dur-line) ease-out both; }
-@keyframes moment-line-a { 0% { opacity: 0; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes moment-line-b { 0% { opacity: 0; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes moment-line-a { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } } /* hidden at the end: an alert (#280) is a button, and a faded one must not catch taps */
+@keyframes moment-line-b { 0% { opacity: 0; visibility: visible; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
 /* ---- Health bars (ui/health_bars.js): positioned by transform at the point above the tank; the
    bar is centred on it and sits just above. Thin, with a dark edge, readable on any ground. ---- */
@@ -1282,7 +1282,7 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
   position: absolute;
   top: var(--top);
   bottom: max(var(--edge-s), env(safe-area-inset-bottom));
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-5));
+  left: calc(calc(var(--edge) + env(safe-area-inset-left)) + var(--tap) + var(--space-5));
   box-sizing: border-box;
   width: var(--start-w);
   display: flex;
@@ -1591,35 +1591,7 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 }
 #settings-sheet .sheet-choices button[aria-pressed="true"] { background: var(--accent); box-shadow: none; color: var(--glass-solid); cursor: default; }
 
-/* Leave match (ui/leave_match.js, task 13; #176): the sheet's footer under every tab, a red-edged button that asks first. */
-#settings-sheet .sheet-foot { flex: 0 0 auto; padding: 0 var(--space-5) max(var(--space-4), env(safe-area-inset-bottom)); border-top: 1px solid var(--panel-border); }
-#settings-sheet .sheet-foot:empty { display: none; }
-#settings-sheet .sheet-leave { cursor: default; flex-wrap: wrap; border-bottom: 0; padding-top: var(--space-3); }
-#settings-sheet .sheet-leave[hidden] { display: none; }
-#settings-sheet .sheet-leave-buttons { display: flex; gap: var(--space-2); }
-#settings-sheet .sheet-leave-buttons button {
-  box-sizing: border-box;
-  height: var(--tap);
-  min-width: var(--box-w);
-  padding: 0 var(--space-5);
-  border: 0;
-  border-radius: var(--radius-tile);
-  background: rgba(var(--on-glass-rgb), 0.08);
-  box-shadow: var(--outline);
-  color: var(--on-glass);
-  font: var(--weight-display) var(--text-button)/1 var(--font-display);
-  letter-spacing: var(--track-display);
-  text-transform: uppercase;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-#settings-sheet .sheet-leave-buttons button[hidden] { display: none; }
-#settings-sheet .sheet-leave-buttons button:active { background: rgba(var(--on-glass-rgb), 0.24); }
-#settings-sheet .sheet-leave-buttons .sheet-leave-open { background: transparent; box-shadow: inset 0 0 0 2px var(--alert); color: var(--alert); }
-#settings-sheet .sheet-leave-buttons .sheet-leave-open:active { background: rgba(var(--alert-rgb), 0.16); }
-#settings-sheet .sheet-leave-buttons .sheet-leave-confirm { background: var(--alert); box-shadow: none; color: var(--glass-solid); }
-#settings-sheet .sheet-leave-note { flex-basis: 100%; color: var(--alert); font-size: var(--text-m); }
-#settings-sheet .sheet-leave-note[hidden] { display: none; }
+/* Leave the battle (ui/leave_match.js, #280): the steel button in the Game tab and its question: src/ui/battle_steel.css. The sheet's footer is not used any more. */
 
 /* ---- The hint line (ui/hints_view.js): the Host's bubble at the bottom centre, above [Box] and the
    side switch (bottom + the button + gap), under the buttons' layer (18) and catching no taps.
@@ -2063,7 +2035,7 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #power[data-state="none"] { color: var(--on-glass-dim); }
 #power[data-state="none"] .icon { color: var(--on-glass-dim); }
 /* The Mule button: on the left edge under [Box], the Mules that are not building as its number. */
-#controls #mule-button { position: absolute; left: max(var(--edge), env(safe-area-inset-left)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
+#controls #mule-button { position: absolute; left: calc(var(--edge) + env(safe-area-inset-left)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
 #controls #mule-button .mule-count { position: absolute; top: 1px; right: 3px; font: var(--weight-number) var(--text-tile-label)/1 var(--font-mono); color: var(--accent); }
 #controls #mule-button[hidden] { display: none; }
 #controls #power[hidden] { display: none; }
