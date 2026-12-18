@@ -1559,7 +1559,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
-        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks;
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.loadout = match.loadouts?.[side] ?? null; // #271: none in the sandbox
         buyArgs.levels = build.levels(); for (const k of PRODUCERS) buyArgs.build[k] = finishedOf(match, side, k)?.build ?? null; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
         const open = buyArgs.menu && finishedOf(match, side, buyArgs.menu);

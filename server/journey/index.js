@@ -48,7 +48,7 @@ export function createJourney({
 }) {
   const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page}
   const manager = players && battles && createManager({
-    send, log, now, random, rates: progress?.rates, ...battles, players,
+    send, log, now, random, rates: progress?.rates, catalog, ...battles, players,
     results: createResults(players, { reward, finish: progress?.finish }), computers: createComputers(players, { random }),
     push, changed: (id) => pushPlayer(toPlayer(players.read(id))),
   });

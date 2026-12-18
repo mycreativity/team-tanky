@@ -40,6 +40,9 @@ export function normalLoadout(list, kinds = KINDS) {
 /** True when `loadout` (normalLoadout's form, or null) allows buying `kind`: no loadout, a kind without a level (the Mule), or in it. */
 export const allows = (loadout, kind, kinds = KINDS) => !loadout || !kinds[kind]?.level || loadout.includes(kind);
 
+/** True when `loadout` (normalLoadout's form; null: every unit) holds a kind made at `building` (kinds.js buyAt) from `level` on: building it buys something. */
+export const makesAt = (loadout, building, level = 1, kinds = KINDS) => !loadout || loadout.some((k) => kinds[k]?.buyAt === building && (kinds[k].needLevel ?? 1) >= level);
+
 /** What a building costs up to `level` in `rules`: its cost (the HQ: its first cost; main has no HQ entry: 0) and, from level 2, its upgrade. */
 export function buildingCost(building, level = 1, rules = RULES) {
   const s = rules.structure?.[building];

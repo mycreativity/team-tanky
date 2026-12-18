@@ -410,6 +410,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       syncRules(msg);
       const { newMatch, lost } = view.applyFull(msg, nowS());
       if (lost) { client.reconnect(); return; } // stamps that do not follow on from the kept log: ask again, without a cursor
+      buyArgs.loadout = msg.loadout ?? null; // #271: the units this seat may buy (journey battles); none: every unit
       settleUntil = nowS() + SETTLE_S;
       if (newMatch) {
         selection.clear();
@@ -433,6 +434,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         return;
       }
       if (msg.join || msg.mend) { cues?.fire('refused'); flash((msg.join ? REFUSALS.join : REFUSALS.mend)[msg.reason] ?? 'That cannot be done'); requestRender(); return; } // issue #236: no ring, no "No route there"
+      if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy || msg.upgrade) { cues?.fire('refused'); requestRender(); return; } // a buy or upgrade the server refused: no point to mark
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
@@ -461,7 +463,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let money = [0, 0];
   let build = null; // the own side's build queues by building (online_view.js)
   const yard = { side: 0, build: null }; // bases.update: the own HQ's build record
-  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, levels: {} }; // reused every frame
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, levels: {}, loadout: null }; // reused every frame
   const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
   const known = { structures: [], cables: [] }; // the known buildings and runs of cable as structures.js and power.js read them from a match
   /** The own finished building of `kind` on the picture, or null. */
