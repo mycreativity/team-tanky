@@ -6,8 +6,9 @@
 //     the Bat and the money is there over what it owes.
 //   - Use: the aim is the middle of the most seen enemy turrets one circle covers. The Bat follows its own attack: when at least PUSH of its own
 //     armed units (RULES.cost; the Bat itself not counted) stand within FOLLOW m of the aim, it drives to a point on the line from the aim
-//     through their middle, BEHIND m behind them but never nearer than reach - STAND m to the aim (never in front of the attack). It charges
-//     when PUSH of them stand within NEAR m of the aim and the aim is in its reach. With no attack near the turrets it waits at the muster point.
+//     through their middle: BEHIND m behind them while they stand farther out than reach - STAND m, then at reach - STAND m (never in front
+//     of the attack, and in reach). It charges when PUSH of them stand within NEAR m of the aim and the aim is in its reach. With no attack
+//     near the turrets it waits at the muster point.
 //   - Answer: an enemy ring (a record of match.blackouts of the other side, charging) gets the nearest ANSWER armed units of its own, once per
 //     ring, on the first think that sees it: a move to the ring's shimmer point (hx, hz), what the defender is told; an attack on the Bat only
 //     when its side sees that Bat now. They keep that job (no other order this think) while the ring charges.
@@ -144,7 +145,7 @@ function useBat(s, match, side, geo, bat, mine, used, usable, orders, max) {
   let goal;
   if (aim && follow >= PUSH) { // behind the attack's middle, on the line from the aim through it
     const cx = mx / follow, cz = mz / follow, d = Math.hypot(cx - aim.x, cz - aim.z) || 1;
-    const back = Math.max(R.reach - STAND, d + BEHIND);
+    const back = d > R.reach - STAND ? d + BEHIND : R.reach - STAND; // behind them while they stand farther out, then at reach - STAND
     goal = { x: aim.x + (cx - aim.x) / d * back, z: aim.z + (cz - aim.z) / d * back };
   } else goal = geo.site; // no attack on the turrets: it waits at the muster point
   if (Math.hypot(bat.x - goal.x, bat.z - goal.z) <= THERE) { s.goal = null; return; }

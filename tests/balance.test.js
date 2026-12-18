@@ -104,3 +104,22 @@ test('the Viper (issue #262): four in ambush beat 2 Bisons, and at equal money t
     assert.ok(win <= 10, `${name}: the Vipers win ${win} %`);
   }
 });
+
+test('the Bat (issue #264): at equal money an attack on a turret point with a Bat keeps more alive than one without, and its blackout is what helps', async () => {
+  const { BAT_GUARDS, BAT_QUIET, BAT_ROWS, batFight, batTrial } = await import('../tools/balance.mjs');
+  const N = 5; // few fights: the trial's full table is `node tools/balance.mjs --bat 20 --quiet`
+  const row = (name) => BAT_ROWS.find((r) => r.name === name) ?? BAT_QUIET.find((r) => r.name === name);
+  const none = [BAT_GUARDS[0]];
+  const [jackals, bat] = batTrial(arena, N, [row('6 Jackals'), row('Bat, 4 Jackals, Hare')], none);
+  assert.ok(Math.abs(bat.money - jackals.money) <= 10000, `equal money: ${bat.money} against ${jackals.money}`);
+  console.log(`# ${N} fights, no guard: 6 Jackals keep ${jackals.left}, the Bat's army ${bat.left} (its units ${bat.leftNoBat}); charges ${bat.charges}, pulses ${bat.pulses}`);
+  // The design's claim (wiki Spec-2026-12-17-viper-and-kestrel-design, "Trial fights"): what the attacker keeps alive, the Bat counted. The light
+  // units die in both; what is left is mostly the Bat itself, behind them (the design table measured the same: 149K against 9K).
+  assert.ok(bat.left > jackals.left, `with a Bat ${bat.left} left, without ${jackals.left}`);
+  assert.equal(bat.pulses, N, 'the Bat sets off its blackout in every fight');
+  // What the blackout itself is worth: the same army (same money) with a Bat that never charges keeps fewer of its fighting units alive.
+  const [pulse, quiet] = batTrial(arena, N, [row('Bat, 2 Bisons, Hare'), row('Bat, 2 Bisons, Hare, Bat quiet')], none);
+  console.log(`# Bat, 2 Bisons, Hare: with the blackout ${pulse.win} % won, its units keep ${pulse.leftNoBat}; with a quiet Bat ${quiet.win} %, ${quiet.leftNoBat}`);
+  assert.ok(pulse.leftNoBat > quiet.leftNoBat, `the blackout keeps more units alive: ${pulse.leftNoBat} against ${quiet.leftNoBat}`);
+  assert.deepEqual(batFight(arena, row('Bat, 4 Jackals, Hare'), BAT_GUARDS[1], 3), batFight(arena, row('Bat, 4 Jackals, Hare'), BAT_GUARDS[1], 3), 'deterministic');
+});

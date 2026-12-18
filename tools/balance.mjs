@@ -10,6 +10,8 @@
 //                                            table is written to it (the baseline); when it does, each row also shows the
 //                                            change against it (win 0, win 1, draw in points, length in seconds). Take the
 //                                            baseline, change RULES, run again with the same file and seed count.
+//   node tools/balance.mjs --bat [seeds]     the Bat's trial (issue #264, BAT_ROWS): attacks on a turret point with and without a Bat, default 20;
+//                                            --quiet: also the Bat rows with a Bat that never charges (BAT_QUIET)
 //   node tools/balance.mjs --bots [seeds] [--no-artillery]    bot against bot duels on the three islands, default 8;
 //                                            --no-artillery: bots without the Scorpion (createBot `artillery: false`, story 01)
 //                                            --level <name[,name]>: these levels instead (also one that is not in the choice yet)
@@ -34,7 +36,7 @@
 //
 // --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
-// bought by kind (light / heavy / salvage / Beetle / Lynx / Scorpion / Mantis / Viper), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many
+// bought by kind (light / heavy / salvage / Beetle / Lynx / Scorpion / Mantis / Viper / Bat), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many
 // HQs fell (both sides, all duels); also the win share per side, the base-kill share (duels won by destroying the base, reason 'base') and the median length.
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
 // RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
@@ -46,20 +48,24 @@ import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createMatch, drainEvents, orderBlackout, orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { orderDeploy } from '../src/sim/artillery.js';
 import { isAmbush, isManual } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
+import { BEHIND, NEAR, PUSH, STAND, aimAt } from '../src/sim/bot_jammer.js';
+import { addStructure, footprint, structureMaxHp } from '../src/sim/structures.js';
+import { joinCable, startCable } from '../src/sim/power.js';
+import { seesTank } from '../src/sim/vision.js';
 import { LEVELS } from '../src/net/levels.js';
 import { fixtureLevel } from './level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9 }; // metres between neighbours in a line
+const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9, jammer: 10 }; // metres between neighbours in a line
 
 /**
  * side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders,
@@ -202,7 +208,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, jammer: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
@@ -234,11 +240,144 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.jammer}`;
   return [
-    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
+    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper / Bat, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.name}${r.swap ? ' (bases swapped)' : ''} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${r.draws} | ${r.wins.map((w) => `${((100 * w) / Math.max(1, r.wins[0] + r.wins[1])).toFixed(1)} %`).join(' / ')} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
+  ].join('\n');
+}
+
+// The Bat's trial (issue #264; wiki Spec-2026-12-17-viper-and-kestrel-design, "Trial fights"): a defended point of 3 Badgers and 2 Hornets
+// (850K) with power (a Plant behind them, out of the circle), sometimes with two guards in front of them. The attacker (side 0) starts
+// BAT_START m in front and buys about 600K with and without a Bat. Win: all five turrets destroyed within BAT_TIME s. Its armed units go for the
+// nearest live turret, or a guard they see that is nearer, and turn to a guard they see in their range (as the bot's focus fire); its Bat follows behind them and charges on the turrets' middle once its units are
+// near, by the computer's rules (bot_jammer.js: PUSH of armed worth within NEAR m of the aim, or three quarters of what still lives when less
+// is left; it stands at reach - STAND m on the line from the aim through its units, BEHIND m behind them). The guards fight what they see; while
+// a ring charges they go for the Bat: an attack when they see it, else a move to the ring's shimmer point (what a defender is told).
+export const BAT_ROWS = [
+  { name: '6 Jackals', units: lights(6) },
+  { name: 'Bat, 4 Jackals, Hare', units: ['jammer', ...lights(4), 'buggy'] },
+  { name: '2 Bisons, Jackal', units: [...heavies(2), 'light'] },
+  { name: 'Bat, 2 Bisons, Hare', units: ['jammer', ...heavies(2), 'buggy'] },
+];
+/** The controls: the same armies with a Bat that never charges (what the blackout itself is worth, at the same money). */
+export const BAT_QUIET = BAT_ROWS.filter((r) => r.units.includes('jammer')).map((r) => ({ ...r, name: `${r.name}, Bat quiet`, charge: false }));
+export const BAT_GUARDS = [{ name: 'none', units: [] }, { name: '2 Jackals', units: lights(2) }, { name: '2 Beetles', units: ['mortar', 'mortar'] }];
+export const BAT_TIME = 150; // seconds the attacker has
+const BAT_START = 150; // metres from the turrets' middle to the attacker's line
+const POINT = [['gunTurret', -6, -16], ['gunTurret', -6, 0], ['gunTurret', -6, 16], ['rocketTurret', 8, -9], ['rocketTurret', 8, 9]]; // metres from the point, x towards the defender
+const ARMED = (t) => t.hp > 0 && RULES[t.kind].range > 0;
+const worth = (units) => units.reduce((v, k) => v + RULES.cost[k], 0);
+
+/** One seeded fight of attacker row `row` against the point with guards `guard` (`onStep(match, turrets)` after each step, for a look inside): {win, time, damage (to the turrets), left, leftNoBat, bat: lives | null, charges, broken, pulses}. */
+export function batFight(arena, row, guard, seed, { onStep = null } = {}) {
+  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed, scrap: false });
+  const jitter = mulberry32(seed * 7919 + 29);
+  m.tanks = []; m.money = [1e9, 1e9];
+  const px = arena.x + 40, pz = arena.z;
+  const put = (kind, x, z) => { const b = addStructure(m, 1, kind, footprint(arena.level, kind, x, z, 0), { cost: 0, buildTime: 1 }); b.built = 1; b.hp = structureMaxHp(b); b.seen[0] = true; return b; }; // the attacker knows the point
+  const plant = put('plant', px + 50, pz);
+  const turrets = POINT.map(([kind, dx, dz]) => put(kind, px + dx, pz + dz));
+  for (const t of turrets) joinCable(m, startCable(m, 1, plant.id, [{ x: plant.x, z: plant.z }, { x: t.x, z: t.z }]), t.id);
+  const line = (side, kinds, x0, dir) => {
+    let y = -kinds.reduce((v, k) => v + GAP[k], -GAP[kinds[0]]) / 2;
+    for (const kind of kinds) {
+      const back = kind === 'jammer' ? 12 : 0; // the Bat starts behind the line
+      m.tanks.push(createTank({ id: m.nextId++, side, kind, x: x0 - dir * back + (jitter() * 2 - 1) * JITTER, z: pz + (kind === 'jammer' ? 0 : y) + (jitter() * 2 - 1) * JITTER, heading: dir > 0 ? 0 : Math.PI }));
+      if (kind !== 'jammer') y += GAP[kind];
+    }
+  };
+  line(0, row.units, px - BAT_START, 1);
+  if (guard.units.length) line(1, guard.units, px - 22, -1);
+  stepMatch(m); drainEvents(m); // power flows
+  const bat = m.tanks.find((t) => t.kind === 'jammer') ?? null;
+  const R = RULES.jammer;
+  let charges = 0, broken = 0, pulses = 0, goal = null, movedAt = -Infinity;
+  const enemies = (t) => m.tanks.filter((o) => o.side !== t.side && o.hp > 0);
+  const nearest = (t, list) => { let best = null, bd = Infinity; for (const o of list) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d < bd) { bd = d; best = o; } } return best; };
+  const liveTurrets = () => turrets.filter((b) => !b.ruin && b.hp > 0);
+  while (liveTurrets().length && m.tanks.some((t) => t.side === 0 && ARMED(t)) && m.time < BAT_TIME) {
+    const ring = (m.blackouts ?? []).find((b) => b.side === 0 && b.state === 'charge') ?? null;
+    for (const t of m.tanks) {
+      if (!ARMED(t)) continue;
+      if (t.side === 1) { // a guard
+        if (ring) {
+          const b = m.tanks.find((o) => o.id === ring.bat);
+          if (b && seesTank(m, 1, b)) { if (t.target !== b.id) orderAttack(m, 1, [t.id], b.id); }
+          else if (!t.path || Math.hypot(t.dest?.x - ring.hx, t.dest?.z - ring.hz) > 4) { if (t.target === null || t.chaseGoal !== ring.id) { orderMove(m, 1, [t.id], ring.hx, ring.hz); t.chaseGoal = ring.id; } }
+          continue;
+        }
+        if (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0)) continue;
+        const e = nearest(t, enemies(t).filter((o) => seesTank(m, 1, o)));
+        if (e) orderAttack(m, 1, [t.id], e.id);
+        continue;
+      }
+      if (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0)) continue; // on a guard
+      const live = liveTurrets(), g = nearest(t, enemies(t).filter((o) => seesTank(m, 0, o)));
+      const onTurret = t.target !== null && live.some((b) => b.id === t.target);
+      if (g && Math.hypot(g.x - t.x, g.z - t.z) <= RULES[t.kind].range) { orderAttack(m, 0, [t.id], g.id); continue; } // a guard in range first (as the bot's focus fire)
+      if (onTurret) continue;
+      const b = nearest(t, live);
+      const pick = g && (!b || Math.hypot(g.x - t.x, g.z - t.z) < Math.hypot(b.x - t.x, b.z - t.z)) ? g : b;
+      if (pick) orderAttack(m, 0, [t.id], pick.id);
+    }
+    if (bat && bat.hp > 0 && !bat.charging && row.charge !== false) { // the attacker's Bat, by the computer's rules (`charge: false`: a Bat that stays quiet at the start, the control)
+      const aim = aimAt(liveTurrets());
+      let near = 0, follow = 0, all = 0, mx = 0, mz = 0;
+      for (const t of m.tanks) {
+        if (t.side !== 0 || !ARMED(t)) continue;
+        const c = RULES.cost[t.kind], d = Math.hypot(t.x - aim.x, t.z - aim.z);
+        all += c; mx += t.x * c; mz += t.z * c;
+        if (d <= NEAR) near += c;
+        follow += c;
+      }
+      if (near >= Math.min(PUSH, 0.75 * all) && !(bat.recharge > 0) && !bat.path && Math.hypot(bat.x - aim.x, bat.z - aim.z) <= R.reach - 0.5) orderBlackout(m, 0, bat.id, aim.x, aim.z);
+      else if (follow > 0 && m.time - movedAt >= 1) {
+        const cx = mx / follow, cz = mz / follow, d = Math.hypot(cx - aim.x, cz - aim.z) || 1, back = d > R.reach - STAND ? d + BEHIND : R.reach - STAND;
+        const p = { x: aim.x + (cx - aim.x) / d * back, z: aim.z + (cz - aim.z) / d * back };
+        if (Math.hypot(bat.x - p.x, bat.z - p.z) > 6 && (!goal || !bat.path || Math.hypot(goal.x - p.x, goal.z - p.z) > 8)) { orderMove(m, 0, [bat.id], p.x, p.z); goal = p; movedAt = m.time; }
+      }
+    }
+    stepMatch(m);
+    for (const e of drainEvents(m)) {
+      if (e.type === 'blackoutCharge' && e.side === 0) charges++;
+      if (e.type === 'blackoutPulse' && e.side === 0) pulses++;
+      if (e.type === 'blackoutBroken' && e.side === 0 && e.hit) broken++;
+    }
+    onStep?.(m, turrets);
+  }
+  const val = (t) => RULES.cost[t.kind] * t.hp / RULES[t.kind].hp;
+  const left = m.tanks.filter((t) => t.side === 0 && t.hp > 0).reduce((v, t) => v + val(t), 0);
+  const damage = turrets.reduce((v, b) => v + structureMaxHp(b) - Math.max(0, b.hp), 0);
+  return { win: liveTurrets().length === 0, time: m.time, damage, left, leftNoBat: left - (bat && bat.hp > 0 ? val(bat) : 0), bat: bat ? bat.hp > 0 : null, charges, broken, pulses };
+}
+
+/** `seeds` fights per row and guard: [{row, guard, money, win %, damage, left, leftNoBat (means), batLives %, charges, broken, pulses (sums)}]. */
+export function batTrial(arena, seeds, rows = BAT_ROWS, guards = BAT_GUARDS) {
+  const out = [];
+  for (const guard of guards) {
+    for (const row of rows) {
+      const r = { row: row.name, guard: guard.name, money: worth(row.units), win: 0, damage: 0, left: 0, leftNoBat: 0, batLives: 0, charges: 0, broken: 0, pulses: 0, hasBat: row.units.includes('jammer') };
+      for (let seed = 1; seed <= seeds; seed++) {
+        const f = batFight(arena, row, guard, seed);
+        r.win += f.win ? 1 : 0; r.damage += f.damage; r.left += f.left; r.leftNoBat += f.leftNoBat; r.batLives += f.bat ? 1 : 0;
+        r.charges += f.charges; r.broken += f.broken; r.pulses += f.pulses;
+      }
+      r.win = Math.round(100 * r.win / seeds); r.damage = Math.round(r.damage / seeds); r.left = Math.round(r.left / seeds); r.leftNoBat = Math.round(r.leftNoBat / seeds); r.batLives = Math.round(100 * r.batLives / seeds);
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+export function batTable(rows, seeds) {
+  const k = (v) => `${Math.round(v / 1000)}K`;
+  return [
+    `The Bat's trial: 3 Badgers and 2 Hornets with power; win = all five destroyed within ${BAT_TIME} s; ${seeds} fights per row`,
+    '| guard | attacker | money | won | turret damage | left | left without the Bat | Bat lives | charges / pulses / broken by a hit |',
+    '|---|---|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.guard} | ${r.row} | ${k(r.money)} | ${r.win} % | ${r.damage} | ${k(r.left)} | ${k(r.leftNoBat)} | ${r.hasBat ? `${r.batLives} %` : '-'} | ${r.hasBat ? `${r.charges} / ${r.pulses} / ${r.broken}` : '-'} |`),
   ].join('\n');
 }
 
@@ -254,6 +393,10 @@ function delta(now, was, digits = 0) {
 
 async function main() {
   const argv = process.argv.slice(2);
+  if (argv[0] === '--bat') { // the Bat's trial (issue #264)
+    const seeds = Number(argv[1]) || 20, arena = (await arenas())[0];
+    return console.log(batTable(batTrial(arena, seeds, argv.includes('--quiet') ? [...BAT_ROWS, ...BAT_QUIET] : BAT_ROWS), seeds));
+  }
   if (argv[0] === '--bots') {
     const names = argAfter(argv, '--level')?.split(',');
     return console.log(botTable(await botDuels(Number(argv[1]) || 8, names, { artillery: !argv.includes('--no-artillery'), heronRhino: !argv.includes('--no-heron-rhino'), tankWorks2: argv.includes('--tank-works-2'), swap: argv.includes('--swap'), from: Number(argAfter(argv, '--from')) || 1 })));
