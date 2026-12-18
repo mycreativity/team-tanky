@@ -24,6 +24,7 @@ export const TIPS = Object.freeze({
   artillery: 'A {name} reaches further than any other unit. Park it 100 m behind the front and let it deploy.',
   salvage: 'A {name} builds and mends. Keep it out of the fight and buy a second one early.',
   airdefence: 'A {name} shoots shells and rockets out of the air within {airdefence.radius} m. Deploy it next to what the enemy shells.',
+  jammer: 'A {name} charges for {jammer.chargeTime} s in plain sight, then switches off your turrets in its ring for {jammer.blackoutTime} s. Hit it while it charges.', // issue #264
   atgm: 'A {name} fires only after standing still {atgm.setupTime} s, then hides. Park it where Bisons will come and leave it.', // issue #262
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
   breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',

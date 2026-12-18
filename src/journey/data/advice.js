@@ -83,6 +83,18 @@ export const ADVICE = Object.freeze({
       ['fires by itself at heavy, then medium', (R, K) => K.atgm.ambush === true],
     ],
   },
+  jammer: { // the Bat (#264; wiki Spec-2026-12-17-viper-and-kestrel-design)
+    plus: 'Switches off every turret in a circle for {jammer.blackoutTime} s.',
+    minus: 'No gun, and a hit breaks its charge.',
+    how: 'Tanks at the edge of the turrets, then [Blackout] on them. After {jammer.chargeTime} s they go dark: attack.',
+    good: 'Bisons ready to roll in.',
+    watch: 'Both sides see the ring: guards will come. Your own things in it go dark too.',
+    holds: [
+      ['no gun', (R, K) => K.jammer.weapon === null && !(R.jammer.range > 0)],
+      ['a hit breaks the charge', (R) => R.jammer.brokenRecharge > 0],
+      ['the blackout is shorter than the recharge', (R) => R.jammer.blackoutTime < R.jammer.recharge],
+    ],
+  },
   howitzer: {
     plus: 'Breaks turrets from {howitzer.range} m, over cover.',
     minus: 'Hits nothing closer than {howitzer.minRange} m.',

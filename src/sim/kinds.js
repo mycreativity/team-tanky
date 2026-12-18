@@ -41,11 +41,11 @@ export const KINDS = {
   // The Viper (issue #262; src/sim/atgm.js): a small car with guided missiles that hunts heavy armour from an ambush. `ambush`: it sets up when it
   // stands still (the launcher rises), fires only set up, is hidden while set up (RULES hiddenStealth) and picks only heavy and medium armour by itself.
   // Not `deploys`: it has no deploy order; atgm.js sets it up and folds it.
+  atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'workshop', needLevel: 1, code: 12, engine: 'light', shot: 'missile', ambush: true },
   // The Bat (issue #264; src/sim/jammer.js): an unarmed truck that sets off a blackout. No gun (range 0: no attack order); [Blackout] at a place within
   // RULES.jammer.reach: it charges, then every building in the circle has no power for a while, a Mantis there stops, missiles and drones there fall.
   // Workshop level 2, at most two a side. Track code 14 (12 is the Viper's, 13 kept for the Kestrel #263).
   jammer: { class: 'vehicle', armour: 'light', weapon: null, gun: null, buyAt: 'workshop', needLevel: 2, code: 14, engine: 'heavy', shot: null, jammer: true, max: 2 },
-  atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'workshop', needLevel: 1, code: 12, engine: 'light', shot: 'missile', ambush: true },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
