@@ -1,0 +1,123 @@
+// The loadout (J04a to d, m, n; S2; #276): first the place, then the unit. The overview of every unit in light, medium and heavy above;
+// the rack below with the Mule (always there) and six places that look like lit steel bays, so they never look like the list.
+// model.js says what is drawn and what a tap does; this file draws it and calls actions.setLoadout (saved at once: the store shows the new row
+// before the answer and puts the old one back with a toast on an error). The three lists are one scroller over three panels, so they scroll
+// together and the heads and the rack stay. The detail page is #277: until it exists `unit` is a stand-in with a back button.
+
+import { h, plate, iconButton, partsPlate, unitTile, place, panel, levelBars } from '../../ui/index.js';
+import { isKind } from '../../../sim/kinds.js';
+import { TURNTABLE_KEY } from '../hangar/model.js';
+import { view, tap, unitTable, SAY } from './model.js';
+
+const HOLD_MS = 500; // holding a tile opens the detail page
+const MOVED = 8; // px: a finger that moved this far is a scroll, not a hold
+const picture = (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null);
+const remember = (kind) => { try { localStorage.setItem(TURNTABLE_KEY, kind); } catch { /* no storage: the hangar takes its own choice */ } };
+
+export default {
+  route: 'loadout', kind: 'screen', css: new URL('./loadout.css', import.meta.url).href, stage: { frame: 'dim', quiet: true },
+  create({ router, store, actions, toast = () => {}, params = {} }) {
+    const table = unitTable(params.units ?? []).map((u) => ({ ...u, src: u.src ?? picture(u.kind) }));
+    let local = { ...(params.chosen !== undefined && { chosen: params.chosen }), pending: params.pending ?? null }; // {chosen, pending}: model.js; the params only in made-up states
+    let key = '';
+    const parts = partsPlate({ parts: 0 });
+    const needs = h('span', { class: 'lo-needs' }), first = h('span', { class: 'lo-first' });
+    const lists = h('div', { class: 'lo-scroll' });
+    const heads = h('div', { class: 'lo-heads' });
+    const rackEl = panel({ tone: 'steel', class: 'lo-rack' });
+    const sideTitle = h('h2', { class: 'lo-side-title' }), sideBody = h('p', { class: 'lo-side-body' }), sideButtons = h('div', { class: 'lo-buttons' });
+    const side = h('div', { class: 'lo-side' }, sideTitle, sideBody, sideButtons);
+    const board = h('div', { class: 'lo-board' }, heads, lists);
+    const body = h('div', { class: 'lo-body' }, board, rackEl);
+    const el = h('section', { class: 'loadout', 'aria-label': 'Loadout' },
+      h('div', { class: 'j-safe' },
+        h('div', { class: 'lo-back' }, iconButton({ name: 'prev', label: 'Back', onTap: () => router.back() })),
+        h('h1', { class: 'lo-title' }, 'Loadout'),
+        h('p', { class: 'lo-lines' }, needs, first),
+        h('div', { class: 'lo-parts' }, parts),
+        body));
+    const off = [];
+    let held = null; // the kind of a tile that was held: its click is not a tap
+
+    function go(what) {
+      const state = store.get();
+      const r = tap(state, local, what, table);
+      if (!r) return;
+      if (r.say) { toast(SAY[r.say]); return; }
+      if (r.open) { router.open(r.open.route, r.open.params); return; }
+      if (r.local) local = r.local;
+      if (r.loadout) {
+        const placed = what.unit ?? null;
+        if (placed) remember(placed);
+        actions.setLoadout(r.loadout); // at once; an error brings the old row back and toasts (app.js)
+      }
+      draw(store.get());
+    }
+
+    function tileOf(t) {
+      const el = unitTile({
+        name: t.name, src: t.src, status: t.status, line: t.line, selected: t.selected,
+        onTap: () => { if (held === t.kind) { held = null; return; } go({ unit: t.kind }); },
+        onInfo: () => go({ info: t.kind }),
+      });
+      const main = el.querySelector('.tile-main');
+      let timer = 0, from = null;
+      const stop = () => { clearTimeout(timer); timer = 0; from = null; };
+      main.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; held = null; timer = setTimeout(() => { held = t.kind; go({ info: t.kind }); }, HOLD_MS); });
+      main.addEventListener('pointermove', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > MOVED) stop(); });
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) main.addEventListener(type, stop);
+      main.addEventListener('contextmenu', (e) => e.preventDefault());
+      return el;
+    }
+
+    function draw(state) {
+      const v = view(state, local, table);
+      if (v.empty) return;
+      parts.set(v.parts);
+      needs.textContent = v.needs;
+      first.textContent = v.first;
+      first.classList.toggle('is-slow', v.marked);
+      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected])]), v.places, v.side, v.offline]);
+      if (next === key) return;
+      key = next;
+      const top = lists.scrollTop;
+      heads.replaceChildren(...v.columns.map((c) => panel({ tone: 'glass', class: 'lo-col' }, h('div', { class: 'lo-head' }, levelBars(c.bars), h('h2', { class: 'lo-level' }, c.name), h('span', { class: 'lo-range' }, c.range && `${c.range} in battle`)))));
+      lists.replaceChildren(...v.columns.map((c) => h('div', { class: 'lo-list', 'data-level': c.level }, ...c.tiles.map(tileOf))));
+      lists.scrollTop = top;
+      rackEl.querySelector('.lo-places')?.remove();
+      const slots = h('div', { class: 'lo-places' },
+        place({ name: v.mule.name, src: picture('salvage') }),
+        h('i', { class: 'rack-line', 'aria-hidden': 'true' }),
+        ...v.places.map((p) => place({ n: p.n, name: p.kind ? p.name : null, src: p.src, level: p.level, selected: p.selected, state: p.pulse ? 'is-pulse' : '', onTap: () => go({ place: p.n }) })),
+        side);
+      rackEl.append(slots);
+      sideTitle.textContent = v.side.title;
+      sideTitle.className = `lo-side-title is-${v.side.mode}`;
+      sideBody.textContent = v.side.body;
+      sideButtons.replaceChildren(...v.side.buttons.map((b) => plate({ label: b.label, size: 's', disabled: !!b.disabled, onTap: () => go({ button: b.id }) })));
+      sideButtons.dataset.count = String(v.side.buttons.length);
+    }
+
+    /** The columns and the places shrink on a narrow screen (a phone with a notch, S2): never below what a finger needs. */
+    function fit() {
+      const w = board.clientWidth;
+      if (!w) return;
+      const tiles = ((w - 20) / 3 - 23) / 3 / 82; // three tiles in a column
+      const rack = (w - 16 - 176 - 14 - 6 * 6) / (7 * 82); // seven places and a text of 176 px
+      const zoom = Math.max(44 / 82, Math.min(1, tiles, rack));
+      el.style.setProperty('--lo-zoom', String(Math.round(zoom * 1000) / 1000));
+    }
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+
+    // a tap beside the places stops a seventh unit's choice (J04m)
+    el.addEventListener('pointerdown', (e) => { if (local.pending && !e.target.closest('.place, .unit-tile, .lo-buttons')) { const r = tap(store.get(), local, { outside: true }, table); if (r?.local) { local = r.local; draw(store.get()); } } });
+
+    return {
+      el,
+      mount() { resize?.observe(board); fit(); draw(store.get()); },
+      refresh(state) { fit(); draw(state); },
+      back() { if (local.pending) { local = { ...local, pending: null }; draw(store.get()); return true; } return false; },
+      unmount() { resize?.disconnect(); for (const f of off.splice(0)) f(); },
+    };
+  },
+};

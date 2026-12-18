@@ -8,7 +8,8 @@ export const SCREENS = {
   start: () => import('./start/start.js'), // #273: J01
   name: () => import('./name/name.js'), // #273: J02a, J02c
   first_look: () => import('./first_look/first_look.js'), // #273: J02b
-  loadout: stand('loadout'), // a stand-in until #276
+  loadout: () => import('./loadout/loadout.js'), // #276: J04a to d, m, n
+  unit: stand('unit'), // a stand-in until #277 (the detail page, J04e to l)
   look: stand('look'), // a stand-in until #275
   profile: stand('profile'), // a stand-in until #278
 };

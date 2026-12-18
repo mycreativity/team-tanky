@@ -3,7 +3,7 @@
 
 import { h, iconButton, panel } from '../../ui/index.js';
 
-const TITLES = { loadout: 'Loadout', look: 'Change look', profile: 'Profile' };
+const TITLES = { loadout: 'Loadout', look: 'Change look', profile: 'Profile', unit: 'Unit' };
 
 export function placeholderScreen(route) {
   return {
