@@ -122,7 +122,7 @@ const COMMANDER_UP = fight('b-commander', 'win', 'buildings', 702, numbers(12400
   { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 4, parts: 1240 }, after: { rp: 2000, rank: 5, parts: 1364 }, ranks: [5], units: ['artillery', 'rhino'], stickers: [], camos: [] });
 const as = (r, over) => freeze({ ...r, ...over });
 const ended = (r, p = COMMANDER) => ({ route: 'hangar', state: online(p, { catalog: RESULT_CATALOG, results: [r] }), over: { route: 'result', params: { id: r.id } } });
-const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'rewards', params: { id: r.id, step, ...params }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }) });
+const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'rewards', params: { id: r.id, step, ...params }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
 const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 4, parts: 602 });
 
 export const STATES = {
@@ -144,7 +144,7 @@ export const STATES = {
   'J10a-count': earned(WIN, 'count', player({ ...COMMANDER, rp: 2240, parts: 1364 })), // the count runs (with &reduced=1: at once)
   J10c: earned(MARINE_UP, 'rank:4', AFTER_MARINE),
   'J10c-two': earned(TWO_UP, 'rank:4', player({ ...COMMANDER, rp: 2020, parts: 820 })), // Next leads to the second J10c
-  J10d: earned(COMMANDER_UP, 'units', player({ ...COMMANDER, rp: 2000, news: { loadout: true, look: false } }), { units: DESIGN_UNITS }),
+  J10d: { ...earned(COMMANDER_UP, 'units', player({ ...COMMANDER, rp: 2000, news: { loadout: true, look: false } }), { units: DESIGN_UNITS }), stage: { frame: 'unit', show: 'artillery', parked: FULL_BAYS, look: ANCHOR } },
   J04e: unitCode('heavy'),
   J04f: unitCode('heavy', BOUGHT, { tab: 'field' }),
   J04g: unitCode('mortar', BOUGHT, { tab: 'field', angle: 145 }, { stage: { show: 'mortar', angle: 145 } }),

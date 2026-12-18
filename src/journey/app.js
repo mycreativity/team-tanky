@@ -204,6 +204,7 @@ async function boot() {
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
   if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', toHangar: leaveBattle });
+  if (window.tankyJourney) window.tankyJourney.after = after; // ?debug
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);

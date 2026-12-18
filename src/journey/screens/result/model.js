@@ -84,14 +84,17 @@ export function stepsOf(r) {
   const w = r?.rewards;
   if (!w) return [];
   const ranks = (w.ranks ?? []).filter((id) => Number.isInteger(id));
-  return ['count', ...ranks.map((id) => `rank:${id}`), ...(newUnits(w).length ? ['units'] : []), 'done'];
+  return ['count', ...ranks.map((id) => `rank:${id}`), ...(newUnits(w).some((k) => UNIT_KINDS.includes(k)) ? ['units'] : []), 'done']; // J10d only for kinds of the game
 }
 const newUnits = (w) => (w?.units ?? []).filter((k) => typeof k === 'string');
 
 const pointsOf = (catalog, id) => catalog?.ranks?.find((x) => x.id === id)?.points ?? null;
 
-/** J10a and b: the lines, the bar and the plate, before and after the count. */
-export function rewardsView(r, catalog = null) {
+/**
+ * J10a and b: the lines, the bar and the plate, before and after the count. `counting`: the count before J10c, when the battle gave a new
+ * rank: the rank of before, its bar filling up to its end (the new rank comes with J10c; after it, without `counting`, the new one shows).
+ */
+export function rewardsView(r, catalog = null, { counting = false } = {}) {
   const w = r?.rewards;
   if (!w) return null;
   const rp = w.rp ?? { result: 0, score: 0 };
@@ -101,7 +104,8 @@ export function rewardsView(r, catalog = null) {
   if (rp.result > 0 || rp.score > 0) lines.push({ id: 'score', label: 'Score', note: `${damage} damage`, value: `+${grouped(rp.score)} RP` });
   lines.push({ id: 'parts', label: 'Parts', note: `${damage} damage`, value: `+${grouped(w.parts ?? 0)}` });
   const before = w.before ?? { rp: 0, rank: 1, parts: 0 }, after = w.after ?? before;
-  const rank = rankInfo(after.rank).id, top = rank >= RANKS.length;
+  const up = counting && after.rank > before.rank;
+  const rank = rankInfo(up ? before.rank : after.rank).id, top = rank >= RANKS.length;
   const here = pointsOf(catalog, rank) ?? 0, next = top ? null : pointsOf(catalog, rank + 1);
   const span = next === null ? 0 : Math.max(1, next - here);
   const share = (v) => (top ? 1 : span ? Math.min(1, Math.max(0, (v - here) / span)) : 0);
@@ -111,8 +115,8 @@ export function rewardsView(r, catalog = null) {
     lines,
     figure: rankInfo(rank).figure,
     rankLine: `${rankInfo(rank).name} \u00b7 ${grouped(after.rp)} RP`,
-    toNext: top ? 'Highest rank' : next === null ? '' : `${grouped(Math.max(0, next - after.rp))} RP to ${rankInfo(rank + 1).name}`,
-    bar: { from: share(Math.max(here, before.rp)), to: share(after.rp) }, // yellow up to `from`, the new part in bone up to `to`
+    toNext: up ? `${rankInfo(after.rank).name} reached` : top ? 'Highest rank' : next === null ? '' : `${grouped(Math.max(0, next - after.rp))} RP to ${rankInfo(rank + 1).name}`,
+    bar: { from: share(Math.max(here, before.rp)), to: up ? 1 : share(after.rp) }, // yellow up to `from`, the new part in bone up to `to`
     parts: { from: before.parts, to: after.parts }, // the plate counts from one to the other: `to` is the server's total
   };
 }

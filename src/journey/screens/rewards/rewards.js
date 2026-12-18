@@ -8,6 +8,7 @@ import { h, plate, panel, partsPlate, glyph, lookTile } from '../../ui/index.js'
 import { rewardsView, rankView, unitsView, stepsOf } from '../result/model.js';
 import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 import { icon } from '../../../ui/icons.js';
+import { createRewardSounds } from './sounds.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
 
@@ -19,7 +20,7 @@ const grey = (el, off) => { el.classList.toggle('is-off', !!off); if (off) el.se
 
 export default {
   route: 'rewards', kind: 'screen', css: new URL('./rewards.css', import.meta.url).href, stage: { frame: 'hub', quiet: false },
-  create({ store, router, stage, actions, battle, params = {} }) {
+  create({ store, router, stage, actions, battle, sound = null, params = {} }) {
     const state0 = store.get();
     const r = (state0.results ?? []).find((x) => x.id === params.id) ?? null;
     const flow = params.flow ?? null;
@@ -27,25 +28,28 @@ export default {
     const steps = stepsOf(r);
     let at = typeof memo.step === 'number' ? memo.step : Math.max(0, steps.indexOf(params.step ?? 'count'));
     let counted = memo.counted || at > 0;
-    let frame = 0, timer = 0, gone = false, unitShown = false;
+    let frame = 0, timer = 0, framing = 0, gone = false, unitShown = false;
+    const sounds = createRewardSounds(sound);
 
     const el = h('section', { class: 'rewards', 'aria-label': 'Rewards' });
     if (!r || !steps.length) return { el, mount() { finish('hangar'); } };
 
-    const v = rewardsView(r, state0.catalog);
+    const final = rewardsView(r, state0.catalog), during = rewardsView(r, state0.catalog, { counting: true }); // a new rank shows from J10c on
+    let v = during;
     // ---- J10a/b
     const figure = h('img', { class: 'rw-figure', alt: '', src: v.figure });
     const parts = partsPlate({ parts: counted ? v.parts.to : v.parts.from });
     const lines = v.lines.map((l) => h('div', { class: `rw-line rw-${l.id}` }, h('span', { class: 'rw-label' }, l.label), h('span', { class: 'rw-note' }, l.note), h('span', { class: 'rw-value' }, l.value)));
     const old = h('i', { class: 'rw-old' }), fresh = h('i', { class: 'rw-new' });
-    const bar = h('div', { class: 'rw-bar', role: 'progressbar', 'aria-label': 'Rank points to the next rank', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': String(Math.round(v.bar.to * 100)) }, old, fresh);
+    const rankName = h('span', { class: 'rw-rank-name' }), nextLine = h('span', { class: 'rw-next' });
+    const bar = h('div', { class: 'rw-bar', role: 'progressbar', 'aria-label': 'Rank points to the next rank', 'aria-valuemin': 0, 'aria-valuemax': 100 }, old, fresh);
     const toHangar = plate({ label: 'To the hangar', size: 'l', onTap: () => tapButton('hangar') });
     const intoBattle = plate({ label: 'Into battle', tone: 'yellow', size: 'l', icon: glyph('play', 26), onTap: () => tapButton('battle') });
     const earned = h('div', { class: 'rw-earned' },
       panel({ tone: 'steel', class: 'rw-panel' },
         h('h1', { class: 'rw-title' }, v.title),
         h('div', { class: 'rw-lines' }, ...lines),
-        h('div', { class: 'rw-rank' }, h('span', { class: 'rw-rank-name' }, v.rankLine), h('span', { class: 'rw-next' }, v.toNext)),
+        h('div', { class: 'rw-rank' }, rankName, nextLine),
         bar),
       h('div', { class: 'rw-buttons' }, toHangar, intoBattle));
     // ---- J10c and J10d: made when their step comes
@@ -71,6 +75,11 @@ export default {
     }
 
     function drawEarned() {
+      v = step() === 'done' ? final : during;
+      if (figure.getAttribute('src') !== v.figure) figure.src = v.figure;
+      rankName.textContent = v.rankLine;
+      nextLine.textContent = v.toNext;
+      bar.setAttribute('aria-valuenow', String(Math.round(v.bar.to * 100)));
       if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.bar.to); return; }
       count();
     }
@@ -130,6 +139,7 @@ export default {
             h('div', { class: 'rw-looks' }, ...k.looks.map((x) => lookTile({ what: x.what, name: x.name, src: x.src, disabled: true })), h('span', { class: 'rw-looks-line' }, k.looksLine))) : null),
         h('div', { class: 'rw-buttons rw-buttons-wide' }, ...buttons));
       pane.classList.toggle('is-calm', calm());
+      sounds.drum(); // the new figure steps into the light
     }
 
     function drawUnits() {
@@ -146,6 +156,7 @@ export default {
       if (u.show && stage && !unitShown) {
         unitShown = true;
         stage.frame('unit');
+        framing = setTimeout(() => { framing = 0; if (!gone && step() === 'units') stage.frame('unit'); }); // opened on J10d: the router sets the screen's own frame (hub) after mount
         stage.show(u.show, { by: calm() ? 'stand' : 'lift' });
       }
     }
@@ -191,7 +202,7 @@ export default {
         flow?.finish(params.id, null); // seen; the router takes this screen away itself (false), so no second step in the history
         return false;
       },
-      unmount() { gone = true; cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = 0; unitBack(); },
+      unmount() { gone = true; cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = 0; clearTimeout(framing); framing = 0; unitBack(); },
       get step() { return step(); },
       get plate() { return parts; },
     };

@@ -112,5 +112,6 @@ export function createResultFlow({
     leaveBattle() { if (inBattle()) toHangar(); },
     finish,
   };
+  check(); // results the welcome brought before this was made: the app was closed after a battle
   return api;
 }

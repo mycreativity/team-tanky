@@ -67,6 +67,11 @@ test('J10a/b: the lines, the bar and the plate are the server\'s numbers', () =>
   assert.equal(draw.lines[0].label, 'Draw');
   const up = rewardsView({ ...R('win', 'time'), rewards: REWARDS({ before: { rp: 1990, rank: 4, parts: 0 }, after: { rp: 2020, rank: 5, parts: 9 } }) }, CATALOG);
   assert.equal(up.bar.from, 0, 'a new rank: the bar starts at its threshold');
+  const counting = rewardsView({ ...R('win', 'time'), rewards: REWARDS({ before: { rp: 1990, rank: 4, parts: 0 }, after: { rp: 2020, rank: 5, parts: 9 }, ranks: [5] }) }, CATALOG, { counting: true });
+  assert.equal(counting.rankLine, 'Marine \u00b7 2\u00a0020 RP', 'the count still shows the rank of before: the new one comes with J10c');
+  assert.equal(counting.bar.to, 1);
+  assert.equal(counting.toNext, 'Commander reached');
+  assert.deepEqual(stepsOf({ ...R('win', 'time'), rewards: REWARDS({ ranks: [5], units: ['dragonfly'] }) }), ['count', 'rank:5', 'done'], 'no J10d without a unit of the game');
 });
 
 test('the steps: two ranks give two J10c in order, then J10d, then the buttons', () => {
@@ -111,8 +116,7 @@ const memoryStorage = () => { const m = new Map(); return { getItem: (k) => m.ge
 test('the flow: a result from the welcome shows at the next start, J09 then J10, and is seen once', async () => {
   const storage = memoryStorage();
   const r = { ...R('win', 'buildings'), rewards: REWARDS() };
-  const a = rig({ results: [r], storage });
-  a.flow.check();
+  const a = rig({ results: [r], storage }); // no check() here: it looks by itself when it is made
   await tick();
   assert.deepEqual(a.opened.map(([route]) => route), ['result']);
   a.answer('continue');
@@ -126,7 +130,6 @@ test('the flow: a result from the welcome shows at the next start, J09 then J10,
   assert.deepEqual(JSON.parse(storage.getItem(SEEN_KEY)), [r.id]);
   // the seen never reached the server: the next start brings it again; it is not shown, only seen again
   const b = rig({ results: [r], storage });
-  b.flow.check();
   await tick();
   assert.deepEqual(b.opened, []);
   assert.deepEqual(b.seen, [r.id]);
@@ -256,4 +259,30 @@ test('the rewards: Into battle goes home and searches; To the hangar goes home',
   assert.deepEqual(h.calls.map(([k]) => k), ['home']);
   h.done();
   void hangar;
+});
+
+test('opened and closed 20 times, the count running and J09 waiting for its picture: no timer, frame or subscription is left', async () => {
+  const { default: result } = await import('../src/journey/screens/result/result.js');
+  let frames = 0;
+  const pending = new Set();
+  globalThis.requestAnimationFrame = () => { const id = ++frames; pending.add(id); return id; };
+  globalThis.cancelAnimationFrame = (id) => pending.delete(id);
+  for (let i = 0; i < 20; i++) {
+    const t = screen('J10a-count');
+    assert.equal(t.sc.step, 'count');
+    t.done();
+    const s = STATES.J09a, store = createStore({ initial: s.state });
+    let subs = 0; const on = store.on.bind(store); store.on = (p, f) => { subs++; const off = on(p, f); return () => { subs--; off(); }; };
+    globalThis.setTimeout = (fn, ms) => { const id = realSet(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
+    globalThis.clearTimeout = (id) => { timers.delete(id); realClear(id); };
+    const j = result.create({ store, params: { id: s.over.params.id, wait: true }, close() {} });
+    j.mount();
+    j.unmount();
+    globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear;
+    assert.equal(subs, 0);
+  }
+  assert.ok(frames >= 20, 'the count asked for frames');
+  assert.equal(pending.size, 0, 'every frame cancelled');
+  assert.equal(timers.size, 0, 'every timer cleared');
+  globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
 });
