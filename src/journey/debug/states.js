@@ -4,6 +4,7 @@
 // The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Heron, the Mantis and the Rhino do not exist yet.
 
 import { isKind } from '../../sim/kinds.js';
+import { STICKERS } from '../data/looks.js';
 
 const KNOWN = (kinds) => kinds.filter(isKind);
 const PLACES = 6;
@@ -31,9 +32,135 @@ export const COMMANDER = player({
 
 const online = (p, over = {}) => ({ conn: 'online', catalog: CATALOG, player: p, ...over });
 
+// The hangar's units as in the design's pictures (art/brand-v2/render/README.md): `stage` (stage/parking.js applyMadeStage).
+const NEW_BAYS = KNOWN(['buggy', 'salvage', 'mortar', 'lynx']), FULL_BAYS = KNOWN(['salvage', 'artillery', 'light', 'lynx']);
+const ANCHOR = { sticker: 'anchor', camo: 'woodland' };
+const stageOnly = (stage, p = COMMANDER) => ({ route: 'stage', state: online(p), stage });
+
+// The first start (#273): the player J01 made, with a call sign, and the look of the start: six stickers and the first camo.
+const START_STICKERS = STICKERS.filter((s) => s.get.start).map((s) => s.id);
+const NEW_PLAYER = (setup, over) => player({ setup, stickers: START_STICKERS, ...over });
+const free = { 'name.check': () => ({ ok: true, free: true }) };
+const taken = { 'name.check': () => ({ ok: false, error: 'taken', names: ['Marten_77', 'MartenTanks', 'Iron_Marten'] }) };
+const answers = (error) => ({ 'name.check': () => ({ ok: false, error }) });
+
+// The loadout (#276). The Heron and the Rhino are in the pictures but are no kinds yet (the Mantis is the kind airdefence since #246), so these states show them as made-up units
+// (params.units, with the cost the spec gives); the real kinds come from src/sim/kinds.js. J04n: 30 units, 9 light, 11 medium, 10 heavy.
+const DESIGN_UNITS = [
+  { kind: 'heron', name: 'Heron', level: 'medium', cost: 200000, buyAt: 'tankWorks' },
+  { kind: 'rhino', name: 'Rhino', level: 'heavy', cost: 400000, buyAt: 'tankWorks', needLevel: 2 },
+];
+const LOADOUT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => (r.id === 5 ? { ...r, units: ['artillery', 'rhino'] } : r)), prices: { heron: 600, heavy: 1000, airdefence: 1000 } });
+const LOADOUT_ALL = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
+const loadoutPlayer = (units, loadout, over) => player({ ...COMMANDER, parts: 1240, units, loadout: [...loadout, ...Array(6 - loadout.length).fill(null)], ...over }); // no isKind filter: the made-up kinds stay
+const atRank5 = (loadout, units = LOADOUT_ALL) => online(loadoutPlayer(units, loadout), { catalog: LOADOUT_CATALOG });
+const SAME_ROW = ['buggy', 'light', 'heavy', 'rhino', 'artillery']; // J04b and J04c: the Hare, the Jackal, the Bison, the Rhino, the Scorpion; the Beetle and the Lynx are at home
+const FULL_ROW = [...SAME_ROW, 'lynx']; // J04d and J04m: the Beetle is at home
+
+/** 30 made-up units: the 6 real ones, the 3 of the design and stand-ins "Light 3", "Medium 4" and so on; some owned, some to buy, some locked. */
+function crowd() {
+  const units = [...DESIGN_UNITS], prices = { heron: 600, heavy: 1000, airdefence: 1000 }, opens = {}, own = ['buggy', 'mortar', 'lynx', 'light', 'heavy', 'artillery', 'rhino'];
+  const more = { light: [3, 9], medium: [4, 11], heavy: [5, 10] };
+  for (const [level, [from, to]] of Object.entries(more)) {
+    for (let n = from; n <= to; n++) {
+      const kind = `${level}${n}`, name = `${level[0].toUpperCase()}${level.slice(1)} ${n}`;
+      units.push({ kind, name, level, cost: { light: 70000 + n * 1000, medium: 120000 + n * 5000, heavy: 260000 + n * 10000 }[level], buyAt: 'workshop' });
+      if (n % 4 === 0) opens[kind] = 6; // locked until rank 6 (a rank above the player's)
+      if (n % 4 === 0 || n % 4 === 1) prices[kind] = 100 * n; // for sale (n % 4 === 0 is locked first: opens > rank)
+      else own.push(kind);
+    }
+  }
+  const catalog = freeze({ ...LOADOUT_CATALOG, prices, opens });
+  return { units, state: online(loadoutPlayer(own, ['heavy', 'rhino', 'artillery']), { catalog }) };
+}
+const CROWD = crowd();
+/** loadout.set answers like the server: the player with the new row and the next rev (so the made-up screen keeps what a tap did). */
+const saves = (state) => { let p = state.player; return { 'loadout.set': ({ loadout }) => { p = { ...p, rev: p.rev + 1, loadout }; return { ok: true, player: p }; } }; };
+const withSaves = (code) => ({ ...code, answers: saves(code.state) });
+
+// Your look (#275). The Marine of J05a: the six start stickers, the Wolf (rank 4) and the Skull; Woodland and the camos of J05b. look.set answers as
+// the server (the next rev), so a tap on the made-up screen stays on. The stage shows the Bison, as the pictures.
+const MARINE = player({
+  ...COMMANDER, rp: 950, rank: 4, sticker: 'wolf', camo: 'woodland', stickers: [...START_STICKERS, 'skull', 'wolf'], camos: ['woodland', 'desert', 'snow', 'city', 'swamp'],
+  stats: { battles: 4, won: 6, destroyed: 210, parts: 3100 },
+});
+const looks = (state) => { let p = state.player; return { 'look.set': (part) => { p = { ...p, rev: p.rev + 1, ...part }; return { ok: true, player: p }; } }; };
+const lookCode = (params, over = {}) => { const state = online(player({ ...MARINE, ...over })); return { route: 'look', params, state, answers: looks(state), stage: { show: 'heavy', frame: 'look' } }; };
+
+// The unit page (#277). The new player of J04a about ten battles later (rank 2), with the units of the design's row of nine: the Heron, the
+// Mantis and the Rhino are made-up (DESIGN_UNITS). `answers`: unit.buy as the server answers it. J04j: every text together (debug/unit_texts.js).
+const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
+const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
+const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: LOADOUT_CATALOG, conn });
+const BOUGHT = { units: [...STARTERS, 'heavy'], parts: 200 };
+const buys = (state) => {
+  let p = state.player; // one player for both asks, as the server keeps it
+  return {
+    'unit.buy': ({ kind }) => { p = { ...p, rev: p.rev + 1, parts: p.parts - (LOADOUT_CATALOG.prices[kind] ?? 0), units: [...p.units, kind] }; return { ok: true, player: p }; },
+    'loadout.set': ({ loadout }) => { p = { ...p, rev: p.rev + 1, loadout }; return { ok: true, player: p }; },
+  };
+};
+const unitCode = (kind, over = {}, params = {}, extra = {}) => { const state = unitState(over, extra.conn); return { route: 'unit', params: { units: DESIGN_UNITS, kind, ...params }, state, answers: buys(state), stage: { look: ANCHOR, ...extra.stage }, ...(extra.over && { over: extra.over }) }; };
 export const STATES = {
+  J04e: unitCode('heavy'),
+  J04f: unitCode('heavy', BOUGHT, { tab: 'field' }),
+  J04g: unitCode('mortar', BOUGHT, { tab: 'field', angle: 145 }, { stage: { show: 'mortar', angle: 145 } }),
+  'J04g-last': unitCode('mortar', { ...BOUGHT, loadout: row(['mortar']) }), // the last unit: Remove is grey
+  J04h: unitCode('mortar', BOUGHT, {}, { stage: { from: 'heavy', show: 'mortar', by: 'lift', at: 170 } }),
+  J04i: unitCode('artillery', { parts: 0 }),
+  J04j: { route: 'unit_texts', params: { units: DESIGN_UNITS }, state: unitState({}) },
+  J04k: unitCode('heavy', {}, {}, { over: { route: 'unit_buy', params: { kind: 'heavy', units: DESIGN_UNITS } } }),
+  J04l: unitCode('heavy', { parts: 640 }),
+  'J04e-offline': unitCode('heavy', {}, {}, { conn: 'offline' }),
+  'J04f-full': unitCode('heavy', { ...BOUGHT, loadout: ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'rhino'], units: [...STARTERS, 'heavy', 'artillery', 'rhino'] }), // Put in loadout with a full rack: J04m
+  S3: unitCode('mortar', BOUGHT, { tab: 'field', angle: 145 }, { stage: { show: 'mortar', angle: 145 } }), // with &insets=0,59,21,59
+  J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE, { catalog: LOADOUT_CATALOG }) }),
+  J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(SAME_ROW) }),
+  J04c: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }),
+  J04d: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(FULL_ROW) }),
+  J04m: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, pending: 'mortar' }, state: atRank5(FULL_ROW) }),
+  J04n: withSaves({ route: 'loadout', params: { units: CROWD.units }, state: CROWD.state }),
+  S2: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }), // with &insets=0,59,21,59
+
+  // The profile (#278). J05d: Commander, 2 215 points; the others are the edges of the bar.
+  J05d: { route: 'profile', state: online(COMMANDER) },
+  'J05d-rookie': { route: 'profile', state: online(ROOKIE) },
+  'J05d-offline': { route: 'profile', state: { conn: 'offline', catalog: null, player: COMMANDER } }, // a cold start without the server: dashes
+  'J05d-top': { route: 'profile', state: online(player({ ...COMMANDER, name: 'Marten_Steenweg1', rp: 17250, rank: 10, stats: { battles: 99999, won: 54321, destroyed: 123456, parts: 999999 } })) },
+
   J03a: { route: 'hangar', state: online(ROOKIE) },
   J03b: { route: 'hangar', state: online(COMMANDER) },
+  // the stage alone (#272), for the comparisons with the design's clean pictures; J03d: the drive-in held at 1.014 s
+  J03d: { route: 'hangar', state: online(ROOKIE), stage: { at: 1014 } },
+  'J03a-stage': stageOnly({ show: 'light', parked: NEW_BAYS, look: ANCHOR }, ROOKIE),
+  'J03b-stage': stageOnly({ show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
+  'J03d-stage': stageOnly({ show: 'light', by: 'drive', at: 1014, parked: NEW_BAYS, look: ANCHOR }, ROOKIE),
+  'J04e-stage': stageOnly({ frame: 'unit', show: 'heavy', parked: FULL_BAYS, look: ANCHOR }),
+  'J04h-stage': stageOnly({ frame: 'unit', from: 'heavy', show: 'mortar', by: 'lift', at: 170, parked: FULL_BAYS, look: ANCHOR }),
+  'J05a-stage': stageOnly({ frame: 'look', show: 'heavy', parked: FULL_BAYS, look: { sticker: 'wolf', camo: 'woodland' } }),
   J03g: { route: 'hangar', state: online(player({ ...COMMANDER, news: { loadout: true, look: false } })) },
+  J03e: { route: 'hangar', state: online(COMMANDER), over: { route: 'settings', params: { tab: 'Game' } } },
+  S1: { route: 'hangar', state: online(COMMANDER) }, // with &insets=0,59,21,59 (top, right, bottom, left)
+  'J03a-long': { route: 'hangar', state: online(player({ name: 'Marten_Steenweg1', parts: 99999, rp: 17000, rank: 10 })) }, // the longest name and the most parts
   'J03b-offline': { route: 'hangar', state: online(COMMANDER, { conn: 'offline' }) },
+  // Opening and first start (#273). `loading`: #loading in one of its shapes (screens/loading/loading.js), no screen; `answers`: what the made-up link says.
+  J00a: { loading: { mode: 'start', steps: { files: 1, hangar: 1, server: 0.425 } }, state: {} }, // 62 %
+  J00b: { loading: { mode: 'update', done: 12.4e6, total: 30e6 } , state: {} },
+  'J00b-ask': { loading: { mode: 'ask', bytes: 30e6 }, state: {} },
+  'J00b-ios': { loading: { mode: 'update', done: 30e6, total: 30e6, ios: true }, state: {} },
+  J00c: { loading: { mode: 'offline', conn: 'offline', seconds: 8 }, state: {} },
+  'J00c-maintenance': { loading: { mode: 'offline', conn: 'maintenance', seconds: 8 }, state: {} },
+  J01: { route: 'start', state: online(null) },
+  J02a: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: free },
+  J02c: { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name', { name: 'Marten_41' })), answers: taken },
+  'J02a-short': { route: 'name', params: { name: 'M' }, state: online(NEW_PLAYER('name')), answers: free },
+  'J02a-chars': { route: 'name', params: { name: 'Marten!' }, state: online(NEW_PLAYER('name')), answers: free },
+  'J02a-refused': { route: 'name', params: { name: 'Sh1t' }, state: online(NEW_PLAYER('name')), answers: answers('refused') },
+  'J02a-offline': { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name'), { conn: 'offline' }), answers: answers('offline') },
+  J02b: { route: 'first_look', state: online(NEW_PLAYER('look', { name: 'Marten' })) },
+  J05a: lookCode({ what: 'sticker' }),
+  J05b: lookCode({ what: 'camo' }, { sticker: 'anchor', camo: 'desert' }),
+  J05c: lookCode({ what: 'sticker', inspect: 'eagle' }),
+  'J05c-won': lookCode({ what: 'sticker', inspect: 'paw' }), // a deed: 'Win 10 battles · 6 of 10'
+  'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };

@@ -1,0 +1,168 @@
+// The words of the unit page (#277, J04e to J04j): one strong and one weak point (the Numbers tab) and the field advice (the In the field
+// tab), per unit. The texts are those of the wiki page Spec-2026-12-17-unit-field-advice; the strong and weak points of the Bison, the
+// Beetle and the Scorpion are the design's (J04e, J04h, J04i), the others were written for #277 in the same voice. Pure, no DOM.
+//
+// A number a text names is never typed: `{path}` is filled from RULES when the text is read, so a changed rule shows on the page by
+// itself. Paths: `heavy.range` (RULES.heavy.range), `vision.buggy`, `structure.rocketTurret.range`, `kinds.artillery.max` (KINDS).
+// `{path|count}` writes the number as a word ("One"). The one figure that is advice and no rule: the Scorpion's "100 m behind the front".
+//
+// `holds`: what a text claims about the rules ("just further than a Badger turret"); tests/journey_unit.test.js checks each against RULES,
+// so a change that makes a text wrong fails there and the text is changed with it.
+//
+// The Heron and the Rhino are drafts (#179, #180): they are no kinds yet, so their numbers come from `draft` until RULES
+// has a row for them. Every kind of src/sim/kinds.js with a level must have an entry (tests/journey_unit.test.js).
+
+import { RULES } from '../../sim/rules.js';
+import { KINDS } from '../../sim/kinds.js';
+
+const levelKinds = (K) => Object.keys(K).filter((k) => K[k].level);
+const speed = (R, k) => R[k].speedFactor;
+const most = (R, K, k, get) => levelKinds(K).every((o) => get(R, o) <= get(R, k));
+const rankOf = (R, K, k, get, down = true) => levelKinds(K).map((o) => get(R, o)).sort((a, b) => (down ? b - a : a - b)).indexOf(get(R, k)); // 0: the first
+
+export const ADVICE = Object.freeze({
+  buggy: {
+    plus: 'Sees furthest of all units, and is the fastest.',
+    minus: 'The least health of all units.',
+    how: 'Send it ahead of your tanks. It sees {vision.buggy} m but shoots only {buggy.range} m, so look and drive on. Fast enough to hunt Mules.',
+    good: 'Beetle and Scorpion: they fire at what the Hare sees.',
+    watch: '{buggy.hp} health is gone in a moment. Keep it moving: that makes it hard to hit.',
+    holds: [
+      ['sees further than it shoots', (R) => R.vision.buggy > R.buggy.range],
+      ['faster than a Mule', (R) => R.buggy.speedFactor > R.salvage.speedFactor],
+      ['sees furthest', (R, K) => most(R, K, 'buggy', (r, k) => r.vision[k])],
+      ['fastest', (R, K) => most(R, K, 'buggy', speed)],
+      ['least health', (R, K) => most(R, K, 'buggy', (r, k) => -r[k].hp)],
+    ],
+  },
+  mortar: {
+    plus: 'Hits what hides behind cover.',
+    minus: 'Sees little: needs a scout in front.',
+    how: 'Park it behind a hill or a building. It lobs shells over it at anything your side sees, up to {mortar.range} m. Best on turrets and parked tanks.',
+    good: 'A Hare to spot, a tank in front to guard it.',
+    watch: 'Hits nothing closer than {mortar.minRange} m. Each shot shows its place for {mortar.revealTime} s.',
+    holds: [
+      ['fires over cover', (R, K) => K.mortar.indirect === true],
+      ['sees little: among the three that see least', (R, K) => rankOf(R, K, 'mortar', (r, k) => r.vision[k], false) <= 2],
+      ['sees less than it shoots', (R) => R.vision.mortar < R.mortar.range],
+    ],
+  },
+  lynx: {
+    plus: 'Outshoots a Badger turret: {lynx.range} m against {structure.gunTurret.range} m.',
+    minus: 'Too light for a duel with a Bison.',
+    how: 'Keep your distance. Its {lynx.range} m is just further than a Badger turret, so it can shoot one down without being hit.',
+    good: 'Jackals: they go in close while the Lynx fires from behind.',
+    watch: 'Loses to one Bison or to two Jackals. Back off when they come near.',
+    holds: [
+      ['reaches further than a Badger turret', (R) => R.lynx.range > R.structure.gunTurret.range],
+      ['less health than a Bison', (R) => R.lynx.hp < R.heavy.hp],
+    ],
+  },
+  light: {
+    plus: 'Fast, and the most health after the Bison.',
+    minus: 'Short reach: only {light.range} m.',
+    how: 'Attack from the side, two or more together. Drive past the front and go for Mules, Beetles and a lone Lynx.',
+    good: 'A Hare to find targets, a Lynx for cover from afar.',
+    watch: 'Reaches only {light.range} m. Never drive straight at turrets or a Bison.',
+    holds: [
+      ['second in health', (R, K) => rankOf(R, K, 'light', (r, k) => r[k].hp) === 1],
+      ['faster than the Lynx and the Bison', (R) => R.light.speedFactor > R.lynx.speedFactor && R.light.speedFactor > R.heavy.speedFactor],
+      ['shorter reach than the turrets', (R) => R.light.range < R.structure.gunTurret.range],
+    ],
+  },
+  heron: {
+    draft: '#179',
+    plus: 'Fires while it drives, from {heron.range} m.',
+    minus: 'Hits nothing closer than {heron.minRange} m.',
+    how: 'Opens up a strong defence from {heron.range} m. It fires while it drives, so keep it rolling behind your tanks.',
+    good: 'A Hare to spot, a Bison to hold the front.',
+    watch: 'Hits nothing closer than {heron.minRange} m, and its gun turns slowly. Keep fast units away from it.',
+    numbers: { 'heron.range': 95, 'heron.minRange': 30 },
+  },
+  heavy: {
+    plus: 'Most health of all units, and fells single pines.',
+    minus: 'One of the slowest units.',
+    how: 'Put it on the front and let them come. {heavy.range} m and {heavy.hp} health win most duels. It drives straight through single pines.',
+    good: 'A Hare to see further, a Lynx to guard its sides.',
+    watch: 'Slow, so turn back in time. A Hornet turret reaches further: {structure.rocketTurret.range} m.',
+    holds: [
+      ['most health', (R, K) => most(R, K, 'heavy', (r, k) => r[k].hp)],
+      ['fells pines', (R, K) => K.heavy.fells === true],
+      ['among the two slowest', (R, K) => rankOf(R, K, 'heavy', speed, false) <= 1],
+      ['a Hornet turret reaches further', (R) => R.structure.rocketTurret.range > R.heavy.range],
+    ],
+  },
+  airdefence: { // the Mantis (#246)
+    plus: 'Shoots rockets and shells out of the air.',
+    minus: 'Cannot fire at anything on the ground.',
+    how: 'Park it behind your front and deploy. It shoots rockets and mortar shells out of the air within {airdefence.radius} m.',
+    good: 'Tanks or turrets that a Scorpion keeps firing at.',
+    watch: 'Cannot fire at anything on the ground. {airdefence.rockets} rockets, then one every {airdefence.rearm} s. A Hare can kill it.',
+    holds: [
+      ['no gun for the ground', (R, K) => K.airdefence.weapon === null && !(R.airdefence.range > 0)],
+      ['deploys first', (R) => R.airdefence.deployTime > 0],
+      ['a Hare can kill it', (R) => R.buggy.damage > 0],
+    ],
+  },
+  rhino: {
+    draft: '#180',
+    plus: 'Triple damage to buildings.',
+    minus: 'Very slow, and weak against light units.',
+    how: 'Drive it right up to turrets and the HQ. Its gun reaches only {rhino.range} m, but does triple damage to buildings.',
+    good: 'Jackals and a Lynx, to keep light units off it.',
+    watch: 'Weak against light units, and very slow. Never send it alone.',
+    numbers: { 'rhino.range': 20 },
+  },
+  artillery: {
+    plus: 'Nothing else reaches this far.',
+    minus: 'Must deploy first; needs others to see.',
+    how: 'Park it 100 m behind the front and let it deploy. It then fires by itself at groups that stand still.',
+    good: 'A Hare to spot, tanks that hold the enemy in place.',
+    watch: 'Hits nothing closer than {artillery.minRange} m and reloads for {artillery.reload} s. {kinds.artillery.max|count} per side.',
+    holds: [
+      ['reaches furthest', (R, K) => most(R, K, 'artillery', (r, k) => r[k].range)],
+      ['deploys first', (R) => R.artillery.deployTime > 0],
+      ['sees less than it shoots', (R) => R.vision.artillery < R.artillery.minRange],
+    ],
+  },
+});
+
+/** The figures in the texts that are advice, not rules (tests/journey_unit.test.js allows only these). */
+export const TYPED = Object.freeze(['100 m behind the front']);
+export const PARTS = Object.freeze(['how', 'good', 'watch']);
+const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+
+/** 55 -> "55", 19.23 -> "19.2", 0.5 -> "0.5". */
+export const figure = (n) => String(Math.round(n * 10) / 10);
+
+/** The value at `path` in RULES (or KINDS for `kinds.`), else the draft's number, else undefined. */
+export function valueAt(path, { rules = RULES, kinds = KINDS, numbers = {} } = {}) {
+  const [head, ...rest] = path.split('.');
+  let v = head === 'kinds' ? kinds : rules[head];
+  for (const k of rest) v = v?.[k];
+  return Number.isFinite(v) ? v : numbers[path];
+}
+
+/** A text with its `{path}` filled in. A path with no number left: the text is not shown (null), never a wrong figure. */
+export function fill(text, opts = {}) {
+  let ok = true;
+  const out = text.replace(/\{([\w.]+)(?:\|(\w+))?\}/g, (_, path, how) => {
+    const v = valueAt(path, opts);
+    if (!Number.isFinite(v)) { ok = false; return ''; }
+    return how === 'count' ? WORDS[v] ?? figure(v) : figure(v);
+  });
+  return ok ? out : null;
+}
+
+/** The paths a text names. */
+export const pathsOf = (text) => [...text.matchAll(/\{([\w.]+)(?:\|\w+)?\}/g)].map((m) => m[1]);
+
+/** Everything the page says about `kind`, filled from the rules: {draft, plus, minus, how, good, watch}; null for a unit without words. */
+export function adviceOf(kind, { rules = RULES, kinds = KINDS } = {}) {
+  const a = Object.hasOwn(ADVICE, kind) ? ADVICE[kind] : null;
+  if (!a) return null;
+  const opts = { rules, kinds, numbers: a.numbers ?? {} };
+  const out = { draft: a.draft ?? null };
+  for (const part of ['plus', 'minus', ...PARTS]) out[part] = fill(a[part], opts);
+  return out;
+}

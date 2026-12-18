@@ -97,7 +97,7 @@ export function followLink(store, link, { now = () => performance.now() } = {}) 
       store.set({ conn: 'online', catalog: m.catalog ?? store.get().catalog, battle: m.battle ? { ...m.battle, phase: 'running' } : null, results: m.results ?? [], search: null });
     }),
     link.on('player', (m) => store.setPlayer(m.player)),
-    link.on('catalog', (m) => store.set({ catalog: m.catalog })),
+    link.on('catalog', (m) => { if (!(m.catalog?.rev < store.get().catalog?.rev)) store.set({ catalog: m.catalog }); }), // an older one that comes late: kept out (#270)
     link.on('search', (m) => store.set({ search: m.state === 'stopped' ? null : { state: m.state, elapsed: m.elapsed ?? 0, at: now() } })),
     link.on('found', ({ type, battle, ...rest }) => store.set({ search: null, battle: { ...rest, id: battle, phase: 'found' } })),
     link.on('countdown', (m) => {

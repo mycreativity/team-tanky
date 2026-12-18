@@ -42,6 +42,14 @@
 // Result {id, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
 //        'left' with a win: the other one gave up. 'left' with a loss: gave up, or away 2 minutes when the battle had to make room. 'server' is always a 'draw': the server went down for an update, nobody lost.
 // Numbers {damage, destroyed, lost, shots, hits, buildingsLost: [kind]}   `damage`: health taken off enemy units and buildings
+// The ask and push of #270 (server/journey/progress.js):
+//   unit.buy       kind                -> player. 'parts' with `missing` (how many more) and `price`; 'locked' with `rank` (the rank that
+//                                         opens it) when it is not for sale yet or is given by a rank; 'owned' (with `player`): asked twice,
+//                                         the first one bought it; 'unknown'. Price check and payment are one step: never twice, never below 0
+//   {type: 'catalog', catalog}         the ranks, prices or rates changed in /admin (the welcome has it too)
+//   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
+// Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
+//        units, stickers, camos: [id] new}. The units are the player's at once and are not put in the loadout.
 // Any ask can also end with 'no-player' (make one first), 'bad' (malformed: a wrong type, or a field that ask does not have, so nobody
 // can send points or parts along), 'unknown-ask', 'server' (the store failed; nothing changed); on the page also 'timeout' and 'offline'.
 
@@ -77,6 +85,7 @@ export const ASKS = {
   'battle.back': { need: { battle: isText } },
   'battle.giveUp': { need: { battle: isText } },
   'result.seen': { need: { battle: isText } }, // not `id`: that is the ask's own
+  'unit.buy': { need: { kind: isText } },
 };
 
 /** A parsed ask: {type, id, do, args}, with `error` in place of `args` when it cannot be carried out; null without a usable id. */

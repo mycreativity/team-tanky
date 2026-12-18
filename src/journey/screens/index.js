@@ -1,4 +1,17 @@
 // Route -> module of the player journey's screens (#267). Each part adds its line; a module loads when its screen is first opened.
+
 export const SCREENS = {
-  hangar: () => import('./hangar/hangar.js'), // provisional: #274
+  stage: () => import('../debug/stage_screen.js'),
+  unit_texts: () => import('../debug/unit_texts.js'), // every unit's words together (#277, J04j), debug only // the hangar alone, for its pictures (#272, debug/states.js)
+  hangar: () => import('./hangar/hangar.js'), // #274
+  howto: () => import('./howto/howto.js'), // today's card, #274
+  settings: () => import('./settings/settings.js'), // #274
+  start: () => import('./start/start.js'), // #273: J01
+  name: () => import('./name/name.js'), // #273: J02a, J02c
+  first_look: () => import('./first_look/first_look.js'), // #273: J02b
+  loadout: () => import('./loadout/loadout.js'), // #276: J04a to d, m, n
+  unit: () => import('./unit/unit.js'), // #277: J04e to l, S3
+  unit_buy: () => import('./unit/buy.js'), // #277: J04k, the question before buying
+  look: () => import('./look/look.js'), // #275: J05a to c
+  profile: () => import('./profile/profile.js'), // #278: J05d
 };

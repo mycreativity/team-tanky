@@ -1,0 +1,44 @@
+// What the profile (J05d, #278) shows, without DOM: the player's rank, the bar to the next one, the ten portraits with the
+// thresholds of the server's catalog (so a change in /admin shows here) and the four numbers. The rank is player.rank, never worked out here.
+import { RANKS, rankInfo } from '../../data/ranks.js';
+
+export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
+
+/** The points of rank `id` in the catalog (null when the catalog does not know it). */
+export const pointsOf = (catalog, id) => catalog?.ranks?.find((r) => r.id === id)?.points ?? null;
+
+/** What the profile draws, from the store's state. `empty`: no player or no catalog to show yet. */
+export function view(state) {
+  const { player, catalog, conn } = state;
+  if (!player) return { empty: true };
+  const known = !!catalog?.ranks?.length; // without it (a cold start offline) the cached player shows, with dashes for the thresholds
+  const rank = rankInfo(player.rank).id;
+  const rp = Math.max(0, player.rp ?? 0);
+  const here = pointsOf(catalog, rank) ?? 0;
+  const nextPoints = rank < RANKS.length ? pointsOf(catalog, rank + 1) : null;
+  const top = rank >= RANKS.length;
+  const span = top || nextPoints === null ? 0 : Math.max(1, nextPoints - here);
+  const bar = top ? 1 : span ? Math.min(1, Math.max(0, (rp - here) / span)) : 0;
+  const stats = player.stats ?? {};
+  return {
+    empty: false,
+    name: player.name, rank, rankName: rankInfo(rank).name, figure: rankInfo(rank).figure,
+    rp, bar, top, known, toNext: top ? 0 : nextPoints === null ? null : Math.max(0, nextPoints - rp), due: !top && nextPoints !== null && rp >= nextPoints, nextName: top ? null : rankInfo(rank + 1).name,
+    ladder: RANKS.map((r) => ({ id: r.id, name: r.name, portrait: r.portrait, points: pointsOf(catalog, r.id), state: r.id < rank ? 'passed' : r.id === rank ? 'current' : 'locked' })),
+    numbers: [
+      { id: 'battles', label: 'Battles', value: stats.battles ?? 0 },
+      { id: 'won', label: 'Won', value: stats.won ?? 0 },
+      { id: 'destroyed', label: 'Units destroyed', value: stats.destroyed ?? 0 },
+      { id: 'parts', label: 'Parts earned', value: stats.parts ?? 0 },
+    ],
+    offline: conn !== 'online',
+  };
+}
+
+/** What Change look does: open the look screen, or say why not (it saves on the server). */
+export function tap(state, what) {
+  if (what !== 'look') return null;
+  if (state.conn === 'offline') return { say: 'offline' };
+  if (state.conn === 'maintenance') return { say: 'maintenance' };
+  return { open: 'look' };
+}

@@ -11,8 +11,8 @@ import { KINDS } from '../src/sim/kinds.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { createTankMaterial, setCamoTones, setSideLogo, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber } = await import('../src/render/tank_view.js');
-const { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS } = await import('../src/ui/logos.js');
+const { createTankMaterial, setCamoTones, setSideLogo, setSideLooks, sideLooks, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber } = await import('../src/render/tank_view.js');
+const { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS, STICKER_GRID, STICKER_INK, KEYLINE_DARK } = await import('../src/ui/logos.js');
 
 const shared = {};
 const close = (c, hex) => {
@@ -202,11 +202,13 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   assert.ok(at(`float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};`) < emblem, 'the sample inside the margin');
   // #174: the plate spans the cell inside its margin (the keyline's edge on the plate's edge, the logo as large as the
   // plate allows), so the sample's centre is never nearer the cell's edge than the margin
-  assert.match(f, /\(cell \+ inset \+ clamp\(vTankPlate - vec2\(4\.0, 0\.0\), 0\.0, 1\.0\) \* \(1\.0 - 2\.0 \* inset\)\) \/ uEmblemGrid/);
+  assert.match(f, /vec2 local = clamp\(vTankPlate - vec2\(4\.0, 0\.0\), 0\.0, 1\.0\);/);
+  assert.match(f, /\(cell \+ inset \+ local \* \(1\.0 - 2\.0 \* inset\)\) \/ uEmblemGrid/);
   assert.match(f, /min\(1\.0, 2\.0 \/ max\(max\(length\(emblemDx\), length\(emblemDy\)\) \* 64\.0, 1e-6\)\)/, 'the footprint held to 2 texels');
   assert.ok(at('emblemSqueeze') < at('if (uHasMask > 0.5)'), 'the derivatives outside the branches');
   assert.ok(emblem < at('if (logo.g < 0.5) discard;'), 'a decal: nothing round the keyline');
-  assert.match(f, /uEmblemGrid\.y - 1\.0 - floor\(uEmblem \/ uEmblemGrid\.x\)/, 'cells row by row from the image\'s top (flipped on upload)');
+  assert.match(f, /uEmblemGrid\.y - 1\.0 - floor\(which \/ uEmblemGrid\.x\)/, 'cells row by row from the image\'s top (flipped on upload)');
+  assert.match(f, /float which = colour \? uSticker : uEmblem;/, 'a look: its sticker in full colour, else the one-colour mark (#275)');
   assert.ok(at('dFdx(vTankPlate)') < at('if (uHasMask > 0.5)'), 'derivatives outside the branches');
   assert.ok(at('texture2D(uMask') < digits, 'after the mask');
   assert.match(f, /mix\(tankPaint, uStencil, 0\.92 \* ink\)/);
@@ -293,4 +295,52 @@ test('#238: with no lod3 declared the views ask for exactly the files they asked
   const withOne = tankModelNames({ units: ['heavy'], buildings: [] });
   assert.deepEqual(withOne.filter((n) => !before.includes(n)), ['units/heavy/heavy_lod3']);
   assert.deepEqual(baseModelNames(), [...[1, 2, 3].map((l) => `buildings/base_hq/base_hq_lod${l}`), 'buildings/base_hq/base_hq_ruin_lod1', 'buildings/base_hq/base_hq_ruin_lod3'], 'the HQ has an lod3 since #241, a ruin since #255');
+});
+
+test('setSideLooks (#275): a side\'s look on every unit and building of that side at once, uniforms only; null puts everything back', () => {
+  const emblems = new THREE.Texture(), stickers = new THREE.Texture(), mask = new THREE.Texture();
+  const tank = createTankMaterial(shared, 1, mask, null, { kind: 'heavy', emblems }).userData.own;
+  const mule = createTankMaterial(shared, 1, mask, null, { kind: 'salvage', emblems }).userData.own;
+  const house = createTankMaterial(shared, 1, mask).userData.own; // a building of side 1
+  const other = createTankMaterial(shared, 0, mask, null, { kind: 'heavy', emblems }).userData.own;
+  const tones = ['#b09a6e', '#8d7148', '#5f4c36'];
+  assert.equal(tank.uSticker.value, -1, 'no look: the emblem as before');
+  const base = tank.uEmblems.value; // the first emblem atlas any material was given (one for the whole page)
+  assert.ok(base?.isTexture);
+  assert.equal(tank.uLookOn.value, 0);
+  assert.equal(mule.uCamoPattern.value, 1, 'the Mule has no camo bands: the pattern');
+  assert.equal(tank.uCamoPattern.value, 0, 'the Bison wears the look by its mask');
+  assert.equal(house.uCamoPattern.value, 1, 'a building: the pattern');
+  try {
+    setSideLooks([null, { tones, colour: 9, mono: 39 }], stickers);
+    for (const own of [tank, mule, house]) {
+      assert.equal(own.uLookOn.value, 1);
+      assert.equal(own.uSticker.value, 9);
+      assert.equal(own.uEmblem.value, 39);
+      assert.equal(own.uEmblems.value, stickers);
+      assert.deepEqual(own.uEmblemGrid.value.toArray(), STICKER_GRID);
+      close(own.uLogo.value, STICKER_INK);
+      close(own.uKeyline.value, KEYLINE_DARK);
+    }
+    close(tank.uPaint.value, tones[0]); // no level: the tones as they are
+    close(tank.uCamo1.value, tones[1]);
+    close(mule.uLook2.value, tones[2]);
+    close(mule.uPaint.value, KIND_PAINT.salvage[1][0]); // its own paint stays for the zones the pattern leaves (the load bed, the crane)
+    assert.equal(other.uLookOn.value, 0, 'the other side keeps its own');
+    assert.equal(other.uSticker.value, -1);
+    close(other.uPaint.value, SIDES[0].camo[0]);
+    assert.deepEqual(sideLooks(), { on: [false, true], sticker: [-1, 9] });
+    setSideLooks([null, { tones, colour: 9, mono: 39 }], null); // the atlas not there yet: the camo, and the emblem meanwhile
+    assert.equal(tank.uSticker.value, -1);
+    assert.equal(tank.uEmblems.value, base);
+    close(tank.uPaint.value, tones[0]);
+  } finally {
+    setSideLooks(null);
+  }
+  assert.equal(tank.uLookOn.value, 0);
+  assert.equal(tank.uSticker.value, -1);
+  assert.equal(tank.uEmblems.value, base);
+  assert.deepEqual(tank.uEmblemGrid.value.toArray(), EMBLEM_GRID);
+  assert.equal(tank.uEmblem.value, EMBLEMS.indexOf(DEFAULT_LOGOS[1].emblem));
+  close(tank.uPaint.value, SIDES[1].camo[0]);
 });

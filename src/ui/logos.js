@@ -31,6 +31,14 @@ export const EMBLEM_GRID = [6, 4];
 export const EMBLEM_CELL = 64;
 export const EMBLEM_MARGIN = 3;
 
+/** The stickers' atlas of a player's look (#275, tools/images/sticker_atlas.py): the emblem atlas's cell size and margin, STICKER_GRID
+ * cells; cells 0 to 29 the 30 stickers in full colour (RGBA), 30 to 59 their one-colour marks (R ink, G keyline area, as EMBLEMS).
+ * Loaded only in a battle that sends looks (src/render/battle_looks.js) and by the hangar. */
+export const STICKER_GRID = [6, 10];
+export const STICKERS_FILE = 'assets/models/units/_shared/stickers.png';
+/** The off-white a look's one-colour marks are painted in (the design: render_unit-park.patch --logo). */
+export const STICKER_INK = '#f1ece2';
+
 export const KEYLINE_DARK = '#1c2117';
 export const KEYLINE_LIGHT = '#ebe7da';
 
