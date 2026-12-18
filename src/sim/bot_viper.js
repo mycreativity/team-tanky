@@ -8,7 +8,8 @@
 //   - Answer: an enemy Viper it sees (a shot reveals one for RULES.atgm.revealTime s) gets an attack order from its Hares within HUNT m.
 
 import { RULES } from './rules.js';
-import { ownedCount } from './match.js';
+import { liveCount, ownedCount } from './match.js';
+import { pendingCount } from './build.js';
 import { finishedOf } from './structures.js';
 import { allows } from './loadout.js';
 
@@ -37,6 +38,7 @@ export function viperSaw(s, seenNow) {
 export function viperBuy(s, match, side, spare) {
   if (s.heavies.size < 2 && !s.rhino) return null;
   if (ownedCount(match, side, 'atgm') >= VIPERS || spare < RULES.cost.atgm) return null;
+  if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return null; // the unit cap (15 since #297)
   if (!finishedOf(match, side, 'extWheeled') || !allows(match.loadouts?.[side] ?? null, 'atgm')) return null;
   return { type: 'buy', kind: 'atgm', why: 'viper' };
 }

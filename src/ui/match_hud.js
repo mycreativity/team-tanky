@@ -2,7 +2,7 @@
 // the sandbox and the online game (which reads the server's snapshots) use it alike:
 //   - the top dock (issue #106, brand B): one steel plate flush with the top right corner of the screen, HUD_H high. Left to
 //     right: your side (`.match-player`: the avatar and name of issue #109 online, from update's `players`; in the sandbox the
-//     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
+//     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (10:00),
 //     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.structure.hq.hp full; update's `hq` is
 //     [hp0, hp1] from hqLeftInto; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
 //     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "What is left of your base" / "What
@@ -122,7 +122,7 @@ export function timeLeft(time, matchTime = RULES.matchTime) {
   return Math.max(0, matchTime - (Number.isFinite(time) ? time : 0));
 }
 
-/** "m:ss" of `seconds` left, rounded up (15:00 at the start, 0:00 only at the end). */
+/** "m:ss" of `seconds` left, rounded up (10:00 at the start, 0:00 only at the end). */
 export function formatClock(seconds) {
   const s = clockSeconds(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -174,7 +174,7 @@ export function createMatchHud({ onRematch, onAlert = null } = {}) {
   element.innerHTML = `
     <div class="match-player player-you" data-player="you"><img class="player-face" alt="" hidden><span class="side-label side-you">You</span></div>
     <div class="hq-meter hq-you" role="meter" aria-label="Your base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
-    <div class="match-clock" role="timer" aria-label="Time left"><span class="match-time">15:00</span></div>
+    <div class="match-clock" role="timer" aria-label="Time left"><span class="match-time">10:00</span></div>
     <div class="hq-meter hq-enemy" role="meter" aria-label="Enemy base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
     <div class="match-player player-enemy" data-player="enemy"><img class="player-face" alt="" hidden><span class="side-label side-enemy">Enemy</span></div>`;
   const end = document.createElement('div');

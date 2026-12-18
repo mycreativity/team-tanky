@@ -13,7 +13,8 @@
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
-import { ownedCount } from './match.js';
+import { liveCount, ownedCount } from './match.js';
+import { pendingCount } from './build.js';
 import { finishedOf } from './structures.js';
 import { allows } from './loadout.js';
 import { readyOf } from './uav.js';
@@ -36,6 +37,7 @@ export function createKestrelBrain() {
 /** Whether the bot of `side` buys a Kestrel now: a buy order, or null. `spare` the money it may spend. */
 export function kestrelBuy(s, match, side, spare) {
   if (!KINDS.uav || spare < RULES.cost.uav || ownedCount(match, side, 'uav') >= 1) return null;
+  if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return null; // the unit cap (15 since #297)
   const guns = ownedCount(match, side, 'artillery') + (KINDS.howitzer ? ownedCount(match, side, 'howitzer') : 0);
   if (!guns) return null;
   if (!finishedOf(match, side, 'extWheeled')) return null;

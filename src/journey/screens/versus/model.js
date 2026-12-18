@@ -21,7 +21,7 @@ export const TIPS = Object.freeze({
   lynx: 'A {name} shoots {lynx.range} m, just further than a Badger turret. Keep your distance and it takes one down without being hit.',
   light: 'A {name} is fast but reaches only {light.range} m. Attack from the side, two or more together.',
   heavy: 'A {name} shoots {heavy.range} m and has {heavy.hp} health. Put it on the front and let them come.',
-  artillery: 'A {name} reaches further than any other unit. Park it 100 m behind the front and let it deploy.',
+  artillery: 'A {name} hits groups from far behind the front. Park it 60 m behind the front and let it deploy.',
   airdefence: 'A {name} shoots shells and rockets out of the air within {airdefence.radius} m. Deploy it next to what the enemy shells.',
   atgm: 'A {name} fires only after standing still {atgm.setupTime} s, then hides. Park it where Bisons will come and leave it.', // issue #262
   uav: 'A {name} sends drones that watch and dive up to {uav.strikeRange} m away. Park it behind the front and strike what a drone sees.', // issue #263

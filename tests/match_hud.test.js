@@ -4,13 +4,13 @@ import { formatClock, hqLeftInto, hqShares, timeLeft, resultTitle, resultKicker,
 import { healthBar, healthBarInto, unitBarInto, barColour, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
-test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
-  assert.equal(formatClock(timeLeft(0)), '15:00');
-  assert.equal(formatClock(timeLeft(0.01)), '15:00');
-  assert.equal(formatClock(timeLeft(1)), '14:59');
-  assert.equal(formatClock(timeLeft(59.5)), '14:01');
-  assert.equal(formatClock(timeLeft(840)), '1:00');
-  assert.equal(formatClock(timeLeft(899.2)), '0:01');
+test('the clock counts down from 10:00 in whole seconds, rounded up', () => {
+  assert.equal(formatClock(timeLeft(0)), '10:00');
+  assert.equal(formatClock(timeLeft(0.01)), '10:00');
+  assert.equal(formatClock(timeLeft(1)), '9:59');
+  assert.equal(formatClock(timeLeft(59.5)), '9:01');
+  assert.equal(formatClock(timeLeft(540)), '1:00');
+  assert.equal(formatClock(timeLeft(599.2)), '0:01');
   assert.equal(formatClock(timeLeft(RULES.matchTime - 1e-9)), '0:00', 'the float sum of the steps');
   assert.equal(formatClock(timeLeft(1000)), '0:00');
   assert.equal(formatClock(NaN), '0:00');
@@ -21,9 +21,9 @@ test('the end screen\'s title and reason', () => {
   assert.equal(resultTitle(won, 0), 'Victory'); // brand B's voice (#108)
   assert.equal(resultTitle(won, 1), 'Defeat');
   assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Stalemate');
-  assert.equal(resultKicker(899.2), 'Match result · 15:00', 'the time played, as the clock rounds');
+  assert.equal(resultKicker(599.2), 'Match result · 10:00', 'the time played, as the clock rounds');
   assert.equal(resultKicker(120), 'Match result · 2:00');
-  assert.equal(resultKicker(2000), 'Match result · 15:00');
+  assert.equal(resultKicker(2000), 'Match result · 10:00');
   assert.equal(resultTitle(null, 0), '');
   assert.match(reasonText(won, 0, 100), /The enemy HQ is destroyed/);
   assert.match(reasonText(won, 1, 100), /Your HQ is destroyed/);

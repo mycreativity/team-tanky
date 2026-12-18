@@ -48,7 +48,7 @@ test('the kind: Kestrel, a light unarmed truck from the wheeled extension (#295)
   assert.ok(hasDrones('uav') && !hasDrones('artillery'));
   const r = RULES.uav;
   assert.deepEqual([r.hp, r.drones, r.startDrones, r.makeTime, r.inAir, r.watchRange, r.watchSpeed, r.hoverTime, r.droneSight, r.strikeRange, r.strikeSpeed, r.diveTime, r.diveReach, r.loiterTime, r.strikeDamage, RULES.cost.uav, RULES.buildTime.uav, RULES.vision.uav],
-    [90, 4, 2, 25, 2, 150, 20, 25, 35, 120, 18, 1, 20, 6, 40, 200000, 14, 40]);
+    [90, 4, 2, 25, 2, 150, 20, 25, 35, 120, 18, 1, 20, 6, 40, 200000, 8, 40]);
   assert.deepEqual(RULES.damageTable.drone, { light: 1, medium: 1, heavy: 0.4, building: 2 });
 });
 

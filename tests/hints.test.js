@@ -325,7 +325,7 @@ test('a Scorpion without another unit gets the hint with its two numbers; with c
   const game = { hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, lonelyScorpion: true, fighters: 1, selectedFighters: 0 };
   assert.equal(h.frame(0, 0, false, 0, game), 'scorpion');
   assert.match(HINTS.scorpion.text, /30 m/);
-  assert.match(HINTS.scorpion.text, /40 m/);
+  assert.match(HINTS.scorpion.text, /25 m/);
   assert.equal(h.frame(16, 0, false, 0, { ...game, lonelyScorpion: false, fighters: 2 }), null);
 });
 

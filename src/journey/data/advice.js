@@ -4,7 +4,7 @@
 //
 // A number a text names is never typed: `{path}` is filled from RULES when the text is read, so a changed rule shows on the page by
 // itself. Paths: `heavy.range` (RULES.heavy.range), `vision.buggy`, `structure.rocketTurret.range`, `kinds.artillery.max` (KINDS).
-// `{path|count}` writes the number as a word ("One"). The one figure that is advice and no rule: the Scorpion's "100 m behind the front".
+// `{path|count}` writes the number as a word ("One"). The one figure that is advice and no rule: the Scorpion's "60 m behind the front".
 //
 // `holds`: what a text claims about the rules ("just further than a Badger turret"); tests/journey_unit.test.js checks each against RULES,
 // so a change that makes a text wrong fails there and the text is changed with it.
@@ -147,21 +147,21 @@ export const ADVICE = Object.freeze({
     ],
   },
   artillery: {
-    plus: 'Nothing else reaches this far.',
+    plus: 'Hits groups from behind the front.',
     minus: 'Must deploy first; needs others to see.',
-    how: 'Park it 100 m behind the front and let it deploy. It then fires by itself at groups that stand still.',
+    how: 'Park it 60 m behind the front and let it deploy. It then fires by itself at groups that stand still.',
     good: 'A Hare to spot, tanks that hold the enemy in place.',
     watch: 'Hits nothing closer than {artillery.minRange} m and reloads for {artillery.reload} s. {kinds.artillery.max|count} per side.',
     holds: [
-      ['reaches furthest', (R, K) => most(R, K, 'artillery', (r, k) => r[k].range)],
+      ['reaches far', (R) => R.artillery.range >= R.heavy.range],
       ['deploys first', (R) => R.artillery.deployTime > 0],
-      ['sees less than it shoots', (R) => R.vision.artillery < R.artillery.minRange],
+      ['sees less than it shoots', (R) => R.vision.artillery < R.artillery.range],
     ],
   },
 });
 
 /** The figures in the texts that are advice, not rules (tests/journey_unit.test.js allows only these). */
-export const TYPED = Object.freeze(['100 m behind the front']);
+export const TYPED = Object.freeze(['60 m behind the front']);
 export const PARTS = Object.freeze(['how', 'good', 'watch']);
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 

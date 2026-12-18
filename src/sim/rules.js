@@ -72,7 +72,7 @@ export const RULES = {
   // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
   lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
   // The Scorpion (story 01; src/sim/artillery.js; issue #231): rocket artillery that supports the front from behind it. Deployed, it fires by itself
-  // at the seen enemy units and buildings from `minRange` out to `range` 150 m (the HQs on the valley stand 277 m apart), only where its side sees
+  // at the seen enemy units and buildings from `minRange` out to `range` 90 m (issue #297; the HQs on the valley stand 150 m apart), only where its side sees
   // right now (no fog memory). Its rockets are slow (`shellSpeed` 55 on a 0.35 arc: about 3.5 s in the air at 150 m) and land where the target was at launch, so it
   // values a target by where it can be when they land: a fast driver is worth nothing, a standing group is worth all of it (units at their price,
   // buildings at their cost times `buildingShare`, the HQ at `hqValue` times that). At most KINDS.artillery.max (1) per side, alive or in a build queue.
@@ -81,7 +81,7 @@ export const RULES = {
   // `salvoGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 150, minRange: 40, damage: 60, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 400000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 90, minRange: 25, damage: 60, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 400000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1 },
   // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked howitzer, the Beetle's big brother (kinds.js `indirect`). One heavy
   // shell every `reload` s on a low arc (`arc` 0.25: about 24 m high at 95 m, `shellSpeed` 60 along it) at what its side sees from `minRange` to `range`,
   // `splash` m round where it lands (`splashShare` of the damage at the centre). It fires while driving at `moveFire` of its hit chance (at top speed);
@@ -157,7 +157,7 @@ export const RULES = {
   // m/s, the light tank's top speed on open ground: grass (GROUND_SPEED.grass, 7 m/s) x its speedFactor (1.3) = 9.1 (issue #57: derived, was typed in).
   // Taken once at load: a later change to light.speedFactor (an admin or published diff) leaves it alone; it is a knob of its own there.
   dodgeSpeed: GROUND_SPEED.grass * light.speedFactor,
-  matchTime: 900, // seconds in a duel (owner, 6 December 2026: 15 minutes)
+  matchTime: 600, // seconds in a duel (issue #297: 10 minutes on the small valley)
   duelStart: { light: 0, heavy: 0 }, // units per side at the start of a match, round its start point (issue #294: none; the HQ stands from the start, createMatch placeStartHq)
   soot: { factor: 1.3, hq: 14, structure: 8 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's and a destroyed building's scorch radius in metres (permanent, picture only)
   wreckage: { sinkTime: 30, pieces: 4 }, // #296: the pieces a destroyed unit leaves (client only, they block nothing): seconds they take to sink into the ground, and how many (3 to 5)
@@ -204,18 +204,18 @@ export const RULES = {
   },
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js). Every money amount is a whole number (issue #32:
   // all amounts x1000 of the old scale, shown with K: src/ui/money_format.js; MONEY_SCALE below marks the scale for stored diffs and the game log):
-  income: 2500, // money a second every side earns at 0:00 (owner, 8 December 2026: 2500, was 2000 on the new scale; 5000 rose too fast on its own)
-  incomeEnd: 4000, // money a second at RULES.matchTime (15:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
+  income: 4000, // money a second every side earns at 0:00 (owner, 8 December 2026: 2500, was 2000 on the new scale; 5000 rose too fast on its own)
+  incomeEnd: 6000, // money a second at RULES.matchTime (10:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
-  startMoney: 150000, // money per side at the start (owner, 16 December 2026: 150K)
+  startMoney: 300000, // money per side at the start (issue #297: 300K)
   cost: { light: 100000, heavy: 250000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 400000, airdefence: 250000, dragonfly: 300000,
     atgm: 120000, // the Viper (#262)
     uav: 200000, // the Kestrel (#263)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
-  unitCap: 20, // live tanks plus queued units a side may have at most
+  unitCap: 15, // live tanks plus queued units a side may have at most
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
-  buildTime: { light: 8, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15, atgm: 8,
-    uav: 14, // the Kestrel (#263)
+  buildTime: { light: 5, heavy: 9, buggy: 3, mortar: 4, lynx: 5, artillery: 12, howitzer: 8, breaker: 13, airdefence: 9, dragonfly: 9, atgm: 5, // issue #297: 0.6 times the old times, whole seconds
+    uav: 8, // the Kestrel (#263)
   }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   doorTime: 1, // seconds the garage door takes to open, and to close

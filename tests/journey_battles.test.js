@@ -616,6 +616,10 @@ test('each room on the rules it started with: two versions side by side give wha
 test('a battle nobody of its own has been connected to for 2 minutes gives up its place, but only to somebody in line: the longest empty first, a defeat for who walked away', async (t) => {
   const env = await setup(t, { cap: 2 });
   const [a, b, c, d, e] = NAMES.map((n) => env.join(n));
+  // The 10-minute tempo of #297 lets the computer finish an idle HQ inside this test's minutes: give the HQs health that outlasts them.
+  const hqHp = RULES.structure.hq.hp;
+  RULES.structure.hq.hp = 1e7;
+  t.after(() => { RULES.structure.hq.hp = hqHp; });
   const pvp = env.fight(a, b), solo = env.solo(c);
   env.drop(a); env.drop(b);
   env.pass(ABANDONED + 5);

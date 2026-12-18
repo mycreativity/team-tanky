@@ -7,7 +7,7 @@
 //   workshop  "Tap your HQ, then an extension"     until an HQ extension stands or rises (the HQ stands from the start, #294; #295)
 //   buy       "Tap your extension to buy a unit"   once an extension stands, until a unit is bought
 //   plant     "Build a Plant for more power"       when the side's power is used up, until a Plant stands or rises
-//   scorpion  a Scorpion on its own never fires (it sees 30 m, hits nothing nearer than 40 m): shows while one stands without another unit
+//   scorpion  a Scorpion on its own never fires (it sees 30 m, hits nothing nearer than 25 m): shows while one stands without another unit
 //   viper     a Viper fires only once it has stood still for its set-up time, then it hides (issue #262): shows while one lives and none is set up
 //   noRoute  "No route there"    the first time a red ring appears (event 'refused'); over any other hint
 //   select   until a tank is selected

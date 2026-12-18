@@ -74,7 +74,7 @@
 // within WS_ON_PATH m of the way from its muster to the enemy HQ; else the HQ. Story 11 (a side is out only with its HQ and every wheeled extension
 // down): once the enemy HQ fell the strike goes on against its seen, standing vital building nearest the muster (lastBuilding). A hit on
 // its HQ or wheeled extension is a fact the policy sees; defend_base sends the fighting tanks at the raider nearest the building that was hit.
-// The Scorpion (story 01, issue #231; kinds.js `manual`): a support unit with 150 m range that fires by itself at what its side sees. The
+// The Scorpion (story 01, issue #231; kinds.js `manual`): a support unit with 90 m range that fires by itself at what its side sees. The
 // macro model plays it (schema version 2, bot_brain.js): upgrade_workshop (level 2 unlocks it; at level 2 with a Scorpion the Rocket rack),
 // buy_scorpion, and fire_volley, which means "use the Scorpion": the first time it is chosen (artyReady: an own Scorpion, packed and not
 // about to unfold, with a place to go: artyPlan) the code takes over (artyStep, each think) and moves it as a player would:
@@ -207,7 +207,7 @@ const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which t
 const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
 const ARTY_GROUP = 2; // enemy units close together that make a group (artyPlan's `group` fact)
 const ARTY_GROUP_R = 12; // metres between the units of a group
-const ARTY_STANDOFF = 110; // metres from its target group the Scorpion's spot lies (its range is 150, its minimum 40)
+const ARTY_STANDOFF = 70; // metres from its target group the Scorpion's spot lies (its range is 90, its minimum 25; issue #297)
 const ARTY_AHEAD = 60; // metres ahead of its foremost fighting unit the target is taken with no enemy in sight
 const ARTY_BEHIND = 15; // metres behind its foremost fighting unit the spot lies at most
 const ARTY_AT = 10; // metres from its spot within which it deploys
@@ -623,7 +623,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const pressure = incoming.size, want = pressure >= 2 * AA_PRESSURE ? 2 : pressure >= AA_PRESSURE ? 1 : 0;
     const have = ownedCount(match, side, 'airdefence'), free = match.money[side] - Math.max(spent, reserve);
     if (artillery && airDefence && allows(match.loadouts?.[side] ?? null, 'airdefence') && want > have && orders.length < MAX_ORDERS && ws && ws.built >= 1) { // `artillery: false` leaves the Mantis out (see the header)
-      if (free >= RULES.cost.airdefence && have < KINDS.airdefence.max) { orders.unshift({ type: 'buy', kind: 'airdefence', why: 'aa' }); cost = RULES.cost.airdefence; }
+      if (free >= RULES.cost.airdefence && have < KINDS.airdefence.max && liveCount(match, side) + pendingCount(match, side) < RULES.unitCap) { orders.unshift({ type: 'buy', kind: 'airdefence', why: 'aa' }); cost = RULES.cost.airdefence; }
     }
     // Each own Mantis: to the spot, deployed there.
     let sx = 0, sz = 0, n = 0;

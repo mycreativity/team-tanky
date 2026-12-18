@@ -38,8 +38,8 @@ const live = (m, side) => m.tanks.filter((t) => t.side === side && t.hp > 0);
 const exiting = (m, side) => m.tanks.find((t) => t.side === side && t.exit);
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
-test('RULES: build times 8 / 10 / 15 s and a queue of 5', () => {
-  assert.deepEqual(RULES.buildTime, { light: 8, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15, atgm: 8, uav: 14 }); // dragonfly: the sandbox-only trial (issue #265)
+test('RULES: build times (0.6 times the old ones, issue #297) and a queue of 5', () => {
+  assert.deepEqual(RULES.buildTime, { light: 5, heavy: 9, buggy: 3, mortar: 4, lynx: 5, artillery: 12, howitzer: 8, breaker: 13, airdefence: 9, dragonfly: 9, atgm: 5, uav: 8 }); // dragonfly: the sandbox-only trial (issue #265)
   assert.equal(RULES.buildQueueMax, 5);
 });
 

@@ -1,6 +1,7 @@
 // The loadout's model (#276): every rule of the notes, without DOM.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { RULES } from '../src/sim/rules.js';
 import { view, tap, unitTable, catalogOf, chosenOf, rowOf } from '../src/journey/screens/loadout/model.js';
 
 const CATALOG = { rev: 1, ranks: [{ id: 1, units: ['buggy', 'mortar', 'lynx', 'light'] }, { id: 5, units: ['artillery'] }], prices: { heavy: 1000, zed: 600, ygg: 700 }, opens: { ygg: 3 } };
@@ -177,9 +178,14 @@ test('the top line comes from the shared function, yellow from the mark', () => 
   assert.equal(v.needs, 'Needs in battle: Wheeled extension and Tracked extension');
   assert.equal(v.first, 'First unit for 140K, building included'); // the Hare 60K and the wheeled extension 80K (#295)
   assert.equal(v.marked, false);
-  const heavy = view(st(row('artillery'), { rank: 5 }), {}, unitTable());
-  assert.equal(heavy.marked, true);
-  assert.match(heavy.first, /: a slow start$/);
+  // The mark is twice the start money; no first unit costs 600K since #297 (300K start), so look at it with the old 150K start.
+  const money = RULES.startMoney;
+  RULES.startMoney = 150000;
+  try {
+    const heavy = view(st(row('artillery'), { rank: 5 }), {}, unitTable());
+    assert.equal(heavy.marked, true);
+    assert.match(heavy.first, /: a slow start$/);
+  } finally { RULES.startMoney = money; }
 });
 
 test('the heads: the price range of each level', () => {

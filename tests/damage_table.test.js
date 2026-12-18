@@ -156,9 +156,9 @@ test('friendly splash: own units take friendly x the splash; auto-fire never pic
   const scene = (own) => {
     const k = hqMatch(level, nav, { mode: 'duel', seed: 1 });
     k.tanks = [
-      createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), // the Scorpion and its spotter
+      createTank({ id: 1, side: 0, kind: 'artillery', x: 150, z: 190 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 275, z: 215 }), // the Scorpion and its spotter
       createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 }), // the nearer enemy, with ...
-      createTank({ id: 3, side: 1, kind: 'light', x: 262, z: 120 }), // ... the same price as this one
+      createTank({ id: 3, side: 1, kind: 'light', x: 230, z: 170 }), // ... the same price as this one
       ...(own ? [createTank({ id: 4, side: 0, kind: 'heavy', x: 200.5, z: 230 })] : []), // an own Bison right beside the nearer one
     ];
     k.nextId = 1000;
@@ -182,19 +182,19 @@ test('friendly splash: own units take friendly x the splash; auto-fire never pic
     const shot = scene(true);
     let at = null;
     for (let i = 0; i < Math.round(3 / SIM_DT) && !at; i++) { stepMatch(shot.k); if (shot.t.volley) at = { x: shot.t.volley.x, z: shot.t.volley.z }; }
-    assert.deepEqual(at, { x: 262, z: 120 }, 'the volley is aimed at the lone Jackal, not beside its own Bison');
+    assert.deepEqual(at, { x: 230, z: 170 }, 'the volley is aimed at the lone Jackal, not beside its own Bison');
   } finally { R.splashFriendly = keep; }
 });
 
 test('a kept auto pick is scored again: own units that walk into its blast while the pod turns make it pick again, not fire (friendly share > 0)', () => {
   const run = (share) => {
     const k = hqMatch(level, nav, { mode: 'duel', seed: 1 });
-    k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }),
+    k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 150, z: 190 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 275, z: 215 }),
       createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 }), createTank({ id: 4, side: 0, kind: 'heavy', x: 120, z: 180 })];
     k.nextId = 1000;
     const t = k.tanks[0];
     t.deploy = 2; t.unfold = 1; t.reload = 0;
-    t.turret = Math.atan2(230 - 140, 200 - 100) + Math.PI; // loaded, the pod facing away: the pick is kept while it turns (about 2.6 s)
+    t.turret = Math.atan2(230 - 190, 200 - 150) + Math.PI; // loaded, the pod facing away: the pick is kept while it turns (about 2.6 s)
     const R = RULES.artillery, keep = R.splashFriendly;
     R.splashFriendly = share;
     try {
@@ -217,7 +217,7 @@ test('a kept auto pick is scored again: own units that walk into its blast while
 
 test('auto-fire never picks a point that scores 0, whatever the friendly share (a damage factor of 0 against every target)', () => {
   const k = hqMatch(level, nav, { mode: 'duel', seed: 1 });
-  k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 })];
+  k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 150, z: 190 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 275, z: 215 }), createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 })];
   const t = k.tanks[0];
   t.deploy = 2; t.unfold = 1;
   assert.equal(autoAim(k, t).id, 2);

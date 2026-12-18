@@ -6,8 +6,8 @@
 //     and its line: the power sum and what stopped for want of it (options_bar.js hqStatus). An extension's line (its queue) and the dock's note sit left of the dock with no panel (.context-status). A tap on the map or Escape closes it
 //     (onClose stays for the caller). Focus moves to the first tile when it opens.
 //   - in the top dock (match_hud.js), pinned over its reserved end: the coin, your money and what it earns, "340K +2.5K/s" (whole
-//     units, src/sim/money.js). Issue #90: the rate rises with the clock (the sent match.rate), so the text grows from +2.5K/s
-//     to +4K/s over the match; its tooltip says where it is going (rateTitle). Then the one tank counter "5/20" (alert at the cap).
+//     units, src/sim/money.js). Issue #90: the rate rises with the clock (the sent match.rate), so the text grows from +4K/s
+//     to +6K/s over the match; its tooltip says where it is going (rateTitle). Then the one tank counter "5/20" (alert at the cap).
 //   - a buy tile, 52 px: the unit's picture on light steel, its price on a dark foot, and a bar along the foot that fills as the
 //     money comes in. While you cannot pay for it the tile looks dimmed and its price turns alert (data-state 'short'); at the
 //     cap (RULES.unitCap live tanks) all look greyed (data-state 'full'; the tank counter says why). A tap buys one (onBuy):
@@ -58,7 +58,7 @@ export function moneyText(money, rate) {
   return `${formatMoney(wholeMoney(money))} · ${formatRate(rate)}`;
 }
 
-/** The rate's tooltip (issue #90: the income rises with the clock): "Income +2.6K/s now, rising to +4K/s at 15:00". */
+/** The rate's tooltip (issue #90: the income rises with the clock): "Income +4.1K/s now, rising to +6K/s at 10:00". */
 export function rateTitle(shownRate) {
   const end = formatRate(RULES.incomeEnd ?? RULES.income), at = `${Math.floor(RULES.matchTime / 60)}:${String(Math.floor(RULES.matchTime % 60)).padStart(2, '0')}`;
   return shownRate === end ? `Income ${end}` : `Income ${shownRate} now, rising to ${end} at ${at}`;

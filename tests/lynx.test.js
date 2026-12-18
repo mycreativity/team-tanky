@@ -27,7 +27,7 @@ test('the Lynx is a tracked-extension kind with the spec values', () => {
     [r.hp, r.speedFactor, r.range, r.damage, r.reload, r.shellSpeed, r.uphillK, r.waterFactor, r.crater, r.turretRate, r.bodyRadius, r.muzzleForward, r.muzzleHeight],
     [90, 1.15, 48, 20, 1.8, 100, 1.4, 1, 1.0, 1.5, 2.8, 3.68, 1.64]); // bodyRadius and the muzzle measured on tank_lynx (#151)
   assert.equal(RULES.cost.lynx, 90000);
-  assert.equal(RULES.buildTime.lynx, 8);
+  assert.equal(RULES.buildTime.lynx, 5);
   assert.equal(RULES.vision.lynx, 60);
 });
 

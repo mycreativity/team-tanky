@@ -537,9 +537,9 @@ test('the Scorpion over the lobby (story 01, issue #231): deploy is carried out,
   assert.ok(own && 'reload' in own && 'wait' in own && !('fire' in own), 'reload and wait in own routes');
   assert.ok(!env.route(b, s.id), 'never in the enemy\'s');
   assert.equal(parseClientMessage(JSON.stringify({ type: 'fire', ids: [s.id], x: 340, z: 60 })), null, 'the fire order is gone');
-  m.tanks.push(createTank({ id: m.nextId++, side: sa, kind: 'buggy', x: 330, z: 60 })); // a Hare spots the target
-  const foe = createTank({ id: m.nextId++, side: sb, kind: 'heavy', x: 340, z: 60 });
-  m.tanks.push(foe); // standing 100 m away
+  m.tanks.push(createTank({ id: m.nextId++, side: sa, kind: 'buggy', x: 310, z: 60 })); // a Hare spots the target
+  const foe = createTank({ id: m.nextId++, side: sb, kind: 'heavy', x: 320, z: 60 });
+  m.tanks.push(foe); // standing 80 m away
   let seen = false;
   for (let i = 0; i < 400 && !seen; i++) { env.lobby.step(); seen = tuples(b).length > 0; }
   assert.ok(seen && m.stats[sa].volleys === 1, 'its own volley reveals it to the enemy');

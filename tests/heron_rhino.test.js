@@ -44,10 +44,10 @@ test('the Heron and the Rhino: the kinds and numbers of the spec', () => {
   for (const k of Object.keys(KINDS)) if (k !== 'howitzer' && k !== 'breaker') assert.ok(![KINDS.howitzer.code, KINDS.breaker.code].includes(KINDS[k].code), `track code of ${k} reused`);
   const h = RULES.howitzer;
   assert.deepEqual([RULES.cost.howitzer, RULES.buildTime.howitzer, h.hp, h.range, h.minRange, h.damage, h.reload, h.splash, h.splashShare, RULES.vision.howitzer, h.turretRate, h.speedFactor, h.moveFire, h.revealTime],
-    [200000, 14, 160, 95, 30, 60, 7, 4, 0.5, 35, 0.6, 0.7, 0.5, 6]);
+    [200000, 8, 160, 95, 30, 60, 7, 4, 0.5, 35, 0.6, 0.7, 0.5, 6]);
   const r = RULES.breaker;
   assert.deepEqual([RULES.cost.breaker, RULES.buildTime.breaker, r.hp, r.range, r.damage, r.reload, r.splash, r.splashShare, RULES.vision.breaker, r.speedFactor],
-    [400000, 22, 600, 20, 60, 3.5, 2, 0.3, 45, 0.6]);
+    [400000, 13, 600, 20, 60, 3.5, 2, 0.3, 45, 0.6]);
   assert.deepEqual(RULES.damageTable.demo, { light: 0.25, medium: 0.4, heavy: 1, building: 2.5 });
   assert.ok(r.speedFactor < RULES.heavy.speedFactor && h.speedFactor < RULES.heavy.speedFactor, 'both slower than the Bison');
 });

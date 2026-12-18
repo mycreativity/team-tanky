@@ -62,12 +62,12 @@ test('the kind: manual, bought at the wheeled extension (#295), one per side, na
   assert.equal(KINDS.artillery.buyAt, 'extWheeled');
   assert.equal(KINDS.artillery.needLevel, undefined);
   assert.deepEqual([R.salvo, R.rackVolley, R.range, R.minRange, R.reload, R.damage, R.splash, R.deployTime, R.foldTime, R.revealTime, R.buildingShare, R.hqValue],
-    [2, undefined, 150, 40, 20, 60, 5, 4, 3, 6, 0.5, 400000]);
+    [2, undefined, 90, 25, 20, 60, 5, 4, 3, 6, 0.5, 400000]);
   assert.equal(KINDS.artillery.max, 1);
   assert.equal(RULES.vision.artillery, 30);
-  const f = flightTime(150);
-  assert.ok(f >= 3 && f <= 4, `the rockets hang ${f.toFixed(2)} s in the air at 150 m`);
-  assert.ok(flightTime(40) < f);
+  const f = flightTime(90);
+  assert.ok(f >= 2 && f <= 3, `the rockets hang ${f.toFixed(2)} s in the air at 90 m`);
+  assert.ok(flightTime(25) < f);
   for (const gone of ['orderFire', 'orderAutoFire', 'dropFireOrder']) assert.equal(gone in artillery, false, `${gone} is gone`);
 });
 
@@ -101,14 +101,14 @@ test('it fires only at what its side sees now, between minRange and range, on th
   const fog = deployedScene([jackal(2, 280, 40)], { spot: null }); // nobody sees it
   assert.equal(autoAim(fog.m, fog.t), null, 'in the fog');
   assert.equal(shotsOf(run(fog.m, 25)).length, 0);
-  const near = deployedScene([jackal(2, 230, 140)]); // 30 m
+  const near = deployedScene([jackal(2, 215, 140)]); // 15 m
   assert.equal(autoAim(near.m, near.t), null, 'nearer than minRange');
   const edge = deployedScene([jackal(2, 200 + R.minRange + 1, 140)]);
   assert.equal(autoAim(edge.m, edge.t)?.id, 2, 'just outside minRange');
   const far = deployedScene([jackal(2, 200 + R.range + 12, 140)], { spot: [200 + R.range + 12, 170] });
-  assert.equal(autoAim(far.m, far.t), null, 'beyond 150 m, though seen');
+  assert.equal(autoAim(far.m, far.t), null, 'beyond the range, though seen');
   const ok = deployedScene([jackal(2, 200 + R.range - 3, 140)], { spot: [200 + R.range - 3, 170] });
-  assert.equal(autoAim(ok.m, ok.t)?.id, 2, 'just inside 150 m');
+  assert.equal(autoAim(ok.m, ok.t)?.id, 2, 'just inside the range');
   const off = deployedScene([jackal(2, -20, 140)]);
   off.t.x = 40; off.t.z = 140; off.m.tanks.find((k) => k.id === 9).x = 20; off.m.tanks.find((k) => k.id === 9).z = 140;
   assert.equal(autoAim(off.m, off.t), null, 'off the island');
@@ -137,7 +137,7 @@ test('a volley: 2 rockets 0.4 s apart, then 20 s reload, always 2 (no Rocket rac
 
 test('scatter grows with distance: every rocket lands within spreadBase + spreadPerM x d of the aim point, and they spread', () => {
   const near = [], far = [];
-  for (const [d, out] of [[60, near], [145, far]]) {
+  for (const [d, out] of [[35, near], [85, far]]) {
     for (let seed = 1; seed <= 12; seed++) {
       const { m } = deployedScene([jackal(2, 200 + d, 140, { hp: 1e6 })], { seed, spot: [200 + d - 55, 195] });
       for (const e of run(m, 3)) if (e.type === 'shot' && e.id === 1) out.push(Math.hypot(e.to.x - (200 + d), e.to.z - 140));
@@ -157,9 +157,9 @@ test('splash: units round the landing point take damage falling to 0 at 5 m; bui
   assert.ok(lost > 0 && lost <= 2 * R.damage, `the Bison took ${lost}`);
   // a building: the same rockets on an HQ extension do half
   const m2 = setup();
-  const ws = giveBuilding(m2, 1, 'extWheeled', 330, 150); // away from its HQ, which the pick would value more
-  m2.tanks[0].x = ws.x - 110; m2.tanks[0].z = ws.z; m2.tanks[0].deploy = 2; m2.tanks[0].unfold = 1;
-  m2.tanks[1].x = ws.x - 70; m2.tanks[1].z = ws.z; // the spotter (out of its machine gun's reach)
+  const ws = giveBuilding(m2, 1, 'extWheeled', 300, 150); // away from its HQ, which the pick would value more
+  m2.tanks[0].x = ws.x - 70; m2.tanks[0].z = ws.z; m2.tanks[0].deploy = 2; m2.tanks[0].unfold = 1;
+  m2.tanks[1].x = ws.x - 62; m2.tanks[1].z = ws.z; // the spotter (out of its machine gun's reach)
   const hp0 = ws.hp;
   run(m2, 10);
   const took = hp0 - ws.hp;
@@ -196,7 +196,7 @@ test('fog: the enemy sees a launcher in the fog only for 6 s from each volley; t
 });
 
 test('two runs with the same seed agree (rockets draw from the match rng only; the target choice draws nothing)', () => {
-  const group = [jackal(2, 270, 140), jackal(3, 272, 140), { id: 4, side: 1, kind: 'heavy', x: 300, z: 190 }];
+  const group = [jackal(2, 270, 140), jackal(3, 272, 140), { id: 4, side: 1, kind: 'heavy', x: 270, z: 180 }];
   const { m, t } = deployedScene(group, { seed: 5 });
   const probe = hqMatch(level, nav, { mode: 'duel', seed: 5 });
   for (let i = 0; i < 20; i++) autoAim(m, t);
@@ -213,7 +213,7 @@ test('two runs with the same seed agree (rockets draw from the match rng only; t
 
 // The value of a target: where it can be when the rockets land (issue #231).
 test('a standing pair beats a single dearer one that drives', () => {
-  const heavy = { id: 4, side: 1, kind: 'heavy', x: 300, z: 190 };
+  const heavy = { id: 4, side: 1, kind: 'heavy', x: 270, z: 180 };
   const pair = [jackal(2, 280, 140), jackal(3, 282, 140)]; // 100K + 100K x 0.6 together, 160K
   const still = deployedScene([...pair, heavy]);
   assert.equal(autoAim(still.m, still.t).id, 4, 'a standing Bison (250K) alone is worth more than the pair');
@@ -226,7 +226,7 @@ test('a standing pair beats a single dearer one that drives', () => {
 
 /** A side-1 Hare on its way south along x = 280, already at speed, the Scorpion deployed and loaded (it fires only once the Hare is under way). */
 function driverScene(drive = true) {
-  const s = deployedScene([{ id: 2, side: 1, kind: 'buggy', x: 280, z: 90 }], { spot: [232, 150] });
+  const s = deployedScene([{ id: 2, side: 1, kind: 'buggy', x: 270, z: 100 }], { spot: [232, 150] });
   s.t.deploy = 0; s.t.unfold = 0; // packed meanwhile
   if (drive) assert.ok(orderMove(s.m, 1, [2], 280, 220).ok);
   run(s.m, 3);
@@ -263,8 +263,8 @@ test('a Hare driving past draws no volley; the same Hare standing still does', (
 
 test('buildings are targets, at their cost times buildingShare, the HQ at hqValue: a turret is fired at; a turret next to nothing loses from three standing Jackals', () => {
   const { m, t } = deployedScene([]);
-  const turret = giveBuilding(m, 1, 'gunTurret', 330, 150); // away from its HQ (#295 keeps placed turrets by the HQ: no placing rules here)
-  m.tanks.find((k) => k.id === 9).x = 280; m.tanks.find((k) => k.id === 9).z = 150;
+  const turret = giveBuilding(m, 1, 'gunTurret', 290, 150); // away from its HQ (#295 keeps placed turrets by the HQ: no placing rules here)
+  m.tanks.find((k) => k.id === 9).x = 250; m.tanks.find((k) => k.id === 9).z = 150;
   t.x = 215; t.z = 150;
   const aim = autoAim(m, t);
   assert.equal(aim?.id, turret.id, 'a lone turret is fired at');
@@ -274,8 +274,8 @@ test('buildings are targets, at their cost times buildingShare, the HQ at hqValu
   assert.ok([2, 3, 4].includes(group.id), 'three standing Jackals beat the turret');
   assert.ok(group.score > aim.score);
   const hq = deployedScene([]);
-  hq.m.tanks.find((k) => k.id === 9).x = hqOf(hq.m, 1).x - 60;
-  hq.t.x = hqOf(hq.m, 1).x - 120; hq.t.z = hqOf(hq.m, 1).z;
+  hq.m.tanks.find((k) => k.id === 9).x = hqOf(hq.m, 1).x - 45; hq.m.tanks.find((k) => k.id === 9).z = hqOf(hq.m, 1).z + 30;
+  hq.t.x = hqOf(hq.m, 1).x - 80; hq.t.z = hqOf(hq.m, 1).z;
   const hqAim = autoAim(hq.m, hq.t);
   assert.equal(hqAim?.id, hqOf(hq.m, 1).id, 'the HQ is fired at');
   assert.ok(Math.abs(hqAim.score - R.hqValue * R.buildingShare) < 1);
@@ -305,7 +305,7 @@ test('the auto pick: at most every AUTO_EVERY s, the pod pre-aims while it reloa
   t.reload = 0; t.turret = want + Math.PI;
   run(m, SIM_DT);
   assert.equal(t.autoPick.id, 2);
-  m.tanks.push(createTank({ id: 4, side: 1, kind: 'heavy', x: 300, z: 190 }));
+  m.tanks.push(createTank({ id: 4, side: 1, kind: 'heavy', x: 270, z: 180 }));
   assert.equal(autoAim(m, t).id, 4, 'the Bison is worth more now');
   until(m, () => !!t.volley, 5);
   assert.deepEqual({ x: t.volley.x, z: t.volley.z }, { x: unit(2).x, z: unit(2).z }, 'the volley at the pick kept since it was loaded');
@@ -313,7 +313,7 @@ test('the auto pick: at most every AUTO_EVERY s, the pod pre-aims while it reloa
   run(m, AUTO_EVERY + SIM_DT);
   assert.equal(t.autoPick.id, 4, 'the next volley picks again');
   // a loaded pick is dropped as soon as its value falls to 0 (the target starts to drive away fast)
-  const s = deployedScene([{ id: 2, side: 1, kind: 'buggy', x: 280, z: 90 }], { spot: [232, 150] });
+  const s = deployedScene([{ id: 2, side: 1, kind: 'buggy', x: 270, z: 100 }], { spot: [232, 150] });
   s.t.reload = 0; s.t.turret = Math.atan2(90 - 140, 80) + Math.PI; // the pod must swing round: no volley yet
   run(s.m, 2 * SIM_DT);
   assert.equal(s.t.autoPick.id, 2);
@@ -390,7 +390,7 @@ test('a published override of the Scorpion loads and stays, also when it is one 
   assert.equal(validateDiff(diff, defaults).error, undefined);
   const live = JSON.parse(JSON.stringify(RULES));
   applyDiff(live, defaults, diff);
-  assert.deepEqual([live.artillery.range, live.artillery.minRange, live.artillery.reload, live.artillery.damage], [1000, 40, 30, 70]);
+  assert.deepEqual([live.artillery.range, live.artillery.minRange, live.artillery.reload, live.artillery.damage], [1000, 25, 30, 70]);
 });
 
 test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' while one is queued, waiting or alive; the buy button says "Max 1"', async () => {
@@ -427,7 +427,7 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
 });
 
 // The bot's Scorpion (issue #231): fire_volley means "use the Scorpion"; the code then places it behind the front.
-test('the bot drives the Scorpion behind its front to a spot ~110 m from the seen enemy group, deploys there, never ahead of its front; it moves along when the fight is elsewhere', async () => {
+test('the bot drives the Scorpion behind its front to a spot ~70 m from the seen enemy group, deploys there, never ahead of its front; it moves along when the fight is elsewhere', async () => {
   const { createBot, createBotDriver } = await import('../src/sim/bot.js');
   const { ACTION } = await import('../src/sim/bot_brain.js');
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3 });
@@ -448,13 +448,13 @@ test('the bot drives the Scorpion behind its front to a spot ~110 m from the see
   const tick = (seconds, each = () => {}) => { for (let i = 0; i < Math.round(seconds / SIM_DT) && !m.result; i++) { driver.step(m); stepMatch(m); drainEvents(m); each(); } };
   tick(1);
   assert.equal(s.deploy, 0);
-  let front = null; // its foremost fighting unit when it started to unfold
-  tick(40, () => { if (front === null && s.deploy === 1) front = Math.max(...m.tanks.filter((k) => k.side === 0 && k.kind === 'heavy').map((k) => k.x)); });
+  const front = Math.max(...m.tanks.filter((k) => k.side === 0 && k.kind === 'heavy').map((k) => k.x)); // its foremost fighting unit when it set out (the bot may pull them back later)
+  tick(40);
   assert.equal(s.deploy, 2, 'deployed');
   const target = m.tanks.find((k) => k.id === 20);
   const d = Math.hypot(s.x - target.x, s.z - target.z);
   assert.ok(d >= R.minRange && d <= R.range, `the pair is in its range (${d.toFixed(0)} m)`);
-  assert.ok(d >= 80 && d <= 140, `about the standoff (${d.toFixed(0)} m)`);
+  assert.ok(d >= 55 && d <= 85, `about the standoff (${d.toFixed(0)} m)`);
   assert.ok(s.x <= front, `not ahead of its front (${s.x.toFixed(0)} <= ${front.toFixed(0)})`);
   assert.ok(m.tanks.filter((k) => k.id >= 20).every((k) => k.hp > 0) && m.stats[0].volleys >= 1);
   assert.ok(m.stats[0].volleys >= 1, 'it fires');
