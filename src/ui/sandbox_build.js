@@ -156,7 +156,7 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       clock += dt;
       const m = match(), s = side();
       known.length = 0;
-      for (const k of m.structures ?? []) if (m.result || k.side === s || (!remembered && (k.ruin || k.seen?.[s]))) known.push(k);
+      for (const k of m.structures ?? []) if (!k.replaced && (m.result || k.side === s || (!remembered && (k.ruin || k.seen?.[s])))) known.push(k); // a replaced ruin: an extension stands on it again (#295)
       if (remembered && !m.result) for (const k of remembered()) known.push(k); // the enemy's as last seen (story 14, sim/fog_memory.js)
       if (selStructure !== null && !known.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       structView?.update(known, selStructure, dt, doors);

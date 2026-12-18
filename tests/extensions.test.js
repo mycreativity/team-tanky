@@ -224,3 +224,28 @@ test('valley_02 has room by each HQ for both extensions, a Plant and four turret
     assert.equal(turrets, RULES.turretCap);
   }
 });
+
+test('every extension on both sides of valley_02 and island_03 lets its largest unit out onto drivable ground', async () => {
+  const { speedAt } = await import('../src/world/navgrid.js');
+  for (const name of ['valley_02', 'island_03']) {
+    const lv = await loadLevelFromDisk(ROOT, name);
+    for (const [kind, unit] of [['extWheeled', 'artillery'], ['extTracked', 'breaker'], ['extTracked', 'heavy']]) {
+      const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', seed: 3 });
+      m.money = [5e6, 5e6];
+      for (const side of [0, 1]) {
+        const at = extensionSpot(hqOf(m, side), kind);
+        assert.ok(orderBuild(m, side, kind, at.x, at.z, at.dir).ok);
+      }
+      steps(m, RULES.structure[kind].buildTime + 0.5);
+      for (const side of [0, 1]) assert.ok(orderBuy(m, side, unit).ok, `${name} side ${side} buys ${unit}`);
+      steps(m, RULES.buildTime[unit] + 15);
+      for (const side of [0, 1]) {
+        const t = m.tanks.find((k) => k.side === side && k.kind === unit);
+        const b = finishedOf(m, side, kind);
+        assert.ok(t && !t.exit, `${name} side ${side} ${unit} is out of the ${kind}`);
+        assert.ok(local(b, t.x, t.z).u > b.length / 2, `${name} side ${side} ${unit}: in front of its door`);
+        assert.ok(speedAt(m.nav, t.x, t.z) > 0, `${name} side ${side} ${unit}: on drivable ground`);
+      }
+    }
+  }
+});

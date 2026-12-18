@@ -148,6 +148,19 @@ test('on its powered pad it fills up in about 15 s; without power it waits', () 
   } finally { RULES.power.hq = was; }
 });
 
+test('a dry helicopter on its own powered pad is refilled by its Airbase and may fly again (#295: no Mule)', () => {
+  const { m, heli } = scene();
+  heli.fuel = 0; heli.dry = true; heli.low = true; // as if it had come down dry on its own pad
+  assert.equal(heli.mode, 'ground');
+  const ev = until(m, () => heli.fuel >= RULES.dragonfly.fuel, 30);
+  assert.ok(ev.some((e) => e.type === 'airRefuelled'));
+  assert.equal(heli.dry, false, 'full again: no longer dry');
+  const b1 = baseOf(level, 1);
+  assert.equal(orderMove(m, 0, [heli.id], (heli.x + b1.x) / 2, (heli.z + b1.z) / 2).ok, true);
+  steps(m, 1);
+  assert.equal(heli.mode, 'air', 'it takes off');
+});
+
 test('Airbase gone and dry: an emergency landing, defenceless, and it stays down (no Mule rescue since #294)', () => {
   const { m, heli, airbases } = scene();
   for (const s of airbases) damageStructure(m, s, s.hp + 1, null);

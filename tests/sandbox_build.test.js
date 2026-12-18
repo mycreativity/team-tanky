@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
-import { canPlace, extensionSpot, structureMaxHp } from '../src/sim/structures.js';
+import { canPlace, damageStructure, extensionSpot, structureMaxHp } from '../src/sim/structures.js';
 import { RULES } from '../src/sim/rules.js';
 
 const RULES_COST = (kind) => RULES.structure[kind].cost;
@@ -79,6 +79,21 @@ test('sandbox: the HQ menu and the wheeled extension\'s card order it at once at
   assert.equal(b.menu(), null, 'and nothing opens: the match is over, the HQ is never rebuilt');
   b.pick('hq');
   assert.equal(b.placing, null, 'no HQ can be placed');
+});
+
+test('sandbox: a destroyed extension bought again is drawn once: its old ruin is not among the known buildings (#295)', () => {
+  const { match, b, views } = setup();
+  match.money[0] = 1000000;
+  const old = giveWorkshop(match, 0);
+  damageStructure(match, old, old.hp, null);
+  b.frame(0.1, null);
+  assert.ok(views.at(-1).includes(old.id), 'the ruin shows until it is replaced');
+  b.pick('extWheeled');
+  const now = match.structures.find((k) => k.kind === 'extWheeled' && !k.ruin);
+  assert.ok(now && now.id !== old.id && old.replaced);
+  b.frame(0.1, null);
+  assert.ok(!views.at(-1).includes(old.id), 'the replaced ruin is gone');
+  assert.ok(views.at(-1).includes(now.id));
 });
 
 test('sandbox: the build sheet is open while the HQ menu is (#294), and has no HQ, Mule or cable', () => {

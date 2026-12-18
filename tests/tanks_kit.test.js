@@ -353,7 +353,7 @@ test('tanks: every tank model uses only _PART 0..7; the paint (0, 2, 3), fitting
 test('models: the units and buildings are in folders (issue #197), none is left at the old flat paths', () => {
   const flat = readdirSync(MODELS).filter((f) => /^(tank_|base_hq|workshop|turret_)/.test(f));
   assert.deepEqual(flat, [], 'old flat model files');
-  for (const [group, ids] of [[UNITS, Object.keys(KINDS)], [BUILDINGS, ['base_hq', 'workshop', 'turret_gun', 'turret_rocket', 'tank_works', 'plant', 'repair_bay']]]) {
+  for (const [group, ids] of [[UNITS, Object.keys(KINDS)], [BUILDINGS, ['base_hq', 'ext_wheeled', 'ext_tracked', 'turret_gun', 'turret_rocket', 'plant']]]) {
     for (const id of ids) for (const f of [`${modelName(group, id, 1)}.glb`, `${modelName(group, id, 2)}.glb`, `${maskName(group, id, 1)}.png`]) assert.ok(existsSync(`${MODELS}${f}`), f);
   }
 });

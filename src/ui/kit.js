@@ -13,7 +13,6 @@
 // listed in style.css beside the real elements that share its rule. State classes stand in for what cannot be held
 // still: .is-pressed (:active), .is-focus (:focus-visible), .is-disabled, .is-selected.
 
-import { formatPrice } from './money_format.js';
 import { ICON_NAMES, icon } from './icons.js';
 import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from './sides.js';
 import { createMatchHud } from './match_hud.js';
