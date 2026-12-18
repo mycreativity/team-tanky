@@ -333,11 +333,11 @@ test('createOpening reads the match: a unit queued or bought counts and stays bo
   const o = createOpening();
   const base = { units: [], structures: [], side: 0, build: null, selected: () => false, hqNet: { made: 0, used: 0 } };
   assert.equal(o.update(base).hq, false);
-  const hq = { side: 0, kind: 'hq', built: 1, ruin: false }, w = { side: 0, kind: 'workshop', built: 1, ruin: false };
+  const hq = { side: 0, kind: 'hq', built: 1, ruin: false }, w = { side: 0, kind: 'extWheeled', built: 1, ruin: false }; // #295: an HQ extension
   const hare = { id: 2, side: 0, kind: 'buggy', hp: 50 };
-  let g = o.update({ ...base, structures: [hq, w], build: { workshop: { queue: [] } }, hqNet: { made: 2, used: 1 } });
+  let g = o.update({ ...base, structures: [hq, w], build: { extWheeled: { queue: [] } }, hqNet: { made: 2, used: 1 } });
   assert.deepEqual([g.hq, g.hqDone, g.workshopDone, g.bought, g.powerFull], [true, true, true, false, false]);
-  g = o.update({ ...base, structures: [hq, w], build: { workshop: { queue: ['buggy'] } }, hqNet: { made: 2, used: 2 } });
+  g = o.update({ ...base, structures: [hq, w], build: { extWheeled: { queue: ['buggy'] } }, hqNet: { made: 2, used: 2 } });
   assert.deepEqual([g.bought, g.powerFull], [true, true], 'a unit in the queue counts as bought');
   o.reset();
   g = o.update({ ...base, structures: [hq, w], units: [hare], selected: (id) => id === 2 });

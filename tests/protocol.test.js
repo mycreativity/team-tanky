@@ -200,8 +200,9 @@ test('#294: the Mule, salvage, repair and cable messages are gone, and the tank 
     { type: 'auto' + 'Repair', ids: [1], on: true }, { type: 'salvage', ids: [3], wreck: 9 }, { type: 'auto', ids: [3], on: true }, { type: 'repair', ids: [3] },
     { type: 'continue', id: 200001 }, { type: 'join', a: 200001, b: 200002 }, { type: 'mend', piece: 300001 }, { type: 'upgradeMule', ids: [3] },
     { type: 'buy', kind: 'salvage' }, { type: 'place', kind: 'hq', x: 100, z: 100, dir: 0 }, { type: 'place', kind: 'repairBay', x: 100, z: 100, dir: 0 },
+    { type: 'upgrade' }, { type: 'place', kind: 'workshop', x: 100, z: 100, dir: 0 }, { type: 'place', kind: 'tankWorks', x: 100, z: 100, dir: 0 }, // #295
   ]) assert.equal(parseClientMessage(JSON.stringify(msg)), null, JSON.stringify(msg));
-  assert.deepEqual(parseClientMessage('{"type":"place","kind":"workshop","x":100,"z":120,"dir":1,"ids":[4]}'), { type: 'place', kind: 'workshop', x: 100, z: 120, dir: 1 }, 'a place order has no ids');
+  assert.deepEqual(parseClientMessage('{"type":"place","kind":"extWheeled","x":100,"z":120,"dir":1,"ids":[4]}'), { type: 'place', kind: 'extWheeled', x: 100, z: 120, dir: 1 }, 'a place order has no ids');
   const level = fixtureLevel();
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel' });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 })];

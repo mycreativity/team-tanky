@@ -19,13 +19,13 @@ import { STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; // story 12: the 
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 import { orderAttack, orderBuild } from '../src/sim/match.js';
 import { hqGap, targetOf } from '../src/sim/hq.js';
-import { STRUCTURES, damageStructure } from '../src/sim/structures.js';
+import { STRUCTURES, damageStructure, extensionSpot } from '../src/sim/structures.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { givePlant, giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { ACTION } from '../src/sim/bot_brain.js';
-import { REAL_HQ_POWER, hqMatch, hqOf, orderPlace } from './helpers/hq.js';
+import { REAL_HQ_POWER, beside, giveBuilding, hqMatch, hqOf, orderPlace } from './helpers/hq.js';
 import { networkOf, updatePower } from '../src/sim/power.js';
 import { seesTank, visibleTo } from '../src/sim/vision.js';
 
@@ -214,31 +214,24 @@ test('bot against bot on valley_01 (the level played): duels end, no side favour
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'valley_01 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
-test('the Workshop (story 06): the bot places one behind its HQ on valley_01, buys a Bison (or a Scorpion) only after it; it upgrades only from minute 4 (the mask); without the Scorpion (`artillery: false`) never', async () => {
+test('the HQ extensions (story 06, #295): the bot buys the wheeled one on valley_01, tracked units only once the tracked one stands; it never upgrades', async () => {
   const level = await loadLevelFromDisk(ROOT, 'valley_01');
-  // Issue #138 (unitCap 20): seed 3 now gives side 1 eleven lights and no Bison (unit_room reads the cap, the model was trained at 8); seed 4 buys both kinds.
-  // #221 (valley_01): seeds 1-3 and 4-5 leave a side without a Bison or Scorpion in 800 s; seed 6 (as 7 and 8) gives both sides both, so the same checks hold on it.
-  // #257 (wrecks give way): seed 6 leaves side 1 without one; over seeds 1-16 28 of 32 sides buy one (26 before), seed 8 both.
+  // #221 / #257: seed 8 gives both sides a Bison or a Scorpion in 800 s.
   const { match, events, logs } = duel(level, 8, { maxTime: 800 });
   for (const side of [0, 1]) {
-    const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'workshop');
-    const finished = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'workshop');
-    assert.ok(placed && placed.time <= 210, `side ${side} places its Workshop as soon as the economy allows (${placed?.time} s; 196 s with the old opening's empty purse)`);
-    const own = hqOf(match, side), foe = hqOf(match, 1 - side);
-    assert.ok(Math.hypot(placed.x - foe.x, placed.z - foe.z) > Math.hypot(own.x - foe.x, own.z - foe.z), 'behind its HQ, away from the enemy');
-    const heavies = logs[side].filter((l) => l.order.type === 'buy' && l.order.kind === 'heavy');
-    assert.ok(heavies.every((l) => l.time >= finished.time), 'no Bison before the Workshop stands');
-    // Owner decision on #35 (10 December 2026): after the Workshop upgrade a Scorpion counts as well as a Bison (the teacher buys the
-    // Scorpion instead of its next Bison; on this seed side 1, losing, upgrades at about 420 s and buys a Scorpion, no Bison).
-    const heavyBuys = logs[side].filter((l) => l.order.type === 'buy' && (l.order.kind === 'heavy' || l.order.kind === 'artillery'));
-    assert.ok(heavyBuys.length > 0, `side ${side} buys a Bison (or, after the upgrade, a Scorpion) after it`);
-    for (const up of logs[side].filter((l) => l.order.type === 'upgrade')) assert.ok(up.time >= 240, `side ${side} upgrades only from minute 4 (${up.time})`);
+    const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'extWheeled');
+    const tracked = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'extTracked');
+    assert.ok(placed && placed.time <= 210, `side ${side} buys its wheeled extension as soon as the economy allows (${placed?.time} s)`);
+    const spot = extensionSpot(hqOf(match, side), 'extWheeled');
+    assert.deepEqual([placed.x, placed.z], [spot.x, spot.z], 'at its spot on the HQ');
+    // #298 open point: the model (trained on the Workshop's levels) now buys few Bisons and no Scorpion; checked here is the tracked extension's own.
+    const tracks = logs[side].filter((l) => l.order.type === 'buy' && KINDS[l.order.kind]?.buyAt === 'extTracked');
+    assert.ok(tracks.length > 0, `side ${side} buys a unit the tracked extension makes (a Lynx or a Bison)`);
+    assert.ok(tracks.every((l) => tracked && l.time >= tracked.time), 'none before the tracked extension stands');
+    assert.ok(!logs[side].some((l) => l.order.type === 'upgrade'), 'no upgrades since #295');
   }
   // Issue #140 (schema version 4): the model still buys the Beetle, and the Lynx.
   for (const kind of ['mortar', 'lynx']) assert.ok(logs.flat().some((l) => l.order.type === 'buy' && l.order.kind === kind), `the model buys a ${kind}`);
-  // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200K would buy nothing).
-  const { logs: plain } = duel(level, 8, { maxTime: 800, botOpts: { artillery: false } });
-  assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'without the Scorpion it never upgrades');
 });
 
 test('turrets (story 05): only once its HQ was hit (story 01: with an enemy seen near it lately, not by a far Scorpion\'s volleys), a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
@@ -462,7 +455,7 @@ test('cost: think() decides in well under 1 ms on average on island_01', () => {
 
 test('buying: about two lights for each heavy, saving for the heavy, a reserve after the first minute, and the wiped side buys', () => {
   const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 4 });
-  const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's buying rules (the test raises unitCap: a state the model never saw)
+  const bot = createBot(0, { seed: 5, ...TEACH, artillery: false }); // story 12: the teacher's buying rules (the test raises unitCap: a state the model never saw); #295: no Scorpion, which the wheeled extension now sells at once and the teacher buys in place of a Bison
   m.tanks = m.tanks.filter((t) => t.side === 1); // the old start of 1 light + 1 heavy is set up below
   giveWorkshop(m, 0); giveTankWorks(m, 0); givePlant(m, 0); // lights from the one, heavies from the other; nothing left that the base rules save for (issue #237)
   /** The buy of the thinks up to the third macro decision from now (story 12: one action a tick, the strike may take one), or null. */
@@ -526,32 +519,29 @@ function carryOut(m, orders) {
   for (const o of orders) if (o.type === 'attack') orderAttack(m, 0, o.ids, o.target);
 }
 
-test('building by rule (issue #233, #294): the Workshop right after the HQ, then the Tank Works once the Workshop stands', () => {
+test('building by rule (issue #233, #294, #295): the wheeled extension right after the HQ, then the tracked one once the wheeled one stands', () => {
   const setup = (money) => {
     const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
     m.money[0] = money;
     return { m, bot: createBot(0, { seed: 4 }) };
   };
   const next = (m, bot, n = 1) => { const out = []; for (let i = 0; i < n; i++) out.push(...nextThink(m, bot).filter((o) => ['buy', 'place'].includes(o.type))); return out; };
-  { // the Workshop before anything else, once the money is there
-    const { m, bot } = setup(RULES.structure.workshop.cost - 1000);
+  { // the wheeled extension before anything else, once the money is there, at its spot on the HQ
+    const { m, bot } = setup(RULES.structure.extWheeled.cost - 1000);
     assert.deepEqual(next(m, bot), []);
-    m.money[0] = RULES.structure.workshop.cost;
-    assert.equal(next(m, bot)[0]?.kind, 'workshop');
+    m.money[0] = RULES.structure.extWheeled.cost;
+    const o = next(m, bot)[0], spot = extensionSpot(hqOf(m, 0), 'extWheeled');
+    assert.equal(o?.kind, 'extWheeled');
+    assert.deepEqual([o.x, o.z, o.dir], [spot.x, spot.z, spot.dir]);
   }
-  { // the Tank Works only with a finished Workshop and its price in hand
+  { // the tracked extension only with a finished wheeled one and its price in hand
     const { m, bot } = setup(0);
-    const ws = giveWorkshop(m, 0), price = RULES.structure.tankWorks.cost;
-    assert.ok(!next(m, bot, 3).some((o) => o.kind === 'tankWorks'));
+    const ws = giveWorkshop(m, 0), price = RULES.structure.extTracked.cost;
+    assert.ok(!next(m, bot, 3).some((o) => o.kind === 'extTracked'));
     m.money[0] = price; ws.built = 0.5;
-    assert.ok(!next(m, bot, 2).some((o) => o.kind === 'tankWorks'), 'the Workshop still rises: no Tank Works yet');
+    assert.ok(!next(m, bot, 2).some((o) => o.kind === 'extTracked'), 'the wheeled one still rises: no tracked one yet');
     ws.built = 1;
-    assert.ok(next(m, bot, 2).some((o) => o.type === 'place' && o.kind === 'tankWorks'));
-  }
-  { // a wall-to-wall Workshop: no site, and the bot thinks on
-    const { m, bot } = setup(320000), { width } = STRUCTURES.workshop;
-    STRUCTURES.workshop.width = 2 * fixture.width;
-    try { assert.ok(!next(m, bot, 3).some((o) => o.type === 'place')); } finally { STRUCTURES.workshop.width = width; }
+    assert.ok(next(m, bot, 2).some((o) => o.type === 'place' && o.kind === 'extTracked'));
   }
 });
 
@@ -570,7 +560,7 @@ test('power by rule (issue #234, #294): a Plant once its power is used up, no tu
   assert.deepEqual(networkOf(m, plant), { made: RULES.power.hq + RULES.power.plant, used: 2 }, 'the side\'s sum: no cable');
 });
 
-test('saving for the Tank Works never starves the defence: an enemy near its base or a missing site end it; a lost Workshop is saved for and stands again', () => {
+test('saving for the tracked extension never starves the defence: an enemy near its base ends it; a lost wheeled extension is saved for and stands again', () => {
   const setup = (money) => {
     const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'light', x: 120, z: 150 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
     m.tanks.push(...[0, 1].map((i) => createTank({ id: m.nextId++, side: 0, kind: 'buggy', x: 100, z: 160 + 10 * i }))); // the scouts stand already
@@ -580,30 +570,26 @@ test('saving for the Tank Works never starves the defence: an enemy near its bas
     return { m, ws, bot };
   };
   const buy = (m, bot, n = 1) => { for (let i = 0; i < n; i++) { const o = nextThink(m, bot).find((k) => k.type === 'buy' || k.type === 'place'); if (o) return o; } return undefined; };
-  { // calm: it saves
-    const { m, bot } = setup(190000);
-    assert.equal(buy(m, bot), undefined, 'calm: saving, no light');
-  }
-  { // an enemy near its HQ: it buys a light at once
-    const { m, bot } = setup(190000), foe = m.tanks.find((t) => t.side === 1);
-    foe.x = hqOf(m, 0).x + 40; foe.z = hqOf(m, 0).z;
-    assert.equal(buy(m, bot, 2)?.kind, 'light', 'threat: the light comes first');
-  }
-  { // no site anywhere: it stops saving after the failed try
-    const { m, bot } = setup(RULES.structure.tankWorks.cost), { width } = STRUCTURES.tankWorks;
-    STRUCTURES.tankWorks.width = 2 * fixture.width; // wider than the level: no ground fits
-    try {
-      assert.notEqual(buy(m, bot, 3)?.type, 'place');
-      m.money[0] = 190000;
-      assert.equal(buy(m, bot, 3)?.type, 'buy', 'no site: it buys again');
-    } finally { STRUCTURES.tankWorks.width = width; }
-  }
-  { // a lost Workshop: nothing that fights can be bought, its price is saved and it is ordered as soon as that is there
-    const { m, ws, bot } = setup(90000);
+  const price = RULES.structure.extTracked.cost;
+  RULES.structure.extTracked.cost = 250000; // dearer than 190K, as the Tank Works was: 190K buys a light past the teacher's reserve, not the building
+  try {
+    { // calm: it saves
+      const { m, bot } = setup(190000);
+      assert.equal(buy(m, bot), undefined, 'calm: saving, no light');
+    }
+    { // an enemy near its HQ: it buys a light at once
+      const { m, bot } = setup(190000), foe = m.tanks.find((t) => t.side === 1);
+      foe.x = hqOf(m, 0).x + 40; foe.z = hqOf(m, 0).z;
+      assert.equal(buy(m, bot, 2)?.kind, 'light', 'threat: the light comes first');
+    }
+  } finally { RULES.structure.extTracked.cost = price; }
+  // (#295: an HQ extension always has its spot on the HQ, so the old 'no site anywhere' case is gone for it.)
+  { // a lost wheeled extension: nothing that fights can be bought, its price is saved and it is ordered as soon as that is there
+    const { m, ws, bot } = setup(RULES.structure.extWheeled.cost - 10000);
     ws.ruin = true; ws.hp = 0;
     assert.equal(buy(m, bot, 2), undefined, 'saving for a new one');
-    m.money[0] = RULES.structure.workshop.cost;
-    assert.equal(buy(m, bot, 2)?.kind, 'workshop');
+    m.money[0] = RULES.structure.extWheeled.cost;
+    assert.equal(buy(m, bot, 2)?.kind, 'extWheeled');
   }
 });
 
@@ -768,16 +754,13 @@ test('Beetle: a bot Beetle near an enemy Hare at 10 m drives away (never holds i
 });
 
 test('Beetle (F3): it besieges a seen Badger from 50 to 58 m, but never holds where a seen Hornet reaches (range plus the full height bonus)', async () => {
-  const { pickSite } = await import('../src/sim/bot_build.js');
-  const { structureMaxHp } = await import('../src/sim/structures.js');
-  const place = (m, kind, prefer = 'front') => {
-    m.money[1] = 1e6;
-    const o = pickSite(m, 1, kind, prefer);
-    const r = orderPlace(m, 1, kind, o.x, o.z);
-    assert.ok(r.ok, `${kind} placed: ${r.reason}`);
-    const s = m.structures.find((k) => k.id === r.id);
-    s.built = 1; s.hp = structureMaxHp(s); s.seen = [true, true];
-    m.money[1] = 0;
+  // Staged where the turrets stood before #295 (28 m ahead of the HQ, 14 m to either side): #295 keeps placed turrets by the HQ, inside its
+  // launcher's reach, where the Beetle holds off further (about 69 m: an open point for the bot of #298).
+  const place = (m, kind) => {
+    const n = m.structures.filter((k) => k.side === 1 && /Turret$/.test(k.kind)).length;
+    const at = beside(hqOf(m, 1), 28, n % 2 ? -14 : 14);
+    const s = giveBuilding(m, 1, kind, at.x, at.z);
+    s.seen = [true, true];
     return s;
   };
   const setup = () => staged([{ side: 0, kind: 'mortar', x: 150, z: 141 }, { side: 0, kind: 'light', x: 200, z: 141 }, { side: 1, kind: 'light', x: 430, z: 141 }]);

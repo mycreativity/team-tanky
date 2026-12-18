@@ -12,6 +12,7 @@ import { createBot } from '../src/sim/bot.js';
 import { createLobby } from '../server/lobby.js';
 import { parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
+import { extensionSpot } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
 import { createTank, SIM_DT } from '../src/sim/drive.js';
@@ -556,13 +557,15 @@ test('#294 over the lobby: a place order starts the building at once and pays it
   assert.ok(hq && hq.built === 1, 'the HQ stands from the start');
   m.combat = false; m.money = [1e6, 1e6];
   env.lobby.message(a, parseClientMessage(JSON.stringify({ type: 'place', kind: 'hq', x: hq.x + to * 60, z: hq.z, dir: side * 2 })));
-  env.lobby.message(a, { type: 'place', kind: 'workshop', x: hq.x + to * 60, z: hq.z + 20, dir: side * 2 });
+  env.lobby.message(a, { type: 'place', kind: 'extWheeled', x: hq.x + to * 60, z: hq.z + 20, dir: side * 2 }); // #295: it goes to its spot on the HQ
   env.lobby.step(); env.lobby.step(); // orders are carried out in a step
   assert.equal(env.last(a, 'refused'), undefined);
-  const ws = m.structures.find((k) => k.kind === 'workshop');
+  const ws = m.structures.find((k) => k.kind === 'extWheeled');
   assert.ok(ws && ws.side === side && ws.built < 1, 'started at once, no Mule');
-  assert.equal(m.money[1 - side] - m.money[side], RULES.structure.workshop.cost, 'paid by its side alone (both earned the same meanwhile)');
+  const spot = extensionSpot(hq, 'extWheeled');
+  assert.deepEqual([ws.x, ws.z, ws.dir], [spot.x, spot.z, spot.dir], 'at its spot on the HQ, not where the message said');
+  assert.equal(m.money[1 - side] - m.money[side], RULES.structure.extWheeled.cost, 'paid by its side alone (both earned the same meanwhile)');
   assert.equal(m.structures.filter((k) => k.kind === 'hq').length, 2, 'no second HQ');
-  for (let i = 0; i < Math.ceil((RULES.structure.workshop.buildTime + 1) * 30); i++) env.lobby.step();
+  for (let i = 0; i < Math.ceil((RULES.structure.extWheeled.buildTime + 1) * 30); i++) env.lobby.step();
   assert.equal(ws.built, 1, 'risen by itself');
 });

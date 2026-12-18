@@ -15,7 +15,7 @@ import { baseOf, createMatch, orderMove, spawnSpot, stepMatch } from '../src/sim
 import { findNavPath } from '../src/sim/navpath.js';
 import { pickSite } from '../src/sim/bot_build.js';
 import { RULES } from '../src/sim/rules.js';
-import { DOOR_OUT, frontDir, hqOf } from '../src/sim/structures.js';
+import { DOOR_OUT, STRUCTURES, frontDir, hqOf } from '../src/sim/structures.js';
 import { doorPlane } from '../src/sim/doors.js';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
 import { spotsOf } from './helpers/spots.js';
@@ -265,7 +265,7 @@ test('valley_01: all along the foot of the slopes a unit that leaves a building 
     const at = `(${f.x}, ${f.z})`, ux = Math.cos(f.a), uz = Math.sin(f.a);
     const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
     // a unit that leaves a building whose door looks at the slope
-    const spot = spawnSpot(m, { side: 0, kind: 'workshop', x: f.x - 12 * ux, z: f.z - 12 * uz, heading: f.a, length: 14, width: 12 }, 'light');
+    const spot = spawnSpot(m, { side: 0, kind: 'extWheeled', x: f.x - 12 * ux, z: f.z - 12 * uz, heading: f.a, length: 10, width: 8 }, 'light'); // an HQ extension's door (#295)
     if (spot) { // none where rocks fill the place
       spawned++;
       assert.equal(regionAt(nav, spot.x, spot.z), home, `a unit spawned at ${at} stands outside the field`);
@@ -282,24 +282,25 @@ test('valley_01: all along the foot of the slopes a unit that leaves a building 
 
 test('valley_01: as many spots to build on for both sides, within 7 %', () => {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-  for (const kind of ['workshop', 'gunTurret']) {
+  for (const kind of ['extWheeled', 'gunTurret']) { // #295: canPlace answers for an extension's footprint anywhere (the game puts it on the HQ)
     const n = [0, 1].map((s) => spotsOf(m, s, kind).length);
     console.log(`# ${kind}: west ${n[0]}, east ${n[1]} (${(100 * off(...n)).toFixed(1)} %)`);
-    assert.ok(Math.min(...n) > 150 && off(...n) <= SPOTS, `${kind}: ${n}`);
+    assert.ok(Math.min(...n) > (STRUCTURES[kind].nearHq ? 50 : 150) && // #295: turrets keep to the ring behind the HQ
+       off(...n) <= SPOTS, `${kind}: ${n}`);
   }
 });
 
-test('valley_01: the computer\'s Workshops are as far from the enemy\'s start for both sides', () => {
+test('valley_01: the computer\'s wheeled extensions are as far from the enemy\'s start for both sides', () => {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-  const w = [0, 1].map((s) => pickSite(m, s, 'workshop', 'behind')), t = [0, 1].map((s) => time(baseOf(level, 1 - s), w[s]));
-  console.log(`# the computer's Workshops at ${w.map((p) => `(${p.x.toFixed(0)}, ${p.z.toFixed(0)})`).join(' and ')}, ${t.map((v) => v.toFixed(1)).join(' and ')} s from the enemy's start`);
+  const w = [0, 1].map((s) => pickSite(m, s, 'extWheeled', 'behind')), t = [0, 1].map((s) => time(baseOf(level, 1 - s), w[s]));
+  console.log(`# the computer's wheeled extensions at ${w.map((p) => `(${p.x.toFixed(0)}, ${p.z.toFixed(0)})`).join(' and ')}, ${t.map((v) => v.toFixed(1)).join(' and ')} s from the enemy's start`);
   assert.ok(off(...t) <= FAIR, `${t}`);
 });
 
-test('valley_01: the start HQs and the computer\'s Workshop, Tank Works and Plant stand on twin places for both sides, close together', () => {
+test('valley_01: the start HQs and the computer\'s HQ extensions and Plant stand on twin places for both sides, close together', () => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); // the HQs stand from the start (#294)
   const bases = [0, 1].map((s) => baseOf(level, s)), c = { x: (bases[0].x + bases[1].x) / 2, z: (bases[0].z + bases[1].z) / 2 };
-  for (const kind of ['hq', 'workshop', 'tankWorks', 'plant']) {
+  for (const kind of ['hq', 'extWheeled', 'extTracked', 'plant']) {
     const [a, b] = [0, 1].map((s) => { if (kind === 'hq') return hqOf(m, s); const o = pickSite(m, s, kind, 'behind'); return giveBuilding(m, s, kind, o.x, o.z, o.dir); });
     const gap = Math.hypot(2 * c.x - a.x - b.x, 2 * c.z - a.z - b.z);
     assert.ok(gap <= 8, `${kind}: (${a.x}, ${a.z}) and (${b.x}, ${b.z}), ${gap.toFixed(1)} m from twins`); // the lattice the buildings stand on is not turned round the middle
@@ -328,7 +329,7 @@ test('valley_01: no more props than the narrow valley had, in no family', () => 
 
 test('valley_01: no building stands on the slopes, above them or outside the level', () => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, scrap: false });
-  for (const s of [0, 1]) for (const kind of ['workshop', 'gunTurret']) for (const q of spotsOf(m, s, kind)) {
+  for (const s of [0, 1]) for (const kind of ['extWheeled', 'plant', 'gunTurret']) for (const q of spotsOf(m, s, kind)) {
     let near = false; // a pine it would fell may stand on the spot itself
     for (let d = 0; d < 2 * Math.PI && !near; d += Math.PI / 4) near = regionAt(nav, q.x + 8 * Math.cos(d), q.z + 8 * Math.sin(d)) === home;
     assert.ok(near && inBox(INSIDE, q.x, q.z), `${kind} at (${q.x.toFixed(0)}, ${q.z.toFixed(0)})`);

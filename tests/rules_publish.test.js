@@ -261,13 +261,13 @@ test('an old version holding removed rules is cleaned for revert/load: valid pat
 test('issue #32: a version published on the old money scale is scaled x1000 on load, never played 1000 times cheaper; its income override is dropped', () => {
   const dir = tmp();
   // As on the server volume before the money went x1000: no moneyScale marker, old units.
-  const old = [{ id: 3, time: 't', note: 'old', diff: { cost: { light: 120 }, income: 3, startMoney: 250, structure: { workshop: { cost: 280, upgradeCost: 150, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } } }];
+  const old = [{ id: 3, time: 't', note: 'old', diff: { cost: { light: 120 }, income: 3, startMoney: 250, structure: { extWheeled: { cost: 280, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } } }];
   fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(old));
   const logs = [];
   const s = createRulesStore({ dir, log: (m) => logs.push(m) });
   const v = s.current();
   assert.equal(v.moneyScale, MONEY_SCALE);
-  assert.deepEqual(v.diff, { cost: { light: 120000 }, startMoney: 250000, structure: { workshop: { cost: 280000, upgradeCost: 150000, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } });
+  assert.deepEqual(v.diff, { cost: { light: 120000 }, startMoney: 250000, structure: { extWheeled: { cost: 280000, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } });
   assert.ok(logs.some((m) => /version 3: money amounts scaled from 1 to 1000 \(its income override dropped/.test(m)), logs.join('\n'));
   // The next publish writes every version with the marker; a reload does not scale them again.
   assert.ok(s.publish({ light: { hp: 160 } }, 'new').version);
@@ -279,13 +279,13 @@ test('issue #32: a version published on the old money scale is scaled x1000 on l
 });
 
 test('issue #32: money amounts are whole numbers with a higher cap; shares and seconds are not money', () => {
-  for (const p of ['income', 'incomeEnd', 'startMoney', 'cost.light', 'cost.buggy', 'structure.workshop.cost', 'structure.workshop.upgradeCost', 'structure.gunTurret.cost']) {
+  for (const p of ['income', 'incomeEnd', 'startMoney', 'cost.light', 'cost.buggy', 'structure.extWheeled.cost', 'structure.extTracked.cost', 'structure.gunTurret.cost']) {
     assert.ok(isMoneyPath(p), p);
     assert.equal(LIMITS[p].integer, true, p);
   }
   for (const p of ['rank.hit', 'trees.fellCost', 'light.accuracy', 'light.hp']) assert.equal(isMoneyPath(p), false, p);
   assert.equal(limitError('cost.light', 100000.5), 'must be a whole number');
-  assert.equal(limitError('structure.workshop.cost', 5e6), null); // above MAX_VALUE, below MAX_MONEY
+  assert.equal(limitError('structure.extWheeled.cost', 5e6), null); // above MAX_VALUE, below MAX_MONEY
   assert.equal(limitError('light.hp', 5e6), 'must be at most 1000000');
   assert.equal(limitError('startMoney', 2e9), 'must be at most 1000000000');
 });

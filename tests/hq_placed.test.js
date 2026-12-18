@@ -16,7 +16,7 @@ const level = () => fixtureLevel();
 const fresh = (l = level(), opts = {}) => createMatch(l, buildNavGrid(l), { mode: 'duel', seed: 3, startHq: false, ...opts });
 const run = (m, seconds) => { const ev = []; for (let i = 0; i < Math.round(seconds / SIM_DT); i++) { stepRising(m); ev.push(...drainEvents(m)); } return ev; };
 const kill = (m, s) => damageStructure(m, s, s.hp + 1, 1);
-const SIZES = { hq: [6, 8], workshop: [7, 6], gunTurret: [2, 2], rocketTurret: [2, 2] };
+const SIZES = { hq: [6, 8], extWheeled: [5, 4], gunTurret: [2, 2], rocketTurret: [2, 2] };
 const near = (m, side, dx, dz = 0) => { const b = baseOf(m.level, side); return [b.x + (side ? -dx : dx), b.z + dz]; };
 
 /** The nav cells whose centre lies under footprint `fp`. */
@@ -50,7 +50,7 @@ test('squares: every kind fills exactly length x width squares of the driving gr
 
 test('squares: the grid starts at the level\'s corner, not at 0', () => {
   const l = { minX: -101, minZ: 33 };
-  const even = footprint(l, 'gunTurret', 0, 50, 0), odd = footprint(l, 'workshop', 0, 50, 0);
+  const even = footprint(l, 'gunTurret', 0, 50, 0), odd = footprint(l, 'extWheeled', 0, 50, 0);
   assert.deepEqual([even.x, even.z], [0, 50]); // cell centres on odd x here: an even size centres between them
   assert.equal((odd.x + 101) % 2, 0); // 7 squares along x: on a cell centre
   assert.equal((odd.z - 33) % 2, 1); // 6 across: on a cell edge
@@ -107,7 +107,7 @@ test('canPlace: a door that opens onto ground no unit can drive refuses, turned 
 test('the clock: the damage of the whole match counts, no more than the HQ had; a turret does not count', () => {
   const m = fresh();
   const a = giveHq(m, 0); giveHq(m, 1);
-  giveBuilding(m, 0, 'workshop', ...near(m, 0, 40, 40));
+  giveBuilding(m, 0, 'extWheeled', ...near(m, 0, 40, 40));
   damageStructure(m, a, 400, 1);
   assert.equal(damageTaken(m, 0), 400);
   damageStructure(m, a, 5000, 1);
@@ -120,12 +120,13 @@ test('the clock: the damage of the whole match counts, no more than the HQ had; 
 test('same seed and orders: the same match twice, with buildings placed, units bought and a building felled', () => {
   const play = () => {
     const m = fresh(level(), { seed: 11, startHq: true });
-    for (const side of [0, 1]) { m.money[side] = 1e6; assert.ok(orderPlace(m, side, 'workshop', ...near(m, side, -10, side ? -30 : 30), frontDir(m.level, side)).ok); }
-    const ev = run(m, RULES.structure.workshop.buildTime + 1);
+    for (const side of [0, 1]) { m.money[side] = 1e6; assert.ok(orderPlace(m, side, 'extWheeled', ...near(m, side, -10, side ? -30 : 30), frontDir(m.level, side)).ok); }
+    const ev = run(m, RULES.structure.extWheeled.buildTime + 1);
     for (const side of [0, 1]) { assert.ok(orderBuy(m, side, 'light').ok); assert.ok(orderBuy(m, side, 'buggy').ok); }
     ev.push(...run(m, 25));
-    assert.ok(orderPlace(m, 0, 'gunTurret', ...near(m, 0, 30, -20), 0).ok);
-    kill(m, m.structures.find((s) => s.side === 1 && s.kind === 'workshop'));
+    const hq = hqOf(m, 0), c = Math.cos(hq.heading), n = Math.sin(hq.heading); // behind the HQ, within its reach (issue #295)
+    assert.ok(orderPlace(m, 0, 'gunTurret', hq.x - c * 20 + n * 16, hq.z - n * 20 - c * 16, hq.dir).ok);
+    kill(m, m.structures.find((s) => s.side === 1 && s.kind === 'extWheeled'));
     ev.push(...run(m, 25));
     return JSON.stringify([ev, m.tanks.map((t) => [t.id, t.x, t.z, t.heading, t.hp]), m.structures.map((s) => [s.id, s.x, s.z, s.dir, s.hp, s.built]), m.money]);
   };

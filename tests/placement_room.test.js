@@ -6,11 +6,13 @@ import { blockBases, buildNavGrid, relabelRegions } from '../src/world/navgrid.j
 import { RULES } from '../src/sim/rules.js';
 import { canPlace, footprint, propsUnder, syncPlacementGrid } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { hqMatch, orderPlace } from './helpers/hq.js';
+import { giveBuilding, hqMatch, orderPlace } from './helpers/hq.js';
 
-const SPOT = { x: 112, z: 150 }; // free ground 50 m east of HQ 0
+const SPOT = { x: 112, z: 150 }; // free ground 50 m east of start 0
 
-const matchOn = (level) => { const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false, back: 30 }); m.money = [1e7, 1e7]; return m; };
+// Side 0's HQ 30 m east of the spot, facing east: the spot lies behind it within RULES.build.hqRadius (issue #295: the Plant and the turrets
+// stand by the HQ, not ahead of it).
+const matchOn = (level) => { const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false, hqs: false }); giveBuilding(m, 0, 'hq', SPOT.x + 30, SPOT.z, 0); m.money = [1e7, 1e7]; return m; };
 const pine = (x, z) => ({ kind: 'pine_tall_a', x, z });
 const home = SPOT;
 
@@ -18,22 +20,22 @@ test('the rules: a looser tilt and a smaller gap than before (t69)', () => {
   assert.ok(RULES.build.maxTilt >= 2 && RULES.build.minGap <= 2 && RULES.build.fellMax >= 3);
 });
 
-test('a ridge of 2 m under the workshop is allowed, one of 5 m refused', () => {
+test('a ridge of 2 m under a Plant is allowed, one of 5 m refused', () => {
   for (const [k, want] of [[0.3, true], [0.7, false]]) { // a ridge across the footprint, k metres of rise per metre
     const m = matchOn(fixtureLevel({ shape: (x, z, h) => h + k * Math.max(0, 9 - Math.abs(x - home.x)) }));
-    const fp = footprint(m.level, 'workshop', home.x, home.z);
-    if (want) assert.ok(canPlace(m, 0, 'workshop', fp.x, fp.z).ok, '2 m of tilt');
-    else assert.equal(canPlace(m, 0, 'workshop', fp.x, fp.z).ok, false, 'steep');
+    const fp = footprint(m.level, 'plant', home.x, home.z);
+    if (want) assert.ok(canPlace(m, 0, 'plant', fp.x, fp.z).ok, '2 m of tilt');
+    else assert.equal(canPlace(m, 0, 'plant', fp.x, fp.z).ok, false, 'steep');
   }
 });
 
 test('one pine under the footprint is felled, its cells come back, and the nav equals a grid built without it', () => {
   const level = fixtureLevel({ props: [pine(home.x + 9, home.z + 3), pine(home.x - 5, home.z + 8)] });
   const m = matchOn(level);
-  assert.ok(propsUnder(level, footprint(level, 'workshop', home.x, home.z)).trees.length >= 1);
-  assert.ok(canPlace(m, 0, 'workshop', home.x, home.z).ok);
+  assert.ok(propsUnder(level, footprint(level, 'plant', home.x, home.z)).trees.length >= 1);
+  assert.ok(canPlace(m, 0, 'plant', home.x, home.z).ok);
   const before = Float32Array.from(m.nav.baseSpeed);
-  const r = orderPlace(m, 0, 'workshop', home.x, home.z);
+  const r = orderPlace(m, 0, 'plant', home.x, home.z);
   assert.ok(r.ok);
   const gone = [...m.nav.felled];
   assert.ok(gone.length >= 1);
@@ -52,7 +54,7 @@ test('one pine under the footprint is felled, its cells come back, and the nav e
 
 test('felling is deterministic: two matches, the same placement, the same felled set and grid', () => {
   const level = fixtureLevel({ props: [pine(home.x + 9, home.z + 3), pine(home.x - 5, home.z + 8), pine(home.x + 1, home.z - 9)] });
-  const run = () => { const m = matchOn(level); orderPlace(m, 0, 'workshop', home.x, home.z); return m; };
+  const run = () => { const m = matchOn(level); orderPlace(m, 0, 'plant', home.x, home.z); return m; };
   const a = run(), b = run();
   assert.deepEqual([...a.nav.felled], [...b.nav.felled]);
   assert.deepEqual(a.nav.baseSpeed, b.nav.baseSpeed);
@@ -60,31 +62,31 @@ test('felling is deterministic: two matches, the same placement, the same felled
 
 test('a wood (more than fellMax pines) refuses, as does a rock; a pine just outside the margin is left standing', () => {
   const wood = [0, 1, 2, 3, 4, 5].map((i) => pine(home.x + 6 + (i % 3) * 2, home.z + (i < 3 ? 6 : -6)));
-  assert.equal(canPlace(matchOn(fixtureLevel({ props: wood })), 0, 'workshop', home.x, home.z).ok, false);
+  assert.equal(canPlace(matchOn(fixtureLevel({ props: wood })), 0, 'plant', home.x, home.z).ok, false);
   const rock = [{ kind: 'rock_tor_a', x: home.x + 10, z: home.z + 2 }];
-  assert.equal(canPlace(matchOn(fixtureLevel({ props: rock })), 0, 'workshop', home.x, home.z).ok, false);
+  assert.equal(canPlace(matchOn(fixtureLevel({ props: rock })), 0, 'plant', home.x, home.z).ok, false);
   const far = fixtureLevel({ props: [pine(home.x + 40, home.z)] });
-  assert.equal(propsUnder(far, footprint(far, 'workshop', home.x, home.z)).trees.length, 0);
-  assert.equal(canPlace(matchOn(far), 0, 'workshop', home.x, home.z).ok, true);
+  assert.equal(propsUnder(far, footprint(far, 'plant', home.x, home.z)).trees.length, 0);
+  assert.equal(canPlace(matchOn(far), 0, 'plant', home.x, home.z).ok, true);
 });
 
 test('fellMax 0 turns the felling off: one pine in the way refuses', () => {
   const m = matchOn(fixtureLevel({ props: [pine(home.x + 9, home.z + 3)] }));
   const was = RULES.build.fellMax;
   RULES.build.fellMax = 0;
-  try { assert.equal(canPlace(m, 0, 'workshop', home.x, home.z).ok, false); } finally { RULES.build.fellMax = was; }
+  try { assert.equal(canPlace(m, 0, 'plant', home.x, home.z).ok, false); } finally { RULES.build.fellMax = was; }
 });
 
 test('strict (the computer): a pine in the way refuses, a wood too; a felling building is stored as the wire rounds it', () => {
   const m = matchOn(fixtureLevel({ props: [pine(home.x + 9, home.z + 3)] }));
-  assert.equal(canPlace(m, 0, 'workshop', home.x, home.z).ok, true);
-  assert.equal(canPlace(m, 0, 'workshop', home.x, home.z, 0, { strict: true }).ok, false, 'strict fells nothing');
+  assert.equal(canPlace(m, 0, 'plant', home.x, home.z).ok, true);
+  assert.equal(canPlace(m, 0, 'plant', home.x, home.z, 0, { strict: true }).ok, false, 'strict fells nothing');
   const wood = [0, 1, 2, 3, 4, 5].map((i) => pine(home.x + 6 + (i % 3) * 2, home.z + (i < 3 ? 6 : -6)));
-  assert.equal(canPlace(matchOn(fixtureLevel({ props: wood })), 0, 'workshop', home.x, home.z, 0, { strict: true }).ok, false, 'a wood refuses for the computer too');
-  assert.equal(canPlace(m, 0, 'workshop', home.x, home.z, 0, { strict: true }).ok, canPlace(m, 0, 'workshop', home.x, home.z, 0, { strict: true, connect: false }).ok);
+  assert.equal(canPlace(matchOn(fixtureLevel({ props: wood })), 0, 'plant', home.x, home.z, 0, { strict: true }).ok, false, 'a wood refuses for the computer too');
+  assert.equal(canPlace(m, 0, 'plant', home.x, home.z, 0, { strict: true }).ok, canPlace(m, 0, 'plant', home.x, home.z, 0, { strict: true, connect: false }).ok);
   const level = fixtureLevel({ props: [pine(home.x + 9, home.z + 3)] });
   const felling = matchOn(level);
-  const r = orderPlace(felling, 0, 'workshop', home.x, home.z); // it fells: stored as the wire rounds it
+  const r = orderPlace(felling, 0, 'plant', home.x, home.z); // it fells: stored as the wire rounds it
   const s = felling.structures.find((k) => k.id === r.id);
   assert.equal(s.x, Math.round(s.x * 100) / 100);
   assert.equal(s.heading, Math.round(s.heading * 1000) / 1000);

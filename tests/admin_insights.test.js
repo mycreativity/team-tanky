@@ -28,9 +28,9 @@ test('wins, draws, durations, reasons, units, economy', () => {
   assert.deepEqual({ ...r.reasons }, { base: 2, abandoned: 1 });
   assert.deepEqual({ ...r.bought }, { Jackal: 11, tank9: 3 }); // unknown kinds keep their key
   assert.equal(r.lost.Jackal, 6);
-  assert.deepEqual(r.perSide[0], { salvaged: 10000, spent: 100000, repairSpent: 0, buildSpent: 0 }, 'issue #32: a record without moneyScale is on the old scale: x1000');
+  assert.deepEqual(r.perSide[0], { spent: 100000, buildSpent: 0 }, 'issue #32: a record without moneyScale is on the old scale: x1000 (#295: no salvage or repair bars)');
   const scaled = insights([game({ moneyScale: 1000, sides: [side('bot', { salvaged: 10000, spent: 100000 }), side('human')] })], { now: NOW });
-  assert.deepEqual(scaled.perSide[0], { salvaged: 10000, spent: 100000, repairSpent: 0, buildSpent: 0 }, 'a record on the new scale is not scaled again');
+  assert.deepEqual(scaled.perSide[0], { spent: 100000, buildSpent: 0 }, 'a record on the new scale is not scaled again');
   assert.deepEqual(r.humanVsBot, { matches: 2, humanWins: 1, botWins: 1, draws: 0 });
   assert.equal(r.perDay.at(-1).count, 3);
 });
@@ -51,8 +51,17 @@ test('log strings that are Object.prototype names count as plain keys', () => {
 });
 
 test('buildings: built per kind and lost, tolerant of records without them', () => {
-  const r = insights([game(), game({ sides: [side('human', { built: { workshop: 1, turret: 2 }, structuresLost: 1 }), side('bot', { built: { turret: 1 } })] })], { now: NOW });
-  assert.deepEqual({ ...r.built }, { workshop: 1, turret: 3 });
+  const r = insights([game(), game({ sides: [side('human', { built: { extWheeled: 1, turret: 2 }, structuresLost: 1 }), side('bot', { built: { turret: 1 } })] })], { now: NOW });
+  assert.deepEqual({ ...r.built }, { extWheeled: 1, turret: 3 });
   assert.equal(r.buildingsLost, 1);
   assert.deepEqual({ ...insights([game()], { now: NOW }).built }, {});
+});
+
+test('#295: the first HQ extension, median match seconds per player kind', () => {
+  const r = insights([
+    game({ sides: [side('human', { extensionAt: 40 }), side('bot', { extensionAt: 30 })] }),
+    game({ sides: [side('human', { extensionAt: 60 }), side('bot')] }),
+  ], { now: NOW });
+  assert.deepEqual(r.extension, { human: { at: 50, n: 2 }, bot: { at: 30, n: 1 } });
+  assert.equal('salvaged' in r.perSide[0], false);
 });

@@ -18,16 +18,20 @@ import { structureStatus } from '../src/ui/options_bar.js';
 import { capCount } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { hqMatch, hqOf, link, orderPlace } from './helpers/hq.js';
+import { giveBuilding, giveHq, hqMatch, hqOf, link, orderPlace } from './helpers/hq.js';
 
+// Side 0's HQ 30 m west of SPOT, facing west: SPOT lies behind it within RULES.build.hqRadius and nothing stands between a turret there and
+// the targets east of it (issue #295: turrets stand by the HQ, not ahead of it). Side 1's HQ 30 m behind its start.
 const matchWith = (level, specs = []) => {
-  const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false, back: 30 });
+  const m = hqMatch(level, buildNavGrid(level), { seed: 1, scrap: false, hqs: false });
+  giveBuilding(m, 0, 'hq', SPOT.x - 30, SPOT.z, 2);
+  giveHq(m, 1, { back: 30 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
   m.money = [1e8, 1e8];
   return m;
 };
 const run = (m, n) => { const ev = []; for (let i = 0; i < n; i++) { stepMatch(m); ev.push(...drainEvents(m)); } return ev; };
-const SPOT = { x: 112, z: 150 }; // free ground east of HQ 0
+const SPOT = { x: 112, z: 150 }; // free ground behind (east of) HQ 0
 
 /** Places a turret of side 0 at SPOT and finishes it (`built` false: left rising); returns it. */
 function turret(m, kind = 'gunTurret', { built = true, at = SPOT } = {}) {
@@ -52,8 +56,8 @@ test('the turret kinds, rules and cap group: both kinds share RULES.turretCap, t
     assert.equal(STRUCTURES[k].needs, 'hq');
     assert.equal(STRUCTURES[k].length, 4); assert.equal(STRUCTURES[k].width, 4);
   }
-  assert.equal(RULES.turretCap, 10);
-  assert.equal(capOf('gunTurret'), 10); assert.equal(capOf('workshop'), 1);
+  assert.equal(RULES.turretCap, 4);
+  assert.equal(capOf('gunTurret'), 4); assert.equal(capOf('extWheeled'), 1);
   assert.equal(RULES.structure.gunTurret.cost, 150000); assert.equal(RULES.structure.rocketTurret.cost, 200000);
 });
 
@@ -138,23 +142,24 @@ test('splash from a rocket turret hurts a second enemy unit next to the target',
   assert.ok(ev.some((e) => e.type === 'hit' && e.splash), 'a splash hit happened');
 });
 
-test('placement: at any distance from the HQ; the cap counts both kinds and comes before money and ground; a ruin frees a slot', () => {
+test('placement: within hqRadius behind the HQ; the cap counts both kinds and comes before money and ground; a ruin frees a slot', () => {
   const m = matchWith(fixtureLevel({ island: [700, 200] }));
-  const hq = hqOf(m, 0), at = (d) => ({ x: hq.x + hq.length / 2 + d, z: hq.z + 6 });
-  for (const d of [30, 105, 200]) assert.ok(canPlace(m, 0, 'gunTurret', at(d).x, at(d).z).ok, `${d} m`);
-  for (let i = 0; i < RULES.turretCap; i++) turret(m, i % 2 ? 'rocketTurret' : 'gunTurret', { at: at(40 + 8 * i) });
+  const hq = hqOf(m, 0), at = (d, dz = 6) => ({ x: hq.x + hq.length / 2 + d, z: hq.z + dz }); // behind it: the HQ faces west
+  for (const d of [8, 20, 30]) assert.ok(canPlace(m, 0, 'gunTurret', at(d).x, at(d).z).ok, `${d} m`);
+  for (const d of [40, 105]) assert.equal(canPlace(m, 0, 'gunTurret', at(d).x, at(d).z).reason, 'far', `${d} m`);
+  for (let i = 0; i < RULES.turretCap; i++) turret(m, i % 2 ? 'rocketTurret' : 'gunTurret', { at: at(8 + 8 * i) });
   m.money[0] = 0;
-  for (const kind of ['gunTurret', 'rocketTurret']) assert.deepEqual(orderPlace(m, 0, kind, at(40).x, at(40).z), { ok: false, reason: 'cap' });
+  for (const kind of ['gunTurret', 'rocketTurret']) assert.deepEqual(orderPlace(m, 0, kind, at(8).x, at(8).z), { ok: false, reason: 'cap' });
   damageStructure(m, m.structures.find((k) => k.kind === 'rocketTurret'), 1e6, null);
   m.money[0] = 1e8;
-  assert.ok(orderPlace(m, 0, 'gunTurret', at(130).x, at(130).z).ok);
+  assert.ok(orderPlace(m, 0, 'gunTurret', at(20, -10).x, at(20, -10).z).ok);
 });
 
 test('enemy tanks auto-aim at a turret before the HQ, and a turret keeps its lock until the target is gone', () => {
   const m = matchWith(fixtureLevel());
   const s = turret(m);
   s.seen = [true, true];
-  const t = createTank({ id: m.nextId++, side: 1, kind: 'heavy', x: s.x - 28, z: s.z - 4 });
+  const t = createTank({ id: m.nextId++, side: 1, kind: 'heavy', x: s.x - 4, z: s.z - 28 });
   m.tanks.push(t);
   const ev = run(m, 60);
   const mine = ev.filter((e) => e.type === 'shot' && e.id === t.id);
@@ -200,7 +205,7 @@ test('shooter ids: a turret the enemy has not seen is masked in a shot; once see
   assert.equal(maskEvent(m, 1, e).id, s.id, 'seen: public');
 });
 
-test('protocol: a turret kind sends its head angle (1/1000 rad), a workshop does not', () => {
+test('protocol: a turret kind sends its head angle (1/1000 rad), an HQ extension does not', () => {
   const m = matchWith(fixtureLevel());
   const s = turret(m); s.turret = 1.2345678;
   const ws = giveWorkshop(m, 0);
@@ -225,7 +230,7 @@ test('matchBusy: a finished turret with an enemy in range keeps the match awake'
 test('the turrets are deterministic: the same match twice gives the same events', () => {
   const play = () => {
     const m = matchWith(fixtureLevel());
-    const s = turret(m, 'rocketTurret'); turret(m, 'gunTurret', { at: { x: SPOT.x, z: SPOT.z + 30 } });
+    const s = turret(m, 'rocketTurret'); turret(m, 'gunTurret', { at: { x: SPOT.x - 6, z: SPOT.z + 24 } });
     const t = target(m, s, 25); t.hp = 400;
     orderMove(m, 1, [t.id], s.x + 2, s.z + 30);
     return run(m, 400);
@@ -244,10 +249,10 @@ test('the HQ\'s Hornet fires exactly as recorded (a seeded comparison, hash of t
   assert.equal(h.digest('hex'), 'c0f441dcb4ebcbecea6edc901d66b6fa0ffc8775');
 });
 
-test('the build cards: both turret cards say "Max 10" when the group is full, the selected line shows name and health', () => {
+test('the build cards: both turret cards say "Max 4" when the group is full, the selected line shows name and health', () => {
   const list = Array.from({ length: RULES.turretCap }, (_, i) => (i % 2 ? 'rocketTurret' : 'gunTurret')).map((kind, i) => ({ id: STRUCTURE_ID + i, side: 0, kind, ruin: false }));
-  assert.equal(capCount(list, 0, 'gunTurret'), 10); assert.equal(capCount(list, 1, 'gunTurret'), 0);
-  assert.deepEqual(cardStateInto('rocketTurret', 1000, capCount(list, 0, 'rocketTurret'), {}), { state: 'full', note: 'Max 10' });
+  assert.equal(capCount(list, 0, 'gunTurret'), 4); assert.equal(capCount(list, 1, 'gunTurret'), 0);
+  assert.deepEqual(cardStateInto('rocketTurret', 1000, capCount(list, 0, 'rocketTurret'), {}), { state: 'full', note: 'Max 4' });
   list[0].ruin = true;
   assert.equal(cardStateInto('gunTurret', 1e6, capCount(list, 0, 'gunTurret'), {}).state, 'ready');
   assert.equal(cardStateInto('gunTurret', 100000, 0, {}).state, 'short');

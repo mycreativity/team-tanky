@@ -20,11 +20,11 @@ test('How to play\'s Tanks tab has a card per unit kind, with its name, where it
     assert.equal(c.name, UNIT_NAMES[c.kind]);
     assert.ok(c.role.length > 10, c.kind);
     assert.match(c.at, /^Built at /);
-    assert.doesNotMatch(c.role, /Built at the Workshop/, 'the card says where once');
+    assert.doesNotMatch(c.role, /Built at the (wheeled|tracked) extension/, 'the card says where once');
   }
-  assert.equal(builtAt('light'), 'Built at the Workshop');
-  assert.equal(builtAt('heavy'), 'Built at the Tank Works');
-  assert.equal(builtAt('artillery'), 'Built at an upgraded Workshop');
+  assert.equal(builtAt('light'), 'Built at the wheeled extension');
+  assert.equal(builtAt('heavy'), 'Built at the tracked extension');
+  assert.equal(builtAt('artillery'), 'Built at the wheeled extension', 'no upgraded building (#295)');
   assert.equal(builtAt('nothing'), '');
   assert.doesNotMatch(ROLES, /repair|Mule|salvage|cable/i, 'no removed mechanic in the roles text (#294)');
 });

@@ -44,7 +44,7 @@ test('defaults: ranks at 1x, 2x and 4x the own price; hit and reload factors 1 (
   assert.deepEqual([0, p - 1, p, 2 * p - 1, 2 * p, 4 * p - 1, 4 * p, 100 * p].map((v) => rankFor('light', v)), [0, 0, 1, 1, 2, 2, 3, 3]);
   assert.equal(rankFor('heavy', RULES.cost.light * 2), 0, 'thresholds are times the unit\'s own price');
   assert.equal(valueOf({ id: 5, kind: 'heavy' }), RULES.cost.heavy);
-  assert.equal(valueOf({ id: STRUCTURE_ID, kind: 'workshop' }), RULES.structure.workshop.cost);
+  assert.equal(valueOf({ id: STRUCTURE_ID, kind: 'extWheeled' }), RULES.structure.extWheeled.cost);
   assert.equal(valueOf({ id: STRUCTURE_ID, kind: 'hq' }), RULES.rank.hqValue);
 });
 
@@ -91,10 +91,10 @@ test('a mutual kill: a shooter that dies in the same step still gets the credit 
 test('a building still being built credits its cost x the share built', () => {
   const { m, add } = setup();
   const t = add(0, 'heavy', 200);
-  creditKill(m, t.id, { id: STRUCTURE_ID + 5, side: 1, kind: 'workshop', built: 0.25 });
-  assert.equal(t.killValue, RULES.structure.workshop.cost * 0.25);
+  creditKill(m, t.id, { id: STRUCTURE_ID + 5, side: 1, kind: 'extWheeled', built: 0.25 });
+  assert.equal(t.killValue, RULES.structure.extWheeled.cost * 0.25);
   creditKill(m, t.id, { id: STRUCTURE_ID + 6, side: 1, kind: 'gunTurret', built: 1 });
-  assert.equal(t.killValue, RULES.structure.workshop.cost * 0.25 + RULES.structure.gunTurret.cost);
+  assert.equal(t.killValue, RULES.structure.extWheeled.cost * 0.25 + RULES.structure.gunTurret.cost);
 });
 
 test('splash kills (a Beetle shell, a Scorpion rocket) credit the shooter; several in one blast add up', () => {

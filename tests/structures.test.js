@@ -19,10 +19,10 @@ import { giveBuilding, giveHq, hqMatch, hqOf, stepRising, orderPlace } from './h
 
 const TEST = { length: 8, width: 8, height: 4, cap: 2, needs: 'hq', vision: false };
 const saved = {};
-const REAL = { ...STRUCTURES }; // the game's own kinds (story 06: the workshop), put back after each test
+const REAL = { ...STRUCTURES }; // the game's own kinds, put back after each test
 
 beforeEach(() => {
-  for (const k of Object.keys(STRUCTURES)) if (k !== 'hq') delete STRUCTURES[k]; // these tests bring their own kinds beside the HQ
+  for (const k of Object.keys(STRUCTURES)) if (k !== 'hq' && !STRUCTURES[k].extension) delete STRUCTURES[k]; // these tests bring their own kinds beside the HQ (its extensions' places stay kept, #295)
   STRUCTURES.test = { ...TEST };
   saved.structure = RULES.structure; saved.build = { ...RULES.build }; saved.vision = { ...RULES.vision };
   RULES.structure = { hq: RULES.structure.hq, test: { hp: 400, cost: 100, buildTime: 10 } };
@@ -254,7 +254,7 @@ test('determinism: the same seed and orders, places included, give the same matc
   assert.equal(a, b);
 });
 
-test('protocol: place parses, bad numbers and unknown kinds are null; the tuple carries level and upgrade; snaps follow the fog', () => {
+test('protocol: place parses, bad numbers and unknown kinds are null; the tuple has no level or upgrade (#295); snaps follow the fog', () => {
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'place', kind: 'test', x: 1.5, z: -2, dir: 3, extra: 1 })), { type: 'place', kind: 'test', x: 1.5, z: -2, dir: 3 });
   const at = { kind: 'test', x: 0, z: 0, dir: 0 };
   for (const bad of [{ ...at, x: 'a' }, { ...at, z: undefined }, { ...at, kind: 'nope' }, { ...at, kind: 'constructor' }, { ...at, x: 1e9 }, { ...at, dir: undefined }, { ...at, dir: 4 }, { ...at, dir: 0.5 }]) {
@@ -263,9 +263,8 @@ test('protocol: place parses, bad numbers and unknown kinds are null; the tuple 
   const m = matchWith(fixtureLevel());
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
   const s = placedIn(m);
-  s.level = 2; s.upgrade = 0.25;
   const full = decodeFull(JSON.parse(JSON.stringify(encodeFull(m, 0))));
-  assert.deepEqual(full.structures.find((k) => k.id === s.id), { id: s.id, side: 0, kind: 'test', x: Math.round(s.x * 100) / 100, z: Math.round(s.z * 100) / 100, dir: 0, heading: 0, hp: 40, built: 0, ruin: false, level: 2, upgrade: 0.25, powered: false });
+  assert.deepEqual(full.structures.find((k) => k.id === s.id), { id: s.id, side: 0, kind: 'test', x: Math.round(s.x * 100) / 100, z: Math.round(s.z * 100) / 100, dir: 0, heading: 0, hp: 40, built: 0, ruin: false, powered: false });
   const placed = drainEvents(m);
   assert.equal(decodeSnap(JSON.parse(JSON.stringify(encodeSnap(m, placed, 0, 1)))).structures.filter((k) => k.kind === 'test').length, 0, 'unseen: not in the enemy snap');
   assert.ok(!encodeSnap(m, placed, 0, 1).events.some((e) => e.type === 'placed'), 'nor its placed event');
@@ -275,14 +274,15 @@ test('protocol: place parses, bad numbers and unknown kinds are null; the tuple 
   assert.equal(encodeSnap(m, [], 0, 1).structures.length, 2, 'once seen, always sent');
 });
 
-test('bot pickSite: a placeable site, behind the HQ or towards the enemy, that the server accepts', async () => {
+test('bot pickSite: a placeable site, behind the HQ or beside it towards the enemy, that the server accepts', async () => {
   const { pickSite } = await import('../src/sim/bot_build.js');
   const m = matchWith(fixtureLevel());
   const behind = pickSite(m, 0, 'test', 'behind'), front = pickSite(m, 0, 'test', 'front');
   assert.equal(behind.type, 'place');
   const hq = hqOf(m, 0), enemy = hqOf(m, 1);
   assert.ok(Math.hypot(behind.x - enemy.x, behind.z - enemy.z) > Math.hypot(hq.x - enemy.x, hq.z - enemy.z), 'behind its own HQ');
-  assert.ok(front.x > hq.x + 20, 'towards the enemy');
+  assert.ok(Math.hypot(front.x - enemy.x, front.z - enemy.z) < Math.hypot(hq.x - enemy.x, hq.z - enemy.z), 'towards the enemy');
+  assert.ok(Math.hypot(front.x - hq.x, front.z - hq.z) <= RULES.build.hqRadius, 'by its HQ (#295)');
   assert.deepEqual(pickSite(m, 0, 'test', 'behind'), behind, 'deterministic');
   assert.ok(orderPlace(m, 0, 'test', front.x, front.z, front.dir).ok);
   assert.equal(pickSite(m, 0, 'nope'), null);
@@ -393,20 +393,20 @@ test('page fog: a finished building of a kind with vision lights its circle, as 
 test('locked: a kind that needs a finished building first is refused before cap and money, and its card says so', async () => {
   const { cardStateInto } = await import('../src/ui/build_mode.js');
   const { STRUCTURE_NAMES } = await import('../src/ui/names.js');
-  STRUCTURES.test.needs = 'workshop';
-  STRUCTURES.workshop = { length: 8, width: 8, height: 4, cap: 1, needs: 'hq', vision: false };
-  RULES.structure.workshop = { hp: 400, cost: 100, buildTime: 1 };
+  STRUCTURES.test.needs = 'depot';
+  STRUCTURES.depot = { length: 8, width: 8, height: 4, cap: 1, needs: 'hq', vision: false };
+  RULES.structure.depot = { hp: 400, cost: 100, buildTime: 1 };
   const m = matchWith(fixtureLevel());
   m.money[0] = 0;
   assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: false, reason: 'locked' });
-  assert.equal(missingUnlock(m, 0, 'test'), 'workshop');
-  STRUCTURE_NAMES.workshop = 'Workshop';
+  assert.equal(missingUnlock(m, 0, 'test'), 'depot');
+  STRUCTURE_NAMES.depot = 'Depot';
   try {
-    assert.deepEqual(cardStateInto('test', 1000, 0, {}, 'workshop'), { state: 'locked', note: 'Needs Workshop' });
-  } finally { delete STRUCTURE_NAMES.workshop; }
+    assert.deepEqual(cardStateInto('test', 1000, 0, {}, 'depot'), { state: 'locked', note: 'Needs Depot' });
+  } finally { delete STRUCTURE_NAMES.depot; }
   m.money[0] = 10000;
-  assert.ok(orderPlace(m, 0, 'workshop', SPOT.x, SPOT.z - 30).ok);
-  assert.equal(missingUnlock(m, 0, 'test'), 'workshop', 'not finished yet');
+  assert.ok(orderPlace(m, 0, 'depot', SPOT.x, SPOT.z - 30).ok);
+  assert.equal(missingUnlock(m, 0, 'test'), 'depot', 'not finished yet');
   run(m, 40);
   assert.equal(missingUnlock(m, 0, 'test'), null);
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
@@ -429,7 +429,7 @@ test('the page: canPlace for a building with doors works with an enemy building 
   const page = pageOf(m, 0);
   assert.equal(page.structures.length, 2);
   assert.equal(page.structures.some((s) => s.seen), false);
-  for (const kind of ['hq', 'workshop']) {
+  for (const kind of ['hq', 'extWheeled']) {
     assert.equal(canPlace(page, 0, kind, 150, 141).ok, true, kind);
     assert.equal(canPlace(page, 0, kind, foe.x - 20, foe.z, 0).reason, 'door', `${kind}: its door opens onto the known enemy HQ`);
     assert.deepEqual(canPlace(m, 0, kind, foe.x - 20, foe.z, 0), canPlace(page, 0, kind, foe.x - 20, foe.z, 0), 'the server says the same');
@@ -441,13 +441,13 @@ test('canPlace gives the server and the page the same answer everywhere round a 
   RULES.structure = saved.structure;
   const level = await loadLevelFromDisk(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'valley_01');
   const m = hqMatch(level, buildNavGrid(level), { seed: 1 });
-  const pine = level.props.filter((p) => p.blocks && isTreeKind(p.kind)).find((p) => canPlace(m, 1, 'gunTurret', p.x, p.z, 0).ok);
+  const pine = level.props.filter((p) => p.blocks && isTreeKind(p.kind)).find((p) => canPlace(m, 1, 'extWheeled', p.x, p.z, 0).ok); // a kind with no HQ-reach rule: any free pine
   const foe = giveBuilding(m, 1, 'gunTurret', pine.x, pine.z, 0), page = pageOf(m, 0);
   assert.ok(m.nav.felled.size > 0, 'it stands where trees stood');
   assert.ok(!page.structures.some((b) => b.id === foe.id), 'the page knows nothing of it');
   syncPlacementGrid(page.nav, Float32Array.from(buildNavGrid(level).baseSpeed), page.structures, level);
   const reasons = new Set();
-  for (let dx = -30; dx <= 30; dx += 4) for (let dz = -30; dz <= 30; dz += 4) for (const kind of ['gunTurret', 'workshop']) {
+  for (let dx = -30; dx <= 30; dx += 4) for (let dz = -30; dz <= 30; dz += 4) for (const kind of ['gunTurret', 'extWheeled']) {
     const at = [0, kind, foe.x + dx, foe.z + dz, 1, { connect: (dx + dz) % 24 === 0 }], a = canPlace(m, ...at);
     assert.deepEqual(a, canPlace(page, ...at), `${kind} ${dx}, ${dz}`);
     reasons.add(a.reason);
@@ -461,10 +461,10 @@ test('startStructure: an unseen enemy building in front of its doors stops it as
   const level = fixtureLevel();
   const m = hqMatch(level, buildNavGrid(level), { seed: 1, hqs: false });
   giveHq(m, 0);
-  const at = footprint(level, 'workshop', 200, 141, 0), doorstep = giveBuilding(m, 1, 'gunTurret', at.x + at.length / 2 + 6, at.z, 2);
+  const at = footprint(level, 'extWheeled', 200, 141, 0), doorstep = giveBuilding(m, 1, 'gunTurret', at.x + at.length / 2 + 6, at.z, 2);
   doorstep.seen[0] = false;
-  assert.equal(canPlace(m, 0, 'workshop', 200, 141, 0).ok, true);
-  assert.deepEqual(startStructure(m, 0, 'workshop', at, { cost: 0, buildTime: 1 }), { ok: false, reason: 'blocked' });
+  assert.equal(canPlace(m, 0, 'extWheeled', 200, 141, 0).ok, true);
+  assert.deepEqual(startStructure(m, 0, 'extWheeled', at, { cost: 0, buildTime: 1 }), { ok: false, reason: 'blocked' });
   assert.equal(doorstep.seen[0], true);
 });
 

@@ -1,6 +1,6 @@
 // Story 01 / issue #231: the Scorpion (src/sim/artillery.js) supports the front: it fires by itself, only deployed, at the enemy units and
 // buildings its side sees now between 40 and 150 m, values them by where they can be when its slow rockets land (a fast driver counts for
-// nothing), volleys of 2 (3 with the Rocket rack), scatter that grows with distance, splash, half damage to buildings, the 6 s reveal,
+// nothing), volleys of 2 (the Rocket rack went with the Workshop, #295), scatter that grows with distance, splash, half damage to buildings, the 6 s reveal,
 // no fog leak, determinism, the wire. The bot's rules are in tests/bot.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,10 +13,9 @@ import { KINDS, isManual } from '../src/sim/kinds.js';
 import { drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
 import * as artillery from '../src/sim/artillery.js';
 import { AUTO_EVERY, autoAim, flightTime, orderDeploy, spreadAt, volleySize, waitOf } from '../src/sim/artillery.js';
-import { orderUpgrade, structureMaxHp } from '../src/sim/structures.js';
 import { eventVisibleTo, seesTank } from '../src/sim/vision.js';
 import { decodeFull, encodeFull, encodeSnap, parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
-import { hqMatch, hqOf, orderPlace } from './helpers/hq.js';
+import { giveBuilding, hqMatch, hqOf, orderPlace } from './helpers/hq.js';
 import { createSelection } from '../src/input/selection.js';
 import { matchBusy } from '../src/sim/combat.js';
 import { applyDiff, validateDiff, migrateDiff } from '../src/sim/rules_diff.js';
@@ -57,13 +56,13 @@ function deployedScene(extra, opts = {}) {
 const shotsOf = (events) => events.filter((e) => e.type === 'shot' && e.id === 1);
 const jackal = (id, x, z, extra = {}) => ({ id, side: 1, kind: 'light', x, z, ...extra });
 
-test('the kind: manual, bought at a level-2 Workshop, one per side, named Scorpion; the rules are the support unit\'s (issue #231)', () => {
+test('the kind: manual, bought at the wheeled extension (#295), one per side, named Scorpion; the rules are the support unit\'s (issue #231)', () => {
   assert.equal(isManual('artillery'), true);
   assert.equal(isManual('heavy'), false);
-  assert.equal(KINDS.artillery.buyAt, 'workshop');
-  assert.equal(KINDS.artillery.needLevel, 2);
+  assert.equal(KINDS.artillery.buyAt, 'extWheeled');
+  assert.equal(KINDS.artillery.needLevel, undefined);
   assert.deepEqual([R.salvo, R.rackVolley, R.range, R.minRange, R.reload, R.damage, R.splash, R.deployTime, R.foldTime, R.revealTime, R.buildingShare, R.hqValue],
-    [2, 3, 150, 40, 20, 60, 5, 4, 3, 6, 0.5, 400000]);
+    [2, undefined, 150, 40, 20, 60, 5, 4, 3, 6, 0.5, 400000]);
   assert.equal(KINDS.artillery.max, 1);
   assert.equal(RULES.vision.artillery, 30);
   const f = flightTime(150);
@@ -115,7 +114,7 @@ test('it fires only at what its side sees now, between minRange and range, on th
   assert.equal(autoAim(off.m, off.t), null, 'off the island');
 });
 
-test('a volley: 2 rockets 0.4 s apart, then 20 s reload; 3 with the Rocket rack (Workshop level 3); one volley per reload at a standing target', () => {
+test('a volley: 2 rockets 0.4 s apart, then 20 s reload, always 2 (no Rocket rack since #295); one volley per reload at a standing target', () => {
   const { m, t } = deployedScene([jackal(2, 280, 140, { hp: 1e6 })]);
   t.reload = 0;
   const events = run(m, 3);
@@ -127,18 +126,13 @@ test('a volley: 2 rockets 0.4 s apart, then 20 s reload; 3 with the Rocket rack 
   run(m, 10);
   assert.equal(m.stats[0].volleys, 1, 'not before the reload');
   until(m, () => m.stats[0].volleys === 2, 40);
-  const ws = giveWorkshop(m, 0, { level: 2 });
-  assert.equal(volleySize(m, 0), 2);
-  assert.ok(orderUpgrade(m, 0).ok);
-  until(m, () => ws.level === 3, RULES.structure.workshop.rackTime + 5);
-  assert.equal(ws.level, 3);
-  assert.equal(volleySize(m, 0), 3);
-  until(m, () => !t.volley && t.reload > 0, 5); // a volley under way when the rack came is over
+  giveWorkshop(m, 0);
+  assert.equal(volleySize(m, 0), 2, 'the wheeled extension changes nothing');
+  until(m, () => !t.volley && t.reload > 0, 5);
   const volleys = m.stats[0].volleys, ev3 = [];
-  until(m, () => m.stats[0].volleys === volleys + 1, 60, ev3); // the next volley, with the rack
+  until(m, () => m.stats[0].volleys === volleys + 1, 60, ev3);
   run(m, 2, ev3);
-  assert.equal(shotsOf(ev3).length, 3, 'three rockets with the rack');
-  assert.equal(structureMaxHp(ws), RULES.structure.workshop.hp + RULES.structure.workshop.upgradeHp);
+  assert.equal(shotsOf(ev3).length, 2, 'still two rockets');
 });
 
 test('scatter grows with distance: every rocket lands within spreadBase + spreadPerM x d of the aim point, and they spread', () => {
@@ -161,15 +155,15 @@ test('splash: units round the landing point take damage falling to 0 at 5 m; bui
   run(m, 9);
   const lost = RULES.heavy.hp - foe.hp;
   assert.ok(lost > 0 && lost <= 2 * R.damage, `the Bison took ${lost}`);
-  // a building: the same rockets on a Workshop do half
+  // a building: the same rockets on an HQ extension do half
   const m2 = setup();
-  const ws = giveWorkshop(m2, 1, { prefer: 'front' });
+  const ws = giveBuilding(m2, 1, 'extWheeled', 330, 150); // away from its HQ, which the pick would value more
   m2.tanks[0].x = ws.x - 110; m2.tanks[0].z = ws.z; m2.tanks[0].deploy = 2; m2.tanks[0].unfold = 1;
   m2.tanks[1].x = ws.x - 70; m2.tanks[1].z = ws.z; // the spotter (out of its machine gun's reach)
   const hp0 = ws.hp;
   run(m2, 10);
   const took = hp0 - ws.hp;
-  assert.ok(took > 0 && took <= R.salvo * R.damage * R.buildingShare + 1e-9, `the Workshop took ${took}`);
+  assert.ok(took > 0 && took <= R.salvo * R.damage * R.buildingShare + 1e-9, `the extension took ${took}`);
   assert.ok(m2.stats[0].artyDamage >= took);
 });
 
@@ -269,10 +263,7 @@ test('a Hare driving past draws no volley; the same Hare standing still does', (
 
 test('buildings are targets, at their cost times buildingShare, the HQ at hqValue: a turret is fired at; a turret next to nothing loses from three standing Jackals', () => {
   const { m, t } = deployedScene([]);
-  const placed = orderPlace(m, 1, 'gunTurret', 330, 150);
-  assert.ok(placed.ok, `placed (${placed.reason})`);
-  const turret = m.structures.find((k) => k.id === placed.id);
-  turret.built = 1; turret.hp = structureMaxHp(turret);
+  const turret = giveBuilding(m, 1, 'gunTurret', 330, 150); // away from its HQ (#295 keeps placed turrets by the HQ: no placing rules here)
   m.tanks.find((k) => k.id === 9).x = 280; m.tanks.find((k) => k.id === 9).z = 150;
   t.x = 215; t.z = 150;
   const aim = autoAim(m, t);
@@ -408,7 +399,7 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   const m = hqMatch(level, nav, { mode: 'duel', seed: 3 });
   m.tanks = [];
   m.money = [10000000, 10000000];
-  giveWorkshop(m, 0, { level: 2 });
+  giveWorkshop(m, 0);
   assert.ok(orderBuy(m, 0, 'artillery').ok);
   assert.equal(ownedCount(m, 0, 'artillery'), 1);
   assert.deepEqual(orderBuy(m, 0, 'artillery'), { ok: false, reason: 'max' }, 'one queued');
@@ -417,7 +408,7 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   assert.equal(m.money[0] >= money, true, 'nothing paid for the refusal');
   assert.equal(ownedCount(m, 0, 'artillery'), 1, 'built: waiting or out');
   assert.deepEqual(orderBuy(m, 0, 'artillery'), { ok: false, reason: 'max' });
-  const ws = m.structures.find((k) => k.kind === 'workshop');
+  const ws = m.structures.find((k) => k.kind === 'extWheeled');
   ws.build.queue.length = 0; ws.build.ready.length = 0; // as if it drove out
   m.tanks = []; // it did: only the one below is alive
   const t = createTank({ id: 50, side: 0, kind: 'artillery', x: 100, z: 140 });
@@ -428,11 +419,11 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   // the page
   const units = [{ id: 5, side: 0, kind: 'artillery', hp: 90 }];
   assert.equal(ownedOf('artillery', units, 0), 1);
-  assert.equal(ownedOf('artillery', [], 0, { workshop: { queue: ['artillery'], ready: 0 } }), 1, 'queued at the Workshop');
-  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { workshop: 2 }, 1).state, 'locked');
-  assert.equal(lockNote('artillery', { workshop: 2 }, 1), 'Max 1');
-  assert.equal(lockNote('artillery', { workshop: 1 }, 1), 'Needs Workshop upgrade', 'the Workshop first');
-  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { workshop: 2 }, 0).state, 'ready');
+  assert.equal(ownedOf('artillery', [], 0, { extWheeled: { queue: ['artillery'], ready: 0 } }), 1, 'queued at the wheeled extension');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { extWheeled: 1 }, 1).state, 'locked');
+  assert.equal(lockNote('artillery', { extWheeled: 1 }, 1), 'Max 1');
+  assert.equal(lockNote('artillery', { extWheeled: 0 }, 1), 'Needs Wheeled extension', 'the extension first');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { extWheeled: 1 }, 0).state, 'ready');
 });
 
 // The bot's Scorpion (issue #231): fire_volley means "use the Scorpion"; the code then places it behind the front.

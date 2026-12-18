@@ -9,14 +9,14 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { BUILDINGS, modelName, maskName, ruinName } = await import('../src/render/model_files.js');
+const { BUILDINGS, RETIRED, modelName, maskName, ruinName } = await import('../src/render/model_files.js');
 const { structureMaskNames } = await import('../src/render/structure_view.js');
 const { createBaseView, baseMaskNames, baseModelNames } = await import('../src/render/base_view.js');
 
 test('the building masks the views load (structureMaskNames, baseMaskNames) are exactly the building mask files there are', () => {
   const names = [...structureMaskNames(), ...baseMaskNames()].sort();
   const dir = new URL('../assets/models/buildings/', import.meta.url);
-  const files = fs.readdirSync(dir).filter((id) => id !== 'repair_bay').flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)) // the repair bay's model stays on disk, unused since #294
+  const files = fs.readdirSync(dir).filter((id) => !RETIRED[BUILDINGS].includes(id)).flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)) // retired models stay on disk, unused (#294, #295)
    .filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `buildings/${id}/${f.slice(0, -4)}`));
   assert.deepEqual(names, files.sort());
 });
@@ -147,12 +147,12 @@ test('base view: an HQ model with an lod3 has near, medium and far in its LOD; t
   assert.deepEqual(lodOf(two).levels.map((l) => l.distance), [0, 300]);
 });
 
-// Issue #234: the Tank Works and the Plant with their own models, what shows that they work, and their ruin.
+// Issue #234: the power buildings (the Plant; the HQ extensions since #295) with their own models, what shows that they work, and their ruin.
 async function powerView({ noRuin = false } = {}) {
   const { createStructureView } = await import('../src/render/structure_view.js');
   const part = (name, y = 0) => ({ name, geometry: box(1), matrix: new THREE.Matrix4().makeTranslation(0, y, 0) });
   const loadModel = async (name) => (noRuin && name.includes('_ruin_') ? Promise.reject(new Error('missing')) : { name, parts: name.includes('_ruin_') ? [part('base')] : name.includes('/turret_') ? [part('base'), part('head', 2)]
-    : ['base', 'lights', 'flag', ...(name.includes('tank_works') ? ['door_build', 'door_repair', 'crane_bridge', 'crane_trolley'] : [])].map((n) => part(n, 2)) });
+    : ['base', 'lights', ...(name.includes('/plant') ? ['flag'] : []), ...(name.includes('/ext_') ? ['door_build'] : [])].map((n) => part(n, 2)) });
   const casters = new Set(), movers = new Set();
   const stage = { shadows: 'high', staticCaster: (m) => casters.add(m), dropCaster: (m) => casters.delete(m), invalidateShadow() {}, addMover: (o) => { movers.add(o); return () => movers.delete(o); } };
   const view = createStructureView(fixtureLevel(), stage, null, { loadModel });
@@ -166,19 +166,14 @@ async function powerView({ noRuin = false } = {}) {
 }
 const building = (kind, over = {}) => ({ id: kind === 'plant' ? 200001 : 200002, side: 0, kind, x: 100, z: 140, dir: 0, heading: 0, hp: 500, built: 1, ruin: false, level: 1, upgrade: 0, powered: true, feeds: 0, length: 10, width: 10, height: 9.8, ...over });
 
-test('structure view: a Plant shows its lights, steam and lamp only while it feeds a building; a Tank Works while it has power, and its crane rolls then', async () => {
-  const v = await powerView(), plant = building('plant'), works = building('tankWorks', { x: 140, height: 12.8 });
+test('structure view: a Plant shows its lights, steam and lamp only while it feeds a building; an HQ extension while it has power (#295)', async () => {
+  const v = await powerView(), plant = building('plant'), works = building('extTracked', { x: 140, length: 10, width: 8, height: 6 });
   v.frame([plant, works]);
-  assert.equal(v.shown('lights').length, 3, 'the Tank Works at every level');
+  assert.equal(v.shown('lights').length, 3, 'the extension at every level');
   assert.deepEqual(v.out.chimneys.map((c) => c.tone), ['stack']);
   v.frame([{ ...plant, feeds: 2 }, { ...works, powered: false }]);
   assert.deepEqual(v.out.chimneys.map((c) => c.tone), ['steam']);
   assert.ok(Math.abs(v.out.chimneys[0].x - 97.25) < 1e-6, 'at the dome');
-  const at = v.shown('crane_bridge')[0].position.x;
-  for (let k = 0; k < 20; k++) v.frame([plant, { ...works, powered: false }]);
-  assert.equal(v.shown('crane_bridge')[0].position.x, at, 'it stands still without power');
-  for (let k = 0; k < 20; k++) v.frame([plant, works]);
-  assert.notEqual(v.shown('crane_bridge')[0].position.x, at);
   v.frame([{ ...plant, feeds: 2, memory: true }]);
   assert.deepEqual([v.out.chimneys.length, v.shown('lights').length], [0, 3], 'remembered: lit as last seen, no steam');
   v.frame([{ ...plant, feeds: 2, built: 0.5 }]);
@@ -187,7 +182,7 @@ test('structure view: a Plant shows its lights, steam and lamp only while it fee
 
 test('structure view: the old loose rubble lies only round a ruin without a model of its own, not round the HQ\'s (base_view.js draws that ruin)', async () => {
   const added = async (b, o) => { const v = await powerView(o), rubble = () => v.view.group.children.filter((c) => c.type === 'Group' && !c.isLOD).length; v.frame([b]); const n = rubble(); v.frame([{ ...b, ruin: true, hp: 0 }]); return rubble() - n; };
-  const ws = building('workshop', { length: 14, width: 12, height: 5 });
+  const ws = building('extWheeled', { length: 10, width: 8, height: 5.6 });
   assert.deepEqual([await added(building('hq', { length: 12, width: 16, height: 3.6 })), await added(ws), await added(ws, { noRuin: true })], [0, 0, 1]);
 });
 
@@ -215,16 +210,14 @@ test('structure view: a Plant that falls sinks into its ruin inside one burst, i
   assert.deepEqual(later.view.group.children.filter((o) => o.isLOD).map((l) => l.visible), [false, true]);
 });
 
-test('structure view: a Workshop falls into its own ruin with its dust over the whole building, then explosions in the roof and the bay; a half-built one bursts lower', async () => {
-  for (const built of [1, 0.4]) {
-    const v = await powerView(), ws = building('workshop', { length: 14, width: 12, height: 5, built }), ruin = { ...ws, ruin: true, hp: 0 };
+test('structure view: an HQ extension falls into its own ruin (#295), also a half-built one', async () => {
+  for (const kind of ['extWheeled', 'extTracked']) for (const built of [1, 0.4]) {
+    const v = await powerView(), ws = building(kind, { length: 10, width: 8, height: 5.6, built }), ruin = { ...ws, ruin: true, hp: 0 };
     v.frame([ws]);
-    v.view.onEvents([{ type: 'destroyed', id: ws.id, side: 0, kind: 'workshop', x: ws.x, z: ws.z }]);
+    v.view.onEvents([{ type: 'destroyed', id: ws.id, side: 0, kind, x: ws.x, z: ws.z }]);
     for (let k = 0; k < 60; k++) v.frame([ruin]);
     const lods = v.view.group.children.filter((o) => o.isLOD);
-    assert.deepEqual([v.out.falls, v.out.more.length, lods.map((l) => l.visible)], [[ws.id], 3, [false, true]]);
-    assert.ok(v.out.more.filter((b) => b.blast).length === 2 && v.out.more.every((b) => Math.hypot(b.x - ws.x, b.z - ws.z) < 6));
-    assert.ok(v.out.more.every((b) => b.height <= 7.4 * built + 1e-9), 'no higher than it stood');
+    assert.deepEqual([v.out.falls, lods.map((l) => l.visible)], [[ws.id], [false, true]], `${kind} built ${built}`);
   }
 });
 
@@ -248,30 +241,25 @@ test('structure view: a turret falls into its own ruin the same way, with its he
     for (let k = 0; k < 5; k++) later.frame([ruin]);
     assert.deepEqual([later.out.falls, later.view.animating, later.view.group.children.filter((o) => o.isLOD).map((l) => l.visible)], [[], false, [false, true]]);
   }
-  const v = await powerView({ noRuin: true }), ws = building('workshop', { length: 14, width: 12, height: 5 });
+  const v = await powerView({ noRuin: true }), ws = building('extWheeled', { length: 10, width: 8, height: 5.6 });
   v.frame([ws]);
-  v.view.onEvents([{ type: 'destroyed', id: ws.id, side: 0, kind: 'workshop', x: ws.x, z: ws.z }]);
+  v.view.onEvents([{ type: 'destroyed', id: ws.id, side: 0, kind: 'extWheeled', x: ws.x, z: ws.z }]);
   for (let k = 0; k < 30; k++) v.frame([{ ...ws, ruin: true, hp: 0 }]);
   assert.deepEqual([v.out.falls, v.view.group.children.filter((o) => o.isLOD).map((l) => l.visible)], [[], [true]]);
 });
 
-test('structure view: a Workshop shows its lit glass and green lamp with power only, the annex\'s from level 2; crane and flag move in every level; opening_repair may be missing', async () => {
+test('structure view: an HQ extension shows its lit glass with power only, not while it rises (#295)', async () => {
   const { createStructureView } = await import('../src/render/structure_view.js');
-  const names = ['base', 'lvl2', 'crane_arm', 'door_build', 'door_repair', 'lights', 'lights_lvl2', 'flag'];
+  const names = ['base', 'door_build', 'lights'];
   const loadModel = async (name) => ({ name, parts: names.map((n) => ({ name: n, geometry: box(1), matrix: new THREE.Matrix4() })) });
-  const view = createStructureView(fixtureLevel(), null, null, { lod3: { units: [], buildings: ['workshop'] }, loadModel });
+  const view = createStructureView(fixtureLevel(), null, null, { lod3: { units: [], buildings: ['ext_wheeled'] }, loadModel });
   await new Promise((r) => setTimeout(r, 20));
-  const base = { id: 9, side: 0, kind: 'workshop', x: 100, z: 140, heading: 0, hp: 900, built: 1, ruin: false, level: 1, upgrade: 0, length: 14, width: 12, height: 5, powered: true };
+  const base = { id: 9, side: 0, kind: 'extWheeled', x: 100, z: 140, heading: 0, hp: 800, built: 1, ruin: false, length: 10, width: 8, height: 5.6, powered: true };
   const meshes = (n) => { const out = []; view.group.traverse((o) => { if (o.isMesh && o.name === n) out.push(o); }); return out; };
-  const shown = (n) => meshes(n).map((m) => m.visible);
-  const lamps = (s, dt = 0.1) => { let l; view.update([s], null, dt); view.dress({ setChimneys() {}, collapse() {} }, null); l = [shown('lights'), shown('lights_lvl2'), shown('crane_arm'), shown('flag')].map((v) => (new Set(v).size === 1 && v.length === 3 ? v[0] : v)); return l; };
-  assert.deepEqual(lamps(base), [true, false, false, true], 'level 1 with power');
-  assert.deepEqual(lamps({ ...base, powered: false }), [false, false, false, true], 'no power');
-  assert.deepEqual(lamps({ ...base, built: 0.5 }), [false, false, false, true], 'rising');
-  assert.deepEqual(lamps({ ...base, upgrade: 0.5 }), [true, false, false, true], 'being upgraded: no arm until the mast stands');
-  assert.deepEqual(lamps({ ...base, level: 2 }), [true, true, true, true], 'level 2');
-  assert.deepEqual(lamps({ ...base, level: 2, upgrade: 0.5 }), [true, true, true, true], 'buying the Rocket rack');
-  const turn = meshes('crane_arm').map((m) => m.quaternion.y);
-  assert.ok(turn.every((y) => y !== 0 && y === turn[0]), 'the arm swings alike in every level while the rack is bought');
-  assert.deepEqual(lamps({ ...base, level: 2, ruin: true, hp: 0 }), [false, false, true, false], 'a ruin');
+  const lit = (s) => { view.update([s], null, 0.1); view.dress({ setChimneys() {}, collapse() {} }, null); const v = meshes('lights').map((m) => m.visible); return new Set(v).size === 1 ? v[0] : v; };
+  assert.equal(lit(base), true, 'with power');
+  assert.equal(lit({ ...base, powered: false }), false, 'no power');
+  assert.equal(lit({ ...base, built: 0.5 }), false, 'rising');
+  assert.ok(meshes('door_build').length > 0, 'its door is drawn');
 });
+

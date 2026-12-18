@@ -17,8 +17,8 @@ import { cross, mix, nodeTriangles, readGlb, readMask, sampleMask } from './help
 const near = (id) => modelName(GROUP, id, 1), far = (id) => modelName(GROUP, id, 2), maskOf = (id) => maskName(GROUP, id, 1); // models/buildings/<id>/<id>_lod1, _lod2, _lod1_mask
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
-const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq', 'tank_works', 'plant', 'repair_bay'];
-const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024, tank_works: 1024, plant: 1024, repair_bay: 1024 };
+const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq', 'tank_works', 'plant', 'repair_bay', 'ext_wheeled', 'ext_tracked']; // the Workshop, Tank Works and repair bay retired (#295), still on disk
+const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024, tank_works: 1024, plant: 1024, repair_bay: 1024, ext_wheeled: 512, ext_tracked: 512 };
 const PAINTED = new Set([0, 2, 3]);
 const MARKED_METAL = 7;
 /** The parts that fill the mask: the painted ones; the repair bay (#242) has no side-tinted paint but the player's colour, its steel and concrete are marked metal. */

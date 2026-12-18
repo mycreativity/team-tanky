@@ -1,6 +1,6 @@
 // Issue #234, cables removed in #294: power is a sum per side (src/sim/power.js), and what stops without it.
 // A side has what its finished sources make (RULES.power: the HQ, a Plant); each other building uses RULES.power.use. Short of power the
-// buildings with the lowest ids get it first. (#295 finishes power: the HQ extensions.)
+// buildings finished first get it first: the most recently finished stops first, a rebuilt one counts as new (issue #295).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -36,20 +36,20 @@ function put(m, kind, dx, dz, side = 0) {
 function unit(m, kind, x, z, side = 0) { const t = createTank({ id: m.nextId++, side, kind, x, z }); m.tanks.push(t); return t; }
 
 test('a side has what its sources make; each other building uses 1, wherever it stands; the other side is apart', () => {
-  const m = based(), hq = hqOf(m, 0), ws = put(m, 'workshop', 30, 0), plant = put(m, 'plant', 160, 0), gun = put(m, 'gunTurret', 80, 0);
+  const m = based(), hq = hqOf(m, 0), ws = put(m, 'extWheeled', 30, 0), plant = put(m, 'plant', 160, 0), gun = put(m, 'gunTurret', 80, 0);
   const foe = put(m, 'gunTurret', 200, 60, 1);
-  assert.deepEqual(networkOf(m, hq), { made: 8, used: 2 });
+  assert.deepEqual(networkOf(m, hq), { made: 6, used: 2 });
   assert.deepEqual(networkOf(m, ws), networkOf(m, gun), 'no cables: one sum a side');
-  assert.deepEqual(sidePower(m, 0), { made: 8, used: 2 });
+  assert.deepEqual(sidePower(m, 0), { made: 6, used: 2 });
   assert.deepEqual(sidePower(m, 1), { made: 0, used: 1 });
   assert.ok([hq, ws, plant, gun].every((s) => powered(m, s)));
   assert.equal(powered(m, foe), false, 'side 1 has no source');
   assert.equal(plant.feeds, 2);
-  assert.deepEqual([RULES.power.hq, RULES.power.plant, RULES.power.use], [2, 6, 1]);
+  assert.deepEqual([RULES.power.hq, RULES.power.plant, RULES.power.use], [2, 4, 1]);
 });
 
 test('it is worked out again only when a building is placed, finished or lost', () => {
-  const m = based(), ws = put(m, 'workshop', 30, 0);
+  const m = based(), ws = put(m, 'extWheeled', 30, 0);
   const was = updatePower(m);
   steps(m, 2);
   assert.equal(m.power, was, 'the same result, not a new one');
@@ -59,7 +59,7 @@ test('it is worked out again only when a building is placed, finished or lost', 
   assert.equal(ws.powered, false, 'a ruin has none');
 });
 
-test('a Plant lost: the buildings with the highest ids stop first, and come back in the same order; a ruin drops out', () => {
+test('a Plant lost: the buildings finished last stop first, and come back in the same order; a ruin drops out', () => {
   const m = based(), plant = put(m, 'plant', 0, 40), list = [];
   for (let i = 0; i < 5; i++) list.push(put(m, i % 2 ? 'gunTurret' : 'rocketTurret', 30 + 12 * i, 0));
   const on = () => list.map((s) => +powered(m, s)).join('');
@@ -70,7 +70,7 @@ test('a Plant lost: the buildings with the highest ids stop first, and come back
   const again = put(m, 'plant', 0, -40);
   again.built = 0.5;
   assert.equal(on(), '11000', 'a rising Plant makes nothing yet');
-  assert.equal(powerOf(m.structures.filter((s) => s.side === 0), { promised: true }).nets[0].made, 8, 'promised: it counts as soon as it rises');
+  assert.equal(powerOf(m.structures.filter((s) => s.side === 0), { promised: true }).nets[0].made, 6, 'promised: it counts as soon as it rises');
   again.built = 1;
   assert.equal(on(), '11111');
   damageStructure(m, again, 1e4, null);
@@ -80,7 +80,7 @@ test('a Plant lost: the buildings with the highest ids stop first, and come back
 
 test('a turret without power does not fire, and fires again with it', () => {
   const m = based();
-  put(m, 'workshop', 30, -40); put(m, 'tankWorks', 60, -40); // lower ids: they take the HQ's 2
+  put(m, 'extWheeled', 30, -40); put(m, 'extTracked', 60, -40); // finished first: they take the HQ's 2
   const gun = put(m, 'gunTurret', 60, 0), foe = unit(m, 'heavy', gun.x + 30, gun.z + 4, 1);
   foe.hp = 1e6; foe.reload = 1e6;
   assert.equal(powered(m, gun), false);
@@ -89,10 +89,10 @@ test('a turret without power does not fire, and fires again with it', () => {
   assert.ok(steps(m, 4).some((e) => e.type === 'shot' && e.id === gun.id));
 });
 
-test('a Workshop without power builds nothing and the sandbox sleeps; a Plant starts it again where it stopped', () => {
+test('an HQ extension without power builds nothing and the sandbox sleeps; a Plant starts it again where it stopped', () => {
   const m = based();
-  put(m, 'gunTurret', 30, 40); put(m, 'gunTurret', 45, 40); // lower ids: they take the HQ's 2
-  const ws = put(m, 'workshop', 40, 0);
+  put(m, 'gunTurret', 30, 40); put(m, 'gunTurret', 45, 40); // finished first: they take the HQ's 2
+  const ws = put(m, 'extWheeled', 40, 0);
   assert.equal(powered(m, ws), false);
   assert.ok(orderBuy(m, 0, 'buggy').ok, 'buying goes on: it waits in the queue');
   const left = ws.build.left;
@@ -106,13 +106,13 @@ test('a Workshop without power builds nothing and the sandbox sleeps; a Plant st
 });
 
 test('a ruin with a model of its own stops the sight at its own height, other ruins at the whole one', () => {
-  const m = based(), ws = put(m, 'workshop', 40, 0), tw = put(m, 'tankWorks', 70, 0), plant = put(m, 'plant', 100, 0);
+  const m = based(), ws = put(m, 'extWheeled', 40, 0), tw = put(m, 'extTracked', 70, 0), plant = put(m, 'plant', 100, 0);
   const gun = put(m, 'gunTurret', 40, 40), rocket = put(m, 'rocketTurret', 70, 40), up = [STRUCTURES.gunTurret.height, STRUCTURES.rocketTurret.height];
   const tops = () => sightBoxes(m).map((b) => +b.top.toFixed(2)), floor = tops()[0] - 3.6;
-  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 12.8, 9.8, ...up]);
+  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5.6, 6, 9.8, ...up]);
   for (const s of [ws, tw, plant, gun, rocket]) damageStructure(m, s, 1e5, null);
-  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 2.4, 5.3, 5.3, 2.1, 2.5]);
-  for (const k of ['hq', 'workshop']) assert.ok(RULES.structure[k].ruinHeight <= STRUCTURES[k].height, `the ${k}'s ruin blocks no more than it did`);
+  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 3.1, 3.3, 5.3, 2.1, 2.5]);
+  for (const k of ['hq', 'extWheeled', 'extTracked']) assert.ok(RULES.structure[k].ruinHeight <= STRUCTURES[k].height, `the ${k}'s ruin blocks no more than it did`);
   const was = RULES.structure.hq.ruinHeight;
   try {
     RULES.structure.hq.ruinHeight = 1; // as /admin may set it: the HQ's ruin follows its rule
@@ -124,17 +124,29 @@ test('a ruin with a model of its own stops the sight at its own height, other ru
 test('the same orders give the same match, step for step', () => {
   const run = () => {
     const m = based();
-    orderBuild(m, 0, 'plant', ...at(0, 45)); orderBuild(m, 0, 'workshop', ...at(90, 20)); orderBuild(m, 0, 'gunTurret', ...at(60, -40));
+    for (const [kind, dx, dz] of [['plant', -36, 22], ['extWheeled', 0, 0], ['gunTurret', -36, -22]]) assert.ok(orderBuild(m, 0, kind, ...at(dx, dz)).ok, kind);
     steps(m, 30);
     return JSON.stringify([m.structures, m.tanks, m.money]);
   };
   assert.equal(run(), run());
 });
 
-test('a Plant keeps off the enemy\'s start as the HQ does', () => {
+test('the HQ keeps off the enemy\'s start; a Plant or a turret there is too far from the own HQ (issue #295)', () => {
   const m = based(), away = RULES.build.enemyStart;
-  for (const kind of ['hq', 'plant']) assert.equal(canPlace(m, 0, kind, b1.x - away, b1.z).reason, 'start');
-  assert.notEqual(canPlace(m, 0, 'plant', b1.x - away - 8, b1.z).reason, 'start');
-  assert.notEqual(canPlace(m, 0, 'gunTurret', b1.x - 40, b1.z).reason, 'start', 'a turret may');
-  assert.deepEqual(orderBuild(m, 0, 'plant', b1.x - 40, b1.z), { ok: false, reason: 'start' });
+  assert.equal(canPlace(m, 0, 'hq', b1.x - away, b1.z).reason, 'start');
+  for (const kind of ['plant', 'gunTurret']) assert.equal(canPlace(m, 0, kind, b1.x - away, b1.z).reason, 'far');
+  assert.deepEqual(orderBuild(m, 0, 'plant', b1.x - 40, b1.z), { ok: false, reason: 'far' });
+});
+
+test('power stop order survives rebuild', () => {
+  const m = based(), ext = (kind) => { const s = put(m, kind, 0, 0); updatePower(m); return s; }; // finished one after the other
+  const ws = ext('extWheeled'), tw = ext('extTracked'), gun = put(m, 'gunTurret', -36, 22);
+  updatePower(m);
+  assert.deepEqual([ws, tw, gun].map((s) => powered(m, s)), [true, true, false], 'the HQ\'s 2: the turret, finished last, stops');
+  damageStructure(m, ws, 1e5, null);
+  updatePower(m);
+  assert.equal(powered(m, gun), true, 'the wheeled one fell: the turret has power');
+  const ws2 = ext('extWheeled');
+  assert.ok(ws2.done > gun.done, 'a rebuilt one counts as new');
+  assert.deepEqual([ws2, tw, gun].map((s) => powered(m, s)), [false, true, true], 'the rebuilt one stops, not the turret');
 });

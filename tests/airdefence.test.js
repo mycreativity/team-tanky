@@ -47,9 +47,9 @@ function volley(m, sc, at) {
   return [a, fireRocket(m, sc, { x: at.x, z: at.z }).id];
 }
 
-test('the kind: Mantis, a light vehicle bought at the upgraded Workshop, no gun, deploys, anti-air; RULES.airdefence', () => {
-  assert.equal(KINDS.airdefence.buyAt, 'workshop');
-  assert.equal(KINDS.airdefence.needLevel, 2);
+test('the kind: Mantis, a light vehicle bought at the wheeled extension (#295), no gun, deploys, anti-air; RULES.airdefence', () => {
+  assert.equal(KINDS.airdefence.buyAt, 'extWheeled');
+  assert.equal(KINDS.airdefence.needLevel, undefined, 'no building levels since #295');
   assert.equal(KINDS.airdefence.weapon, null);
   assert.ok(KINDS.airdefence.deploys && KINDS.airdefence.antiAir);
   const r = RULES.airdefence;

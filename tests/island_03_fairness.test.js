@@ -33,14 +33,14 @@ function gapOf(a, b) {
 }
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-test('island_03: both sides find room for a Workshop, a Tank Works and a Plant beside the start HQ, at most 40 m apart, at the start and with the field clear', async () => {
+test('island_03: both sides find room for both HQ extensions and a Plant beside the start HQ, at most 40 m apart, at the start and with the field clear', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   for (const when of ['start', 'clear']) {
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
     if (when === 'clear') m.tanks = []; // later in a duel: the start units moved off
     for (const s of [0, 1]) {
       const hq = hqOf(m, s); // standing from the start (#294)
-      for (const kind of ['workshop', 'tankWorks', 'plant']) {
+      for (const kind of ['extWheeled', 'extTracked', 'plant']) {
         const p = pickSite(m, s, kind, 'behind');
         assert.ok(p, `${when}: side ${s} finds a site for its ${kind}`);
         const gap = gapOf(giveBuilding(m, s, kind, p.x, p.z, p.dir), hq);

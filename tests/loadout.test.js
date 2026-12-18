@@ -1,5 +1,5 @@
 // The loadout in the battle (issue #271, src/sim/loadout.js): the level per unit, what a loadout needs and what its first unit costs
-// (today's main, base building #224's tables, and #249's level 2 of the Tank Works), the mark, and the computer opponent's loadout.
+// (the HQ extensions of #295: no building levels), the mark, and the computer opponent's loadout.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { KINDS, UNIT_KINDS, LEVELS, levelOf } from '../src/sim/kinds.js';
@@ -8,53 +8,14 @@ import {
   LOADOUT_MAX, BASE_START_MONEY, allows, botHeavyMax, botLoadout, buildingCost, firstCostOf, firstUnitOf, loadoutSummary, markOf, needsLine, needsOf, normalLoadout,
 } from '../src/sim/loadout.js';
 
-const NAMES = { workshop: 'Workshop', tankWorks: 'Tank Works' };
+const NAMES = { extWheeled: 'Wheeled extension', extTracked: 'Tracked extension' };
 const nameOf = (b) => NAMES[b];
 const clone = (o) => structuredClone(o);
+const tables = () => ({ kinds: clone(KINDS), rules: clone(RULES) });
 
 // J04a: a new player's loadout (Hare, Beetle, Lynx, Jackal); J04b: Hare, Jackal, Bison, Rhino, Scorpion.
 const J04A = ['buggy', 'mortar', 'lynx', 'light'];
-const J04B = ['buggy', 'light', 'heavy', 'rhino', 'artillery'];
-
-// Today's main (before base building): the HQ makes the Hare, Beetle, Lynx and Jackal and stands from the start; a 300K Workshop the
-// Bison, at level 2 (200K more) the Scorpion. Written out, so the test holds on either side of the base-building merge.
-function mainTables() {
-  const kinds = clone(KINDS), rules = clone(RULES);
-  for (const k of ['light', 'buggy', 'mortar', 'lynx']) Object.assign(kinds[k], { buyAt: 'hq', needLevel: 1 });
-  Object.assign(kinds.heavy, { buyAt: 'workshop', needLevel: 1 });
-  Object.assign(kinds.artillery, { buyAt: 'workshop', needLevel: 2 });
-  rules.structure = { workshop: { hp: 900, cost: 300000, buildTime: 30, upgradeCost: 200000 } };
-  rules.cost = { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000 };
-  rules.startMoney = 200000;
-  return { kinds, rules };
-}
-const BASE = !!RULES.structure.tankWorks; // base building (#224) is in this tree
-
-// Base building's tables (origin/feat/t224-base-building, src/sim/kinds.js buyAt/needLevel and src/sim/rules.js structure, startMoney).
-function baseBuilding() {
-  const kinds = clone(KINDS), rules = clone(RULES);
-  Object.assign(kinds.light, { buyAt: 'workshop', needLevel: 1 });
-  Object.assign(kinds.heavy, { buyAt: 'tankWorks', needLevel: 1 });
-  Object.assign(kinds.buggy, { buyAt: 'workshop', needLevel: 1 });
-  Object.assign(kinds.mortar, { buyAt: 'workshop', needLevel: 1 });
-  Object.assign(kinds.lynx, { buyAt: 'tankWorks', needLevel: 1 });
-  Object.assign(kinds.artillery, { buyAt: 'workshop', needLevel: 2 });
-  rules.structure = { ...rules.structure,
-    hq: { hp: 1500, firstCost: 0, firstBuildTime: 8, cost: 150000, buildTime: 20 },
-    workshop: { ...rules.structure.workshop, cost: 100000, buildTime: 12, upgradeCost: 200000 },
-    tankWorks: { hp: 900, cost: 200000, buildTime: 20 } };
-  rules.startMoney = 150000;
-  return { kinds, rules };
-}
-// #249 on top: the Tank Works gets a level 2 that every heavy tracked unit needs, and the Rhino exists (wiki table: 400K, draft).
-function withLevel2() {
-  const { kinds, rules } = baseBuilding();
-  kinds.heavy.needLevel = 2;
-  kinds.rhino = { ...kinds.heavy, level: 'heavy', buyAt: 'tankWorks', needLevel: 2 };
-  rules.cost = { ...rules.cost, rhino: 400000 };
-  rules.structure.tankWorks.upgradeCost = 150000; // a stand-in: #249 sets it
-  return { kinds, rules };
-}
+const J04B = ['buggy', 'light', 'heavy', 'breaker', 'artillery'];
 
 test('level: every unit has light, medium or heavy as in the wiki table, apart from the armour class; the Mule none', () => {
   const want = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy', airdefence: 'heavy', atgm: 'medium', uav: 'medium' }; // the Mantis (#246): 250K, heavy by price; the Viper (#262): medium, the builder's choice
@@ -93,97 +54,59 @@ test('allows: everything without a loadout; the Mule always; else only the kinds
   assert.ok(!allows([], 'buggy'));
 });
 
-test('main\'s tables: the HQ makes the Hare, Beetle, Lynx and Jackal (nothing needed), the Workshop the Bison and at level 2 the Scorpion', () => {
-  const opts = mainTables();
-  const a = loadoutSummary(normalLoadout(J04A, opts.kinds), opts);
-  assert.deepEqual(a.needs, []);
-  assert.equal(needsLine(a.needs, nameOf), '');
-  assert.deepEqual(a.first, { kind: 'buggy', cost: 60000, building: 'hq', level: 1 });
-  assert.equal(a.mark, 300000, 'not twice main\'s own 200K');
-  const b = loadoutSummary(normalLoadout(['heavy', 'artillery'], opts.kinds), opts);
-  assert.deepEqual(b.needs, [{ building: 'workshop', level: 2 }]);
-  assert.equal(needsLine(b.needs, nameOf), 'Workshop level 2');
-  assert.deepEqual(b.first, { kind: 'heavy', cost: 550000, building: 'workshop', level: 1 });
-  assert.equal(b.marked, true);
-  assert.equal(firstUnitOf(normalLoadout(['artillery'], opts.kinds), opts).cost, 450000 + 300000 + 200000, 'level 2 included');
+test('the real tables (#295): J04a needs the wheeled and the tracked extension, first unit the Hare with the wheeled extension', () => {
+  const a = loadoutSummary(normalLoadout(J04A));
+  assert.deepEqual(a.needs, [{ building: 'extWheeled', level: 1 }, { building: 'extTracked', level: 1 }]);
+  assert.equal(needsLine(a.needs, nameOf), 'Wheeled extension and Tracked extension');
+  assert.deepEqual(a.first, { kind: 'buggy', cost: RULES.cost.buggy + RULES.structure.extWheeled.cost, building: 'extWheeled', level: 1 });
+  assert.equal(a.mark, 2 * RULES.startMoney);
+  const b = loadoutSummary(normalLoadout(J04B));
+  assert.equal(needsLine(b.needs, nameOf), 'Wheeled extension and Tracked extension', 'no levels: the Rhino needs only the tracked one');
+  const w = loadoutSummary(normalLoadout(['buggy', 'mortar']));
+  assert.equal(needsLine(w.needs, nameOf), 'Wheeled extension');
+  const h = loadoutSummary(normalLoadout(['heavy', 'breaker']));
+  assert.deepEqual(h.first, { kind: 'heavy', cost: RULES.cost.heavy + RULES.structure.extTracked.cost, building: 'extTracked', level: 1 });
+  assert.equal(needsLine([], nameOf), '');
 });
 
-test('the real tables of this tree: every first-unit cost is the unit plus its building (and level 2), as the formula says', () => {
+test('the real tables of this tree: every first-unit cost is the unit plus its building, as the formula says', () => {
   for (const kind of UNIT_KINDS.filter((k) => KINDS[k].level)) {
-    const k = KINDS[kind], s = RULES.structure[k.buyAt];
-    const building = k.buyAt === 'hq' ? s?.firstCost ?? 0 : s.cost;
-    assert.equal(firstUnitOf([kind]).cost, RULES.cost[kind] + building + (k.needLevel >= 2 ? s.upgradeCost ?? 0 : 0), kind);
+    const k = KINDS[kind];
+    assert.equal(firstUnitOf([kind]).cost, RULES.cost[kind] + buildingCost(k.buyAt), kind);
+    assert.equal(buildingCost(k.buyAt), k.buyAt === 'hq' ? 0 : RULES.structure[k.buyAt].cost, kind);
   }
 });
 
-test('base building (#224): J04a needs the Workshop and the Tank Works, first unit 160K building included (Hare 60K + Workshop 100K)', () => {
-  const opts = baseBuilding();
-  const a = loadoutSummary(normalLoadout(J04A, opts.kinds), opts);
-  assert.equal(needsLine(a.needs, nameOf), 'Workshop and Tank Works');
-  assert.deepEqual(a.first, { kind: 'buggy', cost: 160000, building: 'workshop', level: 1 });
-  assert.equal(a.mark, 300000);
-  assert.equal(a.marked, false);
-  // J04b without #249: the Rhino does not exist and the Bison keeps needLevel 1, so the Tank Works is needed at level 1.
-  const b = loadoutSummary(normalLoadout(J04B, opts.kinds), opts);
-  assert.equal(needsLine(b.needs, nameOf), 'Workshop level 2 and Tank Works');
-  assert.equal(b.first.cost, 160000);
-});
-
-test('with #249 (Tank Works level 2, the Rhino): J04b needs Workshop level 2 and Tank Works level 2, first unit 160K', () => {
-  const opts = withLevel2();
-  const b = loadoutSummary(normalLoadout(J04B, opts.kinds), opts);
-  assert.equal(needsLine(b.needs, nameOf), 'Workshop level 2 and Tank Works level 2');
-  assert.deepEqual(b.first, { kind: 'buggy', cost: 160000, building: 'workshop', level: 1 });
-  // Only heavy units: the first is the Bison with the Tank Works and its level 2, marked.
-  const h = loadoutSummary(normalLoadout(['heavy', 'rhino', 'artillery'], opts.kinds), opts);
-  assert.deepEqual(h.first, { kind: 'heavy', cost: 250000 + 200000 + 150000, building: 'tankWorks', level: 2 });
-  assert.equal(h.marked, true);
-});
-
-test('the first-unit cost follows RULES: a dearer Workshop or Hare changes it, a cheaper Lynx path takes over', () => {
-  const opts = baseBuilding();
+test('the first-unit cost follows RULES: a dearer wheeled extension or Hare changes it, a cheaper Lynx path takes over', () => {
+  const opts = tables();
   const l = normalLoadout(J04A, opts.kinds);
-  opts.rules.structure.workshop.cost = 150000;
-  assert.equal(firstUnitOf(l, opts).cost, 210000);
-  opts.rules.structure.tankWorks.cost = 50000; // Lynx 90K + Tank Works 50K
-  assert.deepEqual(firstUnitOf(l, opts), { kind: 'lynx', cost: 140000, building: 'tankWorks', level: 1 });
-  const main = mainTables();
-  main.rules.cost.buggy = 70000;
-  assert.equal(firstUnitOf(normalLoadout(J04A, main.kinds), main).cost, 70000);
-  assert.equal(buildingCost('hq', 1, main.rules), 0, 'main has no HQ entry');
+  opts.rules.structure.extWheeled.cost = 150000;
+  assert.equal(firstUnitOf(l, opts).cost, opts.rules.cost.buggy + 150000);
+  opts.rules.structure.extTracked.cost = 10000;
+  assert.deepEqual(firstUnitOf(l, opts), { kind: 'lynx', cost: opts.rules.cost.lynx + 10000, building: 'extTracked', level: 1 });
+  assert.equal(buildingCost('hq', 1, opts.rules), 0, 'the HQ stands from the start');
   assert.equal(firstUnitOf([], opts), null);
   // An unknown kind, or one without a price, gives null: no throw, no NaN.
   assert.equal(firstCostOf('rhino'), null);
   assert.equal(firstCostOf('toString'), null);
-  const noPrice = baseBuilding();
+  const noPrice = tables();
   delete noPrice.rules.cost.buggy;
   assert.equal(firstCostOf('buggy', noPrice), null);
   assert.equal(firstUnitOf(['buggy', 'mortar'], noPrice).kind, 'mortar');
-  // The Scorpion's first cost leaves the Rocket rack (level 3) out on purpose: only its building and level 2.
-  assert.equal(firstCostOf('artillery', opts), opts.rules.cost.artillery + opts.rules.structure.workshop.cost + opts.rules.structure.workshop.upgradeCost);
+  assert.equal(firstCostOf('artillery'), RULES.cost.artillery + RULES.structure.extWheeled.cost, 'no level 2 or rack any more');
 });
 
-test('the mark: twice base building\'s start money, from RULES once base building is in it, else the named constant', () => {
+test('the mark: twice the start money, from RULES, else from the named constant', () => {
   assert.equal(BASE_START_MONEY, 150000);
-  assert.equal(markOf(RULES), RULES.structure.tankWorks ? 2 * RULES.startMoney : 300000);
-  const { rules } = baseBuilding();
-  assert.equal(markOf(rules), 300000);
+  assert.equal(markOf(RULES), 2 * RULES.startMoney);
+  const { rules } = tables();
   rules.startMoney = 200000;
-  assert.equal(markOf(rules), 400000, 'read from RULES with base building');
-  const main = clone(RULES);
-  delete main.structure.tankWorks;
-  main.startMoney = 999000;
-  assert.equal(markOf(main), 300000, 'main: not its own start money');
+  assert.equal(markOf(rules), 400000, 'read from RULES');
+  delete rules.startMoney;
+  assert.equal(markOf(rules), 2 * BASE_START_MONEY);
 });
 
-test('when base building is on main, the real tables give J04a\'s 160K (switches on by itself)', { skip: !RULES.structure.tankWorks && 'base building (#224) is not on this branch' }, () => {
-  const a = loadoutSummary(normalLoadout(J04A));
-  assert.equal(needsLine(a.needs, nameOf), 'Workshop and Tank Works');
-  assert.equal(a.first.cost, RULES.cost.buggy + RULES.structure.workshop.cost);
-  assert.equal(a.first.cost, 160000);
-});
-
-test('botLoadout: at most 6, heavies by rank, always a cannon unit it can buy without level 2, pure and seeded', () => {
+test('botLoadout: at most 6, heavies by rank, always a cannon unit, pure and seeded', () => {
   const all = UNIT_KINDS;
   // Never empty, never null: only the Mule (or nothing) owned gives the cheapest light or medium cannon unit by first-unit cost.
   const cannons = UNIT_KINDS.filter((k) => KINDS[k].gun === 'cannon' && KINDS[k].level && KINDS[k].level !== 'heavy');
@@ -194,15 +117,14 @@ test('botLoadout: at most 6, heavies by rank, always a cannon unit it can buy wi
     assert.ok(cannons.includes(l[0]) && firstCostOf(l[0]) === cheapest, `${JSON.stringify(units)}: ${l}`);
   }
   assert.deepEqual(botLoadout(1, ['artillery']), ['artillery'], 'only the Scorpion at rank 1: it comes along anyway');
-  const two = withLevel2(); // every heavy needs level 2: the cannon one first
-  assert.deepEqual(botLoadout(1, ['artillery', 'rhino', 'heavy'], { kinds: two.kinds, rules: two.rules }), ['rhino']);
+  assert.deepEqual(botLoadout(1, ['artillery', 'breaker', 'heavy']), ['breaker'], 'only heavies above the cap: one cannon unit comes along');
   for (let rank = 1; rank <= 10; rank++) {
     for (let seed = 0; seed < 30; seed++) {
       const l = botLoadout(rank, all, { seed });
       assert.ok(l.length >= 1 && l.length <= LOADOUT_MAX);
       assert.ok(!l.includes('salvage'));
       assert.ok(l.filter((k) => KINDS[k].level === 'heavy').length <= botHeavyMax(rank), `rank ${rank} seed ${seed}: ${l}`);
-      assert.ok(l.some((k) => KINDS[k].gun === 'cannon' && KINDS[k].needLevel < 2), `rank ${rank} seed ${seed}: a cannon unit`);
+      assert.ok(l.some((k) => KINDS[k].gun === 'cannon'), `rank ${rank} seed ${seed}: a cannon unit`);
       assert.deepEqual(botLoadout(rank, all, { seed }), l, 'the same in, the same out');
     }
   }
@@ -224,7 +146,7 @@ import { createMatch, orderBuy } from '../src/sim/match.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { giveWorkshop } from './helpers/workshop.js';
+import { giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 
 const fixture = fixtureLevel();
 const duelOn = (opts = {}) => createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3, ...opts });
@@ -259,21 +181,20 @@ test('orderBuy: a unit outside the loadout is refused with reason \'loadout\' (a
     plain.money = [5e6, 5e6];
     assert.deepEqual(orderBuy(duelOn({ loadouts: [['buggy', 'lynx'], ['heavy']] }), side, kind).reason, orderBuy(plain, side, kind).reason, `${kind}: as without a loadout`);
   }
-  if (BASE) return; // the rest uses main's HQ and Workshop
+  assert.deepEqual(orderBuy(m, 0, 'buggy'), { ok: false, reason: 'locked' }, 'in the loadout, no wheeled extension: \'locked\'');
+  giveWorkshop(m, 0);
   assert.ok(orderBuy(m, 0, 'buggy').ok, 'in the loadout');
-  assert.ok(orderBuy(m, 0, 'salvage').ok, 'the Mule always');
-  assert.deepEqual(orderBuy(m, 1, 'heavy'), { ok: false, reason: 'locked' }, 'in the loadout, no Workshop: \'locked\' as before');
-  giveWorkshop(m, 1);
+  assert.deepEqual(orderBuy(m, 1, 'heavy'), { ok: false, reason: 'locked' }, 'in the loadout, no tracked extension: \'locked\'');
+  giveTankWorks(m, 1);
   assert.ok(orderBuy(m, 1, 'heavy').ok);
-  assert.ok(orderBuy(m, 1, 'salvage').ok);
 });
 
 test('orderBuy without a loadout: no unit is ever refused for a loadout', () => {
   const m = duelOn();
   m.money = [5e6, 5e6];
   for (const k of UNIT_KINDS) assert.notEqual(orderBuy(m, 0, k).reason, 'loadout', k);
-  if (BASE) return;
   const n = duelOn();
   n.money = [5e6, 5e6];
-  for (const k of ['light', 'buggy', 'mortar', 'lynx', 'salvage']) assert.ok(orderBuy(n, 0, k).ok, k);
+  giveWorkshop(n, 0); giveTankWorks(n, 0);
+  for (const k of ['light', 'buggy', 'mortar', 'lynx', 'heavy']) assert.ok(orderBuy(n, 0, k).ok, k);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus, optionTile } from '../src/ui/options_bar.js';
+import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus, optionTile, hqStatus } from '../src/ui/options_bar.js';
 import { RULES } from '../src/sim/rules.js';
 import { formatPrice } from '../src/ui/money_format.js';
 
@@ -29,7 +29,7 @@ test('a tap toggles to the opposite of the current state for all applicable ids'
   assert.equal(toggleTarget(on), false);
 });
 
-test('the Scorpion (story 01, issue #231): [Deploy] on while deploying or deployed and then labelled [Fold]; no [Fire], no [Auto]; its line; the Rocket rack on a level-2 Workshop', () => {
+test('the Scorpion (story 01, issue #231): [Deploy] on while deploying or deployed and then labelled [Fold]; no [Fire], no [Auto]; its line; no building options (#295)', () => {
   const arty = (id, deploy, extra = {}) => ({ id, kind: 'artillery', hp: RULES.artillery.hp, deploy, unfold: 0, reload: 0, ...extra });
   const ids = (b) => b.map((x) => x.id);
   assert.deepEqual(ids(optionButtons([arty(1, 0), light(2)])), ['deploy'], 'packed: only [Deploy]');
@@ -51,11 +51,8 @@ test('the Scorpion (story 01, issue #231): [Deploy] on while deploying or deploy
   assert.equal(artilleryStatus(arty(1, 2, { wait: 'none' })), 'Auto', 'nothing in range');
   assert.equal(artilleryStatus(arty(1, 2, { wait: null, reload: 3.2 })), 'Auto · Reloading 4 s');
   assert.equal(artilleryStatus(light(1)), '');
-  const ws = (level, upgrade = 0) => ({ id: 9, kind: 'workshop', building: true, level, built: 1, upgrade });
-  assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`]]);
-  assert.deepEqual(optionButtons([ws(2)]).map((b) => [b.id, b.label]), [['rack', `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`]]);
-  assert.equal(optionButtons([ws(2, 0.5)])[0].busy, true);
-  assert.deepEqual(optionButtons([ws(3)]), []);
+  for (const kind of ['extWheeled', 'extTracked', 'hq']) assert.deepEqual(optionButtons([{ id: 9, kind, building: true, built: 1 }]), [], `${kind}: no [Upgrade] or [Rocket rack] (#295)`);
+  assert.ok(!OPTION_DEFS.some((d) => d.id === 'upgrade' || d.id === 'rack'));
 });
 
 // Issue #111: the selection line shows the selected units' tactical numbers, as on their plates.
@@ -68,7 +65,7 @@ test('selectionLabel: one unit by name and number, several by numbers (at most f
   assert.equal(selectionLabel(seven), '#11 #12 #13 #14 #15 +2');
   assert.equal(selectionLabel([]), '');
   assert.equal(selectionLabel([{ kind: 'heavy', serial: 0 }]), '', 'an older tuple without a number');
-  assert.equal(selectionLabel([{ kind: 'workshop', building: true, serial: 12 }]), '');
+  assert.equal(selectionLabel([{ kind: 'extWheeled', building: true, serial: 12 }]), '');
 });
 
 test('issue #106: an action tile shows an icon and a short word, or the price of an option that costs money; [Deploy] reads [Fold] when on', () => {
@@ -76,8 +73,7 @@ test('issue #106: an action tile shows an icon and a short word, or the price of
   const tiles = (u) => optionButtons([u], OPTION_DEFS).map(optionTile);
   assert.deepEqual(tiles(arty(0)), [{ icon: 'deploy', text: 'Deploy' }]);
   assert.deepEqual(tiles(arty(2)), [{ icon: 'fold', text: 'Fold' }]);
-  const ws = { id: 9, building: true, kind: 'workshop', level: 1, built: 1, upgrade: 0, hp: 100 };
-  assert.deepEqual(optionTile(optionButtons([ws])[0]), { icon: 'upgrade', text: formatPrice(RULES.structure.workshop.upgradeCost) });
+  assert.deepEqual(optionTile({ id: 'buyAir', label: 'Dragonfly', price: RULES.cost.dragonfly }), { icon: 'unit', text: formatPrice(RULES.cost.dragonfly) }, 'an option that costs money: its price');
   assert.deepEqual(optionTile({ id: 'hold', label: 'Hold', on: false }), { icon: null, text: 'Hold' }, 'an option without a look: its label');
 });
 
@@ -118,3 +114,15 @@ test('issue #169: the rank text and the chevrons agree, also for a ranked unit w
   assert.equal(selectionLabel(two), 'Bison #14', 'two units: no rank text ...');
   assert.equal(selectionRank(two), 0, '... and no chevrons');
 });
+
+test('#295: the HQ menu line: the power sum and what stopped, the one finished last first; nothing without an HQ', () => {
+  const b = (id, kind, extra = {}) => ({ id, side: 0, kind, built: 1, ruin: false, powered: true, done: id, ...extra });
+  const hq = b(1, 'hq');
+  assert.equal(hqStatus([b(2, 'extWheeled')], 0), '', 'no HQ');
+  assert.equal(hqStatus([hq], 0), `Power: 0 of ${RULES.power.hq} used`);
+  const list = [hq, b(2, 'extWheeled'), b(3, 'extTracked'), b(4, 'gunTurret', { powered: false }), b(5, 'rocketTurret', { powered: false }), b(6, 'gunTurret', { side: 1, powered: false })];
+  assert.equal(hqStatus(list, 0), `Power: 4 of ${RULES.power.hq} used · Stopped: Hornet, Badger`);
+  assert.equal(hqStatus([...list, b(7, 'plant')], 0).startsWith(`Power: 4 of ${RULES.power.hq + RULES.power.plant} used`), true);
+  assert.equal(hqStatus([hq, b(2, 'extWheeled', { built: 0.5, powered: false })], 0), `Power: 1 of ${RULES.power.hq} used`, 'a rising one counts but has not stopped');
+});
+

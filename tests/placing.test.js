@@ -41,10 +41,10 @@ test('every refusal canPlace gives has a short line, and so has an order refusal
 test('the outline exists from the start, on whole squares, with the check done', () => {
   const { placing, base, calls } = setup();
   assert.equal(placing.active, false);
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   assert.equal(placing.active, true);
-  assert.equal(placing.kind, 'workshop');
-  const fp = footprint(placing.level, 'workshop', base.x + 20, base.z, 0);
+  assert.equal(placing.kind, 'plant');
+  const fp = footprint(placing.level, 'plant', base.x + 20, base.z, 0);
   assert.deepEqual([placing.fp.x, placing.fp.z, placing.fp.dir], [fp.x, fp.z, 0]);
   assert.ok(placing.result.ok, placing.result.reason);
   assert.deepEqual(calls, [false, true], 'the cheap check and one full one, at the start');
@@ -52,7 +52,7 @@ test('the outline exists from the start, on whole squares, with the check done',
 
 test('a move inside the same squares costs nothing; a move to other squares checks once, cheaply', () => {
   const { placing, base, calls } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const rev = placing.revision;
   assert.equal(placing.aim(placing.fp.x + 0.2, placing.fp.z - 0.3), false);
   assert.equal(placing.revision, rev);
@@ -65,7 +65,7 @@ test('a move inside the same squares costs nothing; a move to other squares chec
 
 test('the full check runs once, when the outline has rested, and again never until it moves', () => {
   const { placing, base, calls } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   placing.aim(base.x + 24, base.z);
   placing.tick(0.05);
   assert.equal(calls.length, 3, 'too early');
@@ -80,7 +80,7 @@ test('the full check runs once, when the outline has rested, and again never unt
 
 test('turning: a quarter turn, the squares follow, a turret does not turn', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const a = placing.fp;
   assert.equal(placing.turn(), true);
   assert.equal(placing.dir, 1);
@@ -98,7 +98,7 @@ test('turning: a quarter turn, the squares follow, a turret does not turn', () =
 
 test('a blocked spot shows its squares and its reason; the outline can still be put there', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   placing.aim(base.x + 20, -50); // off the island's edge area of the fixture level
   assert.equal(placing.result.ok, false);
   assert.ok(REASONS[placing.result.reason]);
@@ -108,7 +108,7 @@ test('a blocked spot shows its squares and its reason; the outline can still be 
 
 test('[OK] is checked in full before it is allowed; a refusal from the order is shown too', () => {
   const { placing, base, calls } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   assert.equal(placing.confirmable(), true);
   assert.equal(calls.at(-1), true, 'the full check ran for the confirm');
   placing.refused('money');
@@ -138,7 +138,7 @@ test('the dock of three buttons never touches the outline and stays on screen', 
 
 test('drag: only a grab on the outline is used; beside it the map moves', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x, placing.fp.z);
   assert.equal(placing.down(W / 2, H / 2, 'mouse', env, 0), true, 'in the middle of the outline');
   placing.up();
@@ -150,7 +150,7 @@ test('drag: only a grab on the outline is used; beside it the map moves', () => 
 
 test('drag: the outline follows the mouse by the grab offset, snapped to squares', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x, placing.fp.z), x0 = placing.fp.x;
   placing.down(W / 2 + 10, H / 2, 'mouse', env, 0);
   placing.move(W / 2 + 10 + 80, H / 2, env, 0.1);
@@ -178,7 +178,7 @@ test('drag with a thumb: a small outline is carried above the finger, a big one 
 
 test('drag to the screen edge: the outline stops inside the safe area and nothing else moves', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x, placing.fp.z);
   placing.down(W / 2, H / 2, 'mouse', env, 0);
   placing.move(W + 200, -300, env, 0.1); // the finger left the screen at the top right
@@ -190,7 +190,7 @@ test('drag to the screen edge: the outline stops inside the safe area and nothin
 
 test('the outline is kept in view when the camera moves away from it', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x + 80, placing.fp.z); // the map panned 80 m
   assert.equal(placing.keepInView(env), true);
   const p = { x: 0, y: 0 };
@@ -201,7 +201,7 @@ test('the outline is kept in view when the camera moves away from it', () => {
 
 test('no garbage and no work in a frame where nothing moves', () => {
   const { placing, base, calls } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x, placing.fp.z);
   placing.tick(1); placing.keepInView(env);
   const n = calls.length, fp = placing.fp, res = placing.result, rev = placing.revision;
@@ -226,13 +226,13 @@ test('the check on a move is cheap enough for every move of a finger (measured o
 
 test('the hint line is for the first drag or tap of a placing only', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   assert.equal(placing.touched, false);
   placing.aim(base.x + 30, base.z); // the page's own moves (keep in view, the start) are not the player's
   assert.equal(placing.touched, false);
   placing.tapAim(base.x + 24, base.z);
   assert.equal(placing.touched, true);
-  placing.start('workshop', base.x + 20, base.z, 0, 1);
+  placing.start('plant', base.x + 20, base.z, 0, 1);
   assert.equal(placing.touched, false, 'a new placing shows it again');
   const env = envAt(placing.fp.x, placing.fp.z);
   placing.down(W / 2, H / 2, 'mouse', env, 0);
@@ -241,14 +241,14 @@ test('the hint line is for the first drag or tap of a placing only', () => {
 
 test("'edge': the squares really too close are the ones outside the centre limits, from the same rule as canPlace", () => {
   const { placing, level, match } = setup();
-  const lim = edgeLimits(level, 'workshop');
+  const lim = edgeLimits(level, 'plant');
   for (const [x, z] of [[level.minX + 9, 150], [level.minX + 12.5, 150], [level.minX + 30, 150], [200, level.minZ + 10], [200, level.minZ + 40]]) {
-    const r = canPlace(match, 0, 'workshop', x, z, 0, { connect: false });
-    const fp = footprint(level, 'workshop', x, z, 0);
+    const r = canPlace(match, 0, 'plant', x, z, 0, { connect: false });
+    const fp = footprint(level, 'plant', x, z, 0);
     const outside = fp.x < lim.x0 || fp.x > lim.x1 || fp.z < lim.z0 || fp.z > lim.z1;
     assert.equal(r.reason === 'edge', outside, `centre (${fp.x}, ${fp.z})`);
   }
-  placing.start('workshop', level.minX + 9, 150, 0, 0);
+  placing.start('plant', level.minX + 5, 150, 0, 0);
   assert.equal(placing.result.reason, 'edge');
   assert.ok(placing.model.limits, 'the view gets the limits');
   placing.aim(level.minX + 60, 150);
@@ -265,7 +265,7 @@ test('the hint line goes to the bottom where the outline covers less of it', () 
 
 test('the outline cannot be pushed under a button that is really on the screen: [Box], the side switch, the menu button', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const env = envAt(placing.fp.x, placing.fp.z);
   env.avoid = [{ x0: 4, y0: 36, x1: 72, y1: 100 }, { x0: 4, y0: 320, x1: 190, y1: 389 }]; // [Box] under the menu button, the West / East switch
   const spot = { x: 0, y: 0 };
@@ -283,7 +283,7 @@ test('the outline cannot be pushed under a button that is really on the screen: 
 
 test('a refusal from the order goes when what it depended on changes: the reason follows the money', () => {
   const { placing, base } = setup();
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const short = orderState(false, true, true, true), enough = orderState(true, true, true, true);
   placing.refused('money', short);
   assert.equal(placing.text, REASONS.money);
@@ -305,7 +305,7 @@ test('after [OK] or [cancel] a tap on the dock\'s place is swallowed for 400 ms,
   const placing = createPlacing({ level: fixtureLevel(), check: () => ({ ok: true, cells: [] }) });
   const base = baseOf(placing.level, 0), env = envAt(base.x + 20, base.z), at = { x: 0, y: 0 };
   const s2 = createPlaceScreen(placing, null);
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   const seen = [];
   s2.frame(0, env, { setPlacement: (p) => { if (p) { at.x = p.x; at.y = p.y; seen.push(p); } }, setHintSpot() {} });
   assert.ok(seen.length);
@@ -319,7 +319,7 @@ test('after [OK] or [cancel] a tap on the dock\'s place is swallowed for 400 ms,
 test('the note is the building price; a power refusal is calm', () => {
   const level = fixtureLevel(), base = baseOf(level, 0);
   const placing = createPlacing({ level, check: () => ({ ok: true, reason: null, cells: [] }), cost: () => 100000 });
-  placing.start('workshop', base.x + 20, base.z, 0, 0);
+  placing.start('plant', base.x + 20, base.z, 0, 0);
   assert.deepEqual([placing.note, placing.text, placing.tone, 'cable' in placing.model], ['100K', '', 'price', false]);
   placing.refused('power');
   assert.deepEqual([placing.text, placing.tone], [REASONS.power, 'calm']);

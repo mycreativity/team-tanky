@@ -379,9 +379,10 @@ test('snaps send routes, structures, scorch and build queues only on a change, a
   m.money = [900000, 900000];
   const hq = hqOf(m, 0);
   env.run(60);
-  env.lobby.message(a, { type: 'place', kind: 'workshop', x: hq.x - 10, z: hq.z + 30, dir: 0 });
-  env.lobby.message(a, { type: 'place', kind: 'gunTurret', x: hq.x + 20, z: hq.z + 20, dir: 0 });
-  env.lobby.message(b, { type: 'place', kind: 'workshop', x: hqOf(m, 1).x - 30, z: hqOf(m, 1).z - 20, dir: 2 });
+  const behind = (h, d) => ({ x: Math.round((h.x - Math.cos(h.heading) * d) / 2) * 2, z: Math.round((h.z - Math.sin(h.heading) * d) / 2) * 2 }); // #295: turrets stay by the HQ
+  env.lobby.message(a, { type: 'place', kind: 'extWheeled', x: hq.x, z: hq.z, dir: hq.dir }); // an extension goes to its spot on the HQ (#295)
+  env.lobby.message(a, { type: 'place', kind: 'gunTurret', ...behind(hq, 18), dir: hq.dir });
+  env.lobby.message(b, { type: 'place', kind: 'extWheeled', x: 0, z: 0, dir: 0 });
   env.run(300);
   assert.equal(m.structures.length, 5, 'the three buildings were placed');
   env.lobby.message(a, { type: 'buy', kind: 'light' });

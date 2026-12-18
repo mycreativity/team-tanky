@@ -16,7 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { UNITS, BUILDINGS, hasLod3, modelName, maskName } from '../src/render/model_files.js';
+import { UNITS, BUILDINGS, RETIRED, hasLod3, modelName, maskName } from '../src/render/model_files.js';
 import { RULES } from '../src/sim/rules.js';
 import { STRUCTURES } from '../src/sim/structures.js';
 import { nodeVerticesFromGlb } from './helpers/glb_vertices.js';
@@ -138,7 +138,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
 {
   for (const [kind, spec] of Object.entries(KINDS)) {
     const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
-    const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
+    const three = hasLod3(UNITS, kind) || RETIRED[UNITS].includes(kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 
     test(`tanks: ${base} (every match level) has hull, turret on the hull, gun on the turret and an empty muzzle`, () => {
       for (const name of levels) {

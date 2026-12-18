@@ -174,8 +174,8 @@ test('the right side of the rack', () => {
 
 test('the top line comes from the shared function, yellow from the mark', () => {
   const v = view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable());
-  assert.equal(v.needs, 'Needs in battle: Workshop and Tank Works');
-  assert.equal(v.first, 'First unit for 160K, building included');
+  assert.equal(v.needs, 'Needs in battle: Wheeled extension and Tracked extension');
+  assert.equal(v.first, 'First unit for 140K, building included'); // the Hare 60K and the wheeled extension 80K (#295)
   assert.equal(v.marked, false);
   const heavy = view(st(row('artillery'), { rank: 5 }), {}, unitTable());
   assert.equal(heavy.marked, true);
@@ -240,17 +240,15 @@ test('the all-in text is its own mode (cream), a free place is another (yellow)'
   assert.equal(view(st(row('buggy', 'mortar', 'lynx')), {}, unitTable()).side.mode, 'free');
 });
 
-test('an owned Rhino is coming soon until #249: its tile says so and a tap opens its page, never a place; its page has nothing to press', async () => {
-  const { comingSoon } = await import('../src/sim/kinds.js');
+test('#295: an owned Rhino is an ordinary unit: no coming soon, it can be put in a place', async () => {
+  const kinds = await import('../src/sim/kinds.js');
+  assert.equal(kinds.comingSoon, undefined, 'comingSoon is gone');
   const unitPage = await import('../src/journey/screens/unit/model.js');
-  assert.equal(comingSoon('breaker'), true, 'the Tank Works cannot reach level 2 yet');
-  assert.equal(comingSoon('howitzer'), false);
-  assert.equal(comingSoon('artillery'), false, 'the Workshop reaches level 2 and 3');
   const s = st(row('buggy', 'mortar'), { rank: 5 }, [...OWN4, 'breaker']);
   const tile = view(s, {}, TABLE).columns.flatMap((c) => c.tiles).find((t) => t.kind === 'breaker');
-  assert.deepEqual([tile.status, tile.line, tile.soon], ['soon', 'Coming soon', 'Coming soon: needs Tank Works level 2']);
-  assert.deepEqual(T(s, {}, { unit: 'breaker' }), { open: { route: 'unit', params: { kind: 'breaker' } } });
+  assert.equal(tile.status, 'own');
+  assert.equal(tile.soon, undefined);
   const page = unitPage.view(s, { kind: 'breaker' }, TABLE);
-  assert.deepEqual([page.button.mode, page.button.label], ['locked', 'Coming soon: needs Tank Works level 2']);
-  assert.equal(unitPage.tap(s, { kind: 'breaker' }, { button: 'main' }, TABLE), null);
+  assert.notEqual(page.button.mode, 'locked');
+  assert.doesNotMatch(page.building, /Coming soon/);
 });

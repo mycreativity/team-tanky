@@ -11,12 +11,12 @@ import { STATES } from '../src/journey/debug/states.js';
 const POINTS = [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000];
 const CATALOG = { rev: 1, ranks: POINTS.map((points, i) => ({ id: i + 1, points, units: i === 4 ? ['artillery'] : [], stickers: i === 3 ? ['wolf'] : [], camos: i === 3 ? ['swamp'] : [] })) };
 const N = (damage, destroyed, lost, buildingsLost = []) => ({ damage, destroyed, lost, shots: 0, hits: 0, buildingsLost });
-const R = (outcome, reason, over = {}) => ({ id: `b-${outcome}-${reason}`, outcome, reason, seconds: 702, me: N(12400, 12, 7), foe: { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'desert', ...N(7900, 7, 12, ['hq', 'workshop', 'tankWorks']) }, ...over });
+const R = (outcome, reason, over = {}) => ({ id: `b-${outcome}-${reason}`, outcome, reason, seconds: 702, me: N(12400, 12, 7), foe: { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'desert', ...N(7900, 7, 12, ['hq', 'extWheeled', 'extTracked']) }, ...over });
 const REWARDS = (over = {}) => ({ rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2240, rank: 5, parts: 1364 }, ranks: [], units: [], stickers: [], camos: [], ...over });
 
 test('every ending shows the right card and the right line', () => {
   const cases = [
-    ['win', 'buildings', 'J09a', 'Victory', 'Their HQ, Workshop and Tank Works are gone.', 'end-victory'],
+    ['win', 'buildings', 'J09a', 'Victory', 'Their HQ, Wheeled extension and Tracked extension are gone.', 'end-victory'],
     ['win', 'time', 'J09a', 'Victory', 'Time is up. Their HQ took more damage.', 'end-victory'],
     ['win', 'left', 'J09a', 'Victory', 'They left the battle.', 'end-victory'],
     ['loss', 'buildings', 'J09b', 'Defeat', 'Your HQ is gone.', 'end-defeat'],
@@ -48,7 +48,7 @@ test('J09 has both sides\' numbers, as sent', () => {
 });
 
 test('on time: the base damage that decided is the first row, agreeing with the line (#294: every side has an HQ from the start)', () => {
-  // more damage done in all, but its own HQ and Workshop lost more: a defeat, and the row shows why
+  // more damage done in all, but its own HQ lost more: a defeat, and the row shows why
   const lost = R('loss', 'time', { why: 'damage', me: { ...N(12400, 12, 7), baseDamage: 3100, hq: true }, foe: { name: 'K', ...N(7900, 7, 12), baseDamage: 1200, hq: true } });
   const v = resultView(lost);
   assert.equal(v.line, 'Time is up. Your HQ took more damage.');

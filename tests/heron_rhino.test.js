@@ -35,8 +35,8 @@ const HERON = { id: 1, side: 0, kind: 'howitzer', x: 100, z: 140 };
 
 test('the Heron and the Rhino: the kinds and numbers of the spec', () => {
   assert.deepEqual([UNIT_NAMES.howitzer, UNIT_NAMES.breaker], ['Heron', 'Rhino']);
-  assert.deepEqual([KINDS.howitzer.buyAt, KINDS.howitzer.needLevel, KINDS.howitzer.max, levelOf('howitzer')], ['tankWorks', 1, 2, 'medium']);
-  assert.deepEqual([KINDS.breaker.buyAt, KINDS.breaker.needLevel, KINDS.breaker.max, levelOf('breaker')], ['tankWorks', 2, 2, 'heavy']);
+  assert.deepEqual([KINDS.howitzer.buyAt, KINDS.howitzer.needLevel, KINDS.howitzer.max, levelOf('howitzer')], ['extTracked', undefined, 2, 'medium']);
+  assert.deepEqual([KINDS.breaker.buyAt, KINDS.breaker.needLevel, KINDS.breaker.max, levelOf('breaker')], ['extTracked', undefined, 2, 'heavy']);
   assert.equal(isIndirect('howitzer'), true);
   assert.equal(isIndirect('breaker'), false);
   assert.deepEqual([weaponOf('howitzer'), weaponOf('breaker')], ['he', 'demo']);
@@ -52,22 +52,20 @@ test('the Heron and the Rhino: the kinds and numbers of the spec', () => {
   assert.ok(r.speedFactor < RULES.heavy.speedFactor && h.speedFactor < RULES.heavy.speedFactor, 'both slower than the Bison');
 });
 
-test('bought only at the Tank Works: the Heron at level 1, the Rhino at level 2; a third one of either is refused', () => {
+test('bought only at the tracked extension (#295: no levels, the Rhino at once); a third one of either is refused', () => {
   const m = setup();
-  assert.equal(orderBuy(m, 0, 'howitzer').reason, 'locked', 'no Tank Works');
-  giveBuilding(m, 0, 'workshop', 60, 100);
-  assert.equal(orderBuy(m, 0, 'howitzer').reason, 'locked', 'not at the Workshop');
-  const tw = giveBuilding(m, 0, 'tankWorks', 60, 180);
-  assert.equal(orderBuy(m, 0, 'breaker').reason, 'locked', 'the Rhino needs the Tank Works at level 2 (#249)');
+  assert.equal(orderBuy(m, 0, 'howitzer').reason, 'locked', 'no tracked extension');
+  giveBuilding(m, 0, 'extWheeled', 60, 100);
+  assert.equal(orderBuy(m, 0, 'howitzer').reason, 'locked', 'not at the wheeled extension');
+  const tw = giveBuilding(m, 0, 'extTracked', 60, 180);
   assert.ok(orderBuy(m, 0, 'howitzer').ok);
   assert.ok(orderBuy(m, 0, 'howitzer').ok);
   assert.equal(orderBuy(m, 0, 'howitzer').reason, 'max', 'a third Heron');
-  tw.level = 2; // what #249's upgrade will do
   tw.build.queue.length = 0; tw.build.ready.length = 0;
   m.tanks.push(createTank({ id: 50, side: 0, kind: 'breaker', x: 200, z: 60 }));
   assert.ok(orderBuy(m, 0, 'breaker').ok);
   assert.equal(orderBuy(m, 0, 'breaker').reason, 'max', 'one alive and one queued: a third Rhino');
-  assert.equal(orderBuy(m, 1, 'breaker').reason, 'locked', 'the other side has no Tank Works');
+  assert.equal(orderBuy(m, 1, 'breaker').reason, 'locked', 'the other side has no tracked extension');
 });
 
 test('the Heron fires at what its side sees from 30 to 95 m, also over cover, never closer', () => {
@@ -141,16 +139,16 @@ test('the Rhino cannot hit a flying unit; it fells pines', () => {
 
 test('fog: a Heron fires at an enemy building only while its side sees it, never at one seen once and now out of sight', () => {
   const m = setup({ tanks: [{ ...HERON }, { id: 2, side: 0, kind: 'buggy', x: 150, z: 140 }] });
-  const ws = giveBuilding(m, 1, 'workshop', 175, 140);
+  const ws = giveBuilding(m, 1, 'extWheeled', 175, 140);
   const seen = run(m, 20);
   assert.ok(ws.seen[0], 'the spotter saw it');
   assert.ok(shotsOf(seen, 1).length > 0, 'with the spotter beside it the Heron shells it');
   const spotter = m.tanks.find((t) => t.id === 2);
-  spotter.x = spotter.z = -500; // gone from there: nothing of side 0 sees the Workshop now (the Heron sees 35 m, it stands 75 m off)
+  spotter.x = spotter.z = -500; // gone from there: nothing of side 0 sees the extension now (the Heron sees 35 m, it stands 75 m off)
   run(m, 8); // a shell still in the air lands
   const hp = ws.hp;
   const after = run(m, 30);
-  assert.ok(ws.seen[0], 'the side still remembers the Workshop');
+  assert.ok(ws.seen[0], 'the side still remembers the extension');
   assert.equal(shotsOf(after, 1).length, 0, 'no shot at a building out of sight');
   assert.equal(ws.hp, hp);
 });

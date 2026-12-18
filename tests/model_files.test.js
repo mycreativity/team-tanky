@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { UNITS, BUILDINGS, LOD3, hasLod3, matchLevels, matchModelNames, modelName } from '../src/render/model_files.js';
+import { UNITS, BUILDINGS, LOD3, RETIRED, hasLod3, matchLevels, matchModelNames, modelName } from '../src/render/model_files.js';
 
 const kitSource = readFileSync(new URL('../tools/blender/kit/model_files.py', import.meta.url), 'utf8');
 
@@ -22,19 +22,21 @@ test('lod3 names follow the lod<N> pattern', () => {
   assert.equal(modelName(BUILDINGS, 'base_hq', 3), 'buildings/base_hq/base_hq_lod3');
 });
 
-test('the kit declares the same lod3 models as the game (model_files.py LOD3 = model_files.js LOD3)', () => {
+test('the kit declares the same lod3 models as the game (model_files.py LOD3 = model_files.js LOD3, plus the RETIRED ones it still exports)', () => {
   const m = kitSource.match(/^LOD3 = \{([^}]*)\}/m);
   assert.ok(m, 'model_files.py has a LOD3 dict');
   const kit = [...m[1].matchAll(/"([a-z_]+\/[a-z_0-9]+)"\s*:\s*(\d+)/g)].map((x) => x[1]).sort();
-  const game = Object.entries(LOD3).flatMap(([g, ids]) => ids.map((id) => `${g}/${id}`)).sort();
-  assert.deepEqual(kit, game);
+  const game = Object.entries(LOD3).flatMap(([g, ids]) => ids.map((id) => `${g}/${id}`));
+  const retired = Object.entries(RETIRED).flatMap(([g, ids]) => ids.map((id) => `${g}/${id}`)); // #295: still on disk and in the kit, never loaded
+  assert.deepEqual(kit, [...game, ...retired].sort());
+  for (const id of retired) assert.ok(!game.includes(id), `${id} is not loaded`);
 });
 
 test('a model has an lod3 file exactly when it is declared in LOD3 (no file nobody loads, no declaration without a file)', () => {
   const root = fileURLToPath(new URL('../assets/models/', import.meta.url));
   for (const group of [UNITS, BUILDINGS]) {
     for (const id of readdirSync(`${root}${group}`).filter((d) => !d.startsWith('_'))) {
-      assert.equal(existsSync(`${root}${modelName(group, id, 3)}.glb`), hasLod3(group, id), `${group}/${id}`);
+      assert.equal(existsSync(`${root}${modelName(group, id, 3)}.glb`), hasLod3(group, id) || RETIRED[group].includes(id), `${group}/${id}`);
     }
     for (const id of LOD3[group]) assert.ok(existsSync(`${root}${modelName(group, id, 3)}.glb`), `${group}/${id} is declared but has no lod3.glb`);
   }

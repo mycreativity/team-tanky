@@ -26,14 +26,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
 before(async () => { level = await loadLevelFromDisk(ROOT, 'valley_01'); });
 
-/** A duel with a finished HQ and Workshop a side and the start tanks beside them; plenty of money. */
+/** A duel with a finished HQ and wheeled extension a side and the start tanks beside them; plenty of money. */
 const fresh = (opts = {}) => {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, ...opts });
   for (const side of [0, 1]) giveWorkshop(m, side);
   m.money = [1e7, 1e7];
   return m;
 };
-const shop = (m, side) => finishedOf(m, side, 'workshop');
+const shop = (m, side) => finishedOf(m, side, 'extWheeled');
 const live = (m, side) => m.tanks.filter((t) => t.side === side && t.hp > 0);
 const exiting = (m, side) => m.tanks.find((t) => t.side === side && t.exit);
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
@@ -193,12 +193,12 @@ test('the protocol carries the own queue and the exit of a unit; a reconnect get
   orderBuy(m, 0, 'mortar'); orderBuy(m, 0, 'light');
   stepUntil(m, () => false, 3);
   const f0 = decodeFull(wire(encodeFull(m, 0)));
-  assert.deepEqual(f0.build.workshop.queue, ['mortar', 'light']);
-  assert.ok(Math.abs(f0.build.workshop.left - (RULES.buildTime.mortar - 3)) < 0.1);
-  assert.equal(f0.build.workshop.ready, 0);
-  assert.equal(decodeFull(wire(encodeFull(m, 1))).build.workshop.queue.length, 0, 'the other side sees its own queue only');
+  assert.deepEqual(f0.build.extWheeled.queue, ['mortar', 'light']);
+  assert.ok(Math.abs(f0.build.extWheeled.left - (RULES.buildTime.mortar - 3)) < 0.1);
+  assert.equal(f0.build.extWheeled.ready, 0);
+  assert.equal(decodeFull(wire(encodeFull(m, 1))).build.extWheeled.queue.length, 0, 'the other side sees its own queue only');
   assert.equal(decodeFull(wire(encodeFull(m, null))).build, null);
-  assert.deepEqual(decodeSnap(wire(encodeSnap(m, [], 0, 0))).build.workshop.queue, ['mortar', 'light']);
+  assert.deepEqual(decodeSnap(wire(encodeSnap(m, [], 0, 0))).build.extWheeled.queue, ['mortar', 'light']);
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
   const tuple = wire(encodeSnap(m, [], 0, null)).tanks.find((a) => a[0] === t.id);
@@ -214,8 +214,8 @@ test('buy panel helpers: counts per kind, the head\'s progress, a full queue and
   queueInfoInto({ queue: ['heavy', 'light', 'light'], left: RULES.buildTime.heavy / 4, ready: 1 }, out);
   assert.deepEqual([out.light, out.heavy, out.salvage, out.head], [2, 1, 0, 'heavy']);
   assert.ok(Math.abs(out.progress - 0.75) < 1e-9);
-  assert.equal(pendingOf({ hq: { queue: ['salvage'], left: 1, ready: 0 }, workshop: { queue: ['light'], left: 1, ready: 2 }, tankWorks: null }), 4, 'every queue');
-  assert.equal(pendingOf({ workshop: { queue: ['light'], left: 1, ready: ['light', 'buggy'] } }), 3, 'the match\'s own build state works too');
+  assert.equal(pendingOf({ hq: { queue: ['buggy'], left: 1, ready: 0 }, extWheeled: { queue: ['light'], left: 1, ready: 2 }, extTracked: null }), 4, 'every queue');
+  assert.equal(pendingOf({ extWheeled: { queue: ['light'], left: 1, ready: ['light', 'buggy'] } }), 3, 'the match\'s own build state works too');
   assert.equal(pendingOf(null), 0);
   const s = { state: '', fill: 0 };
   assert.equal(buyStateInto(1e6, 2, 'light', s, RULES.buildQueueMax).state, 'queue');

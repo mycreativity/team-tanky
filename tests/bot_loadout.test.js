@@ -60,7 +60,7 @@ function battle(level, seed, loadouts) {
   return { match, buys, refusedLoadout, drivers, events, firstGun };
 }
 
-test('maskOf: a buy outside the loadout, a Workshop with nothing to make there, an upgrade with no level-2 unit are masked; without a loadout as before', () => {
+test('maskOf: a buy outside the loadout and a wheeled extension with nothing to make there are masked, an upgrade always (#295); without a loadout as before', () => {
   const f = {
     now: 300, money: 5e6, owed: 0, hqHp: 1, own: {}, foe: {}, pending: 0, live: 2, combat: 2, fighting: 2, ws: null, turrets: 0, buggyAt: 0,
     placeAt: 0, upgradeAt: 0, placing: false, needsLevel2: true, noArtillery: false, artyReady: 0, mortars: 0, lynxes: 0, idleScouts: 0, strikeable: true,
@@ -70,19 +70,17 @@ test('maskOf: a buy outside the loadout, a Workshop with nothing to make there, 
   for (const [i, a] of ACTIONS.entries()) {
     if (BUY_KIND[a]) assert.equal(kept[i], free[i] && ['buggy', 'lynx', 'salvage'].includes(BUY_KIND[a]), a);
   }
-  // Which building makes what comes from kinds.js (main: the HQ makes the Lynx; base building #224: the Tank Works), never typed here.
+  // Which building makes what comes from kinds.js (#295: the wheeled or the tracked extension), never typed here.
   const at = (a) => ACTIONS.indexOf(a);
   assert.equal(free[at('place_workshop')], true);
   for (const kind of UNIT_KINDS.filter((k) => KINDS[k].level)) {
-    assert.equal(maskOf({ ...f, loadout: [kind] })[at('place_workshop')], KINDS[kind].buyAt === 'workshop', `place_workshop with only ${kind}`);
+    assert.equal(maskOf({ ...f, loadout: [kind] })[at('place_workshop')], KINDS[kind].buyAt === 'extWheeled', `place_workshop with only ${kind}`);
   }
   const ws = { built: 1, level: 1, upgrade: 0 };
-  assert.equal(maskOf({ ...f, ws, loadout: null })[at('upgrade_workshop')], true);
-  assert.equal(maskOf({ ...f, ws, loadout: ['heavy', 'light'] })[at('upgrade_workshop')], false, 'no level-2 unit in the loadout');
-  assert.equal(maskOf({ ...f, ws, loadout: ['artillery'] })[at('upgrade_workshop')], true);
+  for (const loadout of [null, ['heavy', 'light'], ['artillery']]) assert.equal(maskOf({ ...f, ws, loadout })[at('upgrade_workshop')], false, 'no building levels since #295');
 });
 
-test('maskOf and fallbackPolicy: the Scorpion alone with artillery off places no Workshop; without a model the bot buys within its loadout', () => {
+test('maskOf and fallbackPolicy: the Scorpion alone with artillery off places no wheeled extension; without a model the bot buys within its loadout', () => {
   const f = {
     now: 300, money: 5e6, owed: 0, hqHp: 1, own: {}, foe: {}, pending: 0, live: 0, combat: 0, fighting: 0, ws: null, turrets: 0, buggyAt: 0,
     placeAt: 0, upgradeAt: 0, placing: false, needsLevel2: true, noArtillery: false, artyReady: 0, mortars: 0, lynxes: 0, idleScouts: 0, strikeable: true,
@@ -96,12 +94,14 @@ test('maskOf and fallbackPolicy: the Scorpion alone with artillery off places no
   // No Jackal in the loadout: the first unit of it that it can buy; the facts come along with the mask through observe().
   const hl = { ...f, loadout: ['heavy', 'lynx'] }, mask = maskOf(hl);
   observe(hl, mask);
-  const first = ['buy_heavy', 'buy_lynx'].map((a) => ACTION[a]).find((i) => mask[i]); // which the facts let it buy depends on the buildings (main or #224)
+  const first = ['buy_heavy', 'buy_lynx'].map((a) => ACTION[a]).find((i) => mask[i]); // which the facts let it buy depends on the buildings
   assert.ok(first !== undefined || KINDS.lynx.buyAt !== 'hq', 'on main the HQ makes the Lynx');
   assert.equal(fallbackPolicy(mask), first ?? ACTION.wait);
-  // Only a unit made at the Workshop, none standing: it places the Workshop (main) or waits for what makes it (base building).
+  // Only a unit made at the wheeled extension, none standing: it places it; only one made at the tracked one: it waits (#298 adds that).
+  const wo = { ...f, loadout: ['light'] }, wm = maskOf(wo);
+  assert.equal(fallbackPolicy(wm, wo), ACTION.place_workshop);
   const ho = { ...f, loadout: ['heavy'] }, hm = maskOf(ho);
-  assert.equal(fallbackPolicy(hm, ho), hm[ACTION.buy_heavy] ? ACTION.buy_heavy : KINDS.heavy.buyAt === 'workshop' ? ACTION.place_workshop : ACTION.wait);
+  assert.equal(fallbackPolicy(hm, ho), hm[ACTION.buy_heavy] ? ACTION.buy_heavy : ACTION.wait);
   // Without a loadout it plays as before: a light or nothing.
   const none = { ...f, loadout: null }, nm = maskOf(none);
   assert.equal(fallbackPolicy(nm, none), nm[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait);

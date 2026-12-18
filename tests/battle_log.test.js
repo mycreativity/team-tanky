@@ -9,7 +9,7 @@ import { RULES } from '../src/sim/rules.js';
 
 const W = STRUCTURE_ID + 1;
 const HQ = [STRUCTURE_ID + 8, STRUCTURE_ID + 9];
-const structures = [{ id: HQ[0], side: 0, kind: 'hq' }, { id: HQ[1], side: 1, kind: 'hq' }, { id: W, side: 0, kind: 'workshop' }, { id: W + 1, side: 1, kind: 'gunTurret' }];
+const structures = [{ id: HQ[0], side: 0, kind: 'hq' }, { id: HQ[1], side: 1, kind: 'hq' }, { id: W, side: 0, kind: 'extWheeled' }, { id: W + 1, side: 1, kind: 'gunTurret' }];
 const kinds = { 7: 'heavy', 8: 'buggy' };
 const kindOf = (id) => kinds[id];
 const text = (e, side = 0, s = structures) => { const l = lineOf(e, side, s, kindOf); return l && `${l.actor} ${l.text}`; };
@@ -23,15 +23,15 @@ test('a unit destroyed: by whom, for either side', () => {
   assert.equal(text({ type: 'destroyed', id: 5, side: 1, kind: 'artillery', by: HQ[0] }), 'Your Hornet destroyed a Scorpion');
 });
 
-test('a building destroyed, finished, upgraded; a unit built', () => {
+test('a building destroyed, finished; a unit built; no upgrades since #295', () => {
   assert.equal(text({ type: 'destroyed', id: W + 1, side: 1, kind: 'gunTurret', by: 7 }), 'Your Bison destroyed a Badger');
-  assert.equal(text({ type: 'destroyed', id: W, side: 0, kind: 'workshop' }), 'Your Workshop was destroyed');
+  assert.equal(text({ type: 'destroyed', id: W, side: 0, kind: 'extWheeled' }), 'Your Wheeled extension was destroyed');
   assert.equal(text({ type: 'destroyed', id: HQ[1], side: 1, kind: 'hq' }), 'Enemy HQ was destroyed');
-  assert.equal(text({ type: 'destroyed', id: W + 1, side: 1, kind: 'gunTurret', by: W }), 'Your Workshop destroyed a Badger');
+  assert.equal(text({ type: 'destroyed', id: W + 1, side: 1, kind: 'gunTurret', by: W }), 'Your Wheeled extension destroyed a Badger');
   assert.equal(text({ type: 'destroyed', id: HQ[1], side: 1, kind: 'hq', by: HQ[0] }), 'Your Hornet destroyed an HQ');
-  assert.equal(text({ type: 'finished', id: W, side: 0, kind: 'workshop' }), 'Your Workshop is built');
+  assert.equal(text({ type: 'finished', id: W, side: 0, kind: 'extWheeled' }), 'Your Wheeled extension is built');
   assert.equal(text({ type: 'finished', id: W + 1, side: 1, kind: 'gunTurret' }), 'Enemy Badger is built');
-  assert.equal(text({ type: 'upgraded', id: W, side: 0, level: 2 }), 'Your Workshop is upgraded to level 2');
+  assert.equal(text({ type: 'upgraded', id: W, side: 0, level: 2 }), null, 'no building levels (#295)');
   assert.equal(text({ type: 'built', side: 0, kind: 'artillery', id: 3 }), 'You built a Scorpion');
   assert.equal(text({ type: 'built', side: 1, kind: 'light', id: 3 }), 'Enemy built a Jackal');
 });
@@ -44,12 +44,12 @@ test('fog and noise: no side, no line; events with no line say nothing', () => {
   assert.equal(m.lines.length, 0);
 });
 
-test('under attack: your HQ and Workshop only, one line per building per ATTACK_GAP', () => {
+test('under attack: your HQ and HQ extensions only, one line per building per ATTACK_GAP', () => {
   const m = createLogModel();
   const ctx = (now) => ({ side: 0, now, time: 60, structures });
   const hit = (id, damage = 5) => { const s = structures.find((k) => k.id === id); return { type: 'hit', id, side: s.side, kind: s.kind, damage }; };
   m.feed([hit(HQ[0]), hit(HQ[0]), hit(W), hit(W + 1), hit(HQ[1]), hit(W, 0)], ctx(0));
-  assert.deepEqual(m.lines.map((l) => `${l.actor} ${l.text}`), ['Your HQ is under attack', 'Your Workshop is under attack']);
+  assert.deepEqual(m.lines.map((l) => `${l.actor} ${l.text}`), ['Your HQ is under attack', 'Your Wheeled extension is under attack']);
   m.feed([hit(HQ[0])], ctx(ATTACK_GAP - 1));
   assert.equal(m.lines.length, 2, 'inside the gap');
   m.feed([hit(HQ[0])], ctx(ATTACK_GAP + 0.5));
@@ -59,7 +59,7 @@ test('under attack: your HQ and Workshop only, one line per building per ATTACK_
 
 test('expiry and the cap', () => {
   const m = createLogModel();
-  const fin = { type: 'finished', id: W, side: 0, kind: 'workshop' };
+  const fin = { type: 'finished', id: W, side: 0, kind: 'extWheeled' };
   m.feed([fin], { side: 0, now: 100, time: 0, structures });
   assert.equal(m.expire(100 + LINE_TTL - 0.1), false);
   assert.equal(m.expire(100 + LINE_TTL), true);
@@ -163,19 +163,19 @@ test('the log has no swipe and no tab: the Settings switch alone decides, read a
 
 // Issue #236 / #294: a building placed starts; the removed Mule and cable events have no line.
 test('placed events have lines; old Mule, job and cable events say nothing', () => {
-  assert.equal(text({ type: 'placed', id: W, side: 0, kind: 'workshop' }), 'Your Workshop is started');
+  assert.equal(text({ type: 'placed', id: W, side: 0, kind: 'extWheeled' }), 'Your Wheeled extension is started');
   assert.equal(text({ type: 'placed', id: W + 1, side: 1, kind: 'gunTurret' }), 'Enemy Badger is started');
   for (const type of ['jobWaits', 'jobEnded', 'cableCut', 'cableMended', 'cableLaid', 'muleUpgraded']) {
-    assert.equal(text({ type, id: 4, side: 0, kind: 'workshop', reason: 'money' }), null, type);
+    assert.equal(text({ type, id: 4, side: 0, kind: 'extWheeled', reason: 'money' }), null, type);
   }
 });
 
 test('a building that loses its power says so once', () => {
   const m = createLogModel();
-  const ctx = (powered, built = 1) => ({ side: 0, now: 1, time: 5, kindOf, structures: [{ id: W, side: 0, kind: 'workshop', built, powered }, { id: HQ[0], side: 0, kind: 'hq', built: 1, powered: true }, { id: W + 1, side: 1, kind: 'gunTurret', built: 1, powered: false }] });
+  const ctx = (powered, built = 1) => ({ side: 0, now: 1, time: 5, kindOf, structures: [{ id: W, side: 0, kind: 'extWheeled', built, powered }, { id: HQ[0], side: 0, kind: 'hq', built: 1, powered: true }, { id: W + 1, side: 1, kind: 'gunTurret', built: 1, powered: false }] });
   assert.equal(m.power(ctx(true)), false);
   assert.equal(m.power(ctx(false)), true);
-  assert.equal(`${m.lines.at(-1).actor} ${m.lines.at(-1).text}`, 'Your Workshop has no power');
+  assert.equal(`${m.lines.at(-1).actor} ${m.lines.at(-1).text}`, 'Your Wheeled extension has no power');
   assert.equal(m.power(ctx(false)), false, 'not again while it stays off');
   assert.equal(m.power(ctx(true)), false);
   assert.equal(m.power(ctx(false)), true, 'again after it came back');

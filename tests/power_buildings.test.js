@@ -1,5 +1,6 @@
-// The Tank Works and the Plant (#240; tools/blender/kit/power_buildings.py) as the power task will load them: three levels inside their limits, the
-// nodes that move or go dark, the flag with the player's sticker, one mask for the three levels, and what the game shows per state (power_look.js).
+// The Plant (#240; tools/blender/kit/power_buildings.py) as the game loads it: three levels inside their limits, the nodes that move or go
+// dark, the flag with the player's sticker, one mask for the three levels, and what the game shows per state (power_look.js). The Tank Works
+// went in #295 (model_files.js RETIRED); the HQ extensions that took its lamp and chimney are checked in the lamp test (POWER_MODELS).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -8,13 +9,12 @@ import { CRANE, LAMP, POWER_MODELS, craneAt, lampPulse, powerLook, worldOf } fro
 import { FX_PRESET, K, createFx, emitChimney, setThin, stepFx } from '../src/render/combat_fx.js';
 import { nodeTriangles, readGlb, readMask } from './helpers/glb.js';
 
-const LIMITS = { tank_works: [7000, 2500, 1000], plant: [6000, 2500, 900] };
-const STILL = { tank_works: ['base', 'lights', 'flag', 'door_build', 'door_repair', 'crane_bridge', 'crane_trolley'], plant: ['base', 'lights', 'flag'] };
-const FOOT = { tank_works: [7, 6], plant: [5, 5] };
+const LIMITS = { plant: [6000, 2500, 900] };
+const STILL = { plant: ['base', 'lights', 'flag'] };
+const FOOT = { plant: [5, 5] };
 const name = (id, lod) => modelName(BUILDINGS, id, lod);
 const nodes = (n) => readGlb(n).json.nodes.filter((x) => x.mesh !== undefined);
 const all = (n) => nodes(n).flatMap((x) => nodeTriangles(n, x.name));
-const origin = (n, node) => nodes(n).find((x) => x.name === node).translation ?? [0, 0, 0];
 
 for (const id of Object.keys(LIMITS)) {
   test(`${id}: lod1, lod2 and lod3 inside their triangles, each lighter than the one before`, () => {
@@ -71,10 +71,6 @@ for (const id of Object.keys(LIMITS)) {
   });
 }
 
-test('the Tank Works\' doors hang where the Workshop\'s do', () => {
-  for (const door of ['door_build', 'door_repair']) origin(name('tank_works', 1), door).forEach((v, k) => assert.ok(Math.abs(v - origin(name('workshop', 1), door)[k]) < 0.11, `${door} ${k}`));
-});
-
 test('the crane stays on its runway, stops without power, and starts and ends every trip slowly', () => {
   let last = craneAt(0), fastest = 0;
   for (let t = 0.05; t < 120; t += 0.05) {
@@ -86,16 +82,18 @@ test('the crane stays on its runway, stops without power, and starts and ends ev
   assert.ok(fastest < CRANE.speed * 1.6, `${fastest} m/s`);
 });
 
-test('what a power building shows: a Plant works only while it feeds a building, a Tank Works while it has power; never rising or as a ruin', () => {
+test('what a power building shows: a Plant works only while it feeds a building, an HQ extension while it has power; never rising or as a ruin', () => {
   const off = { works: false, lights: false, flag: true, drop: 0 }, on = { ...off, works: true, lights: true };
   assert.deepEqual(powerLook('plant', { built: 1, feeds: 2 }), on);
   assert.deepEqual(powerLook('plant', { built: 1, feeds: 0 }), off, 'it feeds nobody');
   assert.deepEqual(powerLook('plant', { built: 1 }), off, 'nothing known: not at work');
   assert.deepEqual(powerLook('plant', { built: 0.9, feeds: 1 }), off);
-  assert.deepEqual(powerLook('tank_works', { built: 1, powered: true }), on);
-  assert.deepEqual(powerLook('tank_works', { built: 1, powered: false }), off);
-  assert.deepEqual(powerLook('tank_works', { built: 0.4, powered: true }), off);
-  for (const id of ['plant', 'tank_works']) {
+  for (const id of ['ext_wheeled', 'ext_tracked']) {
+    assert.deepEqual(powerLook(id, { built: 1, powered: true }), on);
+    assert.deepEqual(powerLook(id, { built: 1, powered: false }), off);
+    assert.deepEqual(powerLook(id, { built: 0.4, powered: true }), off);
+  }
+  for (const id of ['plant', 'ext_wheeled', 'ext_tracked']) {
     const ruin = powerLook(id, { built: 1, ruin: true, powered: true, feeds: 3 });
     assert.deepEqual([ruin.works, ruin.lights, ruin.flag], [false, false, false]);
     assert.ok(ruin.drop > 0);
@@ -120,7 +118,7 @@ test('worldOf: u along the heading, v to its right, y over the floor', () => {
   for (const [k, v] of Object.entries({ x: 9, y: 8, z: 22 })) assert.ok(Math.abs(p[k] - v) < 1e-9, k);
 });
 
-test('a chimney: six Plants and six Tank Works at once stay inside the lane on every preset, the steam rises well over the rim and drifts with the wind', () => {
+test('a chimney: six Plants and six HQ extensions at once stay inside the lane on every preset, the steam rises well over the rim and drifts with the wind', () => {
   const rng = (s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   for (const preset of Object.values(FX_PRESET)) {
     const fx = createFx({ scale: preset.scale }), rand = rng(7), lane = fx.matte.lanes.chimney;

@@ -9,12 +9,13 @@ import { incomeAt, incomeRate, canAfford, STEPS_PER_SECOND } from '../src/sim/mo
 import { duelResult } from '../src/sim/result.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buyOut, stepUntil } from './helpers/queue.js';
-import { beside, giveBuilding, hqMatch, hqOf } from './helpers/hq.js';
+import { giveBuilding, hqMatch, hqOf } from './helpers/hq.js';
+import { extensionSpot } from '../src/sim/structures.js';
 
 const BIG = { kind: 'capture', x: 240, z: 141, r: 12.5 };
 const single = fixtureLevel({ sites: [BIG] });
-// #294: the HQ makes no unit; a Workshop beside each HQ sells the Jackals these tests buy.
-const shop = (m, side) => { const p = beside(hqOf(m, side), 0, side ? -30 : 30); return giveBuilding(m, side, 'workshop', p.x, p.z); };
+// #294: the HQ makes no unit; the wheeled extension on each HQ (#295) sells the Jackals these tests buy.
+const shop = (m, side) => { const p = extensionSpot(hqOf(m, side), 'extWheeled'); return giveBuilding(m, side, 'extWheeled', p.x, p.z, p.dir); };
 const duel = (level) => { const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); shop(m, 0); shop(m, 1); return m; };
 
 test('income starts at RULES.income (2500, owner 8 December 2026) a second for both sides; prices are x1000 (issue #32)', () => {
@@ -107,7 +108,7 @@ test('a buy takes the money, queues, and the tank appears at the spawn spot in f
   const t = m.tanks.at(-1);
   assert.ok(t.id >= id); assert.equal(t.side, 0); assert.equal(t.kind, 'light'); assert.equal(t.hp, RULES.light.hp);
   assert.equal(t.path, null); assert.equal(t.target, null);
-  const hq = m.structures.find((k) => k.side === 0 && k.kind === 'workshop'), out = [];
+  const hq = m.structures.find((k) => k.side === 0 && k.kind === 'extWheeled'), out = [];
   stepUntil(m, () => { out.push(...drainEvents(m)); return !t.exit; }, 20); // it drives out of the bay
   const d = Math.hypot(t.x - hq.x, t.z - hq.z);
   assert.ok(d >= 10 + RULES.light.bodyRadius && d <= 30, `spawned ${d.toFixed(1)} m from the building`);
@@ -121,7 +122,7 @@ test('a buy takes the money, queues, and the tank appears at the spawn spot in f
   assert.ok(Math.hypot(u.x - t.x, u.z - t.z) >= RULES.light.bodyRadius + RULES.light.bodyRadius);
 });
 
-test('without a finished Workshop nothing is for sale (#294: the HQ makes no unit)', () => {
+test('without a finished HQ extension nothing is for sale (#294: the HQ makes no unit)', () => {
   const m = hqMatch(single, buildNavGrid(single), { mode: 'duel', seed: 1 });
   m.money[0] = 1e7;
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'locked' });
@@ -136,7 +137,7 @@ test('refusals: money, cap, a full queue; nothing changes', () => {
   const m = duel(single);
   drainEvents(m);
   m.money[0] = RULES.cost.light - 1;
-  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'locked' }, 'no Bison without a Tank Works');
+  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'locked' }, 'no Bison without the tracked extension');
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'money' });
   m.money[0]++;
   assert.ok(orderBuy(m, 0, 'light').ok);

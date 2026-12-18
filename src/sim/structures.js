@@ -133,7 +133,7 @@ export function extensionSpot(hq, kind) {
 function extensionReserves(match, side, structures) {
   const hq = structures.find((s) => s.side === side && s.kind === 'hq' && !s.ruin);
   if (!hq) return [];
-  return EXTENSIONS.filter((k) => !structures.some((s) => s.side === side && s.kind === k && !s.ruin)).map((k) => {
+  return EXTENSIONS.filter((k) => STRUCTURES[k] && !structures.some((s) => s.side === side && s.kind === k && !s.ruin)).map((k) => {
     const at = extensionSpot(hq, k);
     return { ...footprint(match.level, k, at.x, at.z, at.dir), kind: k, side, ruin: false };
   });

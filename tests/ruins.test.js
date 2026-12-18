@@ -2,14 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUILDINGS, RUINS, hasLod3, hasRuin, modelName, ruinMaskName, ruinName } from '../src/render/model_files.js';
+import { BUILDINGS, RETIRED, RUINS, hasLod3, hasRuin, modelName, ruinMaskName, ruinName } from '../src/render/model_files.js';
 import { FALL, createFalls, ownRuin } from '../src/render/ruin_fall.js';
 import { COLLAPSE, FX_PRESET, createFx, emitCollapse, setThin, stepFx } from '../src/render/combat_fx.js';
 import { INTERP_DELAY } from '../src/net/interp.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { nodeTriangles, readGlb, readMask } from './helpers/glb.js';
 
-const HALF = { tank_works: [7, 6], plant: [5, 5], repair_bay: [6, 5], turret_gun: [2, 2], turret_rocket: [2, 2], base_hq: [6, 8], workshop: [7, 6] };
+const HALF = { plant: [5, 5], turret_gun: [2, 2], turret_rocket: [2, 2], base_hq: [6, 8], ext_wheeled: [5, 4], ext_tracked: [5, 4] };
 const turret = (id) => id.startsWith('turret_'); // small: the head lies on its drum, so less low than a building, and a far model with less to leave out
 const standing = (id, lod) => all(modelName(BUILDINGS, id, lod === 3 && !hasLod3(BUILDINGS, id) ? 2 : lod)); // without an lod3, lod2 is the far model
 const nodes = (n) => readGlb(n).json.nodes.filter((x) => x.mesh !== undefined).map((x) => x.name);
@@ -21,7 +21,7 @@ const standingTop = (id) => { const n = modelName(BUILDINGS, id, 1); return Math
 
 test('the kit names the same ruins as the game', () => {
   const kit = readFileSync(new URL('../tools/blender/kit/model_files.py', import.meta.url), 'utf8').match(/^RUINS = \(([^)]*)\)/m)[1];
-  assert.deepEqual([...kit.matchAll(/"(\w+)"/g)].map((m) => m[1]), [...RUINS]);
+  assert.deepEqual([...kit.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort(), [...RUINS, ...RETIRED[BUILDINGS]].sort()); // #295: the retired ones stay in the kit
 });
 
 /** The highest point of the triangles over each cell of CELL metres: h(x, z). */
@@ -134,7 +134,7 @@ test('a ruin found later, remembered under the fog or after a reconnect: no burs
 });
 
 test('a building without a ruin model, or whose model is not here yet, keeps the burnt one', () => {
-  assert.deepEqual(['plant', 'tank_works', 'workshop', 'base_hq', 'turret_gun', 'house'].map((id) => ownRuin(id)), [true, true, true, true, true, false]);
+  assert.deepEqual(['plant', 'ext_wheeled', 'ext_tracked', 'base_hq', 'turret_gun', 'house', 'workshop'].map((id) => ownRuin(id)), [true, true, true, true, true, false, false]);
   assert.equal(ownRuin('plant', false), false);
   assert.equal(hasRuin('house'), false);
 });

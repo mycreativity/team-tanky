@@ -85,11 +85,11 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   const mantis = Object.fromEntries(numbersOf('airdefence').map((r) => [r.id, r.value]));
   assert.deepEqual([mantis.damage, mantis.range], ['none on the ground', '60 m, in the air'], 'the Mantis (#246) shows no ground damage and its air circle');
   assert.deepEqual(numbersOf('howitzer').map((r) => r.value)[2], '30\u201395 m', 'the Heron (#179): its range from the rules');
-  assert.equal(buildingLine({ kind: 'heavy' }), 'Tank Works \u00b7 250K \u00b7 15 s');
-  assert.equal(buildingLine({ kind: 'artillery' }), 'Workshop level 2 \u00b7 450K \u00b7 20 s');
-  assert.equal(buildingLine({ kind: 'breaker' }), 'Coming soon: needs Tank Works level 2 \u00b7 400K \u00b7 22 s', 'the Rhino (#180), until #249');
-  assert.equal(buildingLine({ kind: 'howitzer' }), 'Tank Works \u00b7 200K \u00b7 14 s', 'the Heron (#179)');
-  assert.equal(buildingLine({ kind: 'mantis', level: 'heavy', buyAt: 'workshop', cost: 250000 }), 'Workshop level 2 \u00b7 250K');
+  assert.equal(buildingLine({ kind: 'heavy' }), 'Tracked extension \u00b7 250K \u00b7 15 s');
+  assert.equal(buildingLine({ kind: 'artillery' }), 'Wheeled extension \u00b7 450K \u00b7 20 s');
+  assert.equal(buildingLine({ kind: 'breaker' }), 'Tracked extension \u00b7 400K \u00b7 22 s', 'the Rhino (#180), buyable at once since #295');
+  assert.equal(buildingLine({ kind: 'howitzer' }), 'Tracked extension \u00b7 200K \u00b7 14 s', 'the Heron (#179)');
+  assert.equal(buildingLine({ kind: 'mantis', level: 'heavy', buyAt: 'extTracked', cost: 250000 }), 'Tracked extension \u00b7 250K', 'a made-up unit: its building, no level');
 });
 
 test('a changed number in RULES shows on the page without another change', () => {
@@ -104,7 +104,7 @@ test('a changed number in RULES shows on the page without another change', () =>
     assert.equal(V(s, 'buggy').numbers.find((r) => r.id === 'sight').value, '90 m');
   });
   withRule('breaker.hp', 800, () => assert.equal(V(s, 'mortar').numbers[0].bar, Math.round((70 / 800) * 1000) / 1000, 'the best unit moved: every bar follows'));
-  withRule('cost.heavy', 300000, () => assert.equal(V(s, 'heavy').building, 'Tank Works \u00b7 300K \u00b7 15 s'));
+  withRule('cost.heavy', 300000, () => assert.equal(V(s, 'heavy').building, 'Tracked extension \u00b7 300K \u00b7 15 s'));
   withRule('artillery.minRange', 45, () => assert.match(V(s, 'artillery', 'field').field[2].text, /closer than 45 m/));
   assert.equal(V(s, 'heavy').numbers[2].value, '55 m', 'and back');
 });

@@ -150,8 +150,6 @@ export function optionButtons(units, defs = OPTION_DEFS) {
 
 /** Per option id: [icon, word] and, for a toggle that reads otherwise when on, [icon, word] when on (src/ui/icons.js). */
 export const OPTION_LOOK = {
-  upgrade: ['upgrade', 'Upgrade'],
-  rack: ['rack', 'Rack'],
   deploy: ['deploy', 'Deploy', 'fold', 'Fold'],
   buyAir: ['unit', 'Dragonfly'], // the trial has no helicopter icon (icons.js is generated): the generic unit
   home: [null, 'Return'],

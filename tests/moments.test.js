@@ -130,7 +130,7 @@ test('issue #169: an own unit ranking up raises the rank-up line with its name; 
   const rank = { type: 'rank', id: 7, side: 0, kind: 'light', serial: 14, rank: 2 };
   assert.deepEqual(workshopNews([rank], 0), { line: 'rankUp', name: 'Jackal #14 reached rank 2' });
   assert.equal(workshopNews([rank], 1), null);
-  assert.equal(workshopNews([rank, { type: 'finished', side: 0, kind: 'workshop' }], 0), 'workshopReady', 'Workshop news first');
+  assert.equal(workshopNews([rank, { type: 'finished', side: 0, kind: 'extWheeled' }], 0), 'extWheeledReady', 'extension news first');
   const m = createMoments();
   m.update(10, 0, null);
   let s = m.update(11, 0, null, false, null, workshopNews([rank], 0));
@@ -142,9 +142,12 @@ test('issue #169: an own unit ranking up raises the rank-up line with its name; 
   assert.equal(s.seq, seq + 1);
 });
 
-test('the Tank Works says when it stands', () => {
-  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'tankWorks' }], 0), 'tankWorksReady');
-  assert.equal(workshopNews([{ type: 'finished', side: 1, kind: 'tankWorks' }], 0), null);
+test('each HQ extension says when it stands (#295)', () => {
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extTracked' }], 0), 'extTrackedReady');
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'extWheeled' }], 0), 'extWheeledReady');
+  assert.equal(workshopNews([{ type: 'finished', side: 1, kind: 'extTracked' }], 0), null);
+  assert.equal(TEXTS.lines.extWheeledReady, 'Wheeled extension ready');
+  assert.equal(TEXTS.lines.extTrackedReady, 'Tracked extension ready');
 });
 
 // ---- #280, J08f: an attack outside the view
@@ -181,7 +184,7 @@ test('the gap is per building: two buildings give an alert each, the same one ag
 });
 
 test('ownAttacks: only damaging hits on own buildings, none in view, one per building', () => {
-  const ev = [hit(1, 'plant'), hit(1, 'plant'), hit(2, 'hq', { side: 1 }), hit(3, 'workshop', { damage: 0 }), { type: 'hit', id: 5, side: 0, damage: 9 }, hit(6, 'workshop')];
+  const ev = [hit(1, 'plant'), hit(1, 'plant'), hit(2, 'hq', { side: 1 }), hit(3, 'extWheeled', { damage: 0 }), { type: 'hit', id: 5, side: 0, damage: 9 }, hit(6, 'extTracked')];
   assert.deepEqual(ownAttacks(ev, 0, []).map((a) => a.id - STRUCTURE_ID), [1, 6]);
   assert.deepEqual(ownAttacks(ev, 0, [], (x) => x === 11).map((a) => a.id - STRUCTURE_ID), [6], 'the one in view is dropped');
   assert.equal(ownAttacks([hit(7, 'hq')], 0, [])[0].hq, true);
@@ -195,7 +198,7 @@ test('a new match forgets the alerts', () => {
   assert.equal(m.update(1, 0, null, false, null, null, ownAttacks([hit(1, 'plant')], 0, [])).fired, true);
 });
 
-test('the Workshop upgrade names what it opens', () => {
-  assert.match(TEXTS.lines.workshopUpgraded, /Mantis/);
+test('no upgrade news (#295) and no news of the removed Mule economy', () => {
+  assert.equal(TEXTS.lines.workshopUpgraded, undefined);
   assert.ok(!/Mule|cable|repair|job/i.test(JSON.stringify(TEXTS)), 'no news of the removed Mule economy (#294)');
 });

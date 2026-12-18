@@ -42,9 +42,9 @@ function spot(m, t) {
   return s;
 }
 
-test('the kind: Kestrel, a light unarmed truck from the Workshop at level 2, at most two a side; RULES.uav as the spec', () => {
+test('the kind: Kestrel, a light unarmed truck from the wheeled extension (#295), at most two a side; RULES.uav as the spec', () => {
   const k = KINDS.uav;
-  assert.deepEqual([k.buyAt, k.needLevel, k.max, k.gun, k.weapon, k.armour], ['workshop', 2, 2, null, 'drone', 'light']);
+  assert.deepEqual([k.buyAt, k.needLevel, k.max, k.gun, k.weapon, k.armour], ['extWheeled', undefined, 2, null, 'drone', 'light']);
   assert.ok(hasDrones('uav') && !hasDrones('artillery'));
   const r = RULES.uav;
   assert.deepEqual([r.hp, r.drones, r.startDrones, r.makeTime, r.inAir, r.watchRange, r.watchSpeed, r.hoverTime, r.droneSight, r.strikeRange, r.strikeSpeed, r.diveTime, r.diveReach, r.loiterTime, r.strikeDamage, RULES.cost.uav, RULES.buildTime.uav, RULES.vision.uav],

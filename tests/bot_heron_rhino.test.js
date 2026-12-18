@@ -16,12 +16,12 @@ const level = fixtureLevel();
 
 const BOT = 1;
 
-/** A duel on the fixture: side 1 (the bot) with its HQ, a Workshop and a Tank Works, `money`, and `tanks`; side 0 idle with what `foe` gives it. */
-function setup({ money = 2e6, tanks = [], foe = () => {}, works = 1 } = {}) {
+/** A duel on the fixture: side 1 (the bot) with its HQ and both HQ extensions (#295), `money`, and `tanks`; side 0 idle with what `foe` gives it. */
+function setup({ money = 2e6, tanks = [], foe = () => {} } = {}) {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3 }); // a grid of its own: buildings block cells in it
   m.tanks = [];
   giveWorkshop(m, BOT);
-  giveTankWorks(m, BOT).level = works;
+  giveTankWorks(m, BOT);
   m.money = [0, money];
   for (const t of tanks) m.tanks.push(createTank({ id: m.nextId++, side: BOT, heading: Math.PI, ...t }));
   foe(m);
@@ -57,16 +57,15 @@ test('it buys one Heron when it has seen two enemy turrets and owns a Hare; not 
   assert.equal(bought(run(quiet, 60), 'howitzer'), 0, 'no turret seen');
 });
 
-test('the Rhino: only with the Tank Works at level 2, after minute 8, with four other fighting units, saving from 200K', () => {
+test('the Rhino: with the tracked extension (no level since #295), after minute 8, with four other fighting units, saving from 200K', () => {
   const army = [0, 1, 2, 3].map((i) => ({ kind: 'light', x: 340, z: 130 + 6 * i }));
-  const rich = setup({ tanks: army, works: 2 });
+  const rich = setup({ tanks: army });
   const n = bought(run(rich, 40, { from: 500 }), 'breaker');
   assert.equal(n, 2, 'two Rhinos, the most a side may have (deterministic: seed 5)');
-  assert.equal(bought(run(setup({ tanks: army, works: 1 }), 40, { from: 500 }), 'breaker'), 0, 'Tank Works level 1: not before #249');
-  assert.equal(bought(run(setup({ tanks: army, works: 2 }), 40, { from: 100 }), 'breaker'), 0, 'too early');
-  assert.equal(bought(run(setup({ tanks: army.slice(0, 2), works: 2 }), 40, { from: 500 }), 'breaker'), 0, 'no escort');
-  assert.equal(bought(run(setup({ tanks: army, works: 2, money: 150000 }), 40, { from: 500 }), 'breaker'), 0, 'too little money to start saving');
-  const poor = setup({ tanks: army, works: 2, money: 350000 }); // no income here: it saves (its base rules still build), then 500K in hand pays the Rhino
+  assert.equal(bought(run(setup({ tanks: army }), 40, { from: 100 }), 'breaker'), 0, 'too early');
+  assert.equal(bought(run(setup({ tanks: army.slice(0, 2) }), 40, { from: 500 }), 'breaker'), 0, 'no escort');
+  assert.equal(bought(run(setup({ tanks: army, money: 150000 }), 40, { from: 500 }), 'breaker'), 0, 'too little money to start saving');
+  const poor = setup({ tanks: army, money: 250000 }); // no income here: it saves (its base rules still build), then 500K in hand pays the Rhino
   const saving = run(poor, 30, { from: 500 });
   assert.deepEqual(saving.filter((e) => e.type === 'queued' && e.side === BOT && e.kind !== 'salvage').map((e) => e.kind), [], 'while it saves for the Rhino it buys no other unit');
   poor.money[BOT] = 500000;
