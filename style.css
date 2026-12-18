@@ -1847,3 +1847,5 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
 html.blackout-hit #match-hud { animation: blackout-hud 0.7s steps(1, end) 1; }
 @keyframes blackout-hud { 0% { opacity: 1; } 20% { opacity: 0.3; } 40% { opacity: 1; } 55% { opacity: 0.5; } 70% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #controls .blackout-veil, html.blackout-hit #match-hud { animation: none; } }
+#controls .blackout-button .blackout-bar { width: 44px; height: 3px; background: var(--blackout-halo); }
+#controls .blackout-button .blackout-bar > span { display: block; height: 100%; width: 100%; background: var(--blackout); }
