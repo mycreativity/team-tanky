@@ -170,3 +170,10 @@ test('issue #236: an own cut cable is news; the enemy\'s is not; a cable job tha
   const w = workshopNews([{ type: 'jobWaits', id: 4, side: 0, kind: 'cable', reason: 'money' }], 0);
   assert.equal(TEXTS.lines[w.line].replace('{name}', w.name), 'Mule waits for money: cable');
 });
+
+test('issue #242: a repair bay finished and a Mule upgraded are news for their side', () => {
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'repairBay' }], 0), 'repairBayReady');
+  assert.equal(workshopNews([{ type: 'muleUpgraded', side: 0, id: 4 }], 0), 'muleUpgraded');
+  assert.equal(workshopNews([{ type: 'muleUpgraded', side: 1, id: 4 }], 0), null);
+  assert.match(TEXTS.lines.workshopUpgraded, /Mantis/);
+});

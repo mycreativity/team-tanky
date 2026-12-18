@@ -44,12 +44,14 @@ export const TEXTS = {
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
     workshopReady: 'Workshop ready',
     tankWorksReady: 'Tank Works ready',
+    repairBayReady: 'Repair bay ready: send hurt units to it', // issue #242
+    muleUpgraded: 'Mule upgraded: it can build turrets', // issue #242 ('muleUpgraded')
     jobBlocked: '{name} not built, money back', // issue #233: a Mule found the place blocked ('jobEnded')
     jobMoney: 'Mule waits for money: {name}', // and one that cannot pay its building yet ('jobWaits')
     jobPower: 'Mule waits for power: {name}', // issue #234: a Plant that gives it is still rising ('jobWaits')
     jobNoPower: 'No power for it, money back: {name}', // and one no Plant gives it ('jobEnded')
     cableCut: 'Your cable was cut: tap it to mend',
-    workshopUpgraded: 'Workshop upgraded: Scorpion ready',
+    workshopUpgraded: 'Workshop upgraded: Scorpion and Mantis ready',
     rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
     hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // story 11: the match goes on while a Workshop or a Tank Works stands
     hqLostOwn: 'Your HQ is destroyed: defend what is left',
@@ -83,7 +85,7 @@ export function rankName(e) {
 }
 
 const jobName = (kind) => (kind === 'cable' ? 'cable' : structureName(kind));
-const READY = { workshop: 'workshopReady', tankWorks: 'tankWorksReady' };
+const READY = { workshop: 'workshopReady', tankWorks: 'tankWorksReady', repairBay: 'repairBayReady' };
 
 /** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else {line: 'jobBlocked' | 'jobMoney', name} for a Mule's job that ended or waits (issue #233), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
 export function workshopNews(events, side) {
@@ -95,6 +97,7 @@ export function workshopNews(events, side) {
     if (e.type === 'cableCut') news = 'cableCut'; // issue #236
     if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
     if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
+    if (e.type === 'muleUpgraded') news = 'muleUpgraded'; // issue #242
     if (e.type === 'jobEnded' && (e.reason === 'blocked' || e.reason === 'unreachable')) news = { line: 'jobBlocked', name: jobName(e.kind) };
     if (e.type === 'jobEnded' && e.reason === 'power') news = { line: 'jobNoPower', name: jobName(e.kind) };
     if (e.type === 'jobWaits' && e.reason === 'power' && !news) news = { line: 'jobPower', name: jobName(e.kind) };

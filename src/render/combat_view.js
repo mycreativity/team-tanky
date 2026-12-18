@@ -455,6 +455,9 @@ export function createCombatView(stage, level, opts = {}) {
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
           else emitBlast(fx, lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
+        case 'intercept': // a Mantis rocket arrives (issue #246): the burst in the air (the shell it downed is gone from the next snapshot)
+          emitBlast(fx, e.hit ? 'air' : 'airMiss', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random);
+          break;
         case 'wreckMoved': // pushed aside (#257)
           emitScrape(fx, e.x, e.z, 2.9, groundAt(e.x, e.z), Math.random);
           break;
