@@ -1,10 +1,11 @@
 /* The rewards (J10a to d; #281), a dialog over the hangar (#305). Sizes are those of art/brand-v2/screens/J10a.jpg, J10c.jpg and J10d.jpg at 844 x 390 (the pictures are 2 x). */
 .rewards .j-safe > * { position: absolute; }
-.rw-parts { top: 4px; right: max(8px, calc(10px - var(--safe-r))); }
-.rw-parts .parts-plate { min-width: 128px; }
+/* exactly on the hangar's own parts plate (the player block: top right, the plate left of the 284 px profile plate and its strap), so it reads as one plate counting up */
+.rw-count { top: 0; right: 0; height: 75px; display: flex; align-items: center; padding-right: 292px; }
+.rw-count .parts-plate { height: 52px; min-width: 128px; }
 
 .rewards { position: absolute; inset: 0; }
-.rw-backdrop { position: absolute; inset: 0; background: rgba(8, 11, 14, 0.5); }
+.rw-backdrop { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); } /* as the sheets' */
 .rw-close { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; background-size: contain; }
 .rw-close .j-icon svg { width: 20px; height: 20px; }
 /* J10a and J10b */
@@ -30,7 +31,7 @@
 .rw-buttons .plate { --plate-h: 55px; }
 .rw-buttons .plate-label { font-size: 21px; letter-spacing: 0.04em; }
 .rw-buttons .plate-face { gap: 12px; padding-top: 2px; }
-.rewards:is([data-step="rank"], [data-step="units"]) .rw-parts { display: none; }
+.rewards:is([data-step="rank"], [data-step="units"]) .rw-count { display: none; }
 .rw-earned .rw-buttons .plate-yellow { width: 231px; }
 .rw-buttons .plate.is-off .plate-art { filter: grayscale(0.85) brightness(0.62); }
 .rw-buttons .plate.is-off .plate-face { color: var(--j-dim); text-shadow: var(--j-words-steel); }

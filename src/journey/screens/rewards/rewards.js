@@ -58,7 +58,7 @@ export default {
     const pane = h('div', { class: 'rw-pane' });
     // a tap beside the panel: skips the count, then closes (on J10a/b only; J10c and J10d have their buttons)
     const backdrop = h('div', { class: 'rw-backdrop', onclick: () => { if (step() === 'count' && !counted) done(); else if (step() === 'count') next(); else if (step() === 'done') finish(); } });
-    el.append(backdrop, h('div', { class: 'j-safe' }, h('div', { class: 'rw-parts' }, parts), earned, pane));
+    el.append(backdrop, h('div', { class: 'j-safe' }, h('div', { class: 'rw-count' }, parts), earned, pane));
 
     const setBar = (to) => { old.style.transform = `scaleX(${v.bar.from})`; fresh.style.left = `${v.bar.from * 100}%`; fresh.style.transform = `scaleX(${Math.max(0, to - v.bar.from) / Math.max(1e-6, 1 - v.bar.from)})`; };
     const step = () => steps[at];
