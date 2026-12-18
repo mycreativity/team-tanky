@@ -47,6 +47,7 @@
 //                                         opens it) when it is not for sale yet or is given by a rank; 'owned' (with `player`): asked twice,
 //                                         the first one bought it; 'unknown'. Price check and payment are one step: never twice, never below 0
 //   {type: 'catalog', catalog}         the ranks, prices or rates changed in /admin (the welcome has it too)
+//   {type: 'rules', rules}             the battle rules {version, diff} were published in /admin (#277; the welcome has them too)
 // Result.rewards (#270) {rp: {result, score}, parts, damage, before: {rp, rank, parts}, after: {rp, rank, parts}, ranks: [id] passed,
 //        units, stickers, camos: [id] new}. The units are the player's at once and are not put in the loadout.
 // Any ask can also end with 'no-player' (make one first), 'bad' (malformed: a wrong type, or a field that ask does not have, so nobody

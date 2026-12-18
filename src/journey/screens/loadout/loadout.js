@@ -2,12 +2,13 @@
 // the rack below with the Mule (always there) and six places that look like lit steel bays, so they never look like the list.
 // model.js says what is drawn and what a tap does; this file draws it and calls actions.setLoadout (saved at once: the store shows the new row
 // before the answer and puts the old one back with a toast on an error). The three lists are one scroller over three panels, so they scroll
-// together and the heads and the rack stay. The detail page is #277: until it exists `unit` is a stand-in with a back button.
+// together and the heads and the rack stay. The detail page is #277 (screens/unit).
 
 import { h, plate, iconButton, partsPlate, unitTile, place, panel, levelBars } from '../../ui/index.js';
 import { isKind } from '../../../sim/kinds.js';
 import { TURNTABLE_KEY } from '../hangar/model.js';
 import { view, tap, unitTable, SAY } from './model.js';
+import { takePlace } from './ask.js';
 
 const HOLD_MS = 500; // holding a tile opens the detail page
 const MOVED = 8; // px: a finger that moved this far is a scroll, not a hold
@@ -46,7 +47,7 @@ export default {
       const r = tap(state, local, what, table);
       if (!r) return;
       if (r.say) { toast(SAY[r.say]); return; }
-      if (r.open) { router.open(r.open.route, r.open.params); return; }
+      if (r.open) { router.open(r.open.route, { ...r.open.params, ...(params.units && { units: params.units }) }); return; } // made-up units go along (debug states)
       if (r.local) local = r.local;
       if (r.loadout) {
         const placed = what.unit ?? null;
@@ -123,7 +124,7 @@ export default {
     return {
       el,
       mount() { resize?.observe(board); fit(); draw(store.get()); },
-      refresh(state) { fit(); draw(state); },
+      refresh(state) { const k = takePlace(); if (k) local = { chosen: null, pending: k }; fit(); draw(state); }, // the unit page asked for a place (J04m)
       back() { if (local.pending) { local = { ...local, pending: null }; draw(store.get()); return true; } return false; },
       unmount() { stop(); resize?.disconnect(); for (const f of off.splice(0)) f(); },
     };

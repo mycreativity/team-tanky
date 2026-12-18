@@ -6,6 +6,7 @@
 // &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.tankyJourney.
 
 import { createStore, followLink } from './store.js';
+import { followRules } from './rules.js';
 import { createLink } from './link.js';
 import { createTrip } from './trip.js';
 import { createActions } from './actions.js';
@@ -156,6 +157,7 @@ async function boot() {
   link = made ? (await import('./debug/fake_link.js')).createFakeLink(made.answers) : createLink({ url: gameSocketUrl(location), storage });
   if (!made) { // before anything else is waited for: the welcome must find its listeners
     followLink(store, link);
+    followRules(store, link); // #277: the published rules in the hangar too
     link.on('restart', () => renew(false));
     link.on('outdated', () => renew(true));
   }
