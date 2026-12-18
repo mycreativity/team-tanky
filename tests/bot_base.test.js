@@ -226,7 +226,7 @@ test('money does not lie idle: where the model waits with more than 150K in hand
   giveWorkshop(m, 0); giveTankWorks(m, 0); giveBuilding(m, 0, 'plant', hqOf(m, 0).x - 26, hqOf(m, 0).z);
   giveRepairBay(m, 0); // #242: the base is complete, so the money is not for a bay
   ['mortar', 'mortar', 'light', 'lynx', 'buggy', 'buggy', 'salvage', 'light', 'lynx'].forEach((kind, k) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 112 + 6 * k, z: 141, heading: 0 })));
-  const bot = createBot(0, { seed: 1 });
+  const bot = createBot(0, { seed: 1, heronRhino: false }); // #249: with the Rhino rule, from minute 8 this money is saved for the Tank Works upgrade and the Rhino (bot_heron_rhino.test.js)
   let bought = null;
   for (let i = 0; i < 30 * 30 && !bought; i++) { m.money[0] = 250000; m.time += SIM_DT; bought = bot.think(m).find((o) => o.type === 'buy' && (o.kind === 'lynx' || o.kind === 'heavy')) ?? null; }
   assert.ok(bought && m.time < 510, `${bought?.kind} after ${(m.time - 500).toFixed(0)} s`);

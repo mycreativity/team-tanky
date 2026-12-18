@@ -117,8 +117,9 @@
 // hand-written rules buy and drive them (wiki Spec-2026-12-17-heron-and-rhino-design, "The computer opponent"), without a draw of `rng`:
 //   - buying (ruleBuy, in the macro tick when the model chose no posture): a Heron when its side has seen HERON_TURRETS enemy turrets, or
 //     HERON_HEAVIES enemy Bisons or Rhinos, and owns a Hare to spot for it; one at a time. A Rhino from RHINO_AT s on, with RHINO_ESCORT other
-//     fighting units, once its Tank Works is at level 2 (the Tank Works' upgrade comes with #249: until then the rule never fires): with RHINO_SAVE
-//     in hand it saves (the model's unit buys become waits, buildings go on) until it can pay the Rhino, since it otherwise spends all it earns.
+//     fighting units and a Tank Works: with RHINO_SAVE in hand it saves (the model's unit buys become waits, buildings go on) until it can pay the
+//     Rhino, since it otherwise spends all it earns. Its Tank Works at level 1, the saving first pays the Tank Works upgrade (issue #249, worksUpgrade:
+//     no action of the model, a rule as the Mantis's Workshop upgrade, tried again after UPGRADE_RETRY s), then the Rhino.
 //   - the Heron is no combat tank (as the Beetle): beetleStep drives it with its own numbers (HERON): away from an enemy within
 //     its minRange + BEETLE_FLEE m (40 m), else HERON_SIEGE m from a seen enemy turret or the strike's building, behind its own unit nearest to it,
 //     outside a seen Hornet's or the HQ launcher's reach, else behind the muster. It fires by itself at what its side sees.
@@ -318,7 +319,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
   const incoming = new Map(); // issue #246: seen arcing enemy shell id -> {x, z, at}: where it comes down near the side's things, and when it was seen
   const aa = new Map(); // own Mantis id -> {sentAt, deployedAt}
-  let aaUpgradeAt = -Infinity;
+  let aaUpgradeAt = -Infinity, worksUpgradeAt = -Infinity; // the Mantis's Workshop upgrade, the Rhino's Tank Works upgrade (issue #249): last tried
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
 
@@ -493,11 +494,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
       if (savingRhino && BUY_ACTIONS.has(a)) a = ACTION.wait; // issue #180: save for the Rhino
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
-      const rule = !policy && heronRhino && !postures.includes(a) ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
-      lastAction = rule ? `buy_${rule}` : ACTIONS[a];
-      const o = rule ? { type: 'buy', kind: rule, why: 'buy-rule' } : act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
+      const works = savingRhino && !postures.includes(a) ? worksUpgrade(match, f, now) : null; // issue #249: the Rhino's Tank Works level first
+      const rule = !works && !policy && heronRhino && !postures.includes(a) ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
+      lastAction = works ? 'upgrade_works' : rule ? `buy_${rule}` : ACTIONS[a];
+      const o = works ?? (rule ? { type: 'buy', kind: rule, why: 'buy-rule' } : act(match, ACTIONS[a], now, scouts, foeHq, ready, ws));
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
-      spent += o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(ws?.level ?? 1) : 0;
+      spent += o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(o.kind === 'tankWorks' ? 1 : ws?.level ?? 1, o.kind) : 0;
     }
     if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); }
     heronHunt(match, { mine, seenNow, used }); // issue #179: fast units go for an enemy Heron that showed itself // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
@@ -1008,14 +1010,26 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   }
 
   /**
-   * Whether it wants a Rhino now (issue #180; see the header): from RHINO_AT s, a level 2 Tank Works, RHINO_ESCORT other fighting units, fewer
+   * Whether it wants a Rhino now (issue #180; see the header): from RHINO_AT s, a Tank Works (any level, #249), RHINO_ESCORT other fighting units, fewer
    * than the most, and RHINO_SAVE in hand to start saving (once saving, it goes on below that, so a building it pays for does not end it).
    */
   function rhinoWanted(match, f, combat, now) {
     if (!allows(f.loadout, 'breaker') || ownedCount(match, side, 'breaker') >= KINDS.breaker.max || now < RHINO_AT) return false;
-    if ((finishedOf(match, side, 'tankWorks')?.level ?? 0) < KINDS.breaker.needLevel) return false;
+    if (!f.tankWorks) return false; // a finished, live Tank Works; at level 1 the saving pays its upgrade first (worksUpgrade, issue #249)
     if (combat.filter((t) => t.kind !== 'breaker').length < RHINO_ESCORT) return false;
     return savingRhino || f.money - f.owed >= RHINO_SAVE;
+  }
+
+  /**
+   * Issue #249: while it saves for a Rhino (savingRhino) with its Tank Works at level 1 and no upgrade running, the upgrade order once the
+   * money beyond what it owes pays it, at most every UPGRADE_RETRY s; else null. Read only in the macro tick (no per-think cost), no draw of `rng`.
+   */
+  function worksUpgrade(match, f, now) {
+    const tw = finishedOf(match, side, 'tankWorks');
+    if (!tw || tw.level >= KINDS.breaker.needLevel || tw.upgrade > 0 || now - worksUpgradeAt < UPGRADE_RETRY) return null;
+    if (f.money - f.owed < upgradeCostAt(tw.level, 'tankWorks')) return null;
+    worksUpgradeAt = now;
+    return { type: 'upgrade', kind: 'tankWorks', why: 'rhino' };
   }
 
   /**
@@ -1278,7 +1292,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       : o.type === 'continue' ? orderContinue(match, bot.side, null, o.structure)
       : o.type === 'mend' ? orderMend(match, bot.side, null, o.piece)
       : o.type === 'join' ? orderJoin(match, bot.side, null, o.a, o.b)
-      : o.type === 'upgrade' ? orderUpgrade(match, bot.side)
+      : o.type === 'upgrade' ? orderUpgrade(match, bot.side, o.kind) // the Workshop (no kind), or the Tank Works (#249)
       : o.type === 'deploy' ? orderDeploy(match, bot.side, o.ids, o.on)
       : o.type === 'repair' ? orderRepair(match, bot.side, o.ids)
       : o.type === 'upgradeMule' ? orderUpgradeMule(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);

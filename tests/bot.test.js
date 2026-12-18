@@ -64,7 +64,7 @@ function checked(bot, log) {
           continue;
         }
         if (o.type === 'place' || o.type === 'upgrade') { // story 06: the Workshop
-          const m = o.type === 'place' ? { type: 'place', kind: o.kind, x: o.x, z: o.z, dir: o.dir } : { type: 'upgrade' };
+          const m = o.type === 'place' ? { type: 'place', kind: o.kind, x: o.x, z: o.z, dir: o.dir } : { type: 'upgrade', kind: o.kind ?? 'workshop' };
           assert.deepEqual(parseClientMessage(JSON.stringify(m)), m, `a valid ${o.type}: ${JSON.stringify(o)}`);
           log.push({ time: match.time, order: o });
           continue;

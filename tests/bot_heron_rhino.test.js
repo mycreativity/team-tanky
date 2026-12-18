@@ -57,12 +57,17 @@ test('it buys one Heron when it has seen two enemy turrets and owns a Hare; not 
   assert.equal(bought(run(quiet, 60), 'howitzer'), 0, 'no turret seen');
 });
 
-test('the Rhino: only with the Tank Works at level 2, after minute 8, with four other fighting units, saving from 200K', () => {
+test('the Rhino: with the Tank Works at level 2 (at level 1 it upgrades it first, #249), after minute 8, with four other fighting units, saving from 200K', () => {
   const army = [0, 1, 2, 3].map((i) => ({ kind: 'light', x: 340, z: 130 + 6 * i }));
   const rich = setup({ tanks: army, works: 2 });
   const n = bought(run(rich, 40, { from: 500 }), 'breaker');
   assert.equal(n, 2, 'two Rhinos, the most a side may have (deterministic: seed 5)');
-  assert.equal(bought(run(setup({ tanks: army, works: 1 }), 40, { from: 500 }), 'breaker'), 0, 'Tank Works level 1: not before #249');
+  const low = setup({ tanks: army, works: 1 }); // issue #249: a level 1 Tank Works is upgraded first, then the Rhino comes
+  const lowEvents = run(low, 40, { from: 500 });
+  const up = lowEvents.findIndex((e) => e.type === 'upgrading' && e.side === BOT && e.kind === 'tankWorks'), first = lowEvents.findIndex((e) => e.type === 'queued' && e.side === BOT && e.kind === 'breaker');
+  assert.ok(up >= 0, 'it upgrades its Tank Works for the Rhino');
+  assert.ok(first > up && lowEvents.some((e, i) => i < first && e.type === 'upgraded' && e.kind === 'tankWorks'), 'the Rhino only after the upgrade is done');
+  assert.equal(lowEvents.filter((e) => e.type === 'upgrading' && e.side === BOT).length, 1, 'one upgrade, not the Workshop\'s');
   assert.equal(bought(run(setup({ tanks: army, works: 2 }), 40, { from: 100 }), 'breaker'), 0, 'too early');
   assert.equal(bought(run(setup({ tanks: army.slice(0, 2), works: 2 }), 40, { from: 500 }), 'breaker'), 0, 'no escort');
   assert.equal(bought(run(setup({ tanks: army, works: 2, money: 150000 }), 40, { from: 500 }), 'breaker'), 0, 'too little money to start saving');
