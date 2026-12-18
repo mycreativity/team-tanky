@@ -811,7 +811,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         aimBats.bats = play.blackoutButton.armed ? bats.bats : null;
         play.blackoutVeil.set(!f.result && seated() && darkSide(structures, side));
       }
-      tanks.setBlackouts(f.result ? null : f.blackouts); // issue #264: a Mantis in a dark circle stops its radar (next frame)
+      tanks.setBlackouts(f.result ? null : f.blackouts, f.t); // issue #264: a Mantis in a dark circle stops its radar, a charging Bat's coils glow (next frame)
       blackoutView.update(f.result ? null : f.blackouts, f.t, seated() ? side : null, aimBats);
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {

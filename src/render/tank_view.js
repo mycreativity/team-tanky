@@ -132,6 +132,7 @@ import { RIG_KINDS, buildRig, createRigState, poseRigs, rigFelled, rigGeometries
 import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { buildUav, poseUav, uavGeometries, uavParts } from './uav_view.js';
 import { buildJammer, jammerGeometries, jammerParts, poseJammer, poseJammerWreck } from './jammer_view.js';
+import { COIL_COLOUR, createSignalLamps } from './signal_lamps.js';
 import { WRECK_ABOARD, WRECK_UNFOLD as UAV_WRECK_UNFOLD } from './uav_pose.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
@@ -1322,7 +1323,9 @@ export function createTankView(stage, level, models, opts = {}) {
   const both = [tanks, wrecks, towed];
   const towSeen = new Set(), _seen = new Set();
   let selection = new Set();
-  let blackouts = null; // the Bats' rings (issue #264, setBlackouts)
+  let blackouts = null, blackoutT = 0; // the Bats' rings and their match time (issue #264, setBlackouts)
+  const coils = stage?.renderer ? createSignalLamps(stage, COIL_COLOUR) : null, coilList = [], coilPool = []; // the Bats' glowing coils, one draw call
+  if (coils) group.add(coils.group);
   const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
@@ -1658,7 +1661,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const wall = performance.now() / 1000; // a Beetle's recoil dip and a Mule's arms run on the wall clock (view only)
     const dt = Math.min(0.1, Math.max(0, wall - lastWall));
     lastWall = wall;
-    welds.length = 0; working = false; rigging = false;
+    welds.length = 0; working = false; rigging = false; coilList.length = 0;
     const seen = _seen; // reused
     seen.clear();
     for (const u of units) {
@@ -1692,7 +1695,8 @@ export function createTankView(stage, level, models, opts = {}) {
       if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       if (t.uavs.length && poseUav(t, unfoldOf(u), u.aboard)) working = true; // the Kestrel (#263): its banks and the drones still in them
       if (t.jammers.length && poseJammer(t, unfoldOf(u))) working = true; // the Bat (#264): its masts rise and lean
-      t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
+      t.lod.updateMatrixWorld(true);
+      if (t.jammers.length && blackouts?.length && t.lod.visible) coilGlow(t); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       if (t.mules.length && !t.mulePose.rest) {
         working = true;
         if (t.mulePose.spark > 0 && t.lod.visible) welds.push(weldOf(t));
@@ -1741,6 +1745,7 @@ export function createTankView(stage, level, models, opts = {}) {
     updateMovers();
     selectCasters(view);
     repack();
+    coils?.update(coilList);
     drawGround();
   }
 
@@ -1748,6 +1753,25 @@ export function createTankView(stage, level, models, opts = {}) {
   let working = false, lastWall = 0; // a Mule's arms or reel moved in the last update
   let rigging = false; // a Heron's or Rhino's parts moved in the last update (unit_rigs.js stepRig)
   /** A burning torch's record {x, y, z, k, floor}: its tip in the world, how hard it burns, the ground under it. One per tank, reused. */
+  /** The glow of Bat `t`'s coils (issue #264): rising through its charge, full at the pulse, out within a second (the spec's "Second by second"). */
+  function coilGlow(t) {
+    let level = 0;
+    for (const b of blackouts) {
+      if (b.bat !== t.id) continue;
+      if (blackoutT < b.pulse) level = 0.25 + 0.75 * Math.min(1, Math.max(0, (blackoutT - b.start) / Math.max(1e-3, b.pulse - b.start)));
+      else level = Math.max(0, 1 - (blackoutT - b.pulse));
+    }
+    if (!(level > 0)) return;
+    const rig = t.jammers[0];
+    for (const name of ['coil_l', 'coil_r']) {
+      const c = coilPool[coilList.length] ?? (coilPool[coilList.length] = { x: 0, y: 0, z: 0, level: 0 });
+      rig[name].getWorldPosition(_at);
+      c.x = _at.x; c.y = _at.y; c.z = _at.z; c.level = level * (0.85 + 0.15 * Math.sin(blackoutT * 30 + c.x)); // a little crackle
+      coilList.push(c);
+    }
+    working = true;
+  }
+
   function weldOf(t) {
     const w = t.weld ?? (t.weld = { x: 0, y: 0, z: 0, k: 0, floor: 0 });
     t.mules[0].tip.getWorldPosition(_at);
@@ -2087,8 +2111,8 @@ export function createTankView(stage, level, models, opts = {}) {
       warmRoot ??= new THREE.Group();
       return warmRoot;
     },
-    /** The Bats' rings (issue #264; protocol.js decodeBlackout or blackoutsShown): a Mantis in a dark one stops its radar. */
-    setBlackouts(list) { blackouts = list; },
+    /** The Bats' rings (issue #264; protocol.js decodeBlackout or blackoutsShown) at match time `t`: a Mantis in a dark one stops its radar, a Bat's coils glow while it charges. */
+    setBlackouts(list, t = 0) { blackouts = list; blackoutT = t; },
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);

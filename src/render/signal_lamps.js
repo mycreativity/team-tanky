@@ -12,6 +12,7 @@ export const LAMP_MAX = 32; // lamps drawn at once
 export const GLOW = 2.8; // metres across
 export const MIN_PX = 18; // CSS pixels across at least
 export const LAMP_COLOUR = { core: '#8dffa8', glow: '#22e05a' };
+export const COIL_COLOUR = { core: '#e8f6ff', glow: '#58c4ff' }; // the Bat's coils while it charges (issue #264)
 
 const VERTEX = /* glsl */ `
 attribute float aLevel;
@@ -43,13 +44,13 @@ void main() {
 }
 `;
 
-/** @param {object} stage createStage's stage (renderer) */
-export function createSignalLamps(stage) {
+/** @param {object} stage createStage's stage (renderer); `colour` {core, glow} (default the power buildings' green) */
+export function createSignalLamps(stage, colour = LAMP_COLOUR) {
   const position = new THREE.BufferAttribute(new Float32Array(LAMP_MAX * 3), 3).setUsage(THREE.DynamicDrawUsage);
   const level = new THREE.BufferAttribute(new Float32Array(LAMP_MAX), 1).setUsage(THREE.DynamicDrawUsage);
   const geometry = new THREE.BufferGeometry().setAttribute('position', position).setAttribute('aLevel', level);
   const material = new THREE.ShaderMaterial({
-    uniforms: { uScale: { value: 500 }, uMinPx: { value: MIN_PX }, uCore: { value: new THREE.Color(LAMP_COLOUR.core) }, uGlow: { value: new THREE.Color(LAMP_COLOUR.glow) } },
+    uniforms: { uScale: { value: 500 }, uMinPx: { value: MIN_PX }, uCore: { value: new THREE.Color(colour.core) }, uGlow: { value: new THREE.Color(colour.glow) } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, premultipliedAlpha: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   });
@@ -60,6 +61,10 @@ export function createSignalLamps(stage) {
   group.visible = false;
   geometry.setDrawRange(0, 0);
   const size = new THREE.Vector2();
+  group.onBeforeRender = (renderer, scene, camera) => { // the size on screen also when update() got no camera
+    renderer.getDrawingBufferSize(size);
+    material.uniforms.uScale.value = (size.y * camera.projectionMatrix.elements[5]) / 2;
+  };
   return {
     group,
     update(lamps, camera) {

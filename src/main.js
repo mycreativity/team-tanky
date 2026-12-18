@@ -1559,7 +1559,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         play.blackoutVeil.set(!match.result && darkSide(match.structures ?? [], side));
       }
       const rings = match.blackouts?.length && !match.result ? blackoutsShown(match, side) : null; // issue #264: the Bats' rings, as online
-      tanks.setBlackouts(rings); // a Mantis in a dark one stops its radar (next frame)
+      tanks.setBlackouts(rings, match.time + (alpha - 1) * SIM_DT); // a Mantis in a dark one stops its radar, a charging Bat's coils glow (next frame)
       blackoutView.update(rings, match.time + (alpha - 1) * SIM_DT, side, aimBats);
       tanks.setWrecks(wrecksShown());
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
