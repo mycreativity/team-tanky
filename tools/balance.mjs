@@ -57,7 +57,7 @@ import { fixtureLevel } from './level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10 }; // metres between neighbours in a line
+const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12 }; // metres between neighbours in a line
 
 /** side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders. */
 export const CASES = [
@@ -80,6 +80,21 @@ export const CASES = [
   { name: '1 Lynx v 1 Beetle, 50 m', sides: [['lynx'], ['mortar']], d: 50 },
   { name: '1 Scorpion + Hare v 1L, 100 m', sides: [['artillery', 'buggy'], lights(1)], d: 100, still: ['buggy'] },
   { name: '1 Scorpion + Hare v 1H, 100 m', sides: [['artillery', 'buggy'], heavies(1)], d: 100, still: ['buggy'] },
+  // The Heron (#179; wiki Spec-2026-12-17-heron-and-rhino-design: at equal money on open ground it wins at most half of its fights against any
+  // other unit). Alone it sees 35 m, just past its minRange 30 m, so with a Hare spotter (`still`) as the Scorpion; the money includes the Hare.
+  // The Rhino (#180: at equal money on open ground it loses to Hares, Jackals, Lynxes and Bisons): 400K against about 400K.
+  { name: '1 Heron v 2L, 100 m', sides: [['howitzer'], lights(2)], d: 100 },
+  { name: '1 Heron + Hare v 2L + Hare, 100 m', sides: [['howitzer', 'buggy'], [...lights(2), 'buggy']], d: 100, still: ['buggy'] },
+  { name: '1 Heron + Hare v 1H, 100 m', sides: [['howitzer', 'buggy'], heavies(1)], d: 100, still: ['buggy'] },
+  { name: '1 Heron + Hare v 3 Lynx, 100 m', sides: [['howitzer', 'buggy'], ['lynx', 'lynx', 'lynx']], d: 100, still: ['buggy'] },
+  { name: '1 Heron + Hare v 4B, 100 m', sides: [['howitzer', 'buggy'], ['buggy', 'buggy', 'buggy', 'buggy']], d: 100, still: ['buggy'] },
+  { name: '1 Heron + Hare v 3 Beetle, 100 m', sides: [['howitzer', 'buggy'], ['mortar', 'mortar', 'mortar']], d: 100, still: ['buggy'] },
+  { name: '1 Rhino v 4L, 50 m', sides: [['breaker'], lights(4)], d: 50 },
+  { name: '1 Rhino v 7B, 50 m', sides: [['breaker'], Array(7).fill('buggy')], d: 50 },
+  { name: '1 Rhino v 4 Lynx, 50 m', sides: [['breaker'], Array(4).fill('lynx')], d: 50 },
+  { name: '1 Rhino v 5 Beetle, 50 m', sides: [['breaker'], Array(5).fill('mortar')], d: 50 },
+  { name: '1 Rhino v 2H, 50 m', sides: [['breaker'], heavies(2)], d: 50 },
+  { name: '1 Rhino v 2 Heron, 50 m', sides: [['breaker'], ['howitzer', 'howitzer']], d: 50 },
   { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },
 ];
 
@@ -172,7 +187,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
@@ -203,9 +218,9 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker}`;
   return [
-    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
+    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion / Heron / Rhino, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.name}${r.swap ? ' (bases swapped)' : ''} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${r.draws} | ${r.wins.map((w) => `${((100 * w) / Math.max(1, r.wins[0] + r.wins[1])).toFixed(1)} %`).join(' / ')} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
   ].join('\n');

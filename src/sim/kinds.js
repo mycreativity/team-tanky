@@ -1,17 +1,18 @@
 // The one table of unit kinds (pure data, no DOM). Adding a kind: add a row here, then make tests/kinds.test.js green.
 // class: 'vehicle' (crushes infantry, triggers mines, uses repair doors) | 'infantry' (story 02)
-// gun:   'cannon' | 'mg' | 'rockets' | null (salvage)
+// gun:   'cannon' | 'mg' | 'rockets' | 'mortar' (the Beetle) | 'howitzer' (the Heron) | null (salvage)
 // buyAt: the kind of building that queues, builds and repairs it (a key of doors.js DOORS_OF): 'hq' Mules, 'workshop' wheels, 'tankWorks' tracks (issue #233)
 // needLevel: the level of that building that unlocks the kind (the Workshop's 1 or 2, story 06; the others have only level 1)
 // code:  track stamp code (1..15), never reused
 // engine / shot: which engine loop pair / shot sound the kind uses (salvage has no loop: see soundscape.js)
 // manual: true = the Scorpion: no gun in combat.js's sense; deployed it fires by itself (artillery.js, issue #231)
 // max: at most this many per side, alive or queued (match.js orderBuy refuses 'max'); none: only RULES.unitCap
-// fells: true = it knocks over fellable pines on its route (issue #33, src/sim/trees.js); only the Bison. Missed shells: trees.js shellFells (gun 'cannon' or 'mortar', #175)
-// indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139)
+// fells: true = it knocks over fellable pines on its route (issue #33, src/sim/trees.js); the Bison and the Rhino. Missed shells: trees.js shellFells (gun 'cannon' or 'mortar', #175)
+// indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139; the Heron, #179)
+// noAir: true = its gun cannot hit a flying unit (air.js canHitAir; the Rhino, #180)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
-//        'he' (explosive) | null (salvage). A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
+//        'he' (explosive) | 'demo' (the Rhino's demolition gun, #180) | null (salvage). A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
 export const KINDS = {
   light:   { class: 'vehicle', armour: 'medium', weapon: 'ap', gun: 'cannon', buyAt: 'workshop', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
   heavy:   { class: 'vehicle', armour: 'heavy', weapon: 'ap', gun: 'cannon', buyAt: 'tankWorks', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy', fells: true },
@@ -24,6 +25,13 @@ export const KINDS = {
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. It does not fell pines.
   lynx:    { class: 'vehicle', armour: 'medium', weapon: 'auto', gun: 'cannon', buyAt: 'tankWorks', needLevel: 1, code: 7, engine: 'heavy', shot: 'light' },
   artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
+  // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked self-propelled howitzer from the Tank Works. `indirect` as the Beetle:
+  // one heavy shell on a low arc at what its side sees, 30 to 95 m (RULES.howitzer), also while driving (RULES moveFire: half as often). At most two a side.
+  howitzer: { class: 'vehicle', armour: 'medium', weapon: 'he', gun: 'howitzer', buyAt: 'tankWorks', needLevel: 1, code: 9, engine: 'heavy', shot: 'howitzer', indirect: true, max: 2 },
+  // The Rhino (issue #180): a heavy breaker from the Tank Works at level 2 (#258: every heavy unit; the Tank Works' level 2 comes with #249). Its `demo`
+  // gun does RULES.damageTable.demo: much to buildings, little to light units; `noAir`: it cannot hit a flying unit (air.js canHitAir). It fells pines
+  // as the Bison and pushes every wreck aside (RULES push). At most two a side.
+  breaker: { class: 'vehicle', armour: 'heavy', weapon: 'demo', gun: 'cannon', buyAt: 'tankWorks', needLevel: 2, code: 10, engine: 'heavy', shot: 'breaker', fells: true, noAir: true, max: 2 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
@@ -35,7 +43,7 @@ export const STRUCTURE_SHOTS = { gunTurret: { shot: 'heavy', rate: 1.1 }, rocket
 // The weapon type of the structure kinds that fire (issue #164): the gun turret "Badger" AP, the rocket turret "Hornet" and the HQ's launcher HE.
 export const STRUCTURE_WEAPON = { gunTurret: 'ap', rocketTurret: 'he', hq: 'he' };
 export const ARMOURS = ['light', 'medium', 'heavy', 'building']; // the columns of RULES.damageTable
-export const WEAPONS = ['mg', 'auto', 'ap', 'he']; // its rows
+export const WEAPONS = ['mg', 'auto', 'ap', 'he', 'demo']; // its rows
 /** The weapon type of a unit or structure kind (null: none, the salvage tank and the Workshop). */
 export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;
 /** The armour class of a unit kind; every other kind (the HQ 'hq', the Workshop, the turrets) is a building. */
@@ -56,7 +64,7 @@ export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 // armour and is heavy here. The Mule has none: it always comes along and is never in a loadout (src/sim/loadout.js). A new kind gets a row
 // in LEVEL_OF (tests/loadout.test.js checks every kind but the Mule has one). Set on the rows below the table, as KINDS[kind].level.
 export const LEVELS = ['light', 'medium', 'heavy'];
-const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy' };
+const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', howitzer: 'medium', breaker: 'heavy' };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
 /** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for the Mule and every other kind. */
 export const levelOf = (kind) => KINDS[kind]?.level ?? null;

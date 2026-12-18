@@ -1,0 +1,161 @@
+// The Heron's and the Rhino's moving parts in the match (#179, #180; src/render/unit_rigs.js): the state each takes from what the page sees, then
+// on the real models in tank_view.js: every part drawn, the spade in the ground and the gun up when a Heron stands and fires, the ram down when
+// a Rhino pushes and raised in the pines, its cylinders still on the ram's pins, and the view busy only while something moves.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
+import { fixtureLevel } from '../tools/level_fixture.js';
+import { UNITS, matchModelNames } from '../src/render/model_files.js';
+import { RAM, LIFT } from '../src/render/breaker_pose.js';
+import { STRUCTURE_ID } from '../src/sim/structures.js';
+
+register('./helpers/three_loader.mjs', import.meta.url);
+const THREE = await import('three');
+const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+const { createTankView } = await import('../src/render/tank_view.js');
+const { ENGAGED, STILL, READY_TIME, SPADE_TIME, createRigState, rigShot, rigWreckMoved, rigFelled, stepRig } = await import('../src/render/unit_rigs.js');
+
+const DT = 1 / 60;
+const run = (s, kind, u, seconds, speed = 0, now = { t: 0 }) => { for (let t = 0; t < seconds; t += DT) { now.t += DT; stepRig(s, kind, u, speed, 0, DT, now.t); } return s; };
+const shot = (to, target = 7) => ({ type: 'shot', id: 1, x: 0, y: 2.4, z: 0, to, arc: 0.25 * Math.hypot(to.x, to.z), target });
+
+test('Heron: driving it stays locked; engaged it gets ready, the spade drops only once it stands; it locks again after ENGAGED s', () => {
+  const s = createRigState(), now = { t: 0 }, u = {};
+  run(s, 'howitzer', u, 3, 5, now);
+  assert.equal(s.ready, 0); assert.equal(s.spade, 0);
+  rigShot(s, shot({ x: 80, y: 0, z: 0 }), now.t);
+  run(s, 'howitzer', u, READY_TIME + 0.1, 5, now);
+  assert.equal(s.ready, 1, 'firing while driving: gun out of its lock');
+  assert.equal(s.spade, 0, 'but the spade stays up while it drives');
+  run(s, 'howitzer', u, STILL + SPADE_TIME + 0.1, 0, now);
+  assert.equal(s.spade, 1, 'standing: the spade is down');
+  assert.ok(s.gun > 0.3, `the gun at the shot's elevation: ${s.gun}`);
+  run(s, 'howitzer', u, ENGAGED + READY_TIME, 0, now);
+  assert.equal(s.ready, 0); assert.equal(s.spade, 0); assert.equal(s.gun, 0);
+  assert.equal(stepRig(s, 'howitzer', u, 0, 0, DT, now.t + DT), false, 'at rest nothing moves');
+  run(s, 'howitzer', { target: 9 }, READY_TIME + 0.1, 0, now);
+  assert.equal(s.ready, 1, 'a target (offline) readies it before the first shot');
+});
+
+test('Heron: a first shot from the travel lock (an enemy online: no target, only its shot event) still recoils', () => {
+  const s = createRigState(), now = { t: 0 }, u = {};
+  run(s, 'howitzer', u, 1, 0, now);
+  rigShot(s, shot({ x: 80, y: 0, z: 0 }), now.t);
+  run(s, 'howitzer', u, 0.1, 0, now);
+  assert.ok(s.ready < 1, 'not ready yet');
+  assert.ok(s.pose.barrel.dx < -0.3, `the barrel slides back: ${s.pose.barrel.dx}`);
+  run(s, 'howitzer', u, 2, 0, now);
+  assert.ok(Math.abs(s.pose.barrel.dx) < 1e-9, 'and comes forward again');
+});
+
+test('Rhino: the ram goes down for a push and a building, up for the pines, back as it drives; only its own push and its own pine count', () => {
+  const s = createRigState(), now = { t: 0 }, u = {};
+  run(s, 'breaker', { pushing: 0.5 }, 1, 2, now);
+  assert.equal(s.ram, RAM.down, 'pushing (offline: the sim says so)');
+  run(s, 'breaker', u, 2, 2, now);
+  assert.equal(s.ram, RAM.drive);
+  rigWreckMoved(s, 0, 0, 30, 0, now.t);
+  run(s, 'breaker', u, 0.5, 2, now);
+  assert.equal(s.ram, RAM.drive, 'a wreck 30 m away is not its push');
+  rigWreckMoved(s, 0, 0, 5, 1, now.t);
+  run(s, 'breaker', u, 0.5, 2, now);
+  assert.ok(s.ram < RAM.drive, 'a wreck at its ram is');
+  run(s, 'breaker', u, 2, 2, now);
+  rigFelled(s, 0, 0, 0, -8, 0, now.t);
+  run(s, 'breaker', u, 0.5, 2, now);
+  assert.equal(s.ram, RAM.drive, 'a pine behind it is not its own');
+  rigFelled(s, 0, 0, 0, 5, 0.5, now.t);
+  run(s, 'breaker', u, 1.4, 2, now);
+  assert.equal(s.ram, RAM.raised, 'a pine in front of it raises the ram');
+  run(s, 'breaker', u, 3, 2, now);
+  rigShot(s, shot({ x: 15, y: 2, z: 0 }, STRUCTURE_ID + 3), now.t);
+  run(s, 'breaker', u, 1.5, 0, now);
+  assert.equal(s.ram, RAM.down, 'shooting at a building: ram down');
+  run(s, 'breaker', u, 2, 2, now);
+  assert.equal(s.ram, RAM.drive, 'driving off lifts it, the hold of the shot ends');
+});
+
+// ---- on the real models
+async function model(name) {
+  const buf = readFileSync(new URL(`../assets/models/${name}.glb`, import.meta.url));
+  const gltf = await new Promise((ok, no) => new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '', ok, no));
+  gltf.scene.updateMatrixWorld(true);
+  const parts = [];
+  gltf.scene.traverse((o) => { if (o.isMesh) parts.push({ name: o.name, geometry: o.geometry, matrix: o.matrixWorld.clone() }); });
+  return { parts };
+}
+const models = new Map(await Promise.all(['howitzer', 'breaker'].flatMap((k) => matchModelNames(UNITS, k)).map(async (n) => [n, await model(n)])));
+
+function setup(kind) {
+  const level = fixtureLevel();
+  level.height.data.fill(0); // flat ground at y 0
+  const stage = { shadows: 'off', addMover: () => () => {}, invalidateShadow() {}, staticCaster() {} };
+  const view = createTankView(stage, level, models, {});
+  const x = level.minX + 80, z = level.minZ + 80;
+  const unit = { id: 1, side: 0, kind, hp: 100, x, z, prevX: x, prevZ: z, heading: 0, prevHeading: 0, turret: 0, prevTurret: 0 };
+  const drawn = () => view.group.children.filter((o) => o.isInstancedMesh && o.visible && !o.name.endsWith('caster'));
+  /** The world points of part `i` (partGeometries' order: hull, turret, gun, barrel, then the pieces) of the one tank drawn. */
+  const points = (i) => {
+    const m = drawn().find((o) => o.name.endsWith(` ${i}`));
+    const mat = new THREE.Matrix4().fromArray(m.instanceMatrix.array, 0), a = m.geometry.attributes.position, out = [];
+    for (let k = 0; k < a.count; k++) out.push(new THREE.Vector3().fromBufferAttribute(a, k).applyMatrix4(mat));
+    return out;
+  };
+  const matrix = (i) => new THREE.Matrix4().fromArray(drawn().find((o) => o.name.endsWith(` ${i}`)).instanceMatrix.array, 0);
+  return { view, unit, drawn, points, matrix };
+}
+const clock = { t: 1000 }; // s: one wall clock over every play, so it never runs back
+/** Runs the view for `seconds` of the wall clock (performance.now stands in for it; left there, so `animating` reads the same clock). */
+function play(view, unit, seconds, events = []) {
+  performance.now = () => clock.t * 1000;
+  view.update([unit], 1);
+  if (events.length) view.onHits(events);
+  for (let t = 0; t < seconds; t += DT) { clock.t += DT; view.update([unit], 1); }
+}
+const minY = (ps) => Math.min(...ps.map((p) => p.y)), maxY = (ps) => Math.max(...ps.map((p) => p.y));
+
+test('Heron in the view: six parts drawn; standing and firing the spade digs in, the lock folds down, the gun rises; driving off it locks again', () => {
+  const { view, unit, drawn, points } = setup('howitzer');
+  play(view, unit, 0.1);
+  assert.equal(drawn().length, 6, 'hull, turret, gun, barrel, travel lock, spade');
+  const spade0 = minY(points(5)), barrel0 = maxY(points(3)), lock0 = maxY(points(4));
+  assert.ok(spade0 > 0.2, `driving: the spade clears the ground (${spade0.toFixed(2)} m)`);
+  assert.equal(view.animating, false);
+  const e = { type: 'shot', id: 1, shell: 5, x: unit.x + 6.8, y: 2.4, z: unit.z, to: { x: unit.x + 80, y: 0, z: unit.z }, arc: 20, target: 2 };
+  play(view, unit, 0.5, [e]);
+  assert.equal(view.animating, true, 'it is busy while it deploys');
+  play(view, unit, READY_TIME + SPADE_TIME + 0.5);
+  assert.ok(minY(points(5)) < 0.1, `the spade is down in the ground: ${minY(points(5)).toFixed(2)} m`);
+  assert.ok(maxY(points(3)) > barrel0 + 3, `the gun is up: barrel top ${maxY(points(3)).toFixed(2)} from ${barrel0.toFixed(2)} m`);
+  assert.ok(maxY(points(4)) < lock0 - 0.5, `the travel lock folded down: ${maxY(points(4)).toFixed(2)} from ${lock0.toFixed(2)} m`);
+  play(view, unit, ENGAGED + READY_TIME);
+  assert.ok(Math.abs(maxY(points(3)) - barrel0) < 1e-3 && Math.abs(minY(points(5)) - spade0) < 1e-3, 'locked again as it drove');
+  assert.equal(view.animating, false);
+  view.dispose();
+});
+
+test('Rhino in the view: six parts drawn; the ram lower when it pushes, higher in the pines, its cylinders always on the ram\'s pins', () => {
+  const { view, unit, drawn, points, matrix } = setup('breaker');
+  play(view, unit, 0.1);
+  assert.equal(drawn().length, 6, 'hull, turret, gun, barrel, ram, cylinders');
+  const pinOk = () => {
+    const end = new THREE.Vector3(LIFT.length, 0, 0).applyMatrix4(matrix(5)); // the cylinder's far end
+    const pin = new THREE.Vector3(LIFT.pin[0] - LIFT.pivot[0], LIFT.pin[1] - LIFT.pivot[1], 0).applyMatrix4(matrix(4)); // the ram's pin
+    return end.distanceTo(pin);
+  };
+  const edge0 = minY(points(4));
+  assert.ok(pinOk() < 0.02, `driving: on the pin (${pinOk().toFixed(3)} m)`);
+  unit.pushing = 0.5;
+  play(view, unit, 1);
+  assert.ok(minY(points(4)) < edge0 - 0.2, `pushing: the ram edge lower (${minY(points(4)).toFixed(2)} from ${edge0.toFixed(2)} m)`);
+  assert.ok(pinOk() < 0.02, `down: on the pin (${pinOk().toFixed(3)} m)`);
+  unit.pushing = false;
+  play(view, unit, 0.05, [{ type: 'felled', id: 3, x: unit.x + 6, z: unit.z, dx: 1, dz: 0, t: 0 }]);
+  play(view, unit, 1.4);
+  assert.ok(minY(points(4)) > edge0 + 0.2, `in the pines: the ram edge higher (${minY(points(4)).toFixed(2)} m)`);
+  assert.ok(pinOk() < 0.02, `raised: on the pin (${pinOk().toFixed(3)} m)`);
+  play(view, unit, 3);
+  assert.equal(view.animating, false);
+  view.dispose();
+});

@@ -394,6 +394,138 @@
       ]
     },
     {
+      "id": "shot.howitzer.a1",
+      "name": "Shot, Heron: Howitzer: the cannon pitched far down and muffled, a mountain blast's roll after it (qubodup, felix.blume) (variant 1)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_howitzer",
+      "candidate": "a",
+      "file": "shot_howitzer_a1.m4a",
+      "duration": 3.28,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a self-propelled howitzer (Heron): one deep thud that rolls away"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        },
+        {
+          "title": "Dynamite explosion in the mountain",
+          "author": "felix.blume",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/251401/"
+        }
+      ]
+    },
+    {
+      "id": "shot.howitzer.a2",
+      "name": "Shot, Heron: Howitzer: the cannon pitched far down and muffled, a mountain blast's roll after it (qubodup, felix.blume) (variant 2)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_howitzer",
+      "candidate": "a",
+      "file": "shot_howitzer_a2.m4a",
+      "duration": 3.31,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a self-propelled howitzer (Heron): one deep thud that rolls away"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        },
+        {
+          "title": "Dynamite explosion in the mountain",
+          "author": "felix.blume",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/251401/"
+        }
+      ]
+    },
+    {
+      "id": "shot.breaker.a1",
+      "name": "Shot, Rhino: Breaker: a short dull cannon boom, then falling debris and a heavy thump (qubodup, xkeril, leonelmail) (variant 1)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_breaker",
+      "candidate": "a",
+      "file": "shot_breaker_a1.m4a",
+      "duration": 1.94,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a heavy breaker (Rhino): a dull boom with rubble after it"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        },
+        {
+          "title": "BODY FALL - V HVY - DIRT",
+          "author": "leonelmail",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/504626/"
+        },
+        {
+          "title": "Big falling debris (crash)",
+          "author": "xkeril",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/703247/"
+        }
+      ]
+    },
+    {
+      "id": "shot.breaker.a2",
+      "name": "Shot, Rhino: Breaker: a short dull cannon boom, then falling debris and a heavy thump (qubodup, xkeril, leonelmail) (variant 2)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_breaker",
+      "candidate": "a",
+      "file": "shot_breaker_a2.m4a",
+      "duration": 2.1,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a heavy breaker (Rhino): a dull boom with rubble after it"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        },
+        {
+          "title": "BODY FALL - V HVY - DIRT",
+          "author": "leonelmail",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/504626/"
+        },
+        {
+          "title": "Big falling debris (crash)",
+          "author": "xkeril",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/703247/"
+        }
+      ]
+    },
+    {
       "id": "hit.armour.a1",
       "name": "Hit with damage: Blast with a metal clang (variant 1)",
       "group": "Combat",

@@ -163,6 +163,12 @@ const E = {
   'vision.mortar': `Metres round a ${U.mortar} that its side can see: short, it needs a scout or a tank in front to find targets.`,
   'cost.mortar': `Price of a ${U.mortar}. Higher: fewer mortars; lower: more of them.`,
   'buildTime.mortar': `Seconds the base needs to build one ${U.mortar}. Higher: slower; lower: faster.`,
+  'vision.howitzer': `Metres round a ${U.howitzer} that its side can see: short, it fires at what scouts and tanks in front see.`,
+  'cost.howitzer': `Price of a ${U.howitzer}. Higher: fewer of them; lower: more of them (at most two a side).`,
+  'buildTime.howitzer': `Seconds the Tank Works needs to build one ${U.howitzer}. Higher: slower; lower: faster.`,
+  'vision.breaker': `Metres round a ${U.breaker} that its side can see. Higher: it spots turrets sooner.`,
+  'cost.breaker': `Price of a ${U.breaker}. Higher: fewer of them; lower: more of them (at most two a side).`,
+  'buildTime.breaker': `Seconds the Tank Works needs to build one ${U.breaker}. Higher: a later push; lower: a sooner one.`,
   'vision.lynx': `Metres round a ${U.lynx} that its side can see. Higher: ${U.lynx}s spot enemies sooner.`,
   'cost.lynx': `Price of a ${U.lynx}. Higher: fewer of them; lower: more of them.`,
   'buildTime.lynx': `Seconds the base needs to build one ${U.lynx}. Higher: slower; lower: faster.`,
@@ -283,8 +289,21 @@ const E = {
   abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',
 };
 
+// The Heron (#179) shares the Beetle's indirect-fire lines with its own name; the Rhino (#180) only says what is its own.
+const HOWITZER = {
+  ...Object.fromEntries(Object.entries(MORTAR).map(([k, v]) => [k, v.replaceAll(U.mortar, U.howitzer)])),
+  arc: 'How high the shell arcs, as a share of the distance (the apex above the straight line). Lower than the Beetle\'s: a flatter, quicker shell. Looks and flight time.',
+  moveFire: `Share of its hit chance the ${U.howitzer} keeps at top speed (0.5: half as often while driving). Higher: no reason to stop to fire.`,
+  muzzleForward: `Metres from the hull centre to the muzzle of the long gun. Moves where the shell leaves, not how it hits.`,
+};
+const BREAKER = {
+  hp: `Health of the ${U.breaker}. Higher: it reaches the turrets more often without an escort.`,
+  range: `How far the ${U.breaker}'s demolition gun reaches, in metres. Higher: it can break turrets from outside their reach (at 45 m and more it outranges a Badger).`,
+  repairRate: `Hit points a second the ${U.breaker} gets back at its repair door. Higher: it blocks the door for a shorter time.`,
+  splash: `Radius in metres round where a ${U.breaker} shell lands within which enemies take damage. Higher: it hurts what stands round a building too.`,
+};
 // The damage table (issue #164): weapon type x armour class.
-const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket' };
+const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket', demo: 'demolition gun' };
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
 const ARMOUR_TEXT = { light: 'light armour', medium: 'medium armour', heavy: 'heavy armour', building: 'buildings' };
@@ -292,7 +311,7 @@ const victims = (a) => (a === 'building' ? 'every building' : who((k) => KINDS[k
 for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit and by splash. Above 1: strong against it; below 1: weak (shown in the tooltips and How to play).`;
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
-const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY }; // per-kind overrides of the tank lines
+const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];

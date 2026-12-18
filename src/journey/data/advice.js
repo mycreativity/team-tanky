@@ -9,8 +9,8 @@
 // `holds`: what a text claims about the rules ("just further than a Badger turret"); tests/journey_unit.test.js checks each against RULES,
 // so a change that makes a text wrong fails there and the text is changed with it.
 //
-// The Heron, the Mantis and the Rhino are drafts (#179, #246, #180): they are no kinds yet, so their numbers come from `draft` until RULES
-// has a row for them. Every kind of src/sim/kinds.js with a level must have an entry (tests/journey_unit.test.js).
+// The Mantis is a draft (#246): it is no kind yet, so its numbers come from `draft` until RULES has a row for it. The Heron (`howitzer`,
+// #179) and the Rhino (`breaker`, #180) are kinds: their numbers come from RULES. Every kind of src/sim/kinds.js with a level must have an entry (tests/journey_unit.test.js).
 
 import { RULES } from '../../sim/rules.js';
 import { KINDS } from '../../sim/kinds.js';
@@ -59,36 +59,40 @@ export const ADVICE = Object.freeze({
     ],
   },
   light: {
-    plus: 'Fast, and the most health after the Bison.',
+    plus: 'Fast, and more health than a Lynx.',
     minus: 'Short reach: only {light.range} m.',
     how: 'Attack from the side, two or more together. Drive past the front and go for Mules, Beetles and a lone Lynx.',
     good: 'A Hare to find targets, a Lynx for cover from afar.',
     watch: 'Reaches only {light.range} m. Never drive straight at turrets or a Bison.',
     holds: [
-      ['second in health', (R, K) => rankOf(R, K, 'light', (r, k) => r[k].hp) === 1],
+      ['more health than a Lynx', (R) => R.light.hp > R.lynx.hp],
       ['faster than the Lynx and the Bison', (R) => R.light.speedFactor > R.lynx.speedFactor && R.light.speedFactor > R.heavy.speedFactor],
       ['shorter reach than the turrets', (R) => R.light.range < R.structure.gunTurret.range],
     ],
   },
-  heron: {
-    draft: '#179',
-    plus: 'Fires while it drives, from {heron.range} m.',
-    minus: 'Hits nothing closer than {heron.minRange} m.',
-    how: 'Opens up a strong defence from {heron.range} m. It fires while it drives, so keep it rolling behind your tanks.',
+  howitzer: {
+    plus: 'Breaks turrets from {howitzer.range} m, over cover.',
+    minus: 'Hits nothing closer than {howitzer.minRange} m.',
+    how: 'Stop it beyond the reach of turrets your scouts see: it fires up to {howitzer.range} m. Driving, it hits half as often.',
     good: 'A Hare to spot, a Bison to hold the front.',
-    watch: 'Hits nothing closer than {heron.minRange} m, and its gun turns slowly. Keep fast units away from it.',
-    numbers: { 'heron.range': 95, 'heron.minRange': 30 },
+    watch: 'Hits nothing closer than {howitzer.minRange} m, and its gun turns slowly. Each shot shows its place for {howitzer.revealTime} s. {kinds.howitzer.max|count} per side.',
+    holds: [
+      ['fires over cover', (R, K) => K.howitzer.indirect === true],
+      ['reaches further than every turret', (R) => R.howitzer.range > R.structure.rocketTurret.range && R.howitzer.range > R.structure.gunTurret.range],
+      ['hits half as often while driving', (R) => R.howitzer.moveFire === 0.5],
+      ['sees less than it shoots', (R) => R.vision.howitzer < R.howitzer.range],
+    ],
   },
   heavy: {
-    plus: 'Most health of all units, and fells single pines.',
+    plus: 'Much health for its price, and fells single pines.',
     minus: 'One of the slowest units.',
     how: 'Put it on the front and let them come. {heavy.range} m and {heavy.hp} health win most duels. It drives straight through single pines.',
     good: 'A Hare to see further, a Lynx to guard its sides.',
     watch: 'Slow, so turn back in time. A Hornet turret reaches further: {structure.rocketTurret.range} m.',
     holds: [
-      ['most health', (R, K) => most(R, K, 'heavy', (r, k) => r[k].hp)],
+      ['second in health, after the Rhino', (R, K) => rankOf(R, K, 'heavy', (r, k) => r[k].hp) === 1],
       ['fells pines', (R, K) => K.heavy.fells === true],
-      ['among the two slowest', (R, K) => rankOf(R, K, 'heavy', speed, false) <= 1],
+      ['among the three slowest', (R, K) => rankOf(R, K, 'heavy', speed, false) <= 2],
       ['a Hornet turret reaches further', (R) => R.structure.rocketTurret.range > R.heavy.range],
     ],
   },
@@ -101,14 +105,18 @@ export const ADVICE = Object.freeze({
     watch: 'Cannot fire at anything on the ground. {mantis.rockets} rockets, then one every {mantis.reload} s. A Hare can kill it.',
     numbers: { 'mantis.range': 60, 'mantis.rockets': 4, 'mantis.reload': 6 },
   },
-  rhino: {
-    draft: '#180',
-    plus: 'Triple damage to buildings.',
+  breaker: {
+    plus: '{damageTable.demo.building} times the damage to buildings.',
     minus: 'Very slow, and weak against light units.',
-    how: 'Drive it right up to turrets and the HQ. Its gun reaches only {rhino.range} m, but does triple damage to buildings.',
+    how: 'Drive it behind an escort right up to turrets and the HQ. Its gun reaches only {breaker.range} m. It shoves every wreck out of its way.',
     good: 'Jackals and a Lynx, to keep light units off it.',
-    watch: 'Weak against light units, and very slow. Never send it alone.',
-    numbers: { 'rhino.range': 20 },
+    watch: 'Weak against light units, cannot hit helicopters, and very slow. Never send it alone. {kinds.breaker.max|count} per side.',
+    holds: [
+      ['more damage to buildings', (R) => R.damageTable.demo.building > 1],
+      ['weak against light units', (R) => R.damageTable.demo.light < 1],
+      ['the slowest', (R, K) => rankOf(R, K, 'breaker', speed, false) === 0],
+      ['cannot hit helicopters', (R, K) => K.breaker.noAir === true],
+    ],
   },
   artillery: {
     plus: 'Nothing else reaches this far.',

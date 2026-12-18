@@ -21,11 +21,13 @@ export const ROLE = {
   mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
   lynx: 'Light tracked tank: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
   artillery: 'Rocket artillery that supports the front from behind it: 150 m range, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. It sees only 30 m and cannot hit anything nearer than 40 m, so on its own it never fires: another unit has to spot for it. The enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
+  howitzer: `Self-propelled howitzer: one heavy shell from ${RULES.howitzer.minRange} to ${RULES.howitzer.range} m at what your side sees, also over cover; never at anything closer. Breaks turrets and parked tanks from beyond their reach. It fires while it drives, but hits half as often; the enemy sees it for a moment after each shot. Loses to anything that reaches it. At most ${KINDS.howitzer.max} a side. Built at the Tank Works.`,
+  breaker: `Heavy breaker: drives up to turrets and the HQ and tears them down (${RULES.damageTable.demo.building} times the damage to buildings), and pushes every wreck aside. Its gun reaches only ${RULES.breaker.range} m, is weak against light units and cannot hit helicopters: give it an escort. At most ${KINDS.breaker.max} a side. Built at the Tank Works, level 2.`,
 };
 export const STRUCTURE_ROLE = {
   hq: `Your main building: it makes Mules only, takes in wrecks, gives ${RULES.power.hq} power and has a rocket launcher. The first one is free and a Mule places it first, nothing else can be bought before; a new one after it fell costs money. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
   workshop: `Builds and repairs the wheeled units: Hare, Jackal and Beetle; upgrade it for the Scorpion. Uses ${RULES.power.use} power.`,
-  tankWorks: `Builds and repairs the tracked tanks: Lynx and Bison. Uses ${RULES.power.use} power.`,
+  tankWorks: `Builds and repairs the tracked tanks: Lynx, Bison and Heron; the Rhino needs level 2. Uses ${RULES.power.use} power.`,
   plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings. Its cables carry it; an enemy can cut a cable or destroy the Plant, and what it fed stops. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
   gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire.`,
   rocketTurret: `Rocket turret: long range, hits groups. Uses ${RULES.power.use} power; without it, it does not fire.`,

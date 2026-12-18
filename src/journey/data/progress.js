@@ -5,8 +5,10 @@
 //     ranks[].units   given free at that rank, once and for good (never put in the loadout by themselves)
 //     prices          units bought with parts; `opens[kind]` is the rank from which one may be bought (1: at once)
 //     rewards         `win` and `draw`: rank points for the result; `rpPer` and `partsPer`: damage done for one rank point and one part
-// A catalog names only kinds the game has (src/sim/kinds.js). The design also gives the Rhino (rank 5) and sells the Heron and the
-// Mantis: they are named in TUNING under the kind they are expected to get and come into the catalog by themselves once the kind exists.
+// A catalog names only kinds the game has (src/sim/kinds.js). The design gives the Rhino (`breaker`, rank 5) and sells the Heron (`howitzer`)
+// and the Mantis: a unit that is no kind yet (the Mantis, `mantis` until its kind `airdefence` exists, #246) is named in TUNING under the
+// kind it is expected to get and comes into the catalog by itself once the kind exists. The Heron and the Rhino became kinds with #179 and
+// #180 (their TUNING keys were 'heron' and 'rhino' before: a published diff with those keys is stripped with a log line, rules_store.js).
 // A player who passed rank 5 before that gets the Rhino then (server/journey/players.js settle).
 // The Mule ('salvage') is in no list: everybody has it, it takes no place and is never in `units`.
 //
@@ -27,16 +29,16 @@ export const MULE = 'salvage';
 export const LOADOUT_PLACES = 6;
 export const RANK_COUNT = 10;
 /** Units the design names that are not kinds yet: their numbers wait in TUNING until the kind exists. */
-export const FUTURE_KINDS = ['heron', 'mantis', 'rhino'];
+export const FUTURE_KINDS = ['mantis'];
 
-const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'rhino', 'heavy', 'heron', 'mantis']; // a new player's loadout: the first four, in this order
+const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'breaker', 'heavy', 'howitzer', 'mantis']; // a new player's loadout: the first four, in this order
 const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])].filter((k) => k !== MULE);
 
 export const TUNING = Object.freeze({
   rewards: { win: 20, draw: 10, rpPer: 900, partsPer: 30 },
   points: { 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000 },
-  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, rhino: 5, heavy: 1, heron: 1, mantis: 1 }[k] ?? 0])),
-  prices: Object.fromEntries(KINDS.map((k) => [k, { heron: 600, heavy: 1000, mantis: 1000 }[k] ?? 0])),
+  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, breaker: 5, heavy: 1, howitzer: 1, mantis: 1 }[k] ?? 0])),
+  prices: Object.fromEntries(KINDS.map((k) => [k, { howitzer: 600, heavy: 1000, mantis: 1000 }[k] ?? 0])),
 });
 
 /** The limits of each part of TUNING: [min, max], whole numbers. */

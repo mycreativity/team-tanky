@@ -19,6 +19,9 @@
 //     that hangs (combat_fx.js emitMortarShot); its round is a dark slug with the faintest thread behind it (TRACER.lob),
 //     no smoke trail, and lands in an earth-heavy burst without fire (BLASTS.lob; hit and miss events carry no lob, so
 //     the view remembers the lobbed shell ids). The truck dips from the recoil (tank_view.js, tank_pose.js recoilDip).
+//   - A Heron's (#179) and a Rhino's (#180) shells are told by their shooter's kind (kinds.js shot 'howitzer', 'breaker'; remembered by shell id
+//     like the lobbed ones): the Heron's a dark shell on its low arc (TRACER.howitzer) landing in a tall column of earth (BLASTS.howitzer),
+//     the Rhino's a fat slow shell (TRACER.breaker) that breaks dust and chunks out of a building (BLASTS.breach at BREACH_SCALE).
 //   - A hit, a miss and a destruction (combat_fx.js BLASTS, COLUMN): a brief fireball of
 //     several metres with a hot core and a short glare on the ground, metal bits or clods
 //     thrown out that arc back down and are gone where they land, and a column of dark smoke
@@ -51,7 +54,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitScrape, emitChimney, emitCollapse, emitWeld, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
+  KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitScrape, emitChimney, emitCollapse, emitWeld, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -66,6 +69,8 @@ const TRACER = {
   head: { length: 1.2, halfPx: 1.3, color: '#241f1b', alpha: 0.95 }, // the slug
   trail: { length: 7, halfPx: 0.85, color: '#ebe3cf', alpha: 0.55 }, // fading to nothing behind it
   lob: { length: 0.25, headPx: 2.5, trailPx: 0.5, trailAlpha: 0.3 }, // a Beetle's mortar round (#143): a short round dark slug, only a faint thread behind it
+  howitzer: { length: 0.8, headPx: 3, trailPx: 0.6, trailAlpha: 0.3 }, // a Heron's shell (#179): a long dark shell, a faint thread behind it
+  breaker: { length: 1.1, headPx: 4, trailPx: 1.1, trailAlpha: 0.4 }, // a Rhino's (#180): fat and slow enough to see
   minPx: 3, // the slug is at least this long on screen
 };
 // Particle colours (sRGB) at birth and at death, per kind (combat_fx.js KINDS order).
@@ -359,6 +364,12 @@ export function createCombatView(stage, level, opts = {}) {
   const splashOf = new Map(); // shell id -> splash radius, seen in flight: sizes the landing blast whatever the event carries
   const lobbed = new Set(); // ids of Beetle mortar rounds (#143), from shells in flight and shot events: their hit and miss events carry no lob
   const markLob = (id) => { lobbed.add(id); if (lobbed.size > 256) lobbed.delete(lobbed.values().next().value); };
+  const bigShells = new Map(); // shell id -> 'howitzer' | 'breaker' | false (#179, #180): from shells in flight and shot events; their hits and misses carry no kind
+  const markBig = (id, shooter) => {
+    const shot = shotOf(kindOf(shooter));
+    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : false); // false: an ordinary shell, asked once
+    if (bigShells.size > 256) bigShells.delete(bigShells.keys().next().value);
+  };
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
@@ -371,7 +382,7 @@ export function createCombatView(stage, level, opts = {}) {
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera) {
-    for (const sh of shells ?? []) { if (sh.splash > 0) splashOf.set(sh.id, sh.splash); if (sh.lob && !lobbed.has(sh.id)) markLob(sh.id); }
+    for (const sh of shells ?? []) { if (sh.splash > 0) splashOf.set(sh.id, sh.splash); if (sh.lob && !lobbed.has(sh.id)) markLob(sh.id); if (sh.shooter !== undefined && !bigShells.has(sh.id)) markBig(sh.id, sh.shooter); }
     if (splashOf.size > 256) splashOf.delete(splashOf.keys().next().value);
     let n = 0;
     const isMg = (sh) => shotOf(kindOf(sh.shooter)) === 'mg';
@@ -390,14 +401,14 @@ export function createCombatView(stage, level, opts = {}) {
       let ux = seg.dx, uy = seg.dy, uz = seg.dz;
       const ul = Math.hypot(ux, uy, uz) || 1;
       ux /= ul; uy /= ul; uz /= ul;
-      let headLen = sh.lob ? TRACER.lob.length : TRACER.head.length;
+      const look = TRACER[bigShells.get(sh.id)] ?? (sh.lob ? TRACER.lob : null); // a Heron's, a Rhino's, a Beetle's
+      let headLen = look ? look.length : TRACER.head.length;
       if (camera) {
         const dist = Math.hypot(seg.hx - camera.position.x, seg.hy - camera.position.y, seg.hz - camera.position.z);
         headLen = Math.max(headLen, TRACER.minPx * dist * pxWorld);
       }
-      const lob = sh.lob === true;
-      segment(n * 2, seg.hx, seg.hy, seg.hz, seg.hx - ux * headLen, seg.hy - uy * headLen, seg.hz - uz * headLen, lob ? TRACER.lob.headPx : TRACER.head.halfPx * (mg ? 0.7 : 1), headRgb, TRACER.head.alpha, TRACER.head.alpha);
-      segment(n * 2 + 1, seg.hx, seg.hy, seg.hz, seg.tx, seg.ty, seg.tz, lob ? TRACER.lob.trailPx : TRACER.trail.halfPx * (mg ? 0.7 : 1), trailRgb, lob ? TRACER.lob.trailAlpha : TRACER.trail.alpha, 0);
+      segment(n * 2, seg.hx, seg.hy, seg.hz, seg.hx - ux * headLen, seg.hy - uy * headLen, seg.hz - uz * headLen, look ? look.headPx : TRACER.head.halfPx * (mg ? 0.7 : 1), headRgb, TRACER.head.alpha, TRACER.head.alpha);
+      segment(n * 2 + 1, seg.hx, seg.hy, seg.hz, seg.tx, seg.ty, seg.tz, look ? look.trailPx : TRACER.trail.halfPx * (mg ? 0.7 : 1), trailRgb, look ? look.trailAlpha : TRACER.trail.alpha, 0);
       n++;
       }
     }
@@ -439,6 +450,7 @@ export function createCombatView(stage, level, opts = {}) {
       switch (e.type) {
         case 'shot': {
           if (e.lob && e.shell !== undefined) markLob(e.shell);
+          if (e.shell !== undefined && e.id !== undefined && !bigShells.get(e.shell)) markBig(e.shell, e.id);
           if (e.x === undefined && e.id === undefined) break; // a hidden shooter's shot (vision.js maskEvent, #167): no muzzle, no flash; only its impact shows
           if (shotOf(kindOf(e.id)) === 'mg' && e.shell !== undefined && e.to && !burstTail.has(e.shell)) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
@@ -448,12 +460,16 @@ export function createCombatView(stage, level, opts = {}) {
           emitShotEvent(fx, e, kindOf(e.id), tip, groundAt, Math.random); // a Beetle's: the mortar flame and puff (#143); a Scorpion's: its backblast too
           break;
         }
-        case 'hit':
+        case 'hit': {
+          const big = e.splash ? null : bigShells.get(e.shell);
+          if (big === 'howitzer') { emitBlast(fx, 'howitzer', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, blastScale(e.blast ?? splashOf.get(e.shell))); break; } // its column of earth, on a unit too (as the Beetle's)
+          if (big === 'breaker' && isBuildingId(e.id)) { emitBlast(fx, 'breach', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, BREACH_SCALE); break; } // dust and chunks out of the wall
           emitBlast(fx, e.splash ? 'sparks' : lobbed.has(e.shell) ? 'lob' : e.damage > 0 ? 'tank' : 'wreck', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, e.splash ? 1 : blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
+        }
         case 'miss':
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
-          else emitBlast(fx, lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
+          else emitBlast(fx, bigShells.get(e.shell) === 'howitzer' ? 'howitzer' : lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
         case 'wreckMoved': // pushed aside (#257)
           emitScrape(fx, e.x, e.z, 2.9, groundAt(e.x, e.z), Math.random);
@@ -605,6 +621,7 @@ export function createCombatView(stage, level, opts = {}) {
       burstTail.clear();
       splashOf.clear();
       lobbed.clear();
+      bigShells.clear();
       tips.clear();
       for (const c of clouds) c.obj.visible = false;
     },

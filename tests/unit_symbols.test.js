@@ -127,23 +127,23 @@ test('no symbol for an unseen or remembered enemy, a wreck or a unit off screen'
   assert.equal(visible(sym).length, 0);
 }));
 
-test('a kind without a symbol gets none and no error: Rhino, Heron, Mantis join later', () => withDom((dom) => {
+test('a kind without a symbol gets none and no error: the Mantis joins later', () => withDom((dom) => {
   const sym = createUnitSymbols(dom.parent());
   sym.setEnabled(true);
   sym.setViewWidth(130);
   assert.doesNotThrow(() => sym.draw([unit({ kind: 'nothing-yet' }), unit({ id: 2, kind: undefined })], null, at(50, 50)));
   assert.equal(visible(sym).length, 0);
   assert.equal(hasSymbol('nothing-yet'), false);
-  for (const kind of ['breaker', 'howitzer', 'airdefence']) {
-    assert.ok(symbolSvg(kind).includes('<path') || symbolSvg(kind).includes('<circle') || symbolSvg(kind).includes('<rect'), `${kind} has a shape already`);
-    assert.equal(hasSymbol(kind), false, `${kind} is not in the game yet, so no symbol is drawn`);
-  }
+  const kind = 'airdefence';
+  assert.ok(symbolSvg(kind).includes('<path') || symbolSvg(kind).includes('<circle') || symbolSvg(kind).includes('<rect'), `${kind} has a shape already`);
+  assert.equal(hasSymbol(kind), false, `${kind} is not in the game yet, so no symbol is drawn`);
+  for (const k of ['breaker', 'howitzer']) assert.equal(hasSymbol(k), true, `${k} is in the game (#179, #180): its symbol is drawn`);
 }));
 
 test('every kind of the game has a shape of its own', () => {
   for (const k of UNIT_KINDS) assert.ok(hasSymbol(k), k);
   assert.equal(new Set(UNIT_KINDS.map((k) => symbolSvg(k))).size, UNIT_KINDS.length, 'all apart');
-  assert.ok(SYMBOL_KINDS.length >= UNIT_KINDS.length + 3);
+  assert.ok(SYMBOL_KINDS.length >= UNIT_KINDS.length + 1); // the Mantis's shape waits for its kind
 });
 
 test('the symbol never overlaps the bar or the rank chevrons, at any rank', () => {

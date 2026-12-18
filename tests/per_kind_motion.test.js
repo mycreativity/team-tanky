@@ -36,8 +36,9 @@ function withLight(field, value, fn) {
 
 test('every kind starts with today\'s values: accel 4, turnRate 1.6, damageSlow 0.2, damageReload 0.25, repairRate 5', () => {
   for (const k of UNIT_KINDS) {
-    assert.deepEqual([RULES[k].accel, RULES[k].turnRate, RULES[k].damageSlow, RULES[k].damageReload, RULES[k].repairRate], [4, 1.6, 0.2, 0.25, 5], k);
-    assert.deepEqual([damageSlowOf(k), damageReloadOf(k), repairRateOf(k)], [0.2, 0.25, 5], k);
+    const rate = k === 'breaker' ? 12 : 5; // the Rhino is repaired faster, so it blocks the door for less long (#180)
+    assert.deepEqual([RULES[k].accel, RULES[k].turnRate, RULES[k].damageSlow, RULES[k].damageReload, RULES[k].repairRate], [4, 1.6, 0.2, 0.25, rate], k);
+    assert.deepEqual([damageSlowOf(k), damageReloadOf(k), repairRateOf(k)], [0.2, 0.25, rate], k);
   }
 });
 
