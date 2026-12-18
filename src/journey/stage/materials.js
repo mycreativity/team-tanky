@@ -249,11 +249,19 @@ export function steelMaterial(light, kind = 'steel', occ = null) {
         #if KIND == 1
           col = vec3(0.012, 0.012, 0.011) * (0.8 + 0.4 * hNoise(o * 3.0)); rough = 0.9;
         #elif KIND == 2
+          // dark steel plates with rows of bolt heads and rust runs (J04h's picture); the hazard edge of the spec a hand's width under the ring
           float turn = atan(o.z, o.x);
           float stripe = step(0.5, fract(turn * 48.0 / 6.2831853 + o.y * 1.6));
-          float band = step(-0.62, o.y) * (1.0 - step(-0.41, o.y)); // a hand's width under the ring's wall
-          col = mix(vec3(0.06, 0.065, 0.07) * (0.7 + 0.5 * hFbm(o * vec3(2.0, 0.6, 2.0), 3)), mix(vec3(0.02), vec3(0.55, 0.36, 0.02), stripe), band);
-          rough = 0.8;
+          float band = step(-0.62, o.y) * (1.0 - step(-0.48, o.y));
+          vec3 wall = vec3(0.016, 0.016, 0.017) * (0.7 + 0.6 * hFbm(o * vec3(2.0, 0.6, 2.0), 3));
+          wall = mix(wall, vec3(0.05, 0.02, 0.008), 0.7 * smoothstep(0.55, 0.72, hFbm(o * vec3(3.0, 0.35, 3.0), 3))); // rust runs down
+          float seam = 1.0 - smoothstep(0.0, 0.012, abs(fract((o.y + 0.7) / 1.4) - 0.5) * 1.4 - 0.69); // the plates' joins, 1.4 m apart
+          wall *= 1.0 - 0.5 * seam;
+          vec2 cell = vec2((fract(turn * 64.0 / 6.2831853) - 0.5) * 0.46, (fract((o.y + 0.78) / 0.7 + 0.5) - 0.5) * 0.7); // metres: 64 round, a row each 0.7 m from 0.78 m down
+          float bolt = 1.0 - smoothstep(0.034, 0.05, length(cell));
+          wall = mix(wall, vec3(0.3, 0.29, 0.27), bolt * step(o.y, -0.62));
+          col = mix(wall, mix(vec3(0.02), vec3(0.45, 0.3, 0.02), stripe), band);
+          rough = mix(0.85, 0.5, bolt);
         #else
           float scratch = smoothstep(0.75, 0.95, 0.5 + 0.5 * sin(r * 377.0 + 6.0 * hNoise(o * 4.0)));
           float bright = scratch * smoothstep(0.55, 0.7, hFbm(o * 0.6, 2));
