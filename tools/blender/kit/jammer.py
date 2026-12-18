@@ -25,11 +25,11 @@ y up, z right: the GLB's (x, y, z) is the kit's (x, z, -y)):
 How they move (rotations of the nodes in their parents' frames, from the driving pose, which is the model's rest):
     mast_l, mast_r          about the cross axis: kit Y by -MAST_UP (-82 degrees), GLB z by +82 degrees ("+ about z lifts the front").
                             0 lying forward on the roof, 82 degrees standing up (8 degrees short of vertical, the paddle a little forward).
-    splay_l                 about the long axis X (the same in both frames) by -SPLAY (-15 degrees): the standing mast leans out to the left.
-    splay_r                 about X by +SPLAY (+15 degrees): out to the right.
+    splay_l                 about the long axis X (the same in both frames) by -SPLAY (-25 degrees): the standing mast leans out to the left.
+    splay_r                 about X by +SPLAY (+25 degrees): out to the right.
     coil_l, coil_r          do not move in their mast.
-Ready (--sweep measures it): the paddles' tops 10.9 m high and 6.6 m apart at their outer edges (the design page asked about 10.6 and 8.7: the
-approved block-out's masts and 15 degrees give 6.6; reported to the orchestrator). Driving: 4.3 m high (4.16 m to the masts' tops), 3.1 m wide.
+Ready (--sweep measures it): the paddles' tops 10.6 m high and 8.75 m apart at their outer edges, as the design page asks (it said 15 degrees;
+with the approved block-out's masts 15 gave only 6.6 m, so the lean is 25). Driving: 4.3 m high (4.16 m to the masts' tops), 3.1 m wide.
 The order: STEPS (rise first, the lean starting halfway) is what the kit's pictures use; --sweep shows any mix is clear.
 """
 
@@ -73,7 +73,7 @@ MOVERS = {"splay_l", "mast_l", "coil_l", "splay_r", "mast_r", "coil_r"}
 
 # ---- the pose ----
 MAST_UP = math.radians(82)
-SPLAY = math.radians(15)
+SPLAY = math.radians(25)  # 15 in the design page; 25 reaches its ~8.7 m across the paddles (the orchestrator, #264)
 STEPS = {"mast": (0.0, 0.75), "splay": (0.35, 1.0)}  # shares of `unfold`
 
 WHEELS = [(x, 0.55, 0.55) for x in (2.75, -1.5, -2.85)]  # x, height, radius

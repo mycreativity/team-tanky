@@ -50,5 +50,5 @@ p5_ladder = [box(0.05, 0.05, 2.5, at=[(-3.575, 0.45, 2.45), (-3.575, 0.95, 2.45)
 p5_tail = [box(0.06, 0.2, 0.12, at=(-3.68, s * 0.42, 0.88)) for s in [1, -1]] | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
 p5_hook = [box(0.16, 0.14, 0.14, at=(-3.76, 0, 0.62)), box(0.12, 1.4, 0.14, at=(-3.72, 0, 0.62))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 # ---- the masts' feet and rests on the roof: a base plate and two bearing blocks round each lean hinge (the barrel turns in them) ----
-p5_feet = [box(0.86, 0.44, 0.06, at=(-3.2, s * 0.8, 3.53)) for s in [1, -1]] + [box(0.1, 0.26, 0.18, at=(x, s * 0.8, 3.65)) for (x, s) in [(-3.5, 1), (-2.9, 1), (-3.5, -1), (-2.9, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
-p5_rests = [box(0.24, 0.4, 0.26, at=(1.1, s * 0.8, 3.63)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_feet = [box(0.86, 0.44, 0.06, at=(-3.2, s * 0.8, 3.53)) for s in [1, -1]] + [box(0.1, 0.26, 0.1, at=(x, s * 0.8, 3.61)) for (x, s) in [(-3.5, 1), (-2.9, 1), (-3.5, -1), (-2.9, -1)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rests = [box(0.24, 0.4, 0.2, at=(1.1, s * 0.8, 3.6)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

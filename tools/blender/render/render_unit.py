@@ -57,7 +57,7 @@ def parse():
     ap.add_argument("--upgraded", action="store_true", help="with the upgrade's nodes (up_*, the Mule #242)")
     ap.add_argument("--masts", type=float, default=None, help="the Bat (jammer, #264): its masts up 0..1 (jammer.py STEPS); or --rise/--lean in degrees")
     ap.add_argument("--rise", type=float, default=None, help="the Bat: its masts up by this many degrees (0..82)")
-    ap.add_argument("--lean", type=float, default=None, help="the Bat: its masts leaning out by this many degrees (0..15)")
+    ap.add_argument("--lean", type=float, default=None, help="the Bat: its masts leaning out by this many degrees (0..25)")
     ap.add_argument("--az", type=float, default=None, help="sky: the shot's azimuth in degrees, overriding its own (0 = from the front, 90 = from the left)")
     ap.add_argument("--el", type=float, default=None, help="sky: the shot's elevation in degrees, overriding its own")
     ap.add_argument("--camo", action="store_true", help="the side's camo tones for a kind src/ui/sides.js does not list yet (the Bat until its rules)")
@@ -411,7 +411,7 @@ if "splay_l" in objs and "mast_l" in objs:
         t = min(1.0, max(0.0, (k - a) / (b - a)))
         return t * t * (3 - 2 * t)
     _rise = math.radians(82) * _bat_step(ARGS.masts or 0.0, 0.0, 0.75) if ARGS.rise is None else math.radians(ARGS.rise)
-    _lean = math.radians(15) * _bat_step(ARGS.masts or 0.0, 0.35, 1.0) if ARGS.lean is None else math.radians(ARGS.lean)
+    _lean = math.radians(25) * _bat_step(ARGS.masts or 0.0, 0.35, 1.0) if ARGS.lean is None else math.radians(ARGS.lean)
     for _s, _sign in (("l", -1.0), ("r", 1.0)):
         objs["splay_" + _s].rotation_mode = objs["mast_" + _s].rotation_mode = "XYZ"
         objs["splay_" + _s].rotation_euler = (_sign * _lean, 0, 0)
