@@ -14,6 +14,7 @@ import { createRouter } from './router.js';
 import { createView } from './view.js';
 import { createHost } from './host.js';
 import { SCREENS } from './screens/index.js';
+import { createResultFlow } from './screens/result/flow.js';
 import { turntableUnit, arrival, TURNTABLE_KEY } from './screens/hangar/model.js';
 import { pickStage } from './stage/index.js';
 import { applyMadeStage } from './stage/made.js';
@@ -66,6 +67,8 @@ function unlockOnFirstTap() {
 }
 let held = false; // a server bundle that is broken, or on another protocol: no battle
 let link = null;
+let after = null, leaving = 0; // #281: the result and the rewards (screens/result/flow.js); the battle's 3 s after its end
+const leaveBattle = () => { clearTimeout(leaving); if (host?.battle && !host.parked) host.battle.play.leave(); };
 
 // The app (platform/live_update.js). A bundle that never says it works is rolled back by the plugin, so that is said only once the first
 // screen shows (`shown`), never by a page that fails before it. With or without a connection, so well inside the plugin's 30 s.
@@ -200,6 +203,7 @@ async function boot() {
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
+  if (!made) after = createResultFlow({ store, router, actions, storage, inBattle: () => html.dataset.scene === 'battle', toHangar: leaveBattle });
   const stageShown = made?.stage ? applyMadeStage(stage, made.stage) : null; // a picture of a made-up screen (#272)
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
@@ -243,7 +247,7 @@ function makeHost({ stage, store }) {
     // connect: link.connect  #269: the battle over the hangar's socket. Today's lobby only seats a connection of its own, so until then
     // the battle opens one (host.connect is not given: connectGame).
     onRestart: () => renew(false), onOutdated: () => renew(true),
-    onResult: () => setTimeout(() => host.battle.play.leave(), AFTER_RESULT_MS),
+    onResult: () => { after?.ended(); leaving = setTimeout(leaveBattle, AFTER_RESULT_MS); }, // J09 over the battle (#281)
     toHangar: () => host.trip?.hangar(), // J08j: the connection stayed away for 60 s, or the button
   });
   host.back = () => { host.park(); stage.resume(); stage.show(turntableUnit(store.get().player, lastOnTurntable()), { by: arrival.afterBattle(calmNow()) }); }; // the hangar again: the unit drives in (J03d)

@@ -1,0 +1,113 @@
+// The way from the end of a battle through the result and the rewards (#281). Pure: no DOM; app.js gives it the store, the router and the
+// actions, tests/journey_result.test.js steps it with stand-ins.
+//
+//   J09 (route 'result', a dialog: it also shows over the battle, in .j-over) -> J10 (route 'rewards', a screen over the hangar) -> home
+//
+// What it shows comes from store.results: the `result` push at the end of a battle, or welcome.results after a break (the app was closed,
+// the connection was lost). Each result shows once: `result.seen {battle}` goes when the player leaves its J10 (or its J09 when it has no
+// rewards). Until the server has that, every welcome brings it again, so the ids that are done are also kept on the device: one that comes
+// back is not shown again, only `result.seen` is sent again.
+//
+// When: right after the battle's own end (`ended()`: the battle stays in sight behind the card), or whenever the hangar is up with nothing
+// on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
+//
+//   const after = createResultFlow({store, router, actions, storage, inBattle, toHangar})
+//   after.ended()        the battle's own end (host.onResult)
+//   after.check()        look again; it follows the store's results and connection and the router by itself
+//   after.busy           a result or its rewards are on screen
+
+import { stepsOf } from './model.js';
+
+export const SEEN_KEY = 'tanky.results.done';
+export const KEEP = 30; // ids kept on the device
+export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
+
+export function createResultFlow({
+  store, router, actions, storage = null, inBattle = () => false, toHangar = () => {}, now = () => Date.now(),
+}) {
+  const done = new Set(read());
+  const memo = new Map(); // id -> {step: 'result' | index into stepsOf, pictured, counted}
+  let open = null; // the id on screen
+  let endedAt = -Infinity;
+  let showing = null; // a Promise while a screen of ours is being opened
+
+  function read() { try { const v = JSON.parse(storage?.getItem(SEEN_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } }
+  function keep() { try { storage?.setItem(SEEN_KEY, JSON.stringify([...done].slice(-KEEP))); } catch { /* no storage: the server's seen is enough */ } }
+
+  const results = () => store.get().results ?? [];
+  const ours = () => router.stack.some((r) => r === 'result' || r === 'rewards');
+  const idle = () => router.stack.length === 1 && router.stack[0] === 'hangar';
+
+  /** Done ones that came back (a seen that never arrived): out of the store, and seen again. */
+  function sweep() {
+    const back = results().filter((r) => done.has(r.id));
+    if (!back.length) return;
+    store.set({ results: results().filter((r) => !done.has(r.id)) });
+    if (store.get().conn !== 'online') return;
+    for (const r of back) actions.resultSeen?.(r.id); // only after a welcome that brought it again
+  }
+
+  function check() {
+    sweep();
+    if (showing || (open && ours())) return;
+    const r = results().find((x) => x.id === open) ?? results()[0];
+    if (!r) { open = null; return; }
+    const fresh = inBattle() && now() - endedAt < ENDED_MS;
+    if (!(fresh || (!inBattle() && idle()))) return;
+    show(r, fresh);
+  }
+
+  async function show(r, fresh) {
+    open = r.id;
+    const m = memo.get(r.id) ?? { step: 'result', pictured: false, counted: false };
+    memo.set(r.id, m);
+    if (m.step === 'result') {
+      showing = Promise.resolve();
+      const answer = await router.dialog('result', { id: r.id, wait: fresh && !m.pictured, flow: api });
+      showing = null;
+      if (open !== r.id || done.has(r.id)) return;
+      if (answer !== 'continue') { m.pictured = true; queueMicrotask(check); return; } // taken away (back, the trip going home): put back
+      if (!stepsOf(r).length) { finish(r.id); return; } // no rewards (a server before #270): the result alone
+      m.step = 0;
+    }
+    showing = router.open('rewards', { id: r.id, flow: api });
+    await showing;
+    showing = null;
+  }
+
+  /** The player is through with result `id`: seen, here and on the server. `then` 'hangar' | a route to open over the hangar | null (no move). */
+  function finish(id, then = 'hangar') {
+    if (done.has(id)) return;
+    done.add(id);
+    keep();
+    memo.delete(id);
+    if (open === id) open = null;
+    store.set({ results: results().filter((r) => r.id !== id) });
+    actions.resultSeen?.(id);
+    if (then === null) return; // the screen goes by the router's own back
+    const home = router.home?.();
+    Promise.resolve(home).then(() => {
+      if (then !== 'hangar') router.open(then);
+      check(); // the next one, if more came in while the app was closed
+    });
+  }
+
+  const offs = [
+    store.on((s) => s.results, () => check()),
+    store.on((s) => s.conn, () => check()), // online again: seen goes again for the ones that came back
+    router.onChange?.(() => check()),
+  ].filter(Boolean);
+
+  const api = {
+    ended() { endedAt = now(); check(); },
+    stop() { for (const off of offs.splice(0)) off(); },
+    check,
+    get busy() { return !!open; },
+    /** What the screens keep about a result, so one that is put back starts where it was. */
+    memo: (id) => memo.get(id) ?? null,
+    /** J09's Continue: the battle leaves the screen first (the 3 s of app.js are cut short). */
+    leaveBattle() { if (inBattle()) toHangar(); },
+    finish,
+  };
+  return api;
+}
