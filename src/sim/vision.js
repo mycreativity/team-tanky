@@ -222,7 +222,8 @@ export function eventVisibleTo(match, side, e) {
     case 'destroyed': { // story 14: an own loss always, an enemy's only where the side sees
       if (e.side === side) return true;
       const s = e.id >= STRUCTURE_ID ? match.structures?.find((k) => k.id === e.id) : null;
-      return s ? footprintSeen(match, side, s) : visibleTo(match, side, e.x, e.z, stealthOf(e.kind)); // a unit where it would be seen (#167); its wreck shows at the plain radius (fog memory)
+      if (e.stealth === null) return true; // it had just fired: seen wherever it was (seesTank's reveal)
+      return s ? footprintSeen(match, side, s) : visibleTo(match, side, e.x, e.z, e.stealth ?? stealthOf(e.kind)); // a unit where it would be seen (#167; a set-up Viper: its own stealth at its death, combat.js, #262); its wreck shows at the plain radius (fog memory)
     }
     case 'towed': { // its salvage tank's spot (the fog memory keeps the pile until then)
       if (e.side === side) return true;

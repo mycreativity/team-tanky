@@ -10,13 +10,13 @@ import { KINDS, UNIT_KINDS, WEAPONS, isAmbush, weaponOf } from '../src/sim/kinds
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
 import { orderAttack, matchBusy } from '../src/sim/combat.js';
-import { seesTank } from '../src/sim/vision.js';
+import { seesTank, eventVisibleTo } from '../src/sim/vision.js';
 import { encodeSnap, decodeTank } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch, hqOf, giveBuilding } from './helpers/hq.js';
-import { hiddenTag } from '../src/ui/health_bars.js';
+import { hiddenTag, revealedBy } from '../src/ui/health_bars.js';
 import { TAG_TEXT } from '../src/ui/mule_ui.js';
-import { AMBUSH, createViperBrain, viperBuy, viperSaw, viperStep } from '../src/sim/bot_viper.js';
+import { AMBUSH, RESEND, TRIES, createViperBrain, viperBuy, viperSaw, viperStep } from '../src/sim/bot_viper.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance counts
 const nav = buildNavGrid(level);
@@ -181,7 +181,16 @@ test('the computer buys two Vipers after it has seen two Bisons, sends each once
   assert.deepEqual(orders.map((o) => [o.ids[0], o.x, o.z]), [[500, 100 + AMBUSH[0], 109], [600, 100 + AMBUSH[1], 91]]);
   orders = [];
   viperStep(s, m, { geo, mine, seenNow: [], used: new Set(), usable, orders, max: 3 });
-  assert.equal(orders.length, 0, 'sent once, then it stays');
+  assert.equal(orders.length, 0, 'sent once, then left to drive');
+  // One that stopped short (no route, not at its spot) is sent again RESEND s after its order, at most TRIES orders in all.
+  const t0 = m.time;
+  const again = (dt) => { m.time = t0 + dt; orders = []; viperStep(s, m, { geo, mine, seenNow: [], used: new Set(), usable, orders, max: 3 }); return orders.map((o) => o.ids[0]); };
+  assert.deepEqual(again(RESEND - 0.5), [], 'not yet');
+  assert.deepEqual(again(RESEND), [500, 600], 'again');
+  mine[1].x = 100 + AMBUSH[1]; mine[1].z = 91; // the second got there
+  assert.deepEqual(again(2 * RESEND), [500], 'only the one still short');
+  assert.deepEqual(again(3 * RESEND), [], `no more than ${TRIES} orders to one spot`);
+  mine[1].x = 100; mine[1].z = 120; m.time = t0;
   // The first dies; its replacement takes the first's spot, not the second's.
   const next = createTank({ id: 602, side: 0, kind: 'atgm', x: 100, z: 100 });
   orders = [];
@@ -201,4 +210,47 @@ test('its own side sees a small "Hidden" sign over a set-up Viper; the enemy nev
   assert.equal(hiddenTag({ ...v, deploy: 1 }, 0), null);
   assert.equal(hiddenTag({ ...v, kind: 'artillery' }, 0), null, 'the Scorpion deploys too but is not hidden');
   assert.equal(hiddenTag({ ...v, hp: 0 }, 0), null);
+  assert.equal(hiddenTag(v, 0, true), null, 'not while a shot reveals it');
+  assert.equal(revealedBy(v, 10, 10 + RULES.atgm.revealTime - 0.1), true, 'online: from its last shot event');
+  assert.equal(revealedBy(v, 10, 10 + RULES.atgm.revealTime), false);
+  assert.equal(revealedBy(v, undefined, 10), false, 'no shot yet');
+});
+
+test('the fog: the enemy hears of a set-up Viper\'s death only where it would have seen it (the event keeps no stealth on the wire)', () => {
+  const far = 0.5 * RULES.vision.buggy, near = 0.35 * RULES.vision.buggy;
+  for (const [d, told] of [[far, false], [near, true]]) {
+    const { m, v } = field([{ kind: 'buggy', x: 100 + d, z: 100 }]);
+    m.tanks[1].reload = 1e9; m.tanks[1].skipPick[v.id] = Infinity;
+    run(m, RULES.atgm.setupTime + 0.2);
+    Object.assign(m.tanks[1], { x: 100 + d, z: 100, path: null, pick: null, speed: 0 });
+    assert.equal(v.deploy, 2);
+    v.hp = 0.5; // a shell the enemy's Hare did not fire kills it
+    m.shells.push({ id: m.nextId++, from: { x: 100, y: 3, z: 100 }, to: { x: 100, y: 2.8, z: 100 }, t0: m.time, flight: SIM_DT, hit: true, shooter: -1, target: v.id, damage: 50, crater: 0, arc: 0, splash: 0, splashShare: 0, buildingShare: 1, weapon: 'ap', friendly: 0, side: 1 });
+    m.events.length = 0;
+    run(m, 0.2, () => m.events.some((k) => k.type === 'destroyed'));
+    const e = m.events.find((k) => k.type === 'destroyed' && k.id === v.id);
+    assert.ok(e, 'it is destroyed');
+    assert.equal(eventVisibleTo(m, 1, e), told, `a Hare ${d} m off ${told ? 'is told' : 'hears nothing'}`);
+    assert.equal(eventVisibleTo(m, 0, e), true, 'its own side always');
+    assert.ok(!('stealth' in JSON.parse(JSON.stringify(e))), 'the stealth is not sent');
+  }
+});
+
+test('a deployed Mantis stops a missile in the air for 1 s or longer (from beyond about 45 m), not a shorter one; a Viper\'s missile ranks after a Scorpion rocket', async () => {
+  const { interceptable, priorityOf, MISSILE_FLIGHT } = await import('../src/sim/airdefence.js');
+  assert.equal(MISSILE_FLIGHT, 1);
+  assert.ok(priorityOf({ arty: true }) > priorityOf({ missile: true }) && priorityOf({ missile: true }) > priorityOf({}) && priorityOf({}) > priorityOf({ lob: true }));
+  for (const [d, stopped] of [[68, true], [30, false]]) {
+    const { m, v, foes } = field([{ kind: 'heavy', x: 100 + d, z: 100 }, { kind: 'airdefence', x: 100 + d + 8, z: 106 }]);
+    const [bison, mantis] = foes;
+    bison.reload = 1e9; bison.skipPick[v.id] = Infinity;
+    Object.assign(mantis, { deploy: 2, unfold: 1 }); // set up beside the Bison
+    run(m, RULES.atgm.setupTime + 1, () => shots(m, v.id).length > 0);
+    const s = m.shells.find((k) => k.shooter === v.id);
+    assert.ok(s, `a missile at ${d} m`);
+    assert.equal(interceptable(s), s.flight >= 1, `${d} m: ${s.flight.toFixed(2)} s in the air`);
+    run(m, s.flight + 0.5);
+    const tried = m.events.some((e) => e.type === 'intercept' && e.shell === s.id);
+    assert.equal(tried, stopped, `${d} m: the Mantis ${stopped ? 'fires at it' : 'lets it be'}`);
+  }
 });

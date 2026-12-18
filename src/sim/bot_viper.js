@@ -2,7 +2,7 @@
 // trained model can buy it (#251). Pure JavaScript, part of bot.js's think, deterministic: no randomness of its own.
 //   - Buy: two Vipers once it has seen two different enemy Bisons (or one Rhino, `breaker`, when that kind exists), when its Workshop is finished,
 //     the loadout allows the Viper and the money is there over what it owes.
-//   - Place: each Viper drives once to its ambush spot, AMBUSH metres ahead of the muster point towards the enemy's base (the way the enemy comes),
+//   - Place: each Viper drives to its ambush spot (sent again RESEND s after an order if it stands short of it, at most TRIES orders), AMBUSH metres ahead of the muster point towards the enemy's base (the way the enemy comes),
 //     SPREAD metres to either side of that axis, and is then left alone: it sets up by itself and fires by itself (atgm.js). It is no combat tank
 //     of bot.js (no muster slot, strike, focus or defence order). An ordered attack of its own only on a seen Bison or Rhino in its range.
 //   - Answer: an enemy Viper it sees (a shot reveals one for RULES.atgm.revealTime s) gets an attack order from its Hares within HUNT m.
@@ -16,7 +16,9 @@ export const VIPERS = 2; // the most it keeps
 export const AMBUSH = [50, 65]; // metres ahead of the muster point, the first and the second Viper
 export const SPREAD = 9; // metres off the axis, either side
 export const HUNT = 120; // metres from an enemy Viper within which a Hare goes for it
-const NEAR = 4; // metres from its spot where a Viper counts as there
+const NEAR = 6; // metres from its spot where a Viper counts as there
+export const RESEND = 8; // seconds after an order before a Viper that stands short of its spot (no route) is sent again
+export const TRIES = 3; // orders to one spot at most: one it cannot reach is not tried for ever (each re-send folds it)
 
 /** The rules' state of one bot (one per side). */
 export function createViperBrain() {
@@ -56,12 +58,12 @@ export function viperStep(s, match, { geo, mine, seenNow, used, usable, orders, 
       const p = { x: geo.site.x + geo.ux * ahead + geo.nx * SPREAD * side, z: geo.site.z + geo.uz * ahead + geo.nz * SPREAD * side };
       spot = usable(match, t, p) ?? usable(match, t, { x: geo.site.x + geo.ux * ahead, z: geo.site.z + geo.uz * ahead });
       if (!spot) return;
-      spot.sent = false; spot.k = k;
+      spot.sent = -Infinity; spot.tries = 0; spot.k = k; // sent: match time of its last order
       s.spots.set(t.id, spot);
     }
     used.add(t.id);
-    if (!spot.sent && Math.hypot(t.x - spot.x, t.z - spot.z) > NEAR && !t.path) {
-      spot.sent = true;
+    if (spot.tries < TRIES && match.time - spot.sent >= RESEND && Math.hypot(t.x - spot.x, t.z - spot.z) > NEAR && !t.path) { // first order, or it stopped short
+      spot.sent = match.time; spot.tries++;
       orders.push({ type: 'move', ids: [t.id], x: Math.round(spot.x * 100) / 100, z: Math.round(spot.z * 100) / 100, why: 'viper-ambush', kind: 'atgm' });
     }
   });

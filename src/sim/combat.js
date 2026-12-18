@@ -581,18 +581,20 @@ export function stepCombat(match) {
 
   stepDefences(match);
 
-  // The destroyed become wrecks and block the grid.
+  // The destroyed become wrecks and block the grid. Each event carries the unit's own stealth at its death, not enumerable (never sent, as a
+  // hit's shooter): vision.js maskEvent tells the enemy of a set-up Viper's death only where it would have seen the Viper (issue #262).
+  const destroyedEvent = (t, by) => Object.defineProperty({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by }, 'stealth', { value: t.revealUntil > match.time ? null : stealthOfUnit(t) }); // revealed by a shot: seen anywhere (null)
   if (dead.length) {
     for (const { tank: t, by } of dead) {
       if (isAir(t.kind)) { // issue #265: a helicopter crashes and burns, it leaves no wreck
-        events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
+        events.push(destroyedEvent(t, by));
         addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
         creditKill(match, by, t);
         continue;
       }
       match.wrecks.push({ id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, turret: t.turret, seen: [t.side === 0, t.side === 1] }); // the other side learns of it when it sees it (structures.js seeWrecks)
       blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius + TANK_RADIUS);
-      events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
+      events.push(destroyedEvent(t, by));
       addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
       endJobs(match, t, 'dead'); // a Mule's: what was paid and not started comes back (jobs.js)
       dropTow(match, t); // a load in tow goes back among the wrecks (salvage.js)

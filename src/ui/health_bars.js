@@ -77,10 +77,16 @@ export function unitBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
 
 /**
  * The Viper (issue #262): its own side sees a small "Hidden" sign over a unit that is set up and hidden (deploy 2 with RULES[kind].hiddenStealth),
- * also at full health (the slot shows only the sign then). 'hidden' (a TAG_TEXT key) or null; never for the enemy's.
+ * also at full health (the slot shows only the sign then), but not while a shot reveals it (`revealed`: the sandbox reads revealUntil; online
+ * the page goes by the unit's last shot event, revealedBy). 'hidden' (a TAG_TEXT key) or null; never for the enemy's.
  */
-export function hiddenTag(unit, side) {
-  return unit && unit.hp > 0 && unit.side === side && unit.deploy === 2 && RULES[unit.kind]?.hiddenStealth !== undefined ? 'hidden' : null;
+export function hiddenTag(unit, side, revealed = false) {
+  return unit && unit.hp > 0 && unit.side === side && unit.deploy === 2 && !revealed && RULES[unit.kind]?.hiddenStealth !== undefined ? 'hidden' : null;
+}
+
+/** Online (issue #262): whether `unit` is still revealed at match time `t` by its last shot (`shotAt`: match time of its last 'shot' event, or undefined). */
+export function revealedBy(unit, shotAt, t) {
+  return shotAt !== undefined && t < shotAt + (RULES[unit.kind]?.revealTime ?? 0);
 }
 
 /** True when a bar at (x, y) would touch `rect` {left, top, right, bottom} grown by `margin` px. */
