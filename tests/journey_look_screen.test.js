@@ -13,6 +13,8 @@ test('own looks first, then the locked ones in earn order; the count is real', (
   assert.equal(v.count.total, STICKERS.length);
   assert.deepEqual(v.tiles.slice(0, 3).map((t) => t.id), STICKERS.filter((s) => player.stickers.includes(s.id)).map((s) => s.id));
   assert.ok(v.tiles.slice(3).every((t) => t.locked));
+  // the locked ones keep the data's order, which is the order in which they are earned (looks.js)
+  assert.deepEqual(v.tiles.slice(3).map((t) => t.id), STICKERS.filter((s) => !player.stickers.includes(s.id)).map((s) => s.id));
   assert.equal(v.tiles.length, STICKERS.length);
   assert.deepEqual(v.tiles.filter((t) => t.selected).map((t) => t.id), ['wolf']);
   assert.equal(v.head.name, 'Wolf');
