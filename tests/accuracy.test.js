@@ -88,11 +88,11 @@ test('a turret or the HQ launcher (no kind rule) keeps today\'s formula', () => 
 
 test('the new numbers are in a published rules diff: valid values apply, bad ones are refused', () => {
   const defaults = JSON.parse(JSON.stringify(RULES)), rules = JSON.parse(JSON.stringify(RULES));
-  const diff = { lynx: { accuracy: 0.8, accuracyFalloff: 0.3, moveFire: 0.5, size: 0.9 }, salvage: { size: 1.3 } };
+  const diff = { lynx: { accuracy: 0.8, accuracyFalloff: 0.3, moveFire: 0.5, size: 0.9 }, buggy: { size: 1.3 } };
   assert.deepEqual(validateDiff(diff, defaults), { diff });
   assert.equal(applyDiff(rules, defaults, diff), 5);
   assert.equal(rules.lynx.moveFire, 0.5);
-  assert.equal(rules.salvage.size, 1.3);
+  assert.equal(rules.buggy.size, 1.3);
   for (const bad of [{ accuracy: 1.2 }, { accuracyFalloff: -0.1 }, { moveFire: 2 }, { size: 0 }, { size: 11 }]) assert.ok(validateDiff({ light: bad }, defaults).error, JSON.stringify(bad));
 });
 

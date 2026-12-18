@@ -131,12 +131,12 @@ test('the fog memory follows the same rule: a stealthy unit\'s ghost is cleared 
 
 test('stealth and revealTime work in a published rules diff, within their limits', () => {
   const defaults = JSON.parse(JSON.stringify(RULES)), rules = JSON.parse(JSON.stringify(RULES));
-  const diff = { buggy: { stealth: 0.8 }, light: { revealTime: 2 }, salvage: { stealth: 0.9 } };
+  const diff = { buggy: { stealth: 0.8 }, light: { revealTime: 2 }, uav: { stealth: 0.9 } };
   assert.deepEqual(validateDiff(diff, defaults), { diff });
   assert.equal(applyDiff(rules, defaults, diff), 3);
-  assert.deepEqual([rules.buggy.stealth, rules.light.revealTime, rules.salvage.stealth], [0.8, 2, 0.9]);
+  assert.deepEqual([rules.buggy.stealth, rules.light.revealTime, rules.uav.stealth], [0.8, 2, 0.9]);
   for (const bad of [{ stealth: -0.1 }, { stealth: 3.5 }, { revealTime: -1 }]) assert.ok(validateDiff({ light: bad }, defaults).error, JSON.stringify(bad));
-  assert.ok(validateDiff({ salvage: { revealTime: 2 } }, defaults).error, 'the salvage tank has no gun and so no revealTime');
+  assert.ok(validateDiff({ salvage: { stealth: 0.9 } }, defaults).error, 'the Mule is gone (#294): its rules are refused');
 });
 
 test('a revealed shooter\'s shots show: muzzleSeen true while revealUntil runs, the shot keeps its id and muzzle, its shell is sent', () => {
@@ -155,22 +155,14 @@ test('a revealed shooter\'s shots show: muzzleSeen true while revealUntil runs, 
   });
 });
 
-test('a destroyed or a dropped load of a unit hidden by stealth is not told; its own side is', () => {
+test('a destroyed unit hidden by stealth is not told; its own side is', () => {
   with_('light', { stealth: 0.8 }, () => {
     const { m, b } = duel(0.9 * R);
     const kill = { type: 'destroyed', id: b.id, side: 1, kind: 'light', x: b.x, z: b.z, heading: 0, by: -1 };
-    assert.equal(eventVisibleTo(m, 0, kill), false, 'in the band: no destroyed event (its wreck shows through the fog memory)');
+    assert.equal(eventVisibleTo(m, 0, kill), false, 'in the band: no destroyed event');
     assert.equal(eventVisibleTo(m, 1, kill), true, 'an own loss always');
     const near = duel(0.7 * R);
     assert.equal(eventVisibleTo(near.m, 0, { ...kill, id: near.b.id, x: near.b.x, z: near.b.z }), true, 'within radius x stealth: told');
-  });
-  with_('salvage', { stealth: 0.8 }, () => {
-    const { m, b } = duel(0.9 * R);
-    b.kind = 'salvage';
-    const drop = { type: 'dropped', id: b.id, wreck: 77, x: b.x, z: b.z, wreckSide: 0, kind: 'light', heading: 0, turret: 0 };
-    assert.equal(eventVisibleTo(m, 0, drop), false, 'at the salvage tank\'s stealth');
-    b.kind = 'light'; // stealth 1: the same spot is seen
-    assert.equal(eventVisibleTo(m, 0, drop), true);
   });
 });
 

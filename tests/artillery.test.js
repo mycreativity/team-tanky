@@ -29,7 +29,7 @@ const nav = buildNavGrid(level);
  * A match with only a side-0 Scorpion (id 1) at (200, 140), its spotter (a side-0 Hare, id 9, at `spot`, null: none: it fires only where its
  * side sees now) and whatever `extra` adds (side-1 units stand where they are put: nobody drives; the spotter stands about 78 m from the targets: it sees them (85 m) and they do not see it (70 m)).
  */
-function setup({ seed = 1, extra = [], spot = [225, 195], grid = buildNavGrid(level) } = {}) { // a nav grid of its own: wrecks block it
+function setup({ seed = 1, extra = [], spot = [225, 195], grid = buildNavGrid(level) } = {}) { // a nav grid of its own: buildings block it
   const m = hqMatch(level, grid, { mode: 'duel', seed });
   m.money = [10000000, 10000000];
   m.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 200, z: 140 })];
@@ -73,7 +73,7 @@ test('the kind: manual, bought at a level-2 Workshop, one per side, named Scorpi
 });
 
 test('[Deploy] unfolds in 4 s, it never fires packed or inside minRange, [Fold] folds in 3 s; a move order folds it first; no attack order takes it', () => {
-  const m = setup({ extra: [{ id: 2, side: 1, kind: 'salvage', x: 220, z: 150 }, jackal(3, 280, 140)] }); // a gunless Mule 22 m away (inside minRange), a Jackal 80 m away
+  const m = setup({ extra: [{ id: 2, side: 1, kind: 'uav', x: 220, z: 150 }, jackal(3, 280, 140)] }); // a gunless Kestrel 22 m away (inside minRange), a Jackal 80 m away
   const t = scorpion(m), events = [];
   run(m, 3, events);
   assert.ok(!shotsOf(events).length && t.deploy === 0, 'packed: never fires, never unfolds by itself');
@@ -92,7 +92,7 @@ test('[Deploy] unfolds in 4 s, it never fires packed or inside minRange, [Fold] 
   assert.ok(events.some((e) => e.type === 'deploy' && e.on === false));
   run(m, 3);
   assert.ok(Math.hypot(t.x - before.x, t.z - before.z) > 2, 'it drives once packed');
-  const m2 = deployedScene([{ id: 2, side: 1, kind: 'salvage', x: 220, z: 150 }]).m; // only the near one
+  const m2 = deployedScene([{ id: 2, side: 1, kind: 'uav', x: 220, z: 150 }]).m; // only the near one
   assert.equal(shotsOf(run(m2, 25)).length, 0, 'inside minRange: nothing');
   orderDeploy(m2, 0, [1], false);
   assert.equal(scorpion(m2).deploy, 3);
@@ -447,7 +447,7 @@ test('the bot drives the Scorpion behind its front to a spot ~110 m from the see
     createTank({ id: 5, side: 0, kind: 'artillery', x: hq0.x + 20, z: hq0.z + 10 }),
     createTank({ id: 6, side: 0, kind: 'heavy', x: 215, z: 141 }), createTank({ id: 7, side: 0, kind: 'heavy', x: 215, z: 150 }), // its front, x = 215
     createTank({ id: 8, side: 0, kind: 'buggy', x: 262, z: 200 }), // sees the enemy pair (85 m)
-    createTank({ id: 20, side: 1, kind: 'salvage', x: 270, z: 141 }), createTank({ id: 21, side: 1, kind: 'salvage', x: 272, z: 141 }), // a standing pair, gunless
+    createTank({ id: 20, side: 1, kind: 'uav', x: 270, z: 141 }), createTank({ id: 21, side: 1, kind: 'uav', x: 272, z: 141 }), // a standing pair of Kestrels, gunless
   ];
   m.nextId = 1000;
   for (const t of m.tanks.filter((k) => k.id >= 6 && k.id <= 8 || k.id >= 20)) t.hp = 1e6; // the front holds, and the pair outlasts the volleys
@@ -469,7 +469,7 @@ test('the bot drives the Scorpion behind its front to a spot ~110 m from the see
   assert.ok(m.stats[0].volleys >= 1, 'it fires');
   // The fight moves elsewhere: the pair is gone and another stands at the far end; after the idle time it folds and moves along, once.
   m.tanks = m.tanks.filter((k) => k.id !== 20 && k.id !== 21);
-  const far = createTank({ id: 30, side: 1, kind: 'salvage', x: 330, z: 190 }); far.hp = 1e6; m.tanks.push(far);
+  const far = createTank({ id: 30, side: 1, kind: 'uav', x: 330, z: 190 }); far.hp = 1e6; m.tanks.push(far);
   m.tanks.find((k) => k.id === 8).x = 330 - 55; m.tanks.find((k) => k.id === 8).z = 190 + 55;
   const folds = [];
   let n = 0;

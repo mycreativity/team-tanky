@@ -19,8 +19,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
 before(async () => { level = await loadLevelFromDisk(ROOT, 'valley_01'); });
 
-/** A sandbox match with a side-0 Kestrel at the origin (its rack open unless `closed`) and the given side-1 units [kind, x, z]. */
-function setup({ seed = 1, closed = false, enemy = [['salvage', 100, 0]], own = [] } = {}) {
+/** A sandbox match with a side-0 Kestrel at the origin (its rack open unless `closed`) and the given side-1 units [kind, x, z]. The default
+ * target is a side-1 Kestrel: gunless and light, as the Mule was before #294 (it is never ordered, so it sends no drone). */
+function setup({ seed = 1, closed = false, enemy = [['uav', 100, 0]], own = [] } = {}) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed });
   m.tanks = [];
   const k = createTank({ id: m.nextId++, side: 0, kind: 'uav', x: 0, z: 0, heading: 0 });
@@ -34,9 +35,9 @@ function run(m, s, out = []) {
   for (let i = 0; i < Math.round(s / SIM_DT); i++) { stepMatch(m); out.push(...m.events); m.events.length = 0; }
   return out;
 }
-/** Keeps the side-0 view of `t` true: a scout of side 0 standing on it (so strike orders see it), never shot at. */
+/** Keeps the side-0 view of `t` true: a packed Mantis of side 0 standing on it (so strike orders see it), gunless, never shot at. */
 function spot(m, t) {
-  const s = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: t.x - 12, z: t.z + 12, heading: 0 });
+  const s = createTank({ id: m.nextId++, side: 0, kind: 'airdefence', x: t.x - 12, z: t.z + 12, heading: 0 });
   m.tanks.push(s);
   return s;
 }
@@ -97,7 +98,7 @@ test('at most two of one truck in the air; a third order waits until one is back
 });
 
 test('watch: out to the point, hovers hoverTime s and its side sees round it, then back into the rack', () => {
-  const { m, k, foes } = setup({ enemy: [['salvage', 120, 10]] });
+  const { m, k, foes } = setup({ enemy: [['uav', 120, 10]] });
   k.make = 1e9; // no new drone meanwhile
   assert.equal(visibleTo(m, 0, 120, 10), false, 'not seen at first');
   assert.deepEqual(orderDrone(m, 0, { x: 300, z: 0 }), { ok: false, reason: 'range' });
@@ -106,21 +107,21 @@ test('watch: out to the point, hovers hoverTime s and its side sees round it, th
   assert.ok(ev.some((e) => e.type === 'droneLaunch' && e.truck === k.id && e.mode === 'watch'));
   assert.equal(m.drones[0].phase, 'hover');
   assert.equal(k.aboard, 1);
-  assert.ok(visibleTo(m, 0, foes[0].x, foes[0].z), 'the drone shows the Mule');
+  assert.ok(visibleTo(m, 0, foes[0].x, foes[0].z), 'the drone shows the enemy Kestrel');
   run(m, RULES.uav.hoverTime + 120 / RULES.uav.watchSpeed + 2, ev);
   assert.equal(m.drones.length, 0);
   assert.ok(ev.some((e) => e.type === 'droneHome'));
   assert.equal(k.aboard, 2, 'it lands again');
 });
 
-test('strike: a standing Mule takes strikeDamage a drone; two do not destroy a Scorpion, three do', () => {
-  const { m, k, foes } = setup({ enemy: [['salvage', 100, 0], ['artillery', 90, 40]] });
-  const [mule, sc] = foes;
-  spot(m, mule);
-  assert.equal(orderDrone(m, 0, { target: mule.id }).ok, true);
+test('strike: a standing enemy Kestrel takes strikeDamage a drone; two do not destroy a Scorpion, three do', () => {
+  const { m, k, foes } = setup({ enemy: [['uav', 100, 0], ['artillery', 90, 40]] });
+  const [foe, sc] = foes;
+  spot(m, foe);
+  assert.equal(orderDrone(m, 0, { target: foe.id }).ok, true);
   const ev = run(m, 100 / RULES.uav.strikeSpeed + 3);
-  assert.ok(ev.some((e) => e.type === 'hit' && e.id === mule.id && e.damage === 40), 'one hit of 40');
-  assert.equal(mule.hp, RULES.salvage.hp - 40);
+  assert.ok(ev.some((e) => e.type === 'hit' && e.id === foe.id && e.damage === 40), 'one hit of 40');
+  assert.equal(foe.hp, RULES.uav.hp - 40);
   assert.equal(k.aboard, 1, 'a dive is spent');
   k.aboard = 4; k.make = 1e9; // no new ones, plenty aboard
   for (let i = 0; i < 2; i++) { assert.equal(orderDrone(m, 0, { target: sc.id }).ok, true); run(m, 10); }
@@ -149,17 +150,17 @@ test('a target that drives away slips out: no dive without it within diveReach, 
 });
 
 test('a target that drives on during the dive is missed: the drone digs a crater and is spent', () => {
-  const { m, foes } = setup({ enemy: [['salvage', 100, 0]] });
-  const mule = foes[0];
-  spot(m, mule);
-  assert.equal(orderDrone(m, 0, { target: mule.id }).ok, true);
+  const { m, foes } = setup({ enemy: [['uav', 100, 0]] });
+  const foe = foes[0];
+  spot(m, foe);
+  assert.equal(orderDrone(m, 0, { target: foe.id }).ok, true);
   const ev = [];
   for (let i = 0; i < 400 && !m.drones.some((d) => d.phase === 'dive'); i++) run(m, SIM_DT, ev);
   assert.equal(m.drones[0].phase, 'dive');
-  mule.x += 8; // it drove on
+  foe.x += 8; // it drove on
   run(m, RULES.uav.diveTime + 0.2, ev);
   assert.ok(ev.some((e) => e.type === 'miss'));
-  assert.equal(mule.hp, RULES.salvage.hp);
+  assert.equal(foe.hp, RULES.uav.hp);
   assert.equal(m.drones.length, 0);
 });
 
@@ -179,10 +180,10 @@ test('an attack order is refused: the truck has no gun (the page sends a strike 
   assert.equal(orderAttack(m, 0, [k.id], foes[0].id).ok, false);
 });
 
-test('Hares shoot drones down: two beside a Mule stop most strikes', () => {
+test('Hares shoot drones down: two beside a Kestrel stop most strikes', () => {
   let sent = 0, down = 0, hits = 0;
   for (let seed = 1; seed <= 6; seed++) {
-    const { m, k, foes } = setup({ seed, enemy: [['salvage', 100, 0], ['buggy', 104, 6], ['buggy', 104, -6]] });
+    const { m, k, foes } = setup({ seed, enemy: [['uav', 100, 0], ['buggy', 104, 6], ['buggy', 104, -6]] });
     for (const f of foes) f.reload = f.kind === 'buggy' ? 0 : f.reload;
     m.tanks.filter((t) => t.kind === 'buggy').forEach((t) => { t.target = null; });
     spot(m, foes[0]);
@@ -222,7 +223,7 @@ test('a Hare fires only at a drone its side sees', () => {
 test('a deployed Mantis shoots drones over its circle down', () => {
   let down = 0;
   for (let seed = 1; seed <= 8; seed++) {
-    const { m, k, foes } = setup({ seed, enemy: [['salvage', 100, 0], ['airdefence', 110, 10]] });
+    const { m, k, foes } = setup({ seed, enemy: [['uav', 100, 0], ['airdefence', 110, 10]] });
     const aa = foes[1]; aa.deploy = 2; aa.unfold = 1;
     spot(m, foes[0]);
     k.make = 1e9;
@@ -235,7 +236,7 @@ test('a deployed Mantis shoots drones over its circle down', () => {
 });
 
 test('a Mantis fires one rocket at a drone: one it missed flies on and dives (the spec\'s "3 in 4")', () => {
-  const { m, k, foes } = setup({ seed: 1, enemy: [['salvage', 100, 0], ['airdefence', 110, 10]] });
+  const { m, k, foes } = setup({ seed: 1, enemy: [['uav', 100, 0], ['airdefence', 110, 10]] });
   const aa = foes[1]; aa.deploy = 2; aa.unfold = 1;
   spot(m, foes[0]);
   k.make = 1e9;
@@ -243,11 +244,11 @@ test('a Mantis fires one rocket at a drone: one it missed flies on and dives (th
   assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
   const ev = run(m, 14);
   assert.equal(ev.filter((e) => e.type === 'shot' && e.id === aa.id && e.aa).length, 1, 'one rocket, never a second at the same drone');
-  assert.ok(foes[0].hp < RULES.salvage.hp, 'the drone it missed dives on the Mule');
+  assert.ok(foes[0].hp < RULES.uav.hp, 'the drone it missed dives on the enemy Kestrel');
 });
 
 test('what the enemy is told: launches and landings never, a drone shot down only where it sees', () => {
-  const { m, k, foes } = setup({ enemy: [['salvage', 100, 0]] });
+  const { m, k, foes } = setup({ enemy: [['uav', 100, 0]] });
   spot(m, foes[0]);
   orderDrone(m, 0, { target: foes[0].id });
   const ev = run(m, 1);
@@ -279,7 +280,7 @@ test('an idle Kestrel with a full rack lets the match sleep; making a drone or o
 
 test('deterministic: the same seed gives the same drones and events', () => {
   const once = () => {
-    const { m, foes } = setup({ seed: 7, enemy: [['salvage', 100, 0], ['buggy', 104, 6]] });
+    const { m, foes } = setup({ seed: 7, enemy: [['uav', 100, 0], ['buggy', 104, 6]] });
     spot(m, foes[0]);
     orderDrone(m, 0, { target: foes[0].id });
     const ev = run(m, 20);
@@ -290,7 +291,7 @@ test('deterministic: the same seed gives the same drones and events', () => {
 
 test('the wire: own drones always, the enemy\'s only while the point under them is seen; racks and the own route; the drone order', async () => {
   const { encodeSnap, decodeSnap, encodeFull, decodeFull, parseClientMessage } = await import('../src/net/protocol.js');
-  const { m, k, foes } = setup({ enemy: [['salvage', 100, 0]] });
+  const { m, k, foes } = setup({ enemy: [['airdefence', 100, 0]] }); // a packed Mantis: no gun, no rack of its own
   k.make = 1e9;
   assert.equal(orderDrone(m, 0, { x: -120, z: 0 }).ok, true); // away from the enemy
   run(m, 2);

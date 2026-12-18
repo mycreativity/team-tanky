@@ -36,7 +36,7 @@
 //
 // --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
-// bought by kind (light / heavy / salvage / Beetle / Lynx / Scorpion / Mantis / Viper), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many
+// bought by kind (light / heavy / Beetle / Lynx / Scorpion / Mantis / Viper / Kestrel), the Scorpion volleys fired and how many
 // HQs fell (both sides, all duels); also the win share per side, the base-kill share (duels won by destroying the base, reason 'base') and the median length.
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
 // RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
@@ -127,14 +127,14 @@ const SPOT = 70; // metres: a Hare sees 85 m, every gun of these targets reaches
 const WATCH_OFF = 30; // metres: within a drone's sight (RULES.uav.droneSight 35), beyond a Hare's reach (RULES.buggy.droneReach 25)
 export const DRONE_CASES = [
   { name: 'Kestrel v Beetle, 110 m', target: 'mortar', d: 110, spotter: true },
-  { name: 'Kestrel v Mule, 110 m', target: 'salvage', d: 110, spotter: true },
+  { name: 'Kestrel v Kestrel, 110 m', target: 'uav', d: 110, spotter: true },
   { name: 'Kestrel v Scorpion, 110 m', target: 'artillery', d: 110, spotter: true },
   { name: 'Kestrel v Bison, 110 m', target: 'heavy', d: 110, spotter: true, time: 400 },
-  { name: 'Kestrel v Mule with 1 Hare, 110 m', target: 'salvage', d: 110, spotter: true, guards: [['buggy', 5, 0]] },
-  { name: 'Kestrel v Mule with 2 Hares, 110 m', target: 'salvage', d: 110, spotter: true, guards: [['buggy', 5, 0], ['buggy', -5, 0]] },
-  { name: 'Kestrel v Mule under a Mantis, 110 m', target: 'salvage', d: 110, spotter: true, guards: [['airdefence', 0, -12]] },
-  { name: 'Kestrel v Mule, 110 m, its own watch drone', target: 'salvage', d: 110 },
-  { name: 'Kestrel v Mule with 1 Hare, 110 m, its own watch drone', target: 'salvage', d: 110, guards: [['buggy', 5, 0]] },
+  { name: 'Kestrel v Kestrel with 1 Hare, 110 m', target: 'uav', d: 110, spotter: true, guards: [['buggy', 5, 0]] },
+  { name: 'Kestrel v Kestrel with 2 Hares, 110 m', target: 'uav', d: 110, spotter: true, guards: [['buggy', 5, 0], ['buggy', -5, 0]] },
+  { name: 'Kestrel v Kestrel under a Mantis, 110 m', target: 'uav', d: 110, spotter: true, guards: [['airdefence', 0, -12]] },
+  { name: 'Kestrel v Kestrel, 110 m, its own watch drone', target: 'uav', d: 110 },
+  { name: 'Kestrel v Kestrel with 1 Hare, 110 m, its own watch drone', target: 'uav', d: 110, guards: [['buggy', 5, 0]] },
 ];
 
 /** One seeded Kestrel trial: {destroyed, time (of the kill, or the end), strikes (drones sent to strike), down (drones shot down)}. */
@@ -263,13 +263,13 @@ export function swapBases(level) {
 
 /**
  * `seeds` bot-against-bot duels (seeds `from` and on) on each of `names`, with `swap` on swapped bases (swapBases): one row
- * per level {name, seeds, swap, wins (by side index), draws, reasons, bought, salvaged, time, median, hqsDown}.
+ * per level {name, seeds, swap, wins (by side index), draws, reasons, bought, time, median, hqsDown}.
  */
 export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artillery = true, heronRhino = true, tankWorks2 = false, swap = false, from = 1 } = {}) {
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, bought = [0, 1].map(() => ({ light: 0, heavy: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0, uav: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
@@ -279,10 +279,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
         for (const d of drivers) d.step(m);
         if (tankWorks2) for (const b of m.structures) if (b.kind === 'tankWorks' && b.built >= 1 && !b.ruin && (b.level ?? 1) < 2) b.level = 2; // until #249: the Rhino's level by hand
         stepMatch(m);
-        for (const e of drainEvents(m)) {
-          if (e.type === 'queued') bought[e.side][e.kind]++;
-          if (e.type === 'salvaged') salvaged[e.side] += e.value;
-        }
+        for (const e of drainEvents(m)) if (e.type === 'queued') bought[e.side][e.kind]++;
       }
       if (m.result?.winner === 0 || m.result?.winner === 1) wins[m.result.winner]++;
       else draws++;
@@ -294,18 +291,18 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
     }
     lengths.sort((a, b) => a - b);
     const median = seeds % 2 ? lengths[(seeds - 1) / 2] : (lengths[seeds / 2 - 1] + lengths[seeds / 2]) / 2;
-    rows.push({ name, seeds, swap, wins, draws, reasons, bought, volleys, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, median, hqsDown });
+    rows.push({ name, seeds, swap, wins, draws, reasons, bought, volleys, time: time / seeds, median, hqsDown });
   }
   return rows;
 }
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.uav}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm} / ${x.uav}`;
   return [
-    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper / Kestrel, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
-    '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.name}${r.swap ? ' (bases swapped)' : ''} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${r.draws} | ${r.wins.map((w) => `${((100 * w) / Math.max(1, r.wins[0] + r.wins[1])).toFixed(1)} %`).join(' / ')} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
+    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper / Kestrel, side 0 | side 1 | Scorpion volleys 0 / 1 |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.name}${r.swap ? ' (bases swapped)' : ''} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${r.draws} | ${r.wins.map((w) => `${((100 * w) / Math.max(1, r.wins[0] + r.wins[1])).toFixed(1)} %`).join(' / ')} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} |`),
   ].join('\n');
 }
 

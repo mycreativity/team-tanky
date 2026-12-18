@@ -51,14 +51,13 @@ test('a fight is deterministic: the same seed gives the same result', () => {
   assert.deepEqual(fight(arena, c, 4), fight(arena, c, 4));
 });
 
-test('balance table has reasons from {base, damage, draw} only and a salvaged column', async () => {
+test('balance table has reasons from {base, damage, draw} only and no salvage (#294)', async () => {
   const { botDuels, botTable } = await import('../tools/balance.mjs');
   const rows = await botDuels(2, ['valley_01']);
   assert.equal(rows.length, 1);
   for (const k of Object.keys(rows[0].reasons)) assert.ok(['base', 'damage', 'draw'].includes(k), `reason ${k}`);
-  assert.equal(rows[0].salvaged.length, 2);
-  assert.ok(rows[0].salvaged.every((v) => Number.isFinite(v)));
-  assert.match(botTable(rows), /salvaged/);
+  assert.equal('salvaged' in rows[0], false);
+  assert.doesNotMatch(botTable(rows), /salvage/);
 });
 
 test('bot duels on swapped bases and from a later seed: swapBases changes only who starts where', async () => {
@@ -105,13 +104,13 @@ test('the Viper (issue #262): four in ambush beat 2 Bisons, and at equal money t
   }
 });
 
-test('the Kestrel (issue #263): two drones for a Beetle, three for a Mule or a Scorpion; two Hares or a Mantis beside a Mule make raids costly', () => {
+test('the Kestrel (issue #263): two drones for a Beetle, three for a Kestrel or a Scorpion; two Hares or a Mantis beside a Kestrel make raids costly (#294: the Kestrel truck stands in for the Mule as the gunless target)', () => {
   const at = (name) => droneMeasure(arena, DRONE_CASES.find((c) => c.name.startsWith(name)), 12);
-  const beetle = at('Kestrel v Beetle'), mule = at('Kestrel v Mule, 110 m'), scorpion = at('Kestrel v Scorpion');
+  const beetle = at('Kestrel v Beetle'), truck = at('Kestrel v Kestrel, 110 m'), scorpion = at('Kestrel v Scorpion');
   assert.deepEqual([beetle.destroyed, beetle.strikes], [100, 2], 'a Beetle: 2 drones');
-  assert.deepEqual([mule.destroyed, mule.strikes], [100, 3], 'a Mule: 3 drones');
+  assert.deepEqual([truck.destroyed, truck.strikes], [100, 3], 'a Kestrel: 3 drones');
   assert.deepEqual([scorpion.destroyed, scorpion.strikes], [100, 3], 'a Scorpion: 2 do not kill it, 3 do');
-  const hares = at('Kestrel v Mule with 2 Hares'), mantis = at('Kestrel v Mule under a Mantis');
-  assert.ok(hares.destroyed <= 25 && hares.down >= 5, `2 Hares: the Mule falls in ${hares.destroyed} %, ${hares.down} drones shot down`);
-  assert.ok(mantis.destroyed <= 80 && mantis.down >= 5, `a Mantis: the Mule falls in ${mantis.destroyed} %, ${mantis.down} drones shot down`);
+  const hares = at('Kestrel v Kestrel with 2 Hares'), mantis = at('Kestrel v Kestrel under a Mantis');
+  assert.ok(hares.destroyed <= 25 && hares.down >= 5, `2 Hares: the Kestrel falls in ${hares.destroyed} %, ${hares.down} drones shot down`);
+  assert.ok(mantis.destroyed <= 80 && mantis.down >= 5, `a Mantis: the Kestrel falls in ${mantis.destroyed} %, ${mantis.down} drones shot down`);
 });

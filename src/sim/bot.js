@@ -445,7 +445,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (now + 1e-9 >= macroAt) {
       const ready = artillery ? readyScorpions(match, mine, seenNow, fighting) : [];
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready });
-      const opening = !policy && now < OPENING_FOR && f.combat + f.pending < OPENING; // its first Jackals come before any saving (#294: no scrap pays for them)
+      // Its first gun units at the Workshop come before any saving (#294: no scrap pays for them); not when the Workshop makes no gun unit of its loadout
+      // (only the scout): then the Tank Works is the only maker and its price stays kept back (bot_base.js onlyMaker).
+      const opening = !policy && now < OPENING_FOR && f.combat + f.pending < OPENING && (!f.loadout || f.loadout.some((k) => KINDS[k]?.buyAt === 'workshop' && k !== 'buggy' && (KINDS[k].needLevel ?? 1) < 2));
       f.owed += Math.max(spent, opening ? 0 : reserve); // what the base rules order in this think or save for is not there to spend
       const mask = maskOf(f);
       const fit = fighting.filter((t) => !mem.get(t.id).lastStand).length, strong = fit >= forceAt(now); // a last stand holds at home

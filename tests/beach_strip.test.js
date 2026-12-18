@@ -4,7 +4,7 @@
 // 0.3 m) included, and the tor's obstacles (collider + TANK_RADIUS) reach down to that beach. On dry ground alone (at or
 // above WATER_LEVEL) the gap is 3.69 m free, less than the Bison's 3.7 m hull and the grid's 2 x TANK_RADIUS (3.8 m); with
 // the wet beach it is 7.79 m free. navgrid.js now blocks the sea only below MAX_SHORE_DEPTH, so every kind drives it
-// (widths from tools/blender/kit/tanks.py SPECS: Bison 3.7, Mule 3.2, Jackal 3.0, Hare 2.0 m).
+// (widths from tools/blender/kit/tanks.py SPECS: Bison 3.7, Jackal 3.0, Hare 2.0 m).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STRIP = { x0: 296, x1: 346, z0: 221, z1: 245 }; // the strip, seaward of the tor's centre line
 const WEST = { x: 302, z: 224 }, EAST = { x: 338, z: 222 }; // open ground at its two ends
 const PINCH = { x0: 313, x1: 317 }; // where the tor and the surf boulders come closest
-const HULL_WIDTH = { heavy: 3.7, salvage: 3.2, light: 3.0, buggy: 2.0 }; // metres, tanks.py SPECS
+const HULL_WIDTH = { heavy: 3.7, light: 3.0, buggy: 2.0 }; // metres, tanks.py SPECS
 
 let cached = null;
 async function island() {

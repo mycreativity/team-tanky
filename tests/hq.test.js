@@ -148,9 +148,9 @@ test('at matchTime the side whose HQ took more damage loses (damage); equal dama
   assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'a draw on the clock (story 11: no winner, reason damage)');
 });
 
-test('RULES.matchTime is 900, duelStart one Mule, startMoney 150K, the HQ 1500 hp', () => {
+test('RULES.matchTime is 900, duelStart no units (#294: the HQ stands from the start), startMoney 150K, the HQ 1500 hp', () => {
   assert.equal(RULES.matchTime, 900);
-  assert.deepEqual(RULES.duelStart, { salvage: 1, light: 0, heavy: 0 });
+  assert.deepEqual(RULES.duelStart, { light: 0, heavy: 0 });
   assert.equal(RULES.startMoney, 150000);
   assert.equal(RULES.structure.hq.hp, 1500);
 });

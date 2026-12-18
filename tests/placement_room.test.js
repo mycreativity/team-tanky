@@ -45,7 +45,7 @@ test('one pine under the footprint is felled, its cells come back, and the nav e
   assert.ok(m.nav.baseSpeed.some((v, i) => v > 0 && before[i] === 0), 'some cell came back');
   // the page derives the same from the structures alone
   const pageNav = buildNavGrid(level);
-  syncPlacementGrid(pageNav, pageNav.baseSpeed.slice(), m.structures, [], level);
+  syncPlacementGrid(pageNav, pageNav.baseSpeed.slice(), m.structures, level);
   assert.deepEqual([...pageNav.felled], gone);
   assert.deepEqual(pageNav.baseSpeed, m.nav.baseSpeed);
 });

@@ -73,7 +73,7 @@ const full = (o = {}) => ({
   type: 'full', side: 0, state: 'playing', mode: 'duel', t: 5, time: 595,
   tanks: [T(1, 0, 10, 10, { turret: 1 }), T(2, 0, 12, 10), T(6, 1, 50, 50, { turret: 2 })],
   routes: { 1: { dest: { x: 20, z: 10 }, path: [{ x: 15, z: 10 }, { x: 20, z: 10 }], target: 6, sight: true, reload: 0.5, wait: 'fast' }, 2: { dest: { x: 1, z: 1 }, path: [{ x: 1, z: 1 }], target: null } },
-  wrecks: [], shells: [], craters: [], soot: [], hq: [1500, 1500], result: null, stamps: { from: 0, stride: STAMP_FLOATS, data: [] }, ...o,
+  shells: [], craters: [], soot: [], hq: [1500, 1500], result: null, stamps: { from: 0, stride: STAMP_FLOATS, data: [] }, ...o,
 });
 const snap = (t, o = {}) => ({ type: 'snap', t, time: 600 - t, tanks: [T(1, 0, 10 + (t - 5) * 10, 10, { turret: t }), T(2, 0, 12, 10), T(6, 1, 50, 50, { turret: 2 })], shells: [], events: [], stamps: { from: 0, stride: STAMP_FLOATS, data: [] }, ...o });
 
@@ -91,24 +91,6 @@ test('the view: a unit keeps no route fields from an earlier frame, and nothing 
   for (const key of ['path', 'dest', 'target', 'sight', 'reload', 'wait']) assert.equal(key in u1b, false, `no ${key} left over`);
   assert.ok(keysWithRoute.includes('path') && !Object.keys(u1b).includes('path'));
   assert.deepEqual(f2.units.find((u) => u.id === 2).path, [{ x: 1, z: 1 }], 'a tank that keeps a route keeps it');
-});
-
-test('a wreck takes the turret its tank was drawn with in the frame before, not the pooled unit\'s newer one', () => {
-  const v = createOnlineView();
-  v.applyFull(full(), 100); // tank 1: turret 1
-  v.applySnap(snap(5.1, { tanks: [T(1, 0, 11, 10, { turret: 1 }), T(2, 0, 12, 10), T(6, 1, 50, 50)] }), 100.1);
-  v.applySnap(snap(5.2, {
-    tanks: [T(1, 0, 12, 10, { turret: 2.5 }), T(2, 0, 12, 10), T(6, 1, 50, 50)], // tank 1 still listed, its turret turned on
-    events: [{ type: 'destroyed', id: 1, side: 0, kind: 'light', x: 12, z: 10, heading: 0.5, by: 6 }],
-  }), 100.2);
-  const drawn = v.frame(100.25); // render time 5.15: between the 5.1 and 5.2 snapshots, turret about 2
-  const turret = drawn.units.find((u) => u.id === 1).turret;
-  assert.ok(turret > 1.5 && turret < 2, `turret ${turret}`);
-  assert.equal(drawn.wrecks.length, 0);
-  const next = v.frame(100.31); // render time 5.21: the event is due, and the unit now has the turret 2.5-ish
-  assert.ok(next.units.find((u) => u.id === 1).turret > turret, 'the pooled unit moved on');
-  assert.equal(next.wrecks.length, 1);
-  assert.equal(next.wrecks[0].turret, turret, 'the wreck keeps the turret of the last frame drawn before the event, as before pooling');
 });
 
 test('consumers that keep state between frames (unit fade, selection, routes) read the same from pooled units as from copies', () => {

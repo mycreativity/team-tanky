@@ -36,7 +36,7 @@ test('the buggy drives in standing water at min(dry, cap x waterFactor) x speedF
   assert.ok(nav.speed[o] <= STANDING_WATER_SPEED && nav.speed[o] > 1.5);
   assert.equal(cellSpeed(nav, o, 1), nav.speed[o], 'a kind with factor 1 gets the cap');
   assert.equal(cellSpeed(nav, o, RULES.buggy.waterFactor), Math.min(nav.dry[o], nav.speed[o] * RULES.buggy.waterFactor));
-  for (const kind of ['light', 'heavy', 'salvage']) assert.equal(RULES[kind].waterFactor, 1);
+  for (const kind of ['light', 'heavy', 'lynx']) assert.equal(RULES[kind].waterFactor, 1);
   const slowestIn = (kind) => {
     const tank = createTank({ id: 1, side: 0, kind, x: 200, z: Z, heading: 0 });
     tank.path = [{ x: 280, z: Z }]; tank.dest = { x: 280, z: Z };
@@ -88,13 +88,13 @@ test('buy buggy is accepted, costs 60, builds in 5 s; the Hare dies from one Bis
   assert.ok(RULES.buggy.hp <= RULES.heavy.damage, 'one Bison hit kills it');
 });
 
-test('the bot buys a buggy after its salvage tank, and no scout is ever ordered to attack', () => {
+test('the bot buys a buggy once it has a Workshop, and no scout is ever ordered to attack', () => {
   const level = fixtureLevel();
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4 });
   const bot = createBot(0, { seed: 5 });
   m.tanks = m.tanks.filter((t) => t.side === 1);
   const add = (kind, x, z) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x, z }));
-  add('light', 120, 150); add('salvage', 120, 160);
+  add('light', 120, 150); add('light', 120, 160);
   giveWorkshop(m, 0); // story 06: the scout comes after the Workshop
   m.money[0] = 1000000; m.time = 250; // after the opening of #237, in which the Jackals come first
   let bought = null;

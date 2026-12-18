@@ -91,7 +91,7 @@ const FEATURES = [
   ['striking', '1 while the strike is on', (f) => +f.striking],
   ['heavy_seen_recent', 'an enemy Workshop unit (Bison) seen: 1 just now, 0 after RECENT s', (f) => recent(f.now, f.heavySeenAt, RECENT)],
   ['ever_salvage', '1 once it has had a salvage tank', (f) => +f.everSalvage],
-  ['wrecks', 'salvageable wrecks on the map / 5 (always 0 since #294; the schema stays until #298)', (f) => f.wrecks / 5],
+  ['wrecks', 'salvageable wrecks on the map / 5', (f) => f.wrecks / 5],
   ['buggy_ready', '1 when a lost scout may be replaced', (f) => +(f.now >= f.buggyAt)],
   ['idle_scouts', 'own scouts waiting at home / BUGGY_MAX', (f) => f.idleScouts / BUGGY_MAX],
   ...MODEL_KINDS.map((k) => [`afford_${k}`, `1 when money minus repair owed pays a ${k}`, (f) => +canAfford(f.money - f.owed, k)]),

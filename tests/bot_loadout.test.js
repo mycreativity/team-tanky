@@ -27,7 +27,10 @@ const BATTLES = 20;
 const BY_HAND = [['buggy', 'mortar', 'lynx'], ['light', 'heavy', 'artillery'], ['lynx'], ['buggy', 'light'], ['heavy'], ['lynx', 'heavy'], ['buggy', 'mortar'],
   ['buggy', 'lynx'], ['buggy', 'heavy'], ['buggy', 'lynx', 'heavy']];
 const IDLE = 1e6; // money a side may have left at the end at most: stuck bots ended with 1.5 to 2.8 million
-const FIRST_GUN = 180; // seconds by which each side has a fighting unit (not a Mule, not the scout): measured 40 to 132 s (tracks only), was about 250 s
+// Seconds by which each side has a fighting unit (not the scout). Was 180 (measured 40 to 132 s with a start Mule). #294: no start units; a loadout whose only
+// gun unit is the Bison waits for the Tank Works (200K) and the Bison (250K), and a gun turret after an early raid comes first: measured 21 to 221 s
+// (221: the Bison alone, and the scout with the Bison). #298 retunes the bot.
+const FIRST_GUN = 240;
 
 /** The two loadouts of battle `i`: by hand for the first few, else botLoadout at a rank 1..10 from all units, seeded. */
 function loadoutsOf(i) {
@@ -52,7 +55,7 @@ function battle(level, seed, loadouts) {
     for (const d of drivers) d.step(match);
     stepMatch(match);
     for (const e of drainEvents(match)) events.push(e);
-    for (const s of [0, 1]) if (firstGun[s] === null && match.tanks.some((t) => t.side === s && t.hp > 0 && t.kind !== 'salvage' && t.kind !== 'buggy')) firstGun[s] = match.time;
+    for (const s of [0, 1]) if (firstGun[s] === null && match.tanks.some((t) => t.side === s && t.hp > 0 && t.kind !== 'buggy')) firstGun[s] = match.time;
   }
   return { match, buys, refusedLoadout, drivers, events, firstGun };
 }
@@ -111,7 +114,7 @@ test('without a model, a bot whose loadout has no Jackal buys its units on valle
   const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: 11 + s, model: null })));
   while (!match.result && match.time < 300) { for (const d of drivers) d.step(match); stepMatch(match); drainEvents(match); }
   for (const s of [0, 1]) {
-    const by = Object.entries(match.stats[s].boughtBy).filter(([k, n]) => n && k !== 'salvage');
+    const by = Object.entries(match.stats[s].boughtBy).filter(([k, n]) => n);
     assert.ok(by.length > 0, `side ${s} buys units in 5 minutes: ${JSON.stringify(match.stats[s].boughtBy)}`);
     for (const [k] of by) assert.ok(allows(match.loadouts[s], k), `side ${s}: ${k} in its loadout`);
     assert.equal(drivers[s].stats.invalid, 0, JSON.stringify(drivers[s].stats.invalidWhy));

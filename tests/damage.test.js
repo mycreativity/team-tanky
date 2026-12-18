@@ -9,7 +9,7 @@ import { fixtureLevel } from '../tools/level_fixture.js';
 import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
-const KINDS = ['light', 'heavy', 'salvage'];
+const KINDS = ['light', 'heavy', 'lynx'];
 
 function matchWith(specs) {
   const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
