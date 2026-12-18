@@ -21,7 +21,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ?
 const levels = arg('levels', 'island_03').split(',');
 const [s0, s1] = arg('seeds', '1001-1010').split('-').map(Number);
 const drive = arg('drive', 'teacher'), out = arg('out', null);
-if (process.argv.includes('--old')) { RULES.duelStart = { salvage: 1, light: 2, heavy: 0 }; RULES.startMoney = 0; }
+if (process.argv.includes('--old')) { RULES.duelStart = { light: 2, heavy: 0 }; RULES.startMoney = 0; }
 
 const AUGMENT = Number(arg('augment', 3)); // varied copies per tick
 /** A copy of facts `f` with a few fields drawn at random (each with its own chance). */

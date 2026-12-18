@@ -13,6 +13,9 @@
 // fights it as a Jackal and holds it outside a seen Badger's reach). MODEL_KINDS
 // are the version-1 kinds with a buy_<kind> action and count entries each. Adding a kind or an action: append it
 // (its buy action and its inputs), bump SCHEMA_VERSION, `node tools/ai/schema.mjs`, re-record, retrain, commit the new model.
+// Issue #294 removed the Mule ('salvage'), the wrecks and the repair bay. The schema and the trained model stay as they are until the new
+// computer opponent (#298): buy_salvage is never valid, and bot.js feeds the Mule inputs constants (ever_salvage 1, as it learned with a Mule
+// from the start; own_salvage, enemy_salvage and wrecks 0; owed is only what the base rules keep back).
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
@@ -28,7 +31,6 @@ export const BUY_KIND = { ...Object.fromEntries(MODEL_KINDS.map((k) => [`buy_${k
 export const ARTY_MAX = KINDS.artillery.max; // Scorpions alive or queued at most (kinds.js max: the sim refuses more; a mask)
 export const UPGRADE_FROM = 240; // seconds into the match: the earliest Workshop upgrade (story 06: from minute 4; a mask)
 export const MACRO_EVERY = 1.5; // seconds between two macro decisions
-export const SALVAGE_MAX = 2; // salvage tanks alive at most (a mask)
 export const BUGGY_MAX = 2; // scouts alive at most (a mask)
 export const THREAT_FOR = 20; // seconds an enemy seen near the HQ counts as a threat (observation window)
 export const RECENT = 60; // seconds of the 'recent' windows (HQ hit, Bison seen)
@@ -155,12 +157,12 @@ export const canMake = (f, kind) => LEVEL_AT[KINDS[kind].buyAt](f) >= KINDS[kind
 export function maskOf(f) {
   const free = f.money - f.owed, s = STRUCT();
   const room = f.pending === 0 && f.live + f.pending < RULES.unitCap; // one unit in the queue at a time, and the cap
-  const buy = (k) => room && canAfford(free, k) && canMake(f, k)
-    && !(k === 'salvage' && (f.own.salvage ?? 0) >= SALVAGE_MAX) && !(k === 'buggy' && ((f.own.buggy ?? 0) >= BUGGY_MAX || f.now < f.buggyAt)) // a lost scout is replaced only after the cooldown
+  const buy = (k) => !!KINDS[k] && room && canAfford(free, k) && canMake(f, k) // the Mule ('salvage') is retired (#294): never valid
+    && !(k === 'buggy' && ((f.own.buggy ?? 0) >= BUGGY_MAX || f.now < f.buggyAt)) // a lost scout is replaced only after the cooldown
     && !(k === 'artillery' && (f.noArtillery || (f.own.artillery ?? 0) >= ARTY_MAX))
     && !(k === 'mortar' && KINDS.mortar.max && (f.mortars ?? f.own.mortar ?? 0) >= KINDS.mortar.max); // kinds.js max (issue #139: the sim refuses more)
   const w = f.ws, upgradable = !!(w && w.built >= 1 && !(w.upgrade > 0)) && f.now >= f.upgradeAt && f.now >= UPGRADE_FROM;
-  const turret = (k) => f.hqHp > 0 && f.upgradedMule !== false && f.turrets < Math.min(TURRET_MAX, RULES.turretCap) && free >= s[k].cost && f.now >= f.placeAt && !f.placing; // issue #242: an upgraded Mule (a fact older records lack: allowed)
+  const turret = (k) => f.hqHp > 0 && f.turrets < Math.min(TURRET_MAX, RULES.turretCap) && free >= s[k].cost && f.now >= f.placeAt && !f.placing; // 
   return ACTIONS.map((a) => {
     if (a === 'wait') return true;
     if (BUY_KIND[a]) return buy(BUY_KIND[a]) && allows(f.loadout, BUY_KIND[a]); // issue #271: only within its loadout (loadout.js; null: every unit)

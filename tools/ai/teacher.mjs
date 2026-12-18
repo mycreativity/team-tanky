@@ -23,10 +23,8 @@
 import { RULES } from '../../src/sim/rules.js';
 import { KINDS } from '../../src/sim/kinds.js';
 import { canAfford } from '../../src/sim/money.js';
-import { ACTION, ARTY_MAX, BUGGY_MAX, RECENT, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR, canMake } from '../../src/sim/bot_brain.js';
+import { ACTION, ARTY_MAX, BUGGY_MAX, RECENT, SAVE_HOLD, THREAT_FOR, canMake } from '../../src/sim/bot_brain.js';
 
-export const SALVAGE_AFTER = 20; // seconds into the match: the earliest first salvage buy
-const SALVAGE_WRECKS = 3; // wrecks that must lie on the map for a second salvage tank
 export const STRIKE_MIN = 3; // fighting tanks to start the base attack
 export const STRIKE_AT = 240; // seconds: from then on 2 fighting tanks are enough
 const MIX = 2; // lights bought for each heavy
@@ -70,21 +68,14 @@ export function teacher(f, mask) {
   return ACTION.wait;
 }
 
-/** The kind the rule bot buys now, or null (one unit in the queue at a time, saving for the Workshop, the salvage tank first). */
+/** The kind the rule bot buys now, or null (one unit in the queue at a time, saving for the Workshop; the Mule is gone, #294). */
 function buyChoice(f, calm, hqUp) {
   if (f.live + f.pending >= RULES.unitCap || f.pending > 0) return null;
   const money = f.money, free = money - f.owed, now = f.now;
   if (!hqUp) return canMake(f, 'heavy') ? 'heavy' : 'light'; // story 11: no HQ, the Tank Works and the Workshop still build (the mask checks the money)
   const saving = !f.ws && f.everSalvage && calm && now >= f.defendUntil && f.foeGuns <= f.combat && !f.siteless
     && !(f.wsHadAt > -Infinity && now - f.wsHadAt > SAVE_HOLD);
-  let rush = false;
-  if (f.combat) {
-    const own = f.own.salvage ?? 0;
-    const want = own === 0 ? !f.everSalvage || f.wrecks >= 1 : !(f.everSalvage && !f.ws) && own < SALVAGE_MAX && f.wrecks >= SALVAGE_WRECKS;
-    rush = want && f.foeGuns > f.combat;
-    if (want && !rush && own === 0 && now < SALVAGE_AFTER) return null;
-    if (want && !rush) return canAfford(free, 'salvage') ? 'salvage' : null;
-  }
+  const rush = false; // the salvage tank rush is gone with the Mule (#294)
   const reserveNow = (f.combat && now >= RESERVE_AFTER ? RESERVE : 0) + f.owed;
   // Issue #140: a seen Badger with no Beetle at hand is answered by a Lynx (it outranges it), before the Beetle's rule.
   if (!rush && lynxForBadger(f) && canAfford(money - reserveNow, 'lynx')) return 'lynx';

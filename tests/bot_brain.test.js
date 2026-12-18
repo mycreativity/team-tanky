@@ -29,7 +29,8 @@ test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mj
   assert.equal(new Set(s.observation.map((o) => o.name)).size, s.observation.length, 'unique observation names');
   // The per-kind blocks follow MODEL_KINDS, the version-1 kinds (kinds.js order); story 01's Scorpion was appended in version 2, so
   // every version-1 input and action keeps its place.
-  assert.deepEqual(MODEL_KINDS, UNIT_KINDS.filter((k) => MODEL_KINDS.includes(k)), 'MODEL_KINDS are kinds of kinds.js, in its order');
+  const live = MODEL_KINDS.filter((k) => k !== 'salvage'); // the Mule is retired (#294); its schema entries stay until the new model (#298)
+  assert.deepEqual(live, UNIT_KINDS.filter((k) => live.includes(k)), 'MODEL_KINDS are kinds of kinds.js, in its order');
   assert.equal(SCHEMA_VERSION, 4);
   assert.deepEqual(ACTIONS.filter((a) => a.startsWith('buy_')), [...MODEL_KINDS.map((k) => `buy_${k}`), 'buy_scorpion', 'buy_mortar', 'buy_lynx']);
   assert.deepEqual(ACTIONS.slice(-4), ['buy_scorpion', 'fire_volley', 'buy_mortar', 'buy_lynx'], 'the Scorpion\'s actions, then the Beetle\'s (version 3), then the Lynx\'s (version 4), at the end');
@@ -44,7 +45,7 @@ test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mj
   assert.deepEqual(names.slice(v3 + 1, v3 + 3), ['own_lynx', 'afford_lynx'], 'the Lynx\'s inputs after the version-3 features (version 4)');
   assert.ok(names.slice(-2).every((n) => n.startsWith('valid_')) && names.at(-1) === 'valid_buy_lynx', 'the mask inputs last');
   for (const pre of ['own_', 'enemy_', 'afford_', 'spare_']) {
-    const names = OBSERVATION.map((o) => o.name).filter((n) => n.startsWith(pre) && UNIT_KINDS.includes(n.slice(pre.length)));
+    const names = OBSERVATION.map((o) => o.name).filter((n) => n.startsWith(pre) && [...UNIT_KINDS, 'salvage'].includes(n.slice(pre.length))); // the retired Mule keeps its inputs (#294)
     const kinds = pre === 'own_' ? [...MODEL_KINDS, 'artillery', 'mortar', 'lynx'] : pre === 'enemy_' ? [...MODEL_KINDS, 'artillery', 'mortar'] : pre === 'afford_' ? [...MODEL_KINDS, 'mortar', 'lynx'] : MODEL_KINDS; // version 2: own_ / enemy_artillery appended; version 3: the Beetle's; version 4: own_ / afford_lynx
     assert.deepEqual(names, kinds.map((k) => pre + k), `${pre}* follow MODEL_KINDS (and the Scorpion's, appended)`);
   }
@@ -115,7 +116,8 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   assert.ok(!valid(facts({ striking: true })).includes('attack_enemy'), 'not while it is on');
   assert.ok(!valid(facts({ strikeable: false })).includes('attack_enemy'), 'nothing to strike');
   const rich = facts({ money: 5e6 });
-  assert.deepEqual(valid(rich), ['wait', 'buy_salvage', 'place_workshop', 'place_gun_turret', 'place_rocket_turret', 'attack_enemy'], 'the HQ makes only Mules');
+  assert.deepEqual(valid(rich), ['wait', 'place_workshop', 'place_gun_turret', 'place_rocket_turret', 'attack_enemy'], 'the HQ makes no unit (the Mule is retired, #294)');
+  assert.ok(!valid(facts({ money: 5e6, own: {} })).includes('buy_salvage'), 'buy_salvage is never valid');
   assert.ok(!valid(based({ money: 5e6, owed: 4990000 })).includes('buy_light'), 'what the repair bay owes is not spendable');
   assert.ok(!valid(based({ money: 5e6, pending: 1 })).some((a) => a.startsWith('buy_')), 'one unit in the queue at a time');
   assert.ok(!valid(based({ money: 5e6, live: RULES.unitCap })).some((a) => a.startsWith('buy_')), 'the unit cap');
