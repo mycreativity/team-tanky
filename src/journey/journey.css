@@ -40,6 +40,8 @@
   --j-start-fade: rgba(16, 17, 18, 0.82);      /* the left of the start picture, under the words */
   --j-name-shade: rgba(16, 17, 18, 0.66);      /* the aerial picture behind the name */
   --j-flag: #1d3557;                           /* the cloth of the flag in the still hangar */
+  --j-glint: linear-gradient(90deg, rgba(245, 196, 0, 0), rgba(245, 196, 0, 0.85) 50%, rgba(245, 196, 0, 0)); /* J06's bar while it searches */
+  --j-versus-shade: radial-gradient(ellipse 60% 70% at 50% 45%, rgba(16, 17, 18, 0.2), rgba(16, 17, 18, 0.62)), linear-gradient(rgba(16, 17, 18, 0.28), rgba(16, 17, 18, 0.5)); /* the field behind J07 */
   --j-fast: 90ms ease-out;
   --j-move: 250ms ease-out;
 }
@@ -64,3 +66,7 @@ html[data-journey] #match-end { display: none !important; } /* the journey has i
 
 /* A sheet over the hangar: the scrim covers everything of the hangar's own, the buttons and the figure too (J03e). */
 .has-sheet .hangar { visibility: hidden; }
+
+/* J06 into J07 (#279): the screen goes dark for a moment, then J07 is there. Under the strip and the toast. */
+.j-fade { position: absolute; inset: 0; z-index: 1; background: var(--glass-solid); opacity: 0; transition: opacity 300ms ease-in-out; }
+.j-fade.is-on { opacity: 1; }

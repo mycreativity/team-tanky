@@ -13,4 +13,7 @@ export const SCREENS = {
   unit: stand('unit'), // a stand-in until #277 (the detail page, J04e to l)
   look: stand('look'), // a stand-in until #275
   profile: () => import('./profile/profile.js'), // #278: J05d
+  search: () => import('./search/search.js'), // #279: J06
+  versus: () => import('./versus/versus.js'), // #279: J07
+  running: () => import('./running/running.js'), // #279: J03f
 };

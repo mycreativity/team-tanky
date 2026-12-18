@@ -79,7 +79,22 @@ const CROWD = crowd();
 const saves = (state) => { let p = state.player; return { 'loadout.set': ({ loadout }) => { p = { ...p, rev: p.rev + 1, loadout }; return { ok: true, player: p }; } }; };
 const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 
+// Into battle (#279): J06 over the hangar, J07 in its place, J03f over it. Clocks held still (params.still). Kestrel_77 as in the pictures.
+const KESTREL = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'woodland' };
+const MARTEN = { name: COMMANDER.name, rank: COMMANDER.rank, sticker: COMMANDER.sticker, camo: COMMANDER.camo };
+const VERSUS = { id: 'J07', level: 'valley_01', side: 0, me: MARTEN, foe: KESTREL }; // the id picks the Hare's tip from the loadout
+const RUNNING = { id: 'J03f', level: 'valley_01', side: 0, foe: KESTREL, elapsed: 900 - 372 }; // 6:12 to go
+
 export const STATES = {
+  J06: { route: 'hangar', state: online(COMMANDER, { search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
+  'J06-busy': { route: 'hangar', state: online(COMMANDER, { search: { state: 'busy', place: 2, elapsed: 31, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 31 } } },
+  'J06-found': { route: 'hangar', state: online(COMMANDER, { battle: { ...VERSUS, phase: 'found' } }), over: { route: 'search', params: { still: true, elapsed: 12 } } },
+  J07: { route: 'versus', params: { still: true, progress: 0.58, battle: VERSUS }, state: online(COMMANDER) },
+  'J07-count': { route: 'versus', params: { still: true, progress: 1, count: 2, battle: VERSUS }, state: online(COMMANDER) },
+  'J07-long': { route: 'versus', params: { still: true, progress: 0.2, battle: { ...VERSUS, me: { ...MARTEN, name: 'Marten_Steenweg1' }, foe: { ...KESTREL, name: 'WWWWWWWWWWWWWWWW', rank: 10 } } }, state: online(COMMANDER) },
+  J03f: { route: 'hangar', state: online(COMMANDER), over: { route: 'running', params: { still: true, battle: RUNNING } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
+  'J03f-giveup': { route: 'hangar', state: online(COMMANDER), over: { route: 'running', params: { mode: 'giveup' } } },
+
   J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE, { catalog: LOADOUT_CATALOG }) }),
   J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(SAME_ROW) }),
   J04c: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS, chosen: 2 }, state: atRank5(SAME_ROW) }),

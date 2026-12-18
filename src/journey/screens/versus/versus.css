@@ -1,0 +1,28 @@
+/* J07, you against them (#279), measured on J07 (1688 x 780, halved): the field from above, darkened; the figures at the sides; the rest
+   in a column in the middle. */
+.versus { overflow: hidden; background: var(--glass-solid); }
+.vs-field { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vs-shade { position: absolute; inset: 0; background: var(--j-versus-shade); }
+.vs-figure { position: absolute; top: 14px; width: 184px; pointer-events: none; }
+.vs-figure.is-own { left: max(36px, calc(var(--safe-l) + 2px)); }
+.vs-figure.is-foe { right: max(4px, calc(var(--safe-r) - 18px)); width: 212px; top: 12px; } /* the right one stands nearer, as in J07 */
+.versus .j-safe { display: flex; flex-direction: column; align-items: center; text-align: center; text-shadow: var(--j-words-steel); }
+.vs-line { margin: 23px 0 0; min-height: 16px; font-weight: var(--weight-label); font-size: 11.5px; line-height: 16px; letter-spacing: 0.03em; }
+.vs-middle { margin-top: 70px; height: 70px; display: grid; place-items: center; color: var(--accent); font-family: var(--font-display); font-weight: var(--weight-display); font-size: 80px; line-height: 0.68; letter-spacing: -0.02em; transform: scaleX(0.8); } /* the design's VS is narrower than the face */
+.vs-people { display: flex; justify-content: space-between; width: 352px; margin-top: 30px; }
+.vs-person { display: grid; gap: 0; min-width: 0; max-width: 170px; }
+.vs-person.is-own { justify-items: start; text-align: left; }
+.vs-person.is-foe { justify-items: end; text-align: right; }
+.vs-marks { display: flex; align-items: center; gap: 12px; height: 44px; }
+.vs-face { display: block; width: 44px; height: 44px; overflow: hidden; border: 2px solid var(--j-tile-line); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
+.is-own .vs-face { border-color: var(--you); }
+.is-foe .vs-face { border-color: var(--on-glass-dim); }
+.vs-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
+.vs-sticker { width: 37px; height: 37px; object-fit: contain; filter: var(--j-plate-shadow); }
+.vs-name { margin-top: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 25.5px; line-height: 1; letter-spacing: 0.035em; text-transform: uppercase; }
+.vs-rank { margin-top: 3px; font-size: var(--text-m); line-height: 1.1; }
+.is-own .vs-rank { color: var(--you); }
+.vs-load { width: 400px; margin-top: 17px; }
+.vs-load .j-progress { height: 12px; border-color: var(--j-bay-line); background: var(--j-tile-edge); border-radius: var(--radius-xs); }
+.vs-load .j-progress i { transition: transform 180ms linear; }
+.vs-tip { margin: 8px auto 0; max-width: 380px; font-size: 13px; line-height: 15px; }
