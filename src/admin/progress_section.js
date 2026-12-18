@@ -22,7 +22,7 @@ export const PROGRESS_CSS = `
 `;
 
 const GROUPS = {
-  rewards: { title: 'Rewards of a battle', why: 'Measured on 54 bot battles (valley_01, December 2026): a side does about 2 450 damage. Base building changes that: measure again with tools/reward_rates.mjs and set damage a part and damage a rank point here.' },
+  rewards: { title: 'Rewards of a battle', why: 'Measured on 54 bot battles (valley_01 with base building, December 2026): a side does about 2 600 damage. When the battle changes, measure again with tools/reward_rates.mjs and set damage a part and damage a rank point here.' },
   points: { title: 'Rank points of the ladder', why: 'Rank points never go down. The rank follows the ladder of now; what a rank gave stays.' },
   opens: { title: 'Rank that opens a unit', why: 'Free when the unit has no price, for sale from that rank when it has one; 0: not opened. Given once and for good, never put in the loadout by itself.' },
   prices: { title: 'Price in parts', why: '0: not for sale. A unit a player owns stays when its price or rank changes.' },

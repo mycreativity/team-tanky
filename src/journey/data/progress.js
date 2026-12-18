@@ -15,10 +15,10 @@
 //   opens.<kind>     the rank that opens the kind: free when its price is 0, for sale from then on when it has one; 0 = not opened
 //   prices.<kind>    parts; 0 = not for sale
 //   rewards          as in the catalog
-// The rates come from a measurement of 54 bot battles on valley_01 (wiki: Spec-2026-12-17-player-journey, "Rates, measured"): a side does
-// about 2 450 damage in a battle, so 30 damage a part gives some 80 parts (a Bison after about 12 battles) and 900 damage a rank point
-// some 2 score points (Commander after about 80 wins for a player who wins half). Base building (#224) changes the damage: measure again
-// with tools/reward_rates.mjs and set the two numbers in /admin.
+// The rates come from a measurement of 54 bot battles on valley_01 with base building (#224) (wiki: Spec-2026-12-17-player-journey,
+// "Rates, measured"): a side does about 2 600 damage in a battle, so 30 damage a part gives some 85 parts (a Bison after about 12 battles)
+// and 900 damage a rank point some 2.4 score points (Commander after about 80 wins for a player who wins half). When the battle changes,
+// measure again with tools/reward_rates.mjs and set the two numbers in /admin.
 
 import { isKind, UNIT_KINDS } from '../../sim/kinds.js';
 import { STICKERS, CAMOS, looksAtRank, lookMet } from './looks.js';
