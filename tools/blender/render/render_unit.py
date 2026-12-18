@@ -69,6 +69,8 @@ def parse():
     ap.add_argument("--tyaw", type=float, default=-72.0, help="hangar: heading of the nose in degrees (0 = +X)")
     ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
     ap.add_argument("--haze", type=float, default=0.10, help="hangar: share of the plate's cool haze over the unit")
+    ap.add_argument("--unfold", type=float, default=0.0, help="the Kestrel (uav, #263): its launch banks out 0..1 (uav_pose.js)")
+    ap.add_argument("--aboard", type=int, default=4, help="the Kestrel (uav, #263): drones in the rack 0..4 (drone_N shows while N <= this)")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     a = ap.parse_args(argv)
     a.shots = [s for s in a.shots.split(",") if s]
@@ -409,7 +411,19 @@ def body_box():
     return lo, hi
 
 
+UAV_OPEN = math.radians(76)  # the Kestrel's (#263): twin of tools/blender/kit/uav.py OPEN and src/render/uav_pose.js
+
+
 def set_pose(turret_deg, gun_deg):
+    if "bank_l" in objs:  # the Kestrel: both banks out by --unfold (glTF import keeps the node axes: + about X lifts the left bank's top outward only negated)
+        a = UAV_OPEN * min(1.0, max(0.0, ARGS.unfold))
+        objs["bank_l"].rotation_mode = "XYZ"; objs["bank_l"].rotation_euler = (-a, 0, 0)
+        objs["bank_r"].rotation_mode = "XYZ"; objs["bank_r"].rotation_euler = (a, 0, 0)
+        for k in range(1, 5):
+            d = objs.get("drone_%d" % k)
+            if d is not None:
+                d.hide_render = k > ARGS.aboard
+        return
     for name, euler in (("turret", (0, 0, math.radians(turret_deg))), ("gun", (0, -math.radians(gun_deg), 0))):
         if name in objs:
             objs[name].rotation_mode = "XYZ"; objs[name].rotation_euler = euler
@@ -454,6 +468,7 @@ def fit_camera(box, az, el, lens, fill, centre, size, aspect):
 
 
 def render_sky():
+    set_pose(0, 0)  # a pose that changes the outline (the Kestrel's open banks) before the box is measured
     box = body_box()  # before the ground is added
     sky_world()
     render_settings(False)

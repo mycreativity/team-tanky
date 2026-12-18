@@ -1,0 +1,6 @@
+# The Kestrel's left launch bank (#263), medium: the node bank_l. The near one's tray and cells; the ribs as two bars, one knuckle bar.
+p0_back = box(4.05, 0.12, 2.0, at=(-1.275, 0.52, 2.55)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_walls = [box(0.08, 0.42, 2.0, at=[(0.71, 0.25, 2.55), (-1.275, 0.25, 2.55), (-3.26, 0.25, 2.55)]), box(4.05, 0.42, 0.08, at=[(-1.275, 0.25, 1.59), (-1.275, 0.25, 3.51)])] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_ribs = box(4.05, 0.06, 0.1, at=[(-1.275, 0.61, 1.95), (-1.275, 0.61, 3.15)]) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_knuckles = cyl(0.08, 3.6, segs=5, axis=x, at=(-1.15, 0.58, 1.52)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p6_plate = box(0.5, 0.03, 0.3, at=(0.25, 0.655, 3.32)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
