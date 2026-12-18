@@ -27,6 +27,8 @@ export const LIGHTS = {
 };
 /** The floor's shadow: the share of its light the door and the hall give, as the catcher showed it (0.7 of the shadow, the rest filled). */
 export const SHADE = { value: new THREE.Vector3(0.45, 0.15, 0.55) };
+/** The same on the turntable's top: the design's top is a shadow catcher close under the unit, so it darkens more (fitted to J03a, J04e). */
+export const SHADE_TOP = { value: new THREE.Vector3(0.6, 0.15, 0.6) };
 /** The floor's bounce (its radiance under the hall's light) and the walls' and roof's grey light round the unit. */
 const BOUNCE = 0.21, ENV = [0.05, 0.058, 0.068];
 /** The hall's air over the units (the render script's day haze) and the share of it. */
@@ -291,7 +293,7 @@ export function steelMaterial(light, kind = 'steel', occ = null) {
  */
 export function floorMaterial({ plate, blur, occ, top = false, spin, lift, plateMatrix }) {
   return new THREE.ShaderMaterial({
-    uniforms: { uPlate: { value: plate }, uBlur: { value: blur }, uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uParkedK: occ.parkedK, uSpin: spin, uLift: lift, uShade: SHADE, uPlateVP: { value: plateMatrix } },
+    uniforms: { uPlate: { value: plate }, uBlur: { value: blur }, uOcc: occ.texture, uOccRect: occ.rect, uOcc2: occ.parked, uOccRect2: occ.parkedRect, uParkedK: occ.parkedK, uSpin: spin, uLift: lift, uShade: top ? SHADE_TOP : SHADE, uPlateVP: { value: plateMatrix } },
     defines: { TOP: top ? 1 : 0 },
     vertexShader: LOCAL_VERTEX,
     fragmentShader: /* glsl */ `
@@ -323,7 +325,7 @@ export function floorMaterial({ plate, blur, occ, top = false, spin, lift, plate
         vec3 o2 = texture2D(uOcc2, (p.xz - uOccRect2.xy) * uOccRect2.z).rgb;
         vec3 o = min(o1 + o2 * uParkedK, vec3(1.0));
         // the catcher's shadow (render_unit.py: the light the unit takes from the floor, 0.7 of it), laid over the sRGB picture as there
-        c = hangarLinear(hangarSrgb(c) * (1.0 - clamp(dot(uShade, o), 0.0, 0.95) * (1.0 - smoothstep(0.3, 2.5, uLift * float(TOP)))));
+        c = hangarLinear(hangarSrgb(c) * (1.0 - clamp(dot(uShade, o), 0.0, 0.7) * (1.0 - smoothstep(0.3, 2.5, uLift * float(TOP)))));
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
