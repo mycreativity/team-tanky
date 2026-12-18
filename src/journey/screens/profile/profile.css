@@ -4,19 +4,19 @@
 .pf-back { top: 6px; left: max(2px, calc(6px - var(--safe-l))); }
 .pf-text { top: 12px; left: 208px; right: max(8px, calc(36px - var(--safe-r))); display: flex; flex-direction: column; }
 .pf-name { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 44px; line-height: 38px; letter-spacing: 0.02em; text-transform: uppercase; text-shadow: var(--j-words-steel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pf-line { display: flex; align-items: baseline; gap: 18px; margin-top: 4px; }
+.pf-line { display: flex; align-items: baseline; gap: 18px; margin-top: 7px; }
 .pf-rank { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 25px; line-height: 24px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent); text-shadow: var(--j-words-steel); }
 .pf-of { font-size: 13px; text-shadow: var(--j-words-steel); }
-.pf-text .j-progress { margin-top: 10px; height: 10px; }
+.pf-text .j-progress { margin-top: 8px; height: 10px; }
 .pf-points-line { display: flex; justify-content: space-between; gap: 12px; margin: 3px 0 0; font-size: 12.5px; line-height: 16px; text-shadow: var(--j-words-steel); }
 .pf-points { font-weight: 700; }
 .pf-next { color: var(--j-dim); text-align: right; }
 .pf-ladder { margin-top: 10px; display: flex; justify-content: space-between; padding: 8px 4px 6px; }
-.pf-rank-item { display: flex; flex-direction: column; align-items: center; width: 58px; font-size: 10.5px; white-space: nowrap; line-height: 12px; }
+.pf-rank-item { display: flex; flex-direction: column; align-items: center; width: 58px; font-size: 9.5px; font-weight: 300; letter-spacing: 0; white-space: nowrap; line-height: 12px; }
 .pf-portrait { position: relative; display: block; width: 52px; height: 52px; margin-bottom: 5px; border: 1px solid var(--j-tile-line); border-radius: var(--radius-xs); background: var(--j-tile); overflow: hidden; }
 .pf-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .is-current .pf-portrait { border: 2px solid var(--accent); }
-.is-current :is(.pf-rank-name, .pf-rank-points) { color: var(--accent); font-weight: 700; }
+.is-current :is(.pf-rank-name, .pf-rank-points) { color: var(--accent); font-weight: 400; }
 .is-locked .pf-portrait img { filter: brightness(0.82); }
 .pf-lock { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 14px; height: 14px; color: var(--on-glass); }
 .pf-rank-points { color: var(--j-dim); }
