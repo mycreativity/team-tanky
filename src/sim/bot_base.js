@@ -6,8 +6,8 @@
 // The HQ extensions (issue #295) take the old factories' places in these rules: the wheeled one ('extWheeled') where the Workshop was, the tracked
 // one ('extTracked') where the Tank Works was; their place is fixed on the HQ (structures.js extensionSpot), so `site` always finds it.
 // baseRules(match, side, view) -> {order, reserve}: at most one order, and the money the unit buys must leave alone. The next building (wanted): the wheeled extension,
-// the tracked one, then a gun turret for each raid it had, TURRETS_MAX at most; a Plant first whenever the next one needs power the side has not got (issue #298:
-// the HQ's 2 feed both extensions, so the first Plant comes with the first turret). One that fell is wanted again at once, on
+// the tracked one, then a gun turret for each raid it had, TURRETS_MAX at most; a Plant first whenever the next one needs power the side has not got, and
+// whenever buildings stand without power (issue #298: the HQ's 2 feed both extensions, so the first Plant comes with the first turret). One that fell is wanted again at once, on
 // another place (its ruin stays). New places keep clear of enemy guns seen lately.
 // Saving: the price of what it cannot do without (the wheeled extension; a tracked extension or a Plant that fell) is kept back whole.
 // With a loadout (issue #271, match.loadouts) it builds the wheeled extension and the tracked extension only when the loadout has a unit made there; with no unit from the
@@ -66,6 +66,7 @@ function wanted(match, side, now, state) {
   if (tw && !has('extTracked') && !fightsAt(loadout, 'extWheeled')) return need('extTracked');
   if (ws && !has('extWheeled') && (state.armed || fightsAt(loadout, 'extWheeled'))) return need('extWheeled'); // only the scout there: once it has a fighting unit
   if (tw && !has('extTracked')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'extWheeled') ? need('extTracked') : null;
+  if (power && power.made < power.used) return 'plant'; // buildings stand without power (a Plant fell): a new one
   const turrets = capCount(match.structures, side, 'gunTurret');
   return turrets < Math.min(TURRETS_MAX, state.raids) ? need('gunTurret') : null;
 }

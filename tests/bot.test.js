@@ -1,6 +1,6 @@
-// The computer opponent (src/sim/bot.js): whole seeded duels bot against bot and bot against
-// an idle player on valley_01 (the level played) and on the open fixture, the orders it gives, its behaviours
-// (the base strike, defence, focus fire, pulling back, dead ends) and its cost.
+// The computer opponent (src/sim/bot.js): seeded duels bot against bot on the open fixture and island_01 (the old opening of this
+// file: two lights a side, no money), the orders it gives, its behaviours (the base strike, defence, focus fire, pulling back, dead
+// ends, the base rules) and its cost. The duels of the game played (valley_02, the real start, fairness, difficulty): bot_valley.test.js.
 
 import './helpers/old_opening.js';
 import { test, before } from 'node:test';
@@ -13,10 +13,9 @@ import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { SEEN_FOR, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
-import { STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
-// Story 12: the scripted macro rules live on as the teacher. Tests of rules in states no duel reaches (no units with 5000K money,
-// a raised unitCap) play the teacher as the bot's policy: they test the rules, the mask and act(); bot_brain.test.js checks the model follows it.
-const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
+import { groupAt } from '../src/sim/bot_macro.js';
+// Issue #298: the macro rules (bot_macro.js) attack from RULES.bot.normal.firstStrike s on, with groupAt(now) fighting units.
+const STRIKE_AT = RULES.bot.normal.firstStrike, STRIKE_MIN = groupAt(STRIKE_AT, RULES.bot.normal);
 import { orderAttack, orderBuild } from '../src/sim/match.js';
 import { hqGap, targetOf } from '../src/sim/hq.js';
 import { STRUCTURES, damageStructure, extensionSpot } from '../src/sim/structures.js';
@@ -24,7 +23,6 @@ import { parseClientMessage } from '../src/net/protocol.js';
 import { givePlant, giveTankWorks, giveWorkshop } from './helpers/workshop.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { ACTION } from '../src/sim/bot_brain.js';
 import { REAL_HQ_POWER, beside, giveBuilding, hqMatch, hqOf, orderPlace } from './helpers/hq.js';
 import { networkOf, updatePower } from '../src/sim/power.js';
 import { seesTank, visibleTo } from '../src/sim/vision.js';
@@ -149,142 +147,57 @@ test('evenChance: the old lean (36 / 12) fails the per-side check, 16 / 32 witho
   assert.ok(evenChance(22, 13) >= 0.01);
 });
 
-test('bot against bot on valley_01 (the level played): duels end, no side favoured', async (t) => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_01');
-  const N = 48;
-  // Story 12 (coordinator, 8 December 2026): 48 seeds, the bar from the old rule bot (before the learned policy) on seeds 1-48:
-  // OLD_BASE destruction wins. The learned model then must reach OLD_BASE - SLACK, and not fall more than SLACK behind its
-  // teacher (tools/ai/teacher.mjs, the same rules) on the same seeds. Stored results (a live teacher run doubles the time:
-  // BOT_TEACHER=1 runs it and checks the stored number is still right).
-  // Story 17 (t68): island_03 favoured the bay base (side 0) since story 11, because the bot's Workshop sites were not twins; the
-  // level now gives both bases a twin Workshop room (levels/island_03/build.py BAY_ROOM, BAY_TOR). Measured on the new level, seeds
-  // 1-48, old opening: the old rule bot (12c2501) 20 / 28 with 7 base wins (18 on the old level, 17 of them side 0's: most of
-  // the old bar came from the bias), the teacher 21 / 27 with 9, the model 22 / 26 with 9. Bot against bot on 1000 seeds each way
-  // round (live opening, wiki Stories-Units-Buildings-17-Island-Fairness): side 0 50.2 %, bases swapped 53.9 %.
-  // The per-side check: on an even level a side does this badly less than 1 time in 100 (evenChance). Until #221 it asked for 16 wins of
-  // the 48, which is that 1 in 100 without draws; with the draws on valley_01 (about a quarter) an even level failed it 4 times in 10.
-  // 48 duels only catch a strong lean: evenness of a level is judged on 288 (valley_01: 114 west, 107 east, 67 draws; issue #227).
-  // On the old level the model won 36 / 12 here, which fails it.
-  // Issue #32 (money x1000, income 2500, the model retrained): the teacher 19 / 29 with 9 (TEACHER_BASE unchanged, BOT_TEACHER=1), the model 18 / 30 with 8.
-  // Before #145: OLD_BASE 7, SLACK 3; the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
-  // Issue #90 (income rising from 2.5K/s to 4K/s over the 15 minutes; the model not retrained, it reads money and time as before):
-  // the teacher 19 / 29 with 13 base wins (TEACHER_BASE raised from 9), the model 19 / 29 with 12. With the game's opening (not this
-  // test's), seeds 1-144: the model 66 / 78 with 38 base wins (before: 66 / 78 with 27), the teacher 61 / 82 with 42 (61 / 83 with 27).
-  // Story 01 (the Scorpion, merged with #90): the teacher with the Scorpion 17 / 31 with 7 base wins, without it 19 / 29 with 14; the
-  // retrained schema-2 model 21 / 27 with 10. Owner (10 December 2026): two values, the bar unchanged. TEACHER_BASE is what the
-  // teacher measures now (BOT_TEACHER=1 checks it); MODEL_BASE_BAR keeps #90's bar (its teacher 13, minus SLACK) so the bar is not
-  // lowered by the teacher's drop.
-  // Issue #139 (#145, schema version 3, the Beetle): the teacher with the Beetle (tools/ai/teacher.mjs, bot.js beetleStep) gets 1 base
-  // win (47 by damage; without the Beetle, the same code, 8); the retrained model 1 as well. The Beetles shell every raid on the base
-  // and the Mules' escorts, so strikes rarely end a base.
-  // Fix round 1 (F2 the first Beetle after the Workshop saving, F3 siege only Badgers): the teacher still 1, the model 1; even one Beetle a
-  // side (KINDS.mortar.max 1) leaves the teacher at 2 / 1 base wins on seeds 1-48 / 49-96 (without Beetles 8 / 10).
-  // Issue #140 (#152, schema version 4, the Lynx: the teacher buys it as the Mule's escort and against a seen Badger with no Beetle at
-  // hand, bot.js holds it 46-47 m from a seen Badger): the teacher 18 / 30 with 2 base wins on the arm64 laptop (18 / 29 with 1 in the x86
-  // CI image; before the Lynx it measured 20 / 28 with 2 here, the stored 1 was stale), seeds 49-96 28 / 20 with 2.
-  const TEACHER_BASE = 2; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion, the Beetle and the Lynx): 2 by destruction, measured on arm64; x86 measures 1 (checked only under BOT_TEACHER=1, a local run)
-  // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
-  // runner (22 / 26), so the bar is 9 for now; #93 retrains for margin on both platforms and restores 13 - SLACK.
-  // Issue #138 (unitCap 20): the model, trained at a cap of 8 (it reads unit_room), now gets 8 base wins on the arm64 laptop (10 before); x86 CI reads about one lower, so the bar is 7 until #93 retrains it at the new cap.
-  // Before #145: MODEL_BASE_BAR = 13 - SLACK - 3: #90's teacher (13 base wins, without the Scorpion) minus SLACK, minus 3 until #93
-  // Owner decision (11 December 2026, option 1 on #145): with the Beetle the game is more defensive, so the bar is re-baselined to what
-  // the shipped schema-3 model measures: 1 base kill of 48 on the arm64 laptop (19 / 29) and 1 in the x86 CI image (20 / 28). The old
-  // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays.
-  // Issue #140 (#152, schema version 4, the Lynx; same ruling: the measured minimum of both platforms, at least 1): the retrained
-  // schema-4 model gets 2 base kills of 48 on the arm64 laptop (22 / 26) and 2 in the x86 CI image (24 / 24).
-  // #221 (valley_01 is the level played, 17 December 2026): the model on seeds 1-48 there, old opening: 22 / 13 (13 draws) with 2 base kills
-  // by destruction, 46 by damage; the bar stayed 2 (measured on arm64).
-  // #230 (the same valley 384 m wide, 17 December 2026): 26 / 14 (8 draws) with 1 base kill, on arm64 and in the x86 CI image; the bar is the
-  // measured minimum of both platforms, at least 1 (the ruling of #145 and #140). Over 864 duels: 2.7 % base kills (4.9 % on the narrow
-  // valley) and 57 / 43 for the west side, which this check on 48 seeds does not catch. #237 measures the sides again with the
-  // base-building rules, #251 retrains the model and raises this bar.
-  // #237 (the base, the opening and the strikes by rule; the Beetles shell the strike's goal): 20 / 26 (2 draws) with 3 base kills on arm64 and
-  // in the x86 CI image, so the bar goes from 1 to 2, the least the issue asks. Over 864 duels from the game's own start: 7.5 % base kills, 47 / 53.
-  // #242 / #246 (the repair bay, the upgraded Mule for turrets, the Mantis; the model is not retrained): 17 / 31 with 1 base kill, 47 by
-  // damage, mean 896 s on arm64 (no stall); by the ruling of #145 and #140 the bar is the measured minimum, at least 1, until #251 retrains.
-  // #294 (no Mule, wrecks, cables or repair; the HQ from the start; the model's Mule inputs held constant until #298 retrains): 21 / 26
-  // with 7 base kills, 41 by damage, mean 887 s on arm64.
-  const MODEL_BASE_BAR = 1;
-  const model = botMatches(level, N, 'valley_01 model');
-  const base = (r) => r.reasons.base ?? 0;
-  // #232 (the HQ is placed, the start is one Mule; the model is not retrained): 17 / 16 with 1 base kill, 47 by damage, on arm64.
-  await t.test('the model ends as many duels by a base kill as the bar', () => assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`));
-  // Draws decide nothing about the sides, so the check is on the decided duels, at the same 1 in 100 per side.
-  assert.ok(evenChance(model.wins[0], model.wins[1]) >= 0.01, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
-  if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'valley_01 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
-});
-
-test('the HQ extensions (story 06, #295): the bot buys the wheeled one on valley_01, tracked units only once the tracked one stands; it never upgrades', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_01');
-  // #221 / #257: seed 8 gives both sides a Bison or a Scorpion in 800 s.
-  const { match, events, logs } = duel(level, 8, { maxTime: 800 });
-  for (const side of [0, 1]) {
-    const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'extWheeled');
-    const tracked = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'extTracked');
-    assert.ok(placed && placed.time <= 210, `side ${side} buys its wheeled extension as soon as the economy allows (${placed?.time} s)`);
-    const spot = extensionSpot(hqOf(match, side), 'extWheeled');
-    assert.deepEqual([placed.x, placed.z], [spot.x, spot.z], 'at its spot on the HQ');
-    // #298 open point: the model (trained on the Workshop's levels) now buys few Bisons and no Scorpion; checked here is the tracked extension's own.
-    const tracks = logs[side].filter((l) => l.order.type === 'buy' && KINDS[l.order.kind]?.buyAt === 'extTracked');
-    assert.ok(tracks.length > 0, `side ${side} buys a unit the tracked extension makes (a Lynx or a Bison)`);
-    assert.ok(tracks.every((l) => tracked && l.time >= tracked.time), 'none before the tracked extension stands');
-    assert.ok(!logs[side].some((l) => l.order.type === 'upgrade'), 'no upgrades since #295');
-  }
-  // Issue #140 (schema version 4): the model still buys the Beetle, and the Lynx.
-  for (const kind of ['mortar', 'lynx']) assert.ok(logs.flat().some((l) => l.order.type === 'buy' && l.order.kind === kind), `the model buys a ${kind}`);
-});
-
-test('turrets (story 05): only once its HQ was hit (story 01: with an enemy seen near it lately, not by a far Scorpion\'s volleys), a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_01');
+test('turrets (story 05, #298): only after a raid (its HQ hit with an enemy seen near it, not a far volley), a Plant first when the power is used up, one gun turret a raid, two at most, by its HQ', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'valley_02');
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4 });
-  const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's rule (the model places a gun turret ~30% of the time in this unit-less, 5000K-money state)
+  const bot = createBot(0, { seed: 5 });
   m.tanks = [];
-  giveWorkshop(m, 0);
-  givePlant(m, 0); // #294: power is a sum per side; a turret needs power to spare (the HQ alone feeds the Workshop and one turret)
+  giveWorkshop(m, 0); giveTankWorks(m, 0); // the HQ's 2 power both feed: a turret needs a Plant first
   m.money[0] = 5000000; m.time = 100;
-  /** The turret placement of the next decisions (up to `n` thinks), or null. */
+  /** The placement of the next decisions (up to `n` thinks), or null. */
+  let early = null; // a placement ordered in the think of the raid itself
   const place = (n = 4) => {
+    if (early) { const o = early; early = null; return o; }
     for (let d = 0; d < n; d++) {
       const before = bot.decisions;
       for (let i = 0; i < 400 && bot.decisions === before; i++) {
-        const o = bot.think(m).find((k) => k.type === 'place' && /Turret$/.test(k.kind));
+        const o = bot.think(m).find((k) => k.type === 'place');
         if (o) return o;
         m.time += SIM_DT;
       }
     }
     return null;
   };
-  /** An enemy light seen 30 m from its HQ for one think, then gone; 21 s later all is calm again (THREAT_FOR). */
+  /** An enemy light seen 30 m from its HQ for one think while the HQ is hit, then gone; 61 s later (RAID_GAP) all is calm again. */
   const raid = () => {
     const hq = hqOf(m, 0), foe = hqOf(m, 1), d = Math.hypot(foe.x - hq.x, foe.z - hq.z);
     const e = createTank({ id: m.nextId++, side: 1, kind: 'light', x: hq.x + (foe.x - hq.x) / d * 30, z: hq.z + (foe.z - hq.z) / d * 30 });
     m.tanks.push(e);
+    damageStructure(m, hqOf(m, 0), 10, hqOf(m, 1).id);
     const before = bot.decisions;
-    for (let i = 0; i < 400 && bot.decisions === before; i++) { bot.think(m); m.time += SIM_DT; }
+    for (let i = 0; i < 400 && bot.decisions === before; i++) { early ??= bot.think(m).find((k) => k.type === 'place') ?? null; m.time += SIM_DT; }
     m.tanks.splice(m.tanks.indexOf(e), 1);
-    m.time += 21;
   };
-  assert.equal(place(), null, 'no turret while its HQ is not hit');
+  assert.equal(place(), null, 'nothing while its HQ is not hit');
   damageStructure(m, hqOf(m, 0), 10, hqOf(m, 1).id);
-  assert.equal(place(), null, 'hit with no enemy seen near (a Scorpion\'s volley from afar): no turret');
+  assert.equal(place(), null, 'hit with no enemy seen near (a Scorpion\'s volley from afar): nothing');
   raid();
-  damageStructure(m, hqOf(m, 0), 10, hqOf(m, 1).id);
-  const gun = place();
+  const plant = place();
+  assert.equal(plant?.kind, 'plant', 'the power is used up: a Plant first');
+  assert.ok(orderPlace(m, 0, plant.kind, plant.x, plant.z, plant.dir).ok);
+  m.structures.find((k) => k.kind === 'plant' && k.side === 0).built = 1;
+  const gun = place(15); // the next placement after PLACE_RETRY s
   assert.equal(gun?.kind, 'gunTurret');
-  const hq = hqOf(m, 0), foe = hqOf(m, 1);
-  assert.ok(Math.hypot(gun.x - foe.x, gun.z - foe.z) < Math.hypot(hq.x - foe.x, hq.z - foe.z), 'on the side facing the enemy');
-  assert.ok(orderPlace(m, 0, gun.kind, gun.x, gun.z).ok, 'a site the match accepts');
-  // a Bison in sight, outside the 60 m threat radius: the next one is a rocket turret
-  const dx = (foe.x - hq.x) / Math.hypot(foe.x - hq.x, foe.z - hq.z), dz = (foe.z - hq.z) / Math.hypot(foe.x - hq.x, foe.z - hq.z);
-  raid();
-  m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'heavy', x: hq.x + dx * 72, z: hq.z + dz * 72 }));
-  damageStructure(m, hqOf(m, 0), 10, hqOf(m, 1).id);
-  m.time += 25;
-  const rocket = place(6);
-  assert.equal(rocket?.kind, 'rocketTurret');
-  m.money[0] = 5000000;
-  for (let i = 0; i < 3; i++) { const o = place(6); if (!o) break; assert.ok(orderPlace(m, 0, o.kind, o.x, o.z).ok, 'accepted'); raid(); damageStructure(m, hqOf(m, 0), 1, hqOf(m, 1).id); m.time += 25; }
-  assert.ok((m.structures ?? []).filter((k) => /Turret$/.test(k.kind) && !k.ruin).length <= RULES.turretCap);
+  const hq = hqOf(m, 0);
+  assert.ok(Math.hypot(gun.x - hq.x, gun.z - hq.z) <= 40, 'within 40 m of its HQ');
+  assert.ok(orderPlace(m, 0, gun.kind, gun.x, gun.z, gun.dir).ok, 'a site the match accepts');
+  assert.equal(place(15), null, 'one turret for one raid');
+  m.time += 61; raid();
+  const second = place(15);
+  assert.equal(second?.kind, 'gunTurret', 'a second raid: a second turret');
+  assert.ok(orderPlace(m, 0, second.kind, second.x, second.z, second.dir).ok);
+  m.time += 61; raid();
+  assert.equal(place(15), null, 'two at most');
 });
 
 test('bot against bot on the open fixture: seeded duels end with valid orders', () => {
@@ -385,7 +298,7 @@ test('last stand: when no healthy tank is left fighting, the reserve goes back t
 
 test('dead ends: a refused or halted move gets a different goal, never the same point again and again', () => {
   const m = hqMatch(island, buildNavGrid(island), { mode: 'duel', seed: 2 });
-  const bot = createBot(1, { seed: 9, policy: () => ACTION.wait });
+  const bot = createBot(1, { seed: 9, policy: () => null });
   const firstMove = () => {
     for (let i = 0; i < 200; i++) {
       const orders = bot.think(m);
@@ -450,16 +363,16 @@ test('cost: think() decides in well under 1 ms on average on island_01', () => {
     for (const d of drivers) { thinks += d.stats.thinks; ms += d.stats.thinkMs; max = Math.max(max, d.stats.thinkMaxMs); }
   }
   const avg = ms / thinks;
-  assert.ok(avg < 1, // the bar is the title's 1 ms: 0.84 ms measured on the busy CI runner on 18 December 2026 (#289); #298 rewrites think()
-     `average think ${avg.toFixed(3)} ms (longest ${max.toFixed(2)} ms, not asserted: a GC pause on a busy runner)`);
+  console.log(`# average think ${avg.toFixed(3)} ms`);
+  assert.ok(avg < 1, // the bar is the title's 1 ms: 0.84 ms measured on the busy CI runner on 18 December 2026 (#289) with the model; #298's rules: 0.055 ms on the arm64 laptop (the model 0.124)
+    `average think ${avg.toFixed(3)} ms (longest ${max.toFixed(2)} ms, not asserted: a GC pause on a busy runner)`);
 });
 
-test('buying: about two lights for each heavy, saving for the heavy, a reserve after the first minute, and the wiped side buys', () => {
+test('buying (#298): by the mix, from the extension that makes it, saving for a Bison when it is due, never past the unit cap', () => {
   const m = hqMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 4 });
-  const bot = createBot(0, { seed: 5, ...TEACH, artillery: false }); // story 12: the teacher's buying rules (the test raises unitCap: a state the model never saw); #295: no Scorpion, which the wheeled extension now sells at once and the teacher buys in place of a Bison
-  m.tanks = m.tanks.filter((t) => t.side === 1); // the old start of 1 light + 1 heavy is set up below
-  giveWorkshop(m, 0); giveTankWorks(m, 0); givePlant(m, 0); // lights from the one, heavies from the other; nothing left that the base rules save for (issue #237)
-  /** The buy of the thinks up to the third macro decision from now (story 12: one action a tick, the strike may take one), or null. */
+  const bot = createBot(0, { seed: 5, artillery: false });
+  m.tanks = m.tanks.filter((t) => t.side === 1);
+  /** The buy of the thinks up to the third macro decision from now, or null. */
   const nextBuy = () => {
     const before = bot.macros;
     for (let i = 0; i < 1000 && bot.macros < before + 3; i++) {
@@ -470,36 +383,20 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
     return null;
   };
   const add = (kind) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 120, z: 141 + 10 * m.nextId }));
-  add('light'); add('heavy');
-  add('buggy'); add('buggy'); RULES.unitCap += 2; // BUGGY_MAX scouts stand already (the buggy buy is tested below); room for them under the cap
-  m.money[0] = RULES.cost.light; // 1 light + 1 heavy (the start): a light first
-  assert.equal(nextBuy()?.kind, 'light');
-  add('light'); // 2 light + 1 heavy: a light again
-  assert.equal(nextBuy()?.kind, 'light');
-  add('light'); m.money[0] = 200000; // 3 light + 1 heavy: it wants a heavy and saves for it
-  assert.equal(nextBuy(), null);
-  m.money[0] = 260000;
-  assert.equal(nextBuy()?.kind, 'heavy');
-  add('heavy'); // 3 + 2: a light; after the first minute 50 stay back
-  m.time = 61; m.money[0] = 140000;
-  assert.equal(nextBuy(), null);
-  m.money[0] = 151000;
-  assert.equal(nextBuy()?.kind, 'light');
-  // Losing the fight (own health well below the enemy's): a heavy for each light.
-  for (const t of m.tanks) if (t.side === 1) { t.x = 150; t.z = 141; } // the enemy in sight: its health counts only when seen (t44)
-  for (const t of m.tanks) if (t.side === 0) t.hp = t.kind === 'heavy' ? 30 : 10;
+  giveWorkshop(m, 0);
   m.money[0] = 1000000;
+  assert.equal(nextBuy()?.kind, 'light', 'only the wheeled extension: a Jackal (the Beetle has less weight)');
+  giveTankWorks(m, 0);
+  add('light');
+  assert.equal(nextBuy()?.kind, 'lynx', 'the tracked one stands: a Lynx');
+  add('lynx'); add('light'); add('lynx');
+  m.money[0] = 200000;
+  assert.equal(nextBuy(), null, '2 + 2: a Bison is due, and it saves for it');
+  m.money[0] = RULES.cost.heavy;
   assert.equal(nextBuy()?.kind, 'heavy');
-  // No tank left: no reserve, and a light when the heavy is out of reach.
-  for (const t of m.tanks) if (t.side === 0) t.hp = 0;
-  m.money[0] = 110000;
-  assert.equal(nextBuy()?.kind, 'light');
-  // At the cap: nothing.
-  m.tanks = m.tanks.filter((t) => t.hp > 0);
-  for (let i = 0; i < RULES.unitCap; i++) add('light');
+  for (let i = m.tanks.filter((t) => t.side === 0).length; i < RULES.unitCap; i++) add('light');
   m.money[0] = 1000000;
-  assert.equal(nextBuy(), null);
-  RULES.unitCap -= 2;
+  assert.equal(nextBuy(), null, 'at the cap: nothing');
 });
 
 /** The orders of the next think of `bot` that decides (the clock moves on to it). */
@@ -546,17 +443,13 @@ test('building by rule (issue #233, #294, #295): the wheeled extension right aft
   }
 });
 
-test('power by rule (issue #234, #294): a Plant once its power is used up, no turret before it; the Plant adds to the side\'s sum', () => {
+test('power by rule (issue #234, #294, #298): no Plant while nothing needs it; the Plant adds to the side\'s sum', () => {
   const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4), bot = createBot(0, { seed: 4 });
   giveWorkshop(m, 0); giveTankWorks(m, 0);
   m.money[0] = 1e6;
   const next = (n) => { const out = []; for (let i = 0; i < n; i++) out.push(...nextThink(m, bot).filter((o) => o.type === 'place')); return out; };
-  const first = next(8);
-  assert.deepEqual([...new Set(first.map((o) => o.kind))], ['plant'], 'both the HQ makes are used: nothing else is placed');
-  const o = first[0], r = orderBuild(m, 0, o.kind, o.x, o.z, o.dir);
-  assert.ok(r.ok, r.reason);
-  for (let i = 0; i < 90 / SIM_DT && !m.structures.some((s) => s.kind === 'plant' && s.built === 1); i++) { stepMatch(m); drainEvents(m); }
-  const plant = m.structures.find((s) => s.kind === 'plant');
+  assert.deepEqual(next(8), [], 'both extensions fed by the HQ, no raid: nothing is placed');
+  const plant = givePlant(m, 0);
   stepMatch(m);
   assert.deepEqual(networkOf(m, plant), { made: RULES.power.hq + RULES.power.plant, used: 2 }, 'the side\'s sum: no cable');
 });
@@ -566,13 +459,13 @@ test('saving for the tracked extension never starves the defence: an enemy near 
     const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'light', x: 120, z: 150 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
     m.tanks.push(...[0, 1].map((i) => createTank({ id: m.nextId++, side: 0, kind: 'buggy', x: 100, z: 160 + 10 * i }))); // the scouts stand already
     m.time = 61;
-    const ws = giveWorkshop(m, 0), bot = createBot(0, { seed: 4, ...TEACH });
+    const ws = giveWorkshop(m, 0), bot = createBot(0, { seed: 4 });
     nextThink(m, bot); m.time += 60; m.money[0] = money; // a minute of saving: 100K and more of these are kept back
     return { m, ws, bot };
   };
   const buy = (m, bot, n = 1) => { for (let i = 0; i < n; i++) { const o = nextThink(m, bot).find((k) => k.type === 'buy' || k.type === 'place'); if (o) return o; } return undefined; };
   const price = RULES.structure.extTracked.cost;
-  RULES.structure.extTracked.cost = 250000; // dearer than 190K, as the Tank Works was: 190K buys a light past the teacher's reserve, not the building
+  RULES.structure.extTracked.cost = 250000; // dearer than 190K: what a minute of saving keeps back
   try {
     { // calm: it saves
       const { m, bot } = setup(190000);
@@ -581,7 +474,7 @@ test('saving for the tracked extension never starves the defence: an enemy near 
     { // an enemy near its HQ: it buys a light at once
       const { m, bot } = setup(190000), foe = m.tanks.find((t) => t.side === 1);
       foe.x = hqOf(m, 0).x + 40; foe.z = hqOf(m, 0).z;
-      assert.equal(buy(m, bot, 2)?.kind, 'light', 'threat: the light comes first');
+      assert.equal(buy(m, bot, 2)?.type, 'buy', 'threat: a unit comes first');
     }
   } finally { RULES.structure.extTracked.cost = price; }
   // (#295: an HQ extension always has its spot on the HQ, so the old 'no site anywhere' case is gone for it.)
@@ -597,10 +490,10 @@ test('saving for the tracked extension never starves the defence: an enemy near 
 const STRAIGHT = 3; // a seed whose strikes take the straight road first (issue #237: two in three go round; tests/bot_base.test.js)
 /** A staged match with `n` lights of side 0 near its base and one enemy light far off. */
 function strikeMatch(n, seed = 1) {
-  return staged([
+  return Object.assign(staged([
     ...Array.from({ length: n }, (_, i) => ({ side: 0, kind: 'light', x: 110 + 4 * i, z: 120 + 12 * i })),
     { side: 1, kind: 'light', x: 380, z: 141 },
-  ], seed);
+  ], seed), { time: STRIKE_AT }); // #298: no attack before firstStrike
 }
 
 test('strike: with STRIKE_MIN combat tanks it orders an attack on the enemy HQ from all but GUARD tanks, and does not re-order a tank that has it', () => {
@@ -688,8 +581,8 @@ test('fog of war: no attack on a tank that left sight since the previous think (
   for (let i = 0; i < 3; i++) assert.equal(nextThink(m, bot).find((o) => o.type === 'attack' && o.target === foe.id), undefined);
 });
 
-/** A policy that only records the bot's facts (and waits), and the facts of its next macro decision. */
-const policyFacts = () => { const seen = []; return { seen, policy: ({ facts }) => { seen.push(facts); return ACTION.wait; } }; };
+/** A policy (in place of the macro rules) that only records the bot's facts (and waits), and the facts of its next macro decision. */
+const policyFacts = () => { const seen = []; return { seen, policy: (facts) => { seen.push(facts); return null; } }; };
 const lastFacts = (m, p, bot) => { const n = p.seen.length; nextThink(m, bot); assert.ok(p.seen.length > n, 'a macro decision'); return p.seen.at(-1); };
 
 test('fog of war: an enemy that left sight still counts (foeGuns, what buying reads), until SEEN_FOR', () => {

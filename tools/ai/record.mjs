@@ -1,6 +1,8 @@
 // Records imitation data for the bot's macro policy (story 12): seeded bot-vs-bot duels, one line per macro tick and side
 // {o: observation, m: mask (0/1), a: the teacher's action} (bot_brain.js order). Also prints the duels' results, so it doubles as
 // the check of what a policy wins.
+// Out of date since #298: createBot's `policy` now gets the facts and returns a bot_macro.js decision (no obs or mask), and the teacher is
+// the old game's; the retraining issue (Part of #292) brings recording back for the new game, with bot_macro.js as the teacher.
 //   node tools/ai/record.mjs --levels island_03,island_01 --seeds 1001-1040 [--old] [--drive teacher|model] [--augment 3] [--out file.jsonl]
 // --old: the tests' old opening (2 lights and the Mule a side, no money; tests/helpers/old_opening.js), else the game's rules.
 // --drive model: the model plays and the teacher only labels (a DAgger round); default the teacher plays.

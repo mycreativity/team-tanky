@@ -426,10 +426,9 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { extWheeled: 1 }, 0).state, 'ready');
 });
 
-// The bot's Scorpion (issue #231): fire_volley means "use the Scorpion"; the code then places it behind the front.
+// The bot's Scorpion (issue #231): 'volley' (bot_macro.js, #298) means "use the Scorpion"; the code then places it behind the front.
 test('the bot drives the Scorpion behind its front to a spot ~70 m from the seen enemy group, deploys there, never ahead of its front; it moves along when the fight is elsewhere', async () => {
   const { createBot, createBotDriver } = await import('../src/sim/bot.js');
-  const { ACTION } = await import('../src/sim/bot_brain.js');
   const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3 });
   m.money = [0, 0];
   const hq0 = hqOf(m, 0), hq1 = hqOf(m, 1);
@@ -442,7 +441,7 @@ test('the bot drives the Scorpion behind its front to a spot ~70 m from the seen
   ];
   m.nextId = 1000;
   for (const t of m.tanks.filter((k) => k.id >= 6 && k.id <= 8 || k.id >= 20)) t.hp = 1e6; // the front holds, and the pair outlasts the volleys
-  const bot = createBot(0, { seed: 4, policy: ({ mask }) => (mask[ACTION.fire_volley] ? ACTION.fire_volley : ACTION.wait) });
+  const bot = createBot(0, { seed: 4, policy: (f) => (f.artyReady > 0 ? { act: 'volley' } : null) }); // #298: the macro rules' 'volley' alone
   const driver = createBotDriver(bot);
   const s = m.tanks[0];
   const tick = (seconds, each = () => {}) => { for (let i = 0; i < Math.round(seconds / SIM_DT) && !m.result; i++) { driver.step(m); stepMatch(m); drainEvents(m); each(); } };

@@ -1,5 +1,6 @@
 // Story 12: the bot's learned macro policy. The data contract (ai/ai_schema.json), the ONNX evaluator against onnxruntime-node,
-// the action mask, temperature sampling, and that the model (not the fallback) plays, the same way for the same seed.
+// the action mask and temperature sampling. Issue #298: the bot plays hand-written rules (bot_macro.js); the model and this contract stay
+// for its retraining on the new game (the follow-up issue), unused by the game meanwhile.
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -205,27 +206,7 @@ test('observe: one value per schema entry, all within 0..1', () => {
   assert.ok(v.every((x) => x >= 0 && x <= 1));
 });
 
-test('the model plays both bots, and the same seed gives the same duel twice (valley_01)', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_01');
-  const run = () => {
-    const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 5 });
-    const bots = [0, 1].map((s) => createBot(s, { seed: 5 * 31 + s }));
-    const drivers = bots.map((b) => createBotDriver(b));
-    const acts = [];
-    while (!match.result && match.time < 300) {
-      for (const d of drivers) d.step(match);
-      stepMatch(match); drainEvents(match);
-      for (const b of bots) if (b.lastAction && b.lastAction !== 'wait') acts.push(`${match.time.toFixed(2)}:${b.side}:${b.lastAction}`);
-    }
-    assert.ok(bots.every((b) => b.usesModel), 'the model decides, not the fallback');
-    return { acts: acts.join(','), tanks: match.tanks.map((t) => `${t.id}:${t.x.toFixed(4)}:${t.z.toFixed(4)}:${t.hp}`).join(','), money: match.money.join(',') };
-  };
-  const a = run(), b = run();
-  assert.ok(a.acts.includes('buy_'), 'it buys');
-  assert.deepEqual(a, b);
-});
-
-test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', { skip: '#251: the model learned the rules of before the base building; measured in #237: 0.916 of the ticks, 0.380 of the actions; trained again there' }, async () => {
+test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', { skip: '#298: the bot plays bot_macro.js; the retraining issue brings this back. #251: the model learned the rules of before the base building; measured in #237: 0.916 of the ticks, 0.380 of the actions; trained again there' }, async () => {
   const { teacher } = await import('../tools/ai/teacher.mjs');
   const level = await loadLevelFromDisk(ROOT, 'island_03'); // #221: on valley_01 the agreement on actions is 0.775 (the model learned island_03's duels): kept on island_03, reported
   let agree = 0, n = 0, acts = 0, actsAgree = 0;

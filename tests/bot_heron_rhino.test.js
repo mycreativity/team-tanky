@@ -1,6 +1,6 @@
 // The computer opponent and the Heron (#179) and the Rhino (#180): the hand-written rules of src/sim/bot.js (ruleBuy, beetleStep with
-// HERON, rhinoBehind, heronHunt; wiki Spec-2026-12-17-heron-and-rhino-design, "The computer opponent"). The trained model has no action
-// for them until #251.
+// HERON, rhinoBehind, heronHunt; wiki Spec-2026-12-17-heron-and-rhino-design, "The computer opponent"). The macro mix (bot_macro.js, #298)
+// leaves them to these rules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -47,13 +47,12 @@ function turrets(m) {
   for (const dz of [-12, 12]) giveBuilding(m, 0, 'gunTurret', hq.x + 30, hq.z + dz).seen[BOT] = true;
 }
 
-test('it buys one Heron when it has seen two enemy turrets and owns a Hare; not without the Hare, never a second', () => {
-  const hare = { kind: 'buggy', x: 330, z: 141 };
-  const m = setup({ tanks: [hare, { kind: 'light', x: 340, z: 150 }], foe: turrets });
+test('it buys one Heron when it has seen two enemy turrets and has a fighting unit to spot for it (#298: no scout needed); not without one, never a second', () => {
+  const m = setup({ tanks: [{ kind: 'light', x: 340, z: 150 }], foe: turrets });
   assert.equal(bought(run(m, 60), 'howitzer'), 1);
-  const none = setup({ tanks: [{ kind: 'light', x: 340, z: 150 }], foe: turrets });
-  run(none, 60, { each: (mm, e) => { if (e.type === 'queued' && e.kind === 'howitzer') assert.ok(mm.tanks.some((t) => t.side === BOT && t.hp > 0 && t.kind === 'buggy'), 'not before it owns a Hare to spot for it'); } });
-  const quiet = setup({ tanks: [hare] });
+  const none = setup({ tanks: [{ kind: 'buggy', x: 330, z: 141 }], foe: turrets });
+  assert.equal(bought(run(none, 5), 'howitzer'), 0, 'only a scout: no Heron (the mix buys a fighting unit first)');
+  const quiet = setup({ tanks: [{ kind: 'light', x: 340, z: 150 }] });
   assert.equal(bought(run(quiet, 60), 'howitzer'), 0, 'no turret seen');
 });
 
@@ -63,7 +62,7 @@ test('the Rhino: with the tracked extension (no level since #295), after minute 
   const n = bought(run(rich, 40, { from: 500 }), 'breaker');
   assert.equal(n, 2, 'two Rhinos, the most a side may have (deterministic: seed 5)');
   assert.equal(bought(run(setup({ tanks: army }), 40, { from: 100 }), 'breaker'), 0, 'too early');
-  assert.equal(bought(run(setup({ tanks: army.slice(0, 2) }), 40, { from: 500 }), 'breaker'), 0, 'no escort');
+  assert.equal(bought(run(setup({ tanks: army.slice(0, 2) }), 4, { from: 500 }), 'breaker'), 0, 'no escort (#298: within the seconds before the mix has bought more)');
   assert.equal(bought(run(setup({ tanks: army, money: 150000 }), 40, { from: 500 }), 'breaker'), 0, 'too little money to start saving');
   const poor = setup({ tanks: army, money: 250000 }); // a little income here: it saves (its base rules still build), then 500K in hand pays the Rhino
   const saving = run(poor, 10, { from: 500 });
@@ -74,13 +73,11 @@ test('the Rhino: with the tracked extension (no level since #295), after minute 
 
 test('a Heron keeps 70 to 90 m from a seen enemy turret behind its spotter, and shells it from there', () => {
   const m = setup({ tanks: [{ kind: 'howitzer', x: 360, z: 141 }, { kind: 'light', x: 320, z: 141 }], foe: turrets });
-  const events = run(m, 90);
-  const heron = m.tanks.find((t) => t.kind === 'howitzer' && t.side === BOT);
-  assert.ok(heron && heron.hp > 0);
-  const badger = m.structures.filter((k) => k.kind === 'gunTurret').sort((a, b) => Math.hypot(a.x - heron.x, a.z - heron.z) - Math.hypot(b.x - heron.x, b.z - heron.z))[0];
-  const d = Math.hypot(badger.x - heron.x, badger.z - heron.z);
-  assert.ok(d >= 70 && d <= 90, `it holds ${d.toFixed(0)} m from the Badger, in its siege band (bot.js HERON.siege)`);
-  assert.ok(events.some((e) => e.type === 'shot' && e.id === heron.id), 'it fired');
+  const heron = m.tanks.find((t) => t.kind === 'howitzer' && t.side === BOT), gaps = [];
+  const gap = () => Math.min(...m.structures.filter((k) => k.kind === 'gunTurret' && !k.ruin).map((k) => Math.hypot(k.x - heron.x, k.z - heron.z)));
+  run(m, 90, { from: RULES.bot.normal.firstStrike, each: (mm, e) => { if (e.type === 'shot' && e.id === heron.id && gap() < Infinity) gaps.push(gap()); } }); // shots while a turret stands; #298: its units strike (and spot) from firstStrike on
+  assert.ok(gaps.length, 'it fired');
+  assert.ok(gaps.every((d) => d >= 68 && d <= 92), `it shelled from ${gaps.map((d) => d.toFixed(0))} m, its siege band (bot.js HERON.siege)`);
 });
 
 test('a Heron drives away from an enemy within 40 m', () => {

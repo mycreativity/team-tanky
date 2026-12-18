@@ -88,18 +88,18 @@ test('buy buggy is accepted, costs 60, builds in 5 s; the Hare dies from one Bis
   assert.ok(RULES.buggy.hp <= RULES.heavy.damage, 'one Bison hit kills it');
 });
 
-test('the bot buys a buggy once it has a Workshop, and no scout is ever ordered to attack', () => {
+test('the bot buys a scout only with nothing else to buy (#298), and no scout is ever ordered to attack', () => {
   const level = fixtureLevel();
-  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4, loadouts: [['buggy'], null] });
   const bot = createBot(0, { seed: 5 });
   m.tanks = m.tanks.filter((t) => t.side === 1);
   const add = (kind, x, z) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x, z }));
   add('light', 120, 150); add('light', 120, 160);
-  giveWorkshop(m, 0); // story 06: the scout comes after the Workshop
-  m.money[0] = 1000000; m.time = 250; // after the opening of #237, in which the Jackals come first
+  giveWorkshop(m, 0);
+  m.money[0] = 1000000; m.time = 250;
   let bought = null;
   for (let i = 0; i < 400 && !bought; i++) { bought = bot.think(m).find((o) => o.type === 'buy'); m.time += 1 / 30; }
-  assert.equal(bought?.kind, 'buggy');
+  assert.equal(bought?.kind, 'buggy', 'a loadout of the scout alone: scouts');
   add('buggy', 125, 150); const scout = m.tanks.at(-1);
   const seen = [];
   m.money[0] = 0;

@@ -625,9 +625,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     return cost;
   }
 
-  /** The base rules (bot_base.js) in this think: one order, or null. */
+  /** The base rules (bot_base.js) in this think: one order, or null. A raid is a hit with an enemy seen near lately (not a volley from afar). */
   function baseStep(match, known, now) {
-    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), calm: now - threatAt > THREAT_FOR, hurtAt: lastHit({ hqHurtAt, wsHurtAt }), canTry: now >= siteAt, siteless: (kind) => noSite === kind, site: (kind) => {
+    const r = baseRules(match, side, { now, known, state: base, placing: placing(now), calm: now - threatAt > THREAT_FOR, hurtAt: now - threatAt <= THREAT_FOR ? lastHit({ hqHurtAt, wsHurtAt }) : -Infinity, canTry: now >= siteAt, siteless: (kind) => noSite === kind, site: (kind) => {
       return siteFor(match, (skip) => pickSite(match, side, kind, STRUCTURES[kind].group === 'turret' ? 'front' : 'behind', (s) => skip(s) || danger(known, s, now)));
     } });
     reserve = r.reserve;

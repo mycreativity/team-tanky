@@ -47,7 +47,7 @@ const live = (m, kind, side = 0) => m.structures.find((s) => s.side === side && 
 const fell = (m, s) => damageStructure(m, s, s.hp, null);
 
 test('the opening on the level played, in 8 duels: the HQ from the start, the wheeled extension by 0:50, a gun unit by 1:20, for both sides', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_01');
+  const level = await loadLevelFromDisk(ROOT, 'valley_02');
   for (let seed = 1; seed <= 8; seed++) {
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
     const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s }))), at = [{}, {}];
@@ -61,20 +61,20 @@ test('the opening on the level played, in 8 duels: the HQ from the start, the wh
   }
 });
 
-test('no slow start: the first two units that can fight are Jackals, and both sides strike with them before 3:00', async () => {
-  const level = await loadLevelFromDisk(ROOT, 'valley_01');
+test('no slow start (#298): the first unit fights (a Jackal or a Lynx), and both sides strike from firstStrike on, before 3:00', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'valley_02');
   for (let seed = 1; seed <= 4; seed++) {
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
     const bots = [0, 1].map((s) => createBot(s, { seed: seed * 31 + s })), drivers = bots.map((b) => createBotDriver(b)), bought = [[], []], strike = [null, null];
     while (m.time < 180) {
       for (const d of drivers) d.step(m);
       stepMatch(m);
-      for (const e of drainEvents(m)) if (e.type === 'queued') bought[e.side].push(e.kind);
+      for (const e of drainEvents(m)) if (e.type === 'queued') bought[e.side].push({ kind: e.kind, at: m.time });
       for (const b of bots) if ([...b.roles.values()].includes('strike')) strike[b.side] ??= m.time;
     }
     for (const s of [0, 1]) {
-      assert.deepEqual(bought[s].slice(0, 2), ['light', 'light'], `seed ${seed} side ${s}: ${bought[s]}`);
-      assert.ok(strike[s] !== null, `seed ${seed} side ${s}: no strike before 3:00`);
+      assert.ok(['light', 'lynx'].includes(bought[s][0]?.kind) && bought[s][0].at <= 15, `seed ${seed} side ${s}: ${JSON.stringify(bought[s][0])}`);
+      assert.ok(strike[s] !== null && strike[s] >= RULES.bot.normal.firstStrike, `seed ${seed} side ${s}: a strike from ${RULES.bot.normal.firstStrike} s to 3:00 (${strike[s]})`);
     }
   }
 });
@@ -97,22 +97,24 @@ test('the places: the base stands close together behind its HQ, and as one turne
   rel[0].forEach((a, i) => assert.ok(Math.hypot(a[0] - rel[1][i][0], a[1] - rel[1][i][1]) <= 6, `twin places: ${rel[0][i]} and ${rel[1][i]}`));
 });
 
-test('saving: the tracked extension comes by 3:30 from the income alone, with units bought meanwhile; then a Plant', () => {
+test('saving: the tracked extension comes by 3:30 from the income alone, with units bought meanwhile; no Plant while nothing needs one (#298)', () => {
   const m = staged({ money: 50000, time: 40 });
   giveWorkshop(m, 0);
   play(m, 170, () => !!live(m, 'extTracked'));
   assert.ok(live(m, 'extTracked'), `none by ${m.time.toFixed(0)} s, money ${m.money[0]}`);
   assert.ok(m.stats[0].bought >= 1, 'a unit was bought before it');
-  play(m, 120, () => finishedOf(m, 0, 'plant'));
-  assert.ok(finishedOf(m, 0, 'plant'), 'a Plant');
+  play(m, 120, () => !!live(m, 'plant'));
+  assert.ok(!live(m, 'plant'), 'the HQ feeds both extensions: no Plant');
 });
 
-test('rebuilding: a fallen HQ extension stands again on its spot, a fallen Plant on another place, paid from the income', () => {
+test('rebuilding: a fallen HQ extension stands again on its spot, a fallen Plant that fed a turret on another place, paid from the income', () => {
   for (const kind of ['extWheeled', 'extTracked', 'plant']) {
     const m = staged({ money: 30000, time: 400 });
     giveWorkshop(m, 0); giveTankWorks(m, 0);
     const p = pickSite(m, 0, 'plant', 'behind');
     giveBuilding(m, 0, 'plant', p.x, p.z, p.dir);
+    const g = pickSite(m, 0, 'gunTurret', 'front');
+    giveBuilding(m, 0, 'gunTurret', g.x, g.z, g.dir); // #298: what the Plant feeds, so its fall leaves a building without power
     const bot = createBotDriver(createBot(0, { seed: 1 }));
     play(m, 5, undefined, bot);
     const old = live(m, kind);
@@ -127,14 +129,14 @@ test('rebuilding: a fallen HQ extension stands again on its spot, a fallen Plant
   }
 });
 
-/** Side 1 with an HQ, the wheeled extension and a Plant, all seen by side 0, and as `more` says the tracked extension and a Badger before them; side 0 has five Jackals at `x`. */
+/** Side 1 with an HQ, the wheeled extension and a Plant, all seen by side 0, and as `more` says the tracked extension and a Badger before them; side 0 has seven Jackals at `x`. */
 function enemyBase({ more = true, x = 250 } = {}) {
   const m = staged({ time: 300 });
   giveWorkshop(m, 1);
   const p = pickSite(m, 1, 'plant', 'behind'), plant = giveBuilding(m, 1, 'plant', p.x, p.z, p.dir), out = { m, plant, ws: live(m, 'extWheeled', 1) };
   if (more) { giveTankWorks(m, 1); const g = pickSite(m, 1, 'gunTurret', 'front'); out.badger = giveBuilding(m, 1, 'gunTurret', g.x, g.z, g.dir); }
   for (const s of m.structures) s.seen = [true, true];
-  for (let i = 0; i < 5; i++) m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'light', x, z: 115 + 12 * i }));
+  for (let i = 0; i < 7; i++) m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'light', x, z: 105 + 10 * i })); // #298: a group as big as groupAt(300)
   m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: 440, z: 200 }));
   stepMatch(m); drainEvents(m);
   return out;
@@ -154,7 +156,7 @@ test('a Plant it has seen is the first goal of a strike when its fall switches s
 test('strikes do not all take the same road: some go round the middle to each side, some straight', () => {
   const sides = new Set();
   for (let seed = 1; seed <= 12; seed++) {
-    const m = staged();
+    const m = staged({ time: RULES.bot.normal.firstStrike });
     for (const z of [132, 141, 150]) m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'light', x: 120, z, heading: 0 }));
     const o = orders(m, 4, createBot(0, { seed })).find((k) => k.why === 'flank' || k.why === 'strike');
     assert.ok(o, `seed ${seed}: they go`);
@@ -163,18 +165,8 @@ test('strikes do not all take the same road: some go round the middle to each si
   assert.deepEqual([...sides].sort(), [-1, 1, 'straight']);
 });
 
-test('money does not lie idle: where the model waits with more than 150K in hand, a Lynx or a Bison is bought', () => {
-  const m = staged({ time: 400 }); // before RHINO_AT (480 s): from then on, with the tracked extension (#295: no level 2), it may save for a Rhino instead
-  giveWorkshop(m, 0); giveTankWorks(m, 0); giveBuilding(m, 0, 'plant', hqOf(m, 0).x - 26, hqOf(m, 0).z);
-  ['mortar', 'mortar', 'light', 'lynx', 'buggy', 'buggy', 'light', 'lynx'].forEach((kind, k) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 112 + 6 * k, z: 141, heading: 0 })));
-  const bot = createBot(0, { seed: 1 });
-  let bought = null;
-  for (let i = 0; i < 30 * 30 && !bought; i++) { m.money[0] = 250000; m.time += SIM_DT; bought = bot.think(m).find((o) => o.type === 'buy' && (o.kind === 'lynx' || o.kind === 'heavy')) ?? null; }
-  assert.ok(bought && m.time < 410, `${bought?.kind} after ${(m.time - 400).toFixed(0)} s`);
-});
-
 test('on a strike the Beetle shells the building the strike goes for, out of reach of the HQ\'s launcher', () => {
-  const m = staged();
+  const m = staged({ time: RULES.bot.normal.firstStrike });
   const foe = hqOf(m, 1);
   foe.seen[0] = true;
   for (const [kind, x, z] of [['mortar', 250, 141], ['light', 330, 150], ['light', 330, 132], ['light', 326, 141]]) m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x, z, heading: 0 }));
