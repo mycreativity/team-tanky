@@ -9,11 +9,13 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, brakeDistance, createTank } from '../src/sim/drive.js';
 import { RULES, damageReloadOf, damageSlowOf, repairRateOf } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
-import { createMatch, orderMove, stepMatch } from '../src/sim/match.js';
+import { orderMove, stepMatch } from '../src/sim/match.js';
 import { fireShell } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { beside, hqMatch, hqOf } from './helpers/hq.js';
+import { giveWorkshop } from './helpers/workshop.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let island;
@@ -21,7 +23,7 @@ before(async () => { island = await loadLevelFromDisk(ROOT, 'valley_01'); });
 
 const level = fixtureLevel();
 function matchWith(specs) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -102,9 +104,9 @@ test('damageReload: a kind with its own value reloads differently; without one i
 
 test('repairRate: a kind with its own value mends faster; without one it follows RULES.repair.rate', () => {
   const mended = () => {
-    const site = island.baseSites[0];
-    const m = createMatch(island, buildNavGrid(island), { mode: 'duel', seed: 1, opening: false });
-    const t = createTank({ id: m.nextId++, side: 0, kind: 'light', x: site.x + 25, z: site.z, heading: 0 });
+    const m = hqMatch(island, buildNavGrid(island), { mode: 'duel', seed: 1 }), front = beside(hqOf(m, 0), 25);
+    const t = createTank({ id: m.nextId++, side: 0, kind: 'light', ...front, heading: 0 });
+    giveWorkshop(m, 0); // where a Jackal is mended
     t.hp = 20; m.tanks = [t];
     assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
     for (let i = 0; i < 60 / SIM_DT && !t.exit?.fix; i++) stepMatch(m);

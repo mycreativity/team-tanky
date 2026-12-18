@@ -4,7 +4,6 @@ import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { createMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { eventVisibleTo, maskEvent, muzzleSeen, seesTank, shellVisibleTo, tanksById } from '../src/sim/vision.js';
@@ -14,6 +13,7 @@ import { createFogMemory } from '../src/sim/fog_memory.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { applyDiff, validateDiff } from '../src/sim/rules_diff.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf } from './helpers/hq.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance counts
 const R = RULES.vision.light;
@@ -21,11 +21,11 @@ const wire = (m) => JSON.parse(JSON.stringify(m));
 
 /** One light tank per side (a at x 100, b at 100 + d), the HQs far away. */
 function duel(d) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 3, scrap: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, scrap: false });
   m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)];
   Object.assign(m.tanks[0], { kind: 'light', x: 100, z: 100 });
   Object.assign(m.tanks[1], { kind: 'light', x: 100 + d, z: 100 });
-  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000;
+  hqOf(m, 0).x = hqOf(m, 0).z = -1000; hqOf(m, 1).x = hqOf(m, 1).z = -2000;
   return { m, a: m.tanks[0], b: m.tanks[1] };
 }
 

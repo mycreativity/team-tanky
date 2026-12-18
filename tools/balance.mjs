@@ -99,7 +99,7 @@ export async function arenas() {
  * time, firstDeath} (firstDeath: seconds from the first shot to the first tank destroyed, or null).
  */
 export function fight(arena, c, seed) {
-  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', opening: false, seed });
+  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed });
   const jitter = mulberry32(seed * 7919 + 13);
   const flip = seed % 2 === 1;
   m.tanks = [];
@@ -161,7 +161,6 @@ export function swapBases(level) {
   return {
     ...level,
     bases: level.bases.map((b) => ({ ...b, kind: b.kind === 'bay' ? 'massif' : 'bay' })), // match.js baseOf: side 0's is the 'bay'
-    baseSites: level.baseSites.map((s) => ({ ...s, side: 1 - s.side })).sort((a, b) => a.side - b.side), // level.js: [side 0's, side 1's]
   };
 }
 
@@ -193,7 +192,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
       time += m.time;
       lengths.push(m.time);
       for (const s of [0, 1]) volleys[s] += m.stats[s].volleys ?? 0;
-      hqsDown += m.hqs.filter((h) => h.hp <= 0).length;
+      hqsDown += m.stats.filter((s) => s.hqLostAt != null).length;
     }
     lengths.sort((a, b) => a - b);
     const median = seeds % 2 ? lengths[(seeds - 1) / 2] : (lengths[seeds / 2 - 1] + lengths[seeds / 2]) / 2;

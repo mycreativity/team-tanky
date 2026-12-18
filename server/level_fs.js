@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { decodePng } from '../src/world/png.js';
-import { buildLevel, parseLevelJson, BASE_SITES, SCRAP_FILE } from '../src/world/level.js';
+import { buildLevel, parseLevelJson, SCRAP_FILE } from '../src/world/level.js';
 
 const inflate = async (bytes) => new Uint8Array(zlib.inflateSync(bytes));
 
@@ -42,12 +42,12 @@ export async function loadLevelFromDisk(root, name) {
   };
 
   const optionalJson = async (file) => {
-    if (!fs.existsSync(path.join(dir, file))) return null; // no base buildings (level.js)
+    if (!fs.existsSync(path.join(dir, file))) return null; // no scrap (level.js)
     return json(file);
   };
 
   const meta = parseLevelJson((await read('level.json')).toString('utf8'));
-  const [height, groundA, groundB, bake, shore, props, decals, pathDir, baseSites, scrap] = await Promise.all([
+  const [height, groundA, groundB, bake, shore, props, decals, pathDir, scrap] = await Promise.all([
     bytes(meta.height.file),
     png(meta.ground.files[0]),
     png(meta.ground.files[1]),
@@ -56,8 +56,7 @@ export async function loadLevelFromDisk(root, name) {
     json(meta.props),
     json(meta.decals),
     meta.pathDir ? png(meta.pathDir.file) : undefined,
-    optionalJson(BASE_SITES),
     optionalJson(SCRAP_FILE),
   ]);
-  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir, baseSites, scrap });
+  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir, scrap });
 }

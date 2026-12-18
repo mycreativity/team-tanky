@@ -94,7 +94,7 @@ function request(port, method, body, token) {
 
 const levels = new Map([['valley_01', fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] })]]);
 async function withServer(opts, fn) {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, levels, levelName: 'valley_01', seed: 1, log: () => {}, botWait: null, random: () => 0, ...opts });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, levels, levelName: 'valley_01', seed: 1, log: () => {}, botWait: null, random: () => 0, ...opts });
   try { await fn(server); } finally { await server.close(); RULES.light.hp = DEFAULTS.light.hp; }
 }
 

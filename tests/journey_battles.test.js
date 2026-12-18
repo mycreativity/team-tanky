@@ -2,6 +2,7 @@
 // the cap, the server going down, rules per room, and that nothing tells a person from the computer. With a clock of our own; the real
 // server and the page's link are in journey_rooms.test.js.
 import './helpers/old_opening.js'; // tanks from the start, so there is something to see
+import { hqMatch } from './helpers/hq.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createJourney } from '../server/journey/index.js';
@@ -30,7 +31,7 @@ async function setup(t, { file = ':memory:', seed = 1, reward, random = mulberry
   env.journey = createJourney({
     players: env.players, log: (l) => env.logs.push(l), now: () => env.t, random, reward,
     send: (c, m) => { const copy = JSON.parse(JSON.stringify(m)); c.got.push(copy); env.all.push([c, copy]); return true; },
-    battles: { createMatch: () => createMatch(level, copyNav(), { mode: 'duel', opening: false, seed: 1 }), createBot: (side) => createBot(side, { seed: 1 }), level: 'valley_01', gameLog: (g) => env.games.push(g), cap: 20, ...battles },
+    battles: { createMatch: () => hqMatch(level, copyNav(), { mode: 'duel', seed: 1 }), createBot: (side) => createBot(side, { seed: 1 }), level: 'valley_01', gameLog: (g) => env.games.push(g), cap: 20, ...battles },
   });
   env.m = env.journey.battles;
   env.say = (c, m) => env.journey.take(c, JSON.stringify(m), '1.2.3.4');
@@ -425,7 +426,7 @@ test('the result: outcome, reason and the numbers of both sides; a page that los
     const { side } = last(a, 'full');
     const { match } = env.m.battles[0].lobby;
     Object.assign(match.stats[side], { damageDone: 1234.4, destroyed: 5, lost: 2, shots: 30, hits: 20 });
-    match.hqs[1 - side].hp = 0;
+    Object.assign(match.structures.find((x) => x.kind === 'hq' && x.side === 1 - side), { hp: 0, ruin: true }); // the HQ is a building (#232)
     const { winner, reason: why } = result(side);
     env.win(battle, winner, why);
     const r = last(a, 'result');

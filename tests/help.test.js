@@ -121,3 +121,10 @@ test('installHelp: a short press, a move or a cancel shows nothing and leaves no
   assert.equal(tip.hidden, true);
   assert.equal(doc.fire('contextmenu', b).prevented, true, 'no phone context menu on a long press');
 });
+
+test('issue #236: the HQ tooltip names the first build time and the later one', async () => {
+  const { helpText } = await import('../src/ui/help.js');
+  const t = helpText('structure:hq');
+  assert.match(t, new RegExp(`builds in ${RULES.structure.hq.firstBuildTime} s the first time, then ${RULES.structure.hq.buildTime} s`));
+  assert.doesNotMatch(t, /\(8 s\)/);
+});

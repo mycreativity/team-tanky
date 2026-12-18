@@ -69,7 +69,6 @@ test('bot duels on swapped bases and from a later seed: swapBases changes only w
   for (const s of [0, 1]) {
     const a = baseOf(level, 1 - s), b = baseOf(other, s);
     assert.deepEqual([b.x, b.z], [a.x, a.z]);
-    assert.deepEqual(other.baseSites[s], { ...level.baseSites[1 - s], side: s });
   }
   assert.equal(swapBases(other).bases[0].kind, level.bases[0].kind);
   assert.equal(other.props, level.props);

@@ -1,0 +1,5 @@
+# The Mule's cable reel (#241), medium: node reel (lod1/salvage_reel.sculta).
+p1_coil = cyl(0.52, 1.12, segs=8, axis=y) | smooth(40) | mat("p1_cable", color=(0.13, 0.13, 0.13))
+p5_rings = [revolve([(0.53, 0.0), (0.64, -0.045), (0.64, 0.045)], segs=8) | rot(90, 0, 0) | move(0, y, 0) for y in [-0.6, 0.6]] | mat("p5_reel", color=(0.61, 0.59, 0.54))
+p5_spokes = [box(1.12, 0.05, 0.11) | rot(0, a, 0) | move(0, -0.6, 0) for a in [0, 60, 120]] + [box(1.12, 0.05, 0.11) | rot(0, a, 0) | move(0, 0.6, 0) for a in [0, 60, 120]] | mat("p5_reel", color=(0.61, 0.59, 0.54))
+p5_axle = box(0.2, 1.54, 0.2) | mat("p5_dark", color=(0.10, 0.11, 0.11))

@@ -5,12 +5,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
 import { incomeAt, incomeRate } from '../src/sim/money.js';
 import { duelResult } from '../src/sim/result.js';
+import { damageStructure } from '../src/sim/structures.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch, hqOf, killHq } from './helpers/hq.js';
 
-const duel = () => { const l = fixtureLevel(); return createMatch(l, buildNavGrid(l), { mode: 'duel', opening: false, seed: 1 }); };
+const duel = () => { const l = fixtureLevel(); return hqMatch(l, buildNavGrid(l), { mode: 'duel', seed: 1 }); };
 const kill = (m, side) => { for (const t of m.tanks) if (t.side === side) t.hp = 0; };
 
 test('RULES has no capture or score keys', () => {
@@ -40,34 +42,34 @@ test('a side with no tank and no money is not eliminated: the HQ is the life', (
   assert.equal(m.result, null);
 });
 
-test('an HQ at 0 hp loses (base), both at once is a draw, and the "ended" event comes once', () => {
+test('a fallen HQ with nothing else standing loses (base), both at once is a draw, and the "ended" event comes once', () => {
   const m = duel();
-  m.hqs[1].hp = 0;
+  killHq(m, 1);
   assert.deepEqual(duelResult(m), { winner: 0, reason: 'base' });
   stepMatch(m);
   assert.deepEqual(m.result, { winner: 0, reason: 'base' });
   assert.equal(drainEvents(m).filter((e) => e.type === 'ended').length, 1);
   const both = duel();
-  both.hqs[0].hp = 0; both.hqs[1].hp = 0;
+  killHq(both, 0); killHq(both, 1);
   assert.deepEqual(duelResult(both), { winner: null, reason: 'draw' });
 });
 
-test('at matchTime the HQ with less hp loses (damage), equal hp is a draw; the HQ kill wins over the clock', () => {
+test('at matchTime the side that took more damage loses (damage), equal damage is a draw; the HQ kill wins over the clock', () => {
   const m = duel();
   assert.equal(duelResult(m), null);
   m.time = RULES.matchTime;
   assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'equal start: a draw on the clock');
-  m.hqs[1].hp -= 5;
+  damageStructure(m, hqOf(m, 1), 5, null);
   assert.deepEqual(duelResult(m), { winner: 0, reason: 'damage' });
-  m.hqs[0].hp -= 10;
+  damageStructure(m, hqOf(m, 0), 10, null);
   assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' });
-  m.hqs[1].hp = 0;
+  killHq(m, 1);
   assert.deepEqual(duelResult(m), { winner: 0, reason: 'base' });
 });
 
 test('once result is set a step changes nothing and orders refuse with ended', () => {
   const m = duel();
-  m.hqs[1].hp = 0;
+  killHq(m, 1);
   stepMatch(m);
   assert.ok(m.result);
   const time = m.time, money = [...m.money];

@@ -1,0 +1,2 @@
+# The Mule's upgrade, the rank bars (#241), far: the near one is lod1/salvage_up_mark.sculta.
+p6_bars = [box(0.24, 0.56, 0.03, at=(-2.66, y, 1.33)) for y in [-1.18, 1.18]] | mat("p6_accent", color=(0.31, 0.72, 0.96))

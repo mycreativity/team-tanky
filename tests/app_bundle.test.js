@@ -63,7 +63,7 @@ test('buildManifest: checksums are sha256 of the files; bundleId is stable and f
 let server, port;
 before(async () => {
   const level = await loadLevelFromDisk(ROOT, 'valley_01');
-  server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {} });
+  server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {} });
   port = server.port;
 });
 after(() => server.close());

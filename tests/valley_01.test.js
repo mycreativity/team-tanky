@@ -7,20 +7,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { propColliders, baseDistance, sampleHeight, sampleNormal } from '../src/world/level.js';
+import { propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
 import { MAX_SLOPE_TAN, TANK_RADIUS, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createTank, createTrackLog, leaveBlocked, planRoute, stepDrive } from '../src/sim/drive.js';
 import { baseOf, createMatch, orderMove, spawnSpot, stepMatch } from '../src/sim/match.js';
 import { dropTow, towPoint } from '../src/sim/salvage.js';
 import { findNavPath } from '../src/sim/navpath.js';
-import { pickSite } from '../src/sim/bot_build.js';
-import { canPlace, candidateHexes } from '../src/sim/structures.js';
+import { hqSite, pickSite } from '../src/sim/bot_build.js';
 import { RULES } from '../src/sim/rules.js';
-import { checkSites } from '../tools/base_sites.mjs';
+import { frontDir } from '../src/sim/structures.js';
 import { checkLayout, context } from '../tools/scrap_layout.mjs';
 import { closeBox, emptyWindows, forEachCell, joined, variant, weight } from './helpers/island.js';
+import { spotsOf } from './helpers/spots.js';
 import { checkInlandWater } from './helpers/water_bodies.js';
+import { giveBuilding, hqMatch } from './helpers/hq.js';
 
 const NAME = 'valley_01', ROOT = new URL('..', import.meta.url).pathname;
 const VILLAGE = { x: 231, z: 144 }, BRIDGE = { x: 236, z: 14 }, OASIS = { x: 352, z: 40 };
@@ -90,9 +91,8 @@ test('valley_01: the level folder: 420 x 384 m, seen from behind the starts, its
   assert.ok(level.bases.find((b) => b.kind === 'bay').x < level.bases.find((b) => b.kind === 'massif').x, 'side 0 in the west');
 });
 
-test('valley_01: breaks no rule of the level check, and its base sites pass tools/base_sites.mjs', () => {
+test('valley_01: breaks no rule of the level check', () => {
   assert.deepEqual(checkLevel(level, nav), []);
-  assert.deepEqual(checkSites(level, level.baseSites), []);
 });
 
 test('valley_01: units reach 14.75 hectares and not a ramp more, both starts among them, and never the level\'s edge', () => {
@@ -107,7 +107,7 @@ test('valley_01: units reach 14.75 hectares and not a ramp more, both starts amo
 });
 
 test('valley_01: the slopes alone close the field, without props or buildings, and still do when tanks climb 1.2', () => {
-  const bare = buildNavGrid({ ...level, props: [], baseSites: [] });
+  const bare = buildNavGrid({ ...level, props: [] });
   const limit = (tan) => { // the grid with nothing in the way but slopes over `tan`
     const n = { ...bare, speed: bare.speed.slice(), region: bare.region.slice() };
     for (let o = 0; o < n.speed.length; o++) n.speed[o] = Math.hypot(n.gx[o], n.gz[o]) <= tan ? 7 : 0;
@@ -162,8 +162,7 @@ test('valley_01: in the field everything but props, buildings and the bridge is 
   const solid = level.props.filter((p) => p.blocks).flatMap((p) => propColliders(p)), bad = [];
   forEachCell(nav, (o, x, z) => {
     if (!inBox({ x0: 45, x1: 415, z0: -19, z1: 314 }, x, z) || nav.region[o] === home) return;
-    if (inBox({ x0: 225, x1: 247, z0: 9, z1: 19 }, x, z) || level.baseSites.some((b) => baseDistance(b, x, z) <= TANK_RADIUS)
-      || solid.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + TANK_RADIUS)) return;
+    if (inBox({ x0: 225, x1: 247, z0: 9, z1: 19 }, x, z) || solid.some((c) => Math.hypot(c.x - x, c.z - z) <= c.r + TANK_RADIUS)) return;
     bad.push(`(${x}, ${z})`);
   });
   assert.ok(bad.length <= 10, `${bad.length} cells closed: ${bad.slice(0, 10)}`); // corners between the outline's spurs and the box
@@ -240,8 +239,9 @@ test('valley_01: a tank drives from start to start and back over each road alone
   for (const road of ['north', 'middle', 'south']) {
     const one = variant(nav, (n) => forEachCell(n, (o, x, z) => { if (GATES.some((g) => Math.abs(x - g.x) < 3 && Math.abs(z - g[road]) > 11)) n.speed[o] = 0; }));
     const s = [];
-    for (const [from, to] of [[bases[0], bases[1]], [bases[1], bases[0]]]) {
-      const tank = createTank({ id: 1, side: 0, kind: 'light', x: from.x, z: from.z, heading: 0 }), tracks = createTrackLog();
+    for (const side of [0, 1]) { // each from its own start, its front to the enemy as units stand there: turning round first is no part of the road
+      const from = bases[side], to = bases[1 - side];
+      const tank = createTank({ id: 1, side, kind: 'light', x: from.x, z: from.z, heading: (frontDir(level, side) * Math.PI) / 2 }), tracks = createTrackLog();
       assert.equal(planRoute(one, tank, to.x, to.z).ok, true, road);
       let n = 0;
       for (; n < 30 * 300 && tank.path; n++) stepDrive(one, tank, 1, [], tracks);
@@ -262,7 +262,7 @@ test('valley_01: all along the foot of the slopes a pushed wreck, a dropped load
   let moved = 0, spawned = 0;
   for (const f of spots) {
     const at = `(${f.x}, ${f.z})`, ux = Math.cos(f.a), uz = Math.sin(f.a);
-    const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1, scrap: false });
+    const m = hqMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1, scrap: false });
     const from = near(f, 14), lies = near(f, 5);
     const mule = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: from.x, z: from.z, heading: Math.atan2(lies.z - from.z, lies.x - from.x) });
     m.tanks = [mule];
@@ -288,7 +288,7 @@ test('valley_01: all along the foot of the slopes a pushed wreck, a dropped load
       assert.equal(regionAt(nav, d.x, d.z), home, `the load of a Mule killed at ${at} lies at (${d.x}, ${d.z})`);
     }
     // a unit that leaves a building whose door looks at the slope
-    const spot = spawnSpot(m, 0, 'light', { x: f.x - 12 * ux, z: f.z - 12 * uz, heading: f.a, length: 12, width: 14 });
+    const spot = spawnSpot(m, { side: 0, kind: 'workshop', x: f.x - 12 * ux, z: f.z - 12 * uz, heading: f.a, length: 14, width: 12 }, 'light');
     if (spot) { // none where rocks fill the place
       spawned++;
       assert.equal(regionAt(nav, spot.x, spot.z), home, `a unit spawned at ${at} stands outside the field`);
@@ -304,15 +304,29 @@ test('valley_01: all along the foot of the slopes a pushed wreck, a dropped load
 });
 
 test('valley_01: as many spots to build on for both sides, within 7 %', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); // with the scrap: it takes room too
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); // with the scrap: it takes room too
   for (const kind of ['workshop', 'gunTurret']) {
-    const n = [0, 1].map((s) => candidateHexes(m, s, kind).filter((q) => canPlace(m, s, kind, q.x, q.z, { connect: false })).length);
+    const n = [0, 1].map((s) => spotsOf(m, s, kind).length);
     console.log(`# ${kind}: west ${n[0]}, east ${n[1]} (${(100 * off(...n)).toFixed(1)} %)`);
     assert.ok(Math.min(...n) > 150 && off(...n) <= SPOTS, `${kind}: ${n}`);
   }
+});
+
+test('valley_01: the computer\'s Workshops are as far from the enemy\'s start for both sides', () => {
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   const w = [0, 1].map((s) => pickSite(m, s, 'workshop', 'behind')), t = [0, 1].map((s) => time(baseOf(level, 1 - s), w[s]));
   console.log(`# the computer's Workshops at ${w.map((p) => `(${p.x.toFixed(0)}, ${p.z.toFixed(0)})`).join(' and ')}, ${t.map((v) => v.toFixed(1)).join(' and ')} s from the enemy's start`);
   assert.ok(off(...t) <= FAIR, `${t}`);
+});
+
+test('valley_01: the computer\'s HQ, Workshop, Tank Works and Plant stand on twin places for both sides, close together', () => {
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, hqs: false });
+  const bases = [0, 1].map((s) => baseOf(level, s)), c = { x: (bases[0].x + bases[1].x) / 2, z: (bases[0].z + bases[1].z) / 2 };
+  for (const kind of ['hq', 'workshop', 'tankWorks', 'plant']) {
+    const [a, b] = [0, 1].map((s) => { const o = kind === 'hq' ? hqSite(m, s) : pickSite(m, s, kind, 'behind'); return giveBuilding(m, s, kind, o.x, o.z, o.dir); });
+    const gap = Math.hypot(2 * c.x - a.x - b.x, 2 * c.z - a.z - b.z);
+    assert.ok(gap <= 8, `${kind}: (${a.x}, ${a.z}) and (${b.x}, ${b.z}), ${gap.toFixed(1)} m from twins`); // the lattice the buildings stand on is not turned round the middle
+  }
 });
 
 test('valley_01: the rim is an edge of 4 to 6 m with few props, and level where the page draws the ground on', () => {
@@ -337,8 +351,7 @@ test('valley_01: no more props than the narrow valley had, in no family', () => 
 
 test('valley_01: no building stands on the slopes, above them or outside the level', () => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, scrap: false });
-  for (const s of [0, 1]) for (const kind of ['workshop', 'gunTurret']) for (const q of candidateHexes(m, s, kind)) {
-    if (!canPlace(m, s, kind, q.x, q.z, { connect: false })) continue;
+  for (const s of [0, 1]) for (const kind of ['workshop', 'gunTurret']) for (const q of spotsOf(m, s, kind)) {
     let near = false; // a pine it would fell may stand on the spot itself
     for (let d = 0; d < 2 * Math.PI && !near; d += Math.PI / 4) near = regionAt(nav, q.x + 8 * Math.cos(d), q.z + 8 * Math.sin(d)) === home;
     assert.ok(near && inBox(INSIDE, q.x, q.z), `${kind} at (${q.x.toFixed(0)}, ${q.z.toFixed(0)})`);

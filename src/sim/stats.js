@@ -18,7 +18,7 @@
 //     earlier shell, damage 0) still counts: it was an accurate shot. Each hit is a shell
 //     fired earlier by the same side, so hits never exceed shots;
 //   - 'salvaged' (salvage.js): its `value` (the money paid) for the side of the salvage tank, `salvaged` money;
-//   - 'destroyed' of kind 'hq' (an HQ, src/sim/hq.js) is not a tank: it only sets hqLostAt;
+//   - 'destroyed' of kind 'hq' is not a tank and no count of structuresLost: it only sets hqLostAt (the first one lost);
 //   - 'destroyed': one lost for the victim's side and one destroyed for the other. Counted from
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
 //     other's lost;
@@ -28,7 +28,7 @@
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result.
 
 import { UNIT_KINDS } from './kinds.js';
-import { STRUCTURES, isStructureId } from './structures.js';
+import { STRUCTURES, isBuildingId } from './structures.js';
 
 const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
@@ -45,7 +45,6 @@ export function countDamage(match, side, victim, amount) {
 
 /** The side of tank `id`, live or wreck; null when unknown. */
 function sideOf(match, id) {
-  if (id < 0) return -1 - id; // an HQ (hq.js)
   for (const t of match.tanks) if (t.id === id) return t.side;
   for (const w of match.wrecks) if (w.id === id) return w.side;
   for (const s of match.structures ?? []) if (s.id === id) return s.side;
@@ -73,16 +72,16 @@ export function tallyStep(match, from) {
       stats[e.side].workshopL2At ??= Math.round(match.time * 10) / 10;
     } else if (e.type === 'salvaged') {
       if (isSide(e.side)) stats[e.side].salvaged += e.value;
-    } else if (e.type === 'destroyed' && isStructureId(e.id) && isSide(e.side)) {
-      stats[e.side].structuresLost++;
-      stats[1 - e.side].structuresDestroyed++;
     } else if (e.type === 'destroyed' && e.kind === 'hq' && isSide(e.side)) {
       stats[e.side].hqLostAt ??= Math.round(match.time * 10) / 10;
+    } else if (e.type === 'destroyed' && isBuildingId(e.id) && isSide(e.side)) {
+      stats[e.side].structuresLost++;
+      stats[1 - e.side].structuresDestroyed++;
     } else if (e.type === 'destroyed' && isSide(e.side)) {
       stats[e.side].lost++;
       if (e.kind in stats[e.side].lostBy) stats[e.side].lostBy[e.kind]++;
       stats[1 - e.side].destroyed++;
-      if (isStructureId(e.by) && STRUCTURES[match.structures?.find((k) => k.id === e.by)?.kind]?.gun) stats[1 - e.side].turretKills++; // story 05: a unit a turret destroyed
+      if (isBuildingId(e.by) && STRUCTURES[match.structures?.find((k) => k.id === e.by)?.kind]?.gun) stats[1 - e.side].turretKills++; // story 05: a unit a turret destroyed
     }
   }
 }

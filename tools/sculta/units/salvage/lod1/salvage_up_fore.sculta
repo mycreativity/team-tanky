@@ -1,0 +1,4 @@
+# The upgrade of the Mule (#242), near: nodes up_torch_fore and up_gripper_fore, on the fore arm's origin (the elbow). A thicker sleeve, a bigger wrist. Hidden until the upgrade.
+def along(m) = m | rot(0, -30, 0)
+p3_sleeve = along(extrude2d([(-0.22, -0.2), (-0.22, 0.16), (-0.86, 0.11), (-0.94, 0.06), (-0.94, -0.1), (-0.86, -0.16)], -0.2, 0.2) | rot(90, 0, 0) | bevel(outer_rim, 0.03)) | mat("p3_arm", color=(0.66, 0.53, 0.25))
+p5_wrist = along(cyl(0.125, 0.42, segs=10, axis=y, at=(-1.16, 0, -0.02))) | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))

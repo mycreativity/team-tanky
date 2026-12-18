@@ -7,13 +7,14 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES, damageFactor, splashFriendlyOf } from '../src/sim/rules.js';
 import { ARMOURS, KINDS, UNIT_KINDS, WEAPONS, armourOf, weaponOf } from '../src/sim/kinds.js';
-import { createMatch, stepMatch } from '../src/sim/match.js';
+import { stepMatch } from '../src/sim/match.js';
 import { blast, fireShell } from '../src/sim/combat.js';
 import { autoAim } from '../src/sim/artillery.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { applyDiff, setRules, validateDiff } from '../src/sim/rules_diff.js';
 import { DEFAULTS } from '../server/rules_store.js';
 import { counterOf, counterText, helpText } from '../src/ui/help.js';
+import { hqMatch, hqOf, hqsOf } from './helpers/hq.js';
 
 const level = fixtureLevel();
 const nav = buildNavGrid(level);
@@ -22,7 +23,7 @@ const TARGET = { light: 'buggy', medium: 'light', heavy: 'heavy' }; // a unit ki
 const TABLE = Object.fromEntries(WEAPONS.map((w, i) => [w, Object.fromEntries(ARMOURS.map((a, j) => [a, 0.4 + 0.15 * (i * ARMOURS.length + j)]))])); // 16 different factors
 
 function matchWith(specs) {
-  const m = createMatch(level, nav, { mode: 'sandbox', opening: false, seed: 1 });
+  const m = hqMatch(level, nav, { mode: 'sandbox', seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -34,7 +35,7 @@ function withTable(table, fn) {
 }
 /** Lands every shell in flight (nobody fires meanwhile). */
 function landAll(m) {
-  for (let i = 0; i < 400 && m.shells.length; i++) { for (const t of m.tanks) t.reload = 1000; for (const h of m.hqs) h.reload = 1000; stepMatch(m); }
+  for (let i = 0; i < 600 && m.shells.length; i++) { for (const t of m.tanks) t.reload = 1000; for (const h of hqsOf(m)) h.reload = 1000; stepMatch(m); }
   assert.equal(m.shells.length, 0);
 }
 
@@ -62,7 +63,7 @@ test('a direct hit takes damage x damageTable[weapon][armour], for every weapon 
       assert.ok(Math.abs(hp0 - t.hp - RULES[kind].damage * TABLE[w][a]) < 1e-9, `${w} on ${a}: ${hp0 - t.hp}`);
     }
     const m = matchWith([{ side: 0, kind, x: 100, z: 141 }]);
-    const hq = m.hqs[1], hp0 = hq.hp;
+    const hq = hqOf(m, 1), hp0 = hq.hp;
     fireShell(m, m.tanks[0], hq);
     landAll(m);
     assert.ok(Math.abs(hp0 - hq.hp - RULES[kind].damage * TABLE[w].building) < 1e-9, `${w} on building: ${hp0 - hq.hp}`);
@@ -73,7 +74,7 @@ test('the turrets and the HQ launcher fire their weapon type: the Badger AP, the
   const m = matchWith([{ side: 1, kind: 'heavy', x: 125, z: 141 }]);
   m.rng = () => 0;
   const t = m.tanks[0], hp0 = t.hp;
-  assert.equal(fireShell(m, m.hqs[0], t, { ...RULES.hq.defence, muzzleForward: 0 }, { x: 100, y: 6, z: 141 }).weapon, 'he');
+  assert.equal(fireShell(m, hqOf(m, 0), t, { ...RULES.hq.defence, muzzleForward: 0 }, { x: 100, y: 6, z: 141 }).weapon, 'he');
   landAll(m);
   assert.ok(Math.abs(hp0 - t.hp - RULES.hq.defence.damage * TABLE.he.heavy) < 1e-9);
   const badger = { id: STRUCTURE_ID, side: 0, kind: 'gunTurret', x: 100, z: 141 };
@@ -147,7 +148,7 @@ test('friendly splash: own units take friendly x the splash; auto-fire never pic
   assert.equal(RULES.light.hp - m.tanks[0].hp, 10);
 
   const scene = (own) => {
-    const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
+    const k = hqMatch(level, nav, { mode: 'duel', seed: 1 });
     k.tanks = [
       createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), // the Scorpion and its spotter
       createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 }), // the nearer enemy, with ...
@@ -181,7 +182,7 @@ test('friendly splash: own units take friendly x the splash; auto-fire never pic
 
 test('a kept auto pick is scored again: own units that walk into its blast while the pod turns make it pick again, not fire (friendly share > 0)', () => {
   const run = (share) => {
-    const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
+    const k = hqMatch(level, nav, { mode: 'duel', seed: 1 });
     k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }),
       createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 }), createTank({ id: 4, side: 0, kind: 'heavy', x: 120, z: 180 })];
     k.nextId = 1000;
@@ -209,7 +210,7 @@ test('a kept auto pick is scored again: own units that walk into its blast while
 });
 
 test('auto-fire never picks a point that scores 0, whatever the friendly share (a damage factor of 0 against every target)', () => {
-  const k = createMatch(level, nav, { mode: 'duel', seed: 1, opening: false });
+  const k = hqMatch(level, nav, { mode: 'duel', seed: 1 });
   k.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 130, z: 140 }), createTank({ id: 9, side: 0, kind: 'buggy', x: 260, z: 190 }), createTank({ id: 2, side: 1, kind: 'light', x: 200, z: 230 })];
   const t = k.tanks[0];
   t.deploy = 2; t.unfold = 1;

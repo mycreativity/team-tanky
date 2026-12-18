@@ -1,0 +1,6 @@
+# The Mule's cable reel (#241), near: node reel, at its own origin on the axle (the hull's (-2.54, 0, 1.28)), the axle along Y. Dark cable wound between two
+# spoked flanges: six spokes, so it looks the same every 60 degrees (src/render/mule_pose.js REEL_STEP: it coasts on to the next one when it stops).
+p1_coil = revolve([(0, -0.56), (0.5, -0.56), (0.54, -0.3), (0.49, -0.1), (0.55, 0.1), (0.5, 0.32), (0.52, 0.56), (0, 0.56)], segs=12) | rot(90, 0, 0) | smooth(60) | mat("p1_cable", color=(0.13, 0.13, 0.13))
+p5_rings = [revolve([(0.54, -0.04), (0.64, -0.04), (0.64, 0.04), (0.54, 0.04)], segs=16) | rot(90, 0, 0) | move(0, y, 0) for y in [-0.6, 0.6]] | mat("p5_reel", color=(0.61, 0.59, 0.54))
+p5_spokes = [box(1.12, 0.06, 0.1) | rot(0, a, 0) | move(0, -0.6, 0) for a in [0, 60, 120]] + [box(1.12, 0.06, 0.1) | rot(0, a, 0) | move(0, 0.6, 0) for a in [0, 60, 120]] | mat("p5_reel", color=(0.61, 0.59, 0.54))
+p5_axle = cyl(0.12, 1.54, segs=8, axis=y) | mat("p5_dark", color=(0.10, 0.11, 0.11))

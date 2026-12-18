@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { createMatch, stepMatch, drainEvents } from '../src/sim/match.js';
+import { stepMatch, drainEvents } from '../src/sim/match.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { fellAt, fellNear, treesFalling } from '../src/sim/trees.js';
@@ -13,13 +13,14 @@ import { fellTrees } from '../src/sim/structures.js';
 import {
   BARE_AT, CLUMPS, DESTRUCTION, TREE_STATES, advance, clumpBearing, crushTree, detonate, replay, snapshot, stateOf, thingOf, treeState, treeStanding,
 } from '../src/sim/destruction.js';
+import { hqMatch } from './helpers/hq.js';
 
 const PINE = 'pine_dense_a';
 const ord = (s) => TREE_STATES.indexOf(s);
 const CX = 200, CZ = 100;
 
 function matchOn(level, opts = {}) {
-  return createMatch(level, buildNavGrid(level), { opening: false, combat: false, scrap: false, ...opts });
+  return hqMatch(level, buildNavGrid(level), { combat: false, scrap: false, ...opts });
 }
 
 /** A lone pine per (distance multiple of R, angle) round (CX, CZ): ids 'ring-<k>'. */
