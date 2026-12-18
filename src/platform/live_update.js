@@ -62,18 +62,18 @@ function latestOf(json) {
 
 /**
  * The bytes a download brings: the files of the new manifest that the running bundle does not have (same path and checksum). When the running
- * manifest cannot be read it is all of them, which is the most it can be; 0 when the new one cannot be read (then nothing is asked).
+ * manifest cannot be read it is all of them, which is the most it can be; null when the new one cannot be read (the size is unknown: the page asks anyway).
  */
 export async function downloadSize({ fetchJson, fetchText, url }) {
   try {
     const items = await fetchJson(url);
-    if (!Array.isArray(items)) return 0;
+    if (!Array.isArray(items)) return null;
     let have = [];
     try { have = JSON.parse(await fetchText?.(`./${MANIFEST_FILE}`)); } catch { have = []; }
     const known = new Set((Array.isArray(have) ? have : []).map((i) => `${i.href}#${i.checksum}`));
     return items.filter((i) => !known.has(`${i.href}#${i.checksum}`)).reduce((n, i) => n + (Number(i.sizeInBytes) || 0), 0);
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -111,10 +111,10 @@ export async function checkForUpdate({ LiveUpdate, fetchJson, fetchText = null, 
   if (update) {
     const total = await downloadSize({ fetchJson, fetchText, url: latest.url });
     update.decided?.();
-    if (total > (update.askAbove ?? Infinity) && !(await update.confirm?.(total))) { update.end?.('declined'); return { action: 'none' }; }
-    update.begin?.({ total });
+    if ((total === null || total > (update.askAbove ?? Infinity)) && !(await update.confirm?.(total))) { update.end?.('declined'); return { action: 'none' }; } // an unknown size asks too
+    update.begin?.({ total: total ?? 0 });
     let listener = null;
-    try { listener = await LiveUpdate.addListener?.('downloadBundleProgress', (e) => update.progress?.({ done: e?.downloadedBytes ?? 0, total: e?.totalBytes || total })); } catch { listener = null; }
+    try { listener = await LiveUpdate.addListener?.('downloadBundleProgress', (e) => update.progress?.({ done: e?.downloadedBytes ?? 0, total: e?.totalBytes || total || 0 })); } catch { listener = null; }
     try {
       await LiveUpdate.downloadBundle({ artifactType: 'manifest', bundleId: latest.bundleId, url: latest.url });
     } catch (err) {
@@ -122,7 +122,7 @@ export async function checkForUpdate({ LiveUpdate, fetchJson, fetchText = null, 
       update.end?.('failed');
       return { action: 'none' };
     } finally { try { await listener?.remove?.(); } catch { /* gone already */ } }
-    update.progress?.({ done: total, total });
+    if (total) update.progress?.({ done: total, total });
     update.end?.('done');
   } else try {
     await LiveUpdate.downloadBundle({ artifactType: 'manifest', bundleId: latest.bundleId, url: latest.url });

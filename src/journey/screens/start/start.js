@@ -2,7 +2,7 @@
 // call sign of the server, and goes on to J02a. [Sign in] is hidden until #282 makes J01b.
 
 import { h, plate, glyph } from '../../ui/index.js';
-import { after } from './model.js';
+import { after, errorWords } from './model.js';
 
 const SIGN_IN = false; // #282 turns this on, with J01b
 
@@ -26,7 +26,7 @@ export default {
       if (answer.error === 'busy') return;
       const { player } = store.get();
       if (player) { router.replace(after(player)); return; } // also 'exists': the player came with the answer
-      toast(answer.error === 'rate' ? 'Too many tries. Wait a minute.' : answer.error === 'offline' ? 'No connection. Nothing changed.' : 'That did not work. Try again.');
+      toast(errorWords(answer.error));
     }
 
     return { el, refresh(state) { go.disabled = state.conn !== 'online' || state.busy === 'player'; go.classList.toggle('is-busy', state.busy === 'player'); } };

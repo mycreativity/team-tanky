@@ -25,7 +25,7 @@ export function updateView({ done = 0, total = 0, ios = false } = {}) {
 }
 
 /** The question before a big download. */
-export const askView = (bytes) => ({ head: 'A new version is ready', line: `It is ${mb(bytes)} MB. Download it now?`, yes: 'Download', no: 'Not now' });
+export const askView = (bytes) => ({ head: 'A new version is ready', line: bytes === null ? 'It may be a big download. Download it now?' : `It is ${mb(bytes)} MB. Download it now?`, yes: 'Download', no: 'Not now' });
 export const needsAsk = (bytes) => bytes > ASK_MB * 1e6;
 
 /** J00c: `conn` 'offline' | 'maintenance'; `seconds` until the next try. */

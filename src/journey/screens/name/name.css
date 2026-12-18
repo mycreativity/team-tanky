@@ -2,13 +2,13 @@
 .name-ground { position: absolute; inset: 0; isolation: isolate; overflow: hidden; }
 .name-ground::before { content: ""; position: absolute; inset: -6px; background: url("../../../../assets/ui/journey/match-wide.webp") center / cover, var(--glass-solid); filter: blur(3px); }
 .name-ground::after { content: ""; position: absolute; inset: 0; background: var(--j-name-shade); }
-.name-figure { position: absolute; left: 0; top: 17px; width: 175px; pointer-events: none; }
+.name-figure { position: absolute; left: 0; top: 17px; width: 175px; pointer-events: none; -webkit-mask-image: linear-gradient(var(--j-ink) 70%, transparent); mask-image: linear-gradient(var(--j-ink) 70%, transparent); } /* it fades out: no hard edge where the keyboard does not cover it */
 .name .j-safe > * { position: absolute; }
 .name-title { top: 16px; left: 206px; margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 31px; line-height: 1; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
 .name-lead { top: 50px; left: 206px; margin: 0; font-weight: 400; font-size: 13px; line-height: 1.2; text-shadow: var(--j-words-steel); }
 .name-field { top: 76px; left: 206px; width: 412px; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 18px; --cut: 8px; --line: 2px; --fill: var(--j-free); --edge: var(--on-glass); }
 .name-field.is-bad { --edge: var(--alert); }
-.name-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--on-glass); font: var(--weight-label) 22px/1 var(--font-body); caret-color: var(--accent); outline: none; }
+.name-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--on-glass); font: var(--weight-label) 19px/1 var(--font-body); caret-color: var(--accent); outline: none; }
 .name-status { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.06em; }
 .name[data-status="free"] .name-status { color: var(--j-good); }
 .name[data-status="taken"] .name-status { color: var(--alert); }
@@ -20,7 +20,7 @@
 .name-pick:active { filter: brightness(0.8); }
 .name-next { top: 72px; right: 14px; }
 .name-next .plate { --plate-h: 56px; width: 200px; }
-.name-next .plate-label { font-size: 23px; }
+.name-next .plate-label { font-size: 21px; }
 
 /* a window that the keyboard has made short (about 200 px): the same, a little tighter, so the three names stay in sight */
 @media (max-height: 260px) {

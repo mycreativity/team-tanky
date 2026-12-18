@@ -70,10 +70,10 @@ let shown;
 const firstScreen = new Promise((done) => { shown = done; });
 let decided; // the check for a new version has an answer (app only; the opening waits for it a moment, J00b)
 const checked = new Promise((done) => { decided = done; });
-let updateFailed = 0;
+let updateFailed = 0, began = false;
 const update = { // J00b (#273): platform/live_update.js tells, screens/loading/loading.js shows
   askAbove: ASK_MB * 1e6, decided: () => decided(), confirm: (bytes) => opening.ask(bytes),
-  begin: ({ total }) => opening.update({ done: 0, total }), progress: (p) => opening.update(p),
+  begin: ({ total }) => { began = true; opening.update({ done: 0, total }); }, progress: (p) => opening.update(p),
   end(how) {
     if (how === 'declined') { opening.hide(); return; }
     if (how !== 'failed') return; // done: the app reloads, or on iOS the screen says to close and open the game
@@ -125,7 +125,13 @@ function showLoading() {
   loading = createLoadingScreen(progress);
 }
 
-const opening = createOpening({ ios: isIOSApp(), retry: () => (updateFailed ? startLiveUpdates(updates) : link?.retry?.()) }); // J00a to c on #loading
+/** J00c after a failed download tries the download again. Whatever the retry ends in, it leads on: a new download shows J00b, anything else lets the player go on with this version. */
+async function retryUpdate() {
+  began = false;
+  try { await startLiveUpdates(updates); } catch (err) { console.warn('live update:', err); }
+  if (!began) { updateFailed = 0; opening.hide(); } // none, store, broken, ready() false, no network for the check: not a dead end
+}
+const opening = createOpening({ ios: isIOSApp(), retry: () => (updateFailed ? retryUpdate() : link?.retry?.()) }); // J00a to c on #loading
 style(here('./screens/loading/loading.css')).catch(() => {});
 await boot(); // what goes wrong here is told by the script in index.html, with [Try again]
 
@@ -180,10 +186,10 @@ async function boot() {
   notes.append(lost);
   if (code || params.has('debug')) window.tankyJourney = { store, router, stage, link, actions, get host() { return host ?? makeHost({ stage, store }); } };
 
+  shown(); // the page has drawn: #loading shows J00a, or J00c below. The live update's ready() waits for no server
   const route = made?.route ?? await firstRoute(store); // J00a goes on, or J00c shows, until the server has said who this is
   if (!await router.start(route, made?.params)) throw new Error(`no first screen ${route}`);
   opening.step('screen');
-  shown();
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));

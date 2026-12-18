@@ -20,5 +20,13 @@ export function opening({ conn, player }) {
   return { wait: 'loading' };
 }
 
+/** What a first-start screen tells the player of an error of the server or of the link (J01, J02a, J02b). */
+export function errorWords(error) {
+  return {
+    maintenance: 'Back in a moment. We are working on the game.', offline: 'No connection. Nothing changed.', timeout: 'The server did not answer. Try again.',
+    rate: 'Too many tries. Wait a minute.', server: 'Something went wrong on the server. Try again in a minute.',
+  }[error] ?? 'That did not work. Try again.';
+}
+
 /** After a step of the first start: where the player goes next. */
 export const after = (player) => routeOfSetup(player?.setup);

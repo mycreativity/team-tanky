@@ -2,7 +2,7 @@
 // No DOM. The order on a real server is in journey_first_start.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { opening, after, routeOfSetup } from '../src/journey/screens/start/model.js';
+import { opening, after, routeOfSetup, errorWords } from '../src/journey/screens/start/model.js';
 import { createNameField, afterError, nameFromStorage, HELP, WORDS, takenWords } from '../src/journey/screens/name/model.js';
 import { view as lookView, tap as lookTap, howWords, progressWords } from '../src/journey/screens/first_look/model.js';
 import { updateView, offlineView, askView, needsAsk, startFraction, mb, RETRY_S } from '../src/journey/screens/loading/model.js';
@@ -170,6 +170,27 @@ test('the field: taken gives three names; refused, rate and offline get words; o
   assert.equal(field.state.status, 'free');
 });
 
+test('the field: an answer to Next is about the name that was sent, and never cancels a newer check', async () => {
+  const { field, fire } = fieldWith(async () => ({ ok: true, free: true }));
+  field.input('Marten', { now: true });
+  await new Promise((r) => setImmediate(r));
+  field.input('Marten2'); // typed on while Next was on its way
+  field.apply('taken', { names: ['a1', 'b2', 'c3'] }, 'Marten');
+  assert.equal(field.state.status, 'checking', 'the old answer is dropped');
+  fire();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(field.state.status, 'free', 'the newer check still lands');
+  field.apply('taken', { names: ['a1', 'b2', 'c3'] }, 'Marten2');
+  assert.equal(field.state.message, 'Marten2 is taken. How about one of these?');
+});
+
+test('errors of the first-start screens: maintenance and offline have their own words', () => {
+  assert.equal(errorWords('maintenance'), 'Back in a moment. We are working on the game.');
+  assert.equal(errorWords('offline'), 'No connection. Nothing changed.');
+  assert.equal(errorWords('rate'), 'Too many tries. Wait a minute.');
+  assert.equal(errorWords('whatever'), 'That did not work. Try again.');
+});
+
 test('the field: a name from today\'s game is filled in, in the new form; a pre-journey name with a space or - gets _', () => {
   const store = (v) => ({ getItem: () => v });
   assert.equal(nameFromStorage(store(JSON.stringify({ name: 'Wren 9', avatar: 3 }))), 'Wren_9');
@@ -249,7 +270,7 @@ const opts = (LiveUpdate, update, manifest = NEW) => ({
 test('J00b: the size is what the new manifest has that the running one has not', async () => {
   assert.equal(await downloadSize({ fetchJson: async () => NEW, fetchText: async () => JSON.stringify(OLD), url: 'u' }), 10e6, 'b.js changed and d.js is new');
   assert.equal(await downloadSize({ fetchJson: async () => NEW, fetchText: async () => { throw new Error('no'); }, url: 'u' }), 45e6, 'the running manifest is unknown: all of it');
-  assert.equal(await downloadSize({ fetchJson: async () => { throw new Error('no'); }, fetchText: async () => '[]', url: 'u' }), 0, 'unknown: nothing is asked');
+  assert.equal(await downloadSize({ fetchJson: async () => { throw new Error('no'); }, fetchText: async () => '[]', url: 'u' }), null, 'unknown: the page asks anyway');
 });
 
 test('J00b: a small download shows its progress and ends; nothing is asked', async () => {
@@ -276,6 +297,16 @@ test('J00b: above 20 MB it asks first; not now downloads nothing; a failed downl
   assert.equal((await checkForUpdate(opts(failing, update, big))).action, 'none');
   assert.deepEqual(log, [['asked', 25e6], ['end', 'failed']]);
   assert.ok(failing.calls.some((c) => c[0] === 'remove'), 'the listener is taken off after a failure too');
+});
+
+test('J00b: an unknown size asks too', async () => {
+  const asked = [];
+  const update = { askAbove: 20e6, decided() {}, confirm: async (b) => { asked.push(b); return false; }, end() {} };
+  const o = opts(plugin(), update);
+  o.fetchJson = async (url) => (url.endsWith('latest.json') ? LATEST : 'not a manifest');
+  assert.equal((await checkForUpdate(o)).action, 'none');
+  assert.deepEqual(asked, [null]);
+  assert.match(askView(null).line, /big download/);
 });
 
 test('without an `update` the download goes as it always did', async () => {

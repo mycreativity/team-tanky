@@ -4,19 +4,24 @@
 .look-back, .look-panel, .look-go { pointer-events: auto; }
 .look-turn { position: absolute; inset: 0 40% 0 0; touch-action: none; } /* a drag here turns the unit (stage.turnable) */
 .look-back { top: 6px; left: 6px; }
-.look-title { top: 8px; left: 250px; margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 32px; line-height: 1; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
+.look-title { top: 11px; left: 250px; margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 32px; line-height: 1; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
 .look-sub { top: 43px; left: 250px; margin: 0; font-weight: 600; font-size: 13px; line-height: 1.2; white-space: nowrap; text-shadow: var(--j-words-steel); }
 .look-panel { top: 59px; right: 8px; width: 288px; height: 261px; padding: 10px 11px 11px; display: flex; flex-direction: column; --cut: 10px; }
 .look-panel .tabs { gap: 2px; }
 .look-panel .tab { height: 44px; }
 .look-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 4px; }
-.look-name { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 22px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; }
+.look-name { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 18px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; }
 .look-count { color: var(--j-dim); font-weight: var(--weight-label); font-size: 14px; }
-.look-line { margin: 2px 0 0; min-height: 1.2em; font-size: 14px; line-height: 1.2; }
+.look-line { margin: 2px 0 0; min-height: 1.2em; font-size: 12px; line-height: 1.2; }
 .look-line.is-locked { color: var(--on-glass-dim); }
 .look-grid { flex: 1; min-height: 0; margin-top: 3px; display: grid; grid-template-columns: repeat(5, 48px); grid-auto-rows: 48px; gap: 6px; align-content: start; overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 0 0; margin-right: -8px; scrollbar-width: thin; scrollbar-color: var(--j-tile-line) transparent; }
-.look-go { right: 8px; bottom: 14px; }
+.look-go { right: 8px; bottom: 10px; }
 .look-go .plate { --plate-h: 52px; width: 288px; }
 .look-go .plate-label { font-size: 23px; }
 
 @media (max-height: 330px) { .look-panel { height: auto; bottom: 66px; } }
+
+/* the scroll indicator of the grid: a thin track with a thumb, because phones hide their own bar */
+.look-bar { position: absolute; right: 3px; width: 4px; border-radius: var(--radius-xs); background: var(--j-tile); pointer-events: none; }
+.look-bar[hidden] { display: none; }
+.look-bar i { position: absolute; left: 0; right: 0; border-radius: var(--radius-xs); background: var(--j-dim); }

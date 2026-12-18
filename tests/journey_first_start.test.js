@@ -159,3 +159,14 @@ test('without the server: J00c, and the opening goes on by itself when it is bac
   await until(store, (s) => s.conn === 'online');
   assert.deepEqual(opening(store.get()), { route: 'start' }, 'on by itself');
 });
+
+test('a reset player store: the name screen\'s Next answers no-player, and a player with that name is made', async (t) => {
+  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  const page = await launch(`ws://127.0.0.1:${server.port}/ws`, memory());
+  t.after(async () => { page.link.close(); await server.close(); });
+  assert.equal((await page.actions.setName('Marten')).error, 'no-player');
+  const made = await page.actions.createPlayer('Marten');
+  assert.equal(made.ok, true);
+  assert.deepEqual([page.store.get().player.name, page.store.get().player.setup], ['Marten', 'look']);
+  assert.equal(after(page.store.get().player), 'first_look');
+});

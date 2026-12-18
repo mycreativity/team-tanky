@@ -1,12 +1,12 @@
 /* J00a, J00b, J00c on the page's #loading (screens/loading/loading.js, #273). Only when the journey is on: html[data-journey]. The ground is
    plain #101112, not the dimmed island of the old loading screen; the island is not built yet when this shows. */
-html[data-journey] #loading { background: var(--glass-solid); gap: 0; animation: none; }
+html[data-journey] #loading { background: var(--glass-solid); gap: 0; animation: none; padding-bottom: 28px; } /* the stack sits 5 px above the middle, as the pictures do */
 html[data-journey] #loading > * { order: 5; }
 html[data-journey] #loading-mark { order: 0; width: 58px; height: 58px; }
 html[data-journey] #loading-title { order: 1; margin-top: 16px; font-size: 64px; letter-spacing: 0.04em; }
 html[data-journey] #loading-head { order: 2; margin: 13px 0 0; color: var(--accent); font: var(--weight-label) 13px/1.2 var(--font-body); letter-spacing: 0.1em; text-transform: uppercase; }
 html[data-journey] #loading-head:empty { display: none; }
-html[data-journey] #loading-bar { order: 3; width: 300px; height: 10px; margin-top: 10px; padding: 2px; background: var(--j-track); border-radius: var(--radius-xs); }
+html[data-journey] #loading-bar { order: 3; width: 300px; height: 8px; margin-top: 10px; padding: 1px; background: var(--j-track); border-radius: var(--radius-xs); }
 html[data-journey] #loading-fill { position: relative; inset: auto; height: 100%; width: 100%; background: linear-gradient(var(--accent), var(--accent-press)); }
 html[data-journey] #loading-percent { order: 4; align-self: center; width: 300px; margin: 9px 0 0; text-align: left; color: var(--on-glass-dim); font: var(--weight-label) 12px/1.2 var(--font-body); }
 html[data-journey] #loading-line { order: 5; margin: 17px 0 0; font-size: 13px; font-weight: 400; color: var(--j-dim); }
@@ -15,7 +15,7 @@ html[data-journey] #loading-foot:empty { display: none; }
 html[data-journey] #loading-aside { order: 8; margin-top: 11px; letter-spacing: 0.12em; }
 html[data-journey] #loading-again, html[data-journey] #loading-ask { order: 6; }
 html[data-journey] #loading-again { --plate-h: 56px; width: 200px; margin-top: 10px; }
-html[data-journey] #loading[data-mode="offline"] #loading-line { margin-top: 10px; }
+html[data-journey] #loading[data-mode="offline"] #loading-line { margin-top: 12px; }
 html[data-journey] #loading-ask { display: flex; gap: 14px; margin-top: 14px; }
 html[data-journey] #loading-ask .plate { --plate-h: 52px; min-width: 150px; }
 html[data-journey] #loading-ask .plate-yellow { min-width: 200px; }
@@ -26,11 +26,18 @@ html[data-journey] #loading:not([data-mode]) #loading-bar { width: min(320px, 70
 html[data-journey] #loading[data-mode="start"] :is(#loading-foot, #loading-again, #loading-ask) { display: none; }
 html[data-journey] #loading[data-mode="update"] :is(#loading-aside, #loading-again, #loading-ask) { display: none; }
 html[data-journey] #loading[data-mode="update"] #loading-title { margin-top: 12px; }
+html[data-journey] #loading[data-mode="update"] { padding-bottom: 19px; }
+html[data-journey] #loading[data-mode="update"] #loading-head { margin-top: 9px; }
+html[data-journey] #loading[data-mode="update"] #loading-percent { margin-top: 10px; }
+html[data-journey] #loading[data-mode="update"] #loading-line { margin-top: 21px; }
+html[data-journey] #loading[data-mode="update"] #loading-bar { margin-top: 14px; }
+html[data-journey] #loading[data-mode="update"] #loading-foot { font-size: 11px; margin-top: 12px; }
 html[data-journey] #loading[data-mode="offline"] :is(#loading-bar, #loading-percent, #loading-aside, #loading-ask) { display: none; }
-html[data-journey] #loading[data-mode="offline"] #loading-head { margin-top: 13px; }
-html[data-journey] #loading[data-mode="offline"] #loading-foot { margin-top: 12px; color: var(--j-dim); font-size: 13px; }
+html[data-journey] #loading[data-mode="offline"] #loading-head { margin-top: 11px; }
+html[data-journey] #loading[data-mode="offline"] #loading-foot { margin-top: 12px; color: var(--j-faint); font-size: 13px; }
 html[data-journey] #loading[data-mode="ask"] :is(#loading-bar, #loading-percent, #loading-aside, #loading-again, #loading-foot) { display: none; }
 html[data-journey] #loading[data-mode="ask"] #loading-line { margin-top: 12px; }
 html[data-journey] #loading #loading-line { max-width: 90vw; }
 @media (max-height: 430px) { html[data-journey] #loading-mark { width: 58px; height: 58px; } html[data-journey] #loading { gap: 0; } }
 html[data-journey] #loading.is-error :is(#loading-percent, #loading-head, #loading-foot, #loading-again, #loading-ask) { display: none; } /* the page's own 'could not be loaded' (index.html) */
+html[data-journey] #loading[data-mode="offline"] { padding-bottom: 22px; }

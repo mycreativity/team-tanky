@@ -64,8 +64,12 @@ export function createNameField({ check, onChange = () => {}, delay = CHECK_MS, 
     input(next, { now = false } = {}) { text = next; run(now); },
     /** Ask again (the connection came back, or the wait is over). Does nothing for a text that is not a form-right name. */
     recheck() { if (current.status === 'trouble' && current.waiting) run(true); },
-    /** What an ask that went with Next answered: shows it in the field. */
-    apply(error, answer) { seq++; stop(); show(afterError(error, { name: text.trim(), names: answer?.names })); },
+    /** What the ask that went with Next answered, for the name that was SENT: ignored when the field has moved on, and never cancels a newer check. */
+    apply(error, answer, sent) {
+      if (sent !== undefined && sent !== text.trim()) return;
+      seq++; stop(); // the same text: a check that is still on its way says no more than this
+      show(afterError(error, { name: sent ?? text.trim(), names: answer?.names }));
+    },
     get state() { return current; },
     get name() { return checkName(text).name ?? null; },
     destroy() { seq++; stop(); },

@@ -6,7 +6,7 @@
 import { h, plate, iconButton, glyph } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
 import { createNameField, nameFromStorage, HELP } from './model.js';
-import { after } from '../start/model.js';
+import { after, errorWords } from '../start/model.js';
 
 const MARK = { free: ['FREE', 'check'], taken: ['TAKEN', 'close'] };
 const small = (name, size) => h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, size) });
@@ -44,6 +44,7 @@ export default {
         const [word, glyphName] = MARK[s.status] ?? [];
         status.replaceChildren(...(word ? [small(glyphName, 18), word] : []));
         suggest.replaceChildren(...s.names.map((name) => h('button', { type: 'button', class: 'name-pick j-frame', onclick: () => pick(name) }, name)));
+        if (s.status !== 'checking') { const go = wantNext && s.canNext; wantNext = false; if (go) submit(); }
         draw();
       },
     });
@@ -56,18 +57,23 @@ export default {
     }
     function pick(name) { input.value = name; field$.input(name, { now: true }); input.focus({ preventScroll: true }); }
 
+    let wantNext = false; // Enter while the name is still being checked: go on when it is free
     async function submit() {
       const name = field$.name;
-      if (!name || !field$.state.canNext || store.get().busy) return;
-      const answer = await actions.setName(name);
+      if (!name || store.get().busy) return;
+      if (field$.state.status === 'checking') { wantNext = true; return; }
+      if (!field$.state.canNext) return;
+      let answer = await actions.setName(name);
       if (answer.error === 'busy') return;
-      if (answer.ok) { router.replace(after(store.get().player)); return; }
-      if (answer.error === 'offline' || answer.error === 'timeout') toast('No connection. Nothing changed.');
-      field$.apply(answer.error, answer);
+      if (answer.error === 'no-player') answer = await actions.createPlayer(name); // the server's store was reset: make the player again, with this name
+      if (answer.error === 'busy') return;
+      if (answer.ok || (answer.error === 'exists' && store.get().player)) { router.replace(after(store.get().player)); return; }
+      if (['offline', 'timeout', 'maintenance', 'server'].includes(answer.error)) toast(errorWords(answer.error));
+      field$.apply(answer.error, answer, name);
     }
 
-    input.addEventListener('input', () => field$.input(input.value));
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    input.addEventListener('input', () => { wantNext = false; field$.input(input.value); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } }); // not while a keyboard is still composing letters
     let off = null;
     return {
       el,
