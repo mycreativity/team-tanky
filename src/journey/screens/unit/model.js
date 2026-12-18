@@ -29,7 +29,7 @@ const VOLLEY_S = 10; // a reload this long: the damage is told per volley ("120 
 export const SAY = Object.freeze({
   offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.',
   last: 'One unit always stays in the loadout.', parts: 'Not enough parts yet.', locked: (rank) => `This unit opens at ${rankInfo(rank).name}.`,
-  failed: 'The purchase did not go through. Nothing was paid.',
+  failed: 'The purchase did not go through. Nothing was paid.', unsure: 'Not sure it went through. Check your parts.',
 });
 
 const kilo = (n) => `${Math.round(n / 1000)}K`;
@@ -171,11 +171,16 @@ export function question(state, kind, table = unitTable()) {
   return { title: `Buy the ${v.name}?`, text: `${grouped(price)} parts. You keep ${grouped(left)}. The ${v.name} is yours for good; it is not in your loadout yet.`, price, left, label: `Buy \u00b7 ${grouped(price)}` };
 }
 
-/** What the page says after an answer to unit.buy. {ok} -> null; an error -> the words of a toast, or null when nothing went wrong. */
+/**
+ * What the page does after an answer to unit.buy: null when nothing went wrong, else {say, resync}. Only a refusal the server sent says
+ * "Nothing was paid"; no answer in time, or a connection that dropped while it was asked, may have bought it: `resync` asks player.get.
+ * (Before asking, the page itself stops a purchase without a connection, so an 'offline' answer is one that dropped on the way.)
+ */
 export function afterBuy(answer) {
   if (answer.ok || answer.error === 'owned' || answer.error === 'busy') return null; // owned: the first of two asks bought it
-  if (answer.error === 'parts') return SAY.parts;
-  if (answer.error === 'locked') return SAY.locked(answer.rank ?? 10);
-  if (answer.error === 'offline' || answer.error === 'maintenance') return SAY[answer.error];
-  return SAY.failed;
+  if (answer.error === 'timeout' || answer.error === 'offline') return { say: SAY.unsure, resync: true };
+  if (answer.error === 'parts') return { say: SAY.parts };
+  if (answer.error === 'locked') return { say: SAY.locked(answer.rank ?? 10) };
+  if (answer.error === 'maintenance') return { say: SAY.maintenance };
+  return { say: SAY.failed };
 }

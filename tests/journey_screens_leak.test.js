@@ -36,6 +36,8 @@ class El {
   }
   querySelectorAll() { return []; }
 }
+/** The first element under `el` with class `cls`. */
+const find = (el, cls) => { for (const c of el.children ?? []) { if (c._cls?.has(cls)) return c; const d = find(c, cls); if (d) return d; } return null; };
 const count = (target) => [...target.listeners.values()].reduce((n, s) => n + s.size, 0);
 const doc = new El('document');
 Object.assign(doc, { createElement: (t) => new El(t), createElementNS: (n, t) => new El(t), body: new El('body'), documentElement: new El('html'), getElementById: () => null, fullscreenEnabled: false, activeElement: null });
@@ -64,28 +66,34 @@ function rig(code = 'J03b') {
   const on = store.on.bind(store);
   store.on = (pick, fn) => { subs++; const off = on(pick, fn); return () => { subs--; off(); }; };
   const calls = [];
-  const stage = new Proxy({}, { get: (_, k) => (...a) => { calls.push(k); return Promise.resolve('done'); } });
+  const offs = { made: 0, called: 0 }; // on() and turnable() hand back an off(): each must be called by unmount
+  const off = () => { offs.made++; let done = false; return () => { if (!done) { done = true; offs.called++; } }; };
+  const stage = new Proxy({}, { get: (_, k) => (...a) => { calls.push(k); return k === 'on' || k === 'turnable' ? off() : Promise.resolve('done'); } });
   const ctx = { store, stage, actions: { seen() {}, setLoadout: async () => ({ ok: true }), buy: async () => ({ ok: true }) }, router: { open: async () => true, back() {}, dialog: async () => null, stack: ['hangar'] }, toast() {}, battle() {}, close() {}, params: STATES[code].params ?? {} };
-  return { store, ctx, subs: () => subs, calls };
+  return { store, ctx, subs: () => subs, calls, offs };
 }
 
 for (const [name, module, code] of [['hangar', hangar], ['settings', settings], ['how to play', howto], ['the unit page', unit, 'J04g']]) {
   test(`${name}: opened and closed 20 times leaves no listener, subscription or timer behind`, () => {
     const r = rig(code);
-    const cycle = () => {
+    let cycle = (walk = 0) => {
       const screen = module.create(r.ctx);
       doc.body.append(screen.el);
       screen.mount?.(r.ctx.params);
+      for (let i = 0; i < walk; i++) { find(screen.el, 'un-step-next')?.children.find((x) => x.tag === 'button').click(); find(screen.el, 'un-step-prev')?.children.find((x) => x.tag === 'button').click(); }
       screen.refresh?.(r.store.get());
       screen.refresh?.(r.store.get());
       screen.unmount?.();
       screen.el.remove();
     };
+    if (module === unit) { const c = cycle; cycle = () => { c(30); }; } // the unit page: walk 30 units each way while it is open
     cycle(); // once made: what is made once for the page (the card, its Escape key) is there
     const before = { doc: count(doc), win: count(win), subs: r.subs(), timers };
     for (let i = 0; i < 20; i++) cycle();
     assert.deepEqual({ doc: count(doc), win: count(win), subs: r.subs(), timers }, before);
     assert.equal(r.subs(), 0, 'every store.on has its off');
+    assert.equal(r.offs.called, r.offs.made, 'every off() the stage gave was called');
+    if (module === unit) assert.ok(r.offs.made >= 21 * 3 && r.calls.filter((k) => k === 'show').length > 21 * 60, 'the walk went through the lift');
   });
 }
 
@@ -101,4 +109,28 @@ test('the hangar updates in place: a change of parts or the connection keeps the
   screen.refresh(r.store.get());
   assert.deepEqual(buttons(), first);
   assert.equal(screen.el.querySelector('.hangar-battle').children[0].querySelector('.plate')?.classList.contains('is-off') ?? true, true);
+});
+
+test('the unit page: a purchase still on its way when the player goes back draws, sounds and counts nothing', async () => {
+  const r = rig('J04e');
+  let frames = 0, toasts = 0, release;
+  globalThis.requestAnimationFrame = () => { frames++; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  r.ctx.router.dialog = async () => 'yes';
+  r.ctx.toast = () => { toasts++; };
+  r.ctx.actions.buy = () => new Promise((done) => { release = done; });
+  const screen = unit.create(r.ctx);
+  doc.body.append(screen.el);
+  screen.mount(r.ctx.params);
+  find(screen.el, 'un-plate').click(); // Buy, the question says yes, unit.buy is on its way
+  for (let i = 0; i < 5; i++) await null;
+  assert.equal(typeof release, 'function', 'the purchase was asked');
+  screen.unmount();
+  screen.el.remove();
+  r.store.setPlayer({ ...r.store.get().player, rev: 9, parts: 200, units: [...r.store.get().player.units, 'heavy'] });
+  release({ ok: true, player: r.store.get().player });
+  for (let i = 0; i < 5; i++) await null;
+  assert.equal(frames, 0, 'no count-down on a page that is gone');
+  assert.equal(toasts, 0);
+  delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame;
 });

@@ -37,6 +37,7 @@ export default {
     const offs = [];
     let key = '', mainKey = '', shownKind = null;
     let preloaded = false;
+    let gone = false; // unmounted: a purchase still on its way draws, sounds and counts nothing any more
     let counting = null; // {raf} while the parts count down
     let angleTimer = 0, dragging = false;
 
@@ -92,15 +93,17 @@ export default {
     async function ask() {
       const kind = local.kind;
       const answer = await router.dialog('unit_buy', { kind, ...(params.units && { units: params.units }) });
-      if (answer !== 'yes') return;
+      if (answer !== 'yes' || gone) return;
       const r = tap(store.get(), { ...local, kind }, { buy: 'yes' }, table);
       if (!r) return;
       if (r.say) { toast(SAY[r.say]); return; }
       if (!r.buy) return;
       const before = store.get().player.parts;
       const result = await actions.buy(r.buy); // waits for the server; the store's busy holds a second one back
-      const words = afterBuy(result);
-      if (words) { toast(words); sounds.dull(); return; } // refused: the store still has the server's parts, nothing to put back
+      const after = afterBuy(result);
+      if (after?.resync) actions.refreshPlayer?.(); // no answer: the server's parts say whether it went through
+      if (gone) return; // the player went back while it was asked: the store has the answer, this page is no more
+      if (after) { toast(after.say); sounds.dull(); return; } // refused: the store still has the server's parts, nothing to put back
       if (!result.ok) return;
       sounds.clang();
       countDown(before, store.get().player?.parts ?? before);
@@ -108,6 +111,7 @@ export default {
 
     /** The price drops out of the plate and the number counts down to what is left. */
     function countDown(from, to) {
+      if (gone) return;
       if (counting) cancelAnimationFrame(counting.raf);
       drop.textContent = `\u2212${grouped(from - to)}`;
       drop.classList.remove('is-on'); void drop.offsetWidth; drop.classList.add('is-on');
@@ -116,6 +120,7 @@ export default {
       const step = (now) => {
         const k = Math.min(1, (now - t0) / COUNT_MS);
         parts.set(Math.round(from + (to - from) * (1 - Math.pow(1 - k, 2))));
+        if (gone) return;
         if (k < 1) counting.raf = requestAnimationFrame(step); else { counting = null; draw(store.get()); }
       };
       counting = { raf: requestAnimationFrame(step) };
@@ -201,6 +206,7 @@ export default {
       },
       refresh(state) { draw(state); },
       unmount() {
+        gone = true;
         for (const f of offs.splice(0)) f();
         clearTimeout(angleTimer); angleTimer = 0;
         if (counting) cancelAnimationFrame(counting.raf);

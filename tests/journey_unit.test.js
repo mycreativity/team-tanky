@@ -190,10 +190,10 @@ test('buying twice quickly buys once; a refused purchase leaves the parts as the
   const answer = await a2.buy('heavy');
   assert.equal(s2.get().player.parts, 1200, 'nothing was taken off');
   assert.equal(s2.get().busy, null);
-  assert.equal(afterBuy(answer), SAY.parts);
+  assert.deepEqual(afterBuy(answer), { say: SAY.parts });
   assert.equal(afterBuy({ ok: false, error: 'owned' }), null, 'owned: the first ask bought it');
-  assert.equal(afterBuy({ ok: false, error: 'locked', rank: 5 }), 'This unit opens at Commander.');
-  assert.equal(afterBuy({ ok: false, error: 'timeout' }), SAY.failed);
+  assert.deepEqual(afterBuy({ ok: false, error: 'locked', rank: 5 }), { say: 'This unit opens at Commander.' });
+  assert.deepEqual(afterBuy({ ok: false, error: 'server' }), { say: SAY.failed }, 'a refusal the server sent: nothing was paid');
 });
 
 test('the clang and the dull click are made on the interface bus, and nothing plays before the first tap', () => {
@@ -210,4 +210,23 @@ test('the clang and the dull click are made on the interface bus, and nothing pl
   createUnitSounds({ graph: () => null }).clang(); // before the first tap
   createUnitSounds(null).dull(); // no engine (made-up states)
   createUnitSounds({ graph: () => { throw new Error('gone'); } }).clang(); // never throws
+});
+
+test('no answer, or a connection that dropped during the purchase, never says nothing was paid: the page asks the server again', async () => {
+  for (const error of ['timeout', 'offline']) {
+    const out = afterBuy({ ok: false, error });
+    assert.deepEqual(out, { say: 'Not sure it went through. Check your parts.', resync: true }, error);
+    assert.doesNotMatch(out.say, /Nothing was paid/);
+  }
+  // it did go through on the server: player.get brings the bought unit and the parts that are left
+  const link = createFakeLink({ 'unit.buy': () => ({ ok: false, error: 'timeout' }), 'player.get': () => ({ ok: true, player: player({ rev: 2, parts: 200, units: [...STARTERS, 'heavy'] }) }) });
+  const store = createStore({ initial: st() });
+  const actions = createActions({ store, link });
+  const answer = await actions.buy('heavy');
+  assert.equal(store.get().player.parts, 1200, 'nothing changes on a missing answer');
+  assert.equal(afterBuy(answer).resync, true);
+  await actions.refreshPlayer();
+  assert.equal(store.get().player.parts, 200);
+  assert.equal(V(store.get(), 'heavy').button.mode, 'add');
+  assert.deepEqual(link.asked.map((a) => a.do), ['unit.buy', 'player.get']);
 });
