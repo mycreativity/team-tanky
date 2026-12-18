@@ -49,7 +49,9 @@
 
 /* Numbers: five bars against the best unit */
 .un-rows { margin: 0; display: grid; gap: 0; }
-.un-row { display: grid; grid-template-columns: 56px 78px 1fr; align-items: center; height: 17px; }
+/* A long value (the Mantis's "none on the ground", #246) keeps its one line: the bar gives way, down to nothing; the value column is as
+   wide as its words. #283: journey_check measures every unit's page, tests/journey_unit.test.js keeps every value short enough for it. */
+.un-row { display: grid; grid-template-columns: 56px minmax(0, 78px) max-content; column-gap: 6px; align-items: center; height: 17px; }
 .un-row dt { color: var(--j-dim); font-weight: var(--weight-label); font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; }
 .un-row dd { margin: 0; }
 .un-bar { position: relative; height: 4px; background: var(--j-tile-line); }
@@ -58,6 +60,10 @@
 .un-points { margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--j-panel-line); list-style: none; display: grid; gap: 4px; }
 .un-points li { position: relative; padding-left: 16px; font-size: 11px; line-height: 13px; font-weight: 400; }
 .un-points li::before { position: absolute; left: 1px; top: 0; font-weight: var(--weight-display); font-size: 14px; line-height: 13px; }
+/* Set tighter when the words would run out of the panel (unit.js fit()): smaller rows and lines, never cut. */
+.un-body.is-tight .un-row { height: 15px; }
+.un-body.is-tight .un-points { margin-top: 4px; padding-top: 4px; gap: 2px; }
+.un-body.is-tight :is(.un-points li, .un-field p) { font-size: 10px; line-height: 12px; }
 .un-points .is-plus::before { content: "+"; color: var(--j-good); }
 .un-points .is-minus::before { content: "\2212"; color: var(--alert); }
 .un-building { flex: none; margin: auto 0 7px; padding-top: 3px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

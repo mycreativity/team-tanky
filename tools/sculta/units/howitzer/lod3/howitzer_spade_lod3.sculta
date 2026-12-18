@@ -1,0 +1,3 @@
+# The Heron (id howitzer, #179), far: the node spade.
+p7_blade = box(0.18, 2.72, 0.74, at=(-3.97, 0, 1.32)) | mat("p7_ram", color=(0.33, 0.35, 0.35))
+p5_arms = box(0.14, 1.7, 0.5, at=(-3.93, 0, 0.76)) | mat("p5_steel", color=(0.28, 0.29, 0.30))

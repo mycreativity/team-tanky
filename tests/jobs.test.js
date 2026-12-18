@@ -497,13 +497,13 @@ test('the same orders give the same match, step for step, and money is never mad
 // ---------- Who makes what
 
 test('each producer accepts only its own units', () => {
-  const MAKES = { hq: ['salvage'], workshop: ['airdefence', 'artillery', 'buggy', 'light', 'mortar', 'uav'], tankWorks: ['heavy', 'lynx'] };
+  const MAKES = { hq: ['salvage'], workshop: ['airdefence', 'artillery', 'buggy', 'light', 'mortar', 'uav'], tankWorks: ['breaker', 'heavy', 'howitzer', 'lynx'] };
   assert.deepEqual(Object.values(MAKES).flat().sort(), [...UNIT_KINDS].sort());
   for (const have of Object.keys(MAKES)) {
     const m = fresh({ mode: 'sandbox' });
     m.money[0] = 1e7;
     const s = giveBuilding(m, 0, have, ...near(40));
-    if (have === 'workshop') s.level = 2;
+    if (have === 'workshop' || have === 'tankWorks') s.level = 2; // the Scorpion's and the Rhino's level (#180: the Tank Works' level 2 comes with #249)
     for (const k of UNIT_KINDS) {
       const r = orderBuy(m, 0, k);
       assert.equal(r.ok, KINDS[k].buyAt === have, `${have}: ${k}`);

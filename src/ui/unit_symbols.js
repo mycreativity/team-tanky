@@ -15,8 +15,8 @@
 // Which units: draw(units, seen, place) is given the units the player may see; `seen(u)` is the sandbox's fog test (null
 // online, where the server sends no hidden enemy), `place(u, out)` writes the bar's screen point and says whether it is on
 // screen. Nothing is drawn for a unit that is dead (wrecks are a different list), unseen, off screen, or of a kind
-// without a shape. The Rhino (breaker), Heron (howitzer) and Mantis (airdefence) have shapes already; they show as soon as
-// the kind is in sim/kinds.js.
+// without a shape. The Rhino (breaker) and Heron (howitzer) are kinds and show their shapes; the Mantis (airdefence) has a
+// shape already and shows as soon as the kind is in sim/kinds.js.
 
 import { KINDS } from '../sim/kinds.js';
 import { RULES } from '../sim/rules.js';

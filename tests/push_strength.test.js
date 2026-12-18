@@ -1,6 +1,6 @@
 // Issue #257: every unit has a strength for pushing wrecks aside (RULES[kind].push) and a weight as a wreck (RULES[kind].weight);
-// src/sim/push.js. The Rhino (push 24, weight 12; #180) is not a kind yet: a Bison with the Rhino's two numbers stands in for it (asRhino),
-// so what is proved here follows from the numbers alone and holds for the Rhino once it has them.
+// src/sim/push.js. Written before the Rhino (push 24, weight 12; #180) was a kind: a Bison with the Rhino's two numbers stands in for it (asRhino),
+// so what is proved there follows from the numbers alone. Since #180 the real Rhino ('breaker') has its own tests at the end.
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -81,7 +81,7 @@ test('/admin: both numbers have limits and texts', () => {
 });
 
 test('what a unit\'s details say: none, light, heavy or all', () => {
-  const want = { buggy: 'none', light: 'light', mortar: 'light', lynx: 'light', artillery: 'light', heavy: 'heavy', salvage: 'all' };
+  const want = { buggy: 'none', light: 'light', mortar: 'light', lynx: 'light', artillery: 'light', howitzer: 'light', heavy: 'heavy', breaker: 'all', salvage: 'all' };
   for (const [k, word] of Object.entries(want)) {
     assert.equal(pushText(k), `Pushes wrecks: ${word}.`, k);
     assert.ok(helpText(`unit:${k}`).includes(`Pushes wrecks: ${word}.`), k);
@@ -90,9 +90,10 @@ test('what a unit\'s details say: none, light, heavy or all', () => {
 });
 
 test('who routes straight through wrecks follows from the numbers: the Mule, and a kind at twice the heaviest wreck', () => {
-  assert.deepEqual(UNIT_KINDS.filter(pushesAll), ['salvage']);
-  asRhino(() => assert.deepEqual(UNIT_KINDS.filter(pushesAll), ['heavy', 'salvage']));
+  assert.deepEqual(UNIT_KINDS.filter(pushesAll), ['salvage', 'breaker']); // the Mule and the Rhino (#180)
+  asRhino(() => assert.deepEqual(UNIT_KINDS.filter(pushesAll), ['heavy', 'salvage', 'breaker']));
   with_('light', { weight: 100 }, () => assert.deepEqual(UNIT_KINDS.filter(pushesAll), ['salvage'], 'the Mule whatever the weights'));
+  assert.equal(Math.max(...UNIT_KINDS.map(pushOf).filter((v, i) => UNIT_KINDS[i] !== 'salvage')), pushOf('breaker'), 'the Rhino is the strongest pusher (#180)');
 });
 
 test('a Hare moves no wreck: not one it is sent onto, not a wall of them', () => {
@@ -337,4 +338,16 @@ test('a unit pushing a wreck along a single-file bridge never enters ground its 
     assert.ok(speedAt(m.nav, t.x, t.z) > 0, `${kind} ${dz}: it ends on open ground`);
   }
   assert.ok(inside > 0, 'it did stand in the footprint on the shared grid');
+});
+
+test('the real Rhino (#180): it drives through 10 Bison wrecks in a pass in at most 1.3 times the time of open ground; a Heron cannot', () => {
+  const run = (kind, wrecks) => {
+    const m = setup([{ kind, x: 190, z: 140 }], wrecks, pass), t = m.tanks[0];
+    const ok = orderMove(m, 0, [t.id], 290, 140).ok;
+    return { ok, time: ok ? until(m, () => t.x >= 270, 120) : Infinity };
+  };
+  const free = run('breaker', []), full = run('breaker', TEN);
+  assert.ok(full.time <= 1.3 * free.time, `${full.time.toFixed(1)} s, open ${free.time.toFixed(1)} s`);
+  const heron = run('howitzer', TEN);
+  assert.ok(!heron.ok || heron.time === Infinity, 'a Heron (push 6) does not get through a wall of Bison wrecks');
 });

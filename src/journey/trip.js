@@ -19,7 +19,9 @@
 // Closing the app ends the session, so it opens on J03f, as the design says.
 //
 // A late answer, a late `found` or a level that finishes loading after the player has gone elsewhere changes nothing (`token`).
-// Nothing here knows whether the opponent is a person or the computer, and nothing may (#269): one path for both.
+// Nothing here knows whether the opponent is a person or the computer, and nothing may (#269): one path for both. The one exception is
+// the player's own choice, Fight the AI (search({vs: 'computer'}), #283): no search to pretend (no J06, no horn), the server finds the
+// computer at once, J07 says so (battle.vs) and the 3, 2, 1 follows.
 //
 // host: {built, start() -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
 // ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
@@ -29,6 +31,7 @@ export const AFTER_RESULT_MS = 3000; // provisional until #281: the battle's end
 export const LOST_MS = 60000; // #280 (J08j): a connection that stays away this long in a battle leads to the hangar; the battle goes on
 export const BACK_KEY = 'tanky.back'; // sessionStorage: {id, at} of the battle a reload left
 export const BACK_MS = 120000; // older than this, the mark counts for nothing: J03f asks
+export const QUEUE_MS = 1000; // Fight the AI: no `found` this long (every place taken, BATTLE_CAP) opens J06 after all, with its place and Cancel
 export const HORN_MS = 900; // found: the horn, then J06 fades into J07 (the plan's decision 5: no doors)
 
 /** The Person of the player itself, as `found` has it for both. */
@@ -37,7 +40,7 @@ export const personOf = (p) => (p ? { name: p.name, rank: p.rank, sticker: p.sti
 export function createTrip({
   store, link, host, ui, now = () => performance.now(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
-  afterResultMs = AFTER_RESULT_MS, lostMs = LOST_MS, hornMs = HORN_MS,
+  afterResultMs = AFTER_RESULT_MS, lostMs = LOST_MS, hornMs = HORN_MS, queueMs = QUEUE_MS,
   session = null, wall = () => Date.now(), // sessionStorage (null: none, private mode) and a clock that goes on over a reload
 }) {
   let phase = 'hangar';
@@ -50,10 +53,11 @@ export function createTrip({
   let sid = 0; // one more for every J06 that opens
   let asking = null; // the id J03f is open for
   let quietFor = null; // J03f was put away for this battle: not again until the next welcome or a tap on Into battle
+  let vs = 'any'; // what the last search asked for: 'any', or 'computer' (Fight the AI)
   const offs = [];
 
   const clear = (t) => { if (t !== null) cancel(t); return null; };
-  const battleOf = (m) => ({ id: m.battle ?? m.id, me: m.me, foe: m.foe, side: m.side, level: m.level, looks: m.looks });
+  const battleOf = (m) => ({ id: m.battle ?? m.id, me: m.me, foe: m.foe, side: m.side, level: m.level, looks: m.looks, ...(vs === 'computer' ? { vs } : {}) });
 
   // --- searching ---
 
@@ -63,14 +67,17 @@ export function createTrip({
     ui.search().then(() => { if (sid === mine && (phase === 'searching' || (phase === 'found' && !shown))) stop(); }); // Cancel, back, or a tap beside it
   }
 
-  function search() {
+  /** Into battle (`vs` 'any'), or Fight the AI (`vs` 'computer': no J06, the server finds it at once). */
+  function search({ vs: asked = 'any' } = {}) {
     if (phase !== 'hangar') return;
     phase = 'searching';
     quietFor = null;
+    vs = asked === 'computer' ? 'computer' : 'any';
     host.preload?.();
-    openSearch();
     const mine = token;
-    link.ask('search.start', { vs: 'any' }).then((a) => {
+    if (vs === 'any') openSearch();
+    else later(() => { if (token === mine && phase === 'searching') openSearch(); }, queueMs); // waiting for a place: J06 says so, with Cancel
+    link.ask('search.start', { vs }).then((a) => {
       if (a.ok || token !== mine || phase !== 'searching') return;
       if (a.error === 'offline' || a.error === 'timeout') return; // the link asks again by itself when the connection is back
       toHangar();
@@ -95,6 +102,7 @@ export function createTrip({
   /** Out of a search or a J07 that has not started, without a word. */
   function toHangar() {
     const was = phase;
+    vs = 'any';
     token++;
     phase = 'hangar';
     b = null;
@@ -167,6 +175,7 @@ export function createTrip({
 
   function home() {
     token++;
+    vs = 'any'; // a battle that comes back without a search (another device, J07 after a reload) is not labelled the computer
     b = null;
     phase = 'hangar';
     shown = false;
@@ -260,7 +269,7 @@ export function createTrip({
     lastFound = m;
     if (stopping) { if (phase === 'hangar') store.set({ battle: null }); return; } // ours is being undone
     if (b?.id === m.battle) return; // ours is being undone; or the same battle again (a break, a new connection): the same J07
-    if (phase === 'hangar' || phase === 'searching') follow(m, phase === 'searching');
+    if (phase === 'hangar' || phase === 'searching') follow(m, phase === 'searching' && vs !== 'computer'); // the computer by choice: J07 at once
   }));
   offs.push(link.on('search', (m) => {
     if (stopping) return;

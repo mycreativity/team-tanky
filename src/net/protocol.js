@@ -242,11 +242,15 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 18 (#270): the journey's rewards, unit.buy and the catalog push; nothing here changed.
  * 19 (#242, #246): the repair bay (the repair tuple [phase, k, building, share, upgrade]), the upgraded Mule (tank tuple index 17, the
  * upgradeMule order and its refusal) and the Mantis's intercepts (shell index 12 `aa`, its rockets in the route, the intercept event).
- * 20 (#263; PLACEHOLDER: the number is set when it merges, after the other branches in flight): the Kestrel, a new kind (an old page has no
+ * 20 (#179, #180): the Heron and the Rhino (kinds `howitzer` and `breaker`); a page of 18 or 19 has no KINDS or RULES for them and breaks on
+ * their units.
+ * 21 (#283): the journey is the game and the old start screen is gone; nothing on the wire changed, but every page of before reloads
+ * into the journey (an app with an old bundle updates itself, platform/live_update.js).
+ * 23 (#263; PLACEHOLDER: the number is set when it merges, after the Viper's 22, #262): the Kestrel, a new kind (an old page has no
  * KINDS or RULES row for it), the 'drone' order and its refusal, the `drones` and `racks` fields, a Kestrel's route `drones`, `make` and
  * `aboard`, and the drone events.
  */
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 23;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

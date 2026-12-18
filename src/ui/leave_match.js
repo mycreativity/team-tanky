@@ -2,7 +2,7 @@
 // while this page holds a seat (waiting, playing or on the end screen). A tap opens the question over the battle: "Leave the battle?" with [Stay], the
 // yellow button, first, and [Leave]. Closing the question (a tap beside it, Escape) is [Stay]: the wrong tap costs nothing. [Leave] sends {type: 'leave'}
 // (online_game.js leave; what the server then does is in server/lobby.js `leave`: the leaver loses, the other player wins), and the welcome that
-// answers brings the start screen, or under the journey the hangar, back. A send that failed (offline) says so in the question and it stays; a seat
+// answers brings the hangar back (on the battle page alone, ?journey=0, the page watches the island). A send that failed (offline) says so in the question and it stays; a seat
 // that was already gone when [Leave] was tapped just closes it.
 // The sentence about parts is the journey's (parts exist only there, J08i): `parts` adds it. leaveRowModel and afterLeave are pure (Node tests);
 // createLeaveRow is DOM only.

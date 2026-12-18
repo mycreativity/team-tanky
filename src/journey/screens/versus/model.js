@@ -24,6 +24,8 @@ export const TIPS = Object.freeze({
   artillery: 'A {name} reaches further than any other unit. Park it 100 m behind the front and let it deploy.',
   salvage: 'A {name} builds and mends. Keep it out of the fight and buy a second one early.',
   airdefence: 'A {name} shoots shells and rockets out of the air within {airdefence.radius} m. Deploy it next to what the enemy shells.',
+  howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
+  breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',
 });
 const tipFor = (kind, opts) => (Object.hasOwn(TIPS, kind) ? fill(TIPS[kind].replace('{name}', unitName(kind)), opts) : null);
 
@@ -48,14 +50,17 @@ export const lookOf = (battle, own) => {
   return k === null ? null : battle?.looks?.[k] ?? null;
 };
 
+/** The foe's line on J07 in a battle the player chose against the computer (Fight the AI), in place of the rank. */
+export const COMPUTER = 'The computer';
+
 /**
- * `battle` {id, me, foe, level, side?, looks?}: with `looks` the stickers (and camos) are the battle's, so J07 and the battle agree; `count` the seconds of the countdown left (null: none yet, or over). The middle says VS until the countdown,
+ * `battle` {id, me, foe, level, side?, looks?, vs?}: with `looks` the stickers (and camos) are the battle's, so J07 and the battle agree; `count` the seconds of the countdown left (null: none yet, or over). The middle says VS until the countdown,
  * then 3, 2, 1.
  */
 export function view({ battle, player = null, count = null }) {
   return {
     me: side(battle?.me ?? player, true, lookOf(battle, true)),
-    foe: side(battle?.foe, false, lookOf(battle, false)),
+    foe: { ...side(battle?.foe, false, lookOf(battle, false)), ...(battle?.vs === 'computer' ? { rank: COMPUTER } : {}) }, // Fight the AI: the player chose it, so J07 says so (#283)
     line: battleLine(battle?.level).toUpperCase(),
     middle: count === null || count <= 0 ? 'VS' : String(Math.min(3, count)),
     counting: count !== null && count > 0,

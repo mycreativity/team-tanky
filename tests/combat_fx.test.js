@@ -587,3 +587,43 @@ test('#257 emitScrape: a pushed wreck stirs up a little dust low on the ground a
   const few = emitScrape(phone, 0, 0, 2.9, 0, rand);
   assert.ok(few >= 1 && few < n);
 });
+
+// ---- #179, #180: the Heron's and the Rhino's shots look apart from the Beetle's and the Bison's
+test('#179 a Heron shot: a flash bigger than a cannon\'s, smoke out to both sides of the muzzle brake, not the Beetle\'s puff; cheaper on a phone', async () => {
+  const { emitShotEvent, HOWITZER_SHOT } = await import('../src/render/combat_fx.js');
+  const fx = createFx(), e = shotEvent(5, { lob: true, arc: 24 }); // its shells are lobs too (kinds.js indirect)
+  emitShotEvent(fx, e, 'howitzer', null, flat, mulberry32(4));
+  const cannon = createFx();
+  emitShot(cannon, 10, 3, 20, 1, 0, false, 0, mulberry32(4));
+  const g = fx.glow, l = g.lanes.flash;
+  assert.ok(g.size[l.start] > cannon.glow.size[cannon.glow.lanes.flash.start] * 1.4, 'a large flash');
+  const p = fx.matte, m = p.lanes.muzzle;
+  const jets = []; for (let i = m.start; i < m.start + m.size; i++) if (p.kind[i] >= 0) jets.push(p.vz[i]);
+  assert.equal(jets.length, HOWITZER_SHOT.jets);
+  assert.ok(jets.some((v) => v > 2) && jets.some((v) => v < -2), 'thrown out to the left and the right of the barrel (it fires along +x)');
+  const phone = createFx({ scale: FX_PRESET.low.scale });
+  setThin(phone, viewThin(40, FX_PRESET.low.thinFloor));
+  const n = (f) => lanePuffs(f, 'matte', 'muzzle') + lanePuffs(f, 'matte', 'puff');
+  emitShotEvent(phone, e, 'howitzer', null, flat, mulberry32(4));
+  assert.ok(n(phone) >= 3 && n(phone) < n(fx), `${n(phone)} puffs on a zoomed-in phone against ${n(fx)}`);
+});
+
+test('#179 a Heron shell lands in a tall column of earth: thrown higher than the Beetle\'s, little fire', () => {
+  assert.ok(COLUMN.howitzer, 'a column');
+  const top = (type) => Math.max(...BLASTS[type].filter(([k]) => k === 'earth').map((p) => p[4]));
+  assert.ok(top('howitzer') > top('lob') * 1.5, 'its earth is thrown much higher');
+  assert.ok(countOf('howitzer', 'fire') <= 2, 'a flash, not a fireball');
+});
+
+test('#180 a Rhino shot: a bright flash and a ball of grey smoke; on a building twice a Bison\'s hit in dust and chunks', async () => {
+  const { emitShotEvent, BREAKER_SHOT, BREACH_SCALE } = await import('../src/render/combat_fx.js');
+  const rhino = createFx(), bison = createFx();
+  emitShotEvent(rhino, shotEvent(5), 'breaker', null, flat, mulberry32(3));
+  emitShotEvent(bison, shotEvent(5), 'heavy', null, flat, mulberry32(3));
+  assert.ok(rhino.glow.size[rhino.glow.lanes.flash.start] > bison.glow.size[bison.glow.lanes.flash.start] * 1.2, 'brighter, bigger flash');
+  assert.equal(lanePuffs(rhino, 'matte', 'puff'), BREAKER_SHOT.puffs, 'a ball of smoke');
+  assert.ok(lanePuffs(rhino, 'matte', 'puff') > lanePuffs(bison, 'matte', 'puff') * 2);
+  assert.equal(BREACH_SCALE, 2);
+  const chunks = (type) => countOf(type, 'dirt') + countOf(type, 'metal'), dust = (type) => countOf(type, 'dust') + countOf(type, 'haze');
+  assert.ok(chunks('breach') > chunks('tank') && dust('breach') > dust('tank'), 'more dust and chunks than the Bison\'s hit, before its size');
+});

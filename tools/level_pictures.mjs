@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { LEVELS } from '../src/net/levels.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const PICTURE_SIZE = [640, 360]; // CSS px at scale 1: twice the largest card (style.css .island-card)
+export const PICTURE_SIZE = [640, 360]; // CSS px at scale 1: twice the old start screen's island card (gone with #283; levels.js levelPicture)
 
 // Runs in the page after ready: hide everything but the island, draw once more, wait two frames.
 const HIDE = `(async () => {

@@ -1,11 +1,12 @@
 // Entry point: loads a level folder (levels/<name>/, built by tools/blender) and shows it with
 // a camera you can pan (drag) and zoom (pinch or wheel).
 //
-// Without ?sandbox the page is the online duel (net/online_game.js): the island loads behind a
-// [Play] card, the game server (server/main.js, WebSocket /ws on the page's own host) seats the
-// first two players and runs the match, and this page draws its snapshots and sends the orders.
-// The camera starts at the player's own base; there is no side switch. A third visitor sees
-// "On air" and can look around the island.
+// Without ?sandbox the page is the online duel (net/online_game.js): the game server (server/main.js,
+// WebSocket /ws on the page's own host) runs the match, and this page draws its snapshots and sends
+// the orders. The player journey (src/journey, #266) imports it for a battle and lends it `tankyHost`;
+// since #283 there is no start screen of its own: index.html opens it directly only for the tool
+// pages below and for ?journey=0, a page that watches the island (?bot=now: a seat against the
+// computer). The camera starts at the player's own base; there is no side switch.
 //
 // Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
 // the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest
@@ -110,7 +111,6 @@ import { raycastLevel, sampleHeight } from './world/level.js';
 import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
-import { createDrift, driftPath, driftStops } from './render/drift.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { viewYaw } from './render/view_yaw.js';
 import { FIELD_OVERHANG } from './render/camera_math.js';
@@ -219,8 +219,6 @@ const AUTO_WARMUP_MS = 2000; // more after the adaptive warm-up before the autom
 const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after the first frame (shader compiles)
 const HIT_RADIUS_PX = 28; // a tap this close to a tank's projected centre hits it
 const DOUBLE_TAP_MS = 350;
-const START_GLIDE_S = 1.6; // seconds of the camera's glide from the start screen's drift to the own base (task 13)
-const PICTURES_WAIT_MS = 3000; // the first frame waits at most this long for the island cards' pictures
 const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's tanks at this width
 
 const params = new URLSearchParams(location.search);
@@ -457,7 +455,7 @@ async function main() {
     fadePhrases: (seconds) => audio.fadePhrases(seconds),
     has: (sound) => audio.has(sound), // a cue asked before its file is decoded plays when it is (the first click)
   });
-  // First-match hints (ui/hints_view.js) and the How to play card (ui/how_to_play.js, opened from the sheet and the Play card).
+  // First-match hints (ui/hints_view.js) and the How to play card (ui/how_to_play.js, opened from the sheet; in the journey from its settings).
   const hintsView = createHintsView({ getSetting, onSettingChange });
   const hints = hintsView.model;
   const howToPlay = createHowToPlay();
@@ -568,10 +566,7 @@ async function main() {
       audio,
       cues,
       hints,
-      onHowToPlay: () => howToPlay.open(),
-      onSettings: () => sheet.open(), // the start screen's quiet Settings link (the sheet is made further down)
       inView: alertInView, // #280: an attack alert is for what is out of view
-      glide: (x, z, width) => glideTo(x, z, width), // the match begins: from the start screen to the base (task 13)
       requestRender: () => requestRender(),
       turnView: (side) => turnView(side), // the seat is known, or gone: from behind that side's start (#226)
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
@@ -669,37 +664,16 @@ async function main() {
   const pointersDown = new Set();
   let wheelUntil = 0;
   // A tap on an edge marker glides the camera there (ui/awareness.js glideAt); a pan or a zoom stops it.
-  // With a `width` (the match beginning, task 13) the view width eases with it, along the same curve.
   const glide = { on: false, x0: 0, z0: 0, x1: 0, z1: 0, w0: 0, w1: null, t0: 0, dur: GLIDE_S }, glideAtOut = { x: 0, z: 0 };
   function glideTo(x, z, width = null, dur = null) {
-    drift.stop();
     Object.assign(glide, {
       on: true, x0: rig.focus.x, z0: rig.focus.z, x1: x, z1: z, w0: rig.viewWidth, w1: width, t0: performance.now() / 1000,
-      dur: dur ?? (width === null ? GLIDE_S : START_GLIDE_S),
+      dur: dur ?? GLIDE_S,
     });
     requestRender();
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  // The start screen's drift (render/drift.js, task 13): while the start screen is up the camera
-  // moves slowly along a loop over the island, every frame drawn (so the frame-rate line and the
-  // adaptive resolution see those frames and lower the cost when 30 fps is missed). It stops the
-  // moment the map is touched (a pointer or the wheel on the canvas, not a tap on the cards) and
-  // starts again only when the start screen comes back after a match. Not with ?view (the camera
-  // stays where it was put: screenshots, the debug panel's reloads) nor with reduced motion. A
-  // hidden page draws no frames, and the drift's clock moves at most MAX_DT a frame, so it comes
-  // back where it was.
-  const drift = createDrift(driftPath(driftStops(
-    { minX: level.minX, minZ: level.minZ, width: level.width, depth: level.depth, bases: level.bases }, zoom,
-  )));
-  const driftAllowed = !sandbox && !params.has('view') && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let driftTouched = false; // the map was touched while this start screen was up
-  let driftAt = 0; // rAF time of the last drift frame (0: none yet)
-  const driftPose = { x: 0, z: 0, w: 0 };
-  const stopDrift = () => { if (play?.startScreen) driftTouched = true; drift.stop(); };
-  // The start screen's key art (ui/play_overlay.js START_BACKDROP, #108) covers the whole island: while it is up
-  // (<html data-start="art">) the camera does not drift and the sea asks for no frames; a frame on request still draws.
-  const artCovers = () => document.documentElement.dataset.start === 'art';
-  const continuous = () => panelOpen || drift.on || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
+  const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   // Weak GPU (preset 'auto' only): a sustained low rate steps the textures layer down. The layer is read when the
@@ -754,7 +728,7 @@ async function main() {
 
   let pending = false;
   let seaTimer = 0;
-  let firstFrameOk = false; // no frame (the loading screen fades out at the first) until the start screen's pictures and faces are ready (below)
+  let firstFrameOk = false; // no frame (the loading screen fades out at the first) until everything above is set up (below)
   function requestRender() {
     if (pending || !firstFrameOk || host?.parked) return;
     pending = true;
@@ -790,17 +764,6 @@ async function main() {
       if (glide.w1 !== null) { // the same ease-out as glideAt, for the width
         const k = glide.dur > 0 ? Math.min(1, Math.max(0, (t - glide.t0) / glide.dur)) : 1;
         rig.viewWidth = glide.w0 + (glide.w1 - glide.w0) * (1 - (1 - k) ** 3);
-      }
-    }
-    if (driftAllowed) {
-      const wanted = !!play?.startScreen && !artCovers() && !driftTouched && !glide.on;
-      if (!play?.startScreen) driftTouched = false; // a later start screen drifts again
-      if (wanted && !drift.on) { drift.start({ x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth }); driftAt = 0; }
-      else if (!wanted && drift.on) drift.stop();
-      if (drift.on) {
-        drift.advance(driftAt ? (time - driftAt) / 1000 : 0, driftPose);
-        driftAt = time;
-        rig.focus.x = driftPose.x; rig.focus.z = driftPose.z; rig.viewWidth = driftPose.w;
       }
     }
     rig.update();
@@ -841,7 +804,7 @@ async function main() {
     if (drawnContinuously) {
       chainAt = time;
       requestRender(); // keep drawing every frame while rendering continuously (the frame cap above may skip some)
-    } else if (!seaTimer && !artCovers() && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
+    } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
       // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
       // (not continuous(): these frames feed no adaptive-resolution samples).
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
@@ -1037,11 +1000,11 @@ async function main() {
     marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
   }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
-  canvas.addEventListener('pointerdown', (e) => { stopDrift(); pointersDown.add(e.pointerId); requestRender(); });
+  canvas.addEventListener('pointerdown', (e) => { pointersDown.add(e.pointerId); requestRender(); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(type, (e) => pointersDown.delete(e.pointerId));
   }
-  canvas.addEventListener('wheel', () => { stopDrift(); wheelUntil = performance.now() + WHEEL_HOLD_MS; requestRender(); }, { passive: true });
+  canvas.addEventListener('wheel', () => { wheelUntil = performance.now() + WHEEL_HOLD_MS; requestRender(); }, { passive: true });
 
   // The debug panel's tank line: the first selected tank's speed, the grade along its heading
   // and the uphill factor that gives (drive.js, polish task 18), and whether it sees its target.
@@ -1064,37 +1027,31 @@ async function main() {
       panel = createDebugPanel({
         quality, preset: preset.name, presetSource: preset.source, grid,
         onGrid: setGrid, onQuality: reloadWithQuality, onPreset: reloadWithPreset, onClose: () => setPanel(false),
-        journey: host ? 'on' : 'off', onJourney: reloadWithJourney,
       });
     }
     panelOpen = on;
     if (panel) panel.element.hidden = !on;
     requestRender();
   };
-  function reloadWithJourney(to) { // the switch in index.html reads it
-    const url = new URL(location.href);
-    url.searchParams.set('journey', to === 'on' ? '1' : '0');
-    location.replace(url);
-  }
   // The menu button (top left) opens the settings sheet (ui/settings_sheet.js).
   const sheet = createSettingsSheet({
     settings: { getSetting, setSetting, onSettingChange }, preset,
     onPreset: reloadWithPreset, onDeveloper: () => setPanel(!panelOpen), developerOpen: () => panelOpen,
     developer: developerVisible(params), // J08h: only in a test build
   });
-  // [Leave match] (task 13, #176) in the sheet's footer, in every mode, with a confirmation; back to the start screen.
+  // [Leave match] (task 13, #176) in the sheet's footer, in every mode, with a confirmation; back to the hangar (the journey).
   // Online: while this page holds a seat. Sandbox (also ?vsbot): always (the match runs in this page); leaving
   // loads the normal start page, the same path without ?sandbox / ?vsbot / ?level (replace: Back does not return to the match).
   const leaveSource = sandbox
     ? { seated: () => true, leave: () => { location.replace(new URL('.', location.href).pathname); return 'sent'; } }
     : play?.leave ? { seated: () => play.seated, leave: () => play.leave() } : null;
   let leaveApi = null, lostApi = null; // for back in a battle (below)
-  if (!sandbox && play?.onLobbyChange) { // J08j: a lost connection in a running battle. The journey's hangar, else the start screen (it comes back by itself with the connection).
+  if (!sandbox && play?.onLobbyChange) { // J08j: a lost connection in a running battle. The journey's hangar; without the journey the page watches until the next welcome.
     const lost = lostApi = createLostConnection({
       hangar: !!host,
       toHangar: () => {
         if (host?.toHangar) { host.toHangar(); return; }
-        play.goAway(); // the start screen, kept until the next welcome puts the battle back
+        play.goAway(); // without the journey: watching, until the next welcome puts the battle back
       },
     });
     play.onLobbyChange(() => {
@@ -1184,9 +1141,6 @@ async function main() {
       // the match moments (ui/moments.js): moments.state the model's last {banner, line, seq}; the opening banner,
       // turn lines and end card come from the match itself (sandbox: tanky.sandbox.rematch / place / skip / setSide)
       moments: { get state() { return play.hud?.moments ?? null; }, alert: (x, z, o) => { play.hud?.alert(x, z, o); requestRender(); } },
-      // the start screen (task 13): lobby.show({state: 'waiting', side: 0, ...}) sets the overlay to any lobby state;
-      // drift: the camera drift ({on}); lobby.stopDrift() as a touch would
-      lobby: { show: (over) => { play.showState?.(over); requestRender(); }, drift, stopDrift, get startScreen() { return !!play?.startScreen; } },
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
       soundscape, // soundscape.levels (sea, wind, bed), soundscape.slots.slots (the engine voices)
       // Test hook: n synthetic frame times through the same path as real continuous frames.
@@ -1195,7 +1149,7 @@ async function main() {
   }
   // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled now behind the loading
   // screen (nothing is drawn): the hidden effects, the terrain's placement variants, and the lit programs with
-  // the movers' shadow on as in a match (the online start screen has no tanks yet, so it is off until the first).
+  // the movers' shadow on as in a match (the online page has no tanks before its match, so it is off until the first).
   rig.update();
   const mover = stage.mover;
   let prewarm = null;
@@ -1212,14 +1166,6 @@ async function main() {
     }
   }
   if (debug) window.tanky.prewarm = prewarm; // {ms, programs}
-  // The start screen's island pictures are decoded before the first frame (the loading screen fades out
-  // at it): no card that fills in afterwards. A slow or missing picture waits at most PICTURES_WAIT_MS.
-  // The start screen's late face (the match length in Chivo Mono) too:
-  // without them the cards would show a fallback face first and then swap.
-  if (play?.pictures) {
-    const fonts = document.fonts ? ['600 12px "Chivo Mono"'].map((f) => document.fonts.load(f).catch(() => {})) : [];
-    await Promise.race([Promise.all([play.pictures(), ...fonts]), new Promise((r) => setTimeout(r, PICTURES_WAIT_MS))]);
-  }
   firstFrameOk = true;
   requestRender();
   return host && {

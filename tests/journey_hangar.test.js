@@ -121,7 +121,10 @@ test('settings: Fight the AI needs the server', () => {
   assert.equal(rowsOf('Game', env({ offline: true })).find((r) => r.id === 'ai').disabled, true);
 });
 
-test('settings: the way back to the old game is in the Game tab', () => assert.ok(ids('Game', env()).includes('oldGame')));
+test('settings: the battle page alone is a Developer row, only on a test page (?debug)', () => {
+  assert.ok(!ids('Game', env()).includes('oldGame'), 'not for players (#283)');
+  assert.ok(ids('Game', env({ developer: true })).includes('oldGame'));
+});
 
 test('settings: the version line and the addresses', () => {
   assert.equal(versionLine('5f062f3f1e2d3c4b\n'), 'Version 5f062f3');

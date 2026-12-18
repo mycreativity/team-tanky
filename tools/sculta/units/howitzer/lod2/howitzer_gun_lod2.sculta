@@ -1,0 +1,5 @@
+# The Heron (id howitzer, #179), medium: the node gun.
+p3_cradle = box(1.32, 0.72, 0.65, at=(0.06, 0, 2.42)) | mat("p3_army2", color=(0.35, 0.39, 0.29))
+p3_trunnion = cyl(0.34, 0.94, segs=8, axis="y", at=(-0.2, 0, 2.42)) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p3_collar = cyl(0.33, 0.56, segs=9, axis="x", at=(0.96, 0, 2.42)) | smooth(50) | mat("p3_army", color=(0.27, 0.33, 0.23))
+p5_buffers = [box(0.95, 0.16, 0.16, at=(0.98, y, z)) for (y, z) in [(-0.2, 2.13), (0.2, 2.13), (0, 2.82)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

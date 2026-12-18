@@ -34,14 +34,17 @@
    the slices tools/images/journey_assets.py prints, out of a file 216 high. */
 .plate-art i { position: absolute; inset: 0; border-style: solid; --l: 192; --r: 193; --file: url("../../../assets/ui/journey/plate-steel-s.webp");
   --bolts: url("../../../assets/ui/journey/plate-steel-bolts.webp"); --face: url("../../../assets/ui/journey/plate-steel-face.webp");
-  border-width: 0 calc(var(--r) / 216 * 100cqh) 0 calc(var(--l) / 216 * 100cqh); border-image: var(--file) 0 var(--r) 0 var(--l) fill stretch; }
+  border-width: 0 calc(var(--r) / 216 * 100cqh) 0 calc(var(--l) / 216 * 100cqh); border-image: var(--file) 0 var(--r) 0 var(--l) fill stretch;
+  /* Without its picture (no server, #283) the plate is a dark block, not the words' colour: border-color shows only when the border image
+     fails; the middle's fill lies under the picture's middle, which is opaque but for its outer 2 % (the ends carry the cut corners). */
+  border-color: var(--plate-fallback, var(--j-tile-foot)); background: linear-gradient(var(--plate-fallback, var(--j-tile-foot)), var(--plate-fallback, var(--j-tile-foot))) center / 100% 96% no-repeat padding-box; }
 .plate-art i::before { content: ""; position: absolute; inset: 0; background: var(--face) center / auto 100% no-repeat;
   -webkit-mask-image: linear-gradient(90deg, transparent, var(--j-ink) 14cqh, var(--j-ink) calc(100% - 14cqh), transparent); mask-image: linear-gradient(90deg, transparent, var(--j-ink) 14cqh, var(--j-ink) calc(100% - 14cqh), transparent); }
 .plate-art i::after { content: ""; position: absolute; inset: 0; background: var(--bolts) center / auto 100% space; } /* whole bolts, spread evenly, never stretched */
 @container (aspect-ratio < 1.94) { .plate-art i::after { display: none; } } /* no room for a whole bolt */
 @container (aspect-ratio >= 2.38) { .plate-art i { --r: 295; --file: url("../../../assets/ui/journey/plate-steel-m.webp"); } }
 @container (aspect-ratio >= 2.87) { .plate-art i { --l: 295; --r: 295; --file: url("../../../assets/ui/journey/plate-steel-l.webp"); } }
-.plate-yellow .plate-art i { --l: 193; --r: 194; --file: url("../../../assets/ui/journey/plate-yellow-s.webp"); --bolts: url("../../../assets/ui/journey/plate-yellow-bolts.webp"); --face: url("../../../assets/ui/journey/plate-yellow-face.webp"); }
+.plate-yellow .plate-art i { --plate-fallback: var(--accent); --l: 193; --r: 194; --file: url("../../../assets/ui/journey/plate-yellow-s.webp"); --bolts: url("../../../assets/ui/journey/plate-yellow-bolts.webp"); --face: url("../../../assets/ui/journey/plate-yellow-face.webp"); }
 @container (aspect-ratio >= 2.6) { .plate-yellow .plate-art i { --l: 266; --r: 266; --file: url("../../../assets/ui/journey/plate-yellow-l.webp"); } }
 .plate-gunmetal { width: 88px; height: 72px; min-width: 0; }
 .plate-gunmetal .plate-art { background: url("../../../assets/ui/journey/plate-gunmetal.webp") center / 100% 100%; }

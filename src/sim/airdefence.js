@@ -6,7 +6,7 @@
 // (kinds.js `deploys`, deploy.js). Packed it does nothing. Deployed it guards its circle: the ground within RULES.airdefence.radius metres of it.
 //
 // What it shoots at (interceptable): a shell that flies an arc (`arc` above 0): the Scorpion's rockets (`arty`), the Hornet turret's and the HQ
-// launcher's rockets, the Beetle's shells (`lob`). Never the straight shots of guns and machine guns, never an own side's. Only a shell that would
+// launcher's rockets, the Beetle's and the Heron's shells (`lob`). Never the straight shots of guns and machine guns, never an own side's. Only a shell that would
 // land inside its circle, and only where it is still in the air over the circle (its rockets reach no further). The first choice is the most
 // damaging: a Scorpion rocket, then a Hornet's or the HQ's, then a Beetle's; on a tie the one that lands first, then the lowest id.
 //

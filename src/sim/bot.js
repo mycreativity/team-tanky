@@ -98,7 +98,8 @@
 //   - Counter: an enemy Scorpion it sees (a volley reveals one for RULES.artillery.revealTime s) gets an attack order from its
 //     ARTY_HUNT nearest fighting units within ARTY_HUNT_R m that have no enemy in range.
 // `artillery: false` (createBot option; tools/balance.mjs --bots --no-artillery) masks buy_scorpion and fire_volley and the level-2
-// upgrade (nothing else needs level 2) and leaves artyGuard and artyStep out. The scouts only tour (the old spotter in front of the enemy HQ
+// upgrade (nothing else needs level 2) and leaves artyGuard and artyStep out. `heronRhino: false` (tools/balance.mjs --bots
+// --no-heron-rhino) leaves ruleBuy out, so it never buys a Heron or a Rhino (issue #179, #180: the with-and-without duels). The scouts only tour (the old spotter in front of the enemy HQ
 // served the range of 1000 m; the Scorpion now sees what its front sees).
 // The Beetle (issue #139, schema version 3; kinds.js `indirect`): the model buys it (buy_mortar); bot.js drives it (beetleStep), and it
 // is no combat tank here (no muster slot, strike, focus or defence order, not in the `combat` / `fighting` / `foeGuns` facts): it fires
@@ -112,6 +113,20 @@
 // fires at it from there, instead of driving into its reach on a strike or a chase (an attack order on a building ends at ATTACK_RING,
 // 0.8 of the range: inside the Badger's). The band is narrowed by the height bonus of both guns (no hold where none is left), and it
 // never holds where a seen Hornet or the enemy HQ's launcher reaches (as the Beetle's siege). A focus-fire order on a unit comes first.
+// The Heron (issue #179; kinds.js `indirect`) and the Rhino (issue #180): the trained model has no action for them (that comes with #251), so
+// hand-written rules buy and drive them (wiki Spec-2026-12-17-heron-and-rhino-design, "The computer opponent"), without a draw of `rng`:
+//   - buying (ruleBuy, in the macro tick when the model chose no posture): a Heron when its side has seen HERON_TURRETS enemy turrets, or
+//     HERON_HEAVIES enemy Bisons or Rhinos, and owns a Hare to spot for it; one at a time. A Rhino from RHINO_AT s on, with RHINO_ESCORT other
+//     fighting units, once its Tank Works is at level 2 (the Tank Works' upgrade comes with #249: until then the rule never fires): with RHINO_SAVE
+//     in hand it saves (the model's unit buys become waits, buildings go on) until it can pay the Rhino, since it otherwise spends all it earns.
+//   - the Heron is no combat tank (as the Beetle): beetleStep drives it with its own numbers (HERON): away from an enemy within
+//     its minRange + BEETLE_FLEE m (40 m), else HERON_SIEGE m from a seen enemy turret or the strike's building, behind its own unit nearest to it,
+//     outside a seen Hornet's or the HQ launcher's reach, else behind the muster. It fires by itself at what its side sees.
+//   - the Rhino is a combat tank, but on a strike it waits until RHINO_ESCORT other units strike with it, goes for the nearest seen enemy turret
+//     first, then the strike's building, and only once one of its escort is nearer to that than itself (it drives behind). Through a field of
+//     wrecks it may lead (heavyFirst: it pushes them all aside, #257).
+//   - against them: an enemy Heron in sight (a shot reveals it for its revealTime) is hunted by HERON_HUNT of the nearest fast units (Hare,
+//     Jackal) with nothing in range; an enemy Rhino in range comes first for focus fire.
 // The repair bay and the Mule upgrade (issue #242): bot_base.js builds a bay after the Tank Works and its Plant, and before the first turret sends a Mule
 // there for the upgrade. A hurt tank is sent for repair only while a finished bay of its side has power.
 // The Mantis (issue #246, airdefence.js) has no action in the model: these rules buy and drive it (aaStep, each think). Arcing enemy shells and rockets
@@ -173,6 +188,7 @@ const FORCE = [2, 6], FORCE_AT = [240, 450]; // fighting units it strikes with b
 const forceAt = (now) => Math.round(FORCE[0] + (FORCE[1] - FORCE[0]) * Math.max(0, Math.min(1, (now - FORCE_AT[0]) / (FORCE_AT[1] - FORCE_AT[0]))));
 const STRIKE_LEFT = 2; // a strike ends with fewer of its units left
 const SPARE = 150000; // money it does not leave idle (spareBuy)
+const BUY_ACTIONS = new Set(Object.keys(BUY_KIND).filter((a) => BUY_KIND[a] !== 'salvage').map((a) => ACTION[a])); // the model's unit buys but the Mule's (saving for a Rhino)
 const BUY_OF = Object.fromEntries(Object.entries(BUY_KIND).map(([a, k]) => [k, ACTION[a]])); // unit kind -> its buy action (issue #271: spareBuy within a loadout)
 const FLANK_SHARE = 0.67, FLANK_OFF = 0.33; // share of its strikes that go round the middle, and how far beside it (of the metres between the start points)
 const BISON_EVERY = 3; // Lynxes for each Bison it buys with idle money
@@ -182,7 +198,7 @@ const MAX_ORDERS = 3; // orders one think returns at most
 const SLOT_R = 5.5; // metres from the muster centre to a holder's slot
 const MUSTER_AHEAD = 40; // metres from the own base towards the island centre to the muster point
 const RETREAT_AHEAD = 45; // metres from the own base towards the muster point to the retreat point
-export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35 }; // health share below which a tank pulls back
+export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35, breaker: 0.25 }; // health share below which a tank pulls back
 const NOTICE = 0.65; // chance per think of noticing that a tank should pull back
 const FOCUS_SLOPPY = 0.2; // chance of picking another enemy in range than the weakest
 const SKIP = 0.08; // chance per think of skipping a non-urgent decision
@@ -236,6 +252,12 @@ const BEHIND_MUSTER = 12; // metres behind the muster (towards the own HQ) a Bee
 const BEETLE_SPREAD = 6; // metres between the hold points of two Beetles
 const BEETLE_SLACK = 8; // metres a Beetle may be off its hold point before it is sent again
 const BEETLE_RESEND = 3; // seconds between two hold orders to the same Beetle
+// The Heron and the Rhino (#179, #180; see the header).
+const HERON = { kind: 'howitzer', siege: [70, 90], clear: 60, escort: false }; // beetleStep's numbers for the Heron: metres from its target, from an enemy it flees, no Mule escort
+const BEETLE = { kind: 'mortar', siege: BEETLE_SIEGE, clear: BEETLE_CLEAR, escort: true };
+const HERON_TURRETS = 2, HERON_HEAVIES = 3; // seen enemy turrets, or known enemy Bisons and Rhinos, that make it buy a Heron
+const HERON_HUNT = 2, HERON_HUNT_R = 120; // fast units sent at a seen enemy Heron, and from how far
+const RHINO_AT = 480, RHINO_SAVE = 200000, RHINO_ESCORT = 4; // from minute 8, with four other fighting units, it starts saving with 200K in hand
 const LYNX_HOLD = [46, 47]; // metres from a seen enemy Badger's footprint a Lynx holds (issue #140: its range 48, the Badger's 45)
 const LYNX_ENGAGE = 60; // metres from a seen Badger's footprint within which a fighting Lynx holds against it (about its vision)
 const LYNX_RESEND = 3; // seconds between two hold moves to the same Lynx
@@ -253,10 +275,11 @@ const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half 
  * `model` is the macro model (bot_brain.js botModel(); null plays the fallback); `policy({obs, mask, facts})` -> action index
  * replaces the model (tools/ai/record.mjs plugs the teacher in).
  */
-export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true, airDefence = true } = {}) {
+export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true, airDefence = true, heronRhino = true } = {}) {
   const rng = mulberry32(seed);
   const macroRng = mulberry32((seed ^ 0x9e3779b9) >>> 0); // the macro draws: their own stream, so micro draws never shift them
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
+  let savingRhino = false; // issue #180: saving for a Rhino (rhinoWanted), the model's unit buys wait
   let via = null; // the point {x, z} beside the straight road this strike drives through first, or null
   let macroAt = null, lastMacroAt = -Infinity, wsHurtAt = -Infinity; // the next macro tick, the previous one, the last hit on its Workshop
   const toured = new Set(); // scouts sent on their tour (scout)
@@ -387,7 +410,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     bad = bad.filter((b) => b.until > now);
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !t.repair && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet; one on its way to the repair door is left alone
-    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar'); // the Beetle: beetleStep
+    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar' && t.kind !== 'howitzer'); // the Beetle and the Heron: beetleStep
     const scouts = mine.filter((t) => t.kind === 'buggy' && ![...kestrel.guards.values()].some((g) => g.hare === t.id)); // a Hare guarding a Mule (bot_kestrel.js) tours no more
     const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out or in the repair bay
     if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
@@ -414,7 +437,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (seenNow.some((e) => distTo(e, home) <= THREAT_R)) threatAt = now;
     const ws = (match.structures).find((k) => k.side === side && k.kind === 'workshop' && !k.ruin) ?? null; // finished or rising
     if (ws) wsHadAt = now; // a Workshop stands (or rises): a later loss starts the capped hold
-    const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar').length; // as `combat`: no scouts, no Beetles
+    const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer').length; // as `combat`: no scouts, no Beetles, no Herons
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
     // Hits on its HQ or Workshop since the last think (facts for the policy; defend_base answers them).
@@ -428,6 +451,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (toured.has(t.id)) scoutStep(match, t, seenNow, now); }
     beetleStep(match, mine, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
+    beetleStep(match, mine, seenNow, now, true, HERON); // issue #179: the Heron the same way, with its own numbers
 
     const used = new Set(); // tanks with an order this think
     const fighting = combat.filter((t) => mem.get(t.id).role !== 'retreat');
@@ -473,13 +497,17 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         if (canMake(f, 'light') && allows(f.loadout, 'light')) a = mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
         else if (f.loadout && !allows(f.loadout, 'light')) { const o = openingBuy(f); if (o !== null) a = mask[o] ? o : ACTION.wait; } // issue #271: no Jackal in the loadout
       }
+      savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
+      if (savingRhino && BUY_ACTIONS.has(a)) a = ACTION.wait; // issue #180: save for the Rhino
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
-      lastAction = ACTIONS[a];
-      const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
+      const rule = !policy && heronRhino && !postures.includes(a) ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
+      lastAction = rule ? `buy_${rule}` : ACTIONS[a];
+      const o = rule ? { type: 'buy', kind: rule, why: 'buy-rule' } : act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
       spent += o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(ws?.level ?? 1) : 0;
     }
-    if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); } // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
+    if (artillery) { artyGuard(match, { mine, seenNow, fighting, used, now }); artyStep(match, { mine, seenNow, fighting, now }); }
+    heronHunt(match, { mine, seenNow, used }); // issue #179: fast units go for an enemy Heron that showed itself // story 01: the Scorpion's safety, the hunt for the enemy's, and its place at the front (issue #231)
     // Repair: a tank that pulled back or holds near home, below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
     const bayWorks = baysOf(match, side).some((s) => s.powered); // issue #242: only a repair bay with power mends
@@ -497,7 +525,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (candidates.length) {
       // Enemies in sight of one of its tanks in range first, then the weakest.
       const hidden = new Map(candidates.map((e) => [e.id, fighting.some((t) => inRange(t, e) && canSee(match.level, t, e, match.wrecks, sightBoxes(match))) ? 0 : 1]));
-      candidates.sort((a, b) => hidden.get(a.id) - hidden.get(b.id) || a.share - b.share || a.id - b.id);
+      const rhino = (e) => (e.kind === 'breaker' ? 0 : 1); // issue #180: an enemy Rhino in range first
+      candidates.sort((a, b) => rhino(a) - rhino(b) || hidden.get(a.id) - hidden.get(b.id) || a.share - b.share || a.id - b.id);
       const pick = candidates.length > 1 && rng() < FOCUS_SLOPPY ? candidates[1 + Math.floor(rng() * (candidates.length - 1))] : candidates[0];
       const ids = fighting.filter((t) => !used.has(t.id) && t.target !== pick.id && inRange(t, pick)
         && !(mem.get(t.id).role === 'hold' && t.path && distTo(t, geo.site) > geo.site.r)) // a holder on its way keeps going
@@ -565,6 +594,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         if (p) { orders.push({ type: 'move', ids: beside, x: round(p.x), z: round(p.z), why: 'flank', kind: 'strike' }); for (const id of beside) used.add(id); }
         else via = null;
       }
+      rhinoBehind(match, ids, fighting, used);
       if (ids.length) heavyFirst(match, ids, fighting, now);
       if (ids.length) {
         const p = strikeTarget === null ? usable(match, match.tanks.find((t) => t.id === ids[0]), foeHq, SEARCH_R) ?? usable(match, match.tanks.find((t) => t.id === ids[0]), jitter(foeHq, SEARCH_R), SEARCH_R) : null; // not found yet: to where it should be, or near there when that was refused
@@ -623,6 +653,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
     }
     beetleStep(match, mine, seenNow, now, false); // issue #139: escort, siege or hold, only with orders to spare (never before a fight's)
+    beetleStep(match, mine, seenNow, now, false, HERON); // issue #179
     return orders.splice(0, MAX_ORDERS);
   }
 
@@ -902,7 +933,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     for (const e of known) foeKinds[e.kind] = (foeKinds[e.kind] ?? 0) + 1;
     let hp = 0, foeHp = 0, turrets = 0, foeBuildingsSeen = 0, foeWsSeen = false, foeBadgerSeen = false;
     for (const t of combat) hp += t.hp;
-    for (const e of known) if (e.kind !== 'buggy' && e.kind !== 'mortar') foeHp += e.hp; // scouts are no fighting force; Beetles as `combat`
+    for (const e of known) if (e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer') foeHp += e.hp; // scouts are no fighting force; Beetles as `combat`
     for (const k of match.structures) {
       if (k.ruin) continue;
       if (k.side === side && STRUCTURES[k.kind]?.group === 'turret') turrets++;
@@ -967,6 +998,68 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     return null;
   }
 
+  /**
+   * The Heron or the Rhino the rules buy now (issues #179, #180; see the header), or null. Only what a player knows: its own units, money and
+   * buildings, the enemy turrets it has seen, the enemy units it remembers. No draw of `rng`.
+   */
+  function ruleBuy(match, f, combat, now) {
+    if (f.pending > 0 || f.live + f.pending >= RULES.unitCap) return null; // one unit in the queue at a time, as the model's buys (maskOf)
+    const can = (k) => allows(f.loadout, k) && ownedCount(match, side, k) < (KINDS[k].max ?? Infinity) && f.money - f.owed >= RULES.cost[k];
+    if (can('breaker') && savingRhino) return 'breaker';
+    if (can('howitzer') && canMake(f, 'howitzer') && ownedCount(match, side, 'howitzer') < 1 && (f.own.buggy ?? 0) > 0) {
+      let turrets = 0;
+      for (const k of match.structures) if (k.side === foe && !k.ruin && k.seen[side] && STRUCTURES[k.kind]?.group === 'turret') turrets++;
+      if (turrets >= HERON_TURRETS || (f.foe.heavy ?? 0) + (f.foe.breaker ?? 0) >= HERON_HEAVIES) return 'howitzer';
+    }
+    return null;
+  }
+
+  /**
+   * Whether it wants a Rhino now (issue #180; see the header): from RHINO_AT s, a level 2 Tank Works, RHINO_ESCORT other fighting units, fewer
+   * than the most, and RHINO_SAVE in hand to start saving (once saving, it goes on below that, so a building it pays for does not end it).
+   */
+  function rhinoWanted(match, f, combat, now) {
+    if (!allows(f.loadout, 'breaker') || ownedCount(match, side, 'breaker') >= KINDS.breaker.max || now < RHINO_AT) return false;
+    if ((finishedOf(match, side, 'tankWorks')?.level ?? 0) < KINDS.breaker.needLevel) return false;
+    if (combat.filter((t) => t.kind !== 'breaker').length < RHINO_ESCORT) return false;
+    return savingRhino || f.money - f.owed >= RHINO_SAVE;
+  }
+
+  /**
+   * The Rhino on a strike (issue #180): it waits at home until RHINO_ESCORT other units strike, then goes for the nearest seen enemy turret,
+   * else the strike's building, once one of its escort is nearer to that than itself. Takes the Rhinos out of `ids` and orders them here.
+   */
+  function rhinoBehind(match, ids, fighting, used) {
+    const rhinos = ids.filter((id) => match.tanks.find((t) => t.id === id)?.kind === 'breaker');
+    if (!rhinos.length) return;
+    ids.splice(0, ids.length, ...ids.filter((id) => !rhinos.includes(id)));
+    const escort = fighting.filter((t) => t.kind !== 'breaker' && mem.get(t.id).role === 'strike');
+    if (escort.length < RHINO_ESCORT) return;
+    const turrets = match.structures.filter((k) => k.side === foe && !k.ruin && k.built >= 1 && k.seen[side] && STRUCTURES[k.kind]?.group === 'turret');
+    for (const id of rhinos) {
+      if (orders.length >= MAX_ORDERS) return;
+      const t = match.tanks.find((k) => k.id === id);
+      const goal = nearestOf(turrets, t) ?? liveStructure(match, strikeTarget);
+      if (!goal || t.target === goal.id) continue;
+      if (!escort.some((e) => distTo(e, goal) < distTo(t, goal))) continue; // behind its escort
+      orders.push({ type: 'attack', ids: [id], target: goal.id, why: 'rhino' });
+      used.add(id);
+    }
+  }
+
+  /** An enemy Heron in sight (issue #179: a shot reveals it) gets an attack order from the HERON_HUNT nearest Hares and Jackals with nothing in range. */
+  function heronHunt(match, { mine, seenNow, used }) {
+    for (const e of seenNow) {
+      if (e.kind !== 'howitzer' || orders.length >= MAX_ORDERS) continue;
+      const hunters = mine.filter((t) => (t.kind === 'buggy' || t.kind === 'light') && !used.has(t.id) && t.target !== e.id && distTo(t, e) <= HERON_HUNT_R
+        && !seenNow.some((o) => o.kind !== 'howitzer' && Math.hypot(o.x - t.x, o.z - t.z) <= effectiveRange(match, t, o)))
+        .sort((a, b) => distTo(a, e) - distTo(b, e) || a.id - b.id).slice(0, HERON_HUNT);
+      if (!hunters.length) continue;
+      orders.push({ type: 'attack', ids: hunters.map((t) => t.id), target: e.id, why: 'hunt-heron' });
+      for (const t of hunters) used.add(t.id);
+    }
+  }
+
   /** The Lynx's hold against a seen enemy Badger (issue #140, see the header): marks the Lynxes it holds as used. */
   function lynxHold(match, fighting, used, now) {
     const lynxes = fighting.filter((t) => t.kind === 'lynx');
@@ -1015,23 +1108,23 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   }
 
   /** The Beetles' driving (issue #139, see the header): with `flee` only the flight, else escort a Mule, besiege a seen turret, or hold behind the muster. */
-  function beetleStep(match, mine, seenNow, now, flee) {
-    const beetles = mine.filter((t) => t.kind === 'mortar');
-    for (const [id] of beetle) if (!beetles.some((t) => t.id === id)) beetle.delete(id);
+  function beetleStep(match, mine, seenNow, now, flee, how = BEETLE) {
+    const beetles = mine.filter((t) => t.kind === how.kind);
+    for (const [id, b] of beetle) if (b.kind === how.kind && !beetles.some((t) => t.id === id)) beetle.delete(id);
     if (!beetles.length) return;
-    const near = RULES.mortar.minRange + BEETLE_FLEE, home = ownHq(match), foeHq = enemyHq(match);
+    const near = RULES[how.kind].minRange + BEETLE_FLEE, home = ownHq(match), foeHq = enemyHq(match);
     const foeBuildings = (match.structures).filter((k) => k.side === foe && !k.ruin && k.seen[side]);
     const threats = [...seenNow, ...foeBuildings, ...(foeHq.hp > 0 ? [foeHq] : [])];
     const mules = mine.filter((t) => t.kind === 'salvage');
-    const badgers = foeBuildings.filter((k) => k.kind === 'gunTurret'); // F3: a Hornet (rocketTurret, range 60) outranges the siege band
+    const badgers = foeBuildings.filter((k) => k.kind === 'gunTurret' || (how.kind === 'howitzer' && k.kind === 'rocketTurret')); // F3: a Hornet (rocketTurret, range 60) outranges the Beetle's siege band, not the Heron's
     const hornets = foeBuildings.filter((k) => k.kind === 'rocketTurret');
-    const hornetReach = RULES.structure.rocketTurret.range * (1 + RULES.heightBonusMax) + HORNET_MARGIN;
+    const hornetReach = RULES.structure.rocketTurret.range * (how.kind === 'howitzer' ? 1 : 1 + RULES.heightBonusMax) + HORNET_MARGIN; // the Heron's band starts past the Hornet's flat reach
     const hqReach = RULES.hq.defence.range + HORNET_MARGIN + 10; // the HQ's own launcher, measured from its walls
     const safe = (p) => !hornets.some((k) => distTo(k, p) <= hornetReach) && !(foeHq.hp > 0 && distTo(foeHq, p) <= hqReach);
-    const helpers = mine.filter((t) => t.kind !== 'mortar' && t.kind !== 'salvage');
+    const helpers = mine.filter((t) => t.kind !== 'mortar' && t.kind !== 'howitzer' && t.kind !== 'salvage');
     beetles.forEach((t, i) => {
       if (orders.length >= MAX_ORDERS) return;
-      const b = beetle.get(t.id) ?? beetle.set(t.id, { at: -Infinity, goal: null }).get(t.id);
+      const b = beetle.get(t.id) ?? beetle.set(t.id, { at: -Infinity, goal: null, kind: how.kind }).get(t.id);
       const off = BEETLE_SPREAD * (i % 2 ? Math.ceil(i / 2) : -i / 2); // 0, +6, -6, +12, ... metres across
       const send = (p, why) => {
         const q = usable(match, t, p, 14);
@@ -1046,7 +1139,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         if (!flee) return; // handled by the first pass
         if (t.path && t.dest && distTo(t.dest, foeNear) >= near && now - b.at < BEETLE_RESEND * 2) return;
         const away = unit(t.x - foeNear.x, t.z - foeNear.z, t.x - home.x, t.z - home.z, -1);
-        const p = { x: foeNear.x + away.x * BEETLE_CLEAR, z: foeNear.z + away.z * BEETLE_CLEAR };
+        const p = { x: foeNear.x + away.x * how.clear, z: foeNear.z + away.z * how.clear };
         const q = usable(match, t, p, 14) ?? usable(match, t, retreatPoint(), 14);
         if (q) { b.at = now; b.goal = q; orders.push({ type: 'move', ids: [t.id], x: round(q.x), z: round(q.z), why: 'beetle-flee', kind: 'beetle' }); }
         return;
@@ -1054,7 +1147,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       if (flee) return;
       let goal = null, why = null, inBand = false;
       const mule = nearestOf(mules, t);
-      if (mule && !striking) {
+      if (how.escort && mule && !striking) {
         // Escort: behind the Mule, on its home side, a few metres apart per Beetle.
         const back = unit(home.x - mule.x, home.z - mule.z, 1, 0);
         const mid = (BEETLE_ESCORT[0] + BEETLE_ESCORT[1]) / 2;
@@ -1069,12 +1162,12 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         // where a seen Hornet or the enemy HQ's launcher reaches (range plus the full height bonus).
         const k = nearestOf(besieged, t), spot = nearestOf(helpers, k);
         const dir = spot && distTo(spot, k) > 1 ? unit(spot.x - k.x, spot.z - k.z, 1, 0) : unit(home.x - k.x, home.z - k.z, 1, 0);
-        const mid = (BEETLE_SIEGE[0] + BEETLE_SIEGE[1]) / 2;
+        const mid = (how.siege[0] + how.siege[1]) / 2;
         const g = { x: k.x + dir.x * mid - dir.z * off, z: k.z + dir.z * mid + dir.x * off };
         if (safe(g)) {
           goal = g;
           const d = distTo(t, k);
-          inBand = d >= BEETLE_SIEGE[0] && d <= BEETLE_SIEGE[1];
+          inBand = d >= how.siege[0] && d <= how.siege[1];
           why = 'beetle-siege';
         }
       }

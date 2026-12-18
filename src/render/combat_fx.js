@@ -19,6 +19,10 @@
 //   - a Beetle's mortar round (issue #143): no rocket: no smoke trail, no exhaust flame (emitRocketTrail skips
 //     `sh.lob`); it lands in an earth-heavy burst, a small flash and no fireball (BLASTS.lob, COLUMN.lob). Its shot is
 //     a small flame up along the tube and a grey puff, no backblast (emitMortarShot)
+//   - a Heron's shot (#179, shot 'howitzer'): a large flash along the long barrel and smoke thrown out to both sides of the muzzle brake
+//     (emitHowitzerShot); its shell (a lob too, but not the Beetle's) lands in a tall column of earth (BLASTS.howitzer, COLUMN.howitzer)
+//   - a Rhino's shot (#180, shot 'breaker'): a bright flash and a ball of grey smoke round the short muzzle (emitBreakerShot); on a building
+//     dust and chunks about twice a Bison's hit there (BLASTS.breach, drawn at BREACH_SCALE)
 //
 // Pools: two point pools of fixed size, allocated once (typed arrays, struct of arrays), so a
 // shot or a frame allocates nothing:
@@ -158,6 +162,8 @@ export const COLUMN_MAX = 24; // explosion columns rising at once
 export const COLUMN = {
   ground: { kind: 'haze', life: 1.1, rate: 22, rise: [3.5, 6.5], size: 1, spread: 0.7 },
   lob: { kind: 'haze', life: 1.4, rate: 24, rise: [3.5, 6.5], size: 1.05, spread: 0.8 }, // a mortar round's brown dust column
+  howitzer: { kind: 'haze', life: 1.8, rate: 22, rise: [6, 10], size: 1.25, spread: 0.9 }, // a Heron's shell (#179): a tall brown column over the thrown earth
+  breach: { kind: 'haze', life: 2.2, rate: 16, rise: [2, 4], size: 1.3, spread: 1.4 }, // a Rhino's hit on a building (#180): the dust hangs low and wide
   tank: { kind: 'smoke', life: 2.0, rate: 18, rise: [3, 5.5], size: 1.15, spread: 0.7 },
   destroyed: { kind: 'smoke', life: 4.5, rate: 15, rise: [3.5, 6.5], size: 1.6, spread: 1.4 },
 };
@@ -358,6 +364,50 @@ export function emitMortarShot(fx, e, floor, rand) {
   return n;
 }
 
+// The Heron's shot (#179; wiki Spec-2026-12-17-heron-and-rhino-design, "Shot and sound"): a large flash along the barrel (`flash` times the
+// cannon's), and the muzzle brake's smoke thrown out to both sides of the muzzle (`jets` puffs at scale 1, `out` m/s sideways, a little back),
+// then a grey puff that hangs. Counts times the preset's scale and the view's thin.
+export const HOWITZER_SHOT = { flash: 1.9, jets: 10, out: [5, 9], back: 0.25, size: 2.6, puffs: 3 };
+
+/** A Heron's shot event `e` (its x, y, z the muzzle): the flash along its launch direction, the brake's side jets and a puff. Returns the puffs born. */
+export function emitHowitzerShot(fx, e, floor, rand) {
+  const u = launchDir(e), s = HOWITZER_SHOT.flash;
+  const hl = Math.hypot(u.x, u.z) || 1, sx = -u.z / hl, sz = u.x / hl; // across the barrel, level
+  for (let f = 0; f < FLASHES.length; f++) {
+    const ahead = FLASHES[f][0] * s, size = FLASHES[f][1] * s * (1 + (rand() * 2 - 1) * FLASH_JITTER.size);
+    spawn(fx, 'flash', e.x + u.x * ahead, e.y + u.y * ahead, e.z + u.z * ahead, u.x * 2, u.y * 2, u.z * 2, floor, rand, size);
+  }
+  for (const side of [-1, 1]) spawn(fx, 'flash', e.x + sx * side * 0.5, e.y, e.z + sz * side * 0.5, sx * side * 3, 0, sz * side * 3, floor, rand, s * 0.45); // the brake's side ports flash too
+  const n = Math.max(2, Math.round(HOWITZER_SHOT.jets * fx.scale * fx.thin));
+  for (let k = 0; k < n; k++) {
+    const side = k % 2 ? 1 : -1, v = lerp(rand(), HOWITZER_SHOT.out[0], HOWITZER_SHOT.out[1]), back = HOWITZER_SHOT.back * v;
+    spawn(fx, 'muzzle', e.x + sx * side * 0.6, e.y, e.z + sz * side * 0.6, sx * side * v - u.x * back, lerp(rand(), 0.2, 1), sz * side * v - u.z * back,
+      floor, rand, HOWITZER_SHOT.size * lerp(rand(), 0.85, 1.25) * fx.thinSize);
+  }
+  const m = Math.max(1, Math.round(HOWITZER_SHOT.puffs * fx.scale * fx.thin));
+  for (let k = 0; k < m; k++) {
+    spawn(fx, 'puff', e.x + u.x * (0.6 + k * 0.6), e.y + u.y * (0.6 + k * 0.6), e.z + u.z * (0.6 + k * 0.6), (rand() - 0.5) * 0.6, lerp(rand(), 0.3, 0.8), (rand() - 0.5) * 0.6,
+      floor, rand, 2 * lerp(rand(), 0.85, 1.2) * fx.thinSize);
+  }
+  return n + m;
+}
+
+// The Rhino's shot (#180): a bright flash (`flash` times the cannon's) and a ball of grey smoke round the short muzzle that rolls a little
+// forward and hangs (`puffs` at scale 1, `size`, m/s `drift`).
+export const BREAKER_SHOT = { flash: 1.6, puffs: 8, size: 3, drift: [0.4, 1.6] };
+
+/** A Rhino's shot from the muzzle (x, y, z) along (dx, dz) (unit, ground plane), over ground `floor`. Returns the puffs born. */
+export function emitBreakerShot(fx, x, y, z, dx, dz, floor, rand) {
+  emitShot(fx, x, y, z, dx, dz, true, floor, rand, BREAKER_SHOT.flash);
+  const n = Math.max(2, Math.round(BREAKER_SHOT.puffs * fx.scale * fx.thin));
+  for (let k = 0; k < n; k++) {
+    const a = rand() * Math.PI * 2, r = 0.5 * rand(), v = lerp(rand(), BREAKER_SHOT.drift[0], BREAKER_SHOT.drift[1]);
+    spawn(fx, 'puff', x + dx * 1.2 + Math.cos(a) * r, y + (rand() - 0.4) * 0.6, z + dz * 1.2 + Math.sin(a) * r, dx * v + Math.cos(a) * 0.5, lerp(rand(), 0.15, 0.6), dz * v + Math.sin(a) * 0.5,
+      floor, rand, BREAKER_SHOT.size * lerp(rand(), 0.8, 1.2) * fx.thinSize);
+  }
+  return n;
+}
+
 /**
  * The smoke trail and exhaust flame of a rocket in flight (a shell with an arc: the Hornet's, the Scorpion's) for one frame:
  * the flame at its head `head` and `n` trail puffs on the path from `prev` (tracerAt of last frame) to it, over ground `floor`.
@@ -401,10 +451,12 @@ export function emitShotSmoke(fx, x, y, z, dx, dz, floor, rand) {
  */
 export function emitShotEvent(fx, e, kind, tip, groundAt, rand) {
   const shot = shotOf(kind);
+  if (shot === 'howitzer') { emitHowitzerShot(fx, e, groundAt(e.x, e.z), rand); return; } // a lob too (kinds.js indirect), but not the Beetle's
   if (e.lob || shot === 'mortar') { emitMortarShot(fx, e, groundAt(e.x, e.z), rand); return; }
   let dx = (e.to?.x ?? e.x + 1) - (e.x + (tip?.x ?? 0)), dz = (e.to?.z ?? e.z) - (e.z + (tip?.z ?? 0));
   const l = Math.hypot(dx, dz) || 1;
   dx /= l; dz /= l;
+  if (shot === 'breaker') { emitBreakerShot(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); return; }
   const tank = SHOT_SMOKE.kinds.has(kind); // a Bison, Jackal or Lynx: one flash and smoke for all three (#146, the Jackal's); the gun turret keeps the heavy gun's
   emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, !tank && shot === 'heavy', groundAt(e.x, e.z), rand, shot === 'mg' ? 0.45 : undefined);
   if (tank) emitShotSmoke(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); // #146: the wisp that lingers (units only: a turret's kind is not in the set)
@@ -441,7 +493,18 @@ export const BLASTS = {
     ['core', 1, 0.5, 0, 0, 0.4], ['glare', 1, 0.35, 0, 0, 0.2],
     ['earth', 30, 1.3, 3.5, 14, 0.3], ['dirt', 30, 0.75, 6, 13, 0.3], ['dust', 12, 1.4, 10, 0.5, 0.6], ['haze', 7, 1.2, 1.5, 2.2, 1.2],
   ],
+  // A Heron's shell landing (#179): a tall column of earth thrown nearly straight up (narrow, fast), a short flash, clods and a dust ring.
+  howitzer: [
+    ['core', 1, 0.9, 0, 0, 0.4], ['glare', 1, 0.7, 0, 0, 0.2], ['fire', 2, 0.6, 1, 2, 0.6],
+    ['earth', 34, 1.5, 2.2, 24, 0.3], ['dirt', 26, 0.9, 4, 20, 0.3], ['dust', 14, 1.6, 11, 0.5, 0.6], ['haze', 8, 1.4, 1.2, 3.5, 2],
+  ],
+  // A Rhino's shell on a building (#180), drawn at BREACH_SCALE: little fire, much grey-brown dust rolling out, chunks thrown out and falling.
+  breach: [
+    ['core', 1, 0.8, 0, 0, 0], ['fire', 3, 0.8, 2, 2.5, 0.3], ['glare', 1, 0.8, 0, 0, -0.8],
+    ['dust', 12, 1.4, 8, 0.6, -0.6], ['haze', 8, 1.3, 2, 2, 0.4], ['dirt', 16, 1.1, 5, 8, 0.2], ['metal', 6, 1, 5, 7, 0], ['smoke', 3, 0.9, 1.5, 1.2, 0.5],
+  ],
 };
+export const BREACH_SCALE = 2; // a Rhino's hit on a building: twice the size of a Bison's there (its 'tank' blast at scale 1)
 const FIXED_COUNT = new Set(['flash', 'core', 'glare']); // one or two each: kept on every preset (the fire puffs are thinned too)
 
 /**

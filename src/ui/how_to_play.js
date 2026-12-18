@@ -4,7 +4,7 @@
 // legend as the last card. Tanks: a card per unit kind (its picture, name, where it is built and
 // its role, help.js ROLE, and what it is strong and weak against, help.js counterText from RULES.damageTable, issue #164) and the repair line under them. The head (title, tabs, close, the goal)
 // stays; the cards scroll under it when they do not fit (a small phone). Opened from the settings
-// sheet's "How to play" row and from the Play card; closes with [x], a tap outside the cards and
+// sheet's "How to play" row (the battle's, and the hangar's settings in the journey); closes with [x], a tap outside the cards and
 // Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
 // frames are asked for.
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" and "Battle log" on/off switches and "Show hints again", which only resets the seen list.
@@ -26,7 +26,7 @@ const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hi
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
 export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair and it goes to your repair bay, waits its turn, drives under the frame and is mended there, paid per hp. No repair bay with power, no repairs.';
-export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${U.airdefence}: air defence from an upgraded Workshop; deploy it over your base or behind your front and it shoots enemy rockets and shells out of the air, about half of a volley. It has no gun. ${REPAIR_NOTE}`;
+export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${U.airdefence}: air defence from an upgraded Workshop; deploy it over your base or behind your front and it shoots enemy rockets and shells out of the air, about half of a volley. It has no gun. ${U.howitzer}: a howitzer from the Tank Works that lobs shells 30 to 95 m over cover at what your units see; keep a Hare in front and keep enemies away from it. ${U.breaker}: a slow heavy breaker that wrecks buildings and turrets, shoves other units aside and cannot hit aircraft; it comes with the Tank Works' level 2. ${REPAIR_NOTE}`;
 
 /** The goal line under the title. */
 export const GOAL = 'You start with one Mule and no base. Once your HQ stands, you lose when your HQ, Workshop and Tank Works are all gone, so destroy the enemy\'s. Lose your last Mule before your first HQ stands and you lose at once. If 15 minutes run out first, the side whose HQ, Workshop and Tank Works took more damage loses.';
@@ -109,6 +109,17 @@ export const HOW_TO_PLAY = [
     title: 'Salvage',
     text: `Wrecks and scrap are worth money. A ${U.salvage} tows one home to your HQ. The scrapyard in the middle belongs to nobody: fight for it. Tap Automatic to let a Mule work alone; a building job or a move order stops it.`,
     art: svg(`${WRECK(100, 40)}${TANK('htp-you', 52, 40)}<path class="htp-route" d="M64 40H88"/>${BASE_ART(18, 40, 'htp-you')}<path class="htp-route" d="M38 40H42"/>`),
+  },
+  // Outside the battle: the player journey (#266, #283). No numbers here: ranks, prices and rewards are tuned on the server (/admin, Progress).
+  {
+    title: 'Your hangar',
+    text: 'Between battles you stand in your hangar. Loadout picks up to six kinds of units for the battle, in any mix of light, medium and heavy. Change look puts your sticker and camo on every unit. Into battle finds you an opponent.',
+    art: svg(`${TANK('htp-you', 30, 44)}${TANK('htp-you', 60, 44)}${TANK('htp-you', 90, 44)}<path class="htp-route" d="M14 22H106"/>`),
+  },
+  {
+    title: 'Ranks and parts',
+    text: 'After a battle you earn rank points (a win gives the most) and parts for the damage you did. A new rank gives units, stickers or camos; parts buy units in the hangar, never for real money. Leaving a battle is a defeat, but you keep the parts from your damage.',
+    art: svg(`<path class="htp-hp" d="M14 48H106"/><path class="htp-hp htp-hp-left" d="M14 48H72"/>${TANK('htp-you', 60, 26)}`),
   },
 ];
 

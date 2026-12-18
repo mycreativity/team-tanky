@@ -28,7 +28,7 @@ export const isLoadoutKind = (kind, kinds = KINDS) => typeof kind === 'string' &
 
 /**
  * The loadout `list` as the match keeps it: a frozen list of the loadout kinds in it, each once, in its order, at most LOADOUT_MAX.
- * Empty places (null, as Player.loadout has them), the Mule and kinds the game does not have (yet: a stored 'rhino') are left out.
+ * Empty places (null, as Player.loadout has them), the Mule and kinds the game does not have (yet: a stored 'mantis') are left out.
  * null or undefined: no loadout (every unit allowed), null back. An empty result is a loadout too: only the Mule.
  */
 export function normalLoadout(list, kinds = KINDS) {

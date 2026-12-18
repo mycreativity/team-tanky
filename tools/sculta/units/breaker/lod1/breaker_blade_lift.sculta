@@ -1,0 +1,5 @@
+# The Rhino (id breaker, #180), near: the node blade_lift: the ram's two cylinders, along +X from their feet on the nose (at the origin, 0.69 m to the pin).
+p5_tubes = [cyl(0.085, 0.42, segs=8, axis="x", at=(0.22, y, 0)) for y in [-0.55, 0.55]] | smooth(45) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_caps = [cyl(0.1, 0.05, segs=8, axis="x", at=(0.42, y, 0)) for y in [-0.55, 0.55]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_rods = [cyl(0.045, 0.3, segs=6, axis="x", at=(0.56, y, 0)) for y in [-0.55, 0.55]] | smooth(50) | mat("p5_chrome", color=(0.61, 0.62, 0.62))
+p5_pins = [cyl(0.05, 0.2, segs=5, axis="y", at=(x, y, 0)) for (x, y) in [(0, -0.55), (0, 0.55), (0.69, -0.55), (0.69, 0.55)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
