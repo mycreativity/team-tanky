@@ -15,8 +15,8 @@ fill_detail() run after build() (build_level.py), so the final ground is symmetr
 tests/valley_02.test.js measures what matters (route times from both HQs, within 5 %).
 
 The players look along the long axis (level.json "camera": "behind"): side 0 from the south towards -z, side 1 from the
-north towards +z (src/render/view_yaw.js). level.json "zoom" is this level's widest view: 250 m, so the screen's bottom
-row, where the own base stands, shows the field's full width on a phone in landscape (#293).
+north towards +z (src/render/view_yaw.js). level.json "zoom" is this level's widest view: 270 m, so a phone in landscape
+shows both HQs whole from either side, and the field's full width on the screen's bottom row (#293).
 
 Build: python3 tools/blender/build_level.py -- valley_02 (or through Blender, see build_level.py).
 base_sites.json is set by hand (the HQ spots, the same as level.json's bases); there is no scrap.json.
@@ -44,7 +44,7 @@ ORIGIN = (0, 0)
 NAME = "valley_02"
 FIELD = (ORIGIN[0], ORIGIN[0] + SIZE[0], ORIGIN[1], ORIGIN[1] + SIZE[1])  # level.json "field": the rim's outer line; the camera's pan limit hangs on it
 CENTRE = (ORIGIN[0] + SIZE[0] / 2.0, ORIGIN[1] + SIZE[1] / 2.0)
-ZOOM = (50, 250)  # level.json "zoom": metres of view width, closest and widest (the widest: the field's width on the screen's bottom row of a phone)
+ZOOM = (50, 270)  # level.json "zoom": metres of view width, closest and widest (the widest: both HQs whole on a landscape phone, 264 m, rounded up)
 
 PLAIN = 3.1  # metres above the water level
 HQ_SOUTH, HQ_NORTH = (105.0, 201.0), (105.0, 51.0)  # side 0 (bay), side 1 (massif)

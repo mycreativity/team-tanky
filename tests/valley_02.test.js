@@ -33,7 +33,7 @@ test('valley_02: the level folder: 210 x 252 m, seen from behind the HQs along n
   assert.deepEqual([level.minX, level.minZ, level.width, level.depth], [0, 0, 210, 252]);
   assert.equal(level.camera, 'behind');
   assert.deepEqual(level.field, { minX: 0, maxX: 210, minZ: 0, maxZ: 252 }, 'the camera pans to the level\'s edge, where the rim ends');
-  assert.deepEqual(level.zoom, { min: 50, max: 250 });
+  assert.deepEqual(level.zoom, { min: 50, max: 270 });
   assert.deepEqual([bases[0].x, bases[0].z, bases[1].x, bases[1].z], [105, 201, 105, 51], 'side 0 south, side 1 north, centred, 150 m apart');
   assert.ok(!fs.existsSync(new URL(`../levels/${NAME}/scrap.json`, import.meta.url)), 'no scrap.json');
   assert.deepEqual(level.scrap ?? [], []);
