@@ -142,10 +142,13 @@ export function kitLimits(tree, group, id) {
 // ---- the rows ----
 
 const LEVEL = { 0: 'hub', 1: 'near', 2: 'medium', 3: 'far' };
+/** Files of their own beside a unit's levels and mask (a regex after `<id>_`): the Kestrel's flying drone (#263, src/render/drone_view.js). */
+const EXTRA_FILES = { uav: 'drone\\.glb' };
 const kb = (n) => `${Math.round(n / 1024)} KB`;
 
 /** The nodes the renderer looks up by name in a match model of this unit or building, at level `lod`. */
 export function neededNodes(tree, { group, id, kind }, lod) {
+  if (group === tree.m.files.UNITS && id === 'uav') return ['hull', 'bank_l', 'bank_r', 'drone_1', 'drone_2', 'drone_3', 'drone_4']; // the Kestrel (#263): no gun; src/render/uav_view.js
   if (group === tree.m.files.UNITS) return ['hull', 'turret', 'gun', 'muzzle', ...(id === 'artillery' ? ['leg_fl', 'leg_fr', 'leg_rl', 'leg_rr'] : [])];
   if (id === 'base_hq') return ['base', 'gantry', 'radar', 'new_mule', 'launcher', 'launcher_head', 'lights', 'flag', ...(lod < 2 ? ['opening_repair', ...(tree.m.doors?.DOORS_OF.hq ?? []).map((d) => `door_${d.name}`)] : [])];
   const out = ['base'];
@@ -163,7 +166,7 @@ export function checkOne(tree, target) {
 
   // Names
   add('names', 'id', /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(id) && (!unit || !id.includes('_')) ? 'ok' : 'WRONG', unit ? `${id}: a unit's folder is its kind` : `${id}: kind ${kind ?? 'none'}`, F.STRUCTURE_MODEL && !unit ? tree.at('src/render/model_files.js', /STRUCTURE_MODEL =/) : '');
-  const dir = `assets/models/${group}/${id}`, good = new RegExp(`^${id}_lod([0-3]\\.glb|[01]_mask\\.png)$`);
+  const dir = `assets/models/${group}/${id}`, good = new RegExp(`^${id}_(lod([0-3]\\.glb|[01]_mask\\.png)${EXTRA_FILES[id] ? `|${EXTRA_FILES[id]}` : ''})$`);
   const ruin = (name) => !unit && name.startsWith(id) && RUIN.file.test(name.slice(id.length));
   const stray = [...tree.list(dir).filter((e) => !good.test(e.name) && !ruin(e.name)).map((e) => `${dir}/${e.name}`),
     ...tree.list('assets/models').filter((e) => e.isFile() && (e.name.startsWith(`tank_${id}`) || e.name.startsWith(`${id}.`) || e.name.startsWith(`${id}_`))).map((e) => `assets/models/${e.name}`),
