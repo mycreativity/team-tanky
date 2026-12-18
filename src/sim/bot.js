@@ -98,7 +98,8 @@
 //   - Counter: an enemy Scorpion it sees (a volley reveals one for RULES.artillery.revealTime s) gets an attack order from its
 //     ARTY_HUNT nearest fighting units within ARTY_HUNT_R m that have no enemy in range.
 // `artillery: false` (createBot option; tools/balance.mjs --bots --no-artillery) masks buy_scorpion and fire_volley and the level-2
-// upgrade (nothing else needs level 2) and leaves artyGuard and artyStep out. The scouts only tour (the old spotter in front of the enemy HQ
+// upgrade (nothing else needs level 2) and leaves artyGuard and artyStep out. `heronRhino: false` (tools/balance.mjs --bots
+// --no-heron-rhino) leaves ruleBuy out, so it never buys a Heron or a Rhino (issue #179, #180: the with-and-without duels). The scouts only tour (the old spotter in front of the enemy HQ
 // served the range of 1000 m; the Scorpion now sees what its front sees).
 // The Beetle (issue #139, schema version 3; kinds.js `indirect`): the model buys it (buy_mortar); bot.js drives it (beetleStep), and it
 // is no combat tank here (no muster slot, strike, focus or defence order, not in the `combat` / `fighting` / `foeGuns` facts): it fires
@@ -255,7 +256,7 @@ const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half 
  * `model` is the macro model (bot_brain.js botModel(); null plays the fallback); `policy({obs, mask, facts})` -> action index
  * replaces the model (tools/ai/record.mjs plugs the teacher in).
  */
-export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true } = {}) {
+export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true, heronRhino = true } = {}) {
   const rng = mulberry32(seed);
   const macroRng = mulberry32((seed ^ 0x9e3779b9) >>> 0); // the macro draws: their own stream, so micro draws never shift them
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
@@ -469,7 +470,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         else if (f.loadout && !allows(f.loadout, 'light')) { const o = openingBuy(f); if (o !== null) a = mask[o] ? o : ACTION.wait; } // issue #271: no Jackal in the loadout
       }
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
-      const rule = !policy && !postures.includes(a) ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
+      const rule = !policy && heronRhino && !postures.includes(a) ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
       lastAction = rule ? `buy_${rule}` : ACTIONS[a];
       const o = rule ? { type: 'buy', kind: rule, why: 'buy-rule' } : act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves

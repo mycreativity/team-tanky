@@ -13,6 +13,8 @@
 //   node tools/balance.mjs --bots [seeds] [--no-artillery]    bot against bot duels on the three islands, default 8;
 //                                            --no-artillery: bots without the Scorpion (createBot `artillery: false`, story 01)
 //                                            --level <name[,name]>: these levels instead (also one that is not in the choice yet)
+//                                            --no-heron-rhino: bots that never buy a Heron or a Rhino (createBot `heronRhino: false`)
+//                                            --tank-works-2: a finished Tank Works is level 2 at once (until #249 adds the upgrade)
 //                                            --swap: side 0 takes the massif base (swapBases), to tell the base's share from the side index's
 //                                            --from <seed>: the first seed (default 1), to spread a long run over processes
 //
@@ -183,7 +185,7 @@ export function swapBases(level) {
  * `seeds` bot-against-bot duels (seeds `from` and on) on each of `names`, with `swap` on swapped bases (swapBases): one row
  * per level {name, seeds, swap, wins (by side index), draws, reasons, bought, salvaged, time, median, hqsDown}.
  */
-export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artillery = true, swap = false, from = 1 } = {}) {
+export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artillery = true, heronRhino = true, tankWorks2 = false, swap = false, from = 1 } = {}) {
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
@@ -192,9 +194,10 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
       const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
-      const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, artillery })));
+      const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, artillery, heronRhino })));
       while (!m.result && m.time < RULES.matchTime + 1) {
         for (const d of drivers) d.step(m);
+        if (tankWorks2) for (const b of m.structures) if (b.kind === 'tankWorks' && b.built >= 1 && !b.ruin && (b.level ?? 1) < 2) b.level = 2; // until #249: the Rhino's level by hand
         stepMatch(m);
         for (const e of drainEvents(m)) {
           if (e.type === 'queued') bought[e.side][e.kind]++;
@@ -240,7 +243,7 @@ async function main() {
   const argv = process.argv.slice(2);
   if (argv[0] === '--bots') {
     const names = argAfter(argv, '--level')?.split(',');
-    return console.log(botTable(await botDuels(Number(argv[1]) || 8, names, { artillery: !argv.includes('--no-artillery'), swap: argv.includes('--swap'), from: Number(argAfter(argv, '--from')) || 1 })));
+    return console.log(botTable(await botDuels(Number(argv[1]) || 8, names, { artillery: !argv.includes('--no-artillery'), heronRhino: !argv.includes('--no-heron-rhino'), tankWorks2: argv.includes('--tank-works-2'), swap: argv.includes('--swap'), from: Number(argAfter(argv, '--from')) || 1 })));
   }
   if (argv.includes('--baseline') && !argAfter(argv, '--baseline')) throw new Error('--baseline needs a file: node tools/balance.mjs [seeds] --baseline <file.json>');
   const baselineFile = argAfter(argv, '--baseline');
