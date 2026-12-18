@@ -111,6 +111,8 @@ export function createFloorShadow(rect) {
       scene.add(mesh);
       return () => { casters.delete(proxy); scene.remove(mesh); g.dispose(); };
     },
+    /** Frees the two targets on the GPU (around a battle); the next draw() makes them again. */
+    release() { target.dispose(); blurred.dispose(); },
     clear() { for (const c of casters) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } casters.clear(); },
     get empty() { return casters.size === 0; },
     /** For tests: the sum of R and G over the texture, and the number of casters. */

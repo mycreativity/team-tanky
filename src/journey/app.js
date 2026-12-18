@@ -163,7 +163,7 @@ async function boot() {
   if (!still && !host) { try { makeHost({ stage: null }); } catch (err) { console.warn('no renderer:', err); } } // the hangar draws with the battle's renderer (#272)
   const stage = await pickStage({
     root: root.querySelector('.j-stage'), pictureOf: (kind) => (isKind(kind) ? `assets/ui/units/${kind}.png` : null), still,
-    renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches,
+    renderer: host?.renderer, audio: host?.audio, reduced: params.get('reduced') === '1', // the system's setting the stage follows itself
     maxRatio: host ? PIXEL_RATIO_CAP[host.page.quality.resolution] ?? 2 : 2,
   });
   const actions = createActions({ store, link, onError: (error) => toast(ERRORS[error] ?? 'That did not work. Try again.') });

@@ -39,9 +39,14 @@ const NUMBERS = { heavy: 23, light: 12, salvage: 14, buggy: 31, mortar: 64, lynx
 const numberOf = (kind) => NUMBERS[kind] ?? 10 + ((KINDS[kind]?.code ?? 1) * 37) % 90;
 const rad = (deg) => deg * Math.PI / 180;
 
-/** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement (prefers-reduced-motion or &reduced=1). */
-export function createStage({ root, renderer, audio = null, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, maxRatio = 2 }) {
+/** The stage. `root`: its layer in #journey; `renderer`: the page's (host.js); `reduced`: no movement whatever the system says (&reduced=1); otherwise prefers-reduced-motion, followed live. `load`, `shape`: models.js's (tests give their own). */
+export function createStage({ root, renderer, audio = null, reduced: forceReduced = false, maxRatio = 2, load = loadUnit, shape = shapeOf }) {
   if (!renderer) throw new Error('hangar: no renderer');
+  // reduced motion: forced (&reduced=1) or the system's setting, followed when it changes
+  const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  let reduced = !!forceReduced || !!motionQuery?.matches;
+  const onMotion = () => { reduced = !!forceReduced || !!motionQuery?.matches; wake(); };
+  motionQuery?.addEventListener?.('change', onMotion);
   const canvas = renderer.domElement;
   const still = h('img', { class: 'stage-hangar', src: HANGAR, alt: '' });
   const shade = h('div', { class: 'stage-shade' });
@@ -155,7 +160,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
   let target = null;
   let frameName = 'hub', rect = frameRect('hub', 844 / 390), rectFrom = rect, rectTo = rect, glideAt = -1;
   let current = null; // {kind, unit, lod, back}
-  let fading = null; // reduced motion: the unit going away {unit, at}
+  let fading = [], fadeIn = null; // reduced motion: the units going away [{unit, at, from}], the one coming {unit, at}
   let angle = 0, discOffset = 0, angleTo = null, turretDeg = 0, speed = 0, dragging = false;
   let move = null; // {by: 'drive' | 'lift', at, kind, ...}
   let wanted = null; // {kind, opts, resolve, seq}
@@ -171,7 +176,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
 
   // ---- drawing
   let raf = 0, dirtyShadow = true, parkedDirty = true;
-  function wake() { if (!raf && !suspended) raf = requestAnimationFrame(tick); }
+  function wake() { if (!raf && !suspended) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } } // the first step after a rest is not a 64 ms jump
   function resize() {
     width = Math.max(1, root.clientWidth || innerWidth);
     height = Math.max(1, root.clientHeight || innerHeight);
@@ -235,10 +240,16 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
   function tick(now) {
     raf = 0;
     if (suspended) return;
-    const dt = Math.min(64, now - lastNow);
+    const dt = Math.max(0, Math.min(64, now - lastNow));
     lastNow = now;
-    const moving = update(held === null ? now : held.now, dt) && held === null;
-    render();
+    let moving = false;
+    try {
+      moving = update(held === null ? now : held.now, dt) && held === null;
+      render();
+    } catch (err) { // a lost context or a bad frame: no loop of errors; the next wake() draws again
+      console.warn('hangar: a frame failed', err);
+      return;
+    }
     if (moving && !quietOn) raf = requestAnimationFrame(tick);
   }
 
@@ -262,11 +273,18 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       dirtyShadow = true;
     }
     if (move) moving = advance(now) || moving;
-    if (fading) {
-      const k = Math.min(1, (now - fading.at) / FADE_MS);
-      fading.unit.material.userData.own.uFade.value = 1 - k;
-      if (current) current.unit.material.userData.own.uFade.value = k;
-      if (k >= 1) { unitPose.remove(fading.unit.group); fading.unit.dispose(); fading = null; } else moving = true;
+    if (fading.length) {
+      fading = fading.filter((f) => {
+        const k = Math.min(1, (now - f.at) / FADE_MS);
+        fadeOf(f.unit).value = f.from * (1 - k); // from where it was: a fade that is cut short does not pop
+        if (k < 1) { moving = true; return true; }
+        unitPose.remove(f.unit.group); f.unit.dispose(); return false;
+      });
+    }
+    if (fadeIn) {
+      const k = fadeIn.unit === current?.unit ? Math.min(1, (now - fadeIn.at) / FADE_MS) : 1;
+      if (fadeIn.unit === current?.unit) fadeOf(fadeIn.unit).value = fadeIn.from + (1 - fadeIn.from) * k;
+      if (k >= 1) fadeIn = null; else moving = true;
     }
     if (current?.unit.turret) {
       const r = current.unit.turret.rotation;
@@ -304,14 +322,17 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
   function shadowFor(unit, kind) {
     dropShadow?.();
     dropShadow = null;
-    shapeOf(kind).then((shape) => {
-      if (!shape || current?.unit !== unit) return;
-      dropShadow = tableShadow.add(unit.group, shape, TABLE_HALL, { x: TABLE.x, z: TABLE.z, r: 14 });
+    shape(kind).then((form) => {
+      if (!form || current?.unit !== unit) return;
+      dropShadow = tableShadow.add(unit.group, form, TABLE_HALL, { x: TABLE.x, z: TABLE.z, r: 14 });
       dirtyShadow = true;
       wake();
     });
   }
   function clearTable() {
+    unitPose.position.set(0, 0, 0); // whatever moved it (a drive-in), the next unit stands in the middle
+    unitPose.rotation.set(0, 0, 0);
+    unitSpin.rotation.y = rad(-90);
     if (!current) return;
     dropShadow?.(); dropShadow = null;
     unitPose.remove(current.unit.group);
@@ -322,12 +343,12 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
 
   /** The best model there is now for `kind`: lod0 when asked and there, else lod1; null when neither loads. Upgrades later by itself. */
   async function modelFor(kind, lod0) {
-    const [one, zero] = [loadUnit(kind, 1), lod0 ? loadUnit(kind, 0) : Promise.resolve(null)];
+    const [one, zero] = [load(kind, 1), lod0 ? load(kind, 0) : Promise.resolve(null)];
     const first = await Promise.race([zero.then((m) => m ?? one), one.then((m) => (m ? m : zero))]);
     return first ?? (await zero) ?? (await one);
   }
   function upgrade(kind, unit) {
-    loadUnit(kind, 0).then((m) => {
+    load(kind, 0).then((m) => {
       if (!m || current?.unit !== unit || current.lod === 0) return;
       if (move) { pendingUpgrade = m; return; }
       swapTo(m);
@@ -335,12 +356,16 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
   }
   let pendingUpgrade = null;
   function swapTo(model) {
-    const turret = current.unit.turret?.rotation.y ?? 0;
+    const turret = current.unit.turret?.rotation.y ?? 0, old = current.unit, fade = fadeOf(old).value;
+    const pose = [unitPose.position.clone(), unitPose.rotation.clone(), unitSpin.rotation.y];
     clearTable();
-    const u = place(model.kind, model);
+    unitPose.position.copy(pose[0]); unitPose.rotation.copy(pose[1]); unitSpin.rotation.y = pose[2];
+    const u = place(model.kind, model, fade);
     if (u.turret) u.turret.rotation.y = turret;
+    if (fadeIn?.unit === old) fadeIn.unit = u;
     wake();
   }
+  const fadeOf = (unit) => unit.material.userData.own.uFade;
 
   const finish = (w, how) => { if (w) w.resolve(how); };
 
@@ -350,6 +375,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       if (!isKind(kind)) { resolve('missing'); return; }
       const w = { kind, lod0, resolve, seq: ++seq };
       if (wanted) finish(wanted, 'replaced');
+      if (move?.by === 'drive') endDrive({ takeover: true }); // any new show takes over a drive-in: the unit stands on the table, the engine stops
       if (current?.kind === kind && !move && by !== 'drive') { wanted = null; resolve('done'); if (lod0 && current.lod !== 0) upgrade(kind, current.unit); return; }
       wanted = w;
       emit('loading', kind);
@@ -390,10 +416,10 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     const model = await modelFor(w.kind, w.lod0);
     if (wanted !== w) return;
     if (!model) { clearTable(); missing(w); return; }
-    if (fading) { unitPose.remove(fading.unit.group); fading.unit.dispose(); }
-    const old = current;
-    if (old) { dropShadow?.(); dropShadow = null; fading = { unit: old.unit, at: performance.now() }; current = null; }
+    const old = current, at = performance.now();
+    if (old) { dropShadow?.(); dropShadow = null; fading.push({ unit: old.unit, at, from: fadeOf(old.unit).value }); current = null; }
     place(w.kind, model, old ? 0 : 1);
+    if (old) fadeIn = { unit: current.unit, at, from: 0 };
     angle = standing(frameName, model.back).spin;
     wanted = null;
     w.resolve('done');
@@ -404,7 +430,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
   // The lift (J04h): down 300 ms, the model exchanged out of sight, up 450 ms. Taps during it change only the target.
   function startLift(w) {
     const p = performance.now();
-    modelFor(w.kind, w.lod0); // start loading now
+    load(w.kind, 1); // the lod1 now; the lod0 only at the bottom, for the unit wanted then (fast taps fetch no lod0 of the units passed)
     if (move?.by === 'lift') {
       if (move.phase === 'up') move = { by: 'lift', phase: 'down', at: p, from: move.depth, depth: move.depth };
       wake();
@@ -493,9 +519,10 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     if (drive.done) { endDrive(); return true; }
     return true;
   }
-  function endDrive() {
+  function endDrive({ takeover = false } = {}) {
     const m = move;
     move = null;
+    fadeIn = null;
     unitPose.position.set(0, 0, 0);
     unitPose.rotation.set(0, 0, 0);
     if (current) current.unit.material.userData.own.uFade.value = 1;
@@ -504,6 +531,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     turretDeg = m.pose.turret;
     unitSpin.rotation.y = rad(-90);
     dirtyShadow = true;
+    if (takeover) { sound.skip(); return; } // the show that took over answers; this one was told 'replaced'
     sound.arrived();
     if (m.w && wanted === m.w) { wanted = null; m.w.resolve('done'); emit('ready', m.kind); }
     if (m.w?.lod0 && current && current.lod !== 0) upgrade(m.kind, current.unit);
@@ -523,8 +551,8 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     const want = (list ?? []).slice(0, 4);
     if (want.join() === parkedList.join()) return;
     parkedList = want;
-    const models = await Promise.all(want.map((k) => (isKind(k) ? loadUnit(k, 1) : null)));
-    const shapes = await Promise.all(want.map((k) => (isKind(k) ? shapeOf(k) : null)));
+    const models = await Promise.all(want.map((k) => (isKind(k) ? load(k, 1) : null)));
+    const shapes = await Promise.all(want.map((k) => (isKind(k) ? shape(k) : null)));
     if (want !== parkedList) return;
     for (const u of parkedUnits) { parkedRoot.remove(u.group); u.dispose(); }
     parkedShadow.clear();
@@ -670,7 +698,7 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
     },
     preload(kinds) {
       const list = (kinds ?? []).filter(isKind);
-      Promise.all(list.map((k) => loadUnit(k, 1))).then(() => list.slice(0, 3).forEach((k) => loadUnit(k, 0)));
+      Promise.all(list.map((k) => load(k, 1))).then(() => list.slice(0, 3).forEach((k) => load(k, 0)));
     },
     quiet(on_) {
       quietOn = !!on_;
@@ -686,8 +714,11 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       sound.quiet();
       el.hidden = true;
       target?.dispose(); target = null;
+      // the GPU memory of the shadows goes too: the lights' maps (three makes them again) and the floor's targets (drawn again on resume)
+      for (const l of shadowLights) { l.shadow.map?.dispose(); l.shadow.map = null; }
+      tableShadow.release(); parkedShadow.release();
       // the lod0 models go; the one on the turntable comes back as lod1 until its lod0 is fetched again from the HTTP cache
-      if (current?.lod === 0) { const kind = current.kind; clearTable(); loadUnit(kind, 1).then((m) => { if (m && !current) place(kind, m); }); }
+      if (current?.lod === 0) { const kind = current.kind; clearTable(); load(kind, 1).then((m) => { if (m && !current) place(kind, m); }); }
       dropAllLod0();
     },
     resume() {
@@ -708,11 +739,12 @@ export function createStage({ root, renderer, audio = null, reduced = matchMedia
       wake();
     },
     /** For tests and measurements. */
-    debug: { tableShadow, parkedShadow, get frames() { return frames; }, get rect() { return rect.slice(); }, get glide() { return glideAt; }, get onTable() { return unitPose.children.length; }, get angle() { return angle; }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); } },
+    debug: { tableShadow, parkedShadow, get frames() { return frames; }, get rect() { return rect.slice(); }, get glide() { return glideAt; }, get onTable() { return unitPose.children.length; }, get angle() { return angle; }, lod0: lod0InMemory, renderer, scene, get current() { return current && { kind: current.kind, lod: current.lod, back: current.back }; }, get move() { return move && { by: move.by, phase: move.phase, depth: move.depth }; }, get parked() { return parkedList.slice(); }, get pose() { return [...unitPose.position.toArray(), unitPose.rotation.x, unitPose.rotation.y, unitPose.rotation.z]; }, get fade() { return current ? fadeOf(current.unit).value : null; }, get fades() { return fading.map((f) => fadeOf(f.unit).value); } },
     get kind() { return current?.kind ?? null; },
     get busy() { return busy(); },
     dispose() {
       removeEventListener('resize', onResize);
+      motionQuery?.removeEventListener?.('change', onMotion);
       stage.suspend();
       clearTable();
       table.dispose(); flag.dispose(); tableShadow.dispose(); parkedShadow.dispose();

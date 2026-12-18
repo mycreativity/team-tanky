@@ -81,7 +81,11 @@ export function loadUnit(kind, lod = 1) {
       kept.set(key, p);
       trimLod0(kind);
     }
-  } else if (!kept.has(key)) kept.set(key, build(kind, lod));
+  } else if (!kept.has(key)) {
+    // a model that did not load is not kept: a later show tries again
+    const p = build(kind, lod).catch(() => null).then((m) => { if (!m && kept.get(key) === p) kept.delete(key); return m; });
+    kept.set(key, p);
+  }
   return kept.get(key);
 }
 /** The lod0 models in memory now (loaded or on their way). */
@@ -120,8 +124,8 @@ export function dropAllLod0() { for (const k of lod0InMemory()) dropLod0(k); }
 const shapes = new Map();
 export function shapeOf(kind) {
   if (!shapes.has(kind)) {
-    shapes.set(kind, loadKitModel(modelName(UNITS, kind, 2)).then((m) => {
-      if (!m) return null;
+    const p = loadKitModel(modelName(UNITS, kind, 2)).then((m) => {
+      if (!m) { if (shapes.get(kind) === p) shapes.delete(kind); return null; } // not kept: a later ask tries again
       const all = [];
       const v = new THREE.Vector3();
       for (const p of m.parts) {
@@ -132,7 +136,8 @@ export function shapeOf(kind) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(all, 3));
       return g;
-    }));
+    });
+    shapes.set(kind, p);
   }
   return shapes.get(kind);
 }
