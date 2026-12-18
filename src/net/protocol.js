@@ -19,8 +19,8 @@
 //                                  first player's `level` (one of src/net/levels.js LEVELS; an
 //                                  unknown or absent one: the server's default) is the match's
 //                                  level; a later player's is ignored
-//   {type: 'playBot', level?}      Play the computer: Play, and a closed match against the bot at
-//                                  once (the player's choice [Play the computer]; no takeover, see
+//   {type: 'playBot', level?, difficulty?}  Play the computer: Play, and a closed match against the bot at
+//                                  once, 'easy' | 'normal' | 'hard' (#302; absent or unknown: normal) (the player's choice [Play the computer]; no takeover, see
 //                                  server/lobby.js and the README)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
@@ -230,6 +230,7 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 25 (#295): the HQ extensions 'extWheeled' and 'extTracked' replace the Workshop and the Tank Works (structure kinds, `build` keys); the
  * structure tuple loses `level` and `upgrade` (power moves to index 9), the 'upgrade' order and its refusal are gone. A page of 24 reads the tuples wrongly.
  */
+export const DIFFICULTIES = ['easy', 'normal', 'hard']; // #302: the computer's difficulty a playBot may name
 export const PROTOCOL_VERSION = 25;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
@@ -273,8 +274,12 @@ export function parseClientMessage(text) {
       const profile = cleanProfile(m.profile);
       return profile ? { type: 'profile', profile } : null;
     }
+    case 'playBot': { // #302: an optional difficulty; an unknown one is dropped (the bot plays normal)
+      const out = isLevel(m.level) ? { type: 'playBot', level: m.level } : { type: 'playBot' };
+      if (DIFFICULTIES.includes(m.difficulty)) out.difficulty = m.difficulty;
+      return out;
+    }
     case 'play':
-    case 'playBot':
     case 'rematch':
       return isLevel(m.level) ? { type: m.type, level: m.level } : { type: m.type }; // an unknown level: the default (rematch: the same)
     case 'leave':

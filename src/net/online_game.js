@@ -112,7 +112,7 @@ import { networkOf } from '../sim/power.js';
 import { createPlacing, orderState, reasonText } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
-import { MAX_IDS } from './protocol.js';
+import { MAX_IDS, DIFFICULTIES } from './protocol.js';
 import { STRUCTURES, capCount, canPlace, capOf, extensionSpot, finishedOf, frontDir, hqOf, isExtension, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto, missingFor } from '../ui/build_mode.js';
@@ -151,7 +151,7 @@ const CLIENT_DEFAULTS = RULES_DEFAULTS; // taken once, before any published diff
  *   server bundle found before this ran; platform/live_update.js), see also play.holdPlay()
  */
 export function createOnline(level, stage, terrain, models, wear, {
-  focus, requestRender, keepView = false, playBot = false, url = gameSocketUrl(location), preset,
+  focus, requestRender, keepView = false, playBot = false, difficulty, url = gameSocketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null,
   held = false, turnView = () => {},
   inView = null, // (x, z) -> true when the world point is on screen: an attack alert (#280) shows only for what is not
@@ -236,7 +236,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   function join(type) {
     if (playHeld) return;
     audio?.unlock(); // the tap is a user gesture: phones allow audio from here on
-    if (client.send({ type, level: choice })) { joining = true; client.keepAwake(); showLobby(); }
+    if (client.send({ type, level: choice, ...(type === 'playBot' && DIFFICULTIES.includes(difficulty) && { difficulty }) })) { joining = true; client.keepAwake(); showLobby(); }
   }
 
   /**

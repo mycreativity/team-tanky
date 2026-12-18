@@ -127,7 +127,7 @@ import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderBuild, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderDrone } from '../src/sim/uav.js';
-import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
+import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION, DIFFICULTIES } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { hqOf, hqState } from '../src/sim/structures.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
@@ -153,7 +153,7 @@ function randomToken() {
  * bound by the caller); `now()` is the time in seconds (for leaving and the bot's wait);
  * `send(conn, message)` delivers a message and returns false when it could not. `botWait`:
  * seconds a lone player waits before the computer takes the other side (null: never);
- * `createBot(side)` makes the bot for a match (src/sim/bot.js createBot; the server seeds it);
+ * `createBot(side, {difficulty})` makes the bot for a match (#302: difficulty is the player's pick for a closed computer match, 'normal' for the auto-bot and a takeover; src/sim/bot.js createBot; the server seeds it);
  * `log(text)` reports a bot that failed (it is dropped and the match goes on without it).
  * `defaultLevel`: the level when the first Play names none (or one `hasLevel` refuses);
  * `createMatch(level)` is then called with the lobby's level for every match.
@@ -164,7 +164,7 @@ function randomToken() {
  * `newMatchId()`: a name for each match (8-64 letters, digits, '_' or '-'; random, so a page never resumes a match of a server before a restart).
  */
 export function createLobby({
-  createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
+  createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side, opts) => defaultCreateBot(side, opts), log = () => {}, gameLog = () => {},
   random = Math.random, profileRandom = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null, newMatchId = randomToken,
   botProfile = null, abandonTime, onEnd = null,
 }) {
@@ -197,10 +197,12 @@ export function createLobby({
   let credit = [FULL_CREDIT, FULL_CREDIT]; // in steps: ORDER_EVERY of them buy one order (see the header)
   let waitingSince = null; // now() when the lone player took a seat
   let botSide = null; // the bot's side while its seat is taken
+  let difficulty = 'normal'; // #302: the pick of the playBot that started the closed match; kept across its rematches
   let closed = false; // the bot match came from playBot: no takeover, visitors are told 'full'
   let driver = null; // the bot of the current match (createBotDriver)
   let left = new Set(); // tokens that left this match (Leave match): never seated in it again; cleared when it ends, a new one starts or the lobby clears
   let leftAt = [null, null]; // per side: match seconds when its player left (the game log)
+  let startDifficulty = 'normal'; // #302: the difficulty the match's bot started with
   let startMode = null; // the match's mode when it started (the game log; a leave turns it into a bot match later)
 
   const human = (side) => !!seats[side] && !seats[side].bot;
@@ -306,7 +308,8 @@ export function createLobby({
     rematch = [false, false];
     credit = [FULL_CREDIT, FULL_CREDIT];
     waitingSince = null;
-    driver = botSide === null ? null : createBotDriver(createBot(botSide), { every: ORDER_EVERY, burst: ORDER_BURST });
+    driver = botSide === null ? null : createBotDriver(createBot(botSide, { difficulty: closed ? difficulty : 'normal' }), { every: ORDER_EVERY, burst: ORDER_BURST });
+    startDifficulty = closed ? difficulty : 'normal';
     startMode = botSide === null ? 'online' : closed ? 'computer' : 'auto-bot';
     for (const c of conns.values()) c.queue.length = 0;
     if (!onLevel()) holdUntil = now() + LEVEL_GRACE; // decided before the broadcast that moves the pages
@@ -319,6 +322,7 @@ export function createLobby({
       const r = match.result, st = match.stats;
       gameLog({
         ended: new Date().toISOString(), level, mode: startMode ?? (botSide === null ? 'online' : closed ? 'computer' : 'auto-bot'), // as it started
+        ...(startMode === 'computer' && { difficulty: startDifficulty }),
         seed: match.seed, duration: Math.round(match.time * 10) / 10, moneyScale: MONEY_SCALE, // issue #32: money fields x1000 since this marker (older records: 1)
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
@@ -345,8 +349,9 @@ export function createLobby({
   }
 
   /** The lone waiting player gets the bot on the free side. */
-  function startBotMatch(isClosed = false) {
+  function startBotMatch(isClosed = false, picked = 'normal') {
     closed = isClosed;
+    difficulty = picked;
     botSide = seats[0] ? 1 : 0;
     seats[botSide] = { token: null, bot: true, goneSince: null, profile: botProfile ?? randomProfile(profileRandom) }; // a name like a person's (the owner: nobody is told)
     startMatch();
@@ -435,9 +440,9 @@ export function createLobby({
   }
 
   /** Play, then the closed bot match at once. */
-  function playBot(conn, c, wanted) {
+  function playBot(conn, c, wanted, picked) {
     if (c.side === null) play(conn, c, wanted);
-    if (c.side !== null && state === 'waiting' && !seats[1 - c.side]) startBotMatch(true);
+    if (c.side !== null && state === 'waiting' && !seats[1 - c.side]) startBotMatch(true, DIFFICULTIES.includes(picked) ? picked : 'normal');
   }
 
   function carryOut(conn, c, o) {
@@ -476,6 +481,7 @@ export function createLobby({
     matchId = null;
     botSide = null;
     closed = false;
+    difficulty = 'normal';
     driver = null;
     waitingSince = null;
     state = 'idle';
@@ -545,7 +551,7 @@ export function createLobby({
       }
       if (c.token === null || c.outdated) return; // nothing before hello; nothing from an old page
       if (msg.type === 'play') return play(conn, c, msg.level);
-      if (msg.type === 'playBot') return playBot(conn, c, msg.level);
+      if (msg.type === 'playBot') return playBot(conn, c, msg.level, msg.difficulty);
       if (msg.type === 'leave') return leave(conn, c);
       if (msg.type === 'profile') { // issue #109: a new name or avatar; everybody's welcome shows it when the player is seated
         setProfile(c.token, msg.profile);

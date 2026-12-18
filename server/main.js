@@ -209,7 +209,7 @@ export async function startServer({
 } = {}) {
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
-  const makeBot = (side) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+  const makeBot = (side, { difficulty } = {}) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0, difficulty });
   // Published rules (t39, server/rules_store.js): a new match gets RULES = defaults + the latest published diff;
   // `applied` stays what the running match was made with, whatever is published meanwhile. Off (the tests'
   // default) when no rulesDir is given: RULES is then left alone. RULES is one object for the whole process and several

@@ -540,6 +540,7 @@ async function main() {
       host,
       keepView: params.has('view'),
       playBot: params.get('bot') === 'now', // a test hook (README)
+      difficulty: params.get('difficulty'), // #302: ?bot=now&difficulty=easy|normal|hard
       bases, // a destroyed HQ's ruin
       levelName, // the match's level may differ: the page then moves to it
       held: playHeld, // the app's live update found a broken server bundle before the online game existed
@@ -1316,7 +1317,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   let memory = createFogMemory(side);
   const drawn = []; // the tanks to draw: `shown` and the remembered enemies, reused every frame
   let driver = null;
-  const newDriver = () => { driver = botMod ? botMod.createBotDriver(botMod.createBot(1 - side, { seed: (Math.random() * 2 ** 32) >>> 0 })) : null; };
+  const newDriver = () => { driver = botMod ? botMod.createBotDriver(botMod.createBot(1 - side, { seed: (Math.random() * 2 ** 32) >>> 0, difficulty: params.get('difficulty') ?? undefined })) : null; };
   newDriver();
   const stepBot = (m) => { driver?.step(m); stepMatch(m); };
   let clock = createClock(stepBot);
