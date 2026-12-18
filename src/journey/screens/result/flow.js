@@ -21,9 +21,10 @@ import { stepsOf } from './model.js';
 export const SEEN_KEY = 'tanky.results.done';
 export const KEEP = 30; // ids kept on the device
 export const ENDED_MS = 15000; // the result push may come this long after the battle's own end and still show over the battle
+export const SETTLE_MS = 300; // after the end the battle takes its guard out of the history (ui/battle_back.js): J09's entry comes after that
 
 export function createResultFlow({
-  store, router, actions, storage = null, inBattle = () => false, toHangar = () => {}, now = () => Date.now(),
+  store, router, actions, storage = null, inBattle = () => false, toHangar = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
 }) {
   const done = new Set(read());
   const memo = new Map(); // id -> {step: 'result' | index into stepsOf, pictured, counted}
@@ -52,7 +53,9 @@ export function createResultFlow({
     if (showing || (open && ours())) return;
     const r = results().find((x) => x.id === open) ?? results()[0];
     if (!r) { open = null; return; }
-    const fresh = inBattle() && now() - endedAt < ENDED_MS;
+    const since = now() - endedAt;
+    if (inBattle() && since < SETTLE_MS) return; // ended() looks again then
+    const fresh = inBattle() && since < ENDED_MS;
     if (!(fresh || (!inBattle() && idle()))) return;
     show(r, fresh);
   }
@@ -99,7 +102,7 @@ export function createResultFlow({
   ].filter(Boolean);
 
   const api = {
-    ended() { endedAt = now(); check(); },
+    ended() { endedAt = now(); later(check, SETTLE_MS); },
     stop() { for (const off of offs.splice(0)) off(); },
     check,
     get busy() { return !!open; },

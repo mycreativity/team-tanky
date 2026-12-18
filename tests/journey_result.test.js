@@ -101,8 +101,9 @@ function rig({ results = [], storage = null, scene = 'hangar', conn = 'online' }
     async home() { stack = ['hangar']; changed(); },
   };
   const actions = { resultSeen: (id) => { seen.push(id); return Promise.resolve({ ok: true }); } };
-  const flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', now: () => 1000 });
-  return { store, router, flow, seen, opened, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; } };
+  let clock = 1000, waiting = null;
+  const flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', now: () => clock, setTimeout: (fn) => { waiting = fn; } });
+  return { store, router, flow, seen, opened, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; const fn = waiting; waiting = null; fn?.(); } };
 }
 const tick = async () => { for (let i = 0; i < 10; i++) await null; };
 const memoryStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
@@ -135,8 +136,10 @@ test('the flow: after the battle J09 opens over it at once; taken away, it comes
   const r = { ...R('loss', 'time'), rewards: REWARDS() };
   const a = rig({ scene: 'battle' });
   a.flow.ended();
-  assert.deepEqual(a.opened, [], 'nothing before the result has come');
   a.store.set({ results: [r] });
+  await tick();
+  assert.deepEqual(a.opened, [], 'not before the battle has taken its guard out of the history');
+  a.later(300);
   await tick();
   assert.equal(a.opened[0][0], 'result');
   assert.equal(a.opened[0][1].wait, true, 'the battle in sight for 2 s');
