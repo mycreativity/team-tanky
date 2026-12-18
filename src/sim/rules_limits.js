@@ -34,6 +34,7 @@ export const LIMITS = {
   reloadJitter: SHARE, uphillMin: SHARE, heightBonusPerMetre: NONNEG, heightBonusMax: NONNEG, chaseLeash: NONNEG, treeCover: SHARE, splashFriendly: SHARE, movingDodge: SHARE, dodgeSpeed: POS,
   matchTime: POS, 'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
   'soot.factor': NONNEG, 'soot.hq': NONNEG, 'soot.structure': NONNEG,
+  'wreckage.sinkTime': NONNEG, 'wreckage.pieces': { min: 3, max: 5, integer: true },
   'build.enemyStart': NONNEG, 'build.minGap': NONNEG, 'build.startShare': SHARE, 'build.maxTilt': NONNEG, 'build.fellMax': { min: 0, integer: true }, 'build.fellMargin': NONNEG,
   'trees.denseCount': { min: 0, integer: true }, 'trees.denseRadius': NONNEG, 'trees.fellCost': NONNEG, 'trees.fallTime': { min: 0.1, max: 10 }, 'trees.chainLength': NONNEG,
   'trees.chainMax': { min: 0, max: 10, integer: true }, 'trees.shellFell': NONNEG, 'trees.cannonShells': { min: 0, max: 1, integer: true }, 'trees.mortarShells': { min: 0, max: 1, integer: true },
