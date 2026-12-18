@@ -4,7 +4,7 @@
 def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
 def slab_x(p, x0, x1) = extrude2d(p, x0, x1) | rot(90, 0, 90)
 # ---- wheels: tyre and dished rim in one turned shape; the kit colours them by the distance from the axle ----
-def wheel(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, 0.3 * w), (0.9 * r, w / 2), (0.6 * r, w / 2), (0.3 * r, 0.1 * w), (0, 0.38 * w)], segs=12) | smooth(38) | rot(-90, 0, 0)
+def wheel(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, 0.3 * w), (0.9 * r, w / 2), (0.6 * r, w / 2), (0.3 * r, 0.1 * w), (0, 0.38 * w)], segs=16) | smooth(38) | rot(-90, 0, 0)
 _t = wheel(0.46, 0.36) | mat("p1_wheel", color=(0.17, 0.17, 0.16))
 wheels = inst(_t, at=[(1.42, 0.96, 0.46), (-1.42, 0.96, 0.46), (1.42, -0.96, 0.46), (-1.42, -0.96, 0.46)], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180)])
 # ---- the lower body: a V-shaped belly, the bonnet sloping down to the bumper ----
