@@ -1,0 +1,67 @@
+// What J07 (you against them, #279) says, without DOM: two people, their ranks and stickers, the battle's line, a tip about a unit of the
+// player's own loadout, and 3, 2, 1. Both are drawn the same way whoever they are: the page never knows whether the other one is the
+// computer (#269).
+//
+// The tip is one plain sentence pair about one unit of the player's own loadout, in the voice of the picture ("A Hare sees 85 m but shoots
+// only 25 m. Send it ahead and let your tanks fire."): TIPS, said from the unit's field advice (data/advice.js, #277, whose `holds` check the
+// claims against RULES). Its numbers come from RULES (`{path}`, advice.js fill) and its name from ui/names.js, so a change shows by itself.
+
+import { RULES } from '../../../sim/rules.js';
+import { KINDS, UNIT_KINDS } from '../../../sim/kinds.js';
+import { unitName } from '../../../ui/names.js';
+import { fill } from '../../data/advice.js';
+import { rankInfo } from '../../data/ranks.js';
+import { stickerOf } from '../../data/looks.js';
+import { battleLine } from '../search/model.js';
+
+/** Per unit kind (UNIT_KINDS): `{name}` its name, `{path}` a number of RULES. */
+export const TIPS = Object.freeze({
+  buggy: 'A {name} sees {vision.buggy} m but shoots only {buggy.range} m. Send it ahead and let your tanks fire.',
+  mortar: 'A {name} lobs shells over hills and buildings, up to {mortar.range} m. Park it behind cover and let a scout find the targets.',
+  lynx: 'A {name} shoots {lynx.range} m, just further than a Badger turret. Keep your distance and it takes one down without being hit.',
+  light: 'A {name} is fast but reaches only {light.range} m. Attack from the side, two or more together.',
+  heavy: 'A {name} shoots {heavy.range} m and has {heavy.hp} health. Put it on the front and let them come.',
+  artillery: 'A {name} reaches further than any other unit. Park it 100 m behind the front and let it deploy.',
+  salvage: 'A {name} builds and mends. Keep it out of the fight and buy a second one early.',
+  airdefence: 'A {name} shoots shells and rockets out of the air within {airdefence.radius} m. Deploy it next to what the enemy shells.',
+});
+const tipFor = (kind, opts) => (Object.hasOwn(TIPS, kind) ? fill(TIPS[kind].replace('{name}', unitName(kind)), opts) : null);
+
+/** A whole number from `text`: the same battle gives the same tip on every look at it. */
+const seedOf = (text) => [...String(text)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+
+/** The tip for this battle: one unit of the loadout, picked by the battle's id. */
+export function tipOf(loadout, battle = '', { rules = RULES, kinds = KINDS } = {}) {
+  const tips = [...new Set(loadout ?? [])].filter((k) => UNIT_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
+  if (!tips.length) return tipFor('salvage', { rules, kinds }); // a loadout without words (never in a real one): the Mule is in every one
+  return tips[seedOf(battle) % tips.length];
+}
+
+const side = (p, own, look) => {
+  const r = rankInfo(p?.rank ?? 1), s = stickerOf(look?.sticker ?? p?.sticker);
+  return { name: p?.name ?? '', rank: r.name, figure: r.figure, portrait: r.portrait, sticker: s ? `assets/ui/journey/${s.file}` : null, camo: look?.camo ?? p?.camo ?? null, own };
+};
+
+/** The look the battle shows for one side (#275, after the server's clash rule): `battle.looks` by side, when `found` brought them. */
+export const lookOf = (battle, own) => {
+  const k = battle?.side === 0 || battle?.side === 1 ? (own ? battle.side : 1 - battle.side) : null;
+  return k === null ? null : battle?.looks?.[k] ?? null;
+};
+
+/**
+ * `battle` {id, me, foe, level, side?, looks?}: with `looks` the stickers (and camos) are the battle's, so J07 and the battle agree; `count` the seconds of the countdown left (null: none yet, or over). The middle says VS until the countdown,
+ * then 3, 2, 1.
+ */
+export function view({ battle, player = null, count = null }) {
+  return {
+    me: side(battle?.me ?? player, true, lookOf(battle, true)),
+    foe: side(battle?.foe, false, lookOf(battle, false)),
+    line: battleLine(battle?.level).toUpperCase(),
+    middle: count === null || count <= 0 ? 'VS' : String(Math.min(3, count)),
+    counting: count !== null && count > 0,
+    tip: tipOf(player?.loadout, battle?.id),
+  };
+}
+
+/** Whole seconds left of a countdown that ends at `endsAt` (the page's clock), 3 at most. */
+export const countOf = (endsAt, now) => (Number.isFinite(endsAt) ? Math.min(3, Math.ceil((endsAt - now) / 1000)) : null);

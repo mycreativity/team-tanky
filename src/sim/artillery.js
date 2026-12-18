@@ -45,8 +45,9 @@
 // Stats: `volleys` per side when one starts; `artyDamage` (combat.js land(): what its rockets' blasts took off units and buildings).
 
 import { RULES, damageFactor, damageReloadOf, hurtShare, revealTimeOf, salvoGapOf, salvoOf, splashFriendlyOf, stealthOfUnit } from './rules.js';
-import { armourOf, isManual, weaponOf } from './kinds.js';
-import { SIM_DT, stopSoon, turnTurret } from './drive.js';
+import { armourOf, weaponOf } from './kinds.js';
+import { SIM_DT, turnTurret } from './drive.js';
+export { orderDeploy, dropDeployWish, stepDeploy } from './deploy.js'; // the legs and the pod: shared with the Mantis (issue #246)
 import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
 import { workshopLevel } from './structures.js';
@@ -68,17 +69,6 @@ export function volleySize(match, side) {
 
 /** The rocket spread in metres at distance `d` from the launcher. */
 export const spreadAt = (d, rule = RULES.artillery) => rule.spreadBase + rule.spreadPerM * d;
-
-/** The side's live manual units among `ids` that take an order (not driving out of a door), without repeats. */
-function ownManual(match, side, ids) {
-  const out = [];
-  if (!Array.isArray(ids)) return out;
-  for (const id of ids) {
-    const t = match.tanks.find((k) => k.id === id);
-    if (t && t.side === side && t.hp > 0 && isManual(t.kind) && !(t.exit && !t.exit.arrived) && !out.includes(t)) out.push(t);
-  }
-  return out;
-}
 
 /** True when (x, z) is a finite point inside the level's rectangle (the island; static data only). */
 export function onIsland(level, x, z) {
@@ -212,69 +202,11 @@ function autoPoint(match, t) {
   return p ? targetOf(match, p.id) : null;
 }
 
-/**
- * [Deploy] (`on` true) or [Fold] (false) for the side's Scorpions `ids`: {ok: true} or {ok: false, reason: 'ended' | 'invalid'}.
- * Deploy stops a moving one and unfolds it once it stands; Fold folds it where it stands.
- */
-export function orderDeploy(match, side, ids, on) {
-  if (match.result) return { ok: false, reason: 'ended' };
-  const units = ownManual(match, side, ids);
-  if (!units.length) return { ok: false, reason: 'invalid' };
-  for (const t of units) {
-    if (on) { t.wantDeploy = true; if (t.repair) t.repair = null; stopSoon(match.nav, t); continue; }
-    t.wantDeploy = false;
-    if (t.deploy === 1 || t.deploy === 2) startFold(match, t);
-  }
-  return { ok: true };
-}
-
-/** A move order (match.js endOrders): the wish to deploy is dropped (the route folds it in the step). */
-export function dropDeployWish(t) {
-  if (t.wantDeploy !== undefined) t.wantDeploy = false;
-}
-
-function deployEvent(match, t, on) {
-  match.events.push({ type: 'deploy', id: t.id, side: t.side, x: t.x, z: t.z, on });
-}
-
-function startFold(match, t) {
-  t.deploy = 3;
-  t.autoPick = undefined;
-  deployEvent(match, t, false);
-}
-
 /** The reload after a volley (one rng draw), as a gun's (combat.js fireShell). */
-function endVolley(match, t) {
+export function endVolley(match, t) {
   const rule = RULES[t.kind];
   t.volley = null;
   t.reload = rule.reload * (1 + damageReloadOf(t.kind) * hurtShare(t.kind, t.hp)) * rankReload(t) * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // rankReload: issue #169
-}
-
-/**
- * One step of a manual unit's legs and pod, before the tanks drive (match.js stepMatch). Returns true when it must not drive this
- * step (it is not packed); its prev pose is then kept current, as stepDrive would.
- */
-export function stepDeploy(match, t) {
-  const rule = RULES[t.kind];
-  if (t.path && t.deploy !== 0) { // a route while unfolding or unfolded: fold first; the rest of a volley is dropped
-    t.wantDeploy = false;
-    if (t.volley) endVolley(match, t);
-    if (t.deploy !== 3) startFold(match, t);
-  }
-  if ((t.deploy === 0 || t.deploy === 3) && t.wantDeploy && !t.path && t.speed === 0) { t.deploy = 1; t.wantDeploy = false; deployEvent(match, t, true); } // a fold not yet done unfolds again from where it got to
-  if (t.deploy === 1) {
-    t.unfold = rule.deployTime > 0 ? Math.min(1, t.unfold + SIM_DT / rule.deployTime) : 1;
-    if (t.unfold >= 1 - 1e-9) { t.unfold = 1; t.deploy = 2; }
-  } else if (t.deploy === 3) {
-    t.unfold = rule.foldTime > 0 ? Math.max(0, t.unfold - SIM_DT / rule.foldTime) : 0;
-    if (t.unfold <= 1e-9) { t.unfold = 0; t.deploy = 0; return keepStill(t); } // packed: it drives from the next step
-  }
-  return t.deploy === 0 ? false : keepStill(t);
-}
-
-function keepStill(t) {
-  t.prevX = t.x; t.prevZ = t.z; t.prevHeading = t.heading; t.prevTurret = t.turret; t.speed = 0;
-  return true;
 }
 
 /** One step of a manual unit's pod and volley (combat.js stepCombat, in match.tanks order; see the header). */

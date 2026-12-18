@@ -25,8 +25,8 @@ const RING = (cls, x, y, r) => `<ellipse class="htp-ring ${cls}" cx="${x}" cy="$
 const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${body}</svg>`;
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
-export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair and it goes to the building that makes it, is mended at its repair door and costs money per hp.';
-export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${U.atgm}: a missile tank hunter; stop it where Bisons come and it sets up and hides by itself, then fires at Bisons first; Hares and Jackals beat it. ${REPAIR_NOTE}`;
+export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair and it goes to your repair bay, waits its turn, drives under the frame and is mended there, paid per hp. No repair bay with power, no repairs.';
+export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${U.atgm}: a missile tank hunter; stop it where Bisons come and it sets up and hides by itself, then fires at Bisons first; Hares and Jackals beat it. ${U.airdefence}: air defence from an upgraded Workshop; deploy it over your base or behind your front and it shoots enemy rockets and shells out of the air, about half of a volley. It has no gun. ${REPAIR_NOTE}`;
 
 /** The goal line under the title. */
 export const GOAL = 'You start with one Mule and no base. Once your HQ stands, you lose when your HQ, Workshop and Tank Works are all gone, so destroy the enemy\'s. Lose your last Mule before your first HQ stands and you lose at once. If 15 minutes run out first, the side whose HQ, Workshop and Tank Works took more damage loses.';
@@ -47,7 +47,7 @@ export function builtAt(kind) {
   return k.needLevel > 1 ? `Built at an upgraded ${structureName(k.buyAt)}` : `Built at the ${structureName(k.buyAt)}`;
 }
 /** The Tanks tab: a card per unit kind in the buy order. */
-export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the [\w ]+\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.') })); // the card says where it is built
+export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the [\w ]+\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.').replace(/ at a time, built at an upgraded Workshop\./, ' at a time.') })); // the card says where it is built
 
 const BASE_ART = (x, y, cls) => `<g class="htp-base ${cls}"><rect x="${x - 17}" y="${y - 10}" width="34" height="20" rx="2"/><path d="M${x - 17} ${y - 3}H${x + 17}"/></g>`;
 const MULE_ART = (x, y) => `<g class="htp-tank htp-you" transform="translate(${x} ${y}) scale(1.15 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><rect x="-6" y="-9" width="8" height="5"/></g>`;
@@ -92,7 +92,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Who makes what',
-    text: `The HQ makes Mules. The Workshop makes wheeled units: Hare, Jackal, Beetle and, upgraded, the Scorpion. The Tank Works makes tracked tanks: Lynx and Bison. Tap a building to buy.`,
+    text: `The HQ makes Mules. The Workshop makes wheeled units: Hare, Jackal, Beetle and, upgraded, the Scorpion and the Mantis. The Tank Works makes tracked tanks: Lynx and Bison. The repair bay mends them and upgrades a Mule; only an upgraded Mule builds turrets. Tap a building to buy.`,
     art: svg(`${BASE_ART(24, 40, 'htp-you')}${BASE_ART(60, 40, 'htp-you')}${BASE_ART(96, 40, 'htp-you')}`),
   },
   {

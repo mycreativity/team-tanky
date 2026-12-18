@@ -27,16 +27,16 @@ export const MULE = 'salvage';
 export const LOADOUT_PLACES = 6;
 export const RANK_COUNT = 10;
 /** Units the design names that are not kinds yet: their numbers wait in TUNING until the kind exists. */
-export const FUTURE_KINDS = ['heron', 'mantis', 'rhino'];
+export const FUTURE_KINDS = ['heron', 'rhino']; // the Mantis is the kind airdefence since #246
 
-const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'rhino', 'heavy', 'heron', 'mantis']; // a new player's loadout: the first four, in this order
+const ORDER = ['buggy', 'mortar', 'lynx', 'light', 'artillery', 'rhino', 'heavy', 'heron', 'airdefence']; // a new player's loadout: the first four, in this order
 const KINDS = [...new Set([...ORDER, ...UNIT_KINDS, ...FUTURE_KINDS])].filter((k) => k !== MULE);
 
 export const TUNING = Object.freeze({
   rewards: { win: 20, draw: 10, rpPer: 900, partsPer: 30 },
   points: { 2: 100, 3: 350, 4: 900, 5: 2000, 6: 3500, 7: 5500, 8: 8000, 9: 12000, 10: 17000 },
-  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, rhino: 5, heavy: 1, heron: 1, mantis: 1, atgm: 1 }[k] ?? 0])), // the Viper (#262): for sale from rank 1
-  prices: Object.fromEntries(KINDS.map((k) => [k, { heron: 600, heavy: 1000, mantis: 1000, atgm: 600 }[k] ?? 0])), // the Viper: the Heron's price
+  opens: Object.fromEntries(KINDS.map((k) => [k, { buggy: 1, mortar: 1, lynx: 1, light: 1, artillery: 5, rhino: 5, heavy: 1, heron: 1, airdefence: 1, atgm: 1 }[k] ?? 0])), // the Viper (#262): for sale from rank 1
+  prices: Object.fromEntries(KINDS.map((k) => [k, { heron: 600, heavy: 1000, airdefence: 1000, atgm: 600 }[k] ?? 0])), // the Viper: the Heron's price
 });
 
 /** The limits of each part of TUNING: [min, max], whole numbers. */

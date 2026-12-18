@@ -20,27 +20,30 @@ export const ROLE = {
   buggy: 'Scout: very fast, sees far ahead, light gun.',
   mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
   lynx: 'Light tracked tank: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
+  airdefence: `Air defence: deployed, it shoots enemy rockets and shells out of the air within ${RULES.airdefence.radius} m (Scorpion, Beetle, Hornet, the base launcher), about half of a two-rocket volley. ${RULES.airdefence.rockets} rockets, one more every ${RULES.airdefence.rearm} s. No gun: it never fires at the ground. Packed it protects nothing. At most ${KINDS.airdefence.max} at a time, built at an upgraded Workshop.`,
   artillery: 'Rocket artillery that supports the front from behind it: 150 m range, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. It sees only 30 m and cannot hit anything nearer than 40 m, so on its own it never fires: another unit has to spot for it. The enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
   atgm: 'Missile car that hunts Bisons from an ambush: park it in a quiet spot and it raises its launcher by itself. Set up, the enemy sees it only up close; its missile reaches past a Bison\'s gun and fires by itself only at heavy and medium units. Dies quickly to Hares, Jackals and Beetles that find it.',
 };
 export const STRUCTURE_ROLE = {
   hq: `Your main building: it makes Mules only, takes in wrecks, gives ${RULES.power.hq} power and has a rocket launcher. The first one is free and a Mule places it first, nothing else can be bought before; a new one after it fell costs money. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
-  workshop: `Builds and repairs the wheeled units: Hare, Jackal, Beetle and Viper; upgrade it for the Scorpion. Uses ${RULES.power.use} power.`,
-  tankWorks: `Builds and repairs the tracked tanks: Lynx and Bison. Uses ${RULES.power.use} power.`,
+  workshop: `Builds the wheeled units: Hare, Jackal, Beetle and Viper; upgrade it for the Scorpion and the Mantis. Uses ${RULES.power.use} power.`,
+  tankWorks: `Builds the tracked tanks: Lynx and Bison. Uses ${RULES.power.use} power.`,
+  repairBay: `Repair bay: an open frame with welding arms. Units drive through it and are mended one at a time, paid per hp; the others wait in line behind it. It upgrades a Mule for ${formatPrice(RULES.structure.repairBay?.upgradeCost ?? 0)} (only an upgraded Mule builds turrets). Works only with power (uses ${RULES.power.use}). Its ruin blocks the ground.`,
   plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings. Its cables carry it; an enemy can cut a cable or destroy the Plant, and what it fed stops. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
-  gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire.`,
-  rocketTurret: `Rocket turret: long range, hits groups. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire. Only an upgraded Mule builds it.`,
+  rocketTurret: `Rocket turret: long range, hits groups. Uses ${RULES.power.use} power; without it, it does not fire. Only an upgraded Mule builds it.`,
   airbase: `Airbase (trial, sandbox only): home of one Dragonfly helicopter, bought here. It refuels it on the pad while it has power (uses ${RULES.power.use}).`,
 };
 const OPTION = {
   auto: 'Automatic: the Mule finds wrecks and tows them home by itself. A building job or a move order stops it; tap again to give orders yourself.',
   cable: () => `Cable: tap two of your buildings and a Mule lays a cable between them, so one cut does not switch everything off. The first ${RULES.power.freeCable} m are free, then ${formatPrice(RULES.power.cost)} a metre. Cables come by themselves when a Mule builds. An enemy can cut a piece; tap it and a Mule mends it for its price.`,
-  repair: () => `Repair: the tank drives to its repair door and is mended there, then stays by the door. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp).`,
+  repair: () => `Repair: the unit drives to your repair bay, waits its turn, is mended on it and drives off at the far end. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp). Needs a repair bay with power.`,
+  upgradeMule: () => `Upgrade: the Mule drives to your repair bay and is upgraded there in ${RULES.structure.repairBay.upgradeTime} s for ${formatPrice(RULES.structure.repairBay.upgradeCost)}. Only an upgraded Mule builds turrets.`,
   upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
   rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.salvo}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
   buyAir: () => `Dragonfly (trial): an attack helicopter for this Airbase, ${formatPrice(RULES.cost.dragonfly)}. It flies on fuel and comes back here to refuel; at most ${KINDS.dragonfly.max} a side.`,
   home: 'Return: the helicopter flies home to its Airbase, lands and refuels. It also turns home by itself when its fuel runs low.',
-  deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). Deployed, it fires by itself at the most valuable target it sees within ${RULES.artillery.minRange}-${RULES.artillery.range} m (the red ring is the closest it fires, the outer one its reach); a move order folds it first (${RULES.artillery.foldTime} s).`,
+  deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). Deployed, it fires by itself at the most valuable target it sees within ${RULES.artillery.minRange}-${RULES.artillery.range} m (the red ring is the closest it fires, the outer one its reach); a move order folds it first (${RULES.artillery.foldTime} s). The Mantis plants its jacks and raises its launcher (${RULES.airdefence.deployTime} s); deployed, it guards the ring round it.`,
 };
 
 // Strong / weak against (issue #164): derived from RULES.damageTable, never typed. An armour class reads as its units (Hare, Beetle, ...).

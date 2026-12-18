@@ -169,7 +169,8 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf, pushesAll } from './rules.js';
-import { KINDS, armourOf, isAmbush, isIndirect, isManual, weaponOf } from './kinds.js';
+import { KINDS, armourOf, isAmbush, isAntiAir, isIndirect, isManual, weaponOf } from './kinds.js';
+import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, hqGap, targetOf } from './hq.js';
@@ -179,6 +180,7 @@ import { canPushAny, pushNav } from './push.js';
 import { dropTow, driveNav, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 import { stepArtillery } from './artillery.js';
+import { endRepair } from './repair.js';
 import { fellNear, shellFells, treesFalling } from './trees.js';
 import { endJobs, jobsBusy } from './jobs.js';
 import { creditKill, rankHit, rankReload } from './rank.js';
@@ -238,7 +240,7 @@ export function orderAttack(match, side, ids, targetId) {
   attackAngles(target, tanks);
   for (const t of tanks) {
     t.target = target.id; t.pick = null; t.home = null;
-    if (t.repair) t.repair = null; // an attack order cancels a trip to the repair door
+    endRepair(match, t); // an attack order ends a trip to the repair bay
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
@@ -467,14 +469,19 @@ export function stepCombat(match) {
   const now = match.time + SIM_DT;
   const dead = [];
 
-  // Shells whose flight ends in this step land.
+  // The Mantises fire at the rockets and shells over their circles (issue #246, airdefence.js), before any shell lands.
+  stepAirDefences(match);
+  // Shells whose flight ends in this step land; one a Mantis destroyed in the air (`downed`) is dropped and lands nowhere.
   if (match.shells.length) {
-    let keep = 0;
+    let keep = 0, downed = false;
     for (const s of match.shells) {
+      if (s.downed) { downed = true; continue; }
       if (now < s.t0 + s.flight - EPS) match.shells[keep++] = s;
+      else if (s.aa) { landIntercept(match, s); downed = true; }
       else land(match, s, dead);
     }
     match.shells.length = keep;
+    if (downed) { keep = 0; for (const s of match.shells) if (!s.downed) match.shells[keep++] = s; match.shells.length = keep; }
   }
 
   // Every live tank reloads, aims and fires.
@@ -495,6 +502,7 @@ export function stepCombat(match) {
   };
   for (let i = 0; i < live.length; i++) {
     const t = live[i], rule = RULES[t.kind], indirect = isIndirect(t.kind), minRange = rule.minRange ?? 0, ambush = isAmbush(t.kind); // ambush: the Viper (issue #262, atgm.js)
+    if (isAntiAir(t.kind)) continue; // the Mantis: airdefence.js stepAirDefences above (no gun for the ground)
     if (isManual(t.kind)) { stepArtillery(match, t); continue; } // the Scorpion: its pod and its volley at an ordered point (artillery.js)
     if (!hasGun(t.kind)) { turnTurret(t, (t.tow ?? t.back) ? Math.atan2((t.tow ?? t.back).z - t.z, (t.tow ?? t.back).x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
     t.reload = Math.max(0, t.reload - SIM_DT);
@@ -890,7 +898,7 @@ export function matchBusy(match) {
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isAntiAir(t.kind) ? airDefenceBusy(t) : isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's

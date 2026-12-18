@@ -124,6 +124,7 @@ import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { WRECK_UNFOLD, atgmPose, emptyPose as emptyAtgmPose } from './atgm_pose.js';
 import { isUpgraded, jibRoom } from './mule_pose.js';
 import { buildMule, muleGeometries, muleParts, poseMule, showUpgrade } from './mule_view.js';
+import { AA_KICK_TIME, airDefenceGeometries, airDefenceParts, buildAirDefence, poseAirDefence } from './airdefence_view.js';
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
@@ -191,7 +192,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
-const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, atgm: { L: 4.75, W: 2.0, H: 1.0, gun: 1.8 } }; // the Viper (#262): hull -2.3..2.4 m, the launcher folded over the rear deck
+export const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 }, airdefence: { L: 11.2, W: 3.4, H: 1.6, gun: 2.4 }, atgm: { L: 4.75, W: 2.0, H: 1.0, gun: 1.8 } };
 
 /** The model names a tank view needs: near and far for every kind (and the medium one of a kind with an lod3, model_files.js LOD3), and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames(lod3 = LOD3) {
@@ -199,7 +200,7 @@ export function tankModelNames(lod3 = LOD3) {
 }
 
 /** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `units/<id>/<id>_lod1_mask` for the kinds with one. */
-const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'atgm'];
+const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'airdefence', 'atgm'];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => maskName(UNITS, k, 1));
 }
@@ -364,6 +365,11 @@ function placeholderModel(kind) {
  */
 function tankParts(model, jib = false) {
   if (!model) return null;
+  const aa = airDefenceParts(model); // the Mantis (#246): its trailer, launcher, radar and legs are its own pieces, posed by airdefence_view.js
+  if (aa) {
+    const hull = model.parts.find((p) => p.name === 'hull');
+    return { hull: hull.geometry, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null, legs: [], mule: null, aa };
+  }
   const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, at: new THREE.Vector3().setFromMatrixPosition(p.matrix) })); // the Scorpion's (story 01)
   const find = (n) => model.parts.find((p) => p.name === n);
   const hull = find('hull'), turret = find('turret'), gun = find('gun');
@@ -1418,6 +1424,7 @@ export function createTankView(stage, level, models, opts = {}) {
     for (const l of parts.legs ?? []) list.push(l.geometry);
     if (parts.arm) list.push(parts.arm.geometry);
     if (parts.mule) list.push(...muleGeometries(parts.mule));
+    if (parts.aa) list.push(...airDefenceGeometries(parts.aa));
     return list;
   }
   /** The material and pools of a kit's kind, side and look (made once). */
@@ -1515,7 +1522,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const pivots = [];
     const meshes = [];
     const levels = [];
-    const jibs = [], hooks = [], pods = [], legs = [], mules = [], arms = [];
+    const jibs = [], hooks = [], pods = [], legs = [], mules = [], aa = [], arms = [];
     for (const parts of kit.levels) {
       const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
       const nodes = [hull]; // in partGeometries' order
@@ -1555,6 +1562,7 @@ export function createTankView(stage, level, models, opts = {}) {
         arms.push(arm); nodes.push(arm);
       }
       if (parts.mule) mules.push(buildMule(parts.mule, hull, top, nodes, hiddenMaterial));
+      if (parts.aa) aa.push(buildAirDefence(parts.aa, hull, nodes, hiddenMaterial));
       meshes.push(...nodes);
       if (top) pivots.push(top);
       lod.add(hull);
@@ -1568,7 +1576,7 @@ export function createTankView(stage, level, models, opts = {}) {
       kit.bounds.radius += 1.5; // (the Mule's arms reach 2 m out over the side: within it, its crane makes the sphere)
     }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, mules, arms, launchAt: -Infinity, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: levels.length - 1, bounds: kit.bounds, pivots, jibs, pods, legs, mules, aa, arms, launchAt: -Infinity, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
@@ -1638,6 +1646,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (t.arms.length) poseAtgm(t, unfoldOf(u), -(pose.turret - pose.heading), wall - t.launchAt); // the Viper's arm and launcher (#262)
       if (t.jibs.length) { const droop = -TOW_JIB * align * (align ? jibRoom(pose.turret - pose.heading) : 0); for (const j of t.jibs) j.rotation.z = droop; } // the crane: the jib hangs down over the load while towing (not while it still swings over the cab and the arms)
       if (t.mules.length) poseMule(t, u, pose.x, pose.z, pose.heading, dt); // its arms and reel (#241)
+      if (t.aa.length && poseAirDefence(t, unfoldOf(u), pose.heading, pose.turret, dt, wall)) working = true; // the Mantis (#246): legs, radar, launcher, trailer
       t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       if (t.mules.length && !t.mulePose.rest) {
         working = true;
@@ -1664,7 +1673,7 @@ export function createTankView(stage, level, models, opts = {}) {
           t.lod.updateMatrixWorld(true);
           t.hook.getWorldPosition(_hook);
           t.lod.worldToLocal(_hl.copy(_hook));
-          const top = t.pivots[0].position, reach = Math.hypot(_hl.x - top.x, _hl.z - top.z);
+          const top = (t.pivots[0] ?? t.meshes[0]).position, reach = Math.hypot(_hl.x - top.x, _hl.z - top.z);
           t.lod.localToWorld(_hr.set(top.x - reach, _hl.y, top.z));
           const k = lifting ? tp.lift : 1;
           w.x += (_hook.x - _hr.x) * k; w.z += (_hook.z - _hr.z) * k;
@@ -1733,7 +1742,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (!t) return;
     if (!(dx || dz)) { const a = rand() * 2 * Math.PI; dx = Math.cos(a); dz = Math.sin(a); } // a hidden shooter's hit carries no way (vision.js maskEvent, #167): any side
     t.lod.updateMatrixWorld(true);
-    const hull = t.meshes[0], top = t.pivots[0];
+    const hull = t.meshes[0], top = t.pivots[0] ?? hull; // the Mantis has no turret pivot (airdefence_view.js)
     const onTop = rand() < 0.4;
     const part = onTop ? top : hull;
     // Direction of travel and the centre in the part's frame (the shell is aimed at the hull's centre).
@@ -1766,6 +1775,9 @@ export function createTankView(stage, level, models, opts = {}) {
       } else if (e.type === 'shot' && e.lob) {
         const t = tanks.get(e.id);
         if (t) { t.shotAt = performance.now() / 1000; recoilUntil = t.shotAt + RECOIL_DIP.time; }
+      } else if (e.type === 'shot' && e.aa) { // a Mantis launch (#246): the launcher kicks (airdefence_pose.js KICK)
+        const t = tanks.get(e.id);
+        if (t) { t.aaShotAt = performance.now() / 1000; recoilUntil = Math.max(recoilUntil, t.aaShotAt + AA_KICK_TIME); }
       }
     }
   }

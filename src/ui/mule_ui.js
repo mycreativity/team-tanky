@@ -12,7 +12,7 @@
 
 import { structureName } from './names.js';
 import { networkOf, sidePower } from '../sim/power.js';
-import { optionButtons, selectionLabel } from './options_bar.js';
+import { optionButtons, repairKey, repairText, selectionLabel } from './options_bar.js';
 
 export const isMule = (u) => u.kind === 'salvage' && u.hp > 0;
 
@@ -72,6 +72,7 @@ const WAITS = { money: 'Waits for money', needs: 'Waits for the HQ', power: 'Wai
 
 /** What a Mule is doing, in a few words; '' when it has no job. */
 export function jobLine(u) {
+  if (u.repair) return repairText(repairKey(u)); // on its way to a repair bay, mended or upgraded there (issue #242)
   const j = u.jobs?.[0];
   if (!j) return u.auto || u.tow ? 'Collecting scrap' : '';
   const name = j.kind ? structureName(j.kind) : '';

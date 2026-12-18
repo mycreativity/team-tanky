@@ -117,8 +117,9 @@ import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
 import { finishedOf, hqOf, stepStructures } from './structures.js';
-import { isManual } from './kinds.js';
-import { dropDeployWish, stepDeploy } from './artillery.js';
+import { deploys } from './kinds.js';
+import { dropDeployWish, stepDeploy } from './deploy.js';
+import { endRepair } from './repair.js';
 import { isAmbush } from './kinds.js';
 import { stepAmbush } from './atgm.js';
 import { endJobs, onJob, stepJobs } from './jobs.js';
@@ -131,7 +132,7 @@ import { allows, normalLoadout } from './loadout.js';
 export { orderAttack, matchBusy } from './combat.js';
 export { orderUpgrade } from './structures.js';
 export { orderBuild, orderContinue, orderJoin, orderMend } from './jobs.js';
-export { orderDeploy } from './artillery.js';
+export { orderDeploy } from './deploy.js';
 export { orderBuyAir, orderHome } from './air.js';
 
 const HOME_R = 20; // metres round a side's HQ or start point that tell its region (homeRegion): beyond an HQ standing on the very point
@@ -497,7 +498,7 @@ function endOrders(match, t) {
   endAttack(t);
   endJobs(match, t); // a Mule's jobs: one not started is paid back
   t.auto = false; t.fetch = null;
-  if (t.repair) t.repair = null; // a move order cancels a trip to the repair door
+  endRepair(match, t); // a move order ends a trip to the repair bay (it keeps what it paid for)
   dropDeployWish(t); // the Scorpion: a move order drops its wish to deploy (the route folds it, artillery.js)
 }
 
@@ -537,9 +538,10 @@ export function stepMatch(match) {
   for (const t of match.tanks) {
     if (t.hp > 0 && !isAir(t.kind)) bi++;
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
+    if (t.repair?.roll) continue; // rolling in under a repair bay's frame or off it: repair.js moves it (issue #242)
     if (isAir(t.kind)) { stepAir(match, t); continue; } // it flies (issue #265, air.js)
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
-    if (isManual(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
+    if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     if (isAmbush(t.kind) && stepAmbush(match, t)) continue; // the Viper sets up, stands set up or folds before it drives (atgm.js, issue #262)
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing || 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
     const nav = driveNav(match, t);
@@ -578,7 +580,7 @@ function giveWay(match, mover, bodies) {
   if (onJob(idle)) return; // a Mule at work
   if (idle.deploy || idle.volley) return; // a Scorpion unfolded, unfolding or about to fire is busy: it does not fold to make way
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
-  if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
+  if (idle.repair?.phase !== 'go' && Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; } // a unit waiting in a repair bay's queue (repair.js) always makes way
   const nav = navOf(match, idle);
   const p = yieldPoint(nav, mover, idle, nav !== match.nav ? bodies.filter((o) => o.hp !== undefined) : bodies);
   if (p) planRoute(nav, idle, p.x, p.z);

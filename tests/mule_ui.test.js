@@ -70,3 +70,10 @@ test('the power readout is used / made', () => {
   assert.equal(powerState({ used: 2, made: 2 }), 'full');
   assert.equal(powerState({ used: 1, made: 2 }), 'ok');
 });
+
+test('issue #242: a Mule on a trip to the repair bay reads its progress in the Mule menu\'s line', async () => {
+  const { jobLine } = await import('../src/ui/mule_ui.js');
+  const { RULES } = await import('../src/sim/rules.js');
+  assert.equal(jobLine({ kind: 'salvage', hp: RULES.salvage.hp, repair: { phase: 'fix', k: 0, upgrade: true, share: 0.44 } }), 'Upgrading 44 %');
+  assert.equal(jobLine({ kind: 'salvage', hp: 40, repair: { phase: 'go', k: 1 } }), 'Repair queue: 2');
+});

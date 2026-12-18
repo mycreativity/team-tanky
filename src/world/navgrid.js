@@ -155,12 +155,12 @@ export function waterSpeed(ground) {
 }
 
 /** Blocks every cell within TANK_RADIUS of each building's footprint (see the header). Call relabelRegions after. */
-export function blockBases(nav, sites) {
+export function blockBases(nav, sites, dist = baseDistance) { // dist: what of a site blocks (structures.js blockDistance: an open repair bay only its sides)
   for (const b of sites) {
     const reach = Math.hypot(b.length, b.width) / 2 + TANK_RADIUS;
     forEachCellInCircle(nav, b.x, b.z, reach, (o) => {
       const x = nav.minX + (o % nav.nx) * nav.cell, z = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
-      if (baseDistance(b, x, z) <= TANK_RADIUS) nav.speed[o] = 0;
+      if (dist(b, x, z) <= TANK_RADIUS) nav.speed[o] = 0;
       return true;
     });
   }

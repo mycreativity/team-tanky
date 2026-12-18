@@ -65,6 +65,15 @@ export const LIMITS = {
   'dragonfly.rescueTime': POS, 'dragonfly.rescueReach': NONNEG, 'dragonfly.reserve': NONNEG, 'dragonfly.hoverShare': { min: 0.1, max: 1 }, 'dragonfly.separation': NONNEG,
   'cost.dragonfly': POS, 'buildTime.dragonfly': { min: 0.5 }, 'vision.dragonfly': NONNEG,
   'structure.airbase.hp': POS, 'structure.airbase.cost': POS, 'structure.airbase.buildTime': { min: 0.5 }, 'vision.airbase': NONNEG,
+  // The Mantis (issue #246, airdefence.js): no gun; it deploys and shoots shells and rockets out of the air.
+  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, muzzleForward: { min: -10, max: 10 }, muzzleHeight: NONNEG, crater: NO_GUN,
+    uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, size: SIZE, stealth: STEALTH, wreckOwn: SHARE, wreckEnemy: SHARE,
+    revealTime: NONNEG, deployTime: NONNEG, foldTime: NONNEG, radius: POS, rockets: { min: 0, max: 20, integer: true }, rearm: POS, hitChance: SHARE, aaSpeed: POS, launchGap: NONNEG, retryTime: NONNEG,
+    push: NONNEG, weight: POS }).map(([f, l]) => [`airdefence.${f}`, l])),
+  'cost.airdefence': POS, 'buildTime.airdefence': { min: 0.5 }, 'vision.airdefence': NONNEG,
+  // The repair bay (issue #242, repair.js).
+  'structure.repairBay.hp': POS, 'structure.repairBay.cost': POS, 'structure.repairBay.buildTime': { min: 0.5 }, 'structure.repairBay.upgradeCost': NONNEG, 'structure.repairBay.upgradeTime': { min: 0.5 },
+  'structure.repairBay.dragTime': NONNEG, 'structure.repairBay.ruinHeight': NONNEG, 'vision.repairBay': NONNEG,
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
   'atgm.arc': { min: 0, max: 1 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },

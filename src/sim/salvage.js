@@ -55,6 +55,7 @@ import { LANE_CLEAR } from './build.js';
 import { doorIndex, doorPlane } from './doors.js';
 import { finishedOf, moveSeen, wreckKnown } from './structures.js';
 import { endJobs } from './jobs.js';
+import { endRepair } from './repair.js';
 
 export const AUTO_EVERY = 0.5; // seconds of match time between two automatic decisions of a tank
 const VALUE_DISTANCE = 20; // metres added to a wreck's distance when auto mode ranks wrecks by value per distance (so a wreck at the tank's feet does not win by dividing by almost nothing)
@@ -208,7 +209,7 @@ export function orderSalvage(match, side, ids, wreckId) {
   for (const t of tanks) {
     const r = planRoute(salvageNav(match), t, wreck.x, wreck.z);
     if (r.ok) { endJobs(match, t); t.fetch = wreckId; t.auto = false; any = true; t.back = null; t.backTried = false;
-      if (t.repair) t.repair = null; } else refused ??= r.reason;
+      endRepair(match, t); } else refused ??= r.reason;
   }
   return any ? { ok: true } : { ok: false, reason: refused };
 }

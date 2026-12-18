@@ -19,7 +19,9 @@ import { giveBuilding, giveHq } from './helpers/hq.js';
 
 RULES.power.cost = 0; // these tests are about the money of buildings; tests/power.test.js has the price of cable
 const level = fixtureLevel();
-const fresh = (opts = {}) => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, scrap: false, ...opts });
+// Issue #242: only an upgraded Mule starts a turret; these tests are about the jobs, so their Mules are upgraded (the rule: tests/repair.test.js).
+const upgraded = (m) => { for (const t of m.tanks) if (t.kind === 'salvage') t.upgraded = true; return m; };
+const fresh = (opts = {}) => upgraded(createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, scrap: false, ...opts }));
 const mule = (m, side = 0) => m.tanks.find((t) => t.side === side && t.kind === 'salvage');
 const near = (dx, dz = 0, side = 0) => { const b = baseOf(level, side); return [b.x + (side ? -dx : dx), b.z + dz]; };
 const steps = (m, seconds, each = () => {}) => { const ev = []; for (let i = 0; i < Math.round(seconds / SIM_DT); i++) { stepMatch(m); ev.push(...drainEvents(m)); each(i); } return ev; };
@@ -36,6 +38,7 @@ function based(money = 1e6, opts = {}) {
 }
 function addMule(m, x, z, side = 0) {
   const t = createTank({ id: m.nextId++, side, kind: 'salvage', x, z });
+  t.upgraded = true;
   m.tanks.push(t);
   return t;
 }
@@ -141,7 +144,7 @@ test('waiting jobs reserve no money: a unit bought meanwhile comes first', () =>
 const ENDS = [
   ['a move order', (m, t) => assert.ok(orderMove(m, 0, [t.id], ...near(0, 10)).ok), 'order'],
   ['a salvage order', (m, t) => { m.wrecks.push({ id: 900, side: 1, kind: 'light', x: near(10, 12)[0], z: near(10, 12)[1], heading: 0, turret: 0 }); assert.ok(orderSalvage(m, 0, [t.id], 900).ok); }, 'order'],
-  ['a repair order', (m, t) => { t.hp = 50; assert.ok(orderRepair(m, 0, [t.id]).ok); }, 'order'],
+  ['a repair order', (m, t) => { t.hp = 50; giveBuilding(m, 0, 'repairBay', ...near(20, -60)); const r = orderRepair(m, 0, [t.id]); assert.ok(r.ok, r.reason); }, 'order'],
   ['its Mule destroyed', (m, t) => { m.shells.push({ id: m.nextId++, by: 999, side: 1, target: t.id, from: { x: t.x, y: 2, z: t.z }, to: { x: t.x, y: 1, z: t.z }, t0: m.time - 1, flight: 0.5, hit: true, damage: 1e4 }); }, 'dead'],
 ];
 for (const [name, act, reason] of ENDS) {
@@ -233,7 +236,7 @@ for (const when of ['before', 'after']) test(`an unseen enemy building on the pl
 test('an unseen enemy building in one gap of a wall, the job in the other: off after 5 s with the money back, the building stays unseen', () => {
   const x = 205, gaps = [101, 181], wall = (z0, z1) => ({ x0: x - 5, z0, x1: x + 5, z1 });
   const walled = fixtureLevel({ cliffs: [wall(0, gaps[0] - 7), wall(gaps[0] + 7, gaps[1] - 7), wall(gaps[1] + 7, 400)] });
-  const m = createMatch(walled, buildNavGrid(walled), { mode: 'sandbox', seed: 3, scrap: false });
+  const m = upgraded(createMatch(walled, buildNavGrid(walled), { mode: 'sandbox', seed: 3, scrap: false }));
   giveHq(m, 0); giveHq(m, 1);
   m.money = [1e6, 1e6]; m.combat = false;
   const foe = giveBuilding(m, 1, 'gunTurret', x, gaps[0], 0), sight = RULES.vision.salvage;
@@ -494,7 +497,7 @@ test('the same orders give the same match, step for step, and money is never mad
 // ---------- Who makes what
 
 test('each producer accepts only its own units', () => {
-  const MAKES = { hq: ['salvage'], workshop: ['artillery', 'atgm', 'buggy', 'light', 'mortar'], tankWorks: ['heavy', 'lynx'] };
+  const MAKES = { hq: ['salvage'], workshop: ['airdefence', 'artillery', 'atgm', 'buggy', 'light', 'mortar'], tankWorks: ['heavy', 'lynx'] };
   assert.deepEqual(Object.values(MAKES).flat().sort(), [...UNIT_KINDS].sort());
   for (const have of Object.keys(MAKES)) {
     const m = fresh({ mode: 'sandbox' });
@@ -511,7 +514,7 @@ test('each producer accepts only its own units', () => {
   }
 });
 
-test('the Tank Works: one a side, 7 x 6 squares, higher than its roof, vital; its tanks leave by its front and mend there', () => {
+test('the Tank Works: one a side, 7 x 6 squares, higher than its roof, vital; its tanks leave by its front (and are mended only at a repair bay, #242)', () => {
   const m = based(3e6), k = STRUCTURES.tankWorks;
   assert.deepEqual([k.length / 2, k.width / 2, k.cap, k.vital, k.vision, k.height >= 12.8], [7, 6, 1, true, true, true]);
   assert.deepEqual([RULES.structure.tankWorks.hp, RULES.structure.tankWorks.cost, RULES.structure.tankWorks.buildTime, RULES.vision.tankWorks], [900, 200000, 20, 40]);
@@ -524,9 +527,7 @@ test('the Tank Works: one a side, 7 x 6 squares, higher than its roof, vital; it
   const t = m.tanks.find((u) => u.kind === 'lynx');
   assert.ok((t.x - s.x) * Math.cos(s.heading) + (t.z - s.z) * Math.sin(s.heading) > s.length / 2);
   t.hp = 60;
-  assert.ok(orderRepair(m, 0, [t.id]).ok);
-  until(m, () => s.build.repairId === t.id);
-  until(m, () => t.hp === RULES.lynx.hp && !t.exit);
+  assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: false, reason: 'bay' }, 'no repair door any more (issue #242)');
   damageStructure(m, hqOf(m, 0), 1e5, 1);
   assert.ok(standing(m, 0));
   damageStructure(m, s, 1e5, 1);

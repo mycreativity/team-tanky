@@ -6,6 +6,8 @@
 // code:  track stamp code (1..15), never reused
 // engine / shot: which engine loop pair / shot sound the kind uses (salvage has no loop: see soundscape.js)
 // manual: true = the Scorpion: no gun in combat.js's sense; deployed it fires by itself (artillery.js, issue #231)
+// deploys: true = it stands still and unfolds before it works, and folds before it drives (deploy.js): the Scorpion and the Mantis
+// antiAir: true = the Mantis (issue #246, airdefence.js): no gun for the ground; deployed it shoots rockets and shells out of the air
 // max: at most this many per side, alive or queued (match.js orderBuy refuses 'max'); none: only RULES.unitCap
 // fells: true = it knocks over fellable pines on its route (issue #33, src/sim/trees.js); only the Bison. Missed shells: trees.js shellFells (gun 'cannon' or 'mortar', #175)
 // indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139)
@@ -23,9 +25,14 @@ export const KINDS = {
   mortar:  { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'mortar', buyAt: 'workshop', needLevel: 1, code: 6, engine: 'light', shot: 'mortar', indirect: true },
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. It does not fell pines.
   lynx:    { class: 'vehicle', armour: 'medium', weapon: 'auto', gun: 'cannon', buyAt: 'tankWorks', needLevel: 1, code: 7, engine: 'heavy', shot: 'light' },
-  artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
+  artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, deploys: true, max: 1 }, // owner, 9 December 2026: one per side
+  // The Mantis (issue #246; src/sim/airdefence.js): an air defence truck with a trailer. No gun for the ground (gun null, range 0: it takes no attack
+  // order and fires at nothing on the ground); deployed (`deploys`, deploy.js) it shoots down the rockets and shells that would land in its circle
+  // (`antiAir`). A heavy unit (250K), so the Workshop at level 2; at most two a side.
+  airdefence: { class: 'vehicle', armour: 'light', weapon: null, gun: null, buyAt: 'workshop', needLevel: 2, code: 9, engine: 'heavy', shot: 'rocket', deploys: true, antiAir: true, max: 2 },
   // The Viper (issue #262; src/sim/atgm.js): a small car with guided missiles that hunts heavy armour from an ambush. `ambush`: it sets up when it
   // stands still (the launcher rises), fires only set up, is hidden while set up (RULES hiddenStealth) and picks only heavy and medium armour by itself.
+  // Not `deploys`: it has no deploy order; atgm.js sets it up and folds it.
   atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'workshop', needLevel: 1, code: 11, engine: 'light', shot: 'missile', ambush: true },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
@@ -54,6 +61,10 @@ export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
 export const isInfantry = (kind) => KINDS[kind]?.class === 'infantry';
 /** True for the Scorpion (story 01): it fires by its own rules (artillery.js: auto-fire, issue #231), not combat.js's. */
 export const isManual = (kind) => KINDS[kind]?.manual === true;
+/** True for a kind that unfolds before it works and folds before it drives (deploy.js): the Scorpion, the Mantis. */
+export const deploys = (kind) => KINDS[kind]?.deploys === true;
+/** True for the Mantis (issue #246): it shoots rockets and shells out of the air (airdefence.js), nothing on the ground. */
+export const isAntiAir = (kind) => KINDS[kind]?.antiAir === true;
 /** True for the Viper (issue #262): it sets up before it fires and hides while set up (atgm.js). */
 export const isAmbush = (kind) => KINDS[kind]?.ambush === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
@@ -63,7 +74,7 @@ export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 // armour and is heavy here. The Mule has none: it always comes along and is never in a loadout (src/sim/loadout.js). A new kind gets a row
 // in LEVEL_OF (tests/loadout.test.js checks every kind but the Mule has one). Set on the rows below the table, as KINDS[kind].level.
 export const LEVELS = ['light', 'medium', 'heavy'];
-const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy',
+const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy', airdefence: 'heavy', // the Mantis (#246): 250K
   atgm: 'medium', // the Viper (#262): 120K
 };
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;

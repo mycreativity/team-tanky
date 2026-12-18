@@ -9,7 +9,7 @@
 // `holds`: what a text claims about the rules ("just further than a Badger turret"); tests/journey_unit.test.js checks each against RULES,
 // so a change that makes a text wrong fails there and the text is changed with it.
 //
-// The Viper's words (#262) were written for it in the same voice. The Heron, the Mantis and the Rhino are drafts (#179, #246, #180): they are no kinds yet, so their numbers come from `draft` until RULES
+// The Viper's words (#262) were written for it in the same voice. The Heron and the Rhino are drafts (#179, #180): they are no kinds yet, so their numbers come from `draft` until RULES
 // has a row for them. Every kind of src/sim/kinds.js with a level must have an entry (tests/journey_unit.test.js).
 
 import { RULES } from '../../sim/rules.js';
@@ -104,14 +104,17 @@ export const ADVICE = Object.freeze({
       ['a Hornet turret reaches further', (R) => R.structure.rocketTurret.range > R.heavy.range],
     ],
   },
-  mantis: {
-    draft: '#246',
+  airdefence: { // the Mantis (#246)
     plus: 'Shoots rockets and shells out of the air.',
     minus: 'Cannot fire at anything on the ground.',
-    how: 'Park it behind your front and deploy. It shoots rockets and mortar shells out of the air within {mantis.range} m.',
+    how: 'Park it behind your front and deploy. It shoots rockets and mortar shells out of the air within {airdefence.radius} m.',
     good: 'Tanks or turrets that a Scorpion keeps firing at.',
-    watch: 'Cannot fire at anything on the ground. {mantis.rockets} rockets, then one every {mantis.reload} s. A Hare can kill it.',
-    numbers: { 'mantis.range': 60, 'mantis.rockets': 4, 'mantis.reload': 6 },
+    watch: 'Cannot fire at anything on the ground. {airdefence.rockets} rockets, then one every {airdefence.rearm} s. A Hare can kill it.',
+    holds: [
+      ['no gun for the ground', (R, K) => K.airdefence.weapon === null && !(R.airdefence.range > 0)],
+      ['deploys first', (R) => R.airdefence.deployTime > 0],
+      ['a Hare can kill it', (R) => R.buggy.damage > 0],
+    ],
   },
   rhino: {
     draft: '#180',

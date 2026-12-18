@@ -20,7 +20,7 @@
 //   - past the newest snapshot: extrapolated along the last two snapshots' motion for at most
 //     `maxExtrapolate` (0.25 s), then held where that leaves it.
 //   - before the oldest snapshot: the oldest is held.
-// deploy (the Scorpion's 0..3 state) comes from the newer snapshot; unfold (0..1) is interpolated like hp.
+// deploy (the Scorpion's and the Mantis's 0..3 state) and upgraded (a Mule's) come from the newer snapshot; unfold (0..1) is interpolated like hp.
 // Every unit also gets `speed` (m/s along its heading, signed, from the bracketing snapshots;
 // 0 once held) and prev* equal to its current pose, so tank_view.js update(units, 1) draws it.
 
@@ -197,14 +197,14 @@ export function createSnapshotBuffer({
 /** A unit with every field in place, the numbers as fractions so V8 gives them double slots it rewrites in place (a Smi slot would box a new number at the first fraction). */
 function blankUnit() {
   return {
-    id: 0, side: 0, kind: '', serial: 0, rank: 0, deploy: 0, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
+    id: 0, side: 0, kind: '', serial: 0, rank: 0, deploy: 0, upgraded: false, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
     tow: null, auto: false, repair: null, exit: null, prevX: 0.5, prevZ: 0.5, prevHeading: 0.5, prevTurret: 0.5,
   };
 }
 
 /** The fields that come from the newer snapshot, not interpolated. */
 function setStatic(u, t) {
-  u.id = t.id; u.side = t.side; u.kind = t.kind; u.serial = t.serial ?? 0; u.rank = t.rank ?? 0; u.deploy = t.deploy ?? 0;
+  u.id = t.id; u.side = t.side; u.kind = t.kind; u.serial = t.serial ?? 0; u.rank = t.rank ?? 0; u.deploy = t.deploy ?? 0; u.upgraded = t.upgraded ?? false; // an upgraded Mule (issue #242)
   u.tow = t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null; // a tow is a new object (only a salvage tank with a load): not pooled
   u.auto = t.auto ?? false; u.repair = t.repair ?? null; u.exit = t.exit ?? null;
 }

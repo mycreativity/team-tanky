@@ -200,6 +200,12 @@ export function eventVisibleTo(match, side, e) {
       return !!t && seesTank(match, side, t);
     }
     case 'jobWaits': case 'jobEnded': return e.side === side; // a side's plans are its own (jobs.js)
+    case 'intercept': { // a Mantis rocket arrives (airdefence.js): its side, a side that sees the Mantis, or the point in the air
+      if (e.side === side) return true;
+      const t = match.tanks.find((k) => k.id === e.id);
+      return (!!t && seesTank(match, side, t)) || visibleTo(match, side, e.x, e.z);
+    }
+    case 'muleUpgrading': case 'muleUpgraded': return e.side === side; // issue #242: the enemy sees an upgraded Mule on its tuple
     case 'cableLaid': return e.side === side; // it names both buildings
     case 'cableCut': case 'cableMended': return e.side === side || visibleTo(match, side, e.x, e.z); // power.js
     case 'rank': return e.side === side; // issue #169: a rank-up is news for its own side; the enemy sees the rank on a seen unit's tuple

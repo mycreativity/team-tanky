@@ -14,4 +14,9 @@ export const SCREENS = {
   unit_buy: () => import('./unit/buy.js'), // #277: J04k, the question before buying
   look: () => import('./look/look.js'), // #275: J05a to c
   profile: () => import('./profile/profile.js'), // #278: J05d
+  result: () => import('./result/result.js'), // #281: J09a to c
+  rewards: () => import('./rewards/rewards.js'), // #281: J10a to d
+  search: () => import('./search/search.js'), // #279: J06
+  versus: () => import('./versus/versus.js'), // #279: J07
+  running: () => import('./running/running.js'), // #279: J03f
 };
