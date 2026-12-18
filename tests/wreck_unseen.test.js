@@ -22,7 +22,7 @@ const based = () => {
   m.combat = false;
   return m;
 };
-const mule = (m) => m.tanks.find((t) => t.side === 0 && t.kind === 'salvage');
+const mule = (m) => Object.assign(m.tanks.find((t) => t.side === 0 && t.kind === 'salvage'), { upgraded: true }); // only an upgraded Mule builds a turret (#242)
 const near = (dx, dz = 0) => { const b = baseOf(level, 0); return [b.x + dx, b.z + dz]; };
 const wreckAt = (id, x, z, seen = [false, false], side = 1) => ({ id, side, kind: 'heavy', x, z, heading: 0, turret: 0, seen });
 const answer = (m, x, z, side = 0) => { const r = canPlace(m, side, 'gunTurret', x, z); return JSON.stringify([r.ok, r.reason, r.cells]); };

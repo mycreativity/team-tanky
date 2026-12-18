@@ -70,7 +70,7 @@ test('#271: a building menu shows only the loadout kinds it makes (the Mule alwa
     }
   }
   assert.equal(tileShown('salvage', KINDS.salvage.buyAt, []), true, 'the Mule comes along with any loadout, also an empty one');
-  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'workshop', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'workshop' && k !== 'mortar'), 'J08d: no Beetle');
+  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'workshop', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'workshop' && k !== 'mortar' && k !== 'airdefence'), 'J08d: no Beetle (and no Mantis, #246: not in J04b)');
   assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'tankWorks', loadout)), ['heavy'], 'no Lynx');
   assert.equal(tileShown('light', 'mule', loadout), false, 'menus that are no building show no unit');
 });
