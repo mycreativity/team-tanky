@@ -62,7 +62,7 @@ import { createWreckageView } from './wreckage_view.js';
 import { sampleHeight } from '../world/level.js';
 import {
   KINDS, K, SOLID_FROM, BREACH_SCALE, createFx, emitShotEvent, emitRocketTrail, emitBlast, emitChimney, emitCollapse, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
-  createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
+  createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
 import { shotOf } from '../sim/kinds.js';
@@ -250,7 +250,13 @@ export function createCombatView(stage, level, opts = {}) {
   const gpuMaxPx = (gl && gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)?.[1]) || 64;
   const kindOf = opts.kindOf ?? (() => 'light');
   const wear = opts.wear ?? null;
-  const wreckage = createWreckageView({ partsOf: opts.partsOf ?? (() => null), groundAt: (x, z) => sampleHeight(level, x, z) }); // the pieces of the destroyed (#296)
+  const wreckage = createWreckageView({ // the pieces of the destroyed (#296), with embers and smoke on them for their first seconds
+    partsOf: opts.partsOf ?? (() => null), groundAt: (x, z) => sampleHeight(level, x, z),
+    emit: {
+      smoke: (x, y, z, dt) => emitDamageSmoke(fx, 1, x + DAMAGE.back, y - DAMAGE.height, z, 0, dt, Math.random),
+      ember: (x, y, z, k) => emitBlast(fx, 'sparks', x, y, z, y - 0.3, Math.random, 0.25 + 0.25 * k),
+    },
+  });
   group.add(wreckage.group);
 
   // ---- Particles

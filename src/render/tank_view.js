@@ -1916,9 +1916,9 @@ export function createTankView(stage, level, models, opts = {}) {
     /** True while a mark animates, a Beetle dips from its recoil or a unit's moving parts move (the page keeps drawing). */
     get animating() { return working || rigging || orders.length > 0 || performance.now() / 1000 < recoilUntil; },
     scorch, onHits, clearSoot,
-    /** The geometries of `kind`'s model, far level (the wreckage's pieces, wreckage_view.js): {hull, top, turretAt}; null for an unknown kind. */
+    /** The geometries of `kind`'s model, near level, with its vertex colours (the wreckage's pieces, wreckage_view.js): {hull, top, turretAt}; null for an unknown kind. */
     wreckParts(kind) {
-      const k = kits.get(kind), p = k?.levels[k.levels.length - 1];
+      const k = kits.get(kind), p = k?.levels[0];
       return p ? { hull: p.hull, top: p.top, turretAt: p.turretAt } : null;
     },
     dispose() {
