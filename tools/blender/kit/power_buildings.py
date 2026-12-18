@@ -51,7 +51,7 @@ FLOOR, FOOT_DROP = bk.FLOOR, bk.FOOT_DROP
 P_PAINT, P_GROUND, P_METAL, P_FLAG, P_MARKED = 0, 1, 5, 6, paint_mask.MARKED_PART
 NONE_G, LINE_G, RIM_G, SLAT_G, SIGN_G = bk.NONE_G, bk.LINE_G, bk.RIM_G, bk.SLAT_G, bk.SIGN_G
 
-RUIN_LIMITS = {"tank_works": {1: 2200, 3: 520}, "plant": {1: 2000, 3: 520}, "base_hq": {1: 2300, 3: 416}}  # #255: near under a third of lod1, far about half of lod3
+RUIN_LIMITS = {"tank_works": {1: 2200, 3: 520}, "plant": {1: 2000, 3: 520}, "base_hq": {1: 2300, 3: 416}, "workshop": {1: 2300, 3: 460}}  # #255: near under a third of lod1, far about half of lod3
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "buildings")
 LENGTH_WIDTH = {"tank_works": (14.0, 12.0), "plant": (10.0, 10.0), "base_hq": (12.0, 16.0), "workshop": (14.0, 12.0)}  # the footprints (the spec)
@@ -130,7 +130,7 @@ TONES.update({  # the ruins' (#255)
     "scorch": metal(hexc("#1c1a18"), 0.7), "rust": burnt(hexc("#7a4527"), dust=0.1, soot=0.4), "burnt": burnt(hexc("#6d6c68"), dust=0.25), "sheetrust": burnt(hexc("#74604f"), dust=0.2),
     "deadsteel": burnt(hexc("#4b4e4a"), dust=0.3, soot=0.5), "burntyellow": burnt(hexc("#97763a"), dust=0.1, soot=0.5), "burntprimer": burnt(hexc("#6b4032"), dust=0.2, soot=0.5),
     "burntwall": burnt(hexc("#6f6d5d"), dust=0.3, soot=0.6), "burntteal": burnt(hexc("#4b5d5c"), dust=0.2, soot=0.5), "burntdrab": burnt(hexc("#6b6552"), dust=0.25, soot=0.5),
-    "burntred": burnt(hexc("#86453a"), dust=0.15, soot=0.4), "burntpale": burnt(hexc("#b6ae9f"), dust=0.0, soot=0.4),
+    "burntred": burnt(hexc("#86453a"), dust=0.15, soot=0.4), "burntpale": burnt(hexc("#b6ae9f"), dust=0.0, soot=0.4), "burntroof": burnt(hexc("#615f57"), dust=0.15, soot=0.75),
 })
 
 

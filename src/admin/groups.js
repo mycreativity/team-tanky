@@ -181,6 +181,7 @@ const E = {
   'structure.workshop.hp': 'Health of the Workshop at level 1 (the upgrade adds structure.workshop.upgradeHp). The HQ has 1500. Higher: harder to raid.',
   'structure.workshop.cost': `Price of the Workshop, which makes the wheeled units (${U.buggy}, ${U.light}, ${U.mortar}, ${U.artillery}). The 150K of the start pays it at once. Higher: a later first unit.`,
   'structure.workshop.buildTime': 'Seconds a Mule works on the Workshop. Higher: a longer window to raid it.',
+  'structure.workshop.ruinHeight': 'Metres the ruin of a Workshop stands high: lower shots are stopped by it, higher ones pass over. The torn walls and the caved-in roof close about four lines in five at this height.',
   'structure.tankWorks.hp': 'Health of the Tank Works. The HQ has 1500. Higher: harder to raid.',
   'structure.tankWorks.cost': `Price of the Tank Works, which makes the tracked units (${U.lynx}, ${U.heavy}). Higher: later ${U.heavy}s.`,
   'structure.tankWorks.buildTime': 'Seconds a Mule works on the Tank Works. Higher: a longer window to raid it.',
