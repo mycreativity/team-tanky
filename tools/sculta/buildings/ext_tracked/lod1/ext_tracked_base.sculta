@@ -1,0 +1,39 @@
+# The tracked annex (#295), near model: everything that stands still (node base). 10 x 8 m, the floor at z = 0.12, centred, the front (the
+# roller door) +X; Sculta y = -v of the sim. It stands against the HQ's side wall with one of its long sides (y = +4 or y = -4), so both long
+# walls are plain and stay inside |y| <= 4. The plinth and the roller door (door_build, 5.0 x 4.6 m) come from the kit (power_buildings.py).
+# The heavy one: a taller hall on a high concrete foot, a gabled roof with a glazed monitor along the ridge, a heavy concrete portal round the
+# door, concrete buttresses at the back corners, a fat exhaust stack.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def slab_x(p, x0, x1) = slab_y(p, -x1, -x0) | rot(0, 0, 90)
+# Tones: muted, weathered industrial colours as the HQ's; "p6_accent" is the player's colour (2 to 5 % of what is seen).
+
+# --- the hall: a high concrete foot, sheet metal walls, the gabled end walls up to the monitor
+p7_foot = box(9.5, 7.9, 1.4, at=(-0.2, 0, 0.82)) | bevel(vertical, 0.14) | bevel(top_rim, 0.06) | mat("p7_concdark", color=(0.50, 0.49, 0.45))
+p0_hall = slab_x([(-3.85, 1.3), (3.85, 1.3), (3.85, 4.98), (1.25, 5.31), (-1.25, 5.31), (-3.85, 4.98)], -4.8, 4.45) | mat("p0_wall", color=(0.49, 0.48, 0.41))
+p7_roofs = [slab_x([(s * 3.98, 5.1), (s * 1.2, 5.46), (s * 1.2, 5.34), (s * 3.98, 4.98)], -4.92, 4.5) for s in [-1, 1]] | mat("p7_teal", color=(0.30, 0.38, 0.38))
+p5_gutters = [box(9.4, 0.16, 0.14, at=(-0.2, y, 5.0)) for y in [-3.9, 3.9]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# the monitor: a glazed lantern along the ridge (dark glass; the lit panes are the node lights), its own low gable
+p0_monitor = box(8.6, 2.3, 0.5, at=(-0.3, 0, 5.55)) | mat("p0_trim", color=(0.40, 0.40, 0.34))
+p5_mon_glass = [box(7.8, 0.06, 0.34, at=(-0.3, y, 5.56)) for y in [-1.16, 1.16]] + [box(0.06, 1.9, 0.34, at=(-4.61, 0, 5.56))] | mat("p5_glass", color=(0.20, 0.25, 0.27))
+p7_mon_roof = slab_x([(-1.42, 5.77), (0, 5.93), (1.42, 5.77), (1.42, 5.68), (0, 5.84), (-1.42, 5.68)], -4.75, 4.15) | mat("p7_teal", color=(0.30, 0.38, 0.38))
+# --- the front: a heavy concrete portal with sloped caps, the player's colour along the lintel, the dark opening behind the door
+p7_portal = [slab_y([(4.3, 0.12), (5.0, 0.12), (5.0, 5.2), (4.75, 5.47), (4.3, 5.47)], y - 0.38, y + 0.38) for y in [-2.88, 2.88]] + [box(0.7, 5.0, 0.75, at=(4.65, 0, 5.095))] | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p6_lintel = box(0.04, 4.6, 0.3, at=(4.99, 0, 5.12)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_opening = box(0.1, 5.0, 4.64, at=(4.5, 0, 2.44)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# --- the back: buttresses at the corners, a row of windows, a band in the player's colour, louvres, the exhaust stack with its brackets
+p7_buttress = [slab_y([(-5.0, 0.12), (-4.4, 0.12), (-4.4, 4.9), (-4.6, 4.9), (-5.0, 3.6)], y - 0.35, y + 0.35) for y in [-3.5, 3.5]] | mat("p7_concrete", color=(0.64, 0.62, 0.57))
+p0_win_frames = [box(0.1, 1.5, 0.9, at=(-4.84, y, 3.7)) for y in [-1.9, 0, 1.9]] | mat("p0_trim", color=(0.40, 0.40, 0.34))
+p5_win_glass = [box(0.06, 1.34, 0.74, at=(-4.88, y, 3.7)) for y in [-1.9, 0, 1.9]] | mat("p5_glass", color=(0.20, 0.25, 0.27))
+p6_back_band = box(0.05, 6.2, 0.3, at=(-4.84, 0, 4.6)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p7_louvres = [box(0.12, 1.2, 0.9, at=(-4.87, y, 2.05)) for y in [-1.9, 1.9]] | mat("p7_xformer", color=(0.42, 0.45, 0.43))
+p5_back_door = box(0.1, 1.0, 2.0, at=(-4.86, 0, 2.3)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_steps = box(0.12, 1.2, 0.1, at=(-4.88, 0, 1.38)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p7_stack = revolve([(0, 1.3), (0.3, 1.3), (0.3, 5.6), (0.34, 5.65), (0.34, 5.9), (0.24, 5.9), (0.24, 5.75), (0, 5.75)], segs=14) | move(-4.35, -2.45, 0) | smooth(40) | mat("p7_red", color=(0.55, 0.27, 0.22))
+p5_stack_mouth = cyl(0.24, 0.04, segs=14, at=(-4.35, -2.45, 5.77)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_stack_brackets = [box(0.5, 0.12, 0.1, at=(-4.6, -2.45, z)) for z in [2.4, 4.0]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# --- the roof: two extractor hoods by the monitor, a hatch in the player's colour
+p7_hoods = [box(0.8, 0.8, 0.42, at=(x, -2.4, 5.4)) | bevel(top_rim, 0.06) for x in [-1.6, 1.8]] | mat("p7_xformer", color=(0.42, 0.45, 0.43))
+p6_hatch = box(0.8, 0.8, 0.16) | rot(-7.5, 0, 0) | move(0.2, 2.5, 5.31) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the working lamp: green glass on a short mast on the portal; the game lights it (src/render/signal_lamps.js at POWER_MODELS.lamp)
+p5_signal_mast = [cyl(0.06, 0.12, segs=8, at=(4.55, -2.88, 5.53)), cyl(0.2, 0.06, segs=10, at=(4.55, -2.88, 5.6)), cyl(0.2, 0.06, segs=10, at=(4.55, -2.88, 5.95))] | smooth(40) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_signal = cyl(0.16, 0.3, segs=10, at=(4.55, -2.88, 5.78)) | smooth(40) | mat("p5_signal", color=(0.12, 0.23, 0.16))

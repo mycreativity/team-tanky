@@ -1,0 +1,3 @@
+# The tracked annex's lights, far model (lod3): a lit band along each side of the monitor and the back windows.
+p5_mon_panes = [box(7.7, 0.04, 0.3, at=(-0.3, y, 5.56)) for y in [-1.18, 1.18]] | mat("p5_lit", color=(1.0, 0.86, 0.55))
+p5_win_panes = box(0.04, 5.1, 0.64, at=(-4.93, 0, 3.7)) | mat("p5_lit", color=(1.0, 0.86, 0.55))
