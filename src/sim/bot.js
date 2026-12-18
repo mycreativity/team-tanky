@@ -411,7 +411,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !t.repair && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet; one on its way to the repair door is left alone
     const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar' && t.kind !== 'howitzer'); // the Beetle and the Heron: beetleStep
-    const scouts = mine.filter((t) => t.kind === 'buggy' && ![...kestrel.guards.values()].some((g) => g.hare === t.id)); // a Hare guarding a Mule (bot_kestrel.js) tours no more
+    const guards = kestrel.guards.size ? new Set([...kestrel.guards.values()].map((g) => g.hare)) : null;
+    const scouts = mine.filter((t) => t.kind === 'buggy' && !guards?.has(t.id)); // a Hare guarding a Mule (bot_kestrel.js) tours no more
     const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out or in the repair bay
     if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
     if (buggies) everBuggy = true;

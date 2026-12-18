@@ -212,6 +212,18 @@ test('a deployed Mantis shoots drones over its circle down', () => {
   assert.ok(down >= 4, `most drones downed (${down} of 8)`);
 });
 
+test('a Mantis fires one rocket at a drone: one it missed flies on and dives (the spec\'s "3 in 4")', () => {
+  const { m, k, foes } = setup({ seed: 1, enemy: [['salvage', 100, 0], ['airdefence', 110, 10]] });
+  const aa = foes[1]; aa.deploy = 2; aa.unfold = 1;
+  spot(m, foes[0]);
+  k.make = 1e9;
+  m.rng = () => 0.99; // every draw a miss
+  assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
+  const ev = run(m, 14);
+  assert.equal(ev.filter((e) => e.type === 'shot' && e.id === aa.id && e.aa).length, 1, 'one rocket, never a second at the same drone');
+  assert.ok(foes[0].hp < RULES.salvage.hp, 'the drone it missed dives on the Mule');
+});
+
 test('what the enemy is told: launches and landings never, a drone shot down only where it sees', () => {
   const { m, k, foes } = setup({ enemy: [['salvage', 100, 0]] });
   spot(m, foes[0]);
