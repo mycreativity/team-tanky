@@ -1,0 +1,2 @@
+# The Viper's launcher head (#262), far: the node turret (pivot (-2.75, 0, 1.4)): the centre block and the sight in one.
+p2_block = box(1.36, 1.0, 0.2, at=(-2.38, 0, 1.65)) | mat("p2_army", color=(0.27, 0.33, 0.23))

@@ -10,6 +10,7 @@
 // so a change that makes a text wrong fails there and the text is changed with it.
 //
 // The Heron (`howitzer`, #179), the Rhino (`breaker`, #180) and the Mantis (`airdefence`, #246) are kinds: their numbers come from RULES.
+// The Viper's words (#262) were written for it in the same voice.
 // Every kind of src/sim/kinds.js with a level must have an entry (tests/journey_unit.test.js).
 
 import { RULES } from '../../sim/rules.js';
@@ -68,6 +69,18 @@ export const ADVICE = Object.freeze({
       ['more health than a Lynx', (R) => R.light.hp > R.lynx.hp],
       ['faster than the Lynx and the Bison', (R) => R.light.speedFactor > R.lynx.speedFactor && R.light.speedFactor > R.heavy.speedFactor],
       ['shorter reach than the turrets', (R) => R.light.range < R.structure.gunTurret.range],
+    ],
+  },
+  atgm: { // the Viper (#262; wiki Spec-2026-12-17-viper-and-kestrel-design)
+    plus: 'Hidden once set up; its missile hits a Bison hard.',
+    minus: 'Cannot fire while it drives.',
+    how: 'Park it where Bisons will come, and leave it. After {atgm.setupTime} s it is set up and hidden. It fires by itself at Bisons first, then medium units.',
+    good: 'Jackals in front, to keep Hares off it.',
+    watch: 'Each shot shows it for {atgm.revealTime} s. Hares, Jackals and Beetles beat it: move it away in time.',
+    holds: [
+      ['hidden: seen from less than half as far', (R) => R.atgm.hiddenStealth < 0.5],
+      ['hits a Bison hard: half its health in one missile', (R) => R.atgm.damage * R.damageTable.missile.heavy >= R.heavy.hp / 2],
+      ['fires by itself at heavy, then medium', (R, K) => K.atgm.ambush === true],
     ],
   },
   uav: { // the Kestrel (#263; wiki Spec-2026-12-17-viper-and-kestrel-design), written for it in the same voice

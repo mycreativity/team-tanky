@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createHints, HINTS, HINT_ORDER, HILL_GRADE, BASE_AFTER_S, enemyInView, groundEvent } from '../src/ui/hints.js';
 import { hintActions } from '../src/ui/how_to_play.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { RULES } from '../src/sim/rules.js';
+import { createOpening } from '../src/ui/mule_ui.js';
 
 /** A hints model with a log of what it showed and what it saved. */
 function make(opts = {}) {
@@ -162,7 +164,7 @@ test('a new match starts the once-per-match counters afresh', () => {
 });
 
 test('every text is one short line', () => {
-  for (const id of HINT_ORDER) assert.ok(HINTS[id].text.length <= (id === 'scorpion' ? 80 : 56), id); // the Scorpion's carries its two numbers
+  for (const id of HINT_ORDER) assert.ok(HINTS[id].text.length <= (id === 'scorpion' || id === 'viper' ? 80 : 56), id); // the Scorpion's carries its two numbers, the Viper's its set-up time
   assert.equal(HINTS.noRoute.text, 'No route there');
 });
 
@@ -287,14 +289,13 @@ test('a ring refused only while hints are off shows once hints are turned on (#4
 
 // ---- Issue #236: the opening explains itself
 
-import { createOpening } from '../src/ui/mule_ui.js';
 const OPEN = ['noRoute', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'salvage', 'tips'];
 /** A model with the hints of the old first match marked seen, and a frame that takes the opening's state `g`. */
 function opening() {
   const log = [];
   const h = createHints({ seen: OPEN, onChange: (id) => log.push(id) });
   h.start();
-  const f = (g, at = 0, selected = 0) => h.frame(at, selected, false, false, false, 0, { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 1, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false, ...g });
+  const f = (g, at = 0, selected = 0) => h.frame(at, selected, false, false, false, 0, { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 1, plant: false, powerFull: false, lonelyScorpion: false, viperWaits: false, fighters: 0, selectedFighters: 0, muleSelected: false, ...g });
   return { h, f, log };
 }
 
@@ -309,7 +310,7 @@ test('the opening: HQ, Workshop (the Mule first, then the card), buy a unit, a s
   assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2 }, 96), null);
   assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2, powerFull: true }, 112), 'plant');
   assert.equal(f({ hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, fighters: 1, mules: 2, powerFull: true, plant: true }, 128), null);
-  assert.equal(h.remaining(), 1, 'all but the Scorpion\'s are done');
+  assert.equal(h.remaining(), 2, 'all but the Scorpion\'s and the Viper\'s are done');
 });
 
 test('a player who jumps ahead never sees the steps he skipped, and they stay seen', () => {
@@ -322,7 +323,7 @@ test('a player who jumps ahead never sees the steps he skipped, and they stay se
 test('the Mule is not a tank: selecting it gives no "move" hint, and "select" waits for a tank to exist', () => {
   const h = createHints({ seen: ['hq', 'workshop', 'pick', 'buy', 'mule', 'plant', 'scorpion'] });
   h.start();
-  const game = { hq: true, hqDone: true, workshop: true, workshopDone: true, bought: false, mules: 1, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: true };
+  const game = { hq: true, hqDone: true, workshop: true, workshopDone: true, bought: false, mules: 1, plant: false, powerFull: false, lonelyScorpion: false, viperWaits: false, fighters: 0, selectedFighters: 0, muleSelected: true };
   assert.equal(h.frame(0, 1, false, false, false, 0, game), null, 'a Mule selected, no tank yet: no "move"');
   assert.equal(h.frame(16, 0, false, false, false, 0, game), null, 'no tank to select yet');
   assert.equal(h.frame(32, 0, false, false, false, 0, { ...game, fighters: 1 }), 'select');
@@ -358,4 +359,18 @@ test('createOpening reads the match: the HQ ordered counts, the second Mule queu
   assert.equal(g.lonelyScorpion, true);
   g = o.update({ ...base, structures: [hq], units: [mule, { id: 3, side: 0, kind: 'artillery', hp: 9 }, hare] });
   assert.equal(g.lonelyScorpion, false);
+});
+
+test('the Viper (#262): while one lives and none is set up, the hint names its set-up time; it goes once one is set up', () => {
+  const h = createHints({ seen: ['hq', 'workshop', 'pick', 'buy', 'mule', 'plant', 'scorpion', 'select', 'move', 'attack'] });
+  h.start();
+  const game = { hq: true, hqDone: true, workshop: true, workshopDone: true, bought: true, mules: 2, lonelyScorpion: false, viperWaits: true, fighters: 1, selectedFighters: 0 };
+  assert.equal(h.frame(0, 0, false, false, false, 0, game), 'viper');
+  assert.match(HINTS.viper.text, new RegExp(`Viper fires after ${RULES.atgm.setupTime} s standing still`));
+  assert.equal(h.frame(16, 0, false, false, false, 0, { ...game, viperWaits: false }), null);
+  const o = createOpening(), base = { units: [], structures: [], planned: [], side: 0, build: null, selected: () => false, hqNet: { made: 0, used: 0 } };
+  const v = { id: 4, side: 0, kind: 'atgm', hp: 60, deploy: 1 };
+  assert.equal(o.update({ ...base, units: [v] }).viperWaits, true);
+  assert.equal(o.update({ ...base, units: [{ ...v, deploy: 2 }] }).viperWaits, false);
+  assert.equal(o.update({ ...base, units: [{ ...v, side: 1 }] }).viperWaits, false, 'not the enemy\'s');
 });

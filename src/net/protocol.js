@@ -246,7 +246,9 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * their units.
  * 21 (#283): the journey is the game and the old start screen is gone; nothing on the wire changed, but every page of before reloads
  * into the journey (an app with an old bundle updates itself, platform/live_update.js).
- * 23 (#263; PLACEHOLDER: the number is set when it merges, after the Viper's 22, #262): the Kestrel, a new kind (an old page has no
+ * 22 (#262): the Viper, a new kind `atgm` (track code 12, the damage row `missile`); its set-up rides on the tank tuple's deploy and unfold,
+ * which every kind already sends. A page of 21 has no KINDS or RULES for it and breaks on its units.
+ * 23 (#263, after the Viper's 22, #262): the Kestrel, a new kind (an old page has no
  * KINDS or RULES row for it), the 'drone' order and its refusal, the `drones` and `racks` fields, a Kestrel's route `drones`, `make` and
  * `aboard`, and the drone events.
  */

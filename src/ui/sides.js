@@ -47,7 +47,7 @@ export const SIDES = [sideOf(0), sideOf(1)];
 export const SIDE_COLOR = SIDES.map((s) => s.mark);
 
 /** The kinds that wear a side's camo scheme (tanks.py CAMO_KINDS). */
-export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'howitzer', 'breaker', 'airdefence',
+export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx', 'howitzer', 'breaker', 'airdefence', 'atgm',
   'uav', // the Kestrel (#263)
 ];
 

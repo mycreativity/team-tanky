@@ -1,0 +1,4 @@
+# The Viper's four missile tubes (#262), far: the node gun, two pairs as six-sided tubes, the player's plates.
+_tube = cyl(0.27, 1.8, segs=6, axis=x) | mat("p7_tube", color=(0.54, 0.55, 0.42))
+tubes = inst(_tube, at=[(-2.45, 0.78, 1.48), (-2.45, 1.36, 1.48), (-2.45, -0.78, 1.48), (-2.45, -1.36, 1.48)])
+p6_tube_plates = box(0.4, 0.2, 0.05, at=[(-2.45, 1.36, 1.73), (-2.45, -1.36, 1.73)]) | mat("p6_accent", color=(0.31, 0.72, 0.96))

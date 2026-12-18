@@ -96,6 +96,15 @@ test('every unit that can shoot is in a field fight (issue #256), and a Scorpion
   assert.deepEqual(fight(arena, c, 3), fight(arena, c, 3));
 });
 
+test('the Viper (issue #262): four in ambush beat 2 Bisons, and at equal money they lose at least 9 in 10 against Jackals, Lynxes and Hares', () => {
+  const heavy = measure(arena, byName('4 Vipers v 2H, ambush'), SEEDS).win[0];
+  assert.ok(heavy >= 80, `4 Vipers in ambush v 2 Bisons: the Vipers win ${heavy} %`);
+  for (const name of ['4 Vipers v 5L, ambush', '4 Vipers v 5 Lynx, ambush', '4 Vipers v 8B, ambush']) {
+    const win = measure(arena, byName(name), SEEDS).win[0];
+    assert.ok(win <= 10, `${name}: the Vipers win ${win} %`);
+  }
+});
+
 test('the Kestrel (issue #263): two drones for a Beetle, three for a Mule or a Scorpion; two Hares or a Mantis beside a Mule make raids costly', () => {
   const at = (name) => droneMeasure(arena, DRONE_CASES.find((c) => c.name.startsWith(name)), 12);
   const beetle = at('Kestrel v Beetle'), mule = at('Kestrel v Mule, 110 m'), scorpion = at('Kestrel v Scorpion');

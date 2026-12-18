@@ -1764,6 +1764,7 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #controls #mule-button[data-free="0"] .mule-count { color: var(--on-glass-dim); }
 html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display: none; }
 /* The marks over a building: "Paused" (a rising one no Mule works on) and "No power". */
+#health-bars .health-tag[data-tag="hidden"] { color: var(--on-glass-dim); } /* issue #262: an own Viper set up, calm, no alarm */
 #health-bars .health-tag { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); padding: 1px 6px; border-radius: var(--radius-xs); background: var(--glass); color: var(--alert); font: var(--weight-label) var(--text-tile-label)/1.3 var(--font-body); text-transform: uppercase; white-space: nowrap; }
 #health-bars .health-tag[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { #build-sheet[data-start="true"] .build-card:not([hidden]) { animation: none; } }
