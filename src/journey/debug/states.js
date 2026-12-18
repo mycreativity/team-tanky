@@ -85,7 +85,13 @@ const STARTERS = ['buggy', 'mortar', 'lynx', 'light'];
 const LAST_PARTS = [86, 92, 95, 88, 89]; // 90 a battle: 360 short is about 4 battles (J04l)
 const unitState = (over, conn = 'online') => online(player({ rp: 180, rank: 2, parts: 1200, lastParts: LAST_PARTS, stats: { battles: 10, won: 5, destroyed: 160, parts: 900 }, ...over }), { catalog: LOADOUT_CATALOG, conn });
 const BOUGHT = { units: [...STARTERS, 'heavy'], parts: 200 };
-const buys = (state) => { let p = state.player; return { 'unit.buy': ({ kind }) => { p = { ...p, rev: p.rev + 1, parts: p.parts - (LOADOUT_CATALOG.prices[kind] ?? 0), units: [...p.units, kind] }; return { ok: true, player: p }; }, ...saves(state) }; };
+const buys = (state) => {
+  let p = state.player; // one player for both asks, as the server keeps it
+  return {
+    'unit.buy': ({ kind }) => { p = { ...p, rev: p.rev + 1, parts: p.parts - (LOADOUT_CATALOG.prices[kind] ?? 0), units: [...p.units, kind] }; return { ok: true, player: p }; },
+    'loadout.set': ({ loadout }) => { p = { ...p, rev: p.rev + 1, loadout }; return { ok: true, player: p }; },
+  };
+};
 const unitCode = (kind, over = {}, params = {}, extra = {}) => { const state = unitState(over, extra.conn); return { route: 'unit', params: { units: DESIGN_UNITS, kind, ...params }, state, answers: buys(state), stage: { look: ANCHOR, ...extra.stage }, ...(extra.over && { over: extra.over }) }; };
 export const STATES = {
   J04e: unitCode('heavy'),

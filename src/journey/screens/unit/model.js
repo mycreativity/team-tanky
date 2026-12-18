@@ -42,7 +42,7 @@ const kmh = (rules, k) => GROUND_SPEED.grass * rules[k].speedFactor * KMH; // ru
 
 /** The five numbers of `kind`: [{id, name, value, bar 0..1}], null for a unit the rules do not have yet (a draft). */
 export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
-  if (!has(rules, kind) || !kinds[kind]) return null;
+  if (!has(rules, kind) || !kinds[kind]?.level) return null; // the Mule has no page
   const all = pool(rules, kinds);
   const r = rules[kind];
   const best = (get) => Math.max(...all.map((k) => get(k)).filter(Number.isFinite), 0);

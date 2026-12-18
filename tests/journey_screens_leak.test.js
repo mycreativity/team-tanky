@@ -56,21 +56,22 @@ const { STATES } = await import('../src/journey/debug/states.js');
 const { default: hangar } = await import('../src/journey/screens/hangar/hangar.js');
 const { default: settings } = await import('../src/journey/screens/settings/settings.js');
 const { default: howto } = await import('../src/journey/screens/howto/howto.js');
+const { default: unit } = await import('../src/journey/screens/unit/unit.js');
 
-function rig() {
-  const store = createStore({ initial: STATES.J03b.state });
+function rig(code = 'J03b') {
+  const store = createStore({ initial: STATES[code].state });
   let subs = 0;
   const on = store.on.bind(store);
   store.on = (pick, fn) => { subs++; const off = on(pick, fn); return () => { subs--; off(); }; };
   const calls = [];
   const stage = new Proxy({}, { get: (_, k) => (...a) => { calls.push(k); return Promise.resolve('done'); } });
-  const ctx = { store, stage, actions: { seen() {} }, router: { open: async () => true, back() {} }, toast() {}, battle() {}, close() {}, params: {} };
+  const ctx = { store, stage, actions: { seen() {}, setLoadout: async () => ({ ok: true }), buy: async () => ({ ok: true }) }, router: { open: async () => true, back() {}, dialog: async () => null, stack: ['hangar'] }, toast() {}, battle() {}, close() {}, params: STATES[code].params ?? {} };
   return { store, ctx, subs: () => subs, calls };
 }
 
-for (const [name, module] of [['hangar', hangar], ['settings', settings], ['how to play', howto]]) {
+for (const [name, module, code] of [['hangar', hangar], ['settings', settings], ['how to play', howto], ['the unit page', unit, 'J04g']]) {
   test(`${name}: opened and closed 20 times leaves no listener, subscription or timer behind`, () => {
-    const r = rig();
+    const r = rig(code);
     const cycle = () => {
       const screen = module.create(r.ctx);
       doc.body.append(screen.el);

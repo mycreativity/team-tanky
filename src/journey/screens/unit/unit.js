@@ -126,7 +126,9 @@ export default {
       shownKind = local.kind;
       const v = view(store.get(), local, table);
       if (v.empty) return;
-      stage.show(local.kind, { by }); // not awaited: name and numbers change at once, the model follows (J04h)
+      const kind = local.kind;
+      hint.classList.add('is-moving'); // no hint while the lift moves (J04h)
+      stage.show(kind, { by }).then(() => { if (shownKind === kind) hint.classList.remove('is-moving'); }); // not awaited: name and numbers change at once, the model follows
       stage.preload([local.kind, v.next.kind, v.prev.kind]);
     }
 

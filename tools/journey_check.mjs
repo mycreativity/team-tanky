@@ -35,7 +35,7 @@ for (const code of Object.keys(STATES).filter((c) => c.startsWith(only))) {
   }
 }
 for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', '852,393', '&insets=0,59,21,59']]) {
-  if (only && !'J04e'.startsWith(only) && !only.startsWith('J04')) break;
+  if (!'J04e'.startsWith(only)) break; // only J04e, J04, J0, J or nothing given
   const m = run(`unit-fit${edges && '-edges'}`, `journey=1&screen=J04e&reduced=1${edges}`, size, "import('/src/journey/debug/measure.js').then((m) => m.measureUnitFit())");
   if (m) report(`unit page texts${label}`, m.wrong, `${m.units} units, ${m.checked} tabs fit the panel`);
 }
