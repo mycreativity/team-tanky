@@ -45,11 +45,13 @@ for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', 
 if (!only || tools) {
   const game = run('game', '', '844,390', "({ journey: 'journey' in document.documentElement.dataset, app: performance.getEntriesByType('resource').some((e) => e.name.endsWith('/src/journey/app.js')) })");
   if (game) report('the plain address', game.journey && game.app ? [] : [JSON.stringify(game)], 'opens the journey');
-  const probe = "({ state: document.documentElement.dataset.state ?? null, journey: 'journey' in document.documentElement.dataset, files: performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.includes('/src/journey/') && !p.includes('/src/journey/data/')) })" /* data/ is shared with the server and /admin (Progress, #270) */;
+  const probe = "({ state: document.documentElement.dataset.state ?? null, title: document.title, journey: 'journey' in document.documentElement.dataset, files: performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.includes('/src/journey/') && !p.includes('/src/journey/data/')) })" /* data/ is shared with the server and /admin (Progress, #270) */;
   for (const query of ['journey=0', 'sandbox', 'sandbox&vsbot', 'kit', 'sounds', 'admin']) {
     const t = run(`tool-${query.replace('&', '-')}`, query, '1280,800', probe);
     const own = query === 'kit' ? [] : t?.files ?? []; // ?kit has its Journey section (the plan, section 10)
-    if (t) report(`?${query}`, [...own, ...(t.journey ? ['data-journey is set'] : []), ...(t.state === 'error' ? ['the page failed to load'] : [])], `the battle page or tool, state ${t.state}${query === 'kit' ? '' : ', no journey file'}`);
+    const admin = query === 'sounds' || query === 'admin'; // the balance page: no data-state, its own title (src/admin/admin_page.js)
+    const shown = admin ? t?.title?.startsWith('team-tanky admin') : t?.state === 'ready'; // a blank page passes neither
+    if (t) report(`?${query}`, [...own, ...(t.journey ? ['data-journey is set'] : []), ...(shown ? [] : [`not shown: state ${t.state}, title ${t.title}`])], `the battle page or tool, ${admin ? `title ${t.title}` : `state ${t.state}`}${query === 'kit' ? '' : ', no journey file'}`);
   }
 }
 process.exit(failed ? 1 : 0);
