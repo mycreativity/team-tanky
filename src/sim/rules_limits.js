@@ -80,6 +80,8 @@ export const LIMITS = {
   // The repair bay (issue #242, repair.js).
   'structure.repairBay.hp': POS, 'structure.repairBay.cost': POS, 'structure.repairBay.buildTime': { min: 0.5 }, 'structure.repairBay.upgradeCost': NONNEG, 'structure.repairBay.upgradeTime': { min: 0.5 },
   'structure.repairBay.dragTime': NONNEG, 'structure.repairBay.ruinHeight': NONNEG, 'vision.repairBay': NONNEG,
+  // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
+  'atgm.arc': { min: 0, max: 1 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },
 };
 

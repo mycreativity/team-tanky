@@ -176,7 +176,7 @@ import { createOpening, createPowerSampler, muleCounts, pickMule } from './ui/mu
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair, orderUpgradeMule } from './sim/repair.js';
 import { orderDeploy } from './sim/artillery.js';
-import { createHealthBars, unitBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
+import { createHealthBars, unitBarInto, hiddenTag, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { createUnitSymbols } from './ui/unit_symbols.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted } from './sim/doors.js';
@@ -1393,7 +1393,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const it = barItems[n];
       it.progress = null; it.wide = false; it.tag = null; // the slot may have held a building's
       it.fuel = null; it.fuelLow = false;
-      if (!unitBarInto(u, it) && !isAir(u.kind)) continue; // fill, tone and rank (issue #169) straight into the slot
+      it.tag = hiddenTag(u, side, u.revealUntil > match.time); // issue #262: an own Viper set up and not revealed by a shot shows "Hidden", also at full health
+      if (!unitBarInto(u, it) && !isAir(u.kind) && !it.tag) continue; // fill, tone and rank (issue #169) straight into the slot
       if (isAir(u.kind)) { it.fuel = fuelShare(u); it.fuelLow = !!u.low; it.bar = true; } // issue #265: a helicopter always shows its health and its fuel
       if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
       const c = centreOf(u.id);

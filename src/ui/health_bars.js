@@ -35,7 +35,7 @@ export const RANK_BOXES = [1, 2, 3].map((r) => ({ ...BAR_BOX, top: BAR_BOX.top -
 export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
-export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3, howitzer: 4.8, breaker: 4.7, airdefence: 4.6, jammer: 4.9, dragonfly: 3.4 };
+export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3, howitzer: 4.8, breaker: 4.7, airdefence: 4.6, dragonfly: 3.4, atgm: 4.0, jammer: 4.9 }; // the Viper (#262): over its raised launcher (3.65 m)
 // The Dragonfly trial (issue #265): an item with `fuel` (0..1) shows a thin fuel bar under its health bar, amber, red at or below FUEL_LOW or while `fuelLow` (it turned back for fuel, or is down dry), always (its slot
 // stays even at full health). style.css .health-fuel.
 export const FUEL_LOW = 0.2;
@@ -73,6 +73,20 @@ export function unitBarInto(unit, out, maxHp = RULES[unit?.kind]?.hp) {
   out.bar = bar;
   if (!bar) { out.fill = 1; out.tone = 'ok'; }
   return bar || out.rank > 0;
+}
+
+/**
+ * The Viper (issue #262): its own side sees a small "Hidden" sign over a unit that is set up and hidden (deploy 2 with RULES[kind].hiddenStealth),
+ * also at full health (the slot shows only the sign then), but not while a shot reveals it (`revealed`: the sandbox reads revealUntil; online
+ * the page goes by the unit's last shot event, revealedBy). 'hidden' (a TAG_TEXT key) or null; never for the enemy's.
+ */
+export function hiddenTag(unit, side, revealed = false) {
+  return unit && unit.hp > 0 && unit.side === side && unit.deploy === 2 && !revealed && RULES[unit.kind]?.hiddenStealth !== undefined ? 'hidden' : null;
+}
+
+/** Online (issue #262): whether `unit` is still revealed at match time `t` by its last shot (`shotAt`: match time of its last 'shot' event, or undefined). */
+export function revealedBy(unit, shotAt, t) {
+  return shotAt !== undefined && t < shotAt + (RULES[unit.kind]?.revealTime ?? 0);
 }
 
 /** True when a bar at (x, y) would touch `rect` {left, top, right, bottom} grown by `margin` px. */
@@ -149,7 +163,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         const col = it.tone === 'repair' ? '' : barColour(it.fill); // the repair tone keeps its CSS colour
         if (col !== b.col) { b.col = col; b.fill.style.background = col; }
         const tg = it.tag ? TAG_TEXT[it.tag] ?? '' : '';
-        if (tg !== b.tagText) { b.tagText = tg; b.tag.hidden = !tg; b.tag.textContent = tg; }
+        if (tg !== b.tagText) { b.tagText = tg; b.tag.hidden = !tg; b.tag.textContent = tg; b.tag.dataset.tag = it.tag ?? ''; }
         const r = it.rank > 0 ? String(it.rank) : ''; // issue #169 (unitBarInto); a building's item has none
         if (r !== b.r) { b.r = r; if (r) b.bar.dataset.rank = r; else delete b.bar.dataset.rank; }
         const off = it.bar === false; // a ranked unit at full health: only its chevrons

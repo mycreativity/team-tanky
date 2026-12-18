@@ -6,7 +6,7 @@ import { HINTS } from '../src/ui/hints.js';
 import { ROLES } from '../src/ui/how_to_play.js';
 
 test('the unit names are the ones players read, everywhere', () => {
-  assert.deepEqual(UNIT_NAMES, { light: 'Jackal', heavy: 'Bison', salvage: 'Mule', buggy: 'Hare', mortar: 'Beetle', lynx: 'Lynx', artillery: 'Scorpion', howitzer: 'Heron', breaker: 'Rhino', airdefence: 'Mantis', dragonfly: 'Dragonfly' }); // dragonfly: the sandbox-only trial (issue #265)
+  assert.deepEqual(UNIT_NAMES, { light: 'Jackal', heavy: 'Bison', salvage: 'Mule', buggy: 'Hare', mortar: 'Beetle', lynx: 'Lynx', artillery: 'Scorpion', howitzer: 'Heron', breaker: 'Rhino', airdefence: 'Mantis', dragonfly: 'Dragonfly', atgm: 'Viper' }); // dragonfly: the sandbox-only trial (issue #265)
   assert.equal(DEFENCE_NAME, 'Hornet');
   assert.equal(unitName('salvage'), 'Mule');
   assert.deepEqual([GROUPS.light, GROUPS.heavy, GROUPS.salvage], ['Jackal', 'Bison', 'Mule']);

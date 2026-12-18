@@ -95,3 +95,12 @@ test('every unit that can shoot is in a field fight (issue #256), and a Scorpion
   assert.ok(wins > 0, 'with its spotter the Scorpion wins some fights (alone it is blind, vision 30 m under its minRange)');
   assert.deepEqual(fight(arena, c, 3), fight(arena, c, 3));
 });
+
+test('the Viper (issue #262): four in ambush beat 2 Bisons, and at equal money they lose at least 9 in 10 against Jackals, Lynxes and Hares', () => {
+  const heavy = measure(arena, byName('4 Vipers v 2H, ambush'), SEEDS).win[0];
+  assert.ok(heavy >= 80, `4 Vipers in ambush v 2 Bisons: the Vipers win ${heavy} %`);
+  for (const name of ['4 Vipers v 5L, ambush', '4 Vipers v 5 Lynx, ambush', '4 Vipers v 8B, ambush']) {
+    const win = measure(arena, byName(name), SEEDS).win[0];
+    assert.ok(win <= 10, `${name}: the Vipers win ${win} %`);
+  }
+});

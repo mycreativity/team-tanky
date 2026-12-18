@@ -74,6 +74,7 @@ def parse():
     ap.add_argument("--at", default="4.6,7.4", help="hangar: x,y on the floor (m)")
     ap.add_argument("--tyaw", type=float, default=-72.0, help="hangar: heading of the nose in degrees (0 = +X)")
     ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
+    ap.add_argument("--unfold", type=float, default=0.0, help="the Viper (atgm, #262): its arm up 0..1 (atgm_pose.js), the launcher riding on it")
     ap.add_argument("--haze", type=float, default=0.10, help="hangar: share of the plate's cool haze over the unit")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     a = ap.parse_args(argv)
@@ -182,6 +183,8 @@ if not ARGS.upgraded:  # the upgrade's nodes (#242, named up_*) are hidden in th
     for o in [o for o in bpy.data.objects if o.name.startswith("up_")]:
         bpy.data.objects.remove(o, do_unlink=True)
 objs = {o.name: o for o in bpy.data.objects}
+if "arm" in objs:  # the Viper: its pose before the box is measured, so the frames fit the raised launcher
+    objs["arm"].rotation_mode = "XYZ"
 
 
 def image(name, colour=False):
@@ -428,7 +431,22 @@ def body_box():
     return lo, hi
 
 
+ARM_UP, HINGE, KNUCKLE = math.radians(84), (-0.85, 1.4), (-2.75, 1.4)  # the Viper's (#262): twins of tools/blender/kit/atgm.py and src/render/atgm_pose.js
+
+
+def _ease(k, a, b):
+    t = min(1.0, max(0.0, (k - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
 def set_pose(turret_deg, gun_deg):
+    if "arm" in objs:  # the Viper: the arm up by --unfold, the launcher level on its tip, turning only once the arm is up
+        a = ARM_UP * _ease(ARGS.unfold, 0.0, 0.85)
+        rx, rz = KNUCKLE[0] - HINGE[0], KNUCKLE[1] - HINGE[1]
+        objs["arm"].rotation_mode = "XYZ"; objs["arm"].rotation_euler = (0, a, 0)
+        objs["turret"].location = (HINGE[0] + rx * math.cos(a) + rz * math.sin(a), 0, HINGE[1] - rx * math.sin(a) + rz * math.cos(a))
+        objs["turret"].rotation_mode = "XYZ"; objs["turret"].rotation_euler = (0, 0, math.radians(turret_deg) * _ease(ARGS.unfold, 0.85, 1.0))
+        return
     for name, euler in (("turret", (0, 0, math.radians(turret_deg))), ("gun", (0, -math.radians(gun_deg), 0))):
         if name in objs:
             objs[name].rotation_mode = "XYZ"; objs[name].rotation_euler = euler
@@ -474,6 +492,7 @@ def fit_camera(box, az, el, lens, fill, centre, size, aspect):
 
 
 def render_sky():
+    set_pose(0, 0)
     box = body_box()  # before the ground is added
     sky_world()
     render_settings(False)

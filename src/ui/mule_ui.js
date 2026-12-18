@@ -66,7 +66,7 @@ export function buildingTag(s, side, working) {
   if (s.built < 1) return working.has(s.id) ? null : 'paused';
   return s.powered === false && s.kind !== 'hq' && s.kind !== 'plant' ? 'nopower' : null;
 }
-export const TAG_TEXT = { paused: 'Paused', nopower: 'No power' };
+export const TAG_TEXT = { paused: 'Paused', nopower: 'No power', hidden: 'Hidden' }; // hidden: an own Viper set up (issue #262, health_bars.js hiddenTag)
 
 const WAITS = { money: 'Waits for money', needs: 'Waits for the HQ', power: 'Waits for power', blocked: 'Place is blocked' };
 
@@ -149,10 +149,10 @@ export function createPowerSampler(every = 0.25) {
  * hqNet ({made, used}, the HQ's network)}. `reset()` for a new match.
  */
 export function createOpening() {
-  const g = { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false };
+  const g = { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, viperWaits: false, fighters: 0, selectedFighters: 0, muleSelected: false };
   return {
     state: g,
-    reset() { Object.assign(g, { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, fighters: 0, selectedFighters: 0, muleSelected: false }); },
+    reset() { Object.assign(g, { hq: false, hqDone: false, workshop: false, workshopDone: false, bought: false, mules: 0, plant: false, powerFull: false, lonelyScorpion: false, viperWaits: false, fighters: 0, selectedFighters: 0, muleSelected: false }); },
     update({ units, structures, planned, side, build, selected, hqNet }) {
       g.hq = comes(structures, planned, side, 'hq');
       g.workshop = comes(structures, planned, side, 'workshop') || comes(structures, planned, side, 'tankWorks');
@@ -163,19 +163,21 @@ export function createOpening() {
         if (s.kind === 'hq') g.hqDone = true;
         else if (s.kind === 'workshop' || s.kind === 'tankWorks') g.workshopDone = true;
       }
-      let mules = 0, fighters = 0, scorpions = 0, selFighters = 0, selMules = 0;
+      let mules = 0, fighters = 0, scorpions = 0, selFighters = 0, selMules = 0, vipers = 0, viperSet = false;
       for (const u of units) {
         if (u.side !== side || !(u.hp > 0)) continue;
         const sel = selected(u.id);
         if (u.kind === 'salvage') { mules++; if (sel) selMules++; continue; }
         fighters++; if (sel) selFighters++;
         if (u.kind === 'artillery') scorpions++;
+        if (u.kind === 'atgm') { vipers++; if (u.deploy === 2) viperSet = true; } // issue #262: the Viper hint
       }
       let queued = 0;
       if (build) for (const k of Object.keys(build)) for (const q of build[k]?.queue ?? []) { if (q === 'salvage') mules++; else queued++; }
       g.mules = mules; g.fighters = fighters; g.selectedFighters = selFighters;
       g.muleSelected = selMules > 0 && selFighters === 0;
       g.lonelyScorpion = scorpions > 0 && fighters === scorpions;
+      g.viperWaits = vipers > 0 && !viperSet; // a Viper and none set up yet (issue #262)
       if (fighters + queued > 0) g.bought = true;
       g.powerFull = g.hqDone && hqNet.made > 0 && hqNet.used >= hqNet.made;
       return g;

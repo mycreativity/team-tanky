@@ -45,7 +45,7 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
 });
 
 test('BUY_KINDS is cheap to expensive (story 15): buggy, salvage, mortar, lynx, light, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['buggy', 'salvage', 'mortar', 'lynx', 'light', 'howitzer', 'heavy', 'airdefence', 'artillery']); // the Heron 200K (#179); not the Rhino until #249 (comingSoon)
+  assert.deepEqual(BUY_KINDS, ['buggy', 'salvage', 'mortar', 'lynx', 'light', 'atgm', 'howitzer', 'heavy', 'airdefence', 'artillery']); // the Viper 120K (#262); the Heron 200K (#179); not the Rhino until #249 (comingSoon)
   assert.equal(lockNote('breaker', { tankWorks: 1 }), 'Coming soon', 'never "Needs Tank Works upgrade" for a level no upgrade reaches yet');
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);
@@ -71,7 +71,7 @@ test('#271: a building menu shows only the loadout kinds it makes (the Mule alwa
     }
   }
   assert.equal(tileShown('salvage', KINDS.salvage.buyAt, []), true, 'the Mule comes along with any loadout, also an empty one');
-  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'workshop', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'workshop' && k !== 'mortar' && k !== 'airdefence'), 'J08d: no Beetle (and no Mantis, #246: not in J04b)');
+  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'workshop', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'workshop' && k !== 'mortar' && k !== 'airdefence' && k !== 'atgm'), 'J08d: no Beetle (and no Mantis, #246, nor Viper, #262: not in J04b)');
   assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'tankWorks', loadout)), ['heavy'], 'no Lynx');
   assert.equal(tileShown('light', 'mule', loadout), false, 'menus that are no building show no unit');
 });

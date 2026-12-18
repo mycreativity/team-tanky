@@ -1,0 +1,5 @@
+# The Viper's arm (#262), medium: the node arm, as near (hinge (-0.85, 0, 1.4), knuckle (-2.75, 0, 1.4)), plain boxes and coarse tubes.
+p0_beams = [box(1.9, 0.14, 0.2, at=(-1.8, y, 1.4)) for y in [-0.38, 0.38]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_web = box(0.5, 0.66, 0.06, at=(-1.2, 0, 1.36)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_hinge = cyl(0.11, 0.98, segs=6, axis=y, at=(-0.85, 0, 1.4)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_knuckle = cyl(0.13, 0.86, segs=6, axis=y, at=(-2.75, 0, 1.4)) | mat("p5_steel", color=(0.28, 0.29, 0.30))

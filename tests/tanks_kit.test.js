@@ -436,7 +436,7 @@ const PAINTED_PARTS = new Set([0, 2, 3]);
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); the Hare is R 0 but for its dark number
 // boards (R 255, PLATE_R); both keep their markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'jammer']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx', 'airdefence', 'atgm', 'jammer']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = { buggy: 255 }; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];
@@ -471,10 +471,13 @@ function paintedTexels(name, size) {
 // the Mantis (#246) is here before its rules: its paint, plates and mask are tested as the others', its nodes and poses in tests/airdefence_pose.test.js
 const AIRDEFENCE = { wear: 0.6, accent: true, // its chips are fainter: kit/airdefence.py paint_mask.WEAR
   plates: { 'hull left': 0.3, 'hull right': 0.3 }, logos: { 'hull top': 0.5 } };
+// the Viper (#262; tools/blender/kit/atgm.py): its own kit, as the Mantis; the player's colour only as small plates (_PART 6); nodes and poses in tests/atgm_pose.test.js
+const ATGM = { wear: 0.6, accent: true, // kit/atgm.py paint_mask.WEAR (0.055, 0.6)
+  plates: { 'hull left': 0.22, 'hull right': 0.22 }, logos: { 'hull top': 0.4 } };
 // the Bat (#264; tools/blender/kit/jammer.py): its own kit, as the Mantis; the player's colour only as small plates and bands (_PART 6)
 const JAMMER = { wear: 0.6, accent: true, // kit/jammer.py paint_mask.WEAR (0.055, 0.6)
   plates: { 'hull left': 0.3, 'hull right': 0.3 }, logos: { 'hull top': 0.5 } };
-for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['jammer', JAMMER]]) {
+for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), ['airdefence', AIRDEFENCE], ['atgm', ATGM], ['jammer', JAMMER]]) {
   const base = modelName(UNITS, kind, 1), farName = modelName(UNITS, kind, 2), lod3Name = modelName(UNITS, kind, 3);
   const three = hasLod3(UNITS, kind), levels = [base, farName, ...(three ? [lod3Name] : [])]; // the match levels, near first
 

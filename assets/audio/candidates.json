@@ -30,6 +30,15 @@
       "gain": 0.55
     },
     {
+      "name": "shot_missile/a",
+      "files": [
+        "shot_missile_a1.m4a",
+        "shot_missile_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.55
+    },
+    {
       "name": "shot_mortar/a",
       "files": [
         "shot_mortar_a1.m4a",
@@ -901,6 +910,44 @@
               "len": 1.59,
               "centroid": 1138,
               "kb": 17.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "shot_missile",
+      "when": "shot by a Viper (#262): a guided missile leaving its tube, a sharp hiss that rises to a whoosh",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Missile launch: the rocket launch pitched up and thinned to a hiss, over its own low tail pitched down for the whoosh (craigsmith)",
+          "line": {
+            "name": "shot_missile",
+            "files": [
+              "shot_missile_a1.m4a",
+              "shot_missile_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.55
+          },
+          "measured": [
+            {
+              "lufs": -19.1,
+              "tp": -3.9,
+              "limited": 0.3,
+              "len": 1.76,
+              "centroid": 1816,
+              "kb": 18.9
+            },
+            {
+              "lufs": -19.1,
+              "tp": -4.7,
+              "limited": 0,
+              "len": 1.77,
+              "centroid": 1951,
+              "kb": 19.1
             }
           ]
         }

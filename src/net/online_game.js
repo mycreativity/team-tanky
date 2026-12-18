@@ -82,7 +82,7 @@
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
-import { unitBarInto, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
+import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { anyAuto, enemyInView, groundEvent } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
@@ -460,6 +460,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
   let events = [], newMatch = false, matchT = 0; // the last frame's, for the edge markers
+  const shotAt = new Map(); // unit id -> match time of its last shot event (issue #262: the "Hidden" sign waits out a Viper's reveal)
   let money = [0, 0];
   let build = null; // the own side's build queues by building (online_view.js)
   const yard = { side: 0, build: null }; // bases.update: the own HQ's build record
@@ -555,7 +556,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
       it.progress = null; it.wide = false; it.tag = null; // the slot may have held a building's
-      if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
+      it.tag = hiddenTag(u, side, revealedBy(u, shotAt.get(u.id), matchT)); // issue #262: an own Viper set up and not revealed by a shot shows "Hidden", also at full health
+      if (!unitBarInto(u, it) && !it.tag) continue; // fill, tone and rank (issue #169) straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
       _v.set(c.x, c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light), c.z).project(camera);
@@ -722,6 +724,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       units = f.units;
       wrecks = f.wrecks;
       events = f.events; newMatch = f.newMatch; matchT = f.t;
+      if (f.newMatch) shotAt.clear();
+      for (const e of events) if (e.type === 'shot' && e.id !== undefined) shotAt.set(e.id, f.t);
       if (f.newMatch) kinds.clear(); // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
       for (const u of units) kinds.set(u.id, u.kind);
       routeUnits.length = 0;
