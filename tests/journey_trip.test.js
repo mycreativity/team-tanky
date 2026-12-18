@@ -375,6 +375,31 @@ test('J06 and the hangar know no J08j of their own (the strip says it there)', (
   assert.equal(w.trip.phase, 'searching', 'away() is only for J07 and the battle');
 });
 
+test('the result\'s Continue (#281): done() goes to the hangar at once, the end timer is cleared; outside the end it does nothing', async () => {
+  const w = setup({ built: true });
+  w.trip.done();
+  assert.equal(w.trip.phase, 'hangar');
+  assert.ok(!w.log.includes('park'), 'in the hangar: nothing');
+  w.trip.search();
+  w.link.say('found', found());
+  w.link.battle = 'b1';
+  w.pass(HORN_MS); await tick();
+  w.link.say('countdown', { battle: 'b1', ms: 3000 });
+  w.link.say('room', { state: 'playing' });
+  assert.equal(w.trip.phase, 'battle');
+  w.trip.done();
+  assert.equal(w.trip.phase, 'battle', 'in the battle: nothing');
+  w.link.say('result', { id: 'b1', outcome: 'win' });
+  w.link.battle = null;
+  w.pass(1000);
+  w.trip.done();
+  assert.deepEqual(w.log.slice(-2), ['park', 'home']);
+  assert.equal(w.trip.phase, 'hangar');
+  const homes = w.log.filter((l) => l === 'home').length;
+  w.pass(AFTER_RESULT_MS);
+  assert.equal(w.log.filter((l) => l === 'home').length, homes, 'the end timer does not go home a second time');
+});
+
 test('Cancel during the fade after the horn (found + 1100 ms) still counts: the hangar, search.stop, no level loading', async () => {
   const w = setup({ fadeMs: 300 });
   w.trip.search();

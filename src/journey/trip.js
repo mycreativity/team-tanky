@@ -11,7 +11,8 @@
 //         'battle'                 store.battle is 'running'. A connection that stays away LOST_MS, or the button of J08j (away()),
 //                                  goes to the hangar; the battle runs on and J03f takes it up again. Lost while J07 shows: J08j too
 //                                  (ui.lost), with the same rules: back by itself, or the hangar after LIMIT_MS or its button (away()).
-//         'over'                   the result: AFTER_RESULT_MS on the battle's own end, then the hangar (#281 puts its result there).
+//         'over'                   the result: AFTER_RESULT_MS on the battle's own end, then the hangar; J09's Continue (#281) goes at once (done()).
+//                                  ui.home() leaves the result and the rewards on screen: only the battle goes from under them.
 //
 // A reload that stays (a new version, another preset: mark() just before it) during found, rejoin or a battle goes straight back to the
 // battle after the reload, without J03f: sessionStorage BACK_KEY holds {id, at} for BACK_MS (the plan: `sessionStorage['tanky.back']`).
@@ -175,6 +176,13 @@ export function createTrip({
     check();
   }
 
+  /** The result's Continue (#281): the end of the battle has been seen, so the hangar now, not after AFTER_RESULT_MS. Only in 'over'. */
+  function done() {
+    if (phase !== 'over') return;
+    overTimer = clear(overTimer);
+    home();
+  }
+
   /** J08j: the connection stayed away LOST_MS, or its button; in a battle, or over J07. The battle runs on (the server starts it after
    *  LEVEL_GRACE without this page); J03f takes it up again, or `found` brings J07 back when it has not started yet. */
   function away() {
@@ -300,7 +308,7 @@ export function createTrip({
     get battle() { return b; },
     /** J07's bar: the real loading of the battle, full once it is there. */
     progress: () => (loaded ? 1 : host.built ? 0.99 : host.progress()),
-    search, stop, away, check, mark,
+    search, stop, away, done, check, mark,
     off() { for (const off of offs.splice(0)) off(); lostTimer = clear(lostTimer); overTimer = clear(overTimer); },
   };
 }

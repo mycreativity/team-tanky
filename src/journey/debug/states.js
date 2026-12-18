@@ -4,7 +4,7 @@
 // The numbers are those of the pictures in art/brand-v2/screens. Units: src/sim/kinds.js; the Heron, the Mantis and the Rhino do not exist yet.
 
 import { isKind } from '../../sim/kinds.js';
-import { STICKERS } from '../data/looks.js';
+import { STICKERS, CAMOS, looksAtRank } from '../data/looks.js';
 
 const KNOWN = (kinds) => kinds.filter(isKind);
 const PLACES = 6;
@@ -108,7 +108,53 @@ const buys = (state) => {
   };
 };
 const unitCode = (kind, over = {}, params = {}, extra = {}) => { const state = unitState(over, extra.conn); return { route: 'unit', params: { units: DESIGN_UNITS, kind, ...params }, state, answers: buys(state), stage: { look: ANCHOR, ...extra.stage }, ...(extra.over && { over: extra.over }) }; };
+// The result and the rewards (#281). The numbers of the pictures (12.4K damage, +124 parts: the design's rates, not the measured ones);
+// the server sends them, nothing is worked out on the page. J09: over the hangar, as after a break; J10: `step` is where it starts.
+const RESULT_CATALOG = freeze({ ...CATALOG, ranks: CATALOG.ranks.map((r) => ({ ...r, stickers: looksAtRank(STICKERS, r.id), camos: looksAtRank(CAMOS, r.id) })) });
+const FOE = { name: 'Kestrel_77', rank: 4, sticker: 'skull', camo: 'desert' };
+const numbers = (damage, destroyed, lost, buildingsLost = []) => ({ damage, destroyed, lost, shots: destroyed * 9, hits: destroyed * 5, buildingsLost });
+const fight = (id, outcome, reason, seconds, me, foe, rewards) => freeze({ id, outcome, reason, seconds, me, foe: { ...FOE, ...foe }, ...(rewards && { rewards }) });
+const WIN = fight('b-win', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq', 'workshop', 'tankWorks']),
+  { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2240, rank: 5, parts: 1364 }, ranks: [], units: [], stickers: [], camos: [] });
+const LOSS = fight('b-loss', 'loss', 'buildings', 548, numbers(6100, 5, 9, ['hq', 'workshop']), numbers(8300, 9, 5),
+  { rp: { result: 0, score: 2 }, parts: 61, damage: 6100, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2217, rank: 5, parts: 1301 }, ranks: [], units: [], stickers: [], camos: [] });
+const DRAW = fight('b-draw', 'draw', 'buildings', 800, numbers(9600, 10, 10, ['hq']), numbers(9200, 10, 10, ['hq']),
+  { rp: { result: 10, score: 3 }, parts: 96, damage: 9600, before: { rp: 2215, rank: 5, parts: 1240 }, after: { rp: 2228, rank: 5, parts: 1336 }, ranks: [], units: [], stickers: [], camos: [] });
+const MARINE_UP = fight('b-marine', 'win', 'time', 900, numbers(4200, 9, 4), numbers(3100, 4, 9),
+  { rp: { result: 20, score: 4 }, parts: 42, damage: 4200, before: { rp: 880, rank: 3, parts: 560 }, after: { rp: 904, rank: 4, parts: 602 }, ranks: [4], units: [], stickers: ['wolf'], camos: ['swamp'] });
+const TWO_UP = fight('b-two', 'win', 'buildings', 640, numbers(26000, 22, 6), numbers(9000, 6, 22, ['hq']),
+  { rp: { result: 20, score: 10 }, parts: 260, damage: 26000, before: { rp: 1990, rank: 3, parts: 560 }, after: { rp: 2020, rank: 5, parts: 820 }, ranks: [4, 5], units: ['artillery'], stickers: ['wolf'], camos: ['swamp'] }); // made-up: 4 to 5 in one battle
+const COMMANDER_UP = fight('b-commander', 'win', 'buildings', 702, numbers(12400, 12, 7), numbers(7900, 7, 12, ['hq']),
+  { rp: { result: 20, score: 5 }, parts: 124, damage: 12400, before: { rp: 1975, rank: 4, parts: 1240 }, after: { rp: 2000, rank: 5, parts: 1364 }, ranks: [5], units: ['artillery', 'rhino'], stickers: [], camos: [] });
+const as = (r, over) => freeze({ ...r, ...over });
+const ended = (r, p = COMMANDER) => ({ route: 'hangar', state: online(p, { catalog: RESULT_CATALOG, results: [r] }), over: { route: 'result', params: { id: r.id } } });
+const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'rewards', params: { id: r.id, step, ...params }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
+const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 4, parts: 602 });
+
 export const STATES = {
+  J09a: ended(WIN),
+  J09b: ended(LOSS),
+  J09c: ended(DRAW),
+  'J09a-time': ended(as(WIN, { reason: 'time', seconds: 900 })),
+  'J09a-left': ended(as(WIN, { reason: 'left', seconds: 214 })),
+  'J09a-one': ended(as(WIN, { foe: { ...WIN.foe, buildingsLost: ['hq'] } })), // the HQ alone
+  'J09b-left': ended(as(LOSS, { reason: 'left', seconds: 214, rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 } } })),
+  'J09b-time': ended(as(LOSS, { reason: 'time', why: 'damage', seconds: 900, me: { ...LOSS.me, baseDamage: 3100, hq: true }, foe: { ...LOSS.foe, baseDamage: 1200, hq: true } })), // more damage in all, less to their base
+  'J09b-hq': ended(as(LOSS, { reason: 'time', why: 'hq', seconds: 900, me: { ...LOSS.me, buildingsLost: [], baseDamage: 0, hq: false }, foe: { ...LOSS.foe, baseDamage: 0, hq: true } })),
+  'J09b-mule': ended(as(LOSS, { seconds: 95, me: { ...numbers(0, 0, 1), hq: false }, foe: { ...LOSS.foe, hq: true } })),
+  'J09c-time': ended(as(DRAW, { reason: 'time', seconds: 900 })),
+  'J09c-server': ended(as(DRAW, { reason: 'server', seconds: 431 })),
+  'J09a-long': ended(as(WIN, { foe: { ...WIN.foe, name: 'Marten_Steenweg1', damage: 1234567, destroyed: 1234, lost: 999 }, me: numbers(987654, 4321, 1234) })),
+  J10a: earned(WIN, 'done', player({ ...COMMANDER, rp: 2240, parts: 1364 })),
+  J10b: earned(LOSS, 'done', player({ ...COMMANDER, rp: 2217, parts: 1301 })),
+  'J10b-draw': earned(DRAW, 'done', player({ ...COMMANDER, rp: 2228, parts: 1336 })),
+  'J10b-parts': earned(as(LOSS, { reason: 'left', rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 } } }), 'done'), // gave up: the parts alone
+  'J10b-nothing': earned(as(LOSS, { reason: 'left', rewards: { ...LOSS.rewards, rp: { result: 0, score: 0 }, parts: 0, damage: 0, after: LOSS.rewards.before } }), 'done'), // gave up at once
+  'J10d-looks': earned(as(WIN, { reason: 'left', rewards: { ...WIN.rewards, stickers: ['flame'] } }), 'looks', player({ ...COMMANDER, rp: 2240, parts: 1364 })), // a deed's look: five battles
+  'J10a-count': earned(WIN, 'count', player({ ...COMMANDER, rp: 2240, parts: 1364 })), // the count runs (with &reduced=1: at once)
+  J10c: earned(MARINE_UP, 'rank:4', AFTER_MARINE),
+  'J10c-two': earned(TWO_UP, 'rank:4', player({ ...COMMANDER, rp: 2020, parts: 820 })), // Next leads to the second J10c
+  J10d: { ...earned(COMMANDER_UP, 'units', player({ ...COMMANDER, rp: 2000, news: { loadout: true, look: false } }), { units: DESIGN_UNITS }), stage: { frame: 'unit', show: 'artillery', parked: FULL_BAYS, look: ANCHOR } },
   J06: { route: 'hangar', state: online(COMMANDER, { search: { state: 'searching', elapsed: 7, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 7 } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } },
   'J06-busy': { route: 'hangar', state: online(COMMANDER, { search: { state: 'busy', place: 2, elapsed: 31, at: 0 } }), over: { route: 'search', params: { still: true, elapsed: 31 } } },
   'J06-found': { route: 'hangar', state: online(COMMANDER, { battle: { ...VERSUS, phase: 'found' } }), over: { route: 'search', params: { still: true, elapsed: 12 } } },

@@ -1,0 +1,28 @@
+/* The result (J09a to c; #281). Sizes are those of art/brand-v2/screens/J09a.jpg at 844 x 390 (the picture is 2 x). */
+.result { position: absolute; inset: 0; }
+.rs-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 50%; opacity: 0; transition: opacity 600ms ease-out; pointer-events: none; }
+.result.is-pictured .rs-picture { opacity: 1; }
+.result.is-calm .rs-picture { transition: none; }
+.rs-card { position: absolute; top: max(4px, calc(16px - var(--safe-t))); left: max(4px, calc(29px - var(--safe-l))); width: 418px; max-height: 100%; padding: 18px 23px 0; display: flex; flex-direction: column; animation: j-fade var(--j-move); }
+.rs-card::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); }
+.rs-after { margin: 0; color: var(--j-dim); font-weight: var(--weight-label); font-size: 11px; line-height: 14px; letter-spacing: 0.07em; text-transform: uppercase; }
+.rs-title { margin: 9px 0 0 -1px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 54px; line-height: 46px; letter-spacing: 0.01em; text-transform: uppercase; }
+.rs-title.rs-win { color: var(--accent); }
+.rs-line { margin: 7px 0 0; font-weight: 400; font-size: 13px; line-height: 16px; }
+.rs-table { margin-top: 11px; }
+.rs-head, .rs-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 88px; align-items: center; }
+.rs-head { padding-bottom: 7px; border-bottom: 1px solid var(--j-panel-line); }
+.rs-row { height: 31px; border-bottom: 1px solid var(--j-panel-line); }
+.rs-row:last-child { border-bottom: 0; }
+.rs-who { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
+.rs-portrait { display: block; width: 32px; height: 32px; border: 1.5px solid var(--enemy); border-radius: var(--radius-xs); overflow: hidden; background: var(--j-tile); }
+.rs-me .rs-portrait { border-color: var(--you); }
+.rs-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rs-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-label); font-size: 10px; line-height: 12px; }
+.rs-me .rs-name { color: var(--you); }
+.rs-label { font-weight: 400; font-size: 14px; }
+.rs-row :is(.rs-me, .rs-foe) { text-align: right; font-weight: var(--weight-number); font-size: 15px; font-variant-numeric: tabular-nums; }
+.rs-row .rs-me { color: var(--you); }
+.rs-go { margin: 17px 0 15px; }
+.rs-go .plate-label { font-size: 26px; letter-spacing: 0.05em; }
+.rs-go .plate { --plate-h: 54px; width: 100%; }

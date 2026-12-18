@@ -63,5 +63,7 @@ export function createActions({ store, link, onError = () => {} }) {
     refreshPlayer: async () => { const answer = await ask('player.get', {}); if (answer.ok && answer.player) store.setPlayer(answer.player); return answer; },
     search: (vs = 'any') => waiting('search', 'search.start', { vs }),
     stopSearch: () => waiting('search', 'search.stop', {}),
+    /** The result of battle `battle` is seen (#281): the welcome stops bringing it. */
+    resultSeen: (battle) => ask('result.seen', { battle }),
   };
 }
