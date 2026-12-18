@@ -13,8 +13,8 @@ const T = (state, local, what) => tap(state, local, what, TABLE);
 
 test('the table: every kind with a level, never the Mule; made-up ones after', () => {
   const kinds = unitTable().map((u) => u.kind);
-  assert.deepEqual(kinds.sort(), ['artillery', 'buggy', 'heavy', 'light', 'lynx', 'mortar']);
-  assert.equal(TABLE.length, 10);
+  assert.deepEqual(kinds.sort(), ['artillery', 'atgm', 'buggy', 'heavy', 'light', 'lynx', 'mortar']);
+  assert.equal(TABLE.length, 11); // with the Viper (#262)
 });
 
 test('on opening the first free place is chosen; full: none', () => {
@@ -184,7 +184,7 @@ test('the top line comes from the shared function, yellow from the mark', () => 
 
 test('the heads: the price range of each level', () => {
   const v = view(st(row('buggy')), {}, unitTable());
-  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 100K', '250K \u2013 450K']);
+  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 120K', '250K \u2013 450K']);
 });
 
 test('the places: number, name, level; the Mule is apart', () => {

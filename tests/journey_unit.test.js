@@ -79,7 +79,7 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   const bars = Object.fromEntries(numbersOf('heavy').map((r) => [r.id, r.bar]));
   assert.equal(bars.health, 1);
   assert.equal(bars.damage, 1);
-  assert.equal(bars.range, Math.round((55 / 60) * 1000) / 1000, 'against the best direct range, the Beetle 60 m; the Scorpion does not count');
+  assert.equal(bars.range, Math.round((55 / 70) * 1000) / 1000, 'against the best direct range, the Viper 70 m (#262); the Scorpion does not count');
   assert.equal(numbersOf('artillery')[2].bar, 1, 'more than the best direct range: a full bar');
   assert.equal(numbersOf('salvage'), null, 'the Mule has no page');
   assert.equal(numbersOf('heron'), null, 'a draft has no numbers yet');
