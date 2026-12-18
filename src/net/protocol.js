@@ -231,8 +231,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 16 (#269): the journey's search and battles; nothing here changed.
  * 17 (base building, #224): versions 10 to 14 together with 15 and 16; a page of 16 would show no HQ, queue, cable or planned place.
  * 18 (#270): the journey's rewards, unit.buy and the catalog push; nothing here changed.
+ * 19 (#242, #246): the repair bay (the repair tuple [phase, k, building, share, upgrade]), the upgraded Mule (tank tuple index 17, the
+ * upgradeMule order and its refusal) and the Mantis's intercepts (shell index 12 `aa`, its rockets in the route, the intercept event).
  */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 19;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

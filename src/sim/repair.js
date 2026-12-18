@@ -201,8 +201,13 @@ export function orderUpgradeMule(match, side, ids) {
   if (!want.length) return { ok: false, reason: 'done' };
   if (match.money[side] < rule().upgradeCost) return { ok: false, reason: 'money' };
   let refused = null, any = false;
-  for (const t of want) if (t.repair && t.repair.phase !== 'out' && t.repair.phase !== 'park') { t.repair.upgrade = true; any = true; } // on its way to be mended already: upgraded there too
-  const go = free.filter((t) => t.kind === 'salvage' && !t.upgraded);
+  for (const t of want) {
+    if (!t.repair) continue;
+    if (t.repair.phase === 'park') { endRepair(match, t); endDrive(t); } // just mended, looking for a place to stop: free for the upgrade trip (below)
+    else if (t.repair.phase === 'out') { t.repair.next = 'upgrade'; any = true; } // rolling off the bay: it goes back in line for the upgrade once out of the lane (roll)
+    else { t.repair.upgrade = true; any = true; } // on its way to be mended already: upgraded there too
+  }
+  const go = all.filter((t) => t.kind === 'salvage' && !t.upgraded && !inDoor(t) && !lifted(t) && !t.tow && !t.repair);
   if (!go.length && !any) return { ok: false, reason: 'busy' };
   for (const t of go) {
     const r = send(match, t, bayFor(match, t), true);
@@ -310,7 +315,10 @@ function roll(match, t, s) {
   if (w.s < w.len) return;
   r.roll = null; t.speed = 0;
   if (r.phase === 'in') r.phase = 'fix';
-  else { r.phase = 'park'; r.at = 0; }
+  else {
+    if (r.next === 'upgrade' && !t.upgraded && send(match, t, s, true).ok) return; // an upgrade ordered while it rolled off: back in line at this bay
+    t.repair = r; r.phase = 'park'; r.at = 0; r.next = undefined; // (a failed send cleared t.repair: it parks as after any trip)
+  }
 }
 
 /** After the roll out: it drives to a free spot off every bay's lane and its ways in and out; there the trip is over. */

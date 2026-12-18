@@ -201,6 +201,18 @@ test('the Mule upgrade: mended first, then upgradeTime s of work paid at the sta
   assert.equal(orderBuild(m, 0, [t.id], 'gunTurret', site.x, site.z, 0).reason === 'upgrade', false, 'an upgraded Mule may build a turret');
 });
 
+test('a Mule just mended (rolling off or parking) takes the upgrade order: back in line, then upgraded', () => {
+  for (const phase of ['out', 'park']) {
+    const m = setup([40]), t = m.tanks[0];
+    assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
+    run(m, 200, () => t.repair?.phase === phase);
+    assert.equal(t.repair?.phase, phase, `${phase} reached`);
+    assert.deepEqual(orderUpgradeMule(m, 0, [t.id]), { ok: true }, `${phase}: not busy`);
+    run(m, 200, () => t.upgraded);
+    assert.equal(t.upgraded, true, `${phase}: upgraded`);
+  }
+});
+
 test('an upgrade cut short refunds the work not done (rounded down); a finished upgrade is kept for good', () => {
   const m = setup([RULES.salvage.hp]);
   const t = m.tanks[0];
