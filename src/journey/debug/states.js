@@ -79,6 +79,15 @@ const CROWD = crowd();
 const saves = (state) => { let p = state.player; return { 'loadout.set': ({ loadout }) => { p = { ...p, rev: p.rev + 1, loadout }; return { ok: true, player: p }; } }; };
 const withSaves = (code) => ({ ...code, answers: saves(code.state) });
 
+// Your look (#275). The Marine of J05a: the six start stickers, the Wolf (rank 4) and the Skull; Woodland and the camos of J05b. look.set answers as
+// the server (the next rev), so a tap on the made-up screen stays on. The stage shows the Bison, as the pictures.
+const MARINE = player({
+  ...COMMANDER, rp: 950, rank: 4, sticker: 'wolf', camo: 'woodland', stickers: [...START_STICKERS, 'skull', 'wolf'], camos: ['woodland', 'desert', 'snow', 'city', 'swamp'],
+  stats: { battles: 4, won: 6, destroyed: 210, parts: 3100 },
+});
+const looks = (state) => { let p = state.player; return { 'look.set': (part) => { p = { ...p, rev: p.rev + 1, ...part }; return { ok: true, player: p }; } }; };
+const lookCode = (params, over = {}) => { const state = online(player({ ...MARINE, ...over })); return { route: 'look', params, state, answers: looks(state), stage: { show: 'heavy', frame: 'look' } }; };
+
 export const STATES = {
   J04a: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: online(ROOKIE, { catalog: LOADOUT_CATALOG }) }),
   J04b: withSaves({ route: 'loadout', params: { units: DESIGN_UNITS }, state: atRank5(SAME_ROW) }),
@@ -124,4 +133,9 @@ export const STATES = {
   'J02a-refused': { route: 'name', params: { name: 'Sh1t' }, state: online(NEW_PLAYER('name')), answers: answers('refused') },
   'J02a-offline': { route: 'name', params: { name: 'Marten' }, state: online(NEW_PLAYER('name'), { conn: 'offline' }), answers: answers('offline') },
   J02b: { route: 'first_look', state: online(NEW_PLAYER('look', { name: 'Marten' })) },
+  J05a: lookCode({ what: 'sticker' }),
+  J05b: lookCode({ what: 'camo' }, { sticker: 'anchor', camo: 'desert' }),
+  J05c: lookCode({ what: 'sticker', inspect: 'eagle' }),
+  'J05c-won': lookCode({ what: 'sticker', inspect: 'paw' }), // a deed: 'Win 10 battles · 6 of 10'
+  'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };

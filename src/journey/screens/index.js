@@ -11,6 +11,6 @@ export const SCREENS = {
   first_look: () => import('./first_look/first_look.js'), // #273: J02b
   loadout: () => import('./loadout/loadout.js'), // #276: J04a to d, m, n
   unit: stand('unit'), // a stand-in until #277 (the detail page, J04e to l)
-  look: stand('look'), // a stand-in until #275
+  look: () => import('./look/look.js'), // #275: J05a to c
   profile: () => import('./profile/profile.js'), // #278: J05d
 };

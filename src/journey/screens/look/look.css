@@ -1,0 +1,18 @@
+/* J05a to c: your look (#275). The first look's layout (J02b), without its subtitle and its plate: under the panel the line that it is saved,
+   or for a locked look the plate that says how to get it (J05c). */
+@import url('../first_look/first_look.css');
+
+.look-screen .look-title { top: 11px; }
+.look-screen .look-foot { right: 8px; bottom: 10px; width: 288px; height: 52px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.look-saved { margin: 0; font-weight: 600; font-size: 12px; line-height: 1.2; text-shadow: var(--j-words-steel); }
+.look-saved[hidden], .look-opens[hidden] { display: none; }
+.look-opens.plate { --plate-h: 52px; width: 288px; pointer-events: auto; }
+.look-opens.plate:disabled { opacity: 1; filter: none; } /* it says how to get it: words, not a grey button */
+.look-opens .plate-label { font-size: 23px; }
+.look-screen .look-line.is-locked { color: var(--accent); }
+.look-tile.is-inspected .tile-body { --line: 3px; --line-colour: var(--on-glass); }
+.look-check { position: absolute; top: -3px; right: -3px; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-xs); background: var(--j-good); color: var(--j-ink); pointer-events: none; }
+.look-screen .look-turn { inset: 0 40% 0 0; }
+
+@media (max-height: 330px) { .look-screen .look-panel { height: auto; bottom: 66px; } }

@@ -472,7 +472,7 @@ const MARK_RANGE = ['0.8', '1.15'];
 const HAZARD_G = ['0.08', '0.17', '0.08'];
 const STENCIL_SHARE = '0.92'; // the numbers' ink over the paint
 const LOGO_EDGE = ['0.35', '0.65']; // the logo's ink over its keyline (R); the plate is kept where G >= 0.5
-const LOOK_SCALE = '0.3'; // the look pattern's patches: about 3 m across
+const LOOK_SCALE = '0.5'; // the look pattern's patches: about 2 m across
 const LOOK_SPLIT = ['0.483', '0.618']; // where the pattern's noise turns to the second and third tone: 45 / 35 / 20 % of the area (measured)
 const BARE_STEEL = '0.456, 0.445, 0.402';
 const WEAR_SHARE = '0.5';
