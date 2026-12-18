@@ -53,7 +53,7 @@ import { RULES, bodyRadiusOf, damageSlowOf, hurtShare, pushesAll, wreckShareOf }
 import { canPushAny, onPlan, plough, pushGround, pushNav } from './push.js';
 import { LANE_CLEAR } from './build.js';
 import { doorIndex, doorPlane } from './doors.js';
-import { finishedOf, moveSeen } from './structures.js';
+import { finishedOf, moveSeen, wreckKnown } from './structures.js';
 import { endJobs } from './jobs.js';
 
 export const AUTO_EVERY = 0.5; // seconds of match time between two automatic decisions of a tank
@@ -504,7 +504,7 @@ function automatic(match, t) {
   for (const o of match.tanks) if (o !== t && o.side === t.side && o.hp > 0 && o.kind === 'salvage' && o.fetch !== null) claimed.add(o.fetch);
   for (const id of Object.keys(t.skip)) if (t.skip[id] <= match.time || !match.wrecks.some((w) => w.id === +id)) delete t.skip[id];
   const candidates = match.wrecks
-    .filter((w) => salvageable(w) && !(w.id in t.skip) && !claimed.has(w.id) && !enemyNear(match, t.side, w))
+    .filter((w) => salvageable(w) && wreckKnown(w, t.side) && !(w.id in t.skip) && !claimed.has(w.id) && !enemyNear(match, t.side, w))
     .map((w) => ({ w, score: wreckValue(w, t.side) / (Math.hypot(w.x - t.x, w.z - t.z) + VALUE_DISTANCE) }))
     .sort((a, b) => b.score - a.score || a.w.id - b.w.id);
   if (!candidates.length) { t.autoAt = match.time + AUTO_EVERY; goHome(match, t); return; }
