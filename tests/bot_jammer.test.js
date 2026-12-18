@@ -9,6 +9,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, drainEvents, orderBlackout, stepMatch } from '../src/sim/match.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { BATS, PUSH, aimAt, createJammerBrain, jammerBuy, jammerSaw, jammerStep } from '../src/sim/bot_jammer.js';
+import { createKestrelBrain, kestrelStep } from '../src/sim/bot_kestrel.js';
 import { addStructure, footprint, structureMaxHp } from '../src/sim/structures.js';
 import { seesTank } from '../src/sim/vision.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -211,4 +212,19 @@ test('through the driver: the bot\'s blackout order is carried out (orderBlackou
   assert.equal(d.stats.invalid, 0, JSON.stringify(d.stats.invalidWhy));
   assert.ok(ts.every((k) => k.dark), 'the five turrets are dark');
   assert.ok(bat.recharge > 0);
+});
+
+test('the Kestrel\'s computer sends no drone into a charging blackout ring (the spec: it keeps its drones out of the ring)', () => {
+  const think = (ring) => {
+    const m = scene();
+    const k = unit(m, 'uav', 200, 150, 0);
+    k.deploy = 2; k.unfold = 1;
+    if (ring) m.blackouts.push({ id: 0, side: 1, bat: 999, x: 300, z: 150, r: RULES.jammer.radius, state: 'charge' });
+    const orders = [];
+    kestrelStep(createKestrelBrain(), m, { side: 0, geo: { own: b0, site: { x: 200, z: 150 }, ux: 1, uz: 0 }, mine: [k], fighting: [], seenNow: [],
+      used: new Set(), usable: (_m, _t, p) => p, orders, max: 5 });
+    return orders.filter((o) => o.type === 'drone');
+  };
+  assert.equal(think(false).length, 1, 'a watch drone ahead of the truck');
+  assert.equal(think(true).length, 0, 'not while a ring charges over that point');
 });

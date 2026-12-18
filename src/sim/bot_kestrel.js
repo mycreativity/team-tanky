@@ -10,6 +10,8 @@
 //     last (a seen enemy within FIGHT_R m of an own unit), else WATCH_AHEAD m ahead of the truck towards the enemy's base.
 //   - Strike: a seen enemy Mule, or a lone Beetle (no other seen enemy within LONE m), that one of its drones in the air sees (within
 //     droneSight), within strikeRange of a truck with a drone ready. Not twice at one target within RESTRIKE s.
+//   - A charging blackout ring (the Bat, #264; public, both sides see every ring): no drone is sent to a point in it, as drones in the air
+//     cannot be called back and the pulse drops them (the spec: "pulls its drones out of the ring").
 //   - Answer: once it has seen an enemy drone, one Hare beside each of its own Mules (sent again when more than GUARD_FAR m off).
 
 import { RULES } from './rules.js';
@@ -103,9 +105,11 @@ export function kestrelStep(s, match, { side, geo, mine, fighting, seenNow, used
   for (const [id, at] of s.struck) if (now - at > RESTRIKE) s.struck.delete(id);
   const own = (match.drones ?? []).filter((d) => d.side === side);
   const sight = RULES.uav.droneSight, reach = RULES.uav.strikeRange;
+  const rings = match.blackouts?.length ? match.blackouts.filter((b) => b.state === 'charge') : null;
+  const ringed = (p) => !!rings && rings.some((b) => dist(b, p) <= b.r);
   for (const e of seenNow) {
     if (e.kind !== 'salvage' && !(e.kind === 'mortar' && !seenNow.some((o) => o !== e && dist(o, e) <= LONE))) continue;
-    if (s.struck.has(e.id) || own.some((d) => d.target === e.id) || !own.some((d) => dist(d, e) <= sight)) continue;
+    if (s.struck.has(e.id) || own.some((d) => d.target === e.id) || !own.some((d) => dist(d, e) <= sight) || ringed(e)) continue;
     const t = open.find((u) => dist(u, e) <= reach);
     if (!t) continue;
     s.struck.set(e.id, now);
@@ -116,6 +120,7 @@ export function kestrelStep(s, match, { side, geo, mine, fighting, seenNow, used
   const t = open[0], range = RULES.uav.watchRange;
   let p = s.fight && dist(s.fight, t) <= range ? s.fight : null;
   p ??= { x: t.x + geo.ux * WATCH_AHEAD, z: t.z + geo.uz * WATCH_AHEAD };
+  if (ringed(p)) return; // asked again next think: the ring pulses within chargeTime
   s.watchAt = now;
   orders.push({ type: 'drone', x: round(p.x), z: round(p.z), ids: [t.id], why: 'kestrel-watch' });
 }
