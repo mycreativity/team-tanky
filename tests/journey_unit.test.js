@@ -33,6 +33,7 @@ function withRule(path, value, fn) {
 test('every unit of kinds.js has its words: strong and weak point and the three field texts (the Mule only comes along)', () => {
   for (const kind of Object.keys(KINDS)) {
     if (kind === 'salvage') continue; // the Mule: always there, never in the overview, no page
+    if (KINDS[kind].trial) continue; // a kind on trial in the sandbox only (the Dragonfly, #265): no page until the owner decides
     assert.ok(Object.hasOwn(ADVICE, kind), `${kind}: no words in src/journey/data/advice.js`);
     const a = adviceOf(kind);
     for (const part of ['plus', 'minus', ...PARTS]) assert.ok(typeof a[part] === 'string' && a[part].length > 5, `${kind}: no ${part}, or a number the rules do not have`);
