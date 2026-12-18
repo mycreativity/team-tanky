@@ -142,8 +142,8 @@ test('valley_02: clear: few trees in small groups, few blocking props', () => {
 });
 
 test('valley_02: the HQ stands on its base point, facing the enemy, its snapped footprint a half-turned twin of the other one, and may be placed there', () => {
-  const match = createMatch(level, nav, { mode: 'duel', seed: 1 });
-  match.structures = []; // whatever the start puts there (#294 places the HQ itself): only the ground is asked here
+  // A fresh grid and no start HQ (#294 places it itself and blocks its cells): only the ground is asked here.
+  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, startHq: false });
   const fps = bases.map((b, side) => footprint(level, 'hq', b.x, b.z, frontDir(level, side)));
   assert.deepEqual(fps.map((f) => f.dir), [3, 1], 'side 0 faces north (-z), side 1 south (+z)');
   for (const [side, f] of fps.entries()) {
