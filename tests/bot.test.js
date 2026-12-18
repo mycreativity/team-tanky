@@ -1026,3 +1026,48 @@ test('Lynx: sent at a Badger again (an attack order: a chase to 0.8 of its range
     assert.equal(lynx.hp, RULES.lynx.hp, `seed ${seed}: no hit`);
   }
 });
+
+// Issue #286: the computer reads only the wrecks its side has seen (structures.js wreckKnown).
+{
+  const policyFacts = () => { const seen = []; return { seen, policy: ({ facts }) => { seen.push(facts); return ACTION.wait; } }; };
+  const lastFacts = (m, p, bot) => { const n = p.seen.length; nextThink(m, bot); assert.ok(p.seen.length > n, 'a macro decision'); return p.seen.at(-1); };
+
+  test('#286: the wrecks input counts a wreck only once the side has seen it', () => {
+    const m = staged([{ side: 0, kind: 'light', x: 110, z: 130 }, { side: 1, kind: 'light', x: 380, z: 141 }], 1);
+    const w = { id: 800, side: 1, kind: 'light', x: 200, z: 141, heading: 0, turret: 0, seen: [false, false] };
+    m.wrecks.push(w);
+    const p = policyFacts(), bot = createBot(0, { seed: 1, policy: p.policy });
+    assert.equal(lastFacts(m, p, bot).wrecks, 0, 'unseen');
+    w.seen = [false, true];
+    assert.equal(lastFacts(m, p, bot).wrecks, 0, 'seen by the other side only');
+    w.seen = [true, false];
+    assert.equal(lastFacts(m, p, bot).wrecks, 1, 'seen');
+  });
+
+  test('#286: an enemy tank stays in the memory when its wreck is not seen, and goes when it is', () => {
+    const stage = (seen) => {
+      const m = staged([{ side: 0, kind: 'light', x: 110, z: 130 }, { side: 1, kind: 'light', x: 150, z: 130 }], 1);
+      const p = policyFacts(), bot = createBot(0, { seed: 1, policy: p.policy });
+      assert.equal(lastFacts(m, p, bot).foeGuns, 1, 'in sight');
+      const foe = m.tanks.find((t) => t.side === 1);
+      m.tanks = m.tanks.filter((t) => t !== foe);
+      m.wrecks.push({ id: foe.id, side: 1, kind: 'light', x: foe.x, z: foe.z, heading: 0, turret: 0, seen });
+      return lastFacts(m, p, bot).foeGuns;
+    };
+    assert.equal(stage([false, false]), 1, 'its wreck is not seen: remembered where it was');
+    assert.equal(stage([true, false]), 0, 'its wreck is seen: gone');
+  });
+
+  test('#286: five wrecks on the strike line that the side has not seen make the lighter units wait for nothing', () => {
+    const run = (seen) => {
+      const m = staged([...['heavy', 'light', 'light'].map((kind, i) => ({ side: 0, kind, x: 110 + 4 * i, z: 130 + 12 * i })), { side: 1, kind: 'light', x: 380, z: 141 }], 1);
+      const hq = hqOf(m, 1);
+      for (let i = 0; i < 6; i++) m.wrecks.push({ id: 800 + i, side: 0, kind: 'heavy', x: hq.x - 40 + 7 * (i % 2), z: hq.z - 18 + 7 * i, heading: 0, turret: 0, seen });
+      const bot = createBot(0, { seed: STRAIGHT });
+      for (let i = 0; i < 6; i++) { const o = nextThink(m, bot).find((k) => k.type === 'attack' && k.target === hq.id); if (o) return o.ids.length; }
+      return null;
+    };
+    assert.equal(run([false, false]), 3, 'unseen: all go together');
+    assert.equal(run([true, false]), 1, 'seen: the Bison goes first');
+  });
+}

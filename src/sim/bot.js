@@ -159,7 +159,7 @@ import { hqGap, targetOf } from './hq.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
-import { STRUCTURES, finishedOf, footprint, capCount, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
+import { STRUCTURES, finishedOf, footprint, capCount, hasMule, hqOf, isBuildingId, liveStructure, placeTerms, sightBoxes, upgradeCostAt, workshopLevel, wreckKnown } from './structures.js';
 import { seesTank, shellVisibleTo, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
 
@@ -399,7 +399,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     // (public, it keeps the tank's id) or a sight of them back in their bay.
     for (const e of seenNow) { lastSeen.set(e.id, e); if (e.kind === 'heavy') heavySeenAt = now; } // a Bison
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
-    for (const w of match.wrecks) lastSeen.delete(w.id);
+    for (const w of match.wrecks) if (wreckKnown(w, side)) lastSeen.delete(w.id); // an unseen wreck tells nothing (#286)
     for (const t of match.tanks) if (t.side === foe && t.exit && !t.exit.arrived && seesTank(match, side, t)) lastSeen.delete(t.id);
     const known = [...lastSeen.values()];
     const home = ownHq(match), foeHq = enemyHq(match);
@@ -626,7 +626,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const goal = liveStructure(match, strikeTarget) ?? enemyHq(match), strikers = fighting.filter((t) => mem.get(t.id).role === 'strike');
     const far = strikers.reduce((a, t) => (distTo(t, goal) > distTo(a, goal) ? t : a)), len = distTo(far, goal) || 1;
     const ux = (goal.x - far.x) / len, uz = (goal.z - far.z) / len;
-    const field = match.wrecks.filter((w) => {
+    const field = match.wrecks.filter((w) => wreckKnown(w, side)).filter((w) => {
       const dx = w.x - far.x, dz = w.z - far.z, along = dx * ux + dz * uz;
       return along > Math.max(0, len - FIELD_DEEP) && along < len && Math.abs(dz * ux - dx * uz) <= FIELD_WIDE;
     });
@@ -906,7 +906,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       combat: combat.length, fighting: fighting.length, hp, foeHp, foeGuns,
       ws: ws ? { built: ws.built, level: ws.level, upgrade: ws.upgrade } : null, wsLevel: workshopLevel(match, side), wsHadAt, siteless, turrets,
       foeWsSeen, foeBuildingsSeen, foeBadgerSeen, threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, lastMacroAt, defendUntil, striking,
-      strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq), heavySeenAt, everSalvage, wrecks: match.wrecks.filter(salvageable).length,
+      strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq), heavySeenAt, everSalvage, wrecks: match.wrecks.filter((w) => salvageable(w) && wreckKnown(w, side)).length,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length, placeAt, upgradeAt,
       placing: placing(now) || plannedOf(match, side).length > 0 || spareOf(match) < RULES.power.use, // one building ordered at a time, and none without power for it
       tankWorks: !!finishedOf(match, side, 'tankWorks'),
