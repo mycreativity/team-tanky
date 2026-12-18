@@ -6,6 +6,7 @@ import { getSetting, setSetting } from '../../../ui/settings.js';
 import { fullscreenActive, fullscreenSupported, toggleFullscreen } from '../../../ui/fullscreen.js';
 import { SEEN_KEY, HINTS_RESET_EVENT } from '../../../ui/hints_view.js';
 import { pageQuality, storePreset, storeAutoTextures } from '../../../render/preset_choice.js';
+import { developerVisible } from '../../../ui/settings_sheet.js';
 import { isApp } from '../../../platform/app.js';
 import { SAY } from '../hangar/model.js';
 import { TABS, rowsOf, versionLine, oldGameUrl, presetUrl } from './model.js';
@@ -21,7 +22,7 @@ export default {
     const preset = pageQuality(params).preset;
     const env = () => ({
       isApp: isApp(), fullscreen: fullscreenSupported(document), vibrate: typeof navigator !== 'undefined' && !!navigator.vibrate, preset,
-      offline: store.get().conn !== 'online', accountRow: false, // the Account row comes with #282
+      offline: store.get().conn !== 'online', accountRow: false, developer: developerVisible(params), // the Account row comes with #282
     });
     let selected = null;
     try { selected = sessionStorage.getItem(TAB_KEY); } catch { /* private mode */ }

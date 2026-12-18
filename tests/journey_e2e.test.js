@@ -4,6 +4,8 @@
 // as a real one does, and both sides are paid.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
@@ -18,6 +20,9 @@ import { tap as hangarTap } from '../src/journey/screens/hangar/model.js';
 import { tap as loadoutTap, rowOf } from '../src/journey/screens/loadout/model.js';
 import { resultView, rewardsView, stepsOf } from '../src/journey/screens/result/model.js';
 import { RULES } from '../src/sim/rules.js';
+import { PROTOCOL_VERSION } from '../src/net/protocol.js';
+import { decideUpdate, canSwitchNow } from '../src/platform/live_update.js';
+import { APP_MIN_SHELL, MANIFEST_FILE } from '../server/app_bundle.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -208,4 +213,35 @@ test('two players: first start, name, look, loadout, search, battle, result, rew
   assert.equal(pages[1].trip.battle.id, second);
   assert.equal(pages[1].host.entered, 2, 'the same parked battle comes back for the second one');
   console.log(`# the whole journey twice into battle: ${Date.now() - started} ms`);
+});
+
+test('a page or an app of before (protocol 18, the old start screen) is told to reload, and the app downloads the bundle that opens the journey', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-e2e-app-'));
+  for (const rel of ['index.html', 'style.css', 'src/net/protocol.js']) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.copyFileSync(path.join(ROOT, rel), path.join(root, rel)); }
+  const server = await startServer({ port: 0, host: '127.0.0.1', root, level: fixtureLevel(), levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  t.after(async () => { await server.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const OLD = 18;
+  assert.ok(PROTOCOL_VERSION > OLD);
+
+  // the app: the server's latest bundle is another one on another protocol; the old bundle downloads it (not 'broken', not 'store')
+  const latest = await (await fetch(`http://127.0.0.1:${server.port}/app/latest.json`)).json();
+  assert.equal(latest.protocol, PROTOCOL_VERSION);
+  assert.deepEqual(decideUpdate({ current: 'old-bundle-of-protocol-18', latest, blocked: [], shell: APP_MIN_SHELL, protocol: OLD }), { action: 'download' });
+  assert.ok(canSwitchNow('idle') && canSwitchNow(null), 'the old start page switches at once; a battle first ends (canSwitchNow)');
+  const files = await (await fetch(`http://127.0.0.1:${server.port}/app/files?href=${MANIFEST_FILE}`)).json();
+  assert.ok(files.some((f) => f.href === 'index.html'), 'the bundle has the page');
+  const page = await (await fetch(`http://127.0.0.1:${server.port}/app/files?href=index.html`)).text();
+  assert.match(page, /const JOURNEY_DEFAULT = true;/, 'and the page opens the journey');
+
+  // the page: an old hello, with or without the journey, is welcomed with the new protocol (client.js and link.js then reload)
+  for (const extra of [{}, { journey: 1 }]) {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
+    t.after(() => ws.close());
+    await new Promise((r) => ws.once('open', r));
+    const welcome = new Promise((r) => ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'welcome') r(m); }));
+    ws.send(JSON.stringify({ type: 'hello', v: OLD, ...extra }));
+    const m = await welcome;
+    assert.equal(m.protocol, PROTOCOL_VERSION, JSON.stringify(extra));
+    assert.ok(m.side === null || m.side === undefined, 'never seated');
+  }
 });

@@ -224,8 +224,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 16 (#269): the journey's search and battles; nothing here changed.
  * 17 (base building, #224): versions 10 to 14 together with 15 and 16; a page of 16 would show no HQ, queue, cable or planned place.
  * 18 (#270): the journey's rewards, unit.buy and the catalog push; nothing here changed.
+ * 20 (#283): the journey is the game and the old start screen is gone; nothing here changed, but every page of before reloads into the
+ * journey (an app with an old bundle updates itself, platform/live_update.js). 19 was taken on a branch (#242) when this was set.
  */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 20;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

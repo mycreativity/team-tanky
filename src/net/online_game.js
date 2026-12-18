@@ -5,10 +5,10 @@
 //
 // - Connection: client.js connectGame to ws(s)://<host>/ws, reconnecting on its own; after a
 //   server redeploy (close 1001) the page reloads once the server answers again.
-// - Lobby: ui/play_overlay.js over the island ([Play], waiting, match in progress, the end
-//   screen and [Rematch], which sends {type: 'rematch'}). [Enter the arena] sends {type: 'play'},
-//   [Play the computer] {type: 'playBot'} (a closed match, server/lobby.js; the README). ?bot=now
-//   makes [Enter the arena] send playBot too (a test hook).
+// - Lobby: the player journey (src/journey) takes the seat and lends `host.overlay`; the old start screen and its
+//   waiting card are gone (#283). Without the journey (?journey=0, a page for tools) ui/play_overlay.js createLobbyMark
+//   draws nothing: the page watches the island, and ?bot=now takes a seat against the computer ({type: 'playBot'}).
+//   The end screen's [Rematch] sends {type: 'rematch'}.
 // - Level (src/net/levels.js): under [Play] the level choice (Large / Small / Tiny), while
 //   the welcome's `level` is null (nobody has tapped Play). It starts on the island this page
 //   shows (`levelName`) when that is one of them, else on the device's last choice; a tap
@@ -104,7 +104,7 @@ import { showUpdateNotice } from '../platform/update_notice.js';
 import { onOutdated as outdatedAction } from './outdated.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
-import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
+import { createLobbyMark, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
 import { hqLeftInto, workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
@@ -149,17 +149,17 @@ const CLIENT_DEFAULTS = RULES_DEFAULTS; // taken once, before any published diff
  *   moveTo: opens the page on another level (location.replace); audio: the sound (src/audio/engine.js),
  *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view;
  *   turnView(side | null): the view from behind that side's start, or an onlooker's;
- *   hints: the first-match hints model (ui/hints.js), fed per frame and by taps; onHowToPlay: the Play card's [How to play]
+ *   hints: the first-match hints model (ui/hints.js), fed per frame and by taps
  *   cues: the interface cues (src/audio/cues.js): a sound and a haptic for taps, orders, a refusal, point and
  *   tank events, the last minute and the end card; held: the app's live update holds Play from the start (a broken
  *   server bundle found before this ran; platform/live_update.js), see also play.holdPlay()
  */
 export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = gameSocketUrl(location), preset,
-  bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
-  onSettings = null, glide = null, held = false, turnView = () => {},
+  bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null,
+  held = false, turnView = () => {},
   inView = null, // (x, z) -> true when the world point is on screen: an attack alert (#280) shows only for what is not
-  host = null, // the player journey's (#267, main.js): its start screen and socket in place of ours, and it decides on a reload
+  host = null, // the player journey's (#267, main.js): its screens and socket in place of ours, and it decides on a reload
 }) {
   const seatView = createSeatView(turnView); // the view from behind the own start (#226): turned once when the seat is known
   const syncRules = createRulesSync(RULES, CLIENT_DEFAULTS); // the server's published values, applied before the match's first message is used
@@ -240,13 +240,11 @@ export function createOnline(level, stage, terrain, models, wear, {
   let endChoice = null; // the end screen's level choice (the next match's level this player asks for)
   let nextLevel = null; // the 'ended' welcome's nextLevel: decided by the first rematch ask
 
-  const overlay = (host?.overlay ?? createPlayOverlay)({
+  const overlay = (host?.overlay ?? ((asks) => createLobbyMark(asks, { autoPlay: playBot })))({ // #283: no start screen; the journey, or a page for tools
     onPlay: () => join(playBot ? 'playBot' : 'play'), // ?bot=now: [Enter the arena] asks for the computer too
     onPlayBot: () => join('playBot'),
     onRematch: askRematch,
     onChoose: chooseLevel,
-    onHowToPlay,
-    onSettings,
   });
 
   /** [Enter the arena] ('play') or [Play the computer] ('playBot'). */
@@ -311,7 +309,6 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   const seated = () => side === 0 || side === 1;
   let cablesSeen = 0, powerSeen = '', powerAt = 0; // counts the cable lists the server sent; placing.js powerKey of the last check (issue #234)
-  let fromStart = false; // the start screen was up when the match began: the camera glides to the base (task 13), it does not jump
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
     const endLocked = nextLevel !== null;
@@ -339,8 +336,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       ? { x: mine.reduce((a, t) => a + t.x, 0) / mine.length, z: mine.reduce((a, t) => a + t.z, 0) / mine.length }
       : openingFocus(level, side, START_VIEW_WIDTH);
     if (!p) return;
-    if (glide && fromStart) glide(p.x, p.z, START_VIEW_WIDTH); // from the start screen: the camera glides to the base (task 13)
-    else focus(p.x, p.z, START_VIEW_WIDTH);
+    focus(p.x, p.z, START_VIEW_WIDTH);
   }
 
   /** The Play card held (the app's live update): greyed and refused until the page reloads. */
@@ -405,9 +401,8 @@ export function createOnline(level, stage, terrain, models, wear, {
         leavePlacement(); structView.reset(); cableFeed.reset(); bases?.reset(); selStructure = null; gridKey = null;
         selection.clear(); tanks.setSelection([]);
       }
-      if (overlay.model?.start && seated() && (state === 'playing' || state === 'ended')) fromStart = true; // the start screen leaves now
       if (seated() && side !== focusedSide) focusOwn(null);
-      else seatView(side); // the seat is gone (Leave match): the start screen's view; or taken again
+      else seatView(side); // the seat is gone (Leave match): an onlooker's view; or taken again
       showLobby();
     },
     onFull(msg) {
@@ -422,7 +417,6 @@ export function createOnline(level, stage, terrain, models, wear, {
         tanks.setSelection([]);
         if (holdView) holdView = false; // ?view kept until now; later matches start at the base again
         else focusOwn(msg.tanks.map((a) => ({ side: a[1], x: a[3], z: a[4] })));
-        fromStart = false;
       }
       requestRender();
     },
@@ -688,10 +682,6 @@ export function createOnline(level, stage, terrain, models, wear, {
     get events() { return events; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
-    /** Whether the start screen is up (main.js drifts the camera behind it). */
-    get startScreen() { return !!overlay.model?.start; },
-    /** Resolves once the start screen's island pictures are decoded (main.js waits for it before the first frame). */
-    pictures: () => overlay.pictures(),
     /** Whether this page holds a seat (the settings sheet shows [Leave match] only then). */
     get seated() { return seated(); },
     leave,
@@ -705,11 +695,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     closeSocket() { client.close(); },
     /** `fn` runs after every lobby change (a welcome, the connection, a tap). */
     onLobbyChange(fn) { lobbyListeners.push(fn); },
-    /** Debug hook (?debug: tanky.lobby): the overlay set to any state, for screenshots of states that do not hold still. */
-    /** J08j (old page): the start screen in place of the battle until the next welcome (a reconnect attempt must not draw the battle again). */
+    /** J08j (old page): watching in place of the battle until the next welcome (a reconnect attempt must not draw the battle again). */
     goAway() { away = true; showLobby(); },
     get away() { return away; },
-    showState(over) { overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading, profile: profileStore.get(), ...over }); },
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined: never seen). */
     get matchTime() { return matchT; },
     unitKind(id) { return kinds.get(id); },

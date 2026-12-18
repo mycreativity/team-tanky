@@ -6,12 +6,10 @@ import { QUALITY_CHOICES, qualityPressed } from '../../../ui/settings.js';
 
 export const TABS = SETTINGS_TABS;
 export const QUALITY_LABEL = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
-/** The row that goes back to the old game (the foundation's "New journey" switch). #283 turns it off for everybody but a debug page. */
-export const SHOW_SWITCH = true;
 
 /**
  * env: {isApp, fullscreen (the browser has it), vibrate, offline, preset: {name, source}, account: null | 'apple' | 'google' | 'play',
- *       accountRow: false until #282 is done}.
+ *       accountRow: false until #282 is done, developer: ?debug or localStorage tanky.dev (ui/settings_sheet.js developerVisible)}.
  * A row: {id, type: 'slider' | 'switch' | 'choice' | 'action', label, key?, value?, choices?, note?, disabled?}.
  */
 export function rowsOf(tab, env) {
@@ -39,14 +37,14 @@ export function rowsOf(tab, env) {
     { id: 'hints', type: 'switch', label: 'Hints', key: 'hints' },
     { id: 'battleLog', type: 'switch', label: 'Battle log', key: 'battleLog' },
     { id: 'hintsAgain', type: 'action', label: 'Show hints again', value: 'Reset' },
-    ...(SHOW_SWITCH ? [{ id: 'oldGame', type: 'action', label: 'Developer', note: 'New journey: on', value: 'Switch off' }] : []),
+    ...(env.developer ? [{ id: 'oldGame', type: 'action', label: 'Developer', note: 'The battle page alone, watching', value: 'Open' }] : []), // #283: a test page only
   ];
 }
 
 /** The version line: 'Version ' and the short hash of the deployed commit (version.txt, 7 characters); 'dev' on a laptop or when the file is no hash. */
 export const versionLine = (text) => { const hash = String(text ?? '').trim(); return `Version ${/^[0-9a-f]{7,40}$/i.test(hash) ? hash.slice(0, 7) : 'dev'}`; };
 
-/** The address that opens the old game: ?journey=0 is read and remembered by the switch in index.html. */
+/** The address of the battle page without the journey (#283: ?journey=0 counts for that page only; it watches the island). */
 export function oldGameUrl(href) {
   const url = new URL(href);
   for (const k of ['journey', 'screen', 'insets', 'stage', 'reduced']) url.searchParams.delete(k);

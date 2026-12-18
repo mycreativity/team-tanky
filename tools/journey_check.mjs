@@ -3,7 +3,8 @@
 //   PORT=8267 node server/main.js & pid=$!; PORT=8267 node tools/journey_check.mjs; kill $pid
 // 1. ?kit=journey: every button at least 44 x 44 px; on the stages nothing to tap in the unsafe edge (852 x 393, 59 px left and right).
 // 2. Every made-up screen of src/journey/debug/states.js (J00a to c: #loading), at 844 x 390 and at 852 x 393 with those edges: the same.
-// 3. The page without the switch asks for no file of the journey.
+// 3. The journey is the game (#283): the plain address opens it; the tool pages (?journey=0, ?sandbox, ?sandbox&vsbot, ?kit, ?sounds,
+//    ?admin) still load and settle, and ask for no file of src/journey (the battle's plates in assets/ui/journey are its own, #280).
 // 4. The unit page (#277): every unit's words fit the panel, at 844 x 390 and with the edges of S3 (debug/measure.js measureUnitFit).
 // `node tools/journey_check.mjs J04` checks only the made-up screens whose code starts with that. Exit 1 when one fails. Pictures: shots/journey-check-*.png.
 import { spawnSync } from 'node:child_process';
@@ -39,6 +40,13 @@ for (const [label, size, edges] of [['', '844,390', ''], [' with unsafe edges', 
   const m = run(`unit-fit${edges && '-edges'}-${size}`, `journey=1&screen=J04e&reduced=1${edges}`, size, "import('/src/journey/debug/measure.js').then((m) => m.measureUnitFit())");
   if (m) report(`unit page texts${label}`, m.wrong, `${m.units} units, ${m.checked} tabs fit the panel`);
 }
-const files = only ? [] : run('off', '', '844,390', "performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.includes('journey')).concat('end')");
-if (files && !only) report('without the switch', files.slice(0, -1), 'no file of the journey asked for');
+if (!only) {
+  const game = run('game', '', '844,390', "({ journey: 'journey' in document.documentElement.dataset, app: performance.getEntriesByType('resource').some((e) => e.name.endsWith('/src/journey/app.js')) })");
+  if (game) report('the plain address', game.journey && game.app ? [] : [JSON.stringify(game)], 'opens the journey');
+  const probe = "({ state: document.documentElement.dataset.state ?? null, journey: 'journey' in document.documentElement.dataset, files: performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname).filter((p) => p.includes('/src/journey/')) })";
+  for (const query of ['journey=0', 'sandbox', 'sandbox&vsbot', 'kit', 'sounds', 'admin']) {
+    const t = run(`tool-${query.replace('&', '-')}`, query, '1280,800', probe);
+    if (t) report(`?${query}`, [...t.files, ...(t.journey ? ['data-journey is set'] : []), ...(t.state === 'error' ? ['the page failed to load'] : [])], `the battle page or tool, state ${t.state}, no journey file`);
+  }
+}
 process.exit(failed ? 1 : 0);

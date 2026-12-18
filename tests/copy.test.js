@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { HINTS } from '../src/ui/hints.js';
 import { HOW_TO_PLAY, ROLES, GOAL, RINGS_NOTE, REPAIR_NOTE, TANK_CARDS } from '../src/ui/how_to_play.js';
 import { reasonText } from '../src/ui/match_hud.js';
-import { REASONS } from '../src/ui/play_overlay.js';
 import { TEXTS, endStats } from '../src/ui/moments.js';
 import { OPTION_DEFS } from '../src/ui/options_bar.js';
 import { LABEL } from '../src/ui/edge_markers.js';
@@ -14,7 +13,6 @@ test('no player-facing copy names the computer opponent', () => {
     ...Object.values(HINTS).map((h) => h.text),
     ...HOW_TO_PLAY.flatMap((c) => [c.title, c.text]),
     ROLES, GOAL, RINGS_NOTE, REPAIR_NOTE, ...TANK_CARDS.flatMap((c) => [c.name, c.at, c.role]),
-    ...Object.values(REASONS),
     TEXTS.goal, ...Object.values(TEXTS.lines), ...Object.values(TEXTS.stats),
     ...OPTION_DEFS.map((d) => d.label),
     ...Object.values(LABEL),
