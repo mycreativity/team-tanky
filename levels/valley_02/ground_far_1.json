@@ -1,12 +1,12 @@
 {
- "width": 1696,
- "height": 2016,
+ "width": 2650,
+ "height": 3150,
  "minX": 0,
  "minZ": 0,
- "texel": 0.125,
+ "texel": 0.08,
  "block": [
-  6,
-  6
+  8,
+  8
  ],
  "shaderLevels": 6,
  "inputs": {
