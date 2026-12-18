@@ -8,7 +8,9 @@
 // What it shoots at (interceptable): a shell that flies an arc (`arc` above 0): the Scorpion's rockets (`arty`), the Hornet turret's and the HQ
 // launcher's rockets, the Beetle's and the Heron's shells (`lob`). Never the straight shots of guns and machine guns, never an own side's. Only a shell that would
 // land inside its circle, and only where it is still in the air over the circle (its rockets reach no further). The first choice is the most
-// damaging: a Scorpion rocket, then a Hornet's or the HQ's, then a Beetle's; on a tie the one that lands first, then the lowest id.
+// damaging: a Scorpion rocket, then a Viper's missile, then a Hornet's or the HQ's, then a Beetle's; on a tie the one that lands first, then the lowest id.
+// A Viper's missile (`missile`, issue #262; wiki Spec-2026-12-17-viper-and-kestrel-design) only when its whole flight is MISSILE_FLIGHT s or longer
+// (fired from beyond about 45 m); a cut one (its Viper died: arc 0) no longer.
 //
 // The rockets: `t.rockets` ready (RULES rockets at the start), one more every `rearm` s while deployed (`t.rearm` counts down). One launch a step
 // at most, then `launchGap` s before the next (`t.aaGap`). A launch picks the earliest point of the shell's path, at least one step before it
@@ -34,10 +36,11 @@ const ROCKET_ARC = 0.04; // the interceptor's small arc: drawn as a rocket with 
 const _p = {};
 
 /** True for a shell a Mantis may shoot at (see the header): an arc, not one of its own rockets, not destroyed yet. */
-export const interceptable = (s) => s.arc > 0 && !s.aa && !s.downed;
+export const interceptable = (s) => s.arc > 0 && !s.aa && !s.downed && (!s.missile || s.flight >= MISSILE_FLIGHT);
+export const MISSILE_FLIGHT = 1; // seconds: a Viper's missile in the air this long or longer may be stopped (issue #262)
 
-/** How much a Mantis wants shell `s`: a Scorpion rocket 3, a Hornet's or the HQ launcher's rocket 2, a Beetle's shell 1. */
-export const priorityOf = (s) => (s.arty ? 3 : s.lob ? 1 : 2);
+/** How much a Mantis wants shell `s`: a Scorpion rocket 3, a Viper's missile 2.5 (#262), a Hornet's or the HQ launcher's rocket 2, a Beetle's shell 1. */
+export const priorityOf = (s) => (s.arty ? 3 : s.missile ? 2.5 : s.lob ? 1 : 2);
 
 /** The match time at which shell `s` lands. */
 const landsAt = (s) => s.t0 + s.flight;

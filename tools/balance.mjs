@@ -34,7 +34,7 @@
 //
 // --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
-// bought by kind (light / heavy / salvage / Beetle / Lynx / Scorpion), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many
+// bought by kind (light / heavy / salvage / Beetle / Lynx / Scorpion / Mantis / Viper), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many
 // HQs fell (both sides, all duels); also the win share per side, the base-kill share (duels won by destroying the base, reason 'base') and the median length.
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
 // RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
@@ -49,7 +49,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { orderAttack } from '../src/sim/combat.js';
 import { orderDeploy } from '../src/sim/artillery.js';
-import { isManual } from '../src/sim/kinds.js';
+import { isAmbush, isManual } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
@@ -59,9 +59,12 @@ import { fixtureLevel } from './level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12 }; // metres between neighbours in a line
+const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9 }; // metres between neighbours in a line
 
-/** side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders. */
+/**
+ * side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders,
+ * ambush: side 0's Vipers start set up (deploy 2, unfold 1) and get no orders; they fire by themselves at what comes (issue #262).
+ */
 export const CASES = [
   { name: '5L v 2H, 50 m', sides: [lights(5), heavies(2)], d: 50 },
   { name: '5L v 2H, 25 m', sides: [lights(5), heavies(2)], d: 25 },
@@ -97,11 +100,20 @@ export const CASES = [
   { name: '1 Rhino v 5 Beetle, 50 m', sides: [['breaker'], Array(5).fill('mortar')], d: 50 },
   { name: '1 Rhino v 2H, 50 m', sides: [['breaker'], heavies(2)], d: 50 },
   { name: '1 Rhino v 2 Heron, 50 m', sides: [['breaker'], ['howitzer', 'howitzer']], d: 50 },
+  // The Viper (issue #262; wiki Spec-2026-12-17-viper-and-kestrel-design, "Trial fights"): four (480K) against about the same money. "Ambush":
+  // set up and hidden, the enemy drives at them from 90 m; "open": both sides get their orders at 60 m, the Vipers set up once they stand.
+  { name: '4 Vipers v 2H, ambush 90 m', sides: [vipers(4), heavies(2)], d: 90, ambush: true },
+  { name: '4 Vipers v 2H, 60 m', sides: [vipers(4), heavies(2)], d: 60 },
+  { name: '4 Vipers v 5L, ambush 90 m', sides: [vipers(4), lights(5)], d: 90, ambush: true },
+  { name: '4 Vipers v 5 Lynx, ambush 90 m', sides: [vipers(4), Array(5).fill('lynx')], d: 90, ambush: true },
+  { name: '4 Vipers v 8B, ambush 90 m', sides: [vipers(4), Array(8).fill('buggy')], d: 90, ambush: true },
+  { name: '4 Vipers v 6 Beetles, 60 m', sides: [vipers(4), Array(6).fill('mortar')], d: 60 },
   { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },
 ];
 
 function lights(n) { return Array(n).fill('light'); }
 function heavies(n) { return Array(n).fill('heavy'); }
+function vipers(n) { return Array(n).fill('atgm'); }
 
 /** The open fixture and island_01's open ground: {name, level, x, z} with (x, z) the middle. */
 export async function arenas() {
@@ -133,7 +145,8 @@ export function fight(arena, c, seed) {
   }
   if (flip) m.tanks.reverse(); // the first in match.tanks fires first in a step: that swaps too
   for (const t of m.tanks) if (isManual(t.kind)) orderDeploy(m, t.side, [t.id], true); // the Scorpion unfolds at once and picks its own targets
-  const holds = (t) => (c.hold && t.side === 1 && t.kind === 'heavy') || (t.side === 0 && c.still?.includes(t.kind));
+  if (c.ambush) for (const t of m.tanks) if (t.side === 0 && isAmbush(t.kind)) { t.deploy = 2; t.unfold = 1; } // set up already: hidden, ready
+  const holds = (t) => (c.hold && t.side === 1 && t.kind === 'heavy') || (t.side === 0 && (c.still?.includes(t.kind) || (c.ambush && isAmbush(t.kind))));
   let firstShot = null, firstDeath = null;
   const live = (s) => m.tanks.filter((t) => t.side === s && t.hp > 0);
   while (live(0).length && live(1).length && m.time < MAX_TIME) {
@@ -189,7 +202,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
   const rows = [];
   for (const name of names) {
     const disk = await loadLevelFromDisk(ROOT, name), level = swap ? swapBases(disk) : disk;
-    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0 })), volleys = [0, 0];
+    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0, howitzer: 0, breaker: 0, airdefence: 0, atgm: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0, draws = 0;
     const lengths = [];
     for (let seed = from; seed < from + seeds; seed++) {
@@ -221,9 +234,9 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
 
 export function botTable(rows) {
   const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.mortar} / ${x.lynx} / ${x.artillery} / ${x.howitzer} / ${x.breaker} / ${x.airdefence} / ${x.atgm}`;
   return [
-    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
+    '| level | wins 0 / 1 | win share 0 / 1 | draws | share of the decided 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Beetle / Lynx / Scorpion / Heron / Rhino / Mantis / Viper, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.name}${r.swap ? ' (bases swapped)' : ''} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${r.draws} | ${r.wins.map((w) => `${((100 * w) / Math.max(1, r.wins[0] + r.wins[1])).toFixed(1)} %`).join(' / ')} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
   ].join('\n');

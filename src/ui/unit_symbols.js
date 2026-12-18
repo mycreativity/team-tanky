@@ -42,6 +42,7 @@ const SHAPES = {
   lynx: [['circle', 'cx="9" cy="9" r="3.1"', false], ['path', 'd="M9 3.2v2.6M9 12.2v2.6M3.2 9h2.6M12.2 9h2.6"', false]], // Lynx: a crosshair
   artillery: [['path', 'd="M5.4 13.4V7M9 13.4V4.8M12.6 13.4V7"', false]], // Scorpion: three rockets
   salvage: [['path', 'd="M9 4.6v8.8M4.6 9h8.8"', false]], // Mule: a plus
+  atgm: [['path', 'd="M3.8 9h8.6M9.6 5.4 13.6 9l-4 3.6"', false]], // Viper (#262): a missile, an arrow in flight
   // Not in the game yet (they show once the kind is in kinds.js):
   breaker: [['path', 'd="M3.6 7.6h10.8l-2.2 5.4H5.8z"', true]], // Rhino: a wide ram blade
   howitzer: [['path', 'd="M6 12.6 13.2 5.4"', false], ['path', 'd="M4.4 13.6h5.2"', false]], // Heron: a long barrel on its base

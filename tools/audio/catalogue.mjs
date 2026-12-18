@@ -26,7 +26,7 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const J = unitName('light'), B = unitName('heavy');
 /** Readable titles, in the on-screen unit names. */
 export const TITLES = {
-  shot_light: `Shot, ${J}`, shot_mg: `Shot, ${unitName('buggy')}`, shot_rocket: 'Shot, rocket (Hornet turret, Scorpion)', shot_mortar: `Shot, ${unitName('mortar')}`, deploy_servo: 'Scorpion unfolds or folds', shot_heavy: `Shot, ${B}`, shot_howitzer: `Shot, ${unitName('howitzer')}`, shot_breaker: `Shot, ${unitName('breaker')}`, hit_armour: 'Hit with damage', hit_wreck: 'Hit on a wreck', wreck_scrape: 'Wreck pushed aside',
+  shot_light: `Shot, ${J}`, shot_mg: `Shot, ${unitName('buggy')}`, shot_rocket: 'Shot, rocket (Hornet turret, Scorpion)', shot_missile: `Shot, missile (${unitName('atgm')})`, shot_mortar: `Shot, ${unitName('mortar')}`, deploy_servo: 'Scorpion unfolds or folds', shot_heavy: `Shot, ${B}`, shot_howitzer: `Shot, ${unitName('howitzer')}`, shot_breaker: `Shot, ${unitName('breaker')}`, hit_armour: 'Hit with damage', hit_wreck: 'Hit on a wreck', wreck_scrape: 'Wreck pushed aside',
   miss_land: 'Miss on land', miss_water: 'Miss in the water', destroyed: 'Tank destroyed',
   sea: 'Sea surf (loop)', wind: 'Wind (loop)', bed: 'Pine forest bed (loop)',
   engine_idle_light: `Engine idle, ${J} (loop)`, engine_drive_light: `Engine driving, ${J} (loop)`,

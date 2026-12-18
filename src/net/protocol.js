@@ -237,8 +237,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * their units.
  * 21 (#283): the journey is the game and the old start screen is gone; nothing on the wire changed, but every page of before reloads
  * into the journey (an app with an old bundle updates itself, platform/live_update.js).
+ * 22 (#262): the Viper, a new kind `atgm` (track code 12, the damage row `missile`); its set-up rides on the tank tuple's deploy and unfold,
+ * which every kind already sends. A page of 21 has no KINDS or RULES for it and breaks on its units.
  */
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most

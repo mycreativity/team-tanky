@@ -114,6 +114,13 @@ export const RULES = {
   // Full is about 60 s; the valley's two bases stand 277 m apart, so there and back from pad to pad (about 300 m each way, with the climb and the landing) takes about 40 s (tests/air.test.js).
   dragonfly: { hp: 140, speedFactor: 2, range: 40, damage: 20, reload: 2.5, shellSpeed: 70, bodyRadius: 3.5, turretRate: 3, muzzleForward: 1.5, muzzleHeight: 0, crater: 0.8, uphillK: 0, waterFactor: 1, splash: 2, splashShare: 0.5, splashFriendly: 0, accel: 6, turnRate: 1.8, damageSlow: 0, damageReload: 0, repairRate: 8, accuracy: 0.85, accuracyFalloff: 0.4, moveFire: 0.7, size: 1, salvo: 2, salvoGap: 0.3, revealTime: 0, stealth: 1, wreckOwn: 0, wreckEnemy: 0,
     flySpeed: 18, flyHeight: 14, climbRate: 7, fuel: 60, shotFuel: 0.25, refuelTime: 15, rescueTime: 12, rescueReach: 6, reserve: 3, hoverShare: 0.85, separation: 12 },
+  // The Viper (issue #262; src/sim/atgm.js; wiki Spec-2026-12-17-viper-and-kestrel-design): a cheap car that kills heavy armour from an ambush with a
+  // guided missile (`missile` row of the damage table). It fires only set up: it stands still and its launcher rises over `setupTime` s; a move
+  // folds it first over `foldTime` s, and waits while its own missile is still in the air (the missile is wire-guided: if the Viper dies first, the
+  // missile misses). Set up, an enemy sees it only within `hiddenStealth` of its vision (its kind's `stealth` while it drives), and for `revealTime` s
+  // after each shot. By itself it fires only at heavy, then medium armour; light units and buildings only on an order. Its missile flies a low
+  // `arc` (a Mantis can stop it). muzzleForward 0 and muzzleHeight 3.5: the tubes stand level over the car's middle when ready (atgm_pose.js).
+  atgm: { hp: 60, speedFactor: 1.1, range: 70, damage: 100, reload: 10, shellSpeed: 45, arc: 0.03, setupTime: 5, foldTime: 1.5, hiddenStealth: 0.4, revealTime: 4, bodyRadius: 2.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 3.5, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, repairRate: 8, accuracy: 0.95, accuracyFalloff: 0.15, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1, wreckOwn: 0.35, wreckEnemy: 0.25 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, ownShare / enemyShare (now only the default for a kind without its own wreckOwn / wreckEnemy) of the wreck kind's
   // price paid for an own / enemy wreck, dangerRange metres from a wreck an enemy tank makes auto
@@ -144,6 +151,7 @@ export const RULES = {
     auto: { light: 1, medium: 1, heavy: 1, building: 1 },
     ap: { light: 1, medium: 1, heavy: 1, building: 1 },
     he: { light: 1, medium: 1, heavy: 1, building: 1 },
+    missile: { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 }, // the Viper (issue #262): strong against heavy armour only; no other kind fires it
     demo: { light: 0.25, medium: 0.4, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units
   },
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
@@ -207,10 +215,12 @@ export const RULES = {
   incomeEnd: 4000, // money a second at RULES.matchTime (15:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 150000, // money per side at the start (owner, 16 December 2026: 150K and one Mule; 300K made the start too easy)
-  cost: { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 400000, airdefence: 250000, dragonfly: 300000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
+  cost: { light: 100000, heavy: 250000, salvage: 75000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 400000, airdefence: 250000, dragonfly: 300000,
+    atgm: 120000, // the Viper (#262)
+  }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 20, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
-  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15 }, // seconds to build one unit of a kind
+  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, lynx: 8, artillery: 20, howitzer: 14, breaker: 22, airdefence: 15, dragonfly: 15, atgm: 8 }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: each building its own
   // Repair (t40; issue #242, src/sim/repair.js): only on the player's order (the Repair button): a damaged unit drives to a repair bay, one at a
   // time under the frame, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the unit's price spread
@@ -219,7 +229,9 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and finished buildings; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 35, breaker: 45, airdefence: 40, hq: 80, workshop: 40, tankWorks: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40, repairBay: 30 },
+  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 35, breaker: 45, airdefence: 40, hq: 80, workshop: 40, tankWorks: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40, repairBay: 30,
+    atgm: 50, // the Viper (#262)
+  },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
   // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. Today both are 1, so a rank changes no
@@ -243,6 +255,7 @@ const PUSH_WEIGHT = {
   airdefence: [2, 6], // issue #246: the Mantis, as the Scorpion
   salvage: [24, 4],
   dragonfly: [0, 1], // issue #265: it flies over wrecks, pushes none and leaves none
+  atgm: [1, 2], // the Viper (#262): a light car, as the Hare a little heavier
 };
 for (const [kind, [push, weight]] of Object.entries(PUSH_WEIGHT)) Object.assign(RULES[kind], { push, weight });
 
@@ -288,6 +301,8 @@ export const salvoOf = (kind) => RULES[kind]?.salvo ?? 1;
 export const salvoGapOf = (kind) => RULES[kind]?.salvoGap ?? 0.25;
 // Issue #167: the factor on an enemy's vision radius at which this kind is seen (1 = as today), and the seconds a shot reveals it (0 = none).
 export const stealthOf = (kind) => RULES[kind]?.stealth ?? 1;
+/** The same for one unit (or a fog-memory ghost) as it stands now: a set-up Viper (issue #262, deploy 2) its kind's hiddenStealth, else stealthOf. */
+export const stealthOfUnit = (t) => (t?.deploy === 2 && RULES[t.kind]?.hiddenStealth !== undefined ? RULES[t.kind].hiddenStealth : stealthOf(t?.kind));
 /** The share of its price a delivered wreck of `kind` pays (issue #168): the kind's own value, else the global RULES.salvage share. */
 export const wreckShareOf = (kind, own) => RULES[kind]?.[own ? 'wreckOwn' : 'wreckEnemy'] ?? (own ? RULES.salvage.ownShare : RULES.salvage.enemyShare);
 export const revealTimeOf = (kind) => RULES[kind]?.revealTime ?? 0;

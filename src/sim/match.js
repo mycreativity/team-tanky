@@ -120,6 +120,8 @@ import { finishedOf, hqOf, stepStructures } from './structures.js';
 import { deploys } from './kinds.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { endRepair } from './repair.js';
+import { isAmbush } from './kinds.js';
+import { stepAmbush } from './atgm.js';
 import { endJobs, onJob, stepJobs } from './jobs.js';
 import { updatePower } from './power.js';
 import { fellAt, initTrees, stepTrees } from './trees.js';
@@ -540,6 +542,7 @@ export function stepMatch(match) {
     if (isAir(t.kind)) { stepAir(match, t); continue; } // it flies (issue #265, air.js)
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
+    if (isAmbush(t.kind) && stepAmbush(match, t)) continue; // the Viper sets up, stands set up or folds before it drives (atgm.js, issue #262)
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing || 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
     const nav = driveNav(match, t);
     const halted = stepDrive(nav, t, speedFactor, nav !== match.nav && t.overWrecks !== 'push' ? grid.tankView : grid, match.tracks, mayPlan, fell, shovesWreck);

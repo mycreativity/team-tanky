@@ -119,6 +119,23 @@ const MORTAR = {
   uphillK: `How much a slope slows the ${U.mortar}. Higher: it crawls uphill; 0: slopes do not matter.`,
 };
 
+// The Viper (issue #262, src/sim/atgm.js): a missile tank hunter that fires from an ambush.
+const ATGM = {
+  hp: `Health of the ${U.atgm}. Two Bison shells kill it, one does not.`,
+  range: `How far the ${U.atgm}'s missile reaches, in metres. Above a Bison's range (55): it fires first from its hiding place.`,
+  damage: `Health one missile takes off the target, times the missile row of the damage table (a Bison takes all of it, a Jackal 0.5, a building 0.3). Higher: fewer missiles per tank.`,
+  reload: `Seconds between two missiles of a ${U.atgm}. Higher: the enemy has longer to react after the first; lower: a quicker kill.`,
+  shellSpeed: 'How fast the missile flies, in m/s. Lower: longer flights, more time for a Mantis to stop it.',
+  arc: 'How high the missile flies over the straight line, as a share of the distance. Looks and flight time; above 0 a Mantis may stop it.',
+  setupTime: `Seconds the ${U.atgm} must stand still before it can fire: its launcher rises. Higher: it must pick its spot and wait; 0: it can stop, shoot and drive on.`,
+  foldTime: `Seconds the launcher takes to fold before the ${U.atgm} drives off. Higher: it gets away later.`,
+  hiddenStealth: `Set up, an enemy sees the ${U.atgm} only within this share of its own vision (0.4: a Hare at 34 m, a Bison at 22 m). Lower: a better ambush; 1: no hiding.`,
+  revealTime: `Seconds the enemy sees the ${U.atgm} after each missile, wherever it stands. Higher: easier to answer; 0: it stays hidden.`,
+  stealth: `Factor on the enemy's vision for the ${U.atgm} while it drives or sets up (set up: hiddenStealth). 1: seen as any unit.`,
+  muzzleHeight: 'Metres above the ground where its missile leaves: the tubes on the raised arm.',
+  crater: 'Radius in metres of the crater a missed missile digs. Looks only.',
+};
+
 const E = {
   damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.2: 20 % slower near death). Higher: hurt tanks crawl; 0: damage never slows. Only the default: each kind has its own damageSlow, which wins.',
   damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.25: a quarter slower near death). Higher: hurt tanks fire much less; 0: no effect. Only the default: each kind has its own damageReload, which wins.',
@@ -303,12 +320,14 @@ const BREAKER = {
   splash: `Radius in metres round where a ${U.breaker} shell lands within which enemies take damage. Higher: it hurts what stands round a building too.`,
 };
 // The damage table (issue #164): weapon type x armour class.
-const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket', demo: 'demolition gun' };
+const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket', demo: 'demolition gun',
+  missile: 'guided anti-tank missile', // the Viper (#262)
+};
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
 const ARMOUR_TEXT = { light: 'light armour', medium: 'medium armour', heavy: 'heavy armour', building: 'buildings' };
 const victims = (a) => (a === 'building' ? 'every building' : who((k) => KINDS[k].armour === a));
-for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit and by splash. Above 1: strong against it; below 1: weak (shown in the tooltips and How to play).`;
+for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit and by splash. Above 1: strong against it, below 1: weak (tooltips, How to play).`;
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
 // The Mantis (issue #246, src/sim/airdefence.js): no gun; deployed, it shoots enemy shells and rockets out of the air.
@@ -333,7 +352,7 @@ const AIRDEF = {
   launchGap: 'Seconds between two of its launches. Higher: fewer shells stopped out of one volley.',
   retryTime: 'After a miss, the least flight time in seconds a shell must have left to be fired at again. Higher: fewer second tries.',
 };
-const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF }; // per-kind overrides of the tank lines
+const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, howitzer: HOWITZER, breaker: BREAKER, airdefence: AIRDEF, atgm: ATGM }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -364,6 +383,9 @@ Object.assign(EXPLAIN, {
   'cost.airdefence': `Price of a ${U.airdefence} (Workshop at level 2). Higher: fewer shields against artillery.`,
   'buildTime.airdefence': `Seconds the Workshop needs to build one ${U.airdefence}. Higher: it arrives later.`,
   'vision.airdefence': `Metres round a ${U.airdefence} that its side sees. It does not need to see a shell to stop it.`,
+  'cost.atgm': `Price of a ${U.atgm}. Higher: fewer ambushes; lower: a cheap answer to every Bison.`,
+  'buildTime.atgm': `Seconds a Workshop needs to build one ${U.atgm}. Higher: slower; lower: faster.`,
+  'vision.atgm': `Metres round a ${U.atgm} that its side can see. Its range (70) is longer: it needs a scout or the target's own approach to fire at full range.`,
   'structure.repairBay.hp': 'Health of a repair bay. Its ruin blocks the ground like every other ruin. Higher: repairs are harder to take away.',
   'structure.repairBay.cost': 'Price of a repair bay, built by a Mule. Higher: repairs come later.',
   'structure.repairBay.buildTime': 'Seconds a Mule works on a repair bay. Higher: a longer window to raid it.',

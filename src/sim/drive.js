@@ -182,6 +182,7 @@ export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
     ...(KINDS[kind]?.air && { y: null, prevY: null, fuel: RULES[kind].fuel, base: null, mode: 'ground', goal: null, homing: false, dry: false, low: false }), // the Dragonfly (issue #265, air.js): height, fuel, its Airbase, mode, goal
     ...(KINDS[kind]?.deploys && { deploy: 0, unfold: 0, wantDeploy: false, volley: null, revealUntil: -Infinity }),
     ...(KINDS[kind]?.antiAir && { rockets: RULES[kind].rockets, rearm: RULES[kind].rearm, aaGap: 0 }), // the Mantis (issue #246, airdefence.js): rockets ready, seconds to the next, seconds to its next launch // the Scorpion (artillery.js): legs and pod, the volley, seen by the enemy until
+    ...(KINDS[kind]?.ambush && { deploy: 0, unfold: 0, wire: null, revealUntil: -Infinity }), // the Viper (issue #262, atgm.js): its set-up, its missile in the air
   };
 }
 

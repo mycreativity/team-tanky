@@ -102,7 +102,7 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
-  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
+  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
   // the hub models' masks (#196: <id>_lod0_mask.png, for the screens before a match) are not the match's
   const dir = new URL('../assets/models/units/', import.meta.url);
   const files = fs.readdirSync(dir).filter((id) => id !== '_shared').flatMap((id) => fs.readdirSync(new URL(`${id}/`, dir)).filter((f) => f.endsWith('_lod1_mask.png')).map((f) => `units/${id}/${f.slice(0, -4)}`));

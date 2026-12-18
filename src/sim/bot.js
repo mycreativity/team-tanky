@@ -149,6 +149,7 @@ import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, ownedCount, orderMove, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
 import { allows } from './loadout.js';
+import { createViperBrain, viperBuy, viperSaw, viperStep } from './bot_viper.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, canMake, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { baseRules, createBase, danger } from './bot_base.js';
 import { hqSite, pickSite } from './bot_build.js';
@@ -295,6 +296,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let begun = false; // it began in this think: nobody is on the way yet
   let lastHq = null; // the own HQ at the previous think, {id, hp}
   let hqAt = 0, hqMissed = 0; // match time from which it tries to place an HQ while it has none; searches in a row that found no place
+  const viper = createViperBrain(); // the Viper's hand-written rules (issue #262, bot_viper.js) until #251
   let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Bison in sight (story 05)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let everSalvage = false; // a salvage tank of its own has been seen
@@ -405,7 +407,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     bad = bad.filter((b) => b.until > now);
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !t.repair && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet; one on its way to the repair door is left alone
-    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar' && t.kind !== 'howitzer'); // the Beetle and the Heron: beetleStep
+    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy' && t.kind !== 'mortar' && t.kind !== 'howitzer' && t.kind !== 'atgm'); // the Beetle and the Heron: beetleStep; the Viper: viperStep
     const scouts = mine.filter((t) => t.kind === 'buggy');
     const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out or in the repair bay
     if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
@@ -423,6 +425,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their wreck
     // (public, it keeps the tank's id) or a sight of them back in their bay.
     for (const e of seenNow) { lastSeen.set(e.id, e); if (e.kind === 'heavy') heavySeenAt = now; } // a Bison
+    viperSaw(viper, seenNow); // the Bisons it has seen: two make it buy Vipers (issue #262)
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const w of match.wrecks) if (wreckKnown(w, side)) lastSeen.delete(w.id); // an unseen wreck tells nothing (#286)
     for (const t of match.tanks) if (t.side === foe && t.exit && !t.exit.arrived && seesTank(match, side, t)) lastSeen.delete(t.id);
@@ -431,7 +434,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (seenNow.some((e) => distTo(e, home) <= THREAT_R)) threatAt = now;
     const ws = (match.structures).find((k) => k.side === side && k.kind === 'workshop' && !k.ruin) ?? null; // finished or rising
     if (ws) wsHadAt = now; // a Workshop stands (or rises): a later loss starts the capped hold
-    const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer').length; // as `combat`: no scouts, no Beetles, no Herons
+    const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer' && e.kind !== 'atgm').length; // as `combat`: no scouts, no Beetles, no Herons, no Vipers
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
     // Hits on its HQ or Workshop since the last think (facts for the policy; defend_base answers them).
@@ -468,7 +471,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
     }
 
-    const built = baseStep(match, known, now);
+    const built = baseStep(match, known, now) ?? viperBuy(viper, match, side, match.money[side] - owed(match) - reserve); // (issue #262: a Viper when nothing of the base is due)
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : built.type === 'upgradeMule' ? RULES.structure.repairBay.upgradeCost : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
 
@@ -532,6 +535,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     // 2b. The Lynx against a seen Badger (issue #140): it holds outside the Badger's reach and fires from there.
     if (now >= defendUntil) lynxHold(match, fighting, used, now);
+    viperStep(viper, match, { geo, mine, seenNow, used, usable, orders, max: MAX_ORDERS }); // 2c. the Vipers to their ambush, the Hares after an enemy one (issue #262)
 
     // 3. Strike or muster: who goes for the enemy HQ.
     const goalUp = (id) => (id === null ? foeHq.hp > 0 && foeHq.id === null : !!liveStructure(match, id));
@@ -926,7 +930,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     for (const e of known) foeKinds[e.kind] = (foeKinds[e.kind] ?? 0) + 1;
     let hp = 0, foeHp = 0, turrets = 0, foeBuildingsSeen = 0, foeWsSeen = false, foeBadgerSeen = false;
     for (const t of combat) hp += t.hp;
-    for (const e of known) if (e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer') foeHp += e.hp; // scouts are no fighting force; Beetles as `combat`
+    for (const e of known) if (e.kind !== 'buggy' && e.kind !== 'mortar' && e.kind !== 'howitzer' && e.kind !== 'atgm') foeHp += e.hp; // scouts are no fighting force; Beetles as `combat`
     for (const k of match.structures) {
       if (k.ruin) continue;
       if (k.side === side && STRUCTURES[k.kind]?.group === 'turret') turrets++;
