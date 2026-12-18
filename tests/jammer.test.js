@@ -1,5 +1,5 @@
 // The Bat (issue #264; src/sim/jammer.js): [Blackout] at a place in reach, the charge, the pulse, what goes dark (buildings in the circle only), a
-// Mantis that stops, missiles that fall, a hit that breaks the charge, a move that cancels it, the recharge, determinism, the fog and the wire.
+// Mantis that stops, missiles and drones that fall, a hit that breaks the charge, a move that cancels it, the recharge, determinism, the fog and the wire.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -9,7 +9,8 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
 import { addStructure, footprint, hqOf, structureMaxHp } from '../src/sim/structures.js';
 import { joinCable, startCable } from '../src/sim/power.js';
-import { blackoutAt, blackoutBusy, droneHooks, hintPoint, orderBlackout } from '../src/sim/jammer.js';
+import { blackoutAt, blackoutBusy, hintPoint, orderBlackout } from '../src/sim/jammer.js';
+import { orderDrone } from '../src/sim/uav.js';
 import { fireShell } from '../src/sim/combat.js';
 import { eventVisibleTo, maskEvent } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
@@ -162,22 +163,37 @@ test('a deployed Mantis in the circle stops: no launch, no rearm', () => {
   assert.deepEqual([aa.rockets, aa.rearm], before);
 });
 
-test('missiles in the air over the circle fall at the pulse (a shell marked `missile`, the Viper\'s #262); other shells fly on; drone hooks are called', () => {
+test('a Viper\'s missile in the air over the circle falls at the pulse (#262, shell.missile); other shells fly on', () => {
   const { m, gun, bat } = setup();
-  const shooter = unit(m, 'heavy', gun.x + 70, gun.z + 1, 1), aim = unit(m, 'light', gun.x - 30, gun.z, 0);
+  const viper = unit(m, 'atgm', gun.x + 70, gun.z + 1, 1), heavy = unit(m, 'heavy', gun.x + 70, gun.z - 6, 1), aim = unit(m, 'light', gun.x - 30, gun.z, 0);
   orderBlackout(m, 1, bat.id, gun.x, gun.z);
-  const seen = [];
-  droneHooks.push((match, b) => seen.push(b.id));
-  try {
-    run(m, R.chargeTime - 0.9);
-    const missile = fireShell(m, shooter, aim); missile.missile = true; missile.flight = 3; missile.t0 = m.time - 1;
-    const shell = fireShell(m, shooter, aim); shell.flight = 3; shell.t0 = m.time - 1;
-    const ev = run(m, 1);
-    assert.ok(ev.some((e) => e.type === 'blackoutDrop' && e.shell === missile.id));
-    assert.equal(missile.hit, false);
-    assert.ok(!shell.cut);
-    assert.equal(seen.length, 1);
-  } finally { droneHooks.length = 0; }
+  run(m, R.chargeTime - 0.9);
+  const missile = fireShell(m, viper, aim); missile.flight = 3; missile.t0 = m.time - 1;
+  const shell = fireShell(m, heavy, aim); shell.flight = 3; shell.t0 = m.time - 1;
+  assert.equal(missile.missile, true, 'combat.js marks the Viper\'s shell');
+  assert.ok(!shell.missile);
+  const ev = run(m, 1);
+  assert.ok(ev.some((e) => e.type === 'blackoutDrop' && e.shell === missile.id));
+  assert.equal(missile.hit, false);
+  assert.ok(!shell.cut);
+});
+
+test('a Kestrel\'s drone in the air over the circle falls at the pulse (#263, match.drones); one outside flies on', () => {
+  const { m, gun, bat } = setup();
+  const k = unit(m, 'uav', gun.x - 30, gun.z, 0);
+  assert.equal(orderDrone(m, 0, { x: gun.x, z: gun.z }).ok, true);
+  run(m, RULES.uav.openTime + 3);
+  assert.equal(orderDrone(m, 0, { x: gun.x - 120, z: gun.z }).ok, true);
+  run(m, 1);
+  assert.equal(m.drones.length, 2);
+  const [inside, outside] = m.drones;
+  assert.equal(inside.phase, 'hover');
+  orderBlackout(m, 1, bat.id, gun.x, gun.z);
+  const ev = run(m, R.chargeTime + 0.2);
+  assert.ok(ev.some((e) => e.type === 'droneDown' && e.id === inside.id && e.by === bat.id));
+  assert.ok(!ev.some((e) => e.type === 'droneDown' && e.id === outside.id));
+  assert.deepEqual(m.drones.map((d) => d.id), [outside.id]);
+  assert.equal(k.hp, RULES.uav.hp, 'nothing takes damage');
 });
 
 test('the hint: fixed per blackout, within hintRadius of the Bat, from a hash (no rng)', () => {

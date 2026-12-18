@@ -8,7 +8,7 @@
 // (power.js updatePower: `powered` false and `dark` true; its network, what a Plant feeds elsewhere, is left alone: orchestrator, 18 December 2026),
 // so turrets and the HQ's launcher hold their fire (hq_defence.js), Workshops and the Tank Works pause (build.js, structures.js), a repair bay stops,
 // an Airbase stops; a Mantis in the circle stops (airdefence.js, blackoutAt). Missiles in the air in the circle at the pulse fall (dropShell: a shell
-// marked `missile`, the Viper's, #262). Drones in the air in the circle fall (downDrones: the hook for the Kestrel, #263). Units fight on; nothing
+// marked `missile`, the Viper's, #262). Drones in the air in the circle fall (downDrones: the Kestrel's, #263). Units fight on; nothing
 // takes damage; everything comes back by itself. After the pulse the Bat recharges for `recharge` s (`t.recharge` counts down).
 //
 // Broken (orchestrator, 18 December 2026: a hit breaks it): a Bat that loses health while it charges stops; no pulse, and it recharges for
@@ -30,7 +30,8 @@ import { isJammer } from './kinds.js';
 import { SIM_DT, stopSoon } from './drive.js';
 import { endRepair } from './repair.js';
 import { sampleHeight } from '../world/level.js';
-import { shellAt } from './combat.js'; // combat.js imports nothing from here: safe
+import { shellAt } from './combat.js'; // combat.js imports blackoutBusy from here: safe, both are only used inside functions
+import { downDrone } from './uav.js';
 
 const EPS = 1e-9;
 const DROP = { ahead: 4, time: 0.4 }; // a missile that falls: metres ahead it hits the ground, seconds it takes (as the Viper's cut wire, atgm.js)
@@ -118,12 +119,17 @@ function dropMissiles(match, b) {
 }
 
 /**
- * The drones in the air over circle `b` at its pulse fall (orchestrator, 18 December 2026). The Kestrel (#263, src/sim/uav.js) is not on main yet:
- * when it lands, it calls its own "drone lost" for every drone whose position now lies within b.r of (b.x, b.z), here. Until then: nothing flies.
+ * The drones in the air over circle `b` at its pulse fall, either side's (orchestrator, 18 December 2026; the Kestrel's, #263): every drone whose
+ * position now lies within b.r of (b.x, b.z) is downed by the Bat (uav.js downDrone: 'droneDown', lost). Only at the pulse: during the dark the air
+ * over the circle is open (the spec: a dark Mantis lets drones through).
  */
-export const droneHooks = [];
 function downDrones(match, b) {
-  for (const hook of droneHooks) hook(match, b);
+  if (!match.drones?.length) return;
+  for (const d of match.drones) {
+    if (d.downed) continue;
+    const dx = d.x - b.x, dz = d.z - b.z;
+    if (dx * dx + dz * dz <= b.r * b.r) downDrone(match, d, b.bat);
+  }
 }
 
 function pulse(match, b) {
