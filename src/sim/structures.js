@@ -383,7 +383,7 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
     const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
     if (baseDistance(fp, cx, cz) > gap) return true;
     const why = groundReason(nav, o, region);
-    if (!why || (why === 'blocked' && trees.length > 0 && cellFreed(nav, level, o, felled, structures, match.wrecks))) return true;
+    if (!why || (why === 'blocked' && trees.length > 0 && cellFreed(nav, level, o, felled, structures, known.wrecks))) return true;
     reason ??= why;
     cells.push({ x: cx, z: cz });
     return true;
@@ -396,7 +396,7 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   // An own unit never refuses the spot: the idle ones step aside for the Mule (jobs.js), the others drive on.
   // An enemy unit the side cannot see does not refuse it either (no oracle through the fog): placing nudges it out (leaveBlocked).
   const inWay = (b) => baseDistance(fp, b.x, b.z) < bodyRadius(b) + TANK_RADIUS;
-  const body = match.tanks.find((t) => t.side !== side && t.hp > 0 && t.mode !== 'air' && inWay(t) && seesTank(match, side, t)) ?? match.wrecks.find(inWay);
+  const body = match.tanks.find((t) => t.side !== side && t.hp > 0 && t.mode !== 'air' && inWay(t) && seesTank(match, side, t)) ?? known.wrecks.find(inWay); // a wreck it has not seen is no reason either (knownTo; startStructure finds it)
   if (body) return no('unit', (c) => Math.hypot(c.x - body.x, c.z - body.z) < bodyRadius(body) + TANK_RADIUS + SQUARE);
   // The doors, both ways.
   const apron = (b, d) => baseDistance(b, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap;
@@ -424,20 +424,23 @@ function outsideCells(nav, kind, fp) {
 /** Whether `side` knows of structure `b`: its own, or seen. The page's structures have no `seen`: it only holds what its side knows. */
 export const isKnown = (b, side) => b.side === side || (b.seen?.[side] ?? true);
 
+/** Whether `side` knows of wreck `w`: seen (an own unit's wreck is seen by its side where it fell, and forgotten when shoved out of sight; `seen` [side 0, side 1] is set when its spot is seen: seeWrecks). The page's wrecks and the level's scrap have none: known. */
+export const wreckKnown = (w, side) => w.seen?.[side] ?? true;
+
 const knownGrids = new WeakMap(); // match -> [side 0's, side 1's] {key, nav, navS}, the last grid knownTo made, and the same without wrecks once asked for
 
 /**
- * The match as `side` knows it, for canPlace: `structures` without the enemy buildings it has not seen, and `nav` with the ground under
- * those given back and the trees they cleared standing, as on the page of that side. The match itself when there are none.
+ * The match as `side` knows it, for canPlace: `structures` without the enemy buildings it has not seen, `wrecks` without the ones it has not seen (#261), and `nav` with the ground under
+ * those (and under the wrecks) given back and the trees they cleared standing, as on the page of that side. The match itself when there are none.
  */
 function knownTo(match, side) {
-  const hidden = match.structures.filter((b) => !isKnown(b, side));
-  if (!hidden.length) return match;
-  const { level, nav } = match, structures = match.structures.filter((b) => isKnown(b, side));
-  const key = `${hidden.map((b) => b.id)}|${structures.length}|${nav.felled?.size}|${match.wrecks.map((w) => `${w.id}@${w.x},${w.z}`)}`;
+  const hidden = match.structures.filter((b) => !isKnown(b, side)), unseen = match.wrecks.filter((w) => !wreckKnown(w, side));
+  if (!hidden.length && !unseen.length) return match;
+  const { level, nav } = match, structures = match.structures.filter((b) => isKnown(b, side)), wrecks = unseen.length ? match.wrecks.filter((w) => wreckKnown(w, side)) : match.wrecks;
+  const key = `${hidden.map((b) => b.id)}|${structures.length}|${nav.felled?.size}|${unseen.map((w) => w.id)}|${wrecks.map((w) => `${w.id}@${w.x},${w.z}`)}`;
   if (!knownGrids.has(match)) knownGrids.set(match, [null, null]);
   const grids = knownGrids.get(match);
-  if (grids[side]?.key === key) return { ...match, structures, nav: grids[side].nav, navS: null };
+  if (grids[side]?.key === key) return { ...match, structures, wrecks, nav: grids[side].nav, navS: null };
   const under = (list) => list.flatMap((b) => propsUnder(level, b).trees), kept = new Set(under(structures).map((t) => t.id));
   const trees = under(hidden).filter((t) => !kept.has(t.id) && !match.fallen?.has(t.id)), up = new Set(trees.map((t) => t.id));
   const felled = new Set([...(nav.felled ?? [])].filter((id) => !up.has(id)));
@@ -451,9 +454,13 @@ function knownTo(match, side) {
     if (cellClear(nav, o, null, match.wrecks)) grid.speed[o] = nav.bare[o];
     return true;
   });
+  if (unseen.length) { // the wrecks it has not seen block nothing: the grid as built plus the ones it knows
+    grid.speed.set(grid.baseSpeed);
+    for (const w of wrecks) blockCircle(grid, w.x, w.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
+  }
   relabelRegions(grid);
   grids[side] = { key, nav: grid, navS: null };
-  return { ...match, structures, nav: grid, navS: null };
+  return { ...match, structures, wrecks, nav: grid, navS: null };
 }
 
 /** The grid without wrecks as `side` knows it (knownTo): what its cables are planned on. salvageNav's own when no building is hidden from it. */
@@ -541,6 +548,12 @@ export function startStructure(match, side, kind, fp, { cost, buildTime }) {
   const inWay = match.structures.filter((b) => ground.some((o) => blocksCell(nav, b, o)));
   for (const b of inWay) b.seen[side] = true;
   if (inWay.length) return { ok: false, reason: 'blocked' };
+  // A wreck the side has not seen lies on the place after all (canPlace did not count it, #261): it is seen from now on, the place is refused as it is for a wreck it knew.
+  const at = (o) => [nav.minX + (o % nav.nx) * nav.cell, nav.minZ + Math.floor(o / nav.nx) * nav.cell];
+  const lying = match.wrecks.filter((w) => !wreckKnown(w, side) && (baseDistance(fp, w.x, w.z) < bodyRadiusOf(w.kind) + TANK_RADIUS
+    || ground.some((o) => { const [cx, cz] = at(o); return Math.hypot(cx - w.x, cz - w.z) <= bodyRadiusOf(w.kind) + TANK_RADIUS; })));
+  for (const w of lying) w.seen[side] = true;
+  if (lying.length) return { ok: false, reason: 'unit' };
   if (match.structures.some((b) => !isKnown(b, side)) && !staysConnected(match, side, kind, fp)) return { ok: false, reason: 'cut' };
   return { ok: true, id: addStructure(match, side, kind, fp, { cost, buildTime }).id };
 }
@@ -676,8 +689,25 @@ export function rise(match, s) {
   match.events.push({ type: 'finished', id: s.id, side: s.side, kind: s.kind });
 }
 
+/** Every SEEN_EVERY s: the wrecks a side sees are known to it from then on (`seen`, wreckKnown). One that was moved where it is not seen is not (moveSeen). */
+function seeWrecks(match) {
+  if (match.time + 1e-9 < (match.wreckSeenAt ?? 0)) return;
+  match.wreckSeenAt = match.time + SEEN_EVERY;
+  for (const w of match.wrecks) {
+    if (!w.seen) continue;
+    for (const side of [0, 1]) if (!w.seen[side] && visibleTo(match, side, w.x, w.z)) w.seen[side] = true;
+  }
+}
+
+/** Wreck `w` was shoved to a new spot: a side that does not see it there does not know where it lies now. */
+export function moveSeen(match, w) {
+  if (!w.seen) return;
+  for (const side of [0, 1]) if (w.seen[side] && !visibleTo(match, side, w.x, w.z)) w.seen[side] = false;
+}
+
 /** One step: construction where a Mule works (`builder`, jobs.js; hp grows with progress, 'finished' at 1), upgrades and, every SEEN_EVERY s, what each side has seen. */
 export function stepStructures(match) {
+  seeWrecks(match);
   const list = match.structures;
   if (!list?.length) return;
   for (const s of list) {
