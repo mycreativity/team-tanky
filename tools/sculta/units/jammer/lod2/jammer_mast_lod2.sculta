@@ -1,0 +1,10 @@
+# The Bat's left mast (#264), medium: the node mast_l (mirrored for mast_r). Pivot (-3.2, 0.8, 3.8), about Y. The near mast's boom, band and
+# paddle; four of its eight elements (the rest painted).
+p0_boom = box(4.8, 0.26, 0.26, at=(-0.5, 0.8, 3.94)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_knuckle = cyl(0.14, 0.3, segs=8, axis=y, at=(-3.2, 0.8, 3.8)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_foot = box(0.4, 0.3, 0.28, at=(-2.7, 0.8, 3.95)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p6_band = box(0.3, 0.29, 0.29, at=(-2.35, 0.8, 3.94)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_tray = box(4.3, 0.1, 0.08, at=(-0.55, 0.8, 4.11)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p0_paddle = extrude2d([(1.7, 0.45), (3.75, 0.05), (4.0, 0.05), (4.0, 1.25), (3.7, 1.55), (1.7, 1.15)], 3.92, 3.97) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_head = box(0.3, 0.22, 0.2, at=(1.85, 0.8, 3.94)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_elements = [box(0.05, w, 0.04, at=(x, 0.8, 3.99)) for (x, w) in [(2.3, 0.82), (2.8, 1.02), (3.3, 1.22), (3.8, 1.36)]] + [box(2.1, 0.08, 0.04, at=(2.95, 0.8, 4.03))] | mat("p5_dark", color=(0.10, 0.11, 0.11))

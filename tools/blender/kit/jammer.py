@@ -95,9 +95,10 @@ TONES = {
     "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
 }
 
-# camouflage in bands as the Mantis and the Viper (the seed picked as paint_mask.CAMO's comment says: search below); registered here, not in
-# the shared lists, so the Viper's and the Kestrel's branches merge round it
-paint_mask.CAMO[KIND] = {"style": "bands", "cell": 1.9, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 71, "turn": (0.55, 0.2, -0.12)}
+# camouflage in bands as the Mantis and the Viper. The seed: a search over seeds 1-200, area-weighted on the painted faces that get texels,
+# all three levels, for the largest smallest zone: 48 gives about 34 / 35 / 31 % near, 35 / 34 / 32 medium and 35 / 33 / 32 far (the Mantis'
+# 71 left the medium model's third tone on 6 %). Registered here, not in the shared lists, so the Viper's and the Kestrel's branches merge round it.
+paint_mask.CAMO[KIND] = {"style": "bands", "cell": 1.9, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 48, "turn": (0.55, 0.2, -0.12)}
 tanks.CAMO_KINDS.add(KIND)  # the check tints and the buy picture use the camo tones (src/ui/sides.js CAMO_KINDS must list 'jammer' too)
 
 
@@ -254,7 +255,9 @@ def _shelter(x, y, z, n, w, b):
         if x < -2.4 and abs(y) < 0.55:
             return _tread(x, y, 2 * w)
         return NONE_G
-    if n.x < -0.6:  # the rear wall: a hatch outline, its bolts
+    if n.x < -0.6:  # the rear wall: the ladder's shadow lines (the medium model's ladder has no rungs), a hatch outline, its bolts
+        if 0.47 < y < 0.93 and any(abs(z - r) < 0.03 for r in (1.45, 1.8, 2.15, 2.5, 2.85, 3.2)):
+            return LINE_G
         if _rect(y, z, -0.9, 0.2, 1.6, 3.0, w):
             return LINE_G
         if _row(y, z, -1.15, 1.15, 10, 3.3, b):

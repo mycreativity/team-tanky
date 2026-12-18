@@ -1,0 +1,4 @@
+# The Bat's left mast (#264), far: the node mast_l (mirrored for mast_r). Pivot (-3.2, 0.8, 3.8), about Y. A boom, the band and the paddle.
+p0_boom = box(4.8, 0.28, 0.28, at=(-0.5, 0.8, 3.95)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p6_band = box(0.3, 0.3, 0.3, at=(-2.35, 0.8, 3.95)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p0_paddle = extrude2d([(1.7, 0.45), (3.75, 0.05), (4.0, 0.05), (4.0, 1.25), (3.7, 1.55), (1.7, 1.15)], 3.92, 3.99) | mat("p0_army2", color=(0.35, 0.39, 0.29))

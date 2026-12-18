@@ -1,0 +1,16 @@
+# The Bat's truck (#264), far (from 140 m): the node hull. Its outline, its tones and the player's plate: the cab, the shelter, the chassis,
+# six plain wheels, the cooling unit and the masts' feet.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def wheel(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, w / 2), (0, 0.3 * w)], segs=6) | smooth(38) | rot(-90, 0, 0)
+_t = wheel(0.55, 0.42) | mat("p1_wheel", color=(0.17, 0.17, 0.16))
+wheels = inst(_t, at=[(x, s * 1.04, 0.55) for (x, s) in [(2.75, 1), (-1.5, 1), (-2.85, 1), (2.75, -1), (-1.5, -1), (-2.85, -1)]], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180), (0, 0, 180)])
+p5_frame = box(7.1, 1.1, 0.46, at=(-0.15, 0, 0.95)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p0_cab = slab_y([(2.2, 1.12), (2.2, 2.58), (3.1, 2.58), (3.65, 1.7), (3.72, 0.69), (3.28, 0.69), (3.28, 1.12)], -1.2, 1.2) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_glass = slab_y([(3.12, 2.5), (3.62, 1.74), (3.66, 1.74), (3.16, 2.52)], -1.05, 1.05) | mat("p5_glass", color=(0.12, 0.15, 0.17))
+p6_cab_plate = box(0.34, 0.62, 0.03, at=(2.42, 0, 2.595)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p0_shelter = box(5.1, 2.5, 2.2, at=(-0.95, 0, 2.3)) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_shelter_roof = box(5.2, 2.56, 0.12, at=(-0.95, 0, 3.44)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_cooler = box(0.5, 1.3, 0.86, at=(1.85, 0, 2.66)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_generator = box(1.3, 0.48, 0.66, at=(0.62, 1.04, 0.88)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_bumper = box(0.2, 2.42, 0.3, at=(3.82, 0, 0.68)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_feet = [box(0.86, 0.44, 0.12, at=(-3.2, s * 0.8, 3.56)) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

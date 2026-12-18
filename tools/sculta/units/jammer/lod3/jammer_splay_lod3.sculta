@@ -1,0 +1,2 @@
+# The Bat's left lean hinge (#264), far: the node splay_l (mirrored for splay_r). Pivot (-3.2, 0.8, 3.8), about X.
+p5_barrel = box(0.48, 0.24, 0.22, at=(-3.2, 0.8, 3.8)) | mat("p5_steel", color=(0.28, 0.29, 0.30))

@@ -1,0 +1,2 @@
+# The Bat's left coil ring (#264), medium: the node coil_l (mirrored for coil_r), pivot at its centre (1.45, 0.8, 3.94).
+p7_coil = torus(0.27, 0.09, segs=10, rings=4) | rot(0, 90, 0) | move(1.45, 0.8, 3.94) | smooth(50) | mat("p7_coil", color=(0.29, 0.2, 0.14))
