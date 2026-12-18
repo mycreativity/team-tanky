@@ -10,12 +10,13 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { sampleHeight } from '../src/world/level.js';
 import { buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
-import { baseOf } from '../src/sim/match.js';
+import { baseOf, createMatch } from '../src/sim/match.js';
+import { canPlace, footprint, frontDir } from '../src/sim/structures.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { forEachCell, variant } from './helpers/island.js';
 
 const NAME = 'valley_02', ROOT = new URL('..', import.meta.url).pathname;
-const CENTRE = { x: 106, z: 126 };
+const CENTRE = { x: 105, z: 126 };
 const FAIR = 0.05;
 const EDGE = 4; // metres from the level's edge no unit comes
 const PAD = { x: 20, z: 15 }; // half the flat room round each HQ the extensions need (40 x 30 m, the plan's task 1)
@@ -27,13 +28,13 @@ const twin = (p) => ({ x: 2 * CENTRE.x - p.x, z: 2 * CENTRE.z - p.z });
 const time = (a, b, n = nav) => findNavPath(n, a, b)?.cost ?? Infinity;
 const off = (a, b) => Math.abs(a - b) / Math.min(a, b);
 
-test('valley_02: the level folder: 212 x 252 m, seen from behind the HQs along north-south, its own zoom, no scrap', () => {
+test('valley_02: the level folder: 210 x 252 m, seen from behind the HQs along north-south, its own zoom, no scrap', () => {
   assert.equal(level.name, NAME);
-  assert.deepEqual([level.minX, level.minZ, level.width, level.depth], [0, 0, 212, 252]);
+  assert.deepEqual([level.minX, level.minZ, level.width, level.depth], [0, 0, 210, 252]);
   assert.equal(level.camera, 'behind');
-  assert.deepEqual(level.field, { minX: 0, maxX: 212, minZ: 0, maxZ: 252 }, 'the camera pans to the level\'s edge, where the rim ends');
+  assert.deepEqual(level.field, { minX: 0, maxX: 210, minZ: 0, maxZ: 252 }, 'the camera pans to the level\'s edge, where the rim ends');
   assert.deepEqual(level.zoom, { min: 50, max: 250 });
-  assert.deepEqual([bases[0].x, bases[0].z, bases[1].x, bases[1].z], [106, 201, 106, 51], 'side 0 south, side 1 north, centred, 150 m apart');
+  assert.deepEqual([bases[0].x, bases[0].z, bases[1].x, bases[1].z], [105, 201, 105, 51], 'side 0 south, side 1 north, centred, 150 m apart');
   assert.ok(!fs.existsSync(new URL(`../levels/${NAME}/scrap.json`, import.meta.url)), 'no scrap.json');
   assert.deepEqual(level.scrap ?? [], []);
 });
@@ -120,7 +121,7 @@ test('valley_02: half-turn symmetry: every prop that blocks has its twin, and th
       `${p.kind} at (${p.x}, ${p.z}) has no twin`);
   }
   let worst = 0;
-  for (let x = 12; x <= 200; x += 4) for (let z = 12; z <= 240; z += 4) {
+  for (let x = 12; x <= 198; x += 4) for (let z = 12; z <= 240; z += 4) {
     const t = twin({ x, z });
     worst = Math.max(worst, Math.abs(sampleHeight(level, x, z) - sampleHeight(level, t.x, t.z)));
   }
@@ -138,4 +139,18 @@ test('valley_02: clear: few trees in small groups, few blocking props', () => {
     const mates = pines.filter((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 14);
     assert.ok(mates.length >= 2, `the pine at (${p.x}, ${p.z}) stands in a group`);
   }
+});
+
+test('valley_02: the HQ stands on its base point, facing the enemy, its snapped footprint a half-turned twin of the other one, and may be placed there', () => {
+  const match = createMatch(level, nav, { mode: 'duel', seed: 1 });
+  match.structures = []; // whatever the start puts there (#294 places the HQ itself): only the ground is asked here
+  const fps = bases.map((b, side) => footprint(level, 'hq', b.x, b.z, frontDir(level, side)));
+  assert.deepEqual(fps.map((f) => f.dir), [3, 1], 'side 0 faces north (-z), side 1 south (+z)');
+  for (const [side, f] of fps.entries()) {
+    assert.ok(Math.hypot(f.x - bases[side].x, f.z - bases[side].z) <= 1, `side ${side}: snapped to (${f.x}, ${f.z})`);
+    const r = canPlace(match, side, 'hq', f.x, f.z, f.dir);
+    assert.ok(r.ok, `side ${side}: ${r.reason}`);
+  }
+  const t = twin(fps[0]);
+  assert.ok(Math.abs(t.x - fps[1].x) < 1e-9 && Math.abs(t.z - fps[1].z) < 1e-9, `(${fps[0].x}, ${fps[0].z}) and (${fps[1].x}, ${fps[1].z})`);
 });

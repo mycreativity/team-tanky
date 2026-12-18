@@ -3,13 +3,13 @@ Spec-2026-12-18-small-valley-fast-match-design, "The level"). Started from valle
 face up to a flat top of bare rock at the level's edge), the same grass, earth and prop kits, nothing of its riverbed,
 village, oasis or desert.
 
-A field of about 202 x 242 m inside the rim's foot, in a level of 212 x 252 m that begins at (0, 0). The HQs stand 150 m
-apart on the middle line x = 106: side 0 (the bay base) in the south at (106, 201), side 1 (the massif base) in the north
-at (106, 51). Each stands on a flat pad of 60 x 44 m (PAD) that leaves room for the extensions on both its flanks and a
+A field of about 200 x 242 m inside the rim's foot, in a level of 210 x 252 m that begins at (0, 0). The HQs stand 150 m
+apart on the middle line x = 105: side 0 (the bay base) in the south at (105, 201), side 1 (the massif base) in the north
+at (105, 51). Each stands on a flat pad of 60 x 44 m (PAD) that leaves room for the extensions on both its flanks and a
 Plant or a turret behind it. In the middle one granite massif on a low rise, its long side along the valley, with a road
 round it on either side; two rock groups and four small pine groups as cover, nothing else that blocks.
 
-Half-turn symmetry about the centre (106, 126): heights and paint are averaged with their half-turned copy at the end of
+Half-turn symmetry about the centre (105, 126): heights and paint are averaged with their half-turned copy at the end of
 build(), the rim's outline is a half-turned twin of itself, and every blocking prop stands with its twin. erode() and
 fill_detail() run after build() (build_level.py), so the final ground is symmetric to a few centimetres, not exactly;
 tests/valley_02.test.js measures what matters (route times from both HQs, within 5 %).
@@ -23,11 +23,11 @@ base_sites.json is set by hand (the HQ spots, the same as level.json's bases); t
 
 Where things are (x, z; north is -z):
 
-    HQ south, north     (106, 201) and (106, 51)
-    The massif          (106, 126), on a rise about 33 m across
-    Roads               from each HQ to the fork in front of it, then round the massif on either side (x about 62 and 150)
-    Rock groups         (44, 108) and (168, 144)
-    Pines               (30, 70), (182, 182); (176, 96), (36, 156)
+    HQ south, north     (105, 201) and (105, 51)
+    The massif          (105, 126), on a rise about 33 m across
+    Roads               from each HQ to the fork in front of it, then round the massif on either side (x about 61 and 149)
+    Rock groups         (44, 108) and (166, 144)
+    Pines               (30, 70), (180, 182); (176, 96), (34, 156)
 """
 
 import math
@@ -38,7 +38,8 @@ from kit import landforms as lf
 from level_lib import HEIGHT_CELL, smoothstep
 from island_lib import land_mask, signed_distance, wander
 
-SIZE = (212, 252)  # multiples of 4: the centre (106, 126) is an even navigation node, so the half turn maps nodes onto nodes
+SIZE = (210, 252)  # even: the half turn about the centre (105, 126) maps the 2 m navigation nodes and the 0.5 m height nodes onto nodes;
+#                   x 105 is odd, so a building an even number of 2 m squares wide (the HQ: 8) snaps to twin places (structures.js footprint)
 ORIGIN = (0, 0)
 NAME = "valley_02"
 FIELD = (ORIGIN[0], ORIGIN[0] + SIZE[0], ORIGIN[1], ORIGIN[1] + SIZE[1])  # level.json "field": the rim's outer line; the camera's pan limit hangs on it
@@ -46,7 +47,7 @@ CENTRE = (ORIGIN[0] + SIZE[0] / 2.0, ORIGIN[1] + SIZE[1] / 2.0)
 ZOOM = (50, 250)  # level.json "zoom": metres of view width, closest and widest (the widest: the field's width on the screen's bottom row of a phone)
 
 PLAIN = 3.1  # metres above the water level
-HQ_SOUTH, HQ_NORTH = (106.0, 201.0), (106.0, 51.0)  # side 0 (bay), side 1 (massif)
+HQ_SOUTH, HQ_NORTH = (105.0, 201.0), (105.0, 51.0)  # side 0 (bay), side 1 (massif)
 PAD = (30.0, 22.0, 12.0)  # half width (x), half depth (z) of the flat pad round each HQ, metres over which it blends out
 YARD = (22.0, 15.0)  # half axes of the packed earth round an HQ
 
@@ -64,8 +65,8 @@ MASSIF = ("massif_b", CENTRE[0], CENTRE[1], math.pi / 2.0, 1.0)  # kind, x, z, r
 # -- roads: the south half; the north half is its half-turned twin ------------------------------------------
 ROAD_WIDTH = 3.6
 ROADS_SOUTH = {
-    "south trunk": [(106, 214), (106, 196), (106, 178)],
-    "west round": [(106, 178), (88, 166), (66, 146), (62, 126), (66, 106), (88, 86), (106, 74)],
+    "south trunk": [(105, 214), (105, 196), (105, 178)],
+    "west round": [(105, 178), (87, 166), (65, 146), (61, 126), (65, 106), (87, 86), (105, 74)],
 }
 
 # -- props by hand: the south-west half's; each has its half-turned twin --------------------------------------
@@ -74,7 +75,7 @@ PINES = [(30.0, 70.0, 6.5, 4, "tall"), (176.0, 96.0, 5.0, 3, "dense")]  # x, z, 
 THICKETS = [(22.0, 214.0, 6.0, 5), (150.0, 228.0, 5.0, 4), (70.0, 186.0, 4.0, 3), (190.0, 128.0, 5.0, 4)]  # x, z, spread, bushes
 KEEP = {"stone": (1.1, 0.35), "boulder": (0.9, 0.4), "pebbles": (9.0, 0.25), "tuft": (9.0, 0.35), "bush": (0.6, 0.8)}
 
-OPENING_VIEW = (106.0, 126.0, 200.0)
+OPENING_VIEW = (105.0, 126.0, 200.0)
 
 
 def build(level):

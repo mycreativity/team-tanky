@@ -316,7 +316,7 @@ test('closest zoom over low open ground: the focus is the ground and nothing bac
   assert.ok(shortfall(w, rig) <= 0);
 });
 
-const YAWS = [0, -Math.PI / 2, Math.PI / 2]; // along -Z, and from behind the west and the east start (view_yaw.js)
+const YAWS = [0, -Math.PI / 2, Math.PI / 2, Math.PI]; // along -Z, from behind the west and the east start, and from the north start of valley_02 (view_yaw.js)
 
 test('every level, every zoom, from all three sides: nothing in view is closer than the near plane (sweep of focus points)', async () => {
   for (const name of LEVELS) {
