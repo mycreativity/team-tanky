@@ -160,3 +160,13 @@ test('the computer thinks the same with and without a wreck its side has not see
   };
   assert.deepEqual(run(true), run(false));
 });
+
+test('an automatic Mule on its way drops a wreck that is no longer known to its side', () => {
+  const m = based(), t = mule(m), [x, z] = near(120, 0);
+  const w = wreckAt(901, x, z, [true, false], 1);
+  m.wrecks.push(w);
+  orderAuto(m, 0, [t.id], true);
+  until(m, () => t.fetch === 901, 30);
+  w.seen = [false, false]; // shoved out of sight
+  until(m, () => t.fetch === null, 10);
+});

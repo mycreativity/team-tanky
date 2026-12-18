@@ -325,7 +325,7 @@ function shove(match, w, away, pusher) {
 
 function fetching(match, t) {
   const w = match.wrecks.find((k) => k.id === t.fetch);
-  if (!w) { t.fetch = null; t.back = null; if (t.path) stopSoon(salvageNav(match), t); return; }
+  if (!w || (t.auto && !wreckKnown(w, t.side))) { t.fetch = null; t.back = null; if (t.path) stopSoon(salvageNav(match), t); return; }
   const d = Math.hypot(w.x - t.x, w.z - t.z), dTow = bodyRadius(t) + RULES.salvage.hookReach + bodyRadiusOf(w.kind) + TOW_GAP;
   const near = d <= bodyRadius(t) + bodyRadius(w) + TANK_RADIUS + RULES.salvage.pickupSlack;
   // Final approach (owner 2026-12-08): back to the wreck, crane over the back; falls back to the front pick-up when blocked or too slow.
