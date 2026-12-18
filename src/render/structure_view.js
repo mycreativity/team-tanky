@@ -51,7 +51,7 @@ import { LOD_DISTANCE, LOD3_PHONE_MID, LOD3_PHONE_FAR } from './props_layout.js'
 import { loadKitModel } from './props_view.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
-import { createTankMaterial, createGroundMarks, loadTankEmblems, loadTankMasks } from './tank_view.js';
+import { createTankMaterial, createGroundMarks, loadTankEmblems, loadTankMasks, setBaseEmblems } from './tank_view.js';
 import { applyHaze } from './stage.js';
 import { BUILDINGS, STRUCTURE_MODEL, LOD3, hasRuin, matchModelNames, maskName, ruinMaskName, ruinName } from './model_files.js';
 import { POWER_MODELS, WORKSHOP_LAMP, craneAt, flagSwing, lampPulse, powerLook, worldOf } from './power_look.js';
@@ -200,7 +200,8 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   let emblems = null; // the logos' atlas, for the flags
   loadTankEmblems().then((t) => {
     emblems = t;
-    if (t) for (const it of items.values()) if (it.pw || it.ws) { const own = (it.pw ?? it.ws).flagMat.userData.own; own.uEmblems.value = t; own.uLogoOn.value = 1; }
+    setBaseEmblems(t); // the side's atlas (tank_view.js: the stickers' while it wears a look, #275)
+    if (t) for (const it of items.values()) if (it.pw || it.ws) (it.pw ?? it.ws).flagMat.userData.own.uLogoOn.value = 1;
   }).catch(() => {});
   const litMat = applyHaze(new THREE.MeshBasicMaterial({ vertexColors: true })); // the lit glass: it reads as light in the shade too
   const falls = createFalls(), bursts = [], chimneys = [], lampList = [];
@@ -247,6 +248,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       casters = []; materials = [];
     } else if (own) {
       const bake = bakeAt(level, s.x, s.z), flagMat = createTankMaterial(shared, s.side, model.mask, null, { emblems });
+      flagMat.userData.own.uStickerAll.value = 1; // a look's sticker in full colour on both faces of the flag (#275)
       materials = [createTankMaterial(shared, s.side, model.mask), flagMat];
       for (const m of materials) { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = [plane]; m.clipShadows = true; }
       const lv = model.levels.map((m) => modelParts(m, materials[0], materials[0])), all = (name) => lv.map((p) => p.byName[name]).filter(Boolean);
@@ -281,6 +283,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
           return m;
         });
         const flagMat = createTankMaterial(shared, s.side, model.mask, null, { emblems });
+        flagMat.userData.own.uStickerAll.value = 1; // a look's sticker in full colour on both faces of the flag (#275)
         flagMat.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); flagMat.clippingPlanes = [plane]; flagMat.clipShadows = true;
         materials.push(flagMat);
         for (const m of all('flag')) m.material = flagMat;

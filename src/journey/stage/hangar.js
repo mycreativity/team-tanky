@@ -6,6 +6,7 @@
 //   skip()                          ends a drive-in or a lift now
 //   turnable(el, {onAngle(deg)})    drag on `el` turns the unit, with a run-out; returns off()
 //   setAngle(deg), setLook({sticker, camo}), setParked([kind | null]), setFlag(on)
+//   preloadStickers([id])           the stickers' pictures fetched and decoded now, so a later setLook changes the flag in the same frame (#275)
 //   frame('hub' | 'unit' | 'look' | 'first' | 'dim', {now})   glides 250 ms (now: no glide); the parked units only in hub and dim
 //   preload([kind]), quiet(on), suspend(), resume(), on('loading' | 'ready' | 'angle', fn), kind, busy
 //
@@ -18,7 +19,8 @@
 
 import * as THREE from 'three';
 import { UNIT_KINDS, KINDS, isKind } from '../../sim/kinds.js';
-import { stickerOf } from '../data/looks.js';
+import { stickerOf, stickerCells, camoOf, CAMOS } from '../data/looks.js';
+import { STICKERS_FILE } from '../../ui/logos.js';
 import { PLATE, FOCAL, EYE, YAW, PITCH, TABLE, BAYS, frameRect, standing } from './frames.js';
 import { driveAt, liftDown, liftUp, runOut, swayAt, ease, DRIVE, LIFT, FADE_MS, GLIDE_MS } from './motion.js';
 import { createLightUniforms, createLookUniforms, unitMaterial } from './materials.js';
@@ -26,12 +28,11 @@ import { createTurntable } from './turntable.js';
 import { createFlag } from './flag.js';
 import { createFloorShadow } from './shadow.js';
 import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models.js';
-import { camoTones, emblemOf, STICKER_INK } from './look_paint.js';
 import { createHallSound } from './hall_sound.js';
 import { h } from '../ui/dom.js';
 
 const HANGAR = 'assets/ui/journey/hangar.webp';
-const STICKERS = 'assets/ui/journey/';
+const STICKER_PICTURES = 'assets/ui/journey/';
 const DRAG_DEG_PER_PX = 0.5;
 const HALL_OVER = (x, z) => ({ x: x - 2, y: 9, z: z + 1, w: 5, d: 5 }); // the hall's light over a parked unit (render_unit-park.patch)
 const TABLE_HALL = { x: TABLE.x + 3, y: 11.5, z: TABLE.z - 6, w: 6, d: 10 };
@@ -576,55 +577,40 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     wake();
   }
 
-  // ---- the look
-  let stickerImg = null, stickerId = null;
-  const emblemTex = new THREE.CanvasTexture(document.createElement('canvas'));
-  let atlas = null;
-  new THREE.TextureLoader().loadAsync('assets/models/units/_shared/emblems.png').then((t) => {
-    t.flipY = true; t.colorSpace = THREE.NoColorSpace; atlas = t; if (stickerId) setLook({ sticker: stickerId }); else if (look.uEmblems.value === null) { look.uEmblems.value = t; wake(); }
+  // ---- the look (#275): the stickers' atlas (full colour on the plates that face up, the one-colour mark on the sides, as in the battle) and
+  // the sticker's own picture on the flag. Both change in the same frame: a tap only sets uniforms and draws the flag's canvas once the
+  // picture is there; preload() fetches them before (the look screens, for every sticker the player has).
+  let stickerId = null, lookAsk = 0;
+  loader.loadAsync(STICKERS_FILE).then((t) => {
+    t.flipY = true; t.premultiplyAlpha = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
+    look.uEmblems.value = t; look.uLogoOn.value = 1; wake();
   }).catch(() => {});
+  const pictures = new Map(); // sticker id -> Promise of its picture (null: none)
+  /** The pictures of the stickers `ids`, fetched and decoded now, so that a tap later changes the flag at once. */
+  function preloadStickers(ids) {
+    for (const id of ids) {
+      const s = stickerOf(id);
+      if (!s || pictures.has(id)) continue;
+      pictures.set(id, loadImage(STICKER_PICTURES + s.file).then(async (img) => { await img.decode?.().catch(() => {}); return img; }).catch(() => null));
+    }
+  }
   async function setLook({ sticker, camo } = {}) {
-    if (camo !== undefined) {
-      const t = camoTones(camo);
+    const ask = ++lookAsk;
+    const cells = sticker != null ? stickerCells(sticker) : null;
+    if (cells) { preloadStickers([sticker]); }
+    const img = cells ? await pictures.get(sticker) : null; // at once when preloaded (a resolved promise: the same task)
+    if (ask !== lookAsk && sticker != null) return; // a newer tap
+    if (camo !== undefined && camo !== null) {
+      const t = (camoOf(camo) ?? CAMOS[0]).tones;
       look.uPaint.value.set(t[0]); look.uCamo1.value.set(t[1]); look.uCamo2.value.set(t[2]);
     }
-    if (sticker !== undefined && sticker !== null) {
+    if (cells && sticker !== stickerId) {
       stickerId = sticker;
-      const s = stickerOf(sticker);
-      const img = s ? await loadImage(STICKERS + s.file).catch(() => null) : null;
-      if (stickerId !== sticker) return;
-      stickerImg = img;
       flag.setSticker(img);
-      const cell = emblemOf(sticker);
-      look.uLogo.value.set(STICKER_INK);
-      if (cell !== null && atlas) { look.uEmblems.value = atlas; look.uEmblemGrid.value.set(6, 4); look.uEmblem.value = cell; }
-      else if (img) { look.uEmblems.value = cutEmblem(img); look.uEmblemGrid.value.set(1, 1); look.uEmblem.value = 0; }
-      look.uLogoOn.value = look.uEmblems.value ? 1 : 0;
+      look.uEmblem.value = cells.mono; look.uSticker.value = cells.colour;
       swayFrom = performance.now();
     }
     wake();
-  }
-  /** A one-colour emblem cut from a full-colour sticker, in the atlas's code (R ink, G keyline area): its silhouette, a keyline round it. */
-  function cutEmblem(img) {
-    const c = emblemTex.image;
-    c.width = c.height = 64;
-    const x = c.getContext('2d', { willReadFrequently: true });
-    x.clearRect(0, 0, 64, 64);
-    x.drawImage(img, 3, 3, 58, 58);
-    const d = x.getImageData(0, 0, 64, 64);
-    const a = new Float32Array(64 * 64);
-    for (let i = 0; i < a.length; i++) a[i] = d.data[i * 4 + 3] / 255;
-    for (let y = 0; y < 64; y++) for (let xx = 0; xx < 64; xx++) {
-      let lo = 1;
-      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const yy = y + j, xi = xx + i; lo = Math.min(lo, yy < 0 || yy > 63 || xi < 0 || xi > 63 ? 0 : a[yy * 64 + xi]); }
-      const k = (y * 64 + xx) * 4;
-      d.data[k] = lo * 255; d.data[k + 1] = a[y * 64 + xx] > 0.3 ? 255 : 0; d.data[k + 2] = 0; d.data[k + 3] = 255;
-    }
-    x.putImageData(d, 0, 0);
-    emblemTex.flipY = true;
-    emblemTex.colorSpace = THREE.NoColorSpace;
-    emblemTex.needsUpdate = true;
-    return emblemTex;
   }
   const loadImage = (src) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
   flag.setSticker(null);
@@ -681,7 +667,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   claim();
 
   const stage = {
-    show, skip, turnable, setParked, setLook, on,
+    show, skip, turnable, setParked, setLook, preloadStickers, on,
     setAngle(deg) { angleTo = null; speed = 0; angle = deg; dirtyShadow = true; emit('angle', angle); wake(); },
     setFlag(v) { flagOn = !!v; flag.group.visible = flagOn; wake(); },
     frame(name, { now = false } = {}) {
@@ -751,6 +737,6 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       el.remove();
     },
   };
-  void UNIT_KINDS; void DRIVE; void stickerImg;
+  void UNIT_KINDS; void DRIVE;
   return stage;
 }

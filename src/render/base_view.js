@@ -134,6 +134,7 @@ export function createBaseView(stage, level, models, opts = {}) {
     const bake = bakeAt(level, s.x, s.z);
     material.userData.own.uBake.value.set(y, bake.clear, bake.sun, bake.sky);
     material.clippingPlanes = [plane]; material.clipShadows = true;
+    material.userData.own.uStickerAll.value = 1; // a look's sticker in full colour on the HQ's flag (its plates are on the flag, #275)
     const materials = [material];
     const movers = { gantry: [], radar: [], new_mule: [], flag: [], lights: [] }; // hq_look.js: one of each per level
     const lod = new THREE.LOD(), pivots = [], heads = [], casters = [];

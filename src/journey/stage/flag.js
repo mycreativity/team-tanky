@@ -37,7 +37,7 @@ varying vec2 vUv;
 float fHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float fNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fHash(i), fHash(i + vec2(1, 0)), f.x), mix(fHash(i + vec2(0, 1)), fHash(i + 1.0), f.x), f.y); }
 void main() {
-  vec3 albedo = texture2D(uMap, vUv).rgb;
+  vec3 albedo = texture2D(uMap, gl_FrontFacing ? vUv : vec2(1.0 - vUv.x, vUv.y)).rgb; // from behind the sticker reads the right way round too (#275)
   float dirt = fNoise(vUv * vec2(6.0, 4.0)) * 0.6 + fNoise(vUv * vec2(19.0, 13.0)) * 0.4;
   albedo *= mix(0.5, 0.82, smoothstep(0.35, 0.6, dirt)) / 0.82 * 0.9;
   vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
