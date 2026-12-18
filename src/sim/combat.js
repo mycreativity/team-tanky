@@ -171,6 +171,7 @@ import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOf, topSpeedOf, pushesAll } from './rules.js';
 import { KINDS, armourOf, isAntiAir, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
+import { blackoutBusy } from './jammer.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, hqGap, targetOf } from './hq.js';
 import { damagePiece, isPieceId, nearestOnLine, pieceGap, pieceLine, pieceOf } from './power.js';
@@ -886,7 +887,7 @@ export function amongTrees(level, x, z, fallen = null, felled = null) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length || buildBusy(match) || jobsBusy(match) || treesFalling(match)) return true;
+  if (match.shells.length || buildBusy(match) || jobsBusy(match) || treesFalling(match) || blackoutBusy(match)) return true; // blackoutBusy: the Bat (issue #264)
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);

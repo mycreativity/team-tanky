@@ -49,8 +49,8 @@ export function launchPitch(e) {
 const AIM_TOLERANCE = 0.05; // rad; a turret fires this close to its target's bearing (as combat.js)
 const isTurret = (s) => !!STRUCTURES[s.kind]?.gun;
 
-/** The live, finished HQs and the turrets with power (power.js) of `match`, in id order. A turret without it does nothing: it neither turns nor reloads. */
-const defences = (match) => match.structures.filter((s) => !s.ruin && s.built >= 1 && (s.kind === 'hq' || (isTurret(s) && s.powered)));
+/** The live, finished HQs out of a blackout (jammer.js) and the turrets with power (power.js) of `match`, in id order. A turret without it does nothing: it neither turns nor reloads. */
+const defences = (match) => match.structures.filter((s) => !s.ruin && s.built >= 1 && ((s.kind === 'hq' && !s.dark) || (isTurret(s) && s.powered)));
 
 /** True when a live HQ or turret has a live enemy tank within its range (a cheap test for matchBusy). */
 export function hqEnemyInRange(match) {

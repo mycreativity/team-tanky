@@ -42,6 +42,8 @@
 //                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
 //   {type: 'deploy', ids, on}      the sender's Scorpions or Mantises `ids` unfold (`on` true) or fold (false) (deploy.js orderDeploy)
 //   {type: 'upgradeMule', ids}     the sender's Mules `ids` go to a repair bay to be upgraded (issue #242, repair.js orderUpgradeMule)
+//   {type: 'blackout', id, x, z}   the sender's Bat `id` charges a blackout at (x, z) (issue #264, jammer.js orderBlackout); refused:
+//                                  {type: 'refused', reason ('invalid' | 'reach' | 'recharge' | 'busy' | 'ended'), blackout: id, x, z}
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -139,6 +141,9 @@
 //            fast drivers in range, else null; issue #231): own only, never the enemy's (it would tell what it sees); a Mantis's
 //            `rockets` (ready) and `rearm` (seconds to the next, 1/100; issue #246)
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
+//   blackouts (issue #264, jammer.js) [id, side, x, z, r, state, start, pulse, end, hx, hz, bat] per blackout charging (state 0) or dark (1), in full
+//            and snap (a snap only when it changed for that connection): the circle, the match times of the order, the pulse and the end, the shimmer
+//            point near the Bat (hx, hz), and `bat` its id, 0 for a receiver that neither owns nor sees it. Public: both sides see the ring, also in fog
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash, lob, aa] (lob: 1 for a Beetle shell lobbed over cover, else 0; aa: 1 for
 //            a Mantis interceptor, issue #246; a shell it destroys leaves the list early, with an 'intercept' event) per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
@@ -192,7 +197,7 @@
 
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
-import { isAntiAir, isKind } from '../sim/kinds.js';
+import { isAntiAir, isJammer, isKind } from '../sim/kinds.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
@@ -313,6 +318,8 @@ export function parseClientMessage(text) {
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'deploy', ids: [...m.ids], on: m.on } : null;
     case 'upgradeMule':
       return validIds(m.ids) ? { type: 'upgradeMule', ids: [...m.ids] } : null;
+    case 'blackout':
+      return Number.isSafeInteger(m.id) && coord(m.x) && coord(m.z) ? { type: 'blackout', id: m.id, x: m.x, z: m.z } : null;
     default:
       return null;
   }
@@ -350,7 +357,8 @@ function routesOf(match, side) {
       target: t.target ?? null,
       sight: t.sight ?? null,
       ...(t.wantDeploy !== undefined && !isAntiAir(t.kind) && { reload: r2(t.reload), wait: waitOf(t) }), // a Scorpion (story 01; issue #231)
-      ...(isAntiAir(t.kind) && { rockets: t.rockets ?? 0, rearm: r2(Math.max(0, t.rearm ?? 0)) }), // a Mantis (issue #246): rockets ready, seconds to the next
+      ...(isAntiAir(t.kind) && { rockets: t.rockets ?? 0, rearm: r2(Math.max(0, t.rearm ?? 0)) }),
+      ...(isJammer(t.kind) && { recharge: r2(t.recharge ?? 0), charging: t.charging ? 1 : 0 }), // a Bat (issue #264): seconds to recharge, charging now // a Mantis (issue #246): rockets ready, seconds to the next
       ...(t.jobs?.length && { jobs: t.jobs.map(jobTuple) }), // a Mule's jobs (issue #236): the Mule button, "paused", the hints
     };
   }
@@ -364,6 +372,15 @@ function thin(path) {
   for (let i = 0; i < ROUTE_POINTS; i++) out.push(path[Math.round((i * (path.length - 1)) / (ROUTE_POINTS - 1))]);
   return out;
 }
+
+/** The blackouts for `side` (see the header): every ring is public; the Bat's id only for its side, or one that sees it now. */
+function blackoutsFor(match, side) {
+  return (match.blackouts ?? []).map((b) => {
+    const t = match.tanks.find((k) => k.id === b.bat), told = side === null || side === b.side || (t && t.hp > 0 && seesTank(match, side, t));
+    return [b.id, b.side, r2(b.x), r2(b.z), r2(b.r), b.state === 'dark' ? 1 : 0, r3(b.start), r3(b.pulse), r3(b.end), r2(b.hx), r2(b.hz), told ? b.bat : 0];
+  });
+}
+const decodeBlackout = (a) => ({ id: a[0], side: a[1], x: a[2], z: a[3], r: a[4], state: a[5] === 1 ? 'dark' : 'charge', start: a[6], pulse: a[7], end: a[8], hx: a[9], hz: a[10], bat: a[11] || null });
 
 function shellTuple(s) {
   return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0), s.lob ? 1 : 0, s.aa ? 1 : 0];
@@ -399,7 +416,7 @@ export function stampLog(match, side, memory = null) {
  * whenever a message made with it was not sent.
  */
 export function createKnown() {
-  return { routes: new Map(), structures: null, cables: null, build: null, planned: null };
+  return { routes: new Map(), structures: null, cables: null, build: null, planned: null, blackouts: null };
 }
 
 /** `routes` as sent to a connection that knows `known`: only the changed ones (null: none); `known` then holds them all. */
@@ -539,7 +556,8 @@ function roundDeep(v) {
 export function encodeFull(match, side = null, state = null, level = null, memory = null, { from = 0, known = null } = {}) {
   const mem = (side === 0 || side === 1) && !match.result ? memory : null; // after the result all is live (the end screen)
   const routes = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), cables = cablesFor(match, side, mem), planned = plannedFor(match, side);
-  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'structures', structures); changed(known, 'cables', cables); changed(known, 'build', build); changed(known, 'planned', planned); }
+  const blackouts = blackoutsFor(match, side);
+  if (known) { known.routes.clear(); changedRoutes(routes, known); changed(known, 'blackouts', blackouts); changed(known, 'structures', structures); changed(known, 'cables', cables); changed(known, 'build', build); changed(known, 'planned', planned); }
   return {
     type: 'full',
     side, state, level, mode: match.mode,
@@ -549,6 +567,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     routes,
     wrecks: (mem ? mem.wrecks : match.wrecks).map(wreckTuple),
     shells: shellsFor(match, side).map(shellTuple),
+    blackouts: blackouts,
     craters: (mem ? mem.craters : match.craters).map(markTuple),
     soot: (mem ? mem.soot : match.soot).map(markTuple),
     money: moneyOf(match, side),
@@ -579,7 +598,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
     (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
   const all = routesOf(match, side), build = buildOf(match, side), structures = structuresFor(match, side, mem), cables = cablesFor(match, side, mem), planned = plannedFor(match, side);
-  const routesChanged = known ? changedRoutes(all, known) : null;
+  const routesChanged = known ? changedRoutes(all, known) : null, blackouts = blackoutsFor(match, side);
   return {
     type: 'snap',
     t: r3(match.time), time: clock(match),
@@ -590,6 +609,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null,
     shells: shellsFor(match, side).map(shellTuple),
     money: moneyOf(match, side),
     rate: rateOf(match, side),
+    ...((!known || changed(known, 'blackouts', blackouts)) && { blackouts }),
     ...((!known || changed(known, 'build', build)) && { build }),
     ...((!known || changed(known, 'structures', structures)) && { structures }),
     ...((!known || changed(known, 'cables', cables)) && { cables }),
@@ -615,7 +635,7 @@ const decodeGhosts = (list) => (list ?? []).map((a) => ({ ...decodeTank(a), memo
 
 /** A received snap with its tanks and shells as objects (ghosts always a list; wrecks, structures and cables only when sent). */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: msg.tanks.map(decodeTank), ghosts: decodeGhosts(msg.ghosts), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.cables && { cables: msg.cables.map(decodeCable) }), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
+  return { ...msg, tanks: msg.tanks.map(decodeTank), ghosts: decodeGhosts(msg.ghosts), shells: msg.shells.map(decodeShell), ...(msg.structures && { structures: msg.structures.map(decodeStructure) }), ...(msg.cables && { cables: msg.cables.map(decodeCable) }), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }), ...(msg.blackouts && { blackouts: msg.blackouts.map(decodeBlackout) }) };
 }
 
 /** A received full state with its tanks, shells, wrecks and craters as objects. */
@@ -624,6 +644,7 @@ export function decodeFull(msg) {
     ...msg,
     tanks: msg.tanks.map(decodeTank),
     shells: msg.shells.map(decodeShell),
+    blackouts: (msg.blackouts ?? []).map(decodeBlackout),
     ghosts: decodeGhosts(msg.ghosts),
     structures: (msg.structures ?? []).map(decodeStructure),
     cables: (msg.cables ?? []).map(decodeCable),

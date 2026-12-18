@@ -127,7 +127,7 @@
 
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy, orderBlackout, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair, orderUpgradeMule } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
@@ -468,6 +468,10 @@ export function createLobby({
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
+    else if (o.type === 'blackout') { // the Bat (issue #264, jammer.js): refused {type: 'refused', reason, blackout: id, x, z}
+      const r = orderBlackout(match, c.side, o.id, o.x, o.z);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, blackout: o.id, x: o.x, z: o.z });
+    }
     else if (o.type === 'continue') orderContinue(match, c.side, o.ids ?? null, o.id);
     else if (o.type === 'join') {
       const r = orderJoin(match, c.side, o.ids ?? null, o.a, o.b);
@@ -587,7 +591,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'continue' || msg.type === 'join' || msg.type === 'mend' || msg.type === 'upgrade' || msg.type === 'upgradeMule' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'continue' || msg.type === 'join' || msg.type === 'mend' || msg.type === 'upgrade' || msg.type === 'upgradeMule' || msg.type === 'deploy' || msg.type === 'blackout') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

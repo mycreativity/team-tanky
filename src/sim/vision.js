@@ -205,6 +205,8 @@ export function eventVisibleTo(match, side, e) {
       const t = match.tanks.find((k) => k.id === e.id);
       return (!!t && seesTank(match, side, t)) || visibleTo(match, side, e.x, e.z);
     }
+    case 'blackoutCharge': case 'blackoutPulse': case 'blackoutEnd': case 'blackoutBroken': return true; // the Bat (issue #264): the ring is public; maskEvent hides an unseen Bat
+    case 'blackoutDrop': return visibleTo(match, side, e.x, e.z); // a missile falls where it is seen
     case 'muleUpgrading': case 'muleUpgraded': return e.side === side; // issue #242: the enemy sees an upgraded Mule on its tuple
     case 'cableLaid': return e.side === side; // it names both buildings
     case 'cableCut': case 'cableMended': return e.side === side || visibleTo(match, side, e.x, e.z); // power.js
@@ -261,6 +263,7 @@ export function maskEvent(match, side, e) {
     if (isTankId(shooter) && (!t || !(t.side === side || seesTank(match, side, t)))) { delete rest.dx; delete rest.dz; }
     return rest;
   }
+  if (e.type === 'blackoutCharge' && e.side !== side && hiddenTank(match, side, e.bat)) { const { bat, ...rest } = e; return rest; } // issue #264: only the shimmer (hx, hz)
   if (e.type === 'destroyed' && e.by >= STRUCTURE_ID) { // a building's kill: its id only once seen
     if (match.structures?.find((k) => k.id === e.by)?.seen[side]) return e;
     const { by, ...rest } = e; return rest;

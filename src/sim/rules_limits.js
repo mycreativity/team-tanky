@@ -71,6 +71,12 @@ export const LIMITS = {
     revealTime: NONNEG, deployTime: NONNEG, foldTime: NONNEG, radius: POS, rockets: { min: 0, max: 20, integer: true }, rearm: POS, hitChance: SHARE, aaSpeed: POS, launchGap: NONNEG, retryTime: NONNEG,
     push: NONNEG, weight: POS }).map(([f, l]) => [`airdefence.${f}`, l])),
   'cost.airdefence': POS, 'buildTime.airdefence': { min: 0.5 }, 'vision.airdefence': NONNEG,
+  // The Bat (issue #264, jammer.js): no gun; it charges and sets off a blackout.
+  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, muzzleForward: { min: -10, max: 10 }, muzzleHeight: NONNEG, crater: NO_GUN,
+    uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, repairRate: POS, size: SIZE, stealth: STEALTH, wreckOwn: SHARE, wreckEnemy: SHARE,
+    revealTime: NONNEG, reach: POS, radius: POS, chargeTime: { min: 0.5, max: 30 }, raiseTime: NONNEG, foldTime: NONNEG, blackoutTime: { min: 0.5, max: 120 }, recharge: { min: 1, max: 600 }, brokenRecharge: { min: 0, max: 600 }, hintRadius: NONNEG,
+    push: NONNEG, weight: POS }).map(([f, l]) => [`jammer.${f}`, l])),
+  'cost.jammer': POS, 'buildTime.jammer': { min: 0.5 }, 'vision.jammer': NONNEG,
   // The repair bay (issue #242, repair.js).
   'structure.repairBay.hp': POS, 'structure.repairBay.cost': POS, 'structure.repairBay.buildTime': { min: 0.5 }, 'structure.repairBay.upgradeCost': NONNEG, 'structure.repairBay.upgradeTime': { min: 0.5 },
   'structure.repairBay.dragTime': NONNEG, 'structure.repairBay.ruinHeight': NONNEG, 'vision.repairBay': NONNEG,

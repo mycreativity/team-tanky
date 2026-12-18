@@ -27,7 +27,8 @@ import { RULES, revealTimeOf } from './rules.js';
 import { isAntiAir } from './kinds.js';
 import { SIM_DT, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
-import { shellAt } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
+import { shellAt } from './combat.js';
+import { blackoutAt } from './jammer.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
 const ROCKET_ARC = 0.04; // the interceptor's small arc: drawn as a rocket with a smoke trail (combat_view.js); never a target itself (`aa`)
@@ -73,6 +74,7 @@ export function stepAirDefences(match) {
 function stepOne(match, t) {
   const rule = RULES[t.kind];
   t.aaGap = Math.max(0, t.aaGap - SIM_DT);
+  if (blackoutAt(match, t.x, t.z)) return; // in a blackout (issue #264, jammer.js): no launch, no rearm, the launcher holds still
   if (t.deploy !== 2) { // packed, unfolding or folding: the launcher lies facing back, nothing rearms
     turnTurret(t, t.heading + Math.PI, rule.turretRate);
     return;

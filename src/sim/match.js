@@ -117,7 +117,8 @@ import { canAfford, incomeRate, stepMoney } from './money.js';
 import { enqueue, pendingCount, stepBuild } from './build.js';
 import { DOORS_OF } from './doors.js';
 import { finishedOf, hqOf, stepStructures } from './structures.js';
-import { deploys } from './kinds.js';
+import { deploys, isJammer } from './kinds.js';
+import { stepBlackouts, stepMasts } from './jammer.js';
 import { dropDeployWish, stepDeploy } from './deploy.js';
 import { endRepair } from './repair.js';
 import { endJobs, onJob, stepJobs } from './jobs.js';
@@ -131,6 +132,7 @@ export { orderAttack, matchBusy } from './combat.js';
 export { orderUpgrade } from './structures.js';
 export { orderBuild, orderContinue, orderJoin, orderMend } from './jobs.js';
 export { orderDeploy } from './deploy.js';
+export { orderBlackout } from './jammer.js';
 export { orderBuyAir, orderHome } from './air.js';
 
 const HOME_R = 20; // metres round a side's HQ or start point that tell its region (homeRegion): beyond an HQ standing on the very point
@@ -178,6 +180,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     trial: trial === true, // issue #265: the kinds on trial (the Dragonfly and its Airbase, air.js) are for sale; only the ?sandbox page sets it
     tanks: [], wrecks: [], shells: [], craters: [], soot: [], // soot: permanent explosion marks (hq.js addSoot)
     structures: [], nextStructure: 0, // placed buildings, the HQs too (src/sim/structures.js)
+    blackouts: [], nextBlackout: 0, blackoutRev: 0, // the Bats' blackouts, charging or dark (src/sim/jammer.js, issue #264)
     cables: [], nextCable: 0, nextPiece: 0, cableRev: 0, power: null, // the cables between them and who gets power (src/sim/power.js)
     result: null,
     vitalDamage: [0, 0], // per side: hit points its vital buildings lost so far (structures.js damageStructure; result.js)
@@ -515,6 +518,7 @@ const bodyGrid = createBodyGrid(); // stepMatch's body grid, filled again every 
 export function stepMatch(match) {
   if (match.result) return;
   const from = match.events.length; // this step's events, for the statistics
+  stepBlackouts(match); // the Bats' charges, pulses and dark circles (jammer.js, issue #264), before power is worked out
   updatePower(match); // what was built, cut or lost since the last step (power.js; cheap when nothing was)
   stepBuild(match, spawnSpot, makeRoom);
   if (match.trial) stepAirbases(match); // issue #265: an Airbase builds its Dragonfly (air.js)
@@ -539,6 +543,7 @@ export function stepMatch(match) {
     if (t.repair?.roll) continue; // rolling in under a repair bay's frame or off it: repair.js moves it (issue #242)
     if (isAir(t.kind)) { stepAir(match, t); continue; } // it flies (issue #265, air.js)
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
+    if (isJammer(t.kind) && stepMasts(match, t)) continue; // the Bat stands while it charges, folds its masts before it drives (jammer.js)
     if (deploys(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing || 1) * Math.max(0, 1 - damageSlowOf(t.kind) * hurtShare(t.kind, t.hp));
     const nav = driveNav(match, t);

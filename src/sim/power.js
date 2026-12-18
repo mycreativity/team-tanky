@@ -17,6 +17,7 @@
 // Worked out again (updatePower) only when a building is placed, finished or lost, or a cable changed. It sets on every building `powered` (a
 // source: finished; a ruin: false) and on a Plant `feeds`, how many buildings in its network get power; on every piece `live`.
 // What power does: build.js (no production), structures.js (no upgrade), hq_defence.js (no turret fires).
+// A blackout (jammer.js, issue #264) turns `powered` off, and `dark` on, for the buildings in its circle; match.blackoutRev is part of the cache key.
 // powerOf is the pure part; it also works on the page's own lists of buildings and cables.
 //
 // The way of a new cable (cablePlan): from the nearest building, measured straight from edge to edge, of a network with power to spare; a source needs
@@ -32,6 +33,7 @@ import { findNavPath } from './navpath.js';
 import { RULES } from './rules.js';
 import { knownSalvageNav } from './structures.js'; // structures.js imports from here too: safe, both are only used inside functions
 import { visibleTo } from './vision.js';
+import { blackoutAt } from './jammer.js';
 
 export const PIECE = 10; // metres of cable in one piece (cable_view.js draws the same pieces)
 export const CABLE_ID = 400000; // the first piece id: above the buildings (200000) and what is kept for mines (300000)
@@ -103,8 +105,8 @@ export function updatePower(match) {
   const list = match.structures;
   let finished = 0, ruins = 0;
   for (const s of list) { if (s.built >= 1) finished++; if (s.ruin) ruins++; }
-  const was = match.power, rev = match.cableRev ?? 0;
-  if (was && was.count === list.length && was.finished === finished && was.ruins === ruins && was.rev === rev) return was;
+  const was = match.power, rev = match.cableRev ?? 0, dark = match.blackoutRev ?? 0;
+  if (was && was.count === list.length && was.finished === finished && was.ruins === ruins && was.rev === rev && was.dark === dark) return was;
   const { nets, of } = powerOf(list, match.cables);
   for (const s of list) if (s.ruin) { s.powered = false; if (s.kind === 'plant') s.feeds = 0; }
   for (const net of nets) {
@@ -122,7 +124,10 @@ export function updatePower(match) {
     if (has(c.a)) for (let k = 0; k < c.pieces.length && c.pieces[k].hp > 0; k++) c.pieces[k].live = true;
     if (has(c.b)) for (let k = c.pieces.length - 1; k >= 0 && c.pieces[k].hp > 0; k--) c.pieces[k].live = true;
   }
-  return match.power = { count: list.length, finished, ruins, rev, nets, of };
+  // A blackout (issue #264, jammer.js): a building in a dark circle has no power while it lasts. Its network is left as it is: a Plant there
+  // still feeds the buildings outside the circle (orchestrator, 18 December 2026: only the buildings inside go dark).
+  for (const s of list) { s.dark = !s.ruin && blackoutAt(match, s.x, s.z); if (s.dark) s.powered = false; }
+  return match.power = { count: list.length, finished, ruins, rev, dark, nets, of };
 }
 
 /** The power of the network of `structure`: {made, used}, or null for a ruin. `match` may be the page's own {structures, cables}. */
