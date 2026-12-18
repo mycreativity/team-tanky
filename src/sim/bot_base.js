@@ -11,7 +11,9 @@
 //      wanted again at once, on another place (its ruin stays). New places keep clear of enemy guns seen lately.
 //   6. A second way for the power (secondRoute): once a Plant stands, a free Mule joins two buildings that stand near each other, where one cut would
 //      otherwise switch something off.
-// Saving: the price of what it cannot do without (a Mule, the HQ, the Workshop; a Tank Works or a Plant that fell) is kept back whole. For the Tank Works, the
+// Saving: the price of what it cannot do without (a Mule, the HQ, the Workshop; a Tank Works or a Plant that fell) is kept back whole.
+// With a loadout (issue #271, match.loadouts) it builds the Workshop and the Tank Works only when the loadout has a unit made there; with no unit from the
+// Workshop the Tank Works comes at once, first, and is kept back whole. For the Tank Works, the
 // first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
 // all of that goes to units, and while there is no place for the building nothing is kept.
 
@@ -20,6 +22,7 @@ import { onJob, plannedOf, powerFor } from './jobs.js';
 import { cableCost, gapOf, mendCost, powerOf } from './power.js';
 import { RULES } from './rules.js';
 import { capCount, finishedOf, hqOf, liveStructure, placeTerms } from './structures.js';
+import { makesAt } from './loadout.js';
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
 const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the Tank Works at the latest: before that, as soon as a first gun unit is bought
@@ -87,17 +90,22 @@ export function baseRules(match, side, { now, known, state, placing, calm, hurtA
 /** The kind the side builds next, or null: the HQ stands, rises or is ordered. */
 function wanted(match, side, now, ordered, state) {
   const has = (kind) => capCount(match.structures, side, kind) > 0 || ordered(kind);
-  if (!has('workshop')) return 'workshop';
-  if (!has('tankWorks')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'workshop') ? 'tankWorks' : null;
+  // Issue #271: with a loadout only the buildings that make one of its units; a Tank Works that is the only maker is wanted at once.
+  const loadout = match.loadouts?.[side] ?? null, ws = makesAt(loadout, 'workshop'), tw = makesAt(loadout, 'tankWorks');
+  if (ws && !has('workshop')) return 'workshop';
+  if (tw && !has('tankWorks')) return !ws || (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'workshop') ? 'tankWorks' : null;
   if (powerFor(match, side, 'plant', hqOf(match, side) ?? match.structures[0]).spare < RULES.power.use) return ordered('plant') ? null : 'plant';
   const turrets = capCount(match.structures, side, 'gunTurret');
   return !ordered('gunTurret') && turrets < Math.min(TURRETS_MAX, state.raids) ? 'gunTurret' : null;
 }
 
+/** Issue #271: the Tank Works is the only building that makes a unit of the side's loadout (none from the Workshop): it cannot do without it. */
+const onlyMaker = (match, side, kind) => { const l = match.loadouts?.[side] ?? null; return kind === 'tankWorks' && !!l && !makesAt(l, 'workshop') && makesAt(l, 'tankWorks'); };
+
 /** The money kept back for `kind`, wanted since `state.since` (see the header); `calm`: no enemy near its base lately. */
 function saved(match, side, kind, state, now, calm) {
   const { cost } = placeTerms(match, side, kind);
-  if (kind === 'hq' || kind === 'workshop' || state.had.has(kind) && kind !== 'gunTurret') return cost;
+  if (kind === 'hq' || kind === 'workshop' || state.had.has(kind) && kind !== 'gunTurret' || onlyMaker(match, side, kind)) return cost;
   if (!calm) { state.since = Math.max(state.since, now - (state.kept / Math.max(1, incomeAt(now) * SAVE_SHARE))); return 0; } // units first; what was saved counts again after it
   return state.kept = Math.min(cost, Math.round((now - state.since) * incomeAt(now) * SAVE_SHARE));
 }
