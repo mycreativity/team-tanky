@@ -213,7 +213,7 @@ async function boot() {
   store.on((s) => s.conn === 'online' && !s.player, (gone) => { if (gone && !['start', 'name', 'first_look'].includes(router.current?.route)) router.replace('start'); }); // the server has no player for this device (after a reset of its store)
   if (made?.over) router.dialog(made.over.route, made.over.params);
   if (!made) trip = makeTrip({ root, store, stage, router, toast }); // after the first screen: a battle that still runs opens J03f over it
-  if (!made) setTimeout(warmScreens, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
+  if (!made) setTimeout(() => { warmScreens(); warmSteel(); }, 1500); // #283: every screen in memory soon after the start, so a server that goes away later takes none of them with it
   await Promise.all([...root.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
   if (stageShown) await stageShown; // it shows the units
   if (isApp() && !made) await Promise.race([checked, new Promise((done) => setTimeout(done, OPENING_WAIT_MS))]); // a new version: J00b, not the hangar for a moment
