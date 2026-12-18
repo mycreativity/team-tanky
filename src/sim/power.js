@@ -1,13 +1,15 @@
 // Power (issue #234; cables removed in #294). Pure JavaScript, part of the match (src/sim/match.js), no randomness: the page and the server agree
 // step for step.
 //
-// Power is a sum per side: no cables. A side has what its sources make (RULES.power: a finished HQ `hq`, a finished Plant `plant`), and each
-// Workshop, Tank Works, Airbase and turret of it uses RULES.power.use, a rising one too (it keeps its share). Short of power the buildings with
-// the lowest ids get it first; the others stop. (#295 makes the building finished most recently stop first.)
+// Power is a sum per side: no cables. A side has what its sources make (RULES.power: a finished HQ `hq`, a finished Plant `plant`), and each HQ
+// extension, Airbase and turret of it uses RULES.power.use, a rising one too (the HQ's own launcher none: the HQ is a source). Short of power
+// (issue #295) the buildings get it in the order they were finished, so the one finished most recently stops first; rising ones come last.
+// A building bought again (an extension on its ruin, a new Plant) is a new building: it counts as finished last.
 //
-// Worked out again (updatePower) only when a building is placed, finished or lost. It sets on every building `powered` (a source: finished; a
-// ruin: false) and on a Plant `feeds`, how many buildings of its side get power.
-// What power does: build.js (no production), structures.js (no upgrade), hq_defence.js (no turret fires), air.js (no refuelling).
+// Worked out again (updatePower) only when a building is placed, finished or lost. It stamps every finished building that has none with `done`,
+// the next number of match.doneCount (in id order within a step), and sets on every building `powered` (a source: finished; a ruin: false) and
+// on a Plant `feeds`, how many buildings of its side get power.
+// What power does: build.js (no production), hq_defence.js (no turret fires), air.js (no refuelling).
 // powerOf is the pure part; it also works on the page's own list of buildings.
 
 import { RULES } from './rules.js';
@@ -37,6 +39,9 @@ export function powerOf(structures, { promised = false } = {}) {
   return { nets, of };
 }
 
+/** The order in which buildings get power: finished first (`done`), then the rising ones, each by id. */
+const byFinish = (a, b) => (a.done ?? Infinity) - (b.done ?? Infinity) || a.id - b.id;
+
 /** Works the power of the match out again when something changed (see the header); cheap otherwise. */
 export function updatePower(match) {
   const list = match.structures;
@@ -45,10 +50,13 @@ export function updatePower(match) {
   const was = match.power;
   if (was && was.count === list.length && was.finished === finished && was.ruins === ruins) return was;
   const { nets, of } = powerOf(list);
-  for (const s of list) if (s.ruin) { s.powered = false; if (s.kind === 'plant') s.feeds = 0; }
+  for (const s of list) {
+    if (s.ruin) { s.powered = false; if (s.kind === 'plant') s.feeds = 0; }
+    if (s.built >= 1 && s.done === undefined) s.done = match.doneCount = (match.doneCount ?? 0) + 1; // the list is in id order
+  }
   for (const net of nets) {
     let left = net.made, feeds = 0;
-    for (const s of [...net.members].sort((a, b) => a.id - b.id)) {
+    for (const s of [...net.members].sort(byFinish)) {
       if (isSource(s.kind)) { s.powered = s.built >= 1; continue; }
       s.powered = left >= uses(s.kind);
       if (s.powered) { left -= uses(s.kind); feeds++; }

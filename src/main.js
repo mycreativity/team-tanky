@@ -20,7 +20,7 @@
 //                           deselect; a double-tap selects every tank of its kind on screen), tap
 //                           the ground to send the selected tanks there, tap an enemy to attack it
 //                           (an amber ring on it; a refused order the red ring); a tap on your HQ or
-//                           Workshop opens its menu (story 15), the West / East switch (bottom left)
+//                           HQ extension opens its menu (story 15), the West / East switch (bottom left)
 //                           picks the side you order (and whose view the HUD shows) and moves the
 //                           camera to it (behind its start on a level with "camera": "behind"). Without ?view the camera starts on the west side's
 //                           tanks. The match steps on a fixed-step clock (sim/drive.js
@@ -922,13 +922,10 @@ async function main() {
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
       onClose() { play.openMenu(null); requestRender(); },
-      onOption(id) { // the building's [Upgrade] / [Rocket rack]
-        if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
-        requestRender();
-      },
+      onOption() { requestRender(); }, // no building options since #295 (no upgrades)
     });
-    const MENU_KEY = { h: 'hq', w: 'workshop', t: 'tankWorks' };
-    // Keyboard (story 15): H the HQ menu, W the Workshop menu, T the Tank Works menu, Escape closes it (and leaves placement mode).
+    const MENU_KEY = { h: 'hq', w: 'extWheeled', t: 'extTracked' };
+    // Keyboard (story 15): H the HQ menu, W the wheeled extension's menu, T the tracked one's (issue #295), Escape closes it (and leaves placement mode).
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
       const k = e.key.toLowerCase();
@@ -954,8 +951,7 @@ async function main() {
     // The options bar (ui/options_bar.js): the selected units' and building's options, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
       onToggle(id, ids, on) {
-        if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
-        else if (id === 'deploy' && play.deploy) play.deploy(ids, on);
+        if (id === 'deploy' && play.deploy) play.deploy(ids, on);
         else if (id === 'buyAir' && play.buyAir) play.buyAir(ids[0]); // issue #265
         else if (id === 'home' && play.home) play.home(ids);
         else return;
@@ -1300,7 +1296,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName, partsOf: tanks.wreckParts });
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
-  // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
+  // Buildings (story 09, the HQ extensions of #295): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
   // The Dragonfly trial (issue #265): its stand-in look and its Airbases' fittings (render/air_view.js); tank_view.js never gets a flying unit.
@@ -1434,8 +1430,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     placeMove: (x, y, t) => build.placeMove(x, y, t),
     placeUp: () => build.placeUp(),
     set env(e) { build.env = e; },
-    /** The options bar's Upgrade (story 06). */
-    upgrade() { return build.upgrade(); },
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
     events: [],
     onEvents: null,
@@ -1516,7 +1510,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
       if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
-      structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
+      structView.dress(combat, camera); // steam, lamps and falls of the Plants and HQ extensions (issue #234)
       yard.side = side; yard.build = finishedOf(match, side, 'hq')?.build ?? null; // the enemy's queue is not shown, as online
       bases.update(build.known, dt, doors, shown, yard); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
       bases.dress(combat); // the fall of an HQ (#255)

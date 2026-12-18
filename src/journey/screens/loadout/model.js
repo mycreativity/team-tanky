@@ -7,7 +7,7 @@
 // The units are a table [{kind, name, level, role, src}] (unitTable): the kinds of src/sim/kinds.js, or a made-up one (J04n, debug/states.js).
 // Prices and the ranks that open a unit are the server's, read through catalogOf() only.
 
-import { KINDS, comingSoon, comingSoonLine } from '../../../sim/kinds.js';
+import { KINDS } from '../../../sim/kinds.js';
 import { RULES } from '../../../sim/rules.js';
 import { loadoutSummary, needsLine, LOADOUT_MAX } from '../../../sim/loadout.js';
 import { unitName, structureName } from '../../../ui/names.js';
@@ -50,13 +50,12 @@ const count = (row) => row.filter(Boolean).length;
 export const chosenOf = (row, local = {}) => (local.chosen === undefined ? freeFrom(row) : local.chosen);
 
 /**
- * One unit's tile: status 'own' | 'placed' | 'buy' | 'locked' | 'soon', its line and, for a unit that is not owned, the price and the rank.
- * 'soon': owned (or given at the player's rank) but its building cannot reach its level yet (the Rhino until #249): not put in a place.
+ * One unit's tile: status 'own' | 'placed' | 'buy' | 'locked', its line and, for a unit that is not owned, the price and the rank
+ * (no 'soon' since #295: every unit's HQ extension can make it).
  */
 export function tileOf(unit, player, cat, row) {
   const { kind } = unit;
   const base = { kind, name: unit.name, level: unit.level, src: unit.src ?? null, place: placeOf(row, kind) || null };
-  if (comingSoon(kind) && player.units.includes(kind)) return { ...base, status: 'soon', soon: comingSoonLine(kind, structureName), line: 'Coming soon' };
   if (player.units.includes(kind)) return base.place ? { ...base, status: 'placed', line: `Place ${base.place}` } : { ...base, status: 'own', line: unit.role };
   const given = cat.givenAt(kind), price = cat.price(kind), opens = cat.opens(kind);
   if (given && given > player.rank) return { ...base, status: 'locked', rank: given, line: `Rank ${given}` };
@@ -68,10 +67,10 @@ export function tileOf(unit, player, cat, row) {
 const kilo = (n) => `${Math.round(n / 1000)}K`;
 const range = (costs) => (costs.length ? (Math.min(...costs) === Math.max(...costs) ? kilo(costs[0]) : `${kilo(Math.min(...costs))} \u2013 ${kilo(Math.max(...costs))}`) : '');
 
-/** The kinds and rules of the table: the game's, with the made-up units' `buyAt`, `needLevel` and `cost` added for the top line and the ranges. */
+/** The kinds and rules of the table: the game's, with the made-up units' `buyAt` and `cost` added for the top line and the ranges. */
 export function worldOf(table) {
   const kinds = { ...KINDS }, cost = { ...RULES.cost };
-  for (const u of table) if (!kinds[u.kind]) { kinds[u.kind] = { level: u.level, buyAt: u.buyAt ?? 'workshop', needLevel: u.needLevel ?? (u.level === 'heavy' ? 2 : 1) }; cost[u.kind] = u.cost ?? 100000; }
+  for (const u of table) if (!kinds[u.kind]) { kinds[u.kind] = { level: u.level, buyAt: u.buyAt ?? (u.level === 'heavy' ? 'extTracked' : 'extWheeled') }; cost[u.kind] = u.cost ?? 100000; }
   return { kinds, rules: kinds === KINDS ? RULES : { ...RULES, cost } };
 }
 

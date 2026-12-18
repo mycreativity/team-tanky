@@ -15,10 +15,15 @@ export const BUILDINGS = 'buildings';
 
 /**
  * The models with a third match level (#238): lod1 near, lod2 medium, lod3 far. The one place that says so, so the game never
- * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `workshop`, `turret_gun`); the kit's
+ * asks for a file that is not there. Ids per group (the folder name: `heavy`, `base_hq`, `ext_wheeled`, `turret_gun`); the kit's
  * twin is tools/blender/kit/model_files.py LOD3 (tests/model_files.test.js keeps the two equal).
  */
-export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['heavy', 'light', 'buggy', 'mortar', 'lynx', 'artillery', 'salvage', 'airdefence', 'breaker', 'howitzer', 'atgm', 'uav']), [BUILDINGS]: Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket', 'base_hq', 'workshop', 'repair_bay']) });
+export const LOD3 = Object.freeze({ [UNITS]: Object.freeze(['heavy', 'light', 'buggy', 'mortar', 'lynx', 'artillery', 'airdefence', 'breaker', 'howitzer', 'atgm', 'uav']), [BUILDINGS]: Object.freeze(['plant', 'turret_gun', 'turret_rocket', 'base_hq', 'ext_wheeled', 'ext_tracked']) });
+/**
+ * Models that stay on disk and in the kit (its LOD3 and RUINS still list them) but that the game no longer loads: the Mule (`salvage`, #294), the
+ * repair bay (#294), the Workshop and the Tank Works (#295, replaced by the HQ extensions). tests/model_files.test.js counts them with LOD3.
+ */
+export const RETIRED = Object.freeze({ [UNITS]: Object.freeze(['salvage']), [BUILDINGS]: Object.freeze(['workshop', 'tank_works', 'repair_bay']) });
 /** True when the model `id` of `group` has an lod3. `declared` is LOD3's shape; only the tests give another. */
 export const hasLod3 = (group, id, declared = LOD3) => (declared[group] ?? []).includes(id);
 /** The match levels of a model, near first: [1, 2], or [1, 2, 3] with an lod3. */
@@ -28,8 +33,8 @@ export const matchModelNames = (group, id, declared = LOD3) => matchLevels(group
 
 /** The name of a model: `units/heavy/heavy_lod1`. `group` is UNITS or BUILDINGS, `lod` 0, 1, 2 or 3. */
 export const modelName = (group, id, lod) => `${group}/${id}/${id}_lod${lod}`;
-/** The buildings with a ruin model of their own (#255); any other's ruin is its standing model, burnt. The kit's twin: model_files.py RUINS. */
-export const RUINS = Object.freeze(['tank_works', 'plant', 'turret_gun', 'turret_rocket', 'base_hq', 'workshop', 'repair_bay']);
+/** The buildings with a ruin model of their own (#255); any other's ruin is its standing model, burnt. The kit's twin: model_files.py RUINS (with RETIRED's buildings). */
+export const RUINS = Object.freeze(['plant', 'turret_gun', 'turret_rocket', 'base_hq', 'ext_wheeled', 'ext_tracked']);
 export const hasRuin = (id) => RUINS.includes(id);
 /** The name of a building's ruin model: `buildings/plant/plant_ruin_lod1` (near, also in the medium band) or `_lod3` (far). */
 export const ruinName = (id, lod) => `${BUILDINGS}/${id}/${id}_ruin_lod${lod}`;
@@ -47,7 +52,7 @@ export const EMBLEMS_NAME = 'units/_shared/emblems';
 
 /** Placed-building kind (src/sim/structures.js) -> building id (its folder, also the buy picture's name). The HQ's is drawn by base_view.js, the others' by structure_view.js. */
 export const STRUCTURE_MODEL = {
-  hq: 'base_hq', workshop: 'workshop',
-  tankWorks: 'tank_works', plant: 'plant',
+  hq: 'base_hq', extWheeled: 'ext_wheeled', // the HQ extensions (issue #295)
+  extTracked: 'ext_tracked', plant: 'plant',
   gunTurret: 'turret_gun', rocketTurret: 'turret_rocket',
 };

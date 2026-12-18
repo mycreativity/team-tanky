@@ -5,14 +5,11 @@
 // game, the sandbox, training, an admin test) allows every unit.
 //
 // What a loadout costs in the battle follows the tables, never a typed number:
-//   - the building of a kind is KINDS[kind].buyAt at level KINDS[kind].needLevel. Today's main: 'hq' (stands from the start, costs
-//     nothing) or 'workshop'; base building (#224): 'hq' (the Mule's), 'workshop' (wheels) or 'tankWorks' (tracks). #249 brings the
-//     Tank Works' level 2: until then the heavy units keep the needLevel kinds.js gives them.
-//   - a building costs RULES.structure[building].cost, its level 2 on top RULES.structure[building].upgradeCost; the HQ, which every
-//     side has or gets for RULES.structure.hq.firstCost (#224; none on main), counts as that first cost.
+//   - the building of a kind is KINDS[kind].buyAt: the wheeled extension 'extWheeled' or the tracked one 'extTracked' (issue #295; no
+//     building levels any more: `level` below is always 1, kept for the callers).
+//   - a building costs RULES.structure[building].cost; the HQ stands from the start and costs nothing.
 //   - the first unit is the cheapest kind of the loadout with its building and level included: the unit's RULES.cost plus that.
-// The mark (the loadout screen marks a first unit from it): twice the start money of base building. Read from RULES once base building
-// is in it (RULES.structure.tankWorks exists), else BASE_START_MONEY: main's own start money (200K) is not that of base building.
+// The mark (the loadout screen marks a first unit from it): twice the start money (RULES.startMoney).
 
 import { KINDS } from './kinds.js';
 import { RULES } from './rules.js';
@@ -20,7 +17,7 @@ import { mulberry32 } from './rng.js';
 
 export const LOADOUT_MAX = 6; // unit types in a loadout at most
 export const BASE_START_MONEY = 150000; // the start money of base building (#224: owner, 16 December 2026), until RULES has it
-const BUILDING_ORDER = ['workshop', 'tankWorks']; // the order 'Needs in battle' names them in (J04a, J04b); others after these, as met
+const BUILDING_ORDER = ['extWheeled', 'extTracked']; // the order 'Needs in battle' names them in (J04a, J04b); others after these, as met
 
 /** True for a kind that may be in a loadout: a unit kind with a level (never the Mule). */
 export const isLoadoutKind = (kind, kinds = KINDS) => typeof kind === 'string' && Object.hasOwn(kinds, kind) && !!kinds[kind].level;
@@ -40,17 +37,15 @@ export function normalLoadout(list, kinds = KINDS) {
 export const allows = (loadout, kind, kinds = KINDS) => !loadout || !kinds[kind]?.level || loadout.includes(kind);
 
 /** True when `loadout` (normalLoadout's form; null: every unit) holds a kind made at `building` (kinds.js buyAt) from `level` on: building it buys something. */
-export const makesAt = (loadout, building, level = 1, kinds = KINDS) => !loadout || loadout.some((k) => kinds[k]?.buyAt === building && (kinds[k].needLevel ?? 1) >= level);
+export const makesAt = (loadout, building, level = 1, kinds = KINDS) => level <= 1 && (!loadout || loadout.some((k) => kinds[k]?.buyAt === building));
 
-/** What a building costs up to `level` in `rules`: its cost (the HQ: its first cost; main has no HQ entry: 0) and, from level 2, its upgrade. */
+/** What a building costs in `rules` (the HQ stands from the start, #294: 0). `level` is no longer used (no building levels, #295). */
 export function buildingCost(building, level = 1, rules = RULES) {
-  const s = rules.structure?.[building];
-  const base = building === 'hq' ? 0 : s?.cost ?? 0; // the HQ stands from the start (#294)
-  return base + (level >= 2 ? s?.upgradeCost ?? 0 : 0);
+  return building === 'hq' ? 0 : rules.structure?.[building]?.cost ?? 0;
 }
 
 /**
- * The buildings a loadout needs in the battle: [{building, level}], each building once at the highest needLevel of its kinds, in
+ * The buildings a loadout needs in the battle: [{building, level}], each building once (level 1: no building levels since #295), in
  * BUILDING_ORDER. The HQ is never named: every side has it (main) or places it first (base building).
  */
 export function needsOf(loadout, { kinds = KINDS } = {}) {
@@ -58,27 +53,26 @@ export function needsOf(loadout, { kinds = KINDS } = {}) {
   for (const kind of loadout ?? []) {
     const k = kinds[kind];
     if (!k?.level || k.buyAt === 'hq') continue;
-    need.set(k.buyAt, Math.max(need.get(k.buyAt) ?? 0, k.needLevel ?? 1));
+    need.set(k.buyAt, 1);
   }
   const rank = (b) => (BUILDING_ORDER.includes(b) ? BUILDING_ORDER.indexOf(b) : BUILDING_ORDER.length);
   return [...need].map(([building, level]) => ({ building, level })).sort((a, b) => rank(a.building) - rank(b.building));
 }
 
-/** 'Workshop level 2 and Tank Works': the needs as the screen says them after 'Needs in battle: '; `nameOf(building)` gives the names. '' for none. */
+/** 'Wheeled extension and Tracked extension': the needs as the screen says them after 'Needs in battle: '; `nameOf(building)` gives the names. '' for none. */
 export function needsLine(needs, nameOf) {
   const parts = needs.map((n) => (n.level >= 2 ? `${nameOf(n.building)} level ${n.level}` : nameOf(n.building)));
   return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
 /**
- * What the first `kind` costs in the battle with its building (and level 2) included; null for a kind the game does not have or has
- * no price for. On purpose without the Scorpion's Rocket rack (the Workshop's level 3): it is not needed to make the unit, and the
- * screen shows the unit's cost with its building.
+ * What the first `kind` costs in the battle with its building included; null for a kind the game does not have or has
+ * no price for.
  */
 export function firstCostOf(kind, { kinds = KINDS, rules = RULES } = {}) {
   const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null;
   if (!k || typeof rules.cost?.[kind] !== 'number') return null;
-  return rules.cost[kind] + buildingCost(k.buyAt, k.needLevel ?? 1, rules);
+  return rules.cost[kind] + buildingCost(k.buyAt, 1, rules);
 }
 
 /** The cheapest first unit of a loadout: {kind, cost, building, level}, building and level included; ties keep the loadout order. null: no units. */
@@ -87,13 +81,13 @@ export function firstUnitOf(loadout, { kinds = KINDS, rules = RULES } = {}) {
   for (const kind of loadout ?? []) {
     const cost = kinds[kind]?.level ? firstCostOf(kind, { kinds, rules }) : null;
     if (cost === null) continue;
-    if (!best || cost < best.cost) best = { kind, cost, building: kinds[kind].buyAt, level: kinds[kind].needLevel ?? 1 };
+    if (!best || cost < best.cost) best = { kind, cost, building: kinds[kind].buyAt, level: 1 };
   }
   return best;
 }
 
 /** The first-unit cost from which the loadout screen marks it: twice the start money of base building (see the header). */
-export const markOf = (rules = RULES) => 2 * (rules.structure?.tankWorks ? rules.startMoney : BASE_START_MONEY);
+export const markOf = (rules = RULES) => 2 * (rules.startMoney ?? BASE_START_MONEY);
 
 /** Everything the loadout screen says about a loadout: {needs, first, mark, marked}. `marked`: the first unit costs the mark or more. */
 export function loadoutSummary(loadout, { kinds = KINDS, rules = RULES } = {}) {
@@ -106,7 +100,7 @@ export const botHeavyMax = (rank) => (rank <= 2 ? 0 : rank <= 4 ? 1 : rank <= 7 
 
 /**
  * The loadout of a computer opponent of `rank` (1..10) that has `units` (the kinds it owns or has unlocked; the Mule and unknown kinds are
- * ignored): at most LOADOUT_MAX of them, at most botHeavyMax(rank) heavy, and always a gun unit it can buy without level 2 (a cannon,
+ * ignored): at most LOADOUT_MAX of them, at most botHeavyMax(rank) heavy, and always a gun unit (a cannon,
  * light or medium first) when it has one, so it can fight from the start. `seed` (optional) shuffles the choice for variety; without it
  * `units` keep their order. Pure. Never empty, never null: when the rank's heavy cap leaves nothing (only heavy units owned) the first
  * of them comes along anyway, a cannon unit first; with no loadout kind owned at all (only the Mule) the cheapest light or medium cannon
@@ -121,7 +115,7 @@ export function botLoadout(rank, units, { seed = null, kinds = KINDS, rules = RU
   }
   if (seed !== null) { const rng = mulberry32(seed); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } }
   pool = [...pool.filter((k) => !kinds[k].ambush), ...pool.filter((k) => kinds[k].ambush)]; // the Viper (#262) only in a place nothing else takes: the trained bot cannot buy it yet (#251), only its hand rules (bot_viper.js)
-  const fighter = (k) => kinds[k].gun === 'cannon' && (kinds[k].needLevel ?? 1) < 2;
+  const fighter = (k) => kinds[k].gun === 'cannon';
   const core = pool.find((k) => fighter(k) && kinds[k].level !== 'heavy') ?? pool.find(fighter);
   const out = core ? [core] : [];
   let heavies = core && kinds[core].level === 'heavy' ? 1 : 0;

@@ -25,7 +25,7 @@ const RING = (cls, x, y, r) => `<ellipse class="htp-ring ${cls}" cx="${x}" cy="$
 const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${body}</svg>`;
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
-export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${U.atgm}: a missile tank hunter; stop it where Bisons come and it sets up and hides by itself, then fires at Bisons first; Hares and Jackals beat it. ${U.airdefence}: air defence from an upgraded Workshop; deploy it over your base or behind your front and it shoots enemy rockets and shells out of the air, about half of a volley. It has no gun. ${U.uav}: a drone truck from an upgraded Workshop; let it stand behind your front and its rack opens; tap Drone, then the ground to watch it or an enemy you see to strike it. A Mantis or a Hare shoots drones down. ${U.howitzer}: a howitzer from the Tank Works that lobs shells 30 to 95 m over cover at what your units see; keep a Hare in front and keep enemies away from it. ${U.breaker}: a slow heavy breaker that wrecks buildings and turrets, shoves other units aside and cannot hit aircraft; it comes with the Tank Works' level 2.`;
+export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from the wheeled extension; park it behind your front and deploy it: it fires by itself at what you see within 150 m, best at standing groups. ${U.mortar}: a cheap mortar truck that lobs shells over cover, but needs a spotter (a Hare or a building) to see its target. ${U.lynx}: a light, quick tank with long range, a smaller Bison; it loses to a Bison or two Jackals, but out-ranges a Badger turret. ${U.atgm}: a missile tank hunter; stop it where Bisons come and it sets up and hides by itself, then fires at Bisons first; Hares and Jackals beat it. ${U.airdefence}: air defence from an upgraded Workshop; deploy it over your base or behind your front and it shoots enemy rockets and shells out of the air, about half of a volley. It has no gun. ${U.uav}: a drone truck from an upgraded Workshop; let it stand behind your front and its rack opens; tap Drone, then the ground to watch it or an enemy you see to strike it. A Mantis or a Hare shoots drones down. ${U.howitzer}: a howitzer from the Tank Works that lobs shells 30 to 95 m over cover at what your units see; keep a Hare in front and keep enemies away from it. ${U.breaker}: a slow heavy breaker that wrecks buildings and turrets, shoves other units aside and cannot hit aircraft; it comes with the Tank Works' level 2.`;
 
 /** The goal line under the title. */
 export const GOAL = 'Your HQ stands from the start. Destroy the enemy HQ to win; lose yours and you lose: it is never rebuilt. If 15 minutes run out first, the side whose HQ took more damage loses.';
@@ -43,10 +43,10 @@ const RINGS_CARD = {
 export function builtAt(kind) {
   const k = KINDS[kind];
   if (!k) return '';
-  return k.needLevel > 1 ? `Built at an upgraded ${structureName(k.buyAt)}` : `Built at the ${structureName(k.buyAt)}`;
+  return `Built at the ${structureName(k.buyAt).toLowerCase()}`;
 }
 /** The Tanks tab: a card per unit kind in the buy order. */
-export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the [\w ]+\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.').replace(/ at a time, built at an upgraded Workshop\./, ' at a time.') })); // the card says where it is built
+export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the [\w ]+\./, '').replace(/One at a time, built at the wheeled extension\./, 'One at a time.').replace(/ at a time, built at the wheeled extension\./, ' at a time.') })); // the card says where it is built
 
 const BASE_ART = (x, y, cls) => `<g class="htp-base ${cls}"><rect x="${x - 17}" y="${y - 10}" width="34" height="20" rx="2"/><path d="M${x - 17} ${y - 3}H${x + 17}"/></g>`;
 
@@ -84,7 +84,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Who makes what',
-    text: `The Workshop makes wheeled units: Hare, Jackal, Beetle and, upgraded, the Scorpion and the Mantis. The Tank Works makes tracked tanks: Lynx and Bison. Turrets and Plants are placed from the HQ. Tap a building to buy.`,
+    text: `Buy the wheeled extension from the HQ menu for wheeled units: Hare, Jackal, Beetle, Viper and the Scorpion; the tracked extension for tracked ones: Lynx, Bison, Heron and Rhino. Turrets and Plants are placed near the HQ from the same menu. Tap an extension to buy units.`,
     art: svg(`${BASE_ART(24, 40, 'htp-you')}${BASE_ART(60, 40, 'htp-you')}${BASE_ART(96, 40, 'htp-you')}`),
   },
   {

@@ -40,7 +40,7 @@
 //   and tanks say it can buy; a refused buy has only the refused cue.
 // - Money and the building menu (ui/buy_panel.js, main.js sets play.buyPanel): fed every frame from
 //   the newest snapshot's money and rate for this player's side. Story 15: a tap on the own HQ (selStructure its id)
-//   or the own Workshop opens its menu (menu()); a tap on the ground, a unit, [✕] or Escape closes it.
+//   or an own HQ extension opens its menu (menu()); a tap on the ground, a unit, [✕] or Escape closes it.
 // - Camera: at the player's own base when the side is first known and at every new match
 //   (the own tanks once they are there); a reconnect leaves it where it is. With ?view the
 //   camera stays where ?view put it until the first match state has come (so the debug
@@ -75,10 +75,9 @@
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
 // - Health bars: unitBarInto(unit, out) decides which tanks get one (damaged, or ranked: issue #169), as in the sandbox.
 // Spray is not drawn online: it needs the navigation grid's mud on the client.
-// - The Workshop (story 06): the buy panel gets the own queues by building (build) and those buildings' levels; a tap on a locked buy button flashes
-//   [Build] (no Workshop) or selects the Workshop (one of too low a level), so [Upgrade · 200] shows in the options bar. A selected
-//   own Workshop feeds the options bar (Upgrade, and its line: what it builds, or the upgrade's progress); [Upgrade] sends
-//   {type: 'upgrade'} (a refusal answers {type: 'refused', upgrade}). Its doors roll from doorWanted's per-building flags.
+// - The HQ extensions (issue #295): the buy panel gets the own queues by building (build) and which of them stand (levels); a tap on an
+//   extension's card in the HQ menu sends {type: 'place'} at its fixed place (structures.js extensionSpot) at once, no placement mode. The HQ
+//   menu's line is the power sum and what stopped (options_bar.js hqStatus). An extension's door rolls from doorWanted's per-building flags.
 
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
@@ -110,18 +109,17 @@ import { hqLeftInto, workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
 import { networkOf } from '../sim/power.js';
-import { upgradeCostAt } from '../sim/structures.js';
 import { createPlacing, orderState } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
 import { MAX_IDS } from './protocol.js';
-import { STRUCTURES, capCount, canPlace, capOf, finishedOf, frontDir, hqOf, placeTerms, syncPlacementGrid } from '../sim/structures.js';
+import { STRUCTURES, capCount, canPlace, capOf, extensionSpot, finishedOf, frontDir, hqOf, isExtension, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto, missingFor } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews, ownAttacks } from '../ui/moments.js';
 import { doorWanted } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
-import { optionButtons, structureStatus } from '../ui/options_bar.js';
+import { hqStatus, optionButtons, structureStatus } from '../ui/options_bar.js';
 import { isLocked, isProducer, levelsInto, ownedOf } from '../ui/buy_panel.js';
 import { createProfileStore } from '../ui/profile_store.js';
 
@@ -419,7 +417,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         return;
       }
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
-      if (msg.buy || msg.upgrade) { cues?.fire('refused'); requestRender(); return; } // a buy or upgrade the server refused: no point to mark
+      if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
       if (msg.drone) { cues?.fire('refused'); flash(droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
@@ -512,17 +510,17 @@ export function createOnline(level, stage, terrain, models, wear, {
   function drawBars(camera, size) {
     if (!play.bars || !camera || !size) return;
     let n = 0;
-    for (const s of structures) { // placed buildings: damaged, building up or upgrading
+    for (const s of structures) { // placed buildings: damaged or building up
       const max = structureMaxHp(s) || s.hp;
       const tag = buildingTag(s, side); // "No power" (issue #236)
-      if (n >= BAR_MAX || s.ruin || !(max > 0) || (s.hp >= max && !(s.upgrade > 0 && s.side === side) && !tag)) continue;
+      if (n >= BAR_MAX || s.ruin || !(max > 0) || (s.hp >= max && !tag)) continue;
       _v.set(s.x, sampleHeight(level, s.x, s.z) + s.height + 2, s.z).project(camera);
       if (_v.z > 1 || _v.z < -1) continue;
       const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
       if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
       const it = barItems[n++];
       it.x = x; it.y = y; it.fill = Math.max(0, Math.min(1, s.hp / max)); it.tone = s.hp / max < 0.3 ? 'critical' : 'ok';
-      it.progress = s.built < 1 ? s.built : s.upgrade > 0 && s.side === side ? s.upgrade : null; // construction, or the upgrade (story 06)
+      it.progress = s.built < 1 ? s.built : null; // construction
       it.rank = 0; it.bar = true; it.wide = s.kind === 'hq'; it.tag = tag; // the slot may have held a ranked unit's (issue #169)
     }
     for (const u of units) {
@@ -567,12 +565,6 @@ export function createOnline(level, stage, terrain, models, wear, {
     buyPanel: null,
     /** The options bar (main.js sets it). */
     optionsBar: null,
-    /** The options bar's Upgrade (story 06): sends {type: 'upgrade'} when the picture says it can pay, else the refused cue. */
-    upgrade() {
-      if (!seated() || state !== 'playing' || result) return;
-      const ok = (money[side] ?? 0) >= upgradeCostAt(own('workshop')?.level ?? 0) && client.send({ type: 'upgrade' }); // level 1: Upgrade, level 2: Rocket rack (story 01)
-      cues?.fire(ok ? 'button' : 'refused');
-    },
     /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */
     deploy(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'deploy', ids, on }) ? 'move' : 'refused'); },
     /** A Kestrel's drone (issue #263): {target} a strike, {x, z} a watch; `ids` the Kestrels that may send it. The server answers a refusal. */
@@ -617,6 +609,12 @@ export function createOnline(level, stage, terrain, models, wear, {
     buildPick(kind) {
       if (!seated() || state !== 'playing' || result) return;
       if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card, missingOf(kind), costOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
+      if (isExtension(kind)) { // issue #295: bought straight from the HQ menu, at its fixed place on the HQ
+        const hq = own('hq'), at = hq && extensionSpot(hq, kind), sent = !!at && client.send({ type: 'place', kind, x: at.x, z: at.z, dir: at.dir });
+        cues?.fire(sent ? 'move' : 'refused');
+        requestRender();
+        return;
+      }
       wantKind = kind; selStructure = null;
       cues?.fire('button');
       requestRender();
@@ -695,7 +693,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null; // it fell
       doorWanted(units, doors);
       structView.update(structures, selStructure, dt, doors);
-      structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
+      structView.dress(combat, camera); // steam, lamps and falls of the Plants and HQ extensions (issue #234)
       bases?.onEvents(events); // an HQ's shot snaps its launcher onto the target and kicks it
       yard.side = side; yard.build = build?.hq ?? null;
       bases?.update(structures, dt, doors, units, yard);
@@ -742,7 +740,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; levelsInto(buyArgs.levels, own);
         const open = menu(), s = open && own(open); // story 15: the open menu and its header
-        buyArgs.menu = open; buyArgs.status = s ? structureStatus(s, build?.[open], networkOf(known, s)) : '';
+        buyArgs.menu = open; buyArgs.status = !s ? '' : open === 'hq' ? hqStatus(known.structures, side) : structureStatus(s, build?.[open], networkOf(known, s)); // issue #295: the HQ's line is the power sum
         buyArgs.options = s ? optionButtons([{ ...s, building: true }]) : [];
         play.buyPanel.update(buyArgs);
       }

@@ -1,5 +1,5 @@
 // What moves on the HQ besides its launcher and doors (#241), pure: base_view.js draws it. Apart from the view so tests run without three.js,
-// as workshop_look.js and power_look.js. The model's nodes (tools/blender/kit/power_buildings.py): `gantry`, the crane over the open yard, rolls
+// as power_look.js. The model's nodes (tools/blender/kit/power_buildings.py): `gantry`, the crane over the open yard, rolls
 // along the building while a unit is built (the model's `new_mule`, a Mule on the stocks, is no longer drawn: the Mule is gone, #294);
 // `radar` turns on the tower all the time; `flag` sways (power_look.js flagSwing). A ruin shows none of the moving ones turning.
 

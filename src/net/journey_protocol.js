@@ -43,7 +43,7 @@
 // Result {id, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', why?: 'hq'|'damage' (with 'time'), seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
 //        'left' with a win: the other one gave up. 'left' with a loss: gave up, or away 2 minutes when the battle had to make room. 'server' is always a 'draw': the server went down for an update, nobody lost.
 // Numbers {damage, destroyed, lost, shots, hits, buildingsLost: [kind], baseDamage, hq}   `damage`: health taken off enemy units and buildings
-//        `baseDamage`: hit points this side's HQ and Workshop lost (what decides on time, why 'damage'); `hq`: it ever built an HQ (why 'hq':
+//        `baseDamage`: hit points this side's HQ lost (what decides on time, why 'damage'); `hq`: it ever built an HQ (why 'hq':
 //        at time-up a side that never did loses to one that did, src/sim/result.js)
 // The ask and push of #270 (server/journey/progress.js):
 //   unit.buy       kind                -> player. 'parts' with `missing` (how many more) and `price`; 'locked' with `rank` (the rank that

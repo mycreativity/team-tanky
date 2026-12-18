@@ -1,6 +1,6 @@
 // The computer and the Viper (issue #262; wiki Spec-2026-12-17-viper-and-kestrel-design, "The computer opponent"): hand-written rules until the
 // trained model can buy it (#251). Pure JavaScript, part of bot.js's think, deterministic: no randomness of its own.
-//   - Buy: two Vipers once it has seen two different enemy Bisons (or one Rhino, `breaker`, when that kind exists), when its Workshop is finished,
+//   - Buy: two Vipers once it has seen two different enemy Bisons (or one Rhino, `breaker`, when that kind exists), when its wheeled extension is finished,
 //     the loadout allows the Viper and the money is there over what it owes.
 //   - Place: each Viper drives to its ambush spot (sent again RESEND s after an order if it stands short of it, at most TRIES orders), AMBUSH metres ahead of the muster point towards the enemy's base (the way the enemy comes),
 //     SPREAD metres to either side of that axis, and is then left alone: it sets up by itself and fires by itself (atgm.js). It is no combat tank
@@ -37,7 +37,7 @@ export function viperSaw(s, seenNow) {
 export function viperBuy(s, match, side, spare) {
   if (s.heavies.size < 2 && !s.rhino) return null;
   if (ownedCount(match, side, 'atgm') >= VIPERS || spare < RULES.cost.atgm) return null;
-  if (!finishedOf(match, side, 'workshop') || !allows(match.loadouts?.[side] ?? null, 'atgm')) return null;
+  if (!finishedOf(match, side, 'extWheeled') || !allows(match.loadouts?.[side] ?? null, 'atgm')) return null;
   return { type: 'buy', kind: 'atgm', why: 'viper' };
 }
 

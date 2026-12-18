@@ -4,8 +4,8 @@
 //
 // match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, spent, buildSpent, boughtBy, lostBy} (the last two per kind),
 // plus builtBy (placed buildings per structure kind, counted by addStructure), structuresLost and structuresDestroyed (buildings only:
-// destroyed and lost count units), turretKills (story 05: units destroyed by the side's turrets), workshopAt and workshopL2At (story 06: match seconds when the side's first Workshop finished
-// and first reached level 2, null if never; from the 'finished' and 'upgraded' events), hqLostAt (story 11: match seconds when the
+// destroyed and lost count units), turretKills (story 05: units destroyed by the side's turrets), extensionAt (issue #295: match seconds when the side's first HQ extension finished,
+// null if never; from the 'finished' events), hqLostAt (story 11: match seconds when the
 // side's HQ fell, null if never), volleys (story 01: Scorpion volleys started, artillery.js)
 // and artyDamage (the damage its rockets' blasts did to units and buildings, combat.js land()).
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
@@ -33,7 +33,7 @@ const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, spent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, spent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, extensionAt: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0, stopped: 0 }));
 }
 
 /** `side` is about to take `amount` off the health of `victim` (a unit or a building). */
@@ -75,10 +75,8 @@ export function tallyStep(match, from) {
     } else if (e.type === 'hit' && !e.splash) { // a splash hit is no shell's own target
       const s = sideOf(match, e.id);
       if (isSide(s)) stats[1 - s].hits++;
-    } else if (e.type === 'finished' && e.kind === 'workshop' && isSide(e.side)) {
-      stats[e.side].workshopAt ??= Math.round(match.time * 10) / 10;
-    } else if (e.type === 'upgraded' && e.level !== 3 && isSide(e.side)) { // level 2 (the Rocket rack, level 3, is not counted here)
-      stats[e.side].workshopL2At ??= Math.round(match.time * 10) / 10;
+    } else if (e.type === 'finished' && STRUCTURES[e.kind]?.extension && isSide(e.side)) {
+      stats[e.side].extensionAt ??= Math.round(match.time * 10) / 10;
     } else if (e.type === 'destroyed' && e.kind === 'hq' && isSide(e.side)) {
       stats[e.side].hqLostAt ??= Math.round(match.time * 10) / 10;
     } else if (e.type === 'destroyed' && isBuildingId(e.id) && isSide(e.side)) {

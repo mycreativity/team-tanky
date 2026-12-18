@@ -4,7 +4,7 @@
 //
 // It takes no attack order and no aim: combat.js hasGun is false for a kinds.js `manual` kind, so every gun's auto-aim, soft pick,
 // attack and the bot's combat lists skip it. It fires only deployed, by itself (autoAim, at most every AUTO_EVERY s: autoPoint), at
-// the positions of the enemy units and buildings (HQ, Workshop, turrets) its side sees now (vision.js seesTank / visibleTo: no fog
+// the positions of the enemy units and buildings (HQ, extensions, turrets) its side sees now (vision.js seesTank / visibleTo: no fog
 // memory), on the island and between minRange and range from it.
 // The rockets are slow (flightTime: about 3.5 s at 150 m) and land where the target was at launch (no lead), so a target counts for
 // where it can be when they land. The value of a point is the sum, over the seen enemies, of their value times the blast falloff
@@ -31,7 +31,7 @@
 // Firing (stepArtillery, from combat.js stepCombat in match.tanks order): the reload counts down; the pod (the turret) turns at
 // turretRate to its aim point (the auto pick once deployed; a volley's point while it runs), else holds, and back to rest (heading + PI: the pod lies facing back over the bed) while packed or folding.
 // Deployed, loaded, with an aim point and the pod aimed within AIM_TOLERANCE: a volley starts at that point, volleySize rockets
-// (RULES.artillery.salvo; rackVolley with the side's Workshop at level 3, the Rocket rack), salvoGap s apart, the first at once.
+// (RULES.artillery.salvo), salvoGap s apart, the first at once.
 // The enemy sees the launcher for revealTime s from the start of each volley (`revealUntil`, vision.js seesTank). After the last
 // rocket (or a volley cut short by a fold) the reload starts: reload x (1 + damageReload x hurt) x (1 +- reloadJitter).
 // A rocket (fireRocket): a shell from the muzzle (muzzleForward along the pod, muzzleHeight up) to a point drawn within
@@ -50,7 +50,6 @@ import { SIM_DT, turnTurret } from './drive.js';
 export { orderDeploy, dropDeployWish, stepDeploy } from './deploy.js'; // the legs and the pod: shared with the Mantis (issue #246)
 import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
-import { workshopLevel } from './structures.js';
 import { arcLength } from './combat.js';
 import { nearSight, seesTank, visibleTo } from './vision.js';
 import { targetOf } from './hq.js';
@@ -61,10 +60,9 @@ export const AIM_TOLERANCE = 0.05; // rad; the pod points this close to the fire
 export const AUTO_EVERY = 0.25; // s between two auto-fire picks (as combat.js SIGHT_EVERY): the line-of-sight tests are dear
 const EPS = 1e-6;
 
-/** The rockets in a volley of `side`'s Scorpions now: RULES.artillery.salvo, rackVolley once its Workshop has the Rocket rack (level 3). */
+/** The rockets in a volley of `side`'s Scorpions: RULES.artillery.salvo (the Rocket rack went with the Workshop, issue #295). */
 export function volleySize(match, side) {
-  const rule = RULES.artillery;
-  return workshopLevel(match, side) >= 3 ? rule.rackVolley : salvoOf('artillery');
+  return salvoOf('artillery');
 }
 
 /** The rocket spread in metres at distance `d` from the launcher. */

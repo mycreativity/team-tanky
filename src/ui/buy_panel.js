@@ -1,10 +1,9 @@
 // Money and the building menu (polish task 17, story 15, issue #106; style.css #money, #build-menu, #buy), driven by plain data so the
 // sandbox and the online game use it alike:
 //   - story 15: the buy tiles live in a context dock (#build-menu, flush with the bottom right corner, issue #106) that is open only
-//     while an own building that makes units ('hq', 'workshop', 'tankWorks'; isProducer) is selected: the units row (#buy: only the kinds bought at that
-//     building, cheap to expensive), for the HQ the buildings row (ui/build_mode.js #build-sheet), and the building's options as
-//     action tiles (options_bar.js optionTile: [Upgrade], [Rocket rack] with its price). The building's line (the queue or the
-//     upgrade) and the dock's note sit left of the dock with no panel (.context-status). A tap on the map or Escape closes it
+//     while an own building that makes units ('hq', 'extWheeled', 'extTracked'; isProducer) is selected: the units row (#buy: only the kinds bought at that
+//     building, cheap to expensive), for the HQ the buildings row (ui/build_mode.js #build-sheet: the two extensions, the Plant, the turrets; issue #295)
+//     and its line: the power sum and what stopped for want of it (options_bar.js hqStatus). An extension's line (its queue) and the dock's note sit left of the dock with no panel (.context-status). A tap on the map or Escape closes it
 //     (onClose stays for the caller). Focus moves to the first tile when it opens.
 //   - in the top dock (match_hud.js), pinned over its reserved end: the coin, your money and what it earns, "340K +2.5K/s" (whole
 //     units, src/sim/money.js). Issue #90: the rate rises with the clock (the sent match.rate), so the text grows from +2.5K/s
@@ -17,11 +16,11 @@
 //   - the build queue (t33; src/sim/build.js): a small count on a tile says how many units of its kind
 //     wait in the queue, and the tile of the kind being built is ringed in yellow with a thin bar along its top that shows how
 //     far it is. With RULES.buildQueueMax units queued all tiles look greyed (data-state 'queue') and the note beside the dock
-//     says "Build queue full" (a full unit limit says "Unit limit"). `build` is the own side's queues by building, {hq, workshop, tankWorks} of {queue, left, ready} or null: a kind waits
+//     says "Build queue full" (a full unit limit says "Unit limit"). `build` is the own side's queues by building, {hq, extWheeled, extTracked} of {queue, left, ready} or null: a kind waits
 //     in the queue of the building that makes it (kinds.js buyAt), and its 'queue' state counts that queue only.
-//   - `levels` (levelsInto): the level of each of those buildings, 0 without a finished one (an upgrade under way does not count). A kind
-//     whose building is missing, or of too low a level (kinds.js needLevel), is 'locked': greyed, a lock and "Needs Workshop" (or "Needs
-//     Workshop upgrade") on its foot in place of the price; still tappable (the caller gives the refused cue).
+//   - `levels` (levelsInto): 1 for each of those buildings that stands finished, else 0 (no building levels since #295). A kind whose
+//     building is missing is 'locked': greyed, a lock and "Needs Wheeled extension" on its foot in place of the price; still tappable (the
+//     caller gives the refused cue).
 //   - `loadout` (#271, journey battles: the full state's): a building's menu shows only the kinds of the loadout it makes (tileShown).
 //     null (the old game, the sandbox, training): every kind, as before.
 //   - story 01 (owner, 9 December 2026): a kind with a per-side maximum (kinds.js `max`: the Scorpion, 1) is 'locked' too while the side
@@ -38,13 +37,13 @@ import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { UNITS, buyPicture } from '../render/model_files.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { DOORS_OF } from '../sim/doors.js';
-import { KINDS, UNIT_KINDS, comingSoon } from '../sim/kinds.js';
+import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { allows } from '../sim/loadout.js';
 import { describe, hideHelp } from './help.js';
 import { icon } from './icons.js';
 import { fillOptionTile } from './options_bar.js';
 
-export const BUY_KINDS = UNIT_KINDS.filter((k) => !comingSoon(k)).sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive; not a kind whose building cannot reach its level yet (the Rhino until #249)
+export const BUY_KINDS = [...UNIT_KINDS].sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive (the Rhino too since #295)
 const FILL_STEPS = 50; // the bar moves in 2 % steps
 const LABEL = UNIT_NAMES;
 export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, buyPicture(UNITS, k)])); // rendered by tools/blender/kit/tanks.py
@@ -87,23 +86,21 @@ export const isProducer = (kind) => Object.hasOwn(DOORS_OF, kind);
 /** Whether the tile of `kind` is in the open menu `open` with `loadout` (#271; null: every kind): made there, and in the loadout. */
 export const tileShown = (kind, open, loadout = null) => KINDS[kind].buyAt === open && allows(loadout, kind);
 
-/** The level of each own building that makes units into `out` (0 without a finished one); `own(kind)` gives the finished building or null. */
+/** 1 for each own building that makes units and stands finished, else 0, into `out`; `own(kind)` gives the finished building or null. */
 export function levelsInto(out, own) {
-  for (const k of PRODUCERS) out[k] = own(k)?.level ?? 0;
+  for (const k of PRODUCERS) out[k] = own(k) ? 1 : 0;
   return out;
 }
 
-/** Whether the building that makes `kind` is missing in `levels` (null: never), or of too low a level. */
-const lacks = (kind, levels) => !!levels && !((levels[KINDS[kind].buyAt] ?? 0) >= KINDS[kind].needLevel);
+/** Whether the building that makes `kind` is missing in `levels` (null: never). */
+const lacks = (kind, levels) => !!levels && !((levels[KINDS[kind].buyAt] ?? 0) >= 1);
 
 /** Whether `kind` is locked with the side's buildings `levels` (levelsInto; null: never for that) and `owned` of the kind (its max). */
 export const isLocked = (kind, levels = null, owned = 0) => lacks(kind, levels) || atMax(kind, owned);
 
-/** The locked button's line: "Needs Workshop" without the building that makes it, "Needs Workshop upgrade" with one of too low a level, "Max 1" at its maximum; '' when not locked. */
+/** The locked button's line: "Needs Wheeled extension" without the building that makes it, "Max 1" at its maximum; '' when not locked. */
 export function lockNote(kind, levels = null, owned = 0) {
-  const at = KINDS[kind].buyAt;
-  if (comingSoon(kind)) return 'Coming soon'; // never "Needs Tank Works upgrade" for a level no upgrade reaches yet (#249)
-  if (lacks(kind, levels)) return `Needs ${structureName(at)}${levels[at] >= 1 ? ' upgrade' : ''}`;
+  if (lacks(kind, levels)) return `Needs ${structureName(KINDS[kind].buyAt)}`;
   return atMax(kind, owned) ? `Max ${KINDS[kind].max}` : '';
 }
 

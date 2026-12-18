@@ -14,7 +14,7 @@
 //   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
 //   money     [side 0, side 1] each side's money, the newest snapshot's ([0, 0] before one)
 //   rate      [side 0, side 1] the money each side earns a second, the newest snapshot's
-//   build     the own side's build queues {hq, workshop, tankWorks} (protocol.js), the newest snapshot's, or null before one
+//   build     the own side's build queues {hq, extWheeled, extTracked} (protocol.js), the newest snapshot's, or null before one
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
 //             kept until render time passes its landing, even after the server dropped it
 //   scorch    [{x, z, r}] the scorch marks of the destroyed units (issue #294; a unit leaves no wreck): the full state's whole

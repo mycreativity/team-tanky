@@ -251,8 +251,8 @@ function match(root) {
   hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.structure.hq.hp * 0.2, RULES.structure.hq.hp], then: { time: RULES.matchTime - 59 } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'noRoute');
-  box = stage(grid, 'An alert line about an attack; the HQ down, the meter shows the Workshop', 'light');
-  hudIn(box, { hq: [0, RULES.structure.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
+  box = stage(grid, 'An alert line about an attack; the HQ down, the meter shows an HQ extension', 'light');
+  hudIn(box, { hq: [0, RULES.structure.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Wheeled extension' } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'select', 'hint-on hint-top');
   box = stage(grid, 'A unit ranked up (issue #169): the turn line names it', 'dark');
@@ -282,7 +282,7 @@ function match(root) {
 }
 
 function menus(root) {
-  const s = section(root, 'Building menus, placement and tooltips', 'Stories 15, 09 and 18: the HQ and Workshop menus with every buy and build state, the placement line with its two round buttons, the long-press tooltip.');
+  const s = section(root, 'Building menus, placement and tooltips', 'Stories 15, 09 and 18: the HQ and HQ extension menus with every buy and build state, the placement line with its two round buttons, the long-press tooltip.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const menuIn = (box, args, build = null) => {
@@ -303,25 +303,23 @@ function menus(root) {
 
   let box = stage(grid, 'HQ menu (#294: the build sheet): buildings ready, short, locked; the tooltip with strong / weak against (sample table)', 'light');
   menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: '', levels: { hq: 1 } },
-    { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'rocketTurret' ? 'workshop' : null) });
+    { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'extTracked' ? 'hq' : null) });
   tip(box, 'unit:light', 470, 96);
   box = stage(grid, 'HQ menu at the unit limit ("full") and a full build list ("Max"), on the dark ground', 'dark');
   menuIn(box, { money: 900000, rate: 2500, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
-    { open: true, money: 900000, live: (k) => (k === 'workshop' ? 99 : 0), missing: () => null });
-  box = stage(grid, 'Workshop menu: [Upgrade] within reach, a unit being built', 'light');
-  menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', levels: { workshop: 1 }, status: 'Building: Hare 20 % · Queue: 2',
-    build: { workshop: { queue: ['buggy', 'buggy'], left: RULES.buildTime.buggy * 0.8, ready: [] } }, options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
-  tip(box, 'option:upgrade', 500, 150);
-  box = stage(grid, 'Workshop level 2: the Scorpion locked at its maximum, [Rocket rack] short of money', 'light');
-  menuIn(box, { money: 120000, rate: 3100, units: [...units(2, 0), { id: 9, side: 0, kind: 'artillery', hp: 50 }], menu: 'workshop', levels: { workshop: 2 }, status: '',
-    options: [{ id: 'rack', label: `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`, price: RULES.structure.workshop.rackCost, short: true }] });
-  box = stage(grid, 'Workshop menu: locked (no Workshop of the level), [Upgrade] short of money, the queue full', 'dark');
-  menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', levels: { workshop: 0 }, status: 'Upgrading 40 %',
-    options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+    { open: true, money: 900000, live: (k) => (k === 'extWheeled' ? 99 : 0), missing: () => null });
+  box = stage(grid, 'HQ menu status (#295): the power sum and the building that stopped', 'light');
+  menuIn(box, { money: 130000, rate: 2500, units: units(2, 0), menu: 'hq', status: 'Power: 3 of 2 used · Stopped: Gun turret', levels: { hq: 1 } },
+    { open: true, money: 130000, live: (k) => (k === 'extWheeled' ? 1 : 0), missing: () => null });
+  box = stage(grid, 'Wheeled extension menu: a unit being built', 'light');
+  menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'extWheeled', levels: { extWheeled: 1 }, status: 'Building: Hare 20 % · Queue: 2',
+    build: { extWheeled: { queue: ['buggy', 'buggy'], left: RULES.buildTime.buggy * 0.8, ready: [] } }, options: [] });
+  box = stage(grid, 'Tracked extension menu: locked (no tracked extension), the queue full', 'dark');
+  menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'extTracked', levels: { extTracked: 0 }, status: '', options: [] });
   for (const ground of ['light', 'dark']) {
     box = stage(grid, `Placement: the line, [turn] [cancel] [build here] and the reason beside the outline, the squares and the selection marks (${ground} ground)`, ground);
     const { mode } = menuIn(box, { money: 300000, rate: 2500, units: units(2, 0), menu: null }, { open: false, placing: 'gunTurret' });
-    mode.setPlacement({ x: 440, y: 120 }, 'Too steep', false, 'workshop');
+    mode.setPlacement({ x: 440, y: 120 }, 'Too steep', false, 'plant');
     box.append(el('div', 'kit-marks', `
       <span class="kit-square"></span><span class="kit-square"></span><span class="kit-square kit-square-no"></span>
       <span class="kit-ring kit-ring-select"></span><span class="kit-ring kit-ring-target"></span><span class="kit-box-select"></span>`));

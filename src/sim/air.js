@@ -7,7 +7,7 @@
 // drive.js, keeps it out of the ground bodies (it flies over everything), and planRoute / leaveBlocked leave it alone. Its own fields
 // (createTank): `y` its height in the world (null until the first step), `prevY`, `fuel` seconds of flight left, `base` the id of its
 // Airbase (or null), `mode` 'ground' or 'air', `goal` {x, z} where it flies (null: it hovers), `homing` true while it flies home to land,
-// `dry` true after an emergency landing (it stays down: since #294 no Mule fills it). `low` true from the turn back for fuel (or the emergency
+// `dry` true after an emergency landing (it stays down unless it came down on its own pad: the Airbase refills it, #295; no Mule). `low` true from the turn back for fuel (or the emergency
 // landing) until it is full again: the fuel bar shows red then.
 //
 // Flying (mode 'air'): straight at the goal at `flySpeed` (speeding up at `accel`), turning its nose at `turnRate`, at `flyHeight` metres
@@ -199,7 +199,7 @@ export function stepAir(match, t) {
     t.y = onPad ? pad.y : ground;
     if (onPad && base.powered && t.fuel < R.fuel) {
       t.fuel = Math.min(R.fuel, t.fuel + (R.fuel / R.refuelTime) * SIM_DT);
-      if (t.fuel >= R.fuel) t.low = false;
+      if (t.fuel >= R.fuel) { t.low = false; t.dry = false; } // #295: its own Airbase refills it, even after a dry landing on the pad
       if (t.fuel >= R.fuel) match.events.push({ type: 'airRefuelled', id: t.id, side: t.side, x: t.x, z: t.z });
     }
     const wants = (t.goal && !(onPad && t.homing && Math.hypot(t.goal.x - t.x, t.goal.z - t.z) <= LAND_SNAP)) || target;

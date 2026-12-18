@@ -59,8 +59,7 @@
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
 // story 09) the same, by orderBuild (paid and started at once, issue #294; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
-// The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
-// `place`: the page would take that for a refused placement and reopen placement mode).
+// An HQ extension (issue #295) is a placement too: orderBuild puts it at its fixed place on the HQ whatever x and z say.
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
@@ -126,7 +125,7 @@
 
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderBuild, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderBuild, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderDrone } from '../src/sim/uav.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
@@ -326,7 +325,7 @@ export function createLobby({
           player: seats[s]?.bot ? 'bot' : 'human', hq: hqOf(match, s)?.hp ?? 0, hqState: hqState(match, s), bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
           spent: st[s].spent, buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0, turretKills: st[s].turretKills ?? 0,
-          workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null, hqLostAt: st[s].hqLostAt ?? null,
+          extensionAt: st[s].extensionAt ?? null, hqLostAt: st[s].hqLostAt ?? null,
           leftAt: leftAt[s], // match seconds when this side's player left (Leave match; the computer played it from then), or null
         })),
       });
@@ -448,9 +447,6 @@ export function createLobby({
     } else if (o.type === 'buy') {
       const r = orderBuy(match, c.side, o.kind);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, buy: o.kind });
-    } else if (o.type === 'upgrade') {
-      const r = orderUpgrade(match, c.side);
-      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
     else if (o.type === 'drone') { // issue #263: a Kestrel's drone; a refusal at the point (a watch) or with no point (a strike)
       const r = orderDrone(match, c.side, o);
@@ -568,7 +564,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'upgrade' || msg.type === 'deploy' || msg.type === 'drone') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'place' || msg.type === 'deploy' || msg.type === 'drone') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

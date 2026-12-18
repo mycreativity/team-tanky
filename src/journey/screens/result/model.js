@@ -24,10 +24,10 @@ export function short(n) {
 }
 /** 702 s -> "11:42". */
 export const clock = (s) => { const t = Math.max(0, Math.round(Number(s) || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
-/** ['HQ', 'Workshop', 'Tank Works'] -> "HQ, Workshop and Tank Works". */
+/** ['HQ', 'Plant', 'Airbase'] -> "HQ, Plant and Airbase". */
 export const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 
-const BUILDING_ORDER = ['hq', 'workshop', 'tankWorks', 'plant', 'airbase', 'gunTurret', 'rocketTurret'];
+const BUILDING_ORDER = ['hq', 'extWheeled', 'extTracked', 'plant', 'airbase', 'gunTurret', 'rocketTurret'];
 /** The buildings of the other side that are gone, in a fixed order, as words. */
 function gone(kinds = []) {
   const known = [...new Set(kinds)].sort((a, b) => (BUILDING_ORDER.indexOf(a) + 1 || 99) - (BUILDING_ORDER.indexOf(b) + 1 || 99));
@@ -72,7 +72,7 @@ export function resultView(r, player = null) {
     me: { name: 'You', portrait: rankInfo(myRank).portrait },
     foe: { name: r.foe?.name ?? '', portrait: rankInfo(r.foe?.rank ?? 1).portrait },
     rows: [
-      onBase(r) // on time the damage to the HQ and Workshop decided (src/sim/result.js): that row, so it agrees with the line
+      onBase(r) // on time the damage to the HQ decided (src/sim/result.js): that row, so it agrees with the line
         ? { label: 'Base damage done', me: short(num(r.foe, 'baseDamage')), foe: short(num(r.me, 'baseDamage')), deciding: true }
         : { label: 'Damage done', me: short(num(r.me, 'damage')), foe: short(num(r.foe, 'damage')) },
       { label: 'Units destroyed', me: grouped(num(r.me, 'destroyed')), foe: grouped(num(r.foe, 'destroyed')) },

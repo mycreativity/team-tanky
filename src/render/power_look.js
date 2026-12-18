@@ -1,26 +1,32 @@
-// What the Tank Works and the Plant show (#240): which of their nodes are drawn and how they move, per state. Apart from the view so tests run
-// without three.js, as workshop_look.js. Nothing in the game uses it yet: the power task wires the two kinds into structure_view.js.
+// What the HQ extensions (#295) and the Plant show (#240): which of their nodes are drawn and how they move, per state. Apart from the view
+// (structure_view.js) so tests run without three.js.
 //
 // The models (tools/blender/kit/power_buildings.py): assets/models/buildings/<id>/<id>_lod1.glb, _lod2.glb, _lod3.glb and <id>_lod1_mask.png. Nodes:
 //   base           the static caster
-//   door_build, door_repair   (Tank Works, lod1 and lod2) as the Workshop's roller doors, the same pivots and sizes (door_repair stays shut since #294)
-//   crane_bridge, crane_trolley (Tank Works, lod1 and lod2; at rest in lod3's base): flat in the file, moved by craneAt
+//   door_build     (the extensions, lod1 and lod2) the roller door, its pivot the middle of its top edge
+//   crane_bridge, crane_trolley (a model with a crane, lod1 and lod2; at rest in lod3's base): flat in the file, moved by craneAt (none today)
 //   lights         the lit glass and the lamps: hidden while the building does not work. Draw it unlit (MeshBasicMaterial with vertexColors, hazed) so it reads as light
 //                  in the shade too; no shadow
 //   flag           a mover (stage.addMover), never a static caster: the stage sets a static caster's `visible` itself. The pole's cloth in the player's colour with the player's sticker on both sides: its material needs the emblem atlas
 //                  (createTankMaterial's `emblems`, loadTankEmblems); without it the cloth is plain. Let it receive no shadow (a thin double sheet).
-// Rising and damaged are the Workshop's: the rising cut over HEIGHT, the damage smoke. The ruin is a model of its own (#255, ruin_fall.js); until it is
-// loaded the old one stands in: the standing model burnt (uChar), sunk and tilted, without lights and flag, the Tank Works' hull down (RUIN_DROP).
+// Rising and damaged as every building's: the rising cut over HEIGHT, the damage smoke. The ruin is a model of its own (#255, ruin_fall.js); until it is
+// loaded the old one stands in: the standing model burnt (uChar), sunk and tilted, without lights and flag (RUIN_DROP: a crane's load hangs lower).
 
 /** Per model: `height` (metres over the floor: the rising cut must reach it, so the kind's `height` in the sim's table is at least this, or the view
  * cuts at this one instead), `roof` (where the damage smoke comes from; not from the stack's top), and what shows that it works (powerLook `works`):
  * `chimney` the mouth that gives off steam or smoke (combat_fx.js emitChimney): {u, v} in the sim's frame (u along the heading, v to its right), `y`
  * over the floor, `r` the opening's radius, `tone`; and `lamp`, the green glass signal_lamps.js lights. Both stand where all four sides see them. */
 export const POWER_MODELS = {
-  tank_works: {
-    height: 12.8, roof: 7.6,
-    chimney: { u: -5.65, v: -4.65, y: 12, r: 0.66, tone: 'stack' },
-    lamp: { u: 6.95, v: 0.85, y: 6.75 },
+  // The HQ extensions (issue #295; power_buildings.py ext_wheeled, ext_tracked): a small exhaust on the roof, the green lamp over the door.
+  ext_wheeled: {
+    height: 5.6, roof: 5.0,
+    chimney: { u: -2.9, v: 0.9, y: 5.55, r: 0.12, tone: 'stack' },
+    lamp: { u: 4.78, v: 2.72, y: 5.34 },
+  },
+  ext_tracked: {
+    height: 6.0, roof: 5.6,
+    chimney: { u: -4.35, v: 2.45, y: 5.77, r: 0.24, tone: 'stack' },
+    lamp: { u: 4.55, v: 2.88, y: 5.78 },
   },
   plant: {
     height: 9.8, roof: 5.2,
@@ -29,8 +35,6 @@ export const POWER_MODELS = {
   },
 };
 
-/** The Workshop's green lamp (#241), on its front gable: it burns while the Workshop has power, as POWER_MODELS' `lamp`. */
-export const WORKSHOP_LAMP = { u: 6.95, v: -1.95, y: 7.02 };
 
 /** The point `p` ({u, v, y}) of a building {x, z, heading} standing on `floor`, in world metres: {x, y, z}. */
 export function worldOf(p, s, floor) {
@@ -62,8 +66,8 @@ export function craneAt(seconds) {
 /** The flag's swing about its pole, radians, at wall time `t` (the wind blows with or without power). */
 export const flagSwing = (t, seed = 0) => 0.16 * Math.sin(t * 0.9 + seed) + 0.07 * Math.sin(t * 2.3 + seed * 1.7);
 
-/** What the power building `id` ('plant' | 'tank_works') shows for structure `s` ({built, ruin, and from the power task (#234): `feeds`, how many buildings of its
- * side a Plant gives power now (power.js, a sum per side since #294), or `powered`, whether a Tank Works gets power}): `works` (the steam or smoke, the green lamp, the crane's
+/** What the power building `id` ('plant' | 'ext_wheeled' | 'ext_tracked') shows for structure `s` ({built, ruin, and from the power task (#234): `feeds`, how many buildings of its
+ * side a Plant gives power now (power.js, a sum per side since #294), or `powered`, whether an extension gets power}): `works` (the steam or smoke, the green lamp, the crane's
  * clock), `lights` (the lit glass), `flag`, and `drop` (metres the crane's trolley hangs lower). A Plant that feeds nobody looks dead. Left out, both count as not working: a missing input shows. */
 export function powerLook(id, s) {
   const works = !s.ruin && (s.built ?? 1) >= 1 && (id === 'plant' ? s.feeds > 0 : s.powered === true);

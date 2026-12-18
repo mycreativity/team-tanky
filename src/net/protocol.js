@@ -28,11 +28,9 @@
 //                                  (src/sim/match.js orderBuy: it queues the unit, src/sim/build.js)
 //   {type: 'place', kind, x, z, dir}  the sender's side builds a building of `kind` (a structures.js STRUCTURES kind, never the HQ)
 //                                  at (x, z), its front `dir` quarter turns (0..3) from +x (src/sim/structures.js orderBuild; snapped
-//                                  to the 2 m squares): paid at once, it rises by itself (issue #294).
+//                                  to the 2 m squares): paid at once, it rises by itself (issue #294). An HQ extension ('extWheeled',
+//                                  'extTracked', issue #295) goes to its fixed place on the HQ whatever x, z and dir say.
 //                                  Buildings are never repaired: there is no message for it
-//   {type: 'upgrade'}              the sender's side upgrades its Workshop: to level 2, or at level 2 the Rocket rack to level 3 (story 01)
-//                                  (src/sim/structures.js orderUpgrade; no fields: a side has one Workshop). Refused 'invalid' | 'max' |
-//                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
 //   {type: 'deploy', ids, on}      the sender's Scorpions or Mantises `ids` unfold (`on` true) or fold (false) (deploy.js orderDeploy)
 //   {type: 'drone', target?, x?, z?, ids?}  issue #263: a Kestrel's drone strikes the enemy `target`, or (no target) watches the point (x, z);
 //                                  `ids` the sender's Kestrels that may send it (absent: any; uav.js orderDrone)
@@ -90,10 +88,8 @@
 //       Orders for tanks that are not the sender's live tanks are ignored without an answer.
 //   {type: 'refused', reason, buy}
 //       A buy the match refused: `buy` the kind, `reason` 'money' | 'locked' | 'cap' | 'queue' (orderBuy;
-//       no x or z: there is no point to mark). 'locked': no finished building that makes the kind (a Workshop of its level, the Tank Works).
+//       no x or z: there is no point to mark). 'locked': no finished building that makes the kind (its HQ extension, issue #295).
 //       'loadout' (#271): the kind is not in the seat's loadout (full `loadout`).
-//   {type: 'refused', reason, upgrade}
-//       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop', `reason` 'invalid' | 'max' | 'money' (no point either).
 //   {type: 'refused', reason, drone: true, x?, z?}
 //       A drone order refused (uav.js orderDrone, issue #263): 'invalid' | 'drones' (none ready) | 'range'; x and z for a watch order.
 //   {type: 'refused', reason, place, x, z, dir}
@@ -109,7 +105,7 @@
 //            exit 0 or [t, clear, door, hid, building]: a unit passing a door of its base (bay: driving out),
 //            seconds since the door began to open, when it starts to close, the door's index
 //            (src/sim/doors.js) and hid (bit 1: wholly inside, not drawn) (src/sim/build.js; the door state comes from it),
-//            building the id of the Workshop or Tank Works whose door it passes,
+//            building the id of the HQ extension whose door it passes,
 //            deploy 0 packed | 1 unfolding | 2 unfolded | 3 folding and unfold 0..1 (the Scorpion's legs
 //            and pod, src/sim/artillery.js; 0 and 0 for every other kind), serial: the unit number on its
 //            plates (tank.serial: the shown tactical number 10..99 since #111, offset per match by unitNumber in
@@ -141,14 +137,14 @@
 //   money    [side 0, side 1] each side's money (src/sim/money.js), a whole number (x1000 since protocol 2, issue #32: a JSON number, no
 //            field width); the enemy's is null for a player (a spectator gets both)
 //   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
-//   build    the receiver's own build queues by the building that makes them, {workshop, tankWorks}: each {queue: [kind, ...] (first is
+//   build    the receiver's own build queues by the building that makes them, {hq, extWheeled, extTracked}: each {queue: [kind, ...] (first is
 //            being built), left: seconds left of the first, ready: units finished and waiting to drive out} (src/sim/build.js), null without
 //            that building finished; `build` itself is null without a side. The enemy's are not sent
-//   structures  [id, side, kind, x, z, dir, hp, built, ruin, level, upgrade, power[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
+//   structures  [id, side, kind, x, z, dir, hp, built, ruin, power[, turret: head angle in 1/1000 rad, turret kinds only]] per building (the HQs too) the receiver
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
-//            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
-//            upgrade to 1/1000, ruin 0 | 1; power (issue #234) 1 with power, 0 without (src/sim/power.js), a Plant's how many buildings it
-//            feeds (the enemy's: 1 for any). Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
+//            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built
+//            to 1/1000, ruin 0 | 1; power (issue #234) 1 with power, 0 without (src/sim/power.js), a Plant's how many buildings it
+//            feeds (the enemy's: 1 for any). A ruin an extension was bought on again (`replaced`, issue #295) is not sent. Their 'placed' and 'finished' events follow the same rule (vision.js)
 //   felled   [id, t, dx, dz] per pine felled by a tank, a chain or a shell (issue #33, src/sim/trees.js match.felled): the prop's
 //            id, the match time it began (or begins: a chain's next pine) to fall, t to 1/1000, and the unit direction it falls in,
 //            to 1/1000. Full state only; a snap brings new ones as {type: 'felled', id, t, dx, dz, x, z} events. Like craters,
@@ -170,8 +166,8 @@
 // Positions are rounded to the centimetre and angles and other fractions to 1/1000 to keep
 // the text short (a full state can carry tens of thousands of stamps).
 // Fog memory (story 14, src/sim/fog_memory.js; the server keeps one per side and passes it as `memory`): for a
-// player, `structures` are the own live and the enemy's as last seen (a remembered tuple: index 12 the turret
-// or null, index 13 = 1), `craters` and `soot` are as last seen, `stamps` come
+// player, `structures` are the own live and the enemy's as last seen (a remembered tuple: index 10 the turret
+// or null, index 11 = 1), `craters` and `soot` are as last seen, `stamps` come
 // from the side's own track log (stamps made in the fog are appended once seen), `ghosts` (full and snap) are
 // tank tuples of the remembered enemy units, and 'crater' / 'soot' / 'felled' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
 // decodeSnap and decodeFull turn the tuples back into objects for the page.
@@ -231,8 +227,10 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * 24 (#294): the Mule, salvage, wrecks, cables, repair and the planned places are gone: the tank tuple loses tow, auto, repair and upgraded
  * (14 fields), no `wrecks`, `cables` or `planned`, the orders 'salvage', 'auto', 'repair', 'continue', 'join', 'mend' and 'upgradeMule' are
  * gone and 'place' has no `ids`; `scorch` and the event 'exploded' are new. A page of 23 would read the tuples wrongly.
+ * 25 (#295): the HQ extensions 'extWheeled' and 'extTracked' replace the Workshop and the Tank Works (structure kinds, `build` keys); the
+ * structure tuple loses `level` and `upgrade` (power moves to index 9), the 'upgrade' order and its refusal are gone. A page of 24 reads the tuples wrongly.
  */
-export const PROTOCOL_VERSION = 24;
+export const PROTOCOL_VERSION = 25;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -289,8 +287,6 @@ export function parseClientMessage(text) {
       return isKind(m.kind) ? { type: 'buy', kind: m.kind } : null;
     case 'place':
       return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) && Number.isInteger(m.dir) && m.dir >= 0 && m.dir < 4 && m.kind !== 'hq' ? { type: 'place', kind: m.kind, x: m.x, z: m.z, dir: m.dir } : null;
-    case 'upgrade':
-      return { type: 'upgrade' };
     case 'deploy':
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'deploy', ids: [...m.ids], on: m.on } : null;
     case 'drone': // issue #263: a strike on `target`, else a watch at (x, z); `ids` the Kestrels that may send it (absent: any)
@@ -456,13 +452,14 @@ function rateOf(match, side) {
 /** A building's power as sent to one who `owns` it (or may know all). */
 const powerField = (s, owns) => (s.kind === 'plant' ? (owns ? s.feeds ?? 0 : s.feeds > 0 ? 1 : 0) : s.powered ? 1 : 0);
 
-const structureTuple = (s, owns) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), s.dir, r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0, powerField(s, owns),
+const structureTuple = (s, owns) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), s.dir, r2(s.hp), r3(s.built), s.ruin ? 1 : 0, powerField(s, owns),
   ...(s.memory ? [s.turret !== undefined ? Math.round(s.turret * 1000) : null, 1] : s.turret !== undefined ? [Math.round(s.turret * 1000)] : [])];
 
 /** The placed buildings `side` may know of (see the header), as tuples: with a fog memory the own live and the enemy's as remembered (story 14). */
 function structuresFor(match, side, memory = null) {
   const out = [];
   for (const s of match.structures ?? []) {
+    if (s.replaced) continue; // an extension stands on it again (issue #295)
     if ((side === 0 || side === 1) && !match.result && s.side !== side && (memory || !s.seen[side])) continue; // the end screen: all, as the sandbox's
     out.push(structureTuple(s, s.side === side || match.result || (side !== 0 && side !== 1)));
   }
@@ -476,10 +473,10 @@ const decodeMark = (a) => ({ x: a[0], z: a[1], r: a[2] });
 /** The scorch marks of the destroyed units (issues #294, #296), as tuples: the ones `mem` (the receiver's fog memory) knows, all of them without it (see the header). */
 const scorchOf = (match, mem) => (mem ? mem.scorch : match.scorch ?? []).map(markTuple);
 
-/** A structure tuple as an object {id, side, kind, x, z, dir, heading, hp, built, ruin, level, upgrade, powered[, feeds][, turret]}. */
+/** A structure tuple as an object {id, side, kind, x, z, dir, heading, hp, built, ruin, powered[, feeds][, turret]}. */
 export function decodeStructure(a) {
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], dir: a[5], heading: a[5] * Math.PI / 2, hp: a[6], built: a[7], ruin: a[8] === 1, level: a[9] ?? 1, upgrade: a[10] ?? 0,
-    powered: isSource(a[2]) ? a[7] >= 1 && a[8] !== 1 : a[11] > 0, ...(a[2] === 'plant' && { feeds: a[11] ?? 0 }), ...(a[12] != null && { turret: a[12] / 1000 }), ...(a[13] === 1 && { memory: true }) };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], dir: a[5], heading: a[5] * Math.PI / 2, hp: a[6], built: a[7], ruin: a[8] === 1,
+    powered: isSource(a[2]) ? a[7] >= 1 && a[8] !== 1 : a[9] > 0, ...(a[2] === 'plant' && { feeds: a[9] ?? 0 }), ...(a[10] != null && { turret: a[10] / 1000 }), ...(a[11] === 1 && { memory: true }) };
 }
 
 /** Numbers rounded to 1/1000 all through an event (events are plain JSON data). */

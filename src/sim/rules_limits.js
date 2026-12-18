@@ -6,11 +6,11 @@
 import { ARMOURS, KINDS, UNIT_KINDS, WEAPONS } from './kinds.js';
 
 export const MAX_VALUE = 1e6; // a published number may not exceed this (a typo, not a rule)
-export const MAX_MONEY = 1e9; // the same for a money amount (issue #32: money is x1000, a Workshop costs 300K)
+export const MAX_MONEY = 1e9; // the same for a money amount (issue #32: money is x1000, an extension costs 80K)
 
 /**
  * Whether dotted `path` is a money amount (issue #32): income, incomeEnd, startMoney, a price (cost.<kind>), and a building's
- * or another rule's `cost` and `...Cost` (structure.workshop.upgradeCost, a later rackCost or mine.cost). Shares
+ * or another rule's `cost` and `...Cost` (structure.plant.cost or mine.cost). Shares
  * and seconds (trees.fellCost) are not. Money amounts are whole numbers; a diff stored on the old scale is scaled by migrateDiff.
  */
 export const isMoneyPath = (path) => path === 'income' || path === 'incomeEnd' || path === 'startMoney' || path === 'artillery.hqValue' || path === 'rank.hqValue' || /^cost\.\w+$/.test(path)
@@ -29,7 +29,7 @@ const NO_GUN = { min: 0, max: 0 }; // a unit without a gun (the Mantis, the Kest
 
 export const LIMITS = {
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
-  ...Object.fromEntries(Object.entries({ minRange: NONNEG, rackVolley: COUNT, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`, `howitzer.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
+  ...Object.fromEntries(Object.entries({ minRange: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, hqValue: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`, `howitzer.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,
   reloadJitter: SHARE, uphillMin: SHARE, heightBonusPerMetre: NONNEG, heightBonusMax: NONNEG, chaseLeash: NONNEG, treeCover: SHARE, splashFriendly: SHARE, movingDodge: SHARE, dodgeSpeed: POS,
   matchTime: POS, 'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
@@ -39,17 +39,17 @@ export const LIMITS = {
   'trees.denseCount': { min: 0, integer: true }, 'trees.denseRadius': NONNEG, 'trees.fellCost': NONNEG, 'trees.fallTime': { min: 0.1, max: 10 }, 'trees.chainLength': NONNEG,
   'trees.chainMax': { min: 0, max: 10, integer: true }, 'trees.shellFell': NONNEG, 'trees.cannonShells': { min: 0, max: 1, integer: true }, 'trees.mortarShells': { min: 0, max: 1, integer: true },
   'structure.hq.hp': POS, 'structure.hq.ruinHeight': NONNEG,
-  'structure.workshop.hp': POS, 'structure.workshop.cost': POS, 'structure.workshop.buildTime': { min: 0.5 }, 'structure.workshop.ruinHeight': NONNEG,
-  'structure.tankWorks.hp': POS, 'structure.tankWorks.cost': POS, 'structure.tankWorks.buildTime': { min: 0.5 }, 'structure.tankWorks.ruinHeight': NONNEG, 'vision.tankWorks': NONNEG,
+  'structure.extWheeled.hp': POS, 'structure.extWheeled.cost': POS, 'structure.extWheeled.buildTime': { min: 0.5 }, 'structure.extWheeled.ruinHeight': NONNEG, 'vision.extWheeled': NONNEG,
+  'structure.extTracked.hp': POS, 'structure.extTracked.cost': POS, 'structure.extTracked.buildTime': { min: 0.5 }, 'structure.extTracked.ruinHeight': NONNEG, 'vision.extTracked': NONNEG,
+  'build.hqRadius': { min: 10 }, // issue #295
   'structure.plant.hp': POS, 'structure.plant.cost': POS, 'structure.plant.buildTime': { min: 0.5 }, 'structure.plant.ruinHeight': NONNEG, 'vision.plant': NONNEG,
   'power.hq': { min: 0, integer: true }, 'power.plant': { min: 0, integer: true }, 'power.use': { min: 0, integer: true }, // issue #234 (a sum per side since #294)
-  'structure.workshop.upgradeCost': POS, 'structure.workshop.upgradeTime': { min: 0.5 }, 'structure.workshop.upgradeHp': NONNEG, 'structure.workshop.rackCost': POS, 'structure.workshop.rackTime': { min: 0.5 },
   ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG, ruinHeight: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),
   'structure.gunTurret.splash': NONNEG, 'structure.gunTurret.splashShare': SHARE, 'hq.defence.splash': NONNEG, 'hq.defence.splashShare': SHARE,
   ...Object.fromEntries(WEAPONS.flatMap((w) => ARMOURS.map((a) => [`damageTable.${w}.${a}`, { min: 0, max: 10 }]))), // issue #164
   'structure.rocketTurret.minRange': NONNEG, 'structure.rocketTurret.arc': { min: 0, max: 1 }, 'structure.rocketTurret.splash': NONNEG, 'structure.rocketTurret.splashShare': SHARE,
   turretCap: { min: 0, integer: true }, 'vision.gunTurret': NONNEG, 'vision.rocketTurret': NONNEG,
-  'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.buggy': NONNEG, 'vision.mortar': NONNEG, 'vision.lynx': NONNEG, 'vision.artillery': NONNEG, 'vision.howitzer': NONNEG, 'vision.breaker': NONNEG, 'vision.hq': NONNEG, 'vision.workshop': NONNEG,
+  'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.buggy': NONNEG, 'vision.mortar': NONNEG, 'vision.lynx': NONNEG, 'vision.artillery': NONNEG, 'vision.howitzer': NONNEG, 'vision.breaker': NONNEG, 'vision.hq': NONNEG,
   'hq.defence.range': POS, 'hq.defence.minRange': NONNEG, 'hq.defence.damage': NONNEG, 'hq.defence.reload': { min: 0.1 }, 'hq.defence.muzzleHeight': NONNEG, 'hq.defence.shellSpeed': POS, 'hq.defence.crater': NONNEG, 'hq.defence.arc': { min: 0, max: 1 },
   income: NONNEG, incomeEnd: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.buggy': POS, 'cost.mortar': POS, 'cost.lynx': POS, 'cost.artillery': POS, 'cost.howitzer': POS, 'cost.breaker': POS, // money: whole numbers (below)
   unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, 'buildTime.buggy': { min: 0.5 }, 'buildTime.mortar': { min: 0.5 }, 'buildTime.lynx': { min: 0.5 }, 'buildTime.artillery': { min: 0.5 }, 'buildTime.howitzer': { min: 0.5 }, 'buildTime.breaker': { min: 0.5 }, buildQueueMax: COUNT,

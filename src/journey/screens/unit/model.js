@@ -10,7 +10,7 @@
 // and the build time in the battle. Whether a unit is owned, in the loadout, for sale or locked is the loadout's own rule (tileOf), so the
 // tile and the page never disagree.
 
-import { KINDS, comingSoon, comingSoonLine } from '../../../sim/kinds.js';
+import { KINDS } from '../../../sim/kinds.js';
 import { RULES } from '../../../sim/rules.js';
 import { GROUND_SPEED } from '../../../world/level.js';
 import { structureName } from '../../../ui/names.js';
@@ -65,11 +65,11 @@ export function numbersOf(kind, { rules = RULES, kinds = KINDS } = {}) {
   return ROWS.map((id) => ({ id, name: ROW_NAMES[id], value: values[id][0], bar: Math.round(values[id][1] * 1000) / 1000 }));
 }
 
-/** "Tank Works · 250K · 15 s": the building (and its level from 2), the price and the build time in the battle. */
+/** "Tracked extension · 250K · 15 s": the building that makes it (#295), the price and the build time in the battle. */
 export function buildingLine(unit, { rules = RULES, kinds = KINDS } = {}) {
-  const k = kinds[unit.kind] ?? { buyAt: unit.buyAt, needLevel: unit.needLevel ?? (unit.level === 'heavy' ? 2 : 1) };
+  const k = kinds[unit.kind] ?? { buyAt: unit.buyAt };
   const cost = rules.cost?.[unit.kind] ?? unit.cost, time = rules.buildTime?.[unit.kind];
-  const where = !k.buyAt ? null : kinds[unit.kind] && comingSoon(unit.kind, kinds) ? comingSoonLine(unit.kind, structureName, kinds) : `${structureName(k.buyAt)}${(k.needLevel ?? 1) >= 2 ? ` level ${k.needLevel}` : ''}`;
+  const where = k.buyAt ? structureName(k.buyAt) : null;
   return [where, Number.isFinite(cost) ? kilo(cost) : null, Number.isFinite(time) ? `${figure(time)} s` : null].filter(Boolean).join(' \u00b7 ');
 }
 

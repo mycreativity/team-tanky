@@ -24,7 +24,7 @@ import { DOCK, TURNABLE } from './placing.js';
 
 const priceOf = (kind) => RULES.structure?.[kind]?.cost ?? Infinity;
 /** The order of the tiles in the HQ's menu (the design's "On the screen"). The HQ has no tile: it stands from the start and is never rebuilt (#294). */
-const CARD_ORDER = ['workshop', 'tankWorks', 'plant', 'gunTurret', 'rocketTurret'];
+const CARD_ORDER = ['extWheeled', 'extTracked', 'plant', 'gunTurret', 'rocketTurret']; // issue #295: the extensions first; a tap on one buys it at its place on the HQ
 const orderOf = (kind) => { const i = CARD_ORDER.indexOf(kind); return i < 0 ? CARD_ORDER.length : i; };
 /** The kind a building of `kind` still needs (`need`: the building its STRUCTURES row needs, unless it comes), else null. Since #294 a turret needs no upgraded Mule; later arguments are ignored. */
 export const missingFor = (kind, need) => need ?? null;

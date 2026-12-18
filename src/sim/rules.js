@@ -44,7 +44,7 @@
 //   salvo, salvoGap  (issue #166, part of #159; combat.js fireShell) shots per burst (1: one shot per reload, as today) and the seconds between the shots of
 //               a burst (0.25; rounded up to whole sim steps, one shot per step at most). After the last shot of the burst the full `reload` runs (with the damage
 //               effect and the jitter). Each shot rolls its own hit and fires its own 'shot' event; a burst ends early when its target dies, leaves range or sight
-//               (not when a nearer enemy appears), and then the full reload starts at once. The Scorpion's volley is its salvo (2, 0.4 s apart; artillery.js), with rackVolley instead once the Workshop has the Rocket rack.
+//               (not when a nearer enemy appears), and then the full reload starts at once. The Scorpion's volley is its salvo (2, 0.4 s apart; artillery.js).
 //   Every hit and every splash takes damage x damageTable[weapon][armour] (below; kinds.js armour and weapon, issue #164).
 //   stealth     (issue #167, part of #159; vision.js seesTank) a factor on the vision radius at which an enemy sees this kind: an enemy viewer sees it
 //               within its own vision radius x this (1: as today; 0.8: only within 80 %, a scout can come closer than it is seen; above 1: seen from further).
@@ -77,11 +77,11 @@ export const RULES = {
   // values a target by where it can be when they land: a fast driver is worth nothing, a standing group is worth all of it (units at their price,
   // buildings at their cost times `buildingShare`, the HQ at `hqValue` times that). At most KINDS.artillery.max (1) per side, alive or in a build queue.
   // Before it can fire it stands still and unfolds: legs out, then the pod up, `deployTime` s; a move folds it back first (`foldTime` s).
-  // A volley is `salvo` rockets (`rackVolley` once the side's Workshop has the Rocket rack, level 3),
+  // A volley is `salvo` rockets (no Rocket rack since #295),
   // `salvoGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 150, minRange: 40, damage: 60, rackVolley: 3, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 400000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 150, minRange: 40, damage: 60, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 400000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1 },
   // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked howitzer, the Beetle's big brother (kinds.js `indirect`). One heavy
   // shell every `reload` s on a low arc (`arc` 0.25: about 24 m high at 95 m, `shellSpeed` 60 along it) at what its side sees from `minRange` to `range`,
   // `splash` m round where it lands (`splashShare` of the damage at the centre). It fires while driving at `moveFire` of its hit chance (at top speed);
@@ -163,8 +163,9 @@ export const RULES = {
   wreckage: { sinkTime: 30, pieces: 4 }, // #296: the pieces a destroyed unit leaves (client only, they block nothing): seconds they take to sink into the ground, and how many (3 to 5)
   // Placed buildings (story 09; src/sim/structures.js): the HQ and a Plant at least `enemyStart` metres from the enemy's start point, every building `minGap` metres
   // clear of other buildings and blocked ground, on ground at most `maxTilt` metres out of level (the view levels a pad), felling the at most `fellMax` pines within `fellMargin` metres of the footprint (a wood refuses), starting at `startShare` of their health and growing to full while they are built.
+  // A Plant and a turret stand with their centre within `hqRadius` metres of the own HQ's centre and no part nearer the enemy than the HQ's front edge (issue #295).
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
-  build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4 },
+  build: { enemyStart: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4, hqRadius: 40 },
   // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
   // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
   // extra seconds a tree (plus `fallTime`), so it only fells for a real shortcut; it pushes the tree over along its heading and waits
@@ -175,9 +176,8 @@ export const RULES = {
   trees: { denseCount: 4, denseRadius: 6, fellCost: 6, fallTime: 1.5, chainLength: 6, chainMax: 2, shellFell: 1.5, cannonShells: 1, mortarShells: 1 },
   // The HQ (issue #294): placed by the game at the side's base site when the match starts (match.js placeStartHq), never bought or rebuilt.
   // Destroying it wins the duel (result.js). Its launcher: hq.defence below.
-  // The Workshop (story 06; issue #233) builds the wheeled units, the Tank Works the tracked ones; neither needs the other. A paid Workshop upgrade (upgradeCost,
-  // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
-  // A second upgrade at level 2, the Rocket rack (rackCost, rackTime seconds; story 01), makes it level 3: Scorpion volleys of artillery.rackVolley.
+  // The HQ extensions (issue #295; structures.js extensionSpot): `extWheeled` builds the wheeled units, `extTracked` the tracked ones (kinds.js buyAt).
+  // One of each a side, bought from the HQ menu; each stands at its fixed place on the HQ's flank and rises by itself over buildTime.
   // The turrets (story 05; src/sim/hq_defence.js stepDefences): gunTurret "Badger" (straight shots) and rocketTurret "Hornet" (rockets on an arc,
   // a minimum range, splash). They fire by themselves at the nearest enemy unit they see within `range` metres of the footprint (height bonus as for tanks), turn the head at
   // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).
@@ -185,16 +185,17 @@ export const RULES = {
   // The Plant (issue #234) makes power; see `power` below.
   structure: {
     hq: { hp: 1500, ruinHeight: 3.6 },
-    workshop: { hp: 900, cost: 100000, buildTime: 12, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20, ruinHeight: 2.4 },
-    tankWorks: { hp: 900, cost: 200000, buildTime: 20, ruinHeight: 5.3 },
+    extWheeled: { hp: 800, cost: 80000, buildTime: 6, ruinHeight: 3.1 }, // issue #295; the spec's 80K and 6 s
+    extTracked: { hp: 900, cost: 120000, buildTime: 8, ruinHeight: 3.3 }, // issue #295; the spec's 120K and 8 s
     plant: { hp: 500, cost: 100000, buildTime: 15, ruinHeight: 5.3 },
     airbase: { hp: 600, cost: 150000, buildTime: 15 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
     gunTurret: { hp: 350, cost: 150000, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
     rocketTurret: { hp: 300, cost: 200000, buildTime: 18, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
   },
-  // Power (issue #234, #294; src/sim/power.js): a sum per side, no cables. The HQ makes `hq`, a Plant `plant`; a Workshop, a Tank Works and a turret use `use` each.
-  power: { hq: 2, plant: 6, use: 1 },
-  turretCap: 10, // turrets per side in all (issue #233; 4 before)
+  // Power (issue #234, #294, #295; src/sim/power.js): a sum per side, no cables. The HQ makes `hq`, a Plant `plant`; each extension and turret uses `use`
+  // (the HQ's own launcher none). Short of power the building finished most recently stops first.
+  power: { hq: 2, plant: 4, use: 1 },
+  turretCap: 4, // turrets per side in all (issue #295: 4 on the small valley; 10 before)
   hq: {
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
     // enemy tank within `range` and beyond `minRange` metres of the footprint (issue #171) and in sight from the launcher, `muzzleHeight` metres
@@ -220,7 +221,7 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and finished buildings; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 35, breaker: 45, airdefence: 40, hq: 80, workshop: 40, tankWorks: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40,
+  vision: { light: 70, heavy: 55, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 35, breaker: 45, airdefence: 40, hq: 80, extWheeled: 40, extTracked: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40,
     atgm: 50, // the Viper (#262)
     uav: 40, // the Kestrel (#263)
   },

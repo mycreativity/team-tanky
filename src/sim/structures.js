@@ -17,19 +17,22 @@
 // Building (issue #294: no Mule): orderBuild pays RULES.structure[kind].cost and the building starts at once where canPlace allows it; it
 // rises by itself over its buildTime (stepStructures).
 //
-// A building that falls (damageStructure): its queue is cleared, the units not yet started (queue[1..]) and those ready but not
-// out are refunded, the one in progress is lost. A tank driving out keeps driving.
+// A building that falls (damageStructure): its queue is lost with no refund (issue #295), also the units built and waiting inside. A tank
+// driving out keeps driving: the ruin's record steps its trip to the end (build.js).
 // match.vitalDamage [side 0, side 1]: the hit points its vital structures lost over the whole match (result.js, the clock).
 //
-// The Workshop (story 06): max one per side; its finished, live one unlocks the kinds bought there (kinds.js buyAt 'workshop',
-// needLevel 1 or 2). Level 1 at first; orderUpgrade pays RULES.structure.workshop.upgradeCost and `upgrade` runs from a tiny start
-// to 1 over upgradeTime seconds (the Workshop keeps building meanwhile), then level 2 and upgradeHp more health
-// (structureMaxHp). Destroyed, it loses the level and a running upgrade. The footprint is the same at both levels (the level-2 annex fills the level-1 yard strip).
-// Story 01: at level 2 a second upgrade, the Rocket rack (rackCost, rackTime s, same `upgrade` field and events), makes it level 3:
-// the side's Scorpions fire volleys of RULES.artillery.rackVolley. Level 3 adds no health; losing the Workshop loses it too.
+// The HQ extensions (issue #295): 'extWheeled' builds the wheeled kinds, 'extTracked' the tracked ones (kinds.js buyAt). One of each a side
+// (cap 1), bought from the HQ menu: orderBuild ignores the point it is given and puts it at its fixed place on the own HQ (extensionSpot: wheeled on
+// the HQ's left flank, tracked on its right, seen from behind the HQ looking along its front), with no placing rule but money, the cap and a
+// finished HQ. It rises by itself, has its own health and queue (build.js), and can be destroyed and bought again: the new one stands on the
+// ruin's place, and the ruin is `replaced` (no longer sent or drawn; it still steps a unit that was driving out of it). No building levels.
+// Both places and their door aprons are kept free for them while they are not bought (canPlace 'building' / 'door').
+// A Plant and the turrets (`nearHq`) stand with their centre within RULES.build.hqRadius of the own HQ's centre ('far') and with no part ahead
+// of the HQ's front edge along its heading ('forward').
 //
-// match.structures = [{id, side, kind, x, z, dir, heading, length, width, height, hp, built, buildTime, level, upgrade,
-// ruin, seen, hitAt, powered, feeds (a Plant), build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
+// match.structures = [{id, side, kind, x, z, dir, heading, length, width, height, hp, built, buildTime,
+// ruin, replaced, seen, hitAt, powered, done, feeds (a Plant), build}]: ids from STRUCTURE_ID (match.nextStructure counts). `dir` 0..3 the quarter turn, heading = dir x 90 degrees.
+// `done`: the order in which buildings were finished (power.js stamps it): the most recent stops first when power runs short.
 // built 0..1 (1 = done) over `buildTime` seconds, hp grows with it from RULES.build.startShare of the full health (damage
 // taken during construction stays taken). seen [side 0, side 1]: has that side ever seen it (own side
 // at once; the enemy's checked every SEEN_EVERY s on its centre and four corners with vision.js
@@ -65,8 +68,7 @@
 // every tank's leaveBlocked. Nothing is ever unblocked: a ruin keeps blocking.
 //
 // Events: {type: 'placed', id, side, kind, x, z, heading}, {type: 'finished', id, side, kind},
-// {type: 'destroyed', id, side, kind, x, z, heading, by} (and its soot), 'hit' from combat.js land(),
-// {type: 'upgrading', id, side} and {type: 'upgraded', id, side, level} (story 06).
+// {type: 'destroyed', id, side, kind, x, z, heading, by} (and its soot), 'hit' from combat.js land().
 
 import { RULES } from './rules.js';
 import { creditKill } from './rank.js';
@@ -95,20 +97,58 @@ export const SEEN_EVERY = 0.5; // seconds of match time between two checks of wh
 export const STRUCTURES = {
   // The base building (tools/blender/kit/base_hq.py): 6 x 8 squares, its bay in front.
   hq: { length: 12, width: 16, height: 3.6, cap: 1, vision: true, vital: true, awayFromEnemy: true },
-  // A round-roofed hangar 14 x 8 m plus a 14 x 4 m bay (the level-2 annex), 5 m to the eaves (tools/sculta/buildings/workshop, #241).
-  workshop: { length: 14, width: 12, height: 5, cap: 1, needs: 'hq', vision: true },
-  // The Tank Works (issue #233): the Workshop's size and doors, with a tall stack (its model, #240, is 12.8 m high).
-  tankWorks: { length: 14, width: 12, height: 12.8, cap: 1, needs: 'hq', vision: true },
-  // The Plant (issue #234): 5 x 5 squares, makes power (power.js), no doors. Never vital.
-  plant: { length: 10, width: 10, height: 9.8, cap: Infinity, needs: 'hq', vision: true, awayFromEnemy: true },
+  // The HQ extensions (issue #295; tools/sculta/buildings/ext_wheeled, ext_tracked): 5 x 4 squares, a roller door in front (doors.js), on the
+  // HQ's flank (extensionSpot). `height` the models' tops (lamp included).
+  extWheeled: { length: 10, width: 8, height: 5.6, cap: 1, needs: 'hq', vision: true, extension: true },
+  extTracked: { length: 10, width: 8, height: 6, cap: 1, needs: 'hq', vision: true, extension: true },
+  // The Plant (issue #234): 5 x 5 squares, makes power (power.js), no doors. Never vital. Near the HQ (`nearHq`, issue #295).
+  plant: { length: 10, width: 10, height: 9.8, cap: Infinity, needs: 'hq', vision: true, awayFromEnemy: true, nearHq: true },
   // The turrets (story 05, RULES.structure.gunTurret / rocketTurret): a 4 x 4 m base (tools/blender/kit/buildings.py), 3 m high; `group: 'turret'`
   // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never vital.
-  gunTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true },
-  rocketTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true },
+  gunTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true, nearHq: true },
+  rocketTurret: { length: 4, width: 4, height: 3, group: 'turret', needs: 'hq', vision: true, gun: true, nearHq: true },
   // The Airbase, trial version (issue #265; src/sim/air.js): a low pad 7 x 5 squares (the Dragonfly lands on its front part, the fuel tank and the
   // small tower stand on the back strip, render/air_view.js), no doors; it uses power. `trial`: only a match with createMatch {trial: true} builds it.
   airbase: { length: 14, width: 10, height: 0.5, cap: Infinity, needs: 'hq', vision: true, trial: true },
 };
+
+/** The two HQ extension kinds (issue #295), wheeled first. */
+export const EXTENSIONS = Object.freeze(['extWheeled', 'extTracked']);
+/** True for an HQ extension kind. */
+export const isExtension = (kind) => STRUCTURES[kind]?.extension === true;
+
+// Where an extension stands on its HQ, in the HQ's frame (u along its heading, v to its right): back walls level, flush against the flank.
+const EXT_U = -1, EXT_V = { extWheeled: -12, extTracked: 12 };
+
+/**
+ * The fixed place {x, z, dir} of an extension of `kind` on `hq` ({x, z, dir, length, width}): the wheeled one on the HQ's left flank, the tracked one
+ * on its right (seen from behind the HQ, looking along its front at the enemy), touching it, its front the same way. On whole squares as the HQ is.
+ */
+export function extensionSpot(hq, kind) {
+  const h = (hq.dir ?? 0) * Math.PI / 2, c = Math.round(Math.cos(h)), n = Math.round(Math.sin(h)), v = EXT_V[kind] ?? 0;
+  return { x: hq.x + c * EXT_U - n * v, z: hq.z + n * EXT_U + c * v, dir: hq.dir ?? 0 };
+}
+
+/** The extensions `side` has not got standing, as footprints {kind, side, x, z, dir, ...} on its live HQ: kept free for them (canPlace). */
+function extensionReserves(match, side, structures) {
+  const hq = structures.find((s) => s.side === side && s.kind === 'hq' && !s.ruin);
+  if (!hq) return [];
+  return EXTENSIONS.filter((k) => !structures.some((s) => s.side === side && s.kind === k && !s.ruin)).map((k) => {
+    const at = extensionSpot(hq, k);
+    return { ...footprint(match.level, k, at.x, at.z, at.dir), kind: k, side, ruin: false };
+  });
+}
+
+/**
+ * Why a `nearHq` kind (the Plant, the turrets) may not stand on footprint `fp` of `side` (issue #295): 'far' (its centre more than
+ * RULES.build.hqRadius from the own HQ's centre), 'forward' (a part of it ahead of the HQ's front edge along the HQ's heading), or null.
+ */
+export function hqReach(hq, fp) {
+  if (Math.hypot(fp.x - hq.x, fp.z - hq.z) > RULES.build.hqRadius + 1e-9) return 'far';
+  const c = Math.cos(hq.heading), n = Math.sin(hq.heading), hx = (fp.dir % 2 ? fp.width : fp.length) / 2, hz = (fp.dir % 2 ? fp.length : fp.width) / 2;
+  const ahead = (fp.x - hq.x) * c + (fp.z - hq.z) * n + hx * Math.abs(c) + hz * Math.abs(n);
+  return ahead > hq.length / 2 + 1e-6 ? 'forward' : null;
+}
 
 /** The most live structures of `kind`'s cap group a side may have: RULES.turretCap for the turrets, else the kind's own `cap`. */
 export const capOf = (kind) => (STRUCTURES[kind]?.group === 'turret' ? RULES.turretCap : STRUCTURES[kind]?.cap ?? 0);
@@ -147,13 +187,9 @@ export function standing(match, side) {
   return match.structures.some((s) => s.side === side && !s.ruin && STRUCTURES[s.kind]?.vital);
 }
 
-/** The level of the side's finished, live workshop: 0 without one; a running upgrade still counts as level 1. */
-export const workshopLevel = (match, side) => finishedOf(match, side, 'workshop')?.level ?? 0;
-
-/** The full health of structure `s` ({kind, level}): its kind's hp, plus upgradeHp at level 2. */
+/** The full health of structure `s` ({kind}): its kind's hp. */
 export function structureMaxHp(s) {
-  const rule = RULES.structure?.[s.kind];
-  return rule ? rule.hp + (s.level >= 2 ? rule.upgradeHp ?? 0 : 0) : 0;
+  return RULES.structure?.[s.kind]?.hp ?? 0;
 }
 
 /** The kind a structure of `kind` needs finished first (STRUCTURES[kind].needs, e.g. 'hq'), or null when it has it or needs none. */
@@ -354,12 +390,19 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   const round = Math.hypot(fp.length, fp.width) / 2 + gap, maxX = nav.minX + (nav.nx - 1) * nav.cell, maxZ = nav.minZ + (nav.nz - 1) * nav.cell;
   // Off the grid there are no cells to say no.
   if (fp.x - round < nav.minX || fp.z - round < nav.minZ || fp.x + round > maxX || fp.z + round > maxZ) return no('edge', (c) => c.x < nav.minX + gap || c.z < nav.minZ + gap || c.x > maxX - gap || c.z > maxZ - gap);
+  if (shape.nearHq) { // issue #295: the Plant and the turrets stay by the own HQ and not ahead of it
+    const hq = structures.find((k) => k.side === side && k.kind === 'hq' && !k.ruin);
+    const why = hq && hqReach(hq, fp);
+    if (why) return no(why);
+  }
   if (shape.awayFromEnemy) {
     const foe = baseOf(level, 1 - side), near = RULES.build.enemyStart;
     if (baseDistance(fp, foe.x, foe.z) < near) return no('start', (c) => Math.hypot(c.x - foe.x, c.z - foe.z) < near + SQUARE);
   }
-  // Another own building too near is named as such, not as "rocks or trees" (the ground check below counts a building's cells as blocked).
-  const near = structures.find((k) => k.side === side && !k.ruin && Object.hasOwn(STRUCTURES, k.kind) && apart(fp, footprint(level, k.kind, k.x, k.z, k.dir ?? 0)) < gap + TANK_RADIUS);
+  // Another own building too near is named as such, not as "rocks or trees" (the ground check below counts a building's cells as blocked); the
+  // places of the extensions not bought yet count as standing (issue #295).
+  const reserved = shape.extension ? [] : extensionReserves(known, side, structures);
+  const near = [...structures, ...reserved].find((k) => k.side === side && !k.ruin && Object.hasOwn(STRUCTURES, k.kind) && apart(fp, footprint(level, k.kind, k.x, k.z, k.dir ?? 0)) < gap + TANK_RADIUS);
   if (near) return no('building', (c) => baseDistance(footprint(level, near.kind, near.x, near.z, near.dir ?? 0), c.x, c.z) < gap + TANK_RADIUS + SQUARE);
   const region = homeRegion(known, nav, side);
   // The pines this one would fell (not the ones already gone); more than fellMax (a wood) refuse, also for the computer's strict rules.
@@ -389,7 +432,7 @@ export function canPlace(match, side, kind, x, z, dir = 0, { connect = true, str
   // The doors, both ways.
   const apron = (b, d) => baseDistance(b, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap;
   const doors = (b) => (DOORS_OF[b.kind] ?? []).map((_, i) => doorPlane(b, i));
-  for (const b of structures.filter((k) => k.side === side && !k.ruin)) for (const d of doors(b)) if (apron(fp, d)) return no('door', (c) => Math.hypot(c.x - d.x - d.nx * DOOR_OUT, c.z - d.z - d.nz * DOOR_OUT) < APRON + gap + SQUARE);
+  for (const b of [...structures.filter((k) => k.side === side && !k.ruin), ...reserved]) for (const d of doors(b)) if (apron(fp, d)) return no('door', (c) => Math.hypot(c.x - d.x - d.nx * DOOR_OUT, c.z - d.z - d.nz * DOOR_OUT) < APRON + gap + SQUARE);
   for (const o of outsideCells(nav, kind, fp)) if (!(nav.baseSpeed[o] > 0)) return no('door');
   for (const d of doors({ ...fp, kind })) if (structures.some((b) => apron(b, d))) return no('door');
   return !connect || staysConnected(known, side, kind, fp) ? { ok: true, reason: null, cells: [] } : no('cut');
@@ -492,11 +535,24 @@ export function orderBuild(match, side, kind, x, z, dir = 0) {
   if (capCount(match.structures, side, kind) >= capOf(kind)) return { ok: false, reason: 'cap' };
   const terms = placeTerms(match, side, kind);
   if (match.money[side] < terms.cost) return { ok: false, reason: 'money' };
+  if (STRUCTURES[kind].extension) return buildExtension(match, side, kind, terms);
   const { ok, reason } = canPlace(match, side, kind, x, z, dir);
   if (!ok) return { ok: false, reason };
   const r = startStructure(match, side, kind, footprint(match.level, kind, x, z, dir), terms);
   if (r.ok) match.money[side] -= terms.cost;
   return r;
+}
+
+/**
+ * An extension of `kind` for `side` at its place on the own finished HQ (extensionSpot; orderBuild checked the rest): no placing rule. A ruin of an
+ * earlier one there is `replaced`. Pays the cost; {ok: true, id}.
+ */
+function buildExtension(match, side, kind, terms) {
+  const hq = finishedOf(match, side, 'hq'), at = extensionSpot(hq, kind);
+  for (const s of match.structures) if (s.side === side && s.kind === kind && s.ruin) s.replaced = true;
+  const s = addStructure(match, side, kind, footprint(match.level, kind, at.x, at.z, at.dir), terms);
+  match.money[side] -= terms.cost;
+  return { ok: true, id: s.id };
 }
 
 /**
@@ -523,7 +579,7 @@ export function startStructure(match, side, kind, fp, { cost, buildTime }) {
 export function addStructure(match, side, kind, fp, { cost, buildTime }) {
   const s = {
     id: STRUCTURE_ID + match.nextStructure++, side, kind, ...fp,
-    hp: RULES.build.startShare * RULES.structure[kind].hp, built: 0, buildTime, level: 1, upgrade: 0, ruin: false, seen: [side === 0, side === 1], hitAt: null,
+    hp: RULES.build.startShare * RULES.structure[kind].hp, built: 0, buildTime, ruin: false, seen: [side === 0, side === 1], hitAt: null,
     powered: false, // whether it gets power (power.js updatePower)
   };
   if (STRUCTURES[kind].gun) { s.turret = s.heading; s.reload = 0; s.lock = null; } // a turret's head angle (world, as a tank's), reload and locked target (hq_defence.js)
@@ -582,49 +638,10 @@ export function damageStructure(match, s, dmg, by) {
   if (s.build) producerLost(match, s);
 }
 
-/** The building `s` with a build queue fell (see the header): its queue refunded but for the unit in progress, the level and the upgrade lost. */
+/** The building `s` with a build queue fell (see the header): its queue is lost, no refund (issue #295); a unit driving out keeps going. */
 function producerLost(match, s) {
   const b = s.build;
-  let refund = 0;
-  for (const k of b.queue.slice(1)) refund += RULES.cost[k];
-  for (const k of b.ready) refund += RULES.cost[k];
-  match.money[s.side] += refund;
   b.queue.length = 0; b.ready.length = 0; b.left = 0;
-  s.upgrade = 0; s.level = 1;
-}
-
-/** The price of the side's next Workshop upgrade for a workshop at `level`: upgradeCost to level 2, rackCost (the Rocket rack, story 01) to level 3. */
-export const upgradeCostAt = (level) => (level >= 2 ? RULES.structure.workshop.rackCost : RULES.structure.workshop.upgradeCost);
-
-/**
- * The side upgrades its workshop (see the header): level 1 to 2, or at level 2 the Rocket rack to level 3 (story 01: Scorpion volleys of
- * RULES.artillery.rackVolley). {ok: true, id}, or {ok: false, reason} 'ended' | 'invalid' (no finished, live workshop) | 'max' (already
- * level 3, or an upgrade runs) | 'money', checked in that order; nothing changes on a refusal.
- */
-export function orderUpgrade(match, side) {
-  if (match.result) return { ok: false, reason: 'ended' };
-  const s = finishedOf(match, side, 'workshop');
-  if (!s) return { ok: false, reason: 'invalid' };
-  if (s.level >= 3 || s.upgrade > 0) return { ok: false, reason: 'max' };
-  const cost = upgradeCostAt(s.level);
-  if (match.money[side] < cost) return { ok: false, reason: 'money' };
-  match.money[side] -= cost;
-  s.upgrade = UPGRADE_START;
-  match.events.push({ type: 'upgrading', id: s.id, side });
-  if (match.stats) match.stats[side].buildSpent += cost;
-  return { ok: true, id: s.id };
-}
-
-const UPGRADE_START = 1e-6; // the upgrade's first value: > 0 marks it running
-
-/** One step of a running upgrade of `s`: at 1 the next level ('upgraded'); level 2 adds upgradeHp, the Rocket rack (level 3) none. */
-function stepUpgrade(match, s) {
-  const rule = RULES.structure[s.kind], rack = s.level >= 2;
-  s.upgrade = Math.min(1, s.upgrade + SIM_DT / (rack ? rule.rackTime : rule.upgradeTime));
-  if (s.upgrade < 1 - 1e-9) return;
-  s.upgrade = 0; s.level = rack ? 3 : 2;
-  if (!rack) s.hp += rule.upgradeHp;
-  match.events.push({ type: 'upgraded', id: s.id, side: s.side, level: s.level });
 }
 
 /** One step of work on the unfinished building `s`. */
@@ -637,14 +654,11 @@ export function rise(match, s) {
   match.events.push({ type: 'finished', id: s.id, side: s.side, kind: s.kind });
 }
 
-/** One step: construction (every unfinished building rises by itself, issue #294; hp grows with progress, 'finished' at 1), upgrades and, every SEEN_EVERY s, what each side has seen. */
+/** One step: construction (every unfinished building rises by itself, issue #294; hp grows with progress, 'finished' at 1) and, every SEEN_EVERY s, what each side has seen. */
 export function stepStructures(match) {
   const list = match.structures;
   if (!list?.length) return;
-  for (const s of list) {
-    if (!s.ruin && s.upgrade > 0 && s.powered) stepUpgrade(match, s); // without power it waits where it is (power.js)
-    if (!s.ruin && s.built < 1) rise(match, s);
-  }
+  for (const s of list) if (!s.ruin && s.built < 1) rise(match, s);
   if (match.time + 1e-9 < (match.seenAt ?? 0)) return;
   match.seenAt = match.time + SEEN_EVERY;
   const shown = [0, 1].map((side) => hqFell(match, side)); // what is left is shown

@@ -18,9 +18,8 @@
 //     in view) raises 'hqHit' / 'buildingHit' with `target` {x, z} (a tap glides the camera there) and `fired` true for that frame (the
 //     page then sounds and buzzes), at most once per ALERT_GAP seconds of match time PER BUILDING. A building hit for a minute gives
 //     at most six alerts. Without `attacks` the old rule (hqHit, buildingHit: one line per HQ_ALERT_GAP) holds.
-//   - Workshop news (story 06): update's `news` (workshopNews of this frame's events: 'workshopReady' when your Workshop finished,
-//     'workshopUpgraded' when its upgrade finished; story 11: 'hqLostFoe' / 'hqLostOwn' when an HQ fell and the match goes on,
-//     a Workshop or Tank Works still standing, over an attack line of the same frame; the step that ends the match has a result, which clears
+//   - Base news (story 06, issue #295): update's `news` (workshopNews of this frame's events: 'extWheeledReady' / 'extTrackedReady' when your
+//     HQ extension finished; story 11: 'hqLostFoe' / 'hqLostOwn' when an HQ fell, over an attack line of the same frame; the step that ends the match has a result, which clears
 //     the line) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate.
@@ -47,11 +46,9 @@ export const TEXTS = {
     lastMinute: 'One minute left',
     hqHit: 'Your HQ is under attack',
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
-    workshopReady: 'Workshop ready',
-    tankWorksReady: 'Tank Works ready',
-    workshopUpgraded: 'Workshop upgraded: Scorpion and Mantis ready',
-    rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
-    hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // story 11: the match goes on while a Workshop or a Tank Works stands
+    extWheeledReady: 'Wheeled extension ready', // issue #295
+    extTrackedReady: 'Tracked extension ready',
+    hqLostFoe: 'Enemy HQ destroyed: destroy the rest of the base to win', // shown only when the match goes on (none since #294: the HQ decides)
     hqLostOwn: 'Your HQ is destroyed: defend what is left',
     rankUp: '{name}', // issue #169: one of your units ranked up ('rank' event): "Jackal #14 reached rank 2" (rankName)
   },
@@ -104,16 +101,15 @@ export function rankName(e) {
   return `${unitName(e.kind)}${n ? ` #${n}` : ''} reached rank ${e.rank}`;
 }
 
-const READY = { workshop: 'workshopReady', tankWorks: 'tankWorksReady' };
+const READY = { extWheeled: 'extWheeledReady', extTracked: 'extTrackedReady' };
 
-/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
+/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'extWheeledReady' / 'extTrackedReady' for the finish of an HQ extension of `side`, else {line: 'rankUp', name} when a unit of `side` ranked up (issue #169), else null. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.type === 'destroyed' && e.kind === 'hq' && isSide(side)) return e.side === side ? 'hqLostOwn' : 'hqLostFoe';
     if (e.side !== side) continue;
-    if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
     if (e.type === 'finished' && READY[e.kind]) news = READY[e.kind];
     if (e.type === 'rank' && (!news || news.line === 'rankUp')) news = { line: 'rankUp', name: rankName(e) }; // the last rank-up of the frame
   }

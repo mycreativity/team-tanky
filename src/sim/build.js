@@ -1,6 +1,6 @@
 // The build queue (t33): a bought unit is not spawned, it is built. Pure JavaScript, no randomness.
 //
-// Every structure with doors (doors.js DOORS_OF: the HQ, the Workshop, the Tank Works) has a record `s.build` =
+// Every structure with doors (doors.js DOORS_OF: the HQ and its two extensions, issue #295) has a record `s.build` =
 // {queue, left, ready, exitId, roomId} (the HQ's stays empty: it makes no units since #294):
 //   queue   kinds bought and not finished, first in first out; queue[0] is being built and
 //           `left` seconds remain of it (RULES.buildTime[kind]); one unit builds at a time
@@ -8,7 +8,7 @@
 //   exitId  id of the tank that is driving out, or null; only one unit exits at a time
 // A kind is queued at the side's finished building of KINDS[kind].buyAt (recordFor). orderBuy (match.js) pays and queues; stepBuild runs first in every step. A finished unit leaves
 // when no unit is exiting and a spawn spot is free (spawnSpot): then its tank is created inside
-// the building's build door (doors.js: the HQ's bay, the Workshop's front door), the door
+// the building's build door (doors.js: an extension's front roller door), the door
 // opens for RULES.doorTime, the tank rolls at RULES.exitSpeed along the lane to the building's
 // front and on to the spot, and the door closes once the tank has cleared it. While `tank.exit`
 // is set the tank is moved by this file, not by drive.js, and cannot be ordered to move. The
@@ -20,7 +20,7 @@
 //
 // Each building builds one unit at a time, in parallel with the others. stepBuild steps the records in match.structures order (by
 // id). A ruin's record keeps stepping the trip already under way (a unit driving out) until it is
-// done; its queue was cleared and refunded by structures.js (producerLost). RULES.unitCap counts the queued and ready units of
+// done; its queue was lost with no refund (structures.js producerLost, issue #295). RULES.unitCap counts the queued and ready units of
 // every building (pendingCount).
 
 import { RULES } from './rules.js';

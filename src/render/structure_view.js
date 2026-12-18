@@ -1,21 +1,12 @@
 // Placed buildings on the page (story 09): the structures this side knows of, the placement ghost and the selection
 // outline (the placement squares: placement_view.js).
-// Driven by plain data each frame (online_game.js). A kind with a model (STRUCTURE_MODEL: the Workshop, #241, power_buildings.py, and the turrets,
+// Driven by plain data each frame (online_game.js). A kind with a model (STRUCTURE_MODEL: the HQ extensions, #295, and the Plant, power_buildings.py, and the turrets,
 // story 05, buildings.py, both in tools/blender/kit) is drawn with it in the tank material (the neutral building paint, issue #111; uChar for the ruin); any other kind,
 // and a model kind until its model has arrived, is a box of its footprint and height in the building paint (the item is
 // made again when the model arrives).
-//   - Workshop (workshopLook): node `lvl2` (the annex, rocket rack, crane mast) shows at level 2 and while upgrading,
-//     cut by its own clip plane rising with `upgrade`; `crane_arm` shows, in every level, once lvl2 stands, and swings (peak ARM_RATE rad/s) while
-//     the Rocket rack is bought; a second scaffold stands over the yard strip with dust at its foot while upgrading; the cached sun map
-//     is drawn again once at level 2 (lvl2 then casts). The roller door `door_build` rolls up
-//     (scale along y from its top edge) in RULES.doorTime from update's `doors` (Map id -> [build] flags, as
-//     doors.js doorWanted); the model's `door_repair` stays shut since #294 (no repair). `lights` (the lit glass) shows while it has power (power_look.js powerLook), with its green lamp, `lights_lvl2` too once level 2
-//     stands; `flag` as the Tank Works'. Doors and the upgrade scaffold cast no shadow; arm and flag are movers (a live shadow).
-//     Story 01, the Rocket rack (Workshop level 3, bought from level 2 with the same `upgrade` 0..1): a code-made frame with three
-//     launcher pods on the annex roof (rackGeometry), rising out of it (scale in y) with the crane swinging and the yard scaffold up;
-//     on both models (the far one gets rackGeometry(true): the frame and the pods, no posts or tube faces), so it shows at every LOD.
-//   - Tank Works and Plant (power_look.js, issue #234): nodes `lights` (the lit glass, unlit, only while it works), `flag` (the side's colour and logo, a mover
-//     that swings), on the Tank Works the roller doors as the Workshop's and the crane (`crane_bridge`, `crane_trolley`, movers), which rolls while it has
+//   - The HQ extensions (issue #295) and the Plant (power_look.js, issue #234): nodes `lights` (the lit glass, unlit, only while it works), `flag` (the side's colour and logo, a mover
+//     that swings), on an extension the roller door `door_build`, rolled up (scale along y from its top edge) in RULES.doorTime from update's `doors` (Map id ->
+//     [build] flags, doors.js doorWanted); a model with a crane (`crane_bridge`, `crane_trolley`, movers) rolls it while it has
 //     power and stops where it is without. dress(combat, camera) hands what stands apart from the model on: the steam or smoke of every one at work, its
 //     green lamp (signal_lamps.js) and the burst of one that falls. Remembered under the fog: the lights as last seen, nothing that moves.
 //     Their height in the sim's table is the models', so the rising cut reaches the top.
@@ -42,7 +33,6 @@
 // Damage smoke comes from the combat view (health_bars.js smokePoints: 2 or 3 roof points per damaged building).
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { propsUnder } from '../sim/structures.js';
 import { createHiddenProps } from './hidden_props.js';
@@ -53,13 +43,12 @@ import { bakeAt } from './props_layout.js';
 import { createTankMaterial, createGroundMarks, loadTankEmblems, loadTankMasks, setBaseEmblems } from './tank_view.js';
 import { applyHaze } from './stage.js';
 import { BUILDINGS, STRUCTURE_MODEL, LOD3, hasRuin, matchModelNames, maskName, ruinMaskName, ruinName } from './model_files.js';
-import { POWER_MODELS, WORKSHOP_LAMP, craneAt, flagSwing, lampPulse, powerLook, worldOf } from './power_look.js';
+import { POWER_MODELS, craneAt, flagSwing, lampPulse, powerLook, worldOf } from './power_look.js';
 import { createFalls } from './ruin_fall.js';
 import { createSignalLamps } from './signal_lamps.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
-import { workshopLook } from './workshop_look.js';
 import { rangeRings } from './range_rings.js';
 import { createPlacementView } from './placement_view.js';
 import { SIDES, SELECT_COLOR, BUILDING_PAINT } from '../ui/sides.js';
@@ -71,22 +60,13 @@ const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the mos
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
 const RUBBLE = 5; // rubble props round a ruin
 const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
-const DOOR_PARTS = ['door_build'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order (door_repair stays shut, #294); what is left of a door rolled up
-const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
-const YARD = { v: 4, length: 14, width: 4, height: 6 }; // the Workshop's bay: the strip (v +2..+6) the annex rises on; its scaffold
-const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (z 4 m in tools/sculta/buildings/workshop/lod1/workshop_lvl2.sculta) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
+const DOOR_PARTS = ['door_build'], DOOR_OPEN_SCALE = 0.1; // doors.js EXTENSION_DOORS order; what is left of a door rolled up
 const LOD_HYSTERESIS = 0.05; // as tank_view.js: the band of a model with three levels
-const DRAWN_TOP = { workshop: 8.9 }, LVL2_TOP = 9.6; // metres over the floor a model reaches where the sim's height is the walls' only (the Workshop's flag pole; its rockets): the rising cuts go that far
 // #255: a kind's fall told by more than the one burst of dust: its dust over the drawn building (`top` m, not the sim's walls), then what follows it when it is
-// `at` (0..1) down: where (u, v in the footprint's frame, v +4 the Workshop's bay), over what, and an explosion's size and height (combat_view.js collapse).
-const FALL_BURSTS = {
-  workshop: { top: 7.4, more: [
-    { at: 0.02, u: 0.7, v: -1.95, length: 8, width: 6, height: 7, blast: 0.8, lift: 5 }, // the roof
-    { at: 0.25, u: -1, v: 4, length: 5, width: 4, height: 3, blast: 0.6, lift: 1.4 }, // the bay, with the lift
-    { at: 0.5, u: 0.7, v: -1.95, length: 11, width: 7, height: 4 }, // where the roof comes down
-  ] },
-};
-const CASTS = new Set(['base', 'lvl2', 'head', 'flag', 'crane_bridge', 'crane_trolley', 'crane_arm']); // the nodes with a shadow
+// `at` (0..1) down: where (u, v in the footprint's frame), over what, and an explosion's size and height (combat_view.js collapse). None today (the
+// Workshop's went with it in #295).
+const FALL_BURSTS = {};
+const CASTS = new Set(['base', 'head', 'flag', 'crane_bridge', 'crane_trolley']); // the nodes with a shadow
 
 const MODEL_FILES = Object.entries(STRUCTURE_MODEL).filter(([kind]) => kind !== 'hq'); // [kind, building id] of the models loaded here
 
@@ -99,44 +79,6 @@ export function structureMaskNames() {
 function corners(f, grow = 0) {
   const c = Math.cos(f.heading), s = Math.sin(f.heading), hu = f.length / 2 + grow, hv = f.width / 2 + grow;
   return [[hu, hv], [hu, -hv], [-hu, -hv], [-hu, hv]].map(([u, v]) => ({ x: f.x + u * c - v * s, z: f.z + u * s + v * c }));
-}
-
-/** The centre {x, z} of point (u, v) of footprint `f` in the world. */
-function at(f, u, v) {
-  const c = Math.cos(f.heading), s = Math.sin(f.heading);
-  return { x: f.x + u * c - v * s, z: f.z + u * s + v * c };
-}
-
-/**
- * The Rocket rack (story 01, Workshop level 3), made here in the tank material's format (colour and _part per vertex): a steel frame on the
- * annex roof with three launcher pods (the building paint, _part 3) tipped up towards the yard, their six-tube faces dark (_part 5). Origin at the
- * frame's foot, so scaling it in y raises it out of the roof while it is bought. `far`: the far model's (the frame and the pods only).
- */
-function rackGeometry(far = false) {
-  const parts = [];
-  const box = (w, h, d, m, rgb, part) => {
-    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed().applyMatrix4(m);
-    const n = g.getAttribute('position').count;
-    const col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set(rgb, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('_part', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
-    parts.push(g);
-  };
-  const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
-  const steel = [0.26, 0.27, 0.28], paint = [0.9, 0.9, 0.9], dark = [0.12, 0.13, 0.13];
-  box(RACK.pods * RACK.gap + 0.4, 0.2, 2.4, at(0, 0.1, 0), steel, 5); // the frame
-  for (let k = 0; k < RACK.pods; k++) {
-    const x = (k - (RACK.pods - 1) / 2) * RACK.gap;
-    if (!far) for (const dz of [-0.8, 0.8]) box(0.15, 0.7, 0.15, at(x, 0.45, dz * 0.9), steel, 5); // the cradle's posts
-    const tip = new THREE.Matrix4().makeRotationX(-RACK.tilt), pod = at(x, 1.0, 0).multiply(tip);
-    box(1.3, 0.85, 2.0, pod.clone().multiply(at(0, 0, 0)), paint, 3);
-    if (!far) box(1.1, 0.65, 0.06, pod.clone().multiply(at(0, 0, 1.02)), dark, 5); // the tube face
-  }
-  const g = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  g.computeBoundingSphere();
-  return g;
 }
 
 /** A scaffold for a footprint `length` x `width`, `height` high, in the building's frame (x along the heading): poles and two rails. */
@@ -200,7 +142,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   loadTankEmblems().then((t) => {
     emblems = t;
     setBaseEmblems(t); // the side's atlas (tank_view.js: the stickers' while it wears a look, #275)
-    if (t) for (const it of items.values()) if (it.pw || it.ws) (it.pw ?? it.ws).flagMat.userData.own.uLogoOn.value = 1;
+    if (t) for (const it of items.values()) if (it.pw) it.pw.flagMat.userData.own.uLogoOn.value = 1;
   }).catch(() => {});
   const litMat = applyHaze(new THREE.MeshBasicMaterial({ vertexColors: true })); // the lit glass: it reads as light in the shade too
   const falls = createFalls(), bursts = [], chimneys = [], lampList = [];
@@ -208,23 +150,21 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   if (lamps) group.add(lamps.group);
   const shared = lightUniforms(level);
   const hidden = createHiddenProps((id, h) => stage?.setPropHidden?.(id, h)); // every prop id hidden through the stage (the items come and go, a drop keeps them hidden)
-  const items = new Map(); // id -> {lod, casters, materials, scaffold, dust, rubble, plane, floor, key, done, ruin, unmove, model, ws}
+  const items = new Map(); // id -> {lod, casters, materials, scaffold, dust, rubble, plane, floor, key, done, ruin, unmove, model, tu, pw}
   let dustTime = 0;
   if (stage?.renderer) stage.renderer.localClippingEnabled = true;
   const shadows = stage && stage.shadows !== 'off';
-  const rackShared = [null, null]; // one Rocket rack geometry for every Workshop: near, far
-  const rackGeo = (far) => (rackShared[+far] ??= rackGeometry(far));
 
   function frame(obj, f, floor, sink = 0, tilt = 0) {
     obj.position.set(f.x, floor - sink, f.z);
     obj.rotation.set(0, -f.heading, tilt);
   }
 
-  /** The Workshop's parts from its models (node names as power_buildings.py), in materials `base` and `l2` (lvl2). */
-  function modelParts(model, base, l2) {
+  /** A building's parts from its models (node names as power_buildings.py / buildings.py), in material `base`. */
+  function modelParts(model, base) {
     const byName = {}, group = new THREE.Group();
     for (const part of model.parts) {
-      const m = new THREE.Mesh(part.geometry, part.name === 'lvl2' ? l2 : base);
+      const m = new THREE.Mesh(part.geometry, base);
       part.matrix.decompose(m.position, m.quaternion, m.scale);
       m.userData.q0 = m.quaternion.clone();
       m.castShadow = shadows && CASTS.has(part.name);
@@ -240,7 +180,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor + s.height); // keeps what lies below the rising cut
     const model = models[s.kind];
     const own = model && POWER_MODELS[STRUCTURE_MODEL[s.kind]];
-    let near, farNode, mesh, far, casters, materials, ws = null, tu = null, pw = null;
+    let near, farNode, mesh, far, casters, materials, tu = null, pw = null;
     let mids = []; // the medium level's group of a model with an lod3
     if (s.kind === 'hq') {
       near = new THREE.Group(); farNode = new THREE.Group();
@@ -250,7 +190,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       flagMat.userData.own.uStickerAll.value = 1; // a look's sticker in full colour on both faces of the flag (#275)
       materials = [createTankMaterial(shared, s.side, model.mask), flagMat];
       for (const m of materials) { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = [plane]; m.clipShadows = true; }
-      const lv = model.levels.map((m) => modelParts(m, materials[0], materials[0])), all = (name) => lv.map((p) => p.byName[name]).filter(Boolean);
+      const lv = model.levels.map((m) => modelParts(m, materials[0])), all = (name) => lv.map((p) => p.byName[name]).filter(Boolean);
       near = lv[0].group; farNode = lv[lv.length - 1].group; mids = lv.slice(1, -1).map((p) => p.group);
       casters = all('base');
       for (const m of all('flag')) m.material = flagMat;
@@ -258,38 +198,15 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       const rest = (m) => ({ m, at: m.position.clone() });
       pw = { id: STRUCTURE_MODEL[s.kind], flagMat, lights: all('lights'), flags: all('flag'), bridge: all('crane_bridge').map(rest), trolley: all('crane_trolley').map(rest),
         doors: DOOR_PARTS.map((name) => ({ meshes: all(name), open: 0 })).filter((d) => d.meshes.length), craneT: 0 };
-    } else if (model) {
-      const plane2 = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor); // lvl2's own rising cut
+    } else if (model) { // a turret: its head turns (a mover, never in the cached sun map)
       const bake = bakeAt(level, s.x, s.z);
-      // the building's and lvl2's (masked), and the code-made Rocket rack's (no texture coordinates: the plain paint), on lvl2's clip planes
-      materials = [createTankMaterial(shared, s.side, model.mask), createTankMaterial(shared, s.side, model.mask), createTankMaterial(shared, s.side)];
-      materials.forEach((m, i) => { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = i ? [plane, plane2] : [plane]; m.clipShadows = true; });
-      const lv = model.levels.map((m) => modelParts(m, materials[0], materials[1])), all = (name) => lv.map((p) => p.byName[name]).filter(Boolean);
+      materials = [createTankMaterial(shared, s.side, model.mask)];
+      for (const m of materials) { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = [plane]; m.clipShadows = true; }
+      const lv = model.levels.map((m) => modelParts(m, materials[0])), all = (name) => lv.map((p) => p.byName[name]).filter(Boolean);
       near = lv[0].group; farNode = lv[lv.length - 1].group; mids = lv.slice(1, -1).map((p) => p.group);
       casters = all('base');
-      if (STRUCTURES[s.kind]?.gun) { // a turret: its head turns (a mover, never in the cached sun map)
-        const heads = all('head');
-        tu = { heads, base: heads.map((h) => h.position.clone()), yaw: s.turret ?? s.heading, pitch: IDLE_PITCH, wantPitch: IDLE_PITCH, shotAt: -Infinity, recoil: 0, rocket: s.kind === 'rocketTurret' };
-      } else {
-        const yard = new THREE.Mesh(scaffoldGeometry(YARD.length, YARD.width, YARD.height).translate(0, 0, YARD.v), scaffoldMat);
-        yard.visible = false;
-        near.add(yard);
-        const rack = lv.map((p, i) => { // story 01: the Rocket rack (level 3), on every model (the far one's: the frame and the pods)
-          const m = new THREE.Mesh(rackGeo(i > 0), materials[2]); // the plain paint (no mask)
-          m.position.set(RACK.u, RACK.y, YARD.v);
-          m.visible = false; m.castShadow = false; m.receiveShadow = true;
-          p.group.add(m);
-          return m;
-        });
-        const flagMat = createTankMaterial(shared, s.side, model.mask, null, { emblems });
-        flagMat.userData.own.uStickerAll.value = 1; // a look's sticker in full colour on both faces of the flag (#275)
-        flagMat.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); flagMat.clippingPlanes = [plane]; flagMat.clipShadows = true;
-        materials.push(flagMat);
-        for (const m of all('flag')) m.material = flagMat;
-        for (const m of [...all('lights'), ...all('lights_lvl2')]) { m.material = litMat; m.visible = false; m.receiveShadow = false; }
-        ws = { plane2, lvl2: all('lvl2'), arms: all('crane_arm'), lights: all('lights'), lights2: all('lights_lvl2'), flags: all('flag'), flagMat, yard, rack, look: '',
-          doors: DOOR_PARTS.map((name) => ({ meshes: all(name), open: 0 })), swingT: 0 };
-      }
+      const heads = all('head');
+      if (heads.length) tu = { heads, base: heads.map((h) => h.position.clone()), yaw: s.turret ?? s.heading, pitch: IDLE_PITCH, wantPitch: IDLE_PITCH, shotAt: -Infinity, recoil: 0, rocket: s.kind === 'rocketTurret' };
     } else {
       const mat = new THREE.MeshLambertMaterial({ color: BUILDING_PAINT, clippingPlanes: [plane], clipShadows: true });
       mesh = new THREE.Mesh(unit, mat); far = new THREE.Mesh(unit, mat);
@@ -321,7 +238,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       pad.receiveShadow = true;
       group.add(pad);
     }
-    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu, pw, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, burst: FALL_BURSTS[s.kind]?.more.length ?? 0, falling: false, fell: false } : null, movers: [] };
+    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, tu, pw, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, burst: FALL_BURSTS[s.kind]?.more.length ?? 0, falling: false, fell: false } : null, movers: [] };
     if (stage) it.unmove = stage.addMover(lod);
     return it;
   }
@@ -332,7 +249,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     if (it.unmove) { it.unmove(); it.unmove = null; }
     for (const m of it.casters) { m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
     // What goes on moving keeps its live shadow: a turret's head, a flag, a crane.
-    it.movers = (it.tu ? it.tu.heads : it.ws ? [...it.ws.flags, ...it.ws.arms] : it.pw ? [...it.pw.flags, ...[...it.pw.bridge, ...it.pw.trolley].map((k) => k.m)] : []).map((m) => stage.addMover(m));
+    it.movers = (it.tu ? it.tu.heads : it.pw ? [...it.pw.flags, ...[...it.pw.bridge, ...it.pw.trolley].map((k) => k.m)] : []).map((m) => stage.addMover(m));
     stage.invalidateShadow();
   }
 
@@ -364,7 +281,6 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     if (it.rubble) group.remove(it.rubble);
     for (const m of it.materials) m.dispose();
     it.scaffold.geometry.dispose(); it.dust.geometry.dispose();
-    if (it.ws) it.ws.yard.geometry.dispose();
   }
 
   /** The ruin that is a model of its own (#255), standing level on the floor: near serves the medium band too. */
@@ -421,7 +337,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     }
   }
 
-  /** What a Plant or a Tank Works shows now (power_look.js): lights, flag, crane, doors; at work also its steam and its lamp (dress). `f` its fall or null. */
+  /** What a Plant or an HQ extension shows now (power_look.js): lights, flag, crane, doors; at work also its steam and its lamp (dress). `f` its fall or null. */
   function powerFrame(it, s, dt, want, f) {
     const p = it.pw, look = powerLook(p.id, s), standing = !s.ruin || f?.standing;
     for (const m of p.lights) m.visible = look.lights;
@@ -466,36 +382,6 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
     });
   }
 
-  /** A Workshop's level-2 parts, crane arm, yard scaffold and roller doors for structure `s` (workshopLook). */
-  function workshop(it, s, dt, want) {
-    const w = it.ws, look = workshopLook(s);
-    w.plane2.constant = it.floor + (look.cut >= 1 ? 100 : LVL2_TOP * look.cut); // the mast and the rockets reach above the roof
-    const key = `${look.lvl2}|${look.cut >= 1}|${look.scaffold}`;
-    if (key !== w.look) {
-      const was = w.look;
-      w.look = key;
-      for (const m of w.lvl2) { m.visible = look.lvl2; m.castShadow = shadows && look.cut >= 1; }
-      for (const m of w.arms) m.visible = look.arm && look.cut >= 1; // only once the mast stands: it swings while the Rocket rack is bought
-      w.yard.visible = look.scaffold;
-      if (look.cut >= 1 && it.done && stage) {
-        for (const m of w.lvl2) if (!it.casters.includes(m)) { it.casters.push(m); m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
-        if (was) stage.invalidateShadow(); // upgraded: the cached sun map is drawn again, once
-      }
-    }
-    for (const r of w.rack) { r.visible = look.rack > 0; r.scale.y = Math.max(0.02, look.rack); } // the Rocket rack rises out of the annex roof while it is bought (story 01), at every LOD
-    if (look.swing) w.swingT += dt; else w.swingT = 0;
-    const yaw = ARM_SWING * Math.sin((w.swingT * ARM_RATE) / ARM_SWING); // peak rate ARM_RATE
-    for (const m of w.arms) m.quaternion.setFromAxisAngle(_up, yaw).multiply(m.userData.q0);
-    const lit = powerLook('workshop', s).lights;
-    for (const m of w.lights) m.visible = lit;
-    if (lit && !s.memory) lampList.push({ ...worldOf(WORKSHOP_LAMP, s, it.floor), level: lampPulse(dustTime, s.id) });
-    for (const m of w.lights2) m.visible = lit && look.cut >= 1;
-    for (const m of w.flags) {
-      m.visible = !s.ruin;
-      if (!s.memory) m.quaternion.setFromAxisAngle(_up, flagSwing(dustTime, s.id)).multiply(m.userData.q0);
-    }
-    rollDoors(w.doors, s, dt, want);
-  }
   /** The roller doors `doors` [{meshes, open}] of structure `s` towards `want` (flags per door; none in a ruin). */
   function rollDoors(doors, s, dt, want) {
     doors.forEach((d, i) => {
@@ -549,13 +435,12 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         if (!it.done && !it.ruin) return true;
         if (it.fall?.fell) return true;
         if (it.pw?.doors.some((d) => d.open !== d.want && d.want !== undefined)) return true;
-        if (it.ws && (it.ws.yard.visible || it.ws.doors.some((d) => d.open !== d.want && d.want !== undefined))) return true;
       }
       return false;
     },
     /**
-     * The known structures [{id, side, kind, x, z, heading, hp, built, ruin, level, upgrade, length, width, height}]; `selectedId` gets the outline; `dt` seconds for the dust;
-     * `doors` Map id -> [build] wanted (a Workshop's roller doors).
+     * The known structures [{id, side, kind, x, z, heading, hp, built, ruin, length, width, height}]; `selectedId` gets the outline; `dt` seconds for the dust;
+     * `doors` Map id -> [build] wanted (an extension's roller door).
      */
     update(list, selectedId = null, dt = 0, doors = null) {
       dustTime += dt;
@@ -568,7 +453,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         if (!it) { it = make(s); items.set(s.id, it); }
         const done = s.built >= 1;
         if (it.model) for (const m of it.materials) m.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog (shortcut: a box kind without a model keeps its paint, until it has a model)
-        it.plane.constant = it.floor + ((it.ws && DRAWN_TOP[s.kind]) || s.height) * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : done ? 1 : 0);
+        it.plane.constant = it.floor + s.height * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : done ? 1 : 0);
         const f = it.fall ? falls.step(s, dustTime) : null, own = !!f && s.ruin && (!!it.fall.ruin || (!!ruins[s.kind] && !it.ruin)); // a ruin of its own (ruin_fall.js)
         if (f) it.fall.fell = f.falling && own;
         if (own) {
@@ -589,15 +474,12 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
           if ((done || s.ruin) && !it.done) { it.done = true; settle(it); } else if (s.ruin && it.done && !it.ruin && stage) stage.invalidateShadow();
           it.ruin = s.ruin;
         }
-        if (it.ws) workshop(it, s, dt, doors?.get(s.id));
         if (it.tu) turretHead(it, s, dt);
         if (it.pw) powerFrame(it, s, dt, doors?.get(s.id), own ? f : null);
-        // Dust at the foot while it is built (or round the yard while a Workshop is upgraded).
-        const yardDust = !!it.ws?.yard.visible;
-        it.dust.visible = (!s.ruin && !done) || yardDust;
+        // Dust at the foot while it is built.
+        it.dust.visible = !s.ruin && !done;
         if (it.dust.visible) {
-          const yc = yardDust ? at(s, 0, YARD.v) : null;
-          const p = it.dust.geometry.getAttribute('position'), cs = yardDust ? corners({ x: yc.x, z: yc.z, heading: s.heading, length: YARD.length, width: YARD.width }, 0.6) : corners(s, 0.6);
+          const p = it.dust.geometry.getAttribute('position'), cs = corners(s, 0.6);
           for (let k = 0; k < DUST; k++) {
             const ph = ((dustTime / DUST_TIME) + k / DUST) % 1, c0 = cs[k % 4], c1 = cs[(k + 1) % 4], u = ((k * 0.618) % 1);
             const x = c0.x + (c1.x - c0.x) * u, z = c0.z + (c1.z - c0.z) * u;

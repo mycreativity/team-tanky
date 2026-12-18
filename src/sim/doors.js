@@ -5,21 +5,19 @@
 // trip that sets tank.exit.door to its index and tank.exit.building to the structure's id (build.js stepExit moves it, doorWanted opens it).
 // The HQ (footprint 12 x 16):
 //   build    the vehicle bay's front (tools/blender/kit/power_buildings.py: the bay's lane at v -4.9, its door plane 0.6 ahead)
-// The Workshop (story 06; tools/sculta/buildings/workshop: footprint 14 x 12, the hangar on v -6..+2, the yard strip v +2..+6):
-//   build    the hangar's big front roller door (u +7, centred on the hangar at v -2, not v 0 as the story sketched: a door at
-//            v 0 would run into the yard strip); a Bison or Scorpion bought at the Workshop drives out of it
-// The Tank Works (issue #233): the same size and the same doors.
+// The HQ extensions (issue #295; tools/sculta/buildings/ext_wheeled, ext_tracked: footprint 10 x 8, front +u):
+//   build    the roller door in the middle of the front wall (u +5, v 0, 5 m wide); every unit bought there drives out of it
 
 export const BAY_V = -4.9; // metres, the bay lane's offset along the building's local z, the HQ model's yard (blender y 4.9)
 export const BAY_FRONT = 0.6; // metres, the bay's door plane along the heading from the building centre
 export const DOORS = [
   { name: 'build', u: BAY_FRONT, v: BAY_V, face: 0, width: 4.6, inset: 0.15 },
 ];
-export const WORKSHOP_DOORS = [
-  { name: 'build', u: 7, v: -2, face: 0, width: 5, inset: 0.15 },
+export const EXTENSION_DOORS = [
+  { name: 'build', u: 5, v: 0, face: 0, width: 5, inset: 0.22 },
 ];
 /** The door list of each structure kind with doors. */
-export const DOORS_OF = { hq: DOORS, workshop: WORKSHOP_DOORS, tankWorks: WORKSHOP_DOORS };
+export const DOORS_OF = { hq: DOORS, extWheeled: EXTENSION_DOORS, extTracked: EXTENSION_DOORS };
 /** The index of the door `name` of structure kind `kind`. */
 export const doorIndex = (kind, name) => DOORS_OF[kind].findIndex((d) => d.name === name);
 

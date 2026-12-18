@@ -67,13 +67,13 @@ export function createOpening() {
     reset() { Object.assign(g, fresh()); },
     update({ units, structures, side, build, selected, hqNet }) {
       g.hq = comes(structures, side, 'hq');
-      g.workshop = comes(structures, side, 'workshop') || comes(structures, side, 'tankWorks');
+      g.workshop = comes(structures, side, 'extWheeled') || comes(structures, side, 'extTracked'); // an HQ extension (issue #295; the key keeps the hints' name)
       g.plant = comes(structures, side, 'plant');
       g.hqDone = g.workshopDone = false;
       for (const s of structures) {
         if (s.side !== side || s.ruin || s.built < 1) continue;
         if (s.kind === 'hq') g.hqDone = true;
-        else if (s.kind === 'workshop' || s.kind === 'tankWorks') g.workshopDone = true;
+        else if (s.kind === 'extWheeled' || s.kind === 'extTracked') g.workshopDone = true;
       }
       let fighters = 0, scorpions = 0, selFighters = 0, vipers = 0, viperSet = false;
       for (const u of units) {

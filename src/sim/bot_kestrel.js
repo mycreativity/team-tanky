@@ -1,7 +1,7 @@
 // The computer and the Kestrel (issue #263; wiki Spec-2026-12-17-viper-and-kestrel-design, "The computer opponent"): hand-written rules until
 // the trained model can buy it (#251). Pure JavaScript, part of bot.js's think (so as often as a think, never more), deterministic: no
 // randomness of its own. A side without a Kestrel and without a seen enemy drone pays one pass over its units and nothing more.
-//   - Buy: one Kestrel once it owns a Scorpion or a Heron (`howitzer`, when that kind exists); only with a Workshop at level 2 (it does not upgrade for it), the loadout allowing it and the money over what it owes.
+//   - Buy: one Kestrel once it owns a Scorpion or a Heron (`howitzer`, when that kind exists); only with its wheeled extension standing, the loadout allowing it and the money over what it owes.
 //   - Place: the truck drives to BACK m behind its front (its own fighting unit furthest towards the enemy's base, else the muster point),
 //     never behind its own HQ, and stands there (its rack opens by itself, uav.js). It moves on only when that spot moved more than MOVE_ON m,
 //     at most one order every RESEND s. It is no combat tank of bot.js (no muster slot, strike, focus or defence order).
@@ -14,7 +14,7 @@
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
 import { ownedCount } from './match.js';
-import { finishedOf, workshopLevel } from './structures.js';
+import { finishedOf } from './structures.js';
 import { allows } from './loadout.js';
 import { readyOf } from './uav.js';
 
@@ -38,7 +38,7 @@ export function kestrelBuy(s, match, side, spare) {
   if (!KINDS.uav || spare < RULES.cost.uav || ownedCount(match, side, 'uav') >= 1) return null;
   const guns = ownedCount(match, side, 'artillery') + (KINDS.howitzer ? ownedCount(match, side, 'howitzer') : 0);
   if (!guns) return null;
-  if (!finishedOf(match, side, 'workshop') || workshopLevel(match, side) < KINDS.uav.needLevel) return null;
+  if (!finishedOf(match, side, 'extWheeled')) return null;
   if (!allows(match.loadouts?.[side] ?? null, 'uav')) return null;
   return { type: 'buy', kind: 'uav', why: 'kestrel' };
 }

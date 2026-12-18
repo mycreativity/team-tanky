@@ -14,29 +14,27 @@ export const LONG_MS = 450;
 
 export const ROLE = {
   light: 'Fast tank: strikes up close and from the side.',
-  heavy: 'Heavy tank: long range, holds ground. Built at the Tank Works.',
+  heavy: 'Heavy tank: long range, holds ground. Built at the tracked extension.',
   buggy: 'Scout: very fast, sees far ahead, light gun.',
   mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
   lynx: 'Light tracked tank: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
-  airdefence: `Air defence: deployed, it shoots enemy rockets and shells out of the air within ${RULES.airdefence.radius} m (Scorpion, Beetle, Hornet, the base launcher), about half of a two-rocket volley. ${RULES.airdefence.rockets} rockets, one more every ${RULES.airdefence.rearm} s. No gun: it never fires at the ground. Packed it protects nothing. At most ${KINDS.airdefence.max} at a time, built at an upgraded Workshop.`,
-  artillery: 'Rocket artillery that supports the front from behind it: 150 m range, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. It sees only 30 m and cannot hit anything nearer than 40 m, so on its own it never fires: another unit has to spot for it. The enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
-  howitzer: `Self-propelled howitzer: one heavy shell from ${RULES.howitzer.minRange} to ${RULES.howitzer.range} m at what your side sees, also over cover; never at anything closer. Breaks turrets and parked tanks from beyond their reach. It fires while it drives, but hits half as often; the enemy sees it for a moment after each shot. Loses to anything that reaches it. At most ${KINDS.howitzer.max} a side. Built at the Tank Works.`,
-  breaker: `Heavy breaker: drives up to turrets and the HQ and tears them down (${RULES.damageTable.demo.building} times the damage to buildings). Its gun reaches only ${RULES.breaker.range} m, is weak against light units and cannot hit helicopters: give it an escort. At most ${KINDS.breaker.max} a side. Built at the Tank Works, level 2.`,
+  airdefence: `Air defence: deployed, it shoots enemy rockets and shells out of the air within ${RULES.airdefence.radius} m (Scorpion, Beetle, Hornet, the base launcher), about half of a two-rocket volley. ${RULES.airdefence.rockets} rockets, one more every ${RULES.airdefence.rearm} s. No gun: it never fires at the ground. Packed it protects nothing. At most ${KINDS.airdefence.max} at a time, built at the wheeled extension.`,
+  artillery: 'Rocket artillery that supports the front from behind it: 150 m range, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. It sees only 30 m and cannot hit anything nearer than 40 m, so on its own it never fires: another unit has to spot for it. The enemy sees it for a moment after each volley. One at a time, built at the wheeled extension.',
+  howitzer: `Self-propelled howitzer: one heavy shell from ${RULES.howitzer.minRange} to ${RULES.howitzer.range} m at what your side sees, also over cover; never at anything closer. Breaks turrets and parked tanks from beyond their reach. It fires while it drives, but hits half as often; the enemy sees it for a moment after each shot. Loses to anything that reaches it. At most ${KINDS.howitzer.max} a side. Built at the tracked extension.`,
+  breaker: `Heavy breaker: drives up to turrets and the HQ and tears them down (${RULES.damageTable.demo.building} times the damage to buildings). Its gun reaches only ${RULES.breaker.range} m, is weak against light units and cannot hit helicopters: give it an escort. At most ${KINDS.breaker.max} a side. Built at the tracked extension.`,
   atgm: 'Missile car that hunts Bisons from an ambush: park it in a quiet spot and it raises its launcher by itself. Set up, the enemy sees it only up close; its missile reaches past a Bison\'s gun and fires by itself only at heavy and medium units. Dies quickly to Hares, Jackals and Beetles that find it.',
   uav: `Drone truck, unarmed: it sends small drones from its rack while it stands (at most ${RULES.uav.inAir} in the air). Tap [Drone], then the ground: one watches there for ${RULES.uav.hoverTime} s (up to ${RULES.uav.watchRange} m); then an enemy you see: one dives on it (up to ${RULES.uav.strikeRange} m; a driving target can slip away). It makes a new drone every ${RULES.uav.makeTime} s, up to ${RULES.uav.drones}. Hares and the Mantis shoot drones down. At most ${KINDS.uav.max} a side.`,
 };
 export const STRUCTURE_ROLE = {
   hq: `Your main building, standing from the start: it gives ${RULES.power.hq} power and has a rocket launcher. Tap it to place buildings. It is never rebuilt: lose it and you lose the match.`,
-  workshop: `Builds the wheeled units: Hare, Jackal, Beetle and Viper; upgrade it for the Scorpion and the Mantis. Uses ${RULES.power.use} power.`,
-  tankWorks: `Builds the tracked tanks: Lynx, Bison and Heron; the Rhino comes with its level 2. Uses ${RULES.power.use} power.`,
-  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, what it fed stops. Keep ${RULES.build.enemyStart} m from the enemy start: "Too close to the enemy start".`,
-  gunTurret: `Gun turret: guards the ground around it. Uses ${RULES.power.use} power; without it, it does not fire.`,
-  rocketTurret: `Rocket turret: long range, hits groups. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  extWheeled: `A small annex on your HQ's left that builds the wheeled units: Hare, Jackal, Beetle, Viper, Scorpion, Mantis and Kestrel. Bought from the HQ menu; uses ${RULES.power.use} power.`,
+  extTracked: `A small annex on your HQ's right that builds the tracked units: Lynx, Bison, Heron and Rhino. Bought from the HQ menu; uses ${RULES.power.use} power.`,
+  plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, the building finished last stops first. Place it within ${RULES.build.hqRadius} m of your HQ, not ahead of it.`,
+  gunTurret: `Gun turret: guards the ground around it. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
+  rocketTurret: `Rocket turret: long range, hits groups. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
   airbase: `Airbase (trial, sandbox only): home of one Dragonfly helicopter, bought here. It refuels it on the pad while it has power (uses ${RULES.power.use}).`,
 };
 const OPTION = {
-  upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
-  rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.salvo}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
   buyAir: () => `Dragonfly (trial): an attack helicopter for this Airbase, ${formatPrice(RULES.cost.dragonfly)}. It flies on fuel and comes back here to refuel; at most ${KINDS.dragonfly.max} a side.`,
   home: 'Return: the helicopter flies home to its Airbase, lands and refuels. It also turns home by itself when its fuel runs low.',
   deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). Deployed, it fires by itself at the most valuable target it sees within ${RULES.artillery.minRange}-${RULES.artillery.range} m (the red ring is the closest it fires, the outer one its reach); a move order folds it first (${RULES.artillery.foldTime} s). The Mantis plants its jacks and raises its launcher (${RULES.airdefence.deployTime} s); deployed, it guards the ring round it.`,
@@ -58,7 +56,7 @@ export function counterOf(kind, table = RULES.damageTable) {
 
 /**
  * "Strong against light armour (Hare, Beetle, Scorpion). Weak against buildings." for a unit or turret kind, from `table`; '' with a flat
- * row (the same factor against every armour: nothing to tell, today's 1.0 table) and for a kind without a weapon (the Kestrel, the Workshop). `names` false: the armour
+ * row (the same factor against every armour: nothing to tell, today's 1.0 table) and for a kind without a weapon (the Kestrel, an extension). `names` false: the armour
  * classes without their units, "Strong against medium, heavy armour. Weak against light armour, buildings." (How to play's narrow cards).
  */
 export function counterText(kind, table = RULES.damageTable, names = true) {

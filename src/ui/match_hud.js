@@ -90,7 +90,7 @@ export function hqLeftInto(out, structures) {
 }
 
 /**
- * Story 11: into `out` [side 0, side 1] the health share (0..1) of the healthiest standing vital building (the Workshop or the Tank Works) in
+ * Story 11: into `out` [side 0, side 1] the health share (0..1) of the healthiest standing vital building (none since #294: only the HQ is vital) in
  * `structures` for each side whose HQ is down (0 in `hq`, from hqLeftInto), else null (the meter shows the HQ). Returns `out`; allocates nothing.
  */
 export function workshopLeftInto(out, hq, structures) {

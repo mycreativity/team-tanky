@@ -6,15 +6,14 @@
 // The pure part (OPTION_DEFS, optionButtons, toggleTarget) has Node tests; createOptionsBar is the
 // thin DOM layer, which writes the DOM only when the list of buttons or a state changes.
 //
-// Nothing is repaired (#294: no repair, no Mule; units and buildings keep their damage).
-// Upgrade (story 06) shows for a selected own level-1 Workshop that is finished and not upgrading: "Upgrade · 200", greyed (still
-// tappable: the caller gives the refused cue) while the money is short. Rocket rack (story 01) is the same for a level-2 Workshop:
-// "Rocket rack · 200K" (the Workshop's third level: a Scorpion volley of rackVolley rockets); the caller sends the same upgrade. A selected Workshop's line (structureStatus) says what it
-// builds ("Building: Bison 60 % · Queue: 2") or "Upgrading 40 %".
+// Nothing is repaired (#294: no repair, no Mule; units and buildings keep their damage). No building levels or upgrades (#295).
+// A selected HQ extension's line (structureStatus) says what it builds ("Building: Bison 60 % · Queue: 2"); the HQ's (hqStatus, issue #295)
+// the side's power sum and what stopped for want of power, the building finished last first ("Power: 5 of 4 used · Stopped: Hornet").
 import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
+import { isSource, sidePower } from '../sim/power.js';
 import { describe, hideHelp } from './help.js';
 import { deploys, isAntiAir, isManual } from '../sim/kinds.js';
 import { waitOf } from '../sim/artillery.js';
@@ -29,8 +28,6 @@ import { icon } from './icons.js';
 const deployed = (u) => u.deploy === 1 || u.deploy === 2;
 
 export const OPTION_DEFS = [
-  { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.upgradeCost },
-  { id: 'rack', label: 'Rocket rack', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 2 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.rackCost },
   // The Dragonfly trial (issue #265, src/sim/air.js): [Dragonfly] on a selected own Airbase without its helicopter (greyed while one is built); [Return] on a flying one.
   { id: 'buyAir', label: 'Dragonfly', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'airbase' && u.built >= 1 && !u.ruin && !u.hasAir, busy: (u) => !!u.make, price: () => RULES.cost.dragonfly },
   { id: 'home', label: 'Return', toggle: false, appliesTo: (u) => !u.building && u.kind === 'dragonfly' && u.base != null && !u.dry },
@@ -63,7 +60,7 @@ export function airDefenceStatus(u) {
   return `${r.ready} of ${r.max} rockets${r.next !== null ? ` · next in ${Math.max(1, Math.ceil(r.next))} s` : ''}`;
 }
 
-/** The line of a selected building `s` (a turret: its name and health; one that makes units: see below) ({upgrade}) with its own build queue `build` ({queue, left}): '' when it has nothing to say. */
+/** The line of a selected building `s` (a turret: its name and health; one that makes units: see below) with its own build queue `build` ({queue, left}): '' when it has nothing to say. */
 export function structureStatus(s, build = null, net = null) {
   return withPower(workStatus(s, build), s, net);
 }
@@ -84,11 +81,23 @@ function workStatus(s, build) {
   if (!s || s.ruin) return '';
   if (STRUCTURES[s.kind]?.gun || s.kind === 'plant') return `${structureName(s.kind)} · ${Math.ceil(s.hp)}/${structureMaxHp(s)}`; // a turret (story 05): its health; no options
   if (s.kind === 'airbase') return s.make ? `Building: Dragonfly ${Math.max(0, Math.min(99, Math.floor(100 * (1 - s.make.left / RULES.buildTime[s.make.kind]))))} %` : ''; // issue #265
-  if (s.upgrade > 0) return `Upgrading ${Math.min(99, Math.floor(100 * s.upgrade))} %`;
   const q = build?.queue ?? [];
   if (!q.length) return '';
   const pct = Math.max(0, Math.min(99, Math.floor(100 * (1 - build.left / RULES.buildTime[q[0]]))));
   return `Building: ${UNIT_NAMES[q[0]] ?? q[0]} ${pct} %${q.length > 1 ? ` · Queue: ${q.length}` : ''}`;
+}
+
+/**
+ * The HQ menu's line (issue #295): the power sum of `side` over `structures` (the match's or the page's known ones: {side, kind, built, ruin, powered,
+ * done}) and the buildings that stopped for want of it, the one finished last first: "Power: 3 of 4 used", "Power: 5 of 2 used · Stopped: Hornet,
+ * Badger". '' without an HQ that stands.
+ */
+export function hqStatus(structures, side) {
+  if (!structures?.some((s) => s.side === side && s.kind === 'hq' && !s.ruin)) return '';
+  const { made, used } = sidePower({ structures }, side);
+  const stopped = structures.filter((s) => s.side === side && !s.ruin && s.built >= 1 && !isSource(s.kind) && s.powered === false)
+    .sort((a, b) => (b.done ?? b.id) - (a.done ?? a.id));
+  return `Power: ${used} of ${made} used${stopped.length ? ` · Stopped: ${stopped.map((s) => structureName(s.kind)).join(', ')}` : ''}`;
 }
 
 /**

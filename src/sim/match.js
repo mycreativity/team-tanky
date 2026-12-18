@@ -125,7 +125,7 @@ import { isAir, orderBuyAir, orderFly, stepAir, stepAirbases } from './air.js';
 import { allows, normalLoadout } from './loadout.js';
 
 export { orderAttack, matchBusy } from './combat.js';
-export { orderBuild, orderUpgrade } from './structures.js';
+export { orderBuild } from './structures.js';
 export { orderDeploy } from './deploy.js';
 export { orderBuyAir, orderHome } from './air.js';
 
@@ -313,7 +313,7 @@ export function orderMove(match, side, ids, x, z) {
  * The side buys a tank of `kind` (see the header): {ok: true, id} for the new tank, or
  * {ok: false, reason: 'ended' | 'kind' | 'locked' | 'max' | 'cap' | 'queue' | 'money'} (nothing changes). 'max' (story 01): the side already
  * has KINDS[kind].max of the kind alive, queued or waiting to drive out (ownedCount). 'locked': the side has no finished, live building
- * of KINDS[kind].buyAt at KINDS[kind].needLevel or higher (an upgrade still under way does not count yet). 'queue' counts the queue of that building only.
+ * of KINDS[kind].buyAt (its HQ extension, issue #295). 'queue' counts the queue of that building only.
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -322,7 +322,7 @@ export function orderBuy(match, side, kind) {
   if (KINDS[kind].trial && !match.trial) return { ok: false, reason: 'kind' }; // issue #265: not for sale outside the sandbox
   if (isAir(kind)) return orderBuyAir(match, side, null, kind); // at its own Airbase (air.js)
   const building = finishedOf(match, side, KINDS[kind].buyAt);
-  if (!building || building.level < KINDS[kind].needLevel) return { ok: false, reason: 'locked' };
+  if (!building) return { ok: false, reason: 'locked' };
   if (KINDS[kind].max && ownedCount(match, side, kind) >= KINDS[kind].max) return { ok: false, reason: 'max' }; // story 01: one Scorpion a side
   if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
   if (building.build.queue.length >= RULES.buildQueueMax) return { ok: false, reason: 'queue' };

@@ -3,12 +3,14 @@
 // think, and the micro draws never shift by what stands here. It reads what the side's player sees: its own things, and the enemies bot.js remembers.
 // The HQ stands from the start (match.js placeStartHq) and is never built; buildings rise on their own once placed (structures.js orderBuild).
 //
-// baseRules(match, side, view) -> {order, reserve}: at most one order, and the money the model must leave alone. The next building (wanted): the Workshop,
-// the Tank Works, a Plant once the power is used up, then a gun turret for each raid it had, TURRETS_MAX at most. One that fell is wanted again at once, on
+// The HQ extensions (issue #295) take the old factories' places in these rules: the wheeled one ('extWheeled') where the Workshop was, the tracked
+// one ('extTracked') where the Tank Works was; their place is fixed on the HQ (structures.js extensionSpot), so `site` always finds it.
+// baseRules(match, side, view) -> {order, reserve}: at most one order, and the money the model must leave alone. The next building (wanted): the wheeled extension,
+// the tracked one, a Plant once the power is used up, then a gun turret for each raid it had, TURRETS_MAX at most. One that fell is wanted again at once, on
 // another place (its ruin stays). New places keep clear of enemy guns seen lately.
-// Saving: the price of what it cannot do without (the Workshop; a Tank Works or a Plant that fell) is kept back whole.
-// With a loadout (issue #271, match.loadouts) it builds the Workshop and the Tank Works only when the loadout has a unit made there; with no unit from the
-// Workshop (or only the scout) the Tank Works comes at once, first, and is kept back whole. For the Tank Works, the
+// Saving: the price of what it cannot do without (the wheeled extension; a tracked extension or a Plant that fell) is kept back whole.
+// With a loadout (issue #271, match.loadouts) it builds the wheeled extension and the tracked extension only when the loadout has a unit made there; with no unit from the
+// wheeled extension (or only the scout) the tracked extension comes at once, first, and is kept back whole. For the tracked extension, the
 // first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
 // all of that goes to units, and while there is no place for the building nothing is kept.
 // The full new computer opponent is issue #298.
@@ -21,8 +23,8 @@ import { makesAt } from './loadout.js';
 import { KINDS } from './kinds.js';
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
-const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the Tank Works at the latest: before that, as soon as a first gun unit is bought
-const TURRETS_MAX = 2, RAID_GAP = 60; // gun turrets it builds by rule at most, one for each raid on its HQ or Workshop; hits closer together in seconds are one raid
+const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the tracked extension at the latest: before that, as soon as a first gun unit is bought
+const TURRETS_MAX = 2, RAID_GAP = 60; // gun turrets it builds by rule at most, one for each raid on its HQ or wheeled extension; hits closer together in seconds are one raid
 const DANGER_R = 50; // metres from an enemy gun seen lately within which it places nothing
 const DANGER_FOR = 8; // seconds such an enemy counts after it left sight
 
@@ -56,28 +58,28 @@ export function baseRules(match, side, { now, state, placing, calm, hurtAt, canT
 /** The kind the side builds next, or null. */
 function wanted(match, side, now, state) {
   const has = (kind) => capCount(match.structures, side, kind) > 0;
-  // Issue #271: with a loadout only the buildings that make one of its units; when the Workshop makes no fighting unit of it (only the
-  // scout, or nothing), the Tank Works comes first and at once.
-  const loadout = match.loadouts?.[side] ?? null, ws = makesAt(loadout, 'workshop'), tw = makesAt(loadout, 'tankWorks');
+  // Issue #271: with a loadout only the buildings that make one of its units; when the wheeled extension makes no fighting unit of it (only the
+  // scout, or nothing), the tracked extension comes first and at once.
+  const loadout = match.loadouts?.[side] ?? null, ws = makesAt(loadout, 'extWheeled'), tw = makesAt(loadout, 'extTracked');
   const power = powerOf(match.structures.filter((s) => s.side === side), { promised: true }).nets[0], short = !power || power.made - power.used < RULES.power.use; // a rising Plant counts
   const plant = () => 'plant';
-  if (tw && !has('tankWorks') && !fightsAt(loadout, 'workshop')) return short ? plant() : 'tankWorks';
-  if (ws && !has('workshop') && (state.armed || fightsAt(loadout, 'workshop'))) return short ? plant() : 'workshop'; // only the scout there: once it has a fighting unit
-  if (tw && !has('tankWorks')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'workshop') ? (short ? plant() : 'tankWorks') : null;
+  if (tw && !has('extTracked') && !fightsAt(loadout, 'extWheeled')) return short ? plant() : 'extTracked';
+  if (ws && !has('extWheeled') && (state.armed || fightsAt(loadout, 'extWheeled'))) return short ? plant() : 'extWheeled'; // only the scout there: once it has a fighting unit
+  if (tw && !has('extTracked')) return (state.armed || now >= TANK_WORKS_AT) && finishedOf(match, side, 'extWheeled') ? (short ? plant() : 'extTracked') : null;
   if (short) return plant();
   const turrets = capCount(match.structures, side, 'gunTurret');
   return turrets < Math.min(TURRETS_MAX, state.raids) ? 'gunTurret' : null;
 }
 
-/** Issue #271: whether `loadout` (null: every unit) has a fighting unit made at `building` from its first level: not the scout (as `armed`), not one that needs level 2. */
-const fightsAt = (loadout, building) => !loadout || loadout.some((k) => KINDS[k].buyAt === building && k !== 'buggy' && (KINDS[k].needLevel ?? 1) < 2);
-/** Issue #271: the Tank Works is the only building that makes a fighting unit of the side's loadout: it cannot do without it. */
-const onlyMaker = (match, side, kind) => { const l = match.loadouts?.[side] ?? null; return kind === 'tankWorks' && !!l && !fightsAt(l, 'workshop') && makesAt(l, 'tankWorks'); };
+/** Issue #271: whether `loadout` (null: every unit) has a fighting unit made at `building` : not the scout (as `armed`). */
+const fightsAt = (loadout, building) => !loadout || loadout.some((k) => KINDS[k].buyAt === building && k !== 'buggy');
+/** Issue #271: the tracked extension is the only building that makes a fighting unit of the side's loadout: it cannot do without it. */
+const onlyMaker = (match, side, kind) => { const l = match.loadouts?.[side] ?? null; return kind === 'extTracked' && !!l && !fightsAt(l, 'extWheeled') && makesAt(l, 'extTracked'); };
 
 /** The money kept back for `kind`, wanted since `state.since` (see the header); `calm`: no enemy near its base lately. */
 function saved(match, side, kind, state, now, calm) {
   const { cost } = placeTerms(match, side, kind);
-  if (kind === 'workshop' || state.had.has(kind) && kind !== 'gunTurret' || onlyMaker(match, side, kind)) return cost;
+  if (kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret' || onlyMaker(match, side, kind)) return cost;
   if (!calm) { state.since = Math.max(state.since, now - (state.kept / Math.max(1, incomeAt(now) * SAVE_SHARE))); return 0; } // units first; what was saved counts again after it
   return state.kept = Math.min(cost, Math.round((now - state.since) * incomeAt(now) * SAVE_SHARE));
 }

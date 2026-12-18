@@ -29,12 +29,11 @@ export const MODEL_KINDS = ['light', 'heavy', 'salvage', 'buggy'];
 /** The kind each buy action buys (buy_<kind>, buy_scorpion: the Scorpion, story 01, and buy_mortar: the Beetle, issue #139, buy_lynx: the Lynx, issue #140). */
 export const BUY_KIND = { ...Object.fromEntries(MODEL_KINDS.map((k) => [`buy_${k}`, k])), buy_scorpion: 'artillery', buy_mortar: 'mortar', buy_lynx: 'lynx' };
 export const ARTY_MAX = KINDS.artillery.max; // Scorpions alive or queued at most (kinds.js max: the sim refuses more; a mask)
-export const UPGRADE_FROM = 240; // seconds into the match: the earliest Workshop upgrade (story 06: from minute 4; a mask)
 export const MACRO_EVERY = 1.5; // seconds between two macro decisions
 export const BUGGY_MAX = 2; // scouts alive at most (a mask)
 export const THREAT_FOR = 20; // seconds an enemy seen near the HQ counts as a threat (observation window)
 export const RECENT = 60; // seconds of the 'recent' windows (HQ hit, Bison seen)
-export const SAVE_HOLD = 120; // seconds after losing its Workshop that count as 'lost lately'
+export const SAVE_HOLD = 120; // seconds after losing its wheeled extension that count as 'lost lately'
 export const DEFEND_FOR = 15; // seconds the fighting units answer a hit on the base (defend_base)
 export const SPARE = 50000; // money the `spare_*` inputs keep back (50K; issue #32: money x1000)
 export const PHASES = [20, 60, 240, 300]; // seconds into the match: the phase inputs
@@ -46,7 +45,7 @@ export const COUNT_SCALE = 10; // unit counts are divided by this (fixed, not RU
 const clamp = (v) => (v > 1 ? 1 : v < 0 || !(v === v) ? 0 : v);
 const recent = (now, at, win) => clamp(1 - (now - at) / win); // 1 just now, 0 after `win` seconds (or never)
 const STRUCT = () => RULES.structure;
-/** The match time of the last hit on its HQ or Workshop. */
+/** The match time of the last hit on its HQ or wheeled extension. */
 export const lastHit = (f) => Math.max(f.hqHurtAt, f.wsHurtAt);
 
 /** The actions, in output order. */
@@ -75,29 +74,30 @@ const FEATURES = [
   ['combat', 'own gun units taking orders (also pulled back) / COUNT_SCALE', (f) => f.combat / COUNT_SCALE],
   ['army_ratio', 'own gun units health / (own + seen enemy); 0.5 when both are 0', (f) => (f.hp + f.foeHp > 0 ? f.hp / (f.hp + f.foeHp) : 0.5)],
   ['outnumbered', '1 when the enemy has more gun units (seen) than it has', (f) => +(f.foeGuns > f.combat)],
-  ['ws_state', 'own Workshop: 0 none, 0.5 rising, 1 finished', (f) => (!f.ws ? 0 : f.ws.built >= 1 ? 1 : 0.5)],
-  ['ws_level', 'own Workshop level / 2', (f) => (f.ws ? f.ws.level / 2 : 0)],
-  ['ws_upgrading', '1 while the own Workshop is being upgraded', (f) => +!!(f.ws && f.ws.upgrade > 0)],
-  ['ws_lost_long', '1 when its Workshop fell more than SAVE_HOLD s ago and none stands', (f) => +(!f.ws && f.wsHadAt > -Infinity && f.now - f.wsHadAt > SAVE_HOLD)],
-  ['siteless', '1 when the last Workshop placement found no site', (f) => +f.siteless],
+  // Issue #295: the "Workshop" inputs read the wheeled HQ extension; the network was trained on the old game (#298 retrains it). No levels: level 1.
+  ['ws_state', 'own wheeled extension (was: wheeled extension): 0 none, 0.5 rising, 1 finished', (f) => (!f.ws ? 0 : f.ws.built >= 1 ? 1 : 0.5)],
+  ['ws_level', 'own wheeled extension level / 2 (always level 1 since #295)', (f) => (f.ws ? 0.5 : 0)],
+  ['ws_upgrading', 'always 0 (no upgrades since #295)', () => 0],
+  ['ws_lost_long', '1 when its wheeled extension fell more than SAVE_HOLD s ago and none stands', (f) => +(!f.ws && f.wsHadAt > -Infinity && f.now - f.wsHadAt > SAVE_HOLD)],
+  ['siteless', '1 when the last wheeled extension placement found no site', (f) => +f.siteless],
   ['turrets', 'own turrets / TURRET_MAX', (f) => f.turrets / TURRET_MAX],
-  ['enemy_ws_seen', '1 when a standing enemy Workshop was seen', (f) => +f.foeWsSeen],
+  ['enemy_ws_seen', '1 when a standing enemy wheeled extension was seen', (f) => +f.foeWsSeen],
   ['enemy_buildings_seen', 'standing enemy buildings seen (not the HQ) / 5', (f) => f.foeBuildingsSeen / 5],
   ['threat_near_hq', 'enemy seen near the own HQ: 1 just now, 0 after THREAT_FOR s', (f) => recent(f.now, f.threatAt, THREAT_FOR)],
-  ['raider_near', '1 when a seen enemy is within reach of the own HQ or Workshop', (f) => +f.raiderNear],
+  ['raider_near', '1 when a seen enemy is within reach of the own HQ or wheeled extension', (f) => +f.raiderNear],
   ['hq_hit_recent', 'own HQ hit: 1 just now, 0 after RECENT s', (f) => recent(f.now, f.hqHurtAt, RECENT)],
-  ['base_hit_fresh', '1 when the own HQ or Workshop lost health since the previous macro tick', (f) => +(Math.max(f.hqHurtAt, f.wsHurtAt) > f.lastMacroAt)],
+  ['base_hit_fresh', '1 when the own HQ or wheeled extension lost health since the previous macro tick', (f) => +(Math.max(f.hqHurtAt, f.wsHurtAt) > f.lastMacroAt)],
   ['defending', 'defence left / DEFEND_FOR', (f) => (f.defendUntil - f.now) / DEFEND_FOR],
   ['striking', '1 while the strike is on', (f) => +f.striking],
-  ['heavy_seen_recent', 'an enemy Workshop unit (Bison) seen: 1 just now, 0 after RECENT s', (f) => recent(f.now, f.heavySeenAt, RECENT)],
+  ['heavy_seen_recent', 'an enemy wheeled extension unit (Bison) seen: 1 just now, 0 after RECENT s', (f) => recent(f.now, f.heavySeenAt, RECENT)],
   ['ever_salvage', '1 once it has had a salvage tank', (f) => +f.everSalvage],
   ['wrecks', 'salvageable wrecks on the map / 5', (f) => f.wrecks / 5],
   ['buggy_ready', '1 when a lost scout may be replaced', (f) => +(f.now >= f.buggyAt)],
   ['idle_scouts', 'own scouts waiting at home / BUGGY_MAX', (f) => f.idleScouts / BUGGY_MAX],
   ...MODEL_KINDS.map((k) => [`afford_${k}`, `1 when money minus repair owed pays a ${k}`, (f) => +canAfford(f.money - f.owed, k)]),
   ...MODEL_KINDS.map((k) => [`spare_${k}`, `1 when money minus repair owed minus SPARE pays a ${k}`, (f) => +canAfford(f.money - f.owed - SPARE, k)]),
-  ['afford_workshop', '1 when money pays the Workshop', (f) => +(f.money >= STRUCT().workshop.cost)],
-  ['spare_upgrade', '1 when money minus owed minus SPARE pays the upgrade', (f) => +(f.money - f.owed - SPARE >= STRUCT().workshop.upgradeCost)],
+  ['afford_workshop', '1 when money pays the wheeled extension', (f) => +(f.money >= STRUCT().extWheeled.cost)],
+  ['spare_upgrade', 'always 0 (no upgrades since #295)', () => 0],
   ['spare_gun_turret', '1 when money minus owed minus SPARE pays a gun turret', (f) => +(f.money - f.owed - SPARE >= STRUCT().gunTurret.cost)],
   ['spare_rocket_turret', '1 when money minus owed minus SPARE pays a rocket turret', (f) => +(f.money - f.owed - SPARE >= STRUCT().rocketTurret.cost)],
   // Version 2 (story 01): the Scorpion.
@@ -105,9 +105,9 @@ const FEATURES = [
   ['enemy_artillery', 'enemy Scorpions in sight or seen lately / 2', (f) => (f.foe.artillery ?? 0) / 2],
   ['artillery_ready', '1 when an own Scorpion is loaded, idle, safe and has a target in its range', (f) => +(f.artyReady > 0)],
   ['afford_scorpion', '1 when money minus repair owed pays a Scorpion', (f) => +canAfford(f.money - f.owed, 'artillery')],
-  ['spare_upgrade_scorpion', '1 when money minus owed pays the upgrade and a Scorpion', (f) => +(f.money - f.owed >= STRUCT().workshop.upgradeCost + RULES.cost.artillery)],
-  ['spare_rack', '1 when money minus owed minus SPARE pays the Rocket rack', (f) => +(f.money - f.owed - SPARE >= STRUCT().workshop.rackCost)],
-  ['ws_rack', '1 when the own Workshop has the Rocket rack (level 3)', (f) => +!!(f.ws && f.ws.level >= 3)],
+  ['spare_upgrade_scorpion', '1 when money minus owed pays a Scorpion (no upgrade since #295)', (f) => +(f.money - f.owed >= RULES.cost.artillery)],
+  ['spare_rack', 'always 0 (no Rocket rack since #295)', () => 0],
+  ['ws_rack', 'always 0 (no Rocket rack since #295)', () => 0],
   ['threat_recent', 'enemy seen near the own HQ: 1 just now, 0 after RECENT s (story 01: a hit with no raider lately is a volley)', (f) => recent(f.now, f.threatAt, RECENT)],
   ['artillery_group', '1 when the target of a ready Scorpion is a seen group of enemy units (else their HQ or last building)', (f) => +!!f.artyGroup],
   // Version 3 (issue #139): the Beetle.
@@ -144,14 +144,13 @@ export function observe(f, mask = maskOf(f)) {
   return v;
 }
 
-/** The level of the own finished building a kind is bought at, by that building (kinds.js buyAt); 0: none stands. */
-const LEVEL_AT = {
-  hq: (f) => +(f.hqHp > 0),
-  workshop: (f) => (f.ws?.built >= 1 ? f.ws.level : 0),
-  tankWorks: (f) => +!!f.tankWorks,
+/** Whether the own building a kind is bought at stands finished, by that building (kinds.js buyAt). */
+const MADE_AT = {
+  extWheeled: (f) => f.ws?.built >= 1,
+  extTracked: (f) => !!f.tankWorks,
 };
 /** Whether facts `f` show a finished building that makes `kind`. */
-export const canMake = (f, kind) => LEVEL_AT[KINDS[kind].buyAt](f) >= KINDS[kind].needLevel;
+export const canMake = (f, kind) => !!MADE_AT[KINDS[kind].buyAt]?.(f);
 
 /** Which actions are valid now (impossible or a no-op are not): an array of booleans in ACTIONS order. `wait` always is. */
 export function maskOf(f) {
@@ -161,14 +160,12 @@ export function maskOf(f) {
     && !(k === 'buggy' && ((f.own.buggy ?? 0) >= BUGGY_MAX || f.now < f.buggyAt)) // a lost scout is replaced only after the cooldown
     && !(k === 'artillery' && (f.noArtillery || (f.own.artillery ?? 0) >= ARTY_MAX))
     && !(k === 'mortar' && KINDS.mortar.max && (f.mortars ?? f.own.mortar ?? 0) >= KINDS.mortar.max); // kinds.js max (issue #139: the sim refuses more)
-  const w = f.ws, upgradable = !!(w && w.built >= 1 && !(w.upgrade > 0)) && f.now >= f.upgradeAt && f.now >= UPGRADE_FROM;
   const turret = (k) => f.hqHp > 0 && f.turrets < Math.min(TURRET_MAX, RULES.turretCap) && free >= s[k].cost && f.now >= f.placeAt && !f.placing; // 
   return ACTIONS.map((a) => {
     if (a === 'wait') return true;
     if (BUY_KIND[a]) return buy(BUY_KIND[a]) && allows(f.loadout, BUY_KIND[a]); // issue #271: only within its loadout (loadout.js; null: every unit)
-    if (a === 'place_workshop') return madeAt(f, 'workshop') && !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt && !f.placing; // not while a placement is on its way
-    if (a === 'upgrade_workshop') return upgradable && (w.level === 1 ? f.needsLevel2 && madeAt(f, 'workshop', 2) && free >= s.workshop.upgradeCost // level 2: something to buy there
-      : w.level === 2 && (f.own.artillery ?? 0) > 0 && free >= s.workshop.rackCost); // the Rocket rack (story 01): only with a Scorpion to fire it
+    if (a === 'place_workshop') return madeAt(f, 'extWheeled') && !f.ws && f.hqHp > 0 && free >= s.extWheeled.cost && f.now >= f.placeAt && !f.placing; // the wheeled extension (#295); not while a placement is on its way
+    if (a === 'upgrade_workshop') return false; // no building levels since #295
     if (TURRET_OF[a]) return turret(TURRET_OF[a]);
     if (a === 'defend_base') return f.fighting > 0 && f.raiderNear && f.now < lastHit(f) + DEFEND_FOR && f.now >= f.defendUntil; // hit lately, a raider seen, not defending yet
     if (a === 'attack_enemy') return !f.striking && f.fighting >= 2 && f.strikeable;
@@ -180,7 +177,7 @@ export function maskOf(f) {
 
 /** Issue #271: true when the loadout of facts `f` (null: every unit) holds a kind made at `building` from `level` that this bot may buy
  * (not the Scorpion with `artillery: false`), so building or upgrading it buys something. */
-const madeAt = (f, building, level = 1) => makesAt(f.noArtillery && f.loadout ? f.loadout.filter((k) => k !== BUY_KIND.buy_scorpion) : f.loadout, building, level);
+const madeAt = (f, building) => makesAt(f.noArtillery && f.loadout ? f.loadout.filter((k) => k !== BUY_KIND.buy_scorpion) : f.loadout, building);
 
 /** The action drawn from `probs` (ACTIONS order) with `mask` and temperature `temp` (log p / temp, renormalised); `rng` gives the draw. */
 export function sample(probs, mask, temp, rng) {
@@ -195,7 +192,7 @@ export function sample(probs, mask, temp, rng) {
 }
 
 /** The tiny stand-in when the model could not be loaded: strike when it can, else a light, else wait. */
-// With a loadout (facts `f`, issue #271) it buys the first unit of the loadout it can buy now, else places or upgrades the Workshop
+// With a loadout (facts `f`, issue #271) it buys the first unit of the loadout it can buy now, else buys the wheeled extension
 // that unit needs; without one it plays as it always did (a light). `f` defaults to the facts observe() saw `mask` with.
 export function fallbackPolicy(mask, f = FACTS_OF.get(mask) ?? null) {
   if (mask[ACTION.attack_enemy]) return ACTION.attack_enemy;
@@ -203,9 +200,8 @@ export function fallbackPolicy(mask, f = FACTS_OF.get(mask) ?? null) {
   const buyOf = Object.fromEntries(Object.entries(BUY_KIND).map(([a, k]) => [k, ACTION[a]]));
   for (const k of f.loadout) if (buyOf[k] !== undefined && mask[buyOf[k]]) return buyOf[k];
   for (const k of f.loadout) {
-    if (KINDS[k].buyAt !== 'workshop' || buyOf[k] === undefined || (f.noArtillery && k === BUY_KIND.buy_scorpion)) continue;
+    if (KINDS[k].buyAt !== 'extWheeled' || buyOf[k] === undefined || (f.noArtillery && k === BUY_KIND.buy_scorpion)) continue;
     if (mask[ACTION.place_workshop]) return ACTION.place_workshop;
-    if (KINDS[k].needLevel >= 2 && mask[ACTION.upgrade_workshop]) return ACTION.upgrade_workshop;
   }
   return ACTION.wait;
 }

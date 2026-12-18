@@ -3,17 +3,18 @@
 // a tap on an own building that makes units selects it and opens its menu, ui/buy_panel.js and ui/build_mode.js; menu(); the HQ stands
 // from the start (#294) and its menu is the build sheet), placement mode (canPlace on the match itself: no picture grid to keep in step),
 // the outline and its dock (ui/placing.js; [OK] runs orderBuild: the building starts at once and rises by itself; a refusal shows its
-// reason), a tap on an own finished building selects it (a turret: its line in the options bar; the Workshop: its menu with [Upgrade]),
-// enemy buildings are attack targets, the structure view draws what the side knows (own, seen, ruins) with the Workshop's doors, damaged
+// reason), a tap on an own finished building selects it (a turret: its line in the options bar; an HQ extension: its menu), an HQ extension
+// is bought straight from the HQ menu at its fixed spot (extensionSpot, #295), enemy buildings are attack targets, the structure view
+// draws what the side knows (own, seen, ruins) with the doors, damaged
 // buildings smoke. No three.js here: main.js passes the structure view (render/structure_view.js) in, so tests drive it with a stub.
 
-import { canPlace, capCount, capOf, finishedOf, frontDir, hqOf, missingUnlock, orderBuild, orderUpgrade, placeTerms, structureMaxHp } from '../sim/structures.js';
+import { canPlace, capCount, capOf, extensionSpot, finishedOf, frontDir, hqOf, isExtension, missingUnlock, orderBuild, placeTerms, structureMaxHp } from '../sim/structures.js';
 import { buildingTag } from './mule_ui.js';
 import { baseOf } from '../sim/match.js';
 import { createPlacing, orderState } from './placing.js';
 import { createPlaceScreen } from './place_screen.js';
 import { cardStateInto } from './build_mode.js';
-import { optionButtons, structureStatus } from './options_bar.js';
+import { hqStatus, optionButtons, structureStatus } from './options_bar.js';
 import { isLocked, isProducer, levelsInto } from './buy_panel.js';
 import { KINDS } from '../sim/kinds.js';
 import { smokePoints } from './health_bars.js';
@@ -81,6 +82,13 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     pick(kind) {
       if (!playing()) return;
       if (cardStateInto(kind, match().money[side()], liveOfKind(kind), _card, missingOf(kind), costOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
+      if (isExtension(kind)) { // no placement: it goes against the HQ (#295)
+        const at = extensionSpot(hqOf(match(), side()), kind);
+        const r = orderBuild(match(), side(), kind, at.x, at.z, at.dir);
+        cues?.fire(r.ok ? 'move' : 'refused');
+        if (r.ok) wake();
+        return;
+      }
       selStructure = null;
       startAt(kind);
       cues?.fire('button');
@@ -101,13 +109,6 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
     cancel() { leave(); },
     /** A tap at (x, y) at `now` ms that falls on the place of the dock that has just gone is not a tap on the map (true: ignore it). */
     placeSwallow(x, y, now) { return placeScreen.swallows(x, y, now); },
-    /** The options bar's Upgrade: orderUpgrade on the match (story 06). */
-    upgrade() {
-      const r = orderUpgrade(match(), side());
-      cues?.fire(r.ok ? 'button' : 'refused');
-      if (r.ok) wake();
-      return r;
-    },
     /** A locked buy button (story 06; its reason is on the button): the refused cue. True when `kind` was locked. */
     lockedBuy(kind) {
       if (!isLocked(kind, api.levels())) return false;
@@ -142,11 +143,11 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       selUnits.push({ ...sel, building: true, ...(sel.kind === 'airbase' && { hasAir: match().tanks.some((t) => t.hp > 0 && t.base === sel.id && KINDS[t.kind]?.air) }) }); // issue #265: an Airbase with its helicopter sells none
       return structureStatus(sel, sel.build ?? null);
     },
-    /** The open menu's header for the buy panel: {status, options} (the queue or upgrade line; [Upgrade]). */
+    /** The open menu's header for the buy panel: {status, options} (the queue line; the HQ: the power sum and what stopped). */
     menuInto(out) {
       const which = api.menu();
       const s = which && known.find((k) => k.id === selStructure);
-      out.status = s ? structureStatus(s, s.build ?? null) : '';
+      out.status = !s ? '' : s.kind === 'hq' ? hqStatus(match().structures, side()) : structureStatus(s, s.build ?? null);
       out.options = s ? optionButtons([{ ...s, building: true }]) : [];
       return out;
     },
@@ -167,18 +168,18 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       const menu = api.menu();
       buildMode?.update({ trial: !!m.trial, open: menu === 'hq', toolLine: api.line, placing: spot.kind, hint: !spot.touched, money: m.money[s], live: liveOfKind, missing: missingOf, cost: costOf });
     },
-    /** Health bar slots for the known buildings (damaged, building up, upgrading) via `place(s) -> slot | null`. */
+    /** Health bar slots for the known buildings (damaged, building up) via `place(s) -> slot | null`. */
     barsInto(place) {
       for (const k of known) {
         const max = structureMaxHp(k) || k.hp;
         const tag = buildingTag(k, side()); // "No power"
-        if (k.ruin || !(max > 0) || (k.hp >= max && !(k.upgrade > 0 && k.side === side()) && !tag)) continue;
+        if (k.ruin || !(max > 0) || (k.hp >= max && !tag)) continue;
         const it = place(k);
         if (!it) continue;
         it.tag = tag;
         it.fill = Math.max(0, Math.min(1, k.hp / max)); it.tone = k.hp / max < 0.3 ? 'critical' : 'ok';
         it.wide = k.kind === 'hq';
-        it.progress = k.built < 1 ? k.built : k.upgrade > 0 && k.side === side() ? k.upgrade : null;
+        it.progress = k.built < 1 ? k.built : null;
       }
     },
     /** The damage smoke of the known buildings (2 or 3 roof points each, health_bars.js smokePoints) added to `out`, as online. */
