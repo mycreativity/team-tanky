@@ -14,9 +14,19 @@ export function plate({ label, tone = 'steel', size = 'm', icon: mark = null, on
     art(), h('span', { class: 'plate-face' }, mark, h('span', { class: 'plate-words' }, h('span', { class: 'plate-label' }, label), note && h('span', { class: 'plate-note' }, note))));
 }
 
+/** The loadout's tank (#306): a side view with gun, turret, hull, track and road wheels; the wheels and slits are cut out (evenodd). */
+const LOADOUT_TANK = '<svg width="44" height="26" viewBox="0 0 44 26" fill="currentColor"><path fill-rule="evenodd" d="'
+  + 'M24 6.2h18v2.2H24z' // the gun
+  + 'M13 4.5L15.5 2h8L26 5v4.8H13z M17 4h4.5v1.2H17z' // the turret, its hatch slit
+  + 'M9 2.6h1v2.4H9z' // the antenna
+  + 'M4 11h34l3 3.6H1.5z' // the hull
+  + 'M3.5 15.8h36a4.6 4.6 0 0 1 0 9.2h-36a4.6 4.6 0 0 1 0-9.2z' // the track
+  + 'M3.6 18.1a2.3 2.3 0 1 0 0.01 0z M10.2 18.1a2.3 2.3 0 1 0 0.01 0z M16.8 18.1a2.3 2.3 0 1 0 0.01 0z M23.4 18.1a2.3 2.3 0 1 0 0.01 0z M30 18.1a2.3 2.3 0 1 0 0.01 0z M36.6 18.1a2.3 2.3 0 1 0 0.01 0z' // road wheels
+  + '"/></svg>';
+
 /** The loadout button: bare dark steel, a tank over the word. */
 export const loadoutPlate = ({ onTap, disabled, state, badge: isNew = false } = {}) => {
-  const b = plate({ label: 'Loadout', tone: 'gunmetal', size: 's', icon: h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon('unit', 34) }), onTap, disabled, state });
+  const b = plate({ label: 'Loadout', tone: 'gunmetal', size: 's', icon: h('span', { class: 'j-icon j-icon-loadout', 'aria-hidden': 'true', html: LOADOUT_TANK }), onTap, disabled, state });
   if (isNew) b.append(badge());
   return b;
 };

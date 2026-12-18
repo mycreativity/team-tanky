@@ -60,9 +60,7 @@
 .plate-l .plate-face { gap: 18px; padding-top: 4px; } /* measured against J03a: the words sit 2 px lower than the plate's middle */
 .plate-note { display: block; margin-top: 2px; font-size: var(--text-xs); line-height: 1.1; }
 .plate-yellow .plate-face { color: var(--j-ink); text-shadow: var(--j-words-yellow); }
-.plate-gunmetal .plate-face { flex-direction: column; gap: 7px; padding: 3px 0 0; }
-.plate-gunmetal .j-icon { height: 16px; align-items: center; } /* the tank fills the middle of its 34 px square */
-.plate-gunmetal .j-icon svg { margin: -9px 0; }
+.plate-gunmetal .plate-face { flex-direction: column; justify-content: center; gap: 6px; padding: 0; }
 
 :is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled, .is-off) :is(.plate-art, .j-icon) { filter: brightness(0.78); }
 :is(.plate, .profile-plate):is(:active, .is-pressed):not(:disabled, .is-off) .plate-face { translate: 0 1.5px; }

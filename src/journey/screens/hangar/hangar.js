@@ -65,7 +65,7 @@ export default {
     function make(v, state) {
       mode = 'player';
       parts.figure = h('img', { class: 'hangar-figure', alt: '' });
-      parts.look = plate({ label: 'Change look', icon: glyph('brush', 20), onTap: () => go('look') });
+      parts.look = plate({ label: 'Change look', size: 's', icon: glyph('brush', 20), onTap: () => go('look') });
       parts.loadout = loadoutPlate({ onTap: () => go('loadout') });
       parts.bay = battleBay({ onTap: () => go('battle') });
       parts.battle = parts.bay.querySelector('.plate');
