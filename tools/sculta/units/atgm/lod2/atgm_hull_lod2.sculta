@@ -13,7 +13,9 @@ p5_screen = box(0.02, 1.26, 0.36) | rot(0, -22, 0) | move(0.91, 0, 1.46) | mat("
 p5_side_glass = [box(0.5, 0.02, 0.28, at=(0.12, s * 0.775, 1.47)) | rot(s * -6, 0, 0) for s in [1, -1]] | mat("p5_glass", color=(0.12, 0.15, 0.17))
 p0_hatch = cyl(0.3, 0.07, segs=8, at=(-0.12, -0.26, 1.83)) | mat("p0_army2", color=(0.35, 0.39, 0.29))
 p5_aerial = cone(0.025, 0.006, 1.12, segs=3, at=(0.52, -0.56, 2.36)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
-p6_bonnet_plate = box(0.2, 0.3, 0.03) | rot(0, 6.9, 0) | move(1.62, -0.46, 1.15) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p6_bonnet_plate = box(0.32, 0.36, 0.03) | rot(0, 6.9, 0) | move(1.62, -0.47, 1.15) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+# the player's colour on each side of the cab, in front of the door
+p6_side_plates = [box(0.34, 0.03, 0.26) | rot(s * 10.5, 0, 0) | move(0.62, s * 0.807, 1.342) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
 p0_mirrors = [box(0.08, 0.2, 0.18, at=(0.86, s * 0.89, 1.36)) for s in [1, -1]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
 p5_bumper = box(0.14, 1.66, 0.18, at=(2.36, 0, 0.56)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_lamps = [box(0.1, 0.24, 0.16, at=(2.27, s * 0.6, 0.98)) for s in [1, -1]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))

@@ -267,6 +267,10 @@ def _tread(x, y, texel):
 
 paint_mask.MARKS[KIND] = _marks
 paint_mask.WEAR[KIND] = (0.055, 0.6)
+# the camo's seed, picked as paint_mask.CAMO's comment says (a search over seeds 1-160, area-weighted on the painted faces that get texels, all
+# three levels): 5 gives about 48 / 27 / 24 % near, 47 / 29 / 24 medium and 44 / 32 / 24 far. The entry there kept the heavy's 71, which left the
+# third tone on 13-15 % (#262). paint_mask.CAMO["tank_atgm"] carries it.
+assert paint_mask.CAMO[KIND]["seed"] == 5  # set in paint_mask.CAMO itself
 
 
 # ---------------------------------------------------------------------------
@@ -311,9 +315,20 @@ def unseen(geo, lod):
         a, b, c = (geo.v[k] for k in f)
         thin = (b - a).cross(c - a).length / max((b - a).length, (c - b).length, (a - c).length) < {0: 0.02, 1: 0.045, 2: 0.17, 3: 0.3}[lod]
         dim = sum(sum(geo.colours[3 * i + k]) for k in range(3)) / 9.0 < 0.56 and part != 7  # deep in the occlusion: between the wheels, behind the cab
-        if thin or dim or (part != 2 and n.z < -0.45):
+        under = part != 2 and n.z < -0.45
+        if (thin or dim or under and (a.z + b.z + c.z) / 3.0 > 0.9) and not _plain(a, b, c):
+            continue  # it shows the second or third tone: a skipped face would be base paint there, unlike the other levels
+        if thin or dim or under:
             skip.add(i)
     geo.mask_skip = skip
+
+
+def _plain(a, b, c):
+    """True when the face (corners a, b, c) lies in the base camo zone throughout (corners, middle, edge midpoints): skipped, it looks the same
+    as painted. The levels differ in which faces are thin or dim, so only such faces may go without texels, or lod2 and lod3 show base paint
+    where lod1 shows a band (#262)."""
+    m = (a + b + c) / 3.0
+    return all(paint_mask.camo_zone(p, KIND) == 0 for p in (a, b, c, m, (a + b) / 2, (b + c) / 2, (c + a) / 2))
 
 
 def built(lod):
