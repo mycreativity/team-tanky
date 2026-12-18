@@ -235,10 +235,11 @@ import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visible
  * upgradeMule order and its refusal) and the Mantis's intercepts (shell index 12 `aa`, its rockets in the route, the intercept event).
  * 20 (#179, #180): the Heron and the Rhino (kinds `howitzer` and `breaker`); a page of 18 or 19 has no KINDS or RULES for them and breaks on
  * their units.
- * 21 (#262): the Viper, a new kind `atgm` (track code 12, the damage row `missile`); its set-up rides on the tank tuple's deploy and unfold,
- * which every kind already sends. A page of 20 has no KINDS or RULES for it and breaks on its units.
+ * 21 is the journey's #283 (on main first).
+ * 22 (#262): the Viper, a new kind `atgm` (track code 12, the damage row `missile`); its set-up rides on the tank tuple's deploy and unfold,
+ * which every kind already sends. A page of 21 has no KINDS or RULES for it and breaks on its units.
  */
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
