@@ -33,12 +33,13 @@
 //   {type: 'search', state: 'searching'|'busy'|'stopped', elapsed, place?}   `place` in the line while 'busy', 1 is first. 'stopped' without
 //                                         a search.stop: another device took it over, or the server goes down
 //   {type: 'found', battle, level, side, me: Person, foe: Person}             may come twice (after a break): the same `battle`. A new
+//                                         `looks` (#279, optional): by side, as the battle's full state has them (#275, after the clash rule).
 //                                         connection in found or countdown gets it (and `countdown`, `ms` what is left) after its welcome
 //   {type: 'countdown', battle, ms}
 //   {type: 'result', ...Result}                                              to every connection of the player
 //   A room also sends the battle's own welcome (state 'playing' | 'ended', no `token`), full, snap and refused of protocol.js. The match id
 //   in `full` is the battle's id, so a hello with `resume.match` = `battle` goes straight back into it.
-// Person {name, rank, sticker, camo}   Running {id, level, side, foe: Person, elapsed}
+// Person {name, rank, sticker, camo}   Running {id, level, side, foe: Person, looks?, elapsed}
 // Result {id, outcome: 'win'|'loss'|'draw', reason: 'buildings'|'time'|'left'|'server', seconds, me: Numbers, foe: Person & Numbers, rewards? (#270)}
 //        'left' with a win: the other one gave up. 'left' with a loss: gave up, or away 2 minutes when the battle had to make room. 'server' is always a 'draw': the server went down for an update, nobody lost.
 // Numbers {damage, destroyed, lost, shots, hits, buildingsLost: [kind]}   `damage`: health taken off enemy units and buildings

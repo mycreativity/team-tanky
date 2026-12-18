@@ -9,18 +9,25 @@
 //                                  and the level is there: a slow page holds nobody up, the server starts after LEVEL_GRACE anyway.
 //         'rejoin'                 battle.back after J03f: J07 while the level loads (the first battle of the page), then the battle.
 //         'battle'                 store.battle is 'running'. A connection that stays away LOST_MS, or the button of J08j (away()),
-//                                  goes to the hangar; the battle runs on and J03f takes it up again.
+//                                  goes to the hangar; the battle runs on and J03f takes it up again. Lost while J07 shows: J08j too
+//                                  (ui.lost), with the same rules: back by itself, or the hangar after LIMIT_MS or its button (away()).
 //         'over'                   the result: AFTER_RESULT_MS on the battle's own end, then the hangar (#281 puts its result there).
+//
+// A reload that stays (a new version, another preset: mark() just before it) during found, rejoin or a battle goes straight back to the
+// battle after the reload, without J03f: sessionStorage BACK_KEY holds {id, at} for BACK_MS (the plan: `sessionStorage['tanky.back']`).
+// Closing the app ends the session, so it opens on J03f, as the design says.
 //
 // A late answer, a late `found` or a level that finishes loading after the player has gone elsewhere changes nothing (`token`).
 // Nothing here knows whether the opponent is a person or the computer, and nothing may (#269): one path for both.
 //
 // host: {built, start() -> Promise, warm?(), enter(), park(), preload?(), progress() -> 0..1}
 // ui:   {search() -> Promise<'cancel' | null>, closeSearch(), horn(), versus(battle), home(), running(battle) -> Promise<'back' | 'giveup' | null>,
-//        closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean}
+//        closeRunning(), giveUp() -> Promise<boolean>, say(what), inHangar() -> boolean, lost?(on) (J08j over J07: on while the connection is away)}
 
 export const AFTER_RESULT_MS = 3000; // provisional until #281: the battle's end stays this long before the hangar
 export const LOST_MS = 60000; // #280 (J08j): a connection that stays away this long in a battle leads to the hangar; the battle goes on
+export const BACK_KEY = 'tanky.back'; // sessionStorage: {id, at} of the battle a reload left
+export const BACK_MS = 120000; // older than this, the mark counts for nothing: J03f asks
 export const HORN_MS = 900; // found: the horn, then J06 fades into J07 (the plan's decision 5: no doors)
 
 /** The Person of the player itself, as `found` has it for both. */
@@ -30,6 +37,7 @@ export function createTrip({
   store, link, host, ui, now = () => performance.now(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
   afterResultMs = AFTER_RESULT_MS, lostMs = LOST_MS, hornMs = HORN_MS,
+  session = null, wall = () => Date.now(), // sessionStorage (null: none, private mode) and a clock that goes on over a reload
 }) {
   let phase = 'hangar';
   let b = null; // {id, me, foe, side, level}: the battle this page goes to, or is in
@@ -44,7 +52,7 @@ export function createTrip({
   const offs = [];
 
   const clear = (t) => { if (t !== null) cancel(t); return null; };
-  const battleOf = (m) => ({ id: m.battle ?? m.id, me: m.me, foe: m.foe, side: m.side, level: m.level });
+  const battleOf = (m) => ({ id: m.battle ?? m.id, me: m.me, foe: m.foe, side: m.side, level: m.level, looks: m.looks });
 
   // --- searching ---
 
@@ -90,6 +98,7 @@ export function createTrip({
     phase = 'hangar';
     b = null;
     store.set({ search: null, battle: null });
+    ui.lost?.(false);
     if (was === 'searching' || !shown) ui.closeSearch(); else ui.home();
     shown = false;
   }
@@ -106,6 +115,7 @@ export function createTrip({
       if (token !== mine) return;
       shown = true; // first: J07 takes J06's place, which then answers null
       ui.versus(b);
+      loading();
       load(mine);
     };
     if (fromSearch) { ui.horn(); later(show, hornMs); } else show();
@@ -130,9 +140,13 @@ export function createTrip({
     });
   }
 
+  /** J08j over J07 while the connection is away (the battle's own J08j takes over once it is on screen). */
+  const loading = () => ui.lost?.(shown && (phase === 'found' || phase === 'rejoin') && store.get().conn !== 'online');
+
   function enterIfReady() {
     if (!loaded || !playing || (phase !== 'found' && phase !== 'rejoin')) return;
     phase = 'battle';
+    ui.lost?.(false);
     const was = store.get().battle, same = was?.id === b.id;
     store.set({ battle: { ...b, ...(same ? was : null), phase: 'running', ...(same && was.elapsed !== undefined ? null : { elapsed: 0, at: now() }) } });
     host.enter();
@@ -154,17 +168,34 @@ export function createTrip({
     b = null;
     phase = 'hangar';
     shown = false;
+    ui.lost?.(false);
     host.park();
     ui.home();
     check();
   }
 
-  /** J08j: the connection stayed away LOST_MS, or its button. The battle runs on; J03f takes it up again. */
+  /** J08j: the connection stayed away LOST_MS, or its button; in a battle, or over J07. The battle runs on (the server starts it after
+   *  LEVEL_GRACE without this page); J03f takes it up again, or `found` brings J07 back when it has not started yet. */
   function away() {
-    if (phase !== 'battle') return;
+    if (phase !== 'battle' && !(shown && (phase === 'found' || phase === 'rejoin'))) return;
     lostTimer = clear(lostTimer);
     link.leaveBattle();
     home();
+  }
+
+  // --- a reload that stays ---
+
+  /** Just before a reload that stays: after it the page goes straight back into this battle. */
+  function mark() {
+    if (!b || (phase !== 'found' && phase !== 'rejoin' && phase !== 'battle')) return;
+    try { session?.setItem(BACK_KEY, JSON.stringify({ id: b.id, at: wall() })); } catch { /* full or blocked: J03f asks */ }
+  }
+
+  /** Whether a reload left battle `id` just now; the mark is used up either way. */
+  function marked(id) {
+    let m = null;
+    try { m = JSON.parse(session?.getItem(BACK_KEY) ?? 'null'); session?.removeItem(BACK_KEY); } catch { return false; }
+    return !!m && m.id === id && wall() - m.at >= 0 && wall() - m.at < BACK_MS;
   }
 
   // --- J03f ---
@@ -174,6 +205,7 @@ export function createTrip({
     if (asking === 'question') return;
     if (asking !== null && (bt?.id !== asking || phase !== 'hangar')) { asking = null; ui.closeRunning(); }
     if (asking !== null || phase !== 'hangar' || s.conn !== 'online' || bt?.phase !== 'running' || link.battle || quietFor === bt.id || !ui.inHangar()) return;
+    if (marked(bt.id)) { rejoin(bt); return; } // a reload that stays: straight back, no question
     const id = asking = bt.id;
     ui.running(bt).then(async (answer) => {
       if (asking !== id) return; // closed from here
@@ -196,7 +228,7 @@ export function createTrip({
     const mine = ++token;
     phase = 'rejoin';
     loaded = playing = shown = false;
-    b = { id: bt.id, me: personOf(store.get().player), foe: bt.foe, side: bt.side, level: bt.level };
+    b = { id: bt.id, me: personOf(store.get().player), foe: bt.foe, side: bt.side, level: bt.level, looks: bt.looks };
     link.ask('battle.back', { battle: bt.id }).then((a) => {
       if (token !== mine) return;
       if (!a.ok) {
@@ -208,7 +240,7 @@ export function createTrip({
         check();
         return;
       }
-      if (!host.built) { shown = true; ui.versus(b); } // the first battle of this page: J07 while it loads
+      if (!host.built) { shown = true; ui.versus(b); loading(); } // the first battle of this page: J07 while it loads
       load(mine);
     });
   }
@@ -250,6 +282,7 @@ export function createTrip({
     check();
   }));
   offs.push(store.on((s) => s.conn, (conn) => {
+    if (phase === 'found' || phase === 'rejoin') { loading(); return; }
     if (phase !== 'battle') return;
     if (conn === 'online') lostTimer = clear(lostTimer);
     else lostTimer ??= later(() => { lostTimer = null; away(); }, lostMs);
@@ -258,7 +291,7 @@ export function createTrip({
 
   // A page that opens in found or countdown (a reload in J07): the store has it from the `found` after the welcome.
   const was = store.get().battle;
-  if (was && was.phase !== 'running') follow(was, false);
+  if (was && was.phase !== 'running') { marked(null); follow(was, false); } // the mark is used up: that battle is back
   else check(); // a page that opens while its battle runs: the welcome came before this
 
   return {
@@ -266,7 +299,7 @@ export function createTrip({
     get battle() { return b; },
     /** J07's bar: the real loading of the battle, full once it is there. */
     progress: () => (loaded ? 1 : host.built ? 0.99 : host.progress()),
-    search, stop, away, check,
+    search, stop, away, check, mark,
     off() { for (const off of offs.splice(0)) off(); lostTimer = clear(lostTimer); overTimer = clear(overTimer); },
   };
 }

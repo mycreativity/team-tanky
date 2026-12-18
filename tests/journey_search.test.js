@@ -6,6 +6,7 @@ import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { view as searchView, clock, battleLine } from '../src/journey/screens/search/model.js';
 import { view as versusView, tipOf, countOf } from '../src/journey/screens/versus/model.js';
 import { runningText, leftOf } from '../src/journey/screens/running/model.js';
+import { stickerOf } from '../src/journey/data/looks.js';
 
 test('J06: the clock, the line of the battle, the place in line, found', () => {
   assert.equal(clock(7), '0:07');
@@ -49,4 +50,19 @@ test('J03f: the opponent and the time to go', () => {
   assert.equal(runningText(b), 'You against Kestrel_77, 6:12 to go. Your units keep fighting.');
   assert.equal(runningText(b, 12), 'You against Kestrel_77, 6:00 to go. Your units keep fighting.');
   assert.equal(leftOf({ elapsed: RULES.matchTime + 5 }), 0);
+});
+
+test('J07: with the battle\'s looks (#275, after the clash rule) the stickers and camos are the battle\'s, by side; without them the people\'s own', () => {
+  const me = { name: 'Marten', rank: 1, sticker: 'anchor', camo: 'woodland' }, foe = { name: 'Kestrel_77', rank: 4, sticker: 'anchor', camo: 'woodland' };
+  const looks = [{ sticker: 'skull', camo: 'desert' }, { sticker: 'anchor', camo: 'snow', mark: true }];
+  const one = versusView({ battle: { id: 'b', me, foe, side: 1, looks } });
+  const file = (id) => `assets/ui/journey/${stickerOf(id).file}`;
+  assert.notEqual(file('anchor'), file('skull'));
+  assert.equal(one.me.sticker, file('anchor'));
+  assert.equal(one.me.camo, 'snow', 'side 1: the changed camo, as in the battle');
+  assert.equal(one.foe.sticker, file('skull'), 'the battle\'s sticker, not the person\'s own');
+  assert.equal(one.foe.camo, 'desert');
+  const own = versusView({ battle: { id: 'b', me, foe, side: 0 } });
+  assert.equal(own.me.camo, 'woodland');
+  assert.equal(own.foe.sticker, file('anchor'));
 });

@@ -1,7 +1,7 @@
 // The way from the hangar into a battle and back (#279, src/journey/trip.js), with a made-up link, battle and screens on a clock of its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTrip, AFTER_RESULT_MS, LOST_MS, HORN_MS } from '../src/journey/trip.js';
+import { createTrip, AFTER_RESULT_MS, LOST_MS, HORN_MS, BACK_KEY, BACK_MS } from '../src/journey/trip.js';
 import { createStore, followLink } from '../src/journey/store.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { ROOKIE } from '../src/journey/debug/states.js';
@@ -10,7 +10,10 @@ const ME = { name: 'Marten', rank: 1, sticker: 'anchor', camo: 'woodland' }, FOE
 const found = (id = 'b1') => ({ battle: id, level: 'valley_01', side: 0, me: ME, foe: FOE });
 const tick = () => new Promise((r) => setImmediate(r));
 
-function setup({ built = false, answers = {}, battle = null, startFails = false } = {}) {
+/** A sessionStorage stand-in. */
+const memory = (items = {}) => ({ items, getItem: (k) => items[k] ?? null, setItem: (k, v) => { items[k] = String(v); }, removeItem: (k) => { delete items[k]; } });
+
+function setup({ built = false, answers = {}, battle = null, startFails = false, session = null, wall = () => 1e12 } = {}) {
   const log = [], timers = new Map();
   let t = 0, id = 0;
   const link = createFakeLink(answers);
@@ -38,9 +41,11 @@ function setup({ built = false, answers = {}, battle = null, startFails = false 
     giveUp: () => { log.push('question'); return new Promise((r) => { dialogs.giveUp = r; }); },
     say: (what) => log.push(`say ${what}`),
     inHangar: () => route === 'hangar',
+    lost: (on) => { if (on !== lostOn) log.push(on ? 'J08j' : 'J08j closed'); lostOn = on; },
   };
+  let lostOn = false;
   const trip = createTrip({
-    store, link, host, ui, now: () => t, hornMs: HORN_MS,
+    store, link, host, ui, now: () => t, hornMs: HORN_MS, session, wall,
     setTimeout: (fn, ms) => { timers.set(++id, { fn, at: t + ms }); return id; }, clearTimeout: (n) => timers.delete(n),
   });
   const answer = (name, value) => { const r = dialogs[name]; dialogs[name] = null; route = 'hangar'; r(value); };
@@ -297,4 +302,74 @@ test('J03f does not come back over its own give-up question, whatever the router
   w.trip.check(); w.store.set({ conn: 'offline' }); w.store.set({ conn: 'online' });
   assert.equal(w.log.filter((l) => l === 'J03f b9').length, 1);
   assert.ok(w.log.includes('question'));
+});
+
+test('a reload that stays (a new version) in a battle: straight back after it, no J03f; the mark is used up', async () => {
+  const session = memory();
+  const w = setup({ built: true, session });
+  w.trip.search();
+  w.link.say('found', found('b5')); w.pass(HORN_MS); await tick(); await tick();
+  w.link.say('room', { state: 'playing' });
+  assert.equal(w.trip.phase, 'battle');
+  w.trip.mark(); // app.js, just before location.reload()
+  assert.equal(JSON.parse(session.items[BACK_KEY]).id, 'b5');
+  // the new page
+  const v = setup({ built: false, session, battle: { id: 'b5', level: 'valley_01', side: 0, foe: FOE, elapsed: 30, phase: 'running' } });
+  assert.ok(!v.log.some((l) => l.startsWith('J03f')), 'no question');
+  assert.deepEqual(v.link.asked.at(-1), { do: 'battle.back', args: { battle: 'b5' } });
+  assert.equal(session.items[BACK_KEY], undefined, 'used up');
+  await tick();
+  assert.ok(v.log.includes('J07 Kestrel_77'), 'J07 while the level loads, as after J03f');
+});
+
+test('the mark counts only for the same battle and for BACK_MS; closing the app (no mark) gives J03f', () => {
+  const running = { id: 'b5', level: 'valley_01', side: 0, foe: FOE, elapsed: 30, phase: 'running' };
+  const old = setup({ built: true, session: memory({ [BACK_KEY]: JSON.stringify({ id: 'b5', at: 1e12 - BACK_MS }) }), battle: running });
+  assert.ok(old.log.includes('J03f b5'), 'too old');
+  const other = setup({ built: true, session: memory({ [BACK_KEY]: JSON.stringify({ id: 'b4', at: 1e12 }) }), battle: running });
+  assert.ok(other.log.includes('J03f b5'), 'another battle');
+  const none = setup({ built: true, session: memory(), battle: running });
+  assert.ok(none.log.includes('J03f b5'));
+  const kept = memory();
+  const hangar = setup({ built: true, session: kept });
+  hangar.trip.mark();
+  assert.equal(kept.items[BACK_KEY], undefined, 'nothing to mark in the hangar');
+});
+
+test('the connection lost while J07 shows: J08j over it; back by itself it goes away and the battle comes', async () => {
+  const w = setup();
+  w.trip.search();
+  w.link.say('found', found()); w.pass(HORN_MS);
+  w.store.set({ conn: 'offline' });
+  assert.ok(w.log.includes('J08j'));
+  w.store.set({ conn: 'online' });
+  assert.equal(w.log.at(-1), 'J08j closed');
+  w.finishLoad(); await tick();
+  w.link.say('room', { state: 'playing' });
+  assert.equal(w.trip.phase, 'battle');
+  assert.equal(w.log.filter((l) => l === 'J08j').length, 1);
+});
+
+test('J08j over J07: its button (or its time limit) leads to the hangar; the seat stays, J03f takes it up once the battle runs', async () => {
+  const w = setup();
+  w.trip.search();
+  w.link.say('found', found()); w.pass(HORN_MS);
+  w.store.set({ conn: 'offline' });
+  w.trip.away(); // the button, or LIMIT_MS in ui/lost_connection.js
+  assert.equal(w.trip.phase, 'hangar');
+  assert.ok(w.log.includes('leaveBattle') && w.log.includes('home') && w.log.at(-1) !== 'J08j');
+  assert.ok(w.log.includes('J08j closed'));
+  w.finishLoad(); await tick();
+  assert.ok(!w.asked().includes('battle.ready'), 'a level that finishes later changes nothing');
+  w.link.say('welcome', { state: 'hub', player: ROOKIE, battle: { id: 'b1', level: 'valley_01', side: 0, foe: FOE, elapsed: 4 }, results: [] }); // the server started it after LEVEL_GRACE
+  assert.ok(w.log.includes('J03f b1'));
+});
+
+test('J06 and the hangar know no J08j of their own (the strip says it there)', () => {
+  const w = setup();
+  w.trip.search();
+  w.store.set({ conn: 'offline' });
+  assert.ok(!w.log.includes('J08j'));
+  w.trip.away();
+  assert.equal(w.trip.phase, 'searching', 'away() is only for J07 and the battle');
 });

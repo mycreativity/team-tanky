@@ -1155,6 +1155,7 @@ async function main() {
     reload(next);
   }
   function reload(next) {
+    host?.beforeReload?.(); // the journey (#279): a reload in a battle goes straight back into it
     next.set('view', `${rig.focus.x.toFixed(1)},${rig.focus.z.toFixed(1)},${rig.viewWidth.toFixed(1)}`);
     if (panelOpen) next.set('debug', ''); // the panel stays open across the reload
     location.search = next.toString().replace(/=(?=&|$)/g, '');

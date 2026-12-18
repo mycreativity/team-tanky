@@ -10,6 +10,8 @@ import { followRules } from './rules.js';
 import { createLink } from './link.js';
 import { createTrip } from './trip.js';
 import { playHorn } from './horn.js';
+import { createLostConnection } from '../ui/lost_connection.js';
+import { warmSteel } from '../ui/steel.js';
 import { createActions } from './actions.js';
 import { createRouter } from './router.js';
 import { createView } from './view.js';
@@ -100,6 +102,7 @@ let renewing = false;
 async function renew(outdated) {
   if (renewing) return; // the hangar's socket and the battle's both say it
   renewing = true;
+  trip?.mark(); // a reload that stays: from a battle straight back into it (trip.js BACK_KEY)
   await firstScreen; // the check would call the bundle good
   if (isApp()) { await appReload({ ...updates, outdated }); renewing = false; return; }
   if (!outdated) { location.reload(); return; }
@@ -245,6 +248,7 @@ function makeHost() {
     loading: battleLoading, connect: (opts) => link.connect(opts), // the battle over the hangar's socket: its room's messages only (link.js)
     onRestart: () => renew(false), onOutdated: () => renew(true),
     toHangar: () => trip?.away(), // J08j: the connection stayed away for 60 s, or the button
+    beforeReload: () => trip?.mark(), // another preset or quality in the battle's settings: straight back after the reload
   });
   return host;
 }
@@ -258,6 +262,7 @@ function makeTrip({ root, store, stage, router, toast }) {
   root.querySelector('.j-notes').prepend(fader);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let away = false; // the stage gave the canvas to the battle
+  let lost = null; // J08j over J07 (ui/lost_connection.js, the battle's own rules), made when first needed
   const top = () => router.current?.route;
   const ui = {
     search: () => router.dialog('search'),
@@ -266,6 +271,7 @@ function makeTrip({ root, store, stage, router, toast }) {
     async versus(battle) {
       const calm = calmNow();
       if (!calm) { fader.classList.add('is-on'); await wait(FADE_MS); }
+      warmSteel(); // J08j's pictures, while the connection is there
       await router.replace('versus', { battle, progress: () => trip.progress() });
       stage.suspend(); // J07 covers it: the hangar frees its target and its lod0 models for the battle, and gives the canvas up
       away = true;
@@ -283,6 +289,11 @@ function makeTrip({ root, store, stage, router, toast }) {
     giveUp: () => router.dialog('running', { mode: 'giveup' }).then((yes) => yes === true),
     say: (what) => toast(SAY[what] ?? ERRORS[what] ?? 'That did not work. Try again.'),
     inHangar: () => router.stack.length === 1 && top() === 'hangar',
+    lost(on) {
+      if (!on && !lost) return;
+      lost ??= createLostConnection({ hangar: true, toHangar: () => trip?.away() });
+      lost.set(!on);
+    },
   };
   const battle = {
     get built() { return !!host?.battle; },
@@ -296,7 +307,9 @@ function makeTrip({ root, store, stage, router, toast }) {
     enter() { stage.suspend(); away = true; host.enter(); },
     park() { host?.park(); },
   };
-  return createTrip({ store, link, host: battle, ui });
+  let session = null;
+  try { session = sessionStorage; } catch { /* private mode: J03f after every reload */ }
+  return createTrip({ store, link, host: battle, ui, session });
 }
 
 /** Android browsers: the install guide (#119), as in src/main.js. */

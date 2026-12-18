@@ -26,19 +26,25 @@ export function tipOf(loadout, battle = '', { rules = RULES, kinds = KINDS } = {
   return `${unitName(kind)}: ${how}`;
 }
 
-const side = (p, own) => {
-  const r = rankInfo(p?.rank ?? 1), s = stickerOf(p?.sticker);
-  return { name: p?.name ?? '', rank: r.name, figure: r.figure, portrait: r.portrait, sticker: s ? `assets/ui/journey/${s.file}` : null, own };
+const side = (p, own, look) => {
+  const r = rankInfo(p?.rank ?? 1), s = stickerOf(look?.sticker ?? p?.sticker);
+  return { name: p?.name ?? '', rank: r.name, figure: r.figure, portrait: r.portrait, sticker: s ? `assets/ui/journey/${s.file}` : null, camo: look?.camo ?? p?.camo ?? null, own };
+};
+
+/** The look the battle shows for one side (#275, after the server's clash rule): `battle.looks` by side, when `found` brought them. */
+export const lookOf = (battle, own) => {
+  const k = battle?.side === 0 || battle?.side === 1 ? (own ? battle.side : 1 - battle.side) : null;
+  return k === null ? null : battle?.looks?.[k] ?? null;
 };
 
 /**
- * `battle` {id, me, foe, level}; `count` the seconds of the countdown left (null: none yet, or over). The middle says VS until the countdown,
+ * `battle` {id, me, foe, level, side?, looks?}: with `looks` the stickers (and camos) are the battle's, so J07 and the battle agree; `count` the seconds of the countdown left (null: none yet, or over). The middle says VS until the countdown,
  * then 3, 2, 1.
  */
 export function view({ battle, player = null, count = null }) {
   return {
-    me: side(battle?.me ?? player, true),
-    foe: side(battle?.foe, false),
+    me: side(battle?.me ?? player, true, lookOf(battle, true)),
+    foe: side(battle?.foe, false, lookOf(battle, false)),
     line: battleLine(battle?.level).toUpperCase(),
     middle: count === null || count <= 0 ? 'VS' : String(Math.min(3, count)),
     counting: count !== null && count > 0,

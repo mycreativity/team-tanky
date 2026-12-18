@@ -1,7 +1,7 @@
 // J07, you against them (#279): over the valley from above, the two figures, names, ranks and stickers, the real loading bar, a tip, and the
 // countdown in the middle. trip.js opens it in place of the hangar (router.replace) and leaves it when the battle takes the screen.
 // params: {battle: {id, me, foe, level}, progress() -> 0..1}; made-up pictures: {still: true, progress: n, count: n}.
-// The sticker is the player's own (#268); #275 decides which look shows when both have the same, and passes it here in `battle`.
+// The stickers are those the battle shows: the server's looks after #275's clash rule, from `found` (model.js lookOf); else the person's own.
 
 import { h, progressBar } from '../../ui/index.js';
 import { view, countOf } from './model.js';
