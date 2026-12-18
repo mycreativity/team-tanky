@@ -24,6 +24,9 @@ export const KINDS = {
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. It does not fell pines.
   lynx:    { class: 'vehicle', armour: 'medium', weapon: 'auto', gun: 'cannon', buyAt: 'tankWorks', needLevel: 1, code: 7, engine: 'heavy', shot: 'light' },
   artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
+  // The Viper (issue #262; src/sim/atgm.js): a small car with guided missiles that hunts heavy armour from an ambush. `ambush`: it sets up when it
+  // stands still (the launcher rises), fires only set up, is hidden while set up (RULES hiddenStealth) and picks only heavy and medium armour by itself.
+  atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'workshop', needLevel: 1, code: 11, engine: 'light', shot: 'missile', ambush: true },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
   // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
   // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
@@ -35,7 +38,9 @@ export const STRUCTURE_SHOTS = { gunTurret: { shot: 'heavy', rate: 1.1 }, rocket
 // The weapon type of the structure kinds that fire (issue #164): the gun turret "Badger" AP, the rocket turret "Hornet" and the HQ's launcher HE.
 export const STRUCTURE_WEAPON = { gunTurret: 'ap', rocketTurret: 'he', hq: 'he' };
 export const ARMOURS = ['light', 'medium', 'heavy', 'building']; // the columns of RULES.damageTable
-export const WEAPONS = ['mg', 'auto', 'ap', 'he']; // its rows
+export const WEAPONS = ['mg', 'auto', 'ap', 'he',
+  'missile', // the Viper's guided missile (issue #262)
+]; // its rows
 /** The weapon type of a unit or structure kind (null: none, the salvage tank and the Workshop). */
 export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;
 /** The armour class of a unit kind; every other kind (the HQ 'hq', the Workshop, the turrets) is a building. */
@@ -49,6 +54,8 @@ export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
 export const isInfantry = (kind) => KINDS[kind]?.class === 'infantry';
 /** True for the Scorpion (story 01): it fires by its own rules (artillery.js: auto-fire, issue #231), not combat.js's. */
 export const isManual = (kind) => KINDS[kind]?.manual === true;
+/** True for the Viper (issue #262): it sets up before it fires and hides while set up (atgm.js). */
+export const isAmbush = (kind) => KINDS[kind]?.ambush === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
@@ -56,7 +63,9 @@ export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 // armour and is heavy here. The Mule has none: it always comes along and is never in a loadout (src/sim/loadout.js). A new kind gets a row
 // in LEVEL_OF (tests/loadout.test.js checks every kind but the Mule has one). Set on the rows below the table, as KINDS[kind].level.
 export const LEVELS = ['light', 'medium', 'heavy'];
-const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy' };
+const LEVEL_OF = { buggy: 'light', mortar: 'light', lynx: 'medium', light: 'medium', heavy: 'heavy', artillery: 'heavy',
+  atgm: 'medium', // the Viper (#262): 120K
+};
 for (const [kind, level] of Object.entries(LEVEL_OF)) if (KINDS[kind]) KINDS[kind].level = level;
 /** The loadout level of a unit kind ('light' | 'medium' | 'heavy'), null for the Mule and every other kind. */
 export const levelOf = (kind) => KINDS[kind]?.level ?? null;

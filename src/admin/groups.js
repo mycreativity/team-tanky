@@ -119,6 +119,23 @@ const MORTAR = {
   uphillK: `How much a slope slows the ${U.mortar}. Higher: it crawls uphill; 0: slopes do not matter.`,
 };
 
+// The Viper (issue #262, src/sim/atgm.js): a missile tank hunter that fires from an ambush.
+const ATGM = {
+  hp: `Health of the ${U.atgm}. Two Bison shells kill it, one does not.`,
+  range: `How far the ${U.atgm}'s missile reaches, in metres. Above a Bison's range (55): it fires first from its hiding place.`,
+  damage: `Health one missile takes off the target, times the missile row of the damage table (a Bison takes all of it, a Jackal 0.5, a building 0.3). Higher: fewer missiles per tank.`,
+  reload: `Seconds between two missiles of a ${U.atgm}. Higher: the enemy has longer to react after the first; lower: a quicker kill.`,
+  shellSpeed: 'How fast the missile flies, in m/s. Lower: longer flights, more time for a Mantis to stop it.',
+  arc: 'How high the missile flies over the straight line, as a share of the distance. Looks and flight time; above 0 a Mantis may stop it.',
+  setupTime: `Seconds the ${U.atgm} must stand still before it can fire: its launcher rises. Higher: it must pick its spot and wait; 0: it can stop, shoot and drive on.`,
+  foldTime: `Seconds the launcher takes to fold before the ${U.atgm} drives off. Higher: it gets away later.`,
+  hiddenStealth: `Set up, an enemy sees the ${U.atgm} only within this share of its own vision (0.4: a Hare at 34 m, a Bison at 22 m). Lower: a better ambush; 1: no hiding.`,
+  revealTime: `Seconds the enemy sees the ${U.atgm} after each missile, wherever it stands. Higher: easier to answer; 0: it stays hidden.`,
+  stealth: `Factor on the enemy's vision for the ${U.atgm} while it drives or sets up (set up: hiddenStealth). 1: seen as any unit.`,
+  muzzleHeight: 'Metres above the ground where its missile leaves: the tubes on the raised arm.',
+  crater: 'Radius in metres of the crater a missed missile digs. Looks only.',
+};
+
 const E = {
   damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.2: 20 % slower near death). Higher: hurt tanks crawl; 0: damage never slows. Only the default: each kind has its own damageSlow, which wins.',
   damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.25: a quarter slower near death). Higher: hurt tanks fire much less; 0: no effect. Only the default: each kind has its own damageReload, which wins.',
@@ -284,7 +301,9 @@ const E = {
 };
 
 // The damage table (issue #164): weapon type x armour class.
-const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket' };
+const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket',
+  missile: 'guided anti-tank missile', // the Viper (#262)
+};
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');
 const ARMOUR_TEXT = { light: 'light armour', medium: 'medium armour', heavy: 'heavy armour', building: 'buildings' };
@@ -292,7 +311,7 @@ const victims = (a) => (a === 'building' ? 'every building' : who((k) => KINDS[k
 for (const w of WEAPONS) for (const a of ARMOURS) E[`damageTable.${w}.${a}`] = `Times the damage a ${WEAPON_TEXT[w]} (${shooters(w)}) does to ${ARMOUR_TEXT[a]} (${victims(a)}), by a hit and by splash. Above 1: strong against it; below 1: weak (shown in the tooltips and How to play).`;
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
-const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY }; // per-kind overrides of the tank lines
+const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY, atgm: ATGM }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
@@ -320,6 +339,9 @@ const AIR = {
 };
 for (const k of Object.keys(RULES.dragonfly)) EXPLAIN[`dragonfly.${k}`] = AIR[k] || TANK[k];
 Object.assign(EXPLAIN, {
+  'cost.atgm': `Price of a ${U.atgm}. Higher: fewer ambushes; lower: a cheap answer to every heavy tank.`,
+  'buildTime.atgm': `Seconds a Workshop needs to build one ${U.atgm}. Higher: slower; lower: faster.`,
+  'vision.atgm': `Metres round a ${U.atgm} that its side can see. Its range (70) is longer: it needs a scout or the target's own approach to fire at full range.`,
   'cost.dragonfly': `Price of a ${U.dragonfly} (trial, sandbox only), bought at a free Airbase. Higher: a dearer strike.`,
   'buildTime.dragonfly': `Seconds an Airbase with power needs to build its ${U.dragonfly}. Higher: it arrives later.`,
   'vision.dragonfly': `Metres round a ${U.dragonfly} that its side sees. Higher: it spots targets sooner.`,

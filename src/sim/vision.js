@@ -8,7 +8,7 @@
 //
 // visibleTo(match, side, x, z, scale)  is the point in the side's vision? side null: always (spectator). `scale` (default 1) multiplies
 //                                    every viewer's radius: a unit's stealth (issue #167)
-// seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo at its kind's stealth (RULES[kind].stealth, stealthOf:
+// seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo at its stealth (RULES[kind].stealth, a set-up Viper's hiddenStealth: stealthOfUnit;
 //                                    within each viewer's radius x stealth), or while it is revealed: RULES[kind].revealTime s after it fires
 //                                    (`revealUntil`: each shot, combat.js fireShell; each Scorpion volley, artillery.js), wherever it is.
 //                                    Every place that asks whether a side sees a unit (snapshots, events, fog memory, bot, auto-fire) asks this
@@ -32,7 +32,7 @@
 // 'destroyed', 'towed', 'dropped', 'crater' or 'soot' in the fog is not told (an own loss is); 'salvaged' stays
 // hidden; 'wreckMoved' follows the wreck's own spot.
 
-import { RULES, stealthOf } from './rules.js';
+import { RULES, stealthOf, stealthOfUnit } from './rules.js';
 import { sampleHeight } from '../world/level.js';
 import { isPieceId } from './power.js';
 import { STRUCTURES, STRUCTURE_ID, footprintSeen } from './structures.js';
@@ -102,7 +102,7 @@ const tankOf = (match, id, byId) => (byId ? byId.get(id) : match.tanks.find((k) 
 export function muzzleSeen(match, side, id, x, z, byId = null) {
   const t = isTankId(id) ? tankOf(match, id, byId) : null;
   if (t && (t.side === side || t.revealUntil > match.time)) return true; // its own, or revealed by firing (#167)
-  return visibleTo(match, side, x, z, t ? stealthOf(t.kind) : 1);
+  return visibleTo(match, side, x, z, t ? stealthOfUnit(t) : 1);
 }
 
 export function shooterHidden(match, side, id, x, z, byId = null) {
@@ -117,7 +117,7 @@ export function shellVisibleTo(match, side, s, byId = null) {
 }
 
 export function seesTank(match, side, tank) {
-  return side !== 0 && side !== 1 || tank.side === side || tank.revealUntil > match.time || visibleTo(match, side, tank.x, tank.z, stealthOf(tank.kind));
+  return side !== 0 && side !== 1 || tank.side === side || tank.revealUntil > match.time || visibleTo(match, side, tank.x, tank.z, stealthOfUnit(tank));
 }
 
 /** A grid for the level of `match`, ready for buildVisionGrid. */
@@ -191,7 +191,7 @@ export function eventVisibleTo(match, side, e) {
       if (isPieceId(e.id)) return e.side === side || visibleTo(match, side, e.x, e.z); // a cable: its owner always knows
       if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
       const t = e.id < STRUCTURE_ID ? match.tanks.find((k) => k.id === e.id) : null; // a hit on a stealthy unit shows only where it would be seen (#167)
-      return visibleTo(match, side, e.x, e.z, t && t.side !== side ? stealthOf(t.kind) : 1);
+      return visibleTo(match, side, e.x, e.z, t && t.side !== side ? stealthOfUnit(t) : 1);
     }
     case 'miss': case 'wreckMoved': return visibleTo(match, side, e.x, e.z);
     case 'deploy': { // the Scorpion unfolds or folds (artillery.js): its side, or where the side sees it (a revealed one too)
@@ -206,7 +206,7 @@ export function eventVisibleTo(match, side, e) {
     case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);
-      return t ? visibleTo(match, side, t.x, t.z, stealthOf(t.kind)) : e.side === undefined; // a tank gone since: unknown, hide it unless sideless
+      return t ? visibleTo(match, side, t.x, t.z, stealthOfUnit(t)) : e.side === undefined; // a tank gone since: unknown, hide it unless sideless
     }
     case 'placed': case 'finished': case 'upgrading': case 'upgraded': { // a placed building: its side, or a side that sees it now (story 14: no news from the fog)
       if (e.side === side) return true;
@@ -221,11 +221,11 @@ export function eventVisibleTo(match, side, e) {
     case 'towed': { // its salvage tank's spot (the fog memory keeps the pile until then)
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);
-      return !!t && visibleTo(match, side, t.x, t.z, stealthOf(t.kind));
+      return !!t && visibleTo(match, side, t.x, t.z, stealthOfUnit(t));
     }
     case 'dropped': { // a load let go: at its salvage tank's stealth (#167), as 'towed' and 'halted'
       const t = isTankId(e.id) ? match.tanks.find((k) => k.id === e.id) : null;
-      return visibleTo(match, side, e.x, e.z, t && t.side !== side ? stealthOf(t.kind) : 1);
+      return visibleTo(match, side, e.x, e.z, t && t.side !== side ? stealthOfUnit(t) : 1);
     }
     case 'crater': case 'soot': return visibleTo(match, side, e.x, e.z); // made in the fog: the fog memory tells of it once seen
     case 'felled': return visibleTo(match, side, e.x, e.z); // a pine felled in the fog (issue #33) would show where a Bison or its shell is: told once its spot is seen (fog memory)

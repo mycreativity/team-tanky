@@ -168,8 +168,9 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
-import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOf, topSpeedOf, pushesAll } from './rules.js';
-import { KINDS, armourOf, isIndirect, isManual, weaponOf } from './kinds.js';
+import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf, pushesAll } from './rules.js';
+import { KINDS, armourOf, isAmbush, isIndirect, isManual, weaponOf } from './kinds.js';
+import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, hqGap, targetOf } from './hq.js';
 import { damagePiece, isPieceId, nearestOnLine, pieceGap, pieceLine, pieceOf } from './power.js';
@@ -489,11 +490,11 @@ export function stepCombat(match) {
   const seesLive = (side, j) => {
     const o = live[j];
     if ((side !== 0 && side !== 1) || o.side === side || o.revealUntil > match.time) return true; // seesTank's own rules (a Scorpion's reveal can start in this loop)
-    if (inView[side][j] === 0) inView[side][j] = visibleTo(match, side, o.x, o.z, stealthOf(o.kind)) ? 1 : -1;
+    if (inView[side][j] === 0) inView[side][j] = visibleTo(match, side, o.x, o.z, stealthOfUnit(o)) ? 1 : -1;
     return inView[side][j] === 1;
   };
   for (let i = 0; i < live.length; i++) {
-    const t = live[i], rule = RULES[t.kind], indirect = isIndirect(t.kind), minRange = rule.minRange ?? 0;
+    const t = live[i], rule = RULES[t.kind], indirect = isIndirect(t.kind), minRange = rule.minRange ?? 0, ambush = isAmbush(t.kind); // ambush: the Viper (issue #262, atgm.js)
     if (isManual(t.kind)) { stepArtillery(match, t); continue; } // the Scorpion: its pod and its volley at an ordered point (artillery.js)
     if (!hasGun(t.kind)) { turnTurret(t, (t.tow ?? t.back) ? Math.atan2((t.tow ?? t.back).z - t.z, (t.tow ?? t.back).x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
     t.reload = Math.max(0, t.reload - SIM_DT);
@@ -511,6 +512,7 @@ export function stepCombat(match) {
       if (d > rangeOver(rule.range, ground[i] - ground[j]) || d < minRange) continue;
       if (!(indirect ? seesLive(t.side, j) : sees(match, t, o))) continue;
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
+      else if (ambush) { const w = AUTO_ARMOUR[armourOf(o.kind)]; if (w && w * 1e4 + d < best) { aim = o; best = w * 1e4 + d; } } // the Viper: heavy, then medium armour only
       else if (d < best) { aim = o; best = d; }
     }
     // An ordered building or piece of cable: in range and in sight it is the target before any tank.
@@ -521,7 +523,7 @@ export function stepCombat(match) {
       if (d <= rangeOver(rule.range, ground[i] - sampleHeight(level, hq.x, hq.z)) && d >= minRange && looks(match, t, hq)) aim = hq;
     }
     // No enemy unit to shoot and no order: the nearest enemy building it has seen (one under construction too) in range and sight.
-    if (!aim && t.target === null) {
+    if (!aim && t.target === null && !ambush) { // (a Viper shoots at a building only on an order)
       let bd = Infinity;
       for (const b of buildings) {
         if (b.side === t.side || b.hp <= 0 || b.ruin || (!indirect && !b.seen[t.side])) continue; // an indirect shooter: looks asks the side's vision now instead
@@ -531,7 +533,7 @@ export function stepCombat(match) {
       }
     } else if (aim && t.pick && !isBuildingId(aim.id) && aim.id !== t.pick.id) { t.pick = null; stopSoon(match.nav, t); } // a unit in range takes priority over a chase
     // Idle and nothing in range: pick the nearest enemy the side sees within the leash (units before buildings, not one given up lately); steerAttacks drives, and brings it back.
-    if (!aim && t.target === null && !t.pick && !t.path && !t.repair && !t.tow && !t.fetch && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0 && !isAir(t.kind)) { // a flying unit chases nothing by itself
+    if (!aim && t.target === null && !t.pick && !t.path && !t.repair && !t.tow && !t.fetch && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0 && !isAir(t.kind) && !ambush) { // a flying unit chases nothing by itself, a Viper keeps its ambush
       const reach = rule.range + RULES.chaseLeash;
       let pick = null, pd = Infinity;
       const n = grid.query(t.x, t.z, reach + GRID_SLACK); // the live tanks that may be within the leash
@@ -560,10 +562,13 @@ export function stepCombat(match) {
       const d = b ? gap(b, t) : Infinity;
       if (b && b.side !== t.side && b.hp > 0 && !b.ruin && !(b.exit && !b.exit.arrived) && d <= rangeOver(rule.range, sampleHeight(level, t.x, t.z) - sampleHeight(level, b.x, b.z)) && d >= minRange && looks(match, t, b)) aim = b;
     }
-    const at = aim ?? ordered;
+    const at = ambush && t.deploy !== 2 ? null : aim ?? ordered; // a Viper's launcher turns only set up; folded it points ahead
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
     if (t.burst && (!aim || aim.id !== t.burst.target)) endBurst(match, t, rule); // the burst's target died or left range or sight (held above)
-    if (aim && t.reload <= EPS && left <= AIM_TOLERANCE) fireShell(match, t, aim);
+    if (aim && t.reload <= EPS && left <= AIM_TOLERANCE && (!ambush || ambushReady(match, t))) {
+      const shell = fireShell(match, t, aim);
+      if (ambush) arm(t, shell); // its missile, on a wire (atgm.js)
+    }
   }
 
   stepDefences(match);
@@ -583,6 +588,7 @@ export function stepCombat(match) {
       addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
       endJobs(match, t, 'dead'); // a Mule's: what was paid and not started comes back (jobs.js)
       dropTow(match, t); // a load in tow goes back among the wrecks (salvage.js)
+      cutWire(match, t); // a Viper's missile in the air misses (atgm.js)
       creditKill(match, by, t); // the last hit's shooter (rank.js, issue #169)
     }
     relabelRegions(match.nav);
@@ -748,8 +754,9 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   const lob = isIndirect(shooter.kind) && rule === RULES[shooter.kind]; // a Beetle's shell (not the HQ launcher's, whose rule is its own)
   const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, buildingShare: rule.buildingShare ?? 1, weapon: weaponOf(shooter.kind), friendly: splashFriendlyOf(shooter.kind), side: shooter.side, fells: rule === RULES[shooter.kind] && shellFells(shooter.kind) }; // fells: its miss may fell a pine (trees.js; decided at the shot: the shooter may be gone when it lands)
   if (lob) shell.lob = true;
+  if (isAmbush(shooter.kind) && rule === RULES[shooter.kind]) shell.missile = true; // a Viper's guided missile (issue #262): drawn with its own trail
   match.shells.push(shell);
-  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
+  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }), ...(shell.missile && { missile: true }) });
   const own = rule === RULES[shooter.kind]; // a tank's own gun
   if (own && isAir(shooter.kind)) shooter.fuel = Math.max(0, shooter.fuel - RULES[shooter.kind].shotFuel); // a rocket costs fuel (issue #265, air.js), not the HQ launcher's or a turret's (their rule is a copy)
   if (own && revealTimeOf(shooter.kind) > 0) shooter.revealUntil = match.time + SIM_DT + revealTimeOf(shooter.kind); // the enemy sees where it fires from (vision.js seesTank)
@@ -882,7 +889,7 @@ export function matchBusy(match) {
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading)) return true;
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.burst || (isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading) || (isAmbush(t.kind) && ambushBusy(match, t))) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion's own fire is manualBusy's

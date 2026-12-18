@@ -65,6 +65,8 @@ export const LIMITS = {
   'dragonfly.rescueTime': POS, 'dragonfly.rescueReach': NONNEG, 'dragonfly.reserve': NONNEG, 'dragonfly.hoverShare': { min: 0.1, max: 1 }, 'dragonfly.separation': NONNEG,
   'cost.dragonfly': POS, 'buildTime.dragonfly': { min: 0.5 }, 'vision.dragonfly': NONNEG,
   'structure.airbase.hp': POS, 'structure.airbase.cost': POS, 'structure.airbase.buildTime': { min: 0.5 }, 'vision.airbase': NONNEG,
+  // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
+  'atgm.arc': { min: 0, max: 1 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },
 };
 

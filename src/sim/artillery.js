@@ -44,7 +44,7 @@
 // The target choice draws nothing.
 // Stats: `volleys` per side when one starts; `artyDamage` (combat.js land(): what its rockets' blasts took off units and buildings).
 
-import { RULES, damageFactor, damageReloadOf, hurtShare, revealTimeOf, salvoGapOf, salvoOf, splashFriendlyOf, stealthOf } from './rules.js';
+import { RULES, damageFactor, damageReloadOf, hurtShare, revealTimeOf, salvoGapOf, salvoOf, splashFriendlyOf, stealthOfUnit } from './rules.js';
 import { armourOf, isManual, weaponOf } from './kinds.js';
 import { SIM_DT, stopSoon, turnTurret } from './drive.js';
 import { sampleHeight } from '../world/level.js';
@@ -167,7 +167,7 @@ function aimScene(match, t) {
   // whether any own viewer has it within its radius (vision.js nearSight; a Scorpion revealed by its volley is seen without one).
   const near = (o, scale = 1) => { const d = Math.hypot(o.x - t.x, o.z - t.z); return d >= lo && d <= hi && (o.revealUntil > match.time || nearSight(match, side, o.x, o.z, 0, scale)); };
   const enemies = [];
-  for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && !(o.mode === 'air') && near(o, stealthOf(o.kind)) && seesTank(match, side, o)) enemies.push(o); // a unit at its stealth (#167); never a flying one (issue #265)
+  for (const o of match.tanks) if (o.side === foe && o.hp > 0 && !(o.exit && !o.exit.arrived) && !(o.mode === 'air') && near(o, stealthOfUnit(o)) && seesTank(match, side, o)) enemies.push(o); // a unit at its stealth (#167); never a flying one (issue #265)
   for (const b of match.structures ?? []) if (b.side === foe && b.hp > 0 && !b.ruin && near(b) && visibleTo(match, side, b.x, b.z)) enemies.push(b);
   const own = [];
   if (splashFriendlyOf(t.kind) > 0) for (const o of match.tanks) if (o.side === side && o.hp > 0 && !(o.exit && !o.exit.arrived)) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d >= lo && d <= hi) own.push(o); }
