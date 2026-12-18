@@ -28,7 +28,9 @@ export function createOpening({ doc = document, retry = () => {}, ios = false, t
   again.id = 'loading-again';
   const yes = plate({ label: 'Download', tone: 'yellow' }), no = plate({ label: 'Not now', tone: 'steel' });
   const question = h('div', { id: 'loading-ask' }, yes, no);
-  root.append(head, number, foot, again, question);
+  // #303: key art behind the update and ask screens (loading.css shows it, crossfades it); the first picture is the one that stays when motion is reduced
+  const art = h('div', { id: 'loading-art', 'aria-hidden': 'true' }, ...['forged.jpg', 'scorpion.webp', 'salvage.webp', 'convoy.webp'].map((f) => h('img', { src: `assets/ui/keyart/${f}`, alt: '', decoding: 'async' })));
+  root.append(art, head, number, foot, again, question);
 
   const done = {};
   let mode = 'start', ticking = null, left = RETRY_S, answer = null;
