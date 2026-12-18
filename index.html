@@ -26,64 +26,6 @@
     }
   }
   </script>
-  <!-- Fetch the whole module graph at once instead of import by import. -->
-  <link rel="modulepreload" href="./vendor/three.module.js" />
-  <link rel="modulepreload" href="./src/main.js" />
-  <link rel="modulepreload" href="./src/level/load_level.js" />
-  <link rel="modulepreload" href="./src/world/level.js" />
-  <link rel="modulepreload" href="./src/world/png.js" />
-  <link rel="modulepreload" href="./src/render/stage.js" />
-  <link rel="modulepreload" href="./src/render/camera_rig.js" />
-  <link rel="modulepreload" href="./src/render/drift.js" />
-  <link rel="modulepreload" href="./src/render/terrain_view.js" />
-  <link rel="modulepreload" href="./src/render/terrain_grid.js" />
-  <link rel="modulepreload" href="./src/render/textures.js" />
-  <link rel="modulepreload" href="./src/render/decals_view.js" />
-  <link rel="modulepreload" href="./src/render/decal_grid.js" />
-  <link rel="modulepreload" href="./src/render/water_field.js" />
-  <link rel="modulepreload" href="./src/render/props_view.js" />
-  <link rel="modulepreload" href="./src/render/props_layout.js" />
-  <link rel="modulepreload" href="./src/render/detail_view.js" />
-  <link rel="modulepreload" href="./src/render/shadow_window.js" />
-  <link rel="modulepreload" href="./vendor/addons/loaders/GLTFLoader.js" />
-  <link rel="modulepreload" href="./vendor/addons/utils/BufferGeometryUtils.js" />
-  <link rel="modulepreload" href="./src/input/gestures.js" />
-  <link rel="modulepreload" href="./src/render/quality.js" />
-  <link rel="modulepreload" href="./src/render/adaptive_resolution.js" />
-  <link rel="modulepreload" href="./src/ui/debug_panel.js" />
-  <link rel="modulepreload" href="./src/ui/settings.js" />
-  <link rel="modulepreload" href="./src/ui/settings_sheet.js" />
-  <link rel="modulepreload" href="./src/ui/hud.js" />
-  <link rel="modulepreload" href="./src/input/selection.js" />
-  <link rel="modulepreload" href="./src/render/tank_view.js" />
-  <link rel="modulepreload" href="./src/render/tank_pose.js" />
-  <link rel="modulepreload" href="./src/world/navgrid.js" />
-  <link rel="modulepreload" href="./src/sim/match.js" />
-  <link rel="modulepreload" href="./src/sim/drive.js" />
-  <link rel="modulepreload" href="./src/sim/navpath.js" />
-  <link rel="modulepreload" href="./src/sim/rules.js" />
-  <link rel="modulepreload" href="./src/sim/rng.js" />
-  <link rel="modulepreload" href="./src/sim/combat.js" />
-  <link rel="modulepreload" href="./src/sim/body_grid.js" />
-  <link rel="modulepreload" href="./src/sim/result.js" />
-  <link rel="modulepreload" href="./src/sim/plans.js" />
-  <link rel="modulepreload" href="./src/sim/stepping.js" />
-  <link rel="modulepreload" href="./src/render/combat_view.js" />
-  <link rel="modulepreload" href="./src/render/combat_fx.js" />
-  <link rel="modulepreload" href="./src/ui/match_hud.js" />
-  <link rel="modulepreload" href="./src/ui/health_bars.js" />
-  <link rel="modulepreload" href="./src/ui/sides.js" />
-  <link rel="modulepreload" href="./src/net/online_game.js" />
-  <link rel="modulepreload" href="./src/net/client.js" />
-  <link rel="modulepreload" href="./src/net/online_view.js" />
-  <link rel="modulepreload" href="./src/net/interp.js" />
-  <link rel="modulepreload" href="./src/net/protocol.js" />
-  <link rel="modulepreload" href="./src/net/levels.js" />
-  <link rel="modulepreload" href="./src/ui/play_overlay.js" />
-  <link rel="modulepreload" href="./src/ui/leave_match.js" />
-  <link rel="modulepreload" href="./src/ui/loading_screen.js" />
-  <link rel="modulepreload" href="./src/level/loading.js" />
-  <link rel="modulepreload" href="./src/level/load_progress.js" />
 </head>
 <body>
   <!-- The loading screen: in the page itself so it shows before any script has loaded (src/ui/loading_screen.js). -->
@@ -106,6 +48,65 @@
   <!-- The switch of the new player journey (#267): ?journey=1 or 0, remembered on the device; else the default. Off loads nothing of it. -->
   <script type="module">
     const JOURNEY_DEFAULT = false; // #283 turns it on for everybody
+    const PRELOAD = [
+      './vendor/three.module.js',
+      './src/main.js',
+      './src/level/load_level.js',
+      './src/world/level.js',
+      './src/world/png.js',
+      './src/render/stage.js',
+      './src/render/camera_rig.js',
+      './src/render/drift.js',
+      './src/render/terrain_view.js',
+      './src/render/terrain_grid.js',
+      './src/render/textures.js',
+      './src/render/decals_view.js',
+      './src/render/decal_grid.js',
+      './src/render/water_field.js',
+      './src/render/props_view.js',
+      './src/render/props_layout.js',
+      './src/render/detail_view.js',
+      './src/render/shadow_window.js',
+      './vendor/addons/loaders/GLTFLoader.js',
+      './vendor/addons/utils/BufferGeometryUtils.js',
+      './src/input/gestures.js',
+      './src/render/quality.js',
+      './src/render/adaptive_resolution.js',
+      './src/ui/debug_panel.js',
+      './src/ui/settings.js',
+      './src/ui/settings_sheet.js',
+      './src/ui/hud.js',
+      './src/input/selection.js',
+      './src/render/tank_view.js',
+      './src/render/tank_pose.js',
+      './src/world/navgrid.js',
+      './src/sim/match.js',
+      './src/sim/drive.js',
+      './src/sim/navpath.js',
+      './src/sim/rules.js',
+      './src/sim/rng.js',
+      './src/sim/combat.js',
+      './src/sim/body_grid.js',
+      './src/sim/result.js',
+      './src/sim/plans.js',
+      './src/sim/stepping.js',
+      './src/render/combat_view.js',
+      './src/render/combat_fx.js',
+      './src/ui/match_hud.js',
+      './src/ui/health_bars.js',
+      './src/ui/sides.js',
+      './src/net/online_game.js',
+      './src/net/client.js',
+      './src/net/online_view.js',
+      './src/net/interp.js',
+      './src/net/protocol.js',
+      './src/net/levels.js',
+      './src/ui/play_overlay.js',
+      './src/ui/leave_match.js',
+      './src/ui/loading_screen.js',
+      './src/level/loading.js',
+      './src/level/load_progress.js',
+    ];
     const KEY = 'tanky.journey';
     const params = new URLSearchParams(location.search);
     const asked = params.get('journey');
@@ -118,7 +119,11 @@
     if (on && !tools) {
       document.documentElement.dataset.journey = '';
       import('./src/journey/app.js').catch(failed);
-    } else import('./src/main.js').catch(failed);
+    } else {
+      // the battle page: fetch its whole module graph at once instead of import by import (the journey asks for its own, #272)
+      for (const href of PRELOAD) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }));
+      import('./src/main.js').catch(failed);
+    }
     function failed(err) { // a file that did not come or does not run: say so, with a way out
       console.error(err);
       const at = (id) => document.getElementById(id);
