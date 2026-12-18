@@ -381,8 +381,8 @@ test('a ruin with a model of its own stops the sight at its own height, other ru
   const tops = () => sightBoxes(m).map((b) => +b.top.toFixed(2)), floor = tops()[0] - 3.6;
   assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 12.8, 9.8, ...up]);
   for (const s of [ws, tw, plant, gun, rocket]) damageStructure(m, s, 1e5, null);
-  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 5, 5.3, 5.3, 2.1, 2.5]);
-  assert.ok(RULES.structure.hq.ruinHeight <= STRUCTURES.hq.height, 'the HQ\'s ruin blocks no more than the HQ did');
+  assert.deepEqual(tops().map((y) => +(y - floor).toFixed(1)), [3.6, 2.4, 5.3, 5.3, 2.1, 2.5]);
+  for (const k of ['hq', 'workshop']) assert.ok(RULES.structure[k].ruinHeight <= STRUCTURES[k].height, `the ${k}'s ruin blocks no more than it did`);
   const was = RULES.structure.hq.ruinHeight;
   try {
     RULES.structure.hq.ruinHeight = 1; // as /admin may set it: the HQ's ruin follows its rule

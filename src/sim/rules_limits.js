@@ -41,7 +41,7 @@ export const LIMITS = {
   'trees.denseCount': { min: 0, integer: true }, 'trees.denseRadius': NONNEG, 'trees.fellCost': NONNEG, 'trees.fallTime': { min: 0.1, max: 10 }, 'trees.chainLength': NONNEG,
   'trees.chainMax': { min: 0, max: 10, integer: true }, 'trees.shellFell': NONNEG, 'trees.cannonShells': { min: 0, max: 1, integer: true }, 'trees.mortarShells': { min: 0, max: 1, integer: true },
   'structure.hq.hp': POS, 'structure.hq.firstCost': NONNEG, 'structure.hq.firstBuildTime': { min: 0.5 }, 'structure.hq.cost': NONNEG, 'structure.hq.buildTime': { min: 0.5 }, 'structure.hq.ruinHeight': NONNEG,
-  'structure.workshop.hp': POS, 'structure.workshop.cost': POS, 'structure.workshop.buildTime': { min: 0.5 },
+  'structure.workshop.hp': POS, 'structure.workshop.cost': POS, 'structure.workshop.buildTime': { min: 0.5 }, 'structure.workshop.ruinHeight': NONNEG,
   'structure.tankWorks.hp': POS, 'structure.tankWorks.cost': POS, 'structure.tankWorks.buildTime': { min: 0.5 }, 'structure.tankWorks.ruinHeight': NONNEG, 'vision.tankWorks': NONNEG,
   'structure.plant.hp': POS, 'structure.plant.cost': POS, 'structure.plant.buildTime': { min: 0.5 }, 'structure.plant.ruinHeight': NONNEG, 'vision.plant': NONNEG,
   'power.hq': { min: 0, integer: true }, 'power.plant': { min: 0, integer: true }, 'power.use': { min: 0, integer: true }, 'power.freeCable': NONNEG, 'power.cost': NONNEG, 'power.pieceHp': POS, 'power.mendTime': NONNEG, // issue #234
@@ -59,6 +59,12 @@ export const LIMITS = {
   'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
   'rank.at.1': POS, 'rank.at.2': POS, 'rank.at.3': POS, 'rank.hqValue': NONNEG, 'rank.hit': { min: 0.5, max: 2 }, 'rank.reload': { min: 0.25, max: 2 }, // issue #169
+  // The Dragonfly trial (issue #265, air.js): its gun numbers as a tank's, plus the flying ones.
+  ...Object.fromEntries(Object.entries(GUN_TANK).map(([f, l]) => [`dragonfly.${f}`, l])), 'dragonfly.muzzleHeight': NONNEG,
+  'dragonfly.flySpeed': POS, 'dragonfly.flyHeight': POS, 'dragonfly.climbRate': POS, 'dragonfly.fuel': POS, 'dragonfly.shotFuel': NONNEG, 'dragonfly.refuelTime': POS,
+  'dragonfly.rescueTime': POS, 'dragonfly.rescueReach': NONNEG, 'dragonfly.reserve': NONNEG, 'dragonfly.hoverShare': { min: 0.1, max: 1 }, 'dragonfly.separation': NONNEG,
+  'cost.dragonfly': POS, 'buildTime.dragonfly': { min: 0.5 }, 'vision.dragonfly': NONNEG,
+  'structure.airbase.hp': POS, 'structure.airbase.cost': POS, 'structure.airbase.buildTime': { min: 0.5 }, 'vision.airbase': NONNEG,
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },
 };
 

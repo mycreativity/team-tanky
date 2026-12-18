@@ -24,6 +24,10 @@ export const KINDS = {
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. It does not fell pines.
   lynx:    { class: 'vehicle', armour: 'medium', weapon: 'auto', gun: 'cannon', buyAt: 'tankWorks', needLevel: 1, code: 7, engine: 'heavy', shot: 'light' },
   artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
+  // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter, `air` (it flies: air.js steps it, not drive.js), `trial` (only a
+  // match made with createMatch {trial: true}, the ?sandbox page, sells it; it is left out of UNIT_KINDS, so the buy tiles, help, admin and the
+  // models never list it). Bought at its own Airbase (air.js orderBuyAir, not orderBuy), at most two a side. A stand-in model (render/air_view.js).
+  dragonfly: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'airbase', needLevel: 1, code: 8, engine: 'light', shot: 'rocket', air: true, trial: true, max: 2, model: false },
 };
 // The shot sound of the structure kinds that fire (story 05): the gun turret the heavy shot a little higher (`rate`), the rocket turret its own `shot_rocket`.
 export const STRUCTURE_SHOTS = { gunTurret: { shot: 'heavy', rate: 1.1 }, rocketTurret: { shot: 'rocket', rate: 1 } };
@@ -37,7 +41,9 @@ export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] 
 /** The armour class of a unit kind; every other kind (the HQ 'hq', the Workshop, the turrets) is a building. */
 export const armourOf = (kind) => KINDS[kind]?.armour ?? 'building';
 export const shotOf = (kind) => KINDS[kind]?.shot ?? STRUCTURE_SHOTS[kind]?.shot;
-export const UNIT_KINDS = Object.keys(KINDS); // the buy-button order and the admin group order
+export const UNIT_KINDS = Object.keys(KINDS).filter((k) => !KINDS[k].trial); // the buy-button order and the admin group order; a trial kind (the Dragonfly, #265) is left out
+/** The kinds on trial in the sandbox only (issue #265): not in UNIT_KINDS. */
+export const TRIAL_KINDS = Object.keys(KINDS).filter((k) => KINDS[k].trial);
 export const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(KINDS, kind);
 export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
 export const isInfantry = (kind) => KINDS[kind]?.class === 'infantry';

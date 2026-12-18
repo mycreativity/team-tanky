@@ -1,0 +1,6 @@
+# A jack of the Mantis' trailer (#246), hub: the nodes foot_fl, foot_fr, foot_rl, foot_rr. The origin is the jack's axis at the collar;
+# it slides down 0.93 m through the collar of its leg until the pad stands on the ground. Drawn up, as it drives.
+p5_jack = cyl(0.085, 1.09, segs=14, at=(0, 0, 0.405)) | smooth(50) | mat("p5_chrome", color=(0.66, 0.68, 0.67))
+p5_pad = revolve([(0, -0.13), (0.235, -0.13), (0.235, -0.1), (0.11, -0.08), (0, -0.08)], segs=16) | smooth(30) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# ---- what only the hub shows ----
+p5_gaiter = [cyl(0.095, 0.02, segs=12, at=(0, 0, 0.18 + 0.1 * k)) for k in range(2)] | mat("p5_dark", color=(0.10, 0.11, 0.11))

@@ -1,0 +1,9 @@
+# The Mantis' radar mast (#246), hub: the node radar_mast (about Y, up 78 degrees), drawn folded: flat over the deck, towards the rear.
+p5_beams = [box(2.34, 0.09, 0.26, at=(0.1, y, 2.28)) for y in [-0.17, 0.17]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_ties = [box(0.12, 0.3, 0.2, at=(x, 0, 2.28)) for x in [-0.98, -0.5, 0.1, 0.7]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_head = box(0.3, 0.46, 0.3, at=(1.15, 0, 2.28)) | bevel(outer_rim, 0.05) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_cables = [tube([(1.0, y, 2.14), (0.6, y, 2.12), (-0.95, y, 2.15)], r=0.032, segs=7) for y in [-0.05, 0.05]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
+# ---- what only the hub shows ----
+p5_rollers = [cyl(0.06, 0.07, segs=8, axis="y", at=(x, y, 2.42)) for (x, y) in [(-0.95, -0.25), (-0.95, 0.25), (0.7, -0.25), (0.7, 0.25)]] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_lug = [box(0.14, 0.04, 0.16, at=(0.3, y, 2.17)) for y in [-0.09, 0.09]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_clips = [box(0.06, 0.2, 0.05, at=(x, 0, 2.15)) for x in [-0.75, -0.2, 0.4]] | mat("p5_galv", color=(0.55, 0.57, 0.57))

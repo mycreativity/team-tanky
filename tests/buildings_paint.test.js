@@ -17,10 +17,12 @@ import { cross, mix, nodeTriangles, readGlb, readMask, sampleMask } from './help
 const near = (id) => modelName(GROUP, id, 1), far = (id) => modelName(GROUP, id, 2), maskOf = (id) => maskName(GROUP, id, 1); // models/buildings/<id>/<id>_lod1, _lod2, _lod1_mask
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
-const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq', 'tank_works', 'plant'];
-const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024, tank_works: 1024, plant: 1024 };
+const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq', 'tank_works', 'plant', 'repair_bay'];
+const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024, tank_works: 1024, plant: 1024, repair_bay: 1024 };
 const PAINTED = new Set([0, 2, 3]);
 const MARKED_METAL = 7;
+/** The parts that fill the mask: the painted ones; the repair bay (#242) has no side-tinted paint but the player's colour, its steel and concrete are marked metal. */
+const filling = (model) => (model === 'repair_bay' ? new Set([MARKED_METAL]) : PAINTED);
 
 // Without the flag (#240): its cloth (_PART 6, never masked) has UVs of its own and its sticker plates a TEXCOORD_1: tests/power_buildings.test.js
 const meshNodes = (name) => readGlb(name).json.nodes.filter((n) => n.mesh !== undefined && n.name !== 'flag').map((n) => n.name);
@@ -97,7 +99,7 @@ for (const model of BUILDINGS) {
       if (mask.data[4 * i + 3] !== 255) assert.fail(`A ${mask.data[4 * i + 3]} at texel ${i}: the mask is opaque`);
     }
     for (const [name, rows] of [[near(model), [0, size * 3 / 4]], [far(model), [size * 3 / 4, size]]]) {
-      const texels = texelsOf(name, PAINTED, size);
+      const texels = texelsOf(name, filling(model), size);
       let g = 0, gDark = 0, b = 0;
       for (const i of texels) {
         const y = Math.floor(i / size);

@@ -48,11 +48,12 @@ import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, se
 import { homePoint, homeRegion } from './match.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
 import { askPlan } from './plans.js';
+import { visibleTo } from './vision.js';
 import { RULES, bodyRadiusOf, damageSlowOf, hurtShare, pushesAll, wreckShareOf } from './rules.js';
 import { canPushAny, onPlan, plough, pushGround, pushNav } from './push.js';
 import { LANE_CLEAR } from './build.js';
 import { doorIndex, doorPlane } from './doors.js';
-import { finishedOf } from './structures.js';
+import { finishedOf, moveSeen } from './structures.js';
 import { endJobs } from './jobs.js';
 
 export const AUTO_EVERY = 0.5; // seconds of match time between two automatic decisions of a tank
@@ -250,7 +251,7 @@ export function dropTow(match, tank) {
   const p = nearestDrivable(nav, w.x, w.z, DROP_SNAP, region, regions) ?? { x: tank.x, z: tank.z };
   tank.tow = null; tank.liftFrom = null;
   delete w.lift; // a wreck dropped mid-lift lies where it hung
-  match.wrecks.push({ ...w, x: p.x, z: p.z });
+  match.wrecks.push({ ...w, x: p.x, z: p.z, ...(w.seen && { seen: w.seen.map((k, side) => side === tank.side || (k && visibleTo(match, side, p.x, p.z))) }) }); // the tank's side sees where it drops it, the other only if it sees the spot
   blockCircle(nav, p.x, p.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
   match.events.push({ type: 'dropped', id: tank.id, wreck: w.id, x: p.x, z: p.z, wreckSide: w.side, kind: w.kind, heading: w.heading, turret: w.turret });
 }
@@ -283,6 +284,7 @@ export function stepSalvage(match) {
     match.pushAt = match.time + PUSH_EVERY;
     reblockWrecks(match);
     for (const k of match.tanks) if (k.hp > 0 && !pushesAll(k.kind)) leaveBlocked(navOf(match, k), k); // a footprint may have grown under it
+    for (const w of moved) moveSeen(match, w);
     for (const w of moved) if (match.wrecks.includes(w)) match.events.push({ type: 'wreckMoved', wreck: w.id, x: w.x, z: w.z });
     moved.clear();
   }

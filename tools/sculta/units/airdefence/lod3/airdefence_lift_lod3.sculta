@@ -1,0 +1,2 @@
+# The Mantis' lifting cylinders (#246), far: the node lift.
+p5_barrels = [box(1.85, 0.12, 0.12, at=(0.925, y, 0)) for y in [-0.335, 0.335]] | mat("p5_steel", color=(0.28, 0.29, 0.30))

@@ -78,6 +78,15 @@ const YARD = { v: 4, length: 14, width: 4, height: 6 }; // the Workshop's bay: t
 const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (z 4 m in tools/sculta/buildings/workshop/lod1/workshop_lvl2.sculta) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
 const LOD_HYSTERESIS = 0.05; // as tank_view.js: the band of a model with three levels
 const DRAWN_TOP = { workshop: 8.9 }, LVL2_TOP = 9.6; // metres over the floor a model reaches where the sim's height is the walls' only (the Workshop's flag pole; its rockets): the rising cuts go that far
+// #255: a kind's fall told by more than the one burst of dust: its dust over the drawn building (`top` m, not the sim's walls), then what follows it when it is
+// `at` (0..1) down: where (u, v in the footprint's frame, v +4 the Workshop's bay), over what, and an explosion's size and height (combat_view.js collapse).
+const FALL_BURSTS = {
+  workshop: { top: 7.4, more: [
+    { at: 0.02, u: 0.7, v: -1.95, length: 8, width: 6, height: 7, blast: 0.8, lift: 5 }, // the roof
+    { at: 0.25, u: -1, v: 4, length: 5, width: 4, height: 3, blast: 0.6, lift: 1.4 }, // the bay, with the lift
+    { at: 0.5, u: 0.7, v: -1.95, length: 11, width: 7, height: 4 }, // where the roof comes down
+  ] },
+};
 const CASTS = new Set(['base', 'lvl2', 'head', 'flag', 'crane_bridge', 'crane_trolley', 'crane_arm']); // the nodes with a shadow
 
 const MODEL_FILES = Object.entries(STRUCTURE_MODEL).filter(([kind]) => kind !== 'hq'); // [kind, building id] of the models loaded here
@@ -310,7 +319,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       pad.receiveShadow = true;
       group.add(pad);
     }
-    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu, pw, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, falling: false, fell: false } : null, movers: [] };
+    const it = { pad, cleared, lod, mid: mids.length > 0, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu, pw, fall: model && hasRuin(STRUCTURE_MODEL[s.kind]) ? { ruin: null, burst: FALL_BURSTS[s.kind]?.more.length ?? 0, falling: false, fell: false } : null, movers: [] };
     if (stage) it.unmove = stage.addMover(lod);
     return it;
   }
@@ -373,6 +382,17 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
   function dropRuin(it) {
     group.remove(it.fall.ruin.lod);
     if (stage) for (const m of it.fall.ruin.casters) stage.dropCaster(m);
+  }
+  /** The bursts of `it`'s fall now (FALL_BURSTS): the first one at once; a half-built one bursts no higher than it stood. */
+  function fallBursts(it, s, f) {
+    const k = FALL_BURSTS[s.kind], up = s.built >= 1 ? 1 : Math.max(0.15, s.built);
+    if (f.burst) { bursts.push(k ? { ...s, height: k.top * up } : s); it.fall.burst = 0; }
+    if (!k) return;
+    const c = Math.cos(s.heading), n = Math.sin(s.heading);
+    while (it.fall.burst < k.more.length && (f.sink >= k.more[it.fall.burst].at || !f.standing)) {
+      const p = k.more[it.fall.burst++];
+      bursts.push({ ...p, height: Math.min(p.height, k.top * up), lift: p.lift && Math.min(p.lift, k.top * up * 0.6), x: s.x + p.u * c - p.v * n, z: s.z + p.u * n + p.v * c, heading: s.heading });
+    }
   }
   /** A building that is a ruin with a model of its own: `f` ruin_fall.js's state now. */
   function fallFrame(it, s, f) {
@@ -548,7 +568,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
         if (f) it.fall.fell = f.falling && own;
         if (own) {
           it.scaffold.visible = false;
-          if (f.burst) bursts.push(s);
+          fallBursts(it, s, f);
           fallFrame(it, s, f);
         }
         const key = `${done}|${s.ruin}`;
@@ -559,7 +579,7 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
             frame(it.lod, s, it.floor, RUIN_SINK, RUIN_TILT);
             if (it.model) for (const m of it.materials) m.userData.own.uChar.value = 1;
             else for (const m of it.materials) m.color.set(BUILDING_PAINT).multiplyScalar(RUIN_DARK);
-            if (!hasRuin(STRUCTURE_MODEL[s.kind])) addRubble(it, s); // a ruin of its own (the HQ's is base_view.js's) has its rubble in the model
+            if (s.kind === 'hq' ? !hasRuin(STRUCTURE_MODEL.hq) : !ruins[s.kind]) addRubble(it, s); // a ruin model of its own (the HQ's is base_view.js's) has its rubble in it; the burnt stand-in gets loose rocks
           }
           if ((done || s.ruin) && !it.done) { it.done = true; settle(it); } else if (s.ruin && it.done && !it.ruin && stage) stage.invalidateShadow();
           it.ruin = s.ruin;

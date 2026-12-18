@@ -1,0 +1,3 @@
+# The Mantis' radar cylinder (#246), medium: the node mast_lift, along +X from its foot, as deployed (1.53 m).
+p5_barrel = box(0.88, 0.15, 0.15, at=(0.44, 0, 0)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rod = box(0.66, 0.08, 0.08, at=(1.2, 0, 0)) | mat("p5_chrome", color=(0.66, 0.68, 0.67))

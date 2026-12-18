@@ -1,0 +1,3 @@
+# The Mantis' two lifting cylinders (#246), medium: the node lift, along +X from their feet, as deployed (1.85 m).
+p5_barrels = [box(0.96, 0.14, 0.14, at=(0.48, y, 0)) for y in [-0.335, 0.335]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_rods = [box(0.9, 0.08, 0.08, at=(1.4, y, 0)) for y in [-0.335, 0.335]] | mat("p5_chrome", color=(0.66, 0.68, 0.67))

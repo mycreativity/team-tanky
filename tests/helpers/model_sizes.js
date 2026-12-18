@@ -1,5 +1,5 @@
 // The kit models' shapes at scale 1, read from the GLB files without Three.js: every mesh's
-// corner positions (node translation and scale applied) and triangle index, as
+// corner positions (the transforms of its node and of the nodes above it applied) and triangle index, as
 // src/render/props_view.js hands them to camera_ground.js radialProfile in the page. Not a
 // test file itself.
 
@@ -28,6 +28,12 @@ function readAccessor(json, bin, index) {
   return out;
 }
 
+/** `p` [x, y, z] turned by the quaternion `q` [x, y, z, w]. */
+function turned([x, y, z], [a, b, c, w]) {
+  const tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x);
+  return [x + w * tx + b * tz - c * ty, y + w * ty + c * tx - a * tz, z + w * tz + a * ty - b * tx];
+}
+
 /** [{positions, index}] of assets/models/<kind>.glb, or null when there is no such model. */
 export function modelMeshesFromGlb(kind) {
   if (meshCache.has(kind)) return meshCache.get(kind);
@@ -40,14 +46,20 @@ export function modelMeshesFromGlb(kind) {
     const binStart = 20 + jsonLen + 8;
     const bin = new Uint8Array(b.buffer, b.byteOffset + binStart, b.readUInt32LE(20 + jsonLen));
     parts = [];
+    const above = new Map(json.nodes?.flatMap((n) => (n.children ?? []).map((c) => [json.nodes[c], n])));
     for (const node of json.nodes ?? []) {
       if (node.mesh === undefined) continue;
-      if (node.rotation || node.matrix) throw new Error(`${kind}: a turned mesh node; the test reader handles translation and scale only`);
-      const t = node.translation ?? [0, 0, 0], s = node.scale ?? [1, 1, 1];
+      const chain = [];
+      for (let n = node; n; n = above.get(n)) chain.push(n);
+      if (chain.some((n) => n.matrix)) throw new Error(`${kind}: a node with a matrix; the test reader handles translation, rotation and scale`);
       for (const prim of json.meshes[node.mesh].primitives) {
         const raw = readAccessor(json, bin, prim.attributes.POSITION);
         const positions = new Float32Array(raw.length);
-        for (let i = 0; i < raw.length; i++) positions[i] = t[i % 3] + raw[i] * s[i % 3];
+        for (let i = 0; i < raw.length; i += 3) {
+          let p = [raw[i], raw[i + 1], raw[i + 2]];
+          for (const { translation: t = [0, 0, 0], rotation: q = [0, 0, 0, 1], scale: k = [1, 1, 1] } of chain) p = turned(p.map((v, j) => v * k[j]), q).map((v, j) => v + t[j]);
+          positions.set(p, i);
+        }
         parts.push({ positions, index: prim.indices === undefined ? null : readAccessor(json, bin, prim.indices) });
       }
     }

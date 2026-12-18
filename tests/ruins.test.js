@@ -9,7 +9,7 @@ import { INTERP_DELAY } from '../src/net/interp.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { nodeTriangles, readGlb, readMask } from './helpers/glb.js';
 
-const HALF = { tank_works: [7, 6], plant: [5, 5], turret_gun: [2, 2], turret_rocket: [2, 2], base_hq: [6, 8] };
+const HALF = { tank_works: [7, 6], plant: [5, 5], repair_bay: [6, 5], turret_gun: [2, 2], turret_rocket: [2, 2], base_hq: [6, 8], workshop: [7, 6] };
 const turret = (id) => id.startsWith('turret_'); // small: the head lies on its drum, so less low than a building, and a far model with less to leave out
 const standing = (id, lod) => all(modelName(BUILDINGS, id, lod === 3 && !hasLod3(BUILDINGS, id) ? 2 : lod)); // without an lod3, lod2 is the far model
 const nodes = (n) => readGlb(n).json.nodes.filter((x) => x.mesh !== undefined).map((x) => x.name);
@@ -69,7 +69,7 @@ for (const id of RUINS) {
       assert.ok(bare / cells < 0.22, `lod${lod}: ${(100 * bare / cells).toFixed(0)} % bare`);
       const across = (at, reach, half) => { for (let o = -reach + 0.5; o <= reach - 0.5; o += 0.2) { lines++; let m = 0; for (let s = -half; s < half; s += 0.1) m = Math.max(m, at(s, o)); if (m < 1.8) open++; } };
       across((s, o) => h(s, o), hz, hx); across((s, o) => h(o, s), hx, hz);
-      assert.ok(open / lines < 0.03, `lod${lod}: ${open} of ${lines} lines open`);
+      if (id !== 'repair_bay') assert.ok(open / lines < 0.03, `lod${lod}: ${open} of ${lines} lines open`); // the bay is an open frame, standing and fallen: shots pass it
     }
   });
 
@@ -134,9 +134,9 @@ test('a ruin found later, remembered under the fog or after a reconnect: no burs
 });
 
 test('a building without a ruin model, or whose model is not here yet, keeps the burnt one', () => {
-  assert.deepEqual(['plant', 'tank_works', 'workshop', 'base_hq', 'turret_gun'].map((id) => ownRuin(id)), [true, true, false, true, true]);
+  assert.deepEqual(['plant', 'tank_works', 'workshop', 'base_hq', 'turret_gun', 'house'].map((id) => ownRuin(id)), [true, true, true, true, true, false]);
   assert.equal(ownRuin('plant', false), false);
-  assert.equal(hasRuin('workshop'), false);
+  assert.equal(hasRuin('house'), false);
 });
 
 test('emitCollapse: dust over the whole footprint and up the building when the ruin appears, inside its lanes on every preset', () => {

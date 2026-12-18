@@ -21,7 +21,7 @@ import { UNIT_NAMES, structureName } from './names.js';
 import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { repairCost, repairStepCost } from '../sim/repair.js';
 import { describe, hideHelp } from './help.js';
-import { isManual } from '../sim/kinds.js';
+import { KINDS, isManual } from '../sim/kinds.js';
 import { waitOf } from '../sim/artillery.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { icon } from './icons.js';
@@ -34,9 +34,12 @@ const deployed = (u) => u.deploy === 1 || u.deploy === 2;
 
 export const OPTION_DEFS = [
   { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
-  { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => !u.building && u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived), price: repairCost },
+  { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => !u.building && !KINDS[u.kind]?.air && u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived), price: repairCost },
   { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.upgradeCost },
   { id: 'rack', label: 'Rocket rack', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 2 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.rackCost },
+  // The Dragonfly trial (issue #265, src/sim/air.js): [Dragonfly] on a selected own Airbase without its helicopter (greyed while one is built); [Return] on a flying one.
+  { id: 'buyAir', label: 'Dragonfly', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'airbase' && u.built >= 1 && !u.ruin && !u.hasAir, busy: (u) => !!u.make, price: () => RULES.cost.dragonfly },
+  { id: 'home', label: 'Return', toggle: false, appliesTo: (u) => !u.building && u.kind === 'dragonfly' && u.base != null && !u.dry },
   { id: 'deploy', label: 'Deploy', onLabel: 'Fold', toggle: true, appliesTo: (u) => !u.building && isManual(u.kind), isOn: deployed },
 ];
 
@@ -73,6 +76,7 @@ export function powerStatus(s, net) {
 function workStatus(s, build) {
   if (!s || s.ruin) return '';
   if (STRUCTURES[s.kind]?.gun || s.kind === 'plant') return `${structureName(s.kind)} · ${Math.ceil(s.hp)}/${structureMaxHp(s)}`; // a turret (story 05): its health; no options, it cannot be repaired
+  if (s.kind === 'airbase') return s.make ? `Building: Dragonfly ${Math.max(0, Math.min(99, Math.floor(100 * (1 - s.make.left / RULES.buildTime[s.make.kind]))))} %` : ''; // issue #265
   if (s.upgrade > 0) return `Upgrading ${Math.min(99, Math.floor(100 * s.upgrade))} %`;
   const q = build?.queue ?? [];
   if (!q.length) return '';
@@ -150,6 +154,8 @@ export const OPTION_LOOK = {
   upgrade: ['upgrade', 'Upgrade'],
   rack: ['rack', 'Rack'],
   deploy: ['deploy', 'Deploy', 'fold', 'Fold'],
+  buyAir: ['unit', 'Dragonfly'], // the trial has no helicopter icon (icons.js is generated): the generic unit
+  home: [null, 'Return'],
 };
 
 /** A button's tile (issue #106): {icon, text}: the option's icon (null for one without a look) and its word, or its price when it costs money. */

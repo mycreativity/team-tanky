@@ -1,0 +1,27 @@
+# The Mantis' trailer (#246), near: the node trailer (pivot: the hitch at (-1.2, 0, 0.9); turns about Z in a bend, up to 40 degrees).
+# In the vehicle's frame, straight behind the truck. Nothing on the bed is higher than 1.2 m: the launcher turns over all of it.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def wheel(r, w) = revolve([(0, -w / 2), (r, -w / 2), (r, 0.28 * w), (0.91 * r, w / 2), (0.62 * r, w / 2), (0.28 * r, 0.1 * w), (0, 0.4 * w)], segs=12) | smooth(38) | rot(-90, 0, 0)
+_t = wheel(0.45, 0.4) | mat("p1_wheel", color=(0.17, 0.17, 0.16))
+wheels = inst(_t, at=[(-3.3, 1.03, 0.45), (-4.35, 1.03, 0.45), (-3.3, -1.03, 0.45), (-4.35, -1.03, 0.45)], rot=[(0, 0, 0), (0, 0, 0), (0, 0, 180), (0, 0, 180)])
+# the drawbar: two arms to the towing eye, a cross tie, a stand, and the air and power lines looped along it
+p5_arms = [tube([(-2.3, y, 0.88), (-1.42, y * 0.14, 0.88)], r=0.085, segs=4) for y in [-0.72, 0.72]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_eye = [box(0.34, 0.26, 0.17, at=(-1.46, 0, 0.88)), cyl(0.11, 0.1, segs=8, at=(-1.24, 0, 0.88))] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_tie = box(0.1, 0.86, 0.1, at=(-1.95, 0, 0.88)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_stand = [cyl(0.05, 0.62, segs=6, at=(-1.68, 0.2, 0.86)), box(0.2, 0.2, 0.04, at=(-1.68, 0.2, 0.56))] | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p5_hoses = [tube([(-2.24, 0.3 * s, 1.03), (-1.94, 0.25 * s, 1.09), (-1.6, 0.17 * s, 1.0), (-1.28, 0.09 * s, 1.06)], r=0.032, segs=4) for s in [-1, 0.1, 1]] | smooth(60) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p5_coupling = box(0.1, 0.3, 0.16, at=(-1.26, 0, 1.04)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# the bed: two long beams, the deck with a raised edge, mudguards, boxes under it
+p5_beams = [box(3.2, 0.14, 0.3, at=(-3.87, y, 0.83)) for y in [-0.6, 0.6]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_bed = box(3.3, 2.4, 0.12, at=(-3.85, 0, 1.04)) | mat("p0_deck", color=(0.34, 0.38, 0.29))
+p0_edge = [box(3.3, 0.08, 0.2, at=(-3.85, y, 1.06)) for y in [-1.18, 1.18]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_ends = [box(0.08, 2.28, 0.18, at=(x, 0, 1.07)) for x in [-2.24, -5.46]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_guards = [slab_y([(-2.78, 0.66), (-2.9, 0.94), (-4.75, 0.94), (-4.87, 0.66), (-4.9, 0.68), (-4.78, 0.98), (-2.87, 0.98), (-2.75, 0.68)], y - 0.22, y + 0.22) for y in [-1.03, 1.03]] | mat("p0_army", color=(0.27, 0.33, 0.23))
+p0_boxes = [box(0.4, 0.62, 0.34, at=(-2.5, y, 0.78)) for y in [-0.88, 0.88]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p0_rearbox = [box(0.42, 0.62, 0.34, at=(-5.2, y, 0.78)) for y in [-0.88, 0.88]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
+p5_underrun = box(0.1, 2.3, 0.14, at=(-5.46, 0, 0.62)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_tail = [box(0.06, 0.34, 0.12, at=(-5.51, y, 0.84)) for y in [-0.95, 0.95]] | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
+p6_tail = box(0.02, 0.7, 0.1, at=(-5.505, 0, 1.07)) | mat("p6_accent", color=(0.31, 0.72, 0.96))
+p5_ring = cyl(0.88, 0.05, segs=16, at=(-3.8, 0, 1.12)) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+# the hinges of the four legs, on the bed's corners
+p5_hinges = [box(0.24, 0.42, 0.05, at=(x, y, 1.19)) for (x, y) in [(-2.3, -1.4), (-2.3, 1.4), (-5.3, -1.4), (-5.3, 1.4)]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
