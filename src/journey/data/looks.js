@@ -2,6 +2,9 @@
 // page and the server; the server alone decides (server/journey/players.js opens them, once and for good).
 //   {id, name, file, get}   `file` in assets/ui/journey/; its number is the one of the source in art/brand-v2/img (sticker-cut-<n>.png, camo-<n>.jpg)
 //   get                     how it opens, exactly one of {start: true} | {rank: n} | {battles: n} | {won: n} | {destroyed: n}
+//   tones (camos)           the three tones [base, second, third] (sRGB hex) a unit's camo takes (src/render/tank_view.js: the mask's R zones,
+//                           and the pattern of the units and buildings without camo bands): the three largest colours of the camo's picture
+//                           (k-means by area, #272); the design's own for woodland and desert
 // The lists are in the order in which a player earns them (J05a: yours first, then the locked ones in this order).
 // Fixed by the design: the six start stickers and the first camo, Desert at rank 2, Wolf and Swamp at rank 4, Eagle at rank 8. The rest
 // is spread so that something opens every 5 to 15 battles at first and every 50 to 100 later, and the last ones take over a thousand
@@ -9,7 +12,7 @@
 // each: 17 a side is what #270 measured in battles of the computer against itself with base building (wiki: Spec-2026-12-17-player-journey,
 // "Rates, measured"). Units destroyed against the computer by choice do not count.
 
-const look = (id, name, file, get) => Object.freeze({ id, name, file, get: Object.freeze(get) });
+const look = (id, name, file, get, tones) => Object.freeze({ id, name, file, get: Object.freeze(get), ...(tones && { tones: Object.freeze(tones) }) });
 
 export const STICKERS = Object.freeze([
   look('anchor', 'Anchor', 'sticker-1.webp', { start: true }),
@@ -45,18 +48,18 @@ export const STICKERS = Object.freeze([
 ]);
 
 export const CAMOS = Object.freeze([
-  look('woodland', 'Woodland', 'camo-1.webp', { start: true }),
-  look('desert', 'Desert', 'camo-2.webp', { rank: 2 }), // 7
-  look('snow', 'Snow', 'camo-3.webp', { rank: 3 }), // 23
-  look('city', 'City', 'camo-4.webp', { won: 25 }), // 50
-  look('swamp', 'Swamp', 'camo-5.webp', { rank: 4 }), // 60
-  look('night', 'Night', 'camo-6.webp', { won: 60 }), // 120
-  look('rust', 'Rust', 'camo-7.webp', { battles: 210 }), // 210
-  look('shadow', 'Shadow', 'camo-8.webp', { rank: 7 }), // 367
-  look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 8500 }), // 500
-  look('savanna', 'Savanna', 'camo-10.webp', { won: 350 }), // 700
-  look('forest', 'Forest', 'camo-11.webp', { battles: 900 }), // 900
-  look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 19000 }), // 1125
+  look('woodland', 'Woodland', 'camo-1.webp', { start: true }, ['#4a5a3e', '#3f4c51', '#21282a']),
+  look('desert', 'Desert', 'camo-2.webp', { rank: 2 }, ['#b09a6e', '#8d7148', '#5f4c36']), // 7
+  look('snow', 'Snow', 'camo-3.webp', { rank: 3 }, ['#d4dadc', '#97a0a6', '#555e64']), // 23
+  look('city', 'City', 'camo-4.webp', { won: 25 }, ['#777c7b', '#54595b', '#2e3235']), // 50
+  look('swamp', 'Swamp', 'camo-5.webp', { rank: 4 }, ['#616d3b', '#887848', '#333b1d']), // 60
+  look('night', 'Night', 'camo-6.webp', { won: 60 }, ['#3a465b', '#242d3f', '#647389']), // 120
+  look('rust', 'Rust', 'camo-7.webp', { battles: 210 }, ['#925c3b', '#623a27', '#372721']), // 210
+  look('shadow', 'Shadow', 'camo-8.webp', { rank: 7 }, ['#2c3033', '#3f4346', '#1a1d1e']), // 367
+  look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 8500 }, ['#aeb097', '#6f7c61', '#43503e']), // 500
+  look('savanna', 'Savanna', 'camo-10.webp', { won: 350 }, ['#b9a17b', '#7c816a', '#514638']), // 700
+  look('forest', 'Forest', 'camo-11.webp', { battles: 900 }, ['#57614d', '#aca88f', '#282f27']), // 900
+  look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 19000 }, ['#7a8595', '#465465', '#c5ccd5']), // 1125
 ]);
 
 const index = (list) => new Map(list.map((l) => [l.id, l]));
@@ -80,3 +83,54 @@ export function lookMet(look, player) {
 
 /** The ids in `list` (STICKERS or CAMOS) that open at `rank` itself; rank 1 gives the start looks. */
 export const looksAtRank = (list, rank) => list.filter((l) => l.get.rank === rank || (rank === 1 && l.get.start)).map((l) => l.id);
+
+/** The number of a look's picture (sticker-<n>.webp, camo-<n>.webp: the source's number in art/brand-v2/img). */
+export const fileNumber = (look) => Number(/-(\d+)\./.exec(look.file)[1]);
+/** The cells of sticker `id` in the stickers' atlas (tools/images/sticker_atlas.py): {colour, mono}, or null for an unknown id. */
+export function stickerCells(id) {
+  const s = stickerOf(id);
+  if (!s) return null;
+  const n = fileNumber(s);
+  return { colour: n - 1, mono: STICKERS.length + n - 1 };
+}
+
+// ---- the battle's looks (#275) ----
+// Both players see both looks; when the two camos are too alike to tell the sides apart, the server changes one: the clash rule of #124,
+// decided once by the server so that both screens show the same. Too alike: the OKLab distance of the two camos' area-weighted colours
+// (CAMO_AREA, as src/render/camo_tones.js mixes a unit's colour) is below CLASH. Then side 1 shows, in place of its own camo, the camo
+// nearest to its own that is at least CLASH from side 0's (whatever it owns: what it shows in one battle is not what it has). The stickers
+// stay as they are: the same sticker is allowed when the camos differ (#124: the same emblem when the colours differ). A look the game does
+// not know (an older or newer page) is the first sticker or camo.
+
+/** The share of a unit's painted area each tone covers (src/render/camo_tones.js AREA, paint_mask.py). */
+export const CAMO_AREA = [0.45, 0.35, 0.2];
+/** Below this OKLab distance two camos are too alike. */
+export const CLASH = 0.15;
+
+const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const linear = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => toLinear(v / 255)); };
+function oklab([r, g, b]) {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+const mixOf = (tones) => { const mix = [0, 0, 0]; tones.forEach((hex, k) => linear(hex).forEach((v, c) => { mix[c] += CAMO_AREA[k] * v; })); return oklab(mix); };
+const MIX = new Map(CAMOS.map((c) => [c.id, mixOf(c.tones)]));
+
+/** The OKLab distance between camos `a` and `b` (ids) as a unit wears them. */
+export function camoDistance(a, b) {
+  const p = MIX.get(camoOf(a)?.id ?? CAMOS[0].id), q = MIX.get(camoOf(b)?.id ?? CAMOS[0].id);
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+
+/** A look as a battle shows it: known ids only. */
+export const knownLook = (l) => ({ sticker: stickerOf(l?.sticker)?.id ?? STICKERS[0].id, camo: camoOf(l?.camo)?.id ?? CAMOS[0].id });
+
+/** The looks a battle shows, by side, after the clash rule: [{sticker, camo}, {sticker, camo}] from each side's own. */
+export function battleLooks([a, b]) {
+  const one = knownLook(a), two = knownLook(b);
+  if (camoDistance(one.camo, two.camo) >= CLASH) return [one, two];
+  const other = CAMOS.filter((c) => camoDistance(c.id, one.camo) >= CLASH).sort((x, y) => camoDistance(x.id, two.camo) - camoDistance(y.id, two.camo))[0];
+  return [one, { ...two, camo: other.id }];
+}

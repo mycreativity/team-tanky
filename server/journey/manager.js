@@ -29,6 +29,9 @@
 // botLoadout for its person's rank, from the units that rank has (given by the ranks up to it, and those for sale it may buy: botUnits),
 // seeded by the battle and the name. The match (createMatch(level, {loadouts})) refuses a buy outside it, and each full state carries the
 // seat's own (protocol.js encodeFull `loadout`).
+// Looks (#275): each side's sticker and camo are fixed then too, a player's as it is at that moment, the computer's from its person, and the
+// clash rule of #124 (looks.js battleLooks: two camos too alike, side 1 shows another) is applied once, so every full state of the battle
+// (both seats, onlookers, a reconnect) carries the same `looks`.
 // A room hears no more than a seat of it may: the seat tokens never leave this file, and a welcome of the room only when it says 'playing'
 // or 'ended'. `rules.use(version)` puts the room's own rules into RULES before anything of it runs: RULES is one object per process.
 
@@ -38,6 +41,7 @@ import { AVATAR_COUNT } from '../../src/net/profile.js';
 import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf } from '../../src/journey/data/progress.js';
+import { battleLooks } from '../../src/journey/data/looks.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
@@ -222,10 +226,11 @@ export function createManager({
     const order = humans(b); // side 0 first: the lobby gives the first to play the side that random() says
     const away = new Map(order.map((s) => [s, {}]));
     const loadouts = b.loadouts = [0, 1].map((side) => loadoutOf(b, b.seats.find((s) => s.side === side))); // #271: fixed from here on
+    const looks = b.looks = battleLooks([0, 1].map((side) => lookOf(b.seats.find((s) => s.side === side)))); // #275: likewise, after the clash rule
     const enter = (lobby, seat, conn) => { lobby.open(conn); lobby.message(conn, { type: 'hello', token: seat.token, level, profile: profileOf(seat) }); };
     inRoom(b, () => {
       const lobby = b.lobby = createLobby({
-        createMatch: (lvl) => createMatch(lvl, { loadouts }), createBot, now, log, send: roomSend, defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
+        createMatch: (lvl) => Object.assign(createMatch(lvl, { loadouts }), { looks }), createBot, now, log, send: roomSend, defaultLevel: level, rulesInfo: b.rules && (() => b.rules), random: () => (order[0].side === 0 ? 0 : 0.9),
         newMatchId: () => b.id, botWait: null, botProfile: bot && profileOf(bot), abandonTime: null, onEnd: (e) => { b.over ??= e; },
         gameLog: (record) => gameLog({ ...record, mode: { person: 'online', 'stand-in': 'auto-bot', computer: 'computer' }[b.vs] }),
       });
@@ -254,6 +259,11 @@ export function createManager({
     }
     const rank = seat.person.rank ?? 1;
     return botLoadout(rank, botUnits(catalog(), rank), { seed });
+  }
+  /** The look `seat` brings to battle (#275): a player's own as it is now, the computer's from its person. */
+  function lookOf(seat) {
+    const p = seat?.player != null ? players.read(seat.player) : null;
+    return { sticker: p?.sticker ?? seat?.person?.sticker, camo: p?.camo ?? seat?.person?.camo };
   }
   const profileOf = (seat) => ({ name: seat.person.name, avatar: avatarOf(seat.person.name) });
 
