@@ -6,7 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CASES, fight, measure } from '../tools/balance.mjs';
+import { CASES, DRONE_CASES, droneMeasure, fight, measure } from '../tools/balance.mjs';
 import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { GROUND_SPEED } from '../src/world/level.js';
@@ -94,4 +94,15 @@ test('every unit that can shoot is in a field fight (issue #256), and a Scorpion
   const wins = measure(arena, c, 10).win[0];
   assert.ok(wins > 0, 'with its spotter the Scorpion wins some fights (alone it is blind, vision 30 m under its minRange)');
   assert.deepEqual(fight(arena, c, 3), fight(arena, c, 3));
+});
+
+test('the Kestrel (issue #263): two drones for a Beetle, three for a Mule or a Scorpion; two Hares or a Mantis beside a Mule make raids costly', () => {
+  const at = (name) => droneMeasure(arena, DRONE_CASES.find((c) => c.name.startsWith(name)), 12);
+  const beetle = at('Kestrel v Beetle'), mule = at('Kestrel v Mule, 110 m'), scorpion = at('Kestrel v Scorpion');
+  assert.deepEqual([beetle.destroyed, beetle.strikes], [100, 2], 'a Beetle: 2 drones');
+  assert.deepEqual([mule.destroyed, mule.strikes], [100, 3], 'a Mule: 3 drones');
+  assert.deepEqual([scorpion.destroyed, scorpion.strikes], [100, 3], 'a Scorpion: 2 do not kill it, 3 do');
+  const hares = at('Kestrel v Mule with 2 Hares'), mantis = at('Kestrel v Mule under a Mantis');
+  assert.ok(hares.destroyed <= 25 && hares.down >= 5, `2 Hares: the Mule falls in ${hares.destroyed} %, ${hares.down} drones shot down`);
+  assert.ok(mantis.destroyed <= 80 && mantis.down >= 5, `a Mantis: the Mule falls in ${mantis.destroyed} %, ${mantis.down} drones shot down`);
 });

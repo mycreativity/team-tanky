@@ -70,6 +70,19 @@ export const ADVICE = Object.freeze({
       ['shorter reach than the turrets', (R) => R.light.range < R.structure.gunTurret.range],
     ],
   },
+  uav: { // the Kestrel (#263; wiki Spec-2026-12-17-viper-and-kestrel-design), written for it in the same voice
+    plus: 'Its drones look behind the front and dive on what they find.',
+    minus: 'No gun, and a Mantis or a Hare can shoot its drones down.',
+    how: 'Park it behind your front: its rack opens after {uav.openTime} s. Tap Drone, then the ground to watch it or an enemy to strike it.',
+    good: 'Jackals in front, so nothing reaches the truck.',
+    watch: 'A target that keeps driving slips away from a dive. One new drone every {uav.makeTime} s, {uav.inAir} in the air at most.',
+    holds: [
+      ['no gun', (R) => !(R.uav.range > 0)],
+      ['a Mantis or a Hare can shoot its drones down', (R) => R.buggy.droneChance > 0 && R.buggy.droneReach > 0],
+      ['strikes further than the truck sees', (R) => R.uav.strikeRange > R.vision.uav],
+      ['a driving target can slip away', (R) => R.uav.diveTime > 0],
+    ],
+  },
   howitzer: {
     plus: 'Breaks turrets from {howitzer.range} m, over cover.',
     minus: 'Hits nothing closer than {howitzer.minRange} m.',

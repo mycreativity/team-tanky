@@ -45,7 +45,7 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
 });
 
 test('BUY_KINDS is cheap to expensive (story 15): buggy, salvage, mortar, lynx, light, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['buggy', 'salvage', 'mortar', 'lynx', 'light', 'howitzer', 'heavy', 'airdefence', 'artillery']); // the Heron 200K (#179); not the Rhino until #249 (comingSoon)
+  assert.deepEqual(BUY_KINDS, ['buggy', 'salvage', 'mortar', 'lynx', 'light', 'howitzer', 'uav', 'heavy', 'airdefence', 'artillery']); // the Heron 200K (#179), the Kestrel 200K (#263); not the Rhino until #249 (comingSoon)
   assert.equal(lockNote('breaker', { tankWorks: 1 }), 'Coming soon', 'never "Needs Tank Works upgrade" for a level no upgrade reaches yet');
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);

@@ -25,7 +25,7 @@
 // Drones (issue #263, uav.js): a Kestrel's drone over its circle is a target too, wherever it flies to (not only where it ends): a strike drone
 // (not on its way back) between the Hornet's rockets and the Beetle's shells, any other drone last (dronePriority). It aims where the drone will
 // be if it keeps its present phase (uav.js droneAt), at most DRONE_AHEAD s ahead; the same one rng draw a launch and hitChance. A drone it
-// hits is shot down (uav.js downDrone); a miss frees it for the next rocket. No draw and no search while no enemy drone flies.
+// hits is shot down (uav.js downDrone); one it missed is not shot at again, by any Mantis (one rocket a drone: the spec's "stops 3 in 4"). No draw and no search while no enemy drone flies.
 
 import { RULES, revealTimeOf } from './rules.js';
 import { isAntiAir } from './kinds.js';
@@ -116,7 +116,7 @@ function stepOne(match, t) {
     const floor = bestShell ? priorityOf(bestShell) : -Infinity;
     let bestDrone = null, bestAt = null;
     for (const d of match.drones) {
-      if (d.side === t.side || d.downed || d.engaged != null) continue;
+      if (d.side === t.side || d.downed || d.engaged != null || d.missed) continue; // one rocket a drone: the spec's "3 in 4" (a missed one flies on)
       const p = dronePriority(d);
       if (p <= floor || (bestDrone && (p < dronePriority(bestDrone) || (p === dronePriority(bestDrone) && d.id > bestDrone.id)))) continue;
       const at = droneInterceptPoint(match, t, d, rule);
