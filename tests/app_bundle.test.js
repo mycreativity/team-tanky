@@ -23,7 +23,7 @@ function makeRoot() {
   const files = {
     'index.html': '<html></html>', 'style.css': 'body{}', 'version.txt': 'abc',
     'src/main.js': 'export {};', 'src/.hidden.js': 'x', 'vendor/three.js': 'three', 'assets/a.png': 'png',
-    'levels/valley_01/level.json': '{}', 'levels/island_04/level.json': '{}', 'levels/island_03/level.json': '{}', 'levels/island_01/level.json': '{}', 'ai/rts_bot.onnx': 'onnx', 'server/main.js': 'srv',
+    'levels/valley_02/level.json': '{}', 'levels/valley_01/level.json': '{}', 'levels/island_04/level.json': '{}', 'levels/island_03/level.json': '{}', 'levels/island_01/level.json': '{}', 'ai/rts_bot.onnx': 'onnx', 'server/main.js': 'srv',
   };
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -32,15 +32,15 @@ function makeRoot() {
   return root;
 }
 
-test('listBundleFiles: the browser files with the level of the level choice (valley_01), sorted, without version.txt, ai/, the islands that left, or dotfiles', async () => {
+test('listBundleFiles: the browser files with the level of the level choice (valley_02), sorted, without version.txt, ai/, the levels that left, or dotfiles', async () => {
   const root = makeRoot();
   const list = await listBundleFiles(root);
-  assert.deepEqual(list, ['assets/a.png', 'index.html', 'levels/valley_01/level.json', 'src/main.js', 'style.css', 'vendor/three.js']);
+  assert.deepEqual(list, ['assets/a.png', 'index.html', 'levels/valley_02/level.json', 'src/main.js', 'style.css', 'vendor/three.js']);
   const real = await listBundleFiles(ROOT);
-  for (const f of ['index.html', 'style.css', 'src/main.js', 'levels/valley_01/level.json', 'assets/levels/valley_01.jpg']) assert.ok(real.includes(f), f);
+  for (const f of ['index.html', 'style.css', 'src/main.js', 'levels/valley_02/level.json', 'assets/levels/valley_02.jpg']) assert.ok(real.includes(f), f);
   for (const f of ['src/platform/app.js', 'src/platform/live_update.js', 'src/platform/update_notice.js']) assert.ok(real.includes(f), `the app's live update ships in the bundle: ${f}`);
   assert.ok(!real.includes('version.txt'));
-  assert.ok(!real.some((f) => f.startsWith('levels/island_0') || f.startsWith('ai/') || f.split('/').some((p) => p.startsWith('.'))));
+  assert.ok(!real.some((f) => f.startsWith('levels/island_0') || f.startsWith('levels/valley_01/') || f.startsWith('ai/') || f.split('/').some((p) => p.startsWith('.'))));
 });
 
 test('buildManifest: checksums are sha256 of the files; bundleId is stable and follows the content', async () => {
@@ -101,9 +101,9 @@ test('/app/files: a bundle file with its X-Checksum, the manifest itself, and 40
   assert.equal(r.headers['access-control-allow-origin'], '*');
   assert.deepEqual(r.body, fs.readFileSync(path.join(ROOT, 'index.html')));
   assert.equal(r.headers['x-checksum'], sha256(r.body));
-  const nested = await request(`/app/files?href=${encodeURIComponent('levels/valley_01/level.json')}`);
+  const nested = await request(`/app/files?href=${encodeURIComponent('levels/valley_02/level.json')}`);
   assert.equal(nested.status, 200);
-  assert.equal(nested.headers['x-checksum'], sha256(fs.readFileSync(path.join(ROOT, 'levels/valley_01/level.json'))));
+  assert.equal(nested.headers['x-checksum'], sha256(fs.readFileSync(path.join(ROOT, 'levels/valley_02/level.json'))));
 
   const m = await request(`/app/files?href=${MANIFEST_FILE}`);
   assert.equal(m.status, 200);
@@ -114,7 +114,7 @@ test('/app/files: a bundle file with its X-Checksum, the manifest itself, and 40
   assert.equal(latest.bundleId, sha256(m.body.toString()).slice(0, 16));
   assert.ok(items.some((i) => i.href === 'index.html'));
 
-  for (const href of ['../server/main.js', 'version.txt', 'levels/island_01/level.json', 'levels/island_03/level.json', 'nope.js', '']) {
+  for (const href of ['../server/main.js', 'version.txt', 'levels/island_01/level.json', 'levels/island_03/level.json', 'levels/valley_01/level.json', 'nope.js', '']) {
     assert.equal((await request(`/app/files?href=${encodeURIComponent(href)}`)).status, 404, href);
   }
   assert.equal((await request('/app/files')).status, 404);

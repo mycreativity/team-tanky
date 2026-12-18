@@ -1,0 +1,26 @@
+{
+ "width": 1696,
+ "height": 2016,
+ "minX": 0,
+ "minZ": 0,
+ "texel": 0.125,
+ "block": [
+  6,
+  6
+ ],
+ "shaderLevels": 6,
+ "inputs": {
+  "height": "b01ae43c87916cf3d1d7dd7846dbeea5e257537b0d866f4e964e9b8e86b3b703",
+  "ground_a": "874667264770e129d669b0e18527601309f19234061150b694a7d35fc6c7f933",
+  "ground_b": "1b96cd0e9b460030bdf48c2b00e52275bb97ed57e6a8f5677496a004e07cfb5a",
+  "decals": "68fa184182e5d70b755b9c6e699f31e9962c23eb241e23c61564b6a64d023285",
+  "frame": "e06bfd6c06344c445a4f97082fbcdeaa5f0c5975e2e26fcb02722f2ae293fccb",
+  "water_field": "9d28348a703507759084f7af7281917015f5bcda9b8c0436e1d366a63e0c9dc2",
+  "encoding": "38e250a2e6e9c7e3a038ac83cebb988b86e0bb07f541991f368cb167e5611d94",
+  "albedoShader": "20ef9c0b842c3a24395eeaf30ab91e6d710fe25c60592c028ee3e6fdd73f4c6e",
+  "path_dir": "7038de069363b70fb584acaa8f61e8d1f6c46c6d0aed02cb21ff0ec6d36d1e6f",
+  "textures": "1cf57bab4340282089d19f548319bb676c85002de0633ee7a47956f251a796d3"
+ },
+ "side": 1,
+ "yaw": 3.141592653589793
+}
