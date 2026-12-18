@@ -16,6 +16,7 @@
 
 import { RULES } from './rules.js';
 import { KINDS } from './kinds.js';
+import { allows } from './loadout.js';
 import { canAfford } from './money.js';
 import { parseOnnx, runOnnx } from './onnx.js';
 
@@ -36,6 +37,7 @@ export const DEFEND_FOR = 15; // seconds the fighting units answer a hit on the 
 export const SPARE = 50000; // money the `spare_*` inputs keep back (50K; issue #32: money x1000)
 export const PHASES = [20, 60, 240, 300]; // seconds into the match: the phase inputs
 export const MORTAR_SCALE = 4; // Beetle counts (own_mortar, enemy_mortar) are divided by this (issue #139)
+export const TURRET_MAX = 4; // turrets it has at most, and what the `turrets` input is divided by (fixed, not RULES.turretCap: the model learned with 4; issue #237)
 export const LYNX_SCALE = 4; // Lynx counts (own_lynx) are divided by this (issue #140)
 export const COUNT_SCALE = 10; // unit counts are divided by this (fixed, not RULES.unitCap: a changed cap must not shift what the model sees)
 
@@ -76,7 +78,7 @@ const FEATURES = [
   ['ws_upgrading', '1 while the own Workshop is being upgraded', (f) => +!!(f.ws && f.ws.upgrade > 0)],
   ['ws_lost_long', '1 when its Workshop fell more than SAVE_HOLD s ago and none stands', (f) => +(!f.ws && f.wsHadAt > -Infinity && f.now - f.wsHadAt > SAVE_HOLD)],
   ['siteless', '1 when the last Workshop placement found no site', (f) => +f.siteless],
-  ['turrets', 'own turrets / RULES.turretCap', (f) => (RULES.turretCap ? f.turrets / RULES.turretCap : 1)],
+  ['turrets', 'own turrets / TURRET_MAX', (f) => f.turrets / TURRET_MAX],
   ['enemy_ws_seen', '1 when a standing enemy Workshop was seen', (f) => +f.foeWsSeen],
   ['enemy_buildings_seen', 'standing enemy buildings seen (not the HQ) / 5', (f) => f.foeBuildingsSeen / 5],
   ['threat_near_hq', 'enemy seen near the own HQ: 1 just now, 0 after THREAT_FOR s', (f) => recent(f.now, f.threatAt, THREAT_FOR)],
@@ -129,29 +131,41 @@ export const schemaJson = () => `${JSON.stringify({
   actions: ACTIONS.map((name, index) => ({ index, name })),
 }, null, 2)}\n`;
 
+const FACTS_OF = new WeakMap(); // mask -> the facts observe() saw it with
+
 /** The observation vector of facts `f` (OBSERVATION order, each clamped to 0..1). */
 export function observe(f, mask = maskOf(f)) {
+  FACTS_OF.set(mask, f); // issue #271: fallbackPolicy(mask) reads the loadout from these facts (bot.js observes before it plays)
   const v = new Float32Array(FEATURES.length + VALID.length);
   for (let i = 0; i < FEATURES.length; i++) v[i] = clamp(FEATURES[i][2](f));
   for (let i = 1; i < mask.length; i++) v[FEATURES.length + i - 1] = +mask[i];
   return v;
 }
 
+/** The level of the own finished building a kind is bought at, by that building (kinds.js buyAt); 0: none stands. */
+const LEVEL_AT = {
+  hq: (f) => +(f.hqHp > 0),
+  workshop: (f) => (f.ws?.built >= 1 ? f.ws.level : 0),
+  tankWorks: (f) => +!!f.tankWorks,
+};
+/** Whether facts `f` show a finished building that makes `kind`. */
+export const canMake = (f, kind) => LEVEL_AT[KINDS[kind].buyAt](f) >= KINDS[kind].needLevel;
+
 /** Which actions are valid now (impossible or a no-op are not): an array of booleans in ACTIONS order. `wait` always is. */
 export function maskOf(f) {
   const free = f.money - f.owed, s = STRUCT();
   const room = f.pending === 0 && f.live + f.pending < RULES.unitCap; // one unit in the queue at a time, and the cap
-  const buy = (k) => room && canAfford(free, k) && (KINDS[k].buyAt === 'workshop' ? (f.ws?.built >= 1 ? f.ws.level : 0) >= KINDS[k].needLevel : f.hqHp > 0)
+  const buy = (k) => room && canAfford(free, k) && canMake(f, k)
     && !(k === 'salvage' && (f.own.salvage ?? 0) >= SALVAGE_MAX) && !(k === 'buggy' && ((f.own.buggy ?? 0) >= BUGGY_MAX || f.now < f.buggyAt)) // a lost scout is replaced only after the cooldown
     && !(k === 'artillery' && (f.noArtillery || (f.own.artillery ?? 0) >= ARTY_MAX))
     && !(k === 'mortar' && KINDS.mortar.max && (f.mortars ?? f.own.mortar ?? 0) >= KINDS.mortar.max); // kinds.js max (issue #139: the sim refuses more)
   const w = f.ws, upgradable = !!(w && w.built >= 1 && !(w.upgrade > 0)) && f.now >= f.upgradeAt && f.now >= UPGRADE_FROM;
-  const turret = (k) => f.hqHp > 0 && f.turrets < RULES.turretCap && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
+  const turret = (k) => f.hqHp > 0 && f.turrets < Math.min(TURRET_MAX, RULES.turretCap) && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
   return ACTIONS.map((a) => {
     if (a === 'wait') return true;
-    if (BUY_KIND[a]) return buy(BUY_KIND[a]);
-    if (a === 'place_workshop') return !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt && !f.placing; // not while a placement is on its way
-    if (a === 'upgrade_workshop') return upgradable && (w.level === 1 ? f.needsLevel2 && free >= s.workshop.upgradeCost // level 2: something to buy there
+    if (BUY_KIND[a]) return buy(BUY_KIND[a]) && allows(f.loadout, BUY_KIND[a]); // issue #271: only within its loadout (loadout.js; null: every unit)
+    if (a === 'place_workshop') return madeAt(f, 'workshop') && !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt && !f.placing; // not while a placement is on its way
+    if (a === 'upgrade_workshop') return upgradable && (w.level === 1 ? f.needsLevel2 && madeAt(f, 'workshop', 2) && free >= s.workshop.upgradeCost // level 2: something to buy there
       : w.level === 2 && (f.own.artillery ?? 0) > 0 && free >= s.workshop.rackCost); // the Rocket rack (story 01): only with a Scorpion to fire it
     if (TURRET_OF[a]) return turret(TURRET_OF[a]);
     if (a === 'defend_base') return f.fighting > 0 && f.raiderNear && f.now < lastHit(f) + DEFEND_FOR && f.now >= f.defendUntil; // hit lately, a raider seen, not defending yet
@@ -161,6 +175,11 @@ export function maskOf(f) {
     return false;
   });
 }
+
+/** Issue #271: true when the loadout of facts `f` (null: every unit) holds a kind made at `building` from `level` that this bot may buy
+ * (not the Scorpion with `artillery: false`), so building or upgrading it buys something. */
+const madeAt = (f, building, level = 1) => !f.loadout
+  || f.loadout.some((k) => KINDS[k].buyAt === building && KINDS[k].needLevel >= level && !(f.noArtillery && k === BUY_KIND.buy_scorpion));
 
 /** The action drawn from `probs` (ACTIONS order) with `mask` and temperature `temp` (log p / temp, renormalised); `rng` gives the draw. */
 export function sample(probs, mask, temp, rng) {
@@ -175,7 +194,20 @@ export function sample(probs, mask, temp, rng) {
 }
 
 /** The tiny stand-in when the model could not be loaded: strike when it can, else a light, else wait. */
-export const fallbackPolicy = (mask) => (mask[ACTION.attack_enemy] ? ACTION.attack_enemy : mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait);
+// With a loadout (facts `f`, issue #271) it buys the first unit of the loadout it can buy now, else places or upgrades the Workshop
+// that unit needs; without one it plays as it always did (a light). `f` defaults to the facts observe() saw `mask` with.
+export function fallbackPolicy(mask, f = FACTS_OF.get(mask) ?? null) {
+  if (mask[ACTION.attack_enemy]) return ACTION.attack_enemy;
+  if (!f?.loadout) return mask[ACTION.buy_light] ? ACTION.buy_light : ACTION.wait;
+  const buyOf = Object.fromEntries(Object.entries(BUY_KIND).map(([a, k]) => [k, ACTION[a]]));
+  for (const k of f.loadout) if (buyOf[k] !== undefined && mask[buyOf[k]]) return buyOf[k];
+  for (const k of f.loadout) {
+    if (KINDS[k].buyAt !== 'workshop' || buyOf[k] === undefined || (f.noArtillery && k === BUY_KIND.buy_scorpion)) continue;
+    if (mask[ACTION.place_workshop]) return ACTION.place_workshop;
+    if (KINDS[k].needLevel >= 2 && mask[ACTION.upgrade_workshop]) return ACTION.upgrade_workshop;
+  }
+  return ACTION.wait;
+}
 
 // The model: loaded at import in Node (fs, synchronously usable afterwards); the page hands the fetched bytes to loadBotModel.
 let model = null, warned = false;

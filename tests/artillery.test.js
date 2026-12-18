@@ -10,12 +10,13 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS, isManual } from '../src/sim/kinds.js';
-import { createMatch, drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
+import { drainEvents, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
 import * as artillery from '../src/sim/artillery.js';
 import { AUTO_EVERY, autoAim, flightTime, orderDeploy, spreadAt, volleySize, waitOf } from '../src/sim/artillery.js';
-import { orderPlace, orderUpgrade, structureMaxHp } from '../src/sim/structures.js';
+import { orderUpgrade, structureMaxHp } from '../src/sim/structures.js';
 import { eventVisibleTo, seesTank } from '../src/sim/vision.js';
 import { decodeFull, encodeFull, encodeSnap, parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
+import { hqMatch, hqOf, orderPlace } from './helpers/hq.js';
 import { createSelection } from '../src/input/selection.js';
 import { matchBusy } from '../src/sim/combat.js';
 import { applyDiff, validateDiff, migrateDiff } from '../src/sim/rules_diff.js';
@@ -29,7 +30,7 @@ const nav = buildNavGrid(level);
  * side sees now) and whatever `extra` adds (side-1 units stand where they are put: nobody drives; the spotter stands about 78 m from the targets: it sees them (85 m) and they do not see it (70 m)).
  */
 function setup({ seed = 1, extra = [], spot = [225, 195], grid = buildNavGrid(level) } = {}) { // a nav grid of its own: wrecks block it
-  const m = createMatch(level, grid, { mode: 'duel', seed, opening: false });
+  const m = hqMatch(level, grid, { mode: 'duel', seed });
   m.money = [10000000, 10000000];
   m.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 200, z: 140 })];
   if (spot) { const h = createTank({ id: 9, side: 0, kind: 'buggy', x: spot[0], z: spot[1] }); h.hp = 1e6; m.tanks.push(h); } // out of harm's way: the targets' guns do not matter
@@ -203,7 +204,7 @@ test('fog: the enemy sees a launcher in the fog only for 6 s from each volley; t
 test('two runs with the same seed agree (rockets draw from the match rng only; the target choice draws nothing)', () => {
   const group = [jackal(2, 270, 140), jackal(3, 272, 140), { id: 4, side: 1, kind: 'heavy', x: 300, z: 190 }];
   const { m, t } = deployedScene(group, { seed: 5 });
-  const probe = createMatch(level, nav, { mode: 'duel', seed: 5, opening: false });
+  const probe = hqMatch(level, nav, { mode: 'duel', seed: 5 });
   for (let i = 0; i < 20; i++) autoAim(m, t);
   assert.equal(m.rng(), probe.rng(), 'autoAim took no draw');
   const once = () => {
@@ -282,10 +283,10 @@ test('buildings are targets, at their cost times buildingShare, the HQ at hqValu
   assert.ok([2, 3, 4].includes(group.id), 'three standing Jackals beat the turret');
   assert.ok(group.score > aim.score);
   const hq = deployedScene([]);
-  hq.m.tanks.find((k) => k.id === 9).x = hq.m.hqs[1].x - 60;
-  hq.t.x = hq.m.hqs[1].x - 120; hq.t.z = hq.m.hqs[1].z;
+  hq.m.tanks.find((k) => k.id === 9).x = hqOf(hq.m, 1).x - 60;
+  hq.t.x = hqOf(hq.m, 1).x - 120; hq.t.z = hqOf(hq.m, 1).z;
   const hqAim = autoAim(hq.m, hq.t);
-  assert.equal(hqAim?.id, hq.m.hqs[1].id, 'the HQ is fired at');
+  assert.equal(hqAim?.id, hqOf(hq.m, 1).id, 'the HQ is fired at');
   assert.ok(Math.abs(hqAim.score - R.hqValue * R.buildingShare) < 1);
   assert.ok(hqAim.score < 3 * RULES.cost.light, 'the HQ does not outweigh a group of units');
 });
@@ -358,8 +359,8 @@ test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is
   assert.equal(t.deploy, 0);
 });
 
-test('the wire: since protocol 9, the deploy order parses, the fire order is gone, the own route carries reload and wait and nothing of it goes to the enemy', () => {
-  assert.ok(PROTOCOL_VERSION >= 9);
+test('the wire: protocol 11 and later, the deploy order parses, the fire order is gone, the own route carries reload and wait and nothing of it goes to the enemy', () => {
+  assert.ok(PROTOCOL_VERSION >= 11);
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'deploy', ids: [3], on: false })), { type: 'deploy', ids: [3], on: false });
   assert.equal(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], x: 10.5, z: 20 })), null);
   assert.equal(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1], target: 7 })), null);
@@ -404,7 +405,7 @@ test('a published override of the Scorpion loads and stays, also when it is one 
 test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' while one is queued, waiting or alive; the buy button says "Max 1"', async () => {
   const { orderBuy, ownedCount } = await import('../src/sim/match.js');
   const { buyStateInto, lockNote, ownedOf } = await import('../src/ui/buy_panel.js');
-  const m = createMatch(level, nav, { mode: 'duel', seed: 3, opening: false });
+  const m = hqMatch(level, nav, { mode: 'duel', seed: 3 });
   m.tanks = [];
   m.money = [10000000, 10000000];
   giveWorkshop(m, 0, { level: 2 });
@@ -427,20 +428,20 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   // the page
   const units = [{ id: 5, side: 0, kind: 'artillery', hp: 90 }];
   assert.equal(ownedOf('artillery', units, 0), 1);
-  assert.equal(ownedOf('artillery', [], 0, null, { queue: ['artillery'], ready: 0 }), 1, 'queued at the Workshop');
-  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, 2, true, 1).state, 'locked');
-  assert.equal(lockNote('artillery', 2, true, 1), 'Max 1');
-  assert.equal(lockNote('artillery', 1, true, 1), 'Needs Workshop upgrade', 'the Workshop first');
-  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, 2, true, 0).state, 'ready');
+  assert.equal(ownedOf('artillery', [], 0, { workshop: { queue: ['artillery'], ready: 0 } }), 1, 'queued at the Workshop');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { workshop: 2 }, 1).state, 'locked');
+  assert.equal(lockNote('artillery', { workshop: 2 }, 1), 'Max 1');
+  assert.equal(lockNote('artillery', { workshop: 1 }, 1), 'Needs Workshop upgrade', 'the Workshop first');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, { workshop: 2 }, 0).state, 'ready');
 });
 
 // The bot's Scorpion (issue #231): fire_volley means "use the Scorpion"; the code then places it behind the front.
 test('the bot drives the Scorpion behind its front to a spot ~110 m from the seen enemy group, deploys there, never ahead of its front; it moves along when the fight is elsewhere', async () => {
   const { createBot, createBotDriver } = await import('../src/sim/bot.js');
   const { ACTION } = await import('../src/sim/bot_brain.js');
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, opening: false });
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3 });
   m.money = [0, 0];
-  const hq0 = m.hqs[0], hq1 = m.hqs[1];
+  const hq0 = hqOf(m, 0), hq1 = hqOf(m, 1);
   const at = (x, z) => ({ x, z });
   m.tanks = [
     createTank({ id: 5, side: 0, kind: 'artillery', x: hq0.x + 20, z: hq0.z + 10 }),

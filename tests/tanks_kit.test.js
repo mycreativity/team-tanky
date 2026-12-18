@@ -9,8 +9,8 @@
 // wiki Art-Look-And-Feel describes; the sim's body radius is half of it); the gun overhangs the nose on
 // top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
 // The muzzle matches src/sim/rules.js muzzleForward and muzzleHeight, where shells start.
-// The base building (tools/blender/kit/base_hq.py, base_hq_lod1 and _lod2) gets the same file
-// checks and its footprint is level.js BASE_HQ.
+// The base building (tools/blender/kit/power_buildings.py, base_hq_lod1 to _lod3) gets the same file
+// checks and its footprint is structures.js STRUCTURES.hq.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { UNITS, BUILDINGS, hasLod3, modelName, maskName } from '../src/render/model_files.js';
 import { RULES } from '../src/sim/rules.js';
-import { BASE_HQ } from '../src/world/level.js';
+import { STRUCTURES } from '../src/sim/structures.js';
 import { nodeVerticesFromGlb } from './helpers/glb_vertices.js';
 import { closestOnTriangle, cross, mix, nodeTriangles, readMask, sampleMask } from './helpers/glb.js';
 
@@ -34,7 +34,7 @@ const KINDS = {
     plates: { 'hull top': 0.55, 'hull left': 0.4, 'hull right': 0.4, 'hull back': 0.33 }, logos: { 'hull top': 1.25, 'turret top': 0.34, 'turret left': 0.38, 'turret right': 0.38 } },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, mid: 1800, far: 800, rebuilt: 3000, mask: true,
     plates: { 'hull top': 0.55, 'hull back': 0.3 }, logos: { 'turret top': 1.3, 'turret left': 0.55, 'turret right': 0.55 } },
-  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 2000, mask: true,
+  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 5500, mid: 2000, far: 700, accent: true, mask: true, // the Mule (#241): a six-wheeled builder truck; the player's colour as small accents (_PART 6)
     plates: { 'hull top': 0.5, 'turret left': 0.32, 'turret right': 0.32, 'hull back': 0.28 }, logos: { 'turret top': 0.6, 'hull left': 0.6, 'hull right': 0.6 } },
   buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, mid: 1200, far: 500, rebuilt: 1100, mask: true,
     plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.44, 'hull left': 0.26, 'hull right': 0.26 } },
@@ -339,10 +339,10 @@ test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (
   assert.ok(Math.abs(up - RULES.artillery.muzzleHeight) <= 0.2, `height ${up.toFixed(2)} m, RULES ${RULES.artillery.muzzleHeight}`);
 });
 
-test('tanks: every tank model uses only _PART 0..6; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the pennant (6, the Hare only since #111)', () => {
+test('tanks: every tank model uses only _PART 0..7; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the player\'s colour (6: the Hare\'s pennant, the accents of the kinds made since #241), marked metal (7: the Mule\'s rims)', () => {
   for (const kind of Object.keys(KINDS)) for (const name of [modelName(UNITS, kind, 1), modelName(UNITS, kind, 2)]) {
-    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6].includes(p), `${name} _PART ${p}`);
-    assert.equal(model(name).parts.has(6), kind === 'buggy', `${name}: _PART 6 only on the Hare's pennant`);
+    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6, 7].includes(p), `${name} _PART ${p}`);
+    assert.equal(model(name).parts.has(6), kind === 'buggy' || !!KINDS[kind].accent, `${name}: _PART 6 on the Hare's pennant and on the kinds with accents`);
   }
   for (const name of [modelName(UNITS, 'salvage', 1), modelName(UNITS, 'salvage', 2)]) {
     const parts = model(name).parts;
@@ -353,7 +353,7 @@ test('tanks: every tank model uses only _PART 0..6; the paint (0, 2, 3), fitting
 test('models: the units and buildings are in folders (issue #197), none is left at the old flat paths', () => {
   const flat = readdirSync(MODELS).filter((f) => /^(tank_|base_hq|workshop|turret_)/.test(f));
   assert.deepEqual(flat, [], 'old flat model files');
-  for (const [group, ids] of [[UNITS, Object.keys(KINDS)], [BUILDINGS, ['base_hq', 'workshop', 'turret_gun', 'turret_rocket']]]) {
+  for (const [group, ids] of [[UNITS, Object.keys(KINDS)], [BUILDINGS, ['base_hq', 'workshop', 'turret_gun', 'turret_rocket', 'tank_works', 'plant']]]) {
     for (const id of ids) for (const f of [`${modelName(group, id, 1)}.glb`, `${modelName(group, id, 2)}.glb`, `${maskName(group, id, 1)}.png`]) assert.ok(existsSync(`${MODELS}${f}`), f);
   }
 });
@@ -364,10 +364,10 @@ test('tanks: no faction models are left', () => {
   }
 });
 
-test('base: base_hq (near and far) is the base node plus the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint BASE_HQ, near and far boxes alike', () => {
+test('base: base_hq (near and far) has its nodes (the yard\'s gantry and new Mule, the radar, the flag, the lit windows, near its doors), the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint STRUCTURES.hq, near and far boxes alike', () => {
   const near = model(modelName(BUILDINGS, 'base_hq', 1)), far = model(modelName(BUILDINGS, 'base_hq', 2));
-  for (const [name, m, limit] of [[modelName(BUILDINGS, 'base_hq', 1), near, 5250], [modelName(BUILDINGS, 'base_hq', 2), far, 700]]) {
-    assert.deepEqual(Object.keys(m.nodes).sort(), ['base', 'launcher', 'launcher_head'], `${name} nodes`);
+  for (const [name, m, limit] of [[modelName(BUILDINGS, 'base_hq', 1), near, 8000], [modelName(BUILDINGS, 'base_hq', 2), far, 3000]]) {
+    assert.deepEqual(Object.keys(m.nodes).sort(), ['base', ...(m === near ? ['door_build', 'door_repair', 'door_salvage'] : []), 'flag', 'gantry', 'launcher', 'launcher_head', 'lights', 'new_mule', ...(m === near ? ['opening_repair'] : []), 'radar'], `${name} nodes`);
     assert.equal(m.nodes.launcher_head.parent, 'launcher', `${name}: the head tips on the launcher`);
     assert.equal(m.materials, 1, `${name} materials`);
     assert.equal(m.textures, 0, `${name} textures`);
@@ -377,7 +377,7 @@ test('base: base_hq (near and far) is the base node plus the launcher node (yaw)
   }
   // the floor's footprint: 12 m along x (front +X), 16 m along z, centred; the plinth's earth
   // sides spread under it, below y = 0
-  for (const [i, size] of [[0, BASE_HQ.length], [2, BASE_HQ.width]]) {
+  for (const [i, size] of [[0, STRUCTURES.hq.length], [2, STRUCTURES.hq.width]]) {
     assert.ok(near.max[i] - near.min[i] >= size && near.max[i] - near.min[i] <= size + 2, `${'xyz'[i]} extent ${(near.max[i] - near.min[i]).toFixed(2)} vs ${size}`);
     assert.ok(Math.abs(near.max[i] + near.min[i]) <= 0.05, `centred along ${'xyz'[i]}`);
   }
@@ -419,7 +419,7 @@ const GRILLES = {
   heavy: [{ name: 'engine deck', min: [-3.15, 1.4, 0.35], max: [-2.35, 1.44, 0.9], facing: [0, 1, 0] }],
   light: [{ name: 'nose', min: [2.7, 1.2, -0.5], max: [2.9, 1.32, 0.5], facing: [1, 0, 0] },
     { name: 'engine deck', min: [0.55, 1.9, 0.4], max: [1.13, 2.0, 0.85], facing: [0, 1, 0] }],
-  salvage: [{ name: 'engine deck', min: [-0.18, 1.28, 0.25], max: [0.18, 1.32, 0.6], facing: [0, 1, 0] }],
+  salvage: [{ name: 'cab nose', min: [3.05, 0.98, -0.55], max: [3.1, 1.16, 0.55], facing: [1, 0, 0] }],
   buggy: [{ name: 'nose', min: [1.2, 0.6, -0.08], max: [1.46, 0.9, 0.08], facing: [0.29, 0.957, 0] }],
   mortar: [{ name: 'cab nose', min: [2.85, 1.22, -0.4], max: [2.95, 1.42, 0.4], facing: [1, 0, 0] }],
   lynx: [{ name: 'engine deck', min: [-1.95, 1.3, 0.3], max: [-1.45, 1.34, 0.7], facing: [0, 1, 0] }],
@@ -700,9 +700,14 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
         assert.ok(logoSize[key], `${name}: a logo plate on the ${key}`);
         assert.ok(logoSize[key] >= a - 1e-3, `${name}: the ${key} logo is ${logoSize[key].toFixed(2)} m, want ${a} m`);
       }
-      // #111: no team-coloured panels, bands or blocks: _PART 6 is only the Hare's pennant
+      // #111: no team-coloured panels, bands or blocks on the older kinds: _PART 6 is only the Hare's pennant. Since #241 (the owner) a unit has a few small
+      // accents in the player's colour: seen, and at most 6 % of what is painted or bare
       const flag = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).filter((t) => t.part === 6);
-      assert.ok(flag.length <= (kind === 'buggy' ? 12 : 0), `${name}: ${flag.length} accent (_PART 6) triangles`);
+      if (spec.accent) {
+        const area = (t) => Math.hypot(...cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]))) / 2;
+        const all = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).reduce((a, t) => a + area(t), 0), share = flag.reduce((a, t) => a + area(t), 0) / all;
+        assert.ok(share > 0.005 && share < 0.06, `${name}: the player's colour on ${(100 * share).toFixed(1)} % of the surface`);
+      } else assert.ok(flag.length <= (kind === 'buggy' ? 12 : 0), `${name}: ${flag.length} accent (_PART 6) triangles`);
       for (const [key, h] of Object.entries(spec.plates)) {
         assert.ok(size[key], `${name}: a number plate on the ${key}`);
         const [w, ph] = size[key];

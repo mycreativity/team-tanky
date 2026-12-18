@@ -1,0 +1,6 @@
+# The Tank Works' crane bridge, medium model (lod2); origin and moves as lod1's.
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+p7_girders = [box(0.36, 3.9, 0.62, at=(x, 0, 0.42)) for x in [-0.95, 0.95]] | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+p7_endcars = [box(2.9, 0.44, 0.5, at=(0, y, 0.24)) for y in [-1.75, 1.6]] | mat("p7_yellow", color=(0.66, 0.53, 0.25))
+p5_walk = box(0.5, 3.7, 0.06, at=(1.42, -0.05, 0.5)) | mat("p5_galv", color=(0.55, 0.57, 0.57))
+p7_cab = box(0.9, 0.8, 1.0, at=(-1.35, -1.35, -0.35)) | mat("p7_yellow", color=(0.66, 0.53, 0.25))

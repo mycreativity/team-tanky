@@ -4,14 +4,16 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderAttack, stepMatch } from '../src/sim/match.js';
-import { createStats } from '../src/sim/stats.js';
+import { countDamage, createStats } from '../src/sim/stats.js';
+import { blast } from '../src/sim/combat.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
+import { hqMatch } from './helpers/hq.js';
 
 const level = fixtureLevel();
 
 /** A match with the tanks `specs` in place of the starting ones (combat on). */
 function matchWith(specs, { mode = 'duel', seed = 3 } = {}) {
-  const m = createMatch(level, buildNavGrid(level), { mode, opening: false, seed });
+  const m = hqMatch(level, buildNavGrid(level), { mode, seed });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -64,8 +66,8 @@ function fromEvents(events, sideOf) {
 }
 
 test('a new match starts with zero statistics for both sides', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel' , opening: false});
-  const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0 };
+  const m = hqMatch(level, buildNavGrid(level), { mode: 'duel' });
+  const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0, damageDone: 0 };
   assert.deepEqual(m.stats, [zero, zero]);
   assert.deepEqual(createStats(), [zero, zero]);
 });
@@ -106,4 +108,23 @@ test('a sandbox match counts shots, hits and losses the same way', () => {
     assert.equal(m.stats[side].destroyed, want[side].destroyed);
   }
   assert.ok(m.stats[0].shots > 0);
+});
+
+test('damageDone is the health taken off the enemy, never more than there was, and nothing for own units (#269)', () => {
+  const { m } = scriptedDuel();
+  const gone = (side) => m.tanks.filter((t) => t.side === side).reduce((n, t) => n + RULES[t.kind].hp - t.hp, 0)
+    + m.wrecks.filter((w) => w.side === side).reduce((n, w) => n + RULES[w.kind].hp, 0) + m.structures.filter((b) => b.side === side).reduce((n, b) => n + RULES.structure[b.kind].hp - b.hp, 0); // the HQ is a building (#232)
+  for (const side of [0, 1]) {
+    assert.ok(m.stats[side].damageDone > 0);
+    assert.ok(Math.abs(m.stats[side].damageDone - gone(1 - side)) < 1e-6, `side ${side}: ${m.stats[side].damageDone} of ${gone(1 - side)}`);
+  }
+  const b = matchWith([{ side: 0, kind: 'heavy', x: 238, z: 137 }, { side: 1, kind: 'light', x: 238, z: 137 }, { side: 1, kind: 'light', x: 244, z: 137 }]);
+  b.tanks[1].hp = 5;
+  const was = b.tanks.map((t) => t.hp);
+  blast(b, 238, 137, 12, 40, 1, 0, b.tanks[0].id, null, [], 1, null, 1);
+  assert.ok(b.tanks[0].hp < was[0], 'the own unit is hurt too');
+  assert.ok(Math.abs(b.stats[0].damageDone - (5 + was[2] - b.tanks[2].hp)) < 1e-9);
+  assert.equal(b.stats[1].damageDone, 0);
+  countDamage(b, 0, { side: 1, hp: -3 }, 10);
+  assert.ok(b.stats[0].damageDone < 50, 'a dead one gives nothing');
 });

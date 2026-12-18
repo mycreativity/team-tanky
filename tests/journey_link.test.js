@@ -189,6 +189,7 @@ test('the battle over the same socket: only its room\'s messages, its orders, it
   const cursor = { match: 'match_id_1', log: 's0', count: 4 };
   const battle = env.link.connect({ url: 'x', level: 'valley_01', onWelcome: note('welcome'), onState: note('state'), onFull: note('full'), onSnap: note('snap'), onRefused: note('refused'), onConnection: note('conn'), resume: () => cursor });
   env.pass(0);
+  env.ws.get({ type: 'found', battle: 'match_id_1', side: 0, level: 'valley_01' });
   env.welcome({ token: undefined, state: 'playing', side: 0, level: 'valley_01' });
   env.ws.get({ type: 'full', level: 'valley_01', t: 0 });
   env.ws.get({ type: 'snap', t: 1 });
@@ -233,4 +234,57 @@ test('a match on another level is told once, and its match stays away', () => {
   env.welcome({ state: 'playing', side: 0, level: 'island_09' });
   env.ws.get({ type: 'full', level: 'island_09' });
   assert.deepEqual(got, ['island_09']);
+});
+
+test('after a break the hello names the battle the page is in, also while it loads; not after its result or when the page left it (#269)', async () => {
+  const env = world();
+  const again = () => { env.ws.close(1006); env.pass(600); env.ws.open(); const { resume } = env.ws.sent[0]; env.welcome(); return resume; };
+  const found = () => env.ws.get({ type: 'found', battle: 'battle_1', side: 1, level: 'valley_01' });
+  env.up();
+  found();
+  assert.equal(env.link.battle, 'battle_1');
+  assert.deepEqual(again(), { match: 'battle_1', log: 's1', count: 0 });
+  let cursor = { match: 'battle_0', log: 's0', count: 9 }; // the parked battle of before
+  env.link.connect({ level: 'valley_01', resume: () => cursor });
+  assert.deepEqual(again(), { match: 'battle_1', log: 's1', count: 0 });
+  cursor = { match: 'battle_1', log: 's1', count: 5 };
+  assert.deepEqual(again(), cursor);
+  env.ws.get({ type: 'result', id: 'battle_1' });
+  assert.deepEqual([again(), env.link.battle], [undefined, null]);
+  found();
+  env.ws.get({ type: 'search', state: 'stopped' });
+  assert.equal(again(), undefined);
+  found();
+  env.link.leaveBattle();
+  assert.equal(again(), undefined);
+  const back = env.link.ask('battle.back', { battle: 'battle_1' });
+  env.ws.get({ type: 'answer', id: env.ws.sent.at(-1).id, ok: true });
+  await back;
+  env.ws.get({ type: 'full', match: 'battle_1', side: 1 });
+  assert.deepEqual(again(), cursor);
+});
+
+test('a search goes on by itself after a break, and not when it was stopped (#269)', async () => {
+  const env = world();
+  const asked = () => env.ws.sent.filter((m) => m.type === 'ask').map((m) => [m.do, m.vs]);
+  const again = () => { env.ws.close(1006); env.pass(600); env.up(); return asked(); };
+  const ask = async (what, args, answer = { ok: true }) => { const a = env.link.ask(what, args); env.ws.get({ type: 'answer', id: env.ws.sent.at(-1).id, ...answer }); return a; };
+  env.up();
+  await ask('search.start', { vs: 'any' });
+  env.ws.get({ type: 'search', state: 'searching', elapsed: 0 });
+  assert.deepEqual(again(), [['search.start', 'any']]);
+  const start = env.link.ask('search.start', { vs: 'any' }), stop = env.link.ask('search.stop');
+  env.ws.get({ type: 'search', state: 'searching', elapsed: 0 }); // of the start, on its way when the stop was asked
+  env.ws.get({ type: 'found', battle: 'battle_1', side: 0 }); // just too late
+  env.ws.get({ type: 'answer', id: env.ws.sent.at(-1).id, ok: true });
+  await stop;
+  assert.deepEqual([again(), env.link.battle], [[], null]);
+  await start;
+  await ask('search.start', { vs: 'any' });
+  env.ws.get({ type: 'found', battle: 'battle_1', side: 0 });
+  assert.deepEqual(again(), []);
+  env.ws.get({ type: 'search', state: 'searching', elapsed: 4 }); // the other one left
+  assert.deepEqual(again(), [['search.start', 'any']]);
+  await ask('search.start', { vs: 'computer' }, { ok: false, error: 'in-battle' });
+  assert.deepEqual(again(), []);
 });

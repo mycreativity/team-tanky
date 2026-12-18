@@ -58,9 +58,10 @@
 // ('refused'; a salvage order the same, at the wreck; an auto order is never answered). A buy ({type: 'buy', kind}, task 17) is an order like the others: the same queue
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
-// story 09) the same, by orderPlace (which runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
+// story 09) the same, by orderBuild (one of the side's Mules takes the job; it runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
 // The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
 // `place`: the page would take that for a refused placement and reopen placement mode).
+// A cable ({type: 'join', a, b} by orderJoin, {type: 'mend', piece} by orderMend, issue #234): refused: {type: 'refused', reason, join: [a, b] | mend: piece}.
 // Story 01, the Scorpion: {type: 'deploy', ids, on} by orderDeploy, never answered (it fires by itself, issue #231). The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
@@ -126,11 +127,12 @@
 
 import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderBuild, orderContinue, orderJoin, orderMend, orderUpgrade, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
+import { hqOf, hqState } from '../src/sim/structures.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 import { randomProfile } from '../src/net/profile.js';
 
@@ -159,11 +161,15 @@ function randomToken() {
  * `defaultLevel`: the level when the first Play names none (or one `hasLevel` refuses);
  * `createMatch(level)` is then called with the lobby's level for every match.
  * `random()`: [0, 1) for the first player's side (tests inject it).
+ * `botProfile`: the {name, avatar} of the computer opponent (else a random one per match); `abandonTime`: seconds in place of
+ * RULES.abandonTime, null: the match goes on without anybody; `onEnd({match, result, left})`: once per match, after everybody has been
+ * told: `result` null when it was cleared without one, `left` the side that left or null (#269: the rooms of server/journey/manager.js).
  * `newMatchId()`: a name for each match (8-64 letters, digits, '_' or '-'; random, so a page never resumes a match of a server before a restart).
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
   random = Math.random, profileRandom = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null, newMatchId = randomToken,
+  botProfile = null, abandonTime, onEnd = null,
 }) {
   // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
   // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
@@ -319,7 +325,7 @@ export function createLobby({
         seed: match.seed, duration: Math.round(match.time * 10) / 10, moneyScale: MONEY_SCALE, // issue #32: money fields x1000 since this marker (older records: 1)
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
-          player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
+          player: seats[s]?.bot ? 'bot' : 'human', hq: hqOf(match, s)?.hp ?? 0, hqState: hqState(match, s), bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
           salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0, turretKills: st[s].turretKills ?? 0,
           workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null, hqLostAt: st[s].hqLostAt ?? null,
@@ -345,7 +351,7 @@ export function createLobby({
   function startBotMatch(isClosed = false) {
     closed = isClosed;
     botSide = seats[0] ? 1 : 0;
-    seats[botSide] = { token: null, bot: true, goneSince: null, profile: randomProfile(profileRandom) }; // a name like a person's (the owner: nobody is told)
+    seats[botSide] = { token: null, bot: true, goneSince: null, profile: botProfile ?? randomProfile(profileRandom) }; // a name like a person's (the owner: nobody is told)
     startMatch();
   }
 
@@ -456,18 +462,26 @@ export function createLobby({
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
-    else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
-      const r = orderPlace(match, c.side, o.kind, o.x, o.z);
-      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z });
+    else if (o.type === 'continue') orderContinue(match, c.side, o.ids ?? null, o.id);
+    else if (o.type === 'join') {
+      const r = orderJoin(match, c.side, o.ids ?? null, o.a, o.b);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, join: [o.a, o.b] });
+    } else if (o.type === 'mend') {
+      const r = orderMend(match, c.side, o.ids ?? null, o.piece);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, mend: o.piece });
+    } else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderBuild: the server validates every placement
+      const r = orderBuild(match, c.side, o.ids ?? null, o.kind, o.x, o.z, o.dir);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z, dir: o.dir });
     } else {
       const foe = match.tanks.find((k) => k.id === o.target);
-      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (the HQ stays targetable; orderAttack refuses an unseen building itself)
+      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (orderAttack refuses an unseen building itself)
       orderAttack(match, c.side, o.ids, o.target);
     }
   }
 
   /** Clears the seats and the match: the lobby is open again ('idle'). `reason` goes to the game log when a match was running. */
-  function clearLobby(reason) {
+  function clearLobby(reason, leaver = null) {
+    const running = state === 'playing' ? match : null;
     if (state === 'playing' && match) logMatch(reason);
     left.clear();
     leftAt = [null, null];
@@ -486,6 +500,7 @@ export function createLobby({
     rematch = [false, false];
     for (const c of conns.values()) { c.side = null; c.queue.length = 0; c.known = null; forget(c); }
     broadcast();
+    if (running) onEnd?.({ match: running, result: running.result, left: leaver });
   }
 
   /**
@@ -507,8 +522,9 @@ export function createLobby({
     const side = c.side;
     for (const k of conns.values()) if (k.token === c.token) { k.side = null; k.queue.length = 0; k.known = null; forget(k); } // its page drops the match
     if (match) leftAt[side] = Math.round(match.time * 10) / 10;
-    if (!human(1 - side) || (state !== 'playing' && state !== 'ended')) { clearLobby('left'); return; }
-    if (state === 'playing' && !match.result) { // owner decision (#176): leaving a running match against a person is a loss
+    if (!human(1 - side) || (state !== 'playing' && state !== 'ended')) { clearLobby('left', side); return; }
+    const running = state === 'playing' && !match.result;
+    if (running) { // owner decision (#176): leaving a running match against a person is a loss
       match.result = { winner: 1 - side, reason: 'left' };
       match.events.push({ type: 'ended', winner: 1 - side, reason: 'left' });
       events.push(...drainEvents(match));
@@ -525,6 +541,7 @@ export function createLobby({
     rematch[side] = true; // the bot is always ready
     if (rematch[0] && rematch[1]) { startMatch(); return; }
     broadcast();
+    if (running) onEnd?.({ match, result: match.result, left: side });
   }
 
   return {
@@ -564,7 +581,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'upgrade' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'continue' || msg.type === 'join' || msg.type === 'mend' || msg.type === 'upgrade' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },
@@ -618,6 +635,7 @@ export function createLobby({
         for (const c of conns.values()) c.queue.length = 0;
         broadcast();
         retryStale(); // a connection whose last snap was refused still needs the result
+        onEnd?.({ match, result: match.result, left: null });
       } else if (steps % SNAP_EVERY === 0) snaps();
     },
 
@@ -632,9 +650,10 @@ export function createLobby({
         startBotMatch();
         return;
       }
+      if (abandonTime === null) return;
       const taken = seats.filter((s) => s && !s.bot); // only the players count for leaving
       if (taken.some((s) => s.goneSince === null)) return;
-      if (now() - Math.max(...taken.map((s) => s.goneSince)) < RULES.abandonTime) return;
+      if (now() - Math.max(...taken.map((s) => s.goneSince)) < (abandonTime ?? RULES.abandonTime)) return;
       clearLobby('abandoned');
     },
 

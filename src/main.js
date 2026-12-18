@@ -67,7 +67,7 @@
 //   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every
 //                           state over a light and a dark still of the island, for review and regressions
 //   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
-//   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
+//   ?grid                   debug overlay: the 2 m squares of the driving grid draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
 //   ?preset=low|medium|high quality preset (render/quality.js PRESETS): every layer at once. Remembered on
@@ -119,6 +119,9 @@ import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById } from './sim/vision.js';
 import { createFogMemory } from './sim/fog_memory.js';
+import { networkOf, runsOf } from './sim/power.js';
+import { createCableView } from './render/cable_view.js';
+import { createCableFeed } from './render/cable_feed.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
 import { LOD_DISTANCE, screenDistanceFor, farDistanceFor, kitModelNames, tankLodDistanceFor, lod3DistancesFor, lodLevelsAt } from './render/props_layout.js';
@@ -146,30 +149,33 @@ import { createLeaveRow } from './ui/leave_match.js';
 import { createEffects } from './render/effects.js';
 import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
+import { plannedOf } from './sim/jobs.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { DIGITS_NAME, EMBLEMS_NAME, LOD3, UNITS, BUILDINGS } from './render/model_files.js';
 import { createTankView, tankModelNames, tankMaskNames, maskFiles, DIGITS_FILE, EMBLEMS_FILE, loadTankMasks, loadTankDigits, loadTankEmblems } from './render/tank_view.js';
 import { createBaseView, baseModelNames, baseMaskNames } from './render/base_view.js';
-import { launchPitch } from './sim/hq_defence.js';
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { installHelp } from './ui/help.js';
-import { createMatchHud, workshopLeftInto } from './ui/match_hud.js';
-import { createBuyPanel } from './ui/buy_panel.js';
-import { createOptionsBar } from './ui/options_bar.js';
+import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
+import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
+import { createOptionsBar, withPower } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
+import { createMuleHud } from './ui/mule_hud.js';
+import { createOpening, createPowerSampler, muleCounts, pickMule } from './ui/mule_ui.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
 import { orderDeploy } from './sim/artillery.js';
+import { createHealthBars, unitBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { createUnitSymbols } from './ui/unit_symbols.js';
-import { createHealthBars, unitBarInto, hqBarInto, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
-import { doorWanted, newDoorFlags } from './sim/doors.js';
+import { doorWanted } from './sim/doors.js';
+import { finishedOf } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createCombatView } from './render/combat_view.js';
@@ -181,7 +187,7 @@ import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
-import { enemyInView, groundEvent, haveSalvage } from './ui/hints.js';
+import { anyAuto, enemyInView, groundEvent } from './ui/hints.js';
 import { ownHqHit, ownBuildingHit, workshopNews } from './ui/moments.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
@@ -245,7 +251,7 @@ async function main() {
   if (params.has('admin') || params.has('sounds') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
-    openAdminPage({ storage: defaultStorage(), section: params.has('sounds') || location.hash === '#sounds' ? 'sounds' : 'rules' });
+    openAdminPage({ storage: defaultStorage(), section: params.has('sounds') ? 'sounds' : location.hash.slice(1) || 'rules' }); // #sounds, #dash, #progress (#270)
     return;
   }
   // The whole level is loaded and checked before anything is drawn: never half a world.
@@ -284,8 +290,8 @@ async function main() {
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const kitOpts = { mid: quality.geometry === 'screen' };
   progress.only('models', [
-    ...[...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`),
-    ...maskFiles([...tankMaskNames(), ...baseMaskNames(level)]), DIGITS_FILE, EMBLEMS_FILE, // the paint masks, the digit atlas and the emblem atlas load with the models (below)
+    ...[...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames()].map((n) => `assets/models/${n}.glb`),
+    ...maskFiles([...tankMaskNames(), ...baseMaskNames()]), DIGITS_FILE, EMBLEMS_FILE, // the paint masks, the digit atlas and the emblem atlas load with the models (below)
     ...(quality.trees === 'impostors' ? atlasFilesFor(level).map((f) => `assets/models/${f}`) : []), // the far trees' atlases (createPropsView)
   ]);
   const models = loadKitModels(level, kitOpts);
@@ -409,7 +415,7 @@ async function main() {
   // Their masks (camo, markings, wear) load with them, into the same map (maskName(UNITS, kind, 1); a missing one is null: plain paint),
   // and the unit numbers' digit atlas (model_files.js DIGITS_NAME; null: no numbers) and the emblem atlas (EMBLEMS_NAME, #111; null: no emblems).
   const tankModels = Promise.all([loadModels(tankModelNames()), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, [DIGITS_NAME, digits], [EMBLEMS_NAME, emblems]]));
-  const baseModels = Promise.all([loadModels(baseModelNames(level)), loadTankMasks(baseMaskNames(level))]).then(([m, masks]) => new Map([...m, ...masks])); // the base buildings (base_sites.json), with any match, and their paint mask
+  const baseModels = Promise.all([loadModels(baseModelNames()), loadTankMasks(baseMaskNames()), tankModels]).then(([m, masks, units]) => new Map([...m, ...masks, [EMBLEMS_NAME, units.get(EMBLEMS_NAME)]])); // the HQs' model and paint mask, and the emblems for their flags
   const kitModels = await models;
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
@@ -494,7 +500,7 @@ async function main() {
       if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar is a keep-out
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
-      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.structures = play.structures ?? []; markIn.events = play.events;
+      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.events = play.events;
       markIn.width = size.width; markIn.height = size.height;
       markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
     }
@@ -790,7 +796,7 @@ async function main() {
     play?.symbols?.setViewWidth(rig.viewWidth); // #260: the symbols' fade (a no-op while the setting is off)
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
-    if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); } // after the units moved: the island's materials read it when drawn
+    if (play) fog.update(play.units, play.markSide, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     if (play) logFrame();
@@ -854,7 +860,37 @@ async function main() {
     return raycastLevel(level, ray.origin, ray.dir, RAY_MAX) || (fallback ? rig.focusPlanePoint(x, y, size.width, size.height) : null);
   };
 
+  // The screen as placing a building needs it (ui/placing.js): a world point to the screen, the ground under a pixel, the area an outline may
+  // be dragged in (inside the screen, under the HUD bar; the dock of buttons is placed by ui/placing.js dockAt, clear of the outline).
+  const _pe = { x: 0, y: 0, z: 0 }, _ps = { x: 0, y: 0 }, _safe = { x0: 24, y0: 24, x1: 0, y1: 0 };
+  const PLACE_AVOID = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#options', '#controls .context-status'], _avoid = [], _avoidPool = [];
+  let avoidAt = -1e9, avoidW = 0;
+  const placeEnv = {
+    get width() { return size.width; }, get height() { return size.height; },
+    get safe() { _safe.x1 = size.width - 24; _safe.y1 = size.height - 24; return _safe; },
+    /** What is really on the screen where an outline could be pushed (the HUD, the menu button, [Box], the side switch, the options bar...): measured again every 400 ms, while placing. */
+    get avoid() {
+      const now = performance.now();
+      if (now - avoidAt > 400 || avoidW !== size.width) {
+        avoidAt = now; avoidW = size.width; _avoid.length = 0;
+        for (const sel of PLACE_AVOID) {
+          const r = document.querySelector(sel)?.getBoundingClientRect();
+          if (!r || r.width < 1 || r.height < 1) continue;
+          const a = _avoidPool[_avoid.length] ??= { x0: 0, y0: 0, x1: 0, y1: 0 };
+          a.x0 = r.left - 8; a.y0 = r.top - 8; a.x1 = r.right + 8; a.y1 = r.bottom + 8; // a thumb's room round it
+          _avoid.push(a);
+        }
+      }
+      return _avoid;
+    },
+    project(x, y, z, out) { _pe.x = x; _pe.y = y; _pe.z = z; if (!projectInto(rig.camera, _pe, size, _ps)) return false; out.x = _ps.x; out.y = _ps.y; return true; },
+    ground: (x, y) => groundPoint(x, y, false),
+  };
   const gestures = createGestures({
+    claim: (x, y, type, t) => !!play?.placeDown && play.placeDown(x, y, type, t / 1000),
+    onClaim(phase, x, y, t) {
+      if (phase === 'move') { play.placeMove(x, y, t / 1000); requestRender(); } else { play.placeUp(); requestRender(); }
+    },
     onPan(dx, dy) {
       glide.on = false;
       rig.panByPixels(dx, dy, size.width, size.height);
@@ -870,6 +906,7 @@ async function main() {
       // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
       // the match's level (net/levels.js) starts without a tap on [Play].
       audio.unlock();
+      if (play.placeSwallow?.(x, y, performance.now())) { requestRender(); return; } // the second tap of a double tap on [OK] or [cancel]
       play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
       requestRender();
     },
@@ -904,18 +941,25 @@ async function main() {
       } : undefined,
     });
     if (sandbox) controls.setSide(play.side);
-    // Money top left and the building menu bottom right (ui/buy_panel.js, story 15: open while the own HQ or Workshop is selected).
+    // Money top left and the building menu bottom right (ui/buy_panel.js, story 15: open while an own building that makes units is selected).
     installHelp(); // story 15: the long-press tooltip of the menu and options buttons
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
       onClose() { play.openMenu(null); requestRender(); },
-      onOption(id) { if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade(); requestRender(); },
+      onOption(id, o) { // the building's [Upgrade] / [Rocket rack]; the Mule menu's Automatic and Repair act on the selected Mules (issue #236)
+        if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
+        else if (id === 'auto' && o) play.auto(o.ids, !o.on);
+        else if (id === 'repair' && o) play.repair(o.ids);
+        requestRender();
+      },
     });
-    // Keyboard (story 15): H the HQ menu, W the Workshop menu, Escape closes it (and leaves placement mode).
+    const MENU_KEY = { h: 'hq', w: 'workshop', t: 'tankWorks' };
+    // Keyboard (story 15): H the HQ menu, W the Workshop menu, T the Tank Works menu, Escape closes it (and leaves placement mode).
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
       const k = e.key.toLowerCase();
-      if (k === 'h' || k === 'w') { audio.unlock(); play.openMenu(k === 'h' ? 'hq' : 'workshop'); }
+      if (Object.hasOwn(MENU_KEY, k)) { audio.unlock(); play.openMenu(MENU_KEY[k]); }
+      else if (k === 'r') play.buildTurn?.(); // #235: a quarter turn while placing
       else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
       else return;
       requestRender();
@@ -926,7 +970,11 @@ async function main() {
         onPick(kind) { play.buildPick(kind); requestRender(); },
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
+        onTurn() { play.buildTurn(); requestRender(); },
+        onCable() { play.cable(); requestRender(); },
       });
+      play.muleHud = createMuleHud(controls.element, { onMule() { audio.unlock(); const at = play.muleJump(); if (at) glideTo(at.x, at.z); requestRender(); } });
+      play.env = placeEnv;
     }
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
@@ -1259,12 +1307,17 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     return 'light';
   };
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
+  combat.setWelds(tanks.welds); // a Mule's torch sparks while it builds (#241)
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
-  const build = createSandboxBuild({ level, terrain, structView, cues, match: () => match, side: () => side, wake: () => wake(), selection, showSelection: () => showSelection(), remembered: () => memory.structures });
+  const _mc = { total: 0, free: 0 }, powerNow = createPowerSampler(), opening = createOpening(); // the Mule button's counts, the power readout (issue #236)
+  const cables = createCableView(level), cableFeed = createCableFeed(cables); // the power cables (issue #234)
+  stage.scene.add(cables.group);
+  let cableRuns = [], cablePower = null, cablesKnown = null; // the runs the page's side knows of, and what they were made from
+  const build = createSandboxBuild({ level, structView, cues, match: () => match, side: () => side, wake: () => wake(), selection, showSelection: () => showSelection(), remembered: () => memory.structures });
   // Fog of war (sim/vision.js): the enemy tanks outside the player's vision are not drawn, heard or told
   // of (the server does the same online). `shown` is the tanks to draw this frame (enemies fade, unit_fade.js).
   const fade = createUnitFade();
@@ -1273,7 +1326,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const isSeen = (u) => seesTank(match, side, u); // a revealed Scorpion too (story 01)
   const shellsSeen = []; // the shells in flight the player may see, reused every frame
   const tanksSeen = []; // the tanks the player may see, reused every frame (hurt smoke)
-  const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
+  const yard = { side: 0, build: null }; // bases.update: the own HQ's build record
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
   // Fog memory (story 14, sim/fog_memory.js): what the page's side last saw under the fog, as the server keeps it online.
@@ -1292,9 +1345,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
-  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, menu: null, status: '', options: [] }; // reused every frame
-  const doors = newDoorFlags(); // the garage doors wanted open, reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: {}, levels: null, menu: null, status: '', options: [] }; // reused every frame
+  const doors = new Map(); // the garage doors wanted open (doors.js doorWanted), reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
@@ -1303,11 +1356,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const hintSelect = (ids) => { if (ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
   function hintFrame(now, view) {
     const on = !match.result;
-    if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
+    if (on !== hinting) { hinting = on; if (on) { opening.reset(); hints.start(); } else hints.stop(); }
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(shown, side, view), match.wrecks.length > 0, haveSalvage(match.tanks, side), match.time);
+      const g = opening.update({ units: match.tanks, structures: build.known, planned: plannedOf(match, side), side, build: buyArgs.build, selected: selection.has, hqNet: (powerNow.read(match, side, match.time), powerNow.hq) });
+      hints.frame(now, selection.count(), enemyInView(shown, side, view), match.wrecks.length > 0, anyAuto(match.tanks, side), match.time, g);
     }
   }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
@@ -1317,8 +1371,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const wake = () => { awake = true; stillAt(match, still); };
   if (matchBusy(match)) wake(); // a duel's clock runs from the start
 
-  const _p = { x: 0, y: 0, z: 0 }, _s = { x: 0, y: 0, r: 0, onScreen: false }, _hq = { visible: false, share: 1, low: false };
-  const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
+  const _p = { x: 0, y: 0, z: 0 }, _s = { x: 0, y: 0, r: 0, onScreen: false };
   /** The health bars over damaged tanks and buildings, at their screen positions. */
   function drawBars(camera, size) {
     if (!play.bars) return;
@@ -1334,7 +1387,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     for (const u of match.tanks) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
-      it.progress = null; // the slot may have held a building's
+      it.progress = null; it.wide = false; it.tag = null; // the slot may have held a building's
       if (!unitBarInto(u, it)) continue; // fill, tone and rank (issue #169) straight into the slot
       if (!match.result && !isSeen(u)) continue; // a unit in the fog (its ghost or fade may still be drawn): no bar, no chevrons, as online
       const c = tanks.centreOf(u.id);
@@ -1344,16 +1397,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       it.x = _s.x; it.y = _s.y;
       n++;
     }
-    let h = 0;
-    for (const hq of match.hqs) {
-      hqBarInto(hqHp[hq.side] === hq.hp ? hq : { ...hq, hp: hqHp[hq.side] }, _hq); // the enemy's as last seen (story 14)
-      if (!_hq.visible) continue;
-      _p.x = hq.x; _p.y = sampleHeight(level, hq.x, hq.z) + HQ_BAR_ABOVE; _p.z = hq.z;
-      if (!projectInto(camera, _p, size, _s) || !_s.onScreen) continue;
-      const it = hqItems[h++];
-      it.x = _s.x; it.y = _s.y; it.fill = _hq.share; it.tone = _hq.low ? 'critical' : 'ok';
-    }
-    play.bars.update(barItems, n, hqItems, h);
+    play.bars.update(barItems, n);
     if (play.symbols?.live && !match.result) { _symCamera = camera; _symSize = size; play.symbols.draw(match.tanks, isSeen, symbolPlace); } // #260: the seen units only, also those without a bar
   }
   let _symCamera = null, _symSize = null;
@@ -1378,11 +1422,31 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     buildMode: null, // the build sheet and placement (main.js sets it, as online)
     /** The buildings the page's side knows of (the fog, the edge markers). */
     get structures() { return build.known; },
-    /** Opens the building menu `which` ('hq' | 'workshop') or closes it (null), story 15. */
+    /** The runs of cable it knows of (cable_feed.js); hook for #236. */
+    get cables() { return cableRuns; },
+    /** Opens the menu of the own building `which` or closes it (null), story 15. */
     openMenu(which) { build.openMenu(which); },
     buildPick(kind) { build.pick(kind); },
+    /** The Cable tile (issue #236). */
+    cable() { return build.cable(); },
+    muleHud: null, // the Mule button and the power readout (main.js sets it)
+    /** The Mule button: selects the Mule mule_ui.js pickMule names; its place, or null without a Mule. */
+    muleJump() {
+      const u = pickMule(match.tanks, side, (id) => selection.has(id));
+      if (!u) return null;
+      build.openMenu(null); selection.set([u.id]); showSelection(); hintSelect([u.id]); cues.fire('button');
+      return { x: u.x, z: u.z };
+    },
     buildConfirm() { return build.confirm(); },
     buildCancel() { build.cancel(); },
+    buildTurn() { build.turn(); },
+    placeSwallow: (x, y, now) => build.placeSwallow(x, y, now),
+    placeAt: (x, z, dir) => build.placeAt(x, z, dir),
+    get ghost() { return build.ghost; },
+    placeDown: (x, y, type, t) => build.placeDown(x, y, type, t),
+    placeMove: (x, y, t) => build.placeMove(x, y, t),
+    placeUp: () => build.placeUp(),
+    set env(e) { build.env = e; },
     /** The options bar's Upgrade (story 06). */
     upgrade() { return build.upgrade(); },
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
@@ -1392,8 +1456,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get awake() { return awake; },
     /** The live tanks for the engine sounds (the soundscape): null once the result is in. */
     get engineUnits() { return match.result ? null : shown; },
-    /** The two HQs, for the fog. */
-    get hqs() { return match.hqs; },
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
@@ -1414,8 +1476,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
     busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
-    /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
-    ambient() { return combat.active; },
+    /** True while only ambient animation (smoke, fire, the light in a cable) runs: drawn at ANIM_FPS, not every frame. */
+    ambient() { return combat.active || cables.animating; },
     /**
      * One drawn frame at rAF `time`: step the match (when awake), draw the new track stamps
      * into the wear map, throw and move the spray, hand the events to the combat view, and
@@ -1424,7 +1486,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     frame(time, view, camera, size) {
       let dt = 0;
-      if (awake || spray.active || combat.active) {
+      if (awake || spray.active || combat.active || cables.animating) {
         dt = lastAt ? (time - lastAt) / 1000 : 0;
         lastAt = time;
       }
@@ -1446,7 +1508,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.events.length) {
         combat.onEvents(play.events);
         tanks.onHits(play.events);
-        for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
+        bases.onEvents(play.events); // an HQ's shot snaps its launcher onto the target and kicks it
         structView.onEvents(play.events); // a turret's shot kicks its head (story 05)
         audio.onEvents(play.events, kindOf);
         cues.onEvents(play.events, side);
@@ -1461,13 +1523,18 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!match.result) for (const g of memory.ghosts) drawn.push(g); // drawn only, never tapped or counted
       tanks.update(drawn, alpha, view);
       tanks.setWrecks(wrecksShown());
-      for (let s = 0; s < 2; s++) hqHp[s] = match.result || s === side ? match.hqs[s].hp : memory.hq[s];
-      bases.update(hqHp, dt, doorWanted(shown, doors, build.wsDoors), shown); // shown: fog-filtered, so the Hornet only pre-aims at tanks this side sees
-      build.frame(dt, play.buildMode, (g) => { // the buildings, placement mode, the sheet; [✓] beside the ghost
-        if (!camera || !size) return null;
-        _p.x = g.x; _p.y = sampleHeight(level, g.x, g.z) + g.height / 2; _p.z = g.z;
-        return projectInto(camera, _p, size, _s) ? { x: _s.x, y: _s.y } : null;
-      });
+      build.frame(dt, play.buildMode, doorWanted(shown, doors)); // the buildings, placement mode (its screen is play.env), the sheet
+      structView.dress(combat, camera); // steam, lamps and falls of the Plants and Tank Works (issue #234)
+      const foes = match.result ? null : memory.cables;
+      if (match.power !== cablePower || foes !== cablesKnown) { // power.js: a new object when a cable or its current changed
+        cablePower = match.power; cablesKnown = foes;
+        cableRuns = match.cables.filter((c) => !foes || c.side === side).flatMap((c) => runsOf(c)).concat(foes ?? []);
+      }
+      cableFeed.update(cableRuns);
+      cables.update(dt);
+      yard.side = side; yard.build = finishedOf(match, side, 'hq')?.build ?? null; // the enemy's queue is not shown, as online
+      bases.update(build.known, dt, doors, shown, yard); // shown: fog-filtered, so the launcher only pre-aims at tanks this side sees
+      bases.dress(combat); // the fall of an HQ (#255)
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       shellsSeen.length = 0;
@@ -1480,26 +1547,31 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         hudArgs.buildingHit = ownBuildingHit(play.events, side, build.known); hudArgs.news = workshopNews(play.events, side);
-        workshopLeftInto(hudArgs.ws, hudArgs.hq, build.known); // story 11: the Workshop left once an HQ fell
+        workshopLeftInto(hudArgs.ws, hqLeftInto(hudArgs.hq, build.known), build.known); // story 11: the Workshop left once an HQ fell
         play.hud.update(hudArgs);
       }
       if (play.optionsBar) {
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
-        const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
+        let note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
+        const b = selUnits[selUnits.length - 1];
+        if (b?.building) note = withPower(note, b, networkOf(match, b)); // issue #234
         if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
-        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
-        const ws = match.structures?.find((k) => k.side === side && k.kind === 'workshop' && !k.ruin); buyArgs.buildWs = ws?.build ?? null; buyArgs.wsLevel = build.wsLevel(); buyArgs.hqUp = match.hqs[side].hp > 0; // story 06, 11
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks;
+        buyArgs.levels = build.levels(); for (const k of PRODUCERS) buyArgs.build[k] = finishedOf(match, side, k)?.build ?? null; // story 06, 11
         buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
+        const open = buyArgs.menu && finishedOf(match, side, buyArgs.menu);
+        if (open) buyArgs.status = withPower(buyArgs.status, open, networkOf(match, open));
         play.buyPanel.update(buyArgs);
       }
+      if (play.muleHud) play.muleHud.update(muleCounts(match.tanks, side, _mc), match.result ? null : powerNow.read(match, side, match.time));
       hintFrame(time, view);
       cues.clock(match.time, match.result, side); // the last minute, and the end phrase with the end card
       if (size) drawBars(camera, size);
       if (awake && !keepStepping(match, still)) awake = false;
-      if (!awake && !spray.active && !combat.active) lastAt = 0;
+      if (!awake && !spray.active && !combat.active && !cables.animating) lastAt = 0;
     },
     /** After a lost WebGL context: the wear map draws the whole track log again (and the craters). */
     restoreContext() { wear.restampAll(memory.tracks); },
@@ -1520,9 +1592,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       showSelection();
       wear.clear();
       combat.reset();
+      cableFeed.reset(); cablePower = cablesKnown = null;
       tanks.setWrecks([]);
       tanks.update(match.tanks, 1);
-      build.reset();
+      build.reset(); bases.reset();
       play.events = [];
       alpha = 1;
       lastAt = 0;
@@ -1535,23 +1608,21 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      * under the tap, or null.
      */
     tap(x, y, now, project, ground) {
-      if (build.tapPlace(ground)) return; // placement mode: a tap picks the hex, nothing else
-      const foes = match.result ? [] : build.foes(); // enemy buildings: attack targets, as the HQ
-      const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(match.hqs.filter((h) => h.hp > 0), foes); // a tank in the fog cannot be tapped
+      if (build.tapPlace(ground)) return; // placement mode: a tap picks the spot, nothing else
+      const foes = match.result ? [] : build.foes(); // enemy buildings: attack targets
+      const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(foes); // a tank in the fog cannot be tapped
       const screen = new Map(), wreckScreen = new Map();
       const bScreen = (k) => project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2);
       for (const u of units) {
         if (u.building) { screen.set(u.id, bScreen(u)); continue; }
-        if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }
         const p = tanks.centreOf(u.id);
         // The hull's middle, and half its length as the tank's radius on screen.
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
       for (const w of wrecksShown()) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
-      const ownHq = match.hqs[side].hp > 0 && !match.result ? match.hqs[side] : null;
-      const hqHit = !!ownHq && hitAt(project({ x: ownHq.x, y: sampleHeight(level, ownHq.x, ownHq.z) + 2, z: ownHq.z }, ownHq.width / 2));
-      if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && u.kind !== 'hq' && hitAt(screen.get(u.id))), hqHit)) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
+      if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
+      if (!match.result && build.tapCable(x, y, project, units.some((u) => hitAt(screen.get(u.id))), cableRuns)) { showSelection(); return; } // a piece of cable: mend it, or attack it (issue #236)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: wrecksShown(), wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
@@ -1578,11 +1649,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         cues.fire(result.ok ? 'attack' : 'refused');
         hints.event(result.ok ? 'attack' : 'refused');
         if (result.ok) {
-          const hq = match.hqs.find((h) => h.id === r.attack.target) ?? foes.find((h) => h.id === r.attack.target);
-          if (hq) tanks.showOrder({ x: hq.x, z: hq.z, ok: true }); else tanks.showTarget(r.attack.target);
+          const b = foes.find((k) => k.id === r.attack.target);
+          if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
           wake();
         } else {
-          const p = tanks.centreOf(r.attack.target) ?? match.hqs.find((h) => h.id === r.attack.target);
+          const p = tanks.centreOf(r.attack.target) ?? foes.find((k) => k.id === r.attack.target);
           if (p) tanks.showOrder({ x: p.x, z: p.z, ok: false });
         }
       }
@@ -1631,7 +1702,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     setSide(s) {
       build.openMenu(null); // the menu belongs to the side left
       side = s;
-      memory = createFogMemory(s); memory.update(match); // the other side's memory starts from what it sees now
+      memory = createFogMemory(s); memory.update(match); cablesKnown = null; // the other side's memory starts from what it sees now
       wear.clear(); wear.restampAll(memory.tracks);
       selection.clear();
       showSelection();
@@ -1721,7 +1792,7 @@ function shadowRadius(rig, size) {
 function bindPointerEvents(el, gestures) {
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
-    gestures.pointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp, e.shiftKey);
+    gestures.pointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp, e.shiftKey, e.pointerType);
   });
   el.addEventListener('pointermove', (e) => gestures.pointerMove(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointerup', (e) => gestures.pointerUp(e.pointerId, e.clientX, e.clientY, e.timeStamp));

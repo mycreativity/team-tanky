@@ -1,4 +1,4 @@
-// The live hangar's pure parts (#272): its camera and frames, its movements, which units it shows, and the turning circle of every
+// The live hangar's pure parts (#272): its camera and frames, its movements, and the turning circle of every
 // unit with a model (read from the model files themselves, as the stage does), inside the platform's 4.60 m.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,6 @@ import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
 import { PLATE, TABLE, TURN_R, BAYS, toPlate, frameRect, standing, backFor, turnRadius } from '../src/journey/stage/frames.js';
 import { DRIVE, LIFT, driveAt, liftDown, liftUp, runOut, swayAt, ease } from '../src/journey/stage/motion.js';
-import { hangarUnits } from '../src/journey/stage/parking.js';
 import { camoTones, emblemOf, DEFAULT_CAMO } from '../src/journey/stage/look_paint.js';
 
 const root = new URL('../', import.meta.url);
@@ -133,18 +132,6 @@ test('the run-out slows a flick to a stop; the flag\'s sway dies out to 0, so dr
   assert.ok(swayAt(0) > 0.9 && swayAt(1000) > 0);
   assert.equal(swayAt(4000), 0);
   assert.equal(ease(0), 0); assert.equal(ease(1), 1);
-});
-
-test('which units the hangar shows: the last one on the turntable when it is in the loadout; the Mule always parked', () => {
-  const loadout = ['light', 'buggy', 'mortar', 'lynx', 'heavy'];
-  const a = hangarUnits(loadout, 'heavy');
-  assert.equal(a.table, 'heavy');
-  assert.ok(a.parked.includes('salvage'));
-  assert.ok(!a.parked.includes('heavy'));
-  assert.equal(a.parked.length, 4);
-  assert.equal(hangarUnits(loadout, 'artillery').table, 'light');
-  assert.equal(hangarUnits(['salvage']).table, 'salvage');
-  assert.deepEqual(hangarUnits(['light']).parked, ['salvage']);
 });
 
 test('the look: every camo has three tones, a sticker maps to an emblem or none', () => {

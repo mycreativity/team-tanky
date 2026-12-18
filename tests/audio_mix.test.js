@@ -223,3 +223,13 @@ test('events: a miss on land is sized by the crater that follows it (a heavy she
   eventSound([{ type: 'miss', water: false, x: 5, z: 7 }], 0, kindOf, s);
   assert.ok(s.gain > light.gain && s.gain < heavy.gain);
 });
+
+test('events (#257): a pushed wreck scrapes; the manifest has the sound on the effects bus', async () => {
+  const s = { name: '', gain: 0, rate: 0 };
+  assert.equal(eventSound([{ type: 'wreckMoved', wreck: 3, x: 1, z: 2 }], 0, () => 'light', s), true);
+  assert.equal(s.name, 'wreck_scrape');
+  const fs = await import('node:fs');
+  const { sounds } = parseManifest(JSON.parse(fs.readFileSync(new URL('../assets/audio/manifest.json', import.meta.url), 'utf8')));
+  assert.equal(sounds.get('wreck_scrape')?.bus, 'effects');
+  for (const f of sounds.get('wreck_scrape').files) assert.ok(fs.existsSync(new URL(`../assets/audio/${f}`, import.meta.url)), f);
+});

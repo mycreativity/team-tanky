@@ -1,0 +1,3 @@
+# The Mule on the stocks (#241), far: node new_mule; the near one is lod1/base_hq_new_mule.sculta.
+frame = [box(5.4, 1.0, 0.5, at=(-2.6, 4.9, 0.95)), box(1.5, 2.1, 1.4, at=(-0.9, 4.9, 1.9))] | mat("p7_primer", color=(0.44, 0.28, 0.22))
+wheels = [box(w, 2.6, 0.9, at=(x, 4.9, 0.6)) for (x, w) in [(-0.9, 0.9), (-3.9, 2.1)]] | mat("p1_rubber", color=(0.13, 0.13, 0.13))

@@ -75,6 +75,26 @@ export const MIGRATIONS = [
      since TEXT NOT NULL,
      PRIMARY KEY (player, what, id)
    ) STRICT, WITHOUT ROWID;`,
+  // #269, both used by results.js. results: one row per player per battle, made once and with the rewards (#270) in the same transaction.
+  // computers: the people the computer plays as; their names are taken for good, or a free name would give them away.
+  `CREATE TABLE results (
+     battle TEXT NOT NULL,
+     player TEXT NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+     at TEXT NOT NULL,
+     vs TEXT NOT NULL CHECK (vs IN ('person', 'stand-in', 'computer')),
+     foe TEXT NOT NULL,
+     result TEXT NOT NULL,
+     rewards TEXT,
+     seen TEXT,
+     PRIMARY KEY (player, battle)
+   ) STRICT, WITHOUT ROWID;
+   CREATE TABLE computers (
+     name_key TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     rank INTEGER NOT NULL,
+     sticker TEXT NOT NULL,
+     camo TEXT NOT NULL
+   ) STRICT, WITHOUT ROWID;`,
 ];
 
 /** Why the store did not open; `code`: 'newer' | 'broken' | 'failed'. */
@@ -254,7 +274,7 @@ export async function openPlayers(file, { now = Date.now, log = () => {}, catalo
     owned: 'SELECT what, id FROM owned WHERE player = ?',
     token: 'SELECT player, seen FROM tokens WHERE hash = ?',
     seen: 'UPDATE tokens SET seen = ? WHERE hash = ?',
-    name: 'SELECT id FROM players WHERE name_key = ?',
+    name: "SELECT id FROM players WHERE name_key = ?1 UNION ALL SELECT 'computer' FROM computers WHERE name_key = ?1",
     addPlayer: `INSERT INTO players (id, name, name_key, setup, loadout, sticker, camo, created, changed)
       VALUES (:id, :name, :name_key, :setup, :loadout, :sticker, :camo, :at, :at)`,
     addToken: 'INSERT INTO tokens (hash, player, created, seen) VALUES (?, ?, ?, ?)',
@@ -381,7 +401,7 @@ export async function openPlayers(file, { now = Date.now, log = () => {}, catalo
       if (now() - Date.parse(row.seen) > 3600e3) sql.seen.run(new Date(now()).toISOString(), hashOf(token));
       return row.player;
     },
-    /** The id of the player with this name, whatever its capitals, or null. */
+    /** The id of the player with this name, whatever its capitals; 'computer' for a name of results.js createComputers; or null. */
     idByName: (name) => sql.name.get(keyOf(name))?.id ?? null,
     /** Makes today's copy when it is not there yet: its path, or null. Throws when it failed (the old ones stay). */
     backup: () => locked(BUSY_MS, copyToday),

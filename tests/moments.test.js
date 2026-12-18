@@ -8,9 +8,9 @@ const END = { winner: 0, reason: 'base' };
 test('the opening names the two players and the goal, never a colour or a place (#186)', () => {
   assert.deepEqual(openingText(0, 'Marten', 'Kestrel_77'), { name: 'Marten vs Kestrel_77', goal: TEXTS.goal });
   assert.deepEqual(openingText(1), { name: 'You vs Enemy', goal: TEXTS.goal }, 'the sandbox: the names the dock shows');
+  assert.equal(TEXTS.goal, 'Destroy the enemy HQ, Workshop and Tank Works.');
   assert.equal(openingText(null), null);
   assert.doesNotMatch(JSON.stringify(TEXTS), /Blue|White|west|east/i);
-  assert.equal(TEXTS.goal, 'Destroy the enemy HQ and Workshop.');
   const all = JSON.stringify(TEXTS).toLowerCase();
   for (const word of ['computer', 'bot', 'ai ']) assert.ok(!all.includes(word), `no "${word}" anywhere`);
 });
@@ -101,12 +101,13 @@ test('hqHit raises the line, and not again within 10 s', () => {
 });
 
 test('ownHqHit: only a damaging hit on your own HQ counts', () => {
-  const hit = (id, damage) => ({ type: 'hit', id, damage });
-  assert.equal(ownHqHit([hit(-1, 10)], 0), true);
-  assert.equal(ownHqHit([hit(-2, 10)], 0), false, 'the enemy HQ');
-  assert.equal(ownHqHit([hit(-2, 10)], 1), true, 'side 1 owns -2');
-  assert.equal(ownHqHit([hit(-1, 0)], 0), false, 'a shell on the ruin');
-  assert.equal(ownHqHit([hit(5, 10)], 0), false);
+  const hit = (side, damage, kind = 'hq') => ({ type: 'hit', id: 200000 + side, side, kind, damage });
+  assert.equal(ownHqHit([hit(0, 10)], 0), true);
+  assert.equal(ownHqHit([hit(1, 10)], 0), false, 'the enemy HQ');
+  assert.equal(ownHqHit([hit(1, 10)], 1), true);
+  assert.equal(ownHqHit([hit(0, 0)], 0), false, 'a shell on the ruin');
+  assert.equal(ownHqHit([hit(0, 10, 'workshop')], 0), false, 'another building');
+  assert.equal(ownHqHit([{ type: 'hit', id: 5, damage: 10 }], 0), false, 'a tank');
   assert.equal(ownHqHit([], 0), false);
 });
 
@@ -149,4 +150,23 @@ test('issue #169: an own unit ranking up raises the rank-up line with its name; 
   s = m.update(12, 0, null, true, null, workshopNews([rank], 0));
   assert.equal(s.line, 'hqHit', 'an attack on the base wins');
   assert.equal(s.seq, seq + 1);
+});
+
+test('issue #233: a Mule\'s job that found no place, or waits for money, is told to its own side only; the Tank Works says when it stands', () => {
+  const ended = (reason, side = 0) => ({ type: 'jobEnded', side, kind: 'workshop', reason });
+  assert.deepEqual(workshopNews([ended('blocked')], 0), { line: 'jobBlocked', name: 'Workshop' });
+  assert.deepEqual(workshopNews([ended('unreachable')], 0), { line: 'jobBlocked', name: 'Workshop' });
+  assert.equal(workshopNews([ended('order'), ended('blocked', 1)], 0), null, 'your own order says nothing, nor do the enemy\'s jobs');
+  assert.deepEqual(workshopNews([{ type: 'jobWaits', side: 0, kind: 'gunTurret', reason: 'money' }], 0), { line: 'jobMoney', name: 'Badger' });
+  assert.equal(workshopNews([{ type: 'jobWaits', side: 0, kind: 'gunTurret', reason: 'needs' }], 0), null);
+  assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'tankWorks' }], 0), 'tankWorksReady');
+});
+
+test('issue #236: an own cut cable is news; the enemy\'s is not; a cable job that waits is named', () => {
+  const cut = { type: 'cableCut', id: 1, cable: 1, side: 0 };
+  assert.equal(workshopNews([cut], 0), 'cableCut');
+  assert.equal(workshopNews([cut], 1), null);
+  assert.equal(TEXTS.lines.cableCut, 'Your cable was cut: tap it to mend');
+  const w = workshopNews([{ type: 'jobWaits', id: 4, side: 0, kind: 'cable', reason: 'money' }], 0);
+  assert.equal(TEXTS.lines[w.line].replace('{name}', w.name), 'Mule waits for money: cable');
 });

@@ -11,7 +11,7 @@ Added for the render only (not in the game): PBR roughness/metal per part, the w
 the sky, the sun, the ground, the cameras and depth of field.
 
 Files follow the #197 convention (tools/blender/kit/model_files.py, wiki Art-Model-Files):
-  assets/models/<group>/<id>/<id>_lod<N>.glb   and   <id>_lod<N>_mask.png (lod2 uses lod1's mask)
+  assets/models/<group>/<id>/<id>_lod<N>.glb   and   <id>_lod<N>_mask.png (lod2 and lod3 use lod1's mask)
   assets/models/units/_shared/digits_lod0.png (lod0) / digits_lod1.png (lod1, lod2), emblems.png
 Nothing is ever written into assets/; the default output folder is <tmp>/team-tanky-render/<id>_lod<N>.
 
@@ -28,7 +28,7 @@ Usage (Blender 5.x; everything after the `--` is ours)
   Blender -b --factory-startup -P tools/blender/render/render_unit.py -- --unit heavy --lod 0 --mode hangar --plate hangar.jpg
   Blender -b --factory-startup -P tools/blender/render/render_unit.py -- --unit workshop --group buildings --lod 1 --shots hero,top
 
-Options: --unit ID (light heavy salvage buggy mortar lynx artillery; buildings with --group buildings), --lod 0|1|2|3 (lod3 only for a model that declares one in model_files.py LOD3),
+Options: --unit ID (light heavy salvage buggy mortar lynx artillery; buildings with --group buildings), --lod 0|1|2|3 (lod3 only for a model that declares one in model_files.py LOD3), --upgraded (the Mule's up_* nodes),
   --mode sky|hangar, --side 0|1 (west/east paint and logo), --shots a,b,... (sky), --samples N, --res WxH or a percent of the
   default (1920x1080 sky, 2532x1074 hangar), --number NN (the tactical number), --out DIR, --look NAME, --exposure EV,
   --plate PATH, and for hangar --at X,Y --tyaw DEG --turret DEG --haze K.
@@ -54,6 +54,7 @@ def parse():
     ap.add_argument("--unit", required=True, help="light, heavy, salvage, buggy, mortar, lynx, artillery (buildings: workshop ... with --group buildings)")
     ap.add_argument("--group", choices=[MF.UNITS, MF.BUILDINGS], default=MF.UNITS)
     ap.add_argument("--lod", type=int, choices=[0, 1, 2, 3], default=1)
+    ap.add_argument("--upgraded", action="store_true", help="with the upgrade's nodes (up_*, the Mule #242)")
     ap.add_argument("--mode", choices=["sky", "hangar"], default="sky")
     ap.add_argument("--side", type=int, choices=[0, 1], default=0)
     ap.add_argument("--shots", default=DEFAULT_SHOTS, help="comma list of: " + ", ".join(SHOT_NAMES))
@@ -132,15 +133,18 @@ register(url('tests/helpers/three_loader.mjs'), url('tests/'));
 const { loadLevelFromDisk } = await import(url('server/level_fs.js'));
 const { levelCamoTones } = await import(url('src/render/camo_tones.js'));
 const { GROUND_COLORS } = await import(url('src/render/terrain_view.js'));
-console.log('TONES' + JSON.stringify(levelCamoTones(await loadLevelFromDisk(root, 'island_03'), GROUND_COLORS)));
+const { paintOf } = await import(url('src/ui/sides.js'));
+const kind = process.argv[2], own = [0, 1].map((s) => paintOf(kind, s)); // a kind without camo (the Mule, the Hare) and the buildings: their own paint
+console.log('TONES' + JSON.stringify(!own[0].camo ? own.map((p) => [p.paint, ...p.tones]) : levelCamoTones(await loadLevelFromDisk(root, 'island_03'), GROUND_COLORS)));
 """
 
 
 def level_tones():
-    """island_03's camo tones as tank_view.js sets them in a match, from the game's code; the fixed values if node is not there."""
+    """The three paint tones of this unit (mask R 0, 128, 255) as tank_view.js sets them in a match, from the game's code: island_03's camo tones, or the
+    kind's own paint (sides.js paintOf: the Mule's olive, steel grey and crane yellow). The fixed camo values only if node fails, with a warning."""
     node = shutil.which("node")
     try:
-        r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT], capture_output=True, text=True, timeout=60, cwd=ROOT)
+        r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT, IDENT if ARGS.group == "units" else "-"], capture_output=True, text=True, timeout=60, cwd=ROOT)
         line = [l for l in r.stdout.splitlines() if l.startswith("TONES")][0]
         t = json.loads(line[5:])
         assert len(t) == 2 and all(len(s) == 3 for s in t)
@@ -153,6 +157,7 @@ def level_tones():
 CAMO = level_tones()[SIDE]
 FITTINGS, STENCIL, KEYLINE = "#857a55", "#ebe7da", "#1c2117"
 LOGO = [("#4fb8f5", 0), ("#ece6d6", 1)][SIDE]  # (colour, emblem cell): side 0 sky anchor, side 1 white peak
+HAZARD = (0.08, 0.17, 0.08)  # tank_view.js HAZARD_G: below this G the paint is nearly black
 BARE_STEEL = (0.456, 0.445, 0.402)  # linear, as in the shader
 EMBLEM_GRID, EMBLEM_INSET = (6, 4), 3 / 64
 
@@ -167,6 +172,9 @@ def lin(h):
 os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=GLB)
+if not ARGS.upgraded:  # the upgrade's nodes (#242, named up_*) are hidden in the game until then
+    for o in [o for o in bpy.data.objects if o.name.startswith("up_")]:
+        bpy.data.objects.remove(o, do_unlink=True)
 objs = {o.name: o for o in bpy.data.objects}
 
 
@@ -250,6 +258,7 @@ def tank_material():
     paint = mix(smooth(R, 0.15, 0.35), lin(CAMO[0]), lin(CAMO[1]))
     paint = mix(smooth(R, 0.65, 0.85), paint, lin(CAMO[2]))
     gk = math_("ADD", 0.8, math_("MULTIPLY", G, 0.35))  # mix(0.8, 1.15, G)
+    gk = math_("MULTIPLY", gk, math_("ADD", HAZARD[2], math_("MULTIPLY", 1.0 - HAZARD[2], smooth(G, HAZARD[0], HAZARD[1]))))  # the hazard stripes' black
     paint = scale(paint, gk)
     wear = math_("MULTIPLY", B, 0.5)
     paint = mix(wear, paint, BARE_STEEL + (1.0,))
@@ -282,6 +291,8 @@ def tank_material():
     col = mix(painted, vc.outputs["Color"], mul(occl.outputs[0], paint))
     col = mix(is_part(4), col, mul(vc.outputs["Color"], lin(FITTINGS)))
     col = mix(is_part(6), col, mul(vc.outputs["Color"], lin(LOGO[0])))
+    marked = mix(wear, scale(vc.outputs["Color"], math_("DIVIDE", gk, 0.8 + 0.35 * 128 / 255)), BARE_STEEL + (1.0,))  # marked metal (7): its own colour with G and B
+    col = mix(is_part(7), col, marked)
     L(col, bsdf.inputs["Base Color"])
 
     # render-only PBR: matte paint, bare chips where B wears it, rubber/steel tracks, metal fittings

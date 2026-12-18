@@ -1,4 +1,4 @@
-// The paint masks of the buildings (Task 12; tools/blender/kit/buildings.py and base_hq.py through paint_mask.py): one
+// The paint masks of the buildings (Task 12; tools/blender/kit/buildings.py and power_buildings.py through paint_mask.py): one
 // square opaque RGB PNG per model (no alpha: a premultiplying decoder would wipe RGB under A 0), assets/models/buildings/<id>/<id>_lod1_mask.png (512 px a side as the tanks'; 1024 for the big Workshop and HQ,
 // so their texels are not four times coarser), covering its near model (the top three quarters of the rows) and its far
 // one (the bottom quarter). R 0 everywhere (owner, 10 December 2026: camo only on the Bison, the Scorpion and the Jackal;
@@ -17,12 +17,13 @@ import { cross, mix, nodeTriangles, readGlb, readMask, sampleMask } from './help
 const near = (id) => modelName(GROUP, id, 1), far = (id) => modelName(GROUP, id, 2), maskOf = (id) => maskName(GROUP, id, 1); // models/buildings/<id>/<id>_lod1, _lod2, _lod1_mask
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
-const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq'];
-const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024 };
+const BUILDINGS = ['workshop', 'turret_gun', 'turret_rocket', 'base_hq', 'tank_works', 'plant'];
+const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024, tank_works: 1024, plant: 1024 };
 const PAINTED = new Set([0, 2, 3]);
 const MARKED_METAL = 7;
 
-const meshNodes = (name) => readGlb(name).json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name);
+// Without the flag (#240): its cloth (_PART 6, never masked) has UVs of its own and its sticker plates a TEXCOORD_1: tests/power_buildings.test.js
+const meshNodes = (name) => readGlb(name).json.nodes.filter((n) => n.mesh !== undefined && n.name !== 'flag').map((n) => n.name);
 const normalOf = (t) => {
   const c = cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]));
   const len = Math.hypot(...c);
@@ -74,7 +75,7 @@ for (const model of BUILDINGS) {
   test(`paint: ${model} (near and far): every mesh carries TEXCOORD_0 and TEXCOORD_1, (-1, -1) everywhere (no number plates); _PART 0..7`, () => {
     for (const name of [near(model), far(model)]) {
       const { json } = readGlb(name);
-      for (const node of json.nodes.filter((n) => n.mesh !== undefined)) {
+      for (const node of json.nodes.filter((n) => meshNodes(name).includes(n.name))) {
         for (const prim of json.meshes[node.mesh].primitives) assert.deepEqual(Object.keys(prim.attributes).sort(), ATTRIBUTES_MASKED, `${name} ${node.name} attributes`);
         for (const t of nodeTriangles(name, node.name)) {
           assert.ok(t.part >= 0 && t.part <= 7, `${name} ${node.name} _PART ${t.part}`);
@@ -140,10 +141,13 @@ test('paint: the Workshop\'s roller doors are painted slats in G (dark lines acr
   }
 });
 
-test('paint: the Workshop\'s crane mast and jib carry their lattice in G (marked metal, _PART 7), near', async () => {
+test('the Workshop\'s crane mast and jib are a modelled lattice of marked metal (_PART 7), near: many thin members, none of it painted on a solid bar', async () => {
   for (const node of ['lvl2', 'crane_arm']) {
-    const g = await gSamples(near('workshop'), node, (t, n) => t.part === MARKED_METAL && Math.abs(n[1]) < 0.3);
-    assert.ok(g.slat > 50 && g.gap > 50, `${node}: lattice samples ${g.slat}, between ${g.gap}`);
+    const steep = nodeTriangles(near('workshop'), node).filter((t) => t.part === MARKED_METAL);
+    assert.ok(steep.length > 250, `${node}: ${steep.length} triangles of marked metal`);
+    // the mast stands at Blender (-6.3, -5.5), glTF (x, z) = (-6.3, 5.5); the annex's seams, door ribs and grilles round it are marked metal too
+    const g = await gSamples(near('workshop'), node, (t) => t.part === MARKED_METAL, (p) => node === 'crane_arm' || Math.hypot(p[0] + 6.3, p[2] - 5.5) < 0.5);
+    assert.ok(g.n > 1000 && g.slat === 0, `${node}: ${g.n} samples, ${g.slat} painted gaps`);
   }
 });
 

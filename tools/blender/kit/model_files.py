@@ -22,8 +22,18 @@ SHARED = "units/_shared"
 
 # The models with a third match level (#238), as "<group>/<id>": its triangle limit. The twin of src/render/model_files.js LOD3
 # (tests/model_files.test.js keeps the two equal): the game asks for an lod3 file only for these, and the exporters write,
-# limit and verify one only for these. Empty: no model has one yet.
-LOD3 = {"units/heavy": 800, "units/light": 800, "units/buggy": 500, "units/mortar": 700, "units/lynx": 800, "units/artillery": 800, "buildings/turret_gun": 400, "buildings/turret_rocket": 400}
+# limit and verify one only for these.
+LOD3 = {"units/heavy": 800, "units/light": 800, "units/buggy": 500, "units/mortar": 700, "units/lynx": 800, "units/artillery": 800, "units/salvage": 700,
+        "buildings/tank_works": 1000, "buildings/plant": 900, "buildings/turret_gun": 400, "buildings/turret_rocket": 400, "buildings/base_hq": 700, "buildings/workshop": 1000}
+
+
+# The buildings with a ruin model of their own (#255): the twin of src/render/model_files.js RUINS.
+RUINS = ("tank_works", "plant", "turret_gun", "turret_rocket", "base_hq")
+
+
+def ruin_name(ident, lod):
+    """`buildings/plant/plant_ruin_lod1`: a building's ruin, near (1) or far (3); its one mask is `..._ruin_lod1_mask`."""
+    return "%s/%s/%s_ruin_lod%d" % (BUILDINGS, ident, ident, lod)
 
 
 def has_lod3(group, ident):
@@ -80,7 +90,7 @@ def buy_picture(group, ident):
 
 
 def building_glb(name):
-    """The .glb of a building's exported name as base_hq.py and buildings.py write it: `workshop` is lod1, `workshop_far` lod2,
+    """The .glb of a building's exported name as buildings.py writes it: `workshop` is lod1, `workshop_far` lod2,
     `workshop_far3` lod3 (a model that declares one, LOD3)."""
     return glb(model_name(BUILDINGS, building_base(name), building_lod(name)))
 

@@ -2,7 +2,7 @@
 // {o: observation, m: mask (0/1), a: the teacher's action} (bot_brain.js order). Also prints the duels' results, so it doubles as
 // the check of what a policy wins.
 //   node tools/ai/record.mjs --levels island_03,island_01 --seeds 1001-1040 [--old] [--drive teacher|model] [--augment 3] [--out file.jsonl]
-// --old: the tests' old opening (2 lights a side, no money; tests/helpers/old_opening.js), else the game's rules.
+// --old: the tests' old opening (2 lights and the Mule a side, no money; tests/helpers/old_opening.js), else the game's rules.
 // --drive model: the model plays and the teacher only labels (a DAgger round); default the teacher plays.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +21,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ?
 const levels = arg('levels', 'island_03').split(',');
 const [s0, s1] = arg('seeds', '1001-1010').split('-').map(Number);
 const drive = arg('drive', 'teacher'), out = arg('out', null);
-if (process.argv.includes('--old')) { RULES.duelStart = { light: 2, heavy: 0 }; RULES.startMoney = 0; }
+if (process.argv.includes('--old')) { RULES.duelStart = { salvage: 1, light: 2, heavy: 0 }; RULES.startMoney = 0; }
 
 const AUGMENT = Number(arg('augment', 3)); // varied copies per tick
 /** A copy of facts `f` with a few fields drawn at random (each with its own chance). */

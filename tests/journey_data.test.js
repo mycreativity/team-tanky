@@ -30,8 +30,8 @@ test('what the design fixes: six stickers and one camo at the start, Desert 2, W
 });
 
 test('the lists are in the order of earning, and something opens regularly', () => {
-  // A player who wins half, earns 15 points and destroys 8 units a battle.
-  const at = ({ get }) => (get.start ? 0 : get.rank ? PROGRESS.ranks[get.rank - 1].points / 15 : get.won ? get.won * 2 : get.battles ?? get.destroyed / 8);
+  // A player who wins half, earns 15 points and destroys 17 units a battle (#270 measured).
+  const at = ({ get }) => (get.start ? 0 : get.rank ? PROGRESS.ranks[get.rank - 1].points / 15 : get.won ? get.won * 2 : get.battles ?? get.destroyed / 17);
   for (const list of [STICKERS, CAMOS]) for (let i = 1; i < list.length; i++) assert.ok(at(list[i]) >= at(list[i - 1]), list[i].id);
   const all = [...STICKERS, ...CAMOS].map(at).sort((a, b) => a - b);
   for (let i = 1; i < all.length; i++) if (all[i] < 100) assert.ok(all[i] - all[i - 1] <= 25, `nothing opens between battle ${all[i - 1]} and ${all[i]}`);
