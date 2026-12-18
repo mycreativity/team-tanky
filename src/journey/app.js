@@ -293,7 +293,7 @@ function makeTrip({ root, store, stage, router, toast }) {
       stage.show(turntableUnit(store.get().player, lastOnTurntable()), { by: arrival.afterBattle(calmNow()) }); // the unit drives in (J03d)
     },
     running: (battle) => router.dialog('running', { battle }),
-    closeRunning() { if (top() === 'running') router.back(); },
+    closeRunning() { if (top() === 'running') router.back({ force: true }); }, // J03f keeps a player's back (#283), not ours
     giveUp: () => router.dialog('running', { mode: 'giveup' }).then((yes) => yes === true),
     say: (what) => toast(SAY[what] ?? ERRORS[what] ?? 'That did not work. Try again.'),
     inHangar: () => router.stack.length === 1 && top() === 'hangar',

@@ -25,7 +25,7 @@ function setup(over = {}) {
   const load = over.load ?? (async (route) => ({
     route, kind: kinds[route] ?? 'screen',
     create(ctx) {
-      screens[route] = { ctx, el: route, mount: (p) => log.push(`mount ${route} ${JSON.stringify(p)}`), unmount: () => log.push(`unmount ${route}`), back: over.back?.[route], refresh() {} };
+      screens[route] = { ctx, el: route, mount: (p) => log.push(`mount ${route} ${JSON.stringify(p)}`), unmount: () => log.push(`unmount ${route}`), back: over.back?.[route], keepsBack: over.keeps?.[route], refresh() {} };
       return screens[route];
     },
   }));
@@ -276,4 +276,23 @@ test('one navigation at a time: a tap on another screen while one is loading is 
   assert.deepEqual(router.stack, ['hangar', 'loadout']);
   assert.equal(history.length, 2, 'one history entry');
   assert.equal(await router.open('look'), true, 'after it is up the next opens');
+});
+
+test('a dialog with keepsBack deals with back itself (J03f stays, #283); without it back closes the dialog', async () => {
+  const { router, history, shown } = setup({ back: { ask: () => true }, keeps: { ask: true } });
+  await router.start('hangar');
+  let answered = 'open';
+  router.dialog('ask').then((a) => { answered = a; }); await settle();
+  history.back(); await settle();
+  assert.deepEqual([router.stack, answered], [['hangar', 'ask'], 'open']);
+  assert.ok(shown.has('ask'));
+  router.back(); await settle();
+  assert.deepEqual(router.stack, ['hangar', 'ask'], 'the button on the screen too');
+  router.back({ force: true }); await settle();
+  assert.deepEqual([router.stack, answered], [['hangar'], null], 'the page itself closes it');
+  const plain = setup({ back: { ask: () => true } });
+  await plain.router.start('hangar');
+  const a = plain.router.dialog('ask'); await settle();
+  plain.history.back(); await settle();
+  assert.equal(await a, null);
 });

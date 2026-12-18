@@ -5,7 +5,8 @@
 //                                   screen is still loading a tap on another one is ignored (false): one navigation at a time
 //   router.replace(route, params)   in place of the top screen: the next step of the first start, unit to unit
 //   router.dialog(route, params)    over the screen; Promise of its answer, null when it was closed without one
-//   router.back()                   a dialog first, then the screen's own back(), then one step up; one tap is one step
+//   router.back({force?})           a dialog first, then the screen's own back(), then one step up; one tap is one step. force: past a
+//                                   dialog's keepsBack (the page closes it itself)
 //   router.home()                   the hangar, with nothing on top
 //   router.current, router.stack, router.onChange(fn)
 //
@@ -16,7 +17,7 @@
 // A screen that is covered by another stays as it is, hidden, so a list is still where it was on the way back.
 //
 // A module (screens/index.js) is {route, kind: 'screen' | 'dialog' | 'sheet', css?, stage?, create(ctx) -> {el, mount?(params), refresh?(state),
-// back?() -> true when it dealt with it, unmount?()}}. ctx gets `close(answer)` besides what `context` gives.
+// back?() -> true when it dealt with it (a dialog's only with keepsBack: true, else back closes it), unmount?()}}. ctx gets `close(answer)` besides what `context` gives.
 // onError(err, route, part): `part` is 'files' when they could not be had, 'screen' when the screen itself threw.
 // `view`: {show(entry), hide(entry), add(entry), remove(entry)}: the DOM side (view.js).
 
@@ -26,6 +27,7 @@ const isOver = (e) => e.kind !== 'screen'; // a dialog or a sheet: what is under
 export function createRouter({ history, onPop, load, view, context = {}, homeRoute = 'hangar', onError = () => {}, rewindMs = 1000 }) {
   let stack = []; // [entry]; entry 0 has no history entry of its own
   let moving = null; // {promise, done}: a step in the history that we asked for is on its way
+  let forced = false; // back({force}): the page closes a keepsBack dialog itself (J03f when its battle ends)
   let tapped = false; // that step is back(): its popstate is a step up, as the phone's own button is
   const listeners = new Set();
   const depth = () => stack.length - 1;
@@ -150,11 +152,13 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
     const to = Number.isInteger(state?.tanky) ? state.tanky : 0;
     if (moving && !tapped && to > depth()) return; // an older step of our own; the last one ends at depth()
     tapped = false;
+    const force = forced;
+    forced = false;
     release();
     if (to === depth()) return;
     if (to > depth()) { go(depth() - to); return; } // the browser's forward button: there is nothing there any more
     const e = top();
-    if (to === depth() - 1 && !isOver(e) && e.screen?.back?.() === true) { go(depth() - to); return; } // dealt with in the screen: the entry stays
+    if (to === depth() - 1 && (!isOver(e) || (e.screen?.keepsBack && !force)) && e.screen?.back?.() === true) { go(depth() - to); return; } // dealt with in the screen (a dialog only with keepsBack: J03f): the entry stays
     cutTo(to, { byHistory: true });
   });
 
@@ -187,11 +191,12 @@ export function createRouter({ history, onPop, load, view, context = {}, homeRou
         put(entry);
       });
     },
-    back() {
+    back({ force = false } = {}) {
       if (moving) return; // a second tap while the first is on its way
       if (depth() === 0) { top()?.screen?.back?.(); return; }
       hold();
       tapped = true;
+      forced = force;
       history.back();
     },
     async home(params = {}) {
