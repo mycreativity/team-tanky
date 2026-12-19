@@ -187,7 +187,6 @@ export function createStructureView(level, stage = null, terrain = null, opts = 
       casters = []; materials = [];
     } else if (own) {
       const bake = bakeAt(level, s.x, s.z), flagMat = createTankMaterial(shared, s.side, model.mask, null, { emblems });
-      flagMat.userData.own.uStickerAll.value = 1; // a look's sticker in full colour on both faces of the flag (#275)
       materials = [createTankMaterial(shared, s.side, model.mask), flagMat];
       for (const m of materials) { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = [plane]; m.clipShadows = true; }
       const lv = model.levels.map((m) => modelParts(m, materials[0])), all = (name) => lv.map((p) => p.byName[name]).filter(Boolean);
