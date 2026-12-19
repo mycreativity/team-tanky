@@ -52,7 +52,8 @@
 //     three-tone pattern in their own frame (lookPattern, LOOK_SPLIT: the same 45 / 35 / 20 shares) on their base zone (mask R 0) and on
 //     the grey roof sheets of the buildings (marked metal facing up, LOOK_ROOF_*):
 //     the Hare's number board keeps its colours;
-//   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on every logo plate (#312); a side without a look keeps its one-colour emblem.
+//   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on every logo plate (#312); a side without a look keeps its one-colour emblem;
+//     large on each side (#316, SIDE_STICKER, uSideBox): projected in the hull's or turret's own frame onto its painted faces that face sideways.
 //   Uniforms only, in the one 'tank' program: no draw call and no program more. A side without a look is drawn exactly as before.
 //
 // Pose (tank_pose.js): between the previous and the current sim step by `alpha`, standing on
@@ -136,6 +137,23 @@ const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.
 // The burnt-out look (uChar; the ruins of base_view.js and structure_view.js): soot and burnt-off rust colours (linear albedo,
 // over the vertex colours) and the ash on the top faces. Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
 const POD_KINDS = new Set(['artillery']); // kinds whose `gun` node is a mesh of its own (the Scorpion's pod)
+// A look's sticker large on each side (#316): per kind, where it is projected, measured on the lod1 models (the largest square of painted,
+// sideways, unhidden faces at one depth; lod0 has the same frames): the node ('hull' or 'turret', so it turns with it), the square's centre
+// (x forward, y up, in that node's frame), its side in metres, and the least |z| a face needs (only the outer side, not a barrel or a leg).
+// A kind not here (the buildings) has none.
+export const SIDE_STICKER = {
+  light: ['hull', 0.38, 1.42, 1.08, 0.85],
+  heavy: ['turret', -0.12, 0.44, 0.84, 0.9],
+  buggy: ['hull', 0.54, 0.62, 0.6, 0.35],
+  mortar: ['hull', 1.54, 1.86, 1.04, 0.8],
+  lynx: ['turret', 0.07, 0.4, 0.7, 0.45],
+  artillery: ['hull', 2.66, 1.58, 0.84, 1.1],
+  howitzer: ['turret', 0.32, 0.94, 1.6, 1.3],
+  breaker: ['hull', -0.9, 1.3, 1.4, 1.6],
+  airdefence: ['hull', 5.12, 1.6, 0.8, 1.1],
+  atgm: ['hull', -0.4, 1.08, 0.72, 0.5],
+  uav: ['hull', 0.2, 1.04, 0.8, 1.0],
+};
 const CHAR_LOOK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055'], rustShare: '0.25', ash: ['0.16', '0.155', '0.15'], ashShare: '0.35' };
 
 // Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
@@ -378,7 +396,7 @@ const SOOT_FRINGE = '0.09, 0.055, 0.03'; // the brown scorch round it
 const TANK_VERTEX_PARS = /* glsl */ `
 attribute float _part;
 varying vec3 vTankL; // the position in the mesh's own frame (hull or turret), for the soot
-varying float vTankTop; // 1 on the turret and gun
+varying float vTankTop; // 1 on the turret, 2 on the gun, 0 elsewhere
 uniform vec2 uMud;  // band height (m), darkness at the ground (a single mesh; an instance has its own darkness)
 #ifdef USE_INSTANCING
 attribute vec4 aTankBake;  // ground y under the tank, sun-clear height (m), bake sun, bake sky
@@ -424,7 +442,7 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankMud = tankMud * max(1.0 - smoothstep(0.0, uMud.x, above), track * 0.8);
     float part = floor(_part + 0.5);
     vTankL = transformed;
-    vTankTop = part == 2.0 || part == 3.0 ? 1.0 : 0.0;
+    vTankTop = part == 2.0 ? 1.0 : part == 3.0 ? 2.0 : 0.0; // 2 the gun: the side sticker's turret box is the turret's own (#316)
     vTankPaint = vec3(part == 0.0 || part == 2.0 || part == 3.0 ? 1.0 : 0.0, part == 4.0 ? 1.0 : 0.0, part == 6.0 ? 1.0 : 0.0);
     vTankMarked = part == 7.0 ? 1.0 : 0.0;
     vTankUv = uv;
@@ -471,6 +489,8 @@ uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
 uniform float uSticker;     // a look's full-colour cell in the stickers' atlas (then uEmblem is its one-colour mark there); -1: none
 uniform float uLookOn;      // 1: the side wears a look
+uniform vec4 uSideBox;      // the large side sticker (#316, SIDE_STICKER): centre x, y, side (m; 0 none), least |z|
+uniform float uSideTop;     // its node: 0 the hull (_part 0), 1 the turret (_part 2)
 uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
@@ -561,6 +581,14 @@ const TANK_LIGHT = /* glsl */ `
   float emblemSqueeze = min(1.0, 2.0 / max(max(length(emblemDx), length(emblemDy)) * ${EMBLEM_CELL.toFixed(1)}, 1e-6));
   emblemDx *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid; // the plate spans the cell inside its margin
   emblemDy *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid;
+  // The side sticker's square (#316): (x, y) in the node's frame onto 0..1, its derivatives as the plates' (outside every branch); emblemAt
+  // reads it the other way round where it shows mirrored, so it reads right on both sides. The face's own normal from the same frame.
+  vec2 sideUv = (vTankL.xy - uSideBox.xy) / max(uSideBox.z, 1e-3) + 0.5;
+  vec2 sideDx = dFdx(sideUv), sideDy = dFdy(sideUv);
+  float sideSqueeze = min(1.0, 2.0 / max(max(length(sideDx), length(sideDy)) * ${EMBLEM_CELL.toFixed(1)}, 1e-6)) * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};
+  sideDx *= sideSqueeze / uEmblemGrid;
+  sideDy *= sideSqueeze / uEmblemGrid;
+  vec3 sideN = cross(dFdx(vTankL), dFdy(vTankL));
   float markedG = 1.0, markedWear = 0.0; // marked metal (_part 7): G's factor (1 at G 128) and B's share
   if (uHasMask > 0.5) {
     // The mask (before mud, soot, char and memory, which go on top): the camo tone by R (linear
@@ -609,6 +637,12 @@ const TANK_LIGHT = /* glsl */ `
         if (logo.g < 0.5) discard;
         tankPaint = mix(uKeyline, uLogo, smoothstep(${LOGO_EDGE[0]}, ${LOGO_EDGE[1]}, logo.r));
       }
+    }
+    if (uSticker >= 0.0 && uSideBox.z > 0.0 && vTankPaint.x > 0.5 && abs(vTankTop - uSideTop) < 0.5 && abs(vTankL.z) >= uSideBox.w
+        && abs(sideN.z) > 0.6 * length(sideN) && all(greaterThanEqual(sideUv, vec2(0.0))) && all(lessThanEqual(sideUv, vec2(1.0)))) {
+      // a look's sticker large on the side (#316): full colour over the paint (and over a plate there), cut at half alpha as the plates'
+      vec4 logo = emblemAt(uSticker, sideUv, sideDx, sideDy);
+      if (logo.a >= 0.5) tankPaint = mix(logo.rgb / 12.92, pow((logo.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, logo.rgb));
     }
   }
   diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (tankFlag - 1.0);
@@ -806,6 +840,8 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uLookOn: LOOK_ON[side] ?? NO_LOOK,
     uLookShape: LOOK_SHAPE[side] ?? { value: 0 },
     uCamoPattern: { value: colours.camo ? 0 : 1 },
+    uSideBox: { value: new THREE.Vector4(...(SIDE_STICKER[kind]?.slice(1) ?? [0, 0, 0, 0])) }, // #316: size 0 (no kind in the table, the buildings) none
+    uSideTop: { value: SIDE_STICKER[kind]?.[0] === 'turret' ? 1 : 0 },
     uLook0: camoOfSide.uPaint,
     uLook1: camoOfSide.uCamo1,
     uLook2: camoOfSide.uCamo2,
