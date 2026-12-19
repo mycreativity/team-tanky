@@ -45,7 +45,7 @@ test('the look data: three tones per camo, two cells per sticker in an atlas tha
 test('the clash rule: only the same camo or a near twin clashes; the camo shown instead is clearly different, the player\'s own first', () => {
   const pairs = [];
   for (let i = 0; i < CAMOS.length; i++) for (let j = i + 1; j < CAMOS.length; j++) if (camoDistance(CAMOS[i].id, CAMOS[j].id) < CLASH) pairs.push(`${CAMOS[i].id}/${CAMOS[j].id}`);
-  assert.ok(pairs.length >= 1 && pairs.length <= 6, `a handful of the 66 pairs clash, not half: ${pairs}`);
+  assert.ok(pairs.length >= 1 && pairs.length <= 6, `a handful of the ${CAMOS.length * (CAMOS.length - 1) / 2} pairs clash, not half: ${pairs}`);
   for (const a of CAMOS) for (const b of CAMOS) {
     const [one, two] = battleLooks([{ sticker: 'wolf', camo: a.id }, { sticker: 'wolf', camo: b.id }]);
     assert.deepEqual(one, { sticker: 'wolf', camo: a.id }, 'side 0 keeps its own');
