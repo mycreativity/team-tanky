@@ -471,6 +471,7 @@ uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
 uniform float uSticker;     // a look's full-colour cell in the stickers' atlas (then uEmblem is its one-colour mark there); -1: none
 uniform float uLookOn;      // 1: the side wears a look
+uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
 uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
@@ -506,6 +507,31 @@ vec3 lookPattern(vec3 p) {
   vec3 c = mix(uLook0, uLook1, smoothstep(${LOOK_SPLIT[0]} - w, ${LOOK_SPLIT[0]} + w, n));
   return mix(c, uLook2, smoothstep(${LOOK_SPLIT[1]} - w, ${LOOK_SPLIT[1]} + w, n));
 }
+// A camo with a shape of its own (#313), in the object's frame on every camo zone: digital (noise read on 0.15 m blocks, hard
+// edges), splinter (shards: cells of three slanted grids, a tone each), tiger (wavy stripes across the hull) or dazzle (striped shards).
+vec3 lookShaped(vec3 p) {
+  float n, w = 0.0;
+  vec2 cut = vec2(${LOOK_SPLIT[0]}, ${LOOK_SPLIT[1]});
+  if (uLookShape < 1.5) {
+    vec3 q = (floor(p / 0.15) + 0.5) * 0.15 * 1.6;
+    n = wNoise(q) * 0.62 + wNoise(q * 2.13 + 17.0) * 0.38;
+  } else if (uLookShape < 2.5) {
+    n = wHash(floor(vec3(dot(p, vec3(0.82, 0.31, 0.48)) * 1.1, dot(p, vec3(-0.46, 0.62, 0.86)) * 1.3, dot(p, vec3(0.21, -0.88, 0.42)) * 0.9)) + 7.0);
+    cut = vec2(0.4, 0.72);
+  } else if (uLookShape < 3.5) {
+    n = fract((p.x * 0.9 + p.y * 0.5 + p.z * 0.25 + wNoise(p * 0.9) * 1.6) * 0.8);
+    w = max(fwidth(n), 1e-4) * 0.75;
+    if (w > 0.2) w = 0.0; // the wrap of fract: no blur across it
+    cut = vec2(0.55, 0.78);
+  } else { // dazzle: big slanted shards, each striped base / third at its own angle; one in four the second tone whole
+    vec3 cell = floor(vec3(dot(p, vec3(0.82, 0.31, 0.48)) * 0.55, dot(p, vec3(-0.46, 0.62, 0.86)) * 0.65, dot(p, vec3(0.21, -0.88, 0.42)) * 0.45));
+    float h = wHash(cell + 3.0), a = h * 6.2832;
+    n = wHash(cell + 11.0) < 0.25 ? 0.6 : step(0.5, fract(dot(p, vec3(cos(a), sin(a) * 0.7, sin(a) * 0.7)) * 1.4 + h * 5.0));
+    cut = vec2(0.55, 0.7);
+  }
+  vec3 c = mix(uLook0, uLook1, smoothstep(cut.x - w, cut.x + w, n));
+  return mix(c, uLook2, smoothstep(cut.y - w, cut.y + w, n));
+}
 `;
 
 const TANK_LIGHT = /* glsl */ `
@@ -514,7 +540,9 @@ const TANK_LIGHT = /* glsl */ `
   if (tankFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > tankFade) discard;
   vec3 tankN = normalize(vTankN);
   vec3 tankPaint = uPaint;
-  if (uLookOn * uCamoPattern > 0.5) tankPaint = lookPattern(vTankL); // the look's camo where the mask has no bands (#275)
+  bool tankShaped = uLookOn * uLookShape > 0.5; // a camo with its own shape (#313): on every kind, over the mask's bands
+  if (tankShaped) tankPaint = lookShaped(vTankL);
+  else if (uLookOn * uCamoPattern > 0.5) tankPaint = lookPattern(vTankL); // the look's camo where the mask has no bands (#275)
   vec3 tankFlag = uFlag; // the pennant and the base's flag: the side's logo colour
   // The plates' atlas coordinate: x = (digit + fract(u)) / 10 jumps between slots, so the mip level
   // comes from the continuous u (derivatives here, outside every branch).
@@ -532,8 +560,10 @@ const TANK_LIGHT = /* glsl */ `
     // second, so base to third passes the second), G's markings darker or lighter, B's wear
     // towards bare steel.
     vec4 mask = texture2D(uMask, vTankUv);
-    tankPaint = mix(tankPaint, uCamo1, smoothstep(${CAMO_EDGE[0]}, ${CAMO_EDGE[1]}, mask.r));
-    tankPaint = mix(tankPaint, uCamo2, smoothstep(${CAMO_EDGE[2]}, ${CAMO_EDGE[3]}, mask.r));
+    if (!tankShaped) {
+      tankPaint = mix(tankPaint, uCamo1, smoothstep(${CAMO_EDGE[0]}, ${CAMO_EDGE[1]}, mask.r));
+      tankPaint = mix(tankPaint, uCamo2, smoothstep(${CAMO_EDGE[2]}, ${CAMO_EDGE[3]}, mask.r));
+    }
     float hazard = mix(${HAZARD_G[2]}, 1.0, smoothstep(${HAZARD_G[0]}, ${HAZARD_G[1]}, mask.g)); // the hazard stripes' black
     tankPaint *= mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) * hazard;
     tankPaint = mix(tankPaint, vec3(${BARE_STEEL}), mask.b * ${WEAR_SHARE});
@@ -642,6 +672,7 @@ const LOGO_UNIFORMS = SIDES.map((s) => ({
 }));
 /** 1 while the side wears a look (#275): the pattern of the kinds without camo bands and of the buildings. */
 const LOOK_ON = SIDES.map(() => ({ value: 0 }));
+const LOOK_SHAPE = SIDES.map(() => ({ value: 0 })); // the look's camo shape (#313), by side
 const NO_LOOK = { value: 0 }; // a side that is neither 0 nor 1
 
 /** Side `side`'s logo colour as it is now (setSideLogo), a THREE.Color not to be changed: the drones' mark (drone_view.js, #263). */
@@ -715,6 +746,7 @@ function applyLogos() {
   LOGO_UNIFORMS.forEach((u, side) => {
     const look = looks.sides[side];
     LOOK_ON[side].value = look ? 1 : 0;
+    LOOK_SHAPE[side].value = look?.shape ?? 0;
     if (look && looks.stickers) {
       u.uEmblems.value = looks.stickers;
       u.uEmblemGrid.value.set(...STICKER_GRID);
@@ -766,6 +798,7 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uEmblem: logo.uEmblem,
     uSticker: logo.uSticker,
     uLookOn: LOOK_ON[side] ?? NO_LOOK,
+    uLookShape: LOOK_SHAPE[side] ?? { value: 0 },
     uCamoPattern: { value: colours.camo ? 0 : 1 },
     uLook0: camoOfSide.uPaint,
     uLook1: camoOfSide.uCamo1,

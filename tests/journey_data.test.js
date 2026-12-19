@@ -9,8 +9,8 @@ import { isKind } from '../src/sim/kinds.js';
 
 const start = (list) => list.filter((l) => l.get.start).map((l) => l.id);
 
-test('30 stickers and 15 camos, each with its own id, name and picture and exactly one rule', () => {
-  for (const [list, n, kind] of [[STICKERS, 30, 'sticker'], [CAMOS, 15, 'camo']]) {
+test('30 stickers and 25 camos, each with its own id, name and picture and exactly one rule', () => {
+  for (const [list, n, kind] of [[STICKERS, 30, 'sticker'], [CAMOS, 25, 'camo']]) {
     assert.equal(list.length, n);
     for (const key of ['id', 'name']) assert.equal(new Set(list.map((l) => l[key])).size, n, key);
     assert.deepEqual(list.map((l) => l.file).sort(), Array.from({ length: n }, (_, i) => `${kind}-${i + 1}.webp`).sort());
@@ -118,4 +118,13 @@ test('search.start (#302): an optional difficulty; an unknown one is not an erro
   assert.deepEqual(p({ vs: 'computer' }).args, { vs: 'computer' });
   assert.equal(p({ vs: 'computer', difficulty: 'brutal' }).error, undefined);
   assert.equal(p({ difficulty: 'hard' }).error, 'bad', 'vs is still needed');
+});
+
+test('camo shapes (#313): each named shape is one the shader draws; none, or an unknown id, is the mask', async () => {
+  const { CAMO_SHAPES, camoShape } = await import('../src/journey/data/looks.js');
+  for (const c of CAMOS) if (c.shape) assert.ok(CAMO_SHAPES.indexOf(c.shape) > 0, c.id);
+  assert.deepEqual(CAMO_SHAPES.slice(1).map((s) => CAMOS.some((c) => c.shape === s)), [true, true, true, true], 'every shape is used');
+  assert.equal(camoShape('woodland'), 0);
+  assert.equal(camoShape('tiger'), CAMO_SHAPES.indexOf('tiger'));
+  assert.equal(camoShape('no such camo'), 0);
 });

@@ -11,6 +11,7 @@
 .look-opens.plate:disabled .plate-art { filter: var(--j-plate-shadow); }
 .look-opens.plate:disabled .plate-face { color: var(--on-glass); opacity: 1; }
 .look-opens .plate-label { font-size: 23px; }
+.look-opens.is-long .plate-label { font-size: 17px; }
 .look-screen .look-line.is-locked { color: var(--accent); }
 .look-tile.is-inspected .tile-body { --line: 3px; --line-colour: var(--on-glass); }
 .look-check { position: absolute; top: -3px; right: -3px; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;

@@ -152,7 +152,7 @@ def stickers():
 
 
 def camos():
-    for i in range(1, 16):
+    for i in range(1, 26):
         save(fit(load(f'camo-{i}').convert('RGB'), 192), f'camo-{i}', 74)
 
 

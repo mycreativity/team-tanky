@@ -163,7 +163,7 @@ export function createLookUniforms() {
     uPaint: { value: lin('#4a5a3e') }, uCamo1: { value: lin('#3f4c51') }, uCamo2: { value: lin('#21282a') },
     uEmblem: { value: stickerCells(STICKERS[0].id).mono }, uLogo: { value: lin(STICKER_INK) }, uKeyline: { value: lin(KEYLINE_DARK) }, uFlag: { value: lin(STICKER_INK) },
     uEmblems: { value: null }, uEmblemGrid: { value: new THREE.Vector2(...STICKER_GRID) }, uLogoOn: { value: 0 }, // the stickers' atlas, once loaded (hangar.js)
-    uSticker: { value: stickerCells(STICKERS[0].id).colour }, uLookOn: { value: 1 }, // #275: the sticker in full colour on the plates that face up; the look's pattern on what has no camo bands
+    uSticker: { value: stickerCells(STICKERS[0].id).colour }, uLookOn: { value: 1 }, uLookShape: { value: 0 }, // #275: the sticker in full colour on the plates that face up; the look's pattern on what has no camo bands
   };
 }
 
@@ -174,7 +174,7 @@ export function createLookUniforms() {
 export function unitMaterial({ kind, mask, digits, look, light, fade, glow }) {
   const m = createTankMaterial({}, 0, mask, digits, { kind }); // no atlas here: the look's comes with `look` (never the battle's emblems)
   const own = m.userData.own;
-  for (const k of ['uEmblem', 'uLogo', 'uKeyline', 'uFlag', 'uEmblems', 'uEmblemGrid', 'uLogoOn', 'uSticker', 'uLookOn']) own[k] = look[k];
+  for (const k of ['uEmblem', 'uLogo', 'uKeyline', 'uFlag', 'uEmblems', 'uEmblemGrid', 'uLogoOn', 'uSticker', 'uLookOn', 'uLookShape']) own[k] = look[k];
   // the look's tones (#275, as tank_view.js does in a battle): by the mask on a kind with camo bands, as the pattern on the others' base zone
   [own.uLook0, own.uLook1, own.uLook2] = [look.uPaint, look.uCamo1, look.uCamo2];
   if (own.uCamoPattern.value === 0) [own.uPaint, own.uCamo1, own.uCamo2] = [look.uPaint, look.uCamo1, look.uCamo2];

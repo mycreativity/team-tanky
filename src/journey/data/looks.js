@@ -12,7 +12,10 @@
 // each: 17 a side is what #270 measured in battles of the computer against itself with base building (wiki: Spec-2026-12-17-player-journey,
 // "Rates, measured"). Units destroyed against the computer by choice do not count.
 
-const look = (id, name, file, get, tones) => Object.freeze({ id, name, file, get: Object.freeze(get), ...(tones && { tones: Object.freeze(tones) }) });
+const look = (id, name, file, get, tones, shape) => Object.freeze({ id, name, file, get: Object.freeze(get), ...(tones && { tones: Object.freeze(tones) }), ...(shape && { shape }) });
+
+/** A camo's own shape (#313), drawn by src/render/tank_view.js lookShaped; a camo without one takes the unit's mask bands. Index = the shader's. */
+export const CAMO_SHAPES = Object.freeze(['', 'digital', 'splinter', 'tiger', 'dazzle']);
 
 export const STICKERS = Object.freeze([
   look('anchor', 'Anchor', 'sticker-1.webp', { start: true }),
@@ -50,19 +53,29 @@ export const STICKERS = Object.freeze([
 export const CAMOS = Object.freeze([
   look('woodland', 'Woodland', 'camo-1.webp', { start: true }, ['#4a5a3e', '#3f4c51', '#21282a']),
   look('desert', 'Desert', 'camo-2.webp', { rank: 2 }, ['#b09a6e', '#8d7148', '#5f4c36']), // 7
+  look('ocean', 'Ocean', 'camo-16.webp', { battles: 15 }, ['#0f6e8c', '#3fb0c9', '#0a2f3d'], 'digital'), // 15 (#313)
   look('snow', 'Snow', 'camo-3.webp', { rank: 3 }, ['#d4dadc', '#97a0a6', '#555e64']), // 23
-  look('jungle', 'Jungle', 'camo-13.webp', { battles: 30 }, ['#4f8a2a', '#a8c84e', '#1a2e12']), // 30 (#311)
+  look('jungle', 'Jungle', 'camo-13.webp', { battles: 30 }, ['#4f8a2a', '#a8c84e', '#1a2e12'], 'digital'), // 30 (#311)
   look('city', 'City', 'camo-4.webp', { won: 25 }, ['#777c7b', '#54595b', '#2e3235']), // 50
   look('swamp', 'Swamp', 'camo-5.webp', { rank: 4 }, ['#616d3b', '#887848', '#333b1d']), // 60
+  look('ice', 'Ice', 'camo-17.webp', { won: 45 }, ['#7fd0e8', '#2f8fbf', '#163a55'], 'digital'), // 90 (#313)
   look('night', 'Night', 'camo-6.webp', { won: 60 }, ['#3a465b', '#242d3f', '#647389']), // 120
+  look('zebra', 'Zebra', 'camo-18.webp', { destroyed: 2700 }, ['#ecebe6', '#151515', '#151515'], 'tiger'), // 160 (#313)
   look('rust', 'Rust', 'camo-7.webp', { battles: 210 }, ['#925c3b', '#623a27', '#372721']), // 210
-  look('crimson', 'Crimson', 'camo-14.webp', { destroyed: 5100 }, ['#7a2e28', '#4a2522', '#1d1515']), // 300 (#311)
+  look('toxic', 'Toxic', 'camo-19.webp', { won: 125 }, ['#c8e01e', '#2b2f12', '#7a8a10'], 'tiger'), // 250 (#313)
+  look('crimson', 'Crimson', 'camo-14.webp', { battles: 300 }, ['#7a2e28', '#4a2522', '#1d1515'], 'splinter'), // 300 (#311)
   look('shadow', 'Shadow', 'camo-8.webp', { rank: 7 }, ['#2c3033', '#3f4346', '#1a1d1e']), // 367
+  look('panther', 'Pink panther', 'camo-20.webp', { destroyed: 7600 }, ['#e05a9b', '#9e2f69', '#2a1420'], 'splinter'), // 450 (#313)
   look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 8500 }, ['#aeb097', '#6f7c61', '#43503e']), // 500
+  look('dazzle', 'Dazzle', 'camo-21.webp', { battles: 600 }, ['#e8e2d0', '#2b2b2b', '#b5452f'], 'dazzle'), // 600 (#313)
   look('savanna', 'Savanna', 'camo-10.webp', { won: 350 }, ['#b9a17b', '#7c816a', '#514638']), // 700
+  look('neon', 'Neon', 'camo-22.webp', { won: 400 }, ['#1b1b22', '#39ff14', '#0e7a0a'], 'digital'), // 800 (#313)
   look('forest', 'Forest', 'camo-11.webp', { battles: 900 }, ['#57614d', '#aca88f', '#282f27']), // 900
+  look('lava', 'Lava', 'camo-23.webp', { destroyed: 17000 }, ['#1c1412', '#ff5a1f', '#ffb347'], 'tiger'), // 1000 (#313)
   look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 19000 }, ['#7a8595', '#465465', '#c5ccd5']), // 1125
-  look('tiger', 'Tiger', 'camo-15.webp', { won: 650 }, ['#c27a2c', '#d9c08a', '#231c17']), // 1300 (#311)
+  look('tiger', 'Tiger', 'camo-15.webp', { won: 650 }, ['#c27a2c', '#d9c08a', '#231c17'], 'tiger'), // 1300 (#311)
+  look('royal', 'Royal', 'camo-24.webp', { battles: 1600 }, ['#2a2f7a', '#d9b44a', '#12153a'], 'dazzle'), // 1600 (#313)
+  look('gold', 'Gold', 'camo-25.webp', { won: 1000 }, ['#c9a23a', '#8a6a1e', '#f0d77a'], 'splinter'), // 2000 (#313)
 ]);
 
 const index = (list) => new Map(list.map((l) => [l.id, l]));
@@ -70,6 +83,8 @@ const stickers = index(STICKERS), camos = index(CAMOS);
 /** The sticker or camo with this id, or null. */
 export const stickerOf = (id) => stickers.get(id) ?? null;
 export const camoOf = (id) => camos.get(id) ?? null;
+/** The shader's index of the camo's shape (CAMO_SHAPES): 0 for none or an unknown id. */
+export const camoShape = (id) => Math.max(0, CAMO_SHAPES.indexOf(camoOf(id)?.shape ?? ''));
 
 /** {have, need} of a look's rule for a player's `rank` and `stats` {battles, won, destroyed} ("6 of 10"); a start look needs nothing. */
 export function lookProgress({ get }, { rank = 1, stats = {} }) {

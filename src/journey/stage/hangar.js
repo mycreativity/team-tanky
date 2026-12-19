@@ -19,7 +19,7 @@
 
 import * as THREE from 'three';
 import { UNIT_KINDS, KINDS, isKind } from '../../sim/kinds.js';
-import { stickerOf, stickerCells, camoOf, CAMOS } from '../data/looks.js';
+import { stickerOf, stickerCells, camoOf, camoShape, CAMOS } from '../data/looks.js';
 import { STICKERS_FILE } from '../../ui/logos.js';
 import { PLATE, FOCAL, EYE, YAW, PITCH, TABLE, BAYS, frameRect, standing } from './frames.js';
 import { driveAt, liftDown, liftUp, runOut, swayAt, ease, DRIVE, LIFT, FADE_MS, GLIDE_MS } from './motion.js';
@@ -31,6 +31,7 @@ import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models
 import { createHallSound } from './hall_sound.js';
 import { h } from '../ui/dom.js';
 
+const FLAG_LUM = 72; // the flag's cloth at most this bright (0..255), so the white of a sticker stands out (#313)
 const HANGAR = 'assets/ui/journey/hangar.webp';
 const STICKER_PICTURES = 'assets/ui/journey/';
 const DRAG_DEG_PER_PX = 0.5;
@@ -594,6 +595,12 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       pictures.set(id, loadImage(STICKER_PICTURES + s.file).then(async (img) => { await img.decode?.().catch(() => {}); return img; }).catch(() => null));
     }
   }
+  /** The flag's cloth for a camo's tones (sRGB hex): the base tone, darkened until the sticker reads on it (luminance at most FLAG_LUM). */
+  const flagCloth = ([base]) => {
+    const rgb = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16)), lum = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+    const k = Math.min(1, FLAG_LUM / Math.max(lum, 1));
+    return `#${rgb.map((c) => Math.round(c * k).toString(16).padStart(2, '0')).join('')}`;
+  };
   async function setLook({ sticker, camo } = {}) {
     const ask = ++lookAsk;
     const cells = sticker != null ? stickerCells(sticker) : null;
@@ -603,6 +610,8 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     if (camo !== undefined && camo !== null) {
       const t = (camoOf(camo) ?? CAMOS[0]).tones;
       look.uPaint.value.set(t[0]); look.uCamo1.value.set(t[1]); look.uCamo2.value.set(t[2]);
+      look.uLookShape.value = camoShape(camo); // #313
+      flag.setCloth(flagCloth(t)); // the camo sets the flag's colour too (#313)
     }
     if (cells && sticker !== stickerId) {
       stickerId = sticker;

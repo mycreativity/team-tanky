@@ -41,6 +41,7 @@ export default {
       saved.hidden = !!v.plate;
       opens.hidden = !v.plate;
       opens.querySelector('.plate-label').textContent = v.plate ?? '';
+      opens.classList.toggle('is-long', (v.plate ?? '').length > 16); // 'Destroy 17,000 enemy units' fits the plate in smaller letters
       const next = JSON.stringify([v.what, v.tiles.map((t) => [t.id, t.locked, t.selected, t.chosen, t.inspected])]);
       if (next !== key) { // only when something changed: a rebuilt grid would jump back to the top
         key = next;
