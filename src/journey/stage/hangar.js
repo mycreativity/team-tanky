@@ -31,6 +31,7 @@ import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models
 import { createHallSound } from './hall_sound.js';
 import { h } from '../ui/dom.js';
 
+const FLAG_CALM = 0.3; // the flag's cloth: this share of the way from the camo's most vivid tone to its darkest (#313)
 const HANGAR = 'assets/ui/journey/hangar.webp';
 const STICKER_PICTURES = 'assets/ui/journey/';
 const DRAG_DEG_PER_PX = 0.5;
@@ -594,9 +595,16 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       pictures.set(id, loadImage(STICKER_PICTURES + s.file).then(async (img) => { await img.decode?.().catch(() => {}); return img; }).catch(() => null));
     }
   }
-  /** The flag's cloth for a camo's tones (sRGB hex): the most vivid of them (the largest chroma), the base tone when all are grey. */
-  const flagCloth = (tones) => tones.reduce((best, t) => (chroma(t) > chroma(best) + 8 ? t : best));
-  const chroma = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c); };
+  /** The flag's cloth for a camo's tones (sRGB hex): the most vivid of them (the largest chroma; the base tone when all are grey),
+   *  FLAG_CALM of the way to the darkest, so a bright camo gives a strong flag but not a glaring one. */
+  const flagCloth = (tones) => {
+    const vivid = rgb(tones.reduce((best, t) => (chroma(t) > chroma(best) + 8 ? t : best)));
+    const dark = rgb(tones.reduce((a, b) => (sum(rgb(b)) < sum(rgb(a)) ? b : a)));
+    return `#${vivid.map((c, k) => Math.round(c + (dark[k] - c) * FLAG_CALM).toString(16).padStart(2, '0')).join('')}`;
+  };
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const sum = (c) => c[0] + c[1] + c[2];
+  const chroma = (hex) => { const c = rgb(hex); return Math.max(...c) - Math.min(...c); };
   async function setLook({ sticker, camo } = {}) {
     const ask = ++lookAsk;
     const cells = sticker != null ? stickerCells(sticker) : null;
