@@ -52,8 +52,7 @@
 //     three-tone pattern in their own frame (lookPattern, LOOK_SPLIT: the same 45 / 35 / 20 shares) on their base zone (mask R 0) and on
 //     the grey roof sheets of the buildings (marked metal facing up, LOOK_ROOF_*):
 //     the Hare's number board keeps its colours;
-//   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on the logo plates that face up (the roof, the deck)
-//     and on the flags (uStickerAll), and as a one-colour mark in STICKER_INK on the plates on the sides.
+//   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on every logo plate (#312); a side without a look keeps its one-colour emblem.
 //   Uniforms only, in the one 'tank' program: no draw call and no program more. A side without a look is drawn exactly as before.
 //
 // Pose (tank_pose.js): between the previous and the current sim step by `alpha`, standing on
@@ -471,7 +470,6 @@ uniform float uEmblem;      // the side's emblem cell (logos.js EMBLEMS; resolve
 uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
 uniform float uSticker;     // a look's full-colour cell in the stickers' atlas (then uEmblem is its one-colour mark there); -1: none
-uniform float uStickerAll;  // 1: every plate of this material in full colour (a flag), else only those that face up
 uniform float uLookOn;      // 1: the side wears a look
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
@@ -555,7 +553,7 @@ const TANK_LIGHT = /* glsl */ `
       // The side's logo, a decal: the emblem's cell (row 0 at the image's top; the texture is flipped on upload), the
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
       if (tankLogoOn < 0.5) discard;
-      bool colour = uSticker >= 0.0 && (vTankN.y > 0.5 || uStickerAll > 0.5); // a look's sticker in full colour on a plate that faces up (roof, deck)
+      bool colour = uSticker >= 0.0; // a look's sticker in full colour on every plate (#312)
       float which = colour ? uSticker : uEmblem;
       vec2 cell = vec2(mod(which, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(which / uEmblemGrid.x));
       // #174: the plate shows the cell inside its empty margin, so the keyline's outer edge meets the plate's edge (the
@@ -767,7 +765,6 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uEmblemGrid: logo.uEmblemGrid,
     uEmblem: logo.uEmblem,
     uSticker: logo.uSticker,
-    uStickerAll: { value: 0 }, // a flag's material: 1 (structure_view.js)
     uLookOn: LOOK_ON[side] ?? NO_LOOK,
     uCamoPattern: { value: colours.camo ? 0 : 1 },
     uLook0: camoOfSide.uPaint,
