@@ -486,6 +486,14 @@ varying float vTankMud;
 varying vec3 vTankN;
 varying vec3 vTankPaint;
 varying float vTankMarked;
+// An emblem-atlas cell (#174: the cell inside its empty margin) on a plate's square, local 0..1. Mirrored on screen (the plate's u runs
+// to the left of its v: the sign of dx x dy, scaled by positive factors only) it is read the other way round, so it never shows mirrored (#275).
+vec4 emblemAt(float which, vec2 local, vec2 dx, vec2 dy) {
+  vec2 cell = vec2(mod(which, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(which / uEmblemGrid.x));
+  float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)}; // the cell's empty margin
+  if (dx.x * dy.y - dy.x * dx.y < 0.0) local.x = 1.0 - local.x;
+  return textureGrad(uEmblems, (cell + inset + local * (1.0 - 2.0 * inset)) / uEmblemGrid, dx, dy);
+}
 float wHash(vec3 p) {
   p = fract(p * 0.1031);
   p += dot(p, p.zyx + 31.32);
@@ -569,7 +577,15 @@ const TANK_LIGHT = /* glsl */ `
     tankPaint = mix(tankPaint, vec3(${BARE_STEEL}), mask.b * ${WEAR_SHARE});
     markedG = mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) * hazard / mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, 128.0 / 255.0);
     markedWear = mask.b * ${WEAR_SHARE};
-    if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {
+    if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0 && uSticker >= 0.0) {
+      // A look's sticker in place of the digits (#314): one square, the plate's height, centred on the 2:1 plate (u 0.5..1.5), full colour;
+      // the plain paint round it and where it is clear.
+      vec2 square = vec2(vTankPlate.x - 0.5, vTankPlate.y);
+      if (square.x >= 0.0 && square.x <= 1.0 && square.y >= 0.0 && square.y <= 1.0) {
+        vec4 logo = emblemAt(uSticker, square, emblemDx, emblemDy);
+        if (logo.a >= 0.5) tankPaint = mix(logo.rgb / 12.92, pow((logo.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, logo.rgb));
+      }
+    } else if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {
       // The tactical number: slot 0 the tens (left as seen from in front), 1 the ones; the off-white
       // stencil over the paint. The plate is where TEXCOORD_1 is (u >= 0); the mask is
       // opaque RGB and its alpha means nothing (a premultiplying decoder, WebKit, would otherwise
@@ -584,17 +600,7 @@ const TANK_LIGHT = /* glsl */ `
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
       if (tankLogoOn < 0.5) discard;
       bool colour = uSticker >= 0.0; // a look's sticker in full colour on every plate (#312)
-      float which = colour ? uSticker : uEmblem;
-      vec2 cell = vec2(mod(which, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(which / uEmblemGrid.x));
-      // #174: the plate shows the cell inside its empty margin, so the keyline's outer edge meets the plate's edge (the
-      // logo as large as the plate allows)
-      float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)}; // the cell's empty margin
-      vec2 local = clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0);
-      // mirrored on screen: the plate's u runs to the left of its v (the sign of emblemDx x emblemDy, scaled by positive factors only);
-      // the emblem is read the other way round, so it never shows mirrored (#275)
-      if (emblemDx.x * emblemDy.y - emblemDy.x * emblemDx.y < 0.0) local.x = 1.0 - local.x;
-      vec2 logoUv = (cell + inset + local * (1.0 - 2.0 * inset)) / uEmblemGrid;
-      vec4 logo = textureGrad(uEmblems, logoUv, emblemDx, emblemDy);
+      vec4 logo = emblemAt(colour ? uSticker : uEmblem, clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0), emblemDx, emblemDy);
       if (colour) {
         // a look's sticker in full colour (straight alpha, sRGB in a texture read as data): cut at half alpha
         if (logo.a < 0.5) discard;

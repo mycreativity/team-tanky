@@ -100,6 +100,19 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
   for (const later of ['0.5 * vTankMud', 'texelFetch(uSootMap', 'tankChar > 0.0', 'tankMemory > 0.0']) assert.ok(mask < at(later), `the mask before ${later}`);
 });
 
+test('#314: a look\'s sticker replaces the digits on the number plates; a side without a look keeps them', () => {
+  const m = createTankMaterial(shared, 0, new THREE.Texture());
+  const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>\n#include <defaultnormal_vertex>\n',
+    fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n' };
+  m.onBeforeCompile(shader);
+  const f = shader.fragmentShader;
+  const sticker = f.indexOf('vTankPlate.x < 3.0 && uSticker >= 0.0');
+  const digits = f.indexOf('} else if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {');
+  assert.ok(sticker >= 0 && digits > sticker, 'the sticker branch first, the digits in its else');
+  assert.ok(f.indexOf('texture(uDigits', digits) < 0 && f.indexOf('textureGrad(uDigits', digits) > digits);
+  assert.ok(f.slice(sticker, digits).indexOf('uDigits') < 0, 'no digit read in the sticker branch');
+});
+
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
   for (const k of ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'artillery', 'howitzer', 'breaker', 'airdefence', 'atgm', 'uav']) assert.ok(names.includes(maskName(UNITS, k, 1)), maskName(UNITS, k, 1));
@@ -192,23 +205,23 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   assert.doesNotMatch(shader.vertexShader, /attribute vec2 uv1/, 'three declares uv1 itself (USE_UV1)');
   const f = shader.fragmentShader;
   const at = (s) => { const i = f.indexOf(s); assert.ok(i >= 0, `${s} in the fragment shader`); return i; };
-  const digits = at('textureGrad(uDigits'), emblem = at('textureGrad(uEmblems');
+  const digits = at('textureGrad(uDigits'), emblem = at('emblemAt(colour');
   assert.ok(at('tankNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0 && vTankPlate.x < 3.0') < digits, 'numbers on u 0..3');
   assert.match(f, /slot < 0\.5 \? 10\.0 : 1\.0/, 'two digits: tens and ones');
   assert.ok(at('if (vTankPlate.x >= 4.0)') < emblem, 'the logo on u >= 4');
   assert.ok(at('if (tankLogoOn < 0.5) discard;') < emblem, 'no logo (a wreck, no atlas): the plate is not drawn');
   // a far logo never takes a neighbouring cell's ink: the sample stays inside the cell's empty margin and the
   // footprint at 2 texels (mip level 1 at most)
-  assert.ok(at(`float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};`) < emblem, 'the sample inside the margin');
+  assert.ok(at(`float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};`) < at('textureGrad(uEmblems'), 'the sample inside the margin');
   // #174: the plate spans the cell inside its margin (the keyline's edge on the plate's edge, the logo as large as the
   // plate allows), so the sample's centre is never nearer the cell's edge than the margin
-  assert.match(f, /vec2 local = clamp\(vTankPlate - vec2\(4\.0, 0\.0\), 0\.0, 1\.0\);/);
+  assert.match(f, /clamp\(vTankPlate - vec2\(4\.0, 0\.0\), 0\.0, 1\.0\)/);
   assert.match(f, /\(cell \+ inset \+ local \* \(1\.0 - 2\.0 \* inset\)\) \/ uEmblemGrid/);
   assert.match(f, /min\(1\.0, 2\.0 \/ max\(max\(length\(emblemDx\), length\(emblemDy\)\) \* 64\.0, 1e-6\)\)/, 'the footprint held to 2 texels');
   assert.ok(at('emblemSqueeze') < at('if (uHasMask > 0.5)'), 'the derivatives outside the branches');
   assert.ok(emblem < at('if (logo.g < 0.5) discard;'), 'a decal: nothing round the keyline');
   assert.match(f, /uEmblemGrid\.y - 1\.0 - floor\(which \/ uEmblemGrid\.x\)/, 'cells row by row from the image\'s top (flipped on upload)');
-  assert.match(f, /float which = colour \? uSticker : uEmblem;/, 'a look: its sticker in full colour, else the one-colour mark (#275)');
+  assert.match(f, /emblemAt\(colour \? uSticker : uEmblem,/, 'a look: its sticker in full colour, else the one-colour mark (#275)');
   assert.ok(at('dFdx(vTankPlate)') < at('if (uHasMask > 0.5)'), 'derivatives outside the branches');
   assert.ok(at('texture2D(uMask') < digits, 'after the mask');
   assert.match(f, /mix\(tankPaint, uStencil, 0\.92 \* ink\)/);
