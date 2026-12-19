@@ -186,20 +186,16 @@ test('the Plant and the turrets stand by the HQ: not beyond hqRadius, not ahead 
   const wing = extensionSpot(hq, 'extWheeled');
   assert.equal(canPlace(m, 0, 'gunTurret', wing.x, wing.z, hq.dir).ok, false, 'the extension\'s place is kept free');
   const r = orderBuild(m, 0, 'gunTurret', at(-30, 0).x, at(-30, 0).z, hq.dir);
-  assert.equal(r.reason === 'far' || r.reason === 'forward', false, 'behind the HQ within reach is not refused for reach');
+  assert.equal(r.reason === 'far', false, 'behind the HQ within reach is not refused for reach');
 });
 
-test('no turret forward of the HQ', () => {
+test('a turret or Plant may stand in front of the HQ, within reach (issue #309)', () => {
   const m = fresh();
   for (const side of [0, 1]) {
     const hq = hqOf(m, side), c = Math.cos(hq.heading), n = Math.sin(hq.heading);
     for (const kind of ['gunTurret', 'rocketTurret', 'plant']) {
-      for (const [u, v] of [[16, 0], [12, 20], [10, -24]]) {
-        const x = hq.x + c * u - n * v, z = hq.z + n * u + c * v;
-        assert.equal(canPlace(m, side, kind, x, z, hq.dir).reason, 'forward', `side ${side} ${kind} at u ${u} v ${v}`);
-        const r = orderBuild(m, side, kind, x, z, hq.dir);
-        assert.equal(r.ok, false, 'the server refuses it too');
-      }
+      const x = hq.x + c * 22, z = hq.z + n * 22;
+      assert.equal(canPlace(m, side, kind, x, z, hq.dir).reason === 'far', false, `side ${side} ${kind} ahead within reach`);
     }
   }
 });
