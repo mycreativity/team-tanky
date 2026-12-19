@@ -46,8 +46,9 @@
 @container (aspect-ratio >= 2.87) { .plate-art i { --l: 295; --r: 295; --file: url("../../../assets/ui/journey/plate-steel-l.webp"); } }
 .plate-yellow .plate-art i { --plate-fallback: var(--accent); --l: 193; --r: 194; --file: url("../../../assets/ui/journey/plate-yellow-s.webp"); --bolts: url("../../../assets/ui/journey/plate-yellow-bolts.webp"); --face: url("../../../assets/ui/journey/plate-yellow-face.webp"); }
 @container (aspect-ratio >= 2.6) { .plate-yellow .plate-art i { --l: 266; --r: 266; --file: url("../../../assets/ui/journey/plate-yellow-l.webp"); } }
-.plate-gunmetal { width: 88px; height: 72px; min-width: 0; }
-.plate-gunmetal .plate-art { background: url("../../../assets/ui/journey/plate-gunmetal.webp") center / 100% 100%; }
+.plate-gunmetal { width: 152px; height: 72px; min-width: 0; }
+/* nine parts (#310): the chamfered corners and their bolts keep their size at any width or height, only the plain middle stretches */
+.plate-gunmetal .plate-art { border: 26px solid transparent; border-image: url("../../../assets/ui/journey/plate-gunmetal.webp") 72 fill / 26px stretch; }
 .plate-gunmetal .plate-art i { display: none; }
 .profile-plate .plate-art { transform: scaleX(-1); } /* the patch and the big dent on the side of the arrow */
 
@@ -60,9 +61,10 @@
 .plate-l .plate-face { gap: 18px; padding-top: 4px; } /* measured against J03a: the words sit 2 px lower than the plate's middle */
 .plate-note { display: block; margin-top: 2px; font-size: var(--text-xs); line-height: 1.1; }
 .plate-yellow .plate-face { color: var(--j-ink); text-shadow: var(--j-words-yellow); }
-.plate-gunmetal .plate-face { flex-direction: column; justify-content: center; gap: 6px; padding: 0; }
+.plate-gunmetal .plate-face { flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
+.loadout-tank { display: block; width: 116px; height: 36px; filter: var(--j-unit-shadow); }
 
-:is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled, .is-off) :is(.plate-art, .j-icon) { filter: brightness(0.78); }
+:is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled, .is-off) :is(.plate-art, .j-icon, .loadout-tank) { filter: brightness(0.78); }
 :is(.plate, .profile-plate):is(:active, .is-pressed):not(:disabled, .is-off) .plate-face { translate: 0 1.5px; }
 .plate.is-selected .plate-art { filter: drop-shadow(1.5px 0 0 var(--accent)) drop-shadow(-1.5px 0 0 var(--accent)) drop-shadow(0 1.5px 0 var(--accent)) drop-shadow(0 -1.5px 0 var(--accent)); }
 :is(.plate, .profile-plate, .icon-button):is(:disabled, .is-off) .plate-art { filter: grayscale(0.85) brightness(0.62); }
