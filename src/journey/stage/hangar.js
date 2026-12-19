@@ -31,7 +31,6 @@ import { loadUnit, shapeOf, keepLod0, dropAllLod0, lod0InMemory } from './models
 import { createHallSound } from './hall_sound.js';
 import { h } from '../ui/dom.js';
 
-const FLAG_LUM = 72; // the flag's cloth at most this bright (0..255), so the white of a sticker stands out (#313)
 const HANGAR = 'assets/ui/journey/hangar.webp';
 const STICKER_PICTURES = 'assets/ui/journey/';
 const DRAG_DEG_PER_PX = 0.5;
@@ -595,12 +594,9 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       pictures.set(id, loadImage(STICKER_PICTURES + s.file).then(async (img) => { await img.decode?.().catch(() => {}); return img; }).catch(() => null));
     }
   }
-  /** The flag's cloth for a camo's tones (sRGB hex): the base tone, darkened until the sticker reads on it (luminance at most FLAG_LUM). */
-  const flagCloth = ([base]) => {
-    const rgb = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16)), lum = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
-    const k = Math.min(1, FLAG_LUM / Math.max(lum, 1));
-    return `#${rgb.map((c) => Math.round(c * k).toString(16).padStart(2, '0')).join('')}`;
-  };
+  /** The flag's cloth for a camo's tones (sRGB hex): the most vivid of them (the largest chroma), the base tone when all are grey. */
+  const flagCloth = (tones) => tones.reduce((best, t) => (chroma(t) > chroma(best) + 8 ? t : best));
+  const chroma = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c); };
   async function setLook({ sticker, camo } = {}) {
     const ask = ++lookAsk;
     const cells = sticker != null ? stickerCells(sticker) : null;
