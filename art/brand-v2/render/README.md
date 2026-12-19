@@ -49,4 +49,4 @@ Standing 0.42 m back, the whole tank turns within 4.40 m and can go down through
 
 `match-*.jpg` (J06 to J09) are screenshots of the real game, 1688 x 780, without the HUD, from branch `feat/t235-placing-screen`
 with the building models of `feat/t246-mantis-model`. They show the valley and base building before both are live.
-`match-hq-tile.jpg` is cut from `match-mule.jpg`. `camo-1..12.jpg` are `camo-woodland.png` in other tones.
+`match-hq-tile.jpg` is cut from `match-mule.jpg`. `camo-1..15.jpg` are `camo-woodland.png` in other tones (13 to 15: #311).

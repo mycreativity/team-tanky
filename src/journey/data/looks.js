@@ -51,15 +51,18 @@ export const CAMOS = Object.freeze([
   look('woodland', 'Woodland', 'camo-1.webp', { start: true }, ['#4a5a3e', '#3f4c51', '#21282a']),
   look('desert', 'Desert', 'camo-2.webp', { rank: 2 }, ['#b09a6e', '#8d7148', '#5f4c36']), // 7
   look('snow', 'Snow', 'camo-3.webp', { rank: 3 }, ['#d4dadc', '#97a0a6', '#555e64']), // 23
+  look('jungle', 'Jungle', 'camo-13.webp', { battles: 30 }, ['#4f8a2a', '#a8c84e', '#1a2e12']), // 30 (#311)
   look('city', 'City', 'camo-4.webp', { won: 25 }, ['#777c7b', '#54595b', '#2e3235']), // 50
   look('swamp', 'Swamp', 'camo-5.webp', { rank: 4 }, ['#616d3b', '#887848', '#333b1d']), // 60
   look('night', 'Night', 'camo-6.webp', { won: 60 }, ['#3a465b', '#242d3f', '#647389']), // 120
   look('rust', 'Rust', 'camo-7.webp', { battles: 210 }, ['#925c3b', '#623a27', '#372721']), // 210
+  look('crimson', 'Crimson', 'camo-14.webp', { destroyed: 5100 }, ['#7a2e28', '#4a2522', '#1d1515']), // 300 (#311)
   look('shadow', 'Shadow', 'camo-8.webp', { rank: 7 }, ['#2c3033', '#3f4346', '#1a1d1e']), // 367
   look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 8500 }, ['#aeb097', '#6f7c61', '#43503e']), // 500
   look('savanna', 'Savanna', 'camo-10.webp', { won: 350 }, ['#b9a17b', '#7c816a', '#514638']), // 700
   look('forest', 'Forest', 'camo-11.webp', { battles: 900 }, ['#57614d', '#aca88f', '#282f27']), // 900
   look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 19000 }, ['#7a8595', '#465465', '#c5ccd5']), // 1125
+  look('tiger', 'Tiger', 'camo-15.webp', { won: 650 }, ['#c27a2c', '#d9c08a', '#231c17']), // 1300 (#311)
 ]);
 
 const index = (list) => new Map(list.map((l) => [l.id, l]));
