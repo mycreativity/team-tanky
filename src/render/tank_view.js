@@ -145,7 +145,7 @@ export const SIDE_STICKER = {
   light: ['hull', 0.38, 1.42, 1.08, 0.85],
   heavy: ['turret', -0.12, 0.44, 0.84, 0.9],
   buggy: ['hull', 0.54, 0.62, 0.6, 0.35],
-  mortar: ['hull', 1.54, 1.86, 1.04, 0.8],
+  mortar: ['hull', 1.54, 1.76, 0.96, 0.8],
   lynx: ['turret', 0.07, 0.4, 0.7, 0.45],
   artillery: ['hull', 2.66, 1.58, 0.84, 1.1],
   howitzer: ['turret', 0.32, 0.94, 1.6, 1.3],
