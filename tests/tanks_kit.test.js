@@ -617,7 +617,8 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   });
 
   // #111: two-digit tactical numbers (TEXCOORD_1 u 0..2: tens, ones) on painted parts, on the roof (read from the
-  // rear; the Jackal's and the Bison's glacis from the front, #198) and the sides; the side's logo (u 4..5, square) on painted parts, a decal over the camo of its place
+  // rear; the Jackal's and the Bison's glacis from the front on lod0 to lod2, #198) and the sides; the side's logo
+  // (u 4..5, square) on painted parts, a decal over the camo of its place
   const where = Object.entries(spec.plates).map(([key, h]) => `${key} ${h} m`).join(', ');
   const logos = Object.entries(spec.logos).map(([key, a]) => `${key} ${a} m`).join(', ');
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {

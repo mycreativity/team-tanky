@@ -1135,7 +1135,6 @@ def LIGHT_GLACIS_Z(x):
     return 1.95 - 0.322 * (x - 1.25)
 
 
-
 def wheel_lift(r, n, side):
     """The axle height that sets the lowest vertex of an n-sided shapes.wheel (axle along side * y)
     on the ground."""
