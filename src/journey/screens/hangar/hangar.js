@@ -3,7 +3,7 @@
 // only and never waits for it, so every button works from the first frame and the drive-in never holds anything up.
 // The DOM is made once and then updated where something changed, so a focus or a drag in a sheet over it is never lost.
 
-import { h, plate, iconButton, loadoutPlate, playerBlock, battleBay, badge, glyph } from '../../ui/index.js';
+import { h, plate, iconButton, loadoutBay, playerBlock, battleBay, badge, glyph } from '../../ui/index.js';
 import { view, tap, stageOf, arrival, SAY, TURNTABLE_KEY } from './model.js';
 
 const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
@@ -66,7 +66,8 @@ export default {
       mode = 'player';
       parts.figure = h('img', { class: 'hangar-figure', alt: '' });
       parts.look = plate({ label: 'Change look', size: 's', icon: glyph('brush', 20), onTap: () => go('look') });
-      parts.loadout = loadoutPlate({ onTap: () => go('loadout') });
+      const loadout = loadoutBay({ onTap: () => go('loadout') });
+      parts.loadout = loadout.querySelector('.plate');
       parts.bay = battleBay({ onTap: () => go('battle') });
       parts.battle = parts.bay.querySelector('.plate');
       parts.player = h('div', { class: 'hangar-player' });
@@ -74,7 +75,7 @@ export default {
         h('div', { class: 'hangar-menu' }, iconButton({ name: 'menu', label: 'Settings', onTap: () => go('menu') })),
         parts.player,
         h('div', { class: 'hangar-look' }, parts.look),
-        h('div', { class: 'hangar-loadout' }, parts.loadout),
+        h('div', { class: 'hangar-loadout' }, loadout),
         h('div', { class: 'hangar-battle' }, parts.bay)));
       parts.block = null;
       who = '';

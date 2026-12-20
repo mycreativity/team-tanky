@@ -46,9 +46,9 @@
 @container (aspect-ratio >= 2.87) { .plate-art i { --l: 295; --r: 295; --file: url("../../../assets/ui/journey/plate-steel-l.webp"); } }
 .plate-yellow .plate-art i { --plate-fallback: var(--accent); --l: 193; --r: 194; --file: url("../../../assets/ui/journey/plate-yellow-s.webp"); --bolts: url("../../../assets/ui/journey/plate-yellow-bolts.webp"); --face: url("../../../assets/ui/journey/plate-yellow-face.webp"); }
 @container (aspect-ratio >= 2.6) { .plate-yellow .plate-art i { --l: 266; --r: 266; --file: url("../../../assets/ui/journey/plate-yellow-l.webp"); } }
-.plate-gunmetal { width: 152px; height: 72px; min-width: 0; }
+.plate-gunmetal { width: 140px; height: 72px; min-width: 0; }
 /* nine parts (#310): the chamfered corners and their bolts keep their size at any width or height, only the plain middle stretches */
-.plate-gunmetal .plate-art { border: 26px solid transparent; border-image: url("../../../assets/ui/journey/plate-gunmetal.webp") 72 fill / 26px stretch; }
+.plate-gunmetal .plate-art { border: 26px solid transparent; border-image: url("../../../assets/ui/journey/plate-gunmetal.webp") 72 fill / 26px stretch; filter: var(--j-seat-shadow); }
 .plate-gunmetal .plate-art i { display: none; }
 .profile-plate .plate-art { transform: scaleX(-1); } /* the patch and the big dent on the side of the arrow */
 
@@ -61,8 +61,9 @@
 .plate-l .plate-face { gap: 18px; padding-top: 4px; } /* measured against J03a: the words sit 2 px lower than the plate's middle */
 .plate-note { display: block; margin-top: 2px; font-size: var(--text-xs); line-height: 1.1; }
 .plate-yellow .plate-face { color: var(--j-ink); text-shadow: var(--j-words-yellow); }
-.plate-gunmetal .plate-face { flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
-.loadout-tank { display: block; width: 116px; height: 36px; filter: var(--j-unit-shadow); }
+.plate-gunmetal .plate-face { flex-direction: column; justify-content: center; gap: 3px; padding: 0; }
+.plate-gunmetal .plate-label { font-size: 14px; } /* the tank and the word stay inside the dark panel, clear of its rim and bolts (#319) */
+.loadout-tank { display: block; width: 85px; height: 26px; filter: var(--j-unit-shadow); }
 
 :is(.plate, .profile-plate, .icon-button):is(:active, .is-pressed):not(:disabled, .is-off) :is(.plate-art, .j-icon, .loadout-tank) { filter: brightness(0.78); }
 :is(.plate, .profile-plate):is(:active, .is-pressed):not(:disabled, .is-off) .plate-face { translate: 0 1.5px; }
@@ -101,6 +102,12 @@
 .bay-floor { position: absolute; inset: 0 calc(var(--safe-r) * -1) calc(var(--safe-b) * -1) 0; z-index: -1; background: linear-gradient(var(--j-bay-shade), var(--j-bay-shade)), url("../../../assets/ui/journey/part-hazard.webp") 24px -70px / 216px; border: 2px solid var(--j-tile-foot); }
 .bay-lamp { position: absolute; right: 12px; bottom: 100%; filter: var(--j-lamp); }
 .battle-bay .plate { width: 280px; }
+
+/* ---- Loadout's steel plate (#319): as high as the hazard bay, its right edge on the bay's left one, the weld over both. */
+.loadout-bay { position: relative; isolation: isolate; display: inline-block; padding: 10px 12px 2px 14px; }
+.loadout-floor, .loadout-weld { position: absolute; top: 0; bottom: calc(var(--safe-b) * -1); pointer-events: none; }
+.loadout-floor { left: 0; right: 0; z-index: -1; background: url("../../../assets/ui/journey/part-backplate.webp") 0 0 / 166px auto no-repeat; filter: var(--j-plate-shadow); }
+.loadout-weld { right: -12px; width: 30px; background: url("../../../assets/ui/journey/part-weld.webp") 0 0 / 36px auto no-repeat; } /* 36 px with the seam in its middle, cut off where Into battle starts */
 
 /* ---- NEW */
 .j-badge { --cut: 4px; --line: 0px; position: absolute; top: -9px; right: 0; z-index: 2; padding: 4px 9px; clip-path: polygon(var(--o)); background: var(--accent); color: var(--j-ink); font-family: var(--font-body); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: none; pointer-events: none; }
