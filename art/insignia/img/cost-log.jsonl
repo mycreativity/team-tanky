@@ -1,0 +1,2 @@
+{"name": "patch-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 3, "cost": 0.043554, "credit_delta": 0.0, "credit_left": 3.9545265, "seconds": 10.4, "files": ["img/raw/patch-sheet.png"]}
+{"name": "stencil-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 3, "cost": 0.0425445, "credit_delta": 0.0, "credit_left": 3.9545265, "seconds": 11.0, "files": ["img/raw/stencil-sheet.png"]}
