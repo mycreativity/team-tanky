@@ -42,6 +42,8 @@ the player's look, with `--samples 160`:
 
 Since #320 the look screens J05a to c, e and f show the live hangar instead: screenshots of the game's stage (`stageOnly({ frame: 'look', show, look })` in `src/journey/debug/states.js`, `tools/screenshot.sh --phone`), because the Cycles script does not know the large stickers and the camo shapes. `look-wolf.jpg` and `look-desert.jpg` are no longer used there.
 
+The unit cards (J04, J05, J08d, J10d) are cutouts from the same stage code: the lod1 model without the hall, lit from the front left instead of by the hangar, on a transparent background. The card draws the grey or light background itself. The game is to draw them live.
+
 The loadout pictures are cut from x 611, y 194, 1905 x 880 (1.22 x closer than the hub); the Hare 1.3 x closer again.
 
 The platform's radius is 4.60 m instead of the model's 4.22 (#208): the Bison's gun reaches 4.80 m from the hull's middle.
