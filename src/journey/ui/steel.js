@@ -16,10 +16,14 @@ export function plate({ label, tone = 'steel', size = 'm', icon: mark = null, on
 
 /** The loadout button: bare dark steel, the Bison from the side (a render of its model, #310) over the word. */
 export const loadoutPlate = ({ onTap, disabled, state, badge: isNew = false } = {}) => {
-  const b = plate({ label: 'Loadout', tone: 'gunmetal', size: 's', icon: h('img', { class: 'loadout-tank', src: 'assets/ui/journey/loadout-tank.webp', alt: '', width: 116, height: 36 }), onTap, disabled, state });
+  const b = plate({ label: 'Loadout', tone: 'gunmetal', size: 's', icon: h('img', { class: 'loadout-tank', src: 'assets/ui/journey/loadout-tank.webp', alt: '', width: 85, height: 26 }), onTap, disabled, state });
   if (isNew) b.append(badge());
   return b;
 };
+
+/** Loadout on its steel plate, welded to the hazard bay on its right (#319): stands against a battleBay, over its edge. */
+export const loadoutBay = (opts) => h('div', { class: 'loadout-bay' },
+  h('div', { class: 'loadout-floor', 'aria-hidden': 'true' }), loadoutPlate(opts), h('div', { class: 'loadout-weld', 'aria-hidden': 'true' }));
 
 /** 52 x 52: 'menu', 'close' (src/ui/icons.js), 'prev', 'next'. */
 export function iconButton({ name, label, onTap = null, disabled = false, state = '' }) {

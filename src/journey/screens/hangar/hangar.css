@@ -4,8 +4,7 @@
 .hangar-menu { top: 6px; left: 6px; }
 .hangar-player { top: 0; right: 0; }
 .hangar-look { left: 0; bottom: 0; }
-.hangar-loadout { right: 292px; bottom: calc(var(--safe-b) * -1); } /* down to the screen's edge, as the battle bay's floor (#306); its right edge against the bay's floor (#310) */
-.hangar-loadout .plate { height: calc(80px + var(--safe-b)); padding-bottom: var(--safe-b); }
+.hangar-loadout { right: 292px; bottom: 0; z-index: 1; } /* its plate against the battle bay's floor, the weld over both (#319) */
 .hangar-battle { right: 0; bottom: 0; }
 .hangar .hangar-none { inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-shadow: var(--j-words-steel); }
 .hangar-none .plate { width: 200px; }
