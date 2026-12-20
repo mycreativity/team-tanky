@@ -42,7 +42,7 @@ Output (assets/models/units/<id>/, only these files are written; <id>_lod1.glb i
     <id>_lod1_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (the camo bands of
     CAMO_KINDS, the Mule's paint by place, the Hare's number boards), G markings, B wear; the number and logo plates come
     from TEXCOORD_1), next to its GLBs, one mask for lod1 and lod2; the kinds in MASKED (every kind)
-    heavy_lod0.glb and heavy_lod0_mask.png (#196): the Bison's hub level of detail (HUB_KINDS), for the screens
+    heavy_lod0.glb, light_lod0.glb and their _mask.png (#196, #198): the Bison's and the Jackal's hub level of detail (HUB_KINDS), for the screens
     before a match, where the tank is about 800 px wide on a turning camera: the same nodes, pivots, muzzle, plates and
     box as the near model (within 5 %: tow hooks, lamps and exhausts stand a little proud), more detail (see "Hub" below), at most HUB_LIMITS triangles, and its own 1024 x 1024 mask
     (paint_mask.HUB_REGION: the hub model alone; the near model's camo, finer markings, paint_mask.HUB_MARKS). Built,
@@ -149,6 +149,11 @@ Shape language:
            Far: the same hull loft, each tyre a plain 10-sided drum, boxes for racks, bags, mast
            and turret boxes, the body a two-ring loft, a two-step 6-sided gun; no hatches, lamps,
            door or collar; the same number plates.
+           Hub (#198): the near model's lofts, boxes and plates, and Sculta's parts (tools/sculta/units/light/lod0/ and the
+           shared _shared/lod0/, hub_part): tyres of 40 sides with 24 tread blocks and wheel nuts under a wheel arch each,
+           the pouch racks, the sensor mast (coiled cable, head with glass), the sight with two windows, the vision blocks;
+           the shared headlamps (stood on the glacis), rear lamps, tow hooks, tow eyes and antennas; a 36-sided drum, a
+           20-sided gun with its muzzle brake open round a dark bore. Its mask: paint_mask._light_hub_marks.
     salvage  the Mule (#241), 6.2 m long and 3.2 m wide: a six-wheeled builder truck. Its shapes are Sculta's
            (tools/sculta/units/salvage/lod<N>/, one file per node and level); this file places them and adds
            the plates. An armoured cab with a raked two-pane windscreen, a bumper and wheel guards; a beacon bar, the exhaust and the torch's
