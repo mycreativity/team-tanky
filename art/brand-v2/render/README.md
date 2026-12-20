@@ -40,6 +40,8 @@ the player's look, with `--samples 160`:
 | `hub-parked-new-b.jpg` | J03a | `--unit light --lod 0 --spin 28 --turret -10 --number 12 --park salvage:1:17.2,15.8,180:0:14 --park mortar:1:15.4,9.8,180:0:64 --park lynx:1:13.9,4.3,180:0:31`, 128 samples |
 | `hub-arrival-b.jpg` | J03d | `--unit light --lod 0 --no-unit --park light:0:5.3,22,-90:-8:12` and the same parked units, 128 samples |
 
+Since #320 the look screens J05a to c, e and f show the live hangar instead: screenshots of the game's stage (`stageOnly({ frame: 'look', show, look })` in `src/journey/debug/states.js`, `tools/screenshot.sh --phone`), because the Cycles script does not know the large stickers and the camo shapes. `look-wolf.jpg` and `look-desert.jpg` are no longer used there.
+
 The loadout pictures are cut from x 611, y 194, 1905 x 880 (1.22 x closer than the hub); the Hare 1.3 x closer again.
 
 The platform's radius is 4.60 m instead of the model's 4.22 (#208): the Bison's gun reaches 4.80 m from the hull's middle.
