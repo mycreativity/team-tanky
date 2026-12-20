@@ -121,8 +121,8 @@ Shape language:
            costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
            8-sided gun, no hatches, sights or lamps; the same number and logo plates.
     hub    (#196) the heavy at the hub level: the near model's hull and turret lofts, skirts, mantlet, boxes and plates, and
-           detail that earns geometry at about 800 px wide, the new parts modelled in Sculta (tools/sculta/units/heavy/lod0/,
-           imported by hub_part; see "Hub detail parts"): road wheels of 22 sides (tyre, dished disc, hub and six
+           detail that earns geometry at about 800 px wide, the new parts modelled in Sculta (tools/sculta/units/heavy/lod0/
+           and the shared tools/sculta/units/_shared/lod0/, imported by hub_part; see "Hub detail parts"): road wheels of 22 sides (tyre, dished disc, hub and six
            bolts), a twelve-toothed sprocket, a five-spoked idler, the track as single links with guide horns all round
            (one each 0.33 m pitch on the near model's belt path); a 24-sided barrel, fume extractor and a muzzle open
            round a dark bore; the commander's cupola (periscopes, hinge, handle) and the loader's hatch, both sights with
@@ -679,13 +679,23 @@ def loft_bands(geo, sections, part, shader, soft=(), close_ends=True, crease=Non
 # ---------------------------------------------------------------------------
 
 # The hub model's new detail parts (road wheel, sprocket, idler, track link, hatch, ...) are modelled one part each in
-# Sculta-Pipe (tools/sculta/units/heavy/lod0/<part>.sculta, re-exported to <part>.glb next to it by tools/sculta/build.sh; Sculta
+# Sculta-Pipe (tools/sculta/units/<id>/lod0/<part>.sculta, re-exported to <part>.glb next to it by tools/sculta/build.sh; Sculta
 # is needed only to edit a part, never to build the tanks). Each part sits at its own origin in metres (Z-up; the GLB is
 # Y-up, turned back here). Its materials' names say what a face is: "p<_PART>_<tone>", e.g. "p1_rubber" (tracks and
 # wheels, the tyre's colour), "p0_paint" (painted hull), "p5_glass". HUB_TONES maps the tone to the kit's direction-free
 # shader; the mask, the baked occlusion and the normals come from the kit as for every other face (each GLB vertex one
 # kit vertex, the faces "smooth": a vertex Sculta split along a sharp edge stays split, so its smoothing groups hold).
-SCULTA_DIR = os.path.join(kit.ROOT, "tools", "sculta", "units", "heavy", "lod0")  # <part>.sculta + <part>.glb of the Bison's LOD0
+# One folder of hub parts per unit; the parts more than one unit uses (headlamp, tow hook, tow eye, rear lamp, antenna) are in
+# the shared folder (#198, the owner, 14 Dec 2026): hub_part(..., unit=SHARED).
+SHARED = "_shared"
+
+
+def hub_folder(unit):
+    """The folder of `unit`'s hub parts: tools/sculta/units/<unit>/lod0/ (SHARED: the parts more than one unit uses)."""
+    return os.path.join(kit.ROOT, "tools", "sculta", "units", unit, "lod0")
+
+
+SCULTA_DIR = hub_folder("heavy")  # <part>.sculta + <part>.glb of the Bison's LOD0
 HUB_TONES = {
     "paint": paint(), "paintclean": paint(grime=0.0, ao_lo=0.5), "canvas": paint(grime=0.0, ao_lo=0.5),
     "rubber": wheel_shader(TYRE), "hub": wheel_shader(HUB), "track": track_shader, "wheelsteel": wheel_shader(METAL),
@@ -698,7 +708,7 @@ _Y_UP_TO_Z_UP = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))
 
 
 def sculta_part(name, folder=SCULTA_DIR):
-    """The triangles of <folder>/<name>.glb (tools/sculta/units/heavy/lod0/): [(material name, [Vector corners (Blender axes)], [(a, b, c)])]
+    """The triangles of <folder>/<name>.glb (default tools/sculta/units/heavy/lod0/): [(material name, [Vector corners (Blender axes)], [(a, b, c)])]
     per primitive, every node's transform applied (Sculta's inst() copies are nodes sharing a mesh). Read once."""
     if (folder, name) in _SCULTA:
         return _SCULTA[folder, name]
@@ -738,8 +748,8 @@ def sculta_part(name, folder=SCULTA_DIR):
     return out
 
 
-def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide=None):
-    """Add one copy of the Sculta part `name` to `g`: turned by the 3 x 3 Matrix `rot` (default none), scaled by `scale`
+def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide=None, unit="heavy"):
+    """Add one copy of the Sculta part `name` (from `unit`'s folder, hub_folder; SHARED for a shared part) to `g`: turned by the 3 x 3 Matrix `rot` (default none), scaled by `scale`
     (a number or (sx, sy, sz)), then moved to `at`. Each material "p<k>_<tone>" gives its faces _PART k and the shader
     HUB_TONES[tone] (`tones` may override a tone's shader for this copy, e.g. a road wheel's own position-bound
     shader). `hide`: a direction (model frame); the faces turned straight that way (within 18 degrees) are left out:
@@ -752,7 +762,7 @@ def hub_part(g, name, at=(0.0, 0.0, 0.0), rot=None, scale=None, tones=None, hide
     c = Vector(at)
     mirror = m.determinant() < 0.0  # a mirrored copy: its triangles wound the other way round
     count = 0
-    for mat, pos, tris in sculta_part(name):
+    for mat, pos, tris in sculta_part(name, hub_folder(unit)):
         part_s, _, tone = mat.partition("_")
         part = int(part_s[1:])
         shader = (tones or {}).get(tone) or HUB_TONES[tone]
@@ -944,10 +954,10 @@ def heavy_hub_hull_fittings(g):
     side and an exhaust silencer either side under the rear grilles; the near model's stowage boxes on the rear deck."""
     down, fore, aft = (0.0, 0.0, -1.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)  # `hide`: the faces against the hull
     for side in (1, -1):
-        hub_part(g, "headlamp", (3.36, side * 1.38, 0.99), hide=down)
-        hub_part(g, "tow_hook", (3.56, side * 0.62, 0.86), hide=aft)
-        hub_part(g, "tow_eye", (-3.58, side * 0.42, 0.78), _FACE_BACK, hide=fore)  # #206: the heavy towing eye on the rear points
-        hub_part(g, "rear_lamp", (-3.58, side * 1.48, 1.2), _FACE_BACK, hide=fore)
+        hub_part(g, "headlamp", (3.36, side * 1.38, 0.99), hide=down, unit=SHARED)
+        hub_part(g, "tow_hook", (3.56, side * 0.62, 0.86), hide=aft, unit=SHARED)
+        hub_part(g, "tow_eye", (-3.58, side * 0.42, 0.78), _FACE_BACK, hide=fore, unit=SHARED)  # #206: the heavy towing eye on the rear points
+        hub_part(g, "rear_lamp", (-3.58, side * 1.48, 1.2), _FACE_BACK, hide=fore, unit=SHARED)
         hub_part(g, "exhaust", (-3.58, side * 0.84, 0.79), _FACE_BACK, scale=(1.0, 1.0, 0.8), hide=fore)
     fit = paint(grime=0.0)
     for side in (1, -1):
@@ -1029,7 +1039,7 @@ def heavy_turret(s, far, ring_p, hub=False, mid=False):
     # two whip antennas at the back corners (kept on the far model: they set its height)
     for side in (1, -1):
         if hub:  # #196: a round base with a spring, the mast as tall as the near model's (Sculta antenna)
-            hub_part(g, "antenna", (tx - 1.55, side * 0.95, z1), hide=(0.0, 0.0, -1.0))
+            hub_part(g, "antenna", (tx - 1.55, side * 0.95, z1), hide=(0.0, 0.0, -1.0), unit=SHARED)
         else:
             whip(g, tx - 1.55, side * 0.95, z1, s["antenna"])
     # #111 (the owner): the side's logo big on the turret: on the roof behind the hatches (kept on the far model) and on
