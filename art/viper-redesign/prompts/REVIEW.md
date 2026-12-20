@@ -1,0 +1,5 @@
+# Prompt review (issue #325)
+
+## viper-concepts-a (16:9, 1K, ref 1: art/references/tanks/light_wheeled_sheet.jpg)
+Prediction: a 3x2 sheet of six different missile tank hunters in woodland camo, one camera: (1) flat wedge car with a mast pod, (2) small tracked carrier with a scorpion-tail launcher arm, (3) 6x6 truck with a winged turret, (4) buggy with one long tube, (5) sloped 4x4 with an insect-like remote turret, (6) long low 6x6 with vertical launch hatches. Risks guarded: copying the 8-wheeled reference (only style taken; each chassis named), the reference's grey gutters (magenta asked), markings (blank plates), six alike (each cell differs in chassis and launcher). Possible miss: concept 4 resembles the Hare buggy and concept 6 reads as a truck; scale may drift between cells; the model may still paint the reference's blue-grey.
+Result: six distinct concepts, magenta gutters clean, one camera. Off from the prediction: concept 3 got a cannon turret with side tube racks instead of a winged missile turret; concept 6 reads as an amphibious carrier, not a snake head. No text appeared.
