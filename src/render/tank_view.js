@@ -52,7 +52,9 @@
 //     three-tone pattern in their own frame (lookPattern, LOOK_SPLIT: the same 45 / 35 / 20 shares) on their base zone (mask R 0) and on
 //     the grey roof sheets of the buildings (marked metal facing up, LOOK_ROOF_*):
 //     the Hare's number board keeps its colours;
-//   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on every logo plate (#312); a side without a look keeps its one-colour emblem.
+//   - its sticker from the stickers' atlas (logos.js STICKER_GRID): in full colour on every logo plate (#312); a side without a look keeps its one-colour emblem;
+//     large on the sides, the front and the back (#316, STICKERS_AT, uBoxC / uBoxN): projected in the hull's or turret's own frame onto one flat
+//     painted face each; a logo or number plate on such a face shows no sticker of its own (one clean sticker).
 //   Uniforms only, in the one 'tank' program: no draw call and no program more. A side without a look is drawn exactly as before.
 //
 // Pose (tank_pose.js): between the previous and the current sim step by `alpha`, standing on
@@ -136,6 +138,35 @@ const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.
 // The burnt-out look (uChar; the ruins of base_view.js and structure_view.js): soot and burnt-off rust colours (linear albedo,
 // over the vertex colours) and the ash on the top faces. Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
 const POD_KINDS = new Set(['artillery']); // kinds whose `gun` node is a mesh of its own (the Scorpion's pod)
+// A look's sticker large on the unit (#316): per kind up to STICKER_BOXES boxes it is projected in, measured on the lod1 models (the largest
+// square that fits whole on one flat, painted, unhidden face; lod0 has the same frames). Each: the node ('hull' or 'turret', so it turns with
+// it), the square's centre on that face [x, y, z] (x forward, y up, z right, in the node's frame), the face's outward normal, the square's side
+// in metres. A normal along z is a side: both sides at once (the -z side mirrored). Read upright: the square's up is the face's own up.
+// A kind not here (the buildings) has none.
+const STICKER_BOXES = 3;
+const slope = (deg) => [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 180), 0]; // a front face sloping up at `deg` from forward
+export const STICKERS_AT = {
+  light: [['hull', [0.25, 1.35, 1.40], [0, 0, 1], 0.84], ['hull', [2.03, 1.71, 0.10], slope(70), 1.6], ['hull', [-2.80, 1.35, -0.04], [-1, 0, 0], 1.14]],
+  heavy: [['turret', [0.30, 0.41, 1.32], [0, 0, 1], 0.66], ['hull', [2.57, 1.19, 0.22], slope(75), 1.6], ['hull', [-3.58, 1.02, -0.77], [-1, 0, 0], 0.66]],
+  buggy: [['hull', [0.34, 0.60, 0.56], [0, 0, 1], 0.36], ['hull', [0.93, 0.87, -0.02], slope(70), 0.63]],
+  mortar: [['hull', [1.37, 1.59, 1.18], [0, 0, 1], 0.72], ['hull', [2.88, 1.43, 0.20], [1, 0, 0], 0.87], ['hull', [-2.42, 1.36, -0.23], [-1, 0, 0], 0.81]],
+  lynx: [['turret', [-0.57, 0.33, 0.84], [0, 0, 1], 0.51], ['hull', [2.11, 1.13, 0.29], slope(70), 1.35], ['hull', [-2.22, 0.98, -0.50], [-1, 0, 0], 0.57]],
+  artillery: [['hull', [2.83, 1.57, 1.34], [0, 0, 1], 0.81], ['hull', [3.60, 1.39, 0.39], [1, 0, 0], 0.81]],
+  howitzer: [['turret', [1.20, 0.73, 1.50], [0, 0, 1], 1.08], ['hull', [2.87, 1.20, -0.53], slope(75), 1.38], ['hull', [-3.76, 1.12, -0.10], [-1, 0, 0], 1.02]],
+  breaker: [['hull', [-3.56, 1.12, 2.20], [0, 0, 1], 1.2], ['hull', [2.34, 1.93, 0.66], slope(65), 0.96], ['hull', [-4.22, 1.05, -0.44], [-1, 0, 0], 0.57]],
+  airdefence: [['hull', [3.82, 1.62, 1.40], [0, 0, 1], 0.84], ['hull', [5.41, 2.11, -0.48], slope(20), 0.87]],
+  atgm: [['hull', [0.26, 0.99, 0.82], [0, 0, 1], 0.6], ['hull', [-2.30, 0.90, -0.29], [-1, 0, 0], 0.54]],
+  uav: [['hull', [3.25, 1.44, 1.22], [0, 0, 1], 0.54], ['hull', [3.60, 1.23, 0.23], [1, 0, 0], 0.84]],
+};
+const BOX_BAND = '0.06', BOX_FACING = '0.92'; // a face takes a box's sticker within this many metres of its plane and this close to its normal (cos)
+/** The box uniforms of `kind` (#316): centre and side, normal and node (1 the turret), STICKER_BOXES each; an empty box has side 0. */
+function stickerBoxes(kind) {
+  const boxes = STICKERS_AT[kind] ?? [];
+  return {
+    uBoxC: { value: Array.from({ length: STICKER_BOXES }, (_, i) => new THREE.Vector4(...(boxes[i]?.[1] ?? [0, 0, 0]), boxes[i]?.[3] ?? 0)) },
+    uBoxN: { value: Array.from({ length: STICKER_BOXES }, (_, i) => new THREE.Vector4(...(boxes[i]?.[2] ?? [0, 0, 1]), boxes[i]?.[0] === 'turret' ? 1 : 0)) },
+  };
+}
 const CHAR_LOOK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055'], rustShare: '0.25', ash: ['0.16', '0.155', '0.15'], ashShare: '0.35' };
 
 // Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
@@ -378,7 +409,7 @@ const SOOT_FRINGE = '0.09, 0.055, 0.03'; // the brown scorch round it
 const TANK_VERTEX_PARS = /* glsl */ `
 attribute float _part;
 varying vec3 vTankL; // the position in the mesh's own frame (hull or turret), for the soot
-varying float vTankTop; // 1 on the turret and gun
+varying float vTankTop; // 1 on the turret, 2 on the gun, 0 elsewhere
 uniform vec2 uMud;  // band height (m), darkness at the ground (a single mesh; an instance has its own darkness)
 #ifdef USE_INSTANCING
 attribute vec4 aTankBake;  // ground y under the tank, sun-clear height (m), bake sun, bake sky
@@ -424,7 +455,7 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankMud = tankMud * max(1.0 - smoothstep(0.0, uMud.x, above), track * 0.8);
     float part = floor(_part + 0.5);
     vTankL = transformed;
-    vTankTop = part == 2.0 || part == 3.0 ? 1.0 : 0.0;
+    vTankTop = part == 2.0 ? 1.0 : part == 3.0 ? 2.0 : 0.0; // 2 the gun: a turret box of the large sticker is the turret's own (#316)
     vTankPaint = vec3(part == 0.0 || part == 2.0 || part == 3.0 ? 1.0 : 0.0, part == 4.0 ? 1.0 : 0.0, part == 6.0 ? 1.0 : 0.0);
     vTankMarked = part == 7.0 ? 1.0 : 0.0;
     vTankUv = uv;
@@ -471,6 +502,8 @@ uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
 uniform float uSticker;     // a look's full-colour cell in the stickers' atlas (then uEmblem is its one-colour mark there); -1: none
 uniform float uLookOn;      // 1: the side wears a look
+uniform vec4 uBoxC[${STICKER_BOXES}]; // the large stickers (#316, STICKERS_AT): centre on the face (node frame), side (m; 0 none)
+uniform vec4 uBoxN[${STICKER_BOXES}]; // the face's outward normal (along z: both sides), node (0 the hull, _part 0; 1 the turret, _part 2)
 uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
@@ -561,6 +594,25 @@ const TANK_LIGHT = /* glsl */ `
   float emblemSqueeze = min(1.0, 2.0 / max(max(length(emblemDx), length(emblemDy)) * ${EMBLEM_CELL.toFixed(1)}, 1e-6));
   emblemDx *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid; // the plate spans the cell inside its margin
   emblemDy *= emblemSqueeze * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)} / uEmblemGrid;
+  // The large stickers' squares (#316): the position on each box's face onto 0..1 (u along the face's horizontal, v up the face), their
+  // derivatives as the plates' (outside every branch); emblemAt reads it the other way round where it shows mirrored, so it reads right
+  // from every side. boxOn: the face is on the box's plane, faces along its normal and is of its node (a plate there shows no sticker).
+  vec3 faceN = normalize(cross(dFdx(vTankL), dFdy(vTankL)));
+  vec2 boxUv[${STICKER_BOXES}], boxDx[${STICKER_BOXES}], boxDy[${STICKER_BOXES}];
+  bool boxOn[${STICKER_BOXES}];
+  bool plateBoxed = false; // a plate on a box's face: the box's sticker, not its own
+  for (int i = 0; i < ${STICKER_BOXES}; i++) {
+    vec3 bn = uBoxN[i].xyz, q = vTankL;
+    if (abs(bn.z) > 0.5) q.z = abs(q.z); // a side box: both sides
+    vec3 bu = normalize(cross(vec3(0.0, 1.0, 0.0), bn)), bv = cross(bn, bu), d = q - uBoxC[i].xyz;
+    boxUv[i] = vec2(dot(d, bu), dot(d, bv)) / max(uBoxC[i].w, 1e-3) + 0.5;
+    boxDx[i] = dFdx(boxUv[i]); boxDy[i] = dFdy(boxUv[i]);
+    float squeeze = min(1.0, 2.0 / max(max(length(boxDx[i]), length(boxDy[i])) * ${EMBLEM_CELL.toFixed(1)}, 1e-6)) * ${(1 - 2 * EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};
+    boxDx[i] *= squeeze / uEmblemGrid; boxDy[i] *= squeeze / uEmblemGrid;
+    boxOn[i] = uSticker >= 0.0 && uBoxC[i].w > 0.0 && vTankPaint.x > 0.5 && abs(vTankTop - uBoxN[i].w) < 0.5
+      && abs(dot(d, bn)) <= ${BOX_BAND} && abs(dot(faceN, bn)) >= ${BOX_FACING};
+    plateBoxed = plateBoxed || boxOn[i];
+  }
   float markedG = 1.0, markedWear = 0.0; // marked metal (_part 7): G's factor (1 at G 128) and B's share
   if (uHasMask > 0.5) {
     // The mask (before mud, soot, char and memory, which go on top): the camo tone by R (linear
@@ -578,12 +630,14 @@ const TANK_LIGHT = /* glsl */ `
     markedG = mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) * hazard / mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, 128.0 / 255.0);
     markedWear = mask.b * ${WEAR_SHARE};
     if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0 && uSticker >= 0.0) {
+      if (!plateBoxed) {
       // A look's sticker in place of the digits (#314): one square, the plate's height, centred on the 2:1 plate (u 0.5..1.5), full colour;
       // the plain paint round it and where it is clear.
       vec2 square = vec2(vTankPlate.x - 0.5, vTankPlate.y);
       if (square.x >= 0.0 && square.x <= 1.0 && square.y >= 0.0 && square.y <= 1.0) {
         vec4 logo = emblemAt(uSticker, square, emblemDx, emblemDy);
         if (logo.a >= 0.5) tankPaint = mix(logo.rgb / 12.92, pow((logo.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, logo.rgb));
+      }
       }
     } else if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {
       // The tactical number: slot 0 the tens (left as seen from in front), 1 the ones; the off-white
@@ -599,6 +653,7 @@ const TANK_LIGHT = /* glsl */ `
       // The side's logo, a decal: the emblem's cell (row 0 at the image's top; the texture is flipped on upload), the
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
       if (tankLogoOn < 0.5) discard;
+      if (plateBoxed) discard; // #316: on a box's face the large sticker is the one
       bool colour = uSticker >= 0.0; // a look's sticker in full colour on every plate (#312)
       vec4 logo = emblemAt(colour ? uSticker : uEmblem, clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0), emblemDx, emblemDy);
       if (colour) {
@@ -608,6 +663,13 @@ const TANK_LIGHT = /* glsl */ `
       } else {
         if (logo.g < 0.5) discard;
         tankPaint = mix(uKeyline, uLogo, smoothstep(${LOGO_EDGE[0]}, ${LOGO_EDGE[1]}, logo.r));
+      }
+    }
+    for (int i = 0; i < ${STICKER_BOXES}; i++) {
+      if (boxOn[i] && all(greaterThanEqual(boxUv[i], vec2(0.0))) && all(lessThanEqual(boxUv[i], vec2(1.0)))) {
+        // a look's sticker large on the box's face (#316): full colour over the paint, cut at half alpha as the plates'
+        vec4 logo = emblemAt(uSticker, boxUv[i], boxDx[i], boxDy[i]);
+        if (logo.a >= 0.5) tankPaint = mix(logo.rgb / 12.92, pow((logo.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, logo.rgb));
       }
     }
   }
@@ -806,6 +868,7 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uLookOn: LOOK_ON[side] ?? NO_LOOK,
     uLookShape: LOOK_SHAPE[side] ?? { value: 0 },
     uCamoPattern: { value: colours.camo ? 0 : 1 },
+    ...stickerBoxes(kind), // #316: side 0 (no kind in the table, the buildings) none
     uLook0: camoOfSide.uPaint,
     uLook1: camoOfSide.uCamo1,
     uLook2: camoOfSide.uCamo2,
