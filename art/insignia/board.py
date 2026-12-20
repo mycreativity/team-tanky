@@ -22,14 +22,14 @@ def place(tile, ins, mode):
     tile.alpha_composite(ins, (x, y))
 
 
-PILOT = sys.argv[1] == '--pilot'; args = sys.argv[2:] if PILOT else sys.argv[1:]
+PILOT = sys.argv[1][2:] if sys.argv[1].startswith('--') else None; args = sys.argv[2:] if PILOT else sys.argv[1:]
 out, ids = args[0], args[1:]
 num = {o['id']: o['n'] for o in json.load(open(os.path.join(HERE, 'insignia.json')))}
 camos = [Image.open(os.path.join(ROOT, 'assets', 'ui', 'journey', f'camo-{c}.webp')).convert('RGBA').resize((T * 3, T * 3)) for c in CAMOS]
 board = Image.new('RGBA', (len(ids) * T, 2 * len(CAMOS) * T + 12), (24, 26, 28, 255))
 for col, i in enumerate(ids):
     for half, mode in enumerate(['patch', 'stencil']):
-        pic = Image.open(os.path.join(HERE, 'img', *(('pilot', f'{mode}-{i}.png') if PILOT else (f'{mode}-{num[i]}.png',)))).convert('RGBA')
+        pic = Image.open(os.path.join(HERE, 'img', *((PILOT, f'{mode}-{i}.png') if PILOT else (f'{mode}-{num[i]}.png',)))).convert('RGBA')
         for r, camo in enumerate(camos):
             k = col * 7 + r * 13
             tile = camo.crop((k % (2 * T), (k * 3) % (2 * T), k % (2 * T) + T, (k * 3) % (2 * T) + T))

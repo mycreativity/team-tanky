@@ -12,3 +12,7 @@ Risks guarded: the concept read too olive on woodland/desert, so "avoid green or
 
 ## stencil-pilot (#329)
 Call: 21:9 1K, 1 ref (img/raw/patch-pilot.png, subject/pose/colour per cell). Prediction: the same ten silhouettes as flat 2-4 colour stencils, weathered, no border. Risks: the model keeps the thread texture (told not to); the medal ribbon there is striped (fixed in the list for the final sheet).
+
+## patch-pilot-2, stencil-pilot-2 (#329)
+Owner (2026-12-20): pilot 1 too playful; no animals in gear, no loose tracks, no dogs, no white rims; more realistic. Changes: list subjects realistic; prompt asks real elite unit patches, natural anatomy, no gear on animals, accurate vehicles; outer edge always dark (silver and gold become a thin line inside a black edge); cut.py peels any light grey rim. Patch ref: the concept patch-sheet.png (style only). Stencil ref: patch-pilot-2.
+Prediction: ten serious, realistic patches with dark edges; stencils match. Risk: the style ref pulls the concept subjects; realism may lose legibility small.

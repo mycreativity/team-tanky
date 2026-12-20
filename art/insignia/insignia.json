@@ -74,7 +74,7 @@
   },
   "at": 3,
   "tier": 1,
-  "subject": "a dented steel combat helmet with a chin strap"
+  "subject": "a dented steel-grey combat helmet with a chin strap"
  },
  {
   "n": 8,
@@ -107,7 +107,7 @@
   },
   "at": 12,
   "tier": 1,
-  "subject": "a skull wearing a padded tanker helmet"
+  "subject": "a realistic human skull seen from the front"
  },
  {
   "n": 33,
@@ -129,7 +129,7 @@
   },
   "at": 20,
   "tier": 1,
-  "subject": "a clawed beast paw print"
+  "subject": "a realistic wolf paw print with claws"
  },
  {
   "n": 34,
@@ -144,14 +144,14 @@
  },
  {
   "n": 35,
-  "id": "tracks",
-  "name": "Tracks",
+  "id": "hawk",
+  "name": "Hawk",
   "get": {
    "destroyed": 500
   },
   "at": 29,
   "tier": 1,
-  "subject": "a looped tank track with drive wheels"
+  "subject": "a realistic hawk diving with wings folded back"
  },
  {
   "n": 36,
@@ -206,7 +206,7 @@
   },
   "at": 60,
   "tier": 1,
-  "subject": "a snarling wolf head"
+  "subject": "a realistic snarling wolf head in profile"
  },
  {
   "n": 39,
@@ -228,7 +228,7 @@
   },
   "at": 76,
   "tier": 1,
-  "subject": "a charging bull head with steel-capped horns"
+  "subject": "a realistic charging bull head with long horns"
  },
  {
   "n": 40,
@@ -243,14 +243,14 @@
  },
  {
   "n": 41,
-  "id": "bulldog",
-  "name": "Bulldog",
+  "id": "jaguar",
+  "name": "Jaguar",
   "get": {
    "destroyed": 1550
   },
   "at": 91,
   "tier": 1,
-  "subject": "a bulldog head wearing a steel helmet"
+  "subject": "a realistic snarling jaguar head"
  },
  {
   "n": 18,
@@ -305,7 +305,7 @@
   },
   "at": 133,
   "tier": 1,
-  "subject": "a scorpion with armour-plated tail"
+  "subject": "a realistic scorpion seen from above, tail raised"
  },
  {
   "n": 45,
@@ -327,7 +327,7 @@
   },
   "at": 150,
   "tier": 2,
-  "subject": "a raven with spread wings"
+  "subject": "a realistic raven with spread wings"
  },
  {
   "n": 46,
@@ -360,7 +360,7 @@
   },
   "at": 180,
   "tier": 2,
-  "subject": "an owl wearing night-vision goggles"
+  "subject": "a realistic great horned owl with spread wings and talons out"
  },
  {
   "n": 23,
@@ -393,7 +393,7 @@
   },
   "at": 209,
   "tier": 2,
-  "subject": "a hornet with a cannon for a sting"
+  "subject": "a realistic hornet seen from above, sting forward"
  },
  {
   "n": 51,
@@ -426,7 +426,7 @@
   },
   "at": 244,
   "tier": 2,
-  "subject": "a badger head wearing tanker goggles"
+  "subject": "a realistic snarling honey badger"
  },
  {
   "n": 24,
@@ -470,18 +470,18 @@
   },
   "at": 300,
   "tier": 2,
-  "subject": "a shark mouth with bared teeth"
+  "subject": "a realistic great white shark attacking, jaws open"
  },
  {
   "n": 55,
-  "id": "gorilla",
-  "name": "Gorilla",
+  "id": "bison",
+  "name": "Bison",
   "get": {
    "won": 158
   },
   "at": 316,
   "tier": 2,
-  "subject": "a gorilla wearing an ammo belt across its chest"
+  "subject": "a realistic charging bison"
  },
  {
   "n": 56,
@@ -503,7 +503,7 @@
   },
   "at": 341,
   "tier": 2,
-  "subject": "a rearing cobra"
+  "subject": "a realistic rearing cobra with its hood spread"
  },
  {
   "n": 57,
@@ -536,7 +536,7 @@
   },
   "at": 384,
   "tier": 2,
-  "subject": "a crocodile head with armour-plate scales"
+  "subject": "a realistic crocodile head with open jaws"
  },
  {
   "n": 19,
@@ -547,7 +547,7 @@
   },
   "at": 400,
   "tier": 2,
-  "subject": "a charging rhino with an armoured horn"
+  "subject": "a realistic charging rhino"
  },
  {
   "n": 60,
@@ -562,14 +562,14 @@
  },
  {
   "n": 61,
-  "id": "armadillo",
-  "name": "Armadillo",
+  "id": "trident",
+  "name": "Trident",
   "get": {
    "battles": 430
   },
   "at": 430,
   "tier": 2,
-  "subject": "an armadillo rolled half into its armour"
+  "subject": "a trident crossed with a sword"
  },
  {
   "n": 22,
@@ -580,7 +580,7 @@
   },
   "at": 450,
   "tier": 2,
-  "subject": "a tank seen from the side"
+  "subject": "a main battle tank seen from the front three-quarter, accurate and detailed"
  },
  {
   "n": 62,
@@ -595,14 +595,14 @@
  },
  {
   "n": 63,
-  "id": "hyena",
-  "name": "Hyena",
+  "id": "barracuda",
+  "name": "Barracuda",
   "get": {
    "destroyed": 8350
   },
   "at": 491,
   "tier": 2,
-  "subject": "a laughing hyena head"
+  "subject": "a realistic barracuda striking, teeth bared"
  },
  {
   "n": 64,
@@ -624,18 +624,18 @@
   },
   "at": 533,
   "tier": 2,
-  "subject": "a diving eagle with talons out"
+  "subject": "a realistic bald eagle head in profile, beak open"
  },
  {
   "n": 65,
-  "id": "bear",
-  "name": "Bear",
+  "id": "grizzly",
+  "name": "Grizzly",
   "get": {
    "won": 275
   },
   "at": 550,
   "tier": 2,
-  "subject": "a roaring bear wearing a tanker helmet"
+  "subject": "a realistic roaring grizzly bear head"
  },
  {
   "n": 66,
@@ -657,7 +657,7 @@
   },
   "at": 585,
   "tier": 2,
-  "subject": "a vulture perched on a shell casing"
+  "subject": "a realistic vulture with spread wings"
  },
  {
   "n": 27,
@@ -668,7 +668,7 @@
   },
   "at": 600,
   "tier": 3,
-  "subject": "a mammoth with steel-capped tusks"
+  "subject": "a realistic woolly mammoth with long curved tusks"
  },
  {
   "n": 68,
@@ -690,7 +690,7 @@
   },
   "at": 635,
   "tier": 3,
-  "subject": "a ram head with curled horns like armour plates"
+  "subject": "a realistic bighorn ram head with curled horns"
  },
  {
   "n": 29,
@@ -723,7 +723,7 @@
   },
   "at": 690,
   "tier": 3,
-  "subject": "a bat with spread wings"
+  "subject": "a realistic bat with spread wings"
  },
  {
   "n": 72,
@@ -738,14 +738,14 @@
  },
  {
   "n": 73,
-  "id": "mole",
-  "name": "Mole",
+  "id": "heavytank",
+  "name": "Heavy tank",
   "get": {
    "battles": 730
   },
   "at": 730,
   "tier": 3,
-  "subject": "a sapper mole with a mining drill"
+  "subject": "a heavy tank in profile firing its main gun"
  },
  {
   "n": 28,
@@ -756,7 +756,7 @@
   },
   "at": 750,
   "tier": 3,
-  "subject": "a kraken wrapping a tank barrel"
+  "subject": "a giant kraken rising from the sea, tentacles curling"
  },
  {
   "n": 74,
@@ -771,14 +771,14 @@
  },
  {
   "n": 75,
-  "id": "mantis",
-  "name": "Mantis",
+  "id": "swordshield",
+  "name": "Sword and shield",
   "get": {
    "destroyed": 13350
   },
   "at": 785,
   "tier": 3,
-  "subject": "a praying mantis with blade arms"
+  "subject": "a sword driven through a battle-scarred shield"
  },
  {
   "n": 30,
@@ -789,7 +789,7 @@
   },
   "at": 800,
   "tier": 3,
-  "subject": "a roaring lion head"
+  "subject": "a realistic roaring lion head with a full mane"
  },
  {
   "n": 76,
@@ -804,14 +804,14 @@
  },
  {
   "n": 77,
-  "id": "porcupine",
-  "name": "Porcupine",
+  "id": "wolverine",
+  "name": "Wolverine",
   "get": {
    "won": 420
   },
   "at": 840,
   "tier": 3,
-  "subject": "a porcupine with quills like bayonets"
+  "subject": "a realistic snarling wolverine"
  },
  {
   "n": 78,
@@ -826,14 +826,14 @@
  },
  {
   "n": 79,
-  "id": "tortoise",
-  "name": "Tortoise",
+  "id": "spearhead",
+  "name": "Spearhead",
   "get": {
    "battles": 880
   },
   "at": 880,
   "tier": 3,
-  "subject": "a tortoise whose shell is a tank turret"
+  "subject": "a steel spearhead breaking through a wall"
  },
  {
   "n": 80,
@@ -848,14 +848,14 @@
  },
  {
   "n": 81,
-  "id": "moose",
-  "name": "Moose",
+  "id": "stag",
+  "name": "Stag",
   "get": {
    "destroyed": 15650
   },
   "at": 921,
   "tier": 3,
-  "subject": "a moose head with broad antlers"
+  "subject": "a realistic red stag head with large antlers"
  },
  {
   "n": 82,
@@ -870,14 +870,14 @@
  },
  {
   "n": 83,
-  "id": "piranha",
-  "name": "Piranha",
+  "id": "lynx",
+  "name": "Lynx",
   "get": {
    "won": 488
   },
   "at": 976,
   "tier": 3,
-  "subject": "a piranha with bared teeth"
+  "subject": "a realistic snarling lynx head"
  },
  {
   "n": 26,
@@ -903,14 +903,14 @@
  },
  {
   "n": 85,
-  "id": "beetle",
-  "name": "Beetle",
+  "id": "sabretooth",
+  "name": "Sabre-tooth",
   "get": {
    "battles": 1060
   },
   "at": 1060,
   "tier": 3,
-  "subject": "a rhino beetle with a cannon horn"
+  "subject": "a realistic sabre-tooth cat skull with long fangs"
  },
  {
   "n": 86,
@@ -958,14 +958,14 @@
  },
  {
   "n": 89,
-  "id": "ironheart",
-  "name": "Iron heart",
+  "id": "axes",
+  "name": "Battle axes",
   "get": {
    "won": 625
   },
   "at": 1250,
   "tier": 3,
-  "subject": "a riveted steel heart"
+  "subject": "two crossed battle axes"
  },
  {
   "n": 90,
@@ -1003,13 +1003,13 @@
  {
   "n": 93,
   "id": "boar",
-  "name": "War boar",
+  "name": "Boar",
   "get": {
    "destroyed": 24650
   },
   "at": 1450,
   "tier": 3,
-  "subject": "a charging boar in armour plates"
+  "subject": "a realistic charging wild boar with tusks"
  },
  {
   "n": 25,
@@ -1031,40 +1031,40 @@
   },
   "at": 1600,
   "tier": 4,
-  "subject": "a rampant griffin"
+  "subject": "a rampant heraldic griffin"
  },
  {
   "n": 95,
-  "id": "hydra",
-  "name": "Hydra",
+  "id": "goldeagle",
+  "name": "Golden eagle",
   "get": {
    "won": 850
   },
   "at": 1700,
   "tier": 4,
-  "subject": "a three-headed hydra"
+  "subject": "a golden eagle with spread wings over two crossed cannons"
  },
  {
   "n": 96,
-  "id": "cerberus",
-  "name": "Cerberus",
+  "id": "goldsword",
+  "name": "Golden sword",
   "get": {
    "destroyed": 30600
   },
   "at": 1800,
   "tier": 4,
-  "subject": "a three-headed hound in a spiked collar"
+  "subject": "a golden sword through a laurel wreath"
  },
  {
   "n": 97,
-  "id": "behemoth",
-  "name": "Behemoth",
+  "id": "warlord",
+  "name": "Warlord",
   "get": {
    "battles": 1900
   },
   "at": 1900,
   "tier": 4,
-  "subject": "a horned armoured beast charging"
+  "subject": "a horned war helmet over two crossed axes"
  },
  {
   "n": 98,
@@ -1075,7 +1075,7 @@
   },
   "at": 2000,
   "tier": 4,
-  "subject": "a giant armoured warrior face"
+  "subject": "a stern armoured warrior face in a closed helmet"
  },
  {
   "n": 99,

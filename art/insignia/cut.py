@@ -3,7 +3,8 @@
     python3 art/insignia/cut.py <raw-sheet.png> <patch|stencil> <id> x10   ->  art/insignia/img/<kind>-<n>.png (n from insignia.json)
 Never overwrites a file that exists. Needs Pillow."""
 import json, os, sys
-from PIL import Image, ImageChops, ImageOps
+import numpy as np
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -24,8 +25,22 @@ def key(c):
     lead = ImageChops.subtract(g, rb)
     alpha = ImageOps.invert(lead.point(lambda v: 0 if v < 60 else min(255, (v - 60) * 6)))
     g2 = ImageChops.darker(g, rb.point(lambda v: v + 20))  # despill
+    alpha = strip_light_rim(Image.merge('RGB', (r, g2, b)), alpha)
     out = Image.merge('RGBA', (r, g2, b, alpha))
     return out.crop(alpha.point(lambda v: 255 if v > 128 else 0).getbbox())
+
+
+def strip_light_rim(rgb, alpha, steps=12):
+    """Peel a white or light grey rim off the silhouette, one pixel ring at a time: a ring pixel that is light and grey goes."""
+    a = np.array(alpha); px = np.array(rgb).astype(int)
+    light = (px.min(-1) > 150) & (px.max(-1) - px.min(-1) < 45)
+    for _ in range(steps):
+        inner = np.array(Image.fromarray(a).filter(ImageFilter.MinFilter(3)))
+        ring = (a > 0) & (inner < a)
+        peel = ring & light
+        if not peel.any(): break
+        a[peel] = 0
+    return Image.fromarray(a)
 
 
 def cells(path):
