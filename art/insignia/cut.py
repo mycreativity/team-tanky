@@ -26,6 +26,7 @@ def key(c):
     alpha = ImageOps.invert(lead.point(lambda v: 0 if v < 60 else min(255, (v - 60) * 6)))
     g2 = ImageChops.darker(g, rb.point(lambda v: v + 20))  # despill
     alpha = strip_light_rim(Image.merge('RGB', (r, g2, b)), alpha)
+    alpha = drop_slivers(alpha)
     out = Image.merge('RGBA', (r, g2, b, alpha))
     return out.crop(alpha.point(lambda v: 255 if v > 128 else 0).getbbox())
 
@@ -33,13 +34,24 @@ def key(c):
 def strip_light_rim(rgb, alpha, steps=12):
     """Peel a white or light grey rim off the silhouette, one pixel ring at a time: a ring pixel that is light and grey goes."""
     a = np.array(alpha); px = np.array(rgb).astype(int)
-    light = (px.min(-1) > 150) & (px.max(-1) - px.min(-1) < 45)
+    light = ((px.min(-1) > 150) & (px.max(-1) - px.min(-1) < 45)) | ((px[..., 2] > px[..., 0] + 20) & (px.mean(-1) > 120))  # grey-white, or light blue
     for _ in range(steps):
         inner = np.array(Image.fromarray(a).filter(ImageFilter.MinFilter(3)))
         ring = (a > 0) & (inner < a)
         peel = ring & light
         if not peel.any(): break
         a[peel] = 0
+    return Image.fromarray(a)
+
+
+def drop_slivers(alpha):
+    """Drop small pieces that touch the cell's edge: a sliver of the next cell, not part of this design."""
+    from scipy import ndimage
+    a = np.array(alpha); lab, n = ndimage.label(a > 32)
+    total = (lab > 0).sum()
+    edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    for k in edge:
+        if (lab == k).sum() < 0.05 * total: a[lab == k] = 0
     return Image.fromarray(a)
 
 

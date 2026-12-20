@@ -41,7 +41,7 @@
   },
   "at": 0,
   "tier": 1,
-  "subject": "a bold five-pointed star with a riveted steel rim"
+  "subject": "a bold five-pointed star of steel grey with a riveted rim, the star not red"
  },
  {
   "n": 5,
@@ -712,7 +712,7 @@
   },
   "at": 670,
   "tier": 3,
-  "subject": "a flare pistol firing a bright flare"
+  "subject": "a wide-barrelled orange signal flare pistol firing a bright red flare"
  },
  {
   "n": 71,
@@ -954,7 +954,7 @@
   },
   "at": 1200,
   "tier": 3,
-  "subject": "a mushrooming shell blast cloud"
+  "subject": "a shell explosion bursting outward with flying debris, a jagged starburst, no mushroom cloud"
  },
  {
   "n": 89,
@@ -1053,7 +1053,7 @@
   },
   "at": 1800,
   "tier": 4,
-  "subject": "a golden sword through a laurel wreath"
+  "subject": "a sword of shining gold thread through a laurel wreath of gold thread"
  },
  {
   "n": 97,
@@ -1097,6 +1097,6 @@
   },
   "at": 2500,
   "tier": 4,
-  "subject": "a tank seen from the front, crowned with stars"
+  "subject": "a tank seen from the front embroidered entirely in shining gold thread, three gold stars above it"
  }
 ]

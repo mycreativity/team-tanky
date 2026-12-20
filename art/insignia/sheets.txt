@@ -1,0 +1,9 @@
+set-1 anchor mountain bolt star crosshair shield flame chevrons dogtags paw
+set-2 binoculars hawk shell swords jerrycan sandbags gasmask bull cannons jaguar
+set-3 wheel radio mine compass scorpion drone raven wire mortar owl
+set-4 grenade boot hornet turret fist badger wrench periscope bayonet shark
+set-5 bison rocket cobra map medal rhino radar trident howitzer barracuda
+set-6 parachute searchlight vulture mammoth hedgehog ram moonwolf flaregun bat ammo
+set-7 heavytank kraken goggles swordshield lion dozer wolverine buggy spearhead laurel
+set-8 stag lynx phoenix missile sabretooth anvil crown warhorse blast axes
+set-9 spartan samurai boar dragon goldeagle goldsword warlord titan valkyrie goldtank
