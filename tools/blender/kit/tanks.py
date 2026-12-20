@@ -872,8 +872,8 @@ def heavy_hull(s, far, hub=False, mid=False):
     # _heavy_marks), not modelled
     number_plate(g, (-3.5 if far else -3.58, 0.0, 1.0), (-1.0, 0.0, 0.0), 0.34, P_HULL, pt)  # far: no rear chamfer ring
     # #111 (the owner): the big tactical number on the "bonnet", the glacis ahead of the turret, facing up for the game
-    # camera and read from the rear (the barrel crosses it between the digits)
-    number_plate(g, (2.4, 0.0, 1.272), (0.29, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    # camera (the barrel crosses it between the digits); read from the front (#198, the owner, 14 Dec 2026)
+    number_plate(g, (2.4, 0.0, 1.272), (0.29, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, 1.0, 0.0))
     if far:
         return g
     if hub:
@@ -1229,9 +1229,9 @@ def light_hull(s, far, mid=False):
         number_plate(g, (0.75, side * (w - 0.05 * (zp - 0.95) / 0.8), zp), (0.0, side * 0.8, 0.05), 0.44, P_HULL, pt)
     # #111: the side's logo big on the rear deck (the weapon station is too small for a big one; it carries its own,
     # light_turret), the tactical number on the "bonnet", the glacis ahead of the turret, facing up and read from the
-    # rear (the owner); both kept on the far model
+    # front (#198, the owner, 14 Dec 2026; #111 read it from the rear); both kept on the far model
     logo_plate(g, (-1.8, 0.0, deck), UP, 1.3, P_HULL, pt, right=(0.0, -1.0, 0.0))  # #174: 1.0 m before
-    number_plate(g, (1.7, 0.0, 1.805), (0.322, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    number_plate(g, (1.7, 0.0, 1.805), (0.322, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, 1.0, 0.0))
     if far:
         return g
     if mid:  # the lamps as boxes, bright dots; the vision blocks and the grille's frame are too small
