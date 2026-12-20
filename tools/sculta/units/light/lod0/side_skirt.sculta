@@ -1,15 +1,25 @@
 # The Jackal's side skirt for the hub model (#198, the owner, 20 Dec 2026: the wheel arches as real fenders). One part for a
 # whole side, in the hull's frame: X along the hull (metres from the hull's origin), Z up from the ground, its inner face on
 # Y 0 (tanks.py puts it at y 1.0, the lower hull's V corner, and mirrors it for the other side), its outer face at Y 0.404
-# (y 1.404, flush with the hub hull side's bottom edge, on the near side's plane). A solid ledge from the rear (x -2.74) to ahead of the front axle (x 2.4), from z 0.95
+# (y 1.404, flush with the hub hull side's bottom edge, on the near side's plane). A solid ledge from the rear (x -2.74) to the nose (x 2.78), from z 0.95
 # up to z 1.2, where the hub hull's side starts (tanks.light_hull_sections, hub): four wheel wells cut through it, each a
 # half circle of r 0.62 round its axle (LIGHT_WHEELS_X, axle z 0.5; the tyre's r 0.5: an even 12 cm gap over it), from the
 # skirt's bottom edge (z 0.95, 46.5 degrees above the axle's level) over the top. The well's roof is the arch; the
 # wheel_arch lip runs round its outer edge.
-# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p0_paint (the hull's paint and camo).
+# The front (the owner, 20 Dec 2026): from x 2.27, past the front well's lip, the skirt narrows with the hull's side (plan: to y
+# 1.05 at the nose plate, x 2.78) and its bottom edge rises to the hull's bottom edge there (z 1.18), so it runs out to nothing.
+# The inner plate: one dark sheet 4 cm thick (Y -0.04 to 0, 6 cm clear of the tyres' inner faces at y 1.06) behind all four
+# wells, down to z 0.6, and a cross wall at its front end, from the skirt's front corner (x 2.27) slanting back to the front
+# tyre (5 cm clear of it), out to y 1.38 and in to the lower nose plate. No ground shows over the tyres.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p0_paint (the hull's paint and camo), p5_dark (the inner plate, in the
+# wells' shadow).
 _w0 = [(-1.74 + 0.62 * cos(rad(133.46 - 86.93 * i / 8)), 0.5 + 0.62 * sin(rad(133.46 - 86.93 * i / 8))) for i in range(9)]
 _w1 = [(-0.58 + 0.62 * cos(rad(133.46 - 86.93 * i / 8)), 0.5 + 0.62 * sin(rad(133.46 - 86.93 * i / 8))) for i in range(9)]
 _w2 = [(0.58 + 0.62 * cos(rad(133.46 - 86.93 * i / 8)), 0.5 + 0.62 * sin(rad(133.46 - 86.93 * i / 8))) for i in range(9)]
 _w3 = [(1.74 + 0.62 * cos(rad(133.46 - 86.93 * i / 8)), 0.5 + 0.62 * sin(rad(133.46 - 86.93 * i / 8))) for i in range(9)]
-_outline = [(-2.74, 0.95)] + _w0 + _w1 + _w2 + _w3 + [(2.4, 0.95), (2.4, 1.2), (-2.74, 1.2)]
-p0_skirt = extrude2d(_outline, -0.404, 0.0) | rot(90, 0, 0) | mat("p0_paint", color=(0.4, 0.42, 0.38), roughness=0.7)
+_outline = [(-2.74, 0.95)] + _w0 + _w1 + _w2 + _w3 + [(2.27, 0.95), (2.78, 1.18), (2.27, 1.2), (-2.74, 1.2)]
+_plan = extrude2d([(-2.74, -0.02), (2.78, -0.02), (2.78, 0.05), (2.27, 0.404), (-2.74, 0.404)], 0.5, 1.5)
+p0_skirt = extrude2d(_outline, -0.5, 0.1) | rot(90, 0, 0) | intersect(_plan) | mat("p0_paint", color=(0.4, 0.42, 0.38), roughness=0.7)
+_wall = extrude2d([(2.15, 0.87), (2.18, 0.85), (2.28, 0.965), (2.28, 1.02), (2.22, 1.02)], -0.38, 0.5) | rot(90, 0, 0)
+p5_plate = extrude2d([(-2.35, 0.95), (-2.3, 0.6), (1.95, 0.6), (2.17, 0.86), (2.25, 0.96), (2.25, 1.15), (-2.35, 1.15)], 0.0, 0.04) | rot(90, 0, 0)
+  | union([_wall]) | mat("p5_dark", color=(0.12, 0.12, 0.12), roughness=0.8)

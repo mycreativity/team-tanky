@@ -1125,6 +1125,7 @@ LIGHT_GRILLE = ((2.78, 0.0, 1.26), (0.04, 1.2, 0.18))  # the front grille on the
 # #198: the hub's side skirt (Sculta side_skirt): its inner face's |y|, its top z (the hub hull side's bottom edge), its wells'
 # axle z, and how far the near side leans in from z 0.95 to its top (0.05 * 0.25 / 0.8): its outer face (y 1.404) is flush with it
 LIGHT_HUB_SKIRT = (1.0, 1.2, 0.5, 0.015625)
+LIGHT_HUB_SKIRT_FRONT = 2.27  # the x where the skirt and the hub hull's bottom edge start to narrow to the nose (x 2.78)
 LIGHT_HUB_ANTENNA = (0.12 + 1.45) / (0.27 + 1.4)  # #198: the shared antenna (1.67 m) scaled to the near whip's height
 LIGHT_GLACIS_LEAN = math.atan(0.322)  # #198: the glacis' slope (its number plate's normal (0.322, 0, 1))
 
@@ -1174,6 +1175,8 @@ def light_hull_sections(hub=False):
     ]
     if hub:  # #198: the side's bottom edge up at the side skirt's top, the V corner under it: the skirt (its wheel wells) fills below
         rows = [r[:4] + ((LIGHT_HUB_SKIRT[1] - 0.05, LIGHT_HUB_SKIRT[1]) if k < 5 else r[4:6]) + r[6:] for k, r in enumerate(rows)]
+        # the bottom edge full width past the front wheel's lip (x 2.25), then in to the nose: the skirt's front follows it
+        rows[4] = ((rows[4][0][0], LIGHT_HUB_SKIRT_FRONT, rows[4][0][2]),) + rows[4][1:]
     sections = []
     for k, ((xl, xm, xt), zb, kw, vw, zv, zl, ws, zs, zt) in enumerate(rows):
         # hub: the side's bottom edge on the near side's plane (it leans in 5 cm from z 0.95 to 1.75), so its plates fit
