@@ -68,9 +68,9 @@ def parse():
     ap.add_argument("--at", default="4.6,7.4", help="hangar: x,y on the floor (m)")
     ap.add_argument("--tyaw", type=float, default=-72.0, help="hangar: heading of the nose in degrees (0 = +X)")
     ap.add_argument("--turret", type=float, default=16.0, help="hangar: turret yaw in degrees")
-    ap.add_argument("--unfold", type=float, default=0.0, help="the Viper (atgm, #262): its arm up 0..1 (atgm_pose.js), the launcher riding on it")
+    ap.add_argument("--unfold", type=float, default=0.0, help="the Viper (atgm, #262): its arm up 0..1 (atgm_pose.js), the launcher riding on it; "
+                    "the Kestrel (uav, #263): its launch banks out 0..1 (uav_pose.js)")
     ap.add_argument("--haze", type=float, default=0.10, help="hangar: share of the plate's cool haze over the unit")
-    ap.add_argument("--unfold", type=float, default=0.0, help="the Kestrel (uav, #263): its launch banks out 0..1 (uav_pose.js)")
     ap.add_argument("--aboard", type=int, default=4, help="the Kestrel (uav, #263): drones in the rack 0..4 (drone_N shows while N <= this)")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     a = ap.parse_args(argv)
