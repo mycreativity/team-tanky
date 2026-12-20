@@ -10,7 +10,7 @@
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" and "Battle log" on/off switches and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U, structureName } from './names.js';
 import { icon } from './icons.js';
-import { UNITS, buyPicture } from '../render/model_files.js';
+import { unitPicture } from './unit_pictures.js';
 import { ROLE, counterText } from './help.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { createTabs } from './sheet_tabs.js';
@@ -167,7 +167,8 @@ export function createHowToPlay({ onOpen = () => {}, table = undefined } = {}) {
     const pic = document.createElement('div');
     pic.className = 'htp-picture';
     const img = document.createElement('img');
-    img.src = `./${buyPicture(UNITS, t.kind)}`;
+    img.src = unitPicture(t.kind);
+    img.dataset.unit = t.kind;
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';

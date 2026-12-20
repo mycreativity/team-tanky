@@ -136,23 +136,28 @@
   --tile: 46px;                   /* a tile in the bottom dock (build or action; #136: 8/9 of 52) */
   --tile-foot-h: 16px;
   --dock-pad: 5px;                /* round the tiles in the bottom dock */
-  --screen-corner: 38px;          /* a phone's rounded screen corner (radius up to ~62 px): room right of the bottom dock that keeps its last tile whole with the dock on the bottom edge (#187) */
   --dock-h: calc(var(--tile) + 2 * var(--dock-pad) + 1px); /* the bottom dock's height on the bottom edge: what a line at the bottom centre keeps clear of */
   --dock-gap: 3.5px;                /* between two tiles */
   --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
   --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
   --money-w: 196px;               /* the money slot of the top dock: coin, amount, rate, groove, units (fixed: the dock never changes width) */
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
+  /* No room is kept free for a phone's rounded corners, notch or home bar (#323, the owner): the interface uses the whole screen and a corner may
+     cut a little off. The one place that decides it; &insets=T,R,B,L in the address sets them for a try. */
+  --safe-t: 0px;
+  --safe-l: 0px;
+  --safe-r: 0px;
+  --safe-b: 0px;
+  /* The camera island or notch sits at half height on one side (#324, ui/island.js): only what stands there makes room for it, on that side.
+     The top, the bottom and the corners never do. */
+  --island-l: 0px;
+  --island-r: 0px;
   --line-h: 30px;                 /* a turn line or small banner under the HUD */
   --bubble-h: 40px;               /* the hint bubble */
   --avatar: 28px;                 /* the Host's eye in a bubble */
   --switch-w: 48px;
   --switch-h: 28px;
   --bar: 6px;                     /* a progress bar's thickness */
-  --top: max(var(--edge-s), env(safe-area-inset-top));
+  --top: max(var(--edge-s), var(--safe-t));
   --under-hud: calc(var(--top) + var(--hud-h) + var(--space-2));                  /* the turn line, the lobby's small banner */
   --under-line: calc(var(--under-hud) + var(--line-h) + var(--space-2));          /* the hint when it moves to the top */
   /* motion: one way in for cards and bubbles; CSS only, never a canvas frame */
@@ -556,7 +561,7 @@ button, input { font-family: inherit; }
   width: var(--debug-w);
   display: flex;
   flex-direction: column;
-  padding-left: env(safe-area-inset-left);
+  padding-left: var(--safe-l);
   background: var(--glass);
   border-right: 1px solid var(--panel-border);
   color: var(--on-glass);
@@ -569,7 +574,7 @@ button, input { font-family: inherit; }
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  padding: max(var(--edge), env(safe-area-inset-top)) var(--space-3) var(--space-3) calc(var(--menu-w) + var(--space-4)); /* right of the menu button (the panel's own left padding is the safe area) */
+  padding: max(var(--edge), var(--safe-t)) var(--space-3) var(--space-3) calc(var(--menu-w) + var(--space-4)); /* right of the menu button (the panel's own left padding is the safe area) */
   border-bottom: 1px solid var(--panel-border);
 }
 #debug-panel .debug-head .sheet-tabs { grid-column: 1 / -1; }
@@ -621,7 +626,7 @@ button, input { font-family: inherit; }
 #hud {
   position: fixed;
   top: calc(var(--safe-t) + var(--hud-h) + var(--space-2)); /* under the top dock */
-  right: max(var(--edge), env(safe-area-inset-right));
+  right: max(var(--edge), var(--safe-r));
   z-index: 19;
   padding: 3px var(--space-3);
   border-radius: var(--radius-s);
@@ -645,7 +650,7 @@ button, input { font-family: inherit; }
 /* [Box] (issue #161): an icon-only square on the left edge, under the menu button's dock and above the battle log. */
 #controls #select-box { /* #controls: outranks the control pill's min-width and padding */
   position: absolute;
-  left: calc(var(--edge) + env(safe-area-inset-left));
+  left: calc(var(--edge) + var(--safe-l));
   top: calc(var(--safe-t) + var(--hud-h) + var(--space-3));
   display: flex;
   align-items: center;
@@ -679,8 +684,8 @@ html[data-lobby]:not([data-lobby="playing"]) #controls #select-box { display: no
 #side-switch {
   --side-switch-w: 88px; /* each half; fixed, so the options bar can start right of it (below) */
   position: absolute;
-  left: calc(var(--edge) + env(safe-area-inset-left)); /* the bottom-left corner: [Box] is under the menu button (#161) */
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  left: calc(var(--edge) + var(--safe-l)); /* the bottom-left corner: [Box] is under the menu button (#161) */
+  bottom: max(var(--edge), var(--safe-b));
   display: flex;
   gap: 2px;
 }
@@ -705,13 +710,13 @@ html[data-lobby]:not([data-lobby="playing"]) #controls #select-box { display: no
 }
 #battle-log[data-state="idle"] { display: none; }
 #battle-log[data-state="open"] { background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(var(--log-rgb), 0.94) 0, rgba(var(--log-rgb), 0.75) 55%, rgba(var(--log-rgb), 0) 100%); }
-#battle-log .battle-log-lines { box-sizing: border-box; padding: 40px 12px calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
+#battle-log .battle-log-lines { box-sizing: border-box; padding: 40px 12px calc(8px + var(--safe-b)) calc(8px + var(--safe-l)); }
 #battle-log[data-state="closed"] { display: none; } /* switched off in Settings (#189): nothing is drawn, no tab */
 #battle-log .battle-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #battle-log .battle-log-line b { font-weight: 700; }
 #battle-log .battle-log-time { color: var(--on-glass-dim); }
 /* The sandbox's side switch sits at the bottom left: the lines stand on top of it ([Box] is under the menu button, #161). */
-html:has(#side-switch) #battle-log .battle-log-lines { padding-bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 44px + var(--space-2)); }
+html:has(#side-switch) #battle-log .battle-log-lines { padding-bottom: calc(max(var(--edge), var(--safe-b)) + 44px + var(--space-2)); }
 html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 
 /* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; part of the solid plate, so it takes taps. The coin, the
@@ -753,7 +758,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   position: absolute;
   right: 0;
   bottom: 0;
-  left: calc(calc(var(--edge) + env(safe-area-inset-left)) + var(--box-w) + var(--space-4));
+  left: calc(calc(var(--edge) + var(--safe-l)) + var(--box-w) + var(--space-4));
   display: flex;
   flex-direction: row-reverse;
   flex-wrap: wrap-reverse;
@@ -762,7 +767,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   pointer-events: none;
 }
 /* The sandbox: right of the West / East switch (two halves of 88 px and the 2 px between them). */
-#controls:has(#side-switch) .context-row { left: calc(calc(var(--edge) + env(safe-area-inset-left)) + 2 * 88px + 2px + var(--space-4)); }
+#controls:has(#side-switch) .context-row { left: calc(calc(var(--edge) + var(--safe-l)) + 2 * 88px + 2px + var(--space-4)); }
 #controls .context-status {
   order: 1; /* left of the dock: the row runs from the right */
   flex: 0 1 auto;
@@ -794,8 +799,8 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
   gap: var(--dock-gap);
   box-sizing: content-box;
   height: var(--tile);
-  /* On the bottom edge, under the home indicator (#187); at the right only the rounded corner's room, on a screen that has one (a safe area). */
-  padding: var(--dock-pad) calc(var(--dock-pad) + max(var(--safe-r), min(var(--safe-b), var(--screen-corner)))) var(--dock-pad) var(--dock-pad);
+  /* On the bottom edge and the right edge (#187, #323). */
+  padding: var(--dock-pad) calc(var(--dock-pad) + var(--safe-r)) var(--dock-pad) var(--dock-pad);
   border-top: 1px solid var(--panel-border);
   border-left: 1px solid var(--panel-border);
   border-radius: var(--radius-dock) 0 0 0;
@@ -902,7 +907,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line
   pointer-events: none;
 }
 /* #235: the dock beside the outline (ui/placing.js dockAt puts it clear of the outline): the reason, then three buttons of --dock-button (48 px, over the 44 px thumb target), right-aligned. */
-#build-hint.hint-bottom { top: auto; bottom: calc(max(max(var(--edge), env(safe-area-inset-bottom)) + var(--control), var(--dock-h)) + var(--space-3)); } /* where the outline is not */
+#build-hint.hint-bottom { top: auto; bottom: calc(max(max(var(--edge), var(--safe-b)) + var(--control), var(--dock-h)) + var(--space-3)); } /* where the outline is not */
 #build-dock { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); height: 92px; }
 #build-dock .build-reason { box-sizing: border-box; max-width: 100%; padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); border-left: 3px solid var(--place-rust); background: var(--glass); color: var(--on-glass); font: var(--weight-body) var(--text-s)/1.3 var(--font-body); }
 #build-dock .build-reason:is([data-tone="price"], [data-tone="calm"]) { border-left-color: transparent; font-variant-numeric: tabular-nums; } /* #234: the price with its cable, and "no power": nothing is wrong with the place */
@@ -1191,10 +1196,10 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
   right: 0;
   bottom: 0;
   box-sizing: border-box;
-  width: var(--sheet-w);
+  width: calc(var(--sheet-w) + max(0px, var(--island-r) - var(--space-5)));
   display: flex;
   flex-direction: column;
-  padding-right: env(safe-area-inset-right);
+  padding-right: var(--safe-r);
   border-radius: 0;
   background: var(--glass);
   border-left: 1px solid var(--panel-border);
@@ -1205,7 +1210,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  padding: max(var(--space-2), env(safe-area-inset-top)) var(--space-3) var(--space-4) var(--space-5);
+  padding: max(var(--space-2), var(--safe-t)) var(--space-3) var(--space-4) var(--space-5);
   box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.7);
 }
 #settings-sheet .sheet-head .sheet-tabs { grid-column: 1 / -1; margin-right: var(--space-2); }
@@ -1346,7 +1351,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #hint {
   position: fixed;
   left: 50%;
-  bottom: calc(max(max(var(--edge), env(safe-area-inset-bottom)) + var(--control), var(--dock-h)) + var(--space-3)); /* clear of [Box] and of the bottom dock (#187) */
+  bottom: calc(max(max(var(--edge), var(--safe-b)) + var(--control), var(--dock-h)) + var(--space-3)); /* clear of [Box] and of the bottom dock (#187) */
   z-index: 17;
   max-width: 90vw;
   transform: translateX(-50%);
@@ -1389,7 +1394,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 0 max(var(--space-4), env(safe-area-inset-right)) 0 max(var(--space-4), env(safe-area-inset-left));
+  padding: 0 max(var(--space-4), var(--safe-r)) 0 max(var(--space-4), var(--safe-l));
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -1400,12 +1405,12 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   grid-template-columns: 1fr auto auto;
   align-items: center;
   gap: 2px var(--space-4);
-  padding-top: max(var(--space-2), env(safe-area-inset-top));
+  padding-top: max(var(--space-2), var(--safe-t));
 }
 #how-to-play .htp-head .sheet-tabs { width: 200px; }
 #how-to-play .htp-head .htp-close { margin-right: calc(-1 * var(--space-2)); }
 #how-to-play .htp-goal { grid-column: 1 / -1; margin: 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
-#how-to-play .htp-body { container-type: inline-size; margin-top: var(--space-2); padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
+#how-to-play .htp-body { container-type: inline-size; margin-top: var(--space-2); padding: 0 max(0px, var(--island-r) - var(--space-4)) max(var(--space-4), var(--safe-b)) max(0px, var(--island-l) - var(--space-4)); }
 #how-to-play :is(.htp-grid, .htp-tanks) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 @container (min-width: 560px) { #how-to-play :is(.htp-grid, .htp-tanks) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 760px) {
@@ -1450,12 +1455,19 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
    (the page slides them along the edge). Each is a 44 px tap target with a small glass pill: a dot and,
    for more than one tank, a count. Alert: your tank under fire (filled, pulses once per hit) or lost
    (a ring); the enemy's colour, a diamond: your base under attack; your colour, quieter: your selected tanks. ---- */
+html[data-island="left"] { --island-l: 52px; } /* an island ends 48 to 51 px from the edge */
+html[data-island="right"] { --island-r: 52px; }
+/* Its place on the screen, not drawn: the edge markers go round it. 160 px high: the island (126) and the notch of an iPhone 13 or 14. */
+#island { display: none; position: fixed; top: calc(50% - 80px); width: 52px; height: 160px; visibility: hidden; pointer-events: none; }
+html[data-island] #island { display: block; }
+html[data-island="left"] #island { left: 0; }
+html[data-island="right"] #island { right: 0; }
 #edge-markers {
   position: fixed;
-  top: max(var(--edge-s), env(safe-area-inset-top));
-  right: max(var(--edge-s), env(safe-area-inset-right));
-  bottom: max(var(--edge-s), env(safe-area-inset-bottom));
-  left: max(var(--edge-s), env(safe-area-inset-left));
+  top: max(var(--edge-s), var(--safe-t));
+  right: max(var(--edge-s), var(--safe-r));
+  bottom: max(var(--edge-s), var(--safe-b));
+  left: max(var(--edge-s), var(--safe-l));
   z-index: 18;
   pointer-events: none;
 }
@@ -1747,14 +1759,14 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #controls .cable-card .build-note:empty { display: none; }
 #controls #build-sheet:not([data-start="true"]) .cable-card { margin-left: 0; }
 /* Power: the bolt and "used / made" in the top dock, left of the money. */
-#controls #power { position: absolute; right: max(var(--edge), env(safe-area-inset-right)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-2)); padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); background: var(--glass); pointer-events: none; display: flex; align-items: center; gap: var(--space-1); color: var(--on-glass); font: var(--weight-number) calc(var(--text-l) * 8 / 9)/1 var(--font-mono); white-space: nowrap; }
+#controls #power { position: absolute; right: max(var(--edge), var(--safe-r)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-2)); padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); background: var(--glass); pointer-events: none; display: flex; align-items: center; gap: var(--space-1); color: var(--on-glass); font: var(--weight-number) calc(var(--text-l) * 8 / 9)/1 var(--font-mono); white-space: nowrap; }
 #power[hidden] { display: none; }
 #power .icon { color: var(--accent); }
 #power[data-state="full"], #power[data-state="full"] .icon { color: var(--alert); }
 #power[data-state="none"] { color: var(--on-glass-dim); }
 #power[data-state="none"] .icon { color: var(--on-glass-dim); }
 /* The Mule button: on the left edge under [Box], the Mules that are not building as its number. */
-#controls #mule-button { position: absolute; left: calc(var(--edge) + env(safe-area-inset-left)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
+#controls #mule-button { position: absolute; left: max(var(--edge) + var(--safe-l), var(--island-l)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
 #controls #mule-button .mule-count { position: absolute; top: 1px; right: 3px; font: var(--weight-number) var(--text-tile-label)/1 var(--font-mono); color: var(--accent); }
 #controls #mule-button[hidden] { display: none; }
 #controls #power[hidden] { display: none; }
@@ -1773,7 +1785,7 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#mule-button, #power) { display
    a tap) it glows: the next tap on the ground sends a watch drone, on an enemy a strike drone. ---- */
 #controls .drone-button {
   position: absolute;
-  right: calc(var(--edge) + env(safe-area-inset-right));
+  right: calc(var(--edge) + var(--safe-r));
   top: 50%;
   transform: translateY(-50%);
   display: flex;

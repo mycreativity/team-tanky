@@ -1,6 +1,6 @@
 /* The unit page (J04e to J04l, S3; #277). Sizes are those of art/brand-v2/screens/J04e.jpg at 844 x 390 (the picture is 2 x). The panel and
    the buttons stay inside the safe edges (S3); the turn layer and the hint follow the turntable, which the stage keeps where the picture has it. */
-.unit { --un-r: max(4px, calc(8px - var(--safe-r))); --un-l: max(2px, calc(6px - var(--safe-l))); --un-b: max(0px, calc(2px - var(--safe-b))); --un-w: 232px; --un-main: calc(62px - min(4px, var(--safe-b))); --un-gap: calc(6px - min(2px, var(--safe-b))); }
+.unit { --un-r: max(4px, calc(8px - var(--safe-r))); --un-l: max(2px, calc(6px - var(--safe-l))); --un-b: max(0px, calc(2px - var(--safe-b))); --un-island: max(0px, var(--island-r) - 20px); --un-w: calc(232px + var(--un-island)); --un-main: calc(62px - min(4px, var(--safe-b))); --un-gap: calc(6px - min(2px, var(--safe-b))); }
 .unit .j-safe { pointer-events: none; } /* the free middle belongs to the turn layer under it */
 .unit .j-safe > * { position: absolute; pointer-events: auto; }
 .un-turn { position: absolute; left: 0; top: 0; right: calc(var(--safe-r) + var(--un-r) + var(--un-w)); bottom: calc(var(--safe-b) + var(--un-main) + 8px); cursor: grab; }
@@ -27,7 +27,7 @@
 @keyframes un-fade { 0% { opacity: 1; } 100% { opacity: 0; } }
 
 /* the panel */
-.un-panel { right: var(--un-r); top: calc(58px - min(4px, var(--safe-b))); bottom: calc(var(--un-b) + var(--un-main) + var(--un-gap)); width: var(--un-w); display: flex; flex-direction: column; padding: 8px 12px 0 14px; }
+.un-panel { right: var(--un-r); top: calc(58px - min(4px, var(--safe-b))); bottom: calc(var(--un-b) + var(--un-main) + var(--un-gap)); width: var(--un-w); display: flex; flex-direction: column; padding: 8px calc(12px + var(--un-island)) 0 14px; }
 .un-head { display: flex; align-items: center; gap: 8px; height: 32px; }
 .un-name { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 31px; line-height: 1; letter-spacing: 0.01em; text-transform: uppercase; white-space: nowrap; }
 .un-badge, .un-draft { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-weight: var(--weight-label); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }

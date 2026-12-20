@@ -1,11 +1,13 @@
-// J05a to c (#275), without DOM: your look, from the hangar. The stickers and camos of looks.js: the player's own first, then the locked ones
-// in the order in which they can be earned. A tap on an own one puts it on (look.set, at once: store.js); a tap on a locked one shows how to
-// get it (J05c), in the place where an own one says where it came from, and the tank keeps the one it has. What is open is the server's word
+// J05 (#275, #322), without DOM: your look, from the hangar. The stickers and camos of looks.js: the player's own first, then the locked ones
+// in the order in which they can be earned. A tap on an own one puts it on (look.set, at once: store.js); a tap on a locked one only shows it
+// (J05c, J05e): on the unit, the flag and the cards, with how to get it in the header. The player keeps wearing the own one; nothing is sent. What is open is the server's word
 // (player.stickers, player.camos).
 
 import { STICKERS, CAMOS } from '../../data/looks.js';
 import { rankInfo } from '../../data/ranks.js';
 import { TABS, howWords, progressWords } from '../first_look/model.js';
+import { isKind } from '../../../sim/kinds.js';
+import { unitName } from '../../../ui/names.js';
 
 export { TABS };
 export const SAVED = 'Every change is saved at once.';
@@ -35,15 +37,10 @@ export function lockedWords(look, player) {
   return progress ? `${howWords(look)} · ${progress}` : howWords(look);
 }
 
-/** The plate under the list for a locked look: 'Opens at rank 8', 'Win 10 battles'. */
-export function plateWords(look) {
-  const [what] = Object.keys(look.get);
-  return what === 'rank' ? `Opens at rank ${look.get.rank}` : howWords(look);
-}
-
 /**
- * What the screen draws. `local`: {what: 'sticker' | 'camo', inspect: id | null}: the tab, and the locked look that was tapped last.
- * The header shows the chosen look, or the locked one that is looked at (then `plate` says how to get it and the chosen tile has a check).
+ * What the screen draws. `local`: {what: 'sticker' | 'camo', inspect: id | null, kind}: the tab, the locked look that was tapped last, and the
+ * unit on the turntable. The header shows the chosen look, or the locked one that is looked at (then `preview` is true, `look` has it in
+ * place of the worn one, and the worn tile has a check). `units`: the player's loadout, for the cards.
  */
 export function view(state, local = {}) {
   const { player } = state;
@@ -59,7 +56,10 @@ export function view(state, local = {}) {
     what, tabs: TABS,
     count: { have: list.filter((l) => owned.has(l.id)).length, total: list.length },
     head: { name: shown.name, line: locked ? lockedWords(shown, player) : earnedWords(shown), locked },
-    plate: locked ? plateWords(shown) : null,
+    preview: !!inspect,
+    status: inspect ? `You keep wearing ${list.find((l) => l.id === chosen)?.name ?? 'your own'}.` : SAVED,
+    look: { sticker: player?.sticker ?? null, camo: player?.camo ?? null, ...(inspect && { [what]: inspect }) },
+    units: (player?.loadout ?? []).filter((k) => k && isKind(k)).map((kind) => ({ kind, name: unitName(kind), selected: kind === local.kind })),
     tiles: order.map((l) => ({
       id: l.id, name: l.name, src: src(l), locked: !owned.has(l.id),
       selected: l.id === chosen && !inspect, chosen: l.id === chosen && !!inspect, inspected: l.id === inspect,

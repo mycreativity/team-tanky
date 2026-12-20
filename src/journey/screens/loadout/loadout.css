@@ -13,7 +13,7 @@
 
 /* board and rack */
 .lo-body { top: 59px; left: var(--lo-left); right: var(--lo-right); bottom: max(0px, calc(6px - var(--safe-b))); display: flex; flex-direction: column; gap: 7px; }
-.lo-board { position: relative; flex: 1; min-height: 0; }
+.lo-board { position: relative; flex: 1; min-height: 0; margin: 0 max(0px, var(--island-r) - 14px) 0 max(0px, var(--island-l) - 14px); } /* the rack under it keeps the whole width */
 .lo-heads, .lo-scroll { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .lo-heads { height: 100%; }
 .lo-col { min-width: 0; }
@@ -24,28 +24,25 @@
 .is-tight .lo-range { font-size: 8.5px; }
 .lo-scroll { position: absolute; left: 0; right: 0; top: 22px; bottom: 1px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; align-content: start; mask-image: linear-gradient(transparent 4px, black 4px); } /* the heads stay clean: rows are cut at the tiles' start, the (i)'s touch area still reaches 4 px higher */
 .lo-scroll::-webkit-scrollbar { display: none; }
-.lo-list { display: grid; grid-template-columns: repeat(3, max-content); gap: 5px calc(6px * var(--lo-zoom)); justify-content: start; align-content: start; padding: 4px 0 8px 6px; }
+.lo-list { display: grid; grid-template-columns: repeat(3, max-content); gap: 5px calc(6px * var(--lo-tile, 1)); justify-content: start; align-content: start; padding: 4px 0 8px 6px; }
 /* narrow (S2): only the boxes get narrower, the words stay at full size and the touch areas keep their 44 px */
-.lo-list .unit-tile { width: calc(82px * var(--lo-zoom)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.lo-list .tile-picture img, .lo-places .tile-picture img { max-width: 100%; }
+.lo-list .unit-tile { width: calc(82px * var(--lo-tile, 1)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
 /* the rack */
-.lo-rack { flex: none; height: 101px; }
+.lo-rack { flex: none; height: 109px; }
 .lo-places { position: absolute; inset: 0; display: flex; align-items: center; gap: calc(5.5px * var(--lo-zoom)); padding: 0 10px 0 8px; }
-.lo-places .place { width: calc(82px * var(--lo-zoom)); }
-.lo-places .place .tile-picture img { width: 90px; height: 56px; margin-top: 10px; }
+.lo-places .place { width: calc(82px * var(--lo-zoom)); height: 90px; } /* so high that the text beside it stays clear of its buttons */
 .lo-places .place-number, .lo-places .place-level { background: var(--j-tile-edge); }
 .lo-places .place.is-selected .place-number { background: var(--accent); }
 .rack-line { flex: none; align-self: stretch; width: 2px; margin: 14px -1px; background: var(--j-steel-line); opacity: 0.6; }
-.lo-side { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: flex-start; padding: 7px 0 0 4px; }
+.lo-side { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; padding: 10px 0 9px 8px; } /* its first line at the top of the places, its buttons on their foot */
 .lo-side-title { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 19.5px; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent); }
 .lo-side-title:is(.is-full, .is-room) { color: var(--on-glass); }
-.lo-side-body { margin: 4px 0 0; font-size: 11.5px; line-height: 14px; font-weight: 300; }
+.lo-side-body { margin: 3px 0 0; font-size: 11.5px; line-height: 14px; font-weight: 300; }
 .lo-side:has(.lo-buttons[data-count="2"]) .lo-side-body { max-width: none; }
-.lo-buttons { display: flex; gap: 6px; margin-top: 3px; }
+.lo-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
 .lo-buttons:empty { display: none; }
-.lo-buttons .plate { flex: 1; min-width: 0; --plate-h: 44px; }
-.lo-buttons[data-count="1"] .plate { flex: none; width: 87px; margin-left: 44px; }
+.lo-buttons .plate { min-width: 0; --plate-h: 44px; }
 .lo-buttons .plate-face { padding: 0 8px; }
 
 /* J04m: the six places pulse in yellow. No movement: the line only changes colour; reduced motion keeps it yellow. */

@@ -11,7 +11,7 @@
 /* J10a and J10b */
 .rewards .rw-earned { inset: 0; }
 .rw-earned > * { position: absolute; }
-.rw-panel { top: max(56px, calc(66px - var(--safe-t))); right: max(8px, calc(29px - var(--safe-r))); width: 444px; padding: 14px 19px 17px; }
+.rw-panel { top: max(56px, calc(66px - var(--safe-t))); right: max(8px, calc(29px - var(--safe-r))); width: 444px; padding: 14px max(19px, var(--island-r) - 29px) 17px 19px; }
 .rw-panel::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); opacity: 0.94; }
 .rw-title { margin: -2px 44px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 30px; line-height: 30px; letter-spacing: 0.03em; text-transform: uppercase; }
 .rw-lines { margin-top: 5px; padding-bottom: 10px; border-bottom: 1px solid var(--j-steel-line); }
@@ -69,7 +69,7 @@
   --ring: polygon(evenodd, var(--o), var(--k) var(--line), calc(100% - var(--k)) var(--line), var(--n) var(--k), var(--n) calc(100% - var(--k)), calc(100% - var(--k)) var(--n), var(--k) var(--n), var(--line) calc(100% - var(--k)), var(--line) var(--k), var(--k) var(--line));
   position: relative; display: flex; flex-direction: column; width: 185px; height: 95px; clip-path: polygon(var(--o)); background: var(--j-tile-foot); }
 .rw-unit::after { content: ""; position: absolute; inset: 0; clip-path: var(--ring); background: var(--j-bay-line); pointer-events: none; }
-.rw-unit-picture { display: grid; place-items: center; height: 61px; background: linear-gradient(var(--j-bay-top), var(--j-bay-top) 60%, var(--j-bay-foot) 160%); }
+.rw-unit-picture { display: grid; place-items: center; height: 61px; background: linear-gradient(var(--j-bay-lit), var(--j-bay-lit-foot)); }
 .rw-unit-picture img { width: 96px; height: 58px; object-fit: contain; filter: var(--j-unit-shadow); }
 .rw-unit-blank { color: var(--j-tank-off); }
 .rw-unit-words { display: flex; justify-content: space-between; align-items: center; flex: 1; padding: 0 9px 0 10px; }

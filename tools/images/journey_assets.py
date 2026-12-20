@@ -2,7 +2,7 @@
 """The images of the player journey (#267): assets/ui/journey/*.webp out of art/brand-v2/img and art/hub/img.
 
     python3 tools/images/journey_assets.py            all of them
-    python3 tools/images/journey_assets.py plates     one set: figures, portraits, plates, parts, stickers, camos, scenes
+    python3 tools/images/journey_assets.py plates     one set: figures, portraits, plates, parts, welded, stickers, camos, scenes
 
 Sizes are what a screen shows at 3x. Nothing in art/ is written. Needs Pillow with webp and numpy.
 
@@ -18,7 +18,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 IMG = os.path.join(ROOT, 'art', 'brand-v2', 'img')
@@ -133,6 +133,69 @@ def parts():
     save(fit(load('part-lamp').convert('RGBA'), 114), 'part-lamp', 86)
 
 
+def welded():
+    """The steel plate behind Loadout and the weld to the hazard bay (#319), made at 4x and saved at 3x. 84 px show; the rest, to 120, lies under a phone's unsafe edge."""
+    k, shown, h = 4, 84 * 4, 120 * 4
+    rng = np.random.default_rng(7)
+
+    def wobble(step):
+        xs = np.arange(0, h + step, step)
+        return np.interp(np.arange(h), xs, rng.normal(size=len(xs)))[:, None]
+
+    def lit(height, steep):  # light from the top left, as on the other plates
+        gy, gx = np.gradient(height)
+        n = np.dstack([-gx * steep, -gy * steep, np.ones_like(height)])
+        return np.clip(n / np.linalg.norm(n, axis=2, keepdims=True) @ np.array([-.45, -.7, .56]), 0, 1)
+
+    def soft(mask, r):
+        return np.asarray(mask.filter(ImageFilter.GaussianBlur(r)), float) / 255
+
+    # the plate: brushed gunmetal, lighter than the button on it, its top left corner cut
+    w, cut = 166 * k, 10 * k
+    steel = np.asarray(load('tex-gunmetal').convert('RGB').resize((w * 2, w * 2)).crop((w // 2, 60, w // 2 + w, 60 + h)), float)
+    scorch = np.asarray(load('tex-scorched').convert('RGB').resize((w * 3 // 2, w * 3 // 2)).crop((0, 0, w, h)), float)
+    t = steel * .88 + scorch * .12
+    t = (t - t.mean()) * 1.5 + np.array([104, 110, 116])
+    grain = np.apply_along_axis(lambda r: np.convolve(r, np.ones(41) / 41, 'same'), 1, rng.random((h, w)) * 255)
+    t += (grain - grain.mean())[..., None] * .55
+    shape = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(shape).polygon([(cut, 0), (w, 0), (w, h), (0, h), (0, cut)], fill=255)
+    wide = Image.fromarray(np.pad(np.asarray(shape), ((0, 0), (0, 20)), mode='edge'))  # no bevel at the seam
+    t *= (.45 + lit(soft(wide, 5)[:, :w] * 14, 1) / .56 * .55)[..., None]
+    button = Image.new('L', (w, h), 0)  # 140 x 72 at (14, 10): grime on the plate around it
+    ImageDraw.Draw(button).polygon([(x * k, y * k) for x, y in ((28, 10), (140, 10), (154, 24), (154, 68), (140, 82), (28, 82), (14, 68), (14, 24))], fill=255)
+    t *= (1 - .38 * soft(button, 7))[..., None]
+    t *= np.interp(np.arange(h), [0, shown], [1.12, .72])[:, None, None]
+    im = Image.fromarray(np.clip(t, 0, 255).astype('uint8')).convert('RGBA')
+    im.putalpha(shape)
+    ImageDraw.Draw(im).line([(0, h), (0, cut), (cut, 0), (w, 0)], fill=(16, 19, 22, 255), width=6)
+    save(fit(im, 166 * 3), 'part-backplate', 80)
+
+    # the weld: a rippled bead on the seam (x = 18) and the colours the heat left beside it
+    w = 36 * k
+    y, x = np.mgrid[0:h, 0:w].astype(float)
+    off = np.abs(x - w / 2 - wobble(22) * 1.6)
+    half = 3.3 * k + wobble(13) * 1.8
+    u = off / half
+    body = np.sqrt(np.clip(1 - u * u, 0, 1))
+    ripple = ((y + wobble(30) * 3) / (2.3 * k) + .55 * u * u) % 1
+    bead = body * 9 + np.sqrt(body) * ripple * 3.2
+    light = lit(sum(np.roll(bead, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1)) / 9, .55)[..., None]
+    rgb = np.array([118, 121, 124]) * (.25 + 1.15 * light) + np.clip(light - .86, 0, 1) * 260
+    alpha = np.clip((1 - u) * half / 2, 0, 1)[..., None]
+    heat, heat_a = np.zeros((h, w, 3)), np.zeros((h, w, 1))
+    away = off / k * (1 + .12 * wobble(40))
+    for colour, at, spread, strength in (((30, 22, 18), 3.3, 2, .6), ((150, 92, 38), 6.3, 2.4, .34), ((58, 70, 120), 9.8, 3, .26)):
+        g = (np.exp(-((away - at) / spread) ** 2) * strength)[..., None]
+        total = g + heat_a * (1 - g)
+        heat = (np.array(colour) * g + heat * heat_a * (1 - g)) / np.maximum(total, 1e-6)
+        heat_a = total
+    heat_a = heat_a * np.clip((w / 2 - np.abs(x - w / 2)) / 14, 0, 1)[..., None]
+    a = alpha + heat_a * (1 - alpha)
+    rgb = (rgb * alpha + heat * heat_a * (1 - alpha)) / np.maximum(a, 1e-6)
+    save(fit(Image.fromarray(np.dstack([np.clip(rgb, 0, 255), a * 255]).astype('uint8'), 'RGBA'), 36 * 3), 'part-weld', 84)
+
+
 def figures():
     for rank, (figure, _) in RANKS.items():
         im = load(figure).convert('RGBA')
@@ -162,7 +225,7 @@ def scenes():
         save(load(name).convert('RGB'), name, 72)
 
 
-SETS = dict(plates=plates, parts=parts, figures=figures, portraits=portraits, stickers=stickers, camos=camos, scenes=scenes)
+SETS = dict(plates=plates, parts=parts, welded=welded, figures=figures, portraits=portraits, stickers=stickers, camos=camos, scenes=scenes)
 for name in sys.argv[1:] or SETS:
     SETS[name]()
 total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))

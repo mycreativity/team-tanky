@@ -1,25 +1,29 @@
-// J05a to c: your look (#275), from the hangar's Change look and the profile. The unit on the turntable (the stage) wears the look; a tap on a
+// J05: your look (#275, #322), from the hangar's Change look and the profile. The unit on the turntable (the stage) wears the look; a tap on a
 // sticker or a camo puts it on the tank, the parked units and the flag at once, and saves it (look.set shows before its answer: store.js; an
-// error puts the old one back with a toast and asks the server again). A locked one says how to get it (J05c) and the tank keeps its own.
-// No Save button: back returns to the hangar. The tank turns by dragging. The layout is the first look's (J02b, first_look.css).
+// error puts the old one back with a toast and asks the server again). A locked one is shown in the same way, as a preview that is never
+// sent: it ends with a tap on an own one, another tab or leaving. The cards at the bottom are the units of the loadout in the look that is
+// shown (stage/cards.js); a tap puts that unit on the turntable. No Save button: back returns to the hangar. The tank turns by dragging.
+// The panel's parts are the first look's (J02b, first_look.css).
 
-import { h, iconButton, panel, plate, tabs, lookTile } from '../../ui/index.js';
+import { h, iconButton, panel, tabs, lookTile, unitCard } from '../../ui/index.js';
 import { icon } from '../../../ui/icons.js';
-import { view, tap, TABS, SAVED, stickersToPreload } from './model.js';
-import { turntableUnit } from '../hangar/model.js';
+import { unitPicture } from '../../../ui/unit_pictures.js';
+import { view, tap, TABS, stickersToPreload } from './model.js';
+import { turntableUnit, stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 
 const small = (name, size) => h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, size) });
+const remember = (kind) => { try { localStorage.setItem(TURNTABLE_KEY, kind); } catch { /* no storage: the hangar takes its own choice */ } };
 
 export default {
   route: 'look', kind: 'screen', css: new URL('./look.css', import.meta.url).href, stage: { frame: 'look', quiet: false },
   create({ router, store, actions, stage }) {
-    const local = { what: 'sticker', inspect: null };
+    const local = { what: 'sticker', inspect: null, kind: null };
     const grid = h('div', { class: 'look-grid', role: 'group' });
     const name = h('h2', { class: 'look-name' }), count = h('span', { class: 'look-count' }), line = h('p', { class: 'look-line' });
     const tab = tabs({ items: TABS, selected: 'sticker', label: 'What to change', onChange(id) { local.what = id; local.inspect = null; grid.scrollTop = 0; draw(store.get()); } });
-    const saved = h('p', { class: 'look-saved' }, SAVED);
-    const opens = plate({ label: '', tone: 'steel', size: 'l', icon: small('lock', 22), disabled: true, state: 'look-opens' }); // says how; nothing to tap
-    const foot = h('div', { class: 'look-foot' }, saved, opens);
+    const mark = h('span', { class: 'look-preview' }, 'Preview'), words = h('span');
+    const status = h('p', { class: 'look-status', role: 'status' }, mark, words);
+    const units = h('div', { class: 'look-units', role: 'group', 'aria-label': 'The units of your loadout' });
     const bar = h('div', { class: 'look-bar', 'aria-hidden': 'true', hidden: true }, h('i')); // the scroll indicator
     const turn = h('div', { class: 'look-turn', 'aria-hidden': 'true' });
     const el = h('section', { class: 'first-look look-screen', 'aria-label': 'Your look' },
@@ -28,9 +32,11 @@ export default {
         h('div', { class: 'look-back' }, iconButton({ name: 'prev', label: 'Back', onTap: () => router.back() })),
         h('h1', { class: 'look-title' }, 'Your look'),
         panel({ tone: 'glass', class: 'look-panel' }, tab, h('div', { class: 'look-head' }, name, count), line, grid, bar),
-        foot));
-    let key = '';
+        status, units));
+    let key = '', unitsKey = '', lookKey = '';
+    let stopCards = () => {};
     const off = [];
+    let mounted = false;
 
     function draw(state) {
       const v = view(state, local);
@@ -38,10 +44,25 @@ export default {
       count.textContent = `${v.count.have} of ${v.count.total}`;
       line.textContent = v.head.line;
       line.classList.toggle('is-locked', v.head.locked);
-      saved.hidden = !!v.plate;
-      opens.hidden = !v.plate;
-      opens.querySelector('.plate-label').textContent = v.plate ?? '';
-      opens.classList.toggle('is-long', (v.plate ?? '').length > 16); // 'Destroy 17,000 enemy units' fits the plate in smaller letters
+      mark.hidden = !v.preview;
+      if (words.textContent !== v.status) words.textContent = v.status;
+      const nextUnits = JSON.stringify(v.units);
+      if (nextUnits !== unitsKey) {
+        unitsKey = nextUnits;
+        const old = new Map([...units.children].map((el) => [el.dataset.kind, el.querySelector('img').src]));
+        units.replaceChildren(...v.units.map((u) => {
+          const card = unitCard({ name: u.name, src: old.get(u.kind) ?? unitPicture(u.kind), selected: u.selected, onTap: () => turnTo(u.kind) });
+          card.dataset.kind = u.kind;
+          return card;
+        }));
+      }
+      const nextLook = JSON.stringify([v.look, v.units.map((u) => u.kind)]);
+      if (mounted && nextLook !== lookKey) { // the tank, the flag and the cards change together
+        lookKey = nextLook;
+        stage?.setLook(v.look);
+        stopCards();
+        stopCards = stage?.cards?.(v.units.map((u) => u.kind), v.look, (kind, src) => { const img = units.querySelector(`[data-kind="${kind}"] img`); if (img) img.src = src; }) ?? (() => {});
+      }
       const next = JSON.stringify([v.what, v.tiles.map((t) => [t.id, t.locked, t.selected, t.chosen, t.inspected])]);
       if (next !== key) { // only when something changed: a rebuilt grid would jump back to the top
         key = next;
@@ -84,10 +105,13 @@ export default {
       draw(store.get());
     }
 
-    /** The look onto the stage: the tank, the parked units and the flag change together. */
-    function onStage() {
-      const { player } = store.get();
-      if (player) stage?.setLook({ sticker: player.sticker, camo: player.camo });
+    /** Another unit of the loadout on the turntable, through the lift; the hangar keeps it. */
+    function turnTo(kind) {
+      if (local.kind === kind) return;
+      local.kind = kind;
+      remember(kind);
+      stage?.show(kind, { by: 'lift' });
+      draw(store.get());
     }
 
     return {
@@ -99,16 +123,26 @@ export default {
         const { player } = store.get();
         stage?.preloadStickers?.(stickersToPreload(player));
         stage?.setFlag(true);
-        onStage();
-        if (!stage?.kind) stage?.show(turntableUnit(player), { by: 'stand' });
+        local.kind = turntableUnit(player, stage?.kind);
+        if (stage?.kind !== local.kind) stage?.show(local.kind, { by: 'stand' });
+        mounted = true;
+        off.push(stage?.on?.('ready', (kind) => { if (kind !== local.kind) { local.kind = kind; draw(store.get()); } }) ?? (() => {})); // the card of what stands there
         off.push(stage?.turnable?.(turn, {}) ?? (() => {}));
-        off.push(store.on((s) => `${s.player?.sticker}|${s.player?.camo}`, onStage));
         off.push(store.on((s) => (s.player?.stickers ?? []).join(), () => stage?.preloadStickers?.(stickersToPreload(store.get().player))));
         actions.seen?.('look'); // the NEW badge of Change look
         draw(store.get());
       },
       refresh: draw,
-      unmount() { for (const f of off.splice(0)) f(); },
+      unmount() {
+        mounted = false;
+        stopCards();
+        for (const f of off.splice(0)) f();
+        const { player } = store.get();
+        if (!player) return;
+        const want = stageOf(player, local.kind);
+        stage?.setLook(want.look); // a preview ends here
+        stage?.setParked(want.parked); // another unit may stand on the turntable now: the hangar hears of no change
+      },
     };
   },
 };
