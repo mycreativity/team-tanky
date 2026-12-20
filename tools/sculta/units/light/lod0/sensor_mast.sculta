@@ -1,0 +1,14 @@
+# The Jackal's sensor mast for the hub model (#198), after tanks.py light_hull (a 0.32 m base block, a post 1.45 m long:
+# SPECS mast, a collar past half way, a 0.34 x 0.34 x 0.3 m head). One part at its own origin: the deck under its middle,
+# Z up, the head's window facing +X. A bolted base plate, a thick lower post, a clamp collar, a thinner upper post, a
+# cable coiled down the post, the head with a hood over its glass and a cap.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p5_steellight posts and head, p5_steel base, collar and cable, p5_glass.
+p5_base = box(0.32, 0.32, 0.12, at=(0, 0, 0.06)) | bevel(top_rim, 0.025) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_post_lo = cyl(0.065, 0.86, segs=12, z0=0.1) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5) | smooth(40)
+p5_collar = cyl(0.09, 0.1, segs=12, z0=0.86) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6) | smooth(40)
+p5_post_hi = cyl(0.05, 0.7, segs=10, z0=0.94) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5) | smooth(40)
+p5_cable = tube([(0.08 * cos(i * pi / 3), 0.08 * sin(i * pi / 3), 0.2 + 0.036 * i) for i in range(19)], r=0.013, segs=5) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_head = box(0.34, 0.34, 0.3, at=(0, 0, 1.7)) | bevel(all, 0.03) | mat("p5_steellight", color=(0.42, 0.43, 0.42), roughness=0.5)
+p5_cap = box(0.38, 0.38, 0.03, at=(0, 0, 1.865)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)
+p5_glass = box(0.02, 0.22, 0.12, at=(0.175, 0, 1.69)) | mat("p5_glass", color=(0.2, 0.3, 0.35), roughness=0.1)
+p5_hood = box(0.08, 0.28, 0.02, at=(0.2, 0, 1.77)) | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6)

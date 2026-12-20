@@ -282,9 +282,9 @@ def unit_glb(name):
 
 
 KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"]
-HUB_KINDS = ["tank_heavy"]  # #196: kinds with a third, hub level of detail (<id>_lod0.glb and <id>_lod0_mask.png)
+HUB_KINDS = ["tank_light", "tank_heavy"]  # #196: kinds with a third, hub level of detail (<id>_lod0.glb and <id>_lod0_mask.png)
 HUB_DIGITS_SCALE = 4  # #196: units/_shared/digits_lod0.png, the digit atlas 4 times larger (1024 x 128), for the hub screens
-HUB_LIMITS = {"tank_heavy": 16000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: 16 000, was 12 000)
+HUB_LIMITS = {"tank_heavy": 16000, "tank_light": 14000}  # triangles of the hub model per kind in HUB_KINDS (the owner, 14 Dec 2026: the Bison 16 000, was 12 000; 20 Dec 2026: the Jackal 14 000)
 HUB_MASK_SIZE = 1024  # the hub mask's side in pixels: the hub model alone fills it (paint_mask.HUB_REGION)
 LOD3_KINDS = [k for k in KINDS if mf.has_lod3(mf.UNITS, mf.unit_id(k))]  # #238: kinds with a third match level, `_far3` (its limit: model_files.py LOD3)
 NAMES = KINDS + [k + "_far" for k in KINDS] + [k + "_far3" for k in LOD3_KINDS] + [k + "_hub" for k in HUB_KINDS]  # exported names (this file's; unit_glb gives the files)
@@ -1116,6 +1116,15 @@ LIGHT_WHEELS_X = tuple(-1.74 + 1.16 * i for i in range(4))  # four axles evenly 
 LIGHT_SIDE = 1.42  # the upper hull's half width at the ledge, covering the wheels (seen from above)
 LIGHT_TYRE_SIDES = 26  # the tyres' sides (near): the triangles freed by painting the small detail
 LIGHT_GRILLE = ((2.78, 0.0, 1.26), (0.04, 1.2, 0.18))  # the front grille on the nose plate: centre, size (paint_mask)
+LIGHT_HUB_ARCH_Y = 1.25  # #198: the wheel arches' middle (|y|): 42 cm wide, their outer edge 4 cm proud of the hull side (1.42)
+LIGHT_HUB_ANTENNA = (0.12 + 1.45) / (0.27 + 1.4)  # #198: the shared antenna (1.67 m) scaled to the near whip's height
+LIGHT_GLACIS_LEAN = math.atan(0.322)  # #198: the glacis' slope (its number plate's normal (0.322, 0, 1))
+
+
+def LIGHT_GLACIS_Z(x):
+    """#198: the glacis' top at `x` (the deck's front edge x 1.25 at z 1.95, sloping 0.322 down to the nose)."""
+    return 1.95 - 0.322 * (x - 1.25)
+
 
 
 def wheel_lift(r, n, side):
@@ -1166,9 +1175,16 @@ def light_hull_sections():
     return sections, crease
 
 
-def light_hull(s, far, mid=False):
+def light_hub_tyre_z():
+    """#198: the hub tyre's axle height: its lowest point (a tread block) on the ground."""
+    return -min(p.z for _, pos, _ in sculta_part("tyre", hub_folder("light")) for p in pos)
+
+
+def light_hull(s, far, mid=False, hub=False):
     """`mid` (#252, medium): the near hull with plain 14-sided drums for tyres, boxes for the pouches and the mast head, no door lamps
-    or grille frame (painted in the mask or too small)."""
+    or grille frame (painted in the mask or too small). `hub` (#198): the hub level, the near hull with Sculta's parts
+    (tools/sculta/units/light/lod0/ and the shared ones) in place of the tyres, the pouch racks, the mast, the antennas, the
+    lamps and the vision blocks, a wheel arch over each tyre, tow hooks on the nose and tow eyes on the rear plate."""
     g = Geo()
     deck = s["deck"]
     pt = paint()
@@ -1178,6 +1194,13 @@ def light_hull(s, far, mid=False):
     r, n = LIGHT_WHEEL_R, 10 if far else 14 if mid else LIGHT_TYRE_SIDES
     for side in (1, -1):
         z = wheel_lift(r, n, side)
+        if hub:  # #198: Sculta's tyre (40 sides, tread blocks, wheel nuts) under a wheel arch; the inner face is the hull's
+            z = light_hub_tyre_z()
+            for x in LIGHT_WHEELS_X:
+                hub_part(g, "tyre", (x, side * LIGHT_WHEEL_Y, z), None if side > 0 else _FACE_BACK,
+                         tones={"tyre": tyre_shader(x, z, r, 0.64)}, hide=(0.0, -side, 0.0), unit="light")
+                hub_part(g, "wheel_arch", (x, side * LIGHT_HUB_ARCH_Y, z), hide=(0.0, -side, 0.0), unit="light")
+            continue
         for x in LIGHT_WHEELS_X:
             y, sh = side * LIGHT_WHEEL_Y, tyre_shader(x, z, r, 0.62)
             if far or mid:
@@ -1191,6 +1214,8 @@ def light_hull(s, far, mid=False):
     # stowage on the rear half of each side: a long rack of pouches high up, boxes under it; bags
     # on the rear corners
     for side in (1, -1):
+        if hub:  # #198: the rack of seven pouches with flaps (Sculta pouch_rack), the boxes under it
+            hub_part(g, "pouch_rack", (-1.2, side * w, 1.62), None if side > 0 else _FACE_BACK, hide=(0.0, -side, 0.0), unit="light")
         if far:
             box_at(g, (-1.2, side * (w + 0.03), 1.5), (2.0, 0.14, 0.44), P_FIT, fit)
         elif mid:
@@ -1198,7 +1223,8 @@ def light_hull(s, far, mid=False):
             for k in range(3):
                 box_at(g, (-2.0 + 0.62 * k, side * (w + 0.04), 1.34), (0.56, 0.13, 0.26), P_FIT, fit)
         else:
-            shapes.bevel_box(g, (-1.2, side * (w + 0.02), 1.62), (2.0, 0.12, 0.2), P_FIT, fit, bevel=0.03)
+            if not hub:
+                shapes.bevel_box(g, (-1.2, side * (w + 0.02), 1.62), (2.0, 0.12, 0.2), P_FIT, fit, bevel=0.03)
             for k in range(3):
                 shapes.bevel_box(g, (-2.0 + 0.62 * k, side * (w + 0.04), 1.34), (0.56, 0.13, 0.26), P_FIT, fit, bevel=0.03)
         (box_at if far or mid else shapes.bevel_box)(g, (-2.55, side * (w + 0.06), 1.46), (0.42, 0.12, 0.5), P_FIT, fit,
@@ -1207,7 +1233,9 @@ def light_hull(s, far, mid=False):
     mx, my, mh = s["turret_x"] - 0.95, 0.78, s["mast"]
     head_z = deck + 0.1 + mh + 0.15
     mast_sh = metal(METAL_LIGHT, ao_lo=0.85)  # a thin post: the occlusion floor raised, or it reads black
-    if far:
+    if hub:  # #198: Sculta's sensor_mast (base, two posts, a clamp, a coiled cable, the head with glass, hood and cap)
+        hub_part(g, "sensor_mast", (mx, my, deck), hide=-UP, unit="light")
+    elif far:
         box_at(g, (mx, my, deck + 0.1 + mh / 2), (0.12, 0.12, mh + 0.2), P_METAL, mast_sh)
         box_at(g, (mx, my, head_z), (0.34, 0.34, 0.3), P_METAL, mast_sh)
     elif mid:
@@ -1220,7 +1248,10 @@ def light_hull(s, far, mid=False):
         shapes.bevel_box(g, (mx, my, head_z), (0.34, 0.34, 0.3), P_METAL, mast_sh, bevel=0.05)
     # whip antennas at the rear corners
     for side in (1, -1):
-        whip(g, -2.4, side * 0.98, deck, s["antenna"])
+        if hub:  # #198: the shared antenna on its sprung base, as tall as the near whip
+            hub_part(g, "antenna", (-2.4, side * 0.98, deck), scale=(1.0, 1.0, LIGHT_HUB_ANTENNA), hide=-UP, unit=SHARED)
+        else:
+            whip(g, -2.4, side * 0.98, deck, s["antenna"])
     # the number plates: on the rear door, and on each side's front half (the side leans in 5 cm
     # from the ledge at z 0.95 to its top at 1.75: the plate leans with it)
     number_plate(g, (-2.8, 0.0, 1.3), (-1.0, 0.0, 0.0), 0.36, P_HULL, pt)
@@ -1242,11 +1273,20 @@ def light_hull(s, far, mid=False):
     # red lamps on the rear plate, round headlamps on the glacis' corners. Painted in the mask, not
     # modelled (paint_mask._light_marks): the rear door (two leaves, handles), the driver's hatch, the
     # engine grille on the deck, the rear deck's hatches, panel seams, the front grille on the nose
-    for side in (1, -1):
+    if hub:  # #198: the shared fittings, the driver's vision blocks (Sculta), the grille's frame below
+        lean = Matrix.Rotation(LIGHT_GLACIS_LEAN, 3, "Y")  # stood on the glacis, square to it
+        for side in (1, -1):
+            hub_part(g, "headlamp", (2.45, side * 0.78, LIGHT_GLACIS_Z(2.45)), lean, hide=lean @ -UP, unit=SHARED)
+            hub_part(g, "rear_lamp", (-2.8, side * 1.0, 1.66), _FACE_BACK, hide=(1.0, 0.0, 0.0), unit=SHARED)
+            hub_part(g, "tow_hook", (2.78, side * 0.82, 1.25), hide=(-1.0, 0.0, 0.0), unit=SHARED)
+            hub_part(g, "tow_eye", (-2.8, side * 0.42, 0.94), _FACE_BACK, hide=(1.0, 0.0, 0.0), unit=SHARED)
+        for y in (0.4, 0.6, 0.8):
+            hub_part(g, "vision_block", (1.24, y, deck - 0.01), hide=-UP, unit="light")
+    for side in (1, -1) if not hub else ():
         box_at(g, (-2.82, side * 1.0, 1.66), (0.04, 0.12, 0.12), P_METAL, glow(REAR_LAMP))
         cyl(g, (2.5, side * 0.82, 1.6), (2.62, side * 0.82, 1.6), 0.085, 0.085, 8, P_METAL, glow(LAMP), "round")
     # the vision blocks at the driver's hatch (front left of the deck)
-    for y in (0.4, 0.6, 0.8):
+    for y in (0.4, 0.6, 0.8) if not hub else ():
         box_at(g, (1.27, y, deck + 0.05), (0.06, 0.14, 0.1), P_METAL, glow(GLASS))
     # the front grille's surround: a frame standing 3 cm proud of the nose plate round the painted slats
     # (LIGHT_GRILLE), so they read as a recessed panel
@@ -1265,15 +1305,17 @@ def light_turret_outline():
     return [(0.42, 0.0)] + half + [(-0.55, 0.0)] + [(x, -y) for x, y in reversed(half)]
 
 
-def light_turret(s, far, ring_p, mid=False):
+def light_turret(s, far, ring_p, mid=False, hub=False):
     """The remote weapon station: a low drum on the turret ring, a small body with a raked front
-    and bevelled roof, a box either side (fittings), the mantlet and a sight on the roof."""
+    and bevelled roof, a box either side (fittings), the mantlet and a sight on the roof. `hub` (#198): the drum and its
+    collar 36-sided, the sight Sculta's rws_sight (two windows in a frame under a hood)."""
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
     fit = paint(grime=0.0, ao_lo=0.5)
     _, gun_p, _ = pivots(s)
-    shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.1), 0.62, 10 if far else 14 if mid else 20, P_TURRET, pt)
+    drum = 10 if far else 14 if mid else 36 if hub else 20
+    shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.1), 0.62, drum, P_TURRET, pt)
     z0, z1 = deck + 0.1, deck + h + 0.08
     outline, b = light_turret_outline(), 0.05
 
@@ -1310,16 +1352,20 @@ def light_turret(s, far, ring_p, mid=False):
         return g
     # a collar round the drum
     shapes.loft(g, [ring_pts for ring_pts in (
-        [Vector((tx + 0.635 * math.cos(TAU * i / 20), 0.635 * math.sin(TAU * i / 20), zc)) for i in range(20)] for zc in (deck + 0.03, deck + 0.08))],
+        [Vector((tx + 0.635 * math.cos(TAU * i / drum), 0.635 * math.sin(TAU * i / drum), zc)) for i in range(drum)] for zc in (deck + 0.03, deck + 0.08))],
         P_TURRET, pt, close_ends=False, crease=set())
+    if hub:
+        hub_part(g, "rws_sight", (tx + 0.04, 0.0, z1), hide=-UP, unit="light")
+        return g
     # the sight on the roof, its glass to the front
     shapes.bevel_box(g, (tx + 0.04, 0.0, z1 + 0.11), (0.3, 0.26, 0.22), P_TURRET, pt, bevel=0.04)
     box_at(g, (tx + 0.195, 0.0, z1 + 0.13), (0.02, 0.18, 0.1), P_METAL, glow(GLASS))
     return g
 
 
-def light_gun(s, far, gun_p, mid=False):
-    """A short autocannon: a sleeve out of the mantlet, a thin barrel, a muzzle brake at the tip."""
+def light_gun(s, far, gun_p, mid=False, hub=False):
+    """A short autocannon: a sleeve out of the mantlet, a thin barrel, a muzzle brake at the tip. `hub` (#198): 20-sided,
+    the muzzle brake open round a dark bore (the muzzle point is the bore's centre)."""
     g = Geo()
     pt = paint(grime=0.0, ao_lo=0.55)
     z = gun_p.z
@@ -1329,13 +1375,18 @@ def light_gun(s, far, gun_p, mid=False):
         shapes.tube(g, (x0, 0.0, z), (x0 + 0.6, 0.0, z), 0.08, 6, P_GUN, pt)
         shapes.tube(g, (x0 + 0.6, 0.0, z), (tip, 0.0, z), 0.05, 6, P_GUN, pt)
         return g
-    n = 8 if mid else 12
+    n = 8 if mid else 20 if hub else 12
 
     def rings(x_r):
         return [[Vector((x, math.cos(TAU * i / n) * r, z + math.sin(TAU * i / n) * r)) for i in range(n)] for x, r in x_r]
 
     shapes.loft(g, rings([(x0, 0.1), (x0 + 0.5, 0.09), (x0 + 0.62, 0.06)]), P_GUN, pt, crease=set())
     shapes.tube(g, (x0 + 0.6, 0.0, z), (tip - 0.24, 0.0, z), 0.042, n, P_GUN, pt)
+    if hub:  # the brake's rim round a dark bore, a collar where it meets the barrel
+        shapes.loft(g, rings([(tip - 0.26, 0.045), (tip - 0.25, 0.058), (tip - 0.22, 0.065), (tip, 0.065), (tip, 0.03), (tip - 0.08, 0.03)]),
+                    P_GUN, pt, close_ends=False, crease=set())
+        shapes.revolve(g, (tip - 0.08, 0.0, z), (1.0, 0.0, 0.0), [(0.03, 0.0), (0.0, 0.0)], n, P_METAL, metal(CAGE), cap_top=False)
+        return g
     shapes.loft(g, rings([(tip - 0.26, 0.045), (tip - 0.22, 0.065), (tip, 0.065)]), P_GUN, pt, crease=set())
     return g
 

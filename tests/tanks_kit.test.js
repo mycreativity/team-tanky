@@ -726,11 +726,11 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   });
 }
 
-// #196: the Bison's hub model (tools/blender/kit/tanks.py HUB_KINDS): a third level of detail for the screens before a
+// #196, #198: the Bison's and the Jackal's hub models (tools/blender/kit/tanks.py HUB_KINDS): a third level of detail for the screens before a
 // match, `<id>_lod0.glb` with its own 1024 x 1024 mask `<id>_lod0_mask.png`. The same nodes, pivots and
 // muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
 // position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
-const HUB = { heavy: { tris: 16000 } }; // the owner raised it from 12 000 (14 December 2026)
+const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026)
 for (const [kind, spec] of Object.entries(HUB)) {
   const base = modelName(UNITS, kind, 1), name = modelName(UNITS, kind, 0);
 

@@ -682,37 +682,52 @@ LIGHT_GRILLES = [((2.78, 0.0, 1.26), (0.04, 1.2, 0.18), 0.06, 1, (1.0, 0.0, 0.0)
                  ((0.84, -0.62, 1.95), (0.7, 0.55, 0.04), 0.08, 0, (0.0, 0.0, 1.0))]  # behind the deck's front edge (x 1.25)
 
 
-def _light_marks(p, n, part, texel):
+def _light_marks(p, n, part, texel, fine=False):
     """The light's G: the grilles (LIGHT_GRILLES); the driver's hatch (front left of the deck), the two
     square and the round hatch on the rear deck; the rear door (two leaves, the handles); panel seams
     across the deck and down the sides; a stencil on each side's front; a chevron on the glacis'
-    right."""
+    right. `fine` (the hub model, #198): the hatch outlines, seams and handles in the hub's tones (_hub_seam: two texels
+    of groove and a texel of lit edge)."""
     x, y, z = p.x, p.y, p.z
     g = _grilles(p, n, texel, LIGHT_GRILLES)
     if g is not None:
         return g
     w = 0.018
+
+    def line(d, lit=1):  # a seam `d` off its line
+        if fine:
+            return _hub_seam(d, texel, lit)
+        return LINE_G if abs(d) < w else None
+
+    def tone(g):  # a hatch's outline and raised edge in the hub's tones
+        return {RIM_G: HUB_SEAM_G, EDGE_G: HUB_LIT_G}.get(g, g) if fine else g
     if part == 0 and n.z > 0.9 and z > 1.9:  # the deck
         for cx, cy, hx, hy in ((0.95, 0.6, 0.3, 0.275), (-1.95, 0.52, 0.35, 0.31), (-1.95, -0.52, 0.35, 0.31)):
             g = _hatch(x - cx, y - cy, hx, hy)
             if g is not None:
-                return g
+                return tone(g)
         g = _round_hatch(x + 0.75, y + 0.62, 0.27)
         if g is not None:
-            return g
-        if abs(x + 1.35) < w and abs(y) < 1.2:
-            return LINE_G
+            return tone(g)
+        if abs(y) < 1.2:
+            g = line(x + 1.35)
+            if g is not None:
+                return g
     if part == 0 and n.x < -0.9 and x < -2.7:  # the rear door on the rear plate
         g = _hatch(y, z - 1.4, 0.65, 0.36)
         if g is not None:
-            return g
-        if abs(y) < w and abs(z - 1.4) < 0.36 and not 1.15 < z < 1.45:
-            return LINE_G
+            return tone(g)
+        if abs(z - 1.4) < 0.36 and not 1.15 < z < 1.45:
+            g = line(y)
+            if g is not None:
+                return g
         if abs(abs(y) - 0.3) < 0.03 and abs(z - 1.62) < 0.05:
-            return RIM_G
+            return tone(RIM_G)
     if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.3:  # the sides
-        if abs(x + 0.2) < w and 1.0 < z < 1.74:
-            return LINE_G
+        if 1.0 < z < 1.74:
+            g = line(x + 0.2)
+            if g is not None:
+                return g
         if 1.3 < x < 1.9 and 1.05 < z < 1.17:  # a stencil low on the front
             k = int((x - 1.3) / 0.075)
             if k % 2 == 0 or k == 7:
@@ -1142,7 +1157,50 @@ def _heavy_hub_marks(p, n, part, texel):
     return _heavy_marks(p, n, part, texel, fine=True)
 
 
-HUB_MARKS = {"tank_heavy": _heavy_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
+LIGHT_HUB_TX, LIGHT_HUB_DECK = 0.25, 1.95  # tanks.SPECS tank_light: the weapon station's ring x, the deck
+
+
+def _light_hub_marks(p, n, part, texel):
+    """The Jackal's hub model's G (#198), at 1024 px and about a centimetre a texel: the near model's markings on the same
+    places in the hub's tones (_light_marks, fine), and what the near mask has no room for: a weld bead where the deck meets
+    the glacis, bolts round the driver's hatch, hinge bolts down both sides of the rear door, a bolt row along each side
+    above the wheels and a weld down the side's plate join, and a bolt ring round the weapon station's drum."""
+    x, y, z = p.x, p.y, p.z
+    if part == 0 and n.z > 0.5 and 0.15 < n.x < 0.6 and 1.2 < x < 1.32 and abs(y) < 1.3:  # the deck's front edge: a weld to the glacis
+        g = _hub_weld(x - 1.26, texel)
+        if g is not None:
+            return g
+    if part == 0 and n.z > 0.9 and z > 1.9:  # the driver's hatch: bolts round it, just outside its rim
+        lx, ly = x - 0.95, y - 0.6
+        if max(abs(lx) - 0.36, abs(ly) - 0.335) < 0.0 < max(abs(lx) - 0.32, abs(ly) - 0.295):
+            g = _first(_hub_bolt(_along(lx, 0.0, 0.12), abs(ly) - 0.315, texel),
+                       _hub_bolt(abs(lx) - 0.34, _along(ly, 0.0, 0.12), texel))
+            if g is not None:
+                return g
+    if part == 0 and n.x < -0.9 and x < -2.7:  # the rear door: hinge bolts down both outer edges
+        if abs(abs(y) - 0.58) < 0.04 and 1.08 < z < 1.72:
+            g = _hub_bolt(abs(y) - 0.58, _along(z, 1.1, 0.1), texel)
+            if g is not None:
+                return g
+    if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.3:  # the sides
+        if -2.7 < x < 2.0 and abs(z - 1.04) < 0.03:  # a bolt row above the wheels
+            g = _hub_bolt(_along(x, -2.6, 0.15), z - 1.04, texel)
+            if g is not None:
+                return g
+        if 1.0 < z < 1.74:  # the plate join (the near seam at x -0.2) welded
+            g = _hub_weld(x + 0.2, texel)
+            if g is not None:
+                return g
+    if part == 2 and abs(n.z) < 0.5 and z < LIGHT_HUB_DECK + 0.1:  # the drum's side: a ring of bolts
+        dx, dy = x - LIGHT_HUB_TX, y
+        a = math.atan2(dy, dx)
+        g = _hub_bolt(_along(a, 0.0, math.tau / 24) * 0.62, z - (LIGHT_HUB_DECK + 0.05), texel)
+        if g is not None:
+            return g
+    return _light_marks(p, n, part, texel, fine=True)
+
+
+HUB_MARKS = {"tank_heavy": _heavy_hub_marks, "tank_light": _light_hub_marks}  # the hub models' G painters (tanks.HUB_KINDS)
 MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, "tank_buggy": _buggy_marks,
          "tank_mortar": _mortar_marks, "tank_lynx": _lynx_marks, "tank_artillery": _arty_marks}
 
