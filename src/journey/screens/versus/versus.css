@@ -3,7 +3,7 @@
 .versus { overflow: hidden; background: var(--glass-solid); }
 .vs-field { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vs-shade { position: absolute; inset: 0; background: var(--j-versus-shade); }
-.vs-figure { position: absolute; top: 14px; width: 184px; pointer-events: none; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.vs-figure { position: absolute; top: 14px; width: 184px; pointer-events: none; -webkit-mask-image: linear-gradient(black 70%, transparent); mask-image: linear-gradient(black 70%, transparent); }
 /* #318: the heads level and the same size; the pictures are cut at different heights, so each fades out below instead of ending in a line */
 .vs-figure.is-own { left: max(36px, calc(var(--safe-l) + 2px)); }
 .vs-figure.is-foe { right: max(36px, calc(var(--safe-r) + 2px)); } /* the same size as yours, mirrored (#318: the owner's choice over J07's nearer foe) */
