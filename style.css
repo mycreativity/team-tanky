@@ -147,6 +147,10 @@
   --safe-l: 0px;
   --safe-r: 0px;
   --safe-b: 0px;
+  /* The camera island or notch sits at half height on one side (#324, ui/island.js): only what stands there makes room for it, on that side.
+     The top, the bottom and the corners never do. */
+  --island-l: 0px;
+  --island-r: 0px;
   --line-h: 30px;                 /* a turn line or small banner under the HUD */
   --bubble-h: 40px;               /* the hint bubble */
   --avatar: 28px;                 /* the Host's eye in a bubble */
@@ -1192,7 +1196,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
   right: 0;
   bottom: 0;
   box-sizing: border-box;
-  width: var(--sheet-w);
+  width: calc(var(--sheet-w) + max(0px, var(--island-r) - var(--space-5)));
   display: flex;
   flex-direction: column;
   padding-right: var(--safe-r);
@@ -1406,7 +1410,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
 #how-to-play .htp-head .sheet-tabs { width: 200px; }
 #how-to-play .htp-head .htp-close { margin-right: calc(-1 * var(--space-2)); }
 #how-to-play .htp-goal { grid-column: 1 / -1; margin: 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
-#how-to-play .htp-body { container-type: inline-size; margin-top: var(--space-2); padding-bottom: max(var(--space-4), var(--safe-b)); }
+#how-to-play .htp-body { container-type: inline-size; margin-top: var(--space-2); padding: 0 max(0px, var(--island-r) - var(--space-4)) max(var(--space-4), var(--safe-b)) max(0px, var(--island-l) - var(--space-4)); }
 #how-to-play :is(.htp-grid, .htp-tanks) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 @container (min-width: 560px) { #how-to-play :is(.htp-grid, .htp-tanks) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 760px) {
@@ -1451,6 +1455,13 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
    (the page slides them along the edge). Each is a 44 px tap target with a small glass pill: a dot and,
    for more than one tank, a count. Alert: your tank under fire (filled, pulses once per hit) or lost
    (a ring); the enemy's colour, a diamond: your base under attack; your colour, quieter: your selected tanks. ---- */
+html[data-island="left"] { --island-l: 52px; } /* an island ends 48 to 51 px from the edge */
+html[data-island="right"] { --island-r: 52px; }
+/* Its place on the screen, not drawn: the edge markers go round it. 160 px high: the island (126) and the notch of an iPhone 13 or 14. */
+#island { display: none; position: fixed; top: calc(50% - 80px); width: 52px; height: 160px; visibility: hidden; pointer-events: none; }
+html[data-island] #island { display: block; }
+html[data-island="left"] #island { left: 0; }
+html[data-island="right"] #island { right: 0; }
 #edge-markers {
   position: fixed;
   top: max(var(--edge-s), var(--safe-t));
@@ -1755,7 +1766,7 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #power[data-state="none"] { color: var(--on-glass-dim); }
 #power[data-state="none"] .icon { color: var(--on-glass-dim); }
 /* The Mule button: on the left edge under [Box], the Mules that are not building as its number. */
-#controls #mule-button { position: absolute; left: calc(var(--edge) + var(--safe-l)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
+#controls #mule-button { position: absolute; left: max(var(--edge) + var(--safe-l), var(--island-l)); top: calc(var(--safe-t) + var(--hud-h) + var(--space-3) + var(--control) + var(--space-3)); display: flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--control); min-width: 0; padding: 0; touch-action: manipulation; }
 #controls #mule-button .mule-count { position: absolute; top: 1px; right: 3px; font: var(--weight-number) var(--text-tile-label)/1 var(--font-mono); color: var(--accent); }
 #controls #mule-button[hidden] { display: none; }
 #controls #power[hidden] { display: none; }

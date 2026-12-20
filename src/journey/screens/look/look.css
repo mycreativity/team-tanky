@@ -1,7 +1,7 @@
 /* J05: your look (#275, #322). The first look's panel (J02b) over the full height; under the unit the status line and the loadout's cards. */
 @import url('../first_look/first_look.css');
 
-.look-screen { --look-foot: 82px; --look-panel: 288px; }
+.look-screen { --look-foot: 82px; --look-panel: calc(288px + var(--look-island)); }
 .look-screen .look-title { top: 11px; }
 .look-screen .look-panel { top: 8px; bottom: 8px; height: auto; width: var(--look-panel); padding: 6px 11px 6px; } /* five whole rows at 390 high */
 .look-screen .look-panel .look-head { margin-top: 9px; }

@@ -13,7 +13,7 @@
 
 /* board and rack */
 .lo-body { top: 59px; left: var(--lo-left); right: var(--lo-right); bottom: max(0px, calc(6px - var(--safe-b))); display: flex; flex-direction: column; gap: 7px; }
-.lo-board { position: relative; flex: 1; min-height: 0; }
+.lo-board { position: relative; flex: 1; min-height: 0; margin: 0 max(0px, var(--island-r) - 14px) 0 max(0px, var(--island-l) - 14px); } /* the rack under it keeps the whole width */
 .lo-heads, .lo-scroll { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .lo-heads { height: 100%; }
 .lo-col { min-width: 0; }
@@ -24,9 +24,9 @@
 .is-tight .lo-range { font-size: 8.5px; }
 .lo-scroll { position: absolute; left: 0; right: 0; top: 22px; bottom: 1px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; align-content: start; mask-image: linear-gradient(transparent 4px, black 4px); } /* the heads stay clean: rows are cut at the tiles' start, the (i)'s touch area still reaches 4 px higher */
 .lo-scroll::-webkit-scrollbar { display: none; }
-.lo-list { display: grid; grid-template-columns: repeat(3, max-content); gap: 5px calc(6px * var(--lo-zoom)); justify-content: start; align-content: start; padding: 4px 0 8px 6px; }
+.lo-list { display: grid; grid-template-columns: repeat(3, max-content); gap: 5px calc(6px * var(--lo-tile, 1)); justify-content: start; align-content: start; padding: 4px 0 8px 6px; }
 /* narrow (S2): only the boxes get narrower, the words stay at full size and the touch areas keep their 44 px */
-.lo-list .unit-tile { width: calc(82px * var(--lo-zoom)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.lo-list .unit-tile { width: calc(82px * var(--lo-tile, 1)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
 /* the rack */
 .lo-rack { flex: none; height: 109px; }

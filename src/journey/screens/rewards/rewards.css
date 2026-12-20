@@ -11,7 +11,7 @@
 /* J10a and J10b */
 .rewards .rw-earned { inset: 0; }
 .rw-earned > * { position: absolute; }
-.rw-panel { top: max(56px, calc(66px - var(--safe-t))); right: max(8px, calc(29px - var(--safe-r))); width: 444px; padding: 14px 19px 17px; }
+.rw-panel { top: max(56px, calc(66px - var(--safe-t))); right: max(8px, calc(29px - var(--safe-r))); width: 444px; padding: 14px max(19px, var(--island-r) - 29px) 17px 19px; }
 .rw-panel::before { background: linear-gradient(var(--j-dialog-top), var(--j-dialog-foot)); opacity: 0.94; }
 .rw-title { margin: -2px 44px 0 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 30px; line-height: 30px; letter-spacing: 0.03em; text-transform: uppercase; }
 .rw-lines { margin-top: 5px; padding-bottom: 10px; border-bottom: 1px solid var(--j-steel-line); }

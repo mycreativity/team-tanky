@@ -105,13 +105,16 @@ export default {
 
     /** The columns and the places shrink on a narrow screen (a phone with a notch, S2): never below what a finger needs. */
     function fit() {
-      const w = board.clientWidth;
+      const w = body.clientWidth;
       if (!w) return;
-      const tiles = ((w - 20) / 3 - 23) / 3 / 82; // three tiles in a column
+      const tilesIn = (px) => ((px - 20) / 3 - 23) / 3 / 82; // three tiles in a column
+      const tiles = tilesIn(w);
       const rack = (w - 16 - 176 - 14 - 6 * 6) / (7 * 82); // seven places and a text of 176 px
       const fits = Math.min(tiles, rack);
       const zoom = fits >= 1 ? 1 : Math.max(44 / 82, Math.min(0.84, fits)); // S2: 84 %, narrower only if even that does not fit; a place is never under 44 px
       el.style.setProperty('--lo-zoom', String(Math.round(zoom * 1000) / 1000));
+      const tile = Math.max(44 / 82, Math.min(zoom, tilesIn(board.clientWidth))); // beside the camera island only the list is narrower (#324)
+      el.style.setProperty('--lo-tile', String(Math.floor(tile * 1000) / 1000));
       el.classList.toggle('is-tight', zoom < 0.7);
     }
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;

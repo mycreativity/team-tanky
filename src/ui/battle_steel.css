@@ -104,7 +104,7 @@
 #settings-sheet .sheet-tab:active { filter: brightness(0.8); background-color: var(--bs-tile); }
 #settings-sheet .sheet-tab[aria-selected="true"]:active { background-color: var(--on-glass); }
 #settings-sheet .sheet-tab:focus-visible { outline-offset: -4px; outline-color: currentColor; }
-#settings-sheet .sheet-rows { padding: 0 var(--space-5) var(--space-5); }
+#settings-sheet .sheet-rows { padding: 0 max(var(--space-5), var(--island-r)) var(--space-5) var(--space-5); }
 #settings-sheet { background: var(--bs-scrim); }
 #menu-button[aria-expanded="true"] { color: var(--on-glass); } /* J08h: the button stays as it is while the sheet is open */
 #settings-sheet .sheet-row { border-bottom: 1px solid var(--bs-line); font-size: var(--text-body); min-height: var(--tap); }
