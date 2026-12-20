@@ -22,3 +22,7 @@ The other 90 in earning order, 10 a sheet; accents distinct within a sheet. Same
 
 ## patch-fix, stencil-fix (#329)
 Redo of five from the sets: star came out red (reads as a real-world symbol), blast as a mushroom cloud, goldsword and goldtank without gold, flaregun as a revolver. 5x1 sheet; subjects made explicit.
+
+## patch-rim-1..3, stencil-rim-1..3 (#329)
+Fifteen patches whose outer ring is still light or coloured (pilot-2 ones predate the black-rim prompt; others missed it). Tier 1 edge now "thick black". Prediction: same subjects with a black outer rim.
+patch-rim-2 and -3 came back without an image (text only); retried as -2b, -3b. 3b drew two rows of the same five: the top row is used.

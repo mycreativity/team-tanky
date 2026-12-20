@@ -51,7 +51,7 @@ def drop_slivers(alpha):
     total = (lab > 0).sum()
     edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
     for k in edge:
-        if (lab == k).sum() < 0.05 * total: a[lab == k] = 0
+        if (lab == k).sum() < 0.2 * total: a[lab == k] = 0
     return Image.fromarray(a)
 
 

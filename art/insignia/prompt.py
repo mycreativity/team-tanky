@@ -7,7 +7,7 @@ import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ACCENTS = ['signal red', 'blaze orange', 'amber yellow', 'bone white', 'steel blue', 'crimson', 'rust orange', 'ice blue', 'brass yellow', 'blood red']
-EDGE = {1: 'a dark charcoal merrowed edge', 2: 'a thick black merrowed edge', 3: 'a thick black merrowed edge with one thin line of silver metallic thread just inside it',
+EDGE = {1: 'a thick black merrowed edge', 2: 'a thick black merrowed edge', 3: 'a thick black merrowed edge with one thin line of silver metallic thread just inside it',
         4: 'a thick black merrowed edge with a line of shining gold metallic thread just inside it, and gold thread highlights inside the design'}
 ORDER = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']
 
