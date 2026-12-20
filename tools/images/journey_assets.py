@@ -134,7 +134,7 @@ def parts():
 
 
 def welded():
-    """The steel plate behind Loadout and the weld to the hazard bay (#319), 4 px to 1 px of the screen. 84 px show; the rest, to 120, lies under a phone's unsafe edge."""
+    """The steel plate behind Loadout and the weld to the hazard bay (#319), made at 4x and saved at 3x. 84 px show; the rest, to 120, lies under a phone's unsafe edge."""
     k, shown, h = 4, 84 * 4, 120 * 4
     rng = np.random.default_rng(7)
 
