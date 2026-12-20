@@ -1,2 +1,4 @@
 {"name": "patch-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 3, "cost": 0.043554, "credit_delta": 0.0, "credit_left": 3.9545265, "seconds": 10.4, "files": ["img/raw/patch-sheet.png"]}
 {"name": "stencil-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 3, "cost": 0.0425445, "credit_delta": 0.0, "credit_left": 3.9545265, "seconds": 11.0, "files": ["img/raw/stencil-sheet.png"]}
+{"name": "patch-pilot", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 1, "cost": 0.042804, "credit_delta": 0.0, "credit_left": 3.8684279999999998, "seconds": 12.9, "files": ["img/raw/patch-pilot.png"]}
+{"name": "stencil-pilot", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 1, "cost": 0.040971, "credit_delta": 0.0428, "credit_left": 3.825624, "seconds": 10.5, "files": ["img/raw/stencil-pilot.png"]}

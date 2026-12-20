@@ -4,3 +4,11 @@
 Call: 3:1 is not offered; 21:9 at 1K (1584 x 672), 3 refs (art/brand-v2/img/sticker-cut-10, -7, -25: wolf, skull, dragon).
 Prediction: three square cells on flat green, magenta gutters. Stencil: flat 2-3 colour shapes, charcoal/bone/accent, chipped edges, no white border. Patch: silhouette-cut patches with dark olive merrowed edge, satin stitch texture, muted palette.
 Risks guarded: green background keyed out later, so no green in the subjects (palette named, olive is dark and desaturated, so the key at pure #00FF00 is safe); refs carry the white border and gloss, so "take only subject and pose"; patches tend to grow text on a banner, so the exclusion line; magenta never used inside a cell.
+
+## patch-pilot (#329)
+Call: 21:9 1K, 1 ref (img/raw/patch-sheet.png, style only). 10 cells 5x2, ~300 px each, one per tier spread (wolf..cerberus).
+Prediction: ten silhouette-cut patches, bolder and higher contrast than the concept, accent thread per cell, edge by tier (charcoal, black, silver, gold).
+Risks guarded: the concept read too olive on woodland/desert, so "avoid green or olive thread" and bone white + accent used generously; style ref may pull its wolf/skull/dragon subjects, so "only its embroidery look"; medal ribbon and helmet may grow text or national stripes, so "no national symbols"; green key: no green thread.
+
+## stencil-pilot (#329)
+Call: 21:9 1K, 1 ref (img/raw/patch-pilot.png, subject/pose/colour per cell). Prediction: the same ten silhouettes as flat 2-4 colour stencils, weathered, no border. Risks: the model keeps the thread texture (told not to); the medal ribbon there is striped (fixed in the list for the final sheet).
