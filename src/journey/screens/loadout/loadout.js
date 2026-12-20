@@ -59,7 +59,7 @@ export default {
 
     function tileOf(t) {
       const el = unitTile({
-        name: t.name, src: t.src, status: t.status, line: t.line, selected: t.selected,
+        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected,
         onTap: () => { if (held === t.kind) { held = null; return; } go({ unit: t.kind }); },
         onInfo: () => go({ info: t.kind }),
       });
@@ -93,7 +93,7 @@ export default {
       lists.scrollTop = top;
       rackEl.querySelector('.lo-places')?.remove();
       const slots = h('div', { class: 'lo-places' },
-        ...v.places.map((p) => place({ n: p.n, name: p.kind ? p.name : null, src: p.src, level: p.level, selected: p.selected, state: p.pulse ? 'is-pulse' : '', onTap: () => go({ place: p.n }) })),
+        ...v.places.map((p) => place({ n: p.n, name: p.kind ? p.name : null, kind: isKind(p.kind) ? p.kind : null, src: p.src, level: p.level, selected: p.selected, state: p.pulse ? 'is-pulse' : '', onTap: () => go({ place: p.n }) })),
         side);
       rackEl.append(slots);
       sideTitle.textContent = v.side.title;

@@ -218,6 +218,7 @@ export const STATES = {
   J05a: lookCode({ what: 'sticker' }),
   J05b: lookCode({ what: 'camo' }, { sticker: 'anchor', camo: 'desert' }),
   J05c: lookCode({ what: 'sticker', inspect: 'eagle' }),
+  J05e: { ...lookCode({ what: 'camo', inspect: 'rust' }, { camo: 'desert' }), stage: { show: 'light' } }, // a locked camo on another unit (#322)
   'J05c-won': lookCode({ what: 'sticker', inspect: 'paw' }), // a deed: 'Win 10 battles · 6 of 10'
   'J05a-offline': { ...lookCode({ what: 'sticker' }), state: online(MARINE, { conn: 'offline' }) },
 };

@@ -15,8 +15,10 @@
   --j-lit: #bab8b2;                             /* behind a unit you have */
   --j-lit-dim: #8b8d8a;                         /* ... that you can buy */
   --j-lit-off: #4b5056;                         /* ... that is in the loadout, or locked */
-  --j-bay-top: #d9a857;                         /* a lit bay of the rack */
-  --j-bay-foot: #4b4233;
+  --j-bay-top: #7c8388;                         /* a bay of the rack */
+  --j-bay-foot: #565d63;
+  --j-bay-lit: #d2d0c9;                         /* ... the chosen one, and a new unit's card */
+  --j-bay-lit-foot: #a5a49e;
   --j-bay-line: #8d939b;
   --j-bay-tag: #2b271f;
   --j-bay-shade: rgba(10, 11, 12, 0.24);        /* over the hazard stripes under [Into battle] */

@@ -9,6 +9,7 @@ import { h, plate, panel, partsPlate, glyph, lookTile, iconButton } from '../../
 import { rewardsView, rankView, unitsView, looksView, stepsOf } from '../result/model.js';
 import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 import { icon } from '../../../ui/icons.js';
+import { unitPicture } from '../../../ui/unit_pictures.js';
 import { createRewardSounds } from './sounds.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
@@ -164,7 +165,7 @@ export default {
         h('div', { class: 'rw-text rw-units-text' },
           h('p', { class: 'rw-kicker' }, u.rank), h('h1', { class: 'rw-big rw-big-units' }, u.title), h('p', { class: 'rw-say' }, u.text),
           h('div', { class: 'rw-units' }, ...u.units.map((x) => h('div', { class: 'rw-unit' },
-            h('span', { class: 'rw-unit-picture' }, x.src ? h('img', { src: x.src, alt: '' }) : h('span', { class: 'rw-unit-blank j-icon', 'aria-hidden': 'true', html: icon('unit', 34) })),
+            h('span', { class: 'rw-unit-picture' }, x.src ? h('img', { src: unitPicture(x.kind), 'data-unit': x.kind, alt: '' }) : h('span', { class: 'rw-unit-blank j-icon', 'aria-hidden': 'true', html: icon('unit', 34) })),
             h('span', { class: 'rw-unit-words' }, h('span', { class: 'rw-unit-name' }, x.name), h('span', { class: 'rw-unit-role' }, x.role)))))),
         h('div', { class: 'rw-buttons rw-buttons-wide' },
           plate({ label: 'Later', size: 'l', onTap: next }),

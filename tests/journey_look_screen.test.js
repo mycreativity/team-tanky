@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STICKERS, CAMOS } from '../src/journey/data/looks.js';
-import { view, tap, stickersToPreload, earnedWords, lockedWords, plateWords, SAVED } from '../src/journey/screens/look/model.js';
+import { view, tap, stickersToPreload, earnedWords, lockedWords, SAVED } from '../src/journey/screens/look/model.js';
 
 const player = { rank: 4, sticker: 'wolf', camo: 'woodland', stickers: ['anchor', 'wolf', 'skull'], camos: ['woodland', 'desert'], stats: { battles: 3, won: 1, destroyed: 5 } };
 const state = { player, conn: 'online' };
@@ -19,7 +19,8 @@ test('own looks first, then the locked ones in earn order; the count is real', (
   assert.deepEqual(v.tiles.filter((t) => t.selected).map((t) => t.id), ['wolf']);
   assert.equal(v.head.name, 'Wolf');
   assert.equal(v.head.locked, false);
-  assert.equal(v.plate, null);
+  assert.equal(v.preview, false);
+  assert.equal(v.status, SAVED);
   const c = view(state, { what: 'camo' });
   assert.equal(c.count.total, CAMOS.length);
   assert.equal(c.head.name, 'Woodland');
@@ -35,12 +36,15 @@ test('a tap on an own look puts it on; on a locked one it inspects, and the worn
   assert.equal(v.head.name, 'Eagle');
   assert.equal(v.head.locked, true);
   assert.equal(v.head.line, 'Opens at rank 8, Spy');
-  assert.equal(v.plate, 'Opens at rank 8');
+  assert.equal(v.preview, true);
+  assert.equal(v.status, 'You keep wearing Wolf.');
+  assert.deepEqual(v.look, { sticker: 'eagle', camo: 'woodland' }, 'the stage and the cards show the locked one, with the worn camo');
   assert.deepEqual(v.tiles.filter((t) => t.inspected).map((t) => t.id), ['eagle']);
   assert.deepEqual(v.tiles.filter((t) => t.chosen).map((t) => t.id), ['wolf']);
   assert.equal(v.tiles.some((t) => t.selected), false);
   // an own look or an unknown one is never inspected
-  assert.equal(view(state, { what: 'sticker', inspect: 'skull' }).plate, null);
+  assert.equal(view(state, { what: 'sticker', inspect: 'skull' }).preview, false);
+  assert.deepEqual(view(state, { what: 'sticker', inspect: 'skull' }).look, { sticker: 'wolf', camo: 'woodland' });
   assert.equal(view(state, { what: 'sticker', inspect: 'nope' }).head.name, 'Wolf');
 });
 
@@ -51,9 +55,16 @@ test('the words say where a look came from and how a locked one opens', () => {
   const deed = by('won');
   if (deed) {
     assert.match(lockedWords(deed, player), / · 1 of /);
-    assert.doesNotMatch(plateWords(deed), /·/);
   }
   assert.equal(typeof SAVED, 'string');
+});
+
+test('a card for every unit of the loadout, the one on the turntable chosen (#322)', () => {
+  const units = (loadout, kind) => view({ ...state, player: { ...player, loadout } }, { what: 'camo', kind }).units;
+  assert.deepEqual(units(['heavy', null, null, null, null, null], 'heavy'), [{ kind: 'heavy', name: 'Bison', selected: true }]);
+  assert.deepEqual(units(['buggy', null, 'light', 'nope', null, null], 'light').map((u) => [u.kind, u.selected]), [['buggy', false], ['light', true]]);
+  assert.equal(units(['buggy', 'mortar', 'lynx', 'light', 'heavy', 'howitzer'], 'lynx').length, 6);
+  assert.deepEqual(view(state, {}).units, [], 'no loadout yet');
 });
 
 test('the stage preloads only the own, known stickers', () => {

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
-import { BUY_KINDS, BUY_IMAGE, tankCountText, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf, lockNote } from '../src/ui/buy_panel.js';
+import { BUY_KINDS, tankCountText, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf, lockNote } from '../src/ui/buy_panel.js';
+import { unitPicture } from '../src/ui/unit_pictures.js';
 import { incomeAt } from '../src/sim/money.js';
 import { formatRate } from '../src/ui/money_format.js';
 
@@ -50,7 +51,7 @@ test('BUY_KINDS is cheap to expensive (story 15): buggy, mortar, lynx, light, he
   assert.ok(!lockNote('breaker', { extTracked: 1 }), 'the Rhino is buyable once the tracked extension stands');
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);
-    assert.ok(BUY_IMAGE[k] && (KINDS[k].model === false || existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url))), `${k} image ${BUY_IMAGE[k]} exists`);
+    assert.ok(KINDS[k].model === false || existsSync(new URL(`../${unitPicture(k)}`, import.meta.url)), `${k} image ${unitPicture(k)} exists`);
   }
 });
 
