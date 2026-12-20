@@ -150,7 +150,7 @@ Shape language:
            and turret boxes, the body a two-ring loft, a two-step 6-sided gun; no hatches, lamps,
            door or collar; the same number plates.
            Hub (#198): the near model's lofts, boxes and plates, and Sculta's parts (tools/sculta/units/light/lod0/ and the
-           shared _shared/lod0/, hub_part): tyres of 40 sides with 24 tread blocks and wheel nuts under a wheel arch each,
+           shared _shared/lod0/, hub_part): tyres of 40 sides with 24 tread blocks and wheel nuts, in the wheel wells of a side skirt, a lip round each,
            the pouch racks, the sensor mast (coiled cable, head with glass), the sight with two windows, the vision blocks;
            the shared headlamps (stood on the glacis), rear lamps, tow hooks, tow eyes and antennas; a 36-sided drum, a
            20-sided gun with its muzzle brake open round a dark bore. Its mask: paint_mask._light_hub_marks.
@@ -877,8 +877,9 @@ def heavy_hull(s, far, hub=False, mid=False):
     # _heavy_marks), not modelled
     number_plate(g, (-3.5 if far else -3.58, 0.0, 1.0), (-1.0, 0.0, 0.0), 0.34, P_HULL, pt)  # far: no rear chamfer ring
     # #111 (the owner): the big tactical number on the "bonnet", the glacis ahead of the turret, facing up for the game
-    # camera (the barrel crosses it between the digits); read from the front (#198, the owner, 14 Dec 2026)
-    number_plate(g, (2.4, 0.0, 1.272), (0.29, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, 1.0, 0.0))
+    # camera (the barrel crosses it between the digits); read from the front on lod0 to lod2 (#198, the owner, 14 Dec 2026),
+    # still from the rear on the lod3 (`far`; the owner, 20 Dec 2026)
+    number_plate(g, (2.4, 0.0, 1.272), (0.29, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0 if far else 1.0, 0.0))
     if far:
         return g
     if hub:
@@ -1121,7 +1122,9 @@ LIGHT_WHEELS_X = tuple(-1.74 + 1.16 * i for i in range(4))  # four axles evenly 
 LIGHT_SIDE = 1.42  # the upper hull's half width at the ledge, covering the wheels (seen from above)
 LIGHT_TYRE_SIDES = 26  # the tyres' sides (near): the triangles freed by painting the small detail
 LIGHT_GRILLE = ((2.78, 0.0, 1.26), (0.04, 1.2, 0.18))  # the front grille on the nose plate: centre, size (paint_mask)
-LIGHT_HUB_ARCH_Y = 1.25  # #198: the wheel arches' middle (|y|): 42 cm wide, their outer edge 4 cm proud of the hull side (1.42)
+# #198: the hub's side skirt (Sculta side_skirt): its inner face's |y|, its top z (the hub hull side's bottom edge), its wells'
+# axle z, and how far the near side leans in from z 0.95 to its top (0.05 * 0.25 / 0.8): its outer face (y 1.404) is flush with it
+LIGHT_HUB_SKIRT = (1.0, 1.2, 0.5, 0.015625)
 LIGHT_HUB_ANTENNA = (0.12 + 1.45) / (0.27 + 1.4)  # #198: the shared antenna (1.67 m) scaled to the near whip's height
 LIGHT_GLACIS_LEAN = math.atan(0.322)  # #198: the glacis' slope (its number plate's normal (0.322, 0, 1))
 
@@ -1152,7 +1155,7 @@ def tyre_shader(x, z, r, rim, disc=HUB):
     return sh
 
 
-def light_hull_sections():
+def light_hull_sections(hub=False):
     """The hull as one loft along x, rear to nose: a V-shaped lower hull between the wheels (a
     flat keel, plates rising to the V's corners), a ledge over the wheels, sides leaning in a
     little, the top edges chamfered (soft). Ahead of the deck the rings are skewed: the belly
@@ -1169,9 +1172,13 @@ def light_hull_sections():
         ((1.75, 2.0, 2.15), 0.48, 0.5, 1.0, 0.92, 0.95, w, 1.46, 1.66),  # the belly ends, the glacis runs on
         ((2.78, 2.78, 2.78), 1.1, 0.45, 0.8, 1.14, 1.18, 1.05, 1.38, 1.46),  # the nose
     ]
+    if hub:  # #198: the side's bottom edge up at the side skirt's top, the V corner under it: the skirt (its wheel wells) fills below
+        rows = [r[:4] + ((LIGHT_HUB_SKIRT[1] - 0.05, LIGHT_HUB_SKIRT[1]) if k < 5 else r[4:6]) + r[6:] for k, r in enumerate(rows)]
     sections = []
-    for (xl, xm, xt), zb, kw, vw, zv, zl, ws, zs, zt in rows:
-        half = [(xl, kw, zb + 0.03), (xl, vw, zv), (xm, ws, zl), (xt, ws - 0.05, zs), (xt, ws - 0.05 - b, zt)]
+    for k, ((xl, xm, xt), zb, kw, vw, zv, zl, ws, zs, zt) in enumerate(rows):
+        # hub: the side's bottom edge on the near side's plane (it leans in 5 cm from z 0.95 to 1.75), so its plates fit
+        wl = ws - (LIGHT_HUB_SKIRT[3] if hub and k < 5 else 0.0)
+        half = [(xl, kw, zb + 0.03), (xl, vw, zv), (xm, wl, zl), (xt, ws - 0.05, zs), (xt, ws - 0.05 - b, zt)]
         ring = [(xl, 0.0, zb)] + half + [(xt, 0.0, zt)] + [(x, -y, z) for x, y, z in reversed(half)]
         sections.append([Vector(p) for p in ring])
     # ring vertices: 0 keel centre, 1-5 the +y half, 6 the top centre, 7-11 the -y half; the top
@@ -1189,7 +1196,7 @@ def light_hull(s, far, mid=False, hub=False):
     """`mid` (#252, medium): the near hull with plain 14-sided drums for tyres, boxes for the pouches and the mast head, no door lamps
     or grille frame (painted in the mask or too small). `hub` (#198): the hub level, the near hull with Sculta's parts
     (tools/sculta/units/light/lod0/ and the shared ones) in place of the tyres, the pouch racks, the mast, the antennas, the
-    lamps and the vision blocks, a wheel arch over each tyre, tow hooks on the nose and tow eyes on the rear plate."""
+    lamps and the vision blocks, a side skirt with a wheel well over each tyre, tow hooks on the nose and tow eyes on the rear plate."""
     g = Geo()
     deck = s["deck"]
     pt = paint()
@@ -1199,12 +1206,14 @@ def light_hull(s, far, mid=False, hub=False):
     r, n = LIGHT_WHEEL_R, 10 if far else 14 if mid else LIGHT_TYRE_SIDES
     for side in (1, -1):
         z = wheel_lift(r, n, side)
-        if hub:  # #198: Sculta's tyre (40 sides, tread blocks, wheel nuts) under a wheel arch; the inner face is the hull's
+        if hub:  # #198: Sculta's tyre (40 sides, tread blocks, wheel nuts) in a wheel well of the side skirt, a lip round each
             z = light_hub_tyre_z()
+            yi, _, zw, _ = LIGHT_HUB_SKIRT
+            hub_part(g, "side_skirt", (0.0, side * yi, 0.0), None if side > 0 else Matrix.Diagonal((1.0, -1.0, 1.0)), unit="light")
             for x in LIGHT_WHEELS_X:
                 hub_part(g, "tyre", (x, side * LIGHT_WHEEL_Y, z), None if side > 0 else _FACE_BACK,
                          tones={"tyre": tyre_shader(x, z, r, 0.64)}, hide=(0.0, -side, 0.0), unit="light")
-                hub_part(g, "wheel_arch", (x, side * LIGHT_HUB_ARCH_Y, z), hide=(0.0, -side, 0.0), unit="light")
+                hub_part(g, "wheel_arch", (x, side * (LIGHT_SIDE - LIGHT_HUB_SKIRT[3]), zw), hide=(0.0, -side, 0.0), unit="light")
             continue
         for x in LIGHT_WHEELS_X:
             y, sh = side * LIGHT_WHEEL_Y, tyre_shader(x, z, r, 0.62)
@@ -1213,7 +1222,7 @@ def light_hull(s, far, mid=False, hub=False):
                 shapes.tube(g, (x, y - hw, z), (x, y + hw, z), r, n, P_TRACK, sh)
             else:
                 shapes.wheel(g, (x, y, z), Vector((0.0, side, 0.0)), r, LIGHT_WHEEL_W, n, P_TRACK, sh, rim=0.62, hub=0.3)
-    sections, crease = light_hull_sections()
+    sections, crease = light_hull_sections(hub)
     loft_bands(g, sections, P_HULL, pt, soft=() if far else (0,), crease=crease)
     w = LIGHT_SIDE
     # stowage on the rear half of each side: a long rack of pouches high up, boxes under it; bags
@@ -1265,9 +1274,10 @@ def light_hull(s, far, mid=False, hub=False):
         number_plate(g, (0.75, side * (w - 0.05 * (zp - 0.95) / 0.8), zp), (0.0, side * 0.8, 0.05), 0.44, P_HULL, pt)
     # #111: the side's logo big on the rear deck (the weapon station is too small for a big one; it carries its own,
     # light_turret), the tactical number on the "bonnet", the glacis ahead of the turret, facing up and read from the
-    # front (#198, the owner, 14 Dec 2026; #111 read it from the rear); both kept on the far model
+    # front on lod0 to lod2 (#198, the owner, 14 Dec 2026), from the rear on the lod3 (`far`; the owner, 20 Dec 2026, as #111);
+    # both kept on the far model
     logo_plate(g, (-1.8, 0.0, deck), UP, 1.3, P_HULL, pt, right=(0.0, -1.0, 0.0))  # #174: 1.0 m before
-    number_plate(g, (1.7, 0.0, 1.805), (0.322, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, 1.0, 0.0))
+    number_plate(g, (1.7, 0.0, 1.805), (0.322, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0 if far else 1.0, 0.0))
     if far:
         return g
     if mid:  # the lamps as boxes, bright dots; the vision blocks and the grille's frame are too small

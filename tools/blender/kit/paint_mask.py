@@ -1158,13 +1158,14 @@ def _heavy_hub_marks(p, n, part, texel):
 
 
 LIGHT_HUB_TX, LIGHT_HUB_DECK = 0.25, 1.95  # tanks.SPECS tank_light: the weapon station's ring x, the deck
+LIGHT_HUB_SKIRT_TOP = 1.21  # tanks.LIGHT_HUB_SKIRT: the hub's side skirt stands up to z 1.2
 
 
 def _light_hub_marks(p, n, part, texel):
     """The Jackal's hub model's G (#198), at 1024 px and about a centimetre a texel: the near model's markings on the same
     places in the hub's tones (_light_marks, fine), and what the near mask has no room for: a weld bead where the deck meets
-    the glacis, bolts round the driver's hatch, hinge bolts down both sides of the rear door, a bolt row along each side
-    above the wheels and a weld down the side's plate join, and a bolt ring round the weapon station's drum."""
+    the glacis, bolts round the driver's hatch, hinge bolts down both sides of the rear door, a bolt row along each side's
+    bottom edge over the side skirt (left plain, as its wheel wells' lips) and a weld down the side's plate join, and a bolt ring round the weapon station's drum."""
     x, y, z = p.x, p.y, p.z
     if part == 0 and n.z > 0.5 and 0.15 < n.x < 0.6 and 1.2 < x < 1.32 and abs(y) < 1.3:  # the deck's front edge: a weld to the glacis
         g = _hub_weld(x - 1.26, texel)
@@ -1183,8 +1184,10 @@ def _light_hub_marks(p, n, part, texel):
             if g is not None:
                 return g
     if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.3:  # the sides
-        if -2.7 < x < 2.0 and abs(z - 1.04) < 0.03:  # a bolt row above the wheels
-            g = _hub_bolt(_along(x, -2.6, 0.15), z - 1.04, texel)
+        if z < LIGHT_HUB_SKIRT_TOP:  # the side skirt with its wheel wells (tanks.LIGHT_HUB_SKIRT) and their lips: plain paint
+            return NONE_G
+        if -2.7 < x < 2.0 and abs(z - 1.27) < 0.03:  # a bolt row along the side's bottom edge, over the skirt
+            g = _hub_bolt(_along(x, -2.6, 0.15), z - 1.27, texel)
             if g is not None:
                 return g
         if 1.0 < z < 1.74:  # the plate join (the near seam at x -0.2) welded

@@ -1,12 +1,12 @@
-# The Jackal's wheel arch for the hub model (#198, owner 14 Dec 2026: a little mudguard over each wheel, lod0 only). One
-# part at its own origin, the wheel's axle: a plate 3 cm thick bent round the top of the tyre (LIGHT_WHEEL_R 0.5) at 6 cm
-# clearance, from 20 degrees above the axle's level in front to 20 degrees behind, 42 cm wide across the 36 cm tyre (Y),
-# its top tucked into the hull's ledge. Seen from the side (X along the hull, Z up) an arc of 8 steps.
+# The lip round one of the Jackal's wheel wells for the hub model (#198, the owner: the wheel arches as real fenders). One
+# part at its own origin, the wheel's axle, Y across (tanks.py puts it on the side skirt's outer face, y 1.404): a band 6 cm
+# wide (r 0.62 to 0.68, the well's edge outward) standing 3 cm proud of the side (Y 0 to 0.03), round the top of
+# the well from the skirt's bottom edge (0.45 m above the axle, 46.5 degrees) over the crown to the other side, 8 steps.
 # Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p0_paint (the hull's paint and camo).
-r0 = 0.56
-r1 = 0.59
+r0 = 0.62
+r1 = 0.68
 _n = 8
-_outer = [(r1 * cos(rad(20 + 140 * i / _n)), r1 * sin(rad(20 + 140 * i / _n))) for i in range(_n + 1)]
-_inner = [(r0 * cos(rad(160 - 140 * i / _n)), r0 * sin(rad(160 - 140 * i / _n))) for i in range(_n + 1)]
-p0_arch = extrude2d(_outer + _inner, -0.21, 0.21)
+_outer = [(r1 * cos(rad(asin(0.45 / r1) * 180 / pi + (180 - 2 * asin(0.45 / r1) * 180 / pi) * i / _n)), r1 * sin(rad(asin(0.45 / r1) * 180 / pi + (180 - 2 * asin(0.45 / r1) * 180 / pi) * i / _n))) for i in range(_n + 1)]
+_inner = [(r0 * cos(rad(133.47 - 86.94 * i / _n)), r0 * sin(rad(133.47 - 86.94 * i / _n))) for i in range(_n + 1)]
+p0_arch = extrude2d(_outer + _inner, -0.03, 0.0)
   | rot(90, 0, 0) | mat("p0_paint", color=(0.4, 0.42, 0.38), roughness=0.7)
