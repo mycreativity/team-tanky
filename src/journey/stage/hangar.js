@@ -644,7 +644,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
         if (!src) {
           await load(kind, 1); // before the frame it is drawn in
           do {
-            await nextFrame();
+            do await nextFrame(); while (move?.by === 'drive' && !stopped); // the drive-in keeps its frames for itself
             while (suspended && !stopped) await new Promise((done) => resumed.push(done));
             if (stopped) return;
             src = await cardsOf.draw(kind, wanted);

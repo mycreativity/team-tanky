@@ -9,7 +9,7 @@ import { h, iconButton, panel, tabs, lookTile, unitCard } from '../../ui/index.j
 import { icon } from '../../../ui/icons.js';
 import { unitPicture } from '../../../ui/unit_pictures.js';
 import { view, tap, TABS, stickersToPreload } from './model.js';
-import { turntableUnit, TURNTABLE_KEY } from '../hangar/model.js';
+import { turntableUnit, stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 
 const small = (name, size) => h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, size) });
 const remember = (kind) => { try { localStorage.setItem(TURNTABLE_KEY, kind); } catch { /* no storage: the hangar takes its own choice */ } };
@@ -138,7 +138,10 @@ export default {
         stopCards();
         for (const f of off.splice(0)) f();
         const { player } = store.get();
-        if (player) stage?.setLook({ sticker: player.sticker, camo: player.camo }); // a preview ends here
+        if (!player) return;
+        const want = stageOf(player, local.kind);
+        stage?.setLook(want.look); // a preview ends here
+        stage?.setParked(want.parked); // another unit may stand on the turntable now: the hangar hears of no change
       },
     };
   },

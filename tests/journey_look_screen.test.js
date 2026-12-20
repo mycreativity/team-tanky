@@ -63,6 +63,7 @@ test('a card for every unit of the loadout, the one on the turntable chosen (#32
   const units = (loadout, kind) => view({ ...state, player: { ...player, loadout } }, { what: 'camo', kind }).units;
   assert.deepEqual(units(['heavy', null, null, null, null, null], 'heavy'), [{ kind: 'heavy', name: 'Bison', selected: true }]);
   assert.deepEqual(units(['buggy', null, 'light', 'nope', null, null], 'light').map((u) => [u.kind, u.selected]), [['buggy', false], ['light', true]]);
+  assert.equal(units(['buggy', 'mortar', 'lynx', 'light', null, null], 'lynx').length, 4);
   assert.equal(units(['buggy', 'mortar', 'lynx', 'light', 'heavy', 'howitzer'], 'lynx').length, 6);
   assert.deepEqual(view(state, {}).units, [], 'no loadout yet');
 });

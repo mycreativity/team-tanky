@@ -25,6 +25,7 @@ class El {
   getBoundingClientRect() { return { x: 0, y: 0, width: 0, height: 0 }; }
   match(sel) {
     if (sel.startsWith(':scope > ')) return false;
+    if (/^[a-z]+$/.test(sel)) return this.tag === sel;
     const cls = sel.match(/^\.([\w-]+)$/); if (cls) return this._cls.has(cls[1]);
     const at = sel.match(/^\[([\w-]+)="([^"]*)"\]$/); if (at) return this.attrs[at[1]] === at[2];
     return false;
@@ -133,4 +134,40 @@ test('the unit page: a purchase still on its way when the player goes back draws
   assert.equal(frames, 0, 'no count-down on a page that is gone');
   assert.equal(toasts, 0);
   delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame;
+});
+
+test('your look: a locked look is shown and never sent; leaving puts the worn one and the bays back (#322)', async () => {
+  const { default: look } = await import('../src/journey/screens/look/look.js');
+  globalThis.requestAnimationFrame = () => 1;
+  const r = rig('J05a');
+  const { player } = r.store.get();
+  const shown = { look: null, parked: null, kind: player.loadout[0] }, sent = [];
+  let offs = 0;
+  r.ctx.stage = {
+    get kind() { return shown.kind; }, preloadStickers() {}, setFlag() {}, turnable: () => () => {}, on: () => () => { offs++; },
+    setLook(l) { shown.look = l; }, setParked(p) { shown.parked = p; }, show(kind) { shown.kind = kind; }, cards: (kinds, l) => { shown.cards = [kinds, l]; return () => {}; },
+  };
+  r.ctx.actions.setLook = (l) => { sent.push(l); };
+  const screen = look.create(r.ctx);
+  doc.body.append(screen.el);
+  screen.mount({});
+  const worn = { sticker: player.sticker, camo: player.camo }, own = player.loadout.filter(Boolean);
+  assert.deepEqual(shown.look, worn);
+  find(screen.el, 'is-locked').click();
+  assert.notEqual(shown.look.sticker, worn.sticker);
+  assert.equal(shown.look.camo, worn.camo);
+  assert.deepEqual(shown.cards, [own, shown.look], 'the cards show it too');
+  assert.deepEqual(sent, []);
+  const cards = find(screen.el, 'look-units').children;
+  assert.equal(cards.length, own.length);
+  cards[1].click();
+  assert.equal(shown.kind, own[1]);
+  screen.unmount();
+  screen.el.remove();
+  assert.deepEqual(shown.look, worn);
+  assert.deepEqual(shown.parked, own.filter((k) => k !== own[1]).slice(0, 4), 'the unit on the turntable stands in no bay');
+  assert.deepEqual(sent, []);
+  assert.equal(r.subs(), 0);
+  assert.equal(offs, 1);
+  delete globalThis.requestAnimationFrame;
 });

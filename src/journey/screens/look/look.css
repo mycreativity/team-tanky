@@ -3,7 +3,8 @@
 
 .look-screen { --look-foot: 82px; --look-panel: 288px; }
 .look-screen .look-title { top: 11px; }
-.look-screen .look-panel { top: 8px; bottom: 8px; height: auto; width: var(--look-panel); padding-top: 8px; } /* five whole rows at 390 high */
+.look-screen .look-panel { top: 8px; bottom: 8px; height: auto; width: var(--look-panel); padding-top: 6px; } /* five whole rows at 390 high */
+.look-screen .look-panel .look-head { margin-top: 2px; }
 .look-screen .look-line.is-locked { color: var(--accent); }
 .look-screen .look-tile.is-locked img { opacity: 0.8; } /* to be looked at; the lock says the rest */
 .look-tile.is-inspected .tile-body { --line: 3px; --line-colour: var(--on-glass); }
