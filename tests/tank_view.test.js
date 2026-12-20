@@ -11,7 +11,7 @@ import { KINDS } from '../src/sim/kinds.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { createTankMaterial, setCamoTones, setSideLogo, setSideLooks, sideLooks, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber, SIDE_STICKER } = await import('../src/render/tank_view.js');
+const { createTankMaterial, setCamoTones, setSideLogo, setSideLooks, sideLooks, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber, STICKERS_AT } = await import('../src/render/tank_view.js');
 const { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS, STICKER_GRID, STICKER_INK, KEYLINE_DARK } = await import('../src/ui/logos.js');
 
 const shared = {};
@@ -113,21 +113,24 @@ test('#314: a look\'s sticker replaces the digits on the number plates; a side w
   assert.ok(f.slice(sticker, digits).indexOf('uDigits') < 0, 'no digit read in the sticker branch');
 });
 
-test('#316: a look\'s sticker large on the sides, only with a look and a box (a side without a look, a building: no projection)', () => {
+test('#316: a look\'s sticker large on the unit, only with a look and a box (a side without a look, a building: no projection); a plate there shows none', () => {
   const m = createTankMaterial(shared, 0, new THREE.Texture(), null, { kind: 'heavy' });
   const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>\n#include <defaultnormal_vertex>\n',
     fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n' };
   m.onBeforeCompile(shader);
   const f = shader.fragmentShader;
-  const branch = f.indexOf('if (uSticker >= 0.0 && uSideBox.z > 0.0 && vTankPaint.x > 0.5');
-  assert.ok(branch > 0, 'the projection is gated on a look (uSticker >= 0) and a box');
-  assert.equal(f.indexOf('uSideBox', f.indexOf('emblemAt(uSticker, sideUv') + 1), -1, 'no projection outside its branch');
-  assert.equal(m.userData.own.uSticker.value, -1, 'a side without a look: uSticker -1, the branch is off');
-  assert.equal(m.userData.own.uSideTop.value, 1);
-  assert.ok(m.userData.own.uSideBox.value.z > 0.8);
-  for (const own of [createTankMaterial(shared, 0, null).userData.own, createTankMaterial(shared, 0, null, null, { kind: 'dragonfly' }).userData.own])
-    assert.equal(own.uSideBox.value.z, 0, 'no kind in SIDE_STICKER: no box');
-  for (const k of Object.keys(KINDS)) if (k !== 'dragonfly') assert.ok(SIDE_STICKER[k], `${k} has a side sticker`);
+  assert.match(f, /boxOn\[i\] = uSticker >= 0\.0 && uBoxC\[i\]\.w > 0\.0 && vTankPaint\.x > 0\.5/, 'a box is on only with a look (uSticker >= 0) and a size');
+  assert.ok(f.indexOf('if (boxOn[i] && all(') > 0 && f.indexOf('emblemAt(uSticker, boxUv[i]') > f.indexOf('if (boxOn[i] && all('), 'the projection only where its box is on');
+  assert.match(f, /if \(plateBoxed\) discard;/, 'a logo plate on a box face: none of its own');
+  assert.match(f, /uSticker >= 0\.0\) \{\s*if \(!plateBoxed\)/, 'a number plate on a box face: no sticker of its own');
+  const own = m.userData.own;
+  assert.equal(own.uSticker.value, -1, 'a side without a look: uSticker -1, every box off');
+  assert.equal(own.uBoxC.value.length, 3);
+  assert.equal(own.uBoxN.value[0].w, 1, 'the Bison\'s side box on its turret');
+  assert.ok(own.uBoxC.value.every((c) => c.w > 0.5), 'side, front and back');
+  for (const o of [createTankMaterial(shared, 0, null).userData.own, createTankMaterial(shared, 0, null, null, { kind: 'dragonfly' }).userData.own])
+    assert.ok(o.uBoxC.value.every((c) => c.w === 0), 'no kind in STICKERS_AT: no box');
+  for (const k of Object.keys(KINDS)) if (k !== 'dragonfly') assert.ok(STICKERS_AT[k]?.length, `${k} has a large sticker`);
 });
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
