@@ -29,9 +29,9 @@
 .lo-list .unit-tile { width: calc(82px * var(--lo-zoom)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
 /* the rack */
-.lo-rack { flex: none; height: 101px; }
+.lo-rack { flex: none; height: 109px; }
 .lo-places { position: absolute; inset: 0; display: flex; align-items: center; gap: calc(5.5px * var(--lo-zoom)); padding: 0 10px 0 8px; }
-.lo-places .place { width: calc(82px * var(--lo-zoom)); }
+.lo-places .place { width: calc(82px * var(--lo-zoom)); height: 90px; } /* so high that the text beside it stays clear of its buttons */
 .lo-places .place-number, .lo-places .place-level { background: var(--j-tile-edge); }
 .lo-places .place.is-selected .place-number { background: var(--accent); }
 .rack-line { flex: none; align-self: stretch; width: 2px; margin: 14px -1px; background: var(--j-steel-line); opacity: 0.6; }
