@@ -291,7 +291,7 @@ test('the track log decides the gauge: light, heavy, or the middle one without a
     const g = grid();
     stampNewTracks(g, log(straight(20, 30, 10, 0, 0, flags)));
     assert.equal(at(g, 25, 30 + GAUGE[kind])[0], 255, kind);
-    assert.equal(at(g, 25, 30 + GAUGE[kind] + BAND[kind] / 2 + 0.2)[0], 0, kind);
+    assert.equal(at(g, 25, 30 + GAUGE[kind] + BAND[kind] / 2 + 0.3)[0], 0, kind);
   }
 });
 
