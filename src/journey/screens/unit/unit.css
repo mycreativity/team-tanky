@@ -70,11 +70,11 @@
 .un-none { margin: 10px 0 0; color: var(--j-dim); font-size: 12px; line-height: 14px; }
 
 /* In the field: how to use it, good with, watch out */
-.un-field { margin-top: 4px; }
+.un-field { margin-top: 2px; }
 .un-field:first-child { margin-top: 3px; }
-.un-field h2 { margin: 0; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; line-height: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.un-field h2 { margin: 0; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; line-height: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 .un-field-watch h2 { color: var(--j-watch); }
-.un-field p { margin: 1px 0 0; font-size: 12px; line-height: 14px; font-weight: 400; }
+.un-field p { margin: 0; font-size: 12px; line-height: 14px; font-weight: 400; }
 
 /* the main button */
 .un-main { right: var(--un-r); bottom: var(--un-b); width: var(--un-w); height: var(--un-main); }

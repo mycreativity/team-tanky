@@ -88,7 +88,8 @@ export default {
       parts.bay = battleBay({ onTap: () => go('battle') });
       parts.battle = parts.bay.querySelector('.plate');
       parts.player = h('div', { class: 'hangar-player' });
-      el.replaceChildren(parts.figure, parts.figureTap, h('div', { class: 'j-safe' },
+      el.replaceChildren(parts.figure, h('div', { class: 'j-safe' },
+        parts.figureTap, // inside j-safe and first, so every plate is over it and the check finds nothing over it (#342)
         h('div', { class: 'hangar-menu' }, iconButton({ name: 'menu', label: 'Settings', onTap: () => go('menu') })),
         parts.player,
         h('div', { class: 'hangar-look' }, parts.look),

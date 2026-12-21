@@ -7,7 +7,7 @@
 
 .rewards { position: absolute; inset: 0; }
 .rw-backdrop { position: absolute; inset: 0; background: var(--j-scrim); animation: j-fade var(--j-move); } /* as the sheets' */
-.rw-close { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; background-size: contain; }
+.rw-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; background-size: contain; }
 .rw-close .j-icon svg { width: 20px; height: 20px; }
 /* J10a and J10b */
 .rewards .rw-earned { inset: 0; }
