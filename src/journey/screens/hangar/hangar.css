@@ -3,6 +3,7 @@
 .hangar .j-safe > * { position: absolute; }
 .hangar-menu { top: 6px; left: 6px; }
 .hangar-player { top: 0; right: 0; display: grid; justify-items: end; gap: 6px; }
+.hangar-player .j-short { margin-right: 10px; } /* ends where the plates above end, not at the screen's edge (#342) */
 .hangar-player .j-short[hidden] { display: none; }
 .hangar-figure-tap { position: absolute; left: max(24px, calc(var(--safe-l) + 2px)); top: 10.5%; width: 209px; height: 66%; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; } /* over the figure's body: a tap opens the profile (#342) */
 .hangar-look { left: 0; bottom: 0; }

@@ -20,7 +20,8 @@
 .is-locked .pf-portrait img { filter: brightness(0.82); }
 .pf-lock { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 14px; height: 14px; color: var(--on-glass); }
 
-.pf-rank-item :is(.pf-rank-name, .pf-rank-points) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pf-rank-item :is(.pf-rank-name, .pf-rank-points) { overflow: visible; } /* the names are whole, 80 px boxes of the design (#342) */
+.pf-rank-name { font-weight: 400; letter-spacing: -0.05em; }
 .pf-rank-points { color: var(--j-dim); }
 .pf-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .pf-number { display: flex; flex-direction: column; justify-content: center; gap: 2px; height: 55px; padding: 0 10px; border: 1px solid var(--j-tile-line); border-radius: var(--radius-xs); background: linear-gradient(var(--j-tile), var(--j-tile-foot)); min-width: 0; }

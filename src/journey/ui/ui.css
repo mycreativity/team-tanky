@@ -91,7 +91,7 @@
 .parts-number { font-weight: var(--weight-label); font-size: 20px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .profile-plate { width: 349px; height: 92px; text-align: left; } /* J03b (#342) */
 .profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 6px 14px 18px 12px; }
-.profile-words { gap: 3px; align-self: flex-start; margin-top: 1px; } /* name, rank line, then the bar and its line (absolute below) */
+.profile-words { gap: 1px; align-self: flex-start; margin-top: 3px; } /* name, rank line, then the bar and its line (absolute below) */
 .profile-bar { position: absolute; left: 76px; bottom: 36px; width: 238px; height: 6px; box-sizing: border-box; border: 1px solid var(--j-bar-line); background: var(--j-tile-edge); border-radius: 3px; overflow: hidden; }
 .profile-bar i { display: block; height: 100%; background: var(--accent); }
 .profile-next { position: absolute; left: 76px; bottom: 20px; font-weight: 400; font-size: 12px; line-height: 1; color: var(--j-dim); white-space: nowrap; }
