@@ -15,7 +15,7 @@
 const look = (id, name, file, get, tones, shape) => Object.freeze({ id, name, file, get: Object.freeze(get), ...(tones && { tones: Object.freeze(tones) }), ...(shape && { shape }) });
 
 /** A camo's own shape (#313), drawn by src/render/tank_view.js lookShaped; a camo without one takes the unit's mask bands. Index = the shader's. */
-export const CAMO_SHAPES = Object.freeze(['', 'digital', 'splinter', 'tiger', 'dazzle']);
+export const CAMO_SHAPES = Object.freeze(['', 'digital', 'splinter', 'tiger', 'dazzle', 'fleck', 'brushstroke', 'hex', 'urban', 'ripple', 'leopard']);
 
 export const STICKERS = Object.freeze([
   look('anchor', 'Anchor', 'sticker-1.webp', { start: true }),
@@ -54,28 +54,48 @@ export const CAMOS = Object.freeze([
   look('woodland', 'Woodland', 'camo-1.webp', { start: true }, ['#4a5a3e', '#3f4c51', '#21282a']),
   look('desert', 'Desert', 'camo-2.webp', { rank: 2 }, ['#b09a6e', '#8d7148', '#5f4c36']), // 7
   look('ocean', 'Ocean', 'camo-16.webp', { battles: 15 }, ['#0f6e8c', '#3fb0c9', '#0a2f3d'], 'digital'), // 15 (#313)
+  look('fleck', 'Fleck', 'camo-26.webp', { battles: 20 }, ['#7e9046', '#4a3a26', '#14160f'], 'fleck'), // 20 (#331)
   look('snow', 'Snow', 'camo-3.webp', { rank: 3 }, ['#d4dadc', '#97a0a6', '#555e64']), // 23
   look('jungle', 'Jungle', 'camo-13.webp', { battles: 30 }, ['#4f8a2a', '#a8c84e', '#1a2e12'], 'digital'), // 30 (#311)
+  look('brush', 'Brushstroke', 'camo-27.webp', { won: 20 }, ['#c8b080', '#2a2a22', '#8a4a2a'], 'brushstroke'), // 40 (#331)
   look('city', 'City', 'camo-4.webp', { won: 25 }, ['#777c7b', '#54595b', '#2e3235']), // 50
   look('swamp', 'Swamp', 'camo-5.webp', { rank: 4 }, ['#616d3b', '#887848', '#333b1d']), // 60
+  look('urban', 'Urban', 'camo-28.webp', { destroyed: 1200 }, ['#b4b8bb', '#4a5058', '#1a1c1e'], 'urban'), // 70 (#331)
   look('ice', 'Ice', 'camo-17.webp', { won: 45 }, ['#7fd0e8', '#2f8fbf', '#163a55'], 'digital'), // 90 (#313)
+  look('dune', 'Dune', 'camo-29.webp', { battles: 100 }, ['#e3c48e', '#c2965a', '#8a6236'], 'ripple'), // 100 (#331)
   look('night', 'Night', 'camo-6.webp', { won: 60 }, ['#3a465b', '#242d3f', '#647389']), // 120
+  look('arctic', 'Arctic', 'camo-30.webp', { won: 70 }, ['#f0f4f6', '#c9d6de', '#5a6e7c'], 'fleck'), // 140 (#331)
   look('zebra', 'Zebra', 'camo-18.webp', { destroyed: 2700 }, ['#ecebe6', '#151515', '#151515'], 'tiger'), // 160 (#313)
+  look('storm', 'Storm', 'camo-31.webp', { destroyed: 3050 }, ['#6a5a7e', '#2a2238', '#d8d0e8'], 'brushstroke'), // 180 (#331)
   look('rust', 'Rust', 'camo-7.webp', { battles: 210 }, ['#925c3b', '#623a27', '#372721']), // 210
+  look('splinter', 'Splinter', 'camo-32.webp', { battles: 230 }, ['#4a5a3a', '#8a6a3a', '#e8d8a8'], 'splinter'), // 230 (#331)
   look('toxic', 'Toxic', 'camo-19.webp', { won: 125 }, ['#c8e01e', '#2b2f12', '#7a8a10'], 'tiger'), // 250 (#313)
+  look('hive', 'Hive', 'camo-33.webp', { won: 140 }, ['#c08418', '#3a2a10', '#f0d060'], 'hex'), // 280 (#331)
   look('crimson', 'Crimson', 'camo-14.webp', { battles: 300 }, ['#7a2e28', '#4a2522', '#1d1515'], 'splinter'), // 300 (#311)
+  look('brick', 'Brick', 'camo-34.webp', { destroyed: 5600 }, ['#8a2e22', '#d8c8b0', '#3a1a14'], 'urban'), // 330 (#331)
   look('shadow', 'Shadow', 'camo-8.webp', { rank: 7 }, ['#2c3033', '#3f4346', '#1a1d1e']), // 367
+  look('leopard', 'Leopard', 'camo-35.webp', { battles: 380 }, ['#d2a860', '#7a5230', '#141010'], 'leopard'), // 380 (#331)
+  look('navy', 'Navy', 'camo-36.webp', { won: 215 }, ['#1d2b45', '#d8dde2', '#5a6f8f'], 'dazzle'), // 430 (#331)
   look('panther', 'Pink panther', 'camo-20.webp', { destroyed: 7600 }, ['#e05a9b', '#9e2f69', '#2a1420'], 'splinter'), // 450 (#313)
   look('meadow', 'Meadow', 'camo-9.webp', { destroyed: 8500 }, ['#aeb097', '#6f7c61', '#43503e']), // 500
+  look('carbon', 'Carbon', 'camo-37.webp', { destroyed: 8850 }, ['#1e1f21', '#3c3e40', '#b0b4b8'], 'hex'), // 520 (#331)
   look('dazzle', 'Dazzle', 'camo-21.webp', { battles: 600 }, ['#e8e2d0', '#2b2b2b', '#b5452f'], 'dazzle'), // 600 (#313)
+  look('reef', 'Reef', 'camo-38.webp', { battles: 650 }, ['#1f9aa0', '#0c3c4c', '#f0b060'], 'ripple'), // 650 (#331)
   look('savanna', 'Savanna', 'camo-10.webp', { won: 350 }, ['#b9a17b', '#7c816a', '#514638']), // 700
+  look('snowleopard', 'Snow leopard', 'camo-39.webp', { won: 375 }, ['#e0d8c4', '#8a7a60', '#1a1612'], 'leopard'), // 750 (#331)
   look('neon', 'Neon', 'camo-22.webp', { won: 400 }, ['#1b1b22', '#39ff14', '#0e7a0a'], 'digital'), // 800 (#313)
+  look('mars', 'Mars', 'camo-40.webp', { destroyed: 14450 }, ['#c25a28', '#6a1e10', '#f0a050'], 'digital'), // 850 (#331)
   look('forest', 'Forest', 'camo-11.webp', { battles: 900 }, ['#57614d', '#aca88f', '#282f27']), // 900
   look('lava', 'Lava', 'camo-23.webp', { destroyed: 17000 }, ['#1c1412', '#ff5a1f', '#ffb347'], 'tiger'), // 1000 (#313)
+  look('glacier', 'Glacier', 'camo-41.webp', { battles: 1050 }, ['#6ab0d8', '#d8eef8', '#1e4a68'], 'splinter'), // 1050 (#331)
   look('harbour', 'Harbour', 'camo-12.webp', { destroyed: 19000 }, ['#7a8595', '#465465', '#c5ccd5']), // 1125
+  look('wasp', 'Wasp', 'camo-42.webp', { won: 600 }, ['#f0c818', '#141414', '#5a4a10'], 'tiger'), // 1200 (#331)
   look('tiger', 'Tiger', 'camo-15.webp', { won: 650 }, ['#c27a2c', '#d9c08a', '#231c17'], 'tiger'), // 1300 (#311)
+  look('violet', 'Violet', 'camo-43.webp', { destroyed: 23800 }, ['#4b2a6b', '#8a5ac8', '#1a0f26'], 'digital'), // 1400 (#331)
   look('royal', 'Royal', 'camo-24.webp', { battles: 1600 }, ['#2a2f7a', '#d9b44a', '#12153a'], 'dazzle'), // 1600 (#313)
+  look('blood', 'Blood', 'camo-44.webp', { battles: 1800 }, ['#5a0f14', '#1a0a0c', '#a0202a'], 'tiger'), // 1800 (#331)
   look('gold', 'Gold', 'camo-25.webp', { won: 1000 }, ['#c9a23a', '#8a6a1e', '#f0d77a'], 'splinter'), // 2000 (#313)
+  look('sunset', 'Sunset', 'camo-45.webp', { won: 1200 }, ['#5a2a6a', '#f07a2a', '#f2d26a'], 'dazzle'), // 2400 (#331)
 ]);
 
 const index = (list) => new Map(list.map((l) => [l.id, l]));
@@ -116,7 +136,8 @@ export function stickerCells(id) {
 // Both players see both looks; when the two camos are too alike to tell the sides apart, the server changes one: the clash rule of #124,
 // decided once by the server so that both screens show the same. Too alike: tone by tone, the OKLab distance (lightness and colour) of the
 // two camos' tones weighted by the share of the unit each covers (CAMO_AREA, as src/render/camo_tones.js paints it) is below CLASH: the same camo or a near
-// twin (the three sand ones; Woodland and Shadow; Swamp and Forest), a handful of the 66 pairs. Then side 1 shows, in place of its own camo, one that is clearly
+// twin (the three sand ones; Woodland and Shadow; Swamp and Forest), a handful of the pairs (the 20 of #331 are each at least CLASH from all
+// others, and a shape of their own sets them apart further). Then side 1 shows, in place of its own camo, one that is clearly
 // different from side 0's (at least CLEAR): one of its own if it has such (the nearest to the one it picked), else the nearest of all. What
 // it shows in one battle is not what it has. A changed side also gets a second cue (`mark`): its side plates show the side's own
 // one-colour emblem (DEFAULT_LOGOS, battle_looks.js) in place of its sticker's. The stickers stay: the same sticker is allowed when the

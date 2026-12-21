@@ -215,7 +215,7 @@ def stickers():
 
 
 def camos():
-    for i in range(1, 26):
+    for i in range(1, 46):  # the 45 camos of src/journey/data/looks.js (#331)
         save(fit(load(f'camo-{i}').convert('RGB'), 192), f'camo-{i}', 74)
 
 
