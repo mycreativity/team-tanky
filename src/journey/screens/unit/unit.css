@@ -92,7 +92,8 @@
 .un-near { width: max-content; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 17px; line-height: 20px; letter-spacing: 0.02em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
 
 /* the hint on the turntable's front rim: "drag to turn", the angle while turning (J04g) */
-.un-hint { position: absolute; left: 35.4%; top: 77.2%; translate: -50% -50%; margin: 0; display: flex; align-items: center; gap: 12px; pointer-events: none; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
+/* with a notch the walk row moves in by the unsafe edge and the next unit's name would meet the hint: the hint goes up onto the plate, as S3 has it (#347) */
+.un-hint { position: absolute; left: 35.4%; top: calc(77.2% - var(--safe-l) * 0.48); translate: -50% -50%; margin: 0; display: flex; align-items: center; gap: 12px; pointer-events: none; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
 .un-hint.is-angle { gap: 40px; letter-spacing: 0.04em; }
 .un-hint.is-moving { visibility: hidden; }
 .un-chevron { display: inline-grid; }
