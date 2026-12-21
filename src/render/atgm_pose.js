@@ -21,6 +21,8 @@ export const KNUCKLE = Object.freeze([-2.1, 0.8]); // x, y of the arm's tip, fol
 export const RADAR_UP = 72 * RAD; // from lying on the sloping deck to standing; the twin of atgm.py RADAR_UP
 export const RADAR_TURN = 3; // s a turn of the radar takes
 export const STEPS = Object.freeze({ arm: [0, 0.85], aim: [0.85, 1], radar: [0.1, 0.7] });
+/** How it stands in the hangar (owner, #326): the box part of the way up and turned a little to the right, clear of the deck (tests/atgm_pose.test.js). */
+export const HANGAR_STAND = Object.freeze({ unfold: 0.55, yaw: -20 * RAD });
 /** A launch: the launcher nods back on its knuckle and returns. */
 export const KICK = Object.freeze({ nod: 3 * RAD, rise: 0.06, time: 0.5 });
 

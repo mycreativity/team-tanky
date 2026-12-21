@@ -56,10 +56,13 @@ function makeUnit(model, { look, light, fade = { value: 1 }, glow = { value: new
   let turret = null;
   if (model.turret) {
     turret = new THREE.Group();
-    turret.position.copy(model.turretAt);
     turret.add(mesh(model.turret));
     if (model.gun) { const g = mesh(model.gun); g.position.copy(model.gunAt); turret.add(g); }
-    body.add(turret);
+    const mount = new THREE.Group(); // its place, and the way a raised one is turned before the stage turns `turret` itself
+    mount.position.copy(model.turretAt);
+    if (model.stand) { mount.rotation.y = model.stand.yaw; turret.rotation.z = model.stand.tilt; }
+    mount.add(turret);
+    body.add(mount);
   }
   for (const l of model.legs) body.add(mesh(l.geometry, l.matrix));
   return { group, turret, material, model, dispose() { material.dispose(); } };

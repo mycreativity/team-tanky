@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { ARM_UP, TILT, HINGE, KNUCKLE, KICK, RADAR_UP, STEPS, atgmPose, emptyPose, kickOf, knuckleAt } from '../src/render/atgm_pose.js';
+import { ARM_UP, TILT, HINGE, KNUCKLE, KICK, HANGAR_STAND, RADAR_UP, STEPS, atgmPose, emptyPose, kickOf, knuckleAt } from '../src/render/atgm_pose.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
 
 const kit = readFileSync(new URL('../tools/blender/kit/atgm.py', import.meta.url), 'utf8');
@@ -95,10 +95,15 @@ test('the launcher box leaves the recess without touching it, and turns the full
     const box = [...points('turret'), ...points('gun')], top = Math.max(...points('hull').map((p) => p[1]));
     const placed = (pose) => box.map(([x, y, z]) => {
       const c = Math.cos(pose.turret.z), s = Math.sin(pose.turret.z), u = x * c - y * s; // tilt, then turn (Euler XYZ: z first)
-      return [KNUCKLE[0] + pose.turret.dx + u * Math.cos(pose.turret.y) + z * Math.sin(pose.turret.y), KNUCKLE[1] + pose.turret.dy + x * s + y * c];
+      return [KNUCKLE[0] + pose.turret.dx + u * Math.cos(pose.turret.y) + z * Math.sin(pose.turret.y), KNUCKLE[1] + pose.turret.dy + x * s + y * c, z * Math.cos(pose.turret.y) - u * Math.sin(pose.turret.y)];
     });
     for (let i = 0; i <= 100; i++) for (const [x, y] of placed(atgmPose({ unfold: i / 100 * STEPS.arm[1] }))) {
       if (y < DECK) assert.ok(x > RECESS[0] - 0.005 && x < RECESS[1] + 0.005, `lod${lod}: x ${x} in the deck at ${i} %`);
+    }
+    for (const swing of [0, -14, 14]) { // in the hangar, with the turn frames.js standing() adds
+      const pose = atgmPose({ unfold: HANGAR_STAND.unfold });
+      pose.turret.y = HANGAR_STAND.yaw + swing * Math.PI / 180;
+      for (const [x, y, z] of placed(pose)) if (y < 1.41) assert.ok(x > RECESS[0] && x < RECESS[1] && Math.abs(z) < 0.7, `lod${lod}: the box in the deck in the hangar, at ${x}, ${y}, ${z}`);
     }
     for (let a = -180; a <= 180; a += 5) {
       const pose = atgmPose({ unfold: 1, launcher: a * Math.PI / 180 });
