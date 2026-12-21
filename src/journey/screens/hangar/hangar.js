@@ -65,13 +65,15 @@ export default {
     function make(v, state) {
       mode = 'player';
       parts.figure = h('img', { class: 'hangar-figure', alt: '' });
+      parts.figureTap = h('button', { type: 'button', class: 'hangar-figure-tap', 'aria-label': 'Profile', onclick: () => go('profile') }); // a real button: the stage's turnable() leaves it alone, a drag over it still turns the unit (#342)
+      parts.pill = h('p', { class: 'j-short', role: 'status', hidden: true });
       parts.look = plate({ label: 'Change look', size: 's', icon: glyph('brush', 20), onTap: () => go('look') });
       const loadout = loadoutBay({ onTap: () => go('loadout') });
       parts.loadout = loadout.querySelector('.plate');
       parts.bay = battleBay({ onTap: () => go('battle') });
       parts.battle = parts.bay.querySelector('.plate');
       parts.player = h('div', { class: 'hangar-player' });
-      el.replaceChildren(parts.figure, h('div', { class: 'j-safe' },
+      el.replaceChildren(parts.figure, parts.figureTap, h('div', { class: 'j-safe' },
         h('div', { class: 'hangar-menu' }, iconButton({ name: 'menu', label: 'Settings', onTap: () => go('menu') })),
         parts.player,
         h('div', { class: 'hangar-look' }, parts.look),
@@ -96,12 +98,15 @@ export default {
         if (v.empty) { if (mode !== v.empty) none(v); return; }
         if (mode !== 'player') make(v, state);
         if (parts.figure.getAttribute('src') !== v.figure) parts.figure.src = v.figure;
-        const key = `${v.name}|${v.rank}|${v.rp}`;
+        const key = `${v.name}|${v.rank}|${v.rp}|${v.bar}|${v.toNextLine}`;
         if (key !== who) { // the name, the rank or the points: the block is made again (rare); the parts alone are set in place
           who = key;
-          parts.block = playerBlock(state.player, { onTap: () => go('profile') });
-          parts.player.replaceChildren(parts.block);
+          parts.block = playerBlock({ ...state.player, bar: v.bar, toNext: v.toNextLine }, { onTap: () => go('profile'), onParts: () => go('parts') });
+          parts.player.replaceChildren(parts.block, parts.pill);
         } else parts.block.setParts(v.parts);
+        grey(parts.block.parts, v.loadout.disabled); // the parts plate is the Loadout button's twin (#342)
+        parts.pill.hidden = !v.short;
+        parts.pill.textContent = v.short ?? '';
         flag(parts.look, v.newLook);
         flag(parts.loadout, v.newLoadout);
         grey(parts.look, v.look.disabled);

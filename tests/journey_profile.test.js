@@ -64,3 +64,12 @@ test('no player: empty; Change look needs the server', () => {
   assert.deepEqual(tap(st(0, 1, { conn: 'maintenance' }), 'look'), { say: 'maintenance' });
   assert.equal(tap(st(0, 1), 'x'), null);
 });
+
+test('toNextLine says the points to the next rank; none at the top (#342)', async () => {
+  const { view } = await import('../src/journey/screens/profile/model.js');
+  const catalog = { ranks: [{ id: 1, points: 0 }, { id: 2, points: 100 }, { id: 3, points: 1000 }] };
+  const p = { name: 'a', rank: 2, rp: 90 };
+  assert.equal(view({ player: p, catalog, conn: 'online' }).toNextLine?.startsWith('910 RP to '), true);
+  const top = view({ player: { ...p, rank: 10, rp: 99999 }, catalog, conn: 'online' });
+  assert.equal(top.toNextLine, null);
+});

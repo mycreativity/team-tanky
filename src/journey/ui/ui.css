@@ -81,16 +81,25 @@
 
 /* ---- Parts and the player: one block, two plates, two straps over the gap */
 .parts-plate { height: 50px; min-width: 130px; }
+.parts-plate.is-button { width: 156px; text-align: left; } /* J03b: 156 x 52, the chevron 132 px from its left edge (#342) */
+.parts-go { position: absolute; left: 125px; top: 50%; translate: 0 -50%; display: grid; pointer-events: none; }
+.parts-plate.is-off .plate-art { filter: grayscale(0.85) brightness(0.62); }
+.parts-plate.is-off .plate-face { color: var(--j-dim); opacity: 0.85; }
+.parts-plate.is-button:is(:active):not(.is-off) .plate-art { filter: brightness(0.78); }
 .parts-plate .plate-face { justify-content: flex-start; gap: 8px; padding: 0 44px 0 12px; }
 .j-icon-nut { color: var(--accent); }
 .parts-number { font-weight: var(--weight-label); font-size: 20px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.profile-plate { width: 284px; height: 75px; text-align: left; }
-.profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 0 10px 0 12px; }
+.profile-plate { width: 349px; height: 92px; text-align: left; } /* J03b (#342) */
+.profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 6px 14px 18px 12px; }
+.profile-words { gap: 3px; }
+.profile-bar { position: absolute; left: 76px; bottom: 36px; width: 238px; height: 6px; box-sizing: border-box; border: 1px solid var(--j-bar-line); background: var(--j-tile-edge); border-radius: 3px; overflow: hidden; }
+.profile-bar i { display: block; height: 100%; background: var(--accent); }
+.profile-next { position: absolute; left: 76px; bottom: 16px; font-weight: 400; font-size: 12px; line-height: 1; color: var(--j-dim); white-space: nowrap; }
 .profile-face { width: 52px; height: 50px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
 .profile-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
 .profile-words { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 25px); line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-rank { margin-left: -2px; display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.profile-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: var(--name-size, 20px); line-height: 0.95; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-rank { margin-left: -2px; display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .player-block { display: inline-flex; align-items: center; filter: none; }
 .player-block .parts-plate { height: 52px; }
 .straps { position: relative; z-index: 1; align-self: center; width: 8px; height: 40px; }
@@ -110,7 +119,7 @@
 .loadout-weld { right: -12px; width: 30px; background: url("../../../assets/ui/journey/part-weld.webp") 0 0 / 36px auto no-repeat; } /* 36 px with the seam in its middle, cut off where Into battle starts */
 
 /* ---- NEW */
-.j-badge { --cut: 4px; --line: 0px; position: absolute; top: -9px; right: 0; z-index: 2; padding: 4px 9px; clip-path: polygon(var(--o)); background: var(--accent); color: var(--j-ink); font-family: var(--font-body); font-weight: var(--weight-label); font-size: 11px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: none; pointer-events: none; }
+.j-badge { --cut: 4px; --line: 0px; position: absolute; top: -9px; right: 0; z-index: 2; padding: 4px 9px; clip-path: polygon(var(--o)); background: var(--accent); color: var(--j-ink); font-family: var(--font-body); font-weight: var(--weight-label); font-size: 12px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: none; pointer-events: none; }
 
 /* ---- Panels, dialog, sheet */
 .j-panel { --cut: 10px; --line: 1px; position: relative; isolation: isolate; }
@@ -160,20 +169,21 @@
 .tile-blank { color: var(--j-tile-line); opacity: 0.6; }
 .place .tile-blank { color: var(--j-tank-off); opacity: 1; }
 .tile-words { display: grid; align-content: center; justify-items: center; height: 30px; gap: 1px; text-align: center; }
-.tile-name { font-weight: var(--weight-label); font-size: 11px; line-height: 1.05; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
-.tile-line { display: flex; align-items: center; gap: 3px; font-size: 10px; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; color: var(--j-dim); }
-.unit-tile.is-placed .tile-picture, .unit-tile.is-locked .tile-picture { background: var(--j-lit-off); }
-.unit-tile:is(.is-placed, .is-locked) .tile-picture > * { opacity: 0.45; }
-.unit-tile.is-placed .tile-name { color: var(--j-dim); }
+.tile-name { font-weight: var(--weight-label); font-size: 12px; line-height: 1.05; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.tile-line { display: flex; align-items: center; gap: 3px; font-size: 12px; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; color: var(--j-dim); }
+.unit-tile.is-locked .tile-picture { background: var(--j-lit-off); } /* a unit in a place is in full colour (#342); only a rank lock is dim */
+.unit-tile.is-locked .tile-picture > * { opacity: 0.45; }
 .unit-tile.is-placed .tile-line { color: var(--j-good); font-weight: var(--weight-label); }
 .unit-tile.is-buy .tile-picture { background: var(--j-lit-dim); }
 .unit-tile.is-buy .tile-line { color: var(--on-glass); font-weight: var(--weight-label); }
+.unit-tile.is-buy.is-short .tile-line { color: var(--j-dim); } /* a price out of reach is grey (#342) */
+.j-short { display: grid; place-items: center; width: 236px; height: 26px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--j-pill); font-weight: 700; font-size: 12px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .unit-tile.is-selected .tile-body, .place.is-selected .tile-body { --line: 3px; --line-colour: var(--accent); }
 :is(.unit-tile, .place).is-disabled { opacity: 0.5; }
 :is(.tile-main, .place, .look-tile):active:not(:disabled) .tile-body, .is-pressed .tile-body { filter: brightness(0.78); }
 .unit-tile.is-focus .tile-main { outline: 2px solid var(--on-glass); outline-offset: 2px; }
 .tile-info { position: absolute; top: -4px; left: -4px; width: 44px; height: 44px; }
-.tile-info i { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--on-glass); border-radius: var(--radius-round); corner-shape: round; background: var(--j-tile-foot); font-style: normal; font-weight: var(--weight-label); font-size: 11px; line-height: 1; }
+.tile-info i { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--on-glass); border-radius: var(--radius-round); corner-shape: round; background: var(--j-tile-foot); font-style: normal; font-weight: var(--weight-label); font-size: 12px; line-height: 1; }
 
 .place { width: 82px; height: 82px; }
 .place .tile-body { --cut: 9px; --line: 2px; --line-colour: var(--j-bay-line); }
@@ -203,7 +213,7 @@
 .look-tile.is-locked img { opacity: 0.45; }
 .look-lock { position: absolute; right: 2px; bottom: 2px; filter: var(--icon-shadow-hud); }
 .look-tile:disabled { opacity: 0.5; }
-.look-tile .j-badge { top: -6px; right: -4px; padding: 3px 5px; font-size: 9px; }
+.look-tile .j-badge { top: -6px; right: -4px; padding: 3px 5px; font-size: 12px; }
 
 /* ---- Progress */
 .j-progress { height: 10px; padding: 1px; border: 1px solid var(--j-steel-line); border-radius: var(--radius-xs); background: var(--j-tile-edge); overflow: hidden; }

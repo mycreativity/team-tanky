@@ -32,10 +32,13 @@ export function iconButton({ name, label, onTap = null, disabled = false, state 
     own ? h('span', { class: 'j-icon', 'aria-hidden': 'true', html: icon(name, 26) }) : glyph(name, 26));
 }
 
-/** What the player has in parts. Not a button. `set(n)` changes the number. */
-export function partsPlate({ parts = 0 } = {}) {
+/** What the player has in parts. With `onTap` a button with a chevron (the hub's opens the loadout, #342), else a plain group. `set(n)` changes the number. */
+export function partsPlate({ parts = 0, onTap = null, disabled = false } = {}) {
   const number = h('span', { class: 'parts-number' }, grouped(parts));
-  const el = h('div', { class: 'parts-plate', role: 'group', 'aria-label': 'Parts' }, art(), h('span', { class: 'plate-face' }, glyph('nut', 23), number));
+  const face = h('span', { class: 'plate-face' }, glyph('nut', 23), number);
+  const el = onTap
+    ? h('button', { type: 'button', class: 'parts-plate is-button', disabled, onclick: onTap, 'aria-label': 'Parts, open the loadout' }, art(), face, h('span', { class: 'parts-go' }, glyph('next', 24)))
+    : h('div', { class: 'parts-plate', role: 'group', 'aria-label': 'Parts' }, art(), face);
   el.set = (n) => { number.textContent = grouped(n); };
   return el;
 }
@@ -44,20 +47,24 @@ export function partsPlate({ parts = 0 } = {}) {
 export const nameSize = (name) => Math.round(Math.min(24, 160 / (Math.max(1, [...name].length) * 0.54)) * 10) / 10;
 
 /** The player: portrait, name, rank and points. The whole plate is one button. */
-export function profilePlate({ name, rank, rp, onTap = null, disabled = false, state = '' }) {
+export function profilePlate({ name, rank, rp, bar = null, toNext = null, onTap = null, disabled = false, state = '' }) {
   const r = rankInfo(rank);
   return h('button', { type: 'button', class: cx('profile-plate', state), disabled, onclick: onTap, 'aria-label': `${name}, ${r.name}, ${grouped(rp)} rank points` },
     art(), h('span', { class: 'plate-face' },
       h('span', { class: 'profile-face' }, h('img', { src: r.portrait, alt: '' })),
-      h('span', { class: 'profile-words' }, h('span', { class: 'profile-name', style: `--name-size: ${nameSize(name)}px` }, name), h('span', { class: 'profile-rank' }, rankGlyph(rank, 16), `${r.name} · ${grouped(rp)} RP`)),
+      h('span', { class: 'profile-words' }, h('span', { class: 'profile-name', style: `--name-size: ${nameSize(name)}px` }, name), h('span', { class: 'profile-rank' }, rankGlyph(rank, 16), `${r.name} · ${grouped(rp)} RP`),
+        bar !== null && h('span', { class: 'profile-bar', 'aria-hidden': 'true' }, h('i', { style: `width: ${Math.round(bar * 1000) / 10}%` })), // always drawn, empty at 0 RP (#342)
+        toNext && h('span', { class: 'profile-next' }, toNext)),
       glyph('next', 24)));
 }
 
 /** Parts and player as one block, bolted together with two straps. */
-export function playerBlock(player, { onTap, state } = {}) {
-  const parts = partsPlate(player);
+export function playerBlock(player, { onTap, state, onParts = null, partsOff = false } = {}) {
+  const parts = partsPlate({ parts: player.parts, onTap: onParts, disabled: false });
+  if (onParts && partsOff) { parts.classList.add('is-off'); parts.setAttribute('aria-disabled', 'true'); }
   const el = h('div', { class: 'player-block' }, parts, h('span', { class: 'straps', 'aria-hidden': 'true' }, h('i'), h('i')), profilePlate({ ...player, onTap, state }));
   el.setParts = parts.set;
+  el.parts = parts;
   return el;
 }
 

@@ -157,3 +157,10 @@ test('settings: the AI difficulty row (#302) is a choice of three, Normal by def
   assert.deepEqual(row().choices.filter((c) => c.pressed).map((c) => c.id), ['normal']);
   assert.deepEqual(row({ aiDifficulty: 'hard' }).choices.filter((c) => c.pressed).map((c) => c.id), ['hard']);
 });
+
+test('the parts plate opens the loadout like the Loadout button; offline it says why (#342)', async () => {
+  const { tap } = await import('../src/journey/screens/hangar/model.js');
+  const base = { player: { name: 'a', rank: 2, rp: 0, parts: 5, units: [], loadout: [], news: {} }, catalog: null };
+  assert.deepEqual(tap({ ...base, conn: 'online' }, 'parts'), { open: 'loadout' });
+  assert.deepEqual(tap({ ...base, conn: 'offline' }, 'parts'), { say: 'offline' });
+});

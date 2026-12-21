@@ -61,7 +61,7 @@ export function tileOf(unit, player, cat, row) {
   if (given && given > player.rank) return { ...base, status: 'locked', rank: given, line: `Rank ${given}` };
   if (price === null) return null; // neither given nor sold: not shown
   if (opens > player.rank) return { ...base, status: 'locked', rank: opens, line: `Rank ${opens}` };
-  return { ...base, status: 'buy', price, line: `Buy ${grouped(price)}` };
+  return { ...base, status: 'buy', price, canPay: player.parts >= price, line: `Buy ${grouped(price)}` };
 }
 
 const kilo = (n) => `${Math.round(n / 1000)}K`;
@@ -111,7 +111,7 @@ export function view(state, local = {}, table = unitTable()) {
   });
   return {
     empty: false, offline: state.conn !== 'online', parts: player.parts,
-    needs: sum.needs.length ? `Needs in battle: ${needsLine(sum.needs, structureName)}` : 'Needs in battle: nothing', first, marked: sum.marked,
+    needs: !(player.stats?.battles > 0) ? '' : sum.needs.length ? `Needs in battle: ${needsLine(sum.needs, structureName)}` : 'Needs in battle: nothing', first, marked: sum.marked,
     columns, places, side: sideOf(state, local, row, tiles), chosen,
   };
 }

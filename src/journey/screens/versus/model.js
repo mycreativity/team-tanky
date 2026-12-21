@@ -35,6 +35,9 @@ const tipFor = (kind, opts) => (Object.hasOwn(TIPS, kind) ? fill(TIPS[kind].repl
 /** A whole number from `text`: the same battle gives the same tip on every look at it. */
 const seedOf = (text) => [...String(text)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
+/** Every tip of the loadout's units, for J06 to show one after the other (#342). */
+export const tipsOf = (loadout, { rules = RULES, kinds = KINDS } = {}) => [...new Set(loadout ?? [])].filter((k) => UNIT_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);
+
 /** The tip for this battle: one unit of the loadout, picked by the battle's id. */
 export function tipOf(loadout, battle = '', { rules = RULES, kinds = KINDS } = {}) {
   const tips = [...new Set(loadout ?? [])].filter((k) => UNIT_KINDS.includes(k)).map((k) => tipFor(k, { rules, kinds })).filter(Boolean);

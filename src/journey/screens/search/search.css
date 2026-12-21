@@ -19,3 +19,5 @@
 .search-busy { margin: 6px 0 0; color: var(--j-dim); font-size: var(--text-s); line-height: 1.2; }
 .search-actions { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 12px; }
 .search-actions .plate { width: 148px; }
+.search-tip { margin: 8px 0 0; color: var(--j-dim); font-weight: 400; font-size: 12px; line-height: 1.25; } /* J06: under the level line (#342) */
+.search-tip:empty { display: none; }

@@ -11,6 +11,7 @@ import { stageOf, TURNTABLE_KEY } from '../hangar/model.js';
 import { icon } from '../../../ui/icons.js';
 import { unitPicture } from '../../../ui/unit_pictures.js';
 import { createRewardSounds } from './sounds.js';
+import { shortOffer } from '../unit/model.js';
 
 export const LINE_MS = 200, PARTS_MS = 900, BAR_MS = 700, NEXT_MS = 1200; // the count, and the pause before J10c or J10d
 
@@ -39,6 +40,7 @@ export default {
     const final = rewardsView(r, state0.catalog), during = rewardsView(r, state0.catalog, { counting: true }); // a new rank shows from J10c on
     let v = during;
     // ---- J10a/b
+    const shortLine = shortOffer(state0)?.text ?? null; // the unit that is out of reach, under the parts (#342)
     const parts = partsPlate({ parts: counted ? v.parts.to : v.parts.from });
     const lines = v.lines.map((l) => h('div', { class: `rw-line rw-${l.id}` }, h('span', { class: 'rw-label' }, l.label), h('span', { class: 'rw-note' }, l.note), h('span', { class: 'rw-value' }, l.value)));
     const old = h('i', { class: 'rw-old' }), fresh = h('i', { class: 'rw-new' });
@@ -59,7 +61,7 @@ export default {
     const pane = h('div', { class: 'rw-pane' });
     // a tap beside the panel: skips the count, then closes (on J10a/b only; J10c and J10d have their buttons)
     const backdrop = h('div', { class: 'rw-backdrop', onclick: () => { if (step() === 'count' && !counted) done(); else if (step() === 'count') next(); else if (step() === 'done') finish(); } });
-    el.append(backdrop, h('div', { class: 'j-safe' }, h('div', { class: 'rw-count' }, parts), earned, pane));
+    el.append(backdrop, h('div', { class: 'j-safe' }, h('div', { class: 'rw-count' }, parts, shortLine && h('p', { class: 'j-short' }, shortLine)), earned, pane));
 
     const setBar = (to) => { old.style.transform = `scaleX(${v.bar.from})`; fresh.style.left = `${v.bar.from * 100}%`; fresh.style.transform = `scaleX(${Math.max(0, to - v.bar.from) / Math.max(1e-6, 1 - v.bar.from)})`; };
     const step = () => steps[at];

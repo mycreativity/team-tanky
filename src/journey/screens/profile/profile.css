@@ -12,7 +12,7 @@
 .pf-points { font-weight: 700; }
 .pf-next { color: var(--j-dim); text-align: right; }
 .pf-ladder { margin-top: 10px; display: flex; justify-content: space-between; padding: 8px 4px 6px; }
-.pf-rank-item { display: flex; flex-direction: column; align-items: center; width: 58px; font-size: 9.5px; font-weight: 300; letter-spacing: 0; white-space: nowrap; line-height: 12px; }
+.pf-rank-item { display: flex; flex-direction: column; align-items: center; width: 58px; font-size: 12px; font-weight: 300; letter-spacing: 0; white-space: nowrap; line-height: 12px; }
 .pf-portrait { position: relative; display: block; width: 52px; height: 52px; margin-bottom: 5px; border: 1px solid var(--j-tile-line); border-radius: var(--radius-xs); background: var(--j-tile); overflow: hidden; }
 .pf-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .is-current .pf-portrait { border: 2px solid var(--accent); }

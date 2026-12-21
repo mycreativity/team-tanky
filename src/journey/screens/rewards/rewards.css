@@ -1,7 +1,8 @@
 /* The rewards (J10a to d; #281), a dialog over the hangar (#305). Sizes are those of art/brand-v2/screens/J10a.jpg, J10c.jpg and J10d.jpg at 844 x 390 (the pictures are 2 x). */
 .rewards .j-safe > * { position: absolute; }
 /* exactly on the hangar's own parts plate (the player block: top right, the plate left of the 284 px profile plate and its strap), so it reads as one plate counting up */
-.rw-count { top: 0; right: 0; height: 75px; display: flex; align-items: center; padding-right: 292px; }
+.rw-count { top: 0; right: 0; height: 75px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; margin: 0; padding-right: 292px; }
+.rw-count .j-short { margin: 0; }
 .rw-count .parts-plate { height: 52px; min-width: 128px; }
 
 .rewards { position: absolute; inset: 0; }
@@ -22,7 +23,7 @@
 .rw-value { text-align: right; color: var(--accent); font-weight: var(--weight-label); font-size: 16px; font-variant-numeric: tabular-nums; }
 .rw-rank { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 12px; }
 .rw-rank-name { font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
-.rw-next { color: var(--j-dim); font-weight: 400; font-size: 11px; white-space: nowrap; }
+.rw-next { color: var(--j-dim); font-weight: 400; font-size: 12px; white-space: nowrap; }
 .rw-bar { position: relative; height: 10px; margin-top: 8px; border: 1px solid var(--j-steel-line); border-radius: var(--radius-xs); background: var(--j-tile-edge); overflow: hidden; }
 .rw-bar i { position: absolute; top: 1px; bottom: 1px; left: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(0); }
 .rw-old { background: var(--accent); }
@@ -53,7 +54,7 @@
 .rw-say { margin: 13px auto 0; max-width: 420px; font-weight: 400; font-size: 13px; line-height: 17px; text-shadow: var(--j-words-steel); }
 .rw-units-text .rw-say { margin-top: 13px; }
 .rw-also { margin-top: 27px; }
-.rw-also-head { margin: 0 0 6px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
+.rw-also-head { margin: 0 0 6px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
 .rw-looks { display: flex; justify-content: center; align-items: center; gap: 8px; }
 .rw-looks .look-tile { width: 52px; height: 52px; }
 .rw-looks .look-tile:disabled { opacity: 1; }
@@ -74,7 +75,7 @@
 .rw-unit-blank { color: var(--j-tank-off); }
 .rw-unit-words { display: flex; justify-content: space-between; align-items: center; flex: 1; padding: 0 9px 0 10px; }
 .rw-unit-name { font-family: var(--font-display); font-weight: var(--weight-display); font-size: 17px; letter-spacing: 0.03em; text-transform: uppercase; }
-.rw-unit-role { font-weight: 400; font-size: 11px; }
+.rw-unit-role { font-weight: 400; font-size: 12px; }
 .rw-pane .rw-buttons { left: 50%; right: auto; translate: -50% 0; bottom: max(4px, calc(15px - var(--safe-b))); }
 .rw-pane .rw-buttons .plate-steel { width: 149px; }
 .rw-pane .rw-buttons .plate-yellow { width: 225px; }

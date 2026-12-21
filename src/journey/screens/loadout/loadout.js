@@ -59,7 +59,7 @@ export default {
 
     function tileOf(t) {
       const el = unitTile({
-        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected,
+        name: t.name, kind: isKind(t.kind) ? t.kind : null, src: t.src, status: t.status, line: t.line, selected: t.selected, state: t.status === 'buy' && !t.canPay ? 'is-short' : '', // a price out of reach is grey (#342)
         onTap: () => { if (held === t.kind) { held = null; return; } go({ unit: t.kind }); },
         onInfo: () => go({ info: t.kind }),
       });
@@ -81,9 +81,10 @@ export default {
       if (v.empty) return;
       parts.set(v.parts);
       needs.textContent = v.needs;
+      needs.hidden = !v.needs; // no line before the first battle (#342)
       first.textContent = v.first;
       first.classList.toggle('is-slow', v.marked);
-      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected])]), v.places, v.side, v.offline]);
+      const next = JSON.stringify([v.columns.map((c) => [c.range, c.tiles.map((t) => [t.kind, t.status, t.line, t.selected, t.canPay])]), v.places, v.side, v.offline]);
       if (next === key) return;
       key = next;
       stop(); // a tile that is about to be replaced must not open a page afterwards

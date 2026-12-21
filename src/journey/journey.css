@@ -29,6 +29,8 @@
   --j-watch: #f08a6e;                          /* the heading Watch out on the unit page (J04f) */
   --j-faint: #6c6b6f;                           /* the least words of the opening */
   --j-ink: #101112;                             /* words on yellow and on bone */
+  --j-bar-line: #c9c6bf;                        /* the outline of the rank bar on the profile plate (#342) */
+  --j-pill: rgba(28, 31, 34, 0.95);             /* the short-of-parts pill */
   --j-dim: #a3a29e;                             /* second-rank words on a panel */
   --j-scrim: rgba(13, 16, 19, 0.66);
   --j-screen-shade: linear-gradient(rgba(13, 16, 19, 0.62), rgba(13, 16, 19, 0.62));

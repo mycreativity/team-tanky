@@ -174,8 +174,9 @@ test('the right side of the rack', () => {
 });
 
 test('the top line comes from the shared function, yellow from the mark', () => {
-  const v = view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable());
+  const v = view(st(row('buggy', 'mortar', 'lynx', 'light'), { stats: { battles: 3 } }), {}, unitTable());
   assert.equal(v.needs, 'Needs in battle: Wheeled extension and Tracked extension');
+  assert.equal(view(st(row('buggy', 'mortar', 'lynx', 'light')), {}, unitTable()).needs, '', 'no battle yet: no line (#342)');
   assert.equal(v.first, 'First unit for 140K, building included'); // the Hare 60K and the wheeled extension 80K (#295)
   assert.equal(v.marked, false);
   // The mark is twice the start money; no first unit costs 600K since #297 (300K start), so look at it with the old 150K start.
@@ -257,4 +258,11 @@ test('#295: an owned Rhino is an ordinary unit: no coming soon, it can be put in
   const page = unitPage.view(s, { kind: 'breaker' }, TABLE);
   assert.notEqual(page.button.mode, 'locked');
   assert.doesNotMatch(page.building, /Coming soon/);
+});
+
+test('a unit for sale knows whether the player can pay it (#342)', () => {
+  const heavy = (parts) => view(st(row('buggy'), { parts }), {}, unitTable()).columns.flatMap((c) => c.tiles).find((t) => t.status === 'buy');
+  const t = heavy(10);
+  assert.equal(t.canPay, false);
+  assert.equal(heavy(10 ** 7).canPay, true);
 });

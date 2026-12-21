@@ -93,11 +93,30 @@ function buttonOf(state, tile, count) {
   return short > 0 ? { mode: 'short', label, tone: 'steel', off: true, short } : { mode: 'buy', label, tone: 'yellow', off: offline || busy, busy };
 }
 
+/** "360 short" and "about 4 battles" apart: the unit page joins them with a colon, the hub's pill after the unit's name (#342). */
+const shortParts = (missing, lastParts) => { const n = battlesFor(missing, lastParts); return { parts: `${grouped(missing)} short`, battles: n ? `about ${n} ${n === 1 ? 'battle' : 'battles'}` : null }; };
+
 /** "360 short: about 4 battles." from the parts of the last five battles; without battles only what is missing. */
 export function shortLine(missing, lastParts) {
-  const n = battlesFor(missing, lastParts);
-  const parts = `${grouped(missing)} short`;
-  return n ? `${parts}: about ${n} ${n === 1 ? 'battle' : 'battles'}.` : `${parts}.`;
+  const s = shortParts(missing, lastParts);
+  return s.battles ? `${s.parts}: ${s.battles}.` : `${s.parts}.`;
+}
+
+/**
+ * The hub's and the rewards' pill (#342): "Heron: 600 short, about 7 battles" for the cheapest unit that is for sale (not owned, not locked
+ * by rank) and out of reach; null when there is none or the player can pay it.
+ */
+export function shortOffer(state, table = unitTable()) {
+  const { player } = state;
+  if (!player) return null;
+  const cat = catalogOf(state.catalog), row = rowOf(player);
+  const sale = table.map((u) => tileOf(u, player, cat, row)).filter((t) => t?.status === 'buy');
+  if (!sale.length) return null;
+  const cheapest = sale.reduce((a, b) => (b.price < a.price ? b : a));
+  const missing = cheapest.price - player.parts;
+  if (missing <= 0) return null;
+  const s = shortParts(missing, player.lastParts);
+  return { kind: cheapest.kind, name: cheapest.name, missing, text: `${cheapest.name}: ${s.parts}${s.battles ? `, ${s.battles}` : ''}` };
 }
 
 /** Everything the page draws. */

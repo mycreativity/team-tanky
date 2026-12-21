@@ -2,7 +2,9 @@
 .hangar-figure { position: absolute; left: max(24px, calc(var(--safe-l) + 2px)); top: 10.5%; width: 209px; pointer-events: none; }
 .hangar .j-safe > * { position: absolute; }
 .hangar-menu { top: 6px; left: 6px; }
-.hangar-player { top: 0; right: 0; }
+.hangar-player { top: 0; right: 0; display: grid; justify-items: end; gap: 6px; }
+.hangar-player .j-short[hidden] { display: none; }
+.hangar-figure-tap { position: absolute; left: max(24px, calc(var(--safe-l) + 2px)); top: 10.5%; width: 209px; height: 66%; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; } /* over the figure's body: a tap opens the profile (#342) */
 .hangar-look { left: 0; bottom: 0; }
 .hangar-loadout { right: 292px; bottom: 0; z-index: 1; } /* its plate against the battle bay's floor, the weld over both (#319) */
 .hangar-battle { right: 0; bottom: 0; }

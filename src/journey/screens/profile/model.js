@@ -1,6 +1,7 @@
 // What the profile (J05d, #278) shows, without DOM: the player's rank, the bar to the next one, the ten portraits with the
 // thresholds of the server's catalog (so a change in /admin shows here) and the four numbers. The rank is player.rank, never worked out here.
 import { RANKS, rankInfo } from '../../data/ranks.js';
+import { grouped } from '../../ui/dom.js';
 
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
 
@@ -24,6 +25,7 @@ export function view(state) {
     empty: false,
     name: player.name, rank, rankName: rankInfo(rank).name, figure: rankInfo(rank).figure,
     rp, bar, top, known, toNext: top ? 0 : nextPoints === null ? null : Math.max(0, nextPoints - rp), due: !top && nextPoints !== null && rp >= nextPoints, nextName: top ? null : rankInfo(rank + 1).name,
+    toNextLine: top || nextPoints === null ? null : `${grouped(Math.max(0, nextPoints - rp))} RP to ${rankInfo(rank + 1).name}`, // under the bar on the hub (#342); none at the top
     ladder: RANKS.map((r) => ({ id: r.id, name: r.name, portrait: r.portrait, points: pointsOf(catalog, r.id), state: r.id < rank ? 'passed' : r.id === rank ? 'current' : 'locked' })),
     numbers: [
       { id: 'battles', label: 'Battles', value: stats.battles ?? 0 },

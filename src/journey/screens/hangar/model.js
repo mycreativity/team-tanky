@@ -2,6 +2,8 @@
 
 import { isKind } from '../../../sim/kinds.js';
 import { rankInfo } from '../../data/ranks.js';
+import { view as profileView } from '../profile/model.js';
+import { shortOffer } from '../unit/model.js';
 
 export const TURNTABLE_KEY = 'tanky.turntable'; // the unit that stood on the turntable last (#276 and #277 write it)
 export const PARKED_MAX = 4; // the bays that show (J03a)
@@ -15,6 +17,7 @@ export function view(state) {
   return {
     empty: null, offline,
     name: player.name, rank: player.rank, rankName: rankInfo(player.rank).name, figure: rankInfo(player.rank).figure, rp: player.rp, parts: player.parts,
+    bar: profileView(state).bar, toNextLine: profileView(state).toNextLine, short: shortOffer(state)?.text ?? null, // the profile plate's bar and line, the pill of the cheapest unit out of reach (#342)
     newLoadout: !!player.news?.loadout, newLook: !!player.news?.look,
     battle: { disabled: offline, busy: busy === 'search' }, loadout: { disabled: offline }, look: { disabled: offline },
   };
@@ -24,7 +27,7 @@ export function view(state) {
 export const SAY = Object.freeze({ offline: 'No connection. This needs the server.', maintenance: 'Back in a moment. We are working on the game.' });
 
 /** The buttons whose screens change things on the server: without it they are grey, and a tap says why. */
-export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look']);
+export const NEEDS_SERVER = Object.freeze(['battle', 'loadout', 'look', 'parts']); // the parts plate opens the loadout (#342)
 
 /**
  * What a tap does: {open: route, seen?: 'loadout' | 'look'}, {battle: true} or {say: 'offline' | 'maintenance'} (grey: the screen tells
@@ -35,9 +38,9 @@ export function tap(state, what) {
   if (v.empty) return what === 'menu' ? { open: 'settings' } : null;
   if (NEEDS_SERVER.includes(what) && v.offline) return { say: state.conn === 'maintenance' ? 'maintenance' : 'offline' };
   if (what === 'battle') return v.battle?.busy ? null : { battle: true };
-  const route = { menu: 'settings', profile: 'profile', loadout: 'loadout', look: 'look' }[what];
+  const route = { menu: 'settings', profile: 'profile', loadout: 'loadout', parts: 'loadout', look: 'look' }[what];
   if (!route) return null;
-  const seen = (what === 'loadout' && v.newLoadout) || (what === 'look' && v.newLook) ? what : null;
+  const seen = ((what === 'loadout' || what === 'parts') && v.newLoadout) || (what === 'look' && v.newLook) ? (what === 'parts' ? 'loadout' : what) : null;
   return seen ? { open: route, seen } : { open: route };
 }
 

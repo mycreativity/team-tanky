@@ -234,3 +234,15 @@ test('no answer, or a connection that dropped during the purchase, never says no
   assert.equal(V(store.get(), 'heavy').button.mode, 'add');
   assert.deepEqual(link.asked.map((a) => a.do), ['unit.buy', 'player.get']);
 });
+
+test('shortOffer (#342): the cheapest unit for sale, not owned, not locked by rank, out of reach; else nothing', async () => {
+  const { shortOffer } = await import('../src/journey/screens/unit/model.js');
+  const s = shortOffer(st({ parts: 640 }));
+  assert.equal(s.kind, 'heavy');
+  assert.equal(s.missing, 360);
+  assert.equal(s.text, `${unitTable().find((u) => u.kind === 'heavy').name}: 360 short, about 4 battles`);
+  assert.equal(shortOffer(st({ parts: 1000 })), null, 'can pay it: nothing');
+  assert.equal(shortOffer(st({ parts: 640, units: [...STARTERS, 'heavy'] })), null, 'owned: nothing');
+  assert.equal(shortOffer(st({ parts: 640 }, { catalog: { ...CATALOG, opens: { heavy: 5 } } })), null, 'locked by rank: nothing');
+  assert.match(shortOffer(st({ parts: 640, lastParts: [] })).text, /: 360 short$/, 'no battles yet: no estimate');
+});
