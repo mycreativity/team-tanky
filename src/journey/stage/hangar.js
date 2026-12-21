@@ -676,14 +676,21 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     const test = (group, kind, where) => {
       if (!group || !kind || (where === 'parked' && !parkedRoot.visible)) return;
       group.updateWorldMatrix(true, true);
-      box.setFromObject(group);
-      if (box.isEmpty()) return;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (let i = 0; i < 8; i++) {
-        corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(plateMatrix);
-        const cx = (corner.x + 1) / 2 * PLATE.w, cy = (1 - corner.y) / 2 * PLATE.h;
-        x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
-      }
+      box.makeEmpty();
+      group.traverse((m) => { // each mesh's own box, turned with it: much tighter than the group's axis-aligned one on a unit that is turned
+        if (!m.isMesh || !m.visible || !m.geometry) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const g = m.geometry.boundingBox;
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? g.max.x : g.min.x, i & 2 ? g.max.y : g.min.y, i & 4 ? g.max.z : g.min.z).applyMatrix4(m.matrixWorld);
+          box.expandByPoint(corner);
+          corner.applyMatrix4(plateMatrix);
+          const cx = (corner.x + 1) / 2 * PLATE.w, cy = (1 - corner.y) / 2 * PLATE.h;
+          x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+        }
+      });
+      if (box.isEmpty()) return;
       const pad = PAD / k;
       if (px < x0 - pad || px > x1 + pad || py < y0 - pad || py > y1 + pad) return;
       const d = box.getCenter(corner).distanceTo(camera.position);
