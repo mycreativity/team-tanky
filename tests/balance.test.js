@@ -29,7 +29,7 @@ test('RULES.dodgeSpeed is the light tank\'s top speed on open ground: grass spee
   assert.equal(RULES.dodgeSpeed, 9.1, 'the value typed in before');
 });
 
-test('time to kill: a light survives 2 heavy hits (7 since #170: AP x 0.4 on light armour); a 1-on-1 of the same kinds lasts 8-20 s, and no tank dies in under 3 s', () => {
+test('time to kill: a light takes 3 heavy hits (#170: AP x 1.25 on the Jackal\'s medium armour); a 1-on-1 of the same kinds lasts 8-20 s, and no tank dies in under 3 s', () => {
   assert.ok(RULES.light.hp > 2 * RULES.heavy.damage, 'a light survives 2 heavy hits');
   for (const name of ['1L v 1L', '1H v 1H', '1L v 1H']) {
     const r = measure(arena, byName(name), 10);

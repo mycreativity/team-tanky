@@ -44,7 +44,7 @@
 //     times (1 - treeCover) among trees, times 1 - movingDodge * min(1, |target.speed| / dodgeSpeed)
 //     (a moving target; polish task 19), times 1 - (1 - moveFire) * min(1, |shooter.speed| / topSpeed)
 //     (the shooter driving; issue #165), and never below 0.1 or above 1 in the end,
-// accuracy, accuracyFalloff and moveFire the shooter kind's (0.95, 0.5, 1 today), topSpeed its grass speed (topSpeedOf: grass x speedFactor, like dodgeSpeed for
+// accuracy, accuracyFalloff and moveFire the shooter kind's (0.95, 0.5, 1 by default; #170 sets kinds apart), topSpeed its grass speed (topSpeedOf: grass x speedFactor, like dodgeSpeed for
 // a target; on mud, damaged or uphill the penalty is smaller, on a road the share clamps at 1);
 // a turret or the HQ launcher has no kind rule and keeps 0.95, 0.5 and 1,
 // d the distance and `range` the effective range (with the height bonus). The shell leaves

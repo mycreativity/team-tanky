@@ -242,7 +242,8 @@ export const RULES = {
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
   // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. #170 set 1.1 and 0.92 (wiki
-  // Research-2026-12-12-unit-balance); the HQ counts 300K, so an HQ kill gives a Jackal rank 1, not rank 3 at once.
+  // Research-2026-12-12-unit-balance); the HQ counts 300K (was 1M), so an HQ kill gives a Bison rank 1 and
+  // a Jackal rank 2, not rank 3 at once.
   rank: { at: { 1: 1, 2: 2, 3: 4 }, hqValue: 300000, hit: 1.1, reload: 0.92 },
   abandonTime: 120, // seconds with both players gone before a match ends
   // The computer player's difficulty (issue #298, src/sim/bot_macro.js): `think` and `macro` seconds between two thinks and two macro decisions
