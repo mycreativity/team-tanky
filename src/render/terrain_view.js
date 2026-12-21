@@ -772,10 +772,10 @@ export const TERRAIN_GLSL = {
 //    (TRACK_SOFTNESS per paint channel: mud, wet sand deepest; earth medium; grass, paths
 //    barely a dent), at least 0.9 where the stamp was wet, varied along the track by an 8 m
 //    noise. On firm ground a long noise (TRACK_LIGHT_NOISE metres) also fades whole stretches
-//    of track down to TRACK_LIGHTEST and back: fully on paths and dry grass, nearly so on grass
-//    (softness 0.3, down to about 0.3), not at all from softness 0.55 (earth, mud), on wet
+//    of track down to TRACK_LIGHTEST and back: fully on paths, half on dry grass, hardly on grass
+//    (softness 0.5, down to about 0.9), not at all from softness 0.55 (earth, mud), on wet
 //    tracks or on turning churn.
-//  - Colour: a print is the ground's own colour flattened (0.9 at the lightest, 0.72 deep)
+//  - Colour: a print is the ground's own colour flattened (0.8 at the lightest, 0.58 deep)
 //    with the ribs only darkening it (rib exponent 0.35 light to 0.8 deep); a rut is the tread
 //    painting with its rib tops lifted in brightness only (RIB_TOP_GAIN, warm light grey) and
 //    a dark contact line inside each edge (faded where another pass covers the pixel).
@@ -784,7 +784,7 @@ export const TERRAIN_GLSL = {
 //    near the edges, a raised rim just outside), as deep as RUT_DEPTH times depth; the normal
 //    bends by its slope along the bin's cross direction, so the wall facing the sun is lit,
 //    the far wall shaded and the rims catch the light, all by the real sun. In mud that is a
-//    clear trench; on grass almost none.
+//    clear trench; on grass a shallow one.
 //  - Turning churn is the ground pulled towards CHURN_EARTH (lighter than the ruts), dark only
 //    in small clods, lumpy in light.
 //  - Water: in watery mud (the level's standing water, its wet ground, or a wet stamp in a
@@ -811,23 +811,23 @@ const CRATER_SHADE = 0.65; // how much of the sun the bowl's own shadow takes
 const CRATER_VARY = 12; // metres: the noise that makes one crater more scorched than its neighbour
 const CHURN_EARTH = '#8a6a48'; // turned-over earth, lighter than a rut
 const TREAD_GAIN = 0.8;
-const RUT_DEPTH = 0.14; // metres, the deepest rut (softness 1, mud)
-const BAND_HALF = 0.32; // metres, a band's half width in the shader (between light 0.285 and heavy 0.355)
+const RUT_DEPTH = 0.24; // metres, the deepest rut (softness 1, mud)
+const BAND_HALF = 0.42; // metres, a band's half width in the shader (between Lynx 0.33 and Bison 0.51)
 const RIB_TOP_GAIN = 1.5; // a rut's rib tops lifted this much above the tread's mean (in brightness only)
 const RIB_TOP_TINT = [1.0, 0.94, 0.85]; // the lift's colour: warm light grey, not the painting's orange
 const RIB_GAP = [0.5, 0.85]; // the gap between two ribs, as a part of the rib period (where rut water stands)
 const GLINT = { gain: 1.3, power: 40, tint: [1.0, 0.93, 0.8] };
 const RUT_MAX_SHARE = 0.68; // a rut's mean at most this share of the ground's brightness
-const TRACK_FADE = [0.25, 0.8], TRACK_FAR = 0.3;
+const TRACK_FADE = [0.25, 0.8], TRACK_FAR = 0.65;
 const TRACK_LIGHT_NOISE = 11; // metres; firm-ground stretches fade by a noise this long
-const TRACK_LIGHTEST = 0.25; // the faintest a firm-ground stretch gets
+const TRACK_LIGHTEST = 0.6; // the faintest a firm-ground stretch gets
 const RUT_SKY = '#8f9aa3'; // the sky in the ruts' water (the board's brightest water)
 const RIM_LIFT = [0.16, 0.3]; // the rim of pushed-up earth beside a deep band, dry and wet, this much lighter
 const RIB_SHARPEN = 0.6; // the tread's mip footprint times this (a sharper mip, about -0.7 levels)
 const RIB_PX = [2.4, 3.6]; // pixels per rib from which sharpening and contrast boost fade in
 // How soft each ground channel is (GROUND order): how deep a track presses into it, 0 a faint
 // print (hard path, dry grass), 1 a deep rut (mud). The owner: "sometimes deep, sometimes very light".
-const TRACK_SOFTNESS = [0.3, 0.2, 0.55, 0.1, 1.0, 0.75, 0.9, 0.0];
+const TRACK_SOFTNESS = [0.5, 0.4, 0.7, 0.25, 1.0, 0.85, 0.95, 0.0];
 
 const WEAR_PARS = /* glsl */ `
 uniform sampler2D uWear, uTread;
@@ -1033,7 +1033,7 @@ function wearAlbedo(painted) {
       float ratio = dot(tread, LW) / max(dot(mean, LW), 1e-4);
       float boost = mix(1.0, mix(1.0, 2.0, smoothstep(0.02, 0.12, mpp)), ribRoom);
       float deepish = smoothstep(0.1, 0.7, depth);
-      vec3 pressed = ground * mix(0.9, 0.72, deepish) * pow(clamp(ratio, 1e-3, 1.0), mix(0.35, 0.8, deepish) * boost);
+      vec3 pressed = ground * mix(0.8, 0.58, deepish) * pow(clamp(ratio, 1e-3, 1.0), mix(0.35, 0.8, deepish) * boost);
       vec3 dev = tread - mean;
       vec3 rut = mean + min(dev, vec3(0.0)) * boost
                + max(dot(dev, LW), 0.0) * ${RIB_TOP_GAIN.toFixed(2)} * mix(1.0, boost, 0.5) * vec3(${RIB_TOP_TINT.map((x) => x.toFixed(2)).join(', ')});
@@ -1127,7 +1127,7 @@ const WEAR_ALBEDO_LIGHT = /* glsl */ `
       float band = smoothstep(0.5 - softEdge, 0.5 + softEdge, w.r);
       float strength = band * mix(1.0, mix(${TRACK_FAR.toFixed(2)}, 1.0, wet), smoothstep(${TRACK_FADE[0].toFixed(2)}, ${TRACK_FADE[1].toFixed(2)}, mpp));
       vec3 ground = diffuseColor.rgb;
-      vec3 track = ground * mix(0.86, 0.62, depth) * mix(1.0, 0.8, wet);
+      vec3 track = ground * mix(0.76, 0.5, depth) * mix(1.0, 0.8, wet);
       float rim = smoothstep(0.06, 0.3, w.r) * (1.0 - band) * mix(${RIM_LIFT[0].toFixed(2)}, ${RIM_LIFT[1].toFixed(2)}, wet) * (0.3 + depth);
       diffuseColor.rgb = mix(ground * (1.0 + rim), track, strength);
     }
