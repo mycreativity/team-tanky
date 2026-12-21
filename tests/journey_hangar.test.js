@@ -1,7 +1,7 @@
 // The hangar's and the settings sheet's models (#274): what is shown, what a tap does, what the stage is told. No DOM.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { view, tap, turntableUnit, stageOf, createArrival, NEEDS_SERVER, PARKED_MAX } from '../src/journey/screens/hangar/model.js';
+import { view, tap, tapUnit, turntableUnit, stageOf, createArrival, NEEDS_SERVER, PARKED_MAX } from '../src/journey/screens/hangar/model.js';
 import { rowsOf, TABS, versionLine, oldGameUrl, presetUrl } from '../src/journey/screens/settings/model.js';
 import { STATES, ROOKIE, COMMANDER } from '../src/journey/debug/states.js';
 import { nameSize } from '../src/journey/ui/steel.js';
@@ -156,4 +156,14 @@ test('settings: the AI difficulty row (#302) is a choice of three, Normal by def
   assert.deepEqual(row().choices.map((c) => c.label), ['Easy', 'Normal', 'Hard']);
   assert.deepEqual(row().choices.filter((c) => c.pressed).map((c) => c.id), ['normal']);
   assert.deepEqual(row({ aiDifficulty: 'hard' }).choices.filter((c) => c.pressed).map((c) => c.id), ['hard']);
+});
+
+test('a tap on a unit (#343): the turntable one opens its page, a parked one takes the turntable, nothing else does anything', () => {
+  const s = online(COMMANDER);
+  assert.deepEqual(tapUnit(s, { kind: 'light', where: 'turntable' }), { open: 'unit', params: { kind: 'light' } });
+  assert.deepEqual(tapUnit(s, { kind: 'heavy', where: 'parked' }), { turntable: 'heavy' });
+  assert.equal(tapUnit(s, null), null);
+  assert.equal(tapUnit(s, { kind: 'nope', where: 'parked' }), null);
+  assert.equal(tapUnit({ conn: 'online', player: null }, { kind: 'light', where: 'turntable' }), null);
+  assert.deepEqual(tapUnit(online(COMMANDER, { conn: 'offline' }), { kind: 'light', where: 'turntable' }), { open: 'unit', params: { kind: 'light' } }); // offline: the page still opens
 });

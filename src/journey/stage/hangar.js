@@ -4,6 +4,7 @@
 //
 //   show(kind, {by: 'stand' | 'drive' | 'lift', lod0})   Promise 'done' | 'replaced' | 'missing'; never throws
 //   skip()                          ends a drive-in or a lift now
+//   unitAt(clientX, clientY)        {kind, where: 'turntable' | 'parked'} of the unit under that point (#343), or null
 //   turnable(el, {onAngle(deg)})    drag on `el` turns the unit, with a run-out; returns off()
 //   setAngle(deg), setLook({sticker, camo}), setParked([kind | null]), setFlag(on)
 //   preloadStickers([id])           the stickers' pictures fetched and decoded now, so a later setLook changes the flag in the same frame (#275)
@@ -586,6 +587,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
       u.group.rotation.y = Math.PI;
       u.group.position.set(BAYS[i][0] + cx, 0, BAYS[i][1] - cz);
       if (u.turret) u.turret.rotation.y = 0;
+      u.kind = want[i]; // #343: unitAt answers with it
       parkedRoot.add(u.group);
       parkedUnits.push(u);
       if (shapes[i]) parkedShadow.add(u.group, shapes[i], HALL_OVER(BAYS[i][0], BAYS[i][1]), { x: BAYS[i][0], z: BAYS[i][1], r: 14 });
@@ -662,6 +664,36 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
     return () => { stopped = true; };
   }
 
+  // ---- which unit is under a finger (#343): each unit's box through the full plate's projection, cut like the picture is (setCut), padded for a
+  // thumb; the one nearest the camera wins where boxes overlap. Null while the stage hides (battle) or is not shown.
+  const PAD = 14, corner = new THREE.Vector3(), box = new THREE.Box3();
+  function unitAt(x, y) {
+    const r = el.getBoundingClientRect();
+    if (suspended || !r.width || !r.height) return null;
+    const px = rect[0] + (x - r.left) / r.width * rect[2], py = rect[1] + (y - r.top) / r.height * rect[3]; // the point on the plate
+    const k = r.width / rect[2]; // client px per plate px
+    let best = null;
+    const test = (group, kind, where) => {
+      if (!group || !kind || (where === 'parked' && !parkedRoot.visible)) return;
+      group.updateWorldMatrix(true, true);
+      box.setFromObject(group);
+      if (box.isEmpty()) return;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(plateMatrix);
+        const cx = (corner.x + 1) / 2 * PLATE.w, cy = (1 - corner.y) / 2 * PLATE.h;
+        x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+      }
+      const pad = PAD / k;
+      if (px < x0 - pad || px > x1 + pad || py < y0 - pad || py > y1 + pad) return;
+      const d = box.getCenter(corner).distanceTo(camera.position);
+      if (!best || d < best.d) best = { kind, where, d };
+    };
+    test(current?.unit?.group, current?.kind, 'turntable');
+    for (const u of parkedUnits) test(u.group, u.kind, 'parked');
+    return best && { kind: best.kind, where: best.where };
+  }
+
   // ---- turning by hand
   function turnable(target_, { onAngle } = {}) {
     let last = null, lastT = 0, v = 0, id = null;
@@ -714,7 +746,7 @@ export function createStage({ root, renderer, audio = null, reduced: forceReduce
   claim();
 
   const stage = {
-    show, skip, turnable, setParked, setLook, preloadStickers, cards, on,
+    show, skip, turnable, unitAt, setParked, setLook, preloadStickers, cards, on,
     setAngle(deg) { angleTo = null; speed = 0; angle = deg; dirtyShadow = true; emit('angle', angle); wake(); },
     setFlag(v) { flagOn = !!v; flag.group.visible = flagOn; wake(); },
     frame(name, { now = false } = {}) {
