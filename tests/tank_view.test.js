@@ -13,6 +13,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { createTankMaterial, setCamoTones, setSideLogo, setSideLooks, sideLooks, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber, STICKERS_AT } = await import('../src/render/tank_view.js');
 const { contrastOf, lidTone, linearOf } = await import('../src/render/camo_tones.js');
+const { createLookUniforms, unitMaterial } = await import('../src/journey/stage/materials.js');
 const { CAMOS } = await import('../src/journey/data/looks.js');
 const { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS, STICKER_GRID, STICKER_INK, KEYLINE_DARK } = await import('../src/ui/logos.js');
 
@@ -75,6 +76,12 @@ test("the Viper's launcher box (#326) takes its side's camo as one colour that s
   } finally {
     setCamoTones(null);
   }
+});
+
+test("the Viper's box in the hangar follows the hangar's look, not the battle's side; other kinds have none", () => {
+  const look = createLookUniforms(), glow = { value: new THREE.Vector3() }, make = (kind) => unitMaterial({ kind, mask: new THREE.Texture(), digits: null, look, light: {}, fade: { value: 1 }, glow }).userData.own;
+  assert.equal(make('atgm').uLid, look.uLid);
+  assert.equal(make('lynx').uLid.value.g, 0);
 });
 
 test("setCamoTones: the level's schemes reach the camo materials already made and those made later; null restores SIDES camo; other kinds untouched", () => {

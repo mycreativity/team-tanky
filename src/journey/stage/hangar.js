@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { UNIT_KINDS, KINDS, isKind } from '../../sim/kinds.js';
 import { stickerOf, stickerCells, camoOf, camoShape, CAMOS } from '../data/looks.js';
+import { lidTone } from '../../render/camo_tones.js';
 import { STICKERS_FILE } from '../../ui/logos.js';
 import { PLATE, FOCAL, EYE, YAW, PITCH, TABLE, BAYS, frameRect, standing } from './frames.js';
 import { driveAt, liftDown, liftUp, runOut, swayAt, ease, DRIVE, LIFT, FADE_MS, GLIDE_MS } from './motion.js';
@@ -69,6 +70,7 @@ function wear(look, { sticker, camo }) {
   if (camo !== undefined && camo !== null) {
     const t = (camoOf(camo) ?? CAMOS[0]).tones;
     look.uPaint.value.set(t[0]); look.uCamo1.value.set(t[1]); look.uCamo2.value.set(t[2]);
+    look.uLid.value.set(lidTone(t));
     look.uLookShape.value = camoShape(camo);
   }
   const cells = sticker != null ? stickerCells(sticker) : null;
