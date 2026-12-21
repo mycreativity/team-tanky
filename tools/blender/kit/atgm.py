@@ -1,14 +1,14 @@
 """The Viper (unit id atgm, #262; the unmanned tracked shape of #326): the missile tank hunter, from its Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/atgm.py -- \\
-        [--no-render] [--save-blend shots/blend/atgm/NN-<step>.blend]
+        [--no-render] [--hub] [--save-blend shots/blend/atgm/NN-<step>.blend]
 
 A module of its own beside tanks.py (the pattern of airdefence.py): its launcher rides on an arm. Sculta makes the shapes, one file per node and
 per level, tools/sculta/units/atgm/lod<N>/atgm_<node>.sculta (lod2 and lod3: atgm_<node>_lod<N>), in the vehicle's frame as it drives (the
 launcher box flush in the deck). This script adds _PART (from the material's name, p<_PART>_<tone>), the baked occlusion, the number and
 logo plates, the camouflage and paint mask with their UVs, the node tree and the export. Files as every unit's (model_files.py):
 assets/models/units/atgm/atgm_lod1.glb (near), _lod2.glb (medium) and _lod3.glb (far) with one 512 px mask, and assets/ui/units/atgm.png.
-The hub model (lod0) is a follow-up of its own.
+The hub model is atgm_lod0.glb with a 1024 px mask of its own.
 
 Nodes (NODES: name -> parent, pivot). How they move: src/render/atgm_pose.js, whose numbers are the twins of those here.
     hull                the unmanned carrier, with the recess in its deck
@@ -37,6 +37,7 @@ paint, metal, glow = tanks.paint, tanks.metal, tanks.glow
 ID, KIND = "atgm", "tank_atgm"
 PARTS = os.path.join(kit.ROOT, "tools", "sculta", "units", ID)
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
+HUB_LIMITS = {"atgm": 16000}
 LIMITS = {"atgm": (4000, 1600)}  # triangles: lod1, lod2 (#262); lod3: model_files.py LOD3
 
 # ---- the nodes ----
@@ -61,7 +62,17 @@ GEAR_DX = -0.33  # the Lynx's running gear under this hull: moved back this far 
 
 
 def lynx_gear(geo, lod):
-    """Add the Lynx's tracks, wheels and suspension arms at level `lod` (owner, #326: one chassis under both)."""
+    """Add the Lynx's tracks, wheels and suspension arms at level `lod` (owner, #326: one chassis under both). The hub: the Bison's finer wheels
+    and links (tools/sculta/units/heavy/lod0) on the Lynx's places and sizes, with its suspension arms."""
+    if lod == 0:
+        moved_to = lambda c: (c[0] + GEAR_DX, c[1], c[2])  # noqa: E731
+        road = [moved_to(c) for c in tanks.LYNX_ROAD]
+        tanks.heavy_hub_running_gear(geo, road, moved_to(tanks.LYNX_IDLER), moved_to(tanks.LYNX_SPROCKET), tanks.LYNX_TRACK_Y, tanks.LYNX_TRACK_W, 0.24)
+        for side in (1, -1):
+            for x, z, r in road:
+                y = side * tanks.LYNX_ARM_Y
+                tanks.board(geo, (x, y, z), (x + 0.45, y, z + 0.25), 0.13, 0.07, (0.0, 1.0, 0.0), tanks.P_TRACK, metal(tanks.METAL_LIGHT, ao_lo=0.7))
+        return
     src = tanks.lynx_hull(tanks.SPECS["tank_lynx"], lod == 3, mid=lod == 2)
     keep = [i for i, f in enumerate(src.f) if int(round(src.part[f[0]])) == tanks.P_TRACK]
     move, moved, ids = Vector((GEAR_DX, 0.0, 0.0)), {}, {}
@@ -152,11 +163,13 @@ def cull(geo, node, reach=0.4):
 
 
 def plates(geos, lod):
-    """The two-digit number on both skirts, the side's logo on the front deck."""
+    """The two-digit number on both skirts, the side's logo on the front deck. A plate is plain base paint, so each lies where the camo is that too: on the
+    right that is under the large sticker of a look (tank_view.js STICKERS_AT), which then covers it."""
     sh = TONES["army"]
+    out = 1.368 if lod == 0 else 1.353  # the hub's skirt panels stand 1.5 cm proud
     for s in (1, -1):
-        tanks.number_plate(geos["hull"], (0.85, s * 1.353, 0.83), (0, s, 0), 0.22, 0, sh)
-    tanks.logo_plate(geos["hull"], (1.88, 0.0, 1.063), (0.3162, 0, 0.9487), 0.4, 0, TONES["army"], right=(0, -1, 0))
+        tanks.number_plate(geos["hull"], (-0.79 if s < 0 else 0.85 if lod else 0.63, s * out, 0.83), (0, s, 0), 0.22, 0, sh)
+    tanks.logo_plate(geos["hull"], (1.88, 0.0, 1.063) if lod else (1.99, -0.02, 1.0445), (0.3162, 0, 0.9487), 0.4, 0, TONES["army"], right=(0, -1, 0))
 
 
 # ---------------------------------------------------------------------------
@@ -196,13 +209,65 @@ def _stencil(u, v, u0, v0, h, words):
     return False
 
 
+def _hub_marks(p, n, part, texel):
+    """The hub's marks (1024 px): the near model's in the hub's tones (a groove with a lit edge, round bolt heads), and rows of bolts it has no room for.
+    What the hub models itself (the skirts' and the rear door's outlines, the grille) is not painted again."""
+    x, y, z = p.x, p.y, p.z
+    seam = lambda d: paint_mask._hub_seam(d, texel)  # noqa: E731
+    bolts = lambda u, u0, pitch, v: paint_mask._hub_bolt(paint_mask._along(u, u0, pitch), v, texel)  # noqa: E731
+    side, top = abs(n.y) > 0.9, n.z > 0.7
+    g = None
+    if part == 0 and side and abs(y) > 1.3:
+        ends = ((-2.34, -1.7), (-1.54, -0.64), (-0.48, 0.06), (0.22, 1.04), (1.2, 2.06))
+        for a, b in ends:  # each panel: a row of bolts along its top and its bottom
+            if a - 0.03 <= x <= b + 0.03:
+                step = (b - a) / 4
+                g = bolts(x, a, step, z - 0.66)
+                if g is None and x < 1.1:
+                    g = bolts(x, a, step, z - (1.1 if x < 0.7 else 1.02))
+        if g is None and _stencil(x if y < 0 else -x, z, -2.2 if y < 0 else 1.75, 0.8, 0.08, (2, 3)):
+            g = PALE_G
+    elif part == 0 and top and x > 0.9 and abs(y) < 1.0:  # the front deck: the panels' seams, the lid's bolts, a stencil
+        if abs(y) < 0.34 and 1.7 < x < 2.3:  # the lid itself
+            if abs(x - 2.0) < 0.2 and abs(y + 0.02) < 0.2:
+                return NONE_G  # the logo's place
+            g = paint_mask._first(bolts(y, -0.27, 0.125, x - 1.79), bolts(y, -0.27, 0.125, x - 2.25))
+        elif 1.45 < x < 2.27 and abs(y) < 0.97:
+            g = paint_mask._first(seam(x - 1.52), seam(x - 2.25), seam(abs(y) - 0.94) if 1.52 < x < 2.25 else None, bolts(x, 1.6, 0.13, abs(y) - 0.9))
+        elif 0.9 < x < 1.52 and y > 0.1:
+            g = seam(max(0.93 - x, 0.15 - y, y - 0.85))
+        elif x < 1.52 and y < 0.1:
+            if _stencil(-y, x, 0.62, 1.38, 0.07, (3, 2)):
+                g = PALE_G
+    elif part == 0 and top and x < 0.9 and z > 1.3 and abs(y) > 0.75:  # the strips beside the recess
+        g = paint_mask._first(bolts(x, -2.3, 0.2, abs(y) - 0.8), seam(x + 1.42), seam(x - 0.1))
+    elif part == 0 and side is False and top is False and abs(y) > 1.0 and z > 1.1 and x < 0.9:  # the bevel over the skirts
+        g = paint_mask._first(seam(x + 1.42), seam(x - 0.1))
+    elif part == 0 and top and x > 0.86 and abs(y) > 0.98:
+        g = seam(x - 1.52)
+    elif part == 0 and n.x < -0.9 and x < -2.4:  # the rear door
+        g = paint_mask._first(bolts(y, -0.32, 0.128, z - 0.68), bolts(y, -0.32, 0.128, z - 1.02)) if abs(y) < 0.38 else None
+    elif part == 7:  # the launcher box: a lid over each missile pair, bolts, a stencil and a pale line at the missile end
+        if top:
+            g = paint_mask._first(seam(x + 0.74), seam(x - 0.58), bolts(x, -2.2, 0.16, abs(y) - 0.61))
+            if g is None and (y < -0.1 and _stencil(x, y, -1.4, -0.4, 0.09, (2, 4)) or 0.615 < x < 0.65):
+                g = PALE_G
+        elif side:
+            g = paint_mask._first(seam(z - 1.135) if x < 0.05 else None, seam(x + 0.74), bolts(x, -2.2, 0.16, z - 1.32))
+            if g is None and _stencil(x if y < 0 else -x, z, -0.6 if y < 0 else 0.1, 1.2, 0.09, (3, 2)):
+                g = PALE_G
+    return NONE_G if g is None else 33 if g == paint_mask.HUB_SEAM_G else g  # 33: about half of the paint (tank_view.js HAZARD_G), as the Rhino's seams
+
+
 def _marks(p, n, part, texel):
+    if texel < 0.013:  # only the hub's mask is that fine
+        return _hub_marks(p, n, part, texel)
     x, y, z = p.x, p.y, p.z
     w = max(0.018, 1.05 * texel)
     b = max(0.018, 0.8 * texel)
     side, top = abs(n.y) > 0.9, n.z > 0.7
     if part == 0 and side and abs(y) > 1.3:  # the skirts: panel seams, bolts, a stencil
-        if any(abs(x - c) < w / 2 for c in (-1.62, -0.74, 0.14, 1.12)) or abs(z - 0.62) < w / 2 and -2.3 < x < 2.1:
+        if any(abs(x - c) < w / 2 for c in (-1.62, -0.56, 0.14, 1.12)) or abs(z - 0.62) < w / 2 and -2.3 < x < 2.1:
             return LINE_G
         if _row(x, z, -2.2, 0.5, 12, 1.1, b):
             return BOLT_G
@@ -273,6 +338,10 @@ def levels():
     return [1] + [n for n in (2, 3) if os.path.isdir(os.path.join(PARTS, "lod%d" % n))]
 
 
+def has_hub():
+    return os.path.isdir(os.path.join(PARTS, "lod0"))
+
+
 _BUILT = {}
 
 
@@ -327,7 +396,10 @@ def _plain(a, b, c):
 def built(lod):
     """build(), once; lod1, lod2 and lod3 unwrapped into their regions of one 512 px mask, the hub into the whole of its own."""
     if lod not in _BUILT:
-        jobs = {n: (r, paint_mask.SIZE, paint_mask.pack_skyline) for n, r in enumerate(paint_mask.level_regions(lod3=True), 1) if n in levels()}
+        if lod == 0:
+            jobs = {0: (paint_mask.HUB_REGION, tanks.HUB_MASK_SIZE, paint_mask.pack_skyline)}
+        else:
+            jobs = {n: (r, paint_mask.SIZE, paint_mask.pack_skyline) for n, r in enumerate(paint_mask.level_regions(lod3=True), 1) if n in levels()}
         for n, (region, size, pack) in jobs.items():
             b = _BUILT[n] = build(n)
             for g in b.values():
@@ -408,7 +480,7 @@ def glb(lod):
 
 
 def limit(lod):
-    return mf.lod3_limit(mf.UNITS, ID) if lod == 3 else LIMITS[ID][lod - 1]
+    return HUB_LIMITS[ID] if lod == 0 else mf.lod3_limit(mf.UNITS, ID) if lod == 3 else LIMITS[ID][lod - 1]
 
 
 def verify(lods):
@@ -469,14 +541,20 @@ def save_blend(path, lods):
 
 def main():
     cam = kit.setup_scene()
-    lods = levels()
-    bake(lods, mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
+    lods = levels() + ([0] if has_hub() else [])
+    if "--hub" in kit.ARGS:  # only the hub model: the match models stay as they are
+        lods = [0]
+    else:
+        bake(levels(), mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
+    if 0 in lods:
+        paint_mask.WEAR[KIND] = (0.022, 0.6)  # seen close by: thin worn edges, not patches
+        bake([0], mf.mask_png(mf.UNITS, ID, 0), tanks.HUB_MASK_SIZE)
     for n in lods:
         objs = objects(n)
         kit.export(list(objs.values()), glb(n), texcoords=True)
         remove(objs)
     ok = verify(lods)
-    if kit.RENDER:
+    if kit.RENDER and 1 in lods:
         buy_picture(cam)
     if "--save-blend" in kit.ARGS:
         save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], lods)

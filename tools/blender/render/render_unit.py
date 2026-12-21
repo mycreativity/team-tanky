@@ -127,30 +127,30 @@ for f in (MASK, DIGITS, EMBLEMS):
         die("missing " + os.path.relpath(f, ROOT))
 
 # ---- the game's colours (sides.js CAMO, FITTINGS, STENCIL; logos.js DEFAULT_LOGOS, KEYLINE_DARK)
-FALLBACK_TONES = [["#495539", "#3d4647", "#242926"], ["#674c2c", "#998055", "#492814"]]
+FALLBACK_TONES = [["#495539", "#3d4647", "#242926", "#64715f"], ["#674c2c", "#998055", "#492814", "#a28767"]]  # the fourth: the Viper's launcher box
 TONES_JS = """
 import { register } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const root = process.argv[1], url = (p) => pathToFileURL(root + '/' + p).href;
 register(url('tests/helpers/three_loader.mjs'), url('tests/'));
 const { loadLevelFromDisk } = await import(url('server/level_fs.js'));
-const { levelCamoTones } = await import(url('src/render/camo_tones.js'));
+const { levelCamoTones, lidTone } = await import(url('src/render/camo_tones.js'));
 const { GROUND_COLORS } = await import(url('src/render/terrain_view.js'));
 const { paintOf } = await import(url('src/ui/sides.js'));
 const kind = process.argv[2], own = [0, 1].map((s) => paintOf(kind, s)); // a kind without camo (the Mule, the Hare) and the buildings: their own paint
-console.log('TONES' + JSON.stringify(!own[0].camo ? own.map((p) => [p.paint, ...p.tones]) : levelCamoTones(await loadLevelFromDisk(root, 'island_03'), GROUND_COLORS)));
+console.log('TONES' + JSON.stringify((!own[0].camo ? own.map((p) => [p.paint, ...p.tones]) : levelCamoTones(await loadLevelFromDisk(root, 'island_03'), GROUND_COLORS)).map((t) => [...t, lidTone(t)])));
 """
 
 
 def level_tones():
-    """The three paint tones of this unit (mask R 0, 128, 255) as tank_view.js sets them in a match, from the game's code: island_03's camo tones, or the
+    """The three paint tones of this unit (mask R 0, 128, 255) and the Viper's launcher box' (camo_tones.js lidTone) as tank_view.js sets them in a match, from the game's code: island_03's camo tones, or the
     kind's own paint (sides.js paintOf: the Mule's olive, steel grey and crane yellow). The fixed camo values only if node fails, with a warning."""
     node = shutil.which("node")
     try:
         r = subprocess.run([node, "--no-warnings", "--input-type=module", "-e", TONES_JS, ROOT, IDENT if ARGS.group == "units" else "-"], capture_output=True, text=True, timeout=60, cwd=ROOT)
         line = [l for l in r.stdout.splitlines() if l.startswith("TONES")][0]
         t = json.loads(line[5:])
-        assert len(t) == 2 and all(len(s) == 3 for s in t)
+        assert len(t) == 2 and all(len(s) == 4 for s in t)
         return t
     except Exception as err:
         print("camo tones: node call failed (%s), using the fixed island_03 values" % err)
@@ -296,7 +296,11 @@ def tank_material():
     col = mix(painted, vc.outputs["Color"], mul(occl.outputs[0], paint))
     col = mix(is_part(4), col, mul(vc.outputs["Color"], lin(FITTINGS)))
     col = mix(is_part(6), col, mul(vc.outputs["Color"], lin(LOGO[0])))
-    marked = mix(wear, scale(vc.outputs["Color"], math_("DIVIDE", gk, 0.8 + 0.35 * 128 / 255)), BARE_STEEL + (1.0,))  # marked metal (7): its own colour with G and B
+    own = vc.outputs["Color"]
+    if IDENT == "atgm":  # the launcher box in the side's camo as one plain colour, its own shading kept (tank_view.js LID_GREY, LID_BRIGHTEST)
+        grey = N.new("ShaderNodeRGBToBW"); L(own, grey.inputs[0])
+        own = mix(math_("LESS_THAN", grey.outputs[0], 0.19), own, scale(lin(CAMO[3]), math_("DIVIDE", grey.outputs[0], 0.158)))
+    marked = mix(wear, scale(own, math_("DIVIDE", gk, 0.8 + 0.35 * 128 / 255)), BARE_STEEL + (1.0,))  # marked metal (7): its own colour with G and B
     col = mix(is_part(7), col, marked)
     L(col, bsdf.inputs["Base Color"])
 

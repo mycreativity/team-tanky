@@ -80,12 +80,12 @@ test('every level has the nodes the pose moves, at the kit\'s pivots', () => {
     assert.equal(names[parent.get(names.indexOf('arm'))], 'hull', `lod${lod}: arm`);
     for (const [n, [x, y, z]] of Object.entries(pivot)) at(names.indexOf(n)).forEach((v, k) => near(v, [x, z, -y][k], `lod${lod} ${n}`, 1e-4));
   }
-  assert.ok(found >= 3, 'near, medium and far are there');
+  assert.equal(found, 4, 'hub, near, medium and far are there');
 });
 
 test('the launcher box leaves the recess without touching it, and turns the full circle clear of the hull (#326)', () => {
   const RECESS = [-2.43, 0.8], DECK = 1.36; // tools/sculta/units/atgm/lod1/atgm_hull.sculta: the recess along x, the deck's height at its rear edge
-  for (const lod of [1, 2, 3]) {
+  for (const lod of [0, 1, 2, 3]) {
     const data = readFileSync(new URL(`../assets/models/${modelName(UNITS, 'atgm', lod)}.glb`, import.meta.url)), len = data.readUInt32LE(12);
     const json = JSON.parse(data.subarray(20, 20 + len).toString('utf8')), bin = 20 + len + 8;
     const points = (name) => {
