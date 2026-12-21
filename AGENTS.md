@@ -40,3 +40,4 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
     - no build step and no new dependencies; exceptions: a native Capacitor sign-in plugin in `app/package.json` (#181), and the PostgreSQL client `pg` (#333);
     - the server keeps its data in PostgreSQL only, never in files (#333);
     - use individual agents (builder and reviewer), not workflows.
+    - FigCraft is always leading for design (#344): a change to how a screen looks, what it holds or what a tap does is made in the design first (`art/brand-v2`, built with `node art/brand-v2/build.mjs`; the screen's picture in `art/brand-v2/screens/` and its note on the wiki's screens page), and only then in the game. The game never runs ahead of the design.

@@ -33,8 +33,8 @@ function field(enemies = [], viper = { x: 100, z: 100 }, on = { level, nav }) {
 const run = (m, s, until = () => false) => { for (let i = 0; i < Math.round(s / SIM_DT); i++) { stepMatch(m); if (until()) return true; } return false; };
 const shots = (m, id) => m.events.filter((e) => e.type === 'shot' && e.id === id);
 
-test('the Viper is a wheeled-extension unit (#295) with its own missile row and the numbers of the design page', () => {
-  assert.equal(KINDS.atgm.buyAt, 'extWheeled'); assert.equal(KINDS.atgm.needLevel, undefined); assert.equal(KINDS.atgm.armour, 'light');
+test('the Viper is a tracked-extension unit (#327) with its own missile row and the numbers of the design page', () => {
+  assert.equal(KINDS.atgm.buyAt, 'extTracked'); assert.equal(KINDS.atgm.needLevel, undefined); assert.equal(KINDS.atgm.armour, 'light');
   assert.ok(isAmbush('atgm') && !UNIT_KINDS.filter((k) => k !== 'atgm').some(isAmbush));
   const r = RULES.atgm;
   assert.deepEqual([RULES.cost.atgm, RULES.buildTime.atgm, r.hp, r.speedFactor, RULES.vision.atgm, r.range, r.damage, r.reload, r.shellSpeed, r.setupTime, r.hiddenStealth, r.revealTime],
@@ -165,8 +165,10 @@ test('the computer buys two Vipers after it has seen two Bisons, sends each once
   viperSaw(s, [{ id: 1, kind: 'heavy', x: 0, z: 0 }, { id: 1, kind: 'heavy', x: 5, z: 0 }]);
   assert.equal(viperBuy(s, m, 0, 1e7), null, 'one Bison seen twice is one');
   viperSaw(s, [{ id: 2, kind: 'heavy', x: 0, z: 0 }]);
-  assert.equal(viperBuy(s, m, 0, 1e7), null, 'no wheeled extension yet');
+  assert.equal(viperBuy(s, m, 0, 1e7), null, 'no extension yet');
   giveBuilding(m, 0, 'extWheeled', 40, 170);
+  assert.equal(viperBuy(s, m, 0, 1e7), null, 'the wheeled extension does not make it (#327)');
+  giveBuilding(m, 0, 'extTracked', 40, 190);
   assert.equal(m.tanks[0].path, null, 'the extension stands clear of the Viper');
   assert.deepEqual(viperBuy(s, m, 0, 1e7), { type: 'buy', kind: 'atgm', why: 'viper' });
   assert.equal(viperBuy(s, m, 0, RULES.cost.atgm - 1), null, 'not the money');

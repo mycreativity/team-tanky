@@ -84,7 +84,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Who makes what',
-    text: `Buy the wheeled extension from the HQ menu for wheeled units: Hare, Jackal, Beetle, Viper and the Scorpion; the tracked extension for tracked ones: Lynx, Bison, Heron and Rhino. Turrets and Plants are placed near the HQ from the same menu. Tap an extension to buy units.`,
+    text: `Buy the wheeled extension from the HQ menu for wheeled units: Hare, Jackal, Beetle and the Scorpion; the tracked extension for tracked ones: Lynx, Viper, Bison, Heron and Rhino. Turrets and Plants are placed near the HQ from the same menu. Tap an extension to buy units.`,
     art: svg(`${BASE_ART(24, 40, 'htp-you')}${BASE_ART(60, 40, 'htp-you')}${BASE_ART(96, 40, 'htp-you')}`),
   },
   {

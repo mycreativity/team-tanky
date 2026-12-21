@@ -79,8 +79,8 @@ test('an extension is bought from the HQ: one of each a side, it rises by itself
 
 test('the kinds are sold at their extension, the Dragonfly at the Airbase; no building levels', () => {
   const at = (kind) => KINDS[kind].buyAt;
-  for (const k of ['light', 'buggy', 'mortar', 'artillery', 'atgm']) assert.equal(at(k), 'extWheeled', k);
-  for (const k of ['heavy', 'lynx', 'howitzer', 'breaker']) assert.equal(at(k), 'extTracked', k);
+  for (const k of ['light', 'buggy', 'mortar', 'artillery']) assert.equal(at(k), 'extWheeled', k);
+  for (const k of ['heavy', 'lynx', 'howitzer', 'breaker', 'atgm']) assert.equal(at(k), 'extTracked', k);
   assert.equal(at('dragonfly'), 'airbase');
   for (const k of Object.keys(KINDS)) assert.equal(KINDS[k].needLevel, undefined, `${k}: no needLevel`);
   assert.equal(RULES.artillery.rackVolley, undefined, 'no Rocket rack');
@@ -90,7 +90,9 @@ test('the kinds are sold at their extension, the Dragonfly at the Airbase; no bu
 test('units are built at their own extension, each with its own queue, and drive out of its door', () => {
   const m = fresh();
   assert.equal(orderBuy(m, 0, 'light').reason, 'locked', 'nothing without the extension');
-  const w = buy(m, 0, 'extWheeled'), t = buy(m, 0, 'extTracked');
+  const w = buy(m, 0, 'extWheeled');
+  assert.equal(orderBuy(m, 0, 'atgm').reason, 'locked', 'the wheeled extension makes no Viper (#327)');
+  const t = buy(m, 0, 'extTracked');
   assert.ok(orderBuy(m, 0, 'light').ok);
   assert.ok(orderBuy(m, 0, 'heavy').ok);
   assert.deepEqual(w.build.queue, ['light']);
