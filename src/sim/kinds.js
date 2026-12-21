@@ -83,7 +83,7 @@ export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 /** True for the Kestrel (issue #263): it carries drones (uav.js). */
 export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).
-// It follows the price in the battle (light up to 80K, medium up to 200K, heavy from 250K) and is not the armour class: the Scorpion has light
+// It follows the price in the battle (light up to 80K, medium up to 200K, heavy from 220K, the Bison since #170) and is not the armour class: the Scorpion has light
 // armour and is heavy here. A new kind gets a row
 // in LEVEL_OF (tests/loadout.test.js checks every kind has one). Set on the rows below the table, as KINDS[kind].level.
 export const LEVELS = ['light', 'medium', 'heavy'];
