@@ -91,10 +91,10 @@
 .parts-number { font-weight: var(--weight-label); font-size: 20px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .profile-plate { width: 349px; height: 92px; text-align: left; } /* J03b (#342) */
 .profile-plate .plate-face { justify-content: flex-start; gap: 12px; padding: 6px 14px 18px 12px; }
-.profile-words { gap: 3px; }
+.profile-words { gap: 3px; align-self: flex-start; margin-top: 1px; } /* name, rank line, then the bar and its line (absolute below) */
 .profile-bar { position: absolute; left: 76px; bottom: 36px; width: 238px; height: 6px; box-sizing: border-box; border: 1px solid var(--j-bar-line); background: var(--j-tile-edge); border-radius: 3px; overflow: hidden; }
 .profile-bar i { display: block; height: 100%; background: var(--accent); }
-.profile-next { position: absolute; left: 76px; bottom: 16px; font-weight: 400; font-size: 12px; line-height: 1; color: var(--j-dim); white-space: nowrap; }
+.profile-next { position: absolute; left: 76px; bottom: 20px; font-weight: 400; font-size: 12px; line-height: 1; color: var(--j-dim); white-space: nowrap; }
 .profile-face { width: 52px; height: 50px; overflow: hidden; border: 2px solid var(--j-tile-foot); border-radius: var(--radius-xs); background: var(--j-tile-foot); }
 .profile-face img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.2; transform-origin: 50% 25%; }
 .profile-words { flex: 1; min-width: 0; display: grid; gap: 4px; }
