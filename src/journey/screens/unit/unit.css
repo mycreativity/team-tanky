@@ -1,17 +1,18 @@
 /* The unit page (J04e to J04l, S3; #277). Sizes are those of art/brand-v2/screens/J04e.jpg at 844 x 390 (the picture is 2 x). The panel and
    the buttons stay inside the safe edges (S3); the turn layer and the hint follow the turntable, which the stage keeps where the picture has it. */
-.unit { --un-r: max(4px, calc(8px - var(--safe-r))); --un-l: max(2px, calc(6px - var(--safe-l))); --un-b: max(0px, calc(2px - var(--safe-b))); --un-island: max(0px, var(--island-r) - 20px); --un-w: calc(232px + var(--un-island)); --un-main: calc(62px - min(4px, var(--safe-b))); --un-gap: calc(6px - min(2px, var(--safe-b))); }
+/* #347: the side panel is the Your look panel (ui.css .j-side, J05a): --side-w wide, the buttons beside it measure from it (J04e: 8 px between) */
+.unit { --un-r: max(4px, calc(8px - var(--safe-r))); --un-l: max(2px, calc(6px - var(--safe-l))); --un-b: max(0px, calc(8px - var(--safe-b))); --un-w: var(--side-w); --un-beside: calc(var(--side-w) + 16px); }
 .unit .j-safe { pointer-events: none; } /* the free middle belongs to the turn layer under it */
 .unit .j-safe > * { position: absolute; pointer-events: auto; }
-.un-turn { position: absolute; left: 0; top: 0; right: calc(var(--safe-r) + var(--un-r) + var(--un-w)); bottom: calc(var(--safe-b) + var(--un-main) + 8px); cursor: grab; }
+.un-turn { position: absolute; left: 0; top: 0; right: calc(var(--safe-r) + var(--un-beside)); bottom: calc(var(--safe-b) + 64px); cursor: grab; }
 .un-turn:active { cursor: grabbing; }
 .un-back { top: 6px; left: var(--un-l); }
-.un-parts { top: 3px; right: max(5px, calc(9px - var(--safe-r))); }
+.un-parts { top: 3px; right: var(--un-beside); } /* J04e: x 410 */
 .un-parts .parts-plate { min-width: 130px; height: 51px; }
 .un-parts .parts-plate .plate-face { padding-right: 34px; }
 
 /* J04l: how far it still is, between the back button and the parts */
-.un-short { --cut: 8px; --line: 1.5px; --fill: var(--j-tile-foot); --edge: var(--accent); top: 12px; right: calc(max(5px, 9px - var(--safe-r)) + 140px); width: 249px; height: 34px; margin: 0; display: grid; place-items: center; padding: 0 12px; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; white-space: nowrap; }
+.un-short { --cut: 8px; --line: 1.5px; --fill: var(--j-tile-foot); --edge: var(--accent); top: 58px; right: var(--un-beside); width: 250px; height: 33px; margin: 0; display: grid; place-items: center; padding: 0 12px; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; white-space: nowrap; }
 .un-short { position: absolute; isolation: isolate; }
 .un-short::before, .un-short::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; --o: var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) 0; }
 .un-short::before { clip-path: polygon(var(--o)); background: var(--edge); }
@@ -26,59 +27,53 @@
 @media (prefers-reduced-motion: reduce) { .un-drop.is-on { animation: un-fade 900ms ease-in forwards; } }
 @keyframes un-fade { 0% { opacity: 1; } 100% { opacity: 0; } }
 
-/* the panel */
-.un-panel { right: var(--un-r); top: calc(58px - min(4px, var(--safe-b))); bottom: calc(var(--un-b) + var(--un-main) + var(--un-gap)); width: var(--un-w); display: flex; flex-direction: column; padding: 8px calc(12px + var(--un-island)) 0 14px; }
-.un-head { display: flex; align-items: center; gap: 8px; height: 32px; }
-.un-name { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 31px; line-height: 1; letter-spacing: 0.01em; text-transform: uppercase; white-space: nowrap; }
+/* the panel: tabs first, then the name (20 px class, "In loadout" at its right), level and role, the content from y 110, the building line at the foot */
+.un-panel { padding: 10px calc(12px + var(--side-island)) 0 12px; }
+.un-head { display: flex; align-items: center; gap: 8px; height: 24px; margin-top: 8px; }
+.un-name { margin: 0; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 22px; line-height: 1; letter-spacing: 0.01em; text-transform: uppercase; white-space: nowrap; }
 .un-badge, .un-draft { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
-.un-badge { color: var(--j-good); margin-right: 10px; }
+.un-badge { color: var(--j-good); }
 .un-draft { color: var(--j-dim); }
 .un-badge + .un-draft { margin-left: 0; }
 .un-badge[hidden], .un-draft[hidden] { display: none; }
-.un-kind { margin: -1px 0 0; display: flex; align-items: center; gap: 6px; height: 14px; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+.un-kind { margin: 0; display: flex; align-items: center; gap: 6px; height: 18px; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
 .un-kind .j-level { height: 10px; }
-
-/* the tabs: 24 px drawn, 44 px to tap */
-.un-tabs { margin: -3px 0 -6px; gap: 2px; }
-.un-tabs .tab { position: relative; z-index: 0; min-width: 0; height: 44px; background: none; clip-path: none; font-size: 12px; letter-spacing: 0.07em; }
-.un-tabs .tab::before { content: ""; position: absolute; inset: 10px 0; z-index: -1; clip-path: polygon(var(--o)); background: var(--j-tile); }
-.un-tabs .tab[aria-selected="true"] { background: none; color: var(--j-ink); }
-.un-tabs .tab[aria-selected="true"]::before { background: var(--on-glass); }
 
 .un-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 
-/* Numbers: five bars against the best unit */
+/* Numbers: five bars against the best unit; rows 24 apart, the bar from x 78 to 200 of the panel, the value right in 70 px */
 .un-rows { margin: 0; display: grid; gap: 0; }
 /* A long value (the Mantis's "none on the ground", #246) keeps its one line: the bar gives way, down to nothing; the value column is as
    wide as its words. #283: journey_check measures every unit's page, tests/journey_unit.test.js keeps every value short enough for it. */
-.un-row { display: grid; grid-template-columns: 56px minmax(0, 78px) max-content; column-gap: 6px; align-items: center; height: 17px; }
+.un-row { display: grid; grid-template-columns: 66px minmax(0, 128px) max-content; align-items: center; height: 24px; }
 .un-row dt { color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.07em; text-transform: uppercase; }
 .un-row dd { margin: 0; }
-.un-bar { position: relative; height: 4px; background: var(--j-tile-line); }
+.un-row .un-bar { position: relative; height: 4px; margin-right: 6px; background: var(--j-tile-line); }
 .un-bar i { position: absolute; inset: 0 auto 0 0; width: calc(var(--bar) * 100%); background: var(--on-glass); }
-.un-value { text-align: right; font-weight: var(--weight-label); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.un-points { margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--j-panel-line); list-style: none; display: grid; gap: 4px; }
-.un-points li { position: relative; padding-left: 16px; font-size: 12px; line-height: 13px; font-weight: 400; }
-.un-points li::before { position: absolute; left: 1px; top: 0; font-weight: var(--weight-display); font-size: 14px; line-height: 13px; }
-/* Set tighter when the words would run out of the panel (unit.js fit()): smaller rows and lines, never cut. */
-.un-body.is-tight .un-row { height: 15px; }
-.un-body.is-tight .un-points { margin-top: 4px; padding-top: 4px; gap: 2px; }
-.un-body.is-tight :is(.un-points li, .un-field p) { font-size: 12px; line-height: 12px; }
+.un-value { min-width: 70px; text-align: right; font-weight: var(--weight-label); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.un-points { margin: 12px 0 0; padding: 8px 0 0; border-top: 1px solid var(--j-panel-line); list-style: none; display: grid; gap: 8px; }
+.un-points li { position: relative; padding-left: 18px; font-size: 12px; line-height: 17px; font-weight: 400; }
+.un-points li::before { position: absolute; left: 1px; top: 0; font-weight: var(--weight-display); font-size: 14px; line-height: 17px; }
+/* Set tighter only when the words would still run out of the panel (unit.js fit()): smaller rows and lines, never cut. */
+.un-body.is-tight .un-row { height: 20px; }
+.un-body.is-tight .un-points { margin-top: 6px; padding-top: 4px; gap: 3px; }
+.un-body.is-tight :is(.un-points li, .un-field p) { line-height: 14px; }
+.un-body.is-tight .un-field { margin-top: 4px; }
 .un-points .is-plus::before { content: "+"; color: var(--j-good); }
 .un-points .is-minus::before { content: "\2212"; color: var(--alert); }
-.un-building { flex: none; margin: auto 0 7px; padding-top: 3px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.un-none { margin: 10px 0 0; color: var(--j-dim); font-size: 12px; line-height: 14px; }
+.un-building { flex: none; margin: auto 0 0; padding-bottom: 10px; color: var(--j-dim); font-weight: var(--weight-label); font-size: 12px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.un-none { margin: 10px 0 0; color: var(--j-dim); font-size: 12px; line-height: 17px; }
 
-/* In the field: how to use it, good with, watch out */
-.un-field { margin-top: 2px; }
-.un-field:first-child { margin-top: 3px; }
-.un-field h2 { margin: 0; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; line-height: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+/* In the field: how to use it, good with, watch out; 12 px on 17, 10 px between the sections */
+.un-field { margin-top: 10px; }
+.un-field:first-child { margin-top: 4px; }
+.un-field h2 { margin: 0; color: var(--accent); font-weight: var(--weight-label); font-size: 12px; line-height: 17px; letter-spacing: 0.08em; text-transform: uppercase; }
 .un-field-watch h2 { color: var(--j-watch); }
-.un-field p { margin: 0; font-size: 12px; line-height: 14px; font-weight: 400; }
+.un-field p { margin: 0; font-size: 12px; line-height: 17px; font-weight: 400; }
 
 /* the main button */
-.un-main { right: var(--un-r); bottom: var(--un-b); width: var(--un-w); height: var(--un-main); }
-.un-main .plate { width: 100%; --plate-h: var(--un-main); }
+.un-main { right: var(--un-beside); bottom: var(--un-b); width: 208px; height: 56px; }
+.un-main .plate { width: 100%; --plate-h: 56px; }
 .un-main .plate-face { padding: 0 18px; gap: 10px; }
 .un-main .plate-label { font-size: 25px; letter-spacing: 0.03em; }
 .un-main .is-add .plate-label { font-size: 23px; letter-spacing: 0.02em; }
@@ -88,12 +83,13 @@
 .un-main .plate-note { text-align: center; font-family: var(--font-body); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
 .un-plate.is-locked .plate-face { color: var(--on-glass); }
 
-/* previous and next, through the lift */
-.un-walk { left: max(1px, calc(12px - var(--safe-l))); right: calc(var(--un-r) + var(--un-w) + 12px); bottom: max(4px, calc(8px - var(--safe-b))); height: 52px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
-.un-step { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.un-step-next { justify-content: flex-end; }
-.un-near { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 17px; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
-.un-count { font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.02em; text-shadow: var(--j-words-steel); white-space: nowrap; }
+/* previous and next, through the lift: 192 wide, the names above the buttons, "6 of 11" between them (J04e) */
+.un-walk { left: max(1px, calc(12px - var(--safe-l))); bottom: var(--un-b); width: 192px; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "pn . nn" "pb c nb"; align-items: center; row-gap: 2px; }
+.un-step { display: contents; }
+.un-step-prev .un-near { grid-area: pn; } .un-step-prev button { grid-area: pb; }
+.un-step-next .un-near { grid-area: nn; } .un-step-next button { grid-area: nb; }
+.un-count { grid-area: c; justify-self: center; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.02em; text-shadow: var(--j-words-steel); white-space: nowrap; }
+.un-near { width: max-content; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 17px; line-height: 20px; letter-spacing: 0.02em; text-transform: uppercase; text-shadow: var(--j-words-steel); }
 
 /* the hint on the turntable's front rim: "drag to turn", the angle while turning (J04g) */
 .un-hint { position: absolute; left: 35.4%; top: 77.2%; translate: -50% -50%; margin: 0; display: flex; align-items: center; gap: 12px; pointer-events: none; font-weight: var(--weight-label); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; text-shadow: var(--j-words-steel); }
@@ -108,5 +104,5 @@
 /* J04j (debug/unit_texts.js): every unit's words on one sheet, each card as wide as the panel */
 .unit-texts { overflow: auto; padding: 10px 14px; background: var(--glass-solid); }
 .ut-title { margin: 0 0 8px; font-family: var(--font-display); font-weight: var(--weight-display); font-size: 22px; line-height: 1; text-transform: uppercase; }
-.ut-grid { display: grid; grid-template-columns: repeat(auto-fill, 232px); gap: 8px; }
+.ut-grid { display: grid; grid-template-columns: repeat(auto-fill, 288px); gap: 8px; }
 .ut-card { padding: 8px 12px 10px 14px; }

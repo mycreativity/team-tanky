@@ -52,7 +52,7 @@ export default {
     const tabEl = tabBar({ items: TABS, selected: local.tab, label: 'About the unit', onChange: (id) => go({ tab: id }) });
     tabEl.classList.add('un-tabs');
     const body = h('div', { class: 'un-body' });
-    const box = panel({ tone: 'glass', class: 'un-panel' }, h('header', { class: 'un-head' }, name, badge, draft), kindLine, tabEl, body);
+    const box = panel({ tone: 'glass', class: 'j-side un-panel' }, tabEl, h('header', { class: 'un-head' }, name, badge, draft), kindLine, body);
     const main = h('div', { class: 'un-main' });
     const prevName = h('span', { class: 'un-near' }), nextName = h('span', { class: 'un-near' }), counter = h('span', { class: 'un-count' });
     const hint = h('p', { class: 'un-hint', 'aria-hidden': 'true' });
@@ -147,7 +147,7 @@ export default {
         h('p', { class: 'un-building' }, v.building),
       ];
     }
-    const field = (v) => v.field.map((f) => h('section', { class: `un-field un-field-${f.id}` }, h('h2', {}, f.title), h('p', {}, f.text)));
+    const field = (v) => [...v.field.map((f) => h('section', { class: `un-field un-field-${f.id}` }, h('h2', {}, f.title), h('p', {}, f.text))), v.building && h('p', { class: 'un-building' }, v.building)]; // J04f: the building line is at the foot of this tab too (#347)
 
     function mainOf(v) {
       const b = v.button;
