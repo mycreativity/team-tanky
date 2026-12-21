@@ -5,6 +5,7 @@
 // In the address, for tests: &screen=J03a a made-up state (debug/states.js), without a server; &insets=T,R,B,L the unsafe edges in px;
 // &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.tankyJourney.
 
+import { screen as trackScreen, event as trackEvent } from '../platform/analytics.js';
 import { createStore, followLink } from './store.js';
 import { followRules } from './rules.js';
 import { createLink } from './link.js';
@@ -184,6 +185,7 @@ async function boot() {
     store.on((s) => s.conn, (conn) => { if (conn === 'online') opening.step('server'); });
     if (store.get().conn === 'online') opening.step('server');
   }
+  let difficulty, lastRoute; // #332: the computer's difficulty of the last Fight the AI; the last screen sent
   const router = createRouter({
     history, onPop: (fn) => addEventListener('popstate', (e) => fn(e.state)), view: createView({ root, store, stage }),
     async load(route) {
@@ -192,10 +194,25 @@ async function boot() {
       if (module.css) await style(module.css);
       return module;
     },
-    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
+    context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (o) => { difficulty = o?.vs === 'computer' ? o.difficulty : undefined; trip?.search(o); }, retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  // #332: battle-start when a battle runs, battle-end with its result; each id once (a welcome brings them back after a reconnect)
+  const counted = new Map();
+  store.on((s) => (s.battle?.phase === 'running' ? s.battle : null), (b) => {
+    if (!b || counted.has(b.id)) return;
+    const mode = b.vs === 'computer' ? 'ai' : 'online';
+    counted.set(b.id, mode);
+    trackEvent('battle-start', { mode, level: b.level, ...(mode === 'ai' && { difficulty: difficulty ?? 'normal' }) });
+  });
+  store.on((s) => s.results, (rs) => {
+    for (const r of rs) {
+      if (!counted.has(r.id) || counted.get(r.id) === 'ended') continue;
+      trackEvent('battle-end', { mode: counted.get(r.id), result: r.reason === 'left' && r.outcome === 'loss' ? 'left' : r.outcome, duration: r.seconds });
+      counted.set(r.id, 'ended');
+    }
+  });
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });
 
