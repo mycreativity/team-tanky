@@ -118,7 +118,7 @@ test('two ranks in one battle, and Commander: the units are given once, for good
   const s = await store(t);
   s.set((p) => { p.rp = 340; });
   const two = s.save(end('win'), 'person', { ...PROGRESS.rewards, win: 1000 });
-  assert.deepEqual([two.ranks, two.stickers, two.camos], [[3, 4], ['wolf'], ['snow', 'swamp']]);
+  assert.deepEqual([two.ranks, two.stickers, two.camos], [[3, 4], ['binoculars', 'wolf'], ['snow', 'swamp']]);
   s.set((p) => { p.rp = 1990; p.news.loadout = false; });
   const cmd = s.save(end('win'));
   assert.deepEqual([cmd.ranks, cmd.units], [[5], ['artillery', 'breaker']]); // the Rhino comes at Commander too (#180)
