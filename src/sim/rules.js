@@ -94,8 +94,8 @@ export const RULES = {
   // `splash` m round where it lands (`splashShare` of the damage at the centre). It fires while driving at `moveFire` of its hit chance (at top speed);
   // a shell at a building never misses. Each shot shows it to the enemy for `revealTime` s. Measured on tools/blender/kit/tracked_units.py UNITS.howitzer:
   // the muzzle with the turret ahead and the gun level, the body radius half the hull's length (the barrel reaches 6.8 m ahead when locked).
-  // #170: damage 45 (was 60), so with HE x 1.5 on heavy armour a Bison is not gone in two shells. #345: hp 160 (was 200, the spec's 160) and its
-  // own row damageTable.howitzer (light x 0.5, heavy x 0.4), so it loses in the open as its spec says; on buildings it is as before.
+  // #170: damage 45 (was 60), so with HE's x 1.5 on heavy armour (its row then) a Bison was not gone in two shells. #345: hp 160 (was 200, the
+  // spec's 160) and its own row damageTable.howitzer (light x 0.5, heavy x 0.4), so it loses in the open as its spec says; on buildings as before.
   howitzer: { hp: 160, speedFactor: 0.75, range: 95, minRange: 30, damage: 45, reload: 5, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Rhino (issue #180): a heavy breaker. A short, fat demolition gun (kinds.js weapon 'demo': damageTable.demo, x 2.5 on buildings), `splash` 2 m at
   // 0.3 of the damage; slow (0.75: 5.3 m/s on grass), 600 health. Measured on tracked_units.py UNITS.breaker: the muzzle with
@@ -156,7 +156,7 @@ export const RULES = {
   heightBonusMax: 0.3, // the range bonus at most
   splashFriendly: 0, // share of splash damage own units take (0: no friendly fire). The default: each kind's own splashFriendly wins (#164)
   // The damage table (issue #164, part of #159): a hit or a splash of weapon type w (kinds.js weapon, STRUCTURE_WEAPON) on armour class a
-  // (kinds.js armour; every building 'building') does damage x damageTable[w][a]. The values are #170's (wiki Research-2026-12-12-unit-balance):
+  // (kinds.js armour; every building 'building') does damage x damageTable[w][a]. The values are #170's and #345's (wiki Research-2026-12-12-unit-balance):
   // the MG and the autocannon shred light armour and barely hurt heavy, AP is weak on light and strong on heavy, HE is strong on heavy and buildings.
   damageTable: {
     mg: { light: 1.5, medium: 1, heavy: 0.25, building: 0.25 },
@@ -212,6 +212,7 @@ export const RULES = {
     plant: { hp: 500, cost: 100000, buildTime: 9, ruinHeight: 5.3 },
     airbase: { hp: 600, cost: 150000, buildTime: 9 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
     // #170: the Badger's damage 10 (was 14): its AP does x 1.25 on medium armour, so a Lynx that starts inside its reach can still get out.
+  // #345: it fires its own row, damageTable.turret (AP, but x 0.55 on light armour: four Badgers beat the same money of Hares).
     gunTurret: { hp: 350, cost: 150000, buildTime: 9, range: 45, damage: 10, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
     rocketTurret: { hp: 300, cost: 200000, buildTime: 11, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
   },
