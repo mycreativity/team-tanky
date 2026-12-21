@@ -77,6 +77,8 @@ export function tap(state, local, id) {
   return { look: { [what]: id }, inspect: null };
 }
 
-/** The stickers whose pictures the stage should have ready (the flag changes in the same frame as the tank): the player's own. */
-export const stickersToPreload = (player) => (player?.stickers ?? []).filter((id) => STICKERS.some((s) => s.id === id));
+/** The most pictures loaded ahead: with 100 insignia (#330) a veteran's own would be 100 requests at once. The rest loads on a tap. */
+export const PRELOAD_MAX = 12;
+/** The stickers whose pictures the stage should have ready (the flag changes in the same frame as the tank): the one worn, then the player's own. */
+export const stickersToPreload = (player) => [...new Set([player?.sticker, ...(player?.stickers ?? [])])].filter((id) => STICKERS.some((s) => s.id === id)).slice(0, PRELOAD_MAX);
 

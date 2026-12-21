@@ -600,6 +600,7 @@ vec3 lookShaped(vec3 p) {
     n = wHash(c + 9.0) < 0.2 ? 0.2 : d < 0.2 ? 0.6 : d < 0.32 ? 0.9 : 0.2;
     cut = vec2(0.5, 0.8);
   }
+  w = max(w, 1e-4); // smoothstep with equal edges is undefined: some phones give NaN
   vec3 c = mix(uLook0, uLook1, smoothstep(cut.x - w, cut.x + w, n));
   return mix(c, uLook2, smoothstep(cut.y - w, cut.y + w, n));
 }

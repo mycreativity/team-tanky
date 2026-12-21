@@ -71,4 +71,6 @@ test('a card for every unit of the loadout, the one on the turntable chosen (#32
 test('the stage preloads only the own, known stickers', () => {
   assert.deepEqual(stickersToPreload({ stickers: ['wolf', 'nope'] }), ['wolf']);
   assert.deepEqual(stickersToPreload(null), []);
+  const veteran = stickersToPreload({ sticker: 'dragon', stickers: STICKERS.map((s) => s.id) });
+  assert.deepEqual([veteran.length, veteran[0]], [12, 'dragon'], 'a veteran: the worn one first, never all 100');
 });

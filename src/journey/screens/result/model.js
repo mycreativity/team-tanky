@@ -186,12 +186,15 @@ export function looksView(r) {
   const found = deedLooks(r?.rewards);
   const deeds = [...new Set(found.map(({ look }) => { const [k] = Object.keys(look.get); return DEED[k]?.(look.get[k]) ?? ''; }).filter(Boolean))].slice(-3);
   const one = found.length === 1 ? found[0] : null;
+  const own = found.filter((x) => x.what === 'sticker'), camos = found.filter((x) => x.what === 'camo');
+  const c = Math.max(Math.min(camos.length, LOOKS_SHOWN / 2), LOOKS_SHOWN - own.length); // too many: the last earned of both kinds, not the first insignia only
+  const shown = found.length <= LOOKS_SHOWN ? found : [...own.slice(-(LOOKS_SHOWN - c) || own.length), ...camos.slice(-c || camos.length)];
   return {
     code: 'J10d',
-    kicker: deeds.join(' \u00b7 '),
+    kicker: deeds.join(' \u00b7 ') || 'New in the hangar',
     title: one ? `A new ${one.what === 'sticker' ? 'insignia' : one.what}` : 'New looks',
     text: `${one ? 'It is' : 'They are'} yours now. Others see ${one ? 'it' : 'them'} on the loading screen and in the battle.`,
-    looks: found.slice(0, LOOKS_SHOWN).map(({ what, look }) => ({ what, id: look.id, name: look.name, src: lookFile(look) })),
+    looks: shown.map(({ what, look }) => ({ what, id: look.id, name: look.name, src: lookFile(look) })),
     more: Math.max(0, found.length - LOOKS_SHOWN),
   };
 }
