@@ -398,8 +398,8 @@ export function emitBreakerShot(fx, x, y, z, dx, dz, floor, rand) {
  * the flame at its head `head` and `n` trail puffs on the path from `prev` (tracerAt of last frame) to it, over ground `floor`.
  * A Beetle's mortar round (`sh.lob`, issue #143) is no rocket: nothing. Returns the particles born.
  */
-export function emitRocketTrail(fx, sh, head, prev, n, floor, rand) {
-  if (!(sh.arc > 0) || sh.lob) return 0;
+export function emitRocketTrail(fx, sh, head, prev, n, floor, rand, missile = false) {
+  if (!(sh.arc > 0 || missile) || sh.lob) return 0; // `missile`: a Viper's, which has no arc near its minRange (issue #341)
   const l = Math.hypot(head.dx, head.dy, head.dz) || 1, bx = -head.dx / l, by = -head.dy / l, bz = -head.dz / l;
   spawn(fx, 'flash', head.hx + bx * 0.3, head.hy + by * 0.3, head.hz + bz * 0.3, bx, by, bz, floor, rand, 0.35); // the flame
   for (let i = 0; i < n; i++) {

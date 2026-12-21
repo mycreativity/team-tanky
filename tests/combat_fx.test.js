@@ -455,6 +455,9 @@ test('#143 rocketTrail: a lob shell sheds no trail and no exhaust flame; a rocke
   assert.ok(emitRocketTrail(rocket, rocketShell, head, prev, 4, 0, rand) > 0);
   assert.equal(lanePuffs(rocket, 'matte', 'trail'), 4);
   assert.equal(lanePuffs(rocket, 'glow', 'flash'), 1);
+  const flat = createFx(), straight = { ...rocketShell, arc: 0 };
+  assert.equal(emitRocketTrail(flat, straight, head, prev, 4, 0, rand), 0, 'no arc, no mark: nothing');
+  assert.ok(emitRocketTrail(flat, straight, head, prev, 4, 0, rand, true) > 0, '#341: a Viper missile at arc 0 still has its trail');
 });
 
 const shotEvent = (id, extra = {}) => ({ type: 'shot', id, shell: 9, x: 10, y: 3, z: 20, to: { x: 50, y: 0, z: 20 }, flight: 2, arc: 0, ...extra });

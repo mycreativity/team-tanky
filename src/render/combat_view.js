@@ -65,7 +65,7 @@ import {
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke, DAMAGE,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
-import { shotOf } from '../sim/kinds.js';
+import { isAmbush, shotOf } from '../sim/kinds.js';
 
 export const TRACER_MAX = 64; // shells drawn at once (#138: 20 tanks a side)
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
@@ -383,7 +383,7 @@ export function createCombatView(stage, level, opts = {}) {
   const bigShells = new Map(); // shell id -> 'howitzer' | 'breaker' | false (#179, #180): from shells in flight and shot events; their hits and misses carry no kind
   const markBig = (id, shooter) => {
     const shot = shotOf(kindOf(shooter));
-    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : false); // false: an ordinary shell, asked once
+    bigShells.set(id, shot === 'howitzer' || shot === 'breaker' ? shot : isAmbush(kindOf(shooter)) ? 'missile' : false); // 'missile': a Viper's (#341: a rocket trail even at arc 0); false: an ordinary shell, asked once
     if (bigShells.size > 256) bigShells.delete(bigShells.keys().next().value);
   };
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
@@ -447,10 +447,11 @@ export function createCombatView(stage, level, opts = {}) {
     if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let k = 0; k < shells.length; k++) {
       const sh = shells[k];
-      if (!(sh.arc > 0) || sh.lob || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
+      const missile = bigShells.get(sh.id) === 'missile'; // a Viper's missile near minRange flies straight (arc 0) and still has its trail (#341)
+      if (!(sh.arc > 0 || missile) || sh.lob || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
       if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(seg.hx, seg.hy, seg.hz), 6))) continue; // off screen: no smoke
       tracerAt(sh, now - dt, 1, prev, tipOf(sh)); // where the head was last frame: the puffs fill the path between
-      emitRocketTrail(fx, sh, seg, prev, n, groundAt(seg.hx, seg.hz), Math.random);
+      emitRocketTrail(fx, sh, seg, prev, n, groundAt(seg.hx, seg.hz), Math.random, missile);
     }
   }
 

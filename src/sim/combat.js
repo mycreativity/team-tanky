@@ -735,7 +735,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
     to = { x, y: g < WATER_LEVEL ? 0 : g, z }; // in the water (as land() counts it): on its surface
   }
   const flat = Math.hypot(to.x - from.x, to.z - from.z), ramp = rule === RULES[shooter.kind] && hasArcRamp(shooter.kind) && rule.range > (rule.minRange ?? 0) // a Viper's own missile (issue #341)
-    ? Math.min(1, Math.max(0, (flat - (rule.minRange ?? 0)) / (rule.range - (rule.minRange ?? 0)))) : 1; // 0 at minRange, 1 at range
+    ? Math.min(1, Math.max(0, (Math.hypot(target.x - shooter.x, target.z - shooter.z) - (rule.minRange ?? 0)) / (rule.range - (rule.minRange ?? 0)))) : 1; // 0 at minRange, 1 at range: the shooter's centre to the target, as the range check measures
   const arc = (rule.arc ?? 0) * flat * ramp; // metres the flight peaks above the straight line (Hornet rockets)
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
   const lob = isIndirect(shooter.kind) && rule === RULES[shooter.kind]; // a Beetle's shell (not the HQ launcher's, whose rule is its own)
@@ -891,7 +891,8 @@ export function matchBusy(match) {
 /** matchBusy: whether `a` would fire at `b`, `d` metres off, where both stand (an indirect shooter: beyond minRange, the side's vision now). */
 function reaches(match, a, b, d) {
   if (d > effectiveRange(match, a, b)) return false;
-  return isIndirect(a.kind) ? d >= (RULES[a.kind].minRange ?? 0) && sideSees(match, a, b) : seesNow(match, a, b);
+  if (d < (RULES[a.kind].minRange ?? 0)) return false; // inside its minRange it holds its fire (every kind that has one, issue #341)
+  return isIndirect(a.kind) ? sideSees(match, a, b) : seesNow(match, a, b);
 }
 
 /**

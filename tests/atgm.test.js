@@ -279,21 +279,41 @@ test('#341 it holds its fire at a target inside minRange, by itself and on an or
 });
 
 test('#341 the missile flies straight at minRange and peaks at arc x distance at full range, a share of that between', () => {
-  const r = RULES.atgm, apexAt = (d) => {
+  const r = RULES.atgm, mid = (r.minRange + r.range) / 2;
+  const fire = (d) => { // the missile of a set-up Viper at a Bison exactly d m from its centre (a miss lands off the target, so only the arc is checked, never its end)
     const { m, v } = field([{ kind: 'heavy', x: 100 + d, z: 100 }]);
     m.tanks[1].reload = 1e9;
     let sh = null;
     run(m, r.setupTime + 3, () => (sh = m.shells.find((k) => k.shooter === v.id) ?? null) !== null);
-    return sh && { arc: sh.arc, d: Math.hypot(sh.to.x - sh.from.x, sh.to.z - sh.from.z) };
+    return sh && { arc: sh.arc, flat: Math.hypot(sh.to.x - sh.from.x, sh.to.z - sh.from.z) };
   };
-  const a = apexAt(r.minRange + 0.5), mid = apexAt((r.minRange + r.range) / 2), far = apexAt(r.range - 0.5);
-  assert.ok(a && mid && far, 'a missile at each distance');
-  const share = (s) => (s.d - r.minRange) / (r.range - r.minRange);
-  assert.ok(a.arc < 0.02 * a.d, `almost straight at minRange: ${a.arc}`);
-  assert.ok(Math.abs(mid.arc - r.arc * mid.d * share(mid)) < 1e-9 && Math.abs(share(mid) - 0.5) < 0.05, `halfway: ${mid.arc}`);
-  assert.ok(Math.abs(far.arc - r.arc * far.d * share(far)) < 1e-9 && far.arc > 0.9 * r.arc * far.d, `at full range: ${far.arc} of ${r.arc * far.d}`);
-  assert.ok(a.arc < mid.arc && mid.arc < far.arc);
-  assert.ok(far.arc > 5 && far.arc < 6, `about 5.6 m high at 70 m: ${far.arc}`);
+  const exact = fire(r.minRange), quarter = fire(r.minRange + (r.range - r.minRange) / 4), half = fire(mid), full = fire(r.range);
+  for (const s of [exact, quarter, half, full]) assert.ok(s, 'a missile at each distance');
+  assert.equal(exact.arc, 0, 'a target at exactly minRange: straight');
+  assert.ok(Math.abs(quarter.arc - r.arc * quarter.flat * 0.25) < 1e-9, `a quarter of the way: ${quarter.arc}`);
+  assert.ok(Math.abs(half.arc - r.arc * half.flat * 0.5) < 1e-9, `halfway: ${half.arc}`);
+  assert.ok(Math.abs(full.arc - r.arc * full.flat) < 1e-9, `at exactly range: arc x distance: ${full.arc}`);
+  assert.ok(full.arc > 5 && full.arc < 6, `about 5.6 m high at 70 m: ${full.arc}`);
+});
+
+test('#341 matchBusy: a set-up Viper with an enemy inside minRange is not busy, one beyond it is', () => {
+  const inside = field([{ kind: 'airdefence', x: 100 + RULES.atgm.minRange - 3, z: 100 }]), beyond = field([{ kind: 'airdefence', x: 100 + RULES.atgm.minRange + 3, z: 100 }]);
+  for (const f of [inside, beyond]) { f.v.deploy = 2; f.v.unfold = 1; } // the enemy has no gun: only the Viper's own reach counts
+  assert.equal(matchBusy(inside.m), false);
+  assert.equal(matchBusy(beyond.m), true);
+});
+
+test('#341 a published rules diff: atgm.minRange at or above range is refused, a valid minRange and dodge apply', async () => {
+  const { checkDiff, applyDiff } = await import('../src/sim/rules_diff.js');
+  const defaults = structuredClone(RULES);
+  assert.ok(checkDiff({ atgm: { minRange: 70 } }, defaults).problems.length > 0, 'minRange = range');
+  assert.ok(checkDiff({ atgm: { minRange: 90 } }, defaults).problems.length > 0, 'minRange > range');
+  assert.ok(checkDiff({ atgm: { range: 10 } }, defaults).problems.length > 0, 'range lowered under minRange');
+  const ok = checkDiff({ atgm: { minRange: 20, dodge: 0.5 } }, defaults);
+  assert.deepEqual(ok.problems, []);
+  const copy = structuredClone(defaults);
+  assert.equal(applyDiff(copy, defaults, ok.diff), 2);
+  assert.deepEqual([copy.atgm.minRange, copy.atgm.dodge], [20, 0.5]);
 });
 
 test('#341 a Hare at top speed is hit far less often than a standing one; other weapons keep movingDodge', () => {
