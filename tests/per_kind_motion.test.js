@@ -102,7 +102,7 @@ test('damageReload: a kind with its own value reloads differently; without one i
 
 test('the new numbers are in a published rules diff: valid values apply, bad ones are refused', () => {
   const defaults = JSON.parse(JSON.stringify(RULES)), rules = JSON.parse(JSON.stringify(RULES));
-  const diff = { buggy: { accel: 9, turnRate: 3, damageSlow: 0.1, damageReload: 0.5 }, heavy: { accel: 2 } };
+  const diff = { buggy: { accel: 9, turnRate: 3.5, damageSlow: 0.1, damageReload: 0.5 }, heavy: { accel: 2 } };
   assert.deepEqual(validateDiff(diff, defaults), { diff });
   assert.equal(applyDiff(rules, defaults, diff), 5);
   assert.equal(rules.buggy.accel, 9);
