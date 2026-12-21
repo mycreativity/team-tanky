@@ -1,2 +1,3 @@
-# The Viper's launcher head (#262), far: the node turret (pivot (-2.75, 0, 1.4)): the centre block and the sight in one.
-p2_block = box(1.36, 1.0, 0.2, at=(-2.38, 0, 1.65)) | mat("p2_army", color=(0.27, 0.33, 0.23))
+# The renewed Viper's launcher foot (#326), far: the node turret, pivot the arm's tip at (-2.1, 0, 0.8), drawn folded. It rides on the tip, tilts
+# with the box (atgm_pose.js TILT) and turns about Z through the full circle to aim; the box is the node gun.
+p5_foot = box(0.46, 0.46, 0.11, at=(-2.06, 0, 0.855)) | mat("p5_steel", color=(0.28, 0.29, 0.30))

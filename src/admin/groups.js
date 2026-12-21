@@ -106,7 +106,7 @@ const ATGM = {
   hiddenStealth: `Set up, an enemy sees the ${U.atgm} only within this share of its own vision (0.4: a Hare at 34 m, a Bison at 22 m). Lower: a better ambush; 1: no hiding.`,
   revealTime: `Seconds the enemy sees the ${U.atgm} after each missile, wherever it stands. Higher: easier to answer; 0: it stays hidden.`,
   stealth: `Factor on the enemy's vision for the ${U.atgm} while it drives or sets up (set up: hiddenStealth). 1: seen as any unit.`,
-  muzzleHeight: 'Metres above the ground where its missile leaves: the tubes on the raised arm.',
+  muzzleHeight: 'Metres above the ground where its missile leaves: the front of the raised launcher box.',
   crater: 'Radius in metres of the crater a missed missile digs. Looks only.',
 };
 

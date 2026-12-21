@@ -7,7 +7,7 @@
 //   ... <id> --crowd 50     speed (a unit): that many of it in view
 // <id> is the folder of the model (heavy, turret_gun). The HQ stands where the level puts it, so it is not for this tool.
 // The sheet: view widths 50, 130 and 200 m (43, 112 and 172 m from the camera: the near, medium and far model of a model
-// with an lod3), on grass and on sand. In the upper row <id> of the west side, of the east side and, for a unit, its wreck;
+// with an lod3), on grass and on sand. In the upper row <id> of the west side, of the east side and, for a unit, a third set up (one that unfolds; there are no wrecks since #294);
 // in the lower row the units of --beside, to compare the outlines with. A building has its ruin in place of the wreck, and 70 m in
 // place of 50 m, so that all three fit.
 // Writes PNGs (default shots/sheets/) and prints per picture the draw calls and triangles of the whole view.
@@ -44,13 +44,15 @@ async function stage({ kind, unit, beside, crowd, level, x, z }) {
   const t = window.tanky, s = t.sandbox;
   const { STRUCTURES, footprint } = await import('/src/sim/structures.js');
   const { RULES } = await import('/src/sim/rules.js');
+  let ready = null;
   const row = (kinds, dx, gap) => kinds.forEach((k, i) => s.spawn(0, k, x + dx, z + (i - (kinds.length - 1) / 2) * gap, 2.4)); // +x is up the screen, +z to the right
   if (crowd) {
     for (let i = 0; i < crowd; i += 10) row(Array(Math.min(10, crowd - i)).fill(kind), (i / 10 - (Math.ceil(crowd / 10) - 1) / 2) * 9, 10);
   } else if (unit) {
     s.spawn(0, kind, x + 4, z - 10, 2.4);
     s.spawn(1, kind, x + 4, z, 2.4);
-    s.match.wrecks.push({ id: 8000, side: 0, kind, x: x + 4, z: z + 10, heading: 2.4, turret: 2.4 });
+    s.spawn(0, kind, x + 4, z + 10, 2.4);
+    ready = s.match.tanks.at(-1); // the third is set up, when the kind unfolds
   } else {
     for (const [i, side] of [0, 1, 0].entries()) { // the third is the ruin
       const ruin = i === 2, b = { id: 9000 + i, side, kind, ...footprint(t.level, kind, x + 8, z + (i - 1) * 20), hp: ruin ? 0 : RULES.structure[kind].hp, built: 1, level: 1, upgrade: 0, ruin, seen: [true, true], hitAt: null };
@@ -61,7 +63,7 @@ async function stage({ kind, unit, beside, crowd, level, x, z }) {
     }
   }
   if (!crowd) row(beside, unit ? -8 : -12, 10);
-  const held = s.match.tanks.map((u) => [u, { x: u.x, z: u.z, heading: 2.4, turret: 2.4, speed: 0, path: null, dest: null, target: null, chase: null, reload: 1e6 }]);
+  const held = s.match.tanks.map((u) => [u, { x: u.x, z: u.z, heading: 2.4, turret: 2.4, speed: 0, path: null, dest: null, target: null, chase: null, reload: 1e6, ...('unfold' in u ? { deploy: u === ready ? 2 : 0, unfold: u === ready ? 1 : 0 } : {}) }]);
   const hold = () => held.forEach(([u, at]) => Object.assign(u, at)); // nobody drives off, aims or fires
   hold();
   setInterval(hold, 10);

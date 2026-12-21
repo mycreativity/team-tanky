@@ -1,21 +1,22 @@
-"""The Viper (unit id atgm, #262): the missile tank hunter, from its Sculta parts to the game's files.
+"""The Viper (unit id atgm, #262; the unmanned tracked shape of #326): the missile tank hunter, from its Sculta parts to the game's files.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/atgm.py -- \\
         [--no-render] [--save-blend shots/blend/atgm/NN-<step>.blend]
 
 A module of its own beside tanks.py (the pattern of airdefence.py): its launcher rides on an arm. Sculta makes the shapes, one file per node and
 per level, tools/sculta/units/atgm/lod<N>/atgm_<node>.sculta (lod2 and lod3: atgm_<node>_lod<N>), in the vehicle's frame as it drives (the
-launcher folded flat on the rear deck). This script adds _PART (from the material's name, p<_PART>_<tone>), the baked occlusion, the number and
+launcher box flush in the deck). This script adds _PART (from the material's name, p<_PART>_<tone>), the baked occlusion, the number and
 logo plates, the camouflage and paint mask with their UVs, the node tree and the export. Files as every unit's (model_files.py):
 assets/models/units/atgm/atgm_lod1.glb (near), _lod2.glb (medium) and _lod3.glb (far) with one 512 px mask, and assets/ui/units/atgm.png.
 The hub model (lod0) is a follow-up of its own.
 
 Nodes (NODES: name -> parent, pivot). How they move: src/render/atgm_pose.js, whose numbers are the twins of those here.
-    hull                the car
-      arm               about Y at its hinge behind the cab: 0 lying back along the deck, ARM_UP standing up
-      turret            the launcher head, pivot the arm's tip (the knuckle) folded. Not a child of the arm: it turns back on the knuckle by the
-                        arm's angle, so it stays level; the pose moves it along the arm's arc and turns it about Z to aim
-        gun             the four tubes, fixed in the launcher; muzzle: the middle of their mouths
+    hull                the unmanned carrier, with the recess in its deck
+      arm               about Y at its hinge in the recess: 0 lying back under the box, ARM_UP standing up
+      turret            the launcher's foot, pivot the arm's tip (the knuckle) folded. Not a child of the arm: the pose moves it along the arm's arc,
+                        tilts it by TILT (the missile end up) and turns it about Z, all the way round, to aim
+        gun             the launcher box, fixed on the foot; muzzle: the middle of its missile end
+      radar             a small panel, flat in its bed on the front deck; it stands up by RADAR_UP about Y and turns about Z while the Viper is set up
 """
 
 import math
@@ -41,33 +42,54 @@ LIMITS = {"atgm": (4000, 1600)}  # triangles: lod1, lod2 (#262); lod3: model_fil
 # ---- the nodes ----
 NODES = {  # name -> (parent, pivot in the vehicle's frame, folded)
     "hull": (None, (0.0, 0.0, 0.0)),
-    "arm": ("hull", (-0.85, 0.0, 1.4)),
-    "turret": ("hull", (-2.75, 0.0, 1.4)),
-    "gun": ("turret", (-2.75, 0.0, 1.4)),
+    "arm": ("hull", (-1.2, 0.0, 0.8)),
+    "turret": ("hull", (-2.1, 0.0, 0.8)),
+    "gun": ("turret", (-2.1, 0.0, 0.8)),
+    "radar": ("hull", (1.5, 0.5, 1.17)),
 }
-MUZZLE = (-1.52, 0.0, 1.48)
+MUZZLE = (0.78, 0.0, 1.135)
 
 # ---- the pose (twins of src/render/atgm_pose.js; tests/atgm_pose.test.js keeps them equal) ----
-ARM_UP = math.radians(84)
-HINGE = (-0.85, 1.4)  # x, z of the arm's hinge
-KNUCKLE = (-2.75, 1.4)  # x, z of the arm's tip, folded: the launcher's pivot
-STEPS = {"arm": (0.0, 0.85), "aim": (0.85, 1.0)}
+ARM_UP = math.radians(65)
+TILT = math.radians(35)  # the raised box: its missile end up
+HINGE = (-1.2, 0.8)  # x, z of the arm's hinge
+KNUCKLE = (-2.1, 0.8)  # x, z of the arm's tip, folded: the launcher's pivot
+RADAR_UP = math.radians(72)  # from lying on the sloping deck to standing
+STEPS = {"arm": (0.0, 0.85), "aim": (0.85, 1.0), "radar": (0.1, 0.7)}
 
-WHEELS = [(x, 0.46, 0.46) for x in (1.42, -1.42)]  # x, height, radius
+GEAR_DX = -0.33  # the Lynx's running gear under this hull: moved back this far (m)
 
 
-def wheel_shader(c):
-    """A tyre with dust on its lower half round an olive rim: what lies within 0.6 of the radius and slopes in or out."""
-    x, z, r = min(WHEELS, key=lambda w: abs(w[0] - c.p.x))
-    d, dust = math.hypot(c.p.x - x, c.p.z - z) / r, 0.45 * (1.0 - kit.smooth(0.1, 0.7, c.p.z))
-    flat = abs(c.fn.y)
-    tone = hexc("#6d7159") if d < 0.6 and (flat < 0.93 or d < 0.3) else hexc("#34322f")
-    return mul3(kit.lerp3(tone, tanks.TRACK_MUD, dust), kit.lerp(0.5, 1.06, kit.smooth(0.08, 0.6, c.ao)))
+def lynx_gear(geo, lod):
+    """Add the Lynx's tracks, wheels and suspension arms at level `lod` (owner, #326: one chassis under both)."""
+    src = tanks.lynx_hull(tanks.SPECS["tank_lynx"], lod == 3, mid=lod == 2)
+    keep = [i for i, f in enumerate(src.f) if int(round(src.part[f[0]])) == tanks.P_TRACK]
+    move, moved, ids = Vector((GEAR_DX, 0.0, 0.0)), {}, {}
+
+    def shifted(shader):  # its shaders know the wheels by their place on the Lynx
+        def shade(c):
+            c.p = c.p - move
+            try:
+                return shader(c)
+            finally:
+                c.p = c.p + move
+        return shade
+    for i in keep:
+        for k in src.f[i]:
+            if k not in ids:
+                ids[k] = geo.vert(src.v[k] + move, tanks.P_TRACK)
+        sh = src.shader[i]
+        geo.f.append(tuple(ids[k] for k in src.f[i]))
+        geo.shader.append(moved.setdefault(id(sh), shifted(sh)))
+        geo.nmode.append(src.nmode[i])
+        geo.cid.append(src.cid[i])
+        geo.uv += src.uv[3 * i:3 * i + 3]
+        geo.uv2 += src.uv2[3 * i:3 * i + 3]
 
 
 TONES = {
     "army": paint(grime=0.22), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.15), "tube": metal(hexc("#8a8c70"), 0.5), "fit": paint(tone=tanks.NEUTRAL, grime=0.1),
-    "wheel": wheel_shader, "deck": paint(tone=mul3(tanks.NEUTRAL, 1.06), grime=0.1, ao_lo=0.72), "steel": metal(tanks.METAL),
+    "radar": metal(hexc("#8d9186"), 0.5), "steel2": metal(hexc("#3b3f3c"), 0.6), "deck": paint(tone=mul3(tanks.NEUTRAL, 1.06), grime=0.1, ao_lo=0.72), "steel": metal(tanks.METAL),
     "dark": metal(hexc("#1f2122"), 0.7), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP), "rearlamp": glow(tanks.REAR_LAMP),
     "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
 }
@@ -128,11 +150,11 @@ def cull(geo, node, reach=0.4):
 
 
 def plates(geos, lod):
-    """The two-digit number on both sides of the body under the doors, the side's logo on the cab's roof."""
+    """The two-digit number on both skirts, the side's logo on the front deck."""
     sh = TONES["army"]
     for s in (1, -1):
-        tanks.number_plate(geos["hull"], (0.3, s * 0.823, 0.79), (0, s, 0), 0.22, 0, sh)
-    tanks.logo_plate(geos["hull"], (0.36, 0.24, 1.802), (0, 0, 1), 0.4, 0, TONES["army2"], right=(0, -1, 0))
+        tanks.number_plate(geos["hull"], (0.85, s * 1.353, 0.83), (0, s, 0), 0.22, 0, sh)
+    tanks.logo_plate(geos["hull"], (1.88, 0.0, 1.063), (0.3162, 0, 0.9487), 0.4, 0, TONES["army"], right=(0, -1, 0))
 
 
 # ---------------------------------------------------------------------------
@@ -176,84 +198,50 @@ def _marks(p, n, part, texel):
     x, y, z = p.x, p.y, p.z
     w = max(0.018, 1.05 * texel)
     b = max(0.018, 0.8 * texel)
-    side, top, front = abs(n.y) > 0.6, n.z > 0.7, n.x > 0.6
-    if part == 0 and z > 1.18 and -0.7 < x < 1.12:  # the cab: doors, roof seams, the window frames' rims
-        if side and z < 1.74:
-            if _rect(x, z, -0.5, 0.42, 1.14, 1.68, w) or abs(x - 0.42) < w / 2 and z < 1.7:
-                return LINE_G
-            if _rect(x, z, -0.16, 0.42, 1.36, 1.6, w):  # the window's frame
-                return EDGE_G
-            if abs(x - 0.28) < 0.07 and abs(z - 1.29) < 0.022:  # the handle
-                return SLAT_G
-            if _row(x, z, -0.44, 0.36, 7, 1.18, b):
-                return BOLT_G
-        elif top and z > 1.76:
-            if _rect(x, y, -0.5, 0.66, -0.64, 0.64, w) or _row(x, y, -0.45, 0.6, 8, 0.6, b) or _row(x, y, -0.45, 0.6, 8, -0.6, b):
-                return LINE_G
-        elif front and z > 1.2:  # round the windscreen
-            if abs(y) < w / 2 or _rect(y, z, -0.66, 0.66, 1.26, 1.66, w):
-                return EDGE_G
-        elif n.x < -0.6:
-            if _rect(y, z, -0.38, 0.38, 1.4, 1.7, w):
-                return EDGE_G
-        return NONE_G
-    if part == 0 and x > 0.98 and z > 0.9:  # the bonnet: its panel, hinges, a stencil
-        if top or n.z > 0.5:
-            if _rect(x, y, 1.08, 1.94, -0.66, 0.66, w) or abs(y) < w / 2 and x < 1.94:
-                return LINE_G
-            if _row(y, x, -0.6, 0.6, 2, 1.1, 2.2 * b):
-                return BOLT_G
-            if _stencil(y if True else -y, x, -0.3, 1.5, 0.08, (3, 2)) and y < 0.3:
-                return PALE_G
-        return NONE_G
-    if part == 0 and x > 2.15 and front:  # the nose: the painted grille between the lamps, its frame
-        if abs(y) < 0.4 and 0.66 < z < 0.98:
-            if _rect(y, z, -0.4, 0.4, 0.66, 0.98, w):
-                return LINE_G
-            return SLAT_G if ((z - 0.66) / 0.06) % 1.0 < 0.5 else NONE_G
-        return NONE_G
-    if part == 0 and z < 1.12:  # the body's sides and rear: panel seams, a rear door, a stencil
-        if side:
-            if abs(z - 0.93) < w / 2 or (abs(x + 0.68) < w / 2 and z > 0.62):
-                return LINE_G
-            if _row(x, z, -2.15, -0.8, 6, 1.02, b) or _row(x, z, -0.6, 0.85, 7, 1.02, b):
-                return BOLT_G
-            if _stencil(x if y < 0 else -x, z, -1.95 if y < 0 else 1.3, 0.68, 0.08, (2, 4)):
-                return PALE_G
-        elif n.x < -0.6:
-            if _rect(y, z, -0.5, 0.5, 0.48, 1.06, w):
-                return LINE_G
-            if abs(y + 0.3) < 0.05 and abs(z - 0.8) < 0.02:
-                return SLAT_G
-        return NONE_G
-    if part == 0 and top and z < 1.2 and x < -0.6:  # the rear deck: tread plate
-        return _tread(x, y, texel)
-    if part == 2:  # the launcher: the centre block's lid, bolts, the sight's hood
-        if top and z > 1.7:
-            if _rect(x, y, -3.0, -2.26, -0.44, 0.44, w) or abs(x - 2.63 * -1) < w / 2:
-                return LINE_G
-            if _row(x, y, -2.98, -2.3, 6, 0.4, b) or _row(x, y, -2.98, -2.3, 6, -0.4, b):
-                return BOLT_G
-            if -2.2 < x < -1.7 and _rect(x, y, -2.16, -1.74, -0.18, 0.18, w):
-                return LINE_G
-        if side and x > -2.2 and abs(z - 1.64) < 0.02 and abs(x + 1.95) < 0.16:
-            return SLAT_G
-        if abs(n.x) > 0.6 and abs(abs(y) - 1.07) < 0.4 and z > 1.42:
-            if abs(z - 1.49) < w / 2:
-                return LINE_G
-        return NONE_G
-    if part == 7:  # the tubes: a seam ring near each end, a pale stencil and a line along the top
-        for c in (-3.22, -1.68, -2.45):
-            if abs(x - c) < w / 2:
-                return LINE_G
-        c = min((-1.36, -0.78, 0.78, 1.36), key=lambda q: abs(y - q))
-        if z > 1.66 and abs(y - c) < 0.15:
-            if _stencil(x, y - c, -3.1, -0.04, 0.08, (2, 3)):
-                return PALE_G
-            if abs(x + 1.84) < 0.03:
-                return PALE_G
-        if abs(n.y) > 0.75 and z > 1.4 and _stencil(x if y < 0 else -x, z, -3.1 if y < 0 else 2.0, 1.52, 0.1, (4, 2)):
+    side, top = abs(n.y) > 0.9, n.z > 0.7
+    if part == 0 and side and abs(y) > 1.3:  # the skirts: panel seams, bolts, a stencil
+        if any(abs(x - c) < w / 2 for c in (-1.62, -0.74, 0.14, 1.12)) or abs(z - 0.62) < w / 2 and -2.3 < x < 2.1:
+            return LINE_G
+        if _row(x, z, -2.2, 0.5, 12, 1.1, b):
+            return BOLT_G
+        if _stencil(x if y < 0 else -x, z, -2.2 if y < 0 else 1.75, 0.7, 0.08, (2, 3)):
             return PALE_G
+        return NONE_G
+    if part == 0 and top and x > 0.9 and abs(y) < 0.98:  # the front deck: the engine's lid, a service panel under the sensor head
+        if _rect(x, y, 0.93, 1.62, 0.13, 0.87, w) or _rect(x, y, 1.45, 2.24, -0.94, 0.94, w):
+            return LINE_G
+        if _row(x, y, 1.52, 2.18, 6, 0.87, b) or _row(x, y, 1.52, 2.18, 6, -0.87, b):
+            return BOLT_G
+        if _stencil(-y, x, 0.3, 1.74, 0.08, (3, 2)):
+            return PALE_G
+        return NONE_G
+    if part == 0 and top and x < 0.9 and z > 1.3:  # the strips beside the recess, its rim
+        if abs(abs(y) - 0.76) < w / 2 and -2.44 < x < 0.86 or abs(x - 0.84) < w / 2 and abs(y) < 0.76:
+            return EDGE_G
+        if _row(x, y, -2.0, 0.7, 9, 0.88, b) or _row(x, y, -2.0, 0.7, 9, -0.88, b):
+            return BOLT_G
+        return NONE_G
+    if part == 0 and n.x < -0.9 and x < -2.4:  # the rear: a service door
+        if _rect(y, z, -0.5, 0.5, 0.58, 1.12, w):
+            return LINE_G
+        if abs(y - 0.3) < 0.05 and abs(z - 0.85) < 0.02:
+            return SLAT_G
+        return NONE_G
+    if part == 2:  # the launcher box: a lid over each missile pair, bolts, a stencil and a pale line at the missile end
+        if top:
+            if abs(x + 0.74) < w / 2 or abs(x - 0.6) < w / 2:
+                return LINE_G
+            if _row(x, abs(y), -1.45, 0.0, 6, 0.6, b):
+                return BOLT_G
+            if y < -0.1 and _stencil(x, y, -1.4, -0.4, 0.09, (2, 4)):
+                return PALE_G
+            if abs(x - 0.68) < 0.025:
+                return PALE_G
+        elif side:
+            if abs(z - 1.135) < w / 2 and x < -0.1 or abs(x + 0.74) < w / 2:
+                return LINE_G
+            if _stencil(x if y < 0 else -x, z, -0.6 if y < 0 else 0.1, 1.2, 0.09, (3, 2)):
+                return PALE_G
     return NONE_G
 
 
@@ -292,12 +280,15 @@ def build(lod):
     for node in NODES:
         g = Geo()
         place(g, node, lod)
+        if node == "hull":
+            lynx_gear(g, lod)
         cull(g, node)
         out[node] = g
     plates(out, lod)
     # occlusion per mover, so none leaves a dark print on another: the launcher and its tubes always stay together
     kit.finalize([out["hull"]], 0.0, 1.2)
     kit.finalize([out["arm"]], None, 0.5)
+    kit.finalize([out["radar"]], None, 0.5)
     kit.finalize([out["turret"], out["gun"]], None, 0.6)
     for g in out.values():
         tanks.unjitter(g, every=True)
@@ -378,14 +369,15 @@ def knuckle(unfold):
     return HINGE[0] + rx * math.cos(a) + rz * math.sin(a), HINGE[1] - rx * math.sin(a) + rz * math.cos(a)
 
 
-def pose(objs, unfold=0.0, yaw=0.0):
-    """Pose the objects (check images, renders; in the game atgm_pose.js): the arm up by `unfold` 0..1, the launcher riding on its tip, level,
-    turned `yaw` radians (left +) once the arm is up."""
+def pose(objs, unfold=0.0, yaw=0.0, spin=0.6):
+    """Pose the objects (check images, renders; in the game atgm_pose.js): the arm up by `unfold` 0..1, the launcher riding on its tip,
+    tilted by TILT as the arm rises, turned `yaw` radians (left +) once the arm is up; the radar up, turned `spin` radians."""
+    objs["radar"].rotation_euler = (0.0, RADAR_UP * _step(unfold, *STEPS["radar"]), spin * _step(unfold, *STEPS["aim"]))
     a = ARM_UP * _step(unfold, *STEPS["arm"])
     objs["arm"].rotation_euler = (0.0, a, 0.0)  # + about Y: the tip behind the hinge rises
     x, z = knuckle(unfold)
     objs["turret"].location = Vector((x, 0.0, z))
-    objs["turret"].rotation_euler = (0.0, 0.0, yaw * _step(unfold, *STEPS["aim"]))
+    objs["turret"].rotation_euler = (0.0, -TILT * _step(unfold, *STEPS["arm"]), yaw * _step(unfold, *STEPS["aim"]))
     bpy.context.view_layer.update()
 
 

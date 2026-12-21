@@ -1,3 +1,3 @@
-# The Viper's arm (#262), far: the node arm, two bars and the knuckle.
-p0_beams = [box(2.1, 0.14, 0.2, at=(-1.8, y, 1.4)) for y in [-0.38, 0.38]] | mat("p0_army2", color=(0.35, 0.39, 0.29))
-p5_knuckle = box(0.26, 0.86, 0.26, at=(-2.75, 0, 1.4)) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+# The renewed Viper's arm (#326), far: the node arm, in the vehicle's frame as it drives: lying back under the launcher box from its hinge at
+# (-1.2, 0, 0.8) to its tip at (-2.1, 0, 0.8). It turns about Y at the hinge (atgm_pose.js ARM_UP). Narrow at the tip, so the box turns all round on it.
+p5_beam = box(1.0, 0.5, 0.13, at=(-1.62, 0, 0.795)) | mat("p5_steel", color=(0.28, 0.29, 0.30))

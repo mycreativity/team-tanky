@@ -414,7 +414,7 @@ def body_box():
     return lo, hi
 
 
-ARM_UP, HINGE, KNUCKLE = math.radians(84), (-0.85, 1.4), (-2.75, 1.4)  # the Viper's (#262): twins of tools/blender/kit/atgm.py and src/render/atgm_pose.js
+ARM_UP, TILT, HINGE, KNUCKLE = math.radians(65), math.radians(35), (-1.2, 0.8), (-2.1, 0.8)  # the Viper's (#262): twins of tools/blender/kit/atgm.py and src/render/atgm_pose.js
 
 
 def _ease(k, a, b):
@@ -426,12 +426,14 @@ UAV_OPEN = math.radians(76)  # the Kestrel's (#263): twin of tools/blender/kit/u
 
 
 def set_pose(turret_deg, gun_deg):
-    if "arm" in objs:  # the Viper: the arm up by --unfold, the launcher level on its tip, turning only once the arm is up
+    if "arm" in objs:  # the Viper: the arm up by --unfold, the launcher box tilting on its tip, turning only once the arm is up
         a = ARM_UP * _ease(ARGS.unfold, 0.0, 0.85)
         rx, rz = KNUCKLE[0] - HINGE[0], KNUCKLE[1] - HINGE[1]
         objs["arm"].rotation_mode = "XYZ"; objs["arm"].rotation_euler = (0, a, 0)
         objs["turret"].location = (HINGE[0] + rx * math.cos(a) + rz * math.sin(a), 0, HINGE[1] - rx * math.sin(a) + rz * math.cos(a))
-        objs["turret"].rotation_mode = "XYZ"; objs["turret"].rotation_euler = (0, 0, math.radians(turret_deg) * _ease(ARGS.unfold, 0.85, 1.0))
+        objs["turret"].rotation_mode = "XYZ"; objs["turret"].rotation_euler = (0, -TILT * _ease(ARGS.unfold, 0.0, 0.85), math.radians(turret_deg) * _ease(ARGS.unfold, 0.85, 1.0))
+        if "radar" in objs:
+            objs["radar"].rotation_mode = "XYZ"; objs["radar"].rotation_euler = (0, math.radians(72) * _ease(ARGS.unfold, 0.1, 0.7), 0.6 * _ease(ARGS.unfold, 0.85, 1.0))
         return
     if "bank_l" in objs:  # the Kestrel: both banks out by --unfold (glTF import keeps the node axes: + about X lifts the left bank's top outward only negated)
         a = UAV_OPEN * min(1.0, max(0.0, ARGS.unfold))
