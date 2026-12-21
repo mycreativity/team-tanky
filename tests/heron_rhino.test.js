@@ -39,16 +39,18 @@ test('the Heron and the Rhino: the kinds and numbers of the spec', () => {
   assert.deepEqual([KINDS.breaker.buyAt, KINDS.breaker.needLevel, KINDS.breaker.max, levelOf('breaker')], ['extTracked', undefined, 2, 'heavy']);
   assert.equal(isIndirect('howitzer'), true);
   assert.equal(isIndirect('breaker'), false);
-  assert.deepEqual([weaponOf('howitzer'), weaponOf('breaker')], ['he', 'demo']);
+  assert.deepEqual([weaponOf('howitzer'), weaponOf('breaker')], ['howitzer', 'demo']); // #345: the Heron's own row (was 'he')
   assert.notEqual(KINDS.howitzer.code, KINDS.breaker.code);
   for (const k of Object.keys(KINDS)) if (k !== 'howitzer' && k !== 'breaker') assert.ok(![KINDS.howitzer.code, KINDS.breaker.code].includes(KINDS[k].code), `track code of ${k} reused`);
   const h = RULES.howitzer;
   assert.deepEqual([RULES.cost.howitzer, RULES.buildTime.howitzer, h.hp, h.range, h.minRange, h.damage, h.reload, h.splash, h.splashShare, RULES.vision.howitzer, h.turretRate, h.speedFactor, h.moveFire, h.revealTime],
-    [200000, 8, 200, 95, 30, 45, 5, 4, 0.5, 45, 0.6, 0.75, 0.5, 6]); // damage 60 -> 45 with #170 (the spec: HE does x 1.5 to heavy armour and buildings, "the shell then goes back to 45")
+    [200000, 8, 160, 95, 30, 45, 5, 4, 0.5, 45, 0.6, 0.75, 0.5, 6]); // damage 60 -> 45 with #170; hp 200 -> 160 with #345 (the spec's 160)
+  assert.deepEqual(RULES.damageTable.howitzer, { light: 0.5, medium: 1, heavy: 0.4, building: 1.5 }); // #345: it loses in the open, breaks buildings as HE
   const r = RULES.breaker;
   assert.deepEqual([RULES.cost.breaker, RULES.buildTime.breaker, r.hp, r.range, r.damage, r.reload, r.splash, r.splashShare, RULES.vision.breaker, r.speedFactor],
-    [300000, 13, 600, 28, 60, 3.5, 2, 0.3, 45, 0.75]);
-  assert.deepEqual(RULES.damageTable.demo, { light: 0.5, medium: 0.8, heavy: 1, building: 2.5 });
+    [300000, 13, 450, 28, 60, 3.5, 2, 0.3, 45, 0.75]); // hp 600 -> 450 with #345
+  assert.deepEqual([r.size, r.accuracyFalloff], [1.3, 0.8]); // #345: it loses to Hares, Jackals, Lynxes and Bisons without escort (tools/duel_matrix.mjs)
+  assert.deepEqual(RULES.damageTable.demo, { light: 0.25, medium: 0.8, heavy: 1, building: 2.5 }); // light 0.5 -> 0.25 with #345
   assert.ok(r.speedFactor < RULES.heavy.speedFactor && h.speedFactor < RULES.heavy.speedFactor, 'both slower than the Bison');
 });
 
@@ -109,10 +111,10 @@ test('a Heron shell at a building always hits, with the damage of the table', ()
   m.rng = () => 0.999; // a miss for any shot that draws
   fireShell(m, m.tanks[0], badger);
   run(m, 3);
-  assert.ok(hp0 - badger.hp >= RULES.howitzer.damage * damageFactor('he', 'building') - 1e-9, `${hp0 - badger.hp}`);
+  assert.ok(hp0 - badger.hp >= RULES.howitzer.damage * damageFactor('howitzer', 'building') - 1e-9, `${hp0 - badger.hp}`);
 });
 
-test('the Rhino breaks a Badger in three shells and an HQ in ten; it does half to a light unit', () => {
+test('the Rhino breaks a Badger in three shells and an HQ in ten; it does a quarter to a light unit (#345)', () => {
   const shellsToKill = (b) => {
     const m = setup({ tanks: [{ id: 1, side: 0, kind: 'breaker', x: 100, z: 140 }] });
     const s = b(m);
@@ -127,7 +129,7 @@ test('the Rhino breaks a Badger in three shells and an HQ in ten; it does half t
   const t = m.tanks[1], hp0 = t.hp;
   fireShell(m, m.tanks[0], t);
   run(m, 1);
-  assert.ok(Math.abs(hp0 - t.hp - RULES.breaker.damage * 0.5) < 1e-9, `${hp0 - t.hp}`);
+  assert.ok(Math.abs(hp0 - t.hp - RULES.breaker.damage * RULES.damageTable.demo.light) < 1e-9, `${hp0 - t.hp}`);
 });
 
 test('the Rhino cannot hit a flying unit; it fells pines', () => {

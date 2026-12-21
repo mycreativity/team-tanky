@@ -297,6 +297,8 @@ const BREAKER = {
 const WEAPON_TEXT = { mg: 'machine gun', auto: 'autocannon', ap: 'armour-piercing cannon', he: 'explosive shell or rocket', demo: 'demolition gun',
   missile: 'guided anti-tank missile', // the Viper (#262)
   drone: 'diving drone', // issue #263
+  howitzer: 'howitzer shell', // issue #345
+  turret: 'turret gun', // issue #345
 };
 const who = (pick) => UNIT_KINDS.filter(pick).map((k) => U[k]).join(', ');
 const shooters = (w) => [who((k) => KINDS[k].weapon === w), ...Object.entries(STRUCTURE_WEAPON).filter(([, x]) => x === w).map(([k]) => (k === 'hq' ? `the base ${H}` : structureName(k)))].filter(Boolean).join(', ');

@@ -14,7 +14,8 @@
 // noAir: true = its gun cannot hit a flying unit (air.js canHitAir; the Rhino, #180)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
-//        'he' (explosive) | 'demo' (the Rhino's demolition gun, #180) | null. A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
+//        'he' (explosive) | 'demo' (the Rhino's demolition gun, #180) | 'missile' (the Viper, #262) | 'drone' (the Kestrel, #263) |
+//        'howitzer' (the Heron's shell, #345) | 'turret' (the Badger's gun, #345, STRUCTURE_WEAPON) | null. A hit or splash takes damage x RULES.damageTable[weapon][armour] (issue #164, part of #159).
 export const KINDS = {
   light:   { class: 'vehicle', armour: 'medium', weapon: 'ap', gun: 'cannon', buyAt: 'extWheeled', code: 1, engine: 'light', shot: 'light' },
   heavy:   { class: 'vehicle', armour: 'heavy', weapon: 'ap', gun: 'cannon', buyAt: 'extTracked', code: 2, engine: 'heavy', shot: 'heavy', fells: true },
@@ -28,7 +29,7 @@ export const KINDS = {
   artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'extWheeled', code: 5, engine: 'heavy', shot: 'rocket', manual: true, deploys: true, max: 1 }, // owner, 9 December 2026: one per side
   // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked self-propelled howitzer from the tracked extension. `indirect` as the Beetle:
   // one heavy shell on a low arc at what its side sees, 30 to 95 m (RULES.howitzer), also while driving (RULES moveFire: half as often). At most two a side.
-  howitzer: { class: 'vehicle', armour: 'medium', weapon: 'he', gun: 'howitzer', buyAt: 'extTracked', code: 11, engine: 'heavy', shot: 'howitzer', indirect: true, max: 2 },
+  howitzer: { class: 'vehicle', armour: 'medium', weapon: 'howitzer', gun: 'howitzer', buyAt: 'extTracked', code: 11, engine: 'heavy', shot: 'howitzer', indirect: true, max: 2 },
   // The Rhino (issue #180): a heavy breaker from the tracked extension, for sale at once (issue #295: no level 2). Its `demo`
   // gun does RULES.damageTable.demo: much to buildings, little to light units; `noAir`: it cannot hit a flying unit (air.js canHitAir). It fells pines
   // as the Bison and pushes every wreck aside (RULES push). At most two a side.
@@ -53,11 +54,13 @@ export const KINDS = {
 export const STRUCTURE_SHOTS = { gunTurret: { shot: 'heavy', rate: 1.1 }, rocketTurret: { shot: 'rocket', rate: 1 } };
 /** The shot sound of a unit or structure kind ('light', 'heavy', 'mg'), undefined when it has none. */
 // The weapon type of the structure kinds that fire (issue #164): the gun turret "Badger" AP, the rocket turret "Hornet" and the HQ's launcher HE.
-export const STRUCTURE_WEAPON = { gunTurret: 'ap', rocketTurret: 'he', hq: 'he' };
+export const STRUCTURE_WEAPON = { gunTurret: 'turret', rocketTurret: 'he', hq: 'he' }; // #345: the Badger its own row ('turret'), AP but for light armour
 export const ARMOURS = ['light', 'medium', 'heavy', 'building']; // the columns of RULES.damageTable
 export const WEAPONS = ['mg', 'auto', 'ap', 'he', 'demo',
   'missile', // the Viper's guided missile (issue #262)
   'drone', // the Kestrel's diving drone (issue #263)
+  'howitzer', // the Heron's shell (issue #345): HE, but weaker against light and heavy armour
+  'turret', // the Badger's gun (issue #345): AP, but stronger against light armour
 ]; // its rows
 /** The weapon type of a unit or structure kind (null: none, e.g. an extension). */
 export const weaponOf = (kind) => KINDS[kind]?.weapon ?? STRUCTURE_WEAPON[kind] ?? null;

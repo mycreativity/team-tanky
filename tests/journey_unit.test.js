@@ -77,7 +77,7 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   assert.deepEqual(values('mortar'), ['70', '4 /s', '12\u201360 m', '25 km/h', '40 m']);
   assert.deepEqual(values('artillery'), ['90', '120 / 20 s', '25\u201390 m', '23 km/h', '30 m']);
   const bars = Object.fromEntries(numbersOf('heavy').map((r) => [r.id, r.bar]));
-  assert.equal(bars.health, Math.round((200 / 600) * 1000) / 1000, 'against the most health, the Rhino 600 (#180)');
+  assert.equal(bars.health, Math.round((200 / RULES.breaker.hp) * 1000) / 1000, 'against the most health, the Rhino\'s (#180; 450 since #345)');
   assert.equal(bars.damage, 1);
   assert.equal(bars.range, Math.round((55 / 95) * 1000) / 1000, 'against the best range but the Scorpion\'s, the Heron 95 m (#179); the Scorpion does not count');
   assert.equal(numbersOf('artillery')[2].bar, Math.round((90 / 95) * 1000) / 1000, 'the Scorpion\'s 90 m against the Heron\'s 95 m (#297)');

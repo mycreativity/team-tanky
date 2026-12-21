@@ -40,8 +40,9 @@ const SET = {
   buggy: [0.8, 0.6, 0.9, 0.75], heavy: [0.9, 0.4, 0.6, 1.2], lynx: [0.95, 0.3, 0.5, 0.9], mortar: [0.7, 0.3, 0, 1], light: [0.95, 0.5, 0.8, 1],
   artillery: [0.95, 0.5, 1, 1.2], howitzer: [0.95, 0.5, 0.5, 1], // the Heron hits half as often while driving (#179)
   atgm: [0.95, 0.15, 1, 1], // the Viper (#262): a guided missile loses little with distance
+  breaker: [0.95, 0.8, 1, 1.3], // the Rhino (#345): a big hull, and its short gun loses much over its range
 };
-test('every kind has the values of #170 (the Heron and the Viper their own, the rest as before)', () => {
+test('every kind has the values of #170 (the Heron, the Viper and the Rhino (#345) their own, the rest as before)', () => {
   for (const k of UNIT_KINDS) {
     if (KINDS[k].antiAir || KINDS[k].drones) { assert.equal(RULES[k].size, 1, k); continue; }
     assert.deepEqual([RULES[k].accuracy, RULES[k].accuracyFalloff, RULES[k].moveFire, RULES[k].size], SET[k] ?? [0.95, 0.5, 1, 1], k);

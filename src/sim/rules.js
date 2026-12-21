@@ -94,12 +94,16 @@ export const RULES = {
   // `splash` m round where it lands (`splashShare` of the damage at the centre). It fires while driving at `moveFire` of its hit chance (at top speed);
   // a shell at a building never misses. Each shot shows it to the enemy for `revealTime` s. Measured on tools/blender/kit/tracked_units.py UNITS.howitzer:
   // the muzzle with the turret ahead and the gun level, the body radius half the hull's length (the barrel reaches 6.8 m ahead when locked).
-  // #170: damage 45 (was 60), so with HE x 1.5 on heavy armour a Bison is not gone in two shells.
-  howitzer: { hp: 200, speedFactor: 0.75, range: 95, minRange: 30, damage: 45, reload: 5, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  // #170: damage 45 (was 60), so with HE x 1.5 on heavy armour a Bison is not gone in two shells. #345: hp 160 (was 200, the spec's 160) and its
+  // own row damageTable.howitzer (light x 0.5, heavy x 0.4), so it loses in the open as its spec says; on buildings it is as before.
+  howitzer: { hp: 160, speedFactor: 0.75, range: 95, minRange: 30, damage: 45, reload: 5, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Rhino (issue #180): a heavy breaker. A short, fat demolition gun (kinds.js weapon 'demo': damageTable.demo, x 2.5 on buildings), `splash` 2 m at
   // 0.3 of the damage; slow (0.75: 5.3 m/s on grass), 600 health. Measured on tracked_units.py UNITS.breaker: the muzzle with
   // the turret ahead; the body radius reaches the ram's edge (4.6 m ahead) and the rear (4.64 m), a little less so it still fits the Tank Works' lane.
-  breaker: { hp: 600, speedFactor: 0.75, range: 28, damage: 60, reload: 3.5, shellSpeed: 60, bodyRadius: 4.4, turretRate: 0.8, muzzleForward: 3.0, muzzleHeight: 2.68, crater: 1.6, uphillK: 2.2, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
+  // #345 (its spec: it loses to Hares, Jackals, Lynxes and Bisons without escort): hp 450 (was 600), size 1.3 (a big hull is easy to hit), its
+  // hit chance falls to 0.95 - 0.8 = 0.15 at the end of its range (accuracyFalloff 0.8, was 0.5; a shot at a building never misses), and
+  // damageTable.demo.light 0.25 (was 0.5). It still breaks four Badgers with two Rhinos (tools/duel_matrix.mjs --badger).
+  breaker: { hp: 450, speedFactor: 0.75, range: 28, damage: 60, reload: 3.5, shellSpeed: 60, bodyRadius: 4.4, turretRate: 0.8, muzzleForward: 3.0, muzzleHeight: 2.68, crater: 1.6, uphillK: 2.2, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.8, moveFire: 1, size: 1.3, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
   // The Mantis (issue #246; src/sim/airdefence.js): air defence, a truck with a trailer. No gun for the ground (range, damage, reload 0).
   // Deployed (deployTime s, folding foldTime s, deploy.js) it guards the ground within `radius` metres: a rocket of the Scorpion, a Hornet turret
   // or the HQ's launcher, or a Beetle's shell, that would land inside that circle is shot at while it is still in the air over the circle. It
@@ -160,8 +164,13 @@ export const RULES = {
     ap: { light: 0.4, medium: 1.25, heavy: 1.5, building: 1 },
     he: { light: 1, medium: 1, heavy: 1.5, building: 1.5 },
     missile: { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 }, // the Viper (issue #262): strong against heavy armour only; no other kind fires it
-    demo: { light: 0.5, medium: 0.8, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units
+    demo: { light: 0.25, medium: 0.8, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units (#345: light 0.25, was 0.5)
     drone: { light: 1, medium: 1, heavy: 0.4, building: 2 }, // the Kestrel's dive (issue #263): no other kind fires it
+    // #345 (wiki Research-2026-12-12-unit-balance, "Round 2 (#345)"): the Heron's shell (was `he`): HE on buildings, but a light unit and heavy
+    // armour take less, so at equal money it wins at most half of its fights against any kind (its spec) and no longer beats Beetles 93-100 %.
+    howitzer: { light: 0.5, medium: 1, heavy: 0.4, building: 1.5 },
+    // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
+    turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
   // A moving target is harder to hit (polish task 19): the hit chance is multiplied by
