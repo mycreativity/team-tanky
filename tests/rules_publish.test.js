@@ -1,9 +1,7 @@
-// Publishing balance rules (t39): validation at the trust boundary, the version history on disk,
+// Publishing balance rules (t39): validation at the trust boundary, the version history in the database,
 // the /admin/api/rules endpoint, new matches only, and the client's sync of the published diff.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +11,14 @@ import { validateDiff, numberPaths, migrateDiff } from '../src/sim/rules_diff.js
 import { LIMITS, limitError, describeLimit, isMoneyPath } from '../src/sim/rules_limits.js';
 import { createRulesStore, DEFAULTS, MAX_NOTE, MAX_VERSIONS, STALE_ADMIN } from '../server/rules_store.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
+import { createGameLog } from '../server/game_log.js';
 import { createRulesSync } from '../src/net/rules_sync.js';
 import { startServer } from '../server/main.js';
+import { testDb, testSchema } from './helpers/db.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN = 'secret-token-of-at-least-32-characters-long';
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rules-'));
 
 test('validateDiff keeps known finite numbers and rejects the rest', () => {
   assert.deepEqual(validateDiff({ light: { hp: 150 }, treeCover: 0.5 }, DEFAULTS).diff, { light: { hp: 150 }, treeCover: 0.5 });
@@ -34,35 +33,48 @@ test('validateDiff keeps known finite numbers and rejects the rest', () => {
   assert.equal(({}).hp, undefined); // nothing leaked into Object.prototype
 });
 
-test('the store keeps an append-only history on disk, written atomically', () => {
-  const dir = path.join(tmp(), 'nested', 'rules');
-  const s = createRulesStore({ dir });
+/** A store with `rows` [{id, note, moneyScale, diff}] in its table before it loads: {place, s, logs}. */
+async function stored(t, rows = []) {
+  const place = await testSchema(t), db = place.open(), logs = [];
+  for (const v of rows) await db.query("INSERT INTO published (kind, id, at, note, money_scale, diff) VALUES ('rules', $1, now(), $2, $3, $4)", [v.id, v.note ?? '', v.moneyScale ?? 1, JSON.stringify(v.diff)]);
+  const s = createRulesStore({ db, log: (m) => logs.push(m) });
+  assert.equal(await s.load(), true);
+  return { db, s, logs };
+}
+
+test('the store keeps an append-only history in the database, also from two servers at once; progress is apart', async (t) => {
+  const { db, s } = await stored(t);
   assert.equal(s.current(), null);
-  const a = s.publish({ light: { hp: 150 } }, '  first  ').version;
-  const b = s.publish({}, 'back to defaults').version;
+  const a = (await s.publish({ light: { hp: 150 } }, '  first  ')).version;
+  const b = (await s.publish({}, 'back to defaults')).version;
   assert.deepEqual([a.id, b.id, a.note], [1, 2, 'first']);
   assert.deepEqual(s.current().diff, {});
-  assert.ok(s.publish({ nope: 1 }).error);
+  assert.ok((await s.publish({ nope: 1 })).error);
   assert.equal(s.versions().length, 2);
-  assert.deepEqual(fs.readdirSync(dir), ['history.json']); // no temp file left
-  const again = createRulesStore({ dir }); // a restart loads it
+  const again = createRulesStore({ db }), other = createRulesStore({ db, kind: 'progress' }); // a restart loads it
+  await again.load(); await other.load();
   assert.deepEqual(again.versions(), s.versions());
-  assert.equal(again.publish({ treeCover: 0.5 }).version.id, 3);
-  assert.equal(createRulesStore({ dir }).publish({}, 'x'.repeat(MAX_NOTE * 3)).version.note.length, MAX_NOTE);
+  assert.deepEqual(other.versions(), []);
+  const ids = (await Promise.all([again.publish({ treeCover: 0.5 }), s.publish({}, 'x'.repeat(MAX_NOTE * 3))])).map((o) => o.version);
+  assert.deepEqual(ids.map((v) => v.id).sort(), [3, 4]);
+  assert.equal(ids[1].note.length, MAX_NOTE);
 });
 
-test('a corrupt history file starts empty without throwing; the oldest versions are dropped past the cap', () => {
-  const dir = tmp();
-  fs.writeFileSync(path.join(dir, 'history.json'), '{broken');
-  const logs = [];
-  const s = createRulesStore({ dir, log: (m) => logs.push(m) });
+test('without the database: no publish and no crash; the oldest versions are dropped past the cap', async (t) => {
+  const place = await testSchema(t), db = place.open(), logs = [];
+  await db.close();
+  const s = createRulesStore({ db, log: (m) => logs.push(m) });
+  assert.equal(await s.load(), false);
+  s.close();
   assert.equal(s.current(), null);
-  assert.equal(logs.length, 1);
-  assert.deepEqual(fs.readdirSync(dir).map((f) => f.replace(/corrupt-.*/, 'corrupt-')), ['history.json.corrupt-']); // renamed, not overwritten
+  assert.match((await s.publish({})).error, /could not save/);
   const mem = createRulesStore();
-  for (let i = 0; i < MAX_VERSIONS + 3; i++) mem.publish({}, '');
+  for (let i = 0; i < MAX_VERSIONS + 3; i++) await mem.publish({}, '');
   assert.equal(mem.versions().length, MAX_VERSIONS);
   assert.equal(mem.current().id, MAX_VERSIONS + 3);
+  const kept = await stored(t, [{ id: 1, diff: {}, moneyScale: MONEY_SCALE }, { id: MAX_VERSIONS, diff: {}, moneyScale: MONEY_SCALE }]);
+  await kept.s.publish({});
+  assert.deepEqual((await kept.db.query('SELECT id FROM published ORDER BY id')).map((r) => r.id), [MAX_VERSIONS, MAX_VERSIONS + 1]);
 });
 
 test('the client sync applies a published diff and takes it off again', () => {
@@ -98,12 +110,12 @@ async function withServer(opts, fn) {
   try { await fn(server); } finally { await server.close(); RULES.light.hp = DEFAULTS.light.hp; }
 }
 
-test('publishing is disabled without ADMIN_TOKEN, and needs the token with it', async () => {
-  await withServer({ rulesDir: tmp(), adminToken: null }, async (s) => {
+test('publishing is disabled without ADMIN_TOKEN, and needs the token with it', async (t) => {
+  await withServer({ db: await testDb(t), adminToken: null }, async (s) => {
     assert.equal((await request(s.port, 'GET')).json.enabled, false);
     assert.equal((await request(s.port, 'POST', { diff: {} }, 'x')).status, 503);
   });
-  await withServer({ rulesDir: tmp(), adminToken: TOKEN }, async (s) => {
+  await withServer({ db: await testDb(t), adminToken: TOKEN }, async (s) => {
     assert.equal((await request(s.port, 'GET')).json.enabled, true);
     assert.equal((await request(s.port, 'POST', { diff: {} })).status, 401);
     assert.equal((await request(s.port, 'POST', { diff: {} }, 'wrong')).status, 401);
@@ -128,8 +140,8 @@ function open(port) {
   return new Promise((resolve) => ws.on('open', () => resolve({ ws, msgs, wait })));
 }
 
-test('a publish reaches new matches only; welcome and full carry the match\'s rules', async () => {
-  await withServer({ rulesDir: tmp(), adminToken: TOKEN }, async (s) => {
+test('a publish reaches new matches only; welcome and full carry the match\'s rules', async (t) => {
+  await withServer({ db: await testDb(t), adminToken: TOKEN }, async (s) => {
     await request(s.port, 'POST', { diff: { light: { hp: 150 } } , moneyScale: MONEY_SCALE }, TOKEN);
     const c = await open(s.port);
     c.ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION }));
@@ -150,7 +162,7 @@ test('a publish reaches new matches only; welcome and full carry the match\'s ru
   });
 });
 
-test('a server without a rules directory leaves RULES alone and sends no rules', async () => {
+test('a server without a rules directory leaves RULES alone and sends no rules', async (t) => {
   await withServer({}, async (s) => {
     const c = await open(s.port);
     c.ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION }));
@@ -193,28 +205,15 @@ test('the client applies only what the limits allow', () => {
   assert.deepEqual([rules.dodgeSpeed, rules.light.hp], [DEFAULTS.dodgeSpeed, 150]);
 });
 
-test('a corrupt history is renamed, ids continue after it, and stored versions lose only their bad paths', () => {
-  const dir = tmp();
-  fs.writeFileSync(path.join(dir, 'history.json'), '[{"id":7,"diff":{"light":{"hp":150}}},{"id":8,"dif');
-  const logs = [];
-  const s = createRulesStore({ dir, log: (m) => logs.push(m) });
-  assert.equal(fs.existsSync(path.join(dir, 'history.json')), false);
-  assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('history.json.corrupt-')));
-  assert.ok(logs.some((m) => /corrupt/.test(m)));
-  assert.equal(s.publish({}).version.id, 9); // never reuses 7 or 8
-
-  const dir2 = tmp();
-  const stored = [{ id: 3, time: 't', note: '', diff: { light: { hp: 150, nope: 1 }, gone: 2, dodgeSpeed: 0, treeCover: 0.5 } }, { id: 4, time: 't', note: '', diff: 'junk' }];
-  fs.writeFileSync(path.join(dir2, 'history.json'), JSON.stringify(stored));
-  const logs2 = [];
-  const t = createRulesStore({ dir: dir2, log: (m) => logs2.push(m) });
-  assert.deepEqual(t.versions().map((v) => [v.id, v.diff]), [[3, { light: { hp: 150 }, treeCover: 0.5 }]]);
-  assert.ok(logs2.length >= 2);
-  assert.equal(t.publish({}).version.id, 5); // 4 was dropped but not reused
+test('stored versions lose only their bad paths, and an id is never used again', async (t) => {
+  const { s, logs } = await stored(t, [{ id: 3, diff: { light: { hp: 150, nope: 1 }, gone: 2, dodgeSpeed: 0, treeCover: 0.5 } }, { id: 4, diff: 'junk' }]);
+  assert.deepEqual(s.versions().map((v) => [v.id, v.diff]), [[3, { light: { hp: 150 }, treeCover: 0.5 }]]);
+  assert.ok(logs.length >= 2);
+  assert.equal((await s.publish({})).version.id, 5); // 4 was dropped but not reused
 });
 
-test('an over-long request is refused up front, a wrong token without reading the body', async () => {
-  await withServer({ rulesDir: tmp(), adminToken: TOKEN }, async (s) => {
+test('an over-long request is refused up front, a wrong token without reading the body', async (t) => {
+  await withServer({ db: await testDb(t), adminToken: TOKEN }, async (s) => {
     assert.equal((await request(s.port, 'POST', { diff: { light: { hp: 0 } } , moneyScale: MONEY_SCALE }, TOKEN)).status, 400); // a divisor of 0
     assert.equal((await request(s.port, 'POST', { diff: { note: 'y'.repeat(20000) } }, TOKEN)).status, 413);
     assert.equal((await request(s.port, 'POST', { diff: {}, pad: 'y'.repeat(20000) }, 'wrong')).status, 401);
@@ -222,33 +221,37 @@ test('an over-long request is refused up front, a wrong token without reading th
   });
 });
 
-test('a token under 32 characters disables publishing and says so', async () => {
+test('a token under 32 characters disables publishing and says so', async (t) => {
   const logs = [];
-  await withServer({ rulesDir: tmp(), adminToken: 'short', log: (m) => logs.push(m) }, async (s) => {
+  await withServer({ db: await testDb(t), adminToken: 'short', log: (m) => logs.push(m) }, async (s) => {
     assert.equal((await request(s.port, 'GET')).json.enabled, false);
     assert.equal((await request(s.port, 'POST', { diff: {} }, 'short')).status, 503);
   });
   assert.ok(logs.some((m) => /ADMIN_TOKEN is shorter than 32/.test(m)));
 });
 
-test('GET /admin/api/games needs the token, skips bad lines, and a missing log is empty', async () => {
-  const dir = tmp(), file = path.join(dir, 'games.jsonl');
+test('GET /admin/api/games needs the token, and gives the records oldest first', async (t) => {
+  const db = await testDb(t);
   const get = (port, token) => new Promise((resolve, reject) => {
     http.get({ host: '127.0.0.1', port, path: '/admin/api/games', headers: token ? { Authorization: `Bearer ${token}` } : {} }, (res) => {
       let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(t) }));
     }).on('error', reject);
   });
-  await withServer({ rulesDir: tmp(), adminToken: null, gameLogFile: file }, async (s) => assert.equal((await get(s.port, 'x')).status, 503));
-  await withServer({ rulesDir: tmp(), adminToken: TOKEN, gameLogFile: file }, async (s) => {
+  await withServer({ db: await testDb(t), adminToken: null }, async (s) => assert.equal((await get(s.port, 'x')).status, 503));
+  await withServer({ db, adminToken: TOKEN }, async (s) => {
     assert.equal((await get(s.port)).status, 401);
     assert.equal((await get(s.port, 'wrong')).status, 401);
-    assert.deepEqual((await get(s.port, TOKEN)).json, { games: [] }); // no file yet
-    fs.writeFileSync(file, '{"level":"a","winner":0}\nnot json\n{"torn":\n[1]\n\n{"level":"b","winner":null}\n');
-    assert.deepEqual((await get(s.port, TOKEN)).json.games, [{ level: 'a', winner: 0 }, { level: 'b', winner: null }]);
+    assert.deepEqual((await get(s.port, TOKEN)).json, { games: [] });
+    const add = createGameLog(db);
+    add({ level: 'a', winner: 0, ended: new Date().toISOString() });
+    await db.settled();
+    add({ level: 'b', winner: null });
+    await db.settled();
+    assert.deepEqual((await get(s.port, TOKEN)).json.games.map((g) => [g.level, g.winner]), [['a', 0], ['b', null]]);
   });
 });
 
-test('an old version holding removed rules is cleaned for revert/load: valid paths kept, dropped paths named', async () => {
+test('an old version holding removed rules is cleaned for revert/load: valid paths kept, dropped paths named', async (t) => {
   const { cleanOldDiff } = await import('../src/sim/rules_diff.js');
   const old = { repair: { rate: 7, ['auto' + 'Below']: 0.4 }, salvage: { hp: 400 }, light: { hp: 150 } }; // #294: repair and the Mule are gone
   assert.ok(validateDiff(old, DEFAULTS).error, 'published as it is, it is refused');
@@ -258,22 +261,18 @@ test('an old version holding removed rules is cleaned for revert/load: valid pat
   assert.deepEqual(validateDiff(diff, DEFAULTS).diff, diff);
 });
 
-test('issue #32: a version published on the old money scale is scaled x1000 on load, never played 1000 times cheaper; its income override is dropped', () => {
-  const dir = tmp();
-  // As on the server volume before the money went x1000: no moneyScale marker, old units.
+test('issue #32: a version published on the old money scale is scaled x1000 on load, never played 1000 times cheaper; its income override is dropped', async (t) => {
+  // As before the money went x1000: no moneyScale marker, old units.
   const old = [{ id: 3, time: 't', note: 'old', diff: { cost: { light: 120 }, income: 3, startMoney: 250, structure: { extWheeled: { cost: 280, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } } }];
-  fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(old));
-  const logs = [];
-  const s = createRulesStore({ dir, log: (m) => logs.push(m) });
+  const { db, s, logs } = await stored(t, old);
   const v = s.current();
   assert.equal(v.moneyScale, MONEY_SCALE);
   assert.deepEqual(v.diff, { cost: { light: 120000 }, startMoney: 250000, structure: { extWheeled: { cost: 280000, hp: 1000 } }, trees: { fellCost: 7 }, light: { hp: 150 } });
   assert.ok(logs.some((m) => /version 3: money amounts scaled from 1 to 1000 \(its income override dropped/.test(m)), logs.join('\n'));
-  // The next publish writes every version with the marker; a reload does not scale them again.
-  assert.ok(s.publish({ light: { hp: 160 } }, 'new').version);
-  const stored = JSON.parse(fs.readFileSync(path.join(dir, 'history.json'), 'utf8'));
-  assert.deepEqual(stored.map((x) => x.moneyScale), [MONEY_SCALE, MONEY_SCALE]);
-  const again = createRulesStore({ dir });
+  assert.ok((await s.publish({ light: { hp: 160 } }, 'new')).version);
+  const again = createRulesStore({ db }); // the old row is scaled again at every load, the new one never
+  await again.load();
+  assert.equal(again.versions()[1].diff.light.hp, 160);
   assert.equal(again.versions()[0].diff.cost.light, 120000);
   assert.equal(again.versions()[0].diff.income, undefined, 'D2: the default income applies');
 });
@@ -298,8 +297,8 @@ test('issue #32 D2: migrateDiff scales every old money leaf x1000 but drops inco
   assert.equal(migrateDiff(now, MONEY_SCALE), now);
 });
 
-test('issue #32 R1: a publish without the current money scale is refused with 409 (an admin tab from before the deploy)', async () => {
-  await withServer({ rulesDir: tmp(), adminToken: TOKEN }, async (s) => {
+test('issue #32 R1: a publish without the current money scale is refused with 409 (an admin tab from before the deploy)', async (t) => {
+  await withServer({ db: await testDb(t), adminToken: TOKEN }, async (s) => {
     for (const body of [{ diff: { cost: { light: 120 } }, note: 'old tab' }, { diff: {}, note: 'Revert to defaults' }, { diff: { light: { hp: 150 } }, moneyScale: 1 }, { diff: {}, moneyScale: '1000' }]) {
       const r = await request(s.port, 'POST', body, TOKEN);
       assert.equal(r.status, 409, JSON.stringify(body));
@@ -313,17 +312,14 @@ test('issue #32 R1: a publish without the current money scale is refused with 40
   });
 });
 
-test('issue #294: a stored version holding the removed Mule, scrap, repair, cable and repair-bay rules loads with them stripped (logged), the rest kept', () => {
-  const dir = tmp();
+test('issue #294: a stored version holding the removed Mule, scrap, repair, cable and repair-bay rules loads with them stripped (logged), the rest kept', async (t) => {
   const old = [{ id: 7, time: 't', note: 'before #294', moneyScale: MONEY_SCALE, diff: {
     salvage: { hp: 400, towSpeedFactor: 0.6 }, scrap: { heap: 40000 }, repair: { rate: 8, costShare: 0.5 }, power: { freeCable: 20, plant: 7 },
     structure: { repairBay: { cost: 90000 }, hq: { firstCost: 0, hp: 1600 } }, cost: { salvage: 80000, light: 120000 }, duelStart: { salvage: 2 },
     light: { repairRate: 9, wreckOwn: 0.4, push: 2, hp: 150 }, dragonfly: { rescueTime: 9 }, build: { queueMax: 3 },
   } }];
-  fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(old));
-  const logs = [];
-  const s = createRulesStore({ dir, log: (m) => logs.push(m) });
+  const { db, s, logs } = await stored(t, old);
   assert.deepEqual(s.current().diff, { power: { plant: 7 }, structure: { hq: { hp: 1600 } }, cost: { light: 120000 }, light: { hp: 150 } });
-  assert.ok(logs.some((m) => /version 7: stripped unknown rule salvage/.test(m)), logs.join('\n'));
-  assert.ok(s.publish({ light: { hp: 160 } }, 'after').version, 'and the store publishes on');
+  assert.ok(logs.some((m) => /version 7: stripped .*unknown rule salvage/.test(m)), logs.join('\n'));
+  assert.ok((await s.publish({ light: { hp: 160 } }, 'after')).version, 'and the store publishes on');
 });

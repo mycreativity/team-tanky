@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
+import { testDb, testSchema } from './helpers/db.js';
 import { startServer } from '../server/main.js';
 import { connectGame } from '../src/net/client.js';
 import { createLink } from '../src/journey/link.js';
@@ -37,12 +38,12 @@ async function launch(url, deviceStorage) {
 }
 
 test('a new device: J00a, J01, J02a, J02b, hangar; the second launch: J00a, hangar', async (t) => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-first-')), 'players.db');
-  const serve = () => startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, playersFile: file });
+  const place = await testSchema(t);
+  const serve = () => startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, db: place.open() });
   let server = await serve();
   const device = memory(); // the token stays on the phone
   const open = [];
-  t.after(async () => { for (const l of open) l.close(); await server.close(); fs.rmSync(path.dirname(file), { recursive: true, force: true }); });
+  t.after(async () => { for (const l of open) l.close(); await server.close(); });
 
   // J00a: the page is connecting; nothing is decided
   let page = await launch(`ws://127.0.0.1:${server.port}/ws`, device);
@@ -133,7 +134,7 @@ test('a new device: J00a, J01, J02a, J02b, hangar; the second launch: J00a, hang
 });
 
 test('a name from today\'s game that is free is taken as it is; the server stores it as the player\'s name', async (t) => {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, db: await testDb(t) });
   const page = await launch(`ws://127.0.0.1:${server.port}/ws`, memory());
   t.after(async () => { page.link.close(); await server.close(); });
   assert.equal((await page.actions.createPlayer()).ok, true);
@@ -143,8 +144,8 @@ test('a name from today\'s game that is free is taken as it is; the server store
 });
 
 test('without the server: J00c, and the opening goes on by itself when it is back', async (t) => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-first-')), 'players.db');
-  const serve = (port = 0) => startServer({ port, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, playersFile: file });
+  const place = await testSchema(t);
+  const serve = (port = 0) => startServer({ port, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, db: place.open() });
   let server = await serve();
   const port = server.port;
   await server.close(); // nothing listens on this port now
@@ -152,7 +153,7 @@ test('without the server: J00c, and the opening goes on by itself when it is bac
   const link = createLink({ url: `ws://127.0.0.1:${port}/ws`, connect: connectGame, WebSocket, storage: device, ...quiet, graceMs: 50, firstMs: 500 });
   const store = createStore({ storage: device });
   followLink(store, link);
-  t.after(async () => { link.close(); await server.close().catch(() => {}); fs.rmSync(path.dirname(file), { recursive: true, force: true }); });
+  t.after(async () => { link.close(); await server.close().catch(() => {}); });
   await until(store, (s) => s.conn === 'offline');
   assert.deepEqual(opening(store.get()), { wait: 'offline' }, 'J00c');
   server = await serve(port);
@@ -161,7 +162,7 @@ test('without the server: J00c, and the opening goes on by itself when it is bac
 });
 
 test('a reset player store: the name screen\'s Next answers no-player, and a player with that name is made', async (t) => {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, playersFile: ':memory:' });
+  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: 'valley_01', seed: 1, log: () => {}, db: await testDb(t) });
   const page = await launch(`ws://127.0.0.1:${server.port}/ws`, memory());
   t.after(async () => { page.link.close(); await server.close(); });
   assert.equal((await page.actions.setName('Marten')).error, 'no-player');

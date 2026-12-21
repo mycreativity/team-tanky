@@ -165,17 +165,24 @@ During a match you play (online or `?sandbox`, never for a third visitor who onl
 
 ### Game log
 
-The server appends one JSON line per finished match to `logs/games.jsonl` (git-ignored; the directory is created). `GAME_LOG=<path>` moves it, `GAME_LOG=off` turns it off. A failed write is only reported, never fatal. Fields: `ended` (ISO time), `level`, `mode` (`online` two people, `auto-bot` the computer filled in after the wait, `computer` the closed [Play the computer] match), `seed`, `duration` (s), `winner` (0, 1 or null), `reason` (`base`, `damage`, `draw`, or `abandoned` for a match both players left), and `sides`: two objects with `player` (`human` or `bot`), `hq` (hit points left), `bought` and `lost` (tanks per kind), and `spent` (money). A takeover of the computer's side counts as `online`. The admin page's **Dashboard** tab (`src/admin/dashboard_section.js`, numbers in `src/admin/insights.js`) shows wins per side and level, durations, end reasons, units bought and lost, economy, human-vs-computer results and matches per day, filterable by mode and level; it loads `GET /admin/api/games` (`{games}`, the newest 5000 records, `Authorization: Bearer <ADMIN_TOKEN>` like publishing, 503 without a token).
+The server stores one record per finished match in the table `games` (`server/game_log.js`). A failed write is only reported, never fatal. Fields: `ended` (ISO time), `level`, `mode` (`online` two people, `auto-bot` the computer filled in after the wait, `computer` the closed [Play the computer] match), `seed`, `duration` (s), `winner` (0, 1 or null), `reason` (`base`, `damage`, `draw`, or `abandoned` for a match both players left), and `sides`: two objects with `player` (`human` or `bot`), `hq` (hit points left), `bought` and `lost` (tanks per kind), and `spent` (money). A takeover of the computer's side counts as `online`. The admin page's **Dashboard** tab (`src/admin/dashboard_section.js`, numbers in `src/admin/insights.js`) shows wins per side and level, durations, end reasons, units bought and lost, economy, human-vs-computer results and matches per day, filterable by mode and level; it loads `GET /admin/api/games` (`{games}`, the newest 5000 records, `Authorization: Bearer <ADMIN_TOKEN>` like publishing, 503 without a token).
+
+### Database
+
+Everything the server keeps is in PostgreSQL (#333, `server/db.js`): players, results, the game log, and the rules and progress numbers published in `/admin`. It writes no files. `DATABASE_URL` says where, for example `postgres://user:password@host:5432/team_tanky`.
+
+- **Without `DATABASE_URL`** the battle game runs (`?journey=0`), but the player journey, the game log and publishing are off. To run the whole game on your laptop, use the test container (see Tests): `DATABASE_URL=postgres://postgres:test@127.0.0.1:55433/postgres node server/main.js`.
+- **When the database is gone** battles go on, journey pages say "Back in a moment", and results wait in memory until it is back. The server reconnects by itself.
+- **Schema:** `MIGRATIONS` in `server/db.js`, brought up to date at the first use. A change is a new entry at the end; never change one that has been live. An older server refuses a newer schema.
+- **Writes** run one after the other under one lock (`transaction()`), also over two servers during a deploy. The match loop never waits for the database.
+- **The files from before** (`/data` on the volume) are imported once, at the first start on an empty database (`server/import_files.js`); they are only read.
 
 ### The players (player journey, #266, #268)
 
-The server remembers players in one SQLite file (`node:sqlite`, part of Node): `PLAYERS_DB`, default `data/players.db` (git-ignored), `off` for none; the `Dockerfile` sets `/data/players.db`, on the volume. Name, rank points, parts, units, loadout, look and counters are in it; a player's token only as a hash. Every page of the game uses it (the journey; its hello says `journey: 1` and goes to `server/journey/`); every other connection (`?journey=0`, tests) goes to today's lobby.
+The server remembers players in PostgreSQL (see Database below). Name, rank points, parts, units, loadout, look and counters are in it; a player's token only as a hash. Every page of the game uses it (the journey; its hello says `journey: 1` and goes to `server/journey/`); every other connection (`?journey=0`, tests) goes to today's lobby.
 
 - **Messages:** `src/net/journey_protocol.js` (asks with an answer, pushes, the hangar's welcome); the page's side is `src/journey/link.js`. The server decides everything: a message can only ask for a name, a loadout, a look. Ranks, prices and rewards are in `src/journey/data/progress.js`, the 30 stickers and 12 camos with how each one opens in `src/journey/data/looks.js`.
-- **A change to a player** goes through `players.change(id, fn)` (`server/journey/players.js`): one transaction that reads, changes and writes. A new column or table is a new entry at the end of `MIGRATIONS`; never change one that has been live.
-- **Copies:** once a day `backups/players-<date>.db` next to the file, the last 7 kept, and one before every schema change (`players-before-v<n>-<time>.db`, the last 3 kept). Never copy the open file by hand: its newest changes are in `players.db-wal`.
-- **A damaged, empty or missing file:** the server moves it aside as `players.db.broken-<time>` and goes on with the newest good copy. Without a good copy, or with a file of a newer server (a rollback), it leaves the file alone and logs `THE PLAYER JOURNEY IS OFF`: journey pages then say "Back in a moment", the rest of the game runs.
-- **To put a copy back by hand:** stop the server, move `players.db`, `players.db-wal` and `players.db-shm` away together, copy the one from `backups/` to `players.db`, start the server.
+- **A change to a player** goes through `players.change(id, fn)` (`server/journey/players.js`): one transaction that reads, changes and writes.
 
 Tests: `tests/journey_data.test.js`, `journey_players.test.js` (the store), `journey_server.test.js` (asks, the real server), `journey_link.test.js`, and for the battles `journey_battles.test.js`, `journey_results.test.js`, `journey_rooms.test.js`.
 
@@ -361,7 +368,15 @@ The output is byte-identical on every run. The file format is described at the t
 npm test
 ```
 
-Uses the test runner built into Node (`node --test`); run `npm ci` first, for `ws` (the server tests start a real server and connect to it). Needs Node 26: Node 22 and 24 cannot run `node --test` on a directory.
+The server tests need a PostgreSQL 17. Start one once, for example with Podman (or `docker`):
+
+```bash
+podman run -d --name tanky-pgtest -e POSTGRES_PASSWORD=test -e POSTGRES_DB=tanky_test -p 127.0.0.1:55433:5432 docker.io/library/postgres:17
+```
+
+After a restart of the laptop: `podman machine start && podman start tanky-pgtest`. `TEST_DATABASE_URL` points the tests at another one; its database name must end in `_test`. Every test makes a schema of its own and removes it.
+
+Uses the test runner built into Node (`node --test`); run `npm ci` first, for `ws` and `pg` (the server tests start a real server and connect to it). Needs Node 26: Node 22 and 24 cannot run `node --test` on a directory.
 
 `tools/screenshot.sh "<query>" <out.png>` takes a headless Chrome screenshot of the running page (server on port 8080) into `shots/`, for example `tools/screenshot.sh "journey=0&level=test_patch&view=overview" overview.png` (`journey=0`: the battle page that watches the island; without it the address opens the journey, whose screens take `screen=J03a` and the like). `--phone` emulates a phone in landscape (844 x 390, device pixel ratio 3, touch and a coarse pointer), `--scale <n>` sets the device pixel ratio, and `--profile <dir>` keeps the Chrome profile (and so localStorage) between runs. `tools/compare.py` places a screenshot next to a crop of the reference board.
 
@@ -369,9 +384,9 @@ Uses the test runner built into Node (`node --test`); run `npm ci` first, for `w
 
 `origin` is Forgejo on jarvis (`git.home.mycreativity.nl/mycreativity/team-tanky`). A push to `main` deploys: Forgejo Actions (`.forgejo/workflows/ci.yml`) runs `npm ci` and the tests, and only when they pass asks Coolify to build the `Dockerfile` and serve it at https://team-tanky.home.mycreativity.nl (LAN and VPN only). The image is `node:26-alpine` (pinned by digest) running `node server/main.js` as the `node` user on container port 80 (host port 3005, through Traefik; the WebSocket at `/ws` goes through the same router). `/version.txt` there shows the deployed commit. Work happens on feature branches and is merged or fast-forwarded into `main` to deploy. A push to a feature branch starts no CI run (#185): test it locally, and run the full `npm test` on the merged result before pushing `main`. To test a branch on the server anyway, start `ci` by hand (Actions, Run workflow) on that branch. Forgejo mirrors every push to `github.com/mycreativity/team-tanky`; the remote `github` is kept for pushing there directly. Setup and gotchas: the home lab wiki, Services, team-tanky.
 
-Coolify settings of the app: environment variables `ADMIN_TOKEN` (the admin page's publish password; its value is in `~/team-tanky-admin-token.txt` on jarvis), `RULES_DIR=/data/rules` (published rules and their history) and `GAME_LOG=/data/games.jsonl` (one line per match), all on the persistent volume `team-tanky-data` mounted at `/data`, so they survive a redeploy.
+Coolify settings of the app: environment variables `ADMIN_TOKEN` (the admin page's publish password; its value is in `~/team-tanky-admin-token.txt` on jarvis) and `DATABASE_URL` (the database `team_tanky` with the role of the same name, on the shared `postgres` container of jarvis). The app must be on the Docker network `data` to reach it.
 
-**Deploying issue #32 (money x1000), and rolling it back.** The first publish after this deploy rewrites `/data/rules/history.json` with every version on the new scale (`moneyScale` 1000), and a build from before #32 would read those prices as old units (every price 1000 times too high). So before the deploy, copy the file on jarvis: `cp /data/rules/history.json /data/rules/history.json.before-32` (in the app's volume). To roll back: deploy the old commit, then put the copy back (`cp /data/rules/history.json.before-32 /data/rules/history.json`) and restart the app; versions published after the deploy are lost and must be published again on the old scale. Without the copy, press [Revert to defaults] on the old admin page at once (an empty diff is the same on both scales). `/data/games.jsonl` needs nothing: records from #32 on carry `moneyScale`, and the old dashboard only shows their money 1000 times too high.
+**Backups:** every night `~/docker-containers/team-tanky/backup.sh` on jarvis writes a `pg_dump` to `~/backups/team-tanky/`, kept for 14 days. To restore: stop the app, `docker exec -i postgres pg_restore -U postgres -d team_tanky --clean --if-exists < db-<time>.dump`, start the app.
 
 ## Analytics
 

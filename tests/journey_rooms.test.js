@@ -2,8 +2,6 @@
 // connection, today's lobby next to it, and the process that gets a SIGTERM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +9,7 @@ import { WebSocket } from 'ws';
 import { startServer } from '../server/main.js';
 import { createLink } from '../src/journey/link.js';
 import { connectGame } from '../src/net/client.js';
-import { openPlayers } from '../server/journey/players.js';
+import { testDb, testSchema } from './helpers/db.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { DEFAULT_LEVEL } from '../src/net/levels.js';
@@ -49,7 +47,7 @@ function page(port, storage = memory()) {
 }
 
 test('two pages: search, found, countdown, the battle, a lost connection, the result; today\'s lobby plays next to them', async (t) => {
-  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: DEFAULT_LEVEL, seed: 1, log: () => {}, playersFile: ':memory:' });
+  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, level, levelName: DEFAULT_LEVEL, seed: 1, log: () => {}, db: await testDb(t) });
   const pages = [page(server.port), page(server.port)];
   t.after(async () => { for (const p of pages) p.link.close(); await server.close(); });
   for (const [i, p] of pages.entries()) { await p.next('welcome'); await p.next('conn', (c) => c === 'online'); await p.link.ask('player.create', { name: ['Marten', 'Raven'][i] }); }
@@ -100,10 +98,9 @@ test('two pages: search, found, countdown, the battle, a lost connection, the re
 });
 
 test('SIGTERM during a battle: the result is sent and stored before the process ends', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-sigterm-'));
-  const file = path.join(dir, 'players.db');
-  const child = spawn(process.execPath, ['server/main.js'], { cwd: ROOT, env: { ...process.env, PORT: '0', PLAYERS_DB: file, RULES_DIR: path.join(dir, 'rules'), GAME_LOG: 'off' } });
-  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
+  const place = await testSchema(t);
+  const child = spawn(process.execPath, ['server/main.js'], { cwd: ROOT, env: { ...process.env, PORT: '0', DATABASE_URL: place.url } });
+  t.after(() => { child.kill('SIGKILL'); });
   let out = '';
   const port = await new Promise((resolve, reject) => {
     child.stdout.on('data', (d) => { out += d; const m = /listening on port (\d+)/.exec(out); if (m) resolve(Number(m[1])); });
@@ -129,7 +126,7 @@ test('SIGTERM during a battle: the result is sent and stored before the process 
   const [code, end] = await gone;
   assert.equal(code, 0);
   console.log(`# from SIGTERM to the end of the process: ${end - at} ms`);
-  const store = await openPlayers(file);
-  t.after(() => store.close());
-  assert.equal(store.db.prepare('SELECT count(*) n FROM results WHERE player = ? AND battle = ? AND seen IS NULL').get(player.id, battle).n, 1);
+  const db = place.open();
+  assert.equal((await db.query('SELECT 1 FROM results WHERE player = $1 AND battle = $2 AND seen IS NULL', [player.id, battle])).length, 1);
+  assert.equal((await db.query('SELECT 1 FROM games')).length, 0, 'a match that was cut off is no game');
 });

@@ -4,14 +4,14 @@
 //
 //   node server/main.js            PORT=8080 node server/main.js
 //
-// Published balance rules (t39): ADMIN_TOKEN enables publishing from the ?admin page (POST /admin/api/rules;
-// unset: disabled), RULES_DIR (default <repo>/data/rules) holds the version history, history.json. On
-// Coolify mount a persistent volume there (RULES_DIR=/data/rules). See server/rules_store.js.
+// Everything the server keeps is in PostgreSQL (#333, server/db.js): DATABASE_URL. Without it the game runs, but the player journey, the game
+// log and publishing are off. When the database cannot be reached the game runs too, and the rest comes back by itself.
 //
-// The players of the journey (#268, server/journey/): PLAYERS_DB (default <repo>/data/players.db; 'off': none) is their file, on the same
-// persistent volume in production (PLAYERS_DB=/data/players.db, set in the Dockerfile).
-// Their ranks, prices, unlocks and reward rates (#270, server/journey/progress.js) are versions in RULES_DIR/progress.json, published
-// from /admin (POST /admin/api/progress, the same token) and sent to the pages as `catalog`.
+// Published balance rules (t39): ADMIN_TOKEN enables publishing from the ?admin page (POST /admin/api/rules;
+// unset: disabled). See server/rules_store.js.
+//
+// The players of the journey (#268): server/journey/. Their ranks, prices, unlocks and reward rates (#270, server/journey/progress.js) are
+// published from /admin (POST /admin/api/progress, the same token) and sent to the pages as `catalog`.
 // Their battles (#269, server/journey/manager.js) run next to the lobby's match, each in a room of its own: at most BATTLE_CAP at once.
 //
 // A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
@@ -50,7 +50,7 @@
 // SIGTERM and SIGINT close every WebSocket with 1001 'going away' (a redeploy, not a network
 // blip: the client reloads once the server is back), then exit (node runs as PID 1 in the
 // container). Before that the battles of the journey end without a defeat and their results are stored (#269), in the first
-// moments of close(): `docker stop` kills after 10 s, Coolify after 30 s by default, and we force the exit after 3 s.
+// moments of close(): `docker stop` kills after 10 s, Coolify after 30 s by default, and we force the exit after 9 s.
 
 import http from 'node:http';
 import path from 'node:path';
@@ -59,10 +59,13 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { serveStatic } from './static.js';
 import { handleAppRequest, lazyManifest } from './app_bundle.js';
 import { createLobby } from './lobby.js';
-import { addressOf, createJourney, openStore } from './journey/index.js';
+import { addressOf, createJourney } from './journey/index.js';
+import { createPlayers } from './journey/players.js';
+import { openDb } from './db.js';
+import { importFiles } from './import_files.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
-import { createGameLog, gameLogPath, handleGamesRequest } from './game_log.js';
+import { createGameLog, handleGamesRequest } from './game_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import crypto from 'node:crypto';
 import { createRulesStore, handleRulesRequest, DEFAULTS, MIN_TOKEN_LENGTH } from './rules_store.js';
@@ -83,6 +86,7 @@ export const BURST = 40; // ... and at once
 export const BACKLOG_BYTES = 128 * 1024; // unsent bytes (besides a full) above which snaps and fulls to a socket are refused (see the header)
 export const BOT_WAIT = 15; // seconds a lone player waits before the computer takes the other side
 export const IDLE_WAKE_MS = 250; // loop wake-up while no match runs (only the leaving check)
+const STORE_GRACE_MS = 5000; // on shutdown, how long the last results get to be stored
 const CLOSE_GRACE_MS = 500; // on shutdown, how long clients get to answer the close frame
 const KEEP_ALIVE_MS = 95000; // HTTP keep-alive: longer than Traefik keeps idle connections (90 s)
 
@@ -204,21 +208,21 @@ export function createSend(log = () => {}) {
  */
 export async function startServer({
   port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null,
-  monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random, gameLogFile = null,
-  rulesDir = null, adminToken = null, playersFile = null, battles = {},
+  monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random,
+  db = null, adminToken = null, battles = {},
 } = {}) {
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
   const makeBot = (side, { difficulty } = {}) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0, difficulty });
   // Published rules (t39, server/rules_store.js): a new match gets RULES = defaults + the latest published diff;
   // `applied` stays what the running match was made with, whatever is published meanwhile. Off (the tests'
-  // default) when no rulesDir is given: RULES is then left alone. RULES is one object for the whole process and several
+  // default) when no db is given: RULES is then left alone. RULES is one object for the whole process and several
   // matches run in it (#269), each on the version it started with: useRules() puts a version into RULES before anything of its match
   // runs (a step, a message, a tick). All of that is synchronous, so nothing comes in between; it costs something only while two
   // versions are in play. `inUse` is the version in RULES now; nothing else on the server may write to RULES.
   // `version` is "<boot id>.<id>": ids restart from the history on a new boot, the boot id keeps clients from
   // mistaking a different history for the one they already applied.
-  const store = rulesDir ? createRulesStore({ dir: rulesDir, log }) : null;
+  const store = db ? createRulesStore({ db, log, onLoad: () => journey.rulesPublished() }) : null;
   const boot = crypto.randomBytes(4).toString('hex');
   let token = adminToken;
   if (token && token.length < MIN_TOKEN_LENGTH) {
@@ -250,7 +254,7 @@ export async function startServer({
   };
 
   const send = createSend(log);
-  const gameLog = createGameLog(gameLogFile, log);
+  const gameLog = createGameLog(db, log);
   const lobby = createLobby({
     createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog, random, defaultLevel: levelName, hasLevel: (name) => all.has(name), rulesInfo,
     closeConn: (conn) => { try { conn.ws.close(1001, 'new version'); } catch { conn.ws.terminate(); } }, // an old page reloads (lobby.js, issue #32)
@@ -263,10 +267,11 @@ export async function startServer({
     }
   };
 
-  // #270: ranks, prices, unlocks and reward rates, tuned in /admin like the rules (server/journey/progress.js); in memory without a rulesDir.
-  const progress = createProgress({ dir: rulesDir, log });
-  const playerStore = await openStore(playersFile, { log, catalog: progress.catalog }); // #268: never throws; without a store only the journey is off
-  const journey = createJourney({ progress, players: playerStore.players, send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
+  // #270: ranks, prices, unlocks and reward rates, tuned in /admin like the rules (server/journey/progress.js); in memory without a db.
+  const progress = createProgress({ db, log });
+  if (!db) log('THE PLAYER JOURNEY IS OFF, the rest of the game runs: there is no database (DATABASE_URL)');
+  const players = db && createPlayers(db, { catalog: progress.catalog }); // #268; without it only the journey is off
+  const journey = createJourney({ progress, players, send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
     battles: {
       createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, others: () => (lobby.state === 'playing' ? 1 : 0),
       rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,
@@ -279,7 +284,7 @@ export async function startServer({
   const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi) || handleRulesRequest(req, res, progressApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
-    if (handleGamesRequest(req, res, { file: gameLogFile, token: store ? token : null })) return;
+    if (handleGamesRequest(req, res, { db, token: store ? token : null })) return;
     if (handleAppRequest(req, res, appCtx)) return;
     if (handleLoadRequest(req, res, journey.battles)) return;
     serveStatic(req, res, root);
@@ -338,6 +343,7 @@ export async function startServer({
   }, { monotonic, guard });
   const stopBattles = journey.battles ? startLoop(journey.battles, { monotonic, guard }) : () => {};
 
+  if (db) await Promise.all([store.load(), progress.store.load()]); // when that fails: tried again by itself, the game starts all the same
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => { server.off('error', reject); resolve(); });
@@ -355,7 +361,10 @@ export async function startServer({
       stopLoop();
       stopBattles();
       clearInterval(heartbeat);
+      store?.close();
+      progress.store.close();
       guard('stop', () => journey.battles?.stop()); // first of all: results are stored and sent before any socket closes
+      await within(STORE_GRACE_MS, journey.settled());
       // 1001 'going away' first, so a client can tell a restart from a dropped network; who
       // has not answered within CLOSE_GRACE_MS is cut off.
       const open = [...wss.clients];
@@ -372,9 +381,16 @@ export async function startServer({
       await new Promise((resolve) => wss.close(() => resolve()));
       server.closeAllConnections?.();
       await new Promise((resolve) => server.close(() => resolve()));
-      playerStore.close(); // last: no message can come any more
+      if (db) { await within(STORE_GRACE_MS, Promise.all([journey.settled(), db.settled()])); await within(CLOSE_GRACE_MS, db.close()); } // last: no message can come any more
     },
   };
+}
+
+/** Waits for `promise`, but `ms` at most. */
+async function within(ms, promise) {
+  let timer;
+  await Promise.race([promise, new Promise((r) => { timer = setTimeout(r, ms); })]);
+  clearTimeout(timer);
 }
 
 // Run as a program (not when imported by the tests).
@@ -396,16 +412,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       console.error(`BATTLE_CAP must be a whole number from 1, not ${process.env.BATTLE_CAP}`);
       process.exit(1);
     }
-    const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait, gameLogFile: gameLogPath(),
-      rulesDir: process.env.RULES_DIR || path.join(ROOT, 'data', 'rules'), adminToken: process.env.ADMIN_TOKEN || null,
-      battles: { cap },
-      playersFile: process.env.PLAYERS_DB === 'off' ? null : process.env.PLAYERS_DB || path.join(ROOT, 'data', 'players.db') });
+    const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait, adminToken: process.env.ADMIN_TOKEN || null, battles: { cap },
+      db: process.env.DATABASE_URL ? openDb(process.env.DATABASE_URL, { log: console.log, onNew: importFiles('/data', console.log) }) : null });
     let closing = false;
     const shutdown = (signal) => {
       if (closing) return;
       closing = true;
       console.log(`${signal}: closing`);
-      const force = setTimeout(() => process.exit(0), 3000);
+      const force = setTimeout(() => process.exit(0), 9000); // Docker kills after 10 s
       force.unref();
       server.close().then(() => process.exit(0), () => process.exit(0));
     };

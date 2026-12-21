@@ -5,7 +5,8 @@ import { createActions } from '../src/journey/actions.js';
 import { createFakeLink } from '../src/journey/debug/fake_link.js';
 import { ROOKIE, COMMANDER, STATES } from '../src/journey/debug/states.js';
 import { RANKS, rankInfo } from '../src/journey/data/ranks.js';
-import { openPlayers } from '../server/journey/players.js';
+import { createPlayers } from '../server/journey/players.js';
+import { testDb } from './helpers/db.js';
 import { toPlayer } from '../server/journey/ask.js';
 import { existsSync } from 'node:fs';
 
@@ -46,7 +47,7 @@ test('two changes at once: the first answer does not undo the second', async () 
   assert.deepEqual(store.get().player.loadout, other);
 });
 
-test('an older player is ignored; another player replaces everything', () => {
+test('an older player is ignored; another player replaces everything', async () => {
   const { store, link } = setup();
   link.say('player', { player: { ...ROOKIE, rev: 5, parts: 50 } });
   link.say('player', { player: { ...ROOKIE, rev: 4, parts: 10 } });
@@ -77,14 +78,14 @@ test('buying waits: busy while it runs, a second tap sends nothing', async () =>
   assert.equal(link.asked.length, 1);
 });
 
-test('maintenance says nothing about the player', () => {
+test('maintenance says nothing about the player', async () => {
   const { store, link } = setup();
   link.say('welcome', { state: 'maintenance', player: null });
   assert.equal(store.get().conn, 'maintenance');
   assert.equal(store.get().player.name, 'Marten');
 });
 
-test('search, found, countdown, result', () => {
+test('search, found, countdown, result', async () => {
   const { store, link } = setup();
   link.say('search', { state: 'searching', elapsed: 3 });
   assert.deepEqual(store.get().search, { state: 'searching', elapsed: 3, at: 1000 });
@@ -101,7 +102,7 @@ test('search, found, countdown, result', () => {
   assert.deepEqual(store.get().results.map((r) => r.id), ['b1']);
 });
 
-test('listeners hear only their own change, and stop', () => {
+test('listeners hear only their own change, and stop', async () => {
   const { store } = setup();
   const heard = [];
   const off = store.on((s) => s.player?.parts, (v) => heard.push(v));
@@ -122,10 +123,9 @@ test('the last player is kept on the device, without the open changes', async ()
   assert.equal(createStore({ storage }).get().player, null);
 });
 
-test('a kept player that misses a field a screen reads is dropped', async () => {
-  const players = await openPlayers(':memory:');
-  const real = JSON.parse(JSON.stringify(toPlayer(players.create({ token: 'a_token_for_this_test', name: 'Marten', setup: 'look' }).player)));
-  players.close();
+test('a kept player that misses a field a screen reads is dropped', async (t) => {
+  const players = createPlayers(await testDb(t));
+  const real = JSON.parse(JSON.stringify(toPlayer((await players.create({ token: 'a_token_for_this_test', name: 'Marten', setup: 'look' })).player)));
   const kept = (p) => { const storage = memory(); storage.setItem('tanky.player', JSON.stringify(p)); return createStore({ storage }).get().player; };
   for (const p of [real, ROOKIE, COMMANDER]) { assert.ok(isPlayer(p)); assert.deepEqual(kept(p), JSON.parse(JSON.stringify(p))); }
   for (const field of Object.keys(real)) { const { [field]: gone, ...rest } = real; assert.equal(kept(rest), null, `without ${field}`); }
@@ -133,18 +133,18 @@ test('a kept player that misses a field a screen reads is dropped', async () => 
   for (const p of [null, 5, 'x', []]) assert.equal(kept(p), null);
 });
 
-test('ten ranks, each with a figure and a portrait on disk', () => {
+test('ten ranks, each with a figure and a portrait on disk', async () => {
   assert.equal(RANKS.length, 10);
   assert.equal(rankInfo(5).name, 'Commander');
   assert.equal(rankInfo(99).name, 'General');
   for (const r of RANKS) for (const f of [r.figure, r.portrait]) assert.ok(existsSync(new URL(`../${f}`, import.meta.url)), f);
 });
 
-test('every made-up state has a player with six places', () => {
+test('every made-up state has a player with six places', async () => {
   for (const [code, s] of Object.entries(STATES)) if (!s.loading && s.state.player !== null) assert.equal(s.state.player.loadout.length, 6, code); // J00 are no screen; J01 is a device without a player
 });
 
-test('a catalog push older than the one held is kept out (#270)', () => {
+test('a catalog push older than the one held is kept out (#270)', async () => {
   const { store, link } = setup({});
   link.say('catalog', { catalog: { rev: 3 } });
   link.say('catalog', { catalog: { rev: 2 } });

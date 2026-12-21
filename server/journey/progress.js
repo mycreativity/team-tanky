@@ -1,7 +1,7 @@
 // Ranks, parts, rewards and buying units (#270), decided by the server.
 //
 // The numbers (src/journey/data/progress.js TUNING: rank points, which rank opens which unit, prices, reward rates) are kept like the
-// battle rules: a store of versions (server/rules_store.js, file progress.json next to history.json), changed in /admin
+// battle rules: a store of versions (server/rules_store.js, kind 'progress'), changed in /admin
 // (POST /admin/api/progress). The newest version counts:
 //   - for every battle that begins after it (manager.js keeps the rates of a battle from its start to its end);
 //   - for what a rank opens, at the player's next change (players.js settle). Nothing is ever taken away: a unit, sticker or camo a player
@@ -12,21 +12,19 @@
 // end is reported twice or after a restart). reward() adds rank points, parts and the stats; finish() then writes what that opened, taken
 // from the player before and after the change, so it can never differ from what the player really got.
 //
-// unit.buy: the price check and the payment are one players.change, which is one SQLite transaction with the write lock taken before the
-// read (BEGIN IMMEDIATE): two taps, two devices or two server processes never pay twice and never go below zero.
+// unit.buy: the price check and the payment are one players.change, which is one transaction with the write lock taken before the
+// read (server/db.js): two taps, two devices or two server processes never pay twice and never go below zero.
 
 import { TUNING, catalogOf, checkTuning, progressOf, rewardOf, tuningOf } from '../../src/journey/data/progress.js';
 import { isKind } from '../../src/sim/kinds.js';
 import { createRulesStore } from '../rules_store.js';
 
-export const PROGRESS_FILE = 'progress.json';
-
 /**
- * The progress numbers in `dir` (null: in memory, the defaults until something is published).
+ * The progress numbers in `db` (null: in memory, the defaults until something is published); store.load() reads them.
  * Returns {store, catalog(), rates(), reward, finish, asks, onChange(fn)}; `published(version)` is called by /admin after a publish.
  */
-export function createProgress({ dir = null, log = () => {} } = {}) {
-  const store = createRulesStore({ dir, log, name: PROGRESS_FILE, defaults: TUNING, check: checkTuning, migrate: false });
+export function createProgress({ db = null, log = () => {} } = {}) {
+  const store = createRulesStore({ db, log, kind: 'progress', defaults: TUNING, check: checkTuning, migrate: false, onLoad: () => published() });
   let cache = null;
   const listeners = [];
   /** The catalog of the newest version; `rev` is its id + 1, so it only goes up (the defaults are rev 1). */
@@ -62,9 +60,9 @@ export function createProgress({ dir = null, log = () => {} } = {}) {
 
   /** The ask unit.buy (ask.js `more`). */
   const asks = {
-    'unit.buy': (c, { kind }, { change, players, toPlayer }) => {
+    'unit.buy': async (c, { kind }, { change, players, toPlayer }) => {
       if (!isKind(kind)) return { error: 'unknown' };
-      const out = change(c, (p) => {
+      const out = await change(c, (p) => {
         if (p.units.includes(kind)) return { error: 'owned' };
         const { prices, opens, ranks } = catalog();
         const price = prices[kind];
@@ -76,15 +74,16 @@ export function createProgress({ dir = null, log = () => {} } = {}) {
         p.units.push(kind);
         return null;
       });
-      return out.error === 'owned' ? { ...out, player: toPlayer(players.read(c.id)) } : out; // asked twice: the first one bought it
+      return out.error === 'owned' ? { ...out, player: toPlayer(await players.read(c.id)) } : out; // asked twice: the first one bought it
     },
   };
 
+  /** After a publish in /admin: every listener gets the new catalog. */
+  function published() { const c = catalog(); for (const fn of listeners) { try { fn(c); } catch (err) { log(`progress: after a publish: ${err.message}`); } } }
+
   return {
-    store, catalog, rates, reward, finish, asks,
+    store, catalog, rates, reward, finish, asks, published,
     onChange(fn) { listeners.push(fn); },
-    /** After a publish in /admin: every listener gets the new catalog. */
-    published() { const c = catalog(); for (const fn of listeners) { try { fn(c); } catch (err) { log(`progress: after a publish: ${err.message}`); } } },
   };
 }
 
