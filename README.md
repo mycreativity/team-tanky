@@ -171,7 +171,8 @@ The server stores one record per finished match in the table `games` (`server/ga
 
 Everything the server keeps is in PostgreSQL (#333, `server/db.js`): players, results, the game log, and the rules and progress numbers published in `/admin`. It writes no files. `DATABASE_URL` says where, for example `postgres://user:password@host:5432/team_tanky`.
 
-- **Without `DATABASE_URL`** the battle game runs (`?journey=0`), but the player journey, the game log and publishing are off. To run the whole game on your laptop, use the test container (see Tests): `DATABASE_URL=postgres://postgres:test@127.0.0.1:55433/postgres node server/main.js`.
+- **Without `DATABASE_URL`** the battle game runs (`?journey=0`), but the player journey, the game log and publishing are off. To run the whole game without jarvis, use the test container (see Tests): `DATABASE_URL=postgres://postgres:test@127.0.0.1:55433/postgres node server/main.js`.
+- **On your laptop with the database on jarvis:** `tools/dev.sh` (an SSH tunnel and the server, on http://localhost:8080; `PORT` for another port). It is the same database as the game on jarvis: a new migration changes it there too, and that game shows "Back in a moment" until the same version is deployed.
 - **When the database is gone** battles go on, journey pages say "Back in a moment", and results wait in memory until it is back. The server reconnects by itself.
 - **Schema:** `MIGRATIONS` in `server/db.js`, brought up to date at the first use. A change is a new entry at the end; never change one that has been live. An older server refuses a newer schema.
 - **Writes** run one after the other under one lock (`transaction()`), also over two servers during a deploy. The match loop never waits for the database.
