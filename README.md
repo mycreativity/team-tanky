@@ -375,7 +375,7 @@ Coolify settings of the app: environment variables `ADMIN_TOKEN` (the admin page
 
 ## Analytics
 
-Umami (cookieless, so no consent banner) counts screen views (`/screen/<route>`) and the events `battle-start` and `battle-end`, each with `platform` (web, android, ios); `src/platform/analytics.js` sends them. The dashboard is https://umami.home.mycreativity.nl (website "Team Tanky"); tracking goes to https://umami.mycreativity.nl. It only runs on the live site and in the app: on a local `localhost` in a browser nothing is loaded or sent, so there is nothing to turn off. No names, ids or chat are sent. A blocked script is a silent no-op.
+Umami (cookieless, so no consent banner) counts screen views (`/screen/<route>`) and the events `battle-start` and `battle-end`, each with `platform` (web, android, ios); `src/platform/analytics.js` sends them. The dashboard is https://umami.home.mycreativity.nl (website "Team Tanky"); tracking goes to https://umami.mycreativity.nl. It only runs on the live site and in the app: on a local `localhost` in a browser nothing is loaded or sent, so there is nothing to turn off. On the live site, `localStorage.setItem('umami.disabled', 1)` in the browser console turns it off for that browser (Umami honours this key). No names, ids or chat are sent. A blocked script is a silent no-op.
 
 ## Android app
 

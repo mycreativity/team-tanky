@@ -54,3 +54,30 @@ export function createAnalytics(g = globalThis) {
 const shared = createAnalytics();
 export const screen = shared.screen;
 export const event = shared.event;
+
+const KEY = 'tanky.analytics';
+const KEEP = 20;
+
+/** battle-start / battle-end, once per battle id. The record {mode, ended} lives in sessionStorage, so a reload neither sends the start
+ *  again nor forgets the mode, and a result that arrives with the welcome still ends a battle started here. A battle this page did not
+ *  enter itself (no `entered`: another device, J03f) has no record and sends nothing. */
+export function trackBattles(store, storage = globalThis.sessionStorage, send = event) {
+  let memory = {};
+  const load = () => { try { return JSON.parse(storage.getItem(KEY)) ?? {}; } catch { return memory; } };
+  const save = (rec) => { memory = rec; try { storage.setItem(KEY, JSON.stringify(rec)); } catch { /* memory only */ } };
+  store.on((s) => (s.battle?.phase === 'running' && s.battle.entered ? s.battle : null), (b) => {
+    const rec = load();
+    if (!b || rec[b.id]) return;
+    const mode = b.vs === 'computer' ? 'ai' : 'online';
+    save({ ...Object.fromEntries(Object.entries(rec).slice(1 - KEEP)), [b.id]: { mode } });
+    send('battle-start', { mode, level: b.level, ...(mode === 'ai' && { difficulty: b.difficulty ?? 'normal' }) });
+  });
+  store.on((s) => s.results, (results) => {
+    for (const r of results ?? []) {
+      const rec = load(), me = rec[r.id];
+      if (!me || me.ended) continue;
+      save({ ...rec, [r.id]: { ...me, ended: true } });
+      send('battle-end', { mode: me.mode, result: r.reason === 'left' && r.outcome === 'loss' ? 'left' : r.outcome, duration: r.seconds });
+    }
+  });
+}
