@@ -55,11 +55,12 @@ export function createTrip({
   let sid = 0; // one more for every J06 that opens
   let asking = null; // the id J03f is open for
   let quietFor = null; // J03f was put away for this battle: not again until the next welcome or a tap on Into battle
+  let askedDifficulty;
   let vs = 'any'; // what the last search asked for: 'any', or 'computer' (Fight the AI)
   const offs = [];
 
   const clear = (t) => { if (t !== null) cancel(t); return null; };
-  const battleOf = (m) => ({ id: m.battle ?? m.id, me: m.me, foe: m.foe, side: m.side, level: m.level, looks: m.looks, ...(vs === 'computer' ? { vs } : {}) });
+  const battleOf = (m) => ({ id: m.battle ?? m.id, me: m.me, foe: m.foe, side: m.side, level: m.level, looks: m.looks, entered: true, ...(vs === 'computer' ? { vs, ...(askedDifficulty && { difficulty: askedDifficulty }) } : {}) }); // entered (#332): this page took the battle through the trip, so analytics counts it
 
   // --- searching ---
 
@@ -75,6 +76,7 @@ export function createTrip({
     phase = 'searching';
     quietFor = null;
     vs = asked === 'computer' ? 'computer' : 'any';
+    askedDifficulty = vs === 'computer' && AI_DIFFICULTIES.includes(difficulty) ? difficulty : undefined; // #332: rides on the battle record
     host.preload?.();
     const mine = token;
     if (vs === 'any') openSearch();

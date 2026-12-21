@@ -5,6 +5,7 @@
 // In the address, for tests: &screen=J03a a made-up state (debug/states.js), without a server; &insets=T,R,B,L the unsafe edges in px;
 // &reduced=1 no movement; &stage=placeholder the still hangar; &debug or &screen also give window.tankyJourney.
 
+import { screen as trackScreen, trackBattles } from '../platform/analytics.js';
 import { createStore, followLink } from './store.js';
 import { followRules } from './rules.js';
 import { createLink } from './link.js';
@@ -184,6 +185,7 @@ async function boot() {
     store.on((s) => s.conn, (conn) => { if (conn === 'online') opening.step('server'); });
     if (store.get().conn === 'online') opening.step('server');
   }
+  let lastRoute; // #332: the last screen sent
   const router = createRouter({
     history, onPop: (fn) => addEventListener('popstate', (e) => fn(e.state)), view: createView({ root, store, stage }),
     async load(route) {
@@ -195,7 +197,8 @@ async function boot() {
     context: { store, actions, stage, ui, toast, get sound() { return audio(); }, battle: (o) => trip?.search(o), retry: () => link.retry?.() },
     onError(err, route, part) { console.warn(`screen ${route}:`, err); toast(FAILED[SCREENS[route] ? part : 'route']); },
   });
-  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); });
+  router.onChange((top) => { root.dataset.route = top?.route ?? ''; trip?.check(); if (top?.route !== lastRoute) trackScreen(lastRoute = top?.route); });
+  trackBattles(store);
   store.on((s) => s, (s) => router.refresh(s));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && html.dataset.scene === 'hangar' && router.stack.length > 1) router.back(); });
 
