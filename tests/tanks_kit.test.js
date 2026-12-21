@@ -617,7 +617,8 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   });
 
   // #111: two-digit tactical numbers (TEXCOORD_1 u 0..2: tens, ones) on painted parts, on the roof (read from the
-  // rear) and the sides; the side's logo (u 4..5, square) on painted parts, a decal over the camo of its place
+  // rear; the Jackal's and the Bison's glacis from the front on lod0 to lod2, #198) and the sides; the side's logo
+  // (u 4..5, square) on painted parts, a decal over the camo of its place
   const where = Object.entries(spec.plates).map(([key, h]) => `${key} ${h} m`).join(', ');
   const logos = Object.entries(spec.logos).map(([key, a]) => `${key} ${a} m`).join(', ');
   test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
@@ -726,11 +727,11 @@ for (const [kind, spec] of [...Object.entries(KINDS).filter(([, s]) => s.mask), 
   });
 }
 
-// #196: the Bison's hub model (tools/blender/kit/tanks.py HUB_KINDS): a third level of detail for the screens before a
+// #196, #198: the Bison's and the Jackal's hub models (tools/blender/kit/tanks.py HUB_KINDS): a third level of detail for the screens before a
 // match, `<id>_lod0.glb` with its own 1024 x 1024 mask `<id>_lod0_mask.png`. The same nodes, pivots and
 // muzzle as the near model, the same box, the kit's attributes; the camo is the near model's (a function of 3D
 // position), the markings finer. `tris`: its triangle limit (tanks.py HUB_LIMITS).
-const HUB = { heavy: { tris: 16000 } }; // the owner raised it from 12 000 (14 December 2026)
+const HUB = { heavy: { tris: 16000 }, light: { tris: 14000 } }; // the owner: the Bison's raised from 12 000 (14 December 2026), the Jackal's (#198) 14 000 (20 December 2026)
 for (const [kind, spec] of Object.entries(HUB)) {
   const base = modelName(UNITS, kind, 1), name = modelName(UNITS, kind, 0);
 

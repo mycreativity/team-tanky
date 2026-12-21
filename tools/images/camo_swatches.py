@@ -1,5 +1,5 @@
 """The swatches of the camos with a shape of their own (#313): art/brand-v2/img/camo-<n>.jpg, the same rules as
-src/render/tank_view.js lookShaped on a 3 m square (y up, z = 0), in the tones of src/journey/data/looks.js.
+src/render/tank_view.js lookShaped (the ten shapes of looks.js CAMO_SHAPES) on a 3 m square (y up, z = 0), in the tones of src/journey/data/looks.js.
 Then `python3 tools/images/journey_assets.py camos` makes the webp. The camos without a shape are camo-woodland.png in their tones.
 
     python3 tools/images/camo_swatches.py
@@ -29,6 +29,31 @@ def shape(name):
         n = h3(a + 7, b + 7, c + 7); cut = (0.4, 0.72)
     elif name == 'tiger':
         t = (x * 0.9 + y * 0.5 + z * 0.25 + noise(x * 0.9, y * 0.9, z * 0.9) * 1.6) * 0.8; n = t - np.floor(t); cut = (0.55, 0.78)
+    elif name == 'fleck':
+        c = np.floor(np.stack([x, y, z], -1) / 0.24 + 0.5); cx, cy, cz = c[..., 0], c[..., 1], c[..., 2]
+        f = [a / 0.24 + 0.5 - np.floor(a / 0.24 + 0.5) - 0.5 - (h3(cx + d, cy + d, cz + d) - 0.5) * 0.5 for a, d in ((x, 1), (y, 2), (z, 3))]
+        dot = (np.sqrt(f[0] ** 2 + f[1] ** 2 + f[2] ** 2) < 0.3) & (h3(cx + 5, cy + 5, cz + 5) < 0.6)
+        n = np.where(dot, 0.9, noise(x * 1.3, y * 1.3, z * 1.3) * 0.62 + noise(x * 2.8 + 17, y * 2.8 + 17, z * 2.8 + 17) * 0.38); cut = (0.5, 0.8)
+    elif name == 'brushstroke':
+        qx, qy, qz = x * 0.45, y * 3.2, z * 2.4
+        n = noise(qx, qy, qz) * 0.62 + noise(qx * 2.13 + 17, qy * 2.13 + 17, qz * 2.13 + 17) * 0.38; cut = (0.47, 0.62)
+    elif name == 'hex':
+        qx, qy = (x + z * 0.5) / 0.22, (y + z * 0.3) / 0.22; rx, ry = 1.0, 1.7320508
+        ax, ay = np.mod(qx, rx) - rx / 2, np.mod(qy, ry) - ry / 2
+        bx, by = np.mod(qx - rx / 2, rx) - rx / 2, np.mod(qy - ry / 2, ry) - ry / 2
+        near = ax * ax + ay * ay < bx * bx + by * by
+        ix, iy = np.where(near, qx - ax, qx - bx), np.where(near, qy - ay, qy - by)
+        n = h3(np.floor(ix * 2 + 0.5), np.floor(iy * 2 + 0.5), np.ones_like(x)); cut = (0.45, 0.75)
+    elif name == 'urban':
+        row = np.floor(y * 3.2)
+        n = h3(np.floor(x * 1.6 + h3(row, row * 0 + 2, row * 0 + 5) * 3), row, np.floor(z * 1.6 + h3(row, row * 0 + 7, row * 0 + 1) * 3)); cut = (0.45, 0.75)
+    elif name == 'ripple':
+        t = y * 2.4 + np.sin(x * 2.6 + z * 1.9) * 0.28 + noise(x * 1.4, y * 1.4, z * 1.4) * 0.5; n = t - np.floor(t); cut = (0.5, 0.75)
+    elif name == 'leopard':
+        c = np.floor(np.stack([x, y, z], -1) / 0.5 + 0.5); cx, cy, cz = c[..., 0], c[..., 1], c[..., 2]
+        f = [a / 0.5 + 0.5 - np.floor(a / 0.5 + 0.5) - 0.5 - (h3(cx + d, cy + d, cz + d) - 0.5) * 0.4 for a, d in ((x, 1), (y, 2), (z, 3))]
+        d = np.sqrt(f[0] ** 2 + f[1] ** 2 + f[2] ** 2) * (0.8 + noise(x * 6, y * 6, z * 6) * 0.4)
+        n = np.where(h3(cx + 9, cy + 9, cz + 9) < 0.2, 0.2, np.where(d < 0.2, 0.6, np.where(d < 0.32, 0.9, 0.2))); cut = (0.5, 0.8)
     else:  # dazzle
         cx = np.floor((x * 0.82 + y * 0.31 + z * 0.48) * 0.55); cy = np.floor((-x * 0.46 + y * 0.62 + z * 0.86) * 0.65); cz = np.floor((x * 0.21 - y * 0.88 + z * 0.42) * 0.45)
         h = h3(cx + 3, cy + 3, cz + 3); a = h * 6.2832

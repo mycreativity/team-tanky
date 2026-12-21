@@ -504,7 +504,7 @@ uniform float uSticker;     // a look's full-colour cell in the stickers' atlas 
 uniform float uLookOn;      // 1: the side wears a look
 uniform vec4 uBoxC[${STICKER_BOXES}]; // the large stickers (#316, STICKERS_AT): centre on the face (node frame), side (m; 0 none)
 uniform vec4 uBoxN[${STICKER_BOXES}]; // the face's outward normal (along z: both sides), node (0 the hull, _part 0; 1 the turret, _part 2)
-uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle
+uniform float uLookShape;   // the look's camo shape (looks.js CAMO_SHAPES): 0 the mask's bands (lookPattern where there are none), 1 digital, 2 splinter, 3 tiger, 4 dazzle, 5 fleck, 6 brushstroke, 7 hex, 8 urban, 9 ripple, 10 leopard
 uniform float uCamoPattern; // 1: a kind without camo bands in its mask (and the buildings): the look's pattern on its base zone
 uniform vec3 uLook0, uLook1, uLook2; // the look's three tones (the side's camo uniforms, linear)
 uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
@@ -549,7 +549,8 @@ vec3 lookPattern(vec3 p) {
   return mix(c, uLook2, smoothstep(${LOOK_SPLIT[1]} - w, ${LOOK_SPLIT[1]} + w, n));
 }
 // A camo with a shape of its own (#313), in the object's frame on every camo zone: digital (noise read on 0.15 m blocks, hard
-// edges), splinter (shards: cells of three slanted grids, a tone each), tiger (wavy stripes across the hull) or dazzle (striped shards).
+// edges), splinter (shards: cells of three slanted grids, a tone each), tiger (wavy stripes across the hull), dazzle (striped shards),
+// and since #331 fleck (dots on blotches), brushstroke (long strokes), hex (honeycomb), urban (blocks), ripple (waves) and leopard (rosettes).
 vec3 lookShaped(vec3 p) {
   float n, w = 0.0;
   vec2 cut = vec2(${LOOK_SPLIT[0]}, ${LOOK_SPLIT[1]});
@@ -564,11 +565,40 @@ vec3 lookShaped(vec3 p) {
     w = max(fwidth(n), 1e-4) * 0.75;
     if (w > 0.2) w = 0.0; // the wrap of fract: no blur across it
     cut = vec2(0.55, 0.78);
-  } else { // dazzle: big slanted shards, each striped base / third at its own angle; one in four the second tone whole
+  } else if (uLookShape < 4.5) { // dazzle: big slanted shards, each striped base / third at its own angle; one in four the second tone whole
     vec3 cell = floor(vec3(dot(p, vec3(0.82, 0.31, 0.48)) * 0.55, dot(p, vec3(-0.46, 0.62, 0.86)) * 0.65, dot(p, vec3(0.21, -0.88, 0.42)) * 0.45));
     float h = wHash(cell + 3.0), a = h * 6.2832;
     n = wHash(cell + 11.0) < 0.25 ? 0.6 : step(0.5, fract(dot(p, vec3(cos(a), sin(a) * 0.7, sin(a) * 0.7)) * 1.4 + h * 5.0));
     cut = vec2(0.55, 0.7);
+  } else if (uLookShape < 5.5) { // fleck (#331): soft blotches of base and second, sprinkled with dots of the third
+    vec3 g = p / 0.24 + 0.5, c = floor(g), f = fract(g) - 0.5 - (vec3(wHash(c + 1.0), wHash(c + 2.0), wHash(c + 3.0)) - 0.5) * 0.5;
+    n = (length(f) < 0.3 && wHash(c + 5.0) < 0.6) ? 0.9 : wNoise(p * 1.3) * 0.62 + wNoise(p * 2.8 + 17.0) * 0.38;
+    cut = vec2(0.5, 0.8);
+  } else if (uLookShape < 6.5) { // brushstroke: long horizontal strokes, the noise stretched along the hull
+    vec3 q = vec3(p.x * 0.45, p.y * 3.2, p.z * 2.4);
+    n = wNoise(q) * 0.62 + wNoise(q * 2.13 + 17.0) * 0.38;
+    w = max(fwidth(n), 1e-4) * 0.75;
+    cut = vec2(0.47, 0.62);
+  } else if (uLookShape < 7.5) { // hex: a honeycomb of 0.22 m cells, a tone each
+    vec2 q = vec2(p.x + p.z * 0.5, p.y + p.z * 0.3) / 0.22, r = vec2(1.0, 1.7320508);
+    vec2 a = mod(q, r) - r * 0.5, b = mod(q - r * 0.5, r) - r * 0.5;
+    vec2 id = dot(a, a) < dot(b, b) ? q - a : q - b;
+    n = wHash(vec3(floor(id * 2.0 + 0.5), 1.0));
+    cut = vec2(0.45, 0.75);
+  } else if (uLookShape < 8.5) { // urban: rectangular blocks in staggered rows
+    float row = floor(p.y * 3.2);
+    n = wHash(vec3(floor(p.x * 1.6 + wHash(vec3(row, 2.0, 5.0)) * 3.0), row, floor(p.z * 1.6 + wHash(vec3(row, 7.0, 1.0)) * 3.0)));
+    cut = vec2(0.45, 0.75);
+  } else if (uLookShape < 9.5) { // ripple: wavy bands along the hull, like wind on sand
+    n = fract(p.y * 2.4 + sin(p.x * 2.6 + p.z * 1.9) * 0.28 + wNoise(p * 1.4) * 0.5);
+    w = max(fwidth(n), 1e-4) * 0.75;
+    if (w > 0.2) w = 0.0; // the wrap of fract: no blur across it
+    cut = vec2(0.5, 0.75);
+  } else { // leopard: rosettes, a ring of the third round a spot of the second, on the base
+    vec3 g = p / 0.5 + 0.5, c = floor(g), f = fract(g) - 0.5 - (vec3(wHash(c + 1.0), wHash(c + 2.0), wHash(c + 3.0)) - 0.5) * 0.4;
+    float d = length(f) * (0.8 + wNoise(p * 6.0) * 0.4);
+    n = wHash(c + 9.0) < 0.2 ? 0.2 : d < 0.2 ? 0.6 : d < 0.32 ? 0.9 : 0.2;
+    cut = vec2(0.5, 0.8);
   }
   vec3 c = mix(uLook0, uLook1, smoothstep(cut.x - w, cut.x + w, n));
   return mix(c, uLook2, smoothstep(cut.y - w, cut.y + w, n));

@@ -2,6 +2,7 @@
 # nose corner). One part at its own origin: the plate it stands on under its middle, Z up, the light shining +X. A
 # round lamp (r 0.075) on a bracket, its lens, and a guard of three bars over it.
 # Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p5_steel body, bracket and guard, p5_lamp the lens.
+# Shared by the Bison and the Jackal (#198).
 p5_body = revolve([(0.0, 0.0), (0.06, 0.0), (0.075, 0.07), (0.075, 0.1), (0.0, 0.1)], segs=12) | rot(0, 90, 0) | move(-0.05, 0, 0.11)
   | mat("p5_steel", color=(0.26, 0.28, 0.29), roughness=0.6) | smooth(40)
 p5_lens = cyl(0.064, 0.012, segs=12, axis=x, at=(0.053, 0, 0.11)) | mat("p5_lamp", color=(0.9, 0.88, 0.78), roughness=0.1)

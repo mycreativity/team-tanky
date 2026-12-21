@@ -1,0 +1,7 @@
+# One of the driver's vision blocks for the Jackal's hub model (#198), after tanks.py light_hull (glass boxes 0.06 x 0.14 x
+# 0.1 at the driver's hatch). One part at its own origin: the deck under its middle, Z up, looking +X. An armoured housing,
+# its front raked back, and the glass in the raked face.
+# Materials "p<_PART>_<tone>" (tanks.py HUB_TONES): p0_paint the housing (the hull's paint), p5_glass.
+p0_housing = loft([(0.0, [(-0.06, -0.09), (0.06, -0.09), (0.06, 0.09), (-0.06, 0.09)]), (0.11, [(-0.06, -0.085), (0.0, -0.085), (0.0, 0.085), (-0.06, 0.085)])])
+  | mat("p0_paint", color=(0.4, 0.42, 0.38), roughness=0.7)
+p5_glass = box(0.012, 0.13, 0.06, at=(0.035, 0, 0.055), rot=(0, -29, 0)) | mat("p5_glass", color=(0.2, 0.3, 0.35), roughness=0.1)
