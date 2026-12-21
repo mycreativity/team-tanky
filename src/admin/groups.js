@@ -103,7 +103,7 @@ const ATGM = {
   arc: 'How high the missile flies over the straight line, as a share of the distance. Looks and flight time; above 0 a Mantis may stop it.',
   setupTime: `Seconds the ${U.atgm} must stand still before it can fire: its launcher rises. Higher: it must pick its spot and wait; 0: it can stop, shoot and drive on.`,
   foldTime: `Seconds the launcher takes to fold before the ${U.atgm} drives off. Higher: it gets away later.`,
-  hiddenStealth: `Set up, an enemy sees the ${U.atgm} only within this share of its own vision (0.4: a Hare at 34 m, a Bison at 22 m). Lower: a better ambush; 1: no hiding.`,
+  hiddenStealth: `Set up, an enemy sees the ${U.atgm} only within this share of its own vision (0.35: a Hare at 30 m, a Bison at 19 m). Lower: a better ambush; 1: no hiding.`,
   revealTime: `Seconds the enemy sees the ${U.atgm} after each missile, wherever it stands. Higher: easier to answer; 0: it stays hidden.`,
   stealth: `Factor on the enemy's vision for the ${U.atgm} while it drives or sets up (set up: hiddenStealth). 1: seen as any unit.`,
   muzzleForward: 'Metres from the point its launcher turns about to the front of the box. It only moves where the missile starts.',

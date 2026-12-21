@@ -38,7 +38,7 @@ test('the Viper is a wheeled-extension unit (#295) with its own missile row and 
   assert.ok(isAmbush('atgm') && !UNIT_KINDS.filter((k) => k !== 'atgm').some(isAmbush));
   const r = RULES.atgm;
   assert.deepEqual([RULES.cost.atgm, RULES.buildTime.atgm, r.hp, r.speedFactor, RULES.vision.atgm, r.range, r.damage, r.reload, r.shellSpeed, r.setupTime, r.hiddenStealth, r.revealTime],
-    [120000, 5, 60, 1.1, 50, 70, 100, 10, 45, 5, 0.4, 4]);
+    [120000, 5, 60, 1.1, 50, 70, 100, 10, 45, 5, 0.35, 4]);
   assert.deepEqual(RULES.damageTable.missile, { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 });
   assert.ok(WEAPONS.includes('missile'));
   for (const k of UNIT_KINDS) if (k !== 'atgm') assert.notEqual(weaponOf(k), 'missile', `${k} does not fire missiles`);
@@ -80,7 +80,7 @@ test('by itself it fires at heavy, then medium armour; never at a light unit or 
 });
 
 test('set up it is hidden: an enemy sees it only within hiddenStealth of its vision, and for revealTime s after a shot', () => {
-  const R = RULES.vision.buggy, near = 0.35 * R, far = 0.5 * R;
+  const R = RULES.vision.buggy, near = 0.9 * RULES.atgm.hiddenStealth * R, far = 0.5 * R;
   for (const [d, seen] of [[far, false], [near, true]]) {
     const { m, v } = field([{ kind: 'buggy', x: 100 + d, z: 100 }]);
     m.tanks[1].reload = 1e9;
@@ -217,7 +217,7 @@ test('its own side sees a small "Hidden" sign over a set-up Viper; the enemy nev
 });
 
 test('the fog: the enemy hears of a set-up Viper\'s death only where it would have seen it (the event keeps no stealth on the wire)', () => {
-  const far = 0.5 * RULES.vision.buggy, near = 0.35 * RULES.vision.buggy;
+  const far = 0.5 * RULES.vision.buggy, near = 0.9 * RULES.atgm.hiddenStealth * RULES.vision.buggy;
   for (const [d, told] of [[far, false], [near, true]]) {
     const { m, v } = field([{ kind: 'buggy', x: 100 + d, z: 100 }]);
     m.tanks[1].reload = 1e9; m.tanks[1].skipPick[v.id] = Infinity;
