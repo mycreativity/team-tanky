@@ -10,7 +10,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS, hasDrones } from '../src/sim/kinds.js';
-import { createMatch, orderMove, stepMatch } from '../src/sim/match.js';
+import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { matchBusy, orderAttack } from '../src/sim/combat.js';
 import { HOVER_R, dronesOf, orderDrone, readyOf } from '../src/sim/uav.js';
 import { eventVisibleTo, maskEvent, visibleTo } from '../src/sim/vision.js';
@@ -294,7 +294,7 @@ test('Hares shoot drones down: two beside a Kestrel stop most strikes', () => {
     const { m, k, foes } = setup({ seed, enemy: [['uav', 100, 0], ['buggy', 104, 6], ['buggy', 104, -6]] });
     for (const f of foes) f.reload = f.kind === 'buggy' ? 0 : f.reload;
     m.tanks.filter((t) => t.kind === 'buggy').forEach((t) => { t.target = null; });
-    spot(m, foes[0], 30); // out of the Hares' 25 m: at 12 m they fired their bursts at it (#170: 5 shots, then 2.5 s) and had no burst left for the drone
+    spot(m, foes[0]); // 12 m: the Hares fire at it too, and still answer the drone (#170: the drone burst has its own timer, t.droneAt)
     k.aboard = 1; k.make = 1e9;
     assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
     const ev = run(m, 12);
@@ -304,6 +304,25 @@ test('Hares shoot drones down: two beside a Kestrel stop most strikes', () => {
     assert.ok(ev.some((e) => e.type === 'droneShot'), 'the Hares fire at it');
   }
   assert.ok(down >= sent - 2, `most are shot down (${down} of ${sent}, ${hits} hits)`);
+});
+
+test('a Hare that has just fired a ground burst still shoots at a drone (#170: its own droneReload timer, not the 2.5 s ground reload)', () => {
+  const { m, k, foes } = setup({ seed: 3, enemy: [['uav', 100, 0], ['buggy', 104, 6]] });
+  const hare = foes.find((t) => t.kind === 'buggy');
+  hare.reload = RULES.buggy.reload; hare.burst = null; hare.target = null; // a ground burst just ended: the full ground reload runs
+  spot(m, foes[0]);
+  k.aboard = 1; k.make = 1e9;
+  assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
+  let shotAt = null;
+  for (let i = 0; i < 12 / SIM_DT && shotAt === null; i++) {
+    stepMatch(m);
+    const ev = drainEvents(m);
+    if (ev.some((e) => e.type === 'droneShot' && e.id === hare.id)) shotAt = { reload: hare.reload, time: m.time };
+    if (shotAt === null) hare.reload = Math.max(hare.reload, RULES.buggy.reload - 0.5); // keep the ground reload pending the whole time
+  }
+  assert.ok(shotAt, 'the Hare fires at the drone while its ground reload runs');
+  assert.ok(shotAt.reload > RULES.buggy.droneReload + SIM_DT, 'and the longer ground reload is kept');
+  assert.ok(hare.droneAt > shotAt.time - SIM_DT && hare.droneAt <= shotAt.time + RULES.buggy.droneReload + 1e-6, 'its next drone burst waits droneReload');
 });
 
 test('a watch point off the island is moved onto its edge', () => {

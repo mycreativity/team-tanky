@@ -68,7 +68,8 @@ export const RULES = {
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
   // droneReach, droneChance (issue #263): its machine gun shoots by itself at an enemy drone within droneReach metres (over the ground) when it is
   // ready to fire; each burst downs the drone with droneChance (one match.rng draw) and costs it droneReload seconds (#170: its ground burst of
-  // `salvo` shots reloads `reload` 2.5 s; a burst at a drone keeps the 0.6 s it had, so two Hares still answer four drones, #338).
+  // `salvo` shots reloads `reload` 2.5 s; a burst at a drone has its own droneReload timer (uav.js t.droneAt), also during the ground reload,
+  // so two Hares still answer four drones in a fight, #338).
   buggy: { droneReach: 25, droneChance: 0.4, droneReload: 0.6, hp: 50, speedFactor: 1.7, range: 25, damage: 6, reload: 2.5, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 8, turnRate: 3, damageSlow: 0.4, damageReload: 0.1, accuracy: 0.8, accuracyFalloff: 0.6, moveFire: 0.9, size: 0.75, salvo: 5, salvoGap: 0.1, revealTime: 0, stealth: 0.8},
   // The mortar truck, "Beetle" (issue #139): indirect fire (arc, minRange), splash. Measured on tank_mortar (tools/blender/kit/tanks.py): the
   // turntable stands on the unit's centre, so muzzleForward and muzzleHeight are the tube's mouth at any turret heading; bodyRadius covers the bumper.

@@ -397,7 +397,7 @@ Object.assign(EXPLAIN, {
   'vision.uav': `Metres round a ${U.uav} itself that its side sees. Its drones see droneSight round them.`,
   'buggy.droneReach': `Metres over the ground within which a ${U.buggy}'s machine gun shoots at an enemy drone by itself (issue #263).`,
   'buggy.droneChance': `Chance that one burst of a ${U.buggy} downs a drone. Each burst costs it droneReload. 0.4 since #338: two Hares answer four drones.`,
-  'buggy.droneReload': `Seconds a ${U.buggy}'s machine gun reloads after a burst at a drone (#170; its burst at the ground reloads its own reload). Higher: fewer tries at a passing drone.`,
+  'buggy.droneReload': `Seconds a ${U.buggy}'s machine gun reloads after a burst at a drone (#170; its own timer: it may fire at a drone during the ground reload, not in a ground burst). Higher: fewer tries at a passing drone.`,
 });
 Object.assign(EXPLAIN, {
   'cost.dragonfly': `Price of a ${U.dragonfly} (trial, sandbox only), bought at a free Airbase. Higher: a dearer strike.`,
