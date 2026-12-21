@@ -1,7 +1,7 @@
 # The renewed Viper's launcher box (#326), near: the node gun, fixed on the foot, pivot (-2.1, 0, 0.8), drawn folded: 3.1 m long, 1.3 m wide, its
 # top flush with the deck, the missile end forward. Two halves with a seam, two bands, closed covers.
-p2_halves = [box(3.1, 0.64, 0.46, at=(-0.8, s * 0.33, 1.135)) | bevel(outer_rim, 0.02) for s in [1, -1]] | mat("p2_army", color=(0.27, 0.33, 0.23))
-p2_bands = box(0.1, 1.34, 0.5, at=[(0.12, 0, 1.135), (-1.6, 0, 1.135)]) | mat("p2_army2", color=(0.33, 0.36, 0.27))
+p2_halves = [box(3.1, 0.64, 0.46, at=(-0.8, s * 0.33, 1.135)) | bevel(outer_rim, 0.02) for s in [1, -1]] | mat("p7_lid", color=(0.27, 0.33, 0.23))
+p2_bands = box(0.1, 1.34, 0.5, at=[(0.12, 0, 1.135), (-1.6, 0, 1.135)]) | mat("p7_lid2", color=(0.33, 0.36, 0.27))
 p5_covers = [box(0.03, 0.27, 0.17, at=(0.76, y, z)) for (y, z) in [(0.18, 1.04), (0.48, 1.04), (0.18, 1.24), (0.48, 1.24), (-0.18, 1.04), (-0.48, 1.04), (-0.18, 1.24), (-0.48, 1.24)]] | mat("p5_steel2", color=(0.20, 0.21, 0.22))
 p5_backs = [box(0.03, 0.5, 0.34, at=(-2.355, s * 0.33, 1.135)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p6_box_plates = box(0.34, 0.34, 0.02, at=[(-2.0, 0.4, 1.37), (-2.0, -0.4, 1.37)]) | mat("p6_accent", color=(0.31, 0.72, 0.96))

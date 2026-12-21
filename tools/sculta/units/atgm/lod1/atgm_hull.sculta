@@ -1,11 +1,11 @@
 # The renewed Viper's hull (id atgm, #326; design viper-c-3 of #325), near: the node hull, in the vehicle's frame (Z up, metres, the ground at
-# z = 0, the front +X, +Y left), 5.2 m long, 2.7 m wide, 1.4 m high. Unmanned (a UGV): no hatch or window, a low
+# z = 0, the front +X, +Y left), 5.6 m long, 2.7 m wide, the nose an arrowhead, 1.4 m high. Unmanned (a UGV): no hatch or window, a low
 # sensor head and flat data-link aerials instead. The tracks, wheels and suspension are
 # the Lynx's (added by tools/blender/kit/atgm.py). A low wedge whose skirts run into the hull and hide the tracks; the launcher box
 # (nodes arm, turret, gun) lies flush in the recess of the deck, x -2.43..0.8, y +-0.7, floor at 0.69.
-_full = [(-2.52, 0.5), (-2.58, 1.15), (-2.47, 1.36), (0.86, 1.4), (2.6, 0.82), (2.45, 0.58), (2.2, 0.48), (-2.4, 0.48)]
-_out = [(-2.47, 0.56), (-2.5, 1.08), (-2.38, 1.2), (0.8, 1.24), (2.36, 0.76), (2.3, 0.66), (2.1, 0.48), (-2.35, 0.48)]
-p0_body = loft([(-1.35, _out), (-0.98, _full), (0.98, _full), (1.35, _out)]) | rot(90, 0, 0) | cut(box(3.23, 1.4, 0.9, at=(-0.815, 0, 1.14))) | cut(box(0.78, 0.56, 0.14) | rot(0, 18.43, 0) | move(1.215, 0.5, 1.2817)) | flat() | mat("p0_army", color=(0.27, 0.33, 0.23))
+_full = [(-2.52, 0.5), (-2.58, 1.15), (-2.47, 1.36), (0.86, 1.4), (3.05, 0.67), (2.9, 0.55), (2.3, 0.48), (-2.4, 0.48)]
+_out = [(-2.47, 0.56), (-2.5, 1.08), (-2.38, 1.2), (0.8, 1.24), (2.85, 0.61), (2.75, 0.55), (2.2, 0.48), (-2.35, 0.48)]
+p0_body = loft([(-1.35, _out), (-0.98, _full), (0.98, _full), (1.35, _out)]) | rot(90, 0, 0) | cut(box(3.23, 1.4, 0.9, at=(-0.815, 0, 1.14))) | cut(box(0.78, 0.56, 0.14) | rot(0, 18.43, 0) | move(1.215, 0.5, 1.2817)) | cut(extrude2d([(2.15, 1.42), (3.1, 0.3), (3.5, 0.3), (3.5, 1.7), (2.15, 1.7)], 0.1, 2)) | cut(extrude2d([(2.15, -1.42), (2.15, -1.7), (3.5, -1.7), (3.5, -0.3), (3.1, -0.3)], 0.1, 2)) | flat() | mat("p0_army", color=(0.27, 0.33, 0.23))
 # the front deck: the sensor head with its cameras, a camera slit across the nose, the radar's shallow bed (node radar), the
 # engine's grille, lamps set in the nose
 p0_sensor = loft([(1.28, [(0.72, -0.2), (1.26, -0.2), (1.36, -0.1), (1.36, 0.1), (1.26, 0.2), (0.72, 0.2)]), (1.53, [(0.86, -0.14), (1.16, -0.14), (1.24, -0.07), (1.24, 0.07), (1.16, 0.14), (0.86, 0.14)])]) | move(0.04, -0.32, 0) | mat("p0_army2", color=(0.33, 0.36, 0.27))
@@ -15,7 +15,7 @@ p5_grille = box(0.34, 0.42, 0.03) | rot(0, 18.43, 0) | move(1.93, 0.56, 1.045) |
 p5_slats = [box(0.035, 0.42, 0.045, at=(x, 0, 0)) for x in [-0.15, -0.05, 0.05, 0.15]] | rot(0, 18.43, 0) | move(1.93, 0.56, 1.048) | mat("p5_steel", color=(0.28, 0.29, 0.30))
 p5_lamps = [box(0.13, 0.26, 0.02) | rot(0, 18.43, 0) | move(2.4, y, 0.89) for y in [0.72, -0.72]] | mat("p5_lamp", color=(0.91, 0.89, 0.78))
 p6_plates = [box(0.3, 0.38, 0.02) | rot(0, 18.43, 0) | move(1.98, -0.68, 1.03), box(0.4, 0.02, 0.26, at=[(1.46, 1.352, 0.79), (1.46, -1.352, 0.79)])] | mat("p6_accent", color=(0.31, 0.72, 0.96))
-p5_tow = [box(0.14, 0.07, 0.13, at=[(2.44, 0.5, 0.56), (2.44, -0.5, 0.56), (-2.54, 0.6, 0.6), (-2.54, -0.6, 0.6)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_tow = [box(0.14, 0.07, 0.13, at=[(2.98, 0.2, 0.57), (2.98, -0.2, 0.57), (-2.54, 0.6, 0.6), (-2.54, -0.6, 0.6)])] | mat("p5_steel", color=(0.28, 0.29, 0.30))
 # the rear: lamps, the exhaust slot
 p5_tail = [box(0.04, 0.2, 0.09, at=(-2.57, s * 0.78, 1.0)) for s in [1, -1]] | mat("p5_rearlamp", color=(0.54, 0.16, 0.13))
 # the recess: a dark floor, the lugs the arm hinges in at (-1.2, 0, 0.8)

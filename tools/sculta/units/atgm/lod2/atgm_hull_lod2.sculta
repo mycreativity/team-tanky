@@ -1,11 +1,11 @@
 # The renewed Viper's hull (id atgm, #326; design viper-c-3 of #325), medium: the node hull, in the vehicle's frame (Z up, metres, the ground at
-# z = 0, the front +X, +Y left), 5.2 m long, 2.7 m wide, 1.4 m high. Unmanned (a UGV): no hatch or window, a low
+# z = 0, the front +X, +Y left), 5.6 m long, 2.7 m wide, the nose an arrowhead, 1.4 m high. Unmanned (a UGV): no hatch or window, a low
 # sensor head and flat data-link aerials instead. The tracks, wheels and suspension are
 # the Lynx's (added by tools/blender/kit/atgm.py). A low wedge whose skirts run into the hull and hide the tracks; the launcher box
 # (nodes arm, turret, gun) lies flush in the recess of the deck, x -2.43..0.8, y +-0.7, floor at 0.69.
-_full = [(-2.52, 0.5), (-2.58, 1.15), (-2.47, 1.36), (0.86, 1.4), (2.6, 0.82), (2.45, 0.58), (2.2, 0.48), (-2.4, 0.48)]
-_out = [(-2.47, 0.56), (-2.5, 1.08), (-2.38, 1.2), (0.8, 1.24), (2.36, 0.76), (2.3, 0.66), (2.1, 0.48), (-2.35, 0.48)]
-p0_body = loft([(-1.35, _out), (-0.98, _full), (0.98, _full), (1.35, _out)]) | rot(90, 0, 0) | cut(box(3.23, 1.4, 0.9, at=(-0.815, 0, 1.14))) | cut(box(0.78, 0.56, 0.14) | rot(0, 18.43, 0) | move(1.215, 0.5, 1.2817)) | flat() | mat("p0_army", color=(0.27, 0.33, 0.23))
+_full = [(-2.52, 0.5), (-2.58, 1.15), (-2.47, 1.36), (0.86, 1.4), (3.05, 0.67), (2.9, 0.55), (2.3, 0.48), (-2.4, 0.48)]
+_out = [(-2.47, 0.56), (-2.5, 1.08), (-2.38, 1.2), (0.8, 1.24), (2.85, 0.61), (2.75, 0.55), (2.2, 0.48), (-2.35, 0.48)]
+p0_body = loft([(-1.35, _out), (-0.98, _full), (0.98, _full), (1.35, _out)]) | rot(90, 0, 0) | cut(box(3.23, 1.4, 0.9, at=(-0.815, 0, 1.14))) | cut(box(0.78, 0.56, 0.14) | rot(0, 18.43, 0) | move(1.215, 0.5, 1.2817)) | cut(extrude2d([(2.15, 1.42), (3.1, 0.3), (3.5, 0.3), (3.5, 1.7), (2.15, 1.7)], 0.1, 2)) | cut(extrude2d([(2.15, -1.42), (2.15, -1.7), (3.5, -1.7), (3.5, -0.3), (3.1, -0.3)], 0.1, 2)) | flat() | mat("p0_army", color=(0.27, 0.33, 0.23))
 p0_sensor = loft([(1.28, [(0.72, -0.2), (1.26, -0.2), (1.36, -0.1), (1.36, 0.1), (1.26, 0.2), (0.72, 0.2)]), (1.53, [(0.86, -0.14), (1.16, -0.14), (1.24, -0.07), (1.24, 0.07), (1.16, 0.14), (0.86, 0.14)])]) | move(0.04, -0.32, 0) | mat("p0_army2", color=(0.33, 0.36, 0.27))
 p5_lens = [box(0.04, 0.15, 0.1) | rot(0, -25.6, 0) | move(1.345, -0.32, 1.44)] | mat("p5_glass", color=(0.12, 0.15, 0.17))
 p5_aerials = cyl(0.09, 0.05, segs=6, at=[(-2.2, 0.84, 1.375), (-2.2, -0.84, 1.375)]) | mat("p5_dark", color=(0.10, 0.11, 0.11))
