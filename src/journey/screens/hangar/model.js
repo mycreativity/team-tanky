@@ -54,6 +54,10 @@ export function tapUnit(state, hit) {
   return hit.where === 'parked' && isKind(hit.kind) ? { turntable: hit.kind } : null;
 }
 
+export const TAP_MOVE = 8, TAP_MS = 300; // px and ms: a press that moved or lasted more is a drag or a hold, not a tap (#343)
+/** Whether a press `down` {x, y, t} and its release `up` {x, y, t} make a tap. */
+export const isTap = (down, up) => up.t - down.t <= TAP_MS && Math.hypot(up.x - down.x, up.y - down.y) <= TAP_MOVE;
+
 /** The unit on the turntable: the last one if it is still in the loadout, else the Jackal, else the first place. */
 export function turntableUnit(player, last = null) {
   const own = (player?.loadout ?? []).filter((k) => k && isKind(k));

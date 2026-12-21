@@ -40,7 +40,10 @@ export default {
     const final = rewardsView(r, state0.catalog), during = rewardsView(r, state0.catalog, { counting: true }); // a new rank shows from J10c on
     let v = during;
     // ---- J10a/b
-    const shortLine = shortOffer(state0)?.text ?? null; // the unit that is out of reach, under the parts (#342)
+    // the store's player already holds the parts after the battle (the server sends it with the result; the hangar behind shows the total), while
+    // the plate counts up from v.parts.from: the pill is worked out from v.parts.to and appears when the count is done (#342)
+    const shortLine = state0.player ? shortOffer({ ...state0, player: { ...state0.player, parts: final.parts.to } })?.text ?? null : null;
+    const pill = shortLine ? h('p', { class: 'j-short', hidden: !counted }, shortLine) : null;
     const parts = partsPlate({ parts: counted ? v.parts.to : v.parts.from });
     const lines = v.lines.map((l) => h('div', { class: `rw-line rw-${l.id}` }, h('span', { class: 'rw-label' }, l.label), h('span', { class: 'rw-note' }, l.note), h('span', { class: 'rw-value' }, l.value)));
     const old = h('i', { class: 'rw-old' }), fresh = h('i', { class: 'rw-new' });
@@ -61,7 +64,7 @@ export default {
     const pane = h('div', { class: 'rw-pane' });
     // a tap beside the panel: skips the count, then closes (on J10a/b only; J10c and J10d have their buttons)
     const backdrop = h('div', { class: 'rw-backdrop', onclick: () => { if (step() === 'count' && !counted) done(); else if (step() === 'count') next(); else if (step() === 'done') finish(); } });
-    el.append(backdrop, h('div', { class: 'j-safe' }, h('div', { class: 'rw-count' }, parts, shortLine && h('p', { class: 'j-short' }, shortLine)), earned, pane));
+    el.append(backdrop, h('div', { class: 'j-safe' }, h('div', { class: 'rw-count' }, parts, pill), earned, pane));
 
     const setBar = (to) => { old.style.transform = `scaleX(${v.bar.from})`; fresh.style.left = `${v.bar.from * 100}%`; fresh.style.transform = `scaleX(${Math.max(0, to - v.bar.from) / Math.max(1e-6, 1 - v.bar.from)})`; };
     const step = () => steps[at];
@@ -85,7 +88,7 @@ export default {
       rankName.textContent = v.rankLine;
       nextLine.textContent = v.toNext;
       bar.setAttribute('aria-valuenow', String(Math.round(v.bar.to * 100)));
-      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.bar.to); return; }
+      if (counted) { for (const l of lines) l.classList.add('is-in'); parts.set(v.parts.to); setBar(v.bar.to); if (pill) pill.hidden = false; return; }
       count();
     }
 
@@ -119,6 +122,7 @@ export default {
       for (const l of lines) l.classList.add('is-in');
       parts.set(v.parts.to);
       setBar(v.bar.to);
+      if (pill) pill.hidden = false;
       if (step() === 'count') timer = setTimeout(() => { timer = 0; next(); }, NEXT_MS); // J10c, J10d or the buttons come by themselves
     }
 

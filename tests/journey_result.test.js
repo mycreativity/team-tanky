@@ -404,3 +404,13 @@ test('opened and closed 20 times, the count running and J09 waiting for its pict
   assert.equal(timers.size, 0, 'every timer cleared');
   globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
 });
+
+test('the rewards pill (#342): worked out from the parts after the battle; nothing without a catalog', async () => {
+  const { shortOffer } = await import('../src/journey/screens/unit/model.js');
+  const catalog = { ranks: [{ id: 1, units: ['buggy'] }], prices: { mortar: 300 }, opens: {} };
+  const player = { rank: 1, parts: 5000, units: ['buggy'], loadout: ['buggy'], lastParts: [] };
+  const state = { conn: 'online', catalog, player };
+  assert.equal(shortOffer(state), null, 'the store holds the total after the battle: payable');
+  assert.match(shortOffer({ ...state, player: { ...player, parts: 100 } }).text, /: 200 short$/);
+  assert.equal(shortOffer({ ...state, catalog: null, player: { ...player, parts: 100 } }), null, 'no catalog: no pill');
+});
