@@ -119,7 +119,7 @@ import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
 import { DEFAULT_LOGOS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, KEYLINE_DARK, STICKER_GRID, STICKER_INK, resolveLogo } from '../ui/logos.js';
 import { UNITS, modelName, maskName, matchModelNames, LOD3, DIGITS_NAME, EMBLEMS_NAME } from './model_files.js';
-import { camoTones, groundTones } from './camo_tones.js';
+import { camoTones, groundTones, lidTone } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
 import { createSlots, createPack, lodLevel, lodLevels, createCasterSelect } from './tank_instances.js';
 import { TANK_SHADOW_CAP } from './quality.js';
@@ -480,6 +480,7 @@ const STENCIL_SHARE = '0.92'; // the numbers' ink over the paint
 const LOGO_EDGE = ['0.35', '0.65']; // the logo's ink over its keyline (R); the plate is kept where G >= 0.5
 const LOOK_SCALE = '0.5'; // the look pattern's patches: about 2 m across
 const LOOK_SPLIT = ['0.483', '0.618']; // where the pattern's noise turns to the second and third tone: 45 / 35 / 20 % of the area (measured)
+const LID_GREY = '0.158', LID_BRIGHTEST = '0.19'; // the box's own brightness in the model (atgm.py TONES lid, linear), and what is brighter is not the box
 const LOOK_ROOF_HIGH = '3.0', LOOK_ROOF_CHROMA = '0.06', LOOK_ROOF_GREY = '0.40'; // a building's roof under a look: metres up in its own frame, how grey (linear), the sheets' own grey (#a9a99a)
 const BARE_STEEL = '0.456, 0.445, 0.402';
 const WEAR_SHARE = '0.5';
@@ -492,6 +493,7 @@ uniform vec3 uPaint, uFit, uFlag; // the kind's paint, the fittings and the side
 uniform sampler2D uMask; // the kind's mask (paint_mask.py, opaque RGB): R camo zone, G markings, B wear
 uniform float uHasMask;  // 0: no mask (bases, structures, kinds without one): the plain paint
 uniform vec3 uCamo1, uCamo2; // the second and third tone by the mask's R (a camo kind: its side's scheme) (linear)
+uniform vec3 uLid; // the Viper's launcher box: its side's camo as one colour (camo_tones.js lidTone); black: another kind (linear)
 varying vec2 vTankUv;
 uniform sampler2D uDigits; // the unit numbers' digit atlas (digits_lod1.png: 0-9 left to right)
 varying vec4 vTankLook;    // char (0 a live tank, 1 a burnt-out ruin), fade (fog of war: 1 shown, below 1 an enemy fading in,
@@ -712,6 +714,9 @@ const TANK_LIGHT = /* glsl */ `
     vec3 own = diffuseColor.rgb;
     if (max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b)) < ${LOOK_ROOF_CHROMA}) diffuseColor.rgb = tankPaint * min(dot(own, vec3(0.2126, 0.7152, 0.0722)) / ${LOOK_ROOF_GREY}, 1.25);
   }
+  // the Viper's launcher box (#326): the side's camo as one plain colour, its own shading kept; its pale lamps are marked metal too, and brighter
+  float lidGrey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  if (uLid.g > 0.0 && vTankMarked > 0.5 && lidGrey < ${LID_BRIGHTEST}) diffuseColor.rgb = uLid * lidGrey / ${LID_GREY};
   if (vTankMarked > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb * markedG, vec3(${BARE_STEEL}), markedWear);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   if (vTankPlateOn.y >= 0.0) {
@@ -798,7 +803,10 @@ const CAMO_UNIFORMS = SIDES.map((s) => ({
   uPaint: { value: new THREE.Color(s.camo[0]) },
   uCamo1: { value: new THREE.Color(s.camo[1]) },
   uCamo2: { value: new THREE.Color(s.camo[2]) },
+  uLid: { value: new THREE.Color(lidTone(s.camo)) }, // the Viper's launcher box (#326)
 }));
+
+const NO_LID = { value: new THREE.Color(0, 0, 0) }; // every other kind: its marked metal keeps its own colour
 
 /**
  * Sets the sides' camo scheme, [[base, second, third], [base, second, third]] as sRGB hex (camo_tones.js
@@ -810,6 +818,7 @@ export function setCamoTones(tones) {
     u.uPaint.value.set(t[0]);
     u.uCamo1.value.set(t[1]);
     u.uCamo2.value.set(t[2]);
+    u.uLid.value.set(lidTone(t));
   });
 }
 
@@ -909,6 +918,7 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uStencil: { value: new THREE.Color(STENCIL) },
     uCamo1: tones.uCamo1,
     uCamo2: tones.uCamo2,
+    uLid: kind === 'atgm' ? camoOfSide.uLid : NO_LID,
     uFit: { value: new THREE.Color(colours.fittings) },
     uFlag: logo.uFlag,
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },

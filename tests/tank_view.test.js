@@ -12,6 +12,8 @@ import { KINDS } from '../src/sim/kinds.js';
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { createTankMaterial, setCamoTones, setSideLogo, setSideLooks, sideLooks, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber, STICKERS_AT } = await import('../src/render/tank_view.js');
+const { contrastOf, lidTone, linearOf } = await import('../src/render/camo_tones.js');
+const { CAMOS } = await import('../src/journey/data/looks.js');
 const { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS, STICKER_GRID, STICKER_INK, KEYLINE_DARK } = await import('../src/ui/logos.js');
 
 const shared = {};
@@ -58,6 +60,21 @@ test('paint per kind: the camo kinds their side scheme (shared uniforms), the Ha
   const c = createTankMaterial(shared, 1, tex, null, { kind: 'heavy' }).userData.own;
   assert.equal(a.uPaint, b.uPaint);
   assert.notEqual(a.uPaint, c.uPaint);
+});
+
+test("the Viper's launcher box (#326) takes its side's camo as one colour that stands out from it, for every camo; other kinds have none", () => {
+  const tex = new THREE.Texture(), own = createTankMaterial(shared, 0, tex, null, { kind: 'atgm' }).userData.own;
+  close(own.uLid.value, lidTone(SIDES[0].camo));
+  assert.equal(createTankMaterial(shared, 0, tex, null, { kind: 'lynx' }).userData.own.uLid.value.g, 0);
+  try {
+    for (const { id, tones } of CAMOS) {
+      setCamoTones([tones, tones]);
+      close(own.uLid.value, lidTone(tones));
+      assert.ok(contrastOf(tones, linearOf(lidTone(tones))) > 0.1, `${id}: the box ${lidTone(tones)} against ${tones}`);
+    }
+  } finally {
+    setCamoTones(null);
+  }
 });
 
 test("setCamoTones: the level's schemes reach the camo materials already made and those made later; null restores SIDES camo; other kinds untouched", () => {
