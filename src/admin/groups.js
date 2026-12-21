@@ -396,7 +396,7 @@ Object.assign(EXPLAIN, {
   'buildTime.uav': `Seconds the wheeled extension needs to build one ${U.uav}. Higher: it arrives later.`,
   'vision.uav': `Metres round a ${U.uav} itself that its side sees. Its drones see droneSight round them.`,
   'buggy.droneReach': `Metres over the ground within which a ${U.buggy}'s machine gun shoots at an enemy drone by itself (issue #263).`,
-  'buggy.droneChance': `Chance that one burst of a ${U.buggy} downs a drone. Each burst costs it a reload. Spec: 0.2.`,
+  'buggy.droneChance': `Chance that one burst of a ${U.buggy} downs a drone. Each burst costs it a reload. 0.4 since #338: two Hares answer four drones.`,
 });
 Object.assign(EXPLAIN, {
   'cost.dragonfly': `Price of a ${U.dragonfly} (trial, sandbox only), bought at a free Airbase. Higher: a dearer strike.`,

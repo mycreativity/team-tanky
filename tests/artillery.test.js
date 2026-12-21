@@ -73,6 +73,7 @@ test('the kind: manual, bought at the wheeled extension (#295), one per side, na
 
 test('[Deploy] unfolds in 4 s, it never fires packed or inside minRange, [Fold] folds in 3 s; a move order folds it first; no attack order takes it', () => {
   const m = setup({ extra: [{ id: 2, side: 1, kind: 'uav', x: 220, z: 150 }, jackal(3, 280, 140)] }); // a gunless Kestrel 22 m away (inside minRange), a Jackal 80 m away
+  Object.assign(m.tanks.find((k) => k.id === 2), { aboard: 0, make: 1e9 }); // no drones: its guard (#339) would strike the Scorpion
   const t = scorpion(m), events = [];
   run(m, 3, events);
   assert.ok(!shotsOf(events).length && t.deploy === 0, 'packed: never fires, never unfolds by itself');
@@ -92,6 +93,7 @@ test('[Deploy] unfolds in 4 s, it never fires packed or inside minRange, [Fold] 
   run(m, 3);
   assert.ok(Math.hypot(t.x - before.x, t.z - before.z) > 2, 'it drives once packed');
   const m2 = deployedScene([{ id: 2, side: 1, kind: 'uav', x: 220, z: 150 }]).m; // only the near one
+  Object.assign(m2.tanks.find((k) => k.id === 2), { aboard: 0, make: 1e9 });
   assert.equal(shotsOf(run(m2, 25)).length, 0, 'inside minRange: nothing');
   orderDeploy(m2, 0, [1], false);
   assert.equal(scorpion(m2).deploy, 3);
