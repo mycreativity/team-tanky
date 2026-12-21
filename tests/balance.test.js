@@ -1,8 +1,7 @@
 // The balance between the light and the heavy tank (polish task 19): a small run of
 // tools/balance.mjs on the open fixture (fixed seeds, so the numbers are the same every run).
-// The equal-money cases run MANY seeds (issue #57): at 20 a win share swings by about 10 points
-// (blocks of 20 seeds at 50 m went from 25 to 70 %), at 100 by about 5, so the 50 m check can hold
-// the goal of wiki Polish-19-Tank-Balance (40-60 %). The full table is `node tools/balance.mjs`.
+// Since #170 the counters between the kinds are measured by tools/duel_matrix.mjs (tests/duel_matrix.test.js); these cases keep the
+// light/heavy pairs of wiki Polish-19-Tank-Balance in their new roles. The full table is `node tools/balance.mjs`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,22 +12,16 @@ import { GROUND_SPEED } from '../src/world/level.js';
 
 const arena = { name: 'fixture', level: fixtureLevel(), x: 240, z: 141 };
 const SEEDS = 20;
-const MANY = 100; // seeds for the equal-money cases (about 9 s for the three)
 const byName = (name) => CASES.find((c) => c.name.startsWith(name));
 
-test('equal money (5 light against 2 heavy): even at 50 m, the lights win from 25 m, the heavies are not overrun at 70 m', () => {
-  const at50 = measure(arena, byName('5L v 2H, 50 m'), MANY);
-  const at25 = measure(arena, byName('5L v 2H, 25 m'), MANY);
-  const at70 = measure(arena, byName('5L v 2H, 70 m'), MANY);
-  console.log(`# ${MANY} seeds: lights win ${at50.win[0]} % at 50 m, ${at25.win[0]} % at 25 m; holding heavies win ${at70.win[1]} % at 70 m`);
-  // The goal, 40-60 % (54 % over seeds 1-100, 53 % over 1-200).
-  assert.ok(at50.win[0] >= 40 && at50.win[0] <= 60, `50 m: lights win ${at50.win[0]} %`);
-  // was > 60; the reload jitter and the light's 1.0 s gun moved the seeded sample to 60 (79 % over seeds 1-100)
-  assert.ok(at25.win[0] >= 55, `25 m: lights win ${at25.win[0]} %`);
-  assert.ok(at25.win[0] > at50.win[0], 'the lights do better from close by');
-  // The goal (over 60 %) is not met with the heavy's range of 55 m (task 19 report, issue #57): over seeds 1-100 the
-  // heavies win 37 % (38 % over 1-200; the old 20-seed sample's 55 % was a lucky draw). This keeps the gap from widening.
-  assert.ok(at70.win[1] >= 30, `70 m: holding heavies win ${at70.win[1]} %`);
+test('5 Jackals against 2 Bisons (#170: the Jackal is the anti-armour tank): the Jackals win at every distance, also against Bisons that hold at 70 m', () => {
+  // Before #170 this was the even match-up of wiki Polish-19-Tank-Balance (40-60 % at 50 m); #170 gave the Jackal armour-piercing shells
+  // (x 1.5 on heavy armour) and the Bison its answer elsewhere: Hares, Beetles and Vipers beat Jackals (tools/duel_matrix.mjs). 2 Bisons are 440K now.
+  const at50 = measure(arena, byName('5L v 2H, 50 m'), SEEDS);
+  const at25 = measure(arena, byName('5L v 2H, 25 m'), SEEDS);
+  const at70 = measure(arena, byName('5L v 2H, 70 m'), SEEDS);
+  console.log(`# ${SEEDS} seeds: lights win ${at50.win[0]} % at 50 m, ${at25.win[0]} % at 25 m; holding heavies win ${at70.win[1]} % at 70 m`);
+  for (const [d, r] of [[50, at50], [25, at25], [70, at70]]) assert.ok(r.win[0] >= 80, `${d} m: lights win ${r.win[0]} %`);
 });
 
 test('RULES.dodgeSpeed is the light tank\'s top speed on open ground: grass speed times its speedFactor (issue #57)', () => {
@@ -76,11 +69,11 @@ test('bot duels on swapped bases and from a later seed: swapBases changes only w
   assert.match(botTable([row]), /valley_01 \(bases swapped\)/);
 });
 
-test('the Hare (buggy) against the Jackal: the light tank wins most 1-on-1 fights, and one light beats two buggies', () => {
+test('the Hare (buggy) against the Jackal: one Jackal beats one Hare, two Hares beat one Jackal (#170: the MG swarm against medium armour)', () => {
   const one = measure(arena, byName('1B v 1L'), SEEDS), two = measure(arena, byName('2B v 1L'), SEEDS);
   console.log(`# light wins ${one.win[1]} % against one buggy, ${two.win[1]} % against two`);
-  assert.ok(one.win[1] >= 90, `1 buggy v 1 light: the light wins ${one.win[1]} %`);
-  assert.ok(two.win[1] >= 60, `2 buggies v 1 light: the light wins ${two.win[1]} %`);
+  assert.ok(one.win[1] >= 70, `1 buggy v 1 light: the light wins ${one.win[1]} %`);
+  assert.ok(two.win[0] >= 70, `2 buggies v 1 light: the buggies win ${two.win[0]} %`);
 });
 
 test('every unit that can shoot is in a field fight (issue #256), and a Scorpion fight ends with the Scorpion having fired', async () => {

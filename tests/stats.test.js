@@ -59,7 +59,7 @@ function fromEvents(events, sideOf) {
   const s = createStats();
   for (const e of events) {
     if (e.type === 'shot') s[sideOf.get(e.id)].shots++;
-    else if (e.type === 'hit') s[1 - sideOf.get(e.id)].hits++;
+    else if (e.type === 'hit' && !e.splash) s[1 - sideOf.get(e.id)].hits++; // a splash hit is no shell's own target (stats.js; the cannons splash since #170)
     else if (e.type === 'destroyed') { s[e.side].lost++; s[1 - e.side].destroyed++; }
   }
   return s;

@@ -47,7 +47,11 @@ test('every unit kind has an armour class; every gun kind, turret and the HQ lau
   }
   assert.deepEqual([weaponOf('gunTurret'), weaponOf('rocketTurret'), weaponOf('hq'), weaponOf('workshop')], ['ap', 'he', 'he', null]);
   for (const b of ['hq', 'workshop', 'gunTurret', 'rocketTurret']) assert.equal(armourOf(b), 'building');
-  for (const w of WEAPONS.filter((x) => x !== 'demo' && x !== 'missile' && x !== 'drone')) for (const a of ARMOURS) assert.equal(RULES.damageTable[w][a], 1, `${w}.${a} starts at 1 (no balance change, #170 sets them)`);
+  // #170 (wiki Research-2026-12-12-unit-balance, "Results (#170), rebuilt 21 December 2026"): the four rows of the proposal, tuned in tools/duel_matrix.mjs.
+  assert.deepEqual(RULES.damageTable.mg, { light: 1.5, medium: 1, heavy: 0.25, building: 0.25 });
+  assert.deepEqual(RULES.damageTable.auto, { light: 1.5, medium: 1, heavy: 0.5, building: 1.5 });
+  assert.deepEqual(RULES.damageTable.ap, { light: 0.4, medium: 1.25, heavy: 1.5, building: 1 });
+  assert.deepEqual(RULES.damageTable.he, { light: 1, medium: 1, heavy: 1.5, building: 1.5 });
   // The Rhino's demolition gun (#180, wiki Spec-2026-12-17-heron-and-rhino-design) is new, so it starts at its own row: a breaker of buildings.
   assert.deepEqual(RULES.damageTable.demo, { light: 0.5, medium: 0.8, heavy: 1, building: 2.5 });
   // The Viper's guided missile (#262, wiki Spec-2026-12-17-viper-and-kestrel-design) is new too: a hunter of heavy armour.
@@ -104,20 +108,22 @@ test('splash takes damage x damageTable[weapon][armour] too, for every pair (uni
   }
 }));
 
-test('with the table at 1.0 a hit and a splash do exactly the plain damage (no balance change)', () => {
-  for (const w of [...WEAPONS.filter((x) => x !== 'demo' && x !== 'missile' && x !== 'drone'), null, undefined]) for (const a of ARMOURS) assert.equal(damageFactor(w, a), 1); // demo: the Rhino's own row (#180); missile: the Viper's (#262); drone: the Kestrel's (#263)
+const ONES = Object.fromEntries(WEAPONS.map((w) => [w, Object.fromEntries(ARMOURS.map((a) => [a, 1]))]));
+test('with a table of 1.0 a hit and a splash do exactly the plain damage; a shell without a weapon always does', () => withTable(ONES, () => {
+  for (const w of [...WEAPONS, null, undefined]) for (const a of ARMOURS) assert.equal(damageFactor(w, a), 1);
   const m = matchWith([{ side: 1, kind: 'light', x: 200, z: 141 }]);
   blast(m, 200, 141, 4, 40, 0.5, 0, 99, null, [], 1, 'ap');
   assert.equal(RULES.light.hp - m.tanks[0].hp, 20);
-});
+}));
 
 test('every gun weapon has splash and splashShare (0 for the cannons and the MG today), turrets and the HQ launcher included; friendly splash per kind', () => {
   for (const k of UNIT_KINDS.filter((x) => weaponOf(x))) {
     assert.equal(typeof RULES[k].splash, 'number', k);
     assert.equal(typeof RULES[k].splashShare, 'number', k);
-    assert.equal(RULES[k].splashFriendly, 0, k);
+    assert.equal(RULES[k].splashFriendly, k === 'artillery' ? 0.5 : 0, k); // #170: the Scorpion's rockets hurt its own units at half
   }
-  for (const k of ['light', 'heavy', 'buggy', 'lynx']) assert.equal(RULES[k].splash, 0, `${k}: no splash yet (#170)`);
+  // #170: the cannons splash a little (a near miss hurts), the MG not at all.
+  assert.deepEqual(['light', 'heavy', 'buggy', 'lynx'].map((k) => [RULES[k].splash, RULES[k].splashShare]), [[0.5, 0.2], [1.5, 0.4], [0, 0], [0.5, 0.2]]);
   for (const r of [RULES.structure.gunTurret, RULES.structure.rocketTurret, RULES.hq.defence]) assert.equal(typeof r.splash, 'number');
   RULES.splashFriendly = 0.3;
   try {
@@ -145,7 +151,7 @@ test('a cannon miss within its splash radius damages the unit beside it (and not
   assert.equal(miss(0).lost, 0, 'splash 0: a miss hurts nothing');
   const { lost, edge } = miss(8);
   assert.ok(edge > 0 && edge < 8, `landed ${edge} m off the hull`);
-  assert.ok(Math.abs(lost - RULES.light.damage * 0.5 * (1 - edge / 8)) < 1e-6, `the near miss took ${lost}`);
+  assert.ok(Math.abs(lost - RULES.light.damage * 0.5 * (1 - edge / 8) * damageFactor('ap', 'heavy')) < 1e-6, `the near miss took ${lost}`);
 });
 
 test('friendly splash: own units take friendly x the splash; auto-fire never picks a point where it hurts more own value than enemy value', () => {
@@ -167,11 +173,12 @@ test('friendly splash: own units take friendly x the splash; auto-fire never pic
     return { k, t };
   };
   const a = scene(true);
-  assert.equal(autoAim(a.k, a.t).id, 2, 'friendly share 0: own units do not count (as before)');
   const R = RULES.artillery, keep = R.splashFriendly;
-  R.splashFriendly = 0.5;
+  R.splashFriendly = 0;
+  try { assert.equal(autoAim(a.k, a.t).id, 2, 'friendly share 0: own units do not count'); } finally { R.splashFriendly = keep; }
+  R.splashFriendly = 0.5; // the Scorpion's own value since #170
   try {
-    // At (200, 230): the enemy Jackal 100K x 1 against the own Bison 250K x (1 - 0.5 / 5) x 0.5 = 112.5K: it hurts more own than enemy.
+    // At (200, 230): the enemy Jackal 100K x 1 against the own Bison 220K x (1 - 0.5 / 5) x 0.5 x 1.5 (HE on heavy armour) = 148.5K: it hurts more own than enemy.
     assert.equal(autoAim(a.k, a.t).id, 3, 'it shells the other Jackal instead');
     const alone = scene(true);
     alone.k.tanks = alone.k.tanks.filter((x) => x.id !== 3);
@@ -221,14 +228,17 @@ test('auto-fire never picks a point that scores 0, whatever the friendly share (
   const t = k.tanks[0];
   t.deploy = 2; t.unfold = 1;
   assert.equal(autoAim(k, t).id, 2);
-  withTable({ ...RULES.damageTable, he: { light: 0, medium: 0, heavy: 0, building: 0 } }, () => {
-    assert.equal(RULES.artillery.splashFriendly, 0);
-    assert.equal(autoAim(k, t), null, 'nothing to gain: no pick, no useless volley');
-  });
+  const R = RULES.artillery, keep = R.splashFriendly;
+  try {
+    for (const share of [0, 0.5]) {
+      R.splashFriendly = share;
+      withTable({ ...RULES.damageTable, he: { light: 0, medium: 0, heavy: 0, building: 0 } }, () => assert.equal(autoAim(k, t), null, `share ${share}: nothing to gain: no pick, no useless volley`));
+    }
+  } finally { R.splashFriendly = keep; }
 });
 
 test('a published rules diff sets a damage table value, a kind\'s splash and friendly share; a hit then uses it', () => {
-  const diff = { damageTable: { ap: { heavy: 1.5 }, mg: { building: 0.25 } }, light: { splash: 0.5, splashShare: 0.2 }, artillery: { splashFriendly: 0.5 }, structure: { gunTurret: { splash: 1 } }, hq: { defence: { splashShare: 0.3 } } };
+  const diff = { damageTable: { ap: { heavy: 1.75 }, mg: { building: 0.5 } }, light: { splash: 1, splashShare: 0.3 }, artillery: { splashFriendly: 0.25 }, structure: { gunTurret: { splash: 1 } }, hq: { defence: { splashShare: 0.3 } } };
   const checked = validateDiff(diff, DEFAULTS);
   assert.equal(checked.error, undefined);
   assert.deepEqual(checked.diff, diff);
@@ -240,15 +250,19 @@ test('a published rules diff sets a damage table value, a kind\'s splash and fri
     m.rng = () => 0;
     fireShell(m, m.tanks[0], m.tanks[1]);
     landAll(m);
-    assert.equal(RULES.heavy.hp - m.tanks[1].hp, RULES.heavy.damage * 1.5);
+    assert.equal(RULES.heavy.hp - m.tanks[1].hp, RULES.heavy.damage * 1.75);
   } finally { setRules(RULES, DEFAULTS, {}); }
-  assert.equal(RULES.damageTable.ap.heavy, 1);
+  assert.equal(RULES.damageTable.ap.heavy, 1.5);
 });
 
 test('strong / weak against comes from the table: a flat row says nothing; the tooltip carries it', () => {
-  const flat = UNIT_KINDS.filter((k) => weaponOf(k) !== 'demo' && weaponOf(k) !== 'missile' && weaponOf(k) !== 'drone');
-  for (const k of flat) assert.equal(counterText(k), '', `${k}: the 1.0 table has nothing to tell`);
-  for (const k of flat) assert.doesNotMatch(helpText(`unit:${k}`), /(Strong|Weak) against|every armour/);
+  for (const k of UNIT_KINDS) assert.equal(counterText(k, ONES), '', `${k}: a 1.0 table has nothing to tell`);
+  for (const k of UNIT_KINDS) assert.doesNotMatch(helpText(`unit:${k}`, ONES), /(Strong|Weak) against|every armour/);
+  // #170's table: every gun now has a line.
+  assert.equal(counterText('buggy'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel). Weak against heavy armour (Bison, Rhino), buildings.', 'the Hare');
+  assert.equal(counterText('light'), 'Strong against medium armour (Jackal, Lynx, Heron), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Jackal');
+  assert.equal(counterText('lynx'), 'Strong against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), buildings. Weak against heavy armour (Bison, Rhino).', 'the Lynx');
+  assert.equal(counterText('mortar'), 'Strong against heavy armour (Bison, Rhino), buildings.', 'the Beetle');
   assert.equal(counterText('breaker'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron).', 'the Rhino (#180)');
   assert.equal(counterText('atgm'), 'Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron), buildings.', 'the Viper (#262)');
   assert.equal(counterText('uav'), 'Strong against buildings. Weak against heavy armour (Bison, Rhino).', 'the Kestrel (#263)');

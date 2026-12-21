@@ -32,8 +32,9 @@ function with_(kind, over, fn) {
   try { return fn(); } finally { Object.assign(RULES[kind], old); }
 }
 
-test('every kind starts at salvo 1', () => {
-  for (const k of UNIT_KINDS) if (RULES[k].accuracy !== undefined) assert.equal(RULES[k].salvo, k === 'artillery' ? 2 : 1, k);
+test('every kind fires single shots but the Scorpion (2) and the Hare (#170: a burst of 5, 0.1 s apart, then 2.5 s)', () => {
+  for (const k of UNIT_KINDS) if (RULES[k].accuracy !== undefined) assert.equal(RULES[k].salvo, { artillery: 2, buggy: 5 }[k] ?? 1, k);
+  assert.deepEqual([RULES.buggy.salvoGap, RULES.buggy.reload], [0.1, 2.5]);
 });
 
 test('salvo 3: three shots salvoGap apart, then the full reload', () => {

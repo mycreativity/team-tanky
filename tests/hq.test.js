@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { RULES } from '../src/sim/rules.js';
+import { RULES, damageFactor } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
 import { drainEvents, stepMatch } from '../src/sim/match.js';
 import { orderAttack, arcLength, shellAt } from '../src/sim/combat.js';
@@ -61,7 +61,7 @@ test('a light tank in range and sight of the HQ shoots it: hp falls by RULES.lig
     assert.equal(ev.filter((e) => e.type === 'miss').length, 0);
     assert.equal(hq.hp, RULES.structure.hq.hp - hits.length * RULES.light.damage);
     assert.ok(shots.length - hits.length <= 1, 'only a shell still in the air is not a hit');
-    assert.deepEqual(hits[0], { type: 'hit', id: hq.id, side: 1, kind: 'hq', shell: hits[0].shell, x: hits[0].x, y: hits[0].y, z: hits[0].z, damage: RULES.light.damage, hp: RULES.structure.hq.hp - RULES.light.damage });
+    assert.deepEqual(hits[0], { type: 'hit', id: hq.id, side: 1, kind: 'hq', shell: hits[0].shell, x: hits[0].x, y: hits[0].y, z: hits[0].z, damage: RULES.light.damage, hp: RULES.structure.hq.hp - RULES.light.damage, blast: RULES.light.splash }); // AP on a building x 1 (#170); the hit's blast is its splash radius (#170: 0.5 m)
   }
 });
 
@@ -230,7 +230,7 @@ test('HQ shots are deterministic per seed and deal RULES.hq.defence.damage per h
   assert.deepEqual(a, b);
   const hits = a.filter((e) => e.type === 'hit' && e.id < STRUCTURE_ID && e.damage > 0);
   assert.ok(hits.length >= 1);
-  for (const h of hits) assert.equal(h.damage, RULES.hq.defence.damage);
+  for (const h of hits) assert.equal(h.damage, RULES.hq.defence.damage * damageFactor('he', 'heavy')); // a Bison: HE x 1.5 on heavy armour (#170)
   assert.notDeepEqual(run(underFire(15, { seed: 7 }), 600), a);
 });
 

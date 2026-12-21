@@ -32,10 +32,15 @@ function withLight(field, value, fn) {
   try { return fn(); } finally { if (had) RULES.light[field] = old; else delete RULES.light[field]; }
 }
 
-test('every kind starts with today\'s values: accel 4, turnRate 1.6 (the Hare 8 and 3, #340), damageSlow 0.2, damageReload 0.25, and no repair rate (#294)', () => {
+// Issue #170 (wiki Research-2026-12-12-unit-balance): [accel, turnRate, damageSlow, damageReload] per kind; a kind not named keeps 4, 1.6, 0.2, 0.25.
+// The Hare 8 and 3 (#340, the owner: twice as agile as every other ground unit), so no other kind turns or speeds up faster than 4 and 1.6.
+const MOTION = { buggy: [8, 3, 0.4, 0.1], heavy: [2.5, 1, 0.1, 0.2], mortar: [3, 1.4, 0.3, 0.3], lynx: [4, 1.6, 0.2, 0.3], artillery: [2.5, 1, 0.2, 0.25] };
+test('every kind has the motion and damage effects of #170 (the Hare 8 and 3, #340), and no repair rate (#294)', () => {
   for (const k of UNIT_KINDS) {
-    assert.deepEqual([RULES[k].accel, RULES[k].turnRate, RULES[k].damageSlow, RULES[k].damageReload, RULES[k].repairRate], [...(k === 'buggy' ? [8, 3] : [4, 1.6]), 0.2, 0.25, undefined], k);
-    assert.deepEqual([damageSlowOf(k), damageReloadOf(k)], [0.2, 0.25], k);
+    const want = MOTION[k] ?? [4, 1.6, 0.2, 0.25];
+    assert.deepEqual([RULES[k].accel, RULES[k].turnRate, RULES[k].damageSlow, RULES[k].damageReload, RULES[k].repairRate], [...want, undefined], k);
+    assert.deepEqual([damageSlowOf(k), damageReloadOf(k)], want.slice(2), k);
+    if (k !== 'buggy') assert.ok(RULES.buggy.accel >= 2 * RULES[k].accel && RULES.buggy.turnRate >= 1.8 * RULES[k].turnRate, `${k}: the Hare stays about twice as agile (#340)`);
   }
 });
 
@@ -51,7 +56,7 @@ test('accel: the kind\'s own value sets how fast it speeds up and how far it bra
   assert.ok(Math.abs(fast - 8 * 15 * SIM_DT) < 1e-9, `${fast}`);
   assert.equal(brakeDistance(10, 'light'), 100 / 8);
   withLight('accel', 8, () => assert.equal(brakeDistance(10, 'light'), 100 / 16));
-  assert.equal(brakeDistance(10, 'heavy'), 100 / 8, 'another kind keeps its value');
+  assert.equal(brakeDistance(10, 'heavy'), 100 / (2 * RULES.heavy.accel), 'another kind keeps its value');
 });
 
 test('turnRate: the kind\'s own value sets how fast the hull turns; another kind is unchanged', () => {

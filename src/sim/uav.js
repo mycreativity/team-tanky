@@ -41,7 +41,7 @@
 //         (hoverTime s after it would have arrived), then back. A strike the player ordered never picks another target.
 //
 // Shot down (downDrone): by a Mantis rocket (airdefence.js) or a Hare's machine gun (stepDroneGuns): a Hare whose gun is ready, with an enemy
-// drone within its droneReach m over the ground that its side sees (vision.js visibleTo at the point under it), fires a burst at the nearest one (it costs its reload): one match.rng draw, droneChance to
+// drone within its droneReach m over the ground that its side sees (vision.js visibleTo at the point under it), fires a burst at the nearest one (it costs RULES.buggy.droneReload, #170): one match.rng draw, droneChance to
 // down it ('droneShot'). A downed drone falls ('droneDown') and is lost.
 // Events: {type: 'droneLaunch', id, truck, side, mode}, {type: 'droneHome' | 'droneLost', id, truck, side, x, y, z}, {type: 'droneDropped', side},
 //         {type: 'droneShot', id (the Hare), side, drone, x, y, z, to, hit}, {type: 'droneDown', id (the drone), side, by, x, y, z}.
@@ -413,7 +413,7 @@ export function stepDrones(match, dead) {
   stepDroneGuns(match);
 }
 
-/** The Hares fire at enemy drones within their droneReach that their side sees (see the header): before the guns' own step, so a burst here costs the reload. */
+/** The Hares fire at enemy drones within their droneReach that their side sees (see the header): before the guns' own step, so a burst here costs droneReload. */
 function stepDroneGuns(match) {
   if (!match.drones.length) return;
   const reach = RULES.buggy.droneReach;
@@ -428,7 +428,7 @@ function stepDroneGuns(match) {
     if (!best) continue;
     turnTurret(t, Math.atan2(best.z - t.z, best.x - t.x), RULES.buggy.turretRate * 4);
     const hit = match.rng() < RULES.buggy.droneChance;
-    t.reload = RULES.buggy.reload + SIM_DT; // the gun's own step takes one step off
+    t.reload = RULES.buggy.droneReload + SIM_DT; // the gun's own step takes one step off
     const y0 = ground(match, t.x, t.z) + BUGGY_MUZZLE;
     match.events.push({ type: 'droneShot', id: t.id, side: t.side, drone: best.id, x: t.x, y: y0, z: t.z, to: { x: best.x, y: best.y, z: best.z }, hit });
     if (hit) downDrone(match, best, t.id);

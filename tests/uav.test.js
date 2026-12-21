@@ -39,8 +39,8 @@ function run(m, s, out = []) {
   return out;
 }
 /** Keeps the side-0 view of `t` true: a packed Mantis of side 0 standing on it (so strike orders see it), gunless, never shot at. */
-function spot(m, t) {
-  const s = createTank({ id: m.nextId++, side: 0, kind: 'airdefence', x: t.x - 12, z: t.z + 12, heading: 0 });
+function spot(m, t, off = 12) {
+  const s = createTank({ id: m.nextId++, side: 0, kind: 'airdefence', x: t.x - off, z: t.z + 12, heading: 0 });
   m.tanks.push(s);
   return s;
 }
@@ -294,7 +294,7 @@ test('Hares shoot drones down: two beside a Kestrel stop most strikes', () => {
     const { m, k, foes } = setup({ seed, enemy: [['uav', 100, 0], ['buggy', 104, 6], ['buggy', 104, -6]] });
     for (const f of foes) f.reload = f.kind === 'buggy' ? 0 : f.reload;
     m.tanks.filter((t) => t.kind === 'buggy').forEach((t) => { t.target = null; });
-    spot(m, foes[0]);
+    spot(m, foes[0], 30); // out of the Hares' 25 m: at 12 m they fired their bursts at it (#170: 5 shots, then 2.5 s) and had no burst left for the drone
     k.aboard = 1; k.make = 1e9;
     assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
     const ev = run(m, 12);

@@ -28,7 +28,7 @@ test('issue #90: the shown rate rises with the clock, +4K/s at 0:00, +5K/s at 5:
 test('a buy button: ready, short with a fill of how close the money is, full at the cap', () => {
   const out = {};
   assert.deepEqual(buyStateInto(300000, 3, 'heavy', out), { state: 'ready', fill: 1 });
-  assert.deepEqual(buyStateInto(125000, 3, 'heavy', out), { state: 'short', fill: 0.5 });
+  assert.deepEqual(buyStateInto(RULES.cost.heavy / 2, 3, 'heavy', out), { state: 'short', fill: 0.5 });
   assert.deepEqual(buyStateInto(125000, 3, 'light', out), { state: 'ready', fill: 1 });
   assert.deepEqual(buyStateInto(0, 3, 'light', out), { state: 'short', fill: 0 });
   assert.deepEqual(buyStateInto(5e6, RULES.unitCap, 'light', out), { state: 'full', fill: 1 });
