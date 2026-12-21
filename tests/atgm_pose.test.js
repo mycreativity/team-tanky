@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { ARM_UP, TILT, HINGE, KNUCKLE, KICK, HANGAR_STAND, RADAR_UP, STEPS, atgmPose, emptyPose, kickOf, knuckleAt } from '../src/render/atgm_pose.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
+import { RULES } from '../src/sim/rules.js';
+import { muzzleSpot } from '../src/sim/sight.js';
 
 const kit = readFileSync(new URL('../tools/blender/kit/atgm.py', import.meta.url), 'utf8');
 const near = (a, b, why, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${why}: ${a}, not ${b}`);
@@ -112,5 +114,17 @@ test('the launcher box leaves the recess without touching it, and turns the full
       for (const [x, y] of placed(pose)) if (x > 0.7) assert.ok(y > top, `lod${lod}: over the sensor head`);
       for (const [x] of placed(pose)) assert.ok(x < 1.1, `lod${lod}: the box ${x} m forward at ${a} degrees, clear of the standing radar (from x 1.2)`);
     }
+  }
+});
+
+test('the missile leaves from the front of the raised box, wherever it aims (RULES.atgm muzzlePivot, muzzleForward, muzzleHeight)', () => {
+  const [x, , z] = kit.match(/^MUZZLE = \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)/m).slice(1).map(Number), u = x - KNUCKLE[0], v = z - KNUCKLE[1];
+  for (const launcher of [0, 1, Math.PI / 2, 3, -2]) for (const heading of [0, 2]) {
+    const { turret } = atgmPose({ unfold: 1, launcher }), pivot = KNUCKLE[0] + turret.dx, reach = u * Math.cos(turret.z) - v * Math.sin(turret.z);
+    const model = [pivot + reach * Math.cos(turret.y), -reach * Math.sin(turret.y)]; // in the hull's frame: + about y turns towards -z
+    const at = muzzleSpot({ kind: 'atgm', x: 5, z: -3, heading }, heading - launcher), c = Math.cos(heading), s = Math.sin(heading);
+    near(at.x, 5 + model[0] * c - model[1] * s, `x at aim ${launcher}, heading ${heading}`, 0.06);
+    near(at.z, -3 + model[0] * s + model[1] * c, `z at aim ${launcher}, heading ${heading}`, 0.06);
+    near(RULES.atgm.muzzleHeight, KNUCKLE[1] + turret.dy + u * Math.sin(turret.z) + v * Math.cos(turret.z), 'height', 0.06);
   }
 });

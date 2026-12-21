@@ -164,7 +164,7 @@ import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, hur
 import { KINDS, armourOf, isAmbush, hasDrones, isAntiAir, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
-import { baseAimPoint, canSee, canSeeBase } from './sight.js';
+import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
 import { hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, sightBoxes } from './structures.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
@@ -718,9 +718,8 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at a building hits, no draw
   // `rule` and `from` are the HQ launcher's (hq_defence.js): its own numbers and muzzle point.
   from ??= {
-    x: shooter.x + Math.cos(shooter.turret) * rule.muzzleForward,
+    ...muzzleSpot(shooter, shooter.turret, rule),
     y: (isAir(shooter.kind) && shooter.y != null ? shooter.y : sampleHeight(level, shooter.x, shooter.z)) + rule.muzzleHeight, // a helicopter fires from its height (issue #265)
-    z: shooter.z + Math.sin(shooter.turret) * rule.muzzleForward,
   };
   // Where the target will be when the shell gets there, at its speed over the last step (an HQ stands still: its aim point).
   const lead = atHq ? 0 : Math.hypot(target.x - from.x, target.z - from.z) / rule.shellSpeed / SIM_DT;

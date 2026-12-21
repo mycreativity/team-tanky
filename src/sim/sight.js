@@ -160,15 +160,16 @@ function blocks(a, dx, dy, dz, s) {
   return Math.min(a.y + dy * t0, a.y + dy * t1) < s.top;
 }
 
+/** {x, z} of the muzzle of `shooter` with its gun at `angle` (rad): muzzleForward from what it turns about, the centre or, with a muzzlePivot, that far along the hull. */
+export function muzzleSpot(shooter, angle, rule = RULES[shooter.kind]) {
+  const p = rule.muzzlePivot ?? 0, h = shooter.heading ?? 0;
+  return { x: shooter.x + Math.cos(h) * p + Math.cos(angle) * rule.muzzleForward, z: shooter.z + Math.sin(h) * p + Math.sin(angle) * rule.muzzleForward };
+}
+
 /** The muzzle of `shooter` turned towards (x, z): {x, y, z} (see the header). */
 export function muzzleTowards(level, shooter, x, z) {
-  const rule = RULES[shooter.kind];
-  const a = Math.atan2(z - shooter.z, x - shooter.x);
-  return {
-    x: shooter.x + Math.cos(a) * rule.muzzleForward,
-    y: (flying(shooter) ? shooter.y : sampleHeight(level, shooter.x, shooter.z)) + rule.muzzleHeight,
-    z: shooter.z + Math.sin(a) * rule.muzzleForward,
-  };
+  const at = muzzleSpot(shooter, Math.atan2(z - shooter.z, x - shooter.x));
+  return { x: at.x, y: (flying(shooter) ? shooter.y : sampleHeight(level, shooter.x, shooter.z)) + RULES[shooter.kind].muzzleHeight, z: at.z };
 }
 
 /**

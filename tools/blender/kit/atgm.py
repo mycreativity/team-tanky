@@ -102,6 +102,7 @@ TONES = {
     # the launcher box: a little lighter than the hull, so the Viper is told from the Lynx at 200 m (#326); the game gives it the side's camo as one plain colour (camo_tones.js lidTone; tank_view.js LID_GREY is this tone's brightness)
     "lid": metal(hexc("#6e7156"), 0.4), "lid2": metal(hexc("#585b45"), 0.4),
     "army": paint(grime=0.22), "army2": paint(tone=mul3(tanks.NEUTRAL, 0.9), grime=0.15), "tube": metal(hexc("#8a8c70"), 0.5), "fit": paint(tone=tanks.NEUTRAL, grime=0.1),
+    "nose": metal(hexc("#cfc49c"), 0.5),  # the tips of the missiles, just inside the tubes (owner, #326)
     "radar": metal(hexc("#8d9186"), 0.5), "steel2": metal(hexc("#3b3f3c"), 0.6), "deck": paint(tone=mul3(tanks.NEUTRAL, 1.06), grime=0.1, ao_lo=0.72), "steel": metal(tanks.METAL),
     "dark": metal(hexc("#1f2122"), 0.7), "glass": glow(tanks.GLASS), "lamp": glow(tanks.LAMP), "rearlamp": glow(tanks.REAR_LAMP),
     "accent": paint(tone=hexc("#e6e6e6"), grime=0.1, ao_lo=0.6),
