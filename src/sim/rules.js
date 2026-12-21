@@ -137,7 +137,7 @@ export const RULES = {
   // missile misses). Set up, an enemy sees it only within `hiddenStealth` of its vision (its kind's `stealth` while it drives), and for `revealTime` s
   // after each shot. By itself it fires only at heavy, then medium armour; light units and buildings only on an order. Its missile flies a low
   // `arc` (a Mantis can stop it). muzzleForward 2.2 and muzzleHeight 3.5: the missile end of the raised box (atgm_pose.js, #326).
-  atgm: { hp: 60, speedFactor: 1.1, range: 70, damage: 100, reload: 10, shellSpeed: 45, arc: 0.03, setupTime: 5, foldTime: 1.5, hiddenStealth: 0.35, revealTime: 4, bodyRadius: 2.7, turretRate: 1.2, muzzleForward: 2.2, muzzlePivot: -1.6, muzzleHeight: 3.5, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.15, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  atgm: { hp: 60, speedFactor: 1.1, range: 70, minRange: 15, damage: 100, reload: 10, shellSpeed: 45, arc: 0.08, dodge: 0.7, setupTime: 5, foldTime: 1.5, hiddenStealth: 0.35, revealTime: 4, bodyRadius: 2.7, turretRate: 1.2, muzzleForward: 2.2, muzzlePivot: -1.6, muzzleHeight: 3.5, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.15, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -280,6 +280,8 @@ export const accuracyOf = (kind) => RULES[kind]?.accuracy ?? 0.95;
 export const accuracyFalloffOf = (kind) => RULES[kind]?.accuracyFalloff ?? 0.5;
 export const moveFireOf = (kind) => RULES[kind]?.moveFire ?? 1;
 export const sizeOf = (kind) => RULES[kind]?.size ?? 1;
+/** How much a fast target spoils this kind's shots (issue #341): its own `dodge`, else the global RULES.movingDodge (only the Viper's missile has one). */
+export const dodgeOf = (kind) => RULES[kind]?.dodge ?? RULES.movingDodge;
 /** Shots per burst and the gap between them (issue #166); a turret or the HQ launcher has no kind rule and fires single shots. */
 export const salvoOf = (kind) => RULES[kind]?.salvo ?? 1;
 export const salvoGapOf = (kind) => RULES[kind]?.salvoGap ?? 0.25;

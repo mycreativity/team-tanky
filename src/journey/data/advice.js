@@ -80,7 +80,7 @@ export const ADVICE = Object.freeze({
     minus: 'Cannot fire while it drives.',
     how: 'Park it where Bisons will come, and leave it. After {atgm.setupTime} s it is set up and hidden. It fires by itself at Bisons first, then medium units.',
     good: 'A Lynx in front, to keep Hares off it.',
-    watch: 'Each shot shows it for {atgm.revealTime} s. Hares, Jackals and Beetles beat it: move it away in time.',
+    watch: 'Each shot shows it for {atgm.revealTime} s. Blind inside {atgm.minRange} m; fast Hares dodge it. Hares, Jackals and Beetles beat it.',
     holds: [
       ['hidden: seen from less than half as far', (R) => R.atgm.hiddenStealth < 0.5],
       ['hits a Bison hard: half its health in one missile', (R) => R.atgm.damage * R.damageTable.missile.heavy >= R.heavy.hp / 2],

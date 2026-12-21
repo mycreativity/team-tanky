@@ -75,7 +75,7 @@ export const LIMITS = {
     climbTime: NONNEG, diveLead: NONNEG, guardRange: NONNEG, guardKeep: { min: 0, max: 8, integer: true } }).map(([f, l]) => [`uav.${f}`, l])),
   'cost.uav': POS, 'buildTime.uav': { min: 0.5 }, 'vision.uav': NONNEG, 'buggy.droneReach': NONNEG, 'buggy.droneChance': SHARE, 'buggy.droneReload': { min: 0.1 },
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
-  'atgm.arc': { min: 0, max: 1 }, 'atgm.muzzlePivot': { min: -10, max: 10 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
+  'atgm.arc': { min: 0, max: 1 }, 'atgm.minRange': NONNEG, 'atgm.dodge': SHARE, 'atgm.muzzlePivot': { min: -10, max: 10 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,
   ...Object.fromEntries(['easy', 'normal', 'hard'].flatMap((d) => Object.entries({ firstStrike: { min: 0, max: 600 }, think: { min: 0.2, max: 10 }, macro: { min: 0.5, max: 20 }, groupFirst: { min: 2, max: 15, integer: true },
     groupLast: { min: 2, max: 15, integer: true }, sloppy: SHARE, notice: SHARE, skip: { min: 0, max: 0.9 }, guard: { min: 0, max: 1, integer: true } }).map(([f, l]) => [`bot.${d}.${f}`, l]))), // issue #298
 };

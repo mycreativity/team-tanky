@@ -40,7 +40,7 @@ export const KINDS = {
   // The Viper (issue #262; src/sim/atgm.js): a small car with guided missiles that hunts heavy armour from an ambush. `ambush`: it sets up when it
   // stands still (the launcher rises), fires only set up, is hidden while set up (RULES hiddenStealth) and picks only heavy and medium armour by itself.
   // Not `deploys`: it has no deploy order; atgm.js sets it up and folds it.
-  atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'extWheeled', code: 12, engine: 'light', shot: 'missile', ambush: true },
+  atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'extWheeled', code: 12, engine: 'light', shot: 'missile', ambush: true, arcRamp: true },
   // The Kestrel (issue #263; src/sim/uav.js): a drone truck. No gun for the ground (gun null, range 0); `drones`: it opens its rack when it stands
   // and sends small drones that watch a place or dive on a target (weapon 'drone', the damage table's row for the dive). At most two a side.
   uav: { class: 'vehicle', armour: 'light', weapon: 'drone', gun: null, buyAt: 'extWheeled', code: 13, engine: 'light', shot: null, drones: true, max: 2 },
@@ -78,6 +78,8 @@ export const deploys = (kind) => KINDS[kind]?.deploys === true;
 export const isAntiAir = (kind) => KINDS[kind]?.antiAir === true;
 /** True for the Viper (issue #262): it sets up before it fires and hides while set up (atgm.js). */
 export const isAmbush = (kind) => KINDS[kind]?.ambush === true;
+/** Issue #341: the missile's arc share grows from 0 at minRange to `arc` at range (the Viper), instead of the same share at every distance. */
+export const hasArcRamp = (kind) => KINDS[kind]?.arcRamp === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 /** True for the Kestrel (issue #263): it carries drones (uav.js). */
