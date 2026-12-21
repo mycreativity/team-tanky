@@ -5,11 +5,11 @@ import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { RULES, damageFactor, stealthOfUnit } from '../src/sim/rules.js';
+import { RULES, damageFactor, sizeOf, stealthOfUnit } from '../src/sim/rules.js';
 import { KINDS, UNIT_KINDS, WEAPONS, isAmbush, weaponOf } from '../src/sim/kinds.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { orderMove, stepMatch } from '../src/sim/match.js';
-import { orderAttack, matchBusy } from '../src/sim/combat.js';
+import { orderAttack, matchBusy, hitChance, effectiveRange } from '../src/sim/combat.js';
 import { seesTank, eventVisibleTo } from '../src/sim/vision.js';
 import { encodeSnap, decodeTank } from '../src/net/protocol.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
@@ -253,4 +253,58 @@ test('a deployed Mantis stops a missile in the air for 1 s or longer (from beyon
     const tried = m.events.some((e) => e.type === 'intercept' && e.shell === s.id);
     assert.equal(tried, stopped, `${d} m: the Mantis ${stopped ? 'fires at it' : 'lets it be'}`);
   }
+});
+
+// Issue #341: a minimum range, a flight shape that depends on the distance, and a missile that a fast target dodges.
+test('#341 it holds its fire at a target inside minRange, by itself and on an order; just beyond it fires', () => {
+  const min = RULES.atgm.minRange;
+  assert.equal(min, 15);
+  const near = field([{ kind: 'heavy', x: 100 + min - 3, z: 100 }, { kind: 'light', x: 100, z: 100 + min - 3 }]);
+  near.foes.forEach((f) => { f.reload = 1e9; });
+  run(near.m, RULES.atgm.setupTime + 3);
+  assert.equal(near.v.deploy, 2);
+  assert.equal(shots(near.m, near.v.id).length, 0, 'a Bison inside minRange is not shot at by itself');
+  assert.equal(orderAttack(near.m, 0, [near.v.id], near.foes[1].id).ok, true);
+  run(near.m, 4);
+  assert.equal(shots(near.m, near.v.id).length, 0, 'nor a Hare on an attack order');
+  const far = field([{ kind: 'heavy', x: 100 + min + 3, z: 100 }, { kind: 'light', x: 100, z: 100 + min + 3 }]);
+  far.foes.forEach((f) => { f.reload = 1e9; });
+  run(far.m, RULES.atgm.setupTime + 2);
+  assert.equal(shots(far.m, far.v.id).length, 1, 'a Bison just beyond minRange is');
+  const hare = field([{ kind: 'light', x: 100, z: 100 + min + 3 }]);
+  hare.foes[0].reload = 1e9;
+  orderAttack(hare.m, 0, [hare.v.id], hare.foes[0].id);
+  run(hare.m, RULES.atgm.setupTime + 3);
+  assert.equal(shots(hare.m, hare.v.id).length, 1, 'and a Hare on an order');
+});
+
+test('#341 the missile flies straight at minRange and peaks at arc x distance at full range, a share of that between', () => {
+  const r = RULES.atgm, apexAt = (d) => {
+    const { m, v } = field([{ kind: 'heavy', x: 100 + d, z: 100 }]);
+    m.tanks[1].reload = 1e9;
+    let sh = null;
+    run(m, r.setupTime + 3, () => (sh = m.shells.find((k) => k.shooter === v.id) ?? null) !== null);
+    return sh && { arc: sh.arc, d: Math.hypot(sh.to.x - sh.from.x, sh.to.z - sh.from.z) };
+  };
+  const a = apexAt(r.minRange + 0.5), mid = apexAt((r.minRange + r.range) / 2), far = apexAt(r.range - 0.5);
+  assert.ok(a && mid && far, 'a missile at each distance');
+  const share = (s) => (s.d - r.minRange) / (r.range - r.minRange);
+  assert.ok(a.arc < 0.02 * a.d, `almost straight at minRange: ${a.arc}`);
+  assert.ok(Math.abs(mid.arc - r.arc * mid.d * share(mid)) < 1e-9 && Math.abs(share(mid) - 0.5) < 0.05, `halfway: ${mid.arc}`);
+  assert.ok(Math.abs(far.arc - r.arc * far.d * share(far)) < 1e-9 && far.arc > 0.9 * r.arc * far.d, `at full range: ${far.arc} of ${r.arc * far.d}`);
+  assert.ok(a.arc < mid.arc && mid.arc < far.arc);
+  assert.ok(far.arc > 5 && far.arc < 6, `about 5.6 m high at 70 m: ${far.arc}`);
+});
+
+test('#341 a Hare at top speed is hit far less often than a standing one; other weapons keep movingDodge', () => {
+  const { m, v, foes } = field([{ kind: 'light', x: 140, z: 100 }, { kind: 'light', x: 140, z: 100 }]);
+  const [stand, fast] = foes;
+  fast.speed = RULES.dodgeSpeed * 1.3; // top speed: past dodgeSpeed the share clamps at 1
+  const p0 = hitChance(m, v, stand), p1 = hitChance(m, v, fast);
+  const base = RULES.atgm.accuracy - RULES.atgm.accuracyFalloff * 40 / effectiveRange(m, v, stand);
+  assert.ok(Math.abs(p0 - base * sizeOf('light')) < 1e-9, `standing ${p0}`);
+  assert.ok(Math.abs(p1 - p0 * (1 - RULES.atgm.dodge)) < 1e-9, `fast ${p1}`);
+  assert.ok(p1 < 0.3 * p0 + 1e-9 && p1 < 0.3, `about 1 in 4 or less: ${p1} v ${p0}`);
+  const lynx = createTank({ id: 900, side: 0, kind: 'light', x: 100, z: 100 });
+  assert.ok(Math.abs(hitChance(m, lynx, fast) / hitChance(m, lynx, stand) - (1 - RULES.movingDodge)) < 1e-9, 'a Hare\'s gun still uses movingDodge');
 });

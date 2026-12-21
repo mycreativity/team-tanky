@@ -22,11 +22,12 @@ test('every unit with a gun gets a max ring at its range, a circle; an unknown k
   assert.deepEqual(rangeRings('nothing'), { max: 0, min: 0, foot: false });
 });
 
-test('min rings: Scorpion 40, Beetle 12, Heron 30; the other units have none', () => {
+test('min rings: Scorpion 40, Beetle 12, Heron 30, Viper 15; the other units have none', () => {
   assert.equal(rangeRings('artillery').min, RULES.artillery.minRange, 'the Scorpion shows both its range ring and its minimum ring');
   assert.equal(rangeRings('mortar').min, 12);
   assert.deepEqual(rangeRings('howitzer'), { max: 95, min: 30, foot: false }, 'the Heron (#179): 30 to 95 m');
-  for (const kind of UNIT_KINDS) if (!['artillery', 'mortar', 'howitzer'].includes(kind)) assert.equal(rangeRings(kind).min, 0, kind);
+  assert.deepEqual(rangeRings('atgm'), { max: 70, min: 15, foot: false }, 'the Viper (#341): 15 to 70 m');
+  for (const kind of UNIT_KINDS) if (!['artillery', 'mortar', 'howitzer', 'atgm'].includes(kind)) assert.equal(rangeRings(kind).min, 0, kind);
 });
 
 test('turrets and the HQ ring the footprint; Hornet turret and HQ have a min ring', () => {
