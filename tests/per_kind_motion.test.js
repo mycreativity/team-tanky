@@ -32,9 +32,9 @@ function withLight(field, value, fn) {
   try { return fn(); } finally { if (had) RULES.light[field] = old; else delete RULES.light[field]; }
 }
 
-test('every kind starts with today\'s values: accel 4, turnRate 1.6, damageSlow 0.2, damageReload 0.25, and no repair rate (#294)', () => {
+test('every kind starts with today\'s values: accel 4, turnRate 1.6 (the Hare 8 and 3, #340), damageSlow 0.2, damageReload 0.25, and no repair rate (#294)', () => {
   for (const k of UNIT_KINDS) {
-    assert.deepEqual([RULES[k].accel, RULES[k].turnRate, RULES[k].damageSlow, RULES[k].damageReload, RULES[k].repairRate], [4, 1.6, 0.2, 0.25, undefined], k);
+    assert.deepEqual([RULES[k].accel, RULES[k].turnRate, RULES[k].damageSlow, RULES[k].damageReload, RULES[k].repairRate], [...(k === 'buggy' ? [8, 3] : [4, 1.6]), 0.2, 0.25, undefined], k);
     assert.deepEqual([damageSlowOf(k), damageReloadOf(k)], [0.2, 0.25], k);
   }
 });

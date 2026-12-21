@@ -8,14 +8,14 @@
 //     it can reach in a straight line over drivable cells (segmentClear). When it has lost
 //     sight of its path (for example after the ground changed), or it is within LOOKAHEAD of
 //     its next waypoint while the leg after that waypoint is no longer clear (a wreck on it),
-//     it plans again from where it stands. The nose turns at most RULES[kind].turnRate rad/s (1.6 for every kind).
+//     it plans again from where it stands. The nose turns at most RULES[kind].turnRate rad/s (1.6; the Hare 3, #340).
 //   - The wanted speed is the ground speed under the tank times its speed factor (the tank
 //     kind's, see rules.js) times its uphill factor (uphillAt: the grade along its heading,
 //     from sampleHeight at the nose and the tail of its hull, 2 x bodyRadius apart, through
 //     navpath.js uphillFactor with the kind's uphillK: uphill slower, flat and downhill 1),
 //     scaled down linearly as the heading error grows and zero above STOP_ERROR rad: the tank
 //     then turns on the spot.
-//   - Speed changes by at most the kind's accel (RULES[kind].accel, 4) m/s^2 either way, and never exceeds
+//   - Speed changes by at most the kind's accel (RULES[kind].accel, 4; the Hare 8) m/s^2 either way, and never exceeds
 //     sqrt(2 * accel * remaining), so it brakes in time for its destination.
 //   - It has arrived within ARRIVE metres of its destination: speed 0, path null.
 //   - A step that would put the centre of the tank in a blocked cell is not taken: the tank
