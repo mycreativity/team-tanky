@@ -1,13 +1,13 @@
-// The stickers and camos of the player journey (#268): what there is and how each one opens. Pure data and small rules, shared by the
+// The insignia (still called STICKERS in the code) and camos of the player journey (#268, the 100 insignia #330): what there is and how each one opens. Pure data and small rules, shared by the
 // page and the server; the server alone decides (server/journey/players.js opens them, once and for good).
-//   {id, name, file, get}   `file` in assets/ui/journey/; its number is the one of the source in art/brand-v2/img (sticker-cut-<n>.png, camo-<n>.jpg)
+//   {id, name, file, get}   `file` in assets/ui/journey/; its number is the one of the source in art/brand-v2/img (insignia: patch-<n>.png and stencil-<n>.png in art/insignia/img, listed in art/insignia/insignia.json; camo-<n>.jpg in art/brand-v2/img)
 //   get                     how it opens, exactly one of {start: true} | {rank: n} | {battles: n} | {won: n} | {destroyed: n}
 //   tones (camos)           the three tones [base, second, third] (sRGB hex) a unit's camo takes (src/render/tank_view.js: the mask's R zones,
 //                           and the pattern of the units and buildings without camo bands): the three largest colours of the camo's picture
 //                           (k-means by area, #272); the design's own for woodland and desert
 // The lists are in the order in which a player earns them (J05a: yours first, then the locked ones in this order).
-// Fixed by the design: the six start stickers and the first camo, Desert at rank 2, Wolf and Swamp at rank 4, Eagle at rank 8. The rest
-// is spread so that something opens every 5 to 15 battles at first and every 50 to 100 later, and the last ones take over a thousand
+// Fixed by the design: the six start insignia and the first camo, Desert at rank 2, Wolf and Swamp at rank 4, Eagle at rank 8. The rest
+// is spread so that something opens every 5 to 15 battles at first and every 50 to 100 later, and the last ones take up to 2500
 // battles. The comments give the battle it opens at for a player who wins half of them, earns 15 rank points and destroys 17 units in
 // each: 17 a side is what #270 measured in battles of the computer against itself with base building (wiki: Spec-2026-12-17-player-journey,
 // "Rates, measured"). Units destroyed against the computer by choice do not count.
@@ -24,30 +24,100 @@ export const STICKERS = Object.freeze([
   look('star', 'Star', 'sticker-4.webp', { start: true }),
   look('crosshair', 'Crosshair', 'sticker-5.webp', { start: true }),
   look('shield', 'Shield', 'sticker-6.webp', { start: true }),
+  look('helmet', 'Helmet', 'sticker-31.webp', { battles: 3 }), // 3
   look('flame', 'Flame', 'sticker-8.webp', { battles: 5 }), // 5
+  look('chevrons', 'Chevrons', 'sticker-32.webp', { rank: 2 }), // 7
   look('skull', 'Skull', 'sticker-7.webp', { destroyed: 200 }), // 12
+  look('dogtags', 'Dog tags', 'sticker-33.webp', { won: 8 }), // 16
   look('paw', 'Paw', 'sticker-9.webp', { won: 10 }), // 20
+  look('binoculars', 'Binoculars', 'sticker-34.webp', { rank: 3 }), // 23
+  look('hawk', 'Hawk', 'sticker-35.webp', { destroyed: 500 }), // 29
+  look('shell', 'Shell', 'sticker-36.webp', { battles: 35 }), // 35
   look('swords', 'Swords', 'sticker-11.webp', { battles: 40 }), // 40
+  look('jerrycan', 'Jerrycan', 'sticker-37.webp', { won: 24 }), // 48
+  look('sandbags', 'Sandbags', 'sticker-38.webp', { destroyed: 900 }), // 53
   look('wolf', 'Wolf', 'sticker-10.webp', { rank: 4 }), // 60
-  look('bull', 'Bull', 'sticker-13.webp', { destroyed: 1300 }), // 75
+  look('gasmask', 'Gas mask', 'sticker-39.webp', { battles: 66 }), // 66
+  look('bull', 'Bull', 'sticker-13.webp', { destroyed: 1300 }), // 76
+  look('cannons', 'Crossed cannons', 'sticker-40.webp', { won: 42 }), // 84
+  look('jaguar', 'Jaguar', 'sticker-41.webp', { destroyed: 1550 }), // 91
   look('wheel', 'Winged wheel', 'sticker-18.webp', { battles: 100 }), // 100
-  look('scorpion', 'Scorpion', 'sticker-20.webp', { rank: 5 }), // 133, with the unit of that name
+  look('radio', 'Radio', 'sticker-42.webp', { battles: 110 }), // 110
+  look('mine', 'Mine', 'sticker-43.webp', { won: 59 }), // 118
+  look('compass', 'Compass', 'sticker-44.webp', { destroyed: 2100 }), // 124
+  look('scorpion', 'Scorpion', 'sticker-20.webp', { rank: 5 }), // 133
+  look('drone', 'Drone', 'sticker-45.webp', { battles: 140 }), // 140
   look('raven', 'Raven', 'sticker-21.webp', { won: 75 }), // 150
-  look('grenade', 'Grenade', 'sticker-23.webp', { destroyed: 3200 }), // 190
+  look('wire', 'Barbed wire', 'sticker-46.webp', { won: 80 }), // 160
+  look('mortar', 'Mortar', 'sticker-47.webp', { destroyed: 2900 }), // 171
+  look('owl', 'Owl', 'sticker-48.webp', { battles: 180 }), // 180
+  look('grenade', 'Grenade', 'sticker-23.webp', { destroyed: 3200 }), // 188
+  look('boot', 'Boot', 'sticker-49.webp', { won: 100 }), // 200
+  look('hornet', 'Hornet', 'sticker-50.webp', { destroyed: 3550 }), // 209
+  look('turret', 'Turret', 'sticker-51.webp', { battles: 220 }), // 220
   look('fist', 'Fist', 'sticker-17.webp', { rank: 6 }), // 233
+  look('badger', 'Badger', 'sticker-52.webp', { won: 122 }), // 244
   look('wrench', 'Wrench', 'sticker-24.webp', { battles: 260 }), // 260
+  look('periscope', 'Periscope', 'sticker-53.webp', { destroyed: 4700 }), // 276
+  look('bayonet', 'Bayonet', 'sticker-54.webp', { battles: 285 }), // 285
   look('shark', 'Shark', 'sticker-15.webp', { won: 150 }), // 300
-  look('cobra', 'Cobra', 'sticker-16.webp', { destroyed: 5800 }), // 340
+  look('bison', 'Bison', 'sticker-55.webp', { won: 158 }), // 316
+  look('rocket', 'Rocket', 'sticker-56.webp', { destroyed: 5500 }), // 324
+  look('cobra', 'Cobra', 'sticker-16.webp', { destroyed: 5800 }), // 341
+  look('map', 'Battle map', 'sticker-57.webp', { battles: 355 }), // 355
+  look('medal', 'Medal', 'sticker-58.webp', { rank: 7 }), // 367
+  look('crocodile', 'Crocodile', 'sticker-59.webp', { won: 192 }), // 384
   look('rhino', 'Rhino', 'sticker-19.webp', { won: 200 }), // 400
+  look('radar', 'Radar', 'sticker-60.webp', { destroyed: 7050 }), // 415
+  look('trident', 'Trident', 'sticker-61.webp', { battles: 430 }), // 430
   look('tank', 'Tank', 'sticker-22.webp', { battles: 450 }), // 450
+  look('howitzer', 'Howitzer', 'sticker-62.webp', { won: 235 }), // 470
+  look('barracuda', 'Barracuda', 'sticker-63.webp', { destroyed: 8350 }), // 491
+  look('parachute', 'Parachute', 'sticker-64.webp', { battles: 510 }), // 510
   look('eagle', 'Eagle', 'sticker-14.webp', { rank: 8 }), // 533
+  look('grizzly', 'Grizzly', 'sticker-65.webp', { won: 275 }), // 550
+  look('searchlight', 'Searchlight', 'sticker-66.webp', { destroyed: 9700 }), // 571
+  look('vulture', 'Vulture', 'sticker-67.webp', { battles: 585 }), // 585
   look('mammoth', 'Mammoth', 'sticker-27.webp', { won: 300 }), // 600
+  look('hedgehog', 'Hedgehog', 'sticker-68.webp', { won: 310 }), // 620
+  look('ram', 'Ram', 'sticker-69.webp', { destroyed: 10800 }), // 635
   look('moonwolf', 'Night wolf', 'sticker-29.webp', { battles: 650 }), // 650
+  look('flaregun', 'Flare gun', 'sticker-70.webp', { battles: 670 }), // 670
+  look('bat', 'Bat', 'sticker-71.webp', { won: 345 }), // 690
+  look('ammo', 'Ammo belt', 'sticker-72.webp', { destroyed: 12050 }), // 709
+  look('heavytank', 'Heavy tank', 'sticker-73.webp', { battles: 730 }), // 730
   look('kraken', 'Kraken', 'sticker-28.webp', { destroyed: 12750 }), // 750
+  look('goggles', 'Goggles', 'sticker-74.webp', { won: 385 }), // 770
+  look('swordshield', 'Sword and shield', 'sticker-75.webp', { destroyed: 13350 }), // 785
   look('lion', 'Lion', 'sticker-30.webp', { rank: 9 }), // 800
+  look('dozer', 'Dozer', 'sticker-76.webp', { battles: 820 }), // 820
+  look('wolverine', 'Wolverine', 'sticker-77.webp', { won: 420 }), // 840
+  look('buggy', 'Buggy', 'sticker-78.webp', { destroyed: 14600 }), // 859
+  look('spearhead', 'Spearhead', 'sticker-79.webp', { battles: 880 }), // 880
+  look('laurel', 'Laurel', 'sticker-80.webp', { won: 450 }), // 900
+  look('stag', 'Stag', 'sticker-81.webp', { destroyed: 15650 }), // 921
+  look('gunship', 'Gunship', 'sticker-82.webp', { battles: 950 }), // 950
+  look('lynx', 'Lynx', 'sticker-83.webp', { won: 488 }), // 976
   look('phoenix', 'Phoenix', 'sticker-26.webp', { won: 500 }), // 1000
+  look('missile', 'Missile', 'sticker-84.webp', { destroyed: 17500 }), // 1029
+  look('sabretooth', 'Sabre-tooth', 'sticker-85.webp', { battles: 1060 }), // 1060
+  look('anvil', 'Anvil', 'sticker-86.webp', { won: 550 }), // 1100
   look('crown', 'Crown', 'sticker-12.webp', { rank: 10 }), // 1133
+  look('warhorse', 'Warhorse', 'sticker-87.webp', { destroyed: 19900 }), // 1171
+  look('blast', 'Blast', 'sticker-88.webp', { battles: 1200 }), // 1200
+  look('axes', 'Battle axes', 'sticker-89.webp', { won: 625 }), // 1250
+  look('knight', 'Knight', 'sticker-90.webp', { destroyed: 22100 }), // 1300
+  look('spartan', 'Spartan', 'sticker-91.webp', { battles: 1350 }), // 1350
+  look('samurai', 'Samurai', 'sticker-92.webp', { won: 700 }), // 1400
+  look('boar', 'Boar', 'sticker-93.webp', { destroyed: 24650 }), // 1450
   look('dragon', 'Dragon', 'sticker-25.webp', { won: 750 }), // 1500
+  look('griffin', 'Griffin', 'sticker-94.webp', { battles: 1600 }), // 1600
+  look('goldeagle', 'Golden eagle', 'sticker-95.webp', { won: 850 }), // 1700
+  look('goldsword', 'Golden sword', 'sticker-96.webp', { destroyed: 30600 }), // 1800
+  look('warlord', 'Warlord', 'sticker-97.webp', { battles: 1900 }), // 1900
+  look('titan', 'Titan', 'sticker-98.webp', { won: 1000 }), // 2000
+  look('valkyrie', 'Valkyrie', 'sticker-99.webp', { destroyed: 38250 }), // 2250
+  look('goldtank', 'Golden tank', 'sticker-100.webp', { battles: 2500 }), // 2500
 ]);
 
 export const CAMOS = Object.freeze([

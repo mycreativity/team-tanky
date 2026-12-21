@@ -1,18 +1,18 @@
-"""The stickers' atlas (#275): assets/models/units/_shared/stickers.png from the cut stickers in art/brand-v2/img.
+"""The insignia's atlas (#275, #330): assets/models/units/_shared/stickers.png from the painted stencils in art/insignia/img.
 
     python3 tools/images/sticker_atlas.py
 
-A player's look puts its sticker on every unit (src/render/tank_view.js): in full colour on the logo plates that face up (the
+A player's look puts its insignia on every unit (src/render/tank_view.js): in full colour on the logo plates that face up (the
 roof, the deck) and on the buildings' flags, and as a one-colour mark on the small plates on the sides. This atlas holds both, in
 the emblem atlas's cell size and margin (src/ui/logos.js EMBLEM_CELL, EMBLEM_MARGIN; tools/images/emblem_atlas.py), so the shader
 samples it as it samples the emblems:
 
-  COLS x ROWS cells of CELL px, row by row from the top left; cell n - 1 is sticker-cut-<n>.png (src/journey/data/looks.js `file`):
-  - rows 0 to 4, cells 0 to 29: the sticker in full colour, RGBA (straight alpha). Under alpha 0 the colour of the nearest edge
+  COLS x ROWS cells of CELL px, row by row from the top left; cell n - 1 is stencil-<n>.png (src/journey/data/looks.js `file`):
+  - rows 0 to 9, cells 0 to 99: the stencil in full colour, RGBA (straight alpha). Under alpha 0 the colour of the nearest edge
     is carried outward, so filtering and the mips give no dark fringe where a decoder keeps it (WebKit premultiplies and loses it:
     the shader cuts at alpha 0.5, so only the anti-aliased edge is a little darker there).
-  - rows 5 to 9, cells 30 to 59: the one-colour mark in the emblem atlas's code, opaque (alpha 255): R the ink, G the keyline area.
-    The ink is the light part of the sticker inside its silhouette (its own die-cut border taken off), so its drawing stays (a wolf
+  - rows 10 to 19, cells 100 to 199: the one-colour mark in the emblem atlas's code, opaque (alpha 255): R the ink, G the keyline area.
+    The ink is the light part of the stencil inside its silhouette (BORDER: a stencil has no die-cut border to take off), so its drawing stays (a wolf
     keeps its eyes and teeth); a sticker whose light part is small (a red star) keeps all but its dark lines, and one that is dark
     all over (the raven) its whole silhouette. The keyline is the whole silhouette. The shader draws the ink in the sticker ink colour over the
     keyline colour.
@@ -23,12 +23,12 @@ import os
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ART = os.path.join(ROOT, 'art', 'brand-v2', 'img')
+ART = os.path.join(ROOT, 'art', 'insignia', 'img')
 OUT = os.path.join(ROOT, 'assets', 'models', 'units', '_shared', 'stickers.png')
-COUNT = 30
-COLS, ROWS, CELL, MARGIN = 6, 10, 64, 3  # the emblem atlas's CELL and MARGIN (src/ui/logos.js)
+COUNT = 100
+COLS, ROWS, CELL, MARGIN = 10, 20, 64, 3  # = STICKER_GRID, EMBLEM_CELL, EMBLEM_MARGIN (src/ui/logos.js; 200 cells: 100 colour, 100 marks)
 WORK = 512  # the working size of a sticker before the downsample
-BORDER = 0.035  # share of WORK: the die-cut border taken off the silhouette for the one-colour ink
+BORDER = 0.0  # share of WORK: a border taken off the silhouette for the one-colour ink; the stencils have no die-cut border
 DARK, SHARE = 60, 0.25  # below DARK a line; the ink covers at least SHARE of the inside, else the next rule
 KEYLINE = 0.018  # share of WORK: the keyline left round the ink where the ink meets the silhouette's edge
 
@@ -86,7 +86,7 @@ def otsu(values):
 def mono(sq):
     """(R ink, G keyline area), WORK px: the light part of the sticker inside its silhouette less the border, and the silhouette."""
     a = sq.getchannel('A').point(lambda v: 255 if v >= 128 else 0)
-    inside = a.filter(ImageFilter.MinFilter(_odd(BORDER * WORK)))
+    inside = a.filter(ImageFilter.MinFilter(_odd(BORDER * WORK))) if BORDER else a
     light = ImageOps.grayscale(sq.convert('RGB'))
     level = otsu(light.histogram(mask=inside))
     area = max(1, inside.histogram()[255])
@@ -110,7 +110,7 @@ def main():
     r = Image.new('L', colour.size, 0)
     g = Image.new('L', colour.size, 0)
     for n in range(1, COUNT + 1):
-        sq = square(os.path.join(ART, f'sticker-cut-{n}.png'))
+        sq = square(os.path.join(ART, f'stencil-{n}.png'))
         place(sq, colour, n - 1, 'RGBA')
         ink, area = mono(sq)
         place(ink, r, COUNT + n - 1, 'L')

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { resultView, lineOf, rewardsView, stepsOf, rankView, unitsView, looksView, short, clock } from '../src/journey/screens/result/model.js';
 import { createResultFlow, SEEN_KEY } from '../src/journey/screens/result/flow.js';
 import { createStore } from '../src/journey/store.js';
+import { STICKERS } from '../src/journey/data/looks.js';
 import { STATES } from '../src/journey/debug/states.js';
 
 const POINTS = [0, 100, 350, 900, 2000, 3500, 5500, 8000, 12000, 17000];
@@ -79,14 +80,18 @@ test('a deed\'s look (the Flame after five battles, no new rank) gets its own J1
   const deed = R('win', 'left', { rewards: REWARDS({ stickers: ['flame'] }) });
   assert.deepEqual(stepsOf(deed), ['count', 'looks', 'done']);
   const k = looksView(deed);
-  assert.deepEqual([k.code, k.kicker, k.title, k.looks.map((x) => x.id)], ['J10d', '5 battles played', 'A new sticker', ['flame']]);
+  assert.deepEqual([k.code, k.kicker, k.title, k.looks.map((x) => x.id)], ['J10d', '5 battles played', 'A new insignia', ['flame']]);
   const both = R('win', 'buildings', { rewards: REWARDS({ ranks: [4], stickers: ['wolf', 'flame'], camos: ['swamp', 'city'] }) });
   assert.deepEqual(stepsOf(both), ['count', 'rank:4', 'looks', 'done']);
-  assert.equal(rankView(both, 4, CATALOG).looksLine, 'The Wolf sticker and the Swamp camo');
-  assert.equal(rankView(both, 4).looksLine, 'The Wolf sticker and the Swamp camo', 'without the catalog too');
+  assert.equal(rankView(both, 4, CATALOG).looksLine, 'The Wolf insignia and the Swamp camo');
+  assert.equal(rankView(both, 4).looksLine, 'The Wolf insignia and the Swamp camo', 'without the catalog too');
   assert.deepEqual(looksView(both).looks.map((x) => x.id), ['flame', 'city']);
   assert.equal(looksView(both).title, 'New looks');
   assert.equal(looksView(both).kicker, '5 battles played \u00b7 25 victories');
+  const veteran = R('win', 'left', { rewards: REWARDS({ stickers: STICKERS.filter((s) => !s.get.start && !s.get.rank).slice(0, 40).map((s) => s.id) }) });
+  const v = looksView(veteran); // a veteran's first battle after the 100 insignia (#330): dozens at once
+  assert.deepEqual([v.looks.length, v.more], [8, 32]);
+  assert.ok(v.kicker.split(' \u00b7 ').length <= 3, 'at most three deeds named');
 });
 
 test('J10a/b: the lines, the bar and the plate are the server\'s numbers', () => {
@@ -124,7 +129,7 @@ test('the steps: two ranks give two J10c in order, then J10d, then the buttons',
   assert.equal(k.name, 'Marine');
   assert.equal(k.line, 'You have left the sergeants behind. Others see it on the loading screen and in the battle.');
   assert.deepEqual(k.looks.map((x) => x.name), ['Wolf', 'Swamp'], 'the deed sticker (Paw) is not the rank\'s');
-  assert.equal(k.looksLine, 'The Wolf sticker and the Swamp camo');
+  assert.equal(k.looksLine, 'The Wolf insignia and the Swamp camo');
   assert.equal(rankView({ ...R('win', 'time'), rewards: REWARDS({ ranks: [9] }) }, 9, CATALOG).line.startsWith('You have left the spies behind.'), true);
   const u = unitsView({ ...R('win', 'time'), rewards: REWARDS({ ranks: [5], units: ['artillery', 'dragonfly'], after: { rp: 2000, rank: 5, parts: 0 } }) });
   assert.deepEqual(u.units.map((x) => x.name), ['Scorpion'], 'only kinds of UNIT_KINDS: the trial Dragonfly is not one');
@@ -337,7 +342,7 @@ test('the rewards: a deed\'s J10d shows the look, Later goes on, Show my look op
   t.sc.back();
   assert.equal(t.sc.step, 'looks');
   assert.equal(t.sc.el.dataset.code, 'J10d');
-  assert.equal(t.sc.el.all('rw-big')[0].textContent, 'A new sticker');
+  assert.equal(t.sc.el.all('rw-big')[0].textContent, 'A new insignia');
   t.sc.back();
   assert.equal(t.sc.step, 'done');
   t.done();

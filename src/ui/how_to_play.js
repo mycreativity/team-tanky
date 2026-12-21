@@ -100,12 +100,12 @@ export const HOW_TO_PLAY = [
   // Outside the battle: the player journey (#266, #283). No numbers here: ranks, prices and rewards are tuned on the server (/admin, Progress).
   {
     title: 'Your hangar',
-    text: 'Between battles you stand in your hangar. Loadout picks up to six kinds of units for the battle, in any mix of light, medium and heavy. Change look puts your sticker and camo on every unit. Into battle finds you an opponent.',
+    text: 'Between battles you stand in your hangar. Loadout picks up to six kinds of units for the battle, in any mix of light, medium and heavy. Change look puts your insignia and camo on every unit. Into battle finds you an opponent.',
     art: svg(`${TANK('htp-you', 30, 44)}${TANK('htp-you', 60, 44)}${TANK('htp-you', 90, 44)}<path class="htp-route" d="M14 22H106"/>`),
   },
   {
     title: 'Ranks and parts',
-    text: 'After a battle you earn rank points (a win gives the most) and parts for the damage you did. A new rank gives units, stickers or camos; parts buy units in the hangar, never for real money. Leaving a battle is a defeat, but you keep the parts from your damage.',
+    text: 'After a battle you earn rank points (a win gives the most) and parts for the damage you did. A new rank gives units, insignia or camos; parts buy units in the hangar, never for real money. Leaving a battle is a defeat, but you keep the parts from your damage.',
     art: svg(`<path class="htp-hp" d="M14 48H106"/><path class="htp-hp htp-hp-left" d="M14 48H72"/>${TANK('htp-you', 60, 26)}`),
   },
 ];

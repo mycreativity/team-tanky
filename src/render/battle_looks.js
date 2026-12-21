@@ -4,7 +4,7 @@
 // The atlas is loaded once; until it is there the sides wear their camo and keep their emblem. Applying the same looks again changes nothing.
 
 import * as THREE from 'three';
-import { camoOf, camoShape, CAMOS, stickerCells } from '../journey/data/looks.js';
+import { camoOf, camoShape, CAMOS, STICKERS, stickerCells } from '../journey/data/looks.js';
 import { DEFAULT_LOGOS, STICKERS_FILE } from '../ui/logos.js';
 import { setSideLooks } from './tank_view.js';
 
@@ -39,7 +39,7 @@ export function lookFor(look, side = 0) {
   const cells = stickerCells(look.sticker);
   const mark = look.mark ? stickerCells(OWN_MARK[DEFAULT_LOGOS[side]?.emblem]) : null;
   const camo = camoOf(look.camo) ?? CAMOS[0];
-  return { tones: camo.tones, shape: camoShape(camo.id), colour: cells?.colour ?? 0, mono: (mark ?? cells)?.mono ?? 30 };
+  return { tones: camo.tones, shape: camoShape(camo.id), colour: cells?.colour ?? 0, mono: (mark ?? cells)?.mono ?? STICKERS.length };
 }
 
 /**

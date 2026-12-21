@@ -152,7 +152,8 @@ export default {
         h('div', { class: 'rw-text rw-units-text rw-deed-text' },
           h('p', { class: 'rw-kicker' }, k.kicker), h('h1', { class: 'rw-big rw-big-units' }, k.title), h('p', { class: 'rw-say' }, k.text),
           h('div', { class: 'rw-looks rw-deed-looks' }, ...k.looks.map((x) => h('span', { class: 'rw-deed-look' },
-            lookTile({ what: x.what, name: x.name, src: x.src, disabled: true }), h('span', { class: 'rw-looks-line' }, x.name))))),
+            lookTile({ what: x.what, name: x.name, src: x.src, disabled: true }), h('span', { class: 'rw-looks-line' }, x.name))),
+            k.more ? h('span', { class: 'rw-looks-line' }, `and ${k.more} more`) : null)),
         h('div', { class: 'rw-buttons rw-buttons-wide' },
           plate({ label: 'Later', size: 'l', onTap: next }),
           plate({ label: 'Show my look', tone: 'yellow', size: 'l', onTap: () => { next(); openOver('look', 'look'); } })));

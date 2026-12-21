@@ -210,8 +210,9 @@ def portraits():
 
 
 def stickers():
-    for i in range(1, 31):
-        save(load(f'sticker-cut-{i}').convert('RGBA'), f'sticker-{i}', 80)
+    """The 100 insignia (#330): the embroidered patches of art/insignia/img, for the menus, as sticker-<n>.webp."""
+    for i in range(1, 101):
+        save(load(f'patch-{i}', os.path.join(ROOT, 'art', 'insignia', 'img')).convert('RGBA'), f'sticker-{i}', 80)
 
 
 def camos():

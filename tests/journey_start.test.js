@@ -210,7 +210,7 @@ test('J02b: six stickers and one camo are open, the rest says how to get it', ()
   assert.equal(v.tiles.filter((t) => !t.locked).length, 1, 'the made-up rookie owns only the anchor');
   const start = { ...ROOKIE, stickers: STICKERS.filter((x) => x.get.start).map((x) => x.id) };
   assert.equal(start.stickers.length, 6);
-  assert.deepEqual(lookView({ conn: 'online', player: start }, {}).count, { have: 6, total: 30 });
+  assert.deepEqual(lookView({ conn: 'online', player: start }, {}).count, { have: 6, total: STICKERS.length });
   assert.equal(lookView({ conn: 'online', player: start }, { what: 'camo' }).count.have, 1);
   assert.equal(lookView(s, { what: 'camo' }).tiles.length, CAMOS.length);
   assert.equal(v.head.name, 'Anchor');

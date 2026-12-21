@@ -37,7 +37,7 @@ test('the look data: three tones per camo, two cells per sticker in an atlas tha
   const all = cells.flatMap((c) => [c.colour, c.mono]);
   assert.equal(new Set(all).size, 2 * STICKERS.length, 'every cell is one sticker\'s');
   assert.ok(Math.max(...all) < STICKER_GRID[0] * STICKER_GRID[1]);
-  for (const s of STICKERS) assert.ok(fs.existsSync(new URL(`../art/brand-v2/img/sticker-cut-${fileNumber(s)}.png`, import.meta.url)) || !fs.existsSync(new URL('../art/brand-v2/img', import.meta.url)), s.id);
+  for (const s of STICKERS) for (const kind of ['patch', 'stencil']) assert.ok(fs.existsSync(new URL(`../art/insignia/img/${kind}-${fileNumber(s)}.png`, import.meta.url)) || !fs.existsSync(new URL('../art/insignia/img', import.meta.url)), s.id); // #330
   assert.equal(stickerCells('no such sticker'), null);
   assert.deepEqual(knownLook({ sticker: 'no such', camo: 'plaid' }), { sticker: STICKERS[0].id, camo: CAMOS[0].id });
 });
