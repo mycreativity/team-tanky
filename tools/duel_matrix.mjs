@@ -17,8 +17,9 @@
 // cell of the route's region. The sides swap ends on odd seeds (and the first in match.tanks, who fires first in a step, swaps too).
 //
 // The table: a cell is the row kind's win % against the column kind; W when it wins by at least MARGIN points more than it loses, L when it loses
-// by that much, = between. The checks (CHECKS) are the goal of #170: no kind beats every other kind; every kind of CORE (the five that duel since
-// the proposal) beats at least one; the Lynx loses to the Bison and to the Jackal; armour matters (an MG does at most a quarter to heavy armour).
+// by that much, = between. The checks (`checks`) are the goal of #170: no kind beats every other kind; every kind beats at least one; the Lynx
+// loses to the Bison and to the Jackal; armour matters (an MG does at most a quarter to heavy armour). They run on the whole matrix and again on
+// CORE alone (the five kinds of the proposal), so the loop compares with the wiki's tables before the newer kinds came.
 // The Heron, the Rhino and the Viper are in the matrix too: their own goals (wiki Spec-2026-12-17-heron-and-rhino-design, viper-and-kestrel-design)
 // are a won share against named kinds, reported by `roleNotes`, not a check. The Scorpion, the Mantis and the Kestrel do not duel (their trials:
 // tools/balance.mjs).
@@ -163,7 +164,7 @@ export const beats = (win, a, b) => win[a][b] - win[b][a] >= MARGIN;
 export function checks(win, kinds = Object.keys(win)) {
   const fail = [];
   for (const a of kinds) if (kinds.every((b) => b === a || beats(win, a, b))) fail.push(`${NAME[a]} beats every other kind`);
-  for (const a of CORE.filter((k) => kinds.includes(k))) if (!kinds.some((b) => b !== a && beats(win, a, b))) fail.push(`${NAME[a]} beats no kind`);
+  for (const a of kinds) if (!kinds.some((b) => b !== a && beats(win, a, b))) fail.push(`${NAME[a]} beats no kind`);
   if (kinds.includes('lynx') && kinds.includes('heavy') && !beats(win, 'heavy', 'lynx')) fail.push('the Lynx does not lose to the Bison');
   if (kinds.includes('lynx') && kinds.includes('light') && !beats(win, 'light', 'lynx')) fail.push('the Lynx does not lose to the Jackal');
   if (RULES.damageTable.mg.heavy > 0.25) fail.push(`an MG does ${RULES.damageTable.mg.heavy} to heavy armour (at most 0.25)`);
@@ -174,7 +175,10 @@ export function checks(win, kinds = Object.keys(win)) {
 export function roleNotes(win, kinds = Object.keys(win)) {
   const notes = [];
   const others = (a) => kinds.filter((b) => b !== a);
-  if (win.howitzer) notes.push(`Heron (spec: wins at most half against any kind in the open): most ${Math.max(...others('howitzer').map((b) => win.howitzer[b]))} %`);
+  if (win.howitzer) {
+    const best = others('howitzer').reduce((m, b) => (win.howitzer[b] > win.howitzer[m] ? b : m));
+    notes.push(`Heron (spec: wins at most half against any kind in the open): at most ${win.howitzer[best]} % (against ${NAME[best]})`);
+  }
   if (win.breaker) notes.push(`Rhino (spec: loses without escort): beats ${others('breaker').filter((b) => beats(win, 'breaker', b)).map((b) => NAME[b]).join(', ') || 'none'}`);
   if (win.atgm) notes.push(`Viper (spec: kills heavy armour): v Bison ${win.atgm.heavy ?? '-'} %, v Rhino ${win.atgm.breaker ?? '-'} %; beats ${others('atgm').filter((b) => beats(win, 'atgm', b)).map((b) => NAME[b]).join(', ') || 'none'}`);
   return notes;
@@ -204,9 +208,10 @@ async function main() {
   for (const arena of await arenasFor(names)) {
     const t0 = performance.now();
     const win = matrix(arena, kinds, seeds, budget);
-    const fail = checks(win, kinds);
-    out.arenas[arena.name] = { win, fail };
+    const fail = checks(win, kinds), core = CORE.filter((k) => kinds.includes(k)), coreFail = checks(win, core);
+    out.arenas[arena.name] = { win, fail, coreFail };
     console.log(`\n**${arena.name}**${arena.length ? ` (route ${arena.length.toFixed(0)} m)` : ''}\n\n${table(win, kinds)}\n\nchecks: ${fail.length ? fail.join('; ') : 'pass'}`);
+    if (core.length < kinds.length) console.log(`checks on the five of the proposal alone (${core.map((k) => NAME[k]).join(', ')}): ${coreFail.length ? coreFail.join('; ') : 'pass'}`);
     for (const n of roleNotes(win, kinds)) console.log(`- ${n}`);
     console.log(`(${((performance.now() - t0) / 1000).toFixed(0)} s)`);
   }
