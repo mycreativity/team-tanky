@@ -27,6 +27,7 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
 6. **Several agents work at the same time.** Work in your own worktree (`.worktrees/tNN`, branch `feat/tNN-<name>`). Never remove another worktree, reset someone else's branch or force-push.
 7. **Every push to `main` deploys; CI runs only there.** A push to a feature branch starts no CI run, because the one runner on jarvis takes ~15 minutes per run and several agents push at once (#185). So:
    - while working, run only the tests the change touches: `node --test tests/<name>.test.js`;
+   - the server tests need the local PostgreSQL container (README, Tests; `podman start tanky-pgtest`);
    - run the full `npm test` once, on the merged result in your worktree, right before you push `main`;
    - merge several finished branches together when you can, so one run covers them;
    - after the push, check that `https://team-tanky.home.mycreativity.nl/version.txt` shows the new hash (a newer push to `main` cancels the older run; the newest push's own run deploys it; if that deploy failed, `deploy.yml` catches up every 12 hours, or ask the owner to run it by hand).
@@ -36,5 +37,6 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
 11. **Standing decisions** (detail in Way of working):
     - build at high detail on the laptop first, then optimise for phones without visible loss;
     - never rebuild levels (`levels/*/build.py`) or overwrite exported level files;
-    - no build step and no new dependencies; exception: a native Capacitor sign-in plugin in `app/package.json` (#181);
+    - no build step and no new dependencies; exceptions: a native Capacitor sign-in plugin in `app/package.json` (#181), and the PostgreSQL client `pg` (#333);
+    - the server keeps its data in PostgreSQL only, never in files (#333);
     - use individual agents (builder and reviewer), not workflows.
