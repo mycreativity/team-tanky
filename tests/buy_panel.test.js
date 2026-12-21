@@ -72,7 +72,8 @@ test('#271: a building menu shows only the loadout kinds it makes; without a loa
       assert.equal(tileShown(kind, open, loadout), KINDS[kind].buyAt === open && (loadout.includes(kind) || !KINDS[kind].level), `${kind} in ${open} with J04b`);
     }
   }
-  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extWheeled', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'extWheeled' && k !== 'mortar' && k !== 'airdefence' && k !== 'atgm' && k !== 'uav'), 'J08d: no Beetle (and no Mantis, #246, nor Viper, #262, nor Kestrel, #263: not in J04b)');
-  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extTracked', loadout)), ['heavy'], 'no Lynx');
+  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extWheeled', loadout)), BUY_KINDS.filter((k) => KINDS[k].buyAt === 'extWheeled' && k !== 'mortar' && k !== 'airdefence' && k !== 'uav'), 'J08d: no Beetle (and no Mantis, #246, nor Kestrel, #263: not in J04b)');
+  assert.deepEqual(BUY_KINDS.filter((k) => tileShown(k, 'extTracked', loadout)), ['heavy'], 'no Lynx (nor Viper, #327: not in J04b)');
+  assert.ok(tileShown('atgm', 'extTracked') && !tileShown('atgm', 'extWheeled'), 'the Viper is sold at the tracked extension (#327)');
   assert.equal(tileShown('light', 'hq', loadout), false, 'the HQ makes no unit (#294)');
 });

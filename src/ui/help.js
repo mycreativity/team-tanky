@@ -27,8 +27,8 @@ export const ROLE = {
 };
 export const STRUCTURE_ROLE = {
   hq: `Your main building, standing from the start: it gives ${RULES.power.hq} power and has a rocket launcher. Tap it to place buildings. It is never rebuilt: lose it and you lose the match.`,
-  extWheeled: `A small annex on your HQ's left that builds the wheeled units: Hare, Jackal, Beetle, Viper, Scorpion, Mantis and Kestrel. Bought from the HQ menu; uses ${RULES.power.use} power.`,
-  extTracked: `A small annex on your HQ's right that builds the tracked units: Lynx, Bison, Heron and Rhino. Bought from the HQ menu; uses ${RULES.power.use} power.`,
+  extWheeled: `A small annex on your HQ's left that builds the wheeled units: Hare, Jackal, Beetle, Scorpion, Mantis and Kestrel. Bought from the HQ menu; uses ${RULES.power.use} power.`,
+  extTracked: `A small annex on your HQ's right that builds the tracked units: Lynx, Viper, Bison, Heron and Rhino. Bought from the HQ menu; uses ${RULES.power.use} power.`,
   plant: `Makes ${RULES.power.plant} power, enough for ${RULES.power.plant / RULES.power.use} buildings of your side; if an enemy destroys it, the building finished last stops first. Place it within ${RULES.build.hqRadius} m of your HQ, not ahead of it.`,
   gunTurret: `Gun turret: guards the ground around it. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,
   rocketTurret: `Rocket turret: long range, hits groups. Within ${RULES.build.hqRadius} m of your HQ, not ahead of it. Uses ${RULES.power.use} power; without it, it does not fire.`,

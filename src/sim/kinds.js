@@ -37,10 +37,10 @@ export const KINDS = {
   // order and fires at nothing on the ground); deployed (`deploys`, deploy.js) it shoots down the rockets and shells that would land in its circle
   // (`antiAir`). A heavy unit (250K), from the wheeled extension; at most two a side.
   airdefence: { class: 'vehicle', armour: 'light', weapon: null, gun: null, buyAt: 'extWheeled', code: 9, engine: 'heavy', shot: 'rocket', deploys: true, antiAir: true, max: 2 },
-  // The Viper (issue #262; src/sim/atgm.js): a small car with guided missiles that hunts heavy armour from an ambush. `ambush`: it sets up when it
+  // The Viper (issue #262; src/sim/atgm.js): a small tracked carrier (#326) with guided missiles that hunts heavy armour from an ambush. `ambush`: it sets up when it
   // stands still (the launcher rises), fires only set up, is hidden while set up (RULES hiddenStealth) and picks only heavy and medium armour by itself.
   // Not `deploys`: it has no deploy order; atgm.js sets it up and folds it.
-  atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'extWheeled', code: 12, engine: 'light', shot: 'missile', ambush: true },
+  atgm: { class: 'vehicle', armour: 'light', weapon: 'missile', gun: 'missile', buyAt: 'extTracked', code: 12, engine: 'light', shot: 'missile', ambush: true },
   // The Kestrel (issue #263; src/sim/uav.js): a drone truck. No gun for the ground (gun null, range 0); `drones`: it opens its rack when it stands
   // and sends small drones that watch a place or dive on a target (weapon 'drone', the damage table's row for the dive). At most two a side.
   uav: { class: 'vehicle', armour: 'light', weapon: 'drone', gun: null, buyAt: 'extWheeled', code: 13, engine: 'light', shot: null, drones: true, max: 2 },
