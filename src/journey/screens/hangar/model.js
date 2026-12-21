@@ -44,6 +44,16 @@ export function tap(state, what) {
   return seen ? { open: route, seen } : { open: route };
 }
 
+/**
+ * What a tap on a unit in the picture does (#343): the one on the turntable opens its page (offline too: the page reads the catalogue, it
+ * asks the server nothing), a parked one goes onto the turntable ({turntable: kind}, the one there parks). `hit` is the stage's unitAt().
+ */
+export function tapUnit(state, hit) {
+  if (!hit || !hit.kind || !state.player) return null;
+  if (hit.where === 'turntable') return { open: 'unit', params: { kind: hit.kind } };
+  return hit.where === 'parked' && isKind(hit.kind) ? { turntable: hit.kind } : null;
+}
+
 /** The unit on the turntable: the last one if it is still in the loadout, else the Jackal, else the first place. */
 export function turntableUnit(player, last = null) {
   const own = (player?.loadout ?? []).filter((k) => k && isKind(k));

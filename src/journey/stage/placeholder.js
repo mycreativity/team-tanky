@@ -3,6 +3,7 @@
 //
 //   show(kind, {by: 'stand' | 'drive' | 'lift', lod0})   Promise 'done' | 'replaced' | 'missing'. Never throws
 //   skip()                          ends a drive-in or a lift now
+//   unitAt(x, y)                    null: no 3D units to tap here (#343)
 //   turnable(el, {onAngle(deg)})    drag on `el` turns the unit; returns off()
 //   setAngle(deg), setLook({sticker, camo}), setParked([kind]), setFlag(on), preloadStickers([id])
 //   cards([kind], look, fn)         none here: the units keep their files' pictures; returns stop()
@@ -29,7 +30,7 @@ export function createStage({ root, pictureOf = () => null }) {
       if (src) unit.src = src;
       return src ? 'done' : 'missing';
     },
-    skip() {}, turnable: () => () => {}, setAngle() {}, setParked() {},
+    skip() {}, unitAt: () => null, turnable: () => () => {}, setAngle() {}, setParked() {},
     setLook({ sticker: id } = {}) { if (id === undefined) return; const file = stickerOf(id)?.file; sticker.hidden = !file; if (file) sticker.src = `assets/ui/journey/${file}`; }, // a camo alone leaves the flag
     preloadStickers() {}, cards: () => () => {},
     setFlag(on) { flag.hidden = !on; },

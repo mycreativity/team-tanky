@@ -4,7 +4,7 @@
 // The DOM is made once and then updated where something changed, so a focus or a drag in a sheet over it is never lost.
 
 import { h, plate, iconButton, loadoutBay, playerBlock, battleBay, badge, glyph } from '../../ui/index.js';
-import { view, tap, stageOf, arrival, SAY, TURNTABLE_KEY } from './model.js';
+import { view, tap, tapUnit, stageOf, arrival, SAY, TURNTABLE_KEY } from './model.js';
 
 const last = () => { try { return localStorage.getItem(TURNTABLE_KEY); } catch { return null; } };
 const calm = () => document.getElementById('journey')?.classList.contains('is-reduced') || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -49,7 +49,22 @@ export default {
       if (!was || was.kind !== next.kind) stage.show(next.kind, { by: was ? 'stand' : arrival.first(calm()) }); // not awaited: nothing waits for the drive-in
     }
 
-    el.addEventListener('pointerdown', () => stage?.skip()); // a tap on the hangar ends the drive-in at once
+    // a tap on the hangar ends the drive-in at once; a tap (#343: under 8 px, 300 ms) on a unit opens its page or swaps it onto the turntable
+    let press = null;
+    el.addEventListener('pointerdown', (e) => {
+      const control = e.target?.closest?.('button, a, input, [role="button"]');
+      press = control && control !== el ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, drive: !!stage?.busy };
+      stage?.skip();
+    });
+    el.addEventListener('pointerup', (e) => {
+      const p = press;
+      press = null;
+      if (!p || p.id !== e.pointerId || p.drive || e.timeStamp - p.t > 300 || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) return;
+      const to = tapUnit(store.get(), stage?.unitAt?.(e.clientX, e.clientY));
+      if (to?.open) router.open(to.open, to.params);
+      else if (to?.turntable) { try { localStorage.setItem(TURNTABLE_KEY, to.turntable); } catch { /* no storage: it stays */ } stageNow(); }
+    });
+    el.addEventListener('pointercancel', () => { press = null; });
 
     function none(v) {
       mode = v.empty;
