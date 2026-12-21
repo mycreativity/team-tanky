@@ -13,11 +13,12 @@ import { UNIT_NAMES, structureName } from './names.js';
 export const LONG_MS = 450;
 
 export const ROLE = {
-  light: 'Fast tank: strikes up close and from the side.',
-  heavy: 'Heavy tank: long range, holds ground. Built at the tracked extension.',
-  buggy: 'Scout: very fast, sees far ahead, light gun.',
-  mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
-  lynx: 'Light tracked tank: cheap and quick, a smaller Bison. Loses to a Bison or two Jackals, good against structures and lone scouts.',
+  // The roles of #170 (wiki Research-2026-12-12-unit-balance): who beats whom at equal money (tools/duel_matrix.mjs).
+  light: 'Fast anti-armour tank: up close its gun cracks Lynxes, Bisons and Rhinos. Its shells do little to light units: a pack of Hares or Beetles beats it.',
+  heavy: 'Heavy tank: long range, holds ground, beats Lynxes and Hares. Jackals up close, Beetles and Vipers beat it. Built at the tracked extension.',
+  buggy: 'Scout: very fast, sees far ahead and is seen late. Its machine gun fires bursts that shred light units and, in a pack, Jackals; it hardly scratches heavy armour.',
+  mortar: 'Mortar truck: lobs shells over cover from far away, but not at anything close; they crack heavy armour and buildings. Needs something in front to see for it; the enemy sees it for a moment after each shot.',
+  lynx: 'Light tracked tank with a quick autocannon: from beyond a Badger\'s reach it shreds Hares, Beetles and structures. Loses to Bisons and Jackals.',
   airdefence: `Air defence: deployed, it shoots enemy rockets and shells out of the air within ${RULES.airdefence.radius} m (Scorpion, Beetle, Hornet, the base launcher), about half of a two-rocket volley. ${RULES.airdefence.rockets} rockets, one more every ${RULES.airdefence.rearm} s. No gun: it never fires at the ground. Packed it protects nothing. At most ${KINDS.airdefence.max} at a time, built at the wheeled extension.`,
   artillery: `Rocket artillery that supports the front from behind it: ${RULES.artillery.minRange} to ${RULES.artillery.range} m, at what you see now. Place it behind your tanks and deploy it; it fires by itself, best at standing or slow targets and groups (its rockets take about 3.5 s to land), also at buildings. It sees only ${RULES.vision.artillery} m and cannot hit anything nearer than ${RULES.artillery.minRange} m, so on its own it never fires: another unit has to spot for it. From your base it reaches the middle of the field, never the enemy HQ. The enemy sees it for a moment after each volley. One at a time, built at the wheeled extension.`,
   howitzer: `Self-propelled howitzer: one heavy shell from ${RULES.howitzer.minRange} to ${RULES.howitzer.range} m at what your side sees, also over cover; never at anything closer. Breaks turrets and parked tanks from beyond their reach. It fires while it drives, but hits half as often; the enemy sees it for a moment after each shot. Loses to anything that reaches it. At most ${KINDS.howitzer.max} a side. Built at the tracked extension.`,
