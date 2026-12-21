@@ -180,6 +180,9 @@ test('guard (#339): it strikes a seen unit within guardRange by itself, no more 
   const far = at('uav', RULES.uav.guardRange + 20);
   spot(far.m, far.foes[0]);
   assert.equal(strikesIn(far.m, far.k, 12), 0, 'seen by another unit, but beyond guardRange');
+  const row = RULES.damageTable.drone, light = row.light;
+  row.light = 0; // an admin may publish this
+  try { const none = at('uav', 50); spot(none.m, none.foes[0]); assert.equal(strikesIn(none.m, none.k, 5), 0, 'none at what a drone cannot hurt'); } finally { row.light = light; }
   const shut = at('uav', 50);
   spot(shut.m, shut.foes[0]); shut.k.deploy = 0; shut.k.unfold = 0;
   assert.equal(strikesIn(shut.m, shut.k, RULES.uav.openTime - 0.2), 0, 'a closed rack sends nothing');

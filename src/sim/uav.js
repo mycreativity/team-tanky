@@ -248,7 +248,9 @@ function sendOrders(match, now) {
 
 /** Drones it takes to destroy unit `e` now, less the strike drones of `side` on their way to it. */
 function dronesFor(match, side, e) {
-  let n = Math.ceil(e.hp / (RULES.uav.strikeDamage * damageFactor('drone', armourOf(e.kind))) - EPS);
+  const each = RULES.uav.strikeDamage * damageFactor('drone', armourOf(e.kind));
+  if (!(each > 0)) return 0; // the rules let a drone do nothing to it: send none
+  let n = Math.ceil(e.hp / each - EPS);
   for (const d of match.drones) if (d.side === side && d.mode === 'strike' && d.target === e.id && d.phase !== 'back') n--;
   return n;
 }
@@ -256,14 +258,15 @@ function dronesFor(match, side, e) {
 /** Every Kestrel that stands open guards (see the header): one drone a step at most, at the nearest enemy unit that still needs one. */
 function stepGuard(match, now) {
   const rule = RULES.uav;
-  if (rule.guardRange <= 0) return;
+  const reach = Math.min(rule.guardRange, rule.strikeRange);
+  if (reach <= 0) return;
   for (const t of match.tanks) {
     if (!hasDrones(t.kind) || t.hp <= 0 || t.deploy !== 2 || t.aboard <= rule.guardKeep || readyOf(match, t) <= 0) continue;
     let best = null, bestD = Infinity;
     for (const e of match.tanks) {
       if (e.side === t.side || e.hp <= 0 || (e.exit && !e.exit.arrived)) continue;
       const dist = Math.hypot(e.x - t.x, e.z - t.z);
-      if (dist > rule.guardRange || dist >= bestD) continue;
+      if (dist > reach || dist >= bestD) continue;
       if (!strikable(match, t.side, e) || dronesFor(match, t.side, e) <= 0) continue;
       best = e; bestD = dist;
     }
