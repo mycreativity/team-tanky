@@ -175,7 +175,6 @@ Everything the server keeps is in PostgreSQL (#333, `server/db.js`): players, re
 - **When the database is gone** battles go on, journey pages say "Back in a moment", and results wait in memory until it is back. The server reconnects by itself.
 - **Schema:** `MIGRATIONS` in `server/db.js`, brought up to date at the first use. A change is a new entry at the end; never change one that has been live. An older server refuses a newer schema.
 - **Writes** run one after the other under one lock (`transaction()`), also over two servers during a deploy. The match loop never waits for the database.
-- **The files from before** (`/data` on the volume) are imported once, at the first start on an empty database (`server/import_files.js`); they are only read.
 
 ### The players (player journey, #266, #268)
 

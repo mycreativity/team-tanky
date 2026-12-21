@@ -1,17 +1,9 @@
-// The player store (#268, in PostgreSQL since #333): what it keeps, that nothing gets lost, the schema, and the import of the files from before.
+// The player store (#268, in PostgreSQL since #333): what it keeps, that nothing gets lost, and the schema.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { MIGRATIONS } from '../server/db.js';
-import { importFiles } from '../server/import_files.js';
-import { readGames } from '../server/game_log.js';
-import { createRulesStore } from '../server/rules_store.js';
 import { createPlayers } from '../server/journey/players.js';
-import { createResults } from '../server/journey/results.js';
 import { PROGRESS, catalogOf } from '../src/journey/data/progress.js';
 import { testSchema } from './helpers/db.js';
 
@@ -148,61 +140,4 @@ test('an older schema is brought up to date; a migration that fails changes noth
   const next = env.open({ migrations: [...MIGRATIONS, "ALTER TABLE players ADD COLUMN motto text NOT NULL DEFAULT 'go'"] });
   assert.equal((await next.query('SELECT motto FROM players'))[0].motto, 'go');
   await assert.rejects(env.start().read(was.id), /a newer server made it/);
-});
-
-// --- the files from before (server/import_files.js) ---
-
-/** The files as the server before #333 left them: two players, a result, a computer opponent, games with a torn line, one version. */
-function files(t, { players = 2 } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-import-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const old = new DatabaseSync(path.join(dir, 'players.db')), at = '2026-12-17T10:00:00.000Z';
-  old.exec(`CREATE TABLE players (id, rev, name, name_key, setup, rp, parts, loadout, sticker, camo, sticker_colour, settings, battles, won, destroyed, parts_earned, last_parts, news_loadout, news_look, account, created, changed);
-    CREATE TABLE tokens (hash, player, created, seen); CREATE TABLE owned (player, what, id, since); CREATE TABLE results (battle, player, at, vs, foe, result, rewards, seen); CREATE TABLE computers (name_key, name, rank, sticker, camo)`);
-  for (const [i, name] of ['Marten', 'Raven'].slice(0, players).entries()) {
-    old.prepare(`INSERT INTO players VALUES (${Array(22).fill('?').join()})`).run(`id_${i}`, 7, name, name.toLowerCase(), 'done', 120 + i, 40, '["light",null,null,null,null,null]', 'anchor', 'woodland', null, '{}', 3, 2, 9, 140, '[50,90]', 1, 0, null, at, at);
-    old.prepare('INSERT INTO tokens VALUES (?, ?, ?, ?)').run(crypto.createHash('sha256').update([TOKEN, OTHER][i]).digest('hex'), `id_${i}`, at, at);
-    for (const [what, id] of [['unit', 'light'], ['sticker', 'anchor'], ['camo', 'woodland']]) old.prepare('INSERT INTO owned VALUES (?, ?, ?, ?)').run(`id_${i}`, what, id, at);
-  }
-  old.prepare('INSERT INTO results VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('battle_1', 'id_0', at, 'person', 'Raven', '{"id":"battle_1","outcome":"win"}', '{"parts":90}', null);
-  old.exec("INSERT INTO computers VALUES ('kestrel_77', 'Kestrel_77', 3, 'bolt', 'woodland')");
-  old.close();
-  fs.writeFileSync(path.join(dir, 'games.jsonl'), `{"ended":"${at}","level":"a","winner":0}\n{"torn":\n[1]\n\n{"level":"b","winner":null}\n`);
-  fs.mkdirSync(path.join(dir, 'rules'));
-  fs.writeFileSync(path.join(dir, 'rules', 'history.json'), JSON.stringify([{ id: 4, time: at, note: 'more hp', diff: { light: { hp: 150 } }, moneyScale: 1000 }]));
-  return dir;
-}
-
-test('the files from before are imported once: the same token, player, result, games and rules; and only read', async (t) => {
-  const env = await place(t), dir = files(t);
-  const sums = () => fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex')]);
-  const before = sums();
-  const start = () => env.open({ onNew: importFiles(dir, (l) => env.logs.push(l)) });
-  const db = start(), s = createPlayers(db);
-  const p = await s.read(await s.idOf(TOKEN));
-  assert.deepEqual([p.id, p.rev, p.name, p.rp, p.rank, p.parts, p.loadout[0], p.units, p.stats, p.lastParts, p.news], ['id_0', 7, 'Marten', 120, 2, 40, 'light', ['light'], { battles: 3, won: 2, destroyed: 9, parts: 140 }, [50, 90], { loadout: true, look: false }]);
-  assert.equal(await s.idOf(OTHER), 'id_1');
-  assert.equal(await s.idByName('KESTREL_77'), 'computer');
-  assert.deepEqual(await createResults(s).unseen('id_0'), [{ id: 'battle_1', outcome: 'win', rewards: { parts: 90 } }]);
-  assert.deepEqual((await readGames(db)).map((g) => g.level), ['a', 'b']);
-  const rules = createRulesStore({ db });
-  await rules.load();
-  assert.deepEqual([rules.current().id, rules.current().note, rules.current().diff], [4, 'more hp', { light: { hp: 150 } }]);
-  await s.change('id_0', (q) => { q.parts = 41; });
-  await db.close();
-  const again = start();
-  assert.equal((await createPlayers(again).read('id_0')).parts, 41, 'a restart does not import again');
-  assert.equal((await readGames(again)).length, 2);
-  assert.deepEqual(sums(), before);
-});
-
-test('an import that cannot be right changes nothing: a file that is broken, or players that are there already', async (t) => {
-  const env = await place(t), dir = files(t);
-  fs.writeFileSync(path.join(dir, 'rules', 'history.json'), '{broken');
-  await assert.rejects(env.open({ onNew: importFiles(dir) }).query('SELECT 1'));
-  const s = env.start();
-  assert.equal(await s.idOf(TOKEN), null, 'not even the part before it');
-  await make(s);
-  await assert.rejects(env.open({ onNew: importFiles(files(t)) }).query('SELECT 1'), /has players already/);
-  assert.equal((await s.db.query('SELECT 1 FROM players')).length, 1);
 });

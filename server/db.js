@@ -98,11 +98,10 @@ export const MIGRATIONS = [
 export const isTaken = (err) => err?.code === '23505';
 
 /**
- * The database at `url`; nothing is connected yet. `onNew(query)` runs in the transaction of the
- * migrations, every time the server first reaches the database (server/import_files.js).
+ * The database at `url`; nothing is connected yet.
  * {query(text, values) -> rows, transaction(fn), ready(), settled(), close()}.
  */
-export function openDb(url, { log = () => {}, migrations = MIGRATIONS, onNew = null } = {}) {
+export function openDb(url, { log = () => {}, migrations = MIGRATIONS } = {}) {
   const pool = new pg.Pool({
     connectionString: url, max: POOL, connectionTimeoutMillis: CONNECT_MS, idleTimeoutMillis: 30000, keepAlive: true, application_name: 'team-tanky',
     statement_timeout: STATEMENT_MS, query_timeout: STATEMENT_MS + 1000, idle_in_transaction_session_timeout: 10000,
@@ -147,7 +146,6 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS, onNew = n
         await client.query('INSERT INTO schema_version VALUES ($1)', [to]);
         log(`database: schema ${from} -> ${to}`);
       }
-      await onNew?.(async (text, values) => (await client.query(text, values)).rows);
     });
   }
 

@@ -36,7 +36,6 @@ ARG SOURCE_COMMIT=unknown
 RUN echo "$SOURCE_COMMIT" > version.txt
 
 # Everything the server keeps is in PostgreSQL: DATABASE_URL, set in Coolify (server/db.js, #333).
-# /data is the volume from before that; it is only read, once (server/import_files.js).
 
 # Not root. Port 80 still works: Docker lets a container's processes bind ports below 1024
 # (net.ipv4.ip_unprivileged_port_start=0 in its network namespace, Docker 20.10 and later).

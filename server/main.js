@@ -62,7 +62,6 @@ import { createLobby } from './lobby.js';
 import { addressOf, createJourney } from './journey/index.js';
 import { createPlayers } from './journey/players.js';
 import { openDb } from './db.js';
-import { importFiles } from './import_files.js';
 import { createProgress } from './journey/progress.js';
 import { CAP } from './journey/manager.js';
 import { createGameLog, handleGamesRequest } from './game_log.js';
@@ -413,7 +412,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       process.exit(1);
     }
     const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait, adminToken: process.env.ADMIN_TOKEN || null, battles: { cap },
-      db: process.env.DATABASE_URL ? openDb(process.env.DATABASE_URL, { log: console.log, onNew: importFiles('/data', console.log) }) : null });
+      db: process.env.DATABASE_URL ? openDb(process.env.DATABASE_URL, { log: console.log }) : null });
     let closing = false;
     const shutdown = (signal) => {
       if (closing) return;
