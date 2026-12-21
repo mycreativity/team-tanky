@@ -192,7 +192,7 @@ import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S, pointInView } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
-import { enemyInView, groundEvent } from './ui/hints.js';
+import { enemyInView, groundEvent, tooCloseText } from './ui/hints.js';
 import { ownHqHit, ownBuildingHit, workshopNews, ownAttacks } from './ui/moments.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
@@ -1619,6 +1619,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         cues.fire(result.ok ? 'attack' : 'refused');
         hints.event(result.ok ? 'attack' : 'refused');
         if (result.ok) {
+          const aim = units.find((u) => u.id === r.attack.target), line = aim && tooCloseText(r.attack.ids, aim, units); // #346: a Viper, Beetle or Heron ordered at a target inside its minimum range
+          if (line) hints.event('tooClose', line);
           const b = foes.find((k) => k.id === r.attack.target);
           if (b) tanks.showOrder({ x: b.x, z: b.z, ok: true }); else tanks.showTarget(r.attack.target);
           wake();

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHints, HINTS, HINT_ORDER, HILL_GRADE, BASE_AFTER_S, enemyInView, groundEvent } from '../src/ui/hints.js';
+import { createHints, HINTS, HINT_ORDER, HILL_GRADE, BASE_AFTER_S, enemyInView, groundEvent, tooCloseText } from '../src/ui/hints.js';
 import { hintActions } from '../src/ui/how_to_play.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { RULES } from '../src/sim/rules.js';
@@ -364,4 +364,60 @@ test('the Viper (#262): while one lives and none is set up, the hint names its s
   assert.equal(o.update({ ...base, units: [v] }).viperWaits, true);
   assert.equal(o.update({ ...base, units: [{ ...v, deploy: 2 }] }).viperWaits, false);
   assert.equal(o.update({ ...base, units: [{ ...v, side: 1 }] }).viperWaits, false, 'not the enemy\'s');
+});
+
+test('an attack order on a target inside a unit\'s minimum range says so (#346): Viper, Beetle, Heron; not the Scorpion, not a unit that can reach', () => {
+  const at = (id, kind, x) => ({ id, kind, x, z: 0, side: 0, hp: 100 });
+  const foe = { id: 99, kind: 'light', x: 10, z: 0, side: 1 };
+  const own = [at(1, 'atgm', 0), at(2, 'mortar', 0), at(3, 'howitzer', 0), at(4, 'artillery', 0), at(5, 'light', 0)];
+  const min = (k) => RULES[k].minRange;
+  assert.equal(tooCloseText([1], { ...foe, x: min('atgm') - 1 }, own), `Too close: Viper cannot fire inside ${min('atgm')} m`);
+  assert.equal(tooCloseText([1], { ...foe, x: min('atgm') }, own), null, 'at the minimum range the sim fires');
+  assert.equal(tooCloseText([2], { ...foe, x: min('mortar') - 1 }, own), `Too close: Beetle cannot fire inside ${min('mortar')} m`);
+  assert.equal(tooCloseText([3], { ...foe, x: min('howitzer') - 1 }, own), `Too close: Heron cannot fire inside ${min('howitzer')} m`);
+  assert.equal(tooCloseText([4], { ...foe, x: 1 }, own), null, 'the Scorpion takes no attack order');
+  assert.equal(tooCloseText([5], { ...foe, x: 1 }, own), null, 'a gun with no minimum range');
+  assert.equal(tooCloseText([1, 2], { ...foe, x: 5 }, own), `Too close: Viper cannot fire inside ${min('atgm')} m; Beetle cannot fire inside ${min('mortar')} m`, 'a mixed group names each kind once');
+  assert.equal(tooCloseText([1, 1], { ...foe, x: 5 }, own), `Too close: Viper cannot fire inside ${min('atgm')} m`);
+  assert.equal(tooCloseText([1], { ...foe, x: 5 }, []), null, 'a unit the page does not know');
+});
+
+test('a building target counts by its footprint gap, as the sim does (#346)', () => {
+  const viper = [{ id: 1, kind: 'atgm', x: 0, z: 0 }];
+  const b = (x) => ({ id: 7001, building: true, x, z: 0, heading: 0, length: 10, width: 10 }); // its near edge is at x - 5
+  const m = RULES.atgm.minRange;
+  assert.match(tooCloseText([1], b(m + 4), viper), /^Too close: Viper/, 'the centre is outside the minimum, the edge inside');
+  assert.equal(tooCloseText([1], b(m + 5), viper), null);
+});
+
+test('the too-close line shows over other hints for 4 s, is not saved as seen, and comes again at the next order (#346)', () => {
+  const { h, log, saved, f } = make();
+  h.start();
+  assert.equal(f(0, { selected: 1 }), 'move');
+  h.event('tooClose', 'Too close: Viper cannot fire inside 15 m');
+  assert.equal(h.current, 'tooClose');
+  assert.equal(h.textOf('tooClose'), 'Too close: Viper cannot fire inside 15 m');
+  assert.equal(f(100, { selected: 1 }), 'tooClose');
+  h.event('tooClose', 'Too close: Beetle cannot fire inside 12 m');
+  assert.equal(log.at(-1), 'tooClose', 'a new text under a showing line tells the view');
+  assert.equal(h.textOf('tooClose'), 'Too close: Beetle cannot fire inside 12 m');
+  let got = 'tooClose';
+  for (let at = 350; at < 100 + HINTS.tooClose.ms + 1000 && got === 'tooClose'; at += 250) got = f(at, { selected: 1 });
+  assert.equal(got, 'move', 'the hint under it is back');
+  assert.equal(saved.flat().includes('tooClose'), false, 'never saved as seen');
+  h.event('tooClose', 'Too close: Viper cannot fire inside 15 m');
+  assert.equal(h.current, 'tooClose', 'again at the next order');
+  h.event('tooClose', '');
+  assert.equal(h.textOf('tooClose'), 'Too close: Viper cannot fire inside 15 m', 'an empty text is no event');
+});
+
+test('the too-close line is dropped while hints are off or no match is played (#346)', () => {
+  let on = false;
+  const { h } = make({ enabled: () => on });
+  h.event('tooClose', 'Too close: Viper cannot fire inside 15 m');
+  h.start();
+  h.event('tooClose', 'Too close: Viper cannot fire inside 15 m');
+  assert.equal(h.current, null, 'hints off');
+  on = true; h.refresh();
+  assert.notEqual(h.current, 'tooClose', 'and it does not come back when they are turned on');
 });
