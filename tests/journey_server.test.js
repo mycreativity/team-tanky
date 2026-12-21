@@ -11,6 +11,7 @@ import { createLimiter } from '../server/journey/ask.js';
 import { createPlayers } from '../server/journey/players.js';
 import { cable, testDb, testSchema } from './helpers/db.js';
 import { openDb } from '../server/db.js';
+import { createProgress } from '../server/journey/progress.js';
 import { refused, judge, suggest, callSign } from '../server/journey/names.js';
 import { checkName } from '../src/net/journey_protocol.js';
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
@@ -332,9 +333,24 @@ test('without a database, or with one that cannot be reached, the old game runs 
       await old.hello();
       old.say({ type: 'playBot' });
       await old.next((m) => m.type === 'full');
-      assert.ok(logs.some((l) => (url ? /a hello failed/ : /THE PLAYER JOURNEY IS OFF/).test(l)), logs.join('\n'));
+      assert.ok(logs.some((l) => (url ? /history not loaded/ : /THE PLAYER JOURNEY IS OFF/).test(l)), logs.join('\n'));
     } finally { await server.close(); }
   }
+});
+
+test('a server that starts without its database lets the journey in by itself when it is there, on the published ladder', async (t) => {
+  const place = await testSchema(t), wire = await cable(t, place.url), progress = createProgress({ db: place.open() });
+  await progress.store.load();
+  await progress.store.publish({ rewards: { partsPer: 20 } });
+  await wire.cut();
+  const server = await serve({ db: openDb(wire.url) });
+  t.after(() => server.close());
+  const a = await client(server.port);
+  assert.equal((await a.hello({ token: TOKEN, journey: 1 })).state, 'maintenance');
+  await wire.mend();
+  let w;
+  for (let i = 0; i < 40 && w?.state !== 'hub'; i++) { await new Promise((r) => setTimeout(r, 250)); w = await a.hello({ token: TOKEN, journey: 1 }); }
+  assert.deepEqual([w.state, w.catalog.rewards.partsPer], ['hub', 20]);
 });
 
 test('the database goes away and comes back: the server stays up, a battle ends, and its result is stored after all', async (t) => {

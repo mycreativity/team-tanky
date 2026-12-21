@@ -50,7 +50,7 @@ export const importFiles = (dir, log = () => {}) => async (query) => {
   for (const [kind, name] of [['rules', 'history.json'], ['progress', 'progress.json']]) {
     const history = path.join(dir, 'rules', name);
     const versions = fs.existsSync(history) ? JSON.parse(fs.readFileSync(history, 'utf8')) : [];
-    for (const v of versions) await query('INSERT INTO published (kind, id, at, note, money_scale, diff) VALUES ($1, $2, $3, $4, $5, $6)', [kind, v.id, v.time, v.note ?? '', v.moneyScale ?? 1, JSON.stringify(v.diff)]);
+    for (const v of versions.filter((x) => Number.isInteger(x?.id))) await query('INSERT INTO published (kind, id, at, note, money_scale, diff) VALUES ($1, $2, $3, $4, $5, $6)', [kind, v.id, v.time, v.note ?? '', v.moneyScale ?? 1, JSON.stringify(v.diff)]);
     counts[kind] = versions.length;
   }
   await query('INSERT INTO imports (source, counts) VALUES ($1, $2)', ['files', JSON.stringify(counts)]);

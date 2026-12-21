@@ -13,6 +13,7 @@ const LOCK = 333; // pg_advisory_xact_lock(LOCK, the schema)
 const POOL = 5; // the database server is shared by every app on jarvis (100 connections)
 const CONNECT_MS = 3000;
 const STATEMENT_MS = 5000;
+const AGAIN_MS = 1000; // after a first use that failed: until then every use fails at once
 
 /** Schema version n is the first n of these. Never change one that has been live; add one. */
 export const MIGRATIONS = [
@@ -150,10 +151,10 @@ export function openDb(url, { log = () => {}, migrations = MIGRATIONS, onNew = n
     });
   }
 
-  /** Resolves when the schema is up to date; a failure is tried again by the next caller. */
+  /** Resolves when the schema is up to date; a failure is tried again by the first caller after AGAIN_MS. */
   function ready() {
     if (closed) return Promise.reject(new Error('the database is closed'));
-    opening ??= migrate().catch((err) => { opening = null; throw err; });
+    opening ??= migrate().catch((err) => { setTimeout(() => { opening = null; }, AGAIN_MS).unref(); throw err; });
     return opening;
   }
 

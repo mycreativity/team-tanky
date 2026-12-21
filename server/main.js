@@ -271,7 +271,7 @@ export async function startServer({
   const progress = createProgress({ db, log });
   if (!db) log('THE PLAYER JOURNEY IS OFF, the rest of the game runs: there is no database (DATABASE_URL)');
   const players = db && createPlayers(db, { catalog: progress.catalog }); // #268; without it only the journey is off
-  const journey = createJourney({ progress, players, send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
+  const journey = createJourney({ progress, players, ready: () => !db || (store.loaded() && progress.store.loaded()), send, log, now: monotonic, rules: store ? () => rulesOf(store.current()) : () => null,
     battles: {
       createMatch: newMatch, createBot: makeBot, gameLog, level: levelName, others: () => (lobby.state === 'playing' ? 1 : 0),
       rules: { current: () => (store ? rulesOf(store.current()) : null), use: useRules }, ...battles,

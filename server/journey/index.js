@@ -39,11 +39,12 @@ export function addressOf(req) {
  * `send(conn, message)` as for the lobby, `now()` seconds, `rules()` the published rules {version, diff} or null, `catalog()` the ranks,
  * prices and rewards that count now. `more`: the answers of later parts (ask.js). `battles`: what the battles need of the server
  * (manager.js: createMatch, createBot, rules, level, cap, ...), null for a server without them; `reward` for a test. `progress` (#270, progress.js createProgress):
+ * (`ready()`: false while what was published is not read yet; nobody is let in on the default ladder, as nothing it opens is taken back)
  * the catalog, the rewards of a battle, unit.buy, and the push 'catalog' after a change in /admin; without it the defaults and no rewards.
  */
 export function createJourney({
   progress = null, players = null, send, log = () => {}, now, random = Math.random, rules = () => null, catalog = progress?.catalog ?? (() => catalogOf()),
-  limits, more, battles = null, reward = progress?.reward ?? null,
+  limits, more, ready = () => true, battles = null, reward = progress?.reward ?? null,
 }) {
   const conns = new Map(); // conn -> {conn, token, id: the player's or null, address, off: no store or an old page, line: what it said that is not done yet, held: pushes that wait for its welcome}
   const work = new Set(); // promises not done yet
@@ -75,7 +76,7 @@ export function createJourney({
   async function welcome(conn, c, resume = null) {
     let player = null, battle = null, results = [];
     c.held = []; // what is pushed while the store is read comes after the welcome
-    c.off = !players || c.old;
+    c.off = !players || c.old || !ready();
     if (!c.off) {
       try {
         c.id = await players.idOf(c.token);
@@ -88,7 +89,7 @@ export function createJourney({
         }
       } catch (err) {
         c.off = true;
-        player = battle = null;
+        c.id = player = battle = null;
         results = [];
         log(`journey: a hello failed: ${err.message}`);
       }
@@ -101,7 +102,7 @@ export function createJourney({
       type: 'welcome', token: c.token, protocol: PROTOCOL_VERSION, side: null, state: c.off ? MAINTENANCE : HUB, level: null, ...(info && { rules: info }),
       player, catalog: catalog(), battle, results,
     });
-    for (const message of held) send(conn, message);
+    for (const message of held) if (message.type !== 'player' || message.player.rev > (player?.rev ?? 0)) send(conn, message);
     if (!c.off) safely('a hello', () => manager?.hello(conn, c.id, resume, results));
   }
 

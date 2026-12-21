@@ -352,6 +352,7 @@ export function createManager({
     try { saved = await players.transaction(async () => { const out = []; for (const e of entries) out.push(await results.save(e)); return out; }); } catch (err) {
       for (const e of entries) saving.delete(e);
       log(`THE RESULT OF ${entries.map((e) => e.result.id).join(', ')} IS NOT STORED YET: ${err.message}`);
+      if (stopping) log(`lost unless put back by hand: ${JSON.stringify(entries.map(({ player, side, vs, rates: at, result }) => ({ player, side, vs, rates: at, result })))}`);
       if (entries.length > 1) { for (const e of entries) await store([e]); return; } // one bad one must not keep back the others
       unsaved.push({ entries, at: now() });
       return;
@@ -404,7 +405,7 @@ export function createManager({
       const t = now();
       const s = searches.get(c.id) ?? { player: c.id, since: t, botAt: t + between(botAfter), place: 0 };
       if (s.conn && s.conn !== c.conn) stopped(s.conn);
-      Object.assign(s, { conn: c.conn, goneAt: null, vs, difficulty: vs === 'computer' && DIFFICULTIES.includes(difficulty) ? difficulty : undefined, rank: me.rank, me });
+      Object.assign(s, { conn: c.conn, goneAt: null, vs, difficulty: vs === 'computer' && DIFFICULTIES.includes(difficulty) ? difficulty : undefined, rank: me.rank, me: s.me?.rev > me.rev ? s.me : me }); // refresh() may have been first
       searches.set(c.id, s);
       return { after: () => { tell(s); match(); } };
     },

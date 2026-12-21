@@ -67,6 +67,8 @@ export function createRulesStore({ db = null, log = () => {}, kind = 'rules', de
 
   return {
     load,
+    /** Whether current() is what was published, not only the defaults because the database was not there yet. */
+    loaded: () => loaded,
     versions: () => versions,
     /** The latest version, or null (the defaults). */
     current: () => versions.at(-1) ?? null,
