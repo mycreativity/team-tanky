@@ -191,7 +191,7 @@ test('the top line comes from the shared function, yellow from the mark', () => 
 
 test('the heads: the price range of each level', () => {
   const v = view(st(row('buggy')), {}, unitTable());
-  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 200K', '250K \u2013 450K']);
+  assert.deepEqual(v.columns.map((c) => c.range), ['60K \u2013 80K', '90K \u2013 200K', '220K \u2013 450K']);
 });
 
 test('the places: number, name, level; no Mule place (#294)', () => {

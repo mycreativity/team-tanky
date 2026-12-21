@@ -99,8 +99,10 @@ const ATGM = {
   range: `How far the ${U.atgm}'s missile reaches, in metres. Above a Bison's range (55): it fires first from its hiding place.`,
   damage: `Health one missile takes off the target, times the missile row of the damage table (a Bison takes all of it, a Jackal 0.5, a building 0.3). Higher: fewer missiles per tank.`,
   reload: `Seconds between two missiles of a ${U.atgm}. Higher: the enemy has longer to react after the first; lower: a quicker kill.`,
+  minRange: `Metres round the ${U.atgm} inside which it cannot fire, by itself or on an order (the missile needs room to find its target). Higher: easier to rush; 0: it may fire at its own feet.`,
   shellSpeed: 'How fast the missile flies, in m/s. Lower: longer flights, more time for a Mantis to stop it.',
-  arc: 'How high the missile flies over the straight line, as a share of the distance. Looks and flight time; above 0 a Mantis may stop it.',
+  arc: 'How high the missile flies at full range, as a share of the distance. The arc grows from 0 (flat) at minRange to this share at range. Looks and flight time; above 0 a Mantis may stop it.',
+  dodge: `Share of the hit chance a ${U.atgm} missile loses on a Hare at top speed (less on a slower unit). 0: speed does not matter; 1: never hit. Other weapons use movingDodge.`,
   setupTime: `Seconds the ${U.atgm} must stand still before it can fire: its launcher rises. Higher: it must pick its spot and wait; 0: it can stop, shoot and drive on.`,
   foldTime: `Seconds the launcher takes to fold before the ${U.atgm} drives off. Higher: it gets away later.`,
   hiddenStealth: `Set up, an enemy sees the ${U.atgm} only within this share of its own vision (0.35: a Hare at 30 m, a Bison at 19 m). Lower: a better ambush; 1: no hiding.`,
@@ -396,7 +398,8 @@ Object.assign(EXPLAIN, {
   'buildTime.uav': `Seconds the wheeled extension needs to build one ${U.uav}. Higher: it arrives later.`,
   'vision.uav': `Metres round a ${U.uav} itself that its side sees. Its drones see droneSight round them.`,
   'buggy.droneReach': `Metres over the ground within which a ${U.buggy}'s machine gun shoots at an enemy drone by itself (issue #263).`,
-  'buggy.droneChance': `Chance that one burst of a ${U.buggy} downs a drone. Each burst costs it a reload. 0.4 since #338: two Hares answer four drones.`,
+  'buggy.droneChance': `Chance that one burst of a ${U.buggy} downs a drone. Each burst costs it droneReload. 0.4 since #338: two Hares answer four drones.`,
+  'buggy.droneReload': `Seconds a ${U.buggy}'s machine gun reloads after a burst at a drone (#170; its own timer: it may fire at a drone during the ground reload, not in a ground burst). Higher: fewer tries at a passing drone.`,
 });
 Object.assign(EXPLAIN, {
   'cost.dragonfly': `Price of a ${U.dragonfly} (trial, sandbox only), bought at a free Airbase. Higher: a dearer strike.`,

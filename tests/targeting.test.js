@@ -114,7 +114,7 @@ test('a player order cancels the chase', () => {
 });
 
 test('fog: a unit the side cannot see is not chased', () => {
-  const m = duel(RULES.heavy.range + 8, 1, 'heavy'); // heavy vision 55 = its range
+  const m = duel(RULES.vision.heavy * RULES.heavy.stealth + 8, 1, 'heavy'); // a Bison is seen within vision x its stealth (55 x 1.2 = 66 m since #170): just beyond
   run(m, 40);
   assert.equal(m.tanks[0].pick, null);
   assert.equal(m.tanks[0].home, null);

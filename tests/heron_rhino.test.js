@@ -44,7 +44,7 @@ test('the Heron and the Rhino: the kinds and numbers of the spec', () => {
   for (const k of Object.keys(KINDS)) if (k !== 'howitzer' && k !== 'breaker') assert.ok(![KINDS.howitzer.code, KINDS.breaker.code].includes(KINDS[k].code), `track code of ${k} reused`);
   const h = RULES.howitzer;
   assert.deepEqual([RULES.cost.howitzer, RULES.buildTime.howitzer, h.hp, h.range, h.minRange, h.damage, h.reload, h.splash, h.splashShare, RULES.vision.howitzer, h.turretRate, h.speedFactor, h.moveFire, h.revealTime],
-    [200000, 8, 200, 95, 30, 60, 5, 4, 0.5, 45, 0.6, 0.75, 0.5, 6]);
+    [200000, 8, 200, 95, 30, 45, 5, 4, 0.5, 45, 0.6, 0.75, 0.5, 6]); // damage 60 -> 45 with #170 (the spec: HE does x 1.5 to heavy armour and buildings, "the shell then goes back to 45")
   const r = RULES.breaker;
   assert.deepEqual([RULES.cost.breaker, RULES.buildTime.breaker, r.hp, r.range, r.damage, r.reload, r.splash, r.splashShare, RULES.vision.breaker, r.speedFactor],
     [300000, 13, 600, 28, 60, 3.5, 2, 0.3, 45, 0.75]);

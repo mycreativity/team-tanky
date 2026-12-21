@@ -115,9 +115,10 @@ test('a shot reveals it for revealTime', () => {
 });
 
 test('lob shells splash and are deterministic', () => {
-  // Two enemy Hares 4.2 m apart, 58 m off (in range; beyond their own reach of 55 m), a side-0 Hare spotting them from 80 m.
+  // Two enemy Hares 4.2 m apart, 58 m off (in range; beyond their own reach of 55 m), a side-0 Hare spotting them from 60 m
+  // (a Hare is seen within 85 m x its stealth 0.8 = 68 m since #170).
   const once = () => {
-    const m = setup({ seed: 7, tanks: [BEETLE, { id: 2, side: 1, kind: 'buggy', x: 158, z: 140 }, { id: 3, side: 1, kind: 'buggy', x: 158, z: 144.2 }, { id: 9, side: 0, kind: 'buggy', x: 158, z: 220 }] });
+    const m = setup({ seed: 7, tanks: [BEETLE, { id: 2, side: 1, kind: 'buggy', x: 158, z: 140 }, { id: 3, side: 1, kind: 'buggy', x: 158, z: 144.2 }, { id: 9, side: 0, kind: 'buggy', x: 158, z: 200 }] });
     return run(m, 30);
   };
   const a = once(), b = once();

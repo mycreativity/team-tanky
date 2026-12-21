@@ -26,21 +26,25 @@
 //   uphillK     uphill slows a tank: its speed is multiplied by max(uphillMin, 1 - uphillK * grade),
 //               grade the rise per metre along its heading over its hull's length (drive.js);
 //               flat ground and downhill: 1. The heavy feels it 1.25 times as much (2 = 1.6 x 1.25).
-//   accel       m/s^2, how fast it speeds up and brakes (drive.js stepDrive; the braking distance is speed^2 / (2 accel)). Every kind 4.
-//   turnRate    rad/s the hull turns towards its next point (drive.js stepDrive; the turret turns with it). Every kind 1.6.
+//   accel       m/s^2, how fast it speeds up and brakes (drive.js stepDrive; the braking distance is speed^2 / (2 accel)). 4 by default;
+//               #170: the Hare 8, the Bison and the Scorpion 2.5, the Beetle 3.
+//   turnRate    rad/s the hull turns towards its next point (drive.js stepDrive; the turret turns with it). 1.6 by default;
+//               #170: the Hare 3, the Bison and the Scorpion 1.0, the Beetle 1.4.
 //   damageSlow, damageReload  this kind's own values of the global RULES.damageSlow and RULES.damageReload
 //               (below); a kind without the field uses the global value (damageSlowOf, damageReloadOf).
-//               Every kind starts with the same values (0.2, 0.25), so editing the global number changes nothing while
-//               the kinds carry their own: change the kind's field (issue #163, part of #159).
+//               Every kind carries its own (#170: the Bison 0.1 / 0.2, the Hare 0.4 / 0.1, the Beetle 0.3 / 0.3, the Lynx 0.2 / 0.3, others
+//               0.2 / 0.25), so editing the global number changes nothing: change the kind's field (issue #163, part of #159).
 //   splash, splashShare  metres round where a shell lands, hit or miss, and the share of its damage at the centre (falling to 0 at the
-//               edge; combat.js blast). Every gun kind has them (issue #164); 0 turns splash off: the Hare's MG, and today the cannons.
+//               edge; combat.js blast). Every gun kind has them (issue #164); 0 turns splash off: the Hare's MG.
+//               #170: the Jackal and the Lynx 0.5 m (0.2 at the centre), the Bison 1.5 m (0.4).
 //   splashFriendly  share of that splash own units take: this kind's own value of the global RULES.splashFriendly (splashFriendlyOf).
-//               Every kind starts at today's 0. With it above 0 the Scorpion's auto-fire weighs its own units near a point (artillery.js).
+//               0 except the Scorpion's 0.5 (#170). With it above 0 the Scorpion's auto-fire weighs its own units near a point (artillery.js).
 //   accuracy, accuracyFalloff, moveFire, size  (issue #165, part of #159; combat.js hitChance, header) the hit chance of this kind's gun at the muzzle (0.95)
 //               and how much of it is lost at the end of its range (0.5): clamp(accuracy - accuracyFalloff x d / range, 0.1, accuracy); moveFire the
 //               share of that chance kept at the shooter's top speed (1: driving costs nothing; accuracy x (1 - (1 - moveFire) x min(1, speed / topSpeed)),
 //               speed the shooter's own current speed, topSpeed its open-ground speed, topSpeedOf); size a factor on the hit chance against this kind (1: as today;
-//               below 1 a harder target, above 1 an easier one). Every kind starts with today's 0.95, 0.5, 1, 1.
+//               below 1 a harder target, above 1 an easier one). 0.95, 0.5, 1, 1 by default; #170 sets the Jackal, Bison, Hare, Beetle,
+//               Lynx and Scorpion apart (wiki Research-2026-12-12-unit-balance, Results (#170)).
 //   salvo, salvoGap  (issue #166, part of #159; combat.js fireShell) shots per burst (1: one shot per reload, as today) and the seconds between the shots of
 //               a burst (0.25; rounded up to whole sim steps, one shot per step at most). After the last shot of the burst the full `reload` runs (with the damage
 //               effect and the jitter). Each shot rolls its own hit and fires its own 'shot' event; a burst ends early when its target dies, leaves range or sight
@@ -48,7 +52,7 @@
 //   Every hit and every splash takes damage x damageTable[weapon][armour] (below; kinds.js armour and weapon, issue #164).
 //   stealth     (issue #167, part of #159; vision.js seesTank) a factor on the vision radius at which an enemy sees this kind: an enemy viewer sees it
 //               within its own vision radius x this (1: as today; 0.8: only within 80 %, a scout can come closer than it is seen; above 1: seen from further).
-//               Buildings and the HQ have none. Every kind starts at 1. The same rule holds for the server's snapshots, events, the fog memory and the bot.
+//               Buildings and the HQ have none. 1 by default; #170: the Hare 0.8, the Lynx 0.9, the Bison 1.2. The same rule holds for the server's snapshots, events, the fog memory and the bot.
 //   revealTime  (issue #167) seconds the enemy sees this kind wherever it stands after it fires (`revealUntil`, vision.js seesTank): each shot for a gun
 //               (combat.js fireShell), each volley for the Scorpion (artillery.js). 0: firing shows nothing. Every direct-fire kind starts at 0, the Beetle
 //               and the Scorpion at 6 (as before).
@@ -56,21 +60,24 @@
 import { GROUND_SPEED } from '../world/level.js';
 
 // The light tank, "Jackal", named here so RULES.dodgeSpeed can be derived from its speed below.
-const light = { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 };
+const light = { hp: 130, speedFactor: 1.3, range: 35, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1, splash: 0.5, splashShare: 0.2, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.8, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 };
 
 export const RULES = {
   light,
-  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
+  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1, splash: 1.5, splashShare: 0.4, splashFriendly: 0, accel: 2.5, turnRate: 1.0, damageSlow: 0.1, damageReload: 0.2, accuracy: 0.9, accuracyFalloff: 0.4, moveFire: 0.6, size: 1.2, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1.2},
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
   // droneReach, droneChance (issue #263): its machine gun shoots by itself at an enemy drone within droneReach metres (over the ground) when it is
-  // ready to fire; each burst downs the drone with droneChance (one match.rng draw) and costs it a reload.
-  buggy: { droneReach: 25, droneChance: 0.4, hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 8, turnRate: 3, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
+  // ready to fire; each burst downs the drone with droneChance (one match.rng draw) and costs it droneReload seconds (#170: its ground burst of
+  // `salvo` shots reloads `reload` 2.5 s; a burst at a drone has its own droneReload timer (uav.js t.droneAt), also during the ground reload,
+  // so two Hares still answer four drones in a fight, #338).
+  buggy: { droneReach: 25, droneChance: 0.4, droneReload: 0.6, hp: 50, speedFactor: 1.7, range: 25, damage: 6, reload: 2.5, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2, splash: 0, splashShare: 0, splashFriendly: 0, accel: 8, turnRate: 3, damageSlow: 0.4, damageReload: 0.1, accuracy: 0.8, accuracyFalloff: 0.6, moveFire: 0.9, size: 0.75, salvo: 5, salvoGap: 0.1, revealTime: 0, stealth: 0.8},
   // The mortar truck, "Beetle" (issue #139): indirect fire (arc, minRange), splash. Measured on tank_mortar (tools/blender/kit/tanks.py): the
   // turntable stands on the unit's centre, so muzzleForward and muzzleHeight are the tube's mouth at any turret heading; bodyRadius covers the bumper.
-  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1, splashFriendly: 0, accel: 3, turnRate: 1.4, damageSlow: 0.3, damageReload: 0.3, accuracy: 0.7, accuracyFalloff: 0.3, moveFire: 0, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. Measured on tank_lynx (tools/blender/kit/tanks.py): the turret ring
   // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
-  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
+  // #170: range 48 (it still outranges a Badger, 45) with 10 damage and 90 health, so the Jackal and the Bison beat it at equal money.
+  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 10, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0.5, splashShare: 0.2, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.3, accuracy: 0.95, accuracyFalloff: 0.3, moveFire: 0.5, size: 0.9, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 0.9},
   // The Scorpion (story 01; src/sim/artillery.js; issue #231): rocket artillery that supports the front from behind it. Deployed, it fires by itself
   // at the seen enemy units and buildings from `minRange` out to `range` 90 m (issue #297; the HQs on the valley stand 150 m apart), only where its side sees
   // right now (no fog memory). Its rockets are slow (`shellSpeed` 55 on a 0.35 arc: about 3.5 s in the air at 150 m) and land where the target was at launch, so it
@@ -81,13 +88,14 @@ export const RULES = {
   // `salvoGap` s apart, then `reload` s. Each rocket lands within spreadBase + spreadPerM x distance metres of the aim point (seeded) and
   // blasts `splash` m round it (combat.js blast: `damage` x splashShare at the centre, falling to 0 at the edge; buildings take
   // buildingShare of it). The enemy sees it for `revealTime` s after each volley starts (vision.js seesTank).
-  artillery: { hp: 90, speedFactor: 0.9, range: 90, minRange: 25, damage: 60, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 400000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 2, salvoGap: 0.4, stealth: 1 },
+  artillery: { hp: 90, speedFactor: 0.9, range: 90, minRange: 25, damage: 60, reload: 20, shellSpeed: 55, arc: 0.35, spreadBase: 2, spreadPerM: 0.02, splash: 5, splashShare: 1, buildingShare: 0.5, deployTime: 4, foldTime: 3, revealTime: 6, hqValue: 270000, bodyRadius: 3.6, turretRate: 1.2, muzzleForward: 0.98, muzzleHeight: 3.7, crater: 1.2, uphillK: 2.2, waterFactor: 1, splashFriendly: 0.5, accel: 2.5, turnRate: 1.0, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1.2, salvo: 2, salvoGap: 0.4, stealth: 1 },
   // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked howitzer, the Beetle's big brother (kinds.js `indirect`). One heavy
   // shell every `reload` s on a low arc (`arc` 0.25: about 24 m high at 95 m, `shellSpeed` 60 along it) at what its side sees from `minRange` to `range`,
   // `splash` m round where it lands (`splashShare` of the damage at the centre). It fires while driving at `moveFire` of its hit chance (at top speed);
   // a shell at a building never misses. Each shot shows it to the enemy for `revealTime` s. Measured on tools/blender/kit/tracked_units.py UNITS.howitzer:
   // the muzzle with the turret ahead and the gun level, the body radius half the hull's length (the barrel reaches 6.8 m ahead when locked).
-  howitzer: { hp: 200, speedFactor: 0.75, range: 95, minRange: 30, damage: 60, reload: 5, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  // #170: damage 45 (was 60), so with HE x 1.5 on heavy armour a Bison is not gone in two shells.
+  howitzer: { hp: 200, speedFactor: 0.75, range: 95, minRange: 30, damage: 45, reload: 5, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Rhino (issue #180): a heavy breaker. A short, fat demolition gun (kinds.js weapon 'demo': damageTable.demo, x 2.5 on buildings), `splash` 2 m at
   // 0.3 of the damage; slow (0.75: 5.3 m/s on grass), 600 health. Measured on tracked_units.py UNITS.breaker: the muzzle with
   // the turret ahead; the body radius reaches the ram's edge (4.6 m ahead) and the rear (4.64 m), a little less so it still fits the Tank Works' lane.
@@ -129,7 +137,7 @@ export const RULES = {
   // missile misses). Set up, an enemy sees it only within `hiddenStealth` of its vision (its kind's `stealth` while it drives), and for `revealTime` s
   // after each shot. By itself it fires only at heavy, then medium armour; light units and buildings only on an order. Its missile flies a low
   // `arc` (a Mantis can stop it). muzzleForward 2.2 and muzzleHeight 3.5: the missile end of the raised box (atgm_pose.js, #326).
-  atgm: { hp: 60, speedFactor: 1.1, range: 70, damage: 100, reload: 10, shellSpeed: 45, arc: 0.03, setupTime: 5, foldTime: 1.5, hiddenStealth: 0.35, revealTime: 4, bodyRadius: 2.7, turretRate: 1.2, muzzleForward: 2.2, muzzlePivot: -1.6, muzzleHeight: 3.5, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.15, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  atgm: { hp: 60, speedFactor: 1.1, range: 70, minRange: 15, damage: 100, reload: 10, shellSpeed: 45, arc: 0.08, dodge: 0.7, setupTime: 5, foldTime: 1.5, hiddenStealth: 0.35, revealTime: 4, bodyRadius: 2.7, turretRate: 1.2, muzzleForward: 2.2, muzzlePivot: -1.6, muzzleHeight: 3.5, crater: 1.0, uphillK: 1.4, waterFactor: 1, splash: 0, splashShare: 0, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.15, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only. These two are the default: each kind's own damageSlow and
@@ -144,12 +152,13 @@ export const RULES = {
   heightBonusMax: 0.3, // the range bonus at most
   splashFriendly: 0, // share of splash damage own units take (0: no friendly fire). The default: each kind's own splashFriendly wins (#164)
   // The damage table (issue #164, part of #159): a hit or a splash of weapon type w (kinds.js weapon, STRUCTURE_WEAPON) on armour class a
-  // (kinds.js armour; every building 'building') does damage x damageTable[w][a]. 1 everywhere: no balance change yet (the values come in #170).
+  // (kinds.js armour; every building 'building') does damage x damageTable[w][a]. The values are #170's (wiki Research-2026-12-12-unit-balance):
+  // the MG and the autocannon shred light armour and barely hurt heavy, AP is weak on light and strong on heavy, HE is strong on heavy and buildings.
   damageTable: {
-    mg: { light: 1, medium: 1, heavy: 1, building: 1 },
-    auto: { light: 1, medium: 1, heavy: 1, building: 1 },
-    ap: { light: 1, medium: 1, heavy: 1, building: 1 },
-    he: { light: 1, medium: 1, heavy: 1, building: 1 },
+    mg: { light: 1.5, medium: 1, heavy: 0.25, building: 0.25 },
+    auto: { light: 1.5, medium: 1, heavy: 0.5, building: 1.5 },
+    ap: { light: 0.4, medium: 1.25, heavy: 1.5, building: 1 },
+    he: { light: 1, medium: 1, heavy: 1.5, building: 1.5 },
     missile: { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 }, // the Viper (issue #262): strong against heavy armour only; no other kind fires it
     demo: { light: 0.5, medium: 0.8, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units
     drone: { light: 1, medium: 1, heavy: 0.4, building: 2 }, // the Kestrel's dive (issue #263): no other kind fires it
@@ -193,7 +202,8 @@ export const RULES = {
     extTracked: { hp: 900, cost: 120000, buildTime: 8, ruinHeight: 3.3 }, // issue #295; the spec's 120K and 8 s
     plant: { hp: 500, cost: 100000, buildTime: 9, ruinHeight: 5.3 },
     airbase: { hp: 600, cost: 150000, buildTime: 9 }, // issue #265, trial: the Dragonfly's pad, fuel tank and tower (src/sim/air.js)
-    gunTurret: { hp: 350, cost: 150000, buildTime: 9, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
+    // #170: the Badger's damage 10 (was 14): its AP does x 1.25 on medium armour, so a Lynx that starts inside its reach can still get out.
+    gunTurret: { hp: 350, cost: 150000, buildTime: 9, range: 45, damage: 10, reload: 1.4, shellSpeed: 100, splash: 0, splashShare: 0, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8, ruinHeight: 2.1 },
     rocketTurret: { hp: 300, cost: 200000, buildTime: 11, range: 60, minRange: 20, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8, ruinHeight: 2.5 },
   },
   // Power (issue #234, #294, #295; src/sim/power.js): a sum per side, no cables. The HQ makes `hq`, a Plant `plant`; each extension and turret uses `use`
@@ -212,7 +222,8 @@ export const RULES = {
   incomeEnd: 6000, // money a second at RULES.matchTime (10:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 300000, // money per side at the start (issue #297: 300K)
-  cost: { light: 100000, heavy: 250000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 250000, dragonfly: 300000,
+  // #170: the Bison 220K (was 250K), a little over two Jackals.
+  cost: { light: 100000, heavy: 220000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 250000, dragonfly: 300000,
     atgm: 120000, // the Viper (#262)
     uav: 200000, // the Kestrel (#263)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
@@ -231,9 +242,10 @@ export const RULES = {
   },
   // Experience ranks (issue #169, part of #159; src/sim/rank.js): a unit that destroyed at.1 x its own price (RULES.cost) in value
   // (units at their price, buildings at their cost, the HQ at rank.hqValue; the last hit counts) reaches rank 1, at.2 x rank 2,
-  // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. Today both are 1, so a rank changes no
-  // fight yet (the ranks are counted and shown); #170 sets the proposed 1.1 and 0.92 (wiki Research-2026-12-12-unit-balance).
-  rank: { at: { 1: 1, 2: 2, 3: 4 }, hqValue: 1000000, hit: 1, reload: 1 },
+  // at.3 x rank 3. Per rank its hit chance is times `hit` and its reload times `reload`. #170 set 1.1 and 0.92 (wiki
+  // Research-2026-12-12-unit-balance); the HQ counts 300K (was 1M), so an HQ kill gives a Bison rank 1 and
+  // a Jackal rank 2, not rank 3 at once.
+  rank: { at: { 1: 1, 2: 2, 3: 4 }, hqValue: 300000, hit: 1.1, reload: 0.92 },
   abandonTime: 120, // seconds with both players gone before a match ends
   // The computer player's difficulty (issue #298, src/sim/bot_macro.js): `think` and `macro` seconds between two thinks and two macro decisions
   // (its reaction), `firstStrike` the match second of its first attack at the earliest, `groupFirst` and `groupLast` the fighting units of its first and its later attacks (growing over bot_macro.js GROUP_AT), `sloppy` the share of focus
@@ -268,6 +280,8 @@ export const accuracyOf = (kind) => RULES[kind]?.accuracy ?? 0.95;
 export const accuracyFalloffOf = (kind) => RULES[kind]?.accuracyFalloff ?? 0.5;
 export const moveFireOf = (kind) => RULES[kind]?.moveFire ?? 1;
 export const sizeOf = (kind) => RULES[kind]?.size ?? 1;
+/** How much a fast target spoils this kind's shots (issue #341): its own `dodge`, else the global RULES.movingDodge (only the Viper's missile has one). */
+export const dodgeOf = (kind) => RULES[kind]?.dodge ?? RULES.movingDodge;
 /** Shots per burst and the gap between them (issue #166); a turret or the HQ launcher has no kind rule and fires single shots. */
 export const salvoOf = (kind) => RULES[kind]?.salvo ?? 1;
 export const salvoGapOf = (kind) => RULES[kind]?.salvoGap ?? 0.25;

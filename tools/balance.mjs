@@ -63,7 +63,7 @@ import { fixtureLevel } from './level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9 }; // metres between neighbours in a line
+export const GAP = { light: 8, heavy: 10, buggy: 6, mortar: 8, lynx: 9, artillery: 10, howitzer: 11, breaker: 12, atgm: 9 }; // metres between neighbours in a line
 
 /**
  * side: [kinds], d: metres between the two lines, hold: the heavies of side 1 hold (no orders), still: kinds of side 0 that get no orders,

@@ -26,10 +26,10 @@ test('level: every unit has light, medium or heavy as in the wiki table, apart f
     assert.equal(levelOf(kind), want[kind]);
   }
   assert.equal(KINDS.artillery.armour, 'light', 'the Scorpion: light armour, a heavy unit');
-  // The level follows the price (light up to 80K, medium up to 200K, heavy from 250K).
+  // The level follows the price (light up to 80K, medium up to 200K, heavy from 220K: the Bison since #170).
   for (const kind of UNIT_KINDS.filter((k) => KINDS[k].level)) {
     const c = RULES.cost[kind], l = KINDS[kind].level;
-    assert.ok(l === 'light' ? c <= 80000 : l === 'medium' ? c > 80000 && c <= 200000 : c >= 250000, `${kind}: ${c} fits ${l}`);
+    assert.ok(l === 'light' ? c <= 80000 : l === 'medium' ? c > 80000 && c <= 200000 : c >= 220000, `${kind}: ${c} fits ${l}`);
   }
 });
 
