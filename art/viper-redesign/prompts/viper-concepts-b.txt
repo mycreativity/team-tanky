@@ -1,0 +1,22 @@
+A 16:9 concept sheet for a game artist: six design proposals for one small military tank hunter in a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells. This is the second round: all six develop and combine the two favourite designs from the first round.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+Image 2 is favourite A: a small, low tracked carrier with no turret and a long box missile launcher swung up from the rear deck on a hydraulic arm, like a scorpion's tail. Take its chassis and its raised-arm idea.
+Image 3 is favourite B: a compact, heavily sloped four-wheeled armoured car with a small remote turret that has a round sensor head in the middle and one missile on each side, like a hunting insect. Take its sloped armour and its sensor-head launcher idea.
+Take from images 2 and 3 only the shapes named here, and paint everything as described below.
+
+The role, the same in every proposal: a cheap, small, fast tank hunter that hides, stops, raises its guided anti-tank missile launcher and fires from an ambush. Each proposal shows the launcher raised and ready to fire, with a bold silhouette that reads from far away. Paint: dark olive green and earth brown woodland camouflage with black-green shadows, dusty tyres and tracks, and plain blank unmarked armour plates. Tough, sleek and dangerous, like a predator.
+
+Every cell shows one whole vehicle from the same camera: a three-quarter view from the front left, looking down at about 35 degrees, centred, at the same scale, with its soft shadow on the ground.
+
+The cells, in reading order:
+1. Favourite A refined: the small tracked carrier with the sharp sloped armour of favourite B, and a slimmer, longer box launcher for four missiles on its arm.
+2. Favourite B on tracks: a small low tracked hull with sloped armour and the insect-like sensor-head turret with one missile on each side.
+3. Favourite B's four-wheeled sloped car with a scorpion arm at the rear that lifts the insect-like sensor head high above the roof, one missile on each side of the head.
+4. A small tracked hull whose curved, segmented arm arches forward over the hull like a real scorpion's tail, ending in the sensor head with two missiles on each side, like a stinger.
+5. A slightly longer six-wheeled version of favourite B with a short telescopic mast that raises the sensor head with two missiles on each side.
+6. Favourite A's tracked carrier with its arm raised, but the box launcher split into two missile pods on either side of a central round sensor block, as in favourite B.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

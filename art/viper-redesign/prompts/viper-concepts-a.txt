@@ -1,0 +1,19 @@
+A 16:9 concept sheet for a game artist: six clearly different design proposals for one small military vehicle in a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+
+The vehicle's role, the same in all six proposals: a cheap, small, fast tank hunter that hides, stops, raises its guided anti-tank missile launcher and fires from an ambush. Each proposal shows the launcher raised and ready to fire, so the shape is bold and readable from far away. Paint: dark olive green and earth brown woodland camouflage with black-green shadows, dusty tyres and tracks, and plain blank unmarked armour plates. The vehicles must look tough, sleek and dangerous, like a predator, with a strong silhouette.
+
+Every cell shows one whole vehicle from the same camera: a three-quarter view from the front left, looking down at about 35 degrees, centred, at the same scale, with its soft shadow on the ground.
+
+The cells, in reading order:
+1. A low, wide, wedge-shaped four-wheeled armoured car, almost flat like a sports car, with a periscope-like mast that rises from the middle of the roof and carries a slim twin missile pod on top, like a cobra raising its head.
+2. A small, low tracked carrier, no turret, with a long box launcher for four missiles that has swung up from the rear deck on a hydraulic arm, standing at a steep angle over the hull like a scorpion's tail.
+3. A light six-wheeled armoured truck with a sloped front, and an enclosed angular turret at the back whose two sides open like wings, each side holding two missile tubes.
+4. An open light buggy with a roll cage and big off-road tyres, a single long missile tube on a pivot mount behind the seats, and camouflage netting rolled up on the sides; light, fast and hard to spot.
+5. A compact, heavily sloped four-wheeled armoured car with a small remote turret that carries one missile tube on each side of a central sensor head, like a hunting insect with its eyes in the middle.
+6. A long, low, flat six-wheeled vehicle with a hull shaped like a snake's head, and a row of four vertical missile hatches open on the rear deck, the missiles pointing straight up.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.
