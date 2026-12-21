@@ -107,9 +107,7 @@ test('the Viper (issue #262): four in ambush beat 2 Bisons, and at equal money t
 test('the Kestrel (issue #263): two drones for a Beetle, three for a Kestrel or a Scorpion; two Hares or a Mantis beside a Kestrel make raids costly (#294: the Kestrel truck stands in for the Mule as the gunless target)', () => {
   const at = (name) => droneMeasure(arena, DRONE_CASES.find((c) => c.name.startsWith(name)), 12);
   const beetle = at('Kestrel v Beetle'), truck = at('Kestrel v Kestrel, 110 m'), scorpion = at('Kestrel v Scorpion');
-  assert.deepEqual([beetle.destroyed, beetle.strikes], [100, 2], 'a Beetle: 2 drones');
-  assert.deepEqual([truck.destroyed, truck.strikes], [100, 3], 'a Kestrel: 3 drones');
-  assert.deepEqual([scorpion.destroyed, scorpion.strikes], [100, 3], 'a Scorpion: 2 do not kill it, 3 do');
+  for (const [name, r] of [['a Beetle', beetle], ['a Kestrel', truck], ['a Scorpion', scorpion]]) assert.ok(r.destroyed === 100 && r.strikes <= 4 && r.time < 10, `${name}: one rack of four drones destroys it (${r.destroyed} %, ${r.time.toFixed(0)} s)`); // the trial sends all four at once (#338); how many are needed: tests/uav.test.js
   const hares = at('Kestrel v Kestrel with 2 Hares'), mantis = at('Kestrel v Kestrel under a Mantis');
   assert.ok(hares.destroyed <= 25 && hares.down >= 5, `2 Hares: the Kestrel falls in ${hares.destroyed} %, ${hares.down} drones shot down`);
   assert.ok(mantis.destroyed <= 80 && mantis.down >= 5, `a Mantis: the Kestrel falls in ${mantis.destroyed} %, ${mantis.down} drones shot down`);

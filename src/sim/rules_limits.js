@@ -71,7 +71,8 @@ export const LIMITS = {
     uphillK: NONNEG, waterFactor: POS, accel: POS, turnRate: POS, damageSlow: SHARE, damageReload: { min: 0, max: 5 }, splash: NO_GUN, splashShare: NO_GUN, splashFriendly: NO_GUN, size: SIZE, stealth: STEALTH,
     revealTime: NONNEG, openTime: NONNEG, foldTime: NONNEG, drones: { min: 1, max: 8, integer: true }, startDrones: { min: 0, max: 8, integer: true }, makeTime: POS, inAir: { min: 1, max: 4, integer: true },
     launchHeight: NONNEG, flyHeight: { min: 2, max: 60 }, droneSight: NONNEG, watchRange: POS, watchSpeed: POS, hoverTime: NONNEG, strikeRange: POS, strikeSpeed: POS, diveTime: { min: 0.1, max: 10 },
-    diveReach: NONNEG, loiterTime: NONNEG, hitSlack: NONNEG, strikeDamage: NONNEG, droneCrater: NONNEG }).map(([f, l]) => [`uav.${f}`, l])),
+    diveReach: NONNEG, loiterTime: NONNEG, hitSlack: NONNEG, strikeDamage: NONNEG, droneCrater: NONNEG,
+    climbTime: NONNEG, diveLead: NONNEG, guardRange: NONNEG, guardKeep: { min: 0, max: 8, integer: true } }).map(([f, l]) => [`uav.${f}`, l])),
   'cost.uav': POS, 'buildTime.uav': { min: 0.5 }, 'vision.uav': NONNEG, 'buggy.droneReach': NONNEG, 'buggy.droneChance': SHARE,
   // The Viper (issue #262, atgm.js): its gun numbers as a tank's, plus the missile's arc and the set-up.
   'atgm.arc': { min: 0, max: 1 }, 'atgm.muzzlePivot': { min: -10, max: 10 }, 'atgm.setupTime': NONNEG, 'atgm.foldTime': NONNEG, 'atgm.hiddenStealth': STEALTH, 'cost.atgm': POS, 'buildTime.atgm': { min: 0.5 }, 'vision.atgm': NONNEG,

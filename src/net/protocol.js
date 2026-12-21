@@ -120,7 +120,7 @@
 //            fast drivers in range, else null; issue #231): own only, never the enemy's (it would tell what it sees); a Mantis's
 //            `rockets` (ready) and `rearm` (seconds to the next, 1/100; issue #246)
 //   drones   (issue #263, full and snap; absent when none) [id, side, x, y, z, heading, dive] per Kestrel drone in the air the receiver sees:
-//            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 1 while it dives
+//            its own, the enemy's only while it sees the point under it (only where it is now: never the launch place); dive 0..1 how far it is in its dive
 //   racks    (issue #263, full and snap; absent when none) [id, aboard] per Kestrel in `tanks`: the drones in its rack (a ghost shows a full one).
 //            A Kestrel's route also carries `drones` (how many it can send now), `make` (seconds to the next, 1/100) and `aboard`: own only
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash, lob, aa] (lob: 1 for a Beetle shell lobbed over cover, else 0; aa: 1 for
@@ -175,7 +175,7 @@
 import { STAMP_FLOATS, STAMP_SIDE1 } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
 import { hasDrones, isAntiAir, isKind } from '../sim/kinds.js';
-import { readyOf } from '../sim/uav.js';
+import { diveOf, readyOf } from '../sim/uav.js';
 import { waitOf } from '../sim/artillery.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { isLevel } from './levels.js';
@@ -313,11 +313,11 @@ function coord(v) {
 
 /**
  * The Kestrels' drones in the air the `side` may see (issue #263, uav.js): its own, and the enemy's while it sees the point under them, as
- * [id, side, x, y, z, heading, dive 0 | 1]; only where it is now, so the launch place of one first seen far out is never sent.
+ * [id, side, x, y, z, heading, dive 0..1]; only where it is now, so the launch place of one first seen far out is never sent.
  */
 function dronesFor(match, side) {
   const out = [];
-  for (const d of match.drones ?? []) if (side !== 0 && side !== 1 || d.side === side || visibleTo(match, side, d.x, d.z)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), d.phase === 'dive' ? 1 : 0]);
+  for (const d of match.drones ?? []) if (side !== 0 && side !== 1 || d.side === side || visibleTo(match, side, d.x, d.z)) out.push([d.id, d.side, r2(d.x), r2(d.y), r2(d.z), r3(d.heading), r2(diveOf(d, match.time))]);
   return out;
 }
 /** The drones aboard each Kestrel in `tanks` (the tuples sent): [[id, aboard], ...] (issue #263: the rack's cells). */
@@ -328,7 +328,7 @@ function withRacks(tanks, racks) {
   for (const t of tanks) if (hasDrones(t.kind)) t.aboard = m.get(t.id) ?? RULES.uav.drones;
   return tanks;
 }
-const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], dive: a[6] === 1 });
+const decodeDrone = (a) => ({ id: a[0], side: a[1], x: a[2], y: a[3], z: a[4], heading: a[5], dive: a[6] });
 
 /** The tuple of a live tank. */
 function tankTuple(t) {

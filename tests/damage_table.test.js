@@ -49,7 +49,7 @@ test('every unit kind has an armour class; every gun kind, turret and the HQ lau
   for (const b of ['hq', 'workshop', 'gunTurret', 'rocketTurret']) assert.equal(armourOf(b), 'building');
   for (const w of WEAPONS.filter((x) => x !== 'demo' && x !== 'missile' && x !== 'drone')) for (const a of ARMOURS) assert.equal(RULES.damageTable[w][a], 1, `${w}.${a} starts at 1 (no balance change, #170 sets them)`);
   // The Rhino's demolition gun (#180, wiki Spec-2026-12-17-heron-and-rhino-design) is new, so it starts at its own row: a breaker of buildings.
-  assert.deepEqual(RULES.damageTable.demo, { light: 0.25, medium: 0.4, heavy: 1, building: 2.5 });
+  assert.deepEqual(RULES.damageTable.demo, { light: 0.5, medium: 0.8, heavy: 1, building: 2.5 });
   // The Viper's guided missile (#262, wiki Spec-2026-12-17-viper-and-kestrel-design) is new too: a hunter of heavy armour.
   assert.deepEqual(RULES.damageTable.missile, { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 });
   // The Kestrel's strike drone (#263, wiki Spec-2026-12-17-viper-and-kestrel-design) is new too: weak against heavy armour.

@@ -26,7 +26,7 @@ export const TIPS = Object.freeze({
   atgm: 'A {name} fires only after standing still {atgm.setupTime} s, then hides. Park it where Bisons will come and leave it.', // issue #262
   uav: 'A {name} sends drones that watch and dive up to {uav.strikeRange} m away. Park it behind the front and strike what a drone sees.', // issue #263
   howitzer: 'A {name} lobs shells from {howitzer.minRange} to {howitzer.range} m at what your units see. Keep a Hare in front and enemies away from it.',
-  breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but little to light units. Send it at turrets with tanks behind it.',
+  breaker: 'A {name} does {damageTable.demo.building} times the damage to buildings but only half to light units. Send it at turrets with tanks behind it.',
 });
 /** The tip when no unit of the loadout has one. */
 const NO_TIP = 'Your HQ stands from the start and is never rebuilt. Keep it standing and destroy theirs.';

@@ -87,11 +87,11 @@ export const RULES = {
   // `splash` m round where it lands (`splashShare` of the damage at the centre). It fires while driving at `moveFire` of its hit chance (at top speed);
   // a shell at a building never misses. Each shot shows it to the enemy for `revealTime` s. Measured on tools/blender/kit/tracked_units.py UNITS.howitzer:
   // the muzzle with the turret ahead and the gun level, the body radius half the hull's length (the barrel reaches 6.8 m ahead when locked).
-  howitzer: { hp: 160, speedFactor: 0.7, range: 95, minRange: 30, damage: 60, reload: 7, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
+  howitzer: { hp: 200, speedFactor: 0.75, range: 95, minRange: 30, damage: 60, reload: 5, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Rhino (issue #180): a heavy breaker. A short, fat demolition gun (kinds.js weapon 'demo': damageTable.demo, x 2.5 on buildings), `splash` 2 m at
-  // 0.3 of the damage; slow (0.6: 4.2 m/s on grass), 600 health. Measured on tracked_units.py UNITS.breaker: the muzzle with
+  // 0.3 of the damage; slow (0.75: 5.3 m/s on grass), 600 health. Measured on tracked_units.py UNITS.breaker: the muzzle with
   // the turret ahead; the body radius reaches the ram's edge (4.6 m ahead) and the rear (4.64 m), a little less so it still fits the Tank Works' lane.
-  breaker: { hp: 600, speedFactor: 0.6, range: 20, damage: 60, reload: 3.5, shellSpeed: 60, bodyRadius: 4.4, turretRate: 0.8, muzzleForward: 3.0, muzzleHeight: 2.68, crater: 1.6, uphillK: 2.2, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
+  breaker: { hp: 600, speedFactor: 0.75, range: 28, damage: 60, reload: 3.5, shellSpeed: 60, bodyRadius: 4.4, turretRate: 0.8, muzzleForward: 3.0, muzzleHeight: 2.68, crater: 1.6, uphillK: 2.2, waterFactor: 1, splash: 2, splashShare: 0.3, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 1, size: 1, salvo: 1, salvoGap: 0.25, revealTime: 0, stealth: 1 },
   // The Mantis (issue #246; src/sim/airdefence.js): air defence, a truck with a trailer. No gun for the ground (range, damage, reload 0).
   // Deployed (deployTime s, folding foldTime s, deploy.js) it guards the ground within `radius` metres: a rocket of the Scorpion, a Hornet turret
   // or the HQ's launcher, or a Beetle's shell, that would land inside that circle is shot at while it is still in the air over the circle. It
@@ -105,12 +105,16 @@ export const RULES = {
   // and makes one more every `makeTime` s while it has room (drones in the air count); at most `inAir` of its drones fly at once. A drone leaves the
   // rack `launchHeight` m up and flies `flyHeight` m over the ground; while it flies it sees `droneSight` m round it for its side.
   // Watch: to a point at most `watchRange` m away at `watchSpeed` m/s, hovers there `hoverTime` s, flies back and lands in the rack again.
-  // Strike: to the point over a seen target at most `strikeRange` m away at `strikeSpeed` m/s; there it dives in `diveTime` s on the target if it
-  // stands within `diveReach` m, else it circles up to `loiterTime` s and flies back. The dive hits when the target is still within its body radius
+  // On its way out it first climbs almost straight up, in `climbTime` s (#338).
+  // Strike: towards a seen target at most `strikeRange` m away at `strikeSpeed` m/s; `diveLead` m short of where it stood the drone dives in an arc, in
+  // `diveTime` s, on the target if it stands within `diveReach` m of that place, else it circles up to `loiterTime` s and flies back. The dive hits when the target is still within its body radius
   // plus `hitSlack` m of the point it dived at: `strikeDamage` x the damage table's `drone` row. A drone that dives is spent.
+  // Guard (#339): standing with its rack open it strikes by itself at enemy units its side sees within `guardRange` m of it; `guardKeep` drones stay
+  // aboard for the player's orders. A watch drone attacks the first enemy unit it meets within `droneSight`. `guardRange` 0: neither, only orders.
   uav: { hp: 90, speedFactor: 0.95, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, revealTime: 0,
-    openTime: 2, foldTime: 1.5, drones: 4, startDrones: 2, makeTime: 25, inAir: 2, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
-    watchRange: 150, watchSpeed: 20, hoverTime: 25, strikeRange: 120, strikeSpeed: 18, diveTime: 1, diveReach: 20, loiterTime: 6, hitSlack: 1, strikeDamage: 40, droneCrater: 0.6 },
+    openTime: 2, foldTime: 1.5, drones: 4, startDrones: 4, makeTime: 25, inAir: 4, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
+    watchRange: 150, watchSpeed: 20, hoverTime: 60, strikeRange: 120, strikeSpeed: 18, diveTime: 1, diveReach: 20, loiterTime: 6, hitSlack: 1, strikeDamage: 40, droneCrater: 0.6,
+    climbTime: 1.2, diveLead: 14, guardRange: 60, guardKeep: 1 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter. Its gun numbers as a tank's (rockets from its belly: muzzleHeight 0,
   // the shell leaves at its flying height), plus: flySpeed m/s straight over everything, flyHeight metres over the ground, climbRate m/s up and down,
   // fuel seconds of flight in a full tank (hovering burns too), shotFuel seconds a rocket costs, refuelTime seconds to fill it from empty on its
@@ -147,7 +151,7 @@ export const RULES = {
     ap: { light: 1, medium: 1, heavy: 1, building: 1 },
     he: { light: 1, medium: 1, heavy: 1, building: 1 },
     missile: { light: 0.4, medium: 0.5, heavy: 1, building: 0.3 }, // the Viper (issue #262): strong against heavy armour only; no other kind fires it
-    demo: { light: 0.25, medium: 0.4, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units
+    demo: { light: 0.5, medium: 0.8, heavy: 1, building: 2.5 }, // the Rhino's gun (#180): a breaker of buildings, weak against light units
     drone: { light: 1, medium: 1, heavy: 0.4, building: 2 }, // the Kestrel's dive (issue #263): no other kind fires it
   },
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
@@ -208,7 +212,7 @@ export const RULES = {
   incomeEnd: 6000, // money a second at RULES.matchTime (10:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 300000, // money per side at the start (issue #297: 300K)
-  cost: { light: 100000, heavy: 250000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 400000, airdefence: 250000, dragonfly: 300000,
+  cost: { light: 100000, heavy: 250000, buggy: 60000, mortar: 80000, lynx: 90000, artillery: 450000, howitzer: 200000, breaker: 300000, airdefence: 250000, dragonfly: 300000,
     atgm: 120000, // the Viper (#262)
     uav: 200000, // the Kestrel (#263)
   }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
@@ -221,7 +225,7 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and finished buildings; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 35, breaker: 45, airdefence: 40, hq: 80, extWheeled: 40, extTracked: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40,
+  vision: { light: 70, heavy: 55, buggy: 85, mortar: 40, lynx: 60, artillery: 30, howitzer: 45, breaker: 45, airdefence: 40, hq: 80, extWheeled: 40, extTracked: 40, plant: 30, gunTurret: 50, rocketTurret: 60, dragonfly: 70, airbase: 40,
     atgm: 50, // the Viper (#262)
     uav: 40, // the Kestrel (#263)
   },
