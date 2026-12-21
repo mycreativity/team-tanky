@@ -390,7 +390,7 @@ Object.assign(EXPLAIN, {
   'buildTime.airdefence': `Seconds the wheeled extension needs to build one ${U.airdefence}. Higher: it arrives later.`,
   'vision.airdefence': `Metres round a ${U.airdefence} that its side sees. It does not need to see a shell to stop it.`,
   'cost.atgm': `Price of a ${U.atgm}. Higher: fewer ambushes; lower: a cheap answer to every Bison.`,
-  'buildTime.atgm': `Seconds the wheeled extension needs to build one ${U.atgm}. Higher: slower; lower: faster.`,
+  'buildTime.atgm': `Seconds the tracked extension needs to build one ${U.atgm}. Higher: slower; lower: faster.`,
   'vision.atgm': `Metres round a ${U.atgm} that its side can see. Its range (70) is longer: it needs a scout or the target's own approach to fire at full range.`,
   'cost.uav': `Price of a ${U.uav} (wheeled extension, at most two a side). Higher: fewer drone raids.`,
   'buildTime.uav': `Seconds the wheeled extension needs to build one ${U.uav}. Higher: it arrives later.`,
