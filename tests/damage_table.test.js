@@ -59,7 +59,7 @@ test('every unit kind has an armour class; every gun kind, turret and the HQ lau
   // The Kestrel's strike drone (#263, wiki Spec-2026-12-17-viper-and-kestrel-design) is new too: weak against heavy armour.
   assert.deepEqual(RULES.damageTable.drone, { light: 1, medium: 1, heavy: 0.4, building: 2 });
   // #345 (wiki Research-2026-12-12-unit-balance, "Round 2 (#345)"): the Heron's shell and the Badger's gun get their own rows.
-  assert.deepEqual(RULES.damageTable.howitzer, { light: 0.5, medium: 1, heavy: 0.4, building: 1.5 });
+  assert.deepEqual(RULES.damageTable.howitzer, { light: 0.5, medium: 1, heavy: 1, building: 1.5 });
   assert.deepEqual(RULES.damageTable.turret, { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 });
 });
 
@@ -273,7 +273,7 @@ test('strong / weak against comes from the table: a flat row says nothing; the t
   assert.equal(counterText('atgm'), 'Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), medium armour (Jackal, Lynx, Heron), buildings.', 'the Viper (#262)');
   assert.equal(counterText('uav'), 'Strong against buildings. Weak against heavy armour (Bison, Rhino).', 'the Kestrel (#263)');
   assert.match(helpText('unit:breaker'), /Strong against buildings\./);
-  assert.equal(counterText('howitzer'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel), heavy armour (Bison, Rhino).', 'the Heron (#345)');
+  assert.equal(counterText('howitzer'), 'Strong against buildings. Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Heron (#345)');
   assert.equal(counterText('gunTurret'), 'Strong against medium armour (Jackal, Lynx, Heron), heavy armour (Bison, Rhino). Weak against light armour (Hare, Beetle, Scorpion, Mantis, Viper, Kestrel).', 'the Badger (#345)');
   assert.equal(counterText('heavy', { ap: { light: 2, medium: 2, heavy: 2, building: 2 } }), '', 'any flat row');
   const sample = { mg: { light: 1.5, medium: 0.5, heavy: 0.25, building: 0.25 }, ap: { light: 0.75, medium: 1.25, heavy: 1.5, building: 0.75 } };

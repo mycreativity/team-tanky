@@ -6,7 +6,7 @@
 // least two on the fixture (twoWins), equal money for the Heron's pairs (pairBudget), and the Badger trial (badgerTrial).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CORE, KINDS_IN, OPEN_LOSERS, beats, badgerTrial, checks, countFor, duel, fixtureArena, leftOver, matrix, pairBudget, roleChecks, table, twoWins } from '../tools/duel_matrix.mjs';
+import { CORE, KINDS_IN, OPEN_LOSERS, beats, badgerTrial, siegeTrial, checks, countFor, duel, fixtureArena, leftOver, matrix, pairBudget, roleChecks, table, twoWins } from '../tools/duel_matrix.mjs';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
 
@@ -81,4 +81,13 @@ test('#345: the Badger trial: four powered Badgers beat the same money of Hares;
   assert.ok(runs('mortar').every((r) => r.winner === 'attack'), 'Beetles');
   assert.ok(runs('breaker').every((r) => r.winner === 'attack'), 'Rhinos');
   assert.equal(badgerTrial(arena, 'buggy', 3).n, 10, '600K buys 10 Hares');
+});
+
+test('#345: the siege trial: two Herons with a Hare break four powered Badgers and most of a holding Bison line (heavy x1.0); two Rhinos break the Badgers', () => {
+  const arena = fixtureArena(), runs = (kind, target) => [1, 2, 3, 4].map((seed) => siegeTrial(arena, kind, target, seed));
+  assert.equal(siegeTrial(arena, 'howitzer', 'badger', 1).n, 2, '600K less a Hare buys 2 Herons');
+  assert.ok(runs('howitzer', 'badger').every((r) => r.cleared), 'Herons v Badgers');
+  assert.ok(runs('howitzer', 'bison').filter((r) => r.cleared).length >= 2, 'Herons v a holding Bison line');
+  assert.ok(runs('breaker', 'badger').every((r) => r.cleared), 'Rhinos v Badgers');
+  assert.ok(RULES.damageTable.howitzer.heavy >= 0.8, 'a Heron shell must hurt a Bison');
 });

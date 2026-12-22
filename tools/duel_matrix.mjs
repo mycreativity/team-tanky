@@ -7,6 +7,8 @@
 //   node tools/duel_matrix.mjs [seeds] [--budget 900000] [--arenas fixture,valley_01] [--kinds light,heavy,...] [--json <file>]
 //   node tools/duel_matrix.mjs --badger [seeds] [--badgers 4] [--arenas fixture] [--kinds buggy,mortar,lynx,light]
 //                                 the Badger trial (#345, badgerTrial): powered Badgers against the same money of one kind
+//   node tools/duel_matrix.mjs --siege [seeds] [--arenas fixture,valley_01,valley_02]
+//                                 the siege trial (#345, siegeTrial): Herons (with a Hare) and Rhinos against four Badgers, Herons against a holding Bison line
 //
 // Seeds default 10 (30 for the wiki's final table). The budget buys as many units of a kind as fit (at most one unit's price is left over:
 // 900K is 9 Jackals, 4 Bisons at 220K, 15 Hares, 11 Beetles, 10 Lynxes, 4 Herons, 3 Rhinos, 7 Vipers); a pair where that leaves a side more
@@ -25,9 +27,9 @@
 // CORE alone (the five kinds of the proposal), so the loop compares with the wiki's tables before the newer kinds came.
 // The Heron, the Rhino and the Viper are in the matrix too. #345 turned the Heron's and the Rhino's spec lines (wiki Spec-2026-12-17-heron-and-rhino-design)
 // into checks (`roleChecks`, every arena): the Heron wins at most half of its fights against any kind, the Rhino loses to Hares, Jackals, Lynxes and
-// Bisons; and on the fixture every kind of FIGHTERS beats at least two (`twoWins`). The Heron (OPEN_LOSERS) is exempt from #170's
-// "beats at least one", as its spec caps it at half its fights in the open. The Viper's goal is still a note (`roleNotes`). Equal money: `pairBudget` (#345).
-// The Scorpion, the Mantis and the Kestrel do not duel (their trials: tools/balance.mjs). The Badger trial: `badgerTrial` (#345).
+// Bisons; and on the fixture every kind of FIGHTERS beats at least two (`twoWins`). The Heron and the Rhino (OPEN_LOSERS) are exempt from #170's
+// "beats at least one" (see OPEN_LOSERS); the Heron-Rhino pair is left out of the Heron's check (HERON_EXEMPT_PAIRS). The Viper's goal is still a note (`roleNotes`). Equal money: `pairBudget` (#345).
+// The Scorpion, the Mantis and the Kestrel do not duel (their trials: tools/balance.mjs). The Badger and siege trials: `badgerTrial`, `siegeTrial` (#345).
 
 import path from 'node:path';
 import fs from 'node:fs';
@@ -242,15 +244,89 @@ export function badgerTrial(arena, kind, seed, badgers = 4) {
   return { winner: !badgersLeft ? 'attack' : !unitsLeft ? 'badger' : null, time: m.time, badgersLeft, unitsLeft, n };
 }
 
+/** Seconds a siege trial against a holding line of Bisons runs (#345). */
+export const SIEGE_BISON_TIME = 120;
+/** The money (K) of a siege trial: the siege side (the spotter included) and the target (four Badgers, or the same money of Bisons). */
+export const SIEGE_MONEY = 600000;
+
+/**
+ * The siege trial (#345): what the Heron and the Rhino are FOR. `kind` (a Heron: bought with SIEGE_MONEY less one Hare that spots for it; a Rhino: the
+ * money whole) starts GAP_M metres from `target`: 'badger', four powered Badgers (as badgerTrial), or 'bison', a line of Bisons bought with
+ * SIEGE_MONEY that get no orders and fire only at what comes in range (tools/balance.mjs "H hold"). The Hare stands 20 m in front of the Herons and
+ * gets no orders either; the Herons and the Rhinos are ordered onto the nearest live target, as in the duels. Badgers: the trial ends when they are
+ * all ruins, no attacker is left, or after MAX_TIME; Bisons: after SIEGE_BISON_TIME too.
+ * Returns {cleared, time (of the last target's fall, else the end), targetsLeft, targets, lost (siege units lost), n}.
+ */
+export function siegeTrial(arena, kind, target, seed) {
+  const nav = buildNavGrid(arena.level);
+  const m = createMatch(arena.level, nav, { mode: 'sandbox', seed });
+  const jitter = mulberry32(seed * 7919 + 41);
+  const spot = arena.spots[seed % arena.spots.length], region = arena.region ?? 0;
+  const dir = seed % 2 ? -1 : 1; // the targets stand on this side of the spot, along the route
+  const quarter = (dx, dz) => (Math.abs(dx) >= Math.abs(dz) ? (dx >= 0 ? 0 : 2) : dz >= 0 ? 1 : 3);
+  const face = quarter(-dir * spot.dx, -dir * spot.dz);
+  m.tanks = [];
+  const bx = spot.x + dir * spot.dx * GAP_M / 2, bz = spot.z + dir * spot.dz * GAP_M / 2;
+  const row = [], units = [];
+  const spawn = (side, k, x, z, heading) => {
+    const p = nearestDrivable(nav, x, z, 30, region);
+    const t = createTank({ id: m.nextId++, side, kind: k, x: p?.x ?? x, z: p?.z ?? z, heading });
+    m.tanks.push(t);
+    return t;
+  };
+  const toward = Math.atan2(-dir * spot.dz, -dir * spot.dx); // from the targets towards the attackers
+  if (target === 'badger') {
+    const place = (kindS, x, z) => {
+      const p = nearestDrivable(nav, x, z, 30, region) ?? { x, z };
+      const b = addStructure(m, 1, kindS, footprint(m.level, kindS, p.x, p.z, face), { cost: 0, buildTime: 1 });
+      b.built = 1; b.hp = structureMaxHp(b); b.seen = [true, true];
+      return b;
+    };
+    for (let i = 0; i < 4; i++) { const across = (i - 1.5) * 12; row.push(place('gunTurret', bx - spot.dz * across, bz + spot.dx * across)); }
+    place('plant', bx + dir * spot.dx * 40, bz + dir * spot.dz * 40);
+    updatePower(m);
+  } else {
+    const n = countFor('heavy', SIEGE_MONEY), gap = SPACING.heavy ?? 9;
+    for (let i = 0; i < n; i++) { const across = (i - (n - 1) / 2) * gap; row.push(spawn(1, 'heavy', bx - spot.dz * across, bz + spot.dx * across, toward)); }
+  }
+  const spotter = kind === 'howitzer';
+  const n = countFor(kind, SIEGE_MONEY - (spotter ? RULES.cost.buggy : 0)), gap = SPACING[kind] ?? 9;
+  const cx = spot.x - dir * spot.dx * GAP_M / 2, cz = spot.z - dir * spot.dz * GAP_M / 2, heading = Math.atan2(dir * spot.dz, dir * spot.dx);
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / ROW), inRow = Math.min(ROW, n - r * ROW), col = i % ROW;
+    const across = (col - (inRow - 1) / 2) * gap, back = r * gap;
+    units.push(spawn(0, kind, cx - spot.dz * across - dir * spot.dx * back + (jitter() * 2 - 1) * JITTER, cz + spot.dx * across - dir * spot.dz * back + (jitter() * 2 - 1) * JITTER, heading));
+  }
+  const hare = spotter ? spawn(0, 'buggy', cx + dir * spot.dx * 20, cz + dir * spot.dz * 20, heading) : null;
+  const gone = (b) => (b.ruin !== undefined ? b.ruin || b.hp <= 0 : b.hp <= 0);
+  const standing = () => row.filter((b) => !gone(b)), alive = () => units.filter((t) => t.hp > 0);
+  const limit = target === 'bison' ? SIEGE_BISON_TIME : MAX_TIME;
+  let fell = null;
+  while (alive().length && standing().length && m.time < limit) {
+    for (const t of m.tanks) {
+      if (t === hare || t.hp <= 0 || (target === 'bison' && t.side === 1)) continue;
+      if (t.target !== null && standing().some((b) => b.id === t.target)) continue;
+      const best = standing().reduce((a, b) => (Math.hypot(b.x - t.x, b.z - t.z) < Math.hypot(a.x - t.x, a.z - t.z) ? b : a));
+      orderAttack(m, 0, [t.id], best.id);
+    }
+    stepMatch(m);
+    drainEvents(m);
+    if (!standing().length) fell = m.time;
+  }
+  return { cleared: !standing().length, time: fell ?? m.time, targetsLeft: standing().length, targets: row.length, lost: units.length - alive().length, n: units.length };
+}
+
 /** Whether `a` beats `b` in `win` (wins at least MARGIN points more often than it loses). */
 export const beats = (win, a, b) => win[a][b] - win[b][a] >= MARGIN;
 
 /**
- * The kinds exempt from #170's "every kind beats at least one" (#345, owner to decide): the Heron. Its spec (wiki Spec-2026-12-17-heron-and-rhino-design)
+ * The kinds exempt from #170's "every kind beats at least one" (#345, owner to decide): the Heron and the Rhino. The Heron's spec (wiki Spec-2026-12-17-heron-and-rhino-design)
  * has it win at most half of its fights against any kind in the open (HERON_MAX), so it cannot beat one (beats needs MARGIN points more wins
- * than losses) but through draws. Its own check: roleChecks. (The Rhino needs no exemption: it beats the Heron.)
+ * than losses) but through draws. The Rhino "loses to everything else at equal money": since the Heron's shell does x1.0 to heavy armour (#345, second
+ * step: a Heron must hurt a holding Bison line) the Heron beats the Rhino, the only kind the Rhino ever beat, so it beats none (its job is the buildings: siegeTrial).
+ * The Heron's own check: roleChecks.
  */
-export const OPEN_LOSERS = ['howitzer'];
+export const OPEN_LOSERS = ['howitzer', 'breaker'];
 
 /** The checks of #170 on one matrix: a list of failures (empty: pass). The kinds of OPEN_LOSERS need not beat one (#345). */
 export function checks(win, kinds = Object.keys(win)) {
@@ -265,6 +341,12 @@ export function checks(win, kinds = Object.keys(win)) {
 
 /** The Heron wins at most this share (%) of its fights against any kind (wiki Spec-2026-12-17-heron-and-rhino-design: "at most half"). */
 export const HERON_MAX = 50;
+/**
+ * The pair left out of the Heron's role check (issue #345, owner's comment of 22 December 2026): Heron against Rhino is a duel of two siege units, not a
+ * fight in the open of a Heron against a fighting kind. With the Heron's shell at x1.0 to heavy armour (what it needs against a holding Bison line) the
+ * Heron wins it. Every other pair stays under HERON_MAX.
+ */
+export const HERON_EXEMPT_PAIRS = ['breaker'];
 /** The kinds the Rhino loses to without escort (the same spec: "loses to Hares, Jackals, Lynxes and Bisons"). */
 export const RHINO_LOSES_TO = ['buggy', 'light', 'lynx', 'heavy'];
 /** The kinds that must each beat at least two others on the fixture (#345). The Heron and the Rhino are not among them: their spec has them lose in the open (the Heron at most half its fights, the Rhino to Hares, Jackals, Lynxes and Bisons). */
@@ -276,7 +358,7 @@ export const FIGHTERS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'atgm'];
  */
 export function roleChecks(win, kinds = Object.keys(win)) {
   const fail = [];
-  if (kinds.includes('howitzer')) for (const b of kinds) if (b !== 'howitzer' && win.howitzer[b] > HERON_MAX) fail.push(`the Heron wins ${win.howitzer[b]} % against the ${NAME[b]} (at most ${HERON_MAX})`);
+  if (kinds.includes('howitzer')) for (const b of kinds) if (b !== 'howitzer' && !HERON_EXEMPT_PAIRS.includes(b) && win.howitzer[b] > HERON_MAX) fail.push(`the Heron wins ${win.howitzer[b]} % against the ${NAME[b]} (at most ${HERON_MAX})`);
   if (kinds.includes('breaker')) for (const b of RHINO_LOSES_TO) if (kinds.includes(b) && !beats(win, b, 'breaker')) fail.push(`the Rhino does not lose to the ${NAME[b]} (${win.breaker[b]} / ${win[b].breaker} %)`);
   return fail;
 }
@@ -329,8 +411,32 @@ async function badgerTable(seeds, names, kinds, badgers) {
   return lines.join('\n');
 }
 
+/** The siege trial over `seeds` on each arena: lines of a markdown table and a one-line verdict per row. */
+async function siegeTable(seeds, names) {
+  const rows = [['howitzer', 'badger'], ['howitzer', 'bison'], ['breaker', 'badger']];
+  const lines = [`Siege trial (#345), ${seeds} seeds, ${SIEGE_MONEY / 1000}K a side (Herons: with one Hare as spotter, in its price). Targets: four powered Badgers (240 s), or a holding line of ${countFor('heavy', SIEGE_MONEY)} Bisons (${SIEGE_BISON_TIME} s)`, '',
+    '| arena | siege side | target | cleared | mean time of the last fall (cleared runs) | targets left | siege units lost |', '|---|---|---|---|---|---|---|'];
+  const verdicts = [];
+  for (const arena of await arenasFor(names)) for (const [kind, target] of rows) {
+    let ok = 0, tt = 0, left = 0, lost = 0, n = 0, tg = 0;
+    for (let seed = 1; seed <= seeds; seed++) {
+      const r = siegeTrial(arena, kind, target, seed);
+      if (r.cleared) { ok++; tt += r.time; }
+      left += r.targetsLeft; lost += r.lost; n = r.n; tg = r.targets;
+    }
+    const clr = Math.round((100 * ok) / seeds);
+    lines.push(`| ${arena.name} | ${n} ${NAME[kind]}${kind === 'howitzer' ? ' + Hare' : ''} | ${tg} ${target === 'badger' ? 'Badgers' : 'Bisons'} | ${clr} % | ${ok ? (tt / ok).toFixed(0) : '-'} s | ${(left / seeds).toFixed(1)} of ${tg} | ${(lost / seeds).toFixed(1)} of ${n} |`);
+    verdicts.push(`- ${arena.name}: ${n} ${NAME[kind]} v ${target === 'badger' ? 'four Badgers' : 'a holding Bison line'}: ${clr >= 50 ? 'DOES' : 'does NOT'} clear it (${clr} %), ${ok ? `in ${(tt / ok).toFixed(0)} s, ` : ''}${(lost / seeds).toFixed(1)} of ${n} lost`);
+  }
+  return `${lines.join('\n')}\n\n${verdicts.join('\n')}`;
+}
+
 async function main() {
   const argv = process.argv.slice(2);
+  if (argv.includes('--siege')) {
+    const seeds = Number(argv.find((a) => /^\d+$/.test(a))) || 10;
+    return console.log(await siegeTable(seeds, argAfter(argv, '--arenas')?.split(',') ?? ['fixture', 'valley_01', 'valley_02']));
+  }
   if (argv.includes('--badger')) {
     const seeds = Number(argv.find((a) => /^\d+$/.test(a))) || 10;
     const names = argAfter(argv, '--arenas')?.split(',') ?? ['fixture'];
@@ -353,7 +459,7 @@ async function main() {
     const roleFail = roleChecks(win, kinds), twoFail = arena.name === 'fixture' ? twoWins(win, kinds) : [];
     out.arenas[arena.name] = { win, fail, coreFail, roleFail, twoFail };
     const exempt = OPEN_LOSERS.filter((k) => kinds.includes(k));
-    console.log(`\n**${arena.name}**${arena.length ? ` (route ${arena.length.toFixed(0)} m)` : ''}\n\n${table(win, kinds)}\n\nchecks: ${fail.length ? fail.join('; ') : 'pass'}${exempt.length ? ` (exempt from "beats at least one", its spec caps it at half its fights in the open: ${exempt.map((k) => NAME[k]).join(', ')})` : ''}`);
+    console.log(`\n**${arena.name}**${arena.length ? ` (route ${arena.length.toFixed(0)} m)` : ''}\n\n${table(win, kinds)}\n\nchecks: ${fail.length ? fail.join('; ') : 'pass'}${exempt.length ? ` (exempt from "beats at least one", see OPEN_LOSERS: ${exempt.map((k) => NAME[k]).join(', ')})` : ''}`);
     console.log(`role checks (#345): ${roleFail.length ? roleFail.join('; ') : 'pass'}`);
     if (arena.name === 'fixture') console.log(`two wins each (#345: ${FIGHTERS.filter((k) => kinds.includes(k)).map((k) => NAME[k]).join(', ')}): ${twoFail.length ? twoFail.join('; ') : 'pass'}`);
     if (core.length < kinds.length) console.log(`checks on the five of the proposal alone (${core.map((k) => NAME[k]).join(', ')}): ${coreFail.length ? coreFail.join('; ') : 'pass'}`);

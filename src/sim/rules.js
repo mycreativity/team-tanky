@@ -95,7 +95,7 @@ export const RULES = {
   // a shell at a building never misses. Each shot shows it to the enemy for `revealTime` s. Measured on tools/blender/kit/tracked_units.py UNITS.howitzer:
   // the muzzle with the turret ahead and the gun level, the body radius half the hull's length (the barrel reaches 6.8 m ahead when locked).
   // #170: damage 45 (was 60), so with HE's x 1.5 on heavy armour (its row then) a Bison was not gone in two shells. #345: hp 160 (was 200, the
-  // spec's 160) and its own row damageTable.howitzer (light x 0.5, heavy x 0.4), so it loses in the open as its spec says; on buildings as before.
+  // spec's 160) and its own row damageTable.howitzer (light x 0.5, heavy x 1.0: it must hurt a holding Bison line; it still loses the open duels to everything but the Rhino, a siege unit), so it loses in the open as its spec says; on buildings as before.
   howitzer: { hp: 160, speedFactor: 0.75, range: 95, minRange: 30, damage: 45, reload: 5, splash: 4, splashShare: 0.5, shellSpeed: 60, arc: 0.25, buildingShare: 1.0, revealTime: 6, bodyRadius: 4.0, turretRate: 0.6, muzzleForward: 6.8, muzzleHeight: 2.42, crater: 1.8, uphillK: 2, waterFactor: 1, splashFriendly: 0, accel: 4, turnRate: 1.6, damageSlow: 0.2, damageReload: 0.25, accuracy: 0.95, accuracyFalloff: 0.5, moveFire: 0.5, size: 1, salvo: 1, salvoGap: 0.25, stealth: 1 },
   // The Rhino (issue #180): a heavy breaker. A short, fat demolition gun (kinds.js weapon 'demo': damageTable.demo, x 2.5 on buildings), `splash` 2 m at
   // 0.3 of the damage; slow (0.75: 5.3 m/s on grass), 600 health. Measured on tracked_units.py UNITS.breaker: the muzzle with
@@ -168,7 +168,7 @@ export const RULES = {
     drone: { light: 1, medium: 1, heavy: 0.4, building: 2 }, // the Kestrel's dive (issue #263): no other kind fires it
     // #345 (wiki Research-2026-12-12-unit-balance, "Round 2 (#345)"): the Heron's shell (was `he`): HE on buildings, but a light unit and heavy
     // armour take less, so at equal money it wins at most half of its fights against any kind (its spec) and no longer beats Beetles 93-100 %.
-    howitzer: { light: 0.5, medium: 1, heavy: 0.4, building: 1.5 },
+    howitzer: { light: 0.5, medium: 1, heavy: 1.0, building: 1.5 },
     // #345: the Badger's gun (was `ap`): AP, but x 0.55 on light armour (AP's 0.4 let a Hare swarm of the same money break four Badgers).
     turret: { light: 0.55, medium: 1.25, heavy: 1.5, building: 1 },
   },

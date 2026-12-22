@@ -45,7 +45,7 @@ test('the Heron and the Rhino: the kinds and numbers of the spec', () => {
   const h = RULES.howitzer;
   assert.deepEqual([RULES.cost.howitzer, RULES.buildTime.howitzer, h.hp, h.range, h.minRange, h.damage, h.reload, h.splash, h.splashShare, RULES.vision.howitzer, h.turretRate, h.speedFactor, h.moveFire, h.revealTime],
     [200000, 8, 160, 95, 30, 45, 5, 4, 0.5, 45, 0.6, 0.75, 0.5, 6]); // damage 60 -> 45 with #170; hp 200 -> 160 with #345 (the spec's 160)
-  assert.deepEqual(RULES.damageTable.howitzer, { light: 0.5, medium: 1, heavy: 0.4, building: 1.5 }); // #345: it loses in the open, breaks buildings as HE
+  assert.deepEqual(RULES.damageTable.howitzer, { light: 0.5, medium: 1, heavy: 1, building: 1.5 }); // #345: it loses in the open, breaks buildings as HE
   const r = RULES.breaker;
   assert.deepEqual([RULES.cost.breaker, RULES.buildTime.breaker, r.hp, r.range, r.damage, r.reload, r.splash, r.splashShare, RULES.vision.breaker, r.speedFactor],
     [300000, 13, 450, 28, 60, 3.5, 2, 0.3, 45, 0.75]); // hp 600 -> 450 with #345
