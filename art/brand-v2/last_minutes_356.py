@@ -143,7 +143,8 @@ def log(frame, lines):
     one('component.detach', ids=[box])
     rows = named(box)
     for n in range(1, 9):
-        row = rows[f'Line {n}']
+        row = rows.get(f'Line {n}')  # five rows since #410, eight before
+        if row is None: continue
         if n > len(lines): drop(row); continue
         t, who, what = lines[len(lines) - n]
         r = named(row)
@@ -160,7 +161,7 @@ def battle(code, title, y, picture, state, lines, energy):
     back = like(f, 'Background')
     one('image.place', path=os.path.join(HERE, 'img', picture), target=back, mode='fill')
     while len(get(back)['fills']) > 1: one('fill.remove', ids=[back], index=0)
-    drop(like(f, 'Health bar'), like(f, 'Alert ground'), like(f, 'Toast/Alert'))
+    drop(*[k['id'] for k in kids(f) if k['name'].startswith(('Health bar', 'Alert ground', 'Toast/Alert', 'Power', 'Selection'))])
     dock = like(like(f, 'Top row'), 'Dock/Top')
     one('component.detach', ids=[dock])
     put(like(f, 'Top row'), clip=False)
