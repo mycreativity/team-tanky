@@ -588,10 +588,10 @@ export function stepCombat(match) {
 
   // The destroyed explode (see the header): no wreck, a scorch mark. Each event carries the unit's own stealth at its death, not enumerable (never sent, as a
   // hit's shooter): vision.js maskEvent tells the enemy of a set-up Viper's death only where it would have seen the Viper (issue #262).
-  const destroyedEvent = (t, by) => Object.defineProperty({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by }, 'stealth', { value: t.revealUntil > match.time ? null : stealthOfUnit(t) }); // revealed by a shot: seen anywhere (null)
+  const destroyedEvent = (t, by, bySide) => Object.defineProperties({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by }, { stealth: { value: t.revealUntil > match.time ? null : stealthOfUnit(t) }, bySide: { value: bySide } }); // revealed by a shot: seen anywhere (null)
   if (dead.length) {
-    for (const { tank: t, by } of dead) {
-      events.push(destroyedEvent(t, by));
+    for (const { tank: t, by, bySide } of dead) {
+      events.push(destroyedEvent(t, by, bySide)); // bySide: only a Condor's blast sets it (bomber.js), not enumerable either
       explode(match, t);
       bombOf(match, t); // a loaded Condor blows up in one of the next steps (bomber.js)
       if (!isAir(t.kind)) cutWire(match, t); // a Viper's missile in the air misses (atgm.js)

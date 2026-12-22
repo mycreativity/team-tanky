@@ -462,10 +462,11 @@ export function dronesShown(match, side, alpha, out, pool, visible) {
   out.length = 0;
   for (const d of match.drones ?? []) {
     if (side === 0 || side === 1) { if (d.side !== side && !(d.kind === 'bomber' ? shownTo(match, side, d) : visible(match, side, d.x, d.z))) continue; }
-    const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0 };
+    const o = pool[out.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0, hits: 0 };
     o.id = d.id; // a Gecko's beam finds its drone by it (#349)
     o.x = d.prevX + (d.x - d.prevX) * alpha; o.y = d.prevY + (d.y - d.prevY) * alpha; o.z = d.prevZ + (d.z - d.prevZ) * alpha;
     o.heading = d.heading; o.side = d.side; o.dive = noseAt(d, match.time);
+    o.hits = d.hits ?? 0; // a Condor's: what it can still take, 0 while it falls
     o.kind = d.kind ?? 'uav'; o.aim = d.kind === 'bomber' && (side === d.side || (side !== 0 && side !== 1)) ? d.to : null; // a Condor's (issue #375): its own side's mark on the target
     out.push(o);
   }

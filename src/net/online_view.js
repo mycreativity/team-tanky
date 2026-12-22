@@ -124,10 +124,10 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   // The Kestrels' drones in the air (issue #263): a buffer of their own, interpolated as the tanks are (a drone as a tank: its height in `hp`,
-  // diving in `mud`), and handed out as {x, y, z, heading, side, dive, kind ('uav' | 'bomber', #375), aim ({x, z} of an own Condor's drone, else null)} in `drones`, reused every frame.
+  // diving in `mud`, the hits a Condor's can still take in `aboard`), and handed out as {x, y, z, heading, side, dive, kind ('uav' | 'bomber', #375), aim ({x, z} of an own Condor's drone, else null)} in `drones`, reused every frame.
   const droneBuffer = createSnapshotBuffer({ pooled: false });
   const dronesOut = [], dronePool = [];
-  const asTank = (d) => ({ id: d.id, side: d.side, kind: d.kind ?? 'uav', x: d.x, z: d.z, heading: d.heading, turret: d.heading, hp: d.y, mud: d.dive });
+  const asTank = (d) => ({ id: d.id, side: d.side, kind: d.kind ?? 'uav', x: d.x, z: d.z, heading: d.heading, turret: d.heading, hp: d.y, mud: d.dive, aboard: d.hits ?? 0 });
   const aims = new Map(); // where the own Condors' drones fly to (#375): fixed at their launch
   const pushDrones = (s, arrival) => (noteAims(s), droneBuffer.push({ t: s.t, tanks: (s.drones ?? []).map(asTank) }, arrival));
   function noteAims(s) { if (!s.drones?.length) return; for (const d of s.drones) if (d.aim) aims.set(d.id, d.aim); }
@@ -345,8 +345,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       }
       dronesOut.length = 0;
       if (droneBuffer.newest?.list.length || droneBuffer.size > 1) for (const d of droneBuffer.sample(now)) {
-        const o = dronePool[dronesOut.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0, kind: 'uav', aim: null };
-        o.id = d.id; o.x = d.x; o.y = d.hp; o.z = d.z; o.heading = d.heading; o.side = d.side; o.dive = d.mud; o.kind = d.kind; o.aim = d.kind === 'bomber' ? aims.get(d.id) ?? null : null;
+        const o = dronePool[dronesOut.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0, kind: 'uav', aim: null, hits: 0 };
+        o.id = d.id; o.x = d.x; o.y = d.hp; o.z = d.z; o.heading = d.heading; o.side = d.side; o.dive = d.mud; o.kind = d.kind; o.hits = d.aboard; o.aim = d.kind === 'bomber' ? aims.get(d.id) ?? null : null;
         dronesOut.push(o);
       }
       const view = viewOut; // one object, rewritten (every field every frame)

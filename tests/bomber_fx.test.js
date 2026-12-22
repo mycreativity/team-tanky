@@ -142,6 +142,15 @@ test('the drone in the air: hardly a haze, smoke by its hits, and it burns as it
   assert.equal(alive(kestrel), 0);
 });
 
+test('a page that heard no event (a reconnect): the drone smokes by its own hits, and burns as it falls', () => {
+  const smoke = (hits) => { const m = made(); for (let k = 0; k <= 30; k++) m.bomber.update([], [drone({ hits, x: k / 3 })], 1 / 30); return m; };
+  const whole = smoke(RULES.bomber.hits), once = smoke(2), twice = smoke(1), falls = smoke(0);
+  assert.ok(alive(whole) <= FLIGHT.haze.rate + 1);
+  assert.ok(kinds(once.fx.matte, 'wisp') > kinds(whole.fx.matte, 'wisp') * 2);
+  assert.ok(kinds(twice.fx.matte, 'dsmoke') > 15 && films(twice.pool, FILM_KIND.film).length === 0);
+  assert.ok(films(falls.pool, FILM_KIND.film).length > 8);
+});
+
 test('out of sight and back: it smokes on, without a trail over where it was hidden', () => {
   const m = made();
   m.bomber.hit({ id: 9, left: 1, x: 0, y: 25, z: 0 });

@@ -26,7 +26,7 @@
 // What the enemy may know (shownTo): the drone where it sees the ground under it, and in its last warnTime s, but by that warning never in its first
 // hideRun m, nor nearer than that to where it started (a drone that turns round passes its truck again). A Mantis, a Hare and a Gecko shoot only at one their side is shown. Events:
 //   {type: 'droneLaunch', kind: 'bomber', id, truck, side}, {type: 'launchDropped', id, side}, {type: 'bombLoaded', id, side}: own side only
-//   {type: 'droneHit', kind: 'bomber', id, side, by, left, x, y, z}, {type: 'droneDown', kind: 'bomber', ...}: both (only a side that is shown it can hit it)
+//   {type: 'droneHit', kind: 'bomber', id, side, by, left, x, y, z}, {type: 'droneDown', kind: 'bomber', ...}: its own side, and the other when it is shown the drone at that moment (`seenBy`, as below)
 //   {type: 'bombBlast', side, x, y, z, r, drone?}: the explosion, `drone` its id (absent: a truck's); told to a side that sees the place, was shown the drone, or was hurt
 //   by it (`seenBy`, not enumerable: never sent). It never names the truck.
 // No randomness here.
@@ -400,21 +400,26 @@ function launch(match, t, o, now) {
 /** Drone `d` takes `n` hits from `by` (a unit's id); with none left it falls (see the header). */
 export function hitBomber(match, d, by, n = 1) {
   if (d.phase === 'fall') return;
+  const seenBy = [0, 1].map((s) => shownTo(match, s, d)); // a rocket may land after the drone left the sight of the side that shot it
+  const tell = (e) => match.events.push(Object.defineProperty(e, 'seenBy', { value: seenBy }));
   d.hits = Math.max(0, d.hits - n);
-  if (d.hits > 0) { match.events.push({ type: 'droneHit', kind: 'bomber', id: d.id, side: d.side, by, left: d.hits, x: d.x, y: d.y, z: d.z }); return; }
+  if (d.hits > 0) { tell({ type: 'droneHit', kind: 'bomber', id: d.id, side: d.side, by, left: d.hits, x: d.x, y: d.y, z: d.z }); return; }
   const now = match.time + SIM_DT, time = Math.max(SIM_DT, Math.min(RULES.bomber.fallTime, d.t0 + d.flight - now)); // never further than its route
   const x = d.x + Math.cos(d.heading) * d.speed * time, z = d.z + Math.sin(d.heading) * d.speed * time;
   d.phase = 'fall'; d.by = by; d.from = { x: d.x, y: d.y, z: d.z }; d.to = { x, y: ground(match, x, z), z }; d.t0 = now; d.flight = time;
-  match.events.push({ type: 'droneDown', kind: 'bomber', id: d.id, side: d.side, by, x: d.x, y: d.y, z: d.z });
+  tell({ type: 'droneDown', kind: 'bomber', id: d.id, side: d.side, by, x: d.x, y: d.y, z: d.z });
 }
 
 /** The explosion at (x, z) of a drone of `side` sent by truck `by`, or of that truck itself (`drone` null). */
 function blowUp(match, x, z, side, by, drone, dead) {
   const rule = RULES.bomber, y = ground(match, x, z), events = match.events;
   const seenBy = [0, 1].map((s) => s === side || visibleTo(match, s, x, z) || (drone !== null && shownTo(match, s, drone)));
-  const from = events.length;
+  const from = events.length, fallen = dead.length;
   blast(match, x, z, rule.blastRadius, rule.bombDamage, 1, side, by, null, dead, 1, 'bomb', rule.splashFriendly, rule.hqDamage);
   for (let i = from; i < events.length; i++) { const e = events[i]; if (e.type === 'hit') seenBy[e.side ?? match.tanks.find((t) => t.id === e.id)?.side ?? side] = true; }
+  // Whose it was, on what it destroyed: the truck may be gone by now, and its own side is still told (vision.js maskEvent). Not enumerable: never sent.
+  for (let i = fallen; i < dead.length; i++) dead[i].bySide = side;
+  for (let i = from; i < events.length; i++) if (events[i].type === 'destroyed') Object.defineProperty(events[i], 'bySide', { value: side });
   const e = { type: 'bombBlast', side, x, y, z, r: rule.blastRadius, ...(drone && { drone: drone.id }) };
   Object.defineProperty(e, 'seenBy', { value: seenBy });
   events.splice(from, 0, e); // before the hits it does

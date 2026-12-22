@@ -210,12 +210,12 @@ export function eventVisibleTo(match, side, e) {
     }
     // The Kestrel's drones (issue #263, uav.js): a launch, a landing, a dropped order are news for its own side only; a drone lost or shot down
     // where the side sees the point; a Hare's burst at a drone where either end is seen.
-    // The Condor's (issue #375, bomber.js): its launch, a launch that fell through and a loaded drone are its own side's news; a hit on its drone only a side that is shown it can do; its explosion as `seenBy` says.
+    // The Condor's (issue #375, bomber.js): its launch, a launch that fell through and a loaded drone are its own side's news; a hit on its drone or its fall is told to a side that was shown it then (`seenBy`); its explosion as `seenBy` says.
     case 'launchDropped': case 'bombLoaded': return e.side === side;
     case 'bombBlast': return e.seenBy?.[side] ?? visibleTo(match, side, e.x, e.z);
-    case 'droneHit': return true;
+    case 'droneHit': return e.side === side || (e.seenBy?.[side] ?? visibleTo(match, side, e.x, e.z));
     case 'droneLaunch': case 'droneHome': case 'droneDropped': return e.side === side;
-    case 'droneLost': case 'droneDown': return e.side === side || e.kind === 'bomber' || visibleTo(match, side, e.x, e.z);
+    case 'droneLost': case 'droneDown': return e.side === side || (e.seenBy?.[side] ?? visibleTo(match, side, e.x, e.z)); // a Condor's drone down: as its hits
     case 'droneShot': return e.side === side || visibleTo(match, side, e.x, e.z) || visibleTo(match, side, e.to.x, e.to.z);
     case 'rank': return e.side === side; // issue #169: a rank-up is news for its own side; the enemy sees the rank on a seen unit's tuple
     case 'halted': case 'built': {
@@ -279,6 +279,7 @@ export function maskEvent(match, side, e) {
     if (match.structures?.find((k) => k.id === e.by)?.seen[side]) return e;
     const { by, ...rest } = e; return rest;
   }
+  if (e.type === 'destroyed' && e.bySide === side) return e; // a Condor's blast (#375): its own side, also when the truck is gone
   if (e.type === 'destroyed' && 'by' in e && hiddenTank(match, side, e.by)) { const { by, ...rest } = e; return rest; }
   return e;
 }

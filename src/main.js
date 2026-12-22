@@ -1391,6 +1391,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // issue #265: the sandbox sells the kinds on trial (the Dragonfly and its Airbase); ?dragonfly starts from the trial scene (sim/air_trial.js)
   const newMatch = () => { const m = createMatch(level, nav, { mode: 'duel', trial: true }); if (params.has('dragonfly')) setupTrial(m); return m; };
   let match = newMatch();
+  const seenUnits = new Map(); // id -> {kind, side} of every unit of this match: a Condor's truck may be gone when its drone lands (the battle log, #375)
+  let seenOf = null;
+  const known = () => {
+    if (seenOf !== match) { seenOf = match; seenUnits.clear(); }
+    for (const t of match.tanks) if (!seenUnits.has(t.id)) seenUnits.set(t.id, { kind: t.kind, side: t.side });
+    return seenUnits;
+  };
   const tanks = createTankView(stage, level, models, { terrain, buildings: () => match.structures ?? [], preset: presetName });
   stage.scene.add(tanks.group);
   const spray = createSprayView(level, nav); // reads the mud only, which a match never changes
@@ -1575,10 +1582,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
     get logSide() { return side; },
-    /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined once it is gone). */
+    /** For the battle log: the match seconds elapsed, and a unit's kind and side by id (also once it is gone; undefined: never there). */
     get matchTime() { return shownTime(match); },
-    unitKind(id) { return match.tanks.find((t) => t.id === id)?.kind; },
-    unitSide(id) { return match.tanks.find((t) => t.id === id)?.side; },
+    unitKind(id) { return known().get(id)?.kind; },
+    unitSide(id) { return known().get(id)?.side; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
       const ts = live(s);
@@ -1646,7 +1653,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.strikes) {
         if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
-        condor.frame(match.tanks, match.result ? null : side, match.drones);
+        condor.frame(match.tanks, match.result ? null : side, match.drones); known();
         if (play.strikes.update('condor', condor.button)) play.barChanged = true;
         if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
         condorMarks.update(condor.look);
