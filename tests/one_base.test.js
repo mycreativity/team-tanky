@@ -21,6 +21,7 @@ import { createFogMemory } from '../src/sim/fog_memory.js';
 import { EXTENSIONS, HALLS_FALL, damageStructure, extensionSpot, isBuildingId, isExtension, orderBuild, structureMaxHp } from '../src/sim/structures.js';
 import { decodeStructure, encodeFull } from '../src/net/protocol.js';
 import { BIG_AT } from '../src/render/hq_climax.js';
+import { numbersOf } from '../server/journey/manager.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { REAL_HQ_POWER, beside, hqMatch, hqOf, killHq } from './helpers/hq.js';
 import { giveExtension } from './helpers/workshop.js';
@@ -372,6 +373,7 @@ test('nothing of the fall is in the numbers: no building lost or destroyed, no k
     assert.equal(m.stats[1].structuresLost, 0);
     assert.equal(m.stats[0].structuresDestroyed, 0);
     assert.equal(t.killValue, worth, 'nobody is paid for a hall');
+    assert.deepEqual([numbersOf(m, 1).buildingsLost, numbersOf(m, 0).buildingsLost], [['hq'], []], 'the figures of the result name the HQ alone');
   }
 });
 

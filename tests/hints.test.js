@@ -390,6 +390,14 @@ test('a building target counts by its footprint gap, as the sim does (#346)', ()
   assert.equal(tooCloseText([1], b(m + 5), viper), null);
 });
 
+test('too close to a base counts to the nearest part of it: a hall as the HQ (#385)', () => {
+  const viper = [{ id: 1, kind: 'atgm', x: 0, z: 0 }], m = RULES.atgm.minRange;
+  const box = (x) => ({ x, z: 0, heading: 0, length: 10, width: 10 });
+  const base = (hall) => ({ ...box(100), id: 7001, building: true, parts: [box(100), box(hall)] });
+  assert.match(tooCloseText([1], base(m + 4), viper), /^Too close: Viper/, 'its hall is inside the minimum');
+  assert.equal(tooCloseText([1], base(m + 5), viper), null);
+});
+
 test('the too-close line shows over other hints for 4 s, is not saved as seen, and comes again at the next order (#346)', () => {
   const { h, log, saved, f } = make();
   h.start();

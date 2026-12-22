@@ -18,8 +18,8 @@
 //   selection when it is the only one selected.
 // - Enemy tank, with a selection: attack it with the selected tanks that have a gun (hasGun);
 //   none left (only Scorpions selected: a Scorpion takes no attack order, it fires by itself): nothing happens. An enemy
-//   building the side knows of (in `units` with its structure id and `building`, a disc like a tank) is attacked the same way. Own buildings
-//   are never in `units`.
+//   building the side knows of (in `units` with its structure id and `building`, a disc like a tank: foesOf) is attacked the same way. Own buildings
+//   are never in `units`. The enemy's base is one (issue #385): its HQ, with the HQ's halls as `parts`; a tap on any of them (partDisc) is a tap on it.
 // - Ground, with a selection: the selected tanks drive there, the Scorpion too (a deployed one folds first).
 //   Without a selection, or without a ground point (above the horizon), nothing happens.
 // - Double tap on the ground (story 15): a second ground tap within doubleTapMs and GROUND_DOUBLE_PX of the first clears the
@@ -29,9 +29,37 @@
 
 import { hasGun } from '../sim/combat.js';
 import { hasDrones } from '../sim/kinds.js';
+import { isExtension } from '../sim/structures.js';
 
 const GROUND_DOUBLE_PX = 30; // how far apart the two taps of a ground double tap may be (a quick re-aim elsewhere is a new move, not a deselect)
 const gun = (u) => !!u && hasGun(u.kind);
+
+/**
+ * The enemy buildings `side` may aim at among those it knows (`list`), each a copy with `building` and `parts`: the building itself and, of an HQ, its halls that
+ * stand or rise (issue #385: one base, so a hall is not in it by itself).
+ */
+export function foesOf(list, side) {
+  const out = [];
+  for (const b of list) {
+    if (b.side === side || b.ruin || isExtension(b.kind)) continue;
+    const parts = [b];
+    if (b.kind === 'hq') for (const h of list) if (h.side === b.side && !h.ruin && isExtension(h.kind)) parts.push(h);
+    out.push({ ...b, building: true, parts });
+  }
+  return out;
+}
+
+/** The disc on screen of building `b` of foesOf for a tap at (x, y): that of the part it lies nearest to. `discOf(part)` -> {x, y, r} | null (behind the camera). */
+export function partDisc(b, x, y, discOf) {
+  let best = null, bestGap = Infinity;
+  for (const p of b.parts) {
+    const disc = discOf(p);
+    if (!disc) continue;
+    const gap = Math.hypot(disc.x - x, disc.y - y) - (disc.r ?? 0);
+    if (gap < bestGap) { best = disc; bestGap = gap; }
+  }
+  return best;
+}
 
 /**
  * @param {{hitRadiusPx?: number, doubleTapMs?: number}} [opts]

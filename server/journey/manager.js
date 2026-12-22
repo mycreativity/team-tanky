@@ -51,7 +51,7 @@ import { person } from './results.js';
 import { botLoadout, normalLoadout } from '../../src/sim/loadout.js';
 import { catalogOf } from '../../src/journey/data/progress.js';
 import { battleLooks, CAMOS, lookMet } from '../../src/journey/data/looks.js';
-import { everHq } from '../../src/sim/structures.js';
+import { everHq, isExtension } from '../../src/sim/structures.js';
 
 export const BOT_AFTER = [15, 25]; // seconds alone before the computer steps in
 export const ANY_RANK = 10; // seconds after which every rank will do
@@ -89,10 +89,10 @@ const tenth = (s) => Math.max(0, Math.round(s * 10) / 10);
 /** The avatar of a name in a room's welcome (src/net/profile.js): always the same one, for a person and the computer alike. */
 export const avatarOf = (name) => 1 + ([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % AVATAR_COUNT);
 
-/** The figures of J09 for one side: damage, units destroyed and lost, shots and hits, and the kinds of the buildings it lost. */
+/** The figures of J09 for one side: damage, units destroyed and lost, shots and hits, and the kinds of the buildings it lost (a hall of the HQ is none: it goes with it, #385). */
 export function numbersOf(match, side) {
   const s = match.stats[side];
-  const gone = [...(match.hqs ?? []).filter((h) => h.hp <= 0), ...(match.structures ?? []).filter((b) => b.ruin)].filter((b) => b.side === side);
+  const gone = [...(match.hqs ?? []).filter((h) => h.hp <= 0), ...(match.structures ?? []).filter((b) => b.ruin && !isExtension(b.kind))].filter((b) => b.side === side);
   return { damage: Math.round(s.damageDone), destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, buildingsLost: [...new Set(gone.map((b) => b.kind ?? 'hq'))],
     baseDamage: Math.round(match.vitalDamage?.[side] ?? 0), hq: everHq(match, side) }; // what decides on time (src/sim/result.js): its HQ's lost hit points (#294: only the HQ is vital), and whether it ever had an HQ
 }

@@ -250,8 +250,8 @@ function match(root) {
   hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.structure.hq.hp * 0.2, RULES.structure.hq.hp], then: { time: RULES.matchTime - 59 } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'noRoute');
-  box = stage(grid, 'An alert line about an attack; the HQ down, the meter shows an HQ extension', 'light');
-  hudIn(box, { hq: [0, RULES.structure.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Wheeled extension' } });
+  box = stage(grid, 'An alert line about an attack on a building away from the base', 'light');
+  hudIn(box, { hq: [RULES.structure.hq.hp * 0.6, RULES.structure.hq.hp], then: { hqHit: false, buildingHit: 'Plant' } });
   controlsIn(box, 0, undefined, false);
   hintIn(box, 'select', 'hint-on hint-top');
   box = stage(grid, 'A unit ranked up (issue #169): the turn line names it', 'dark');

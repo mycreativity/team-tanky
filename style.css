@@ -973,7 +973,6 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-hud .hq-fill { width: 100%; height: 100%; background: var(--you); transform-origin: left center; }
 #match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: right center; }
 #match-hud .hq-low .hq-fill { background: var(--alert); }
-#match-hud .hq-ws { box-shadow: 0 0 0 1.5px var(--alert); } /* story 11: the HQ is down, the meter shows the Workshop left */
 #match-hud .match-clock { flex: none; min-width: 5ch; text-align: center; }
 #match-hud .match-time { font-size: var(--text-dock-clock); line-height: 1; }
 #match-hud .match-clock-late { color: var(--alert); }
@@ -1108,7 +1107,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
   opacity: 0;
 }
 #match-moments .match-line .icon { display: none; color: var(--alert); filter: var(--icon-shadow-hud); }
-#match-moments .match-line:is([data-line="hqHit"], [data-line="buildingHit"], [data-line="hqLostOwn"], [data-line="lastMinute"]) .icon { display: block; }
+#match-moments .match-line:is([data-line="hqHit"], [data-line="buildingHit"], [data-line="lastMinute"]) .icon { display: block; }
 /* Two identical keyframes: swapping data-run restarts the fade without a reflow (as the edge markers' pulse). */
 #match-moments .match-line.on[data-run="a"] { animation: moment-line-a var(--dur-line) ease-out both; }
 #match-moments .match-line.on[data-run="b"] { animation: moment-line-b var(--dur-line) ease-out both; }

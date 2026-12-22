@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSelection } from '../src/input/selection.js';
+import { createSelection, foesOf, partDisc } from '../src/input/selection.js';
 
 // Tanks on a flat "screen": each unit carries its own screen position (sx, sy), so
 // screenOf is trivial and the tests are about the rules, not the projection.
@@ -248,6 +248,24 @@ test('tap on an enemy HQ with a selection is an attack on it', () => {
   const sel1 = createSelection();
   all(sel1, units1, 1);
   assert.deepEqual(tapW(sel1, units1, 800, 100, 0, 1), { attack: { ids: [1], target: 200000 } });
+});
+
+test('the enemy base is one target (#385): a tap on a hall attacks its HQ; no hall is a target of its own, and a ruin is none', () => {
+  const at = (id, side, kind, sx, sy, more) => ({ id, side, kind, sx, sy, x: sx, z: sy, hp: 1, ruin: false, ...more });
+  const list = [at(200000, 0, 'hq', 100, 500), at(200001, 1, 'hq', 800, 100), at(200002, 1, 'extTracked', 800, 160), at(200003, 1, 'extWheeled', 800, 40, { ruin: true }),
+    at(200004, 1, 'plant', 900, 300), at(200005, 0, 'extWheeled', 100, 560)];
+  const foes = foesOf(list, 0);
+  assert.deepEqual(foes.map((b) => [b.id, b.building, b.parts.map((p) => p.id)]), [[200001, true, [200001, 200002]], [200004, true, [200004]]]);
+  assert.deepEqual(foesOf(list, 1).map((b) => [b.id, b.parts.length]), [[200000, 2]], 'the other way round');
+  const units = [unit(1, 0, 'light', 100, 100), ...foes], sel = createSelection();
+  all(sel, units, 0);
+  const discOf = (p) => ({ x: p.sx, y: p.sy, r: 20 });
+  const tap = (x, y) => sel.tap({ x, y, units, side: 0, screenOf: (u) => (u.building ? partDisc(u, x, y, discOf) : screenOf(u)), visibleIds: [1], ground: GROUND, now: 0 });
+  assert.deepEqual(tap(805, 175), { attack: { ids: [1], target: 200001 } }, 'on the hall');
+  assert.deepEqual(tap(800, 95), { attack: { ids: [1], target: 200001 } }, 'on the HQ');
+  assert.deepEqual(tap(900, 300), { attack: { ids: [1], target: 200004 } }, 'the Plant is a building of its own');
+  assert.ok(tap(800, 250).move, 'beside the base: the ground');
+  assert.equal(partDisc(foes[0], 0, 0, () => null), null, 'behind the camera');
 });
 
 test('a Scorpion among the selected is left out of an attack order', () => {

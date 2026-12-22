@@ -164,6 +164,18 @@ test('the picture of the beam: from the lens to the target, dark red to nearly w
   assert.equal(beamsInto([{ ...u, hp: 0 }, t], [], () => 0, []).length, 0);
 });
 
+test('the picture of a beam on a base (#385): it ends on the part the wings point at, a hall or the HQ', async () => {
+  const { beamsInto } = await import('../src/render/beam_look.js');
+  const hq = { id: 200001, side: 1, kind: 'hq', x: 40, z: 0, heading: Math.PI, length: 12, width: 16, height: 9, ruin: false };
+  const hall = { id: 200002, side: 1, kind: 'extWheeled', x: 41, z: 12, heading: Math.PI, length: 10, width: 8, height: 5.6, ruin: false };
+  const own = { ...hall, id: 200003, side: 0, z: -12 };
+  const u = (at) => ({ id: 1, side: 0, kind: 'laser', hp: 60, x: 0, z: 12, turret: Math.atan2(at.z - 12, at.x), hot: false, beam: { target: hq.id, power: 0.5 } });
+  const end = (at, list) => { const [b] = beamsInto([u(at)], list, () => 0, []); return b; };
+  assert.ok(end(hall, [hq, hall, own]).tz > 8, 'on the hall straight ahead');
+  assert.ok(Math.abs(end(hq, [hq, hall, own]).tz) < 8.1, 'on the HQ when it points there');
+  assert.ok(Math.abs(end(hall, [hq, { ...hall, ruin: true }, own]).tz) < 8.1, 'no hall stands, and one of its own side is none');
+});
+
 test('it burns down an enemy drone in reach by itself, in droneTime s of beam; not an own one, not when too hot, not off an ordered target in reach', () => {
   const drone = (m, side = 1) => { const d = { id: 900, side, truck: 1, mode: 'watch', target: null, phase: 'hover', x: 110, y: 18, z: 100, downed: false }; m.drones = [d]; return d; };
   const step = (m, g, target) => { const due = []; stepBeam(m, g, target ?? droneInReach(m, g), due, !target); return due; };
