@@ -118,15 +118,16 @@ export function justBlown(pool, x, z, reach, seconds) {
 /**
  * What burns, for a fire of size 1 (a unit's): tongues of flame, an explosion's first moments drawn upright and tall, and over them its last ones as black smoke that
  * climbs away. `every`: seconds from one to the next; `size` metres across; `turn` radians either way; `up` metres above the fire, `foot` metres beside it at most.
- * BURN is for the ruin of an HQ; SPOT for the place where a unit or another building stood: smaller tongues that let the ground through, and softer smoke.
+ * BURN is for the ruin of an HQ; SPOT for the place where a unit or another building stood: smaller tongues that let the ground through, and softer smoke, both
+ * higher up, so that the ground and the pieces that lie there do not cut them.
  */
 export const BURN = Object.freeze({
   flame: Object.freeze({ every: 0.26, size: 3.1, turn: 0.3, up: 0, foot: 0.8, film: Object.freeze({ rate: 0.8, life: 1, fade: 0.6, enter: 0.16, skip: 0.12, rise: 4.2, tall: 1.7, light: 0.12, heat: 1.15, calm: true }) }),
   smoke: Object.freeze({ every: 1.24, size: 4.6, turn: 3, up: 3, foot: 0.5, film: Object.freeze({ rate: 0.32, life: 3, fade: 2.3, enter: 0.6, skip: 1.35, rise: 3.8, grow: 1.5, light: 0.3, heat: 0, alpha: 0.8, calm: true }) }),
 });
 export const SPOT = Object.freeze({
-  flame: Object.freeze({ every: 0.15, size: 2.7, turn: 0.35, up: 0, foot: 0.7, film: Object.freeze({ film: 'fuel', clear: 0.65, rate: 0.8, life: 0.85, fade: 0.55, enter: 0.2, skip: 0.1, rise: 5, tall: 2, light: 0.12, heat: 1.1, alpha: 0.85, calm: true }) }),
-  smoke: Object.freeze({ every: 0.62, size: 3.4, turn: 3, up: 2.8, foot: 0.4, film: Object.freeze({ film: 'fuel', rate: 0.35, life: 2.8, fade: 2.2, enter: 0.5, skip: 1.4, rise: 4.2, grow: 1.7, light: 0.3, heat: 0, alpha: 0.82, calm: true }) }),
+  flame: Object.freeze({ every: 0.15, size: 2.7, turn: 0.35, up: 1.1, foot: 0.7, film: Object.freeze({ film: 'fuel', clear: 0.65, rate: 0.8, life: 0.85, fade: 0.55, enter: 0.2, skip: 0.1, rise: 5, tall: 2, light: 0.12, heat: 1.1, alpha: 0.85, calm: true }) }),
+  smoke: Object.freeze({ every: 0.62, size: 3.4, turn: 3, up: 3.9, foot: 0.4, film: Object.freeze({ film: 'fuel', rate: 0.35, life: 2.8, fade: 2.2, enter: 0.5, skip: 1.4, rise: 4.2, grow: 1.7, light: 0.3, heat: 0, alpha: 0.82, calm: true }) }),
 });
 
 /** One puff of a fire at (x, y, z): `what` one of BURN or SPOT, for a fire of `size` that burns with `strength` 0..1. */

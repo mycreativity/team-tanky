@@ -112,7 +112,6 @@ const COLORS = {
 };
 const BUILDING_BLAST = 2.5; // without the film, a destroyed building's explosion: the tank's, this much bigger
 const HEART = 0.085; // how high the heart of an explosion stands above its foot, for each metre across its film
-const SPOT_UP = 1.1; // metres above the ground a burning spot's flames start, for a fire of size 1: the ground and the pieces that lie there do not cut them
 const BURN_OUT = 1.5; // seconds a fire that has to make room still burns
 const AGAIN = { reach: 1.6, seconds: 0.35 }; // a shell that strikes this near a burst this young strikes sparks only: a gun that fires fast does not pile up clouds
 const HQ = BLAST_SIZES.hq;
@@ -621,7 +620,7 @@ export function createCombatView(stage, level, opts = {}) {
           const y = groundAt(e.x, e.z), size = BLAST_SIZES[sizeOf(e.kind)];
           if (films.ready) explode(size, e.x, y, e.z, y);
           else emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.id >= STRUCTURE_ID ? BUILDING_BLAST : 1);
-          setFire(e.x, y + SPOT_UP * size.smoulder, e.z, size.smoulder, true, size.seconds - 0.7 * size.thin); // its flames show when the smoke of the explosion thins
+          setFire(e.x, y, e.z, size.smoulder, true, size.seconds - 0.7 * size.thin); // its flames show when the smoke of the explosion thins
           break;
         }
         default:
