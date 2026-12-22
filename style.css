@@ -1867,5 +1867,8 @@ html[data-lobby]:not([data-lobby="playing"]) #controls :is(.strike-button, .stri
 #condor-bar [data-load="paused"] .load-fill { background: var(--on-glass-dim); }
 #condor-bar :is([data-load="away"], [data-load="money"]) .buy-picture { opacity: 0.4; }
 #controls #condor-bar [data-load="money"] .buy-price { color: var(--alert); }
+#controls #condor-bar :is([data-load="away"], [data-load="paused"], [data-load="loading"]) .buy-price { font-family: var(--font-body); font-weight: var(--weight-label); white-space: nowrap; } /* words, not a price */
+#controls #condor-bar .buy-picture { left: 5%; width: 90%; }
+#condor-bar [data-load="loading"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; } /* over the picture and the foot: the whole edge */
 #controls #condor-bar :is([data-load="away"], [data-load="paused"]) .buy-price, #controls #condor-bar :is([data-load="away"], [data-load="paused"], [data-load="money"]) .buy-name { color: var(--on-glass-dim); }
 html[data-lobby]:not([data-lobby="playing"]) :is(#launch-dock, #condor-bar) { display: none; }
