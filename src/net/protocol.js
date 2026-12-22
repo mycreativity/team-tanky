@@ -75,7 +75,7 @@
 //       `resume`, or the stamps this connection was sent before it backed up): the page then keeps
 //       its log and adds them. Everything else is always whole. `level` as in the welcome.
 //   {type: 'snap', t, tanks, routesChanged?, shells, money, rate, structures?, scorch?, build?, time, events, stamps}
-//       Every second step (about 15 a second) while the match runs, and for the seconds after its result (issue #355,
+//       Every step (about 30 a second) while the match runs, and for the seconds after its result (issue #355,
 //       src/sim/aftermath.js): what moved, the events of the steps since the last snap, and only the track stamps the client has not had yet.
 //       Since protocol 5 (issue #114) routes, `structures`, `scorch` (protocol 24) and `build` are sent only when
 //       they changed for that connection since its last full or snap: `routesChanged` holds the routes

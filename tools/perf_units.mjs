@@ -11,7 +11,7 @@
 //          search, steering through each other and a running fight on the way.
 // Prints per scenario: ms per stepMatch (mean, p95, max) and the share of the 33.3 ms of one
 // SIM_DT step (30 Hz), the tanks still alive at the end, and the size of a snapshot
-// (encodeSnap for side 0 as server/lobby.js sends it 15 times a second: fog memory, stamp
+// (encodeSnap for side 0 as server/lobby.js sends it 30 times a second: fog memory, stamp
 // cursor, only changed routes) in bytes, as raw JSON, deflated one by one (no context, what the
 // server sent before issue #134) and as it goes over the wire now: through ws's own
 // PerMessageDeflate with server/ws_deflate.js's settings (context takeover), one stream
@@ -41,7 +41,7 @@ const flag = (name) => { const i = args.indexOf(name); if (i < 0) return false; 
 const seconds = Number(opt('--seconds', 20));
 const profile = flag('--profile');
 const counts = (args[0] ?? '10,25,50,100').split(',').map(Number);
-const SNAP_EVERY = 2; // server/lobby.js: a snapshot every 2 steps, 15 a second
+const SNAP_EVERY = 1; // server/lobby.js: a snapshot every step, 30 a second
 
 const level = await loadLevelFromDisk(ROOT, 'valley_01');
 // Open ground with room for a block of 50 (groupSlots at the sandbox's 8.2 m gap); the island is Tiny.
