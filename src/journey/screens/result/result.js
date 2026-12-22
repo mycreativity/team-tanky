@@ -37,6 +37,8 @@ export default {
       mount() {
         if (!params.wait) { el.classList.add('is-pictured'); return; }
         el.classList.toggle('is-calm', calm());
+        const { left, right } = card.getBoundingClientRect();
+        params.flow?.beside?.(left / globalThis.innerWidth, right / globalThis.innerWidth);
         timer = setTimeout(() => { timer = 0; el.classList.add('is-pictured'); }, params.wait);
       },
       back() { go(); return true; },

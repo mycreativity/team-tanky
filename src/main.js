@@ -186,7 +186,7 @@ import { DRONE_MODEL, createDroneView } from './render/drone_view.js';
 import { fuelShare, isAir, orderBuyAir, orderHome } from './sim/air.js';
 import { setupTrial } from './sim/air_trial.js';
 import { createCombatView } from './render/combat_view.js';
-import { SHAKE, createShake, felt, glidePoint, glideWidth, GLIDE } from './render/hq_climax.js';
+import { SHAKE, createShake, felt, glidePoint, glideWidth, besideCard, GLIDE } from './render/hq_climax.js';
 import { beamsInto } from './render/beam_look.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
@@ -683,7 +683,7 @@ async function main() {
   // ground shakes it for a moment; each blast is heard, and the big one felt in the hand. With reduced motion the camera stays where it is.
   const shake = createShake(), shakeBy = { x: 0, y: 0 };
   const calm = () => params.get('reduced') === '1' || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let shaking = false;
+  let shaking = false, fallen = null; // the HQ the view went to, until the player moves the view
   function climax(beats, now) {
     const quiet = calm();
     let go = null, near = Infinity;
@@ -694,7 +694,13 @@ async function main() {
       audio.play(b.big ? 'hq_blast' : 'destroyed_building', b, b.big ? 1 : 0.6);
       if (b.big && !document.hidden) haptics.buzz('long');
     }
-    if (go && !quiet && !pointersDown.size) { const at = glidePoint(go, viewAxes(rig.yaw)); glideTo(at.x, at.z, glideWidth(rig.viewWidth), GLIDE.seconds); }
+    if (go && !quiet && !pointersDown.size) { const at = glidePoint(go, viewAxes(rig.yaw)); glideTo(at.x, at.z, glideWidth(rig.viewWidth), GLIDE.seconds); fallen = go; }
+  }
+  /** The card of the result lies from `from` to `to` over the screen (shares of its width): the ruin burns on beside it. Only while the view is still where climax() took it. */
+  function beside(from, to) {
+    if (!fallen || pointersDown.size) return;
+    const width = glideWidth(rig.viewWidth), at = glidePoint(fallen, viewAxes(rig.yaw), besideCard(from, to) * width);
+    glideTo(at.x, at.z, width, GLIDE.seconds);
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
   const continuous = () => panelOpen || glide.on || shaking || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
@@ -901,12 +907,12 @@ async function main() {
       if (phase === 'move') { play.placeMove(x, y, t / 1000); requestRender(); } else { play.placeUp(); requestRender(); }
     },
     onPan(dx, dy) {
-      glide.on = false;
+      glide.on = false; fallen = null;
       rig.panByPixels(dx, dy, size.width, size.height);
       requestRender();
     },
     onZoom(factor, x, y) {
-      glide.on = false;
+      glide.on = false; fallen = null;
       rig.zoomAt(factor, groundPoint(x, y));
       requestRender();
     },
@@ -1198,8 +1204,10 @@ async function main() {
     },
     /** One frame while parked, under the journey's J07 (#279): textures go up and programs link before the countdown, not in the first frame. */
     warm() { this.enter(); if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera); },
+    beside,
     /** Stops drawing (the host has set `parked`) and goes silent. */
     park() {
+      fallen = null;
       clearInterval(soundTimer); soundTimer = 0;
       soundscape.quiet();
       sheet.close();

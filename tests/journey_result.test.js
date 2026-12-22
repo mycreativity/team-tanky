@@ -157,9 +157,9 @@ function rig({ results = [], storage = null, scene = 'hangar', conn = 'online', 
   };
   const actions = { resultSeen: (id) => { seen.push(id); return Promise.resolve({ ok: true }); } };
   let clock = 1000;
-  const timers = [];
-  const flow = createResultFlow({ store, router, actions, storage, inBattle: () => scene === 'battle', current: () => current, now: () => clock, setTimeout: (fn, ms) => { timers.push({ fn, at: clock + ms }); } });
-  return { store, router, flow, seen, opened, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
+  const timers = [], cards = [];
+  const flow = createResultFlow({ store, router, actions, storage, beside: (...at) => cards.push(at), inBattle: () => scene === 'battle', current: () => current, now: () => clock, setTimeout: (fn, ms) => { timers.push({ fn, at: clock + ms }); } });
+  return { store, router, flow, seen, opened, cards, answer: (a) => answer(a), wipe() { stack = ['hangar']; answer?.(null); }, setScene(s) { scene = s; }, later(ms) { clock += ms; for (let i = 0; i < timers.length;) if (timers[i].at <= clock) timers.splice(i, 1)[0].fn(); else i++; } };
 }
 const tick = async () => { for (let i = 0; i < 10; i++) await null; };
 const memoryStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
@@ -200,7 +200,11 @@ test('the flow: after the battle J09 opens over it once the HQ has gone up; take
   await tick();
   assert.equal(a.opened[0][0], 'result');
   assert.equal(a.opened[0][1].wait, times.picture - times.card, 'the battle in sight behind the card');
+  a.opened[0][1].flow.beside(0.03, 0.53); // result.js says where its card lies
+  assert.deepEqual(a.cards, [[0.03, 0.53]], 'the battle hears it, and moves its ruin out from behind it');
   a.setScene('hangar');
+  a.flow.beside(0.03, 0.53);
+  assert.equal(a.cards.length, 1, 'not once the battle is off the screen');
   a.wipe(); // the trip goes home (#279: router.home())
   await tick();
   assert.equal(a.opened.length, 2);
@@ -299,6 +303,7 @@ class El {
   replaceChildren(...c) { this.children = []; this.append(...c); }
   all(cls, out = []) { for (const c of this.children) { if (c.cls?.has(cls)) out.push(c); c.all?.(cls, out); } return out; }
   querySelectorAll() { return []; }
+  getBoundingClientRect() { return { left: 29, right: 447 }; }
 }
 const timers = new Set();
 Object.assign(globalThis, {

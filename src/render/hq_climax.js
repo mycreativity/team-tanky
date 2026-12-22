@@ -45,8 +45,17 @@ export function beatsDue(s, from, to, built = 1, out = []) {
 // which shows less than half its width in height. For the same reason it looks `ahead` metres past the HQ, which then stands in the lower half.
 export const GLIDE = Object.freeze({ min: 84, max: 105, seconds: 1.3, ahead: 9 });
 export const glideWidth = (width) => Math.min(GLIDE.max, Math.max(GLIDE.min, width));
-/** The point the view glides to for an HQ at `hq`, looking along `axes` (view_yaw.js viewAxes): {x, z}. */
-export const glidePoint = (hq, axes) => ({ x: hq.x + axes.fx * GLIDE.ahead, z: hq.z + axes.fz * GLIDE.ahead });
+/** The point the view glides to for an HQ at `hq`, looking along `axes` (view_yaw.js viewAxes): {x, z}. The HQ then stands `right` metres to the right of the middle. */
+export const glidePoint = (hq, axes, right = 0) => ({ x: hq.x + axes.fx * GLIDE.ahead - axes.rx * right, z: hq.z + axes.fz * GLIDE.ahead - axes.rz * right });
+/**
+ * When a card comes that lies from `from` to `to` over the screen (shares of its width), the burning ruin moves to the middle of the wider part beside it: how far
+ * to the right of the middle of the screen, as a share of the width (to the left: below 0). 0 when the card leaves no side of a third free.
+ */
+export function besideCard(from, to) {
+  const left = from, right = 1 - to;
+  if (!(Math.max(left, right) >= 1 / 3)) return 0;
+  return right >= left ? (1 + to) / 2 - 0.5 : from / 2 - 0.5;
+}
 
 export const SHAKE = Object.freeze({ seconds: 0.75, big: 0.007, small: 0.0016 }); // how long, and how far the picture moves, as a share of its width: 6 and 1.4 px of 844
 

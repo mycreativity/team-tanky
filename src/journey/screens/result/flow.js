@@ -11,7 +11,7 @@
 // When: after the battle's own end (`ended()`; ui/battle_end.js endTimes: the HQ goes up first, and the battle stays in sight behind the card), or whenever the
 // hangar is up with nothing on top. Something that takes it away before the player is through (back on J09, the trip going home) only puts it back where it was.
 //
-//   const after = createResultFlow({store, router, actions, storage, inBattle, current, toHangar})
+//   const after = createResultFlow({store, router, actions, storage, inBattle, current, toHangar, beside})
 //   after.ended(result)  the battle's own end (host.onResult). The result of the battle on screen (`current()`, its id) counts as its end
 //                        too: the server ended it without a last state (it is going down: a draw, J09c, #283)
 //   after.check()        look again; it follows the store's results and connection and the router by itself
@@ -26,7 +26,7 @@ export const ENDED_MS = 15000; // the result push may come this long after the b
 export const FAST_MS = 50; // a dialog that answers within this did not open
 
 export function createResultFlow({
-  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
+  store, router, actions, storage = null, inBattle = () => false, current = () => null, toHangar = () => {}, beside = () => {}, now = () => Date.now(), setTimeout: later = globalThis.setTimeout,
 }) {
   const done = new Set(read());
   const memo = new Map(); // id -> {step: 'result' | index into stepsOf, pictured, counted}
@@ -127,6 +127,8 @@ export function createResultFlow({
     get busy() { return !!open; },
     /** What the screens keep about a result, so one that is put back starts where it was. */
     memo: (id) => memo.get(id) ?? null,
+    /** J09 came over the battle and covers the screen from `from` to `to` (shares of its width): the battle shows the ruin beside it (#355). */
+    beside(from, to) { if (inBattle()) beside(from, to); },
     /** J09's Continue: the battle leaves the screen first (the 3 s of app.js are cut short). */
     leaveBattle() { if (inBattle()) toHangar(); },
     finish,

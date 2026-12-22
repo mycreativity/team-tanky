@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { BEATS, BIG_AT, FIRES, GLIDE, SHAKE, beatsDue, createShake, felt, firesOf, glidePoint, glideWidth } from '../src/render/hq_climax.js';
+import { BEATS, BIG_AT, FIRES, GLIDE, SHAKE, beatsDue, besideCard, createShake, felt, firesOf, glidePoint, glideWidth } from '../src/render/hq_climax.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createCameraRig } = await import('../src/render/camera_rig.js');
@@ -97,5 +97,22 @@ test('camera rig: a nudge moves the picture along the screen and nothing else; t
     assert.ok(moved().y > 0.4 && Math.abs(moved().x * e[0] + moved().z * e[2]) < 1e-9, 'up the screen');
     assert.ok(rig.camera.quaternion.equals(look) && rig.focus.x === 150 && rig.focus.z === 150);
     assert.ok(Math.abs(rig.camera.matrixWorld.elements[13] - rig.camera.position.y) < 1e-9, 'ready to draw');
+  }
+});
+
+test('the card of the result comes: the ruin moves to the middle of the side the card leaves free, whichever way the view looks', () => {
+  const [from, to] = [29 / 844, 447 / 844]; // J09's card on a phone (screens/result/result.css)
+  const share = besideCard(from, to);
+  assert.ok(Math.abs(0.5 + share - (to + 1) / 2) < 1e-9, `at ${0.5 + share} of the width`);
+  assert.ok(Math.abs(0.5 + besideCard(1 - to, 1 - from) - (1 - (to + 1) / 2)) < 1e-9, 'a card on the right: the other way round');
+  assert.equal(besideCard(0.2, 0.8), 0, 'a card in the middle leaves no side: the view stays');
+  assert.equal(besideCard(NaN, NaN), 0, 'no card measured');
+  for (const yaw of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
+    const rig = createCameraRig(844 / 390, { minX: 0, minZ: 0, maxX: 300, maxZ: 300 }, { yaw }), hq = { x: 150, z: 150 };
+    rig.viewWidth = 90;
+    Object.assign(rig.focus, glidePoint(hq, viewAxes(yaw), share * 90));
+    rig.update();
+    const seen = new THREE.Vector3(hq.x, 0, hq.z).project(rig.camera), x = (seen.x + 1) / 2;
+    assert.ok(x > to + 0.1 && x < 0.9, `looking ${yaw}: the HQ stands at ${x.toFixed(2)} of the width, the card ends at ${to.toFixed(2)}`);
   }
 });
