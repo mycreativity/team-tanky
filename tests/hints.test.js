@@ -396,6 +396,9 @@ test('too close to a base counts to the nearest part of it: a hall as the HQ (#3
   const base = (hall) => ({ ...box(100), id: 7001, building: true, parts: [box(100), box(hall)] });
   assert.match(tooCloseText([1], base(m + 4), viper), /^Too close: Viper/, 'its hall is inside the minimum');
   assert.equal(tooCloseText([1], base(m + 5), viper), null);
+  const both = (hall, hq) => ({ ...box(hq), id: 7001, building: true, parts: [box(hq), box(hall)] }), R = RULES.atgm;
+  assert.equal(tooCloseText([1], both(m, m + 12), viper), null, 'too near the hall, but the HQ behind it is in its range: it fires at that');
+  assert.match(tooCloseText([1], both(m, R.range + 6), viper), /^Too close: Viper/, 'the HQ is out of its range');
 });
 
 test('the too-close line shows over other hints for 4 s, is not saved as seen, and comes again at the next order (#346)', () => {

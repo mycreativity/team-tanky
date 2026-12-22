@@ -24,7 +24,7 @@ import { decodeStructure, encodeFull } from '../src/net/protocol.js';
 import { BIG_AT } from '../src/render/hq_climax.js';
 import { numbersOf } from '../server/journey/manager.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
-import { REAL_HQ_POWER, beside, hqMatch, hqOf, killHq } from './helpers/hq.js';
+import { REAL_HQ_POWER, beside, giveBuilding, hqMatch, hqOf, killHq } from './helpers/hq.js';
 import { giveExtension } from './helpers/workshop.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -172,10 +172,14 @@ test('a drone sent at a hall dives on the part nearest to its truck and takes th
 });
 
 test('a turret and the HQ\'s launcher lock on units only', () => {
-  const { m, hq, watched } = setup();
-  const foe = unit(m, 0, 'heavy', hq, 0, 16 + 20);
+  const { m, hq, hall, watched } = setup(), p = beside(hq, 0, 16 + 25), badger = giveBuilding(m, 0, 'gunTurret', p.x, p.z);
+  hq.seen[0] = hall.extTracked.seen[0] = true;
   run(m, 6, watched);
-  assert.equal(hq.lock, foe.id);
+  assert.ok(hqGap(hall.extTracked, badger.x, badger.z) < RULES.structure.gunTurret.range, 'the hall stands in the Badger\'s range');
+  assert.deepEqual([badger.lock ?? null, hq.hp], [null, HQ_HP()], 'and it does not fire at it');
+  const own = unit(m, 1, 'heavy', hq, 12, 16 + 10), foe = unit(m, 0, 'heavy', hq, -12, 16 + 20);
+  run(m, 6, watched);
+  assert.deepEqual([badger.lock, hq.lock], [own.id, foe.id]);
 });
 
 test('one health: a shell on a hall takes it off the HQ once, and it counts on the clock and in the numbers', () => {

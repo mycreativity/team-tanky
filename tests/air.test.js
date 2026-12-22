@@ -215,6 +215,7 @@ test('at a base it stands off from the nearest part: over the flank from the hal
   hq.seen[0] = hall.seen[0] = true;
   assert.ok(orderAttack(m, 0, [heli.id], hall.id).ok);
   const hits = until(m, () => hq.hp < structureMaxHp(hq) - 1, 20).filter((e) => e.type === 'hit');
+  steps(m, 6); // it fires on its way in: measure where it comes to a stand
   const off = hqGap(hall, heli.x, heli.z), R = RULES.dragonfly;
   assert.ok(off <= R.range && off > R.range * R.hoverShare - 2, `${off.toFixed(1)} m from the hall: its range is ${R.range}, it hovers at ${R.range * R.hoverShare}`);
   assert.ok(hits.every((e) => e.id === hq.id && hqGap(hall, e.x, e.z) < 1), 'its rockets strike the hall and the HQ loses the health');
