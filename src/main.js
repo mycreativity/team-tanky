@@ -879,7 +879,7 @@ async function main() {
         });
         refineDevice(device, navigator); // the Android model comes a moment later, long before the record is sent
       }
-      return { device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
+      return { prepare: prewarm?.ms, device, display: { preset: preset.name, chosen: preset.source === 'auto' ? 'game' : 'player', layers: { ...quality } } };
     };
     const finish = (ratio) => ({ drawW: Math.floor(size.width * ratio), drawH: Math.floor(size.height * ratio), hz: Math.round(frameCap.screenHz), divisor: frameCap.forced ? frameCap.divisor : divisorFor(frameCap.screenHz), reduced: calm() });
     const session = createSpeedSession({ setup, finish, send: host.onSpeed, version: () => version });
@@ -901,7 +901,11 @@ async function main() {
 
   // A lost WebGL context (tab in the background, memory pressure): three.js stops drawing
   // and, when the context comes back, sets itself up again. The textures are then remade
-  // from the Level's arrays, which are the authority, and the frame is drawn again.
+  // from the Level's arrays, which are the authority, and the frame is drawn again. The
+  // programs are gone too: they are made ready again now (`prepare` below), or the next
+  // explosion would hold its frame for them (#359). Behind the hangar that waits for the
+  // next battle: enter(), under its loading screen (warm()).
+  let unready = false;
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', () => {
     terrain.rebuildTextures();
@@ -909,6 +913,7 @@ async function main() {
     water.rebuildTextures();
     if (play) play.restoreContext(); // the wear map draws the whole track log again
     stage.invalidateShadow(); // the cached shadow map is gone with the context
+    if (host?.parked) unready = true; else prepare();
     requestRender();
   });
 
@@ -1223,22 +1228,26 @@ async function main() {
   // the movers' shadow on as in a match (the online page has no tanks before its match, so it is off until the first).
   rig.update();
   const mover = stage.mover;
-  let prewarm = null;
-  if (params.get('prewarm') !== 'off') {
-    try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
-      prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
-        target: effects ? effects.sceneTarget : null,
-        variants: terrain.prewarmVariants,
-        roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
-        textures: [...bases.prewarmTextures(), ...(play?.combat?.prewarmTextures ?? [])],
-        once: [play?.combat?.group, bases.prewarmRoot()].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin
-        lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
-      });
-    } catch (err) {
-      console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+  let prewarm = null; // the last one: {ms, programs}
+  const prepare = () => {
+    unready = false;
+    if (params.get('prewarm') !== 'off') {
+      try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
+        prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
+          target: effects ? effects.sceneTarget : null,
+          variants: terrain.prewarmVariants,
+          roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.(), bases.prewarmRoot()].filter(Boolean), // stand-ins: tanks, outline; a felled pine; the ruin of an HQ
+          textures: [...bases.prewarmTextures(), ...(play?.structView?.prewarmTextures() ?? []), ...(play?.combat?.prewarmTextures ?? [])],
+          once: [play?.combat?.group, bases.prewarmRoot()].filter(Boolean), // shells, explosions, flying pieces, smoke, the ruin
+          lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
+        });
+      } catch (err) {
+        console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+      }
     }
-  }
-  if (debug) window.tanky.prewarm = prewarm; // {ms, programs}
+    if (debug) window.tanky.prewarm = prewarm;
+  };
+  prepare();
   firstFrameOk = true;
   requestRender();
   return host && {
@@ -1249,6 +1258,7 @@ async function main() {
       stage.renderer.setPixelRatio(resolution.ratio);
       lastFrameAt = chainAt = 0;
       onResize();
+      if (unready) prepare(); // the context was lost behind the hangar
       back?.sync(); // the guard of back in a battle (ui/battle_back.js) is made when the battle takes the screen
     },
     /** One frame while parked, under the journey's J07 (#279): textures go up and programs link before the countdown, not in the first frame. */
@@ -1611,7 +1621,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
         if (play.strikes.update('drone', droneTally.done())) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
       }
-      drones.update(match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES, time / 1000); // the fog as online (issue #263)
+      const flying = match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES; // the fog as online (issue #263)
+      drones.update(flying, time / 1000);
       const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
       if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
       build.frame(dt, play.buildMode, doorWanted(shown, doors), shown); // the buildings, placement mode (its screen is play.env), the sheet
@@ -1627,7 +1638,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanksSeen.length = 0;
       for (const t of match.tanks) if (seesTank(match, viewer, t) && !isAir(t.kind)) tanksSeen.push(t); // no smoke from an enemy in the fog (nor on the ground under a helicopter)
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
-      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, droneList));
+      combat.update(rest ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, rest || !play.hud ? null : tanksSeen, rest ? null : beamsInto(shown, build.known, (x, z) => sampleHeight(level, x, z), beamList, flying), flying);
       stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
         hudArgs.time = shownTime(match); hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.result ? null : shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(news, side);

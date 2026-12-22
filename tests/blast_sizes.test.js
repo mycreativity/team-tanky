@@ -3,20 +3,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
-import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, burstScale, hitSize, sizeOf } from '../src/render/blast_sizes.js';
+import { BLAST_SIZES, CRATER_REF, GROUND_SIZE, burstScale, hitSize, sizeOf, unseenSize } from '../src/render/blast_sizes.js';
 import { FILMS, RANK, createFilms, filmCell, justBlown, playBlast, playFilm, stepFilms } from '../src/render/blast_film.js';
 import { BLASTS, FIRE_MAX, K, PLUME } from '../src/render/combat_fx.js';
 import { beatsDue } from '../src/render/hq_climax.js';
 import { eventSound } from '../src/audio/mix.js';
-import { KINDS, armourOf } from '../src/sim/kinds.js';
-import { RULES } from '../src/sim/rules.js';
+import { ARMOURS, KINDS, STRUCTURE_WEAPON, armourOf, weaponOf } from '../src/sim/kinds.js';
+import { RULES, damageFactor } from '../src/sim/rules.js';
 import { STRUCTURES, STRUCTURE_ID } from '../src/sim/structures.js';
+import { SHEET, explosionsIn } from './helpers/explosions.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createCombatView } = await import('../src/render/combat_view.js');
 const { DEBRIS } = await import('../src/render/blast_debris.js');
 const THREE = await import('three');
-const SHEET = JSON.parse(readFileSync(new URL('../assets/effects/explosion.json', import.meta.url)));
 const ORDER = ['hit', 'burst', 'light', 'medium', 'heavy', 'turret', 'building', 'hq'];
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 Math.random = dice(Number(process.env.SEED) || 359); // the view throws its dice with it: the same battle every run (SEED=… for another)
@@ -44,16 +44,45 @@ test('every kind of unit goes by its armour, every building by what it is, the o
 });
 
 test('a hit goes by the shell: a bullet strikes sparks, a cannon a short burst, an explosive one a larger; a Rhino breaks a wall open', () => {
-  const of = (kind, wall = false) => hitSize(kind, 0, wall);
-  assert.equal(of('buggy'), null);
-  for (const kind of ['light', 'heavy', 'lynx', 'gunTurret']) assert.equal(of(kind), 'hit', kind);
-  for (const kind of ['mortar', 'howitzer', 'artillery', 'atgm', 'uav', 'rocketTurret', 'hq']) assert.equal(of(kind), 'burst', kind);
-  assert.deepEqual([of('breaker'), of('breaker', true)], ['hit', 'burst']);
-  assert.deepEqual([hitSize(''), hitSize('', 1.5), hitSize('', 2), hitSize('', 4)], [null, null, 'burst', 'burst'], 'a shooter nobody saw: sparks, it may be a bullet; only one that reaches far bursts');
-  for (const kind of [...Object.keys(KINDS), ...Object.keys(STRUCTURES)]) { // what a kind's own shell reaches never says something else than its weapon
-    const splash = (RULES[kind] ?? RULES.structure[kind])?.splash ?? 0;
-    assert.equal(hitSize(kind, splash, true), hitSize(kind, 0, true), kind);
-  }
+  assert.equal(hitSize('buggy'), null);
+  for (const kind of ['light', 'heavy', 'lynx', 'gunTurret']) assert.equal(hitSize(kind), 'hit', kind);
+  for (const kind of ['mortar', 'howitzer', 'artillery', 'atgm', 'uav', 'rocketTurret', 'hq']) assert.equal(hitSize(kind), 'burst', kind);
+  assert.deepEqual([hitSize('breaker'), hitSize('breaker', true)], ['hit', 'burst']);
+  assert.deepEqual([hitSize(undefined), hitSize('airdefence')], [undefined, undefined], 'nobody the page knows, or without a gun');
+});
+
+/** What a kind's gun does (rules.js), a Kestrel's by its drones. */
+const rule = (kind) => (kind === 'hq' ? RULES.hq.defence : kind === 'uav' ? { ...RULES.uav, damage: RULES.uav.strikeDamage, crater: RULES.uav.droneCrater } : RULES[kind] ?? RULES.structure[kind]);
+/** What the events of a shell of `kind` say when it lands (combat.js landOne): how far its splash reaches, and what it does to `armour`. */
+const told = (kind, armour) => { const { splash, damage } = rule(kind); return { ...(splash > 0 && { blast: splash }), ...(armour && { damage: damage * damageFactor(weaponOf(kind), armour) }) }; };
+const GUNS = [...Object.keys(KINDS).filter((kind) => weaponOf(kind) && !KINDS[kind].beam), ...Object.keys(STRUCTURE_WEAPON)];
+test('a shooter out of sight: by what its shell does there. More than a bullet does to that armour is a hit; a splash beyond a Rhino\'s, or more than any gun does without one, a burst; never larger than the same shell of one in sight', () => {
+  const all = (size) => [size, size, size, size], now = Object.fromEntries(GUNS.map((kind) => [kind, ARMOURS.map((a) => unseenSize(told(kind, a), a))]));
+  assert.deepEqual(ARMOURS, ['light', 'medium', 'heavy', 'building']);
+  assert.deepEqual(now, {
+    buggy: all(null),
+    light: [null, 'hit', 'hit', 'hit'], gunTurret: [null, 'hit', 'hit', 'hit'], // 4 and 5.5 on light armour, a bullet does 9
+    lynx: all('hit'), heavy: all('hit'), breaker: all('hit'), dragonfly: all('hit'), rocketTurret: all('hit'),
+    mortar: all('burst'), howitzer: all('burst'), artillery: all('burst'), // by their splash
+    atgm: all('burst'), uav: all('burst'), hq: all('burst'), // by what they do without one
+  });
+  const rank = (size) => BLAST_SIZES[size]?.rank ?? 0;
+  for (const kind of GUNS) ARMOURS.forEach((a, k) => assert.ok(rank(now[kind][k]) <= rank(hitSize(kind, a === 'building')), `${kind} on ${a}`));
+  for (const kind of GUNS) assert.equal(unseenSize(told(kind, 'light')), now[kind][0], `${kind}: on something the page does not know either, the highest limits`);
+  const lands = Object.fromEntries(GUNS.map((kind) => [kind, unseenSize({ ...told(kind), crater: rule(kind).crater })]));
+  assert.deepEqual(Object.keys(lands).filter((kind) => lands[kind] === 'burst'), ['mortar', 'artillery', 'howitzer', 'atgm'], 'in the ground: by their splash, and a missile by its crater; an HQ\'s rocket and a drone leave one as a gun does');
+  assert.deepEqual([unseenSize({}), unseenSize({ damage: 0, blast: 4 }), unseenSize({ damage: 0 }, 'heavy')], [null, 'burst', null], 'what it struck was gone already');
+});
+
+test('the limits for a shooter out of sight follow the rules, that change while a page is open', () => {
+  const { buggy } = RULES, turret = RULES.structure.gunTurret, sent = (v) => Math.round(v * 1000) / 1000; // as protocol.js rounds what it sends
+  try {
+    RULES.buggy = { ...buggy, damage: 6.303 }; // 1.57575 on heavy armour
+    assert.deepEqual([sent(1.57575) > 1.57575, unseenSize({ damage: sent(1.57575) }, 'heavy'), unseenSize({ damage: 1.7 }, 'heavy')], [true, null, 'hit']);
+    RULES.structure.gunTurret = { ...turret, damage: 30.0337, crater: 0.9006 }; // 45.05055 on heavy armour
+    assert.deepEqual([sent(45.05055) > 45.05055, unseenSize({ damage: sent(45.05055) }, 'heavy'), unseenSize({ damage: 45.2 }, 'heavy')], [true, 'hit', 'burst']);
+    assert.deepEqual([sent(0.9006) > 0.9006, unseenSize({ crater: sent(0.9006) }), unseenSize({ crater: 1 })], [true, null, 'burst']);
+  } finally { RULES.buggy = buggy; RULES.structure.gunTurret = turret; }
 });
 
 test('the sound goes the same way as the picture: the heavier the armour, the louder and the deeper', () => {
@@ -131,24 +160,11 @@ test('forty explosions in one second: every unit and the HQ play to the end, how
 const flat = { minX: 0, minZ: 0, maxX: 200, maxZ: 200, height: { cell: 100, nx: 3, nz: 3, data: new Float32Array(9).fill(5) } };
 function scene({ film = true, kindOf = () => 'light' } = {}) {
   const stage = { renderer: { getDrawingBufferSize: (v) => v.set(844, 390), getPixelRatio: () => 1 } };
-  const view = createCombatView(stage, flat, { preset: 'medium', kindOf }), mesh = view.group.getObjectByName('explosions');
+  const view = createCombatView(stage, flat, { preset: 'medium', kindOf });
   const camera = new THREE.PerspectiveCamera(30, 844 / 390, 1, 1000);
   camera.position.set(100, 80, 160); camera.lookAt(100, 5, 100); camera.updateMatrixWorld(true);
   if (film) view.setFilm({ texture: new THREE.Texture(), meta: SHEET });
-  const up = new THREE.Vector3(0, 1, 0).transformDirection(camera.matrixWorld).y; // how long a metre of height is on the screen
-  // Every picture on screen now, the ones drawn first in front: {wave: metres across, shows, x, y, z} or {film, fire: metres across, picture: which one of the film, shows: its opacity, flip, burns: of a fire that goes on, x, y, z,
-  // middle: how high over (x, z) the camera sees the middle of the part that is drawn}.
-  const drawn = () => {
-    const g = mesh.geometry, get = (n, k) => g.attributes[n].array.subarray(k * g.attributes[n].itemSize, (k + 1) * g.attributes[n].itemSize), out = [];
-    for (let k = 0; mesh.visible && k < g.instanceCount; k++) {
-      const at = get('aAt', k), look = get('aLook', k), cell = get('aCells', k), box = get('aBox', k), place = { shows: look[3], x: at[0], y: at[1], z: at[2] };
-      if (at[3] < 0) { out.push({ wave: look[0], ...place }); continue; }
-      const u = cell[0] * SHEET.width + 1, v = cell[1] * SHEET.height + 1;
-      const [film, f] = Object.entries(SHEET.films).find(([, f]) => u > f.x && u < f.x + f.cols * f.cell && v > f.y && v < f.y + Math.ceil(f.at.length / f.cols) * f.cell);
-      out.push({ film, fire: look[0] * f.fire, picture: Math.floor((v - f.y) / f.cell) * f.cols + Math.floor((u - f.x) / f.cell), flip: look[2], burns: get('aMore', k)[1] !== 1 || get('aFrame', k)[3] === 0, middle: at[1] + (0.5 - (box[1] + box[3]) / 2) * look[0] / up, ...place }); // tongues of flame are drawn taller, their smoke without fire
-    }
-    return out;
-  };
+  const drawn = () => explosionsIn(view, camera);
   const films = () => drawn().filter((p) => p.film && !p.burns), waves = () => drawn().filter((p) => p.wave), burning = () => drawn().filter((p) => p.burns);
   const soft = () => { // particles alive, by kind (combat_fx.js K)
     const out = {};
@@ -166,7 +182,6 @@ function scene({ film = true, kindOf = () => 'light' } = {}) {
   const step = (dt = 1 / 30) => view.update([], 0, dt, camera), run = (seconds, each = () => {}) => { for (let f = 0; f < Math.round(seconds * 30); f++) { step(); each((f + 1) / 30); } };
   return { view, camera, drawn, films, waves, burning, soft, pieces, step, run };
 }
-const rule = (kind) => (kind === 'hq' ? RULES.hq.defence : RULES[kind] ?? RULES.structure[kind]); // what a kind's gun does (rules.js)
 const near = (a, b, by) => Math.abs(a - b) <= by * b;
 
 test('what is destroyed goes up in the size of the table, whatever it is; an HQ only by its own beats', () => {
@@ -218,6 +233,18 @@ test('where a unit stood it goes on burning, when the smoke of its explosion thi
 });
 
 const ONE_SPOT = 12; // pictures a burning spot has on screen at most
+test('what has burnt out smokes on: the spot where a unit stood less than the ruin of an HQ, though the fire was as large', () => {
+  const smoke = (light) => { // puffs in the air in the ten seconds after the flames, on average
+    const s = scene(), spot = [];
+    light(s);
+    s.run(PLUME.burn + 16, () => { if (!s.burning().length) spot.push(s.soft()[K.plume] ?? 0); });
+    const after = spot.slice(-300); // the flames are out for longer than that
+    return after.reduce((a, b) => a + b, 0) / after.length;
+  };
+  const { smoulder } = BLAST_SIZES.medium, spot = smoke((s) => s.view.onEvents([die(1, 'light')])), ruin = smoke((s) => s.view.blast({ x: 100, z: 100, up: 0, size: 0.1, fires: [{ x: 100, z: 100, up: 0, size: smoulder }] }));
+  assert.ok(spot > 2 && spot < 0.7 * ruin, `${spot.toFixed(1)} puffs over a spot, ${ruin.toFixed(1)} over a ruin`);
+});
+
 test('at most FIRE_MAX spots burn, however many die: the pool is not filled with their flames', () => {
   for (const gap of [1, 0.5, 0.2]) { // seconds from death to death
     const s = scene();
@@ -247,18 +274,18 @@ test('shells: each strikes by who fired it, on the hull and not in the ground; b
   assert.deepEqual(strike(3), [], 'a bullet');
   assert.deepEqual(strike(2, { splash: true, shell: undefined }), [], 'beside where it burst');
   const s = scene();
-  s.view.onEvents([{ type: 'miss', shell: 5, x: 90, y: 5, z: 90, water: false }, { type: 'crater', x: 90, z: 90, r: 1.6 }]); s.step();
+  s.view.onEvents([{ type: 'miss', shell: 5, x: 90, y: 5, z: 90, water: false, blast: 0.5 }, { type: 'crater', x: 90, z: 90, r: 0.8 }]); s.step();
   assert.deepEqual(s.films().map((f) => f.film), [SHEET.films.earth ? 'earth' : 'hq'], 'in the ground: earth');
   s.view.onEvents([{ type: 'miss', shell: 6, x: 120, y: 0, z: 90, water: true }]); s.step();
   assert.equal(s.films().length, 1, 'in the water: the splash of old');
 });
 
 test('an explosive shell that lands beside its target bursts there, in the middle of the earth it throws up; a plain one throws up earth and no more', () => {
-  const FIRES = Object.keys(KINDS).concat('gunTurret', 'rocketTurret', 'hq').filter((kind) => rule(kind).shellSpeed > 0 && !KINDS[kind]?.beam);
+  const FIRES = GUNS.filter((kind) => rule(kind).shellSpeed > 0);
   const land = (kind, more = {}) => { // as combat.js landOne tells it: a Scorpion's rocket always comes this way, it is never aimed at a unit
-    const s = scene({ kindOf: () => (kind === 'nobody' ? undefined : kind) }), { splash, crater } = rule(kind) ?? {};
+    const s = scene({ kindOf: () => kind });
     s.view.onEvents([shot(1, 900)]); s.step();
-    s.view.onEvents([{ type: 'miss', shell: 900, x: 90, y: 5, z: 90, water: false, ...(splash > 0 && { blast: splash }), ...more }, { type: 'crater', x: 90, z: 90, r: crater || 1.5 }]); s.step();
+    s.view.onEvents([{ type: 'miss', shell: 900, x: 90, y: 5, z: 90, water: false, ...told(kind), ...more }, { type: 'crater', x: 90, z: 90, r: rule(kind).crater }]); s.step();
     return s;
   };
   const explosive = [], plain = [], bits = [], across = {};
@@ -278,33 +305,40 @@ test('an explosive shell that lands beside its target bursts there, in the middl
   assert.ok(across.artillery > 1.4 * across.atgm && across.howitzer > across.mortar, `the further its splash reaches, the larger its fire: ${JSON.stringify(across)}`);
   assert.deepEqual(plain, ['light', 'heavy', 'lynx', 'breaker', 'gunTurret']);
   assert.deepEqual(bits, ['buggy'], 'a bullet: only bits of earth');
-  assert.equal(land('nobody', { blast: 5 }).films().length, 2, 'a Scorpion out of sight');
-  assert.equal(land('nobody', { blast: 1.5 }).films().length, 1);
+  const dark = (from, hole = true) => { // the same of a shooter out of sight; `hole`: with the crater that tells of it
+    const s = scene({ kindOf: () => undefined }), { crater } = rule(from);
+    s.view.onEvents([{ type: 'shot', shell: 900, to: { x: 90, y: 5, z: 90 } }]); s.step();
+    s.view.onEvents([{ type: 'miss', shell: 900, x: 90, y: 5, z: 90, water: false, ...told(from) }, ...(hole ? [{ type: 'crater', x: 90, z: 90, r: crater }] : [])]); s.step();
+    return s.films().map((f) => (f.film === 'earth' ? 'earth' : f.fire > 0.7 * BLAST_SIZES.burst.fire ? 'fire' : 'less'));
+  };
+  for (const from of ['mortar', 'artillery', 'howitzer', 'atgm']) assert.deepEqual(dark(from), ['earth', 'fire'], `a ${from} out of sight`);
+  for (const from of ['light', 'heavy', 'lynx', 'breaker', 'gunTurret']) assert.deepEqual(dark(from), ['earth'], `a ${from} out of sight`);
+  assert.deepEqual([dark('buggy'), dark('buggy', false), dark('atgm', false)], [[], ['earth'], ['earth']], 'without a crater nothing tells a missile: no fire');
   assert.equal(land('artillery', { water: true, y: 0 }).films().length, 0, 'in the water: the splash of old');
 });
 
-test('a shooter nobody saw (vision.js maskEvent: its shot comes without an id): its bullet strikes sparks, only a shell that says it reaches far bursts', () => {
-  const kinds = { 1: 'buggy', 2: 'heavy' };
-  const hit = (shot, more = {}) => {
-    const s = scene({ kindOf: (id) => kinds[id] });
-    s.view.onEvents([{ type: 'shot', shell: 900, target: 50, to: { x: 100, y: 6.6, z: 100 }, ...shot }]); s.step();
-    s.view.onEvents([{ type: 'hit', id: 50, shell: 900, x: 100, y: 7.5, z: 100, damage: 6, hp: 80, ...more }]); s.step();
+test('a shooter nobody saw (vision.js maskEvent: its shot comes without an id): its shell burns as large as what it does there says, a bullet strikes sparks', () => {
+  const wall = STRUCTURE_ID + 3, struck = { 50: 'buggy', 51: 'light', 52: 'heavy', [wall]: 'plant' }, kinds = { ...struck, 1: 'buggy', 2: 'heavy' };
+  const hit = (from, id, more = {}, shot = {}) => { // a shell of a `from` strikes unit or building `id`
+    const s = scene({ kindOf: (i) => kinds[i] });
+    s.view.onEvents([{ type: 'shot', shell: 900, target: id, to: { x: 100, y: 6.6, z: 100 }, ...shot }]); s.step();
+    s.view.onEvents([{ type: 'hit', id, shell: 900, x: 100, y: 7.5, z: 100, hp: 80, ...told(from, armourOf(struck[id])), ...more }]); s.step();
     return s;
   };
-  const seen = { x: 60, y: 7, z: 100, flight: 0.3 }, sparks = (s) => { assert.deepEqual(s.films(), []); assert.ok(s.soft()[K.spark] > 0, 'sparks'); };
-  sparks(hit({}));
-  sparks(hit({ id: 77, ...seen })); // an id the page has no unit for yet
-  sparks(hit({}, { blast: 1.5 })); // a Bison's out of the dark: all it says is that it reaches 1.5 m
-  assert.ok(near(hit({}, { blast: 4 }).films()[0].fire, BLAST_SIZES.burst.fire, 0.1), 'a Heron\'s');
-  sparks(hit({ id: 1, ...seen }));
-  assert.ok(near(hit({ id: 2, ...seen }).films()[0].fire, BLAST_SIZES.hit.fire, 0.02), 'one it does know: as before');
-  // Its unit comes into the list a frame after its shot: from then on the page knows.
-  const late = scene({ kindOf: (id) => kinds[id] }), shell = { id: 900, shooter: 3, from: { x: 60, y: 7, z: 100 }, to: { x: 100, y: 6.6, z: 100 }, t0: 0, flight: 0.3 };
-  late.view.onEvents([{ type: 'shot', shell: 900, id: 3, to: shell.to, ...seen }]); late.view.update([shell], 0, 1 / 30, late.camera);
-  kinds[3] = 'heavy';
-  late.view.update([shell], 0.05, 1 / 30, late.camera);
-  late.view.onEvents([{ type: 'hit', id: 50, shell: 900, x: 100, y: 7.5, z: 100, damage: 6, hp: 80 }]); late.step();
-  assert.equal(late.films().length, 1);
+  const seen = { x: 60, y: 7, z: 100, flight: 0.3 }, sparks = (s, what) => { assert.deepEqual(s.films(), [], what); assert.ok(s.soft()[K.spark] > 0, `${what}: sparks`); };
+  const burns = (s, size, scale, what) => { const [f, ...more] = s.films(); assert.ok(f && !more.length && near(f.fire, BLAST_SIZES[size].fire * scale, 0.02), `${what}: ${f?.fire.toFixed(1)} m of fire`); };
+  for (const id of [50, 51, 52, wall]) {
+    sparks(hit('buggy', id), `a Hare's bullet on ${id}`);
+    for (const from of ['heavy', 'lynx', 'breaker']) burns(hit(from, id), 'hit', 1, `a ${from}'s on ${id}`);
+    for (const from of ['atgm', 'howitzer']) burns(hit(from, id), 'burst', burstScale(rule(from).splash), `a ${from}'s on ${id}`);
+    burns(hit('heavy', id, {}, { id: 77, ...seen }), 'hit', 1, `on ${id}, from an id the page has no unit for`);
+  }
+  sparks(hit('light', 50), 'a Jackal\'s only scratches light armour');
+  burns(hit('light', 51), 'hit', 1, 'a Jackal\'s on medium armour');
+  sparks(hit('buggy', 60, { damage: 9 }), 'a bullet on a unit that is gone from the page\'s list: it has just died');
+  sparks(hit('heavy', 52, { splash: true, shell: undefined }), 'beside where a shell burst');
+  sparks(hit('heavy', 52, {}, { id: 1, ...seen }), 'one it does know goes by its gun, whatever it does');
+  burns(hit('buggy', 52, {}, { id: 2, ...seen }), 'hit', 1, 'and the other way round');
   for (const page of ['main.js', 'net/online_game.js']) { // the 'light' gun a page hears in place of one it does not know is no kind for the shell
     assert.ok(/createCombatView\(stage, level, \{[^}]*kindOf: knownKind,/.test(readFileSync(new URL(`../src/${page}`, import.meta.url), 'utf8')), page);
   }
@@ -389,6 +423,27 @@ test('a new match: nothing of the last one burns, flies or smokes on', () => {
   s.run(6, () => assert.deepEqual([s.drawn(), s.pieces(), s.soft(), s.view.active], [[], [], {}, false]));
 });
 
+test('a new match: the shells\' numbers start again, and nothing of the last match says what they are', () => {
+  const s = scene({ kindOf: (id) => ({ 1: 'buggy', 2: 'breaker', 50: 'heavy', [STRUCTURE_ID + 3]: 'plant' })[id] }), at = { x: 100, y: 7, z: 100 };
+  s.view.onEvents([shot(1, 900), shot(2, 901)]);
+  s.view.update([{ id: 902, from: { x: 60, y: 7, z: 100 }, to: at, t0: 0, flight: 9, splash: 5 }], 0, 1 / 30, s.camera, null, null, [{ id: 903, x: 60, y: 20, z: 60 }]); // one whose splash was seen in flight, and a drone in the air
+  s.view.reset(); s.step();
+  const next = (e) => { s.view.onEvents(e); s.step(); const out = s.films().map((f) => (f.film === 'earth' ? 'earth' : near(f.fire, BLAST_SIZES.hit.fire, 0.02) ? 'hit' : 'burst')), bits = s.soft()[K.dust] ?? 0; s.run(3); return [out, bits]; };
+  assert.deepEqual(next([{ type: 'hit', id: 50, shell: 900, ...at, ...told('heavy', 'heavy'), hp: 80 }])[0], ['hit'], 'not a bullet of the Hare that fired number 900 then');
+  const wall = { type: 'hit', id: STRUCTURE_ID + 3, ...at, ...told('howitzer', 'building'), hp: 80 };
+  assert.ok(next([{ ...wall, shell: 901 }])[1] < 2 + next([{ ...wall, shell: 999 }])[1], 'nor a Rhino\'s that breaks a wall');
+  assert.deepEqual(next([{ type: 'hit', id: 50, shell: 902, ...at, ...told('buggy', 'heavy'), hp: 80 }])[0], [], 'nor one that reaches 5 m');
+  assert.deepEqual(next([{ type: 'miss', shell: 903, x: 100, y: 5, z: 100, water: false, ...told('light') }, { type: 'crater', x: 100, z: 100, r: RULES.light.crater }])[0], ['earth'], 'nor a drone');
+});
+
+test('a drone is known by its number for as long as it flies, however many shells fall meanwhile: no event says that what struck was one', () => {
+  const s = scene({ kindOf: () => 'light' }), drones = [{ id: 7, x: 60, y: 20, z: 60 }];
+  for (let k = 0; k < 40; k++) { s.view.onEvents(Array.from({ length: 10 }, (_, n) => shot(1, 100 + 10 * k + n))); s.view.update([], 0, 1 / 30, s.camera, null, null, drones); }
+  s.view.onEvents([...Array.from({ length: 10 }, (_, n) => shot(1, 600 + n)), { type: 'miss', shell: 7, x: 100, y: 5, z: 100, water: false }, { type: 'crater', x: 100, z: 100, r: RULES.uav.droneCrater }]);
+  s.view.update([], 0, 1 / 30, s.camera, null, null, []); // it is gone from the list in the frame in which it strikes
+  assert.deepEqual(s.films().map((f) => f.film === 'earth'), [true, false], 'a burst in the earth');
+});
+
 test('what the first shot and the first explosion need is there from the start, hidden and without size: prewarm.js draws it once behind the loading screen', () => {
   const s = scene({ film: false }), of = (name) => s.view.group.getObjectByName(name), none = (a) => a.array.every((v) => v === 0);
   for (const name of ['explosions', 'debris', 'combat smoke', 'combat glow', 'shells']) assert.ok(of(name) && !of(name).visible && !of(name).frustumCulled, name);
@@ -397,6 +452,9 @@ test('what the first shot and the first explosion need is there from the start, 
   assert.ok(pieces.count > 0 && pieces.instanceColor && pieces.instanceMatrix.array.every((v, i) => v === (i % 16 === 15 ? 1 : 0)), 'every piece, with a colour of its own: another shader without');
   assert.ok(none(of('combat smoke').geometry.attributes.aParams) && none(of('combat glow').geometry.attributes.aParams) && none(of('shells').geometry.attributes.aEnd));
   assert.deepEqual(s.view.prewarmTextures, [material.uniforms.uGrain.value], 'and the noise in the films goes to the graphics card');
+  const texture = new THREE.Texture();
+  s.view.setFilm({ texture, meta: SHEET });
+  assert.deepEqual(s.view.prewarmTextures, [material.uniforms.uGrain.value, texture], 'the films too once they are here: after a lost WebGL context they are gone from the card');
 });
 
 test('a gun that fires fast does not pile up clouds: the same spot burns once', () => {
@@ -408,10 +466,34 @@ test('a gun that fires fast does not pile up clouds: the same spot burns once', 
     most = Math.max(most, s.films().length); all += s.films().length;
   }
   assert.ok(all > 0 && most <= 2, `${most} fires at once`);
-  const pool = createFilms(); playFilm(pool, 5, 0, 5, 6, { life: 2 });
-  assert.deepEqual([justBlown(pool, 6, 5, 1.6, 0.35), justBlown(pool, 9, 5, 1.6, 0.35)], [true, false]);
+  const pool = createFilms(), blown = (x, fire = 2.4) => justBlown(pool, SHEET, x, 5, 1.6, 0.35, fire); playFilm(pool, 5, 0, 5, 6, { life: 2 });
+  assert.deepEqual([blown(6), blown(9)], [true, false]);
+  assert.deepEqual([blown(6, 6 * SHEET.films.hq.fire), blown(6, 6.2 * SHEET.films.hq.fire)], [true, false], 'one as large, but none that is larger');
   stepFilms(pool, 0.5);
-  assert.equal(justBlown(pool, 6, 5, 1.6, 0.35), false, 'a moment later it burns again');
+  assert.equal(blown(6), false, 'a moment later it burns again');
+});
+
+test('a small hit never swallows a larger one: what strikes the same tank a moment later burns by itself when it is larger than what burns there, and strikes sparks when it is not', () => {
+  const kinds = { 1: 'light', 2: 'howitzer', 3: 'atgm' }, fire = { 1: BLAST_SIZES.hit.fire, 2: BLAST_SIZES.burst.fire * burstScale(RULES.howitzer.splash), 3: BLAST_SIZES.burst.fire * burstScale(0) };
+  const land = (s, shooter, shell, type = 'hit', x = 100) => {
+    const { splash } = rule(kinds[shooter]);
+    s.view.onEvents([shot(shooter, shell)]); s.step(1 / 120);
+    s.view.onEvents([{ type, id: 50, shell, x, y: 7, z: 100, damage: 20, hp: 80, ...(splash > 0 && { blast: splash }) }]);
+  };
+  const second = (first, then, type) => { // the largest fire and ring of dust there is after the second shell that was not there before it, metres
+    const s = scene({ kindOf: (id) => kinds[id] });
+    land(s, first, 900, type, type ? 101 : 100); s.run(0.1);
+    const n = s.films().length, dust = s.waves().length;
+    land(s, then, 901);
+    let more = 0, ring = 0;
+    s.run(0.2, () => { if (s.films().length > n) more = Math.max(more, ...s.films().filter((f) => f.film !== 'earth').map((f) => f.fire)); ring = Math.max(ring, s.waves().length - dust); });
+    return { more, ring };
+  };
+  const heron = second(1, 2);
+  assert.ok(near(heron.more, fire[2], 0.01) && heron.ring === 1, `a Heron after a Jackal: ${JSON.stringify(heron)}`);
+  assert.ok(near(second(3, 2).more, fire[2], 0.01), 'a Heron after a Viper: the larger of two bursts');
+  for (const [a, b] of [[2, 1], [2, 3], [2, 2], [3, 3], [1, 1], [3, 1]]) assert.deepEqual(second(a, b), { more: 0, ring: 0 }, `${kinds[b]} after ${kinds[a]}`);
+  assert.ok(near(second(1, 1, 'miss').more, fire[1], 0.01), 'the earth that a miss throws up beside the tank is no fire');
 });
 
 test('a fight of units that go up one after another: hardly a soft disc; without the film the particles of old', () => {

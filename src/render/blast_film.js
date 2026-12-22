@@ -111,9 +111,16 @@ export function playBlast(pool, sheet, size, x, y, z, { scale = 1, part = -1, ra
   return i;
 }
 
-/** True when a film younger than `seconds` started within `reach` metres of (x, z): a shell that strikes the same spot again needs no fire of its own. */
-export function justBlown(pool, x, z, reach, seconds) {
-  for (let i = 0; i < pool.max; i++) if (pool.live[i] && !pool.calm[i] && pool.kind[i] === FILM_KIND.film && pool.age[i] < seconds && Math.hypot(pool.x[i] - x, pool.z[i] - z) <= reach) return true;
+/**
+ * True when an explosion younger than `seconds` burns within `reach` metres of (x, z) that is as large as one of `fire` metres of fire, or larger: a shell that
+ * strikes the same spot again needs no fire of its own. A smaller one never stands in for it, nor does the earth that a plain shell throws up: that is no fire.
+ */
+export function justBlown(pool, sheet, x, z, reach, seconds, fire) {
+  for (let i = 0; i < pool.max; i++) {
+    if (!pool.live[i] || pool.calm[i] || pool.kind[i] !== FILM_KIND.film || pool.age[i] >= seconds || Math.hypot(pool.x[i] - x, pool.z[i] - z) > reach) continue;
+    const film = sheet.films[FILMS[pool.film[i]]];
+    if (!film.earth && pool.size[i] * film.fire >= 0.99 * fire) return true; // 0.99: the pool keeps its sizes in 32 bits
+  }
   return false;
 }
 

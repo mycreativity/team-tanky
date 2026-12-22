@@ -6,7 +6,7 @@
 //
 //   const films = createBlastFilmView(sunDir); scene.add(films.mesh);
 //   films.setSheet({texture, meta});   // once it has loaded (textures.js loadBlastFilm); until then `ready` is false and nothing plays
-//   films.textures                     // to the graphics card behind the loading screen (prewarm.js), not in the frame of the first explosion
+//   films.textures                     // to the graphics card behind the loading screen (prewarm.js), not in the frame of the first explosion; with the sheet once it is here
 //   films.update(dt, camera);          // every frame
 
 import * as THREE from 'three';
@@ -166,7 +166,7 @@ export function createBlastFilmView(sunDir) {
   const farFirst = (a, b) => depth[b] - depth[a];
   return {
     mesh, pool,
-    textures: [material.uniforms.uGrain.value],
+    get textures() { return [material.uniforms.uGrain.value, material.uniforms.uFilm.value].filter(Boolean); },
     /** What it plays from (explosion.json), null until it has loaded. */
     get sheet() { return sheet; },
     get ready() { return sheet !== null; },
