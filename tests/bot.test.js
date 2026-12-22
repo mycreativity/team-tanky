@@ -455,7 +455,7 @@ test('power by rule (issue #234, #294, #298): no Plant while nothing needs it; t
   assert.deepEqual(networkOf(m, plant), { made: RULES.power.hq + RULES.power.plant, used: 2 }, 'the side\'s sum: no cable');
 });
 
-test('saving for the tracked extension never starves the defence: an enemy near its base ends it; a lost wheeled extension is saved for and stands again', () => {
+test('saving for the tracked extension never starves the defence: an enemy near its base ends it; without a wheeled extension yet that one comes before any unit', () => {
   const setup = (money) => {
     const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'light', x: 120, z: 150 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
     m.tanks.push(...[0, 1].map((i) => createTank({ id: m.nextId++, side: 0, kind: 'buggy', x: 100, z: 160 + 10 * i }))); // the scouts stand already
@@ -479,10 +479,10 @@ test('saving for the tracked extension never starves the defence: an enemy near 
     }
   } finally { RULES.structure.extTracked.cost = price; }
   // (#295: an HQ extension always has its spot on the HQ, so the old 'no site anywhere' case is gone for it.)
-  { // a lost wheeled extension: nothing that fights can be bought, its price is saved and it is ordered as soon as that is there
+  { // no wheeled extension: nothing that fights can be bought, its price is saved and it is ordered as soon as that is there (#385: it never falls before the HQ, so only at the start)
     const { m, ws, bot } = setup(RULES.structure.extWheeled.cost - 10000);
-    ws.ruin = true; ws.hp = 0;
-    assert.equal(buy(m, bot, 2), undefined, 'saving for a new one');
+    m.structures.splice(m.structures.indexOf(ws), 1);
+    assert.equal(buy(m, bot, 2), undefined, 'saving for it');
     m.money[0] = RULES.structure.extWheeled.cost;
     assert.equal(buy(m, bot, 2)?.kind, 'extWheeled');
   }

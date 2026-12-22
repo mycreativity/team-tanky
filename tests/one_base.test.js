@@ -406,13 +406,49 @@ test('nobody builds a hall again: one that stands is the cap, and without an HQ 
 let valley;
 before(async () => { valley = await loadLevelFromDisk(ROOT, DEFAULT_LEVEL); });
 
+/** Computer `bot`, that throws when it orders anything on a hall. */
+function namesNoHall(bot) {
+  const { think } = bot;
+  bot.think = (m) => {
+    const orders = think(m);
+    for (const o of orders) assert.ok(!m.structures.some((s) => s.id === o.target && isExtension(s.kind)), `the computer's '${o.why}' names a hall`);
+    return orders;
+  };
+  return bot;
+}
+/** What computer `bot` orders in its next `n` thinks; nothing is carried out. */
+function thinks(m, bot, n) {
+  const out = [];
+  for (let i = 0; i < 3000 && n > 0; i++) { const was = bot.decisions, o = bot.think(m); if (bot.decisions !== was) { out.push(...o); n--; } m.time += SIM_DT; }
+  return out;
+}
+
+test('the computer strikes the base as one, whatever part of it it knows, and answers a hit on a hall as one on its HQ', () => {
+  const { m, hq, hall } = setup({ mode: 'duel' });
+  m.money = [0, 0];
+  for (let i = 0; i < 7; i++) unit(m, 0, 'light', hq, 180, -30 + 10 * i);
+  hq.seen[0] = hall.extWheeled.seen[0] = true; // as a unit on the flank of the wheeled hall saw it
+  m.time = 300;
+  const goals = thinks(m, namesNoHall(createBot(0, { seed: 3 })), 12).filter((o) => o.type === 'attack').map((o) => o.target);
+  assert.ok(goals.length > 0 && goals.every((id) => id === hq.id), `its goals: ${goals}`);
+
+  const own = createBot(1, { seed: 3 }), guard = [0, 1, 2].map((i) => unit(m, 1, 'light', hq, 60, -10 + 10 * i).id);
+  const raider = unit(m, 0, 'light', hq, -1, -(16 + 50)); // out of everybody's range, in sight of the hall
+  stepMatch(m); drainEvents(m);
+  assert.ok(!thinks(m, own, 3).some((o) => o.why === 'defend'), 'nothing hit yet');
+  damageStructure(m, hall.extWheeled, 20, raider.id);
+  const answer = thinks(m, own, 4).find((o) => o.why === 'defend');
+  assert.equal(answer?.target, raider.id);
+  assert.deepEqual([...answer.ids].sort((a, b) => a - b), guard);
+});
+
 /** A duel of the computer against itself on the level played, watched after every step, with or without the seconds after it. */
 function duel(seed, after) {
   const real = RULES.power.hq;
   RULES.power.hq = REAL_HQ_POWER; // the helper raises it for its staged tests
   try {
     const m = createMatch(valley, buildNavGrid(valley), { mode: 'duel', seed }), eye = watch(m);
-    const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s })));
+    const drivers = [0, 1].map((s) => createBotDriver(namesNoHall(createBot(s, { seed: seed * 31 + s }))));
     const seen = { hits: 0, halls: 0, down: [] };
     const step = (go) => {
       go();
