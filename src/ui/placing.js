@@ -9,9 +9,8 @@
 // frame; the full check (the 'cut' test, 2 to 5 ms) runs once when the outline has rested SETTLE_S, and for [OK]. A frame
 // in which nothing moves does no work and makes no garbage (tick, keepInView).
 //
-// The thumb: a mouse carries the outline by the point it was grabbed at. A finger does too, except that an outline
-// smaller than SMALL_PX on the screen is carried LIFT_GAP px above the fingertip (eased in over LIFT_S), so the thumb
-// never covers what it moves; a big outline is only covered a little, so it stays under the finger.
+// The grab: a finger carries the outline by the point it was grabbed at, as a mouse does, at every size, and it does not move
+// until the finger does (#363: a small one used to jump up above the fingertip).
 
 import { sampleHeight } from '../world/level.js';
 import { SQUARE, STRUCTURES, footprint } from '../sim/structures.js';
@@ -20,9 +19,6 @@ import { formatPrice } from './money_format.js';
 
 export const SETTLE_S = 0.15; // seconds an outline must rest before the full check
 const GRAB_MIN_PX = 32; // radius of the grab area round the outline's centre, so a small one can be hit with a thumb
-const SMALL_PX = 130; // an outline on the screen lower than this is carried above the finger
-const LIFT_GAP = 28; // px between the top of the carried outline and the fingertip
-const LIFT_S = 0.12; // seconds the lift takes to come in
 const NEAR_PX = 330; // the dock keeps its place while the outline is within this reach of it
 
 /** One short line for every refusal (canPlace's, and the order's). */
@@ -261,26 +257,21 @@ export function createPlacing({ level, check, cost = () => 0 }) {
       return g ? api.aim(g.x, g.z) : false;
     },
 
-    /** A pointer went down at (x, y): true when it grabbed the outline (then the page does not pan with it). `type` 'touch' | 'mouse' | 'pen'. */
-    down(x, y, type, env, t) {
+    /** A pointer went down at (x, y): true when it grabbed the outline (then the page does not pan with it). */
+    down(x, y, env) {
       if (!kind || drag || !project(env) || !groundCentre(env, _a)) return false;
       const hit = Math.hypot(x - _a.x, y - _a.y) < GRAB_MIN_PX
         || inQuad(0, 1, 2, 3, x, y) || inQuad(4, 5, 6, 7, x, y)
         || inQuad(0, 1, 5, 4, x, y) || inQuad(1, 2, 6, 5, x, y) || inQuad(2, 3, 7, 6, x, y) || inQuad(3, 0, 4, 7, x, y);
       if (!hit) return false;
-      const touch = type === 'touch', h = view.y1 - view.y0;
       touched = true;
-      drag = { gx: _a.x - x, gy: _a.y - y, lift: touch && h < SMALL_PX ? _a.y - view.y0 + LIFT_GAP : 0, t0: t };
+      drag = { gx: _a.x - x, gy: _a.y - y };
       return true;
     },
-    /** The grabbing pointer moved to (x, y) at clock `t`: the outline follows. */
-    move(x, y, env, t) {
+    /** The grabbing pointer moved to (x, y): the outline follows. */
+    move(x, y, env) {
       if (!drag) return false;
       _a.x = x + drag.gx; _a.y = y + drag.gy;
-      if (drag.lift > 0) {
-        const up = y - drag.lift, k = Math.min(1, Math.max(0, (t - drag.t0) / LIFT_S));
-        if (up < _a.y) _a.y += (up - _a.y) * k;
-      }
       clampTo(env, _a);
       const g = env.ground(_a.x, _a.y);
       return g ? api.aim(g.x, g.z) : false; // no ground under it (the sky): it stays

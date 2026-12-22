@@ -856,9 +856,9 @@ async function main() {
     ground: (x, y) => groundPoint(x, y, false),
   };
   const gestures = createGestures({
-    claim: (x, y, type, t) => !!play?.placeDown && play.placeDown(x, y, type, t / 1000),
-    onClaim(phase, x, y, t) {
-      if (phase === 'move') { play.placeMove(x, y, t / 1000); requestRender(); } else { play.placeUp(); requestRender(); }
+    claim: (x, y) => !!play?.placeDown && play.placeDown(x, y),
+    onClaim(phase, x, y) {
+      if (phase === 'move') { play.placeMove(x, y); requestRender(); } else { play.placeUp(); requestRender(); }
     },
     onPan(dx, dy) {
       glide.on = false;
@@ -1421,8 +1421,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     placeSwallow: (x, y, now) => build.placeSwallow(x, y, now),
     placeAt: (x, z, dir) => build.placeAt(x, z, dir),
     get ghost() { return build.ghost; },
-    placeDown: (x, y, type, t) => build.placeDown(x, y, type, t),
-    placeMove: (x, y, t) => build.placeMove(x, y, t),
+    placeDown: (x, y) => build.placeDown(x, y),
+    placeMove: (x, y) => build.placeMove(x, y),
     placeUp: () => build.placeUp(),
     set env(e) { build.env = e; },
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
