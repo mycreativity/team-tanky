@@ -129,7 +129,24 @@ const ended = (r, p = COMMANDER) => ({ route: 'hangar', state: online(p, { catal
 const earned = (r, step, p = COMMANDER, params = {}) => ({ route: 'hangar', over: { route: 'rewards', params: { id: r.id, step, ...params } }, state: online(p, { catalog: RESULT_CATALOG, results: [r] }), stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } }); // the hangar's units, as under it after a battle
 const AFTER_MARINE = player({ ...MARINE, rp: 904, rank: 4, parts: 602 });
 
+// Friends (#399). `at` 0: the page has just started.
+const friend = (id, name, rank, state = 'hangar', over = {}) => freeze({ id, name, rank, state, seen: 0, challenge: null, at: 0, ...over });
+const asks = (over = {}) => freeze({ state: 'ask', first: true, now: true, ago: 0, ...over });
+const FRIENDS = [friend('f1', 'Kestrel_77', 4, 'hangar', { challenge: asks() }), friend('f2', 'Harrier_5', 2), friend('f3', 'Osprey', 3, 'battle'), friend('f4', 'Wren_9', 1, 'away', { seen: 3 * 3600 + 60, challenge: asks({ state: 'waiting', first: false, now: false }) })];
+const HUNDREDS = Array.from({ length: 200 }, (_, i) => friend(`n${i}`, `Longest_name_${String(i).padStart(3, '0')}`, (i % 10) + 1, ['hangar', 'battle', 'away'][i % 3], { seen: i * 5000 }));
+const asked = (f, still = { now: 0, wall: new Date(2026, 11, 22, 20, 14).getTime() }) => ({ route: 'hangar', state: online(COMMANDER, { friends: [f] }), over: { route: 'challenge', params: { friend: f, still } }, stage: { show: 'heavy', parked: FULL_BAYS, look: ANCHOR } });
+
 export const STATES = {
+  J11a: { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }) },
+  'J11a-many': { route: 'friends', state: online(COMMANDER, { friends: HUNDREDS }) },
+  'J11a-offline': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS, conn: 'offline' }) },
+  J11b: { route: 'friends', state: online(COMMANDER, { friends: [] }) },
+  J11c: asked(FRIENDS[0]),
+  'J11c-ready': asked(friend('f5', 'Marten', 5, 'hangar', { challenge: asks({ first: false }) })),
+  'J11c-later': asked(friend('f6', 'Marten_Steenweg1', 10, 'away', { challenge: asks({ now: false }) })),
+  J11f: { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'remove', name: 'Kestrel_77' } } },
+  'J11f-link': { route: 'friends', state: online(COMMANDER, { friends: FRIENDS }), over: { route: 'friend_ask', params: { what: 'renew' } } },
+  'J03b-asked': { route: 'hangar', state: online(COMMANDER, { friends: [FRIENDS[0], friend('f7', 'Heron', 2, 'hangar', { challenge: asks() })] }) },
   J09a: ended(WIN),
   J09b: ended(LOSS),
   J09c: ended(DRAW),
