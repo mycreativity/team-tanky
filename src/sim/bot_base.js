@@ -14,8 +14,9 @@
 // cheapest one that makes a kind of its buying mix (#298, bot_macro.js mixOf), then the other. For the second extension, the
 // first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
 // all of that goes to units, and while there is no place for the building nothing is kept.
-// Where a Plant makes money (issue #366, RULES.structure.plant.income) it builds one for that from PLANT_AT on, before a second extension, and a new one
-// when it fell: from what it saves beside its units, and never with an enemy near its base.
+// Where a Plant makes money (issue #366, RULES.structure.plant.income) it builds one for that at once, before a second extension: then it has paid for itself
+// before the first fight. (Measured on valley_02 at 1K a second: at once wins 58 % against one at 0:45, which wins 48 % against none at all.) When it fell, a new one
+// from what it saves beside its units, and never with an enemy near its base.
 // A `plan` (issue #366, createBot) changes these rules on purpose, to measure what they are worth (tools/buildings.mjs); the game gives none:
 //   late     seconds its first extension is held back, its price kept
 //   first    the extension it begins with ('extWheeled' | 'extTracked')
@@ -35,7 +36,6 @@ import { mixOf } from './bot_macro.js';
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
 const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the tracked extension at the latest: before that, as soon as a first gun unit is bought
-export const PLANT_AT = 45; // seconds into the match from which it wants a Plant for its money
 const TURRETS_MAX = 2, RAID_GAP = 60; // gun turrets it builds by rule at most, one for each raid on its HQ or wheeled extension; hits closer together in seconds are one raid
 const DANGER_R = 50; // metres from an enemy gun seen lately within which it places nothing
 const DANGER_FOR = 8; // seconds such an enemy counts after it left sight
@@ -87,7 +87,7 @@ function wanted(match, side, now, state) {
   state.earning = false;
   if (first && !has(first)) return need(first);
   if (now >= plan.plant && capCount(match.structures, side, 'plant') < (plan.plants ?? 1)) return 'plant';
-  if (plan.plant === undefined && RULES.structure.plant.income > 0 && now >= PLANT_AT && !has('plant')) { state.earning = true; return 'plant'; }
+  if (plan.plant === undefined && RULES.structure.plant.income > 0 && !has('plant')) { state.earning = true; return 'plant'; }
   for (const b of rest) if (!has(b) && plan.second !== 'never') return later && finishedOf(match, side, first) ? need(b) : null;
   for (const b of EXTENSION_KINDS) if (!has(b) && makesAt(loadout, b) && !rest.includes(b) && b !== first) return now >= TANK_WORKS_AT ? need(b) : null; // nothing of the mix there: not before TANK_WORKS_AT
   if (power && power.made < power.used) return need('plant'); // buildings stand without power (a Plant fell): a new one
@@ -109,7 +109,8 @@ const firstOf = (match, side, mix) => (RULES.build.firstExtension > 0 ? mix.find
 function saved(match, side, kind, state, now, calm) {
   const { cost } = placeTerms(match, side, kind), first = firstOf(match, side, mixExtensions(match.loadouts?.[side] ?? null, state.plan.first));
   const second = RULES.build.nextExtensionCost > 0 && isExtension(kind) && kind !== first; // issue #366: dear, and it has one: units meanwhile
-  if (!second && !state.earning && (kind === first || kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret')) return cost; // the first maker of its mix: it cannot do without it
+  const again = state.earning && state.had.has('plant'); // a new Plant for its money: beside its units
+  if (!second && !again && (state.earning || kind === first || kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret')) return cost; // the first maker of its mix: it cannot do without it
   if (now >= state.plan[kind === 'gunTurret' ? 'turret' : kind]) return cost; // a plan asks for it now
   if (!calm) { state.since = Math.max(state.since, now - (state.kept / Math.max(1, incomeAt(now) * SAVE_SHARE))); return 0; } // units first; what was saved counts again after it
   return state.kept = Math.min(cost, Math.round((now - state.since) * incomeAt(now) * SAVE_SHARE));

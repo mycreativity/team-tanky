@@ -11,7 +11,6 @@ import { RULES } from '../src/sim/rules.js';
 import { plantGoal } from '../src/sim/bot_raid.js';
 import { REAL_HQ_POWER, giveBuilding, hqOf } from './helpers/hq.js';
 import { extensionSpot, isExtension } from '../src/sim/structures.js';
-import { PLANT_AT } from '../src/sim/bot_base.js';
 import { createTank } from '../src/sim/drive.js';
 
 RULES.power.hq = REAL_HQ_POWER;
@@ -96,13 +95,17 @@ test('with one that stands from 0:00 it buys units at once, and that one counts 
   });
 });
 
-test('where a Plant pays the computer builds one for its money from PLANT_AT on, units meanwhile, a new one when it fell; not with an enemy near its base', () => {
+test('where a Plant pays the computer builds one for its money at once, after its first extension, and units from the rest; a new one when it fell, not with an enemy near its base', () => {
   RULES.structure.plant.income = 1000;
   try {
     const list = opening(null, 150), at = when(list, 'plant');
-    assert.ok(at >= PLANT_AT && at < PLANT_AT + 45, `from ${PLANT_AT} s (${at})`);
-    assert.ok(list.filter(([k, t]) => !isExtension(k) && k !== 'plant' && t < at).length >= 3, 'units first');
+    assert.ok(when(list, 'extWheeled') < at && at < 15, `the next building after its first extension (${at})`); // one building in ten seconds (bot.js PLACE_RETRY)
+    assert.ok(list.filter(([k, t]) => !isExtension(k) && k !== 'plant' && t < 60).length >= 2, `units meanwhile (${JSON.stringify(list.filter(([, t]) => t < 60))})`);
     assert.equal(list.filter(([k]) => k === 'plant').length, 1, 'one is enough');
+    withBuild({ firstExtension: 3 }, () => {
+      const both = opening(null, 30);
+      assert.ok(when(both, 'plant') < 4 && both.filter(([k, t]) => k !== 'plant' && t < 10).length >= 2, `with both extensions there: the Plant and two units (${JSON.stringify(both.slice(0, 4))})`);
+    });
     const none = opening({ plant: 'never' }, 150);
     assert.equal(when(none, 'plant'), null);
     // A side with all it needs and money for a Plant: with a Jackal of the enemy before its HQ it buys none, without it does.
