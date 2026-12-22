@@ -93,8 +93,8 @@ const KEEP_ALIVE_MS = 95000; // HTTP keep-alive: longer than Traefik keeps idle 
 const defaultMonotonic = () => performance.now() / 1000;
 
 /**
- * GET /load.json (#269): how long a step of the battles takes, by the number of battles running in it, over the last minutes
- * (manager.load()), with the cap, SIM_DT and the budget of the battles in ms: half a step, the rest is for today's lobby, the sockets
+ * GET /load.json (#269): how long a step of the battles takes, by the number of battles in it (running, or in the seconds after their
+ * end, #355), over the last minutes (manager.load()), with the cap, SIM_DT and the budget of the battles in ms: half a step, the rest is for today's lobby, the sockets
  * and the garbage collector. Figures only: no names, ids or secrets. Without the journey `battles` is
  * null and so are the figures.
  */
