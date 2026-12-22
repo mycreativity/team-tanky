@@ -71,8 +71,8 @@ RIVER_FLOOR = 1.75  # metres: the bed's height (water shows below 0.3)
 RIVER_HALF = 7.6  # metres: half the bed's width in the village
 RIVER_BANK = 6.0  # a bank is this many times as long as it is high: the sun stands low in the north-east, and a north bank
 #                   steeper than about 1 in 3 gets no light of its own and looks burnt
-FORD_AT = 50.0  # metres west and east of the middle line x = 105: just out of reach of a Badger turret (45 m) or a Lynx (48 m) at the
-#                village's crossing, and where a bot's flanking strike goes (bot.js FLANK_OFF: 0.33 x 150 m)
+FORD_AT = 50.0  # metres west and east of the middle line x = 105: just out of reach of a Lynx (48 m) at the village's crossing, and
+#                where a bot's flanking strike goes (bot.js FLANK_OFF: 0.33 x 150 m)
 FORD_HALF, FORD_BANK = 11.0, 8.4  # half the bed's width and the banks' length over their height at a ford
 FORD_REACH = (11.0, 24.0)  # metres along the river: full ford inside the first, none beyond the second
 MOUTH = (15.0, 1.5, 3.4)  # the bed's ends at the rim: metres over which it rises and narrows, metres it rises, half its width
