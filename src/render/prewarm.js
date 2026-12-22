@@ -79,7 +79,7 @@ const ALONE = 31; // the layer on which nothing stands but what drawOnce draws
 /** Draws `roots` and nothing else into `target`, under the scene's lights, with all of it behind the camera (header). */
 function drawOnce(renderer, scene, camera, target, roots) {
   const undo = [], set = (o, key, value) => { const was = o[key]; undo.push(() => { o[key] = was; }); o[key] = value; };
-  const eye = camera.clone(false);
+  const eye = camera.clone();
   eye.layers.set(ALONE);
   eye.position.set(0, 1e5, 0);
   eye.rotation.set(Math.PI / 2, 0, 0); // it looks up
