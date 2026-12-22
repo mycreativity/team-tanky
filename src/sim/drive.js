@@ -241,9 +241,12 @@ export function snapOrder(nav, region, x, z, snap = SNAP, regions = nav.region) 
   return { ok: true, x: p.x, z: p.z };
 }
 
-/** Where a tank plans from: where it stands, or the nearest drivable point within SNAP when that cell is blocked; null without one. */
+/** Where `tank` begins an order: where it stands, or, while it still drives out of its building (build.js), the end of its lane (#362). */
+export const standOf = (tank) => (tank.exit && !tank.exit.arrived ? tank.exit.to : tank);
+
+/** Where a tank plans from: where it stands (standOf), or the nearest drivable point within SNAP when that cell is blocked; null without one. */
 export function planStart(nav, tank) {
-  const here = { x: tank.x, z: tank.z };
+  const at = standOf(tank), here = { x: at.x, z: at.z };
   return speedAt(nav, here.x, here.z) > 0 ? here : nearestDrivable(nav, here.x, here.z, SNAP);
 }
 
@@ -256,18 +259,18 @@ export function planStart(nav, tank) {
 export function planRoute(nav, tank, x, z) {
   if (KINDS[tank.kind]?.air) return { ok: false, reason: 'blocked' }; // a flying unit (issue #265) never drives: air.js orderFly
   // The tank plans from where it stands; only if that cell is blocked, from the nearest drivable point.
-  const start = planStart(nav, tank);
+  const start = planStart(nav, tank), at = standOf(tank);
   const regions = regionsOf(nav, tank);
   const region = start ? regionAt(nav, start.x, start.z, regions) : 0;
   const p = snapOrder(nav, region, x, z, SNAP, regions);
   if (!p.ok) return { ok: false, reason: p.reason };
   const dest = { x: p.x, z: p.z };
-  if (tank.speed === 0 && !tank.path && Math.hypot(dest.x - tank.x, dest.z - tank.z) <= SAME_SPOT) {
+  if (tank.speed === 0 && !tank.path && Math.hypot(dest.x - at.x, dest.z - at.z) <= SAME_SPOT) {
     return { ok: true, dest };
   }
   const route = findNavPath(nav, start, dest, routeProfile(tank.kind));
   if (!route) return { ok: false, reason: 'unreachable' };
-  setPath(nav, tank, route, start.x === tank.x && start.z === tank.z);
+  setPath(nav, tank, route, start.x === at.x && start.z === at.z);
   tank.dest = { x: dest.x, z: dest.z };
   tank.held = 0;
   return { ok: true, dest };
@@ -546,12 +549,14 @@ export function stopSoon(nav, tank) {
  * it) an order to the nearest drivable cell centre within SNAP metres, so it drives out by
  * the stranded rules (the exit no body covers, at a crawl) and stops there. Nothing happens
  * to a tank with a route (stepDrive's stranded rules already apply) or on drivable ground, or
- * without drivable ground near.
+ * without drivable ground near. One that drives out of its own hall is asked about the end of its lane (standOf, #362): it stood in the hall,
+ * so before, a building placed at that moment sent it back to the hall's wall as soon as it was out.
  */
 export function leaveBlocked(nav, tank) {
   if (KINDS[tank.kind]?.air) return; // it flies over blocked ground and lands on its pad (issue #265)
-  if (tank.path || speedAt(nav, tank.x, tank.z) > 0) return;
-  const p = nearestDrivable(nav, tank.x, tank.z, SNAP);
+  const at = standOf(tank);
+  if (tank.path || speedAt(nav, at.x, at.z) > 0) return;
+  const p = nearestDrivable(nav, at.x, at.z, SNAP);
   if (!p) return;
   tank.dest = { x: p.x, z: p.z };
   tank.path = [{ x: p.x, z: p.z }];

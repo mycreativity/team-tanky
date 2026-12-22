@@ -223,7 +223,7 @@ export function orderAttack(match, side, ids, targetId) {
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
-    if (t && t.side === side && hasGun(t.kind) && !(t.exit && !t.exit.arrived) && !tanks.includes(t) && mayAim(t.kind, target)) tanks.push(t); // issue #265: a mortar or a Scorpion takes no order on a flying one // a unit driving out takes no order
+    if (t && t.side === side && hasGun(t.kind) && !tanks.includes(t) && mayAim(t.kind, target)) tanks.push(t); // issue #265: a mortar or a Scorpion takes no order on a flying one; one that drives out of its building goes for it once out (#362)
   }
   if (!tanks.length) return invalid;
   attackAngles(target, tanks);
