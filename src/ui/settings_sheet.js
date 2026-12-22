@@ -134,7 +134,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   quality.append(choices);
   rows.append(quality);
   toggle('Show frame rate', 'showFps');
-  toggle('Unit symbols when zoomed out', 'unitSymbols'); // #260: a small shape over each unit that tells its type; off by default
+  toggle('Unit symbols when zoomed out', 'unitSymbols'); // #260: a small shape over each unit that tells its type; on by default since #364
 
   if (!isApp() && fullscreenSupported(document)) {
     const row = el('button', 'sheet-row sheet-switch');

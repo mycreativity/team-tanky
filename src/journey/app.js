@@ -18,6 +18,7 @@ import { rankInfo } from './data/ranks.js';
 import { createActions } from './actions.js';
 import { createRouter } from './router.js';
 import { createView } from './view.js';
+import { pageHistory } from '../platform/page_history.js';
 import { createHost } from './host.js';
 import { SCREENS } from './screens/index.js';
 import { createResultFlow } from './screens/result/flow.js';
@@ -188,7 +189,7 @@ async function boot() {
   }
   let lastRoute; // #332: the last screen sent
   const router = createRouter({
-    history, onPop: (fn) => addEventListener('popstate', (e) => fn(e.state)), view: createView({ root, store, stage }),
+    history: pageHistory(), view: createView({ root, store, stage }),
     async load(route) {
       if (!SCREENS[route]) throw new Error(`no screen ${route} yet`);
       const { default: module } = await SCREENS[route]();

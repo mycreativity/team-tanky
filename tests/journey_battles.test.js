@@ -720,6 +720,16 @@ test('those seconds go by the rules of their battle, and the battles that run ke
 
 // --- the cap ---
 
+test('no cap unless one is given (#367): every player gets a battle at once and nobody stands in line', async (t) => {
+  const env = await setup(t, { cap: undefined, others: () => 1 });
+  const all = await env.joinAll(NAMES);
+  for (const c of all) await env.search(c, 'computer');
+  await env.pass(0.3);
+  assert.equal(env.m.battles.length, NAMES.length);
+  for (const c of all) { assert.equal(count(c, 'found'), 1, c.name); assert.ok(!c.got.some((m) => m.state === 'busy'), c.name); }
+  assert.equal(env.m.load().cap, null, 'JSON has no Infinity');
+});
+
 test('all battlefields are busy: a line, first in first out, today\'s lobby counts too', async (t) => {
   let others = 1;
   const env = await setup(t, { cap: 2, others: () => others });

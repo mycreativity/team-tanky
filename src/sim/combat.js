@@ -162,7 +162,7 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, accuracyFalloffOf, accuracyOf, damageFactor, damageReloadOf, dodgeOf, hurtShare, moveFireOf, revealTimeOf, salvoGapOf, salvoOf, sizeOf, splashFriendlyOf, stealthOfUnit, topSpeedOf } from './rules.js';
-import { KINDS, armourOf, isAmbush, hasArcRamp, hasDrones, isAntiAir, isBeam, isIndirect, isManual, weaponOf } from './kinds.js';
+import { KINDS, armourOf, holdsPlace, isAmbush, hasArcRamp, hasDrones, isAntiAir, isBeam, isIndirect, isManual, weaponOf } from './kinds.js';
 import { airDefenceBusy, landIntercept, stepAirDefences } from './airdefence.js';
 import { AUTO_ARMOUR, ambushBusy, ambushReady, arm, cutWire } from './atgm.js';
 import { baseAimPoint, canSee, canSeeBase, muzzleSpot } from './sight.js';
@@ -223,7 +223,7 @@ export function orderAttack(match, side, ids, targetId) {
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
-    if (t && t.side === side && hasGun(t.kind) && !(t.exit && !t.exit.arrived) && !tanks.includes(t) && mayAim(t.kind, target)) tanks.push(t); // issue #265: a mortar or a Scorpion takes no order on a flying one // a unit driving out takes no order
+    if (t && t.side === side && hasGun(t.kind) && !tanks.includes(t) && mayAim(t.kind, target)) tanks.push(t); // issue #265: a mortar or a Scorpion takes no order on a flying one; one that drives out of its building goes for it once out (#362)
   }
   if (!tanks.length) return invalid;
   attackAngles(target, tanks);
@@ -529,7 +529,7 @@ export function stepCombat(match) {
       }
     } else if (aim && t.pick && !isBuildingId(aim.id) && aim.id !== t.pick.id) { t.pick = null; stopSoon(match.nav, t); } // a unit in range takes priority over a chase
     // Idle and nothing in range: pick the nearest enemy the side sees within the leash (units before buildings, not one given up lately); steerAttacks drives, and brings it back.
-    if (!aim && t.target === null && !t.pick && !t.path && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0 && !isAir(t.kind) && !ambush) { // a flying unit chases nothing by itself, a Viper keeps its ambush
+    if (!aim && t.target === null && !t.pick && !t.path && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0 && !isAir(t.kind) && !ambush && !holdsPlace(t.kind)) { // a flying unit chases nothing by itself, a Viper keeps its ambush, a Heron its place
       const reach = rule.range + RULES.chaseLeash;
       let pick = null, pd = Infinity;
       const n = grid.query(t.x, t.z, reach + GRID_SLACK); // the live tanks that may be within the leash

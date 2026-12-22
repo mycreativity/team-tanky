@@ -201,6 +201,11 @@ test('two players: first start, name, look, loadout, search, battle, result, rew
 
   // the game is closed and opened again on the same device: the hangar, with everything kept and no result again
   const kept = pages[0].store.get().player;
+  for (let i = 0; ; i++) { // first the server has stored that it was seen: a welcome before that rightly brings the result again
+    if ((await db.query('SELECT 1 FROM results WHERE player = $1 AND battle = $2 AND seen IS NOT NULL', [kept.id, battle])).length) break;
+    assert.ok(i < 500, 'the server stores that the result was seen');
+    await new Promise((r) => setTimeout(r, 20));
+  }
   pages[0].close();
   const again = pages[0] = page(server.port, pages[0].storage);
   assert.equal(await firstRoute(again), 'hangar', 'a player kept on the device opens in the hangar');
