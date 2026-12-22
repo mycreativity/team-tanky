@@ -79,16 +79,17 @@ const run = async (expression) => {
 };
 const stop = async (code) => { ws.close(); chrome.kill(); server.close(); server.closeAllConnections(); await Promise.race([gone, sleep(3000)]); fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); process.exit(code); };
 
-// Before the page's own scripts: a clock, timers, animation frames and random numbers that __film.step() moves. They are the browser's own until __film.on().
+// Before the page's own scripts: a clock, timers, animation frames and random numbers that __film.step() moves. They are the browser's own until __film.on(), which
+// waits for the frame the page had already asked of the browser: on a busy computer that one came in the middle of the film, with another clock's time, and the scene jumped.
 const CLOCK = `(() => {
   const now = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window), st = window.setTimeout.bind(window), ct = window.clearTimeout.bind(window);
   let t = null, frames = [], timers = [], id = 1e6, seed = 7;
   performance.now = () => (t === null ? now() : t);
-  window.requestAnimationFrame = (f) => { if (t === null) return raf(f); frames.push(f); return ++id; };
+  window.requestAnimationFrame = (f) => { if (t === null) return raf((at) => { if (t === null) f(at); else frames.push(f); }); frames.push(f); return ++id; };
   window.setTimeout = (f, ms = 0, ...rest) => { if (t === null) return st(f, ms, ...rest); timers.push([++id, t + Number(ms || 0), () => f(...rest)]); return id; };
   window.clearTimeout = (i) => { timers = timers.filter((x) => x[0] !== i); ct(i); };
   window.__film = {
-    on() { t = now(); Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; },
+    on() { t = now(); Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; return new Promise((ok) => { raf(() => ok()); }); },
     step(ms) { t += ms; const due = timers.filter((x) => x[1] <= t); timers = timers.filter((x) => x[1] > t); for (const x of due) x[2](); const f = frames; frames = []; for (const draw of f) draw(t); },
   };
 })()`;

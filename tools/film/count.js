@@ -33,9 +33,10 @@ export async function count() {
         by[KINDS[look[i * 4 + 2]]] = (by[KINDS[look[i * 4 + 2]]] ?? 0) + paint(sx - half, sx + half, sy - half, sy + half);
       }
     } else if (o.name === 'explosions') { // the films and their waves (render/blast_film_view.js)
-      const { aAt, aLook, aBox, aMore } = o.geometry.attributes;
+      const { aAt, aLook, aBox, aMore } = o.geometry.attributes, mirrors = o.material.vertexShader.includes('mirrored: '); // before #359 a mirrored picture was not drawn
       for (let i = 0; i < o.geometry.instanceCount; i++) {
         const [x, y, z, age] = aAt.array.subarray(i * 4, i * 4 + 4), d = depth(x, y, z), px = aLook.array[i * 4] * P[5] * H / 2 / d, tall = age < 0 ? PITCH : aMore.array[i * aMore.itemSize + 1];
+        if (age >= 0 && aLook.array[i * 4 + 2] < 0 && !mirrors) continue;
         const [l, t, r, b] = aBox.array.subarray(i * 4, i * 4 + 4), sx = screenX(x, y, z, d), sy = screenY(x, y, z, d);
         const part = paint(sx + (l - 0.5) * px, sx + (r - 0.5) * px, sy + (t - 0.5) * px * tall, sy + (b - 0.5) * px * tall), what = age < 0 ? 'film: rings of dust' : 'film: fire and smoke';
         film += part; by[what] = (by[what] ?? 0) + part;
