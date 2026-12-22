@@ -153,6 +153,7 @@ export function canSwitchNow(lobbyState) {
 const readyOf = new WeakMap();
 const checking = new WeakMap();
 const nextSet = new WeakMap();
+const switching = new WeakMap();
 
 function ensureReady(LiveUpdate, g) {
   if (!readyOf.has(LiveUpdate)) {
@@ -271,13 +272,19 @@ function takeSkip(g) {
   } catch { return false; }
 }
 
-async function switchTo(LiveUpdate, closeSocket, g, bundleId) {
-  try { closeSocket(); } catch { /* already closed */ }
-  if (isIOSApp(g)) {
-    store(g, `try:${bundleId}`);
-    await releasePage(g);
+/** One switch at a time: at a start against a server on another protocol, startLiveUpdates and appReload both ask for it. */
+function switchTo(LiveUpdate, closeSocket, g, bundleId) {
+  if (!switching.has(LiveUpdate)) {
+    switching.set(LiveUpdate, (async () => {
+      try { closeSocket(); } catch { /* already closed */ }
+      if (isIOSApp(g)) {
+        store(g, `try:${bundleId}`);
+        await releasePage(g);
+      }
+      await LiveUpdate.reload();
+    })().catch((err) => { switching.delete(LiveUpdate); throw err; }));
   }
-  await LiveUpdate.reload();
+  return switching.get(LiveUpdate);
 }
 
 /**

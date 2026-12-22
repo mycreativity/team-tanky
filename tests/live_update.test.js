@@ -502,6 +502,13 @@ test('iOS: a redeploy still switches to the bundle the start-up check found duri
   assert.deepEqual(g.reloads, []);
 });
 
+test('iOS: the start-up check and a protocol mismatch at the same time reload once', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const g = fakeApp(LiveUpdate, { platform: 'ios', latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } });
+  await Promise.all([startLiveUpdates({ g }), appReload({ g, outdated: true })]);
+  assert.equal(LiveUpdate.names().filter((n) => n === 'reload').length, 1);
+});
+
 test('Android (getPlatform android): startLiveUpdates and appReload still switch in-process', async () => {
   const L1 = fakeLiveUpdate({ current: 'a'.repeat(16) });
   const notices = [];
