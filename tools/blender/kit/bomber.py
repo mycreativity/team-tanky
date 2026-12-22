@@ -87,7 +87,8 @@ TONES = {
     # the hub model's own: its wheels, rubber pads, bolts, hoses, the rusty exhausts, the beacon
     "tyre": wheel_tone(hexc("#34322f"), 0.45), "tread": wheel_tone(hexc("#3b3935"), 0.55, 0.7), "rim": wheel_tone(hexc("#7b7f66"), 0.3, 0.6), "nut": wheel_tone(hexc("#a3a495"), 0.2, 0.75),
     "hole": wheel_tone(hexc("#1a1a18"), 0.0), "pad": metal(hexc("#2a2927"), 0.8), "galv": metal(hexc("#7f827f"), 0.8), "hose": metal(hexc("#1c1c1b"), 0.8),
-    "rust": metal(hexc("#453a32"), 0.75), "side": paint(tone=mul3(tanks.NEUTRAL, 0.84), grime=0.18, ao_lo=0.88), "amber": glow(hexc("#b46a1e")),
+    "rust": metal(hexc("#453a32"), 0.75), "side": paint(tone=mul3(tanks.NEUTRAL, 0.82), grime=0.0, ao_lo=1.0),  # "side" is one even tone: a shade per corner runs in stripes over the long sides
+    "amber": glow(hexc("#b46a1e")),
     "blade": metal(hexc("#1f2122"), 0.9),
 }
 
@@ -255,7 +256,7 @@ def _marks(p, n, part, texel):
     return NONE_G
 
 
-HUB_G = {LINE_G: 66, BOLT_G: 74}  # the hub model's thin seams and screws a step deeper: on dark camouflage the match's tones hardly show
+HUB_G = {LINE_G: 48, BOLT_G: 56}  # the hub model's thin seams and screws a step deeper: on dark camouflage the match's tones hardly show
 
 
 def _any_marks(p, n, part, texel):
@@ -300,7 +301,7 @@ def build(lod):
     kit.finalize([out["hull"]], 0.0, 1.2)
     for node in ("rail", "drone", "ram_cylinder", "ram_rod"):
         kit.finalize([out[node]], None, 0.5)
-    if lod > 1:  # the body has fewer sides here: the edges between them are no real edges, so no chipped paint on them (near has none either)
+    if lod != 1:  # the edges between the body's sides and rings are no real edges, so no chipped paint on them (near has none either)
         g = out["drone"]
         for i, f in enumerate(g.f):
             if g.nmode[i] != "plate" and max(abs(g.v[k].y) for k in f) < 0.6:
@@ -550,7 +551,7 @@ def main():
     else:
         bake(levels(), mf.mask_png(mf.UNITS, ID, 1), paint_mask.SIZE)
     if 0 in lods:
-        paint_mask.WEAR[KIND] = (0.022, 0.6)  # seen close by: thin worn edges, not patches
+        paint_mask.WEAR[KIND] = (0.032, 0.75)  # seen close by: thin worn edges, not patches
         bake([0], mf.mask_png(mf.UNITS, ID, 0), tanks.HUB_MASK_SIZE)
     for n in lods:
         objs = objects(n)

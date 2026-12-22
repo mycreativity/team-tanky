@@ -16,17 +16,18 @@ p0_tip_l = _tip | mirror(y) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
 p0_elevon_r = _elevon | mat("p0_drone", color=(0.40, 0.43, 0.32))
 p0_elevon_l = _elevon | mirror(y) | mat("p0_drone", color=(0.40, 0.43, 0.32))
 # the elevons' push rods under a small fairing on the wing
-p5_horns = [box(0.3, 0.035, 0.035, at=(x, s * y, 0.085)) for (x, y, s) in [(-1.93, 1.2, 1), (-1.93, 1.2, -1), (-2.22, 2.4, 1), (-2.22, 2.4, -1)]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
+p5_horns = [box(0.3, 0.035, 0.035, at=(x, s * y, 0.066)) for (x, y, s) in [(-1.93, 1.2, 1), (-1.93, 1.2, -1), (-2.22, 2.4, 1), (-2.22, 2.4, -1)]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
 # the fins: a thin lens in section; the player's colour on their tips
 def lens(a, b, t) = [(a, 0), (a - 0.15 * (a - b), t), (a - 0.5 * (a - b), t), (b, 0.008), (b, -0.008), (a - 0.5 * (a - b), -t), (a - 0.15 * (a - b), -t)]
 p0_fins = [loft([(-0.14, lens(-1.85, -2.95, 0.05)), (0.66, lens(-2.4, -3.03, 0.04))]) | move(0, s * 3.26, 0) for s in [1, -1]] | mat("p0_drone2", color=(0.33, 0.37, 0.27))
 p6_fin_tips = [loft([(0.66, lens(-2.4, -3.03, 0.043)), (0.9, lens(-2.55, -3.048, 0.034)), (0.95, lens(-2.62, -3.05, 0.02))]) | move(0, s * 3.26, 0) for s in [1, -1]] | mat("p6_accent", color=(0.31, 0.72, 0.96))
 # the engine's cowl: a rounded hump, its intake a dark mouth in a lip with two bars
-def hump(w, z0, z1) = [(-w, z0), (w, z0), (w, z0 + 0.55 * (z1 - z0)), (0.86 * w, z0 + 0.82 * (z1 - z0)), (0.5 * w, z1), (-0.5 * w, z1), (-0.86 * w, z0 + 0.82 * (z1 - z0)), (-w, z0 + 0.55 * (z1 - z0))]
-p0_cowl = loft([(-2.56, hump(0.1, 0.15, 0.32)), (-2.4, hump(0.16, 0.18, 0.42)), (-2.1, hump(0.21, 0.2, 0.55)), (-1.75, hump(0.235, 0.2, 0.62)), (-1.36, hump(0.225, 0.2, 0.645)), (-1.3, hump(0.205, 0.2, 0.63))]) | rot(90, 0, 90) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
+def hump(w, z0, z1) = [(-w, z0), (w, z0)] + [(w * cos(k * pi / 10), z0 + (0.45 + 0.55 * sin(k * pi / 10)) * (z1 - z0)) for k in range(11)]
+p0_cowl = loft([(-2.56, hump(0.1, 0.15, 0.32)), (-2.4, hump(0.16, 0.18, 0.42)), (-2.25, hump(0.188, 0.19, 0.49)), (-2.1, hump(0.21, 0.2, 0.55)), (-1.93, hump(0.226, 0.2, 0.592)), (-1.75, hump(0.235, 0.2, 0.62)), (-1.36, hump(0.225, 0.2, 0.645)), (-1.3, hump(0.205, 0.2, 0.63))]) | rot(90, 0, 90) | smooth(50) | mat("p0_drone2", color=(0.33, 0.37, 0.27))
 p5_intake = loft([(-1.31, hump(0.17, 0.46, 0.6)), (-1.285, hump(0.17, 0.46, 0.6))]) | rot(90, 0, 90) | mat("p5_dark", color=(0.10, 0.11, 0.11))
 p5_intake_bars = [box(0.02, 0.016, 0.15, at=(-1.275, y, 0.53)) for y in [-0.06, 0.06]] | mat("p5_steel2", color=(0.28, 0.29, 0.30))
 p5_exhausts = [tube([(-2.0, s * 0.2, 0.36), (-2.12, s * 0.265, 0.37), (-2.45, s * 0.275, 0.37), (-2.56, s * 0.29, 0.39)], r=0.05, segs=10) for s in [1, -1]] | smooth(50) | mat("p5_rust", color=(0.36, 0.27, 0.21))
+p5_exhaust_mouths = [cyl(0.037, 0.012, segs=10, axis=x, at=(-2.561, s * 0.29, 0.39)) for s in [1, -1]] | mat("p5_dark", color=(0.10, 0.11, 0.11))
 # on the back: a hatch with its grip, a fuel cap, a blade aerial; in the nose a small window
 p0_hatch = loft([(0.48, [(0.95, -0.17), (1.65, -0.17), (1.65, 0.17), (0.95, 0.17)]), (0.522, [(0.97, -0.13), (1.6, -0.13), (1.6, 0.13), (0.97, 0.13)])]) | mat("p0_drone", color=(0.40, 0.43, 0.32))
 p5_cap = cyl(0.06, 0.03, segs=12, at=(0.35, 0, 0.512)) | mat("p5_steel2", color=(0.28, 0.29, 0.30))
