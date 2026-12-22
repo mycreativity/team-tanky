@@ -10,7 +10,9 @@ import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { RULES } from '../src/sim/rules.js';
 import { plantGoal } from '../src/sim/bot_raid.js';
 import { REAL_HQ_POWER, giveBuilding, hqOf } from './helpers/hq.js';
-import { isExtension } from '../src/sim/structures.js';
+import { extensionSpot, isExtension } from '../src/sim/structures.js';
+import { PLANT_AT } from '../src/sim/bot_base.js';
+import { createTank } from '../src/sim/drive.js';
 
 RULES.power.hq = REAL_HQ_POWER;
 const level = await loadLevelFromDisk(new URL('..', import.meta.url).pathname, 'valley_02');
@@ -19,7 +21,7 @@ const level = await loadLevelFromDisk(new URL('..', import.meta.url).pathname, '
 function opening(plan, seconds, loadouts = null) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3, loadouts }), d = createBotDriver(createBot(0, { seed: 3, plan })), out = [];
   drainEvents(m); // what stands from 0:00 was not bought
-  while (m.time < seconds) {
+  while (m.time < seconds && !m.result) {
     d.step(m); stepMatch(m);
     for (const e of drainEvents(m)) if (e.side === 0 && (e.type === 'placed' || e.type === 'queued') && e.kind !== 'hq') out.push([e.kind, m.time]);
   }
@@ -48,6 +50,7 @@ test('plant and turret: from a match second on whether anything asks for one or 
   assert.equal(when(opening(null, 100), 'plant'), null, 'without a plan none while nothing needs it');
   const early = when(opening({ plant: 30 }, 80), 'plant');
   assert.ok(early >= 30 && early <= 30 + RULES.structure.plant.cost / RULES.income, `a Plant from 0:30, as soon as its price is there (${early})`);
+  assert.equal(opening({ plant: 1, plants: 2 }, 80).filter(([k]) => k === 'plant').length, 2);
   const both = opening({ turret: 40 }, 100);
   assert.ok(when(both, 'gunTurret') > when(both, 'plant') && when(both, 'plant') >= 40, 'a Badger, and before it the Plant it needs');
   const none = opening({ turret: 40, plant: 'never' }, 100);
@@ -61,19 +64,26 @@ function withBuild(values, fn) {
   try { return fn(); } finally { Object.assign(RULES.build, was); }
 }
 
-test('second: the other extension from a match second on, or never', () => {
+test('second: the other extension from a match second on, or never (the rest of the base as ever)', () => {
   const list = opening({ second: 40 }, 80);
   assert.ok(when(list, 'extTracked') >= 40, JSON.stringify(list));
-  assert.equal(when(opening({ second: 'never' }, 120), 'extTracked'), null);
+  const one = opening({ second: 'never', turret: 40 }, 120);
+  assert.ok(when(one, 'extTracked') === null && when(one, 'gunTurret') > 40, JSON.stringify(one));
 });
 
-test('with a free first extension the computer takes it at once, spends its money on units and saves for the dear second one meanwhile', () => {
+test('with a free first extension the computer takes it at once and spends its money on units; a dear second one only from 3:00 on', () => {
   withBuild({ firstExtension: 1, nextExtensionCost: 200000 }, () => {
-    const list = opening(null, 150), second = when(list, 'extTracked');
+    const list = opening(null, 170);
     assert.ok(when(list, 'extWheeled') < 4);
-    assert.ok(second > 40 && second < 120, `the second later than today (${second})`);
-    assert.ok(list.filter(([k, at]) => !isExtension(k) && at < second).length >= 3, 'units before it');
+    assert.equal(when(list, 'extTracked'), null, 'not before the first fight');
+    assert.ok(list.filter(([k]) => !isExtension(k)).length >= 6, 'units instead');
+    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3 }), p = extensionSpot(hqOf(m, 0), 'extWheeled'), d = createBotDriver(createBot(0, { seed: 3 }));
+    giveBuilding(m, 0, 'extWheeled', p.x, p.z, p.dir);
+    m.time = 181; m.money = [200000, 0];
+    while (m.time < 186) { d.step(m); stepMatch(m); }
+    assert.ok(m.structures.some((s) => s.side === 0 && s.kind === 'extTracked'), 'from 3:00 on');
   });
+  withBuild({ firstExtension: 1 }, () => assert.ok(when(opening(null, 60), 'extTracked') < 30, 'at its own price as today'));
 });
 
 test('with one that stands from 0:00 it buys units at once, and that one counts as its first, the tracked one too', () => {
@@ -84,6 +94,28 @@ test('with one that stands from 0:00 it buys units at once, and that one counts 
       assert.equal(when(list, given), null, 'it does not buy what it has');
     }
   });
+});
+
+test('where a Plant pays the computer builds one for its money from PLANT_AT on, units meanwhile, a new one when it fell; not with an enemy near its base', () => {
+  RULES.structure.plant.income = 1000;
+  try {
+    const list = opening(null, 150), at = when(list, 'plant');
+    assert.ok(at >= PLANT_AT && at < PLANT_AT + 45, `from ${PLANT_AT} s (${at})`);
+    assert.ok(list.filter(([k, t]) => !isExtension(k) && k !== 'plant' && t < at).length >= 3, 'units first');
+    assert.equal(list.filter(([k]) => k === 'plant').length, 1, 'one is enough');
+    const none = opening({ plant: 'never' }, 150);
+    assert.equal(when(none, 'plant'), null);
+    // A side with all it needs and money for a Plant: with a Jackal of the enemy before its HQ it buys none, without it does.
+    for (const [raider, wants] of [[false, true], [true, false]]) {
+      const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 3 }), hq = hqOf(m, 0), d = createBotDriver(createBot(0, { seed: 3 }));
+      for (const kind of ['extWheeled', 'extTracked']) { const p = extensionSpot(hq, kind); giveBuilding(m, 0, kind, p.x, p.z, p.dir); }
+      m.time = 100; m.money = [RULES.structure.plant.cost, 0];
+      if (raider) { const c = Math.cos(hq.heading), s = Math.sin(hq.heading); m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: hq.x + c * 30, z: hq.z + s * 30, heading: 0 })); }
+      let placed = false;
+      while (m.time < 104) { d.step(m); stepMatch(m); placed ||= drainEvents(m).some((e) => e.type === 'placed' && e.kind === 'plant'); }
+      assert.equal(placed, wants, raider ? 'under attack' : 'calm');
+    }
+  } finally { RULES.structure.plant.income = 0; }
 });
 
 test('a strike takes a Plant that makes money first only when a plan says so; one that feeds a turret as before', () => {

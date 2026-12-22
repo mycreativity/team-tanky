@@ -14,11 +14,14 @@
 // cheapest one that makes a kind of its buying mix (#298, bot_macro.js mixOf), then the other. For the second extension, the
 // first Plant and the turrets it grows with the time since they are wanted, SAVE_SHARE of the income: units keep coming meanwhile. With an enemy near its base
 // all of that goes to units, and while there is no place for the building nothing is kept.
+// Where a Plant makes money (issue #366, RULES.structure.plant.income) it builds one for that from PLANT_AT on, before a second extension, and a new one
+// when it fell: from what it saves beside its units, and never with an enemy near its base.
 // A `plan` (issue #366, createBot) changes these rules on purpose, to measure what they are worth (tools/buildings.mjs); the game gives none:
 //   late     seconds its first extension is held back, its price kept
 //   first    the extension it begins with ('extWheeled' | 'extTracked')
 //   second   the match second from which it wants the other one, or 'never'
-//   plant    the match second from which it wants one Plant whether power is short or not, or 'never' (then nothing that needs one either)
+//   plant    the match second from which it wants a Plant whether power is short or not, or 'never' (then nothing that needs one either)
+//   plants   how many of them (1)
 //   turret   the match second from which it wants one gun turret, raided or not, or 'never'
 //   raid     1: its strikes take a seen enemy Plant that makes money first (bot_raid.js)
 
@@ -32,12 +35,13 @@ import { mixOf } from './bot_macro.js';
 
 export const SAVE_SHARE = 0.75; // share of the income kept back for the next building while nothing is wrong
 const TANK_WORKS_AT = 180; // seconds into the match from which it saves for the tracked extension at the latest: before that, as soon as a first gun unit is bought
+export const PLANT_AT = 45; // seconds into the match from which it wants a Plant for its money
 const TURRETS_MAX = 2, RAID_GAP = 60; // gun turrets it builds by rule at most, one for each raid on its HQ or wheeled extension; hits closer together in seconds are one raid
 const DANGER_R = 50; // metres from an enemy gun seen lately within which it places nothing
 const DANGER_FOR = 8; // seconds such an enemy counts after it left sight
 
-/** The state of the rules for one match: since when a building is wanted, which kinds it has had, whether it ever had a gun unit (a Hare only scouts); `plan`: see the header. */
-export const createBase = (plan = null) => ({ plan: plan ?? {}, from: null, wanted: null, since: 0, had: new Set(), armed: false, raids: 0, raidAt: -Infinity, kept: 0 });
+/** The state of the rules for one match: since when a building is wanted, which kinds it has had, whether it ever had a gun unit (a Hare only scouts), whether what it wants is a Plant for its money (`earning`); `plan`: see the header. */
+export const createBase = (plan = null) => ({ plan: plan ?? {}, from: null, earning: false, wanted: null, since: 0, had: new Set(), armed: false, raids: 0, raidAt: -Infinity, kept: 0 });
 
 /** Whether an enemy gun of `known` ([{kind, x, z, at}], bot.js) was seen within DANGER_R metres of `p` in the last DANGER_FOR seconds. */
 export const danger = (known, p, now) => known.some((e) => RULES[e.kind].range > 0 && now - e.at <= DANGER_FOR && Math.hypot(e.x - p.x, e.z - p.z) <= DANGER_R);
@@ -56,7 +60,7 @@ export function baseRules(match, side, { now, state, placing, calm, hurtAt, canT
   const kind = wanted(match, side, now, state);
   if (kind !== state.wanted) { state.wanted = kind; state.since = now; state.kept = 0; }
   const reserve = kind && !siteless(kind) ? saved(match, side, kind, state, now, calm) : 0;
-  if (placing || held(match, side, kind, state, now)) return { order: null, reserve };
+  if (placing || held(match, side, kind, state, now) || (state.earning && !calm)) return { order: null, reserve };
   if (kind && canTry && money >= placeTerms(match, side, kind).cost) {
     const o = site(kind);
     return { order: o && { ...o, why: 'build' }, reserve: o ? reserve : 0, tried: kind };
@@ -77,10 +81,14 @@ function wanted(match, side, now, state) {
   const power = powerOf(match.structures.filter((s) => s.side === side), { promised: true }).nets[0], short = !power || power.made - power.used < RULES.power.use; // a rising Plant counts
   const need = (kind) => (!short ? kind : plan.plant === 'never' ? null : 'plant'); // issue #298: a Plant only when the next building needs power the side has not got
   const mix = mixExtensions(loadout, plan.first), first = firstOf(match, side, mix), rest = mix.filter((b) => b !== first);
-  const later = plan.second !== undefined ? now >= plan.second : RULES.build.otherAfter > 0 ? now > RULES.build.otherAfter : state.armed || now >= TANK_WORKS_AT; // issue #366: one that comes by itself is not bought
+  // Issue #366: one that comes by itself is not bought; a dear one (nextExtensionCost) waits for TANK_WORKS_AT: before the first fight it costs the match.
+  const { otherAfter, nextExtensionCost } = RULES.build, bold = state.armed && !(nextExtensionCost > 0);
+  const later = plan.second !== undefined ? now >= plan.second : otherAfter > 0 ? now > otherAfter : bold || now >= TANK_WORKS_AT;
+  state.earning = false;
   if (first && !has(first)) return need(first);
-  if (now >= plan.plant && !has('plant')) return 'plant';
-  for (const b of rest) if (!has(b)) return later && finishedOf(match, side, first) ? need(b) : null;
+  if (now >= plan.plant && capCount(match.structures, side, 'plant') < (plan.plants ?? 1)) return 'plant';
+  if (plan.plant === undefined && RULES.structure.plant.income > 0 && now >= PLANT_AT && !has('plant')) { state.earning = true; return 'plant'; }
+  for (const b of rest) if (!has(b) && plan.second !== 'never') return later && finishedOf(match, side, first) ? need(b) : null;
   for (const b of EXTENSION_KINDS) if (!has(b) && makesAt(loadout, b) && !rest.includes(b) && b !== first) return now >= TANK_WORKS_AT ? need(b) : null; // nothing of the mix there: not before TANK_WORKS_AT
   if (power && power.made < power.used) return need('plant'); // buildings stand without power (a Plant fell): a new one
   const turrets = capCount(match.structures, side, 'gunTurret'), asked = plan.turret === 'never' ? 0 : Math.max(state.raids, now >= plan.turret ? 1 : 0);
@@ -101,7 +109,7 @@ const firstOf = (match, side, mix) => (RULES.build.firstExtension > 0 ? mix.find
 function saved(match, side, kind, state, now, calm) {
   const { cost } = placeTerms(match, side, kind), first = firstOf(match, side, mixExtensions(match.loadouts?.[side] ?? null, state.plan.first));
   const second = RULES.build.nextExtensionCost > 0 && isExtension(kind) && kind !== first; // issue #366: dear, and it has one: units meanwhile
-  if (!second && (kind === first || kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret')) return cost; // the first maker of its mix: it cannot do without it
+  if (!second && !state.earning && (kind === first || kind === 'extWheeled' || state.had.has(kind) && kind !== 'gunTurret')) return cost; // the first maker of its mix: it cannot do without it
   if (now >= state.plan[kind === 'gunTurret' ? 'turret' : kind]) return cost; // a plan asks for it now
   if (!calm) { state.since = Math.max(state.since, now - (state.kept / Math.max(1, incomeAt(now) * SAVE_SHARE))); return 0; } // units first; what was saved counts again after it
   return state.kept = Math.min(cost, Math.round((now - state.since) * incomeAt(now) * SAVE_SHARE));
