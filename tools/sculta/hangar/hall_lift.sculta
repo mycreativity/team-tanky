@@ -1,0 +1,5 @@
+# The lift hatch in the floor (#406), in place of the turntable: 5 x 10.4 m round (5.3, 9.6). Its platform's top is the origin of
+# lift_platform in z 0, so the game only moves it down. The rim lies in the floor.
+rim = [box(0.26,10.92,0.12, at=[(2.67,9.6,-0.045),(7.93,9.6,-0.045)]), box(5,0.26,0.12, at=[(5.3,4.27,-0.045),(5.3,14.93,-0.045)])] | mat("hazard", color=(0.8,0.6,0.05), roughness=0.5)
+platform = [box(4.94,10.34,0.24, at=(5.3,9.6,-0.12))] | mat("tread", color=(0.3,0.32,0.34), roughness=0.4)
+shaft = [box(0.1,10.4,5, at=[(2.75,9.6,-2.6),(7.85,9.6,-2.6)]), box(5.2,0.1,5, at=[(5.3,4.35,-2.6),(5.3,14.85,-2.6)]), box(5.2,10.6,0.1, at=(5.3,9.6,-5.1))] | mat("bay", color=(0.3,0.34,0.38), roughness=0.9)
