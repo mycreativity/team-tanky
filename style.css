@@ -422,7 +422,7 @@ button, input { font-family: inherit; }
   text-transform: uppercase;
 }
 /* A small capitals label. */
-:is(#match-hud .side-label, #match-end .match-end-stats th, #controls .buy-name, .kit-label), .level-choice::before {
+:is(#match-hud .side-label, #match-end .match-end-stats th, .kit-label), .level-choice::before {
   font: var(--weight-label) var(--text-xs)/1.2 var(--font-body);
   letter-spacing: var(--track-label);
   text-transform: uppercase;
@@ -891,7 +891,6 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #controls .buy-button .buy-lock .icon { position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; color: var(--on-glass); filter: var(--icon-shadow-hud); }
 #controls :is(.buy-lock-note, .build-note) { display: block; width: 0; min-width: 100%; /* a long reason wraps, it does not widen the tile */ font: var(--weight-label) var(--text-tile-label)/1 var(--font-body); letter-spacing: -0.06em; overflow-wrap: anywhere; font-size: 12px; line-height: 12px; letter-spacing: 0; padding: 0; text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
 #controls .build-card .build-note:empty { display: none; }
-#controls :is(.buy-button, .build-card) .tile-foot:has(:is(.buy-lock-note, .build-note):not(:empty)) { padding-inline: 0; } /* the longest reason ("Needs Workshop") fills the 46 px tile edge to edge */
 #controls .build-card:has(.build-note:not(:empty)) .build-price { display: none; }
 #controls .buy-button[hidden] { display: none; }
 /* #360: the dock's buy and build tiles carry a name, so they are 10 px higher than an action tile and at least 1.28 times
