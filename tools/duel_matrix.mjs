@@ -25,8 +25,8 @@
 // CORE alone (the five kinds of the proposal), so the loop compares with the wiki's tables before the newer kinds came.
 // The Heron, the Rhino and the Viper are in the matrix too. #345 turned the Heron's and the Rhino's spec lines (wiki Spec-2026-12-17-heron-and-rhino-design)
 // into checks (`roleChecks`, every arena): the Heron wins at most half of its fights against any kind, the Rhino loses to Hares, Jackals, Lynxes and
-// Bisons; and on the fixture every kind of FIGHTERS beats at least two (`twoWins`). The Heron and the Rhino (OPEN_LOSERS) are exempt from #170's
-// "beats at least one", as their spec has them lose in the open. The Viper's goal is still a note (`roleNotes`). Equal money: `pairBudget` (#345).
+// Bisons; and on the fixture every kind of FIGHTERS beats at least two (`twoWins`). The Heron (OPEN_LOSERS) is exempt from #170's
+// "beats at least one", as its spec caps it at half its fights in the open. The Viper's goal is still a note (`roleNotes`). Equal money: `pairBudget` (#345).
 // The Scorpion, the Mantis and the Kestrel do not duel (their trials: tools/balance.mjs). The Badger trial: `badgerTrial` (#345).
 
 import path from 'node:path';
@@ -246,11 +246,11 @@ export function badgerTrial(arena, kind, seed, badgers = 4) {
 export const beats = (win, a, b) => win[a][b] - win[b][a] >= MARGIN;
 
 /**
- * The kinds exempt from #170's "every kind beats at least one" (#345, owner to decide): their spec (wiki Spec-2026-12-17-heron-and-rhino-design)
- * has them lose in the open. The Heron wins at most half of its fights against any kind (HERON_MAX), so it cannot beat one (beats needs
- * MARGIN points more wins than losses); the Rhino loses to everything but buildings. Their own checks: roleChecks.
+ * The kinds exempt from #170's "every kind beats at least one" (#345, owner to decide): the Heron. Its spec (wiki Spec-2026-12-17-heron-and-rhino-design)
+ * has it win at most half of its fights against any kind in the open (HERON_MAX), so it cannot beat one (beats needs MARGIN points more wins
+ * than losses) but through draws. Its own check: roleChecks. (The Rhino needs no exemption: it beats the Heron.)
  */
-export const OPEN_LOSERS = ['howitzer', 'breaker'];
+export const OPEN_LOSERS = ['howitzer'];
 
 /** The checks of #170 on one matrix: a list of failures (empty: pass). The kinds of OPEN_LOSERS need not beat one (#345). */
 export function checks(win, kinds = Object.keys(win)) {
@@ -267,7 +267,7 @@ export function checks(win, kinds = Object.keys(win)) {
 export const HERON_MAX = 50;
 /** The kinds the Rhino loses to without escort (the same spec: "loses to Hares, Jackals, Lynxes and Bisons"). */
 export const RHINO_LOSES_TO = ['buggy', 'light', 'lynx', 'heavy'];
-/** The kinds that must each beat at least two others on the fixture (#345). The Heron and the Rhino are not among them: their spec has them lose in the open. */
+/** The kinds that must each beat at least two others on the fixture (#345). The Heron and the Rhino are not among them: their spec has them lose in the open (the Heron at most half its fights, the Rhino to Hares, Jackals, Lynxes and Bisons). */
 export const FIGHTERS = ['light', 'heavy', 'buggy', 'mortar', 'lynx', 'atgm'];
 
 /**
@@ -353,7 +353,7 @@ async function main() {
     const roleFail = roleChecks(win, kinds), twoFail = arena.name === 'fixture' ? twoWins(win, kinds) : [];
     out.arenas[arena.name] = { win, fail, coreFail, roleFail, twoFail };
     const exempt = OPEN_LOSERS.filter((k) => kinds.includes(k));
-    console.log(`\n**${arena.name}**${arena.length ? ` (route ${arena.length.toFixed(0)} m)` : ''}\n\n${table(win, kinds)}\n\nchecks: ${fail.length ? fail.join('; ') : 'pass'}${exempt.length ? ` (exempt from "beats at least one", their spec has them lose in the open: ${exempt.map((k) => NAME[k]).join(', ')})` : ''}`);
+    console.log(`\n**${arena.name}**${arena.length ? ` (route ${arena.length.toFixed(0)} m)` : ''}\n\n${table(win, kinds)}\n\nchecks: ${fail.length ? fail.join('; ') : 'pass'}${exempt.length ? ` (exempt from "beats at least one", its spec caps it at half its fights in the open: ${exempt.map((k) => NAME[k]).join(', ')})` : ''}`);
     console.log(`role checks (#345): ${roleFail.length ? roleFail.join('; ') : 'pass'}`);
     if (arena.name === 'fixture') console.log(`two wins each (#345: ${FIGHTERS.filter((k) => kinds.includes(k)).map((k) => NAME[k]).join(', ')}): ${twoFail.length ? twoFail.join('; ') : 'pass'}`);
     if (core.length < kinds.length) console.log(`checks on the five of the proposal alone (${core.map((k) => NAME[k]).join(', ')}): ${coreFail.length ? coreFail.join('; ') : 'pass'}`);
