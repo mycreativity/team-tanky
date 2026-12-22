@@ -343,3 +343,14 @@ test('fadePhrases: a duplicate call inside the fade still reports the phrase tha
   t += 1000;
   assert.equal(cues.fadePhrases(), false);
 });
+
+test('clock (#355): a phrase that is long overdue (the page was hidden) does not come', () => {
+  let t = 1000;
+  const played = [];
+  const cues = createCues({ play: (n) => { played.push(n); return true; }, now: () => t });
+  cues.clock(300, { winner: 0, reason: 'base' }, 0);
+  t += 10000;
+  cues.clock(300, { winner: 0, reason: 'base' }, 0);
+  cues.clock(300, { winner: 0, reason: 'base' }, 0);
+  assert.deepEqual(played, []);
+});

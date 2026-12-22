@@ -18,7 +18,7 @@
 //                                 'last_minute' once; a result gives win / lose / draw once,
 //                                 END_PHRASE_MS after the first frame with it (the HQ goes up first, #355; by `now`, not the
 //                                 match clock), at once for a draw on the clock (no HQ goes up). A new match or fadePhrases()
-//                                 before then drops it.
+//                                 before then drops it, and so does a page without frames until a second past it.
 //   voice (optional env, voice.js): the commander. onEvents and clock feed it (build, warnings, last minute, win / lose);
 //                                 the beeps above stay. cues.voice is it, for the pages.
 //   cues.fadePhrases()            the end phrase fades out (a quick [Rematch] or a move to another island); it is not
@@ -37,6 +37,7 @@ const LAST_MINUTE = 60; // seconds left
 export const FADE_S = 0.4;
 export const PHRASE_MS = 4000; // an end phrase (win, lose, draw) is about this long at most
 export const END_PHRASE_MS = 3200; // the end phrase comes this long after the result: not over the HQ's explosion (#355)
+const END_PHRASE_LATE_MS = 1000; // no frame for this long after that (a hidden page): the phrase is dropped, not played later
 export const LATE_MS = 1500; // a cue waits this long for its sound to be decoded
 const LATE_POLL_MS = 100;
 
@@ -143,10 +144,12 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
           due = { end, at: now() + (!won && result.reason === 'damage' ? 0 : END_PHRASE_MS) };
         }
         if (due && now() >= due.at) {
-          const { end } = due;
+          const { end, at } = due;
           due = null;
-          fire(end);
-          voice?.say(end); // no line for a draw
+          if (now() - at <= END_PHRASE_LATE_MS) {
+            fire(end);
+            voice?.say(end); // no line for a draw
+          }
         }
         return;
       }
