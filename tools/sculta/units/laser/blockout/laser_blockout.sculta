@@ -1,0 +1,26 @@
+# Block-out of the Gecko, id laser (#349; wiki Spec-2026-12-22-gecko-design): a small tracked laser vehicle, 3.8 m long, 2.2 m wide, 2.76 m high.
+# Frame: Z up, metres, the ground at z = 0, the turret ring on the origin, the front +X.
+# Movers: turret (about Z on the origin) > gun: the lens head, tips about Y on the yoke's axle (0, 0, 1.86). `tip`: degrees up.
+tip = 0
+def slab_y(p, y0, y1) = extrude2d(p, -y1, -y0) | rot(90, 0, 0)
+def on_head(m) = m | move(-0.05, 0, -1.7) | rot(0, -tip, 0) | move(0, 0, 1.86)
+
+# ---- hull: a low wedge between two tracks ----
+p0_hull = slab_y([(-1.75, 0.4), (-1.8, 0.92), (0.95, 0.92), (1.85, 0.58), (1.6, 0.32), (-1.55, 0.32)], -0.7, 0.7) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p1_tracks = [slab_y([(-1.9, 0.5), (-1.5, 0.0), (1.35, 0.0), (1.9, 0.45), (1.75, 0.72), (-1.75, 0.76)], s * 0.9 - 0.2, s * 0.9 + 0.2) for s in [1, -1]] | mat("p1_rubber", color=(0.13, 0.13, 0.13))
+p5_wheels = [cyl(0.25, 0.44, segs=12, axis=y, at=[(x, s * 0.9, 0.29) for x in [-1.25, -0.62, 0.0, 0.62, 1.2]]) for s in [1, -1]] | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p0_guards = [box(3.3, 0.42, 0.06, at=(-0.1, s * 0.89, 0.81)) for s in [1, -1]] | mat("p0_army2", color=(0.33, 0.36, 0.27))
+p5_grille = box(0.7, 1.0, 0.05, at=(-1.35, 0, 0.94)) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p7_lamps = box(0.1, 0.22, 0.1, at=[(1.62, 0.5, 0.72), (1.62, -0.5, 0.72)]) | mat("p7_pale", color=(0.75, 0.73, 0.68))
+
+# ---- turret: a short neck and a yoke ----
+p0_neck = cyl(0.34, 0.22, segs=16, at=(0, 0, 1.0)) | mat("p0_army2", color=(0.33, 0.36, 0.27))
+p0_yoke = [box(0.46, 0.12, 1.1, at=(0.0, y * 0.83, 1.56)) for y in [1, -1]] + [box(0.46, 1.78, 0.1, at=(0.0, 0, 1.06))] | mat("p0_army", color=(0.27, 0.33, 0.23))
+
+# ---- gun: the lens head, one big eye, with the cooling fins as discs round its back ----
+p0_drum = on_head(cyl(0.68, 1.3, segs=20, axis=x, at=(-0.08, 0, 1.86))) | mat("p0_army", color=(0.27, 0.33, 0.23))
+p5_fins = on_head(cyl(0.76, 0.07, segs=20, axis=x, at=[(x, 0, 1.86) for x in [-0.66, -0.5, -0.34]])) | mat("p5_steel", color=(0.28, 0.29, 0.30))
+p5_back = on_head(cyl(0.45, 0.2, segs=16, axis=x, at=(-0.8, 0, 1.86))) | mat("p5_dark", color=(0.10, 0.11, 0.11))
+p0_ring = on_head(cyl(0.9, 0.2, segs=20, axis=x, at=(0.6, 0, 1.86)) | cut(cyl(0.7, 0.3, segs=20, axis=x, at=(0.7, 0, 1.86)))) | mat("p0_army2", color=(0.33, 0.36, 0.27))
+p6_band = on_head(cyl(0.915, 0.06, segs=20, axis=x, at=(0.54, 0, 1.86)) | cut(cyl(0.8, 0.2, segs=20, axis=x, at=(0.54, 0, 1.86)))) | mat("p6_accent", color=(0.75, 0.42, 0.12))
+p7_lens = on_head(sphere(0.7, segs=20) | scale(0.3, 1, 1) | move(0.56, 0, 1.86)) | mat("p7_lens", color=(0.10, 0.03, 0.03), roughness=0.1) # cold: dark glass; hot: the game makes it glow
