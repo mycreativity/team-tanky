@@ -172,6 +172,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const tanks = createTankView(stage, level, models, { terrain, buildings: () => structures, preset });
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
+  const sides = new Map(); // unit id -> side, kept as `kinds`: a Condor's truck may be gone when its drone lands (the battle log)
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset, partsOf: tanks.wreckParts });
   const beamList = []; // the Geckos' beams drawn this frame (#349)
@@ -712,7 +713,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined: never seen). */
     get matchTime() { return matchT; },
     unitKind(id) { return kinds.get(id); },
-    unitSide(id) { return units.find((t) => t.id === id)?.side; },
+    unitSide(id) { return sides.get(id); },
     /** For the battle log: the side while in a match, also after its result; null outside one. */
     get logSide() { return state === 'playing' && seated() && view.hasMatch ? side : null; },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
@@ -739,8 +740,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       events = f.events; newMatch = f.newMatch; matchT = f.clock;
       if (f.newMatch) shotAt.clear();
       for (const e of events) if (e.type === 'shot' && e.id !== undefined) shotAt.set(e.id, f.t);
-      if (f.newMatch) kinds.clear(); // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
-      for (const u of units) kinds.set(u.id, u.kind);
+      if (f.newMatch) { kinds.clear(); sides.clear(); } // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
+      for (const u of units) { kinds.set(u.id, u.kind); sides.set(u.id, u.side); }
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
       tanks.showRoutes(routeUnits);
