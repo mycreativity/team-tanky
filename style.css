@@ -140,7 +140,7 @@
   --dock-gap: 3.5px;                /* between two tiles */
   --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
   --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
-  --money-w: 196px;               /* the money slot of the top dock: coin, amount, rate, groove, units (fixed: the dock never changes width) */
+  --money-w: 214px;               /* the money slot of the top dock: coin, amount, rate, groove, units up to "15/15" (#381) and 10 px to the edge (fixed: the dock never changes width) */
   /* No room is kept free for a phone's rounded corners, notch or home bar (#323, the owner): the interface uses the whole screen and a corner may
      cut a little off. The one place that decides it; &insets=T,R,B,L in the address sets them for a try. */
   --safe-t: 0px;
@@ -745,7 +745,7 @@ html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 #money .money-amount { min-width: 5ch; }
 #money .money-rate { min-width: 7ch; font-size: calc(var(--text-xs) * 8 / 9); color: var(--income); }
 #money .money-count { position: relative; display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); }
-#money .money-count-n { min-width: 4ch; }
+#money .money-count-n { min-width: 5ch; } /* "15/15" (#381): the tenth unit moves nothing */
 #money .money-count .icon { color: var(--on-glass-dim); }
 #money .money-count.at-cap, #money .money-count.at-cap .icon { color: var(--alert); }
 
