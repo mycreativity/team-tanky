@@ -75,7 +75,7 @@ test('two pages: search, found, countdown, the battle, a lost connection, the re
   assert.deepEqual([res.status, res.headers.get('content-type'), res.headers.get('cache-control')], [200, 'application/json', 'no-store']);
   const text = await res.text(), load = JSON.parse(text);
   assert.deepEqual(Object.keys(load).sort(), ['budgetMs', 'byBattles', 'cap', 'rooms', 'simDt', 'windowSeconds']);
-  assert.deepEqual([load.cap, load.rooms, load.budgetMs], [4, 1, 16.67]);
+  assert.deepEqual([load.cap, load.rooms, load.budgetMs], [null, 1, 16.67]);
   assert.ok(load.byBattles.length === 1 && load.byBattles[0].battles === 1 && load.byBattles[0].steps > 0, text);
   for (const word of ['Marten', 'Raven', fa.battle, secret]) assert.ok(!text.includes(word), 'figures only');
 

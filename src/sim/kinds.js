@@ -11,6 +11,7 @@
 // max: at most this many per side, alive or queued (match.js orderBuy refuses 'max'); none: only RULES.unitCap
 // fells: true = it knocks over fellable pines on its route (issue #33, src/sim/trees.js); the Bison and the Rhino. Missed shells: trees.js shellFells (gun 'cannon' or 'mortar', #175)
 // indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139; the Heron, #179)
+// holds: true = it never drives after an enemy by itself, only on an order; from its place it fires by itself (the Heron, #365; combat.js)
 // noAir: true = its gun cannot hit a flying unit (air.js canHitAir; the Rhino, #180)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 // armour: 'light' | 'medium' | 'heavy' (buildings count as 'building'); weapon: 'mg' | 'auto' (autocannon) | 'ap' (armour-piercing cannon) |
@@ -29,7 +30,7 @@ export const KINDS = {
   artillery: { class: 'vehicle', armour: 'light', weapon: 'he', gun: 'rockets', buyAt: 'extWheeled', code: 5, engine: 'heavy', shot: 'rocket', manual: true, deploys: true, max: 1 }, // owner, 9 December 2026: one per side
   // The Heron (issue #179; wiki Spec-2026-12-17-heron-and-rhino-design): a tracked self-propelled howitzer from the tracked extension. `indirect` as the Beetle:
   // one heavy shell on a low arc at what its side sees, 30 to 95 m (RULES.howitzer), also while driving (RULES moveFire: half as often). At most two a side.
-  howitzer: { class: 'vehicle', armour: 'medium', weapon: 'howitzer', gun: 'howitzer', buyAt: 'extTracked', code: 11, engine: 'heavy', shot: 'howitzer', indirect: true, max: 2 },
+  howitzer: { class: 'vehicle', armour: 'medium', weapon: 'howitzer', gun: 'howitzer', buyAt: 'extTracked', code: 11, engine: 'heavy', shot: 'howitzer', indirect: true, holds: true, max: 2 },
   // The Rhino (issue #180): a heavy breaker from the tracked extension, for sale at once (issue #295: no level 2). Its `demo`
   // gun does RULES.damageTable.demo: much to buildings, little to light units; `noAir`: it cannot hit a flying unit (air.js canHitAir). It fells pines
   // as the Bison and pushes every wreck aside (RULES push). At most two a side.
@@ -92,6 +93,8 @@ export const hasArcRamp = (kind) => KINDS[kind]?.arcRamp === true;
 export const isBeam = (kind) => KINDS[kind]?.beam === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
+/** True for the Heron (issue #365): it stays where the player put it, an idle one never drives after an enemy (combat.js). */
+export const holdsPlace = (kind) => KINDS[kind]?.holds === true;
 /** True for the Kestrel (issue #263): it carries drones (uav.js). */
 export const hasDrones = (kind) => KINDS[kind]?.drones === true;
 // level (issue #271): where a unit stands in the player's loadout, 'light' | 'medium' | 'heavy' (LEVELS; wiki Spec-2026-12-17-unit-field-advice).

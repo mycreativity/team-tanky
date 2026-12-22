@@ -35,7 +35,7 @@ import { RULES } from '../sim/rules.js';
 import { canAfford } from '../sim/money.js';
 import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { unitPicture } from './unit_pictures.js';
-import { UNIT_NAMES, structureName } from './names.js';
+import { structureName, tileName, unitName } from './names.js';
 import { DOORS_OF } from '../sim/doors.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { allows } from '../sim/loadout.js';
@@ -45,7 +45,6 @@ import { fillOptionTile } from './options_bar.js';
 
 export const BUY_KINDS = [...UNIT_KINDS].sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive (the Rhino too since #295)
 const FILL_STEPS = 50; // the bar moves in 2 % steps
-const LABEL = UNIT_NAMES;
 
 /** Money as a whole number, at least 0 (the sim's money is an integer; issue #32). */
 export function wholeMoney(money) {
@@ -184,7 +183,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
     const at = KINDS[kind].buyAt;
     b.dataset.at = at;
     b.hidden = true;
-    b.innerHTML = `<span class="tile-picture" aria-hidden="true"><img class="buy-picture" src="${unitPicture(kind)}" data-unit="${kind}" alt="" draggable="false"></span><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="tile-foot"><span class="buy-price"></span><span class="buy-lock" aria-hidden="true">${LOCK}<span class="buy-lock-note"></span></span></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
+    b.innerHTML = `<span class="tile-picture" aria-hidden="true"><img class="buy-picture" src="${unitPicture(kind)}" data-unit="${kind}" alt="" draggable="false"></span><span class="buy-queued" aria-hidden="true"></span><span class="tile-foot"><span class="buy-name" aria-hidden="true">${tileName(kind)}</span><span class="buy-price"></span><span class="buy-lock" aria-hidden="true">${LOCK}<span class="buy-lock-note"></span></span></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
     b.addEventListener('click', () => onBuy(kind));
     describe(b, `unit:${kind}`); // the long-press tooltip (help.js)
     group.appendChild(b);
@@ -265,7 +264,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           describe(k.b, `unit:${k.kind}`, note);
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
           if (k.price.textContent === '') k.price.textContent = formatPrice(RULES.cost[k.kind]);
-          k.b.setAttribute('aria-label', s.state === 'locked' ? `${LABEL[k.kind]}: ${note.startsWith('Max') ? `at most ${KINDS[k.kind].max} at a time` : note.toLowerCase()}` : s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${formatPrice(RULES.cost[k.kind])}`);
+          k.b.setAttribute('aria-label', s.state === 'locked' ? `${unitName(k.kind)}: ${note.startsWith('Max') ? `at most ${KINDS[k.kind].max} at a time` : note.toLowerCase()}` : s.state === 'full' ? `${unitName(k.kind)}: you have the most tanks` : s.state === 'queue' ? `${unitName(k.kind)}: the build queue is full` : `Buy a ${unitName(k.kind)} for ${formatPrice(RULES.cost[k.kind])}`);
         }
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `×${k.count}` : ''; }
         const p = _q.head === k.kind ? _q.progress : -1;

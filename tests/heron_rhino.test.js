@@ -81,17 +81,29 @@ test('the Heron fires at what its side sees from 30 to 95 m, also over cover, ne
   assert.ok(shots[0].arc > 0 && shots[0].arc < 0.3 * 70, 'a low arc, flatter than the Beetle\'s');
   const blind = setup({ tanks: [HERON, foe] }); // 70 m, beyond its own 45 m sight, no spotter
   assert.equal(shotsOf(run(blind, 12), 1).length, 0, 'nothing its side does not see');
-  // Beyond 95 m it may drive closer (an idle gun chases what its side sees, RULES.chaseLeash), but every shot leaves from within its range.
   const far = setup({ tanks: [HERON, { ...foe, x: 100 + RULES.howitzer.range + 10 }, { ...spotter, x: 190 }] });
-  const heron = far.tanks[0], target = far.tanks[1];
-  for (let i = 0; i < Math.round(12 / SIM_DT); i++) {
-    stepMatch(far);
-    for (const e of drainEvents(far)) if (e.type === 'shot' && e.id === 1) assert.ok(Math.hypot(target.x - heron.x, target.z - heron.z) <= RULES.howitzer.range + 0.5, 'nothing beyond 95 m');
-  }
+  assert.equal(shotsOf(run(far, 12), 1).length, 0, 'nothing beyond 95 m');
   const close = setup({ tanks: [HERON, { id: 2, side: 1, kind: 'light', x: 100 + RULES.howitzer.minRange - 4, z: 140, quiet: true }] });
   assert.equal(shotsOf(run(close, 10), 1).length, 0, 'not by itself inside 30 m');
   assert.ok(orderAttack(close, 0, [1], 2).ok);
   assert.equal(shotsOf(run(close, 10), 1).length, 0, 'not on an order either');
+});
+
+test('the Heron never leaves its place by itself: it drives only on an order (#365)', () => {
+  const spotted = (kind, dx) => { // an enemy that never fires, `dx` m away, seen by a Hare that is out of the way
+    const m = setup({ tanks: [{ ...HERON, kind }, { id: 2, side: 1, kind: 'light', x: 100 + dx, z: 140, quiet: true }, { id: 9, side: 0, kind: 'buggy', x: 100 + dx, z: 190 }] });
+    m.tanks[2].reload = 1e9;
+    return m;
+  };
+  const moved = (m) => Math.hypot(m.tanks[0].x - 100, m.tanks[0].z - 140);
+  const farthest = (m, seconds) => { let d = 0; for (let i = 0; i < Math.round(seconds / SIM_DT); i++) { stepMatch(m); drainEvents(m); d = Math.max(d, moved(m)); } return d; };
+  for (const dx of [100, 110, 124]) assert.equal(farthest(spotted('howitzer', dx), 30), 0, `an enemy at ${dx} m, just out of its reach`);
+  const near = spotted('howitzer', 90);
+  assert.ok(shotsOf(run(near, 10), 1).length >= 1 && moved(near) === 0, 'at 90 m it fires, from its place');
+  const sent = spotted('howitzer', 124);
+  assert.ok(orderAttack(sent, 0, [1], 2).ok);
+  assert.ok(shotsOf(run(sent, 30), 1).length >= 1 && moved(sent) > 20, 'an attack order takes it there');
+  assert.ok(farthest(spotted('mortar', RULES.mortar.range + 10), 30) > 3, 'the Beetle still drives after an enemy just out of its reach');
 });
 
 test('the Heron fires while it drives, hitting half as often at top speed; it has no deploy', () => {

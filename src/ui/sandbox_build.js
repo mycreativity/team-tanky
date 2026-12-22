@@ -122,8 +122,8 @@ export function createSandboxBuild({ level, structView, cues, match, side, wake,
       return true;
     },
     /** The outline is grabbed / dragged / let go (input/gestures.js claim): see ui/placing.js. */
-    placeDown(x, y, type, t = clock) { return !!env && spot.down(x, y, type, env, t); },
-    placeMove(x, y, t = clock) { if (env) spot.move(x, y, env, t); },
+    placeDown(x, y) { return !!env && spot.down(x, y, env); },
+    placeMove(x, y) { if (env) spot.move(x, y, env); },
     placeUp() { spot.up(); },
     /** A tap on an own finished building `hit(k) -> bool` selects it (true: the tap is used); any other tap clears it. */
     tapOwn(hit, ownUnitHit) {
