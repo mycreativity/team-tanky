@@ -17,19 +17,17 @@
 //     (combat_fx.js emitShotSmoke, SHOT_SMOKE.kinds), the same for all three.
 //     A Beetle's (issue #143; its shells and shot events carry `lob`) is a small flame up along its tube and a grey puff
 //     that hangs (combat_fx.js emitMortarShot); its round is a dark slug with the faintest thread behind it (TRACER.lob),
-//     no smoke trail, and lands in an earth-heavy burst without fire (BLASTS.lob; hit and miss events carry no lob, so
-//     the view remembers the lobbed shell ids). The truck dips from the recoil (tank_view.js, tank_pose.js recoilDip).
-//   - A Heron's (#179) and a Rhino's (#180) shells are told by their shooter's kind (kinds.js shot 'howitzer', 'breaker'; remembered by shell id
-//     like the lobbed ones): the Heron's a dark shell on its low arc (TRACER.howitzer) landing in a tall column of earth (BLASTS.howitzer),
-//     the Rhino's a fat slow shell (TRACER.breaker) that breaks dust and chunks out of a building (BLASTS.breach at BREACH_SCALE).
-//   - A hit, a miss and a destruction (combat_fx.js BLASTS, COLUMN): a brief fireball of
-//     several metres with a hot core and a short glare on the ground, metal bits or clods
-//     thrown out that arc back down and are gone where they land, and a column of dark smoke
-//     (brown-grey dust for a miss on land) that rises about ten metres, drifts with the wind
-//     and lingers some seconds. A miss on land throws more earth than fire, sized by its
-//     crater (the 'crater' event that follows it: a heavy gun's miss throws more); a miss in
-//     the water throws up a white column of spray. A destroyed tank's explosion is clearly
-//     bigger, with a longer column, and its spot then burns low and smokes (PLUME; #294: no wreck is left).
+//     no smoke trail. The truck dips from the recoil (tank_view.js, tank_pose.js recoilDip).
+//   - A Heron's (#179) and a Rhino's (#180) shells are told by their shooter's kind (kinds.js shot 'howitzer', 'breaker'; hit and miss events carry
+//     none, so the view remembers it by shell id): the Heron's a dark shell on its low arc (TRACER.howitzer), the Rhino's a fat slow one (TRACER.breaker).
+//   - A hit, a miss on land and whatever is destroyed: an explosion from a film (#359: blast_film.js), as large as what it stands for (blast_sizes.js),
+//     that throws out metal bits or clods (combat_fx.js BLASTS hit, burst, wreck, soil, rubble) and, from a heavy unit up, large pieces (blast_debris.js); they
+//     arc back down and are gone where they land. A miss on land throws up earth and hardly any fire, sized by its crater (the 'crater' event that
+//     follows it: a heavy gun's miss throws more); a miss in the water a white column of spray. A shell that strikes where one just burst strikes sparks
+//     only, so that a gun that fires fast does not pile up clouds. Where a unit or a building stood, small flames and dark smoke go on
+//     (blast_film.js SPOT), and then it only smokes (PLUME; #294: no wreck is left).
+//   - Until the film has loaded (setFilm, soon after the first frame) all of these are particles: a fireball of soft discs with a hot core, a glare on the
+//     ground and a column of dark smoke or dust (BLASTS tank, glance, ground, lob, howitzer, breach, destroyed; COLUMN).
 //   - A crater event stamps the crater into the wear map (wear_map.js stampCrater; the
 //     terrain draws the burnt bowl and the raised rim). syncCraters(craters) stamps the
 //     craters of a list that are not in the ground yet (a snapshot after joining late).
@@ -37,9 +35,8 @@
 //     and snapshots may come in any order and each crater is stamped once.
 //   - A soot event stamps a soot mark (wear_map.js stampSoot) the same way: syncSoot(list) after
 //     every full state, its own ledger by position, reset() forgets it.
-//   - A destroyed building's explosion is the tank's, BUILDING_BLAST times as big. An HQ's is a film (#355: blast_film.js, blast_film_view.js): base_view.js
-//     hands over its blasts one by one (blast), small ones along the building and then the one that takes it; until the film has loaded (setFilm) they are
-//     tanks' explosions too.
+//   - An HQ goes up in several blasts (#355, hq_climax.js): base_view.js hands them over one by one (blast), small ones along the building and then the
+//     one that takes it.
 //   - A destroyed unit (#294) leaves no wreck, only a scorch mark: the 'exploded' event stamps it (radius
 //     RULES.soot.factor x its kind's body radius, as the sim's match.scorch) through the soot ledger, and
 //     syncScorch(list) stamps a snapshot's `scorch` list ({x, z, r}), so a page that joins late draws the same marks.
@@ -555,6 +552,7 @@ export function createCombatView(stage, level, opts = {}) {
     const blast = e.blast ?? splashOf.get(e.shell) ?? 0, name = e.splash ? null : hitSize(firedBy.get(e.shell) ?? '', blast, isBuildingId(e.id));
     if (!name || justBlown(films.pool, e.x, e.z, AGAIN.reach, AGAIN.seconds)) emitBlast(fx, 'sparks', e.x, e.y, e.z, ground, Math.random, e.splash || name ? 1 : 0.6);
     else explodeAt(BLAST_SIZES[name], e.x, e.y, e.z, ground, name === 'burst' ? 0.75 + 0.08 * blast : 1);
+    if (name === 'burst' && bigShells.get(e.shell) === 'breaker') emitBlast(fx, 'rubble', e.x, e.y, e.z, ground, Math.random, BREACH_SCALE); // it breaks chunks and dust out of a wall
   }
   /** A shell in the ground throws up earth, by its crater of `r` metres. */
   function plough(e, r) {
