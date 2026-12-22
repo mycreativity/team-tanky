@@ -1,0 +1,2 @@
+{"name": "drone-concepts-a", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 1, "cost": 0.0407295, "credit_delta": 0.0, "credit_left": 3.2880635, "seconds": 9.2, "files": ["img/raw/drone-concepts-a.png"]}
+{"name": "truck-concepts-b", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 1, "cost": 0.040935, "credit_delta": 0.04073, "credit_left": 3.247334, "seconds": 9.9, "files": ["img/raw/truck-concepts-b.png"]}

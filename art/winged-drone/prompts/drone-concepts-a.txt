@@ -1,0 +1,19 @@
+A 16:9 concept sheet for a game artist: six clearly different design proposals for one large military drone in a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering with crisp outlines, its soft warm light from the right and its plain pale warm-grey background in every cell. Take only the rendering style, the light and the background from image 1, not the vehicle, not its blue-grey colour and not its dark grey dividing lines.
+
+The aircraft's role, the same in all six proposals: a large unmanned fixed-wing drone, about as long as a tank, that is used only once. It flies slowly and heavily across the battlefield and dives into its target. It has no cockpit, no windows, no pilot, no wheels, no guns and no separate missiles under its wings: the whole aircraft is the weapon, with a thick, heavy nose. Paint: dark olive green and earth brown woodland camouflage on top, a paler grey-green underside, worn edges and a little soot near the engine, with plain blank unmarked panels. It must look menacing, simple and cheaply built, with a bold wing shape that can be recognised from far above.
+
+Every cell shows one whole aircraft in level flight from the same camera: a three-quarter view from the front left, looking down at about 35 degrees, centred, at the same scale, with its soft shadow on the ground well below it. Both wing tips fit inside the cell.
+
+The cells, in reading order:
+1. A broad flat delta wing with a thick rounded body blended into the middle, a small upright fin on each wing tip, and one pusher propeller at the back.
+2. A classic small aeroplane shape with long straight wings, a slim round body, a V-shaped tail and one propeller at the back between the tail surfaces.
+3. A stubby, fat, barrel-shaped body with short thick wings and one jet engine in a round pipe mounted on top of the tail, like an old flying bomb.
+4. A smooth, faceted flying wing without any tail, shaped like a wide boomerang, with a flush air inlet on top; stealthy and sharp.
+5. A twin-boom aircraft: a short heavy body in the middle, straight wings, and two thin booms running back to one shared tail plane, with a pusher propeller between the booms.
+6. A long slim dart of a body with two pairs of wings, one pair at the front and one at the back, set in a cross shape seen from the front, and a small propeller at the tail.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no people, no watermark, no interface, no border.
