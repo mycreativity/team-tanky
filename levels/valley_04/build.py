@@ -328,15 +328,15 @@ class World:
             ragged = inside + 0.9 * self.noise("crag edge", 3.0, 2)
             self.crag = np.maximum(self.crag, smoothstep(-0.5, 0.3, ragged) * smoothstep(foot + 0.4, foot - 0.4, ragged) * smoothstep(0.35, 0.55, up))
         raised = smoothstep(0.1, 0.6, h - hollow)  # the ridges stand clear of the bed: grass, or sand, down to their feet
-        h, arm, raised = (np.where(self.south, a, turned(a)) for a in (h, arm, raised))
+        h, arm, self.raised = (np.where(self.south, a, turned(a)) for a in (h, arm, raised))
         top, inside, _ = self.crest(BAR, RIVER_FLOOR - 0.5, BAR_TOP, (BAR_END, BAR_END))
         bar = top - BAR_FACE * round_off(np.abs(inside) - BAR_HALF)
         bar = np.maximum(bar, turned(bar))
-        self.gravel = smoothstep(RIVER_FLOOR + 0.5, RIVER_FLOOR + 1.1, bar) * smoothstep(-0.12, 0.02, even(self.noise("gravel", 5.0, 3)))
+        self.gravel = smoothstep(RIVER_FLOOR + 0.9, RIVER_FLOOR + 1.2, bar + 1.6 * even(self.noise("gravel", 4.0, 3)))
         level.raise_grid(upper(h, bar), "set")
         self.bank = np.where(arm < self.edge, (PLAIN - HOLLOW_FLOOR) / HOLLOW_BANK, self.bank)
         self.edge = np.minimum(self.edge, arm)
-        self.edge = self.edge + (np.maximum(self.edge, 0.6 * self.bank) - self.edge) * raised
+        self.edge = self.edge + (np.maximum(self.edge, 0.6 * self.bank) - self.edge) * self.raised
 
     def crest(self, line, low, high, ends):
         """A crest line on the whole grid: its height, which comes up from `low` to `high` over the first and the last metres (`ends`), the
@@ -577,9 +577,10 @@ class World:
                                                                  + 0.35 * self.noise("yard north", 7.0, 3) + 0.12 * self.noise("yard north fine", 2.6, 2)))
         light = SAND - 0.36 * np.maximum(shown * smoothstep(0.55, 0.0, f), 0.5 * ripples)
         light = light + 0.3 * smoothstep(0.16, 0.34, self.noise("flats", 30.0, 3)) * smoothstep(0.3, 0.6, f)
+        light = light + (SAND - light) * self.raised  # the ridges' river side lies in its own shade: plain sand, or it looks burnt
         worn, dust = self.worn_look(turned(self.swept))
         light, pale = light + (worn - light) * trodden, dust * trodden
-        bank = 0.7 * smoothstep(0.8, 0.3, self.edge / self.bank + 0.4 * self.rills)
+        bank = 0.7 * smoothstep(0.8, 0.3, self.edge / self.bank + 0.4 * self.rills) * (1.0 - self.raised)
         return np.clip(light * (1.0 - bank), 0.0, 1.0), pale + (0.5 - pale) * bank
 
     def bed_look(self):
