@@ -38,7 +38,7 @@ export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 export const BAR_ABOVE = { light: 3.6, heavy: 4.2, buggy: 3.2, mortar: 4.2, lynx: 3.7, artillery: 4.3, howitzer: 4.8, breaker: 4.7, airdefence: 4.6, dragonfly: 3.4, atgm: 4.0,
   uav: 4.4, // the Kestrel (#263): over its closed banks (3.6 m)
   laser: 3.1, // the Gecko (#349): over its wings (2.07 m)
-  bomber: 5.2, // the Condor (#375): clear of the raised rail and drone over the truck's middle (a loaded one that stands raises it); the fins flat are at 3.37 m
+  bomber: 5.8, // the Condor (#375): over the nose of the drone on its raised rail (about 5.5 m, over the truck's middle): a loaded one that stands raises it
 }; // the Viper (#262): over its raised launcher (3.65 m)
 // The Dragonfly trial (issue #265): an item with `fuel` (0..1) shows a thin fuel bar under its health bar, amber, red at or below FUEL_LOW or while `fuelLow` (it turned back for fuel, or is down dry), always (its slot
 // stays even at full health). style.css .health-fuel.
