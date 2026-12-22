@@ -8,7 +8,8 @@ Fair without being symmetric: nothing here has a twin. What is equal is what a s
 the crossings, the sheltered ground, the places for a Kestrel and a Viper, the lines of fire; tests/valley_04.test.js), not copied:
 
     South, green     one strong point: in the west a spur of the valley's wall runs out into the field and breaks up into boulders, with a hollow
-                     in its lee. The east is open grass with one clump of pines: nothing to hide behind, but a short, straight road to the ford
+                     in its lee. The east is open grass with one clump of pines: nothing to hide behind, but a short, straight road to the ford;
+                     a low levee there keeps what stands far back from firing into the ford
     North, desert    spread out, from place to place: a crescent dune in the west that vehicles can drive over, a rock by the river, and in the
                      east a ruined farm behind what is left of its earth wall. The west road runs under the dune's sand and comes out on its
                      other side, the east road goes the long way round the farm
@@ -66,7 +67,7 @@ RIVER = [  # west to east: x, z of its middle line; half the bed's width; how ma
     # are high; where the low-water channel runs, metres south of the middle line. The sun stands low in the north-east: a north bank steeper than
     # about 1 in 3 gets no light of its own and looks burnt, so the steep banks are the south's
     (-8.0, 116.0, 5.0, 6.0, 6.0, 0.0), (10.0, 113.5, 7.0, 4.0, 6.0, -1.0), (26.0, 111.0, 10.0, 3.5, 7.0, -3.0), (42.0, 110.0, 11.5, 4.5, 8.4, -4.5), (55.0, 112.2, 12.5, 7.0, 8.4, -2.0), (66.0, 118.6, 12.0, 8.4, 9.0, 1.0),
-    (75.0, 129.0, 10.5, 5.0, 10.0, 4.0), (85.0, 136.8, 10.0, 2.4, 11.0, 5.5), (96.0, 136.6, 9.0, 2.4, 10.0, 4.5), (108.0, 132.8, 8.5, 4.0, 7.0, 1.5), (120.0, 128.2, 8.5, 6.0, 6.0, -2.5), (134.0, 122.2, 9.0, 6.0, 5.5, -3.5),
+    (75.0, 129.0, 10.5, 5.0, 10.0, 4.0), (85.0, 136.8, 10.0, 2.4, 11.0, 5.5), (96.0, 136.6, 9.0, 2.4, 10.0, 4.5), (108.0, 133.4, 8.5, 4.0, 7.0, 1.5), (120.0, 129.3, 8.5, 6.0, 6.0, -2.5), (134.0, 122.6, 9.0, 6.0, 5.5, -3.5),
     (146.0, 118.0, 9.5, 7.0, 7.0, 0.0), (158.0, 116.4, 9.0, 6.0, 6.0, 2.5), (170.0, 114.2, 8.2, 5.0, 6.0, 3.0), (184.0, 108.4, 7.6, 4.0, 6.0, 1.0), (200.0, 102.0, 6.0, 5.0, 6.0, 0.0), (218.0, 98.0, 5.0, 6.0, 6.0, 0.0),
 ]
 MOUTH = (15.0, 1.5, 3.4)  # the bed's ends at the rim: metres over which it rises and narrows, metres it rises, half its width
@@ -90,6 +91,8 @@ SPUR_LAYER = (1.0, 0.09, 0.05)  # the rock lies in layers: metres thick, metres 
 CRAG_ROCK = 134  # of 255: the least rock in the spur, under grass and in the cracks (over 127 stops every unit)
 HOLLOW = [(19.0, 150.5, 2.0), (28.0, 151.5, 4.6), (38.0, 151.5, 6.0), (48.0, 152.5, 5.0)]  # its middle line with half its width
 HOLLOW_FLOOR, HOLLOW_BANK = 2.1, 0.22  # metres above the water level; metres its sides rise per metre
+LEVEE = [(143.0, 141.0, 0.0), (150.0, 138.0, 1.45), (158.0, 135.5, 1.55), (167.0, 132.5, 1.4), (176.0, 128.5, 0.95), (184.0, 124.0, 0.0)]  # the river's own bank in the east, as DUNE
+LEVEE_FACE = 0.16  # it takes the river out of sight for what stands far back in the open grass
 SCREE = 2.2  # metres: how wide the strip of fallen stones lies at the spur's foot, on the hollow's side
 TRACKS = [  # where vehicles come in: from the cart track, and through the gap between the tip and the boulders
     [(50.0, 154.0), (42.0, 152.0), (32.0, 151.0)], [(58.5, 130.0), (54.5, 137.0), (53.5, 144.0), (49.0, 150.0)],
@@ -99,7 +102,8 @@ TRACKS = [  # where vehicles come in: from the cart track, and through the gap b
 DUNE = [(27.0, 57.0, 0.2), (29.0, 67.0, 1.6), (37.0, 77.0, 2.8), (48.0, 82.5, 3.0), (58.0, 82.5, 2.3), (66.0, 78.5, 1.0), (72.0, 71.0, 0.1)]  # a crescent, its crest: x, z, metres above the ground
 DUNE_FACE = (0.17, 0.5)  # metres it falls per metre: to the river, long and low; to its lee, which the sun is on
 FARM_BANKS = [[(151.0, 102.6, 2.0), (148.5, 99.6, 2.2), (146.8, 95.0, 2.3), (146.6, 90.5, 1.5), (147.5, 87.0, 0.1)], [(159.0, 103.1, 2.0), (164.0, 102.6, 2.0)],
-              [(171.5, 101.0, 2.0), (175.0, 98.0, 1.7), (176.6, 94.0, 0.8), (176.8, 91.0, 0.1)]]  # what is left of the farm's earth wall, as DUNE
+              [(171.5, 101.0, 2.0), (175.0, 98.0, 1.7), (176.6, 94.0, 0.8), (176.8, 91.0, 0.1)],  # what is left of the farm's earth wall, as DUNE
+              [(95.0, 109.5, 1.8), (99.5, 111.3, 1.9), (103.0, 111.2, 0.2)]]  # and of a garden's, in the village
 FARM_BANK_FACE = 0.48
 FARM_WALL = 1.3  # metres: what stands higher of it is still wall, stone that stops every unit; below that sand has blown against it
 
@@ -116,8 +120,8 @@ FRAY = (2.0, 10.0)  # metres from such an end over which the road comes out of i
 
 # -- the village: five houses on the south bank round a square off the main road, three on the north bank -------------
 HOUSES = [  # kind, x, z, degrees (0: the door to the south)
-    ("house_adobe_b", 88.0, 155.0, 15.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 109.0, 144.6, 8.0), ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 121.0, 166.0, 35.0),
-    ("house_adobe_a", 91.0, 106.0, 165.0), ("house_adobe_ruin", 76.5, 109.0, 202.0), ("house_adobe_b", 112.0, 82.0, 250.0),
+    ("house_adobe_b", 88.0, 155.0, 15.0), ("house_adobe_a", 74.0, 171.5, -40.0), ("house_adobe_a", 109.0, 144.6, 8.0), ("house_adobe_ruin", 127.8, 150.6, -54.0), ("house_adobe_b", 119.0, 169.0, 35.0),
+    ("house_adobe_a", 91.0, 106.0, 165.0), ("house_adobe_ruin", 76.5, 109.0, 202.0), ("house_adobe_b", 112.0, 82.0, 250.0), ("house_adobe_a", 128.5, 103.5, 150.0),
     ("house_adobe_ruin", 155.5, 102.6, 8.0), ("house_adobe_ruin", 167.5, 101.4, -76.0),  # the farm
 ]
 SQUARE = (99.0, 153.5, 6.5, 4.0, 40.0)  # swept ground: x, z, half length, half depth, degrees
@@ -133,7 +137,7 @@ ROCKS = [  # kind, x, z, rot (radians), scale, metres it stands in the ground
     ("rock_tor_c", 34.0, 95.0, 2.2, 1.0, 0.7),  # by the river
 ]
 TREES = [(174.5, 146.5, 1.0), (179.0, 143.0, 0.9), (183.5, 150.0, 1.05), (189.5, 146.0, 0.86), (186.0, 161.0, 0.95), (31.0, 168.0, 0.95),  # x, z, scale: pines on the south bank,
-         (189.0, 88.0, 1.0), (193.0, 92.0, 0.9), (191.5, 83.5, 1.02), (32.0, 46.0, 1.0), (141.5, 92.0, 0.88)]  # palms on the north bank  # palms on the north bank
+         (189.0, 88.0, 1.0), (193.0, 92.0, 0.9), (191.5, 83.5, 1.02), (32.0, 46.0, 1.0)]  # palms on the north bank  # palms on the north bank
 PINE, PALM = "pine_tall_b", "palm_a"  # one kind of each: every kind more is two or more draw calls
 LOOSE = [("rubble_a", 126.4, 144.8, 0.7, 1.0), ("rubble_a", 161.2, 106.2, 2.1, 1.0), ("scrap_car", 112.5, 160.5, 1.75, 1.0),  # they block nothing, give no cover and hide nobody
          ("bush_b", 103.5, 143.0, 0.0, 1.05), ("bush_b", 82.5, 152.0, 2.3, 0.85)]
@@ -300,7 +304,8 @@ class World:
         dune = self.crest(DUNE, DUNE_FACE[1], DUNE_FACE[0], 0.4)
         self.dune = smoothstep(0.15, 0.9, dune)
         banks = np.max([self.crest(bank, FARM_BANK_FACE, FARM_BANK_FACE, 0.4) for bank in FARM_BANKS], axis=0)
-        h = upper(h, level.height + np.maximum(dune, banks), 0.5)
+        levee = self.crest(LEVEE, LEVEE_FACE, LEVEE_FACE, 2.0)
+        h = upper(h, level.height + np.maximum(np.maximum(dune, banks), levee), 0.5)
 
         tops, inside = (np.stack(a) for a in zip(*[self.block(*b) for b in SPUR]))
         order = np.sort(tops, axis=0)
@@ -418,12 +423,12 @@ class World:
         for i, (width, points) in enumerate(ROADS):
             lf.path(level, points, width, seed=3580 + i)
         g = level.ground / np.maximum(level.ground.sum(axis=2, keepdims=True), 1e-9)
-        # Sand has blown over the ends of the west track: the road goes over into the ground beside it.
+        # Sand has blown over the ends of the west track: the road goes over into bare earth.
         blown = smoothstep(FRAY[1], FRAY[0], np.min([self.near(p) for p in BURIED], axis=0) + 3.0 * self.noise("blown", 5.0, 3))
         level.height[...] += (before - level.height) * soft(blown)
         under = g[..., 3] * blown
         g[..., 3] -= under
-        g[..., 0] += under
+        g[..., 2] += under
         # In the bed a road runs through silt, without the dark fringe it has elsewhere.
         tread = smoothstep(0.3, 0.7, soft(g[..., 3]))[..., None]
         road = np.zeros_like(g)
