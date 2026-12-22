@@ -24,6 +24,7 @@ import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
+import { AFTERMATH } from '../src/sim/aftermath.js';
 import { hqMatch } from './helpers/hq.js';
 import { giveWorkshop } from './helpers/workshop.js';
 
@@ -367,16 +368,17 @@ test('a dropped client reconnects with its token to the same side and receives f
     await b.welcome('ended');
     b.drop();
     await sleep(300);
-    const b2 = await Client.open(server.port);
+    const b2 = await Client.open(server.port), stamps = match.tracks.count; // the battle plays on (#355): the log still grows
     b2.send({ type: 'hello', token: tokenB });
     const wb = await b2.welcome();
     assert.equal(wb.side, 1);
     assert.equal(wb.state, 'ended');
     const fb = await b2.full();
     assert.deepEqual(fb.result, { winner: 0, reason: 'eliminated' });
-    assert.equal(fb.scorch.length, 1, 'the scorch mark, also for the other side');
+    assert.ok(fb.scorch.some((s) => Math.abs(s[0] - mark[0]) < 0.01 && Math.abs(s[1] - mark[1]) < 0.01), 'the scorch mark, also for the other side');
     assert.ok(fb.craters.length >= 1);
-    assert.equal(fb.stamps.data.length, match.tracks.count * STAMP_FLOATS); // after the result: the match's own log, all live
+    const sent = fb.stamps.data.length / STAMP_FLOATS;
+    assert.ok(fb.stamps.log === 'all' && fb.stamps.from === 0 && sent >= stamps && sent <= match.tracks.count, 'after the result: the match\'s own log, all live');
     a2.close(); b2.close();
   });
 });
@@ -606,6 +608,39 @@ test('rematch when both ask', async () => {
     assert.equal(s.tanks.length, OWN_TANKS);
     assert.equal(s.stamps.from, 0);
     a.close(); b.close();
+  });
+});
+
+test('after the result the server plays on for both at the normal pace, then its loop rests; a stop in those seconds waits for nothing (#355)', async () => {
+  await withServer({}, async (server) => {
+    const { a, b } = await twoPlayers(server);
+    const { lobby } = server, { match } = lobby;
+    match.result = { winner: 0, reason: 'base' };
+    for (const c of [a, b]) await c.welcome('ended');
+    const at = performance.now();
+    for (const c of [a, b]) {
+      const { t } = await c.snap();
+      let last;
+      for (let i = 0; i < 15; i++) last = await c.snap();
+      assert.ok(Math.abs(last.t - t - 1) < 0.01, `${last.t - t} s of battle in 15 snapshots`);
+    }
+    const took = (performance.now() - at) / 1000;
+    assert.ok(took > 0.9 && took < 2, `they took ${took} s`);
+    match.aftermath.from -= AFTERMATH.seconds; // the rest of the seconds
+    await until(() => !lobby.lingering, 'the end of those seconds');
+    await sleep(50);
+    const still = [match.time, a.msgs.length, b.msgs.length];
+    await sleep(3 * IDLE_WAKE_MS);
+    assert.deepEqual([match.time, a.msgs.length, b.msgs.length], still);
+    // The rematch, decided too, and the server goes down in its seconds.
+    for (const c of [a, b]) c.send({ type: 'rematch' });
+    await until(() => lobby.state === 'playing', 'the rematch');
+    lobby.match.result = { winner: 1, reason: 'base' };
+    await until(() => lobby.lingering, 'the decision');
+    const down = performance.now(), codes = Promise.all([a, b].map((c) => closed(c)));
+    await server.close();
+    assert.ok(performance.now() - down < 2000, `${performance.now() - down} ms`);
+    assert.deepEqual(await codes, [1001, 1001]);
   });
 });
 
