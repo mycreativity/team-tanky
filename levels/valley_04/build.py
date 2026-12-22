@@ -77,6 +77,27 @@ FORD_HALF, FORD_BANK = 11.0, 8.4  # half the bed's width and the banks' length o
 FORD_REACH = (11.0, 24.0)  # metres along the river: full ford inside the first, none beyond the second
 MOUTH = (15.0, 1.5, 3.4)  # the bed's ends at the rim: metres over which it rises and narrows, metres it rises, half its width
 
+# -- shelter on the flanks (#388): the south bank's two, each with its half-turned twin. A ridge between the river and a hollow, an old arm
+# -- of the river, with a landmark on the village's side; open towards its own base --
+RIDGES = [  # the crest, from west to east
+    [(26.0, 148.5), (30.5, 143.5), (36.5, 140.8), (43.5, 140.0), (49.2, 142.0), (52.5, 146.5), (53.5, 153.0)],
+    [(159.0, 154.5), (161.6, 148.0), (165.2, 143.6), (170.5, 140.8), (176.0, 138.6), (181.0, 138.8), (185.5, 143.0)],
+]
+RIDGE_TOP = 5.4  # metres: 2.3 over the plain and 3.3 over the hollow
+RIDGE_HALF = 1.2  # metres: half the crest's width
+RIDGE_FACE = (0.6, 0.85)  # metres it falls per metre: outside, which drives, and inside, which is rock. Steeper, and a phone's coarse ground
+#                           needs a mesh of its own there (rim_strips.js featurePatches: 1 m off a lattice of 4 m)
+RIDGE_ROUND = 1.0  # metres over which its edges are round
+RIDGE_END = 7.0  # metres over which the crest comes up at either end
+HOLLOWS = [  # the old arm's middle line with half its width, from the river round the ridge's outer end into the lee
+    [(17.0, 136.0, 3.5), (18.0, 143.0, 4.0), (23.0, 150.5, 4.5), (31.0, 153.0, 6.0), (39.0, 152.5, 7.0), (44.0, 152.5, 5.5)],
+    [(192.0, 129.0, 3.5), (191.5, 138.0, 4.0), (187.0, 146.5, 4.5), (179.0, 149.0, 5.5), (171.0, 150.5, 6.5), (165.5, 151.5, 5.5)],
+]
+HOLLOW_FLOOR, HOLLOW_BANK = 2.1, 0.22  # metres above the water level; metres its banks rise per metre
+BAR = [(58.5, 118.6), (64.0, 116.6), (70.0, 117.0), (76.0, 118.4), (81.0, 117.6)]  # the crest of the gravel bar in the bed, on the village's side
+#                                                                                   of the west ford; its twin lies at the east ford
+BAR_TOP, BAR_HALF, BAR_FACE, BAR_END = 3.9, 1.0, 0.5, 9.0  # metres high, half its crest's width, metres it falls per metre, metres its ends are long
+
 # -- roads: the south half's, each to the river's middle line, where it goes on as the half-turned twin of another ------
 ROAD_WIDTH, FORD_ROAD_WIDTH = 4.2, 3.4
 MAIN = [(105, 214), (105, 198), (104.5, 184), (99, 171), (91, 159), (90, 147), (96, 135.5), (105, 126)]
@@ -100,7 +121,7 @@ ADOBE = (1.7, 1.25, 0.8)  # the rubble's stone, tinted to the walls it fell from
 
 # -- rocks and trees: the south half's; each has its half-turned twin. The trees stand where a phone draws them only when it shows them: out
 # -- of the lists of a view of the village (90 or 110 m wide), and of each three one whole in the opening view and a pair by the rim, out of it --
-ROCKS = [(29.0, 145.0, 0.5, 0.85), (184.0, 151.0, 2.4, 0.8)]  # rock_tor_c: x, z, rot, scale
+LANDMARKS = [("rock_tor_c", 53.5, 154.0, 1.45, 0.85), ("house_adobe_ruin", 157.0, 155.0, 1.5, 1.0)]  # kind, x, z, rot, scale: at the ridges' village end
 TREES = [  # pines, their twins palms: x, z, scale of both
     (46.0, 176.5, 0.88), (16.5, 175.0, 1.0), (12.0, 168.0, 0.9), (164.5, 176.0, 0.86), (193.5, 174.0, 1.02), (197.5, 167.5, 0.92),
 ]
@@ -123,11 +144,13 @@ def build(level):
     w = World(level)
     w.ground()
     w.river()
+    w.shelter()
     w.paint()
     w.bed_paint()
     w.village_ground()
     w.roads()
     w.rim()
+    w.crags()
     w.symmetric()
     w.props()
     w.wear()
@@ -161,6 +184,16 @@ def soft(a, reach=2):
     for axis in (0, 1):
         a = np.mean([np.roll(a, k, axis=axis) for k in range(-reach, reach + 1)], axis=0)
     return a
+
+
+def round_off(a):
+    """max(a, 0) with a round corner of RIDGE_ROUND metres: the way down from an edge."""
+    return np.sqrt(np.maximum(a, 0.0) ** 2 + RIDGE_ROUND ** 2) - RIDGE_ROUND
+
+
+def upper(a, b, k=0.5):
+    """The higher of two heights, melted together where they are less than `k` metres apart."""
+    return np.maximum(a, b) + np.maximum(k - np.abs(a - b), 0.0) ** 2 / (4.0 * k)
 
 
 def node(x, z):
@@ -272,6 +305,59 @@ class World:
         floor = RIVER_FLOOR + 0.12 * even(self.noise("bars", 9.0, 2)) - 0.18 * self.channel
         level.raise_grid(floor + (level.height - floor) * rise, "set")
 
+    # -- shelter on the flanks --------------------------------------------------------------------------------------
+
+    def shelter(self):
+        """The ridges and the hollows behind them on the south bank, the north bank's as their half-turned twins, and the bar at either ford.
+        A crest stops a shot and hides a unit from view as well (vision.js looks over the ground only, not past rocks and houses); it costs
+        a phone no triangle. The hollows become part of the bed (edge, bank): bed_paint() and dress() paint them as they paint the river."""
+        level = self.level
+        arm = np.min([self.to_band(line) for line in HOLLOWS], axis=0) + 0.8 * self.noise("hollow edge", 9.0, 2)  # metres beyond the old arms' edge
+        h = -upper(-level.height, -(HOLLOW_FLOOR + HOLLOW_BANK * round_off(arm)))
+        hollow = h
+        self.crag = np.zeros_like(h)
+        for line in RIDGES:
+            top, inside, up = self.crest(line, HOLLOW_FLOOR, RIDGE_TOP, RIDGE_END)
+            h = upper(h, top - np.where(inside > 0.0, RIDGE_FACE[1], RIDGE_FACE[0]) * round_off(np.abs(inside) - RIDGE_HALF))
+            foot = RIDGE_HALF + (top - HOLLOW_FLOOR) / RIDGE_FACE[1]
+            ragged = inside + 0.9 * self.noise("crag edge", 3.0, 2)
+            self.crag = np.maximum(self.crag, smoothstep(-0.5, 0.3, ragged) * smoothstep(foot + 0.4, foot - 0.4, ragged) * smoothstep(0.35, 0.55, up))
+        raised = smoothstep(0.1, 0.6, h - hollow)  # the ridges stand clear of the bed: grass, or sand, down to their feet
+        h, arm, raised = (np.where(self.south, a, turned(a)) for a in (h, arm, raised))
+        top, inside, _ = self.crest(BAR, RIVER_FLOOR - 0.5, BAR_TOP, BAR_END)
+        bar = top - BAR_FACE * round_off(np.abs(inside) - BAR_HALF)
+        bar = np.maximum(bar, turned(bar))
+        self.gravel = smoothstep(RIVER_FLOOR + 0.5, RIVER_FLOOR + 1.2, bar)
+        level.raise_grid(upper(h, bar), "set")
+        self.bank = np.where(arm < self.edge, (PLAIN - HOLLOW_FLOOR) / HOLLOW_BANK, self.bank)
+        self.edge = np.minimum(self.edge, arm)
+        self.edge = self.edge + (np.maximum(self.edge, 0.6 * self.bank) - self.edge) * raised
+
+    def crest(self, line, low, high, end):
+        """A crest line on the whole grid: its height, which comes up from `low` to `high` over its first and last `end` metres, the metres
+        from its middle, positive on the south, and the share of the full height there."""
+        F = lf._LineField(lf._Patch(self.level, *ORIGIN, ORIGIN[0] + SIZE[0], ORIGIN[1] + SIZE[1]), lf.smooth_line(line, 1.0), 24.0, blur=False)
+        up = np.where(F.valid, smoothstep(0.0, end, F.t) * smoothstep(0.0, end, F.length - F.t), 0.0)
+        wander = self.noise("crest line", 7.0, 2)
+        return low + (high - low) * up, np.where(F.valid, -F.s + 0.7 * wander, 99.0), up
+
+    def to_band(self, points):
+        """Metres outside a band along the stretches from point to point (x, z, half its width there), negative in it."""
+        out = np.full(self.X.shape, np.inf)
+        for (x0, z0, a), (x1, z1, b) in zip(points, points[1:]):
+            dx, dz = x1 - x0, z1 - z0
+            t = np.clip(((self.X - x0) * dx + (self.Z - z0) * dz) / (dx * dx + dz * dz), 0.0, 1.0)
+            out = np.minimum(out, np.hypot(self.X - x0 - t * dx, self.Z - z0 - t * dz) - a - (b - a) * t)
+        return out
+
+    def crags(self):
+        """Bare rock on the ridges' inner faces, as on the rim: over half of the ground, so that it stops every unit."""
+        level = self.level
+        g = level.ground = level.ground / np.maximum(level.ground.sum(axis=2, keepdims=True), 1e-9)
+        stone = np.zeros_like(g)
+        stone[..., 1], stone[..., 2], stone[..., 7] = 0.12, 0.1, 0.78
+        g[...] = g + (stone - g) * self.crag[..., None]
+
     # -- paint: the whole field as grassland; dress() makes the north of it ------------------------------------------
 
     def paint(self):
@@ -296,6 +382,7 @@ class World:
         self.silt = np.zeros_like(g)
         self.silt[..., 2], self.silt[..., 5] = 1.0 / 3.0, 2.0 / 3.0
         self.stones = smoothstep(0.24, 0.32, lf.fbm(self.X / 9.0, self.across / 3.0, lf.Rand(3571, "stones").seed(), 1.0, 3)) * (1.0 - self.channel)
+        self.stones = np.maximum(self.stones, self.gravel)
         self.silt *= 1.0 - 0.38 * self.stones[..., None]
         self.silt[..., 7] = 0.38 * self.stones  # under half rock: free to drive, and no part of the speed (navgrid.js)
         g[...] = g / np.maximum(g.sum(axis=2, keepdims=True), 1e-9)
@@ -397,9 +484,10 @@ class World:
         level.base("massif", *HQ_NORTH, 12)
         for kind, x, z, deg in HOUSES:
             self.pair(kind, x, z, math.radians(deg), 1.0, seat=(6.2, 5.2))
-        for x, z, rot, scale in ROCKS:
-            hl, hw = lf.TORS["rock_tor_c"][:2]
-            self.pair("rock_tor_c", x, z, rot, scale, seat=(hl * scale, hw * scale), other_tint=OCHRE)
+        for kind, x, z, rot, scale in LANDMARKS:
+            rock = kind in lf.TORS
+            hl, hw = lf.TORS[kind][:2] if rock else (6.2, 5.2)
+            self.pair(kind, x, z, rot, scale, seat=(hl * scale, hw * scale), other_tint=OCHRE if rock else None)
         for i, (x, z, scale) in enumerate(TREES):
             r = lf.Rand(3575 + i, "trees")
             self.pair(PINE, x, z, r.angle(), scale, tint=lf._tint(r, 0.05), other=PALM, other_tint=lf._tint(r, 0.05))
@@ -429,11 +517,12 @@ class World:
         gb[..., 5] += k - k // 2  # half of it as sand_wet, so that neither shows
         gb[..., 6] += k // 2
         gb = np.where(self.south[..., None], gb, turned(gb))
-        k = np.where(~self.south & (self.rim_e > 1.0), np.maximum(gb[..., 7] - RIM_SAND, 0), 0)  # sandstone: rock, but not over all of it
+        crag = np.maximum(self.crag, turned(self.crag)) > 0.0
+        k = np.where(~self.south & ((self.rim_e > 1.0) | crag), np.maximum(gb[..., 7] - RIM_SAND, 0), 0)  # sandstone: rock, but not over all of it
         gb[..., 7] -= k
         gb[..., 0] += k
         speed, total = (gb * SPEED).sum(axis=2), 255 - gb[..., 4] - gb[..., 7]
-        field = self.south & (self.rim_e < 0.4)
+        field = self.south & (self.rim_e < 0.4) & (gb[..., 7] <= RIM_SAND)
         assert np.array_equal(speed[field], turned(speed)[field]), "the halves drive differently"
 
         north, bed = ~self.south, smoothstep(0.9, -0.3, self.edge + 0.9 * self.noise("bed fray", 3.0, 3))
