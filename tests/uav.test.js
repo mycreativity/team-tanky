@@ -1,5 +1,5 @@
-// The Kestrel (issue #263; src/sim/uav.js): the rack opens standing and folds before driving, drones are made every makeTime s up to four,
-// at most four in the air (#338), it guards by itself (#339), watch and strike orders, a driving target slips away, two drones do not kill a Scorpion and three do, Hares and the
+// The Kestrel (issue #263; src/sim/uav.js): the rack opens standing and folds before driving, no drone it did not buy (#396, src/sim/loading.js),
+// at most four in the air (#338), nothing leaves without an order and no order is lost (#396, #397), watch and strike orders, a driving target slips away, two drones do not kill a Scorpion and three do, Hares and the
 // Mantis shoot drones down, drones see for their side, what the enemy is told, the match sleeps when idle, determinism.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,8 @@ import { RULES } from '../src/sim/rules.js';
 import { KINDS, hasDrones } from '../src/sim/kinds.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { matchBusy, orderAttack } from '../src/sim/combat.js';
-import { HOVER_R, dronesOf, orderDrone, readyOf } from '../src/sim/uav.js';
+import { HOVER_R, aimOf, orderDrone, readyOf } from '../src/sim/uav.js';
+import { emptyOf, orderLoad } from '../src/sim/loading.js';
 import { eventVisibleTo, maskEvent, visibleTo } from '../src/sim/vision.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,7 +31,6 @@ function setup({ seed = 1, closed = false, enemy = [['uav', 100, 0]], own = [] }
   m.tanks.push(k);
   const add = (side) => ([kind, x, z]) => { const t = createTank({ id: m.nextId++, side, kind, x, z, heading: Math.PI }); m.tanks.push(t); return t; };
   const foes = enemy.map(add(1));
-  for (const f of foes) if (f.kind === 'uav') { f.aboard = 0; f.make = 1e9; } // its own guard (#339) stays quiet
   const mine = own.map(add(0));
   return { m, k, foes, mine };
 }
@@ -50,8 +50,8 @@ test('the kind: Kestrel, a light unarmed truck from the wheeled extension (#295)
   assert.deepEqual([k.buyAt, k.needLevel, k.max, k.gun, k.weapon, k.armour], ['extWheeled', undefined, 2, null, 'drone', 'light']);
   assert.ok(hasDrones('uav') && !hasDrones('artillery'));
   const r = RULES.uav;
-  assert.deepEqual([r.hp, r.drones, r.startDrones, r.makeTime, r.inAir, r.watchRange, r.watchSpeed, r.hoverTime, r.droneSight, r.strikeRange, r.strikeSpeed, r.diveTime, r.diveReach, r.loiterTime, r.strikeDamage, RULES.cost.uav, RULES.buildTime.uav, RULES.vision.uav],
-    [90, 4, 4, 25, 4, 150, 20, 60, 35, 120, 18, 1, 20, 6, 40, 200000, 8, 40]);
+  assert.deepEqual([r.hp, r.drones, r.startDrones, r.droneCost, r.loadTime, r.inAir, r.watchRange, r.watchSpeed, r.hoverTime, r.droneSight, r.strikeRange, r.strikeSpeed, r.diveTime, r.diveReach, r.loiterTime, r.strikeDamage, RULES.cost.uav, RULES.buildTime.uav, RULES.vision.uav],
+    [90, 4, 4, 25000, 25, 4, 150, 20, 60, 35, 120, 18, 1, 20, 6, 40, 200000, 8, 40]);
   assert.deepEqual(RULES.damageTable.drone, { light: 1, medium: 1, heavy: 0.4, building: 2 });
 });
 
@@ -75,16 +75,82 @@ test('the rack opens by itself in openTime s once it stands, folds before it dri
   assert.ok(Math.hypot(k.x - x0, k.z - 150) > 1, 'folded, it drives');
 });
 
-test('a drone is made every makeTime s while there is room, up to four (drones in the air count)', () => {
+const U = RULES.uav, NO = (reason) => ({ ok: false, reason });
+const send = (m, n) => { for (let i = 0; i < n; i++) { assert.equal(orderDrone(m, 0, { x: 100, z: 10 * i }).ok, true); run(m, SIM_DT); } };
+
+test('no drone without buying it (#396): an empty rack stays empty; an order fills all four places at once after loadTime s, paid at the order', () => {
   const { m, k } = setup({ enemy: [] });
-  assert.equal(k.aboard, 2);
-  run(m, RULES.uav.makeTime + 0.1);
-  assert.equal(k.aboard, 3);
-  run(m, RULES.uav.makeTime);
+  k.aboard = 0;
+  run(m, 60);
+  assert.equal(k.aboard, 0, 'it makes none itself');
+  m.money[0] = 4 * U.droneCost + 5; const spent = m.stats[0].spent;
+  assert.deepEqual(orderLoad(m, 0, k.id), { ok: true });
+  assert.deepEqual([m.money[0], m.stats[0].spent - spent, k.aboard], [5, 100000, 0]);
+  assert.deepEqual(orderLoad(m, 0, k.id), NO('loaded'), 'one order at a time');
+  run(m, U.loadTime - 0.2);
+  assert.equal(k.aboard, 0, 'all together');
+  run(m, 0.3);
+  assert.deepEqual([k.aboard, k.load, k.coming], [4, 0, 0]);
+});
+
+test('it loads anywhere, also while it drives', () => {
+  const { m, k } = setup({ enemy: [], closed: true });
+  k.x = 200; k.z = 150; k.aboard = 0; m.money[0] = 1e6;
+  assert.equal(orderMove(m, 0, [k.id], 290, 150).ok, true);
+  run(m, 1);
+  assert.equal(orderLoad(m, 0, k.id).ok, true);
+  const x0 = k.x;
+  run(m, 3);
+  assert.ok(k.speed > 0 && k.x > x0 + 5, 'the order does not stop it');
+  run(m, U.loadTime - 2.9);
   assert.equal(k.aboard, 4);
-  run(m, RULES.uav.makeTime);
-  assert.equal(k.aboard, 4, 'full');
-  assert.deepEqual(dronesOf(m, k), { aboard: 4, max: 4, ready: 4, next: null });
+});
+
+test('who may buy (#396): only with nothing aboard; a drone in the air keeps its place and is not paid for; not with all in the air, too little money, for another side', () => {
+  const { m, k, foes } = setup();
+  m.money[0] = 60000;
+  assert.deepEqual(orderLoad(m, 0, k.id), NO('loaded'), 'two aboard');
+  k.aboard = 4; send(m, 4);
+  assert.deepEqual([k.aboard, m.drones.length, emptyOf(m, k)], [0, 4, 0]);
+  assert.deepEqual(orderLoad(m, 0, k.id), NO('flying'));
+  m.drones.length = 3; // one lost
+  assert.equal(emptyOf(m, k), 1);
+  m.drones.length = 1;
+  assert.deepEqual([emptyOf(m, k), orderLoad(m, 0, k.id)], [3, NO('money')]);
+  m.money[0] = 75000;
+  for (const id of [foes[0].id, 9999]) assert.deepEqual(orderLoad(m, 0, id), NO('invalid'));
+  assert.deepEqual(orderLoad(m, 1, k.id), NO('invalid'));
+  assert.equal(orderLoad(m, 0, k.id).ok, true);
+  assert.deepEqual([m.money[0], k.coming], [0, 3]);
+});
+
+test('a watch drone that comes back is free, and never makes more than four with those being loaded', () => {
+  const { m, k } = setup({ enemy: [] });
+  k.aboard = 1; send(m, 1);
+  m.money[0] = 75000;
+  assert.equal(orderLoad(m, 0, k.id).ok, true);
+  m.drones[0].phase = 'hover'; m.drones[0].centre = { x: 30, y: 16, z: 0 }; m.drones[0].since = m.time; m.drones[0].until = m.time; // its time is up, nearby
+  run(m, 6);
+  assert.deepEqual([k.aboard, m.drones.length, m.money[0]], [1, 0, 0], 'home, free, while the rest load');
+  assert.deepEqual([readyOf(m, k), emptyOf(m, k)], [1, 0], 'it can go again; nothing more to buy');
+  run(m, U.loadTime);
+  assert.equal(k.aboard, 4);
+  k.aboard = 1; send(m, 1); // and one that goes out again while the rest load
+  assert.equal(orderLoad(m, 0, k.id).reason, 'money');
+  m.money[0] = 1e6; assert.equal(orderLoad(m, 0, k.id).ok, true);
+  run(m, U.loadTime + 0.1);
+  assert.equal(k.aboard + m.drones.length, 4);
+});
+
+test('a truck destroyed while it loads: the money is gone, no drones', () => {
+  const { m, k } = setup({ enemy: [] });
+  k.aboard = 0; m.money[0] = 100000;
+  assert.equal(orderLoad(m, 0, k.id).ok, true);
+  run(m, 5);
+  k.hp = 0; m.tanks = [];
+  run(m, U.loadTime);
+  assert.deepEqual([m.money[0], m.drones.length], [0, 0]);
+  assert.deepEqual(orderLoad(m, 0, k.id), NO('invalid'));
 });
 
 test('four of one truck in the air at once (#338); a fifth order is refused', () => {
@@ -100,17 +166,13 @@ test('four of one truck in the air at once (#338); a fifth order is refused', ()
   assert.deepEqual(orderDrone(m, 0, { x: 400, z: 0 }), { ok: false, reason: 'drones' });
 });
 
-test('watch: out to the point, hovers hoverTime s and its side sees round it, then back into the rack', (t) => {
-  const keep = RULES.uav.guardRange;
-  RULES.uav.guardRange = 0; // it only looks (hunting: below)
-  t.after(() => { RULES.uav.guardRange = keep; });
+test('watch: out to the point, hovers hoverTime s and its side sees round it, then back into the rack', () => {
   const { m, k, foes } = setup({ enemy: [['uav', 120, 10]] });
-  k.make = 1e9; // no new drone meanwhile
   assert.equal(visibleTo(m, 0, 120, 10), false, 'not seen at first');
   assert.deepEqual(orderDrone(m, 0, { x: 300, z: 0 }), { ok: false, reason: 'range' });
   assert.equal(orderDrone(m, 0, { x: 120, z: 0 }).ok, true);
+  run(m, SIM_DT); m.drones[0].hunts = false; // it only looks (hunting: below)
   const ev = run(m, 120 / RULES.uav.watchSpeed + 1);
-  assert.ok(ev.some((e) => e.type === 'droneLaunch' && e.truck === k.id && e.mode === 'watch'));
   assert.equal(m.drones[0].phase, 'hover');
   assert.equal(k.aboard, 1);
   assert.ok(visibleTo(m, 0, foes[0].x, foes[0].z), 'the drone shows the enemy Kestrel');
@@ -129,7 +191,7 @@ test('strike: a standing enemy Kestrel takes strikeDamage a drone; two do not de
   assert.ok(ev.some((e) => e.type === 'hit' && e.id === foe.id && e.damage === 40), 'one hit of 40');
   assert.equal(foe.hp, RULES.uav.hp - 40);
   assert.equal(k.aboard, 1, 'a dive is spent');
-  k.aboard = 4; k.make = 1e9; // no new ones, plenty aboard
+  k.aboard = 4;
   for (let i = 0; i < 2; i++) { assert.equal(orderDrone(m, 0, { target: sc.id }).ok, true); run(m, 10); }
   assert.ok(sc.hp > 0, `two drones leave it alive (${sc.hp})`);
   assert.equal(orderDrone(m, 0, { target: sc.id }).ok, true);
@@ -141,7 +203,7 @@ test('the flight (#338): almost straight up first, then off; the dive an arc fro
   for (const order of ['strike', 'watch']) {
     const { m, k, foes } = setup({ enemy: order === 'strike' ? [['uav', 100, 0]] : [] });
     if (foes[0]) spot(m, foes[0]);
-    k.make = 1e9;
+   
     assert.equal(orderDrone(m, 0, order === 'strike' ? { target: foes[0].id } : { x: 100, z: 0 }).ok, true);
     run(m, SIM_DT);
     const d = m.drones[0], y0 = d.from.y, path = [];
@@ -159,50 +221,115 @@ test('the flight (#338): almost straight up first, then off; the dive an arc fro
   }
 });
 
-/** The strikes the side-0 truck sends by itself in `s` seconds. */
-const strikesIn = (m, k, s) => run(m, s).filter((e) => e.type === 'droneLaunch' && e.truck === k.id && e.mode === 'strike').length;
+test('nothing leaves without an order (#396): enemies in sight beside a full rack', () => {
+  const { m, k, foes } = setup({ enemy: [['uav', 30, 0], ['light', 45, 10]] });
+  k.aboard = 4; for (const f of foes) f.reload = 1e9;
+  const ev = run(m, 20);
+  assert.equal(ev.some((e) => e.type === 'droneLaunch'), false);
+  assert.equal(k.aboard, 4);
+});
 
-test('guard (#339): it strikes a seen unit within guardRange by itself, no more drones than needed, one stays aboard', () => {
-  const at = (kind, x, aboard = 4) => { const s = setup({ enemy: [[kind, x, 0]] }); s.foes[0].reload = 1e9; s.k.aboard = aboard; s.k.make = 1e9; return s; };
-  const near = at('uav', 50); // 90 hp: three drones; it stands beyond the truck's own 40 m sight
-  assert.equal(strikesIn(near.m, near.k, 2), 0, 'not seen: nothing');
-  spot(near.m, near.foes[0]);
-  assert.equal(strikesIn(near.m, near.k, 12), 3);
-  assert.ok(!near.m.tanks.includes(near.foes[0]), 'destroyed');
-  assert.equal(near.k.aboard, 1);
-  const weak = at('uav', 50);
-  spot(weak.m, weak.foes[0]); weak.foes[0].hp = 35;
-  assert.equal(strikesIn(weak.m, weak.k, 12), 1, 'one is enough');
-  const tough = at('heavy', 50);
-  spot(tough.m, tough.foes[0]);
-  assert.equal(strikesIn(tough.m, tough.k, 12), 3, 'the last one stays aboard');
-  assert.equal(orderDrone(tough.m, 0, { target: tough.foes[0].id }).ok, true, 'for an order');
-  const far = at('uav', RULES.uav.guardRange + 20);
-  spot(far.m, far.foes[0]);
-  assert.equal(strikesIn(far.m, far.k, 12), 0, 'seen by another unit, but beyond guardRange');
-  const row = RULES.damageTable.drone, light = row.light;
-  row.light = 0; // an admin may publish this
-  try { const none = at('uav', 50); spot(none.m, none.foes[0]); assert.equal(strikesIn(none.m, none.k, 5), 0, 'none at what a drone cannot hurt'); } finally { row.light = light; }
-  const shut = at('uav', 50);
-  spot(shut.m, shut.foes[0]); shut.k.deploy = 0; shut.k.unfold = 0;
-  assert.equal(strikesIn(shut.m, shut.k, RULES.uav.openTime - 0.2), 0, 'a closed rack sends nothing');
+test('a drone sent at a target attacks nothing else (#397): another enemy on its way, over the target and beside the truck; its target destroyed, driven off or in the fog: it comes back', () => {
+  const scene = () => {
+    const s = setup({ enemy: [['light', 100, 0], ['uav', 25, 0], ['uav', 55, 0], ['uav', 104, 9]] });
+    for (const f of s.foes) { f.reload = 1e9; spot(s.m, f); }
+    s.k.aboard = 4;
+    assert.equal(orderDrone(s.m, 0, { target: s.foes[0].id }).ok, true);
+    run(s.m, 1.5);
+    return s;
+  };
+  const others = (s, why) => {
+    const ev = run(s.m, 25);
+    assert.ok(s.foes.slice(1).every((f) => f.hp === U.hp), `${why}: no other is touched`);
+    assert.equal(ev.filter((e) => e.type === 'droneLaunch').length, 0, `${why}: and no other drone left`);
+    return ev;
+  };
+  const plain = scene();
+  others(plain, 'the target stands');
+  assert.equal(plain.foes[0].hp, RULES.light.hp - 40);
+  assert.equal(plain.k.aboard, 3);
+  for (const [why, change] of [['destroyed', (s) => { s.foes[0].hp = 0; s.m.tanks = s.m.tanks.filter((t) => t !== s.foes[0]); }], ['driven off', (s) => { s.foes[0].x = 100; s.foes[0].z = -90; }],
+    ['in the fog', (s) => { s.m.drones[0].blind = true; }]]) {
+    const s = scene();
+    change(s);
+    const keep = [RULES.uav.droneSight, RULES.vision.airdefence, RULES.vision.uav];
+    if (why === 'in the fog') { RULES.uav.droneSight = 0; RULES.vision.airdefence = 0; RULES.vision.uav = 0; }
+    try {
+      const ev = others(s, why);
+      assert.ok(ev.some((e) => e.type === 'droneHome'), `${why}: it came back`);
+      assert.equal(s.k.aboard, 4, why);
+      if (why === 'in the fog') assert.equal(s.foes[0].hp, RULES.light.hp);
+    } finally { [RULES.uav.droneSight, RULES.vision.airdefence, RULES.vision.uav] = keep; }
+  }
+});
+
+test('two orders quickly after each other are both carried out: in one step, and while the rack still opens', () => {
+  for (const closed of [false, true]) {
+    const { m, k, foes } = setup({ closed, enemy: [['uav', 290, 150], ['uav', 290, 175]] });
+    k.x = 200; k.z = 150; k.aboard = 3;
+    for (const f of foes) spot(m, f);
+    for (const f of foes) assert.equal(orderDrone(m, 0, { target: f.id }).ok, true);
+    assert.equal(orderDrone(m, 0, { x: 200, z: 100 }).ok, true);
+    assert.deepEqual(orderDrone(m, 0, { x: 200, z: 100 }), NO('drones'), 'three aboard, three orders wait: a fourth is refused, not dropped in silence');
+    const ev = run(m, 12);
+    assert.deepEqual(foes.map((f) => f.hp), [U.hp - 40, U.hp - 40], closed ? 'closed' : 'open');
+    assert.equal(ev.filter((e) => e.type === 'droneLaunch').length, 3);
+    assert.equal(ev.some((e) => e.type === 'droneDropped'), false);
+  }
+});
+
+test('two Kestrels: an order only one of them reaches is not lost to an earlier one that both reach', () => {
+  const { m, k, foes, mine } = setup({ closed: true, enemy: [['uav', 60, 0], ['uav', -110, 0]], own: [['uav', 70, 60]] });
+  const b = mine[0]; k.aboard = 1; b.aboard = 1; b.x = 45; b.z = 45;
+  for (const f of foes) spot(m, f);
+  k.x = 5;
+  assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true, 'both reach it, this one the nearer');
+  k.x = 40; b.x = 90; // the one that also reaches the second is now the nearest to the first
+  k.x = 5; assert.equal(orderDrone(m, 0, { target: foes[1].id }).ok, true);
+  run(m, 14);
+  assert.deepEqual(foes.map((f) => f.hp), [U.hp - 40, U.hp - 40]);
+});
+
+test('an order that can no longer be carried out is dropped with its reason: the target out of sight, the trucks out of reach', () => {
+  const a = setup({ closed: true });
+  const eye = spot(a.m, a.foes[0]);
+  assert.equal(orderDrone(a.m, 0, { target: a.foes[0].id }).ok, true);
+  a.m.tanks = a.m.tanks.filter((t) => t !== eye);
+  assert.deepEqual(run(a.m, 1).filter((e) => e.type === 'droneDropped').map((e) => [e.side, e.reason]), [[0, 'invalid']]);
+  const b = setup({ closed: true, enemy: [] });
+  assert.equal(orderDrone(b.m, 0, { x: 140, z: 0 }).ok, true);
+  b.k.x = -100;
+  assert.deepEqual(run(b.m, 3).filter((e) => e.type === 'droneDropped').map((e) => e.reason), ['range']);
+  assert.equal(matchBusy(b.m), false);
+});
+
+test('what a drone was sent at (#397): the target until it struck or turns back, the place also while it hunts', () => {
+  const { m, k, foes } = setup({ enemy: [['uav', 100, 0], ['uav', 60, 70]] });
+  k.aboard = 2; for (const f of foes) spot(m, f);
+  orderDrone(m, 0, { target: foes[0].id }); run(m, SIM_DT);
+  orderDrone(m, 0, { x: 60, z: 60 }); run(m, SIM_DT);
+  assert.deepEqual(m.drones.map(aimOf), [{ target: foes[0].id, x: 100, z: 0 }, { target: null, x: 60, z: 60 }]);
+  for (let i = 0; i < 300 && m.drones[1].mode !== 'strike'; i++) run(m, SIM_DT);
+  assert.deepEqual(aimOf(m.drones.at(-1)), { target: null, x: 60, z: 60 }, 'it hunts, its place stays marked');
+  m.drones.at(-1).phase = 'back';
+  assert.equal(aimOf(m.drones.at(-1)), null);
 });
 
 test('hunt (#339): a drone sent to a place attacks the unit it meets, on the way too; a second one keeps watching', () => {
   const { m, k, foes } = setup({ enemy: [['uav', 70, 20]] });
-  k.aboard = 3; k.make = 1e9; foes[0].hp = 35; // one drone is enough
+  k.aboard = 3; foes[0].hp = 35; // one drone is enough
   assert.equal(orderDrone(m, 0, { x: 130, z: 0 }).ok, true);
   run(m, 0.2);
   assert.equal(orderDrone(m, 0, { x: 130, z: 0 }).ok, true);
   run(m, 9);
   assert.ok(!m.tanks.includes(foes[0]), 'met on the way: destroyed without an order');
   assert.deepEqual(m.drones.map((d) => [d.mode, d.phase]), [['watch', 'hover']], 'the other one flew on');
-  assert.equal(k.aboard, 1, 'the truck itself sent nothing: beyond guardRange');
+  assert.equal(k.aboard, 1, 'the truck itself sent nothing');
 });
 
 test('hunt (#339): a hovering drone attacks what drives by and leads it; with its target gone it returns to its post', () => {
   const { m, k, foes } = setup({ enemy: [['heavy', 290, 150]] }); // on drivable ground, as the rack's test
-  const foe = foes[0]; foe.reload = 1e9; k.make = 1e9; k.x = 120; k.z = 150;
+  const foe = foes[0]; foe.reload = 1e9; k.x = 120; k.z = 150;
   assert.equal(orderDrone(m, 0, { x: 220, z: 150 }).ok, true);
   run(m, 9);
   assert.equal(m.drones[0].phase, 'hover', 'nothing within its sight');
@@ -212,7 +339,7 @@ test('hunt (#339): a hovering drone attacks what drives by and leads it; with it
   assert.ok(foe.speed > 3, `it drives (${foe.speed.toFixed(1)} m/s)`);
   assert.ok(ev.some((e) => e.type === 'hit' && e.id === foe.id), 'and is hit all the same');
   const b = setup({ enemy: [['heavy', 135, 0]] });
-  b.k.make = 1e9; b.foes[0].reload = 1e9;
+  b.foes[0].reload = 1e9;
   assert.equal(orderDrone(b.m, 0, { x: 110, z: 0 }).ok, true);
   for (let i = 0; i < 400 && b.m.drones[0]?.mode !== 'strike'; i++) run(b.m, SIM_DT);
   assert.equal(b.m.drones[0].mode, 'strike');
@@ -226,24 +353,11 @@ test('hunt (#339): a hovering drone attacks what drives by and leads it; with it
   assert.equal(b.k.aboard, 2);
 });
 
-test('guard (#339): guardRange 0 turns it off, also for a watch drone', () => {
-  const keep = RULES.uav.guardRange;
-  RULES.uav.guardRange = 0;
-  try {
-    const { m, k, foes } = setup({ enemy: [['uav', 50, 0]] });
-    k.aboard = 4; spot(m, foes[0]);
-    assert.equal(strikesIn(m, k, 5), 0);
-    assert.equal(orderDrone(m, 0, { x: 60, z: 0 }).ok, true);
-    run(m, 12);
-    assert.equal(m.drones[0].phase, 'hover', 'it only looks');
-  } finally { RULES.uav.guardRange = keep; }
-});
-
 test('a target that drives away slips out: no dive without it within diveReach, and the drone flies back', () => {
   const { m, k, foes } = setup({ enemy: [['buggy', 100, 0]] });
   const hare = foes[0];
   hare.reload = 1e9; // its gun stays quiet
-  k.make = 1e9;
+ 
   const eye = spot(m, hare);
   assert.equal(orderDrone(m, 0, { target: hare.id }).ok, true);
   run(m, 0.5);
@@ -295,7 +409,7 @@ test('Hares shoot drones down: two beside a Kestrel stop most strikes', () => {
     for (const f of foes) f.reload = f.kind === 'buggy' ? 0 : f.reload;
     m.tanks.filter((t) => t.kind === 'buggy').forEach((t) => { t.target = null; });
     spot(m, foes[0]); // 12 m: the Hares fire at it too, and still answer the drone (#170: the drone burst has its own timer, t.droneAt)
-    k.aboard = 1; k.make = 1e9;
+    k.aboard = 1;
     assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
     const ev = run(m, 12);
     sent++;
@@ -311,7 +425,7 @@ test('a Hare that has just fired a ground burst still shoots at a drone (#170: i
   const hare = foes.find((t) => t.kind === 'buggy');
   hare.reload = RULES.buggy.reload; hare.burst = null; hare.target = null; // a ground burst just ended: the full ground reload runs
   spot(m, foes[0]);
-  k.aboard = 1; k.make = 1e9;
+  k.aboard = 1;
   assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
   let shotAt = null;
   for (let i = 0; i < 12 / SIM_DT && shotAt === null; i++) {
@@ -329,19 +443,20 @@ test('a watch point off the island is moved onto its edge', () => {
   const { m, k } = setup();
   k.x = m.level.minX + 20; k.z = 0; // the truck near the west edge
   assert.equal(orderDrone(m, 0, { x: m.level.minX - 40, z: 0 }).ok, true);
-  assert.equal(m.droneOrders[0].x, m.level.minX);
+  assert.equal(m.droneOrders[0][0].x, m.level.minX);
 });
 
 test('a Hare fires only at a drone its side sees', () => {
   const shotsWith = (sight) => {
-    const keep = RULES.vision.buggy, guard = RULES.uav.guardRange;
-    RULES.vision.buggy = sight; RULES.uav.guardRange = 0; // the drone only looks
+    const keep = RULES.vision.buggy;
+    RULES.vision.buggy = sight;
     try {
       const { m, k, foes } = setup({ enemy: [['buggy', 60, 0]] });
-      foes[0].reload = 0; k.make = 1e9;
+      foes[0].reload = 0;
       assert.equal(orderDrone(m, 0, { x: 60, z: 18 }).ok, true); // a watch 18 m from the Hare: within its reach (25 m)
+      run(m, SIM_DT); m.drones[0].hunts = false; // it only looks
       return run(m, 10).filter((e) => e.type === 'droneShot').length;
-    } finally { RULES.vision.buggy = keep; RULES.uav.guardRange = guard; }
+    } finally { RULES.vision.buggy = keep; }
   };
   assert.equal(shotsWith(5), 0, 'a Hare that sees 5 m does not see the drone: no shot');
   assert.ok(shotsWith(85) > 0, 'with its normal sight it fires');
@@ -353,7 +468,7 @@ test('a deployed Mantis shoots drones over its circle down', () => {
     const { m, k, foes } = setup({ seed, enemy: [['uav', 100, 0], ['airdefence', 110, 10]] });
     const aa = foes[1]; aa.deploy = 2; aa.unfold = 1;
     spot(m, foes[0]);
-    k.make = 1e9;
+   
     assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
     const ev = run(m, 12);
     assert.ok(ev.some((e) => e.type === 'shot' && e.id === aa.id && e.aa), 'it launches at the drone');
@@ -366,7 +481,7 @@ test('a Mantis fires one rocket at a drone: one it missed flies on and dives (th
   const { m, k, foes } = setup({ seed: 1, enemy: [['uav', 100, 0], ['airdefence', 110, 10]] });
   const aa = foes[1]; aa.deploy = 2; aa.unfold = 1;
   spot(m, foes[0]);
-  k.make = 1e9;
+ 
   m.rng = () => 0.99; // every draw a miss
   assert.equal(orderDrone(m, 0, { target: foes[0].id }).ok, true);
   const ev = run(m, 14);
@@ -391,13 +506,16 @@ test('what the enemy is told: launches and landings never, a drone shot down onl
   assert.ok(k.id);
 });
 
-test('an idle Kestrel with a full rack lets the match sleep; making a drone or one in the air keeps it awake', () => {
+test('an idle Kestrel lets the match sleep, with an empty place too; loading or a drone in the air keeps it awake', () => {
   const { m, k } = setup({ enemy: [] });
   k.aboard = 4;
   run(m, 0.1);
   assert.equal(matchBusy(m), false);
   k.aboard = 3;
-  assert.equal(matchBusy(m), true, 'making one');
+  assert.equal(matchBusy(m), false, 'it makes none');
+  k.load = 5;
+  assert.equal(matchBusy(m), true, 'loading');
+  k.load = 0;
   k.aboard = 4;
   orderDrone(m, 0, { x: 60, z: 0 });
   assert.equal(matchBusy(m), true, 'an order waits');
@@ -419,7 +537,7 @@ test('deterministic: the same seed gives the same drones and events', () => {
 test('the wire: own drones always, the enemy\'s only while the point under them is seen; racks and the own route; the drone order', async () => {
   const { encodeSnap, decodeSnap, encodeFull, decodeFull, parseClientMessage } = await import('../src/net/protocol.js');
   const { m, k, foes } = setup({ enemy: [['airdefence', 100, 0]] }); // a packed Mantis: no gun, no rack of its own
-  k.make = 1e9;
+ 
   assert.equal(orderDrone(m, 0, { x: -120, z: 0 }).ok, true); // away from the enemy
   run(m, 2);
   const wire = (msg) => JSON.parse(JSON.stringify(msg));

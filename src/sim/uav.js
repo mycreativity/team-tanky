@@ -4,8 +4,8 @@
 // The rack (stepRack, before the tanks drive, match.js): fields `deploy` (0 closed, 1 opening, 2 open, 3 folding) and `unfold` 0..1 on the
 // truck, the Scorpion's fields, so they ride on the tank tuple as they are. A truck that stands (no route, speed 0, not in a door)
 // opens its rack by itself over `openTime` s; a route folds it first over `foldTime` s and it drives once folded. Only an open rack sends
-// drones. `aboard` drones lie in the rack; while aboard plus its drones in the air is below `drones`, one more is made every `makeTime` s
-// (`make` counts down), driving or not.
+// drones. `aboard` drones lie in the rack. It makes none itself (#396): with none aboard its side buys one for every empty place, driving or not (loading.js:
+// `load` seconds left, `coming` drones). A drone in the air keeps its place.
 //
 // Drones (match.drones) are not units: each is a record that flies set legs, like a slow shell (no route search, no collision). A leg is
 // {from, to, t0, flight}: the drone goes from `from` to `to` from t0 on, in `flight` s (legAt): back in a straight line; out from the rack climbing almost straight
@@ -15,7 +15,7 @@
 // airdefence.js), downed (shot down this step).
 //   watch:  'out' to the ordered point at watchSpeed, flyHeight over the ground there; 'hover' hoverTime s on a circle of HOVER_R m round it; it
 //           hunts (below) from the end of its climb on; 'back' to the truck; landed in the rack again ('droneHome').
-//   strike: 'out' to diveLead m short of the target as it stood at the launch, at strikeSpeed; there 'wait': as soon as the target stands within
+//   strike: 'out' to diveLead m short of the target as it stood at the launch, at strikeSpeed; there 'wait': as soon as its side sees the target within
 //           diveReach m of that place (over the ground) it 'dive's in diveTime s on the point where the target will be if it drives on as it does (lead); after loiterTime s
 //           without that (or with the target gone) it flies 'back'. The dive ends on its point: it hits when the target (alive, on the ground,
 //           not in a door) is still within its body radius plus hitSlack m of it, a building or a piece of cable always; strikeDamage x the
@@ -28,24 +28,22 @@
 //
 // Orders (orderDrone): watch a point (one off the island is moved onto its edge), or strike a target the side sees now (a building or a piece of cable once seen). The side's trucks (or
 // the given `ids`) with a drone ready (aboard, fewer than inAir up) and the point within reach: the order waits on the side
-// (match.droneOrders[side], one at a time: a new one replaces it) until one of them stands with its rack open; the nearest then sends it.
-// A strike whose target is gone or no longer seen before any truck could send it is dropped ('droneDropped'). Drones in the air cannot be
-// called back.
+// (match.droneOrders[side], a list: the first given goes first) until one of them stands with its rack open; the nearest then sends it, one drone a truck a step.
+// No more orders wait than there are drones ready for them (`fits`), so none is accepted that no drone can carry out, and none is lost without a word: a strike whose
+// target is gone or no longer seen, an order whose trucks are gone or have no drone left, or stand out of reach of it by then, is dropped ('droneDropped' with its reason).
+// Drones in the air cannot be called back.
 //
-// By themselves (#339; all of it off at guardRange 0), never at a building and never more drones at a target than its health needs (those of the
-// whole side on their way count):
-//   guard (stepGuard): a Kestrel that stands with its rack open strikes at the nearest enemy unit its side sees within guardRange m of it; it
-//         keeps guardKeep drones aboard.
-//   hunt (`hunts`): a watch drone turns into a strike on the nearest enemy unit its side sees within droneSight m of it. A drone that hunts (a
-//         guard's strike too) goes after a target that drove off; with nothing left to hunt it flies to its `post` and hovers there until `fuel`
-//         (hoverTime s after it would have arrived), then back. A strike the player ordered never picks another target.
+// Nothing leaves without an order (#396). A strike the player ordered never picks another target (#397): with its target destroyed, driven off or out of sight it comes back.
+// A drone sent to a place hunts (`hunts`, #339): on its way there, once it has climbed, and over it, it turns into a strike on the nearest enemy unit its side sees within
+// droneSight m of it, never at a building and never more drones at a target than its health needs (those of the whole side on their way count). It goes after a target that
+// drove off; with nothing left to hunt it flies to its `post` and hovers there until `fuel` (hoverTime s after it would have arrived), then back.
 //
 // Shot down (downDrone): by a Mantis rocket (airdefence.js) or a Hare's machine gun (stepDroneGuns): a Hare whose gun is ready, with an enemy
 // drone within its droneReach m over the ground that its side sees (vision.js visibleTo at the point under it), fires a burst at the nearest one: one match.rng draw, droneChance to
 // down it ('droneShot'). #170: the drone burst has its own timer, `t.droneAt` (match.time + RULES.buggy.droneReload): it may come during the ground
 // reload (not in the middle of a ground burst), and it keeps the gun busy droneReload without shortening a longer ground reload.
 // A downed drone falls ('droneDown') and is lost.
-// Events: {type: 'droneLaunch', id, truck, side, mode}, {type: 'droneHome' | 'droneLost', id, truck, side, x, y, z}, {type: 'droneDropped', side},
+// Events: {type: 'droneLaunch', id, truck, side, mode}, {type: 'droneHome' | 'droneLost', id, truck, side, x, y, z}, {type: 'droneDropped', side, reason: 'invalid' | 'drones' | 'range'},
 //         {type: 'droneShot', id (the Hare), side, drone, x, y, z, to, hit}, {type: 'droneDown', id (the drone), side, by, x, y, z}.
 // No randomness of its own but the Hare's draw; nothing here depends on the order of anything but match.tanks and match.drones.
 
@@ -57,6 +55,7 @@ import { targetOf } from './hq.js';
 import { isBuildingId } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
 import { bomberAt, bomberDive, hitBomber, noseOf, shownTo } from './bomber.js'; // the Condor's drone is a record in match.drones too (issue #375)
+import { stepLoad } from './loading.js';
 import { landShell } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
@@ -91,15 +90,12 @@ function keepStill(t) {
 }
 
 /**
- * One step of a Kestrel's rack and its drone making, before the tanks drive (match.js stepMatch). Returns true when it must not drive this
+ * One step of a Kestrel's rack and its loading, before the tanks drive (match.js stepMatch). Returns true when it must not drive this
  * step (the rack is not folded); its prev pose is then kept current, as stepDrive would.
  */
 export function stepRack(match, t) {
   const rule = RULES[t.kind];
-  if (t.aboard + flyingOf(match, t) < rule.drones) {
-    t.make -= SIM_DT;
-    if (t.make <= EPS) { t.aboard++; t.make = rule.makeTime; }
-  } else t.make = rule.makeTime;
+  stepLoad(t);
   if (t.path && (t.deploy === 1 || t.deploy === 2)) t.deploy = 3;
   else if ((t.deploy === 0 || t.deploy === 3) && mayStand(t)) t.deploy = 1; // a fold not yet done opens again from where it got to
   if (t.deploy === 1) {
@@ -112,13 +108,16 @@ export function stepRack(match, t) {
   return t.deploy === 0 ? false : keepStill(t);
 }
 
-/** Whether a Kestrel still changes by itself (combat.js matchBusy): opening or folding, about to open, or making a drone. */
-export function rackBusy(match, t) {
-  return t.deploy === 1 || t.deploy === 3 || (t.deploy === 0 && mayStand(t)) || t.aboard + flyingOf(match, t) < RULES[t.kind].drones;
+/** Whether a Kestrel still changes by itself (combat.js matchBusy): opening or folding, about to open, or loading. */
+export function rackBusy(t) {
+  return t.deploy === 1 || t.deploy === 3 || (t.deploy === 0 && mayStand(t)) || t.load > 0;
 }
 
 /** Whether the match has drones in the air or a drone order waiting (combat.js matchBusy). */
-export const dronesBusy = (match) => !!(match.drones?.length || match.droneOrders?.[0] || match.droneOrders?.[1]);
+export const dronesBusy = (match) => !!(match.drones?.length || match.droneOrders?.[0].length || match.droneOrders?.[1].length);
+
+/** The drone orders of `side` that wait for a truck to send them. */
+export const waitingOf = (match, side) => match.droneOrders?.[side] ?? [];
 
 /** The side's live Kestrels: those of `ids` when it names any, else all; one that still drives out of its building sends its drone once it stands (#362). */
 function ownTrucks(match, side, ids) {
@@ -136,10 +135,25 @@ function strikable(match, side, tgt) {
   return tgt.mode !== 'air' && seesTank(match, side, tgt);
 }
 
+/** Whether the drones ready (`left`: truck id -> how many) are enough for all of `orders` from the `i`th on, each from one of its own trucks. */
+function fits(orders, left, i = 0) {
+  if (i >= orders.length) return true;
+  for (const id of orders[i].ids) {
+    const n = left.get(id) ?? 0;
+    if (n <= 0) continue;
+    left.set(id, n - 1);
+    const ok = fits(orders, left, i + 1);
+    left.set(id, n);
+    if (ok) return true;
+  }
+  return false;
+}
+const readyMap = (match, side) => new Map(ownTrucks(match, side).map((t) => [t.id, readyOf(match, t)]));
+
 /**
  * A drone order of `side`: `target` an enemy id to strike, else watch the point (x, z). `ids` the trucks that may send it (empty or absent:
  * any). {ok: true} (it waits until one of them stands with its rack open) or {ok: false, reason}: 'ended', 'invalid' (no truck, a bad point,
- * a target the side does not see), 'drones' (no truck has a drone ready), 'range' (none has the point within reach).
+ * a target the side does not see), 'drones' (no truck has a drone ready that no earlier order waits for), 'range' (none has the point within reach).
  */
 export function orderDrone(match, side, { x, z, target = null, ids = null } = {}) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -161,8 +175,10 @@ export function orderDrone(match, side, { x, z, target = null, ids = null } = {}
   const reach = RULES.uav[mode === 'strike' ? 'strikeRange' : 'watchRange'];
   const near = ready.filter((t) => Math.hypot(p.x - t.x, p.z - t.z) <= reach);
   if (!near.length) return { ok: false, reason: 'range' };
-  match.droneOrders ??= [null, null];
-  match.droneOrders[side] = { mode, x: p.x, z: p.z, target: mode === 'strike' ? target : null, ids: near.map((t) => t.id) };
+  const order = { mode, x: p.x, z: p.z, target: mode === 'strike' ? target : null, ids: near.map((t) => t.id) };
+  match.droneOrders ??= [[], []];
+  if (!fits([order, ...match.droneOrders[side]], readyMap(match, side))) return { ok: false, reason: 'drones' };
+  match.droneOrders[side].push(order);
   return { ok: true };
 }
 
@@ -209,14 +225,14 @@ export const noseAt = (d, at) => (d.kind === 'bomber' ? noseOf(d, at) : diveOf(d
 export const diveOf = (d, at) => (d.kind === 'bomber' ? bomberDive(d, at) : d.phase === 'dive' ? Math.min(1, Math.max(0.01, (at - d.t0) / d.flight)) : 0);
 
 /** Truck `t` sends a drone on order `o` (it stands, open, with one ready). */
-function launch(match, t, o, now, hunts = false) {
+function launch(match, t, o, now) {
   const rule = RULES[t.kind];
   const from = { x: t.x, y: ground(match, t.x, t.z) + rule.launchHeight, z: t.z };
   const centre = { x: o.x, y: ground(match, o.x, o.z) + rule.flyHeight, z: o.z };
   const dist = Math.hypot(o.x - t.x, o.z - t.z), r = Math.min(o.mode === 'strike' ? rule.diveLead : HOVER_R, dist / 2);
   const to = { x: o.x - ((o.x - t.x) / (dist || 1)) * r, y: centre.y, z: o.z - ((o.z - t.z) / (dist || 1)) * r }; // the rim of its circle, on the truck's side
   const d = { id: match.nextId++, side: t.side, truck: t.id, mode: o.mode, target: o.target, phase: 'out', from: null, to: null, t0: 0, flight: 0,
-    until: 0, centre, r, hunts, post: centre, fuel: 0, climb: rule.climbTime, phase0: 0, since: 0, x: from.x, y: from.y, z: from.z, prevX: from.x, prevY: from.y, prevZ: from.z, heading: Math.atan2(to.z - from.z, to.x - from.x), engaged: null, missed: false, downed: false };
+    until: 0, centre, r, hunts: o.mode === 'watch', post: centre, fuel: 0, climb: rule.climbTime, phase0: 0, since: 0, x: from.x, y: from.y, z: from.z, prevX: from.x, prevY: from.y, prevZ: from.z, heading: Math.atan2(to.z - from.z, to.x - from.x), engaged: null, missed: false, downed: false };
   setLeg(d, from, to, now, o.mode === 'strike' ? rule.strikeSpeed : rule.watchSpeed);
   d.flight += rule.climbTime / 2; // it gathers speed while it climbs
   d.fuel = now + d.flight + rule.hoverTime;
@@ -225,59 +241,42 @@ function launch(match, t, o, now, hunts = false) {
   match.events.push({ type: 'droneLaunch', id: d.id, truck: t.id, side: t.side, mode: d.mode });
 }
 
-/** The waiting drone orders: the nearest truck of the order that stands open with a drone ready sends it. */
+/** The waiting drone orders, the first given first: the nearest truck of the order that stands open with a drone ready sends it, one that leaves enough for the orders after it when there is a choice. */
 function sendOrders(match, now) {
   if (!match.droneOrders) return;
   for (const side of [0, 1]) {
-    const o = match.droneOrders[side];
-    if (!o) continue;
-    if (o.mode === 'strike') {
-      const tgt = targetOf(match, o.target);
-      if (!strikable(match, side, tgt)) { match.droneOrders[side] = null; match.events.push({ type: 'droneDropped', side }); continue; }
-      o.x = tgt.x; o.z = tgt.z; // where it stands now
+    const orders = match.droneOrders[side];
+    if (!orders.length) continue;
+    const sent = new Set();
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i], drop = (reason) => { orders.splice(i--, 1); match.events.push({ type: 'droneDropped', side, reason }); };
+      if (o.mode === 'strike') {
+        const tgt = targetOf(match, o.target);
+        if (!strikable(match, side, tgt)) { drop('invalid'); continue; }
+        o.x = tgt.x; o.z = tgt.z; // where it stands now
+      }
+      const able = ownTrucks(match, side, o.ids).filter((t) => readyOf(match, t) > 0);
+      if (!able.length) { drop('drones'); continue; }
+      const reach = RULES.uav[o.mode === 'strike' ? 'strikeRange' : 'watchRange'], dist = (t) => Math.hypot(o.x - t.x, o.z - t.z);
+      const open = able.filter((t) => t.deploy === 2 && !t.path), near = open.filter((t) => dist(t) <= reach).sort((a, b) => dist(a) - dist(b));
+      if (!near.length) { if (open.length === able.length) drop('range'); continue; }
+      const rest = orders.slice(i + 1), left = readyMap(match, side);
+      const best = near.find((t) => { const n = left.get(t.id); left.set(t.id, n - 1); const ok = fits(rest, left); left.set(t.id, n); return ok; }) ?? near[0];
+      if (sent.has(best.id)) continue; // its next one leaves in the next step
+      sent.add(best.id);
+      orders.splice(i--, 1);
+      launch(match, best, o, now);
     }
-    const reach = RULES.uav[o.mode === 'strike' ? 'strikeRange' : 'watchRange'];
-    let best = null, bestD = Infinity;
-    for (const t of match.tanks) {
-      if (t.side !== side || t.hp <= 0 || !o.ids.includes(t.id) || t.deploy !== 2 || readyOf(match, t) <= 0) continue;
-      const dist = Math.hypot(o.x - t.x, o.z - t.z);
-      if (dist <= reach && dist < bestD) { best = t; bestD = dist; }
-    }
-    if (!best) {
-      if (!o.ids.some((id) => match.tanks.some((t) => t.id === id && t.hp > 0))) { match.droneOrders[side] = null; match.events.push({ type: 'droneDropped', side }); }
-      continue;
-    }
-    match.droneOrders[side] = null;
-    launch(match, best, o, now, o.mode === 'watch' && RULES.uav.guardRange > 0);
   }
 }
 
 /** Drones it takes to destroy unit `e` now, less the strike drones of `side` on their way to it. */
-function dronesFor(match, side, e) {
+export function dronesFor(match, side, e) {
   const each = RULES.uav.strikeDamage * damageFactor('drone', armourOf(e.kind));
   if (!(each > 0)) return 0; // the rules let a drone do nothing to it: send none
   let n = Math.ceil(e.hp / each - EPS);
   for (const d of match.drones) if (d.side === side && d.mode === 'strike' && d.target === e.id && d.phase !== 'back') n--;
   return n;
-}
-
-/** Every Kestrel that stands open guards (see the header): one drone a step at most, at the nearest enemy unit that still needs one. */
-function stepGuard(match, now) {
-  const rule = RULES.uav;
-  const reach = Math.min(rule.guardRange, rule.strikeRange);
-  if (reach <= 0) return;
-  for (const t of match.tanks) {
-    if (!hasDrones(t.kind) || t.hp <= 0 || t.deploy !== 2 || t.aboard <= rule.guardKeep || readyOf(match, t) <= 0) continue;
-    let best = null, bestD = Infinity;
-    for (const e of match.tanks) {
-      if (e.side === t.side || e.hp <= 0 || (e.exit && !e.exit.arrived)) continue;
-      const dist = Math.hypot(e.x - t.x, e.z - t.z);
-      if (dist > reach || dist >= bestD) continue;
-      if (!strikable(match, t.side, e) || dronesFor(match, t.side, e) <= 0) continue;
-      best = e; bestD = dist;
-    }
-    if (best) launch(match, t, { mode: 'strike', x: best.x, z: best.z, target: best.id }, now, true);
-  }
 }
 
 /** Drone `d` turns to the rim of a circle of `r` m round `centre`, in a straight line from where it is. */
@@ -371,7 +370,6 @@ export function stepDrones(match, dead) {
   if (!match.drones) return;
   const now = match.time + SIM_DT, rule = RULES.uav;
   sendOrders(match, now);
-  stepGuard(match, now);
   if (!match.drones.length) return;
   let keep = 0;
   for (const d of match.drones) {
@@ -406,16 +404,16 @@ export function stepDrones(match, dead) {
       if (d.mode === 'watch' && (d.phase === 'hover' || (d.phase === 'out' && now - d.t0 >= d.climb))) hunt(match, d, now);
       else if (d.phase === 'wait') {
         const tgt = targetOf(match, d.target);
-        if (!(tgt && Math.hypot(tgt.x - d.centre.x, tgt.z - d.centre.z) <= rule.diveReach) && !hunt(match, d, now)) {
+        if (!(strikable(match, d.side, tgt) && Math.hypot(tgt.x - d.centre.x, tgt.z - d.centre.z) <= rule.diveReach) && !hunt(match, d, now)) {
           d.mode = 'watch'; d.target = null;
           turnTo(d, d.post, HOVER_R, now, rule.watchSpeed);
         }
       }
     }
-    if (alive && d.phase === 'wait') { // it dives as soon as its target stands within diveReach
+    if (alive && d.phase === 'wait') { // it dives as soon as its side sees its target within diveReach
       const tgt = targetOf(match, d.target);
       if (!tgt || tgt.side === d.side || tgt.mode === 'air') alive = startBack(match, d, now);
-      else if (Math.hypot(tgt.x - d.centre.x, tgt.z - d.centre.z) <= rule.diveReach) startDive(match, d, tgt, now);
+      else if (strikable(match, d.side, tgt) && Math.hypot(tgt.x - d.centre.x, tgt.z - d.centre.z) <= rule.diveReach) startDive(match, d, tgt, now);
     }
     if (!alive) continue;
     const px = d.x, pz = d.z;
@@ -467,15 +465,17 @@ export function dronesShown(match, side, alpha, out, pool, visible) {
     o.x = d.prevX + (d.x - d.prevX) * alpha; o.y = d.prevY + (d.y - d.prevY) * alpha; o.z = d.prevZ + (d.z - d.prevZ) * alpha;
     o.heading = d.heading; o.side = d.side; o.dive = noseAt(d, match.time);
     o.hits = d.hits ?? 0; // a Condor's: what it can still take, 0 while it falls
-    o.kind = d.kind ?? 'uav'; o.aim = d.kind === 'bomber' && (side === d.side || (side !== 0 && side !== 1)) ? d.to : null; // a Condor's (issue #375): its own side's mark on the target
+    o.kind = d.kind ?? 'uav'; o.aim = side === d.side || (side !== 0 && side !== 1) ? (d.kind === 'bomber' ? d.to : aimOf(d)) : null; // its own side's mark on what it was sent at (#375, #397)
     out.push(o);
   }
   return out;
 }
 
-/** The line a selected own Kestrel shows (options bar): {aboard, max, ready, next (s, null when full)}, or null for another kind. */
-export function dronesOf(match, t) {
-  if (!hasDrones(t?.kind)) return null;
-  const rule = RULES[t.kind], up = flyingOf(match, t);
-  return { aboard: t.aboard, max: rule.drones, ready: readyOf(match, t), next: t.aboard + up < rule.drones ? Math.max(0, t.make) : null };
+/**
+ * What Kestrel drone `d` was sent at, for its own side's mark (#397): {target, x, z}, `target` the enemy's id with the place the drone goes for it, or null with
+ * the place it was sent to (also while it hunts from there); null once it is on its way back.
+ */
+export function aimOf(d) {
+  if (d.kind === 'bomber' || d.phase === 'back') return null;
+  return d.hunts ? { target: null, x: d.post.x, z: d.post.z } : { target: d.target, x: d.centre.x, z: d.centre.z };
 }

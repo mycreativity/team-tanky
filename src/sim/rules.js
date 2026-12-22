@@ -117,19 +117,20 @@ export const RULES = {
     deployTime: 5, foldTime: 4, radius: 60, rockets: 4, rearm: 6, hitChance: 0.75, aaSpeed: 150, launchGap: 0.5, retryTime: 2 },
   // The Kestrel (issue #263; src/sim/uav.js; wiki Spec-2026-12-17-viper-and-kestrel-design): a drone truck, unarmed (range, damage, reload 0).
   // Standing, its rack opens by itself in `openTime` s; a route folds it first in `foldTime` s. It holds at most `drones` (it comes with `startDrones`)
-  // and makes one more every `makeTime` s while it has room (drones in the air count); at most `inAir` of its drones fly at once. A drone leaves the
+  // and makes none itself: with none aboard its side buys one for every empty place (a drone in the air keeps its place), `droneCost` each, all of them aboard
+  // `loadTime` s later, wherever the truck is and also while it drives (#396, loading.js). At most `inAir` of its drones fly at once. A drone leaves the
   // rack `launchHeight` m up and flies `flyHeight` m over the ground; while it flies it sees `droneSight` m round it for its side.
   // Watch: to a point at most `watchRange` m away at `watchSpeed` m/s, hovers there `hoverTime` s, flies back and lands in the rack again.
   // On its way out it first climbs almost straight up, in `climbTime` s (#338).
   // Strike: towards a seen target at most `strikeRange` m away at `strikeSpeed` m/s; `diveLead` m short of where it stood the drone dives in an arc, in
   // `diveTime` s, on the target if it stands within `diveReach` m of that place, else it circles up to `loiterTime` s and flies back. The dive hits when the target is still within its body radius
   // plus `hitSlack` m of the point it dived at: `strikeDamage` x the damage table's `drone` row. A drone that dives is spent.
-  // Guard (#339): standing with its rack open it strikes by itself at enemy units its side sees within `guardRange` m of it; `guardKeep` drones stay
-  // aboard for the player's orders. A watch drone attacks the first enemy unit it meets within `droneSight`. `guardRange` 0: neither, only orders.
+  // A drone leaves only on an order (#396: no guard any more). One sent to a place attacks the first enemy unit it meets within `droneSight`; one sent at a
+  // target attacks nothing else (#397).
   uav: { hp: 90, speedFactor: 0.95, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.7, turretRate: 1.2, muzzleForward: 0, muzzleHeight: 0, crater: 0, uphillK: 1.8, waterFactor: 1, accel: 4, turnRate: 1.6, turnRadius: 4.5, damageSlow: 0.2, damageReload: 0.25, splash: 0, splashShare: 0, splashFriendly: 0, size: 1, stealth: 1, revealTime: 0,
-    openTime: 2, foldTime: 1.5, drones: 4, startDrones: 4, makeTime: 25, inAir: 4, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
+    openTime: 2, foldTime: 1.5, drones: 4, startDrones: 4, droneCost: 25000, loadTime: 25, inAir: 4, launchHeight: 3.2, flyHeight: 16, droneSight: 35,
     watchRange: 150, watchSpeed: 20, hoverTime: 60, strikeRange: 120, strikeSpeed: 18, diveTime: 1, diveReach: 20, loiterTime: 6, hitSlack: 1, strikeDamage: 40, droneCrater: 0.6,
-    climbTime: 1.2, diveLead: 14, guardRange: 60, guardKeep: 1 },
+    climbTime: 1.2, diveLead: 14 },
   // The Dragonfly, trial version (issue #265; src/sim/air.js): an attack helicopter. Its gun numbers as a tank's (rockets from its belly: muzzleHeight 0,
   // the shell leaves at its flying height), plus: flySpeed m/s straight over everything, flyHeight metres over the ground, climbRate m/s up and down,
   // fuel seconds of flight in a full tank (hovering burns too), shotFuel seconds a rocket costs, refuelTime seconds to fill it from empty on its

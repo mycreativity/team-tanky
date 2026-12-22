@@ -9,7 +9,7 @@
 // where it stands at that moment. The nearest loaded truck that can reach it goes (one without a launch waiting before one with); it stops, raises its rail and launches. A
 // move order cancels it (match.js endOrders). The reach is measured from where it will come to rest; should it stand elsewhere by then (it was pushed), out of reach, the launch is dropped
 // ('launchDropped'). Then the truck stays where it is and takes orders.
-// orderLoad: an empty truck buys its next drone wherever it is, also while it drives: droneCost is paid at once, the drone is aboard after loadTime s, whatever the truck does meanwhile.
+// orderLoad (loading.js, shared with the Kestrel): an empty truck buys its next drone wherever it is, also while it drives: droneCost is paid at once, the drone is aboard after loadTime s, whatever the truck does meanwhile.
 // One that is destroyed before that has nothing to explode; the money is gone. The enemy only ever sees `aboard`.
 //
 // The route: from the drone's place on the raised rail SLIDE m straight on along it (the truck's heading, 30 degrees up), a turn of TURN_R m if the way lies elsewhere, then
@@ -42,6 +42,7 @@ import { isBuildingId } from './structures.js';
 import { seesTank, visibleTo } from './vision.js';
 import { sightBlockers } from './sight.js';
 import { fellNear } from './trees.js';
+import { orderLoad, stepLoad } from './loading.js';
 import { blast } from './combat.js'; // combat.js imports from here too: safe, both are only used inside functions
 
 const EPS = 1e-6;
@@ -207,18 +208,7 @@ export function orderLaunch(match, side, { x, z, target = null, bend = null, ids
   return { ok: true, truck: t.id };
 }
 
-/** Buys a new drone for the empty truck `id`: {ok: true} or {ok: false, reason}: 'ended', 'invalid' (no such truck), 'loaded' (a drone aboard, also one whose launch still waits, or one paid), 'money'. */
-export function orderLoad(match, side, id) {
-  if (match.result) return { ok: false, reason: 'ended' };
-  const t = match.tanks.find((k) => k.id === id), cost = RULES.bomber.droneCost;
-  if (!t || t.side !== side || t.hp <= 0 || !isBomber(t.kind)) return { ok: false, reason: 'invalid' };
-  if (t.aboard > 0 || t.load > 0) return { ok: false, reason: 'loaded' };
-  if (match.money[side] < cost) return { ok: false, reason: 'money' };
-  match.money[side] -= cost;
-  if (match.stats) { const s = match.stats[side]; s.spent += cost; s.bombs = (s.bombs ?? 0) + 1; }
-  t.load = Math.max(SIM_DT, RULES.bomber.loadTime);
-  return { ok: true };
-}
+export { orderLoad }; // an empty truck's next drone (loading.js)
 
 // ---- The truck
 
@@ -232,10 +222,7 @@ function keepStill(t) {
 /** One step of a Condor's rail, and its loading, before the tanks drive (match.js). True when it must not drive this step (as uav.js stepRack). */
 export function stepRail(match, t) {
   const rule = RULES[t.kind];
-  if (t.load > 0) {
-    t.load -= SIM_DT;
-    if (t.load <= EPS) { t.load = 0; t.aboard = 1; match.events.push({ type: 'bombLoaded', id: t.id, side: t.side }); }
-  }
+  if (stepLoad(t)) match.events.push({ type: 'bombLoaded', id: t.id, side: t.side });
   if ((t.path || !t.aboard) && (t.deploy === 1 || t.deploy === 2)) t.deploy = 3;
   else if ((t.deploy === 0 || t.deploy === 3) && t.aboard && stands(t)) t.deploy = 1;
   if (t.deploy === 1) {
