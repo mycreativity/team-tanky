@@ -153,7 +153,7 @@ import { canSee } from './sight.js';
 import { STRUCTURES, finishedOf, hqOf, isBuildingId, liveStructure, sightBoxes } from './structures.js';
 import { seesTank, shellVisibleTo, visibleTo } from './vision.js';
 import { aimScorer, bestAim } from './artillery.js';
-import { createKestrelBrain, kestrelBuy, kestrelStep } from './bot_kestrel.js';
+import { createKestrelBrain, kestrelBuy, kestrelSaves, kestrelStep } from './bot_kestrel.js';
 import { orderDrone } from './uav.js';
 import { bomberBuy, bomberDodge, bomberSaves, bomberSaw, bomberStep, createBomberBrain } from './bot_bomber.js';
 import { orderLaunch, orderLoad } from './bomber.js';
@@ -423,7 +423,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
     const built = baseStep(match, known, now) ?? laserBuy(laser, match, side, seenNow, match.money[side] - reserve, difficulty) ?? viperBuy(viper, match, side, match.money[side] - reserve) ?? kestrelBuy(kestrel, match, side, match.money[side] - reserve) ?? bomberBuy(condor, match, side, match.money[side] - reserve, difficulty); // (issue #262: a Viper when nothing of the base is due) // (issue #263: a Kestrel when nothing of the base is due)
     if (built) { orders.unshift(built); spent = built.type === 'place' ? RULES.structure[built.kind].cost : built.type === 'buy' ? RULES.cost[built.kind] : 0; }
     spent += aaStep(match, { mine, combat, fighting, seenNow, home, ws, used, now, spent }); // issue #246: the Mantis
-    kestrelStep(kestrel, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max: MAX_ORDERS }); // issue #263: the Kestrel's place and drones
+    const before = orders.length;
+    kestrelStep(kestrel, match, { side, geo, mine, fighting, seenNow, used, usable, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent }); // issues #263, #396: the Kestrel's place, its drones and new ones
+    for (let i = before; i < orders.length; i++) if (orders[i].type === 'load') spent += orders[i].cost;
 
     const loads = orders.length;
     bomberStep(condor, match, { side, geo, mine, fighting, known, used, usable, orders, max: MAX_ORDERS, spare: match.money[side] - reserve - spent, difficulty }); // issue #375: the Condor's place, launches and drones
@@ -439,6 +441,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
       savingRhino = !policy && heronRhino && rhinoWanted(match, f, combat, now);
       if (savingRhino && d?.act === 'buy') d = null; // issue #180: save for the Rhino
       if (!policy && d?.act === 'buy' && bomberSaves(condor, match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 }, difficulty)) d = null; // issue #375: save for a Condor, or for its next drone
+      if (!policy && d?.act === 'buy' && kestrelSaves(match, side, { fighters: combat.length, foes: foeGuns, calm: now - threatAt > 20 })) d = null; // issue #396: and for an empty rack
       macroAt = Math.max(macroAt + level.macro, now); macros++;
       const rule = !policy && heronRhino && (!d || d.act === 'buy') ? ruleBuy(match, f, combat, now) : null; // issue #179, #180: the Heron and the Rhino by rule
       lastAction = rule ? `buy_${rule}` : !d ? 'wait' : d.act === 'buy' ? `buy_${d.kind}` : d.act;

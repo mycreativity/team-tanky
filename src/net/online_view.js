@@ -119,18 +119,19 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let craters = [];
   let soot = [];
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
+  let orders = NO_DRONES; // the own drone orders that wait for a truck (#397), the newest snapshot's
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null }; // frame()'s result, reused (read it within the frame)
+  const viewOut = { units: null, t: 0.5, clock: 0.5, rest: false, time: null, money: null, rate: null, build: null, shells: null, scorch: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null, drones: null, orders: null }; // frame()'s result, reused (read it within the frame)
   const flyingOut = []; // the shells in flight, reused every frame
   // The Kestrels' drones in the air (issue #263): a buffer of their own, interpolated as the tanks are (a drone as a tank: its height in `hp`,
-  // diving in `mud`, the hits a Condor's can still take in `aboard`), and handed out as {x, y, z, heading, side, dive, kind ('uav' | 'bomber', #375), aim ({x, z} of an own Condor's drone, else null)} in `drones`, reused every frame.
+  // diving in `mud`, the hits a Condor's can still take in `aboard`), and handed out as {x, y, z, heading, side, dive, kind ('uav' | 'bomber', #375), aim ({x, z} of an own Condor's drone, {target, x, z} of an own Kestrel's (uav.js aimOf), else null)} in `drones`, reused every frame.
   const droneBuffer = createSnapshotBuffer({ pooled: false });
   const dronesOut = [], dronePool = [];
   const asTank = (d) => ({ id: d.id, side: d.side, kind: d.kind ?? 'uav', x: d.x, z: d.z, heading: d.heading, turret: d.heading, hp: d.y, mud: d.dive, aboard: d.hits ?? 0 });
-  const aims = new Map(); // where the own Condors' drones fly to (#375): fixed at their launch
+  const aims = new Map(); // drone id -> its aim: where an own Condor's flies to (#375), fixed at its launch; what an own Kestrel's was sent at (#397), gone on its way back
   const pushDrones = (s, arrival) => (noteAims(s), droneBuffer.push({ t: s.t, tanks: (s.drones ?? []).map(asTank) }, arrival));
-  function noteAims(s) { if (!s.drones?.length) return; for (const d of s.drones) if (d.aim) aims.set(d.id, d.aim); }
+  function noteAims(s) { if (!s.drones?.length) return; for (const d of s.drones) if (d.aim) aims.set(d.id, d.aim); else if (d.kind !== 'bomber') aims.delete(d.id); }
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
   const eased = new Map(); // id -> {built, hp} as last drawn, the message `src` it was made from and its drawn copy `o`
   const easedOut = []; // easeStructures' result, reused
@@ -163,7 +164,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     craters = [];
     soot = [];
     felled = [];
-    ghosts = [];
+    ghosts = []; orders = NO_DRONES;
     structures = [];
     eased.clear(); easedAt[0] = NaN;
     routes = {};
@@ -262,7 +263,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       buffer.reset();
       buffer.push(f, arrival);
       droneBuffer.reset(); aims.clear();
-      pushDrones(f, arrival);
+      pushDrones(f, arrival); orders = f.orders;
       if (kept) log.append(msg.stamps); else { log.reset(msg.stamps); restamp = true; }
       matchId = typeof msg.match === 'string' ? msg.match : null;
       logId = typeof msg.stamps?.log === 'string' ? msg.stamps.log : null;
@@ -296,7 +297,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       if (!hasMatch) return;
       const s = decodeSnap(msg);
       if (!buffer.push(s, arrival)) return;
-      pushDrones(s, arrival);
+      pushDrones(s, arrival); orders = s.orders;
       log.append(msg.stamps);
       for (const sh of s.shells) shells.set(sh.id, sh);
       if (s.structures) structures = s.structures; // absent: unchanged (protocol 5, issue #114)
@@ -331,9 +332,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
           u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null;
           if (r.reload !== undefined) { u.reload = r.reload; u.wait = r.wait ?? null; } else if ('reload' in u) { delete u.reload; delete u.wait; }
           if (r.rockets !== undefined) { u.rockets = r.rockets; u.rearm = r.rearm; } else if ('rockets' in u) { delete u.rockets; delete u.rearm; } // a Mantis (issue #246)
-          if (r.drones !== undefined) { u.drones = r.drones; u.make = r.make; } else if ('drones' in u) { delete u.drones; delete u.make; } // a Kestrel (issue #263)
-          if (r.load !== undefined) { u.load = r.load; u.launch = r.launch ?? null; } else if ('load' in u) { delete u.load; delete u.launch; } // a Condor (issue #375)
-        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.rockets; delete u.rearm; delete u.drones; delete u.make; delete u.load; delete u.launch; } // pooled unit: no route keys from an earlier frame
+          if (r.drones !== undefined) { u.drones = r.drones; u.empty = r.empty; } else if ('drones' in u) { delete u.drones; delete u.empty; } // a Kestrel (issues #263, #396)
+          if (r.load !== undefined) { u.load = r.load; u.launch = r.launch ?? null; } else if ('load' in u) { delete u.load; delete u.launch; } // a Condor (issue #375) or a Kestrel
+        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.wait; delete u.rockets; delete u.rearm; delete u.drones; delete u.empty; delete u.load; delete u.launch; } // pooled unit: no route keys from an earlier frame
       }
       ghostsShown.length = 0;
       for (const g of ghosts) { let live = false; for (const u of units) if (u.id === g.id) { live = true; break; } if (!live) ghostsShown.push(g); } // a few ghosts: no Set (clearing one allocates)
@@ -346,14 +347,14 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       dronesOut.length = 0;
       if (droneBuffer.newest?.list.length || droneBuffer.size > 1) for (const d of droneBuffer.sample(now)) {
         const o = dronePool[dronesOut.length] ??= { x: 0.5, y: 0.5, z: 0.5, heading: 0.5, side: 0, dive: 0.5, id: 0, kind: 'uav', aim: null, hits: 0 };
-        o.id = d.id; o.x = d.x; o.y = d.hp; o.z = d.z; o.heading = d.heading; o.side = d.side; o.dive = d.mud; o.kind = d.kind; o.hits = d.aboard; o.aim = d.kind === 'bomber' ? aims.get(d.id) ?? null : null;
+        o.id = d.id; o.x = d.x; o.y = d.hp; o.z = d.z; o.heading = d.heading; o.side = d.side; o.dive = d.mud; o.kind = d.kind; o.hits = d.aboard; o.aim = aims.get(d.id) ?? null;
         dronesOut.push(o);
       }
       const view = viewOut; // one object, rewritten (every field every frame)
       view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.clock = result ? Math.min(view.t, resultT ?? view.t) : view.t; view.time = time;
       view.rest = !!result && (lastT === null || rt > lastT + REST_AFTER); view.money = money; view.rate = rate;
       view.build = build; view.shells = flying; view.scorch = scorch; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
-      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events; view.drones = view.rest ? NO_DRONES : dronesOut;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.result = result; view.stats = stats; view.events = events; view.drones = view.rest ? NO_DRONES : dronesOut; view.orders = result ? NO_DRONES : orders;
       view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;

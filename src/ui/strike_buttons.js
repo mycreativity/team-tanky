@@ -8,7 +8,7 @@
 // What a tap says stands in a line beside the button. The page is written to only when a value changes, a loading button once a second: the bar is
 // then sent to where it will be a second later and CSS moves it there. The accessible name (aria-label) carries the number, the price or the seconds.
 //
-//   const strikes = createStrikeButtons(controls, { buttons: [droneStrike((o) => play.drone(o))], onArm(id), onRefused(id, state) });
+//   const strikes = createStrikeButtons(controls, { buttons: [kestrel.strike, condor.strike], onArm(id), onRefused(id, state) });
 //   strikes.update(id, state);   // every frame: null (hidden) or {count} | {price, short} | {seconds, total, more, short} | {reason}, all with
 //                                // `loads`, how many are loading. True when it came or went.
 //   strikes.tap(at);             // a tap on the map: true when a button was armed and took it (`at` goes to its tap(), which returns
@@ -19,7 +19,6 @@
 // One tap, one buy: after a buy the button takes no other until `loads` has gone up (the match has it) and AGAIN_MS have passed since the last tap on it, so a double
 // tap buys once; and none in the first AGAIN_MS after it turned from ready to empty: that tap was meant to launch.
 
-import { RULES } from '../sim/rules.js';
 import { formatPrice } from './money_format.js';
 
 const REASON_MS = 2000;
@@ -27,17 +26,20 @@ export const AGAIN_MS = 600; // a second tap this soon is a double tap
 export const ANSWER_MS = 3000; // a buy the match never answered is forgotten
 
 /**
- * What a tap at (x, y) CSS px means for an armed [Drone]: {target: id} for the enemy (unit or known building, `units` as the selection's,
- * with `screenOf(u)` -> {x, y, r} | null) nearest under it, else {x, z} for `ground` ({x, z} or null), else null. Pure.
+ * What a tap at (x, y) CSS px means for an armed button: {target: id} for the enemy it is on (unit or known building, `units` as the selection's,
+ * with `screenOf(u)` -> {x, y, r} | null), else {x, z} for `ground` ({x, z} or null), else null. The enemy whose disc on screen is nearest, of equals (a tap inside
+ * two) the one with the nearer middle; `reach` px beside the disc still count. Without `reach` (the Condor, whose blast is sent to a place) only the disc, or a finger's 22 px
+ * round its middle, and the nearest middle. Pure.
  */
-export function pickDroneTap(x, y, units, side, screenOf, ground) {
-  let best = null, bestD = Infinity;
+export function pickDroneTap(x, y, units, side, screenOf, ground, reach = null) {
+  let best = null, bestGap = Infinity, bestD = Infinity;
   for (const u of units) {
     if (u.side === side || u.side === null || u.side === undefined || !(u.hp > 0 || u.building)) continue;
     const p = screenOf(u);
     if (!p) continue;
-    const d = Math.hypot(p.x - x, p.y - y);
-    if (d <= Math.max(p.r ?? 0, 22) && d < bestD) { best = u; bestD = d; }
+    const d = Math.hypot(p.x - x, p.y - y), r = p.r ?? 0, gap = reach === null ? 0 : Math.max(0, d - r);
+    if (reach === null ? d > Math.max(r, 22) : gap > reach) continue;
+    if (gap < bestGap || (gap === bestGap && d < bestD)) { best = u; bestGap = gap; bestD = d; }
   }
   if (best) return { target: best.id };
   return ground ? { x: ground.x, z: ground.z } : null;
@@ -45,47 +47,6 @@ export function pickDroneTap(x, y, units, side, screenOf, ground) {
 
 /** An icon of 44 x 44 units, drawn after the drone's model (#395). `ink` is the button's own colour, `gap` its ground. */
 export const strikeIcon = (body) => `<svg viewBox="0 0 44 44" fill="none" stroke="currentColor" aria-hidden="true">${body}</svg>`;
-const ROTORS = [[10, 10, 35], [34, 10, -35], [10, 34, -35], [34, 34, 35]]; // x, y, the turn of its blade
-/** The Kestrel's drone from above: a slim body, four arms, four rotors with a blade. */
-const DRONE_ICON = strikeIcon(`<path d="M10 10L34 34M34 10L10 34" stroke-width="3"/>${ROTORS.map(([x, y, turn]) => `<circle class="gap" cx="${x}" cy="${y}" r="8.6"/><circle class="ink" cx="${x}" cy="${y}" r="8.6" fill-opacity=".22" stroke-width="1.5"/>`
-  + `<path d="M${x - 7.4} ${y}h14.8" transform="rotate(${turn} ${x} ${y})" stroke-width="2.2" stroke-linecap="round"/><circle class="ink" cx="${x}" cy="${y}" r="2.1" stroke="none"/>`).join('')}`
-  + '<path class="ink edge" d="M19.4 8.5h5.2l3.4 6v15l-2.4 6h-7.2l-2.4-6v-15z" stroke-width="1.4"/><circle class="gap" cx="22" cy="13.6" r="2"/><path class="edge" d="M18.6 19h6.8M18.6 28.5h6.8" stroke-width="1.3"/><path class="gap" d="M20 21.8h4v4h-4z" fill-opacity=".55"/>');
-
-/** The [Drone] button of the column: `send` gets what the tap on the map means (pickDroneTap). */
-export const droneStrike = (send) => ({
-  id: 'drone', name: 'Drone', icon: DRONE_ICON, place: 0, title: 'Send a drone', waits: 'Next drone', armedTitle: 'Tap the ground to watch it, or an enemy to strike it',
-  tap({ x, y, units, side, screenOf, ground }) {
-    const pick = pickDroneTap(x, y, units, side, screenOf, ground);
-    if (pick) send(pick);
-  },
-});
-
-/**
- * The [Drone]'s state from the side's living Kestrels, one add(ready, make) each and then done(): null without one, {count} with a drone to
- * send, else grey, with the bar of the next one. `make` is the seconds to that truck's next drone; it stands at RULES.uav.makeTime while the truck
- * makes none (all of its drones are aboard or in the air, uav.js stepRack). The same object each time: no allocation a frame.
- */
-export function createDroneTally() {
-  const state = { count: undefined, seconds: undefined, total: undefined, reason: '' };
-  let trucks = 0, ready = 0, next = Infinity;
-  return {
-    add(n, make) {
-      trucks++;
-      ready += n;
-      if (make < RULES.uav.makeTime) next = Math.min(next, make);
-    },
-    done() {
-      const any = trucks > 0, n = ready, wait = next;
-      trucks = 0; ready = 0; next = Infinity;
-      if (!any) return null;
-      state.count = undefined; state.seconds = undefined; state.total = undefined; state.reason = '';
-      if (n > 0) state.count = n;
-      else if (wait === Infinity) state.reason = 'All drones are in the air';
-      else { state.seconds = wait; state.total = RULES.uav.makeTime; }
-      return state;
-    },
-  };
-}
 
 /** What the page shows of `state`: 'ready' | 'empty' | 'loading' | 'waiting'. */
 const lookOf = (state) => (state.seconds !== undefined ? 'loading' : state.price !== undefined ? 'empty' : state.reason ? 'waiting' : 'ready');

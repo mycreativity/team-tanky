@@ -91,15 +91,15 @@ export const ADVICE = Object.freeze({
   uav: { // the Kestrel (#263; wiki Spec-2026-12-17-viper-and-kestrel-design), written for it in the same voice
     plus: 'Its drones look behind the front and dive on what they find.',
     minus: 'No gun, and a Mantis, a Hare or a Gecko can shoot its drones down.',
-    how: 'Park it behind your front. It strikes enemies within {uav.guardRange} m by itself. Tap Drone, then the ground: it scouts and attacks what it meets.',
+    how: 'Park it behind your front. Tap the button with the small drone, then an enemy: one dives on it. Or tap the ground: it scouts and attacks.',
     good: 'Jackals in front, so nothing reaches the truck.',
-    watch: 'A target that turns in time slips away. One new drone every {uav.makeTime} s, {uav.inAir} in the air at most.',
+    watch: 'A target that turns in time slips away. A new drone costs {uav.droneCost|money}, and a rack takes {uav.loadTime} s to load.',
     holds: [
       ['no gun', (R) => !(R.uav.range > 0)],
       ['a Mantis, a Hare or a Gecko can shoot its drones down', (R) => R.buggy.droneChance > 0 && R.buggy.droneReach > 0 && R.laser.droneReach > 0],
       ['strikes further than the truck sees', (R) => R.uav.strikeRange > R.vision.uav],
       ['a driving target can slip away', (R) => R.uav.diveTime > 0],
-      ['strikes by itself', (R) => R.uav.guardRange > 0],
+      ['drones are bought', (R) => R.uav.droneCost > 0],
     ],
   },
   bomber: { // the Condor (#375; wiki Spec-2026-12-22-condor-design), written for it in the same voice

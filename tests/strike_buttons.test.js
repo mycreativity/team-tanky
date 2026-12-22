@@ -1,17 +1,9 @@
 // The column of strike buttons at the right edge (issue #378; design J08l to J08q): what each button shows, one armed at a time, the reason
-// line, the Drone's state from the Kestrels, and that the page is written to only when something changes.
+// line, and that the page is written to only when something changes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AGAIN_MS, ANSWER_MS, createStrikeButtons, createDroneTally, droneStrike } from '../src/ui/strike_buttons.js';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { loadLevelFromDisk } from '../server/level_fs.js';
-import { buildNavGrid } from '../src/world/navgrid.js';
-import { SIM_DT, createTank } from '../src/sim/drive.js';
-import { createMatch, stepMatch, drainEvents } from '../src/sim/match.js';
-import { encodeFull, decodeFull } from '../src/net/protocol.js';
-import { readyOf, orderDrone } from '../src/sim/uav.js';
-import { RULES } from '../src/sim/rules.js';
+import { AGAIN_MS, ANSWER_MS, createStrikeButtons } from '../src/ui/strike_buttons.js';
+import { createKestrel } from '../src/ui/kestrel.js';
 
 let writes = 0; // every write to the fake page after it was built
 function fakeElement(tag) {
@@ -35,7 +27,7 @@ function fakeElement(tag) {
 function column(extra = {}) {
   globalThis.document = { createElement: fakeElement };
   const parent = fakeElement('div'), log = [], timers = [];
-  const drone = droneStrike((pick) => log.push(['drone', pick]));
+  const drone = createKestrel({ send: (pick) => log.push(['drone', pick]) }).strike;
   let stay = true, t = 10000, sent = true;
   const second = { id: 'second', name: 'Second', icon: '<svg></svg>', place: 1, title: 'Launch it', waits: 'Aboard', buys: 'Buy one', tap: (at) => { log.push(['second', at]); return stay; }, onArm: (on) => log.push(['second armed', on]),
     buy() { log.push(['buy']); return sent; } };
@@ -60,7 +52,7 @@ test('hidden until the side has one, ready with its number, grey with a bar, gon
   assert.equal(label(c.button(0)), 'Send a drone: 2 ready');
   assert.equal(c.strikes.update('drone', loading(12)), false);
   assert.equal(c.button(0).classList.contains('grey'), true);
-  assert.deepEqual([shownNumber(c.button(0)), c.button(0).dataset.under, label(c.button(0))], ['', 'bar', 'Next drone in 12 s']);
+  assert.deepEqual([shownNumber(c.button(0)), c.button(0).dataset.under, label(c.button(0))], ['', 'bar', 'Drones aboard in 12 s']);
   c.strikes.update('drone', { reason: 'All drones are in the air' });
   assert.deepEqual([shownNumber(c.button(0)), c.button(0).dataset.under, label(c.button(0))], ['', 'none', 'Drone: All drones are in the air']);
   c.strikes.update('second', {});
@@ -170,11 +162,11 @@ test('a tap on a grey button arms nothing, plays the refused cue and says why; t
   assert.equal(c.strikes.armed, null);
   assert.deepEqual(c.log, [['refused', 'drone', false]]);
   assert.equal(c.line().hidden, false);
-  assert.equal(c.line().textContent, 'Next drone in 12 s');
+  assert.equal(c.line().textContent, 'Drones aboard in 12 s');
   assert.equal(c.line().dataset.place, '0');
   assert.equal(c.timers.at(-1).ms, 2000);
   c.strikes.update('drone', loading(11));
-  assert.equal(c.line().textContent, 'Next drone in 11 s', 'the line counts with its button');
+  assert.equal(c.line().textContent, 'Drones aboard in 11 s', 'the line counts with its button');
   c.timers.at(-1).fn();
   assert.equal(c.line().hidden, true);
 });
@@ -228,52 +220,4 @@ test('the page is written to only when a value changes', () => {
   writes = 0;
   for (let i = 1; i <= 600; i++) c.strikes.update('second', loading(20 - i / 60)); // ten seconds of loading
   assert.ok(writes <= 10 * 3, `the bar, the title and the label once a second: ${writes}`);
-});
-
-test('the Drone from the Kestrels: ready, the soonest of the next drones, all in the air, none', () => {
-  const tally = createDroneTally(), T = RULES.uav.makeTime;
-  assert.equal(tally.done(), null, 'no Kestrel: no button');
-  tally.add(0, 11.2); tally.add(2, T);
-  assert.equal(tally.done().count, 2);
-  tally.add(0, 11.2); tally.add(0, 3.01);
-  assert.deepEqual({ ...tally.done() }, { count: undefined, seconds: 3.01, total: T, reason: '' });
-  tally.add(0, T); // all of its drones are up: none is being made
-  assert.deepEqual({ ...tally.done() }, { count: undefined, seconds: undefined, total: undefined, reason: 'All drones are in the air' });
-  assert.equal(tally.done(), null, 'done() starts afresh');
-});
-
-/** The Drone's state as the sandbox reads it from the match. */
-function sandboxState(match) {
-  const tally = createDroneTally();
-  for (const t of match.tanks) if (t.side === 0 && t.hp > 0 && t.kind === 'uav') tally.add(readyOf(match, t), t.make);
-  const s = tally.done();
-  return s && { ...s };
-}
-/** ... and as the online page reads it from what the server sends (online_view.js puts the route's `drones` and `make` on the unit). */
-function onlineState(match) {
-  const msg = JSON.parse(JSON.stringify(encodeFull(match, 0))), tally = createDroneTally();
-  for (const u of decodeFull(msg).tanks) if (u.side === 0 && u.kind === 'uav') tally.add(msg.routes[u.id].drones, msg.routes[u.id].make);
-  const s = tally.done();
-  return s && { ...s };
-}
-
-test('in a real match, sandbox and online alike: no drone ready is grey with the bar; with the last Kestrel gone it is gone', async () => {
-  const level = await loadLevelFromDisk(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'valley_01');
-  const match = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
-  const truck = createTank({ id: match.nextId++, side: 0, kind: 'uav', x: 0, z: 0, heading: 0 });
-  match.tanks = [truck];
-  const step = (s) => { for (let i = 0; i < Math.round(s / SIM_DT); i++) { stepMatch(match); drainEvents(match); } };
-  const cents = (s) => s && { ...s, seconds: s.seconds && Math.round(s.seconds * 100) }; // the wire's
-  const both = () => { const a = sandboxState(match); assert.deepEqual(cents(onlineState(match)), cents(a)); return a; };
-  step(3); // the rack opens
-  assert.equal(both().count, RULES.uav.drones);
-  for (let i = 0; i < RULES.uav.inAir; i++) { assert.equal(orderDrone(match, 0, { x: 40 + i, z: 0 }).ok, true); step(SIM_DT); }
-  assert.equal(both().reason, 'All drones are in the air', 'its rack counts full: nothing is being made');
-  match.drones.length = 0; // all four lost: it makes one again
-  step(1);
-  assert.ok(Math.abs(both().seconds - RULES.uav.makeTime + 1) < 0.02);
-  truck.path = [{ x: 30, z: 0 }]; // it drives: the button stays
-  assert.ok(Math.abs(both().seconds - RULES.uav.makeTime + 1) < 0.02);
-  truck.hp = 0;
-  assert.equal(both(), null);
 });

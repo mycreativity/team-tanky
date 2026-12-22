@@ -114,6 +114,7 @@ import { bomberGeometries, bomberParts, buildBomber, poseBomber } from './bomber
 import { baseDistance, baseGroundRange, isTreeKind, sampleHeight } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { rangeRings } from './range_rings.js';
+import { HOVER_R } from '../sim/uav.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, roundedRectLoop, smoothRoute } from './mark_shapes.js';
@@ -185,6 +186,8 @@ const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
+const LOST_RADIUS = 2; // metres, as a light unit's body: the dashed ring where a drone goes for an enemy out of sight
+const PLACE_MARK = { fill: 0.2, halfPx: 1.3, color: '#f5c400', edge: '#101112', edgePx: 1.4, edgeAlpha: 0.3 }; // where a Kestrel's drone was sent (#397, design J08r): a Condor's blast circle (condor_marks.js), as wide as the drone's own circle
 const RANGE_RING = { minPx: 0, halfPx: 1.1, alpha: 0.6, minHalfPx: 1.2, minAlpha: 0.85, dashes: 36, gap: 0.45, seg: 20, maxSeg: 160, dashPts: 3, gapPts: 2 }; // #172: a selected shooter's max ring (yellow, solid) and min ring (red, dashed); `seg`: metres per ring segment on a big ring, at most `maxSeg` round a circle
 const RING_SEGMENTS = 40;
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
@@ -1430,6 +1433,8 @@ export function createTankView(stage, level, models, opts = {}) {
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
+  let aims = []; // showAims
+  const placeRing = Array.from({ length: 24 }, () => ({ x: 0, z: 0 })); // of drawAim, reused
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   // ---- Pools (issue #131): the tanks are drawn instanced
@@ -1945,6 +1950,26 @@ export function createTankView(stage, level, models, opts = {}) {
     }
   }
 
+  /** The ring of an attack order round (x, z), a body of `radius` m: solid while its side sees it, else dashed. */
+  function attackRing(m, x, z, radius, seen) {
+    const r = radius + ATTACK_RING.margin;
+    if (seen) { m.ring(x, z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha); return; }
+    const step = (Math.PI * 2) / ATTACK_RING.dashes;
+    for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(x, z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
+  }
+  /** What a Kestrel's drone is at (showAims): the attack ring on its enemy, or where the drone goes for one out of sight; a circle at a place. */
+  function drawAim(m, a) {
+    if (a.target === null) {
+      m.disc(a.x, a.z, HOVER_R, PLACE_MARK.color, PLACE_MARK.fill, 2, 32);
+      for (let k = 0; k < placeRing.length; k++) { const p = placeRing[k], w = ((k + 1) / placeRing.length) * Math.PI * 2; p.x = a.x + Math.cos(w) * HOVER_R; p.z = a.z + Math.sin(w) * HOVER_R; }
+      m.line(a.x + HOVER_R, a.z, placeRing, PLACE_MARK.halfPx + PLACE_MARK.edgePx, PLACE_MARK.edge, PLACE_MARK.edgeAlpha);
+      m.line(a.x + HOVER_R, a.z, placeRing, PLACE_MARK.halfPx, PLACE_MARK.color, 1);
+      return;
+    }
+    const t = a.seen && !a.building ? tanks.get(a.target) : null;
+    if (t) attackRing(m, t.drawn.x, t.drawn.z, t.radius, true); else attackRing(m, a.x, a.z, a.building ? a.r : LOST_RADIUS, a.seen);
+  }
+
   function drawGround() {
     if (blobs) {
       let i = 0;
@@ -1980,15 +2005,11 @@ export function createTankView(stage, level, models, opts = {}) {
       m.fillDisc(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, MARK, SELECT_RING.fill);
       m.ring(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, SELECT_RING.halfPx, MARK, SELECT_RING.alpha);
     }
+    for (const a of aims) drawAim(m, a);
     for (let i = 0; i < attackCount; i++) {
       const a = attacks[i], t = tanks.get(a.target);
       if (!t || !selection.has(a.id)) continue;
-      const r = t.radius + ATTACK_RING.margin;
-      if (a.sight !== false) m.ring(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha);
-      else {
-        const step = (Math.PI * 2) / ATTACK_RING.dashes;
-        for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
-      }
+      attackRing(m, t.drawn.x, t.drawn.z, t.radius, a.sight !== false);
     }
     for (const o of orders) {
       const spec = orderSpec(o);
@@ -2084,6 +2105,8 @@ export function createTankView(stage, level, models, opts = {}) {
         routeCount++;
       }
     },
+    /** What the own Kestrels' drones are at (ui/kestrel.js `aims`): drawn from the next update on, the list as it then is. */
+    showAims(list) { aims = list; },
     /** Feedback for an accepted attack order: a short amber ring on tank `id`, following it. */
     showTarget(id) {
       if (!tanks.has(id)) return;

@@ -84,8 +84,7 @@ import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { beamsInto } from '../render/beam_look.js';
 import { createDroneView } from '../render/drone_view.js';
-import { createDroneTally } from '../ui/strike_buttons.js';
-import { droneRefusal } from '../ui/help.js';
+import { createKestrel } from '../ui/kestrel.js';
 import { unitBarInto, hiddenTag, revealedBy, smokePoints, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent, tooCloseText } from '../ui/hints.js';
@@ -116,7 +115,7 @@ import { createPlacing, orderState, reasonText } from '../ui/placing.js';
 import { createPlaceScreen } from '../ui/place_screen.js';
 import { baseOf } from '../sim/match.js';
 import { MAX_IDS, DIFFICULTIES } from './protocol.js';
-import { STRUCTURES, capCount, canPlace, capOf, extensionSpot, finishedOf, frontDir, hqOf, isExtension, placeTerms, syncPlacementGrid } from '../sim/structures.js';
+import { STRUCTURES, capCount, canPlace, capOf, extensionSpot, finishedOf, frontDir, hqOf, isBuildingId, isExtension, placeTerms, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto, missingFor } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews, ownAttacks } from '../ui/moments.js';
@@ -226,7 +225,6 @@ export function createOnline(level, stage, terrain, models, wear, {
   let result = null;
   let units = [];
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
-  const droneTally = createDroneTally(); // the [Drone] button's state (#378), reused every frame
   let tracks = view.log;
   let hud = null; // the match HUD (main.js sets play.hud)
   let settleUntil = 0;
@@ -433,8 +431,8 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       if (msg.buy && msg.reason === 'loadout') flash('Not in your loadout'); // #271: a tile the panel hides; only a stale page gets here
       if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
-      if (msg.drone) { cues?.fire('refused'); play.strikes?.say('drone', droneRefusal(msg.reason)); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
-      if (msg.launch || msg.load) { cues?.fire('refused'); if (msg.launch) condor.refused(msg.reason); else condor.notLoaded(msg.reason); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #375
+      if (msg.drone) { cues?.fire('refused'); kestrel.refused(msg.reason); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #263
+      if (msg.launch || msg.load) { cues?.fire('refused'); if (msg.launch) condor.refused(msg.reason); else if (hasDrones(kinds.get(msg.load))) kestrel.notLoaded(msg.reason); else condor.notLoaded(msg.reason); if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false }); requestRender(); return; } // issue #375
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       if (msg.x !== undefined) tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -579,9 +577,16 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
   });
   let flying = []; // the drones of the last frame
+  // The Kestrel's button, its taps and its marks (#396, #397, ui/kestrel.js), as the sandbox's.
+  const kestrel = createKestrel({
+    send: (o) => play.drone(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues?.fire(name), notice: (text) => flash(text), refusedAt: tanks.showOrder,
+  });
+  tanks.showAims(kestrel.aims);
+  /** What the side sees now under `id`: a unit the server sends, or a building it knows. */
+  const seenFoe = (id) => { if (isBuildingId(id)) { const k = structures.find((s) => s.id === id && !s.ruin); return k && { building: true, x: k.x, z: k.z, length: k.length, width: k.width }; } return units.find((u) => u.id === id && u.hp > 0); };
 
   const play = {
-    condor,
+    condor, kestrel,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     tanks, structView, selection, view, client, combat,
     /** The match HUD (main.js sets it): shown or put away by the lobby state from then on. */
@@ -603,7 +608,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       cues?.fire(ok ? 'attack' : 'refused');
       return { ok, reason: ok ? null : 'offline' };
     },
-    /** A new drone for the empty Condor `id` (issue #375). The server answers a refusal. */
+    /** New drones for the empty Condor or Kestrel `id` (issues #375 and #396). The server answers a refusal. */
     load(id) {
       const ok = seated() && state === 'playing' && !result && client.send({ type: 'load', id });
       cues?.fire(ok ? 'buy' : 'refused');
@@ -775,19 +780,19 @@ export function createOnline(level, stage, terrain, models, wear, {
       play.buildMode?.update({ open: shownMenu === 'hq', toolLine: nowS() < noticeUntil ? notice : '', placing: spot.kind ?? wantKind, hint: !spot.touched, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf, cost: costOf });
       const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
       if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
+      kestrel.frame(units, canBuild ? side : null, f.orders, f.drones ?? undefined, f.ghosts, seenFoe);
       tanks.update(drawn, 1, viewRect);
       play.inSight.units = units; play.inSight.drones = f.drones ?? [];
       drones.update(play.inSight.drones, nowS());
-      if (play.strikes) { // [Drone] (#378): what the server says of each own Kestrel (its route's `drones` and `make`)
-        if (!f.result && seated()) for (const u of units) if (u.side === side && u.hp > 0 && hasDrones(u.kind)) droneTally.add(u.drones ?? u.aboard, u.make ?? RULES.uav.makeTime);
+      if (play.strikes) { // the column's buttons (#378): what the server says of each own truck
         flying = f.drones ?? [];
         if (f.newMatch) play.strikes.disarm(); // ids repeat
         condor.frame(units, canBuild ? side : null, flying);
         if (play.strikes.update('condor', condor.button(money[side] ?? 0))) play.barChanged = true;
         if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
         condorMarks.update(condor.look);
-        for (const e of events) if (e.type === 'launchDropped' && e.side === side) condor.dropped();
-        if (play.strikes.update('drone', droneTally.done())) play.barChanged = true;
+        for (const e of events) if (e.type === 'launchDropped' && e.side === side) condor.dropped(); else if (e.type === 'droneDropped' && e.side === side) kestrel.refused(e.reason);
+        if (play.strikes.update('drone', kestrel.button(money[side] ?? 0))) play.barChanged = true;
       }
       combat.update(rest ? null : f.shells, f.t, undefined, camera, rest || !hud ? null : smokeUnits(units), rest ? null : beamsInto(units, structures, (x, z) => sampleHeight(level, x, z), beamList, f.drones), rest ? null : f.drones); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
@@ -839,8 +844,10 @@ export function createOnline(level, stage, terrain, models, wear, {
         const p = tanks.centreOf(u.id);
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
+      const lost = result ? [] : kestrel.lost(); // enemies just gone into the fog (#397)
+      for (const g of lost) { const p = tanks.centreOf(g.id); screen.set(g.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(g.id) / 2) : null); }
       // An armed strike button takes the tap (#378), as in the sandbox: before an own building is selected.
-      if (!result && this.strikes?.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), ground })) return;
+      if (!result && this.strikes?.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), ground, lost })) return;
       // An own finished building under the tap (and no own unit on it): selected (its outline and bar), the unit selection dropped.
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
       const tapped = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin
@@ -853,8 +860,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       selStructure = null;
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
-      const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
+      const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, lost });
       if (!r) return;
+      if (r.lost) { kestrel.lostTap(r.lost); return; } // selected Kestrels only: the tap meant that enemy
       if (r.select) { showSelection(); cues?.select(r.select); hintSelect(r.select); }
       if (r.move) {
         const sent = client.send({ type: 'move', ids: r.move.ids, x: r.move.x, z: r.move.z });

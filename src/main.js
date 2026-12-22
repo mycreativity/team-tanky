@@ -119,8 +119,9 @@ import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, maskEvent, seesTank, shellVisibleTo, tanksById, visibleTo } from './sim/vision.js';
-import { dronesShown, orderDrone, readyOf } from './sim/uav.js';
-import { maySeePlace, orderLaunch, orderLoad } from './sim/bomber.js';
+import { dronesShown, orderDrone, readyOf, waitingOf } from './sim/uav.js';
+import { maySeePlace, orderLaunch } from './sim/bomber.js';
+import { emptyOf, orderLoad } from './sim/loading.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { networkOf } from './sim/power.js';
 import { createDecalsView } from './render/decals_view.js';
@@ -167,11 +168,12 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
-import { installHelp, droneRefusal } from './ui/help.js';
+import { installHelp } from './ui/help.js';
 import { createMatchHud, hqLeftInto, workshopLeftInto } from './ui/match_hud.js';
 import { PRODUCERS, createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar, withPower } from './ui/options_bar.js';
-import { createStrikeButtons, createDroneTally, droneStrike } from './ui/strike_buttons.js';
+import { createStrikeButtons } from './ui/strike_buttons.js';
+import { createKestrel } from './ui/kestrel.js';
 import { createCondor } from './ui/condor.js';
 import { createLaunchDock } from './ui/launch_dock.js';
 import { createCondorMarks } from './render/condor_marks.js';
@@ -186,7 +188,7 @@ import { keepStepping, stillAt } from './sim/stepping.js';
 import { aftermathBusy, shownTime, stepAftermath, told } from './sim/aftermath.js';
 import { fallAfter } from './ui/battle_end.js';
 import { doorWanted } from './sim/doors.js';
-import { finishedOf } from './sim/structures.js';
+import { finishedOf, isBuildingId } from './sim/structures.js';
 import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createAirView } from './render/air_view.js';
@@ -1040,12 +1042,12 @@ async function main() {
     }
     // The strike buttons at the right edge (ui/strike_buttons.js, issue #378): [Drone] while the side has a Kestrel; the play's tap asks them first.
     if (play.drone) play.strikes = createStrikeButtons(controls.element, {
-      buttons: [droneStrike((o) => play.drone(o)), play.condor.strike],
+      buttons: [play.kestrel.strike, play.condor.strike],
       onArm(id) { if (id) play.buildCancel?.(); audio.unlock(); cues.fire('button'); requestRender(); }, // placing a building would take the tap
       onRefused(id, short) { audio.unlock(); cues.fire('refused'); if (short) cues.voice?.say('funds_low'); requestRender(); },
     });
     // The Condor (#375, ui/condor.js): the cross and the tick of a planned launch.
-    play.condor.strikes = play.strikes;
+    play.condor.strikes = play.strikes; play.kestrel.strikes = play.strikes;
     play.condor.env = placeEnv;
     play.launchDock = createLaunchDock(controls.element, {
       onCancel() { play.condor.cancel(); requestRender(); },
@@ -1420,7 +1422,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const air = createAirView(stage, level);
   stage.scene.add(air.group);
   // The Kestrel's drones in the air (issue #263): one instanced mesh, fed every frame from match.drones ({x, y, z, heading, side, dive}; none until the sim has them).
-  const drones = createDroneView(stage, models), NO_DRONES = [], droneList = [], dronePool = [];
+  const drones = createDroneView(stage, models), droneList = [], dronePool = [];
   const flyers = []; // the flying units drawn this frame, reused
   const centreOf = (id) => air.centreOf(id) ?? tanks.centreOf(id);
   const lengthOf = (id) => air.lengthOf(id) ?? tanks.lengthOf(id);
@@ -1454,7 +1456,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok', rank: 0, bar: true }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
-  const droneTally = createDroneTally(); // the [Drone] button's state (#378), reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: [null, null], hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: {}, levels: null, menu: null, status: '', options: [] }; // reused every frame
@@ -1530,8 +1531,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const condor = createCondor({
     level, visible: (x, z) => maySeePlace(match, side, x, z), launch: (o) => play.launch(o), load: (id) => play.load(id), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
   });
+  // The Kestrel's button, its taps and its marks (#396, #397, ui/kestrel.js), as online.
+  const kestrel = createKestrel({
+    send: (o) => play.drone(o), load: (id) => play.load(id), ready: (t) => readyOf(match, t), empty: (t) => emptyOf(match, t), front: (own) => baseOf(level, 1 - own), cue: (name) => cues.fire(name), notice: build.flash, refusedAt: tanks.showOrder,
+  });
+  tanks.showAims(kestrel.aims);
+  /** What the side sees now under `id`: a unit, or a building it knows. */
+  const seenFoe = (id) => { if (isBuildingId(id)) { const k = build.known.find((s) => s.id === id && !s.ruin); return k && { building: true, x: k.x, z: k.z, length: k.length, width: k.width }; } const t = match.tanks.find((u) => u.id === id && u.hp > 0); return t && seesTank(match, side, t) ? t : undefined; };
   const play = {
-    condor,
+    condor, kestrel,
     launchDock: null, // the cross and the tick (main.js sets it: ui/launch_dock.js)
     get match() { return match; },
     get nav() { return nav; },
@@ -1565,7 +1573,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** The live tanks for the engine sounds (the soundscape): null once nothing moves any more. */
     get engineUnits() { return atRest() ? null : shown; },
     /** What this side is shown, for the Condors' sounds (#375): the units (none that only fades away) and the drones in the air. */
-    inSight: { units: tanksSeen, drones: NO_DRONES },
+    inSight: { units: tanksSeen, drones: droneList },
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
@@ -1637,18 +1645,19 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       flyers.length = 0;
       for (const u of shown) if (isAir(u.kind)) flyers.push(u); else drawn.push(u);
       if (!match.result) for (const g of memory.ghosts) if (!isAir(g.kind)) drawn.push(g); // drawn only, never tapped or counted
+      dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo);
+      kestrel.frame(match.tanks, match.result ? null : side, waitingOf(match, side), droneList, memory.ghosts, seenFoe);
       tanks.update(drawn, alpha, view);
       air.update(flyers, alpha, dt, selection.has, build.known, match);
       if (play.strikes) {
-        if (!match.result) for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === 'uav') droneTally.add(readyOf(match, t), t.make);
         condor.frame(match.tanks, match.result ? null : side, match.drones); known();
         if (play.strikes.update('condor', condor.button(match.money[side]))) play.barChanged = true;
         if (play.launchDock.set(!!condor.plan)) play.barChanged = true;
         condorMarks.update(condor.look);
-        for (const e of news) if (e.type === 'launchDropped' && e.side === side) condor.dropped();
-        if (play.strikes.update('drone', droneTally.done())) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
+        for (const e of news) if (e.type === 'launchDropped' && e.side === side) condor.dropped(); else if (e.type === 'droneDropped' && e.side === side) kestrel.refused(e.reason);
+        if (play.strikes.update('drone', kestrel.button(match.money[side]))) play.barChanged = true; // an edge-marker keep-out changed (markFrame)
       }
-      play.inSight.drones = match.drones?.length ? dronesShown(match, match.result ? null : side, alpha, droneList, dronePool, visibleTo) : NO_DRONES;
+      play.inSight.drones = droneList;
       drones.update(play.inSight.drones, time / 1000); // the fog as online (issue #263)
       const marks = match.result ? match.scorch : memory.scorch; // the side's own set (fog_memory.js scorch, #296), all after the result: as online
       if (marks.length !== scorchShown) { scorchShown = marks.length; combat.syncScorch(marks); } // whole (the ledger stamps each mark once)
@@ -1745,12 +1754,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         // The hull's middle, and half its length as the tank's radius on screen.
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, lengthOf(u.id) / 2) : null);
       }
+      const lost = match.result ? [] : kestrel.lost(); // enemies just gone into the fog (#397)
+      for (const g of lost) { const p = centreOf(g.id); screen.set(g.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, lengthOf(g.id) / 2) : null); }
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
-      if (!match.result && this.strikes?.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), ground })) return; // an armed strike button's tap (#378)
+      if (!match.result && this.strikes?.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), ground, lost })) return; // an armed strike button's tap (#378)
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
-      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
+      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, lost });
       if (!r) return;
+      if (r.lost) { kestrel.lostTap(r.lost); return; } // selected Kestrels only: the tap meant that enemy
       if (r.select) { showSelection(); cues.select(r.select); hintSelect(r.select); }
       if (r.move) {
         const result = orderMove(match, side, r.move.ids, r.move.x, r.move.z);
@@ -1792,7 +1804,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake(); else if (Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: false });
       return result;
     },
-    /** A new drone for the empty Condor `id` (issue #375, sim/bomber.js orderLoad). */
+    /** New drones for the empty Condor or Kestrel `id` (issues #375 and #396, sim/loading.js orderLoad). */
     load(id) {
       const result = orderLoad(match, side, id);
       cues.fire(result.ok ? 'buy' : 'refused');
@@ -1806,7 +1818,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (o.target == null && Number.isFinite(o.x)) tanks.showOrder({ x: o.x, z: o.z, ok: result.ok });
       else if (o.target != null) { if (result.ok) tanks.showTarget(o.target); }
       if (result.ok) wake();
-      else this.strikes?.say('drone', droneRefusal(result.reason)); // beside the button (#378)
+      else kestrel.refused(result.reason); // beside the button (#378)
       return result;
     },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */

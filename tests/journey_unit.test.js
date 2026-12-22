@@ -90,7 +90,7 @@ test('the numbers and bars of the design (J04e, J04h, J04i) come out of RULES', 
   const cycle = RULES.bomber.loadTime + RULES.bomber.openTime + RULES.bomber.reachMax / RULES.bomber.flySpeed; // 37 s
   assert.equal(num('bomber', 'damage').bar, part(250 / cycle / (RULES.heavy.damage / RULES.heavy.reload)), 'per second as every bar: a drone over the least time between two');
   assert.deepEqual([num('uav', 'damage').value, num('uav', 'range').value], ['40 a drone', '120 m'], 'the Kestrel (#263)');
-  assert.deepEqual([num('uav', 'damage').bar, num('uav', 'range').bar], [part(40 / 25 / (RULES.heavy.damage / RULES.heavy.reload)), 1], 'a drone every 25 s; further than any gun');
+  assert.deepEqual([num('uav', 'damage').bar, num('uav', 'range').bar], [part(40 / ((RULES.uav.loadTime + RULES.uav.strikeRange / RULES.uav.strikeSpeed) / 4) / (RULES.heavy.damage / RULES.heavy.reload)), 1], 'a full rack loaded and flown, over its four drones (#396); further than any gun');
   for (const k of levelled) for (const id of ['damage', 'range']) assert.doesNotMatch(num(k, id).value, /^0 /, `${k}: ${id} is not nothing`);
   assert.deepEqual(numbersOf('howitzer').map((r) => r.value)[2], '30\u201395 m', 'the Heron (#179): its range from the rules');
   assert.equal(buildingLine({ kind: 'heavy' }), 'Tracked extension \u00b7 220K \u00b7 9 s');
