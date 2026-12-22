@@ -11,7 +11,8 @@
 //     of many forms, a rank about the searcher's as RANK_SPREAD says, seen again now and then), `found` and everything after has the same
 //     fields, and it is "ready" after a time like a phone that loads (botReady). `vs: 'computer'` gets it at once.
 //   - A searcher without a connection meets nobody. Back within AWAY seconds (link.js asks again by itself) it keeps its place.
-//   - `cap` battles at once at most (found ones and today's lobby's match count): the others wait in line, 'busy' with their `place`.
+//   - No cap (#367), unless `cap` is given: then that many battles at once at most (found ones and today's lobby's match count), and the
+//     others wait in line, 'busy' with their `place`.
 //     While somebody waits, a battle none of whose players has had any connection (hangar too) for ABANDONED seconds ends, the longest
 //     empty one first, as many as the line needs (two who will meet need one): a defeat, reason 'left', for each of them.
 // Found. battle.ready from both, or GRACE after found, starts the countdown for both. Until then search.stop ends it: the other one
@@ -56,7 +57,7 @@ export const GRACE = LEVEL_GRACE; // seconds after found that a slow player can 
 export const ABANDONED = 120; // seconds without any connection of its players after which a battle gives up its place to somebody in line
 export const MAX_RESULTS = 10; // unseen results in a welcome at most
 export const LOAD_WINDOW = 300; // seconds of step times kept for /load.json
-export const CAP = 4; // battles at once when nothing says otherwise: careful, see tools/battle_load.mjs and the README
+export const CAP = Infinity; // battles at once when nothing says otherwise: no cap (owner, #367); BATTLE_CAP sets one, see the README
 const SAVE_AGAIN = 1; // seconds between two tries to store a result
 const NOT_IN_A_ROOM = new Set(['hello', 'play', 'playBot', 'rematch', 'profile']); // the lobby's own: who sits where is decided here
 const REASONS = { base: 'buildings', draw: 'buildings', damage: 'time', left: 'left' };
@@ -494,8 +495,8 @@ export function createManager({
       for (const b of [...battles.values()]) if (b.stage === 'running') { n++; inRoom(b, (lobby) => lobby.step()); }
       if (n) load.add(n, clock() - t0, now());
     },
-    /** The step times by the number of battles that ran in them (/load.json). */
-    load: () => ({ cap, rooms: [...battles.values()].filter((b) => b.stage === 'running').length, windowSeconds: LOAD_WINDOW, byBattles: load.report(now()) }),
+    /** The step times by the number of battles that ran in them (/load.json); `cap` null: none. */
+    load: () => ({ cap: cap === Infinity ? null : cap, rooms: [...battles.values()].filter((b) => b.stage === 'running').length, windowSeconds: LOAD_WINDOW, byBattles: load.report(now()) }),
     tick,
 
     get busy() { return work.size > 0; },
