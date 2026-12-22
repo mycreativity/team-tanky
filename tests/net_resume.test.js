@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
-import { createLobby } from '../server/lobby.js';
+import { createLobby, SNAP_EVERY } from '../server/lobby.js';
 import { createSend, BACKLOG_BYTES } from '../server/main.js';
 import { parseClientMessage, encodeSnap, encodeFull, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createOnlineView, createSceneSync } from '../src/net/online_view.js';
@@ -277,7 +277,7 @@ test('a backed-up connection is sent the stamps after its last snap, and ends up
   assert.equal(page.view.log.count, had, 'nothing arrived');
   env.refuse = () => false;
   const before = env.sent.get(a).length;
-  env.run(2);
+  env.run(SNAP_EVERY);
   const got = env.sent.get(a).slice(before);
   assert.deepEqual(got.map((x) => x.type), ['full'], 'a full in place of the snap');
   const fresh = createPage();
@@ -344,7 +344,7 @@ test('a connection stale across a rematch gets every stamp of the new match', ()
   env.lobby.message(a, { type: 'move', ids, x: 300, z: 141 });
   env.run(400);
   env.refuse = () => false;
-  env.run(2);
+  env.run(SNAP_EVERY);
   const f = env.last(a, 'full');
   const count = env.lobby.memories[0].tracks.count;
   assert.ok(count > 50);
