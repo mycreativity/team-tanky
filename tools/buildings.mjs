@@ -8,8 +8,9 @@
 //     --level <name>   default valley_02
 //     --out <folder>   default the folder you stand in
 //     --set <a.b=n,…>  rules that differ from RULES in this run (dotted paths, as /admin changes them)
-//     --bots <k=v,…>   options of createBot for both sides (src/sim/bot.js)
-//     --one <k=v,…>    options of createBot for one side only
+//     --bots <k=v,…>   what both sides' computers do: difficulty, artillery, heronRhino (0: none; src/sim/bot.js createBot), and its plan
+//                      late, idle, first, plant, turret (src/sim/bot_base.js: seconds, an extension, or never)
+//     --one <k=v,…>    the same for one side only
 //     --lose <s>       one side's first Plant falls by itself, <s> seconds after it was finished
 //     --loadout <l>    all (default: every unit, as balance.mjs), start (the units a new player has) or rank (as a live computer opponent:
 //                      two of the same rank, 1 to 10 by seed, each with its own units)
@@ -46,6 +47,11 @@ export const pairsOf = (text) => Object.fromEntries((text ?? '').split(',').filt
   return [k, v === undefined ? true : v !== '' && Number.isFinite(Number(v)) ? Number(v) : v];
 }));
 
+/** The createBot options in `pairs`: what is no option of the bot itself is its plan (see the header, --bots). */
+export function botOptions({ difficulty = 'normal', artillery = 1, heronRhino = 1, ...plan } = {}) {
+  return { difficulty, artillery: !!artillery, heronRhino: !!heronRhino, plan };
+}
+
 /** Puts `pairs` {dotted path: number} into RULES; throws on an unknown path or a value /admin would refuse. */
 export function setPairs(pairs, rules = RULES) {
   for (const [where, v] of Object.entries(pairs)) {
@@ -70,13 +76,13 @@ export function loadoutsOf(how, seed) {
 const r1 = (v) => Math.round(v * 10) / 10;
 
 /**
- * One duel on `level`: `bots` the createBot options per side, `loadouts` per side or null, `lose` {side, after}: the first Plant of that side
+ * One duel on `level`: `bots` what each side's computer does (botOptions), `loadouts` per side or null, `lose` {side, after}: the first Plant of that side
  * falls `after` seconds after it was finished. Returns {win, why, t, shot, sides: [2 x {bay, ext, plants, turrets, turretKills, unit, spent, built,
  * lost, paid, dark, army, hq}]}: see the lines below.
  */
 export function playDuel(level, { seed, bots = [{}, {}], loadouts = null, lose = null }) {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed, loadouts });
-  const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, ...bots[s] }))); // the seeds of balance.mjs botDuels
+  const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, ...botOptions(bots[s]) }))); // the seeds of balance.mjs botDuels
   const sides = [0, 1].map((s) => ({
     bay: (level.bases[0].kind === 'bay') === (s === 0), // whether it plays from the level's first base (south on valley_02)
     ext: [], plants: [], turrets: [], // [kind, placed, finished, lost] in match seconds, null: never

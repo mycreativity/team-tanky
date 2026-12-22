@@ -229,8 +229,9 @@ const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half 
  * think may be called at any interval; it decides only every RULES.bot[difficulty].think seconds or so of
  * match time (and returns [] in between). `difficulty` ('easy' | 'normal' | 'hard') picks the rule parameters (RULES.bot, bot_macro.js);
  * `policy(facts)` -> a macro decision ({act, kind?} or null, as bot_macro.js macroDecide) replaces the macro rules (a test's own choice).
+ * `plan` (issue #366, for measuring): how it builds its base (bot_base.js), and `idle`: the match second until which it does nothing.
  */
-export function createBot(side, { seed = 1, difficulty = 'normal', policy = null, artillery = true, airDefence = true, heronRhino = true } = {}) {
+export function createBot(side, { seed = 1, difficulty = 'normal', policy = null, artillery = true, airDefence = true, heronRhino = true, plan = null } = {}) {
   const rng = mulberry32(seed);
   const level = levelOf(difficulty); // the difficulty's rule parameters (RULES.bot)
   const planRng = mulberry32((seed ^ 0x51ed270b) >>> 0); // the roads of its strikes: a stream of their own as well
@@ -262,7 +263,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   let siteAt = -Infinity; // match time before which baseStep looks for no site
   const tried = []; // the places {x, z} it ordered a building on where none has started: not taken again (siteFor)
   const told = new Map(); // enemy building id -> whether it had power when last in sight (bot_raid.js)
-  const base = createBase(); // the state of the base rules (bot_base.js, issue #237)
+  const base = createBase(plan); // the state of the base rules (bot_base.js, issue #237)
   let reserve = 0; // money the base rules keep back in this think
   let lastWsHp = null, wsId = null; // its wheeled extension's health at the previous think, and which wheeled extension that was
   let defendAt = null; // the building {x, z} whose hit started the defence
@@ -341,7 +342,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', policy = null
   }
 
   function think(match) {
-    if (match.result) return [];
+    if (match.result || match.time < plan?.idle) return [];
     if (!geo) setup(match);
     if (match.time + 1e-9 < nextAt) return [];
     decisions++;
