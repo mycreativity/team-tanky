@@ -35,3 +35,4 @@
 {"name": "colonel-final", "model": "google/gemini-nano-banana-2.1", "aspect": "9:16", "size": "1K", "refs": 2, "cost": 0.0402135, "credit_delta": 0.04013, "credit_left": 3.564899, "seconds": 17.7, "files": ["img/raw/colonel-final.png"]}
 {"name": "spy-final", "model": "google/gemini-nano-banana-2.1", "aspect": "9:16", "size": "1K", "refs": 2, "cost": 0.037383, "credit_delta": 0.04013, "credit_left": 3.564899, "seconds": 18.7, "files": ["img/raw/spy-final.png"]}
 {"name": "corporal-final", "model": "google/gemini-nano-banana-2.1", "aspect": "9:16", "size": "1K", "refs": 2, "cost": 0.037344, "credit_delta": 0.04013, "credit_left": 3.564899, "seconds": 20.8, "files": ["img/raw/corporal-final.png"]}
+{"name": "hangar-outside", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 1, "cost": 0.0395985, "credit_delta": 0.0, "credit_left": 3.0732559999999998, "seconds": 16.0, "files": ["img/raw/hangar-outside.png"]}

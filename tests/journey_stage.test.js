@@ -1,12 +1,13 @@
-// The live hangar's pure parts (#272): its camera and frames, its movements, and the turning circle of every
-// unit with a model (read from the model files themselves, as the stage does), inside the platform's 4.60 m.
+// The live hangar's pure parts (#272, #407): the camera that goes round the unit and what it may do, its movements, and that every
+// unit with a model stands on the lift (read from the model files themselves, as the stage does).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { KINDS, UNIT_KINDS } from '../src/sim/kinds.js';
 import { UNITS, modelName } from '../src/render/model_files.js';
-import { PLATE, TABLE, TURN_R, BAYS, toPlate, frameRect, standing, backFor, turnRadius } from '../src/journey/stage/frames.js';
-import { DRIVE, LIFT, driveAt, liftDown, liftUp, runOut, swayAt, ease } from '../src/journey/stage/motion.js';
+import { PLATE, TABLE, BAYS, toPlate, standing, backFor } from '../src/journey/stage/frames.js';
+import { FRAMES, REACH, ROOM, PANEL, firstView, keep, eyeOf, edgeOf, between } from '../src/journey/stage/camera.js';
+import { DRIVE, LIFT, DOOR, driveAt, liftDown, liftUp, doorAt, runOut, swayAt, ease } from '../src/journey/stage/motion.js';
 
 const root = new URL('../', import.meta.url);
 const file = (p) => new URL(p, root);
@@ -60,70 +61,89 @@ function points(path, turretDeg = 0) {
   return xz;
 }
 
-// The Mantis (#246) is a truck with a trailer, 5.7 m round its best point: it does not fit the turntable, and the hangar
-// draws only hull, turret, gun and legs (not its trailer and radar). Left out here until the hangar learns it (an open choice for the owner).
+// The Mantis (#246) is a truck with a trailer, and the hangar draws only hull, turret, gun and legs (#394 brings the trailer).
 const NOT_ON_STAGE = ['airdefence'];
 const modelled = UNIT_KINDS.filter((k) => KINDS[k].model !== false && !NOT_ON_STAGE.includes(k));
 const glb = (kind, lod) => file(`assets/models/${modelName(UNITS, kind, lod)}.glb`);
 const hasLod0 = (kind) => `assets/models/${modelName(UNITS, kind, 0)}.glb` in sizes;
+/** Half the length and half the width of a unit round the place it stands on, as hangar.js measures it. */
+function sizeOf(kind) {
+  const xz = points(glb(kind, hasLod0(kind) ? 0 : 1)), back = backFor(xz);
+  let l = 0, w = 0;
+  for (let i = 0; i < xz.length; i += 2) { l = Math.max(l, Math.abs(xz[i] - back)); w = Math.max(w, Math.abs(xz[i + 1])); }
+  return { l, w, h: 2.6 };
+}
+const sizesOf = new Map(modelled.map((k) => [k, sizeOf(k)]));
+const LONG = new Set(['howitzer']); // the Heron is 11 m with its gun: the barrel reaches over the lift's edge, the wheels stand on it
 
-// Too big for the platform, an open choice for the owner (#179, #180): the Heron is 11 m long with its gun (turns in about 6.8 m), the
-// Rhino's ram is 4.72 m wide (about 4.9 m); its lift cylinder is a rotated node, which points() does not read. They stand over the edge.
-const OVERSIZE = new Set(['howitzer', 'breaker']);
-
-test('every unit with a model turns inside the platform (4.60 m), also with the turret turned as in the hub', () => {
+test('every unit with a model stands on the lift, its gun included', () => {
   assert.ok(modelled.length >= 6);
-  for (const kind of modelled) {
-    if (OVERSIZE.has(kind)) continue;
-    for (const lod of hasLod0(kind) ? [0, 1] : [1]) {
-      const straight = points(glb(kind, lod));
-      const back = backFor(straight);
-      for (const turret of [0, standing('hub', back).turret, -14]) {
-        const r = turnRadius(points(glb(kind, lod), turret), back);
-        assert.ok(r <= TABLE.r, `${kind} lod${lod} turret ${turret}: turns in ${r.toFixed(2)} m, the platform is ${TABLE.r} m`);
+  for (const [kind, size] of sizesOf) {
+    assert.ok(size.w <= TABLE.w, `${kind}: ${size.w.toFixed(2)} m to its side, the lift has ${TABLE.w}`);
+    if (!LONG.has(kind)) assert.ok(size.l <= TABLE.l, `${kind}: ${size.l.toFixed(2)} m to its end, the lift has ${TABLE.l}`);
+  }
+});
+
+test('the first view of the hub is the painted hall\'s: the eye where the painter stood, the lift and the bays in the picture', () => {
+  const [x, y, z] = eyeOf(firstView('hub'));
+  assert.ok(Math.hypot(x, z) < 1e-6 && y > 1.5 && y < 2, `${x}, ${y}, ${z}`);
+  const [px, py] = toPlate(TABLE.x, 0, TABLE.z);
+  assert.ok(Math.abs(px - 804.1) < 1 && Math.abs(py - 463.8) < 1, `the lift at ${px.toFixed(1)}, ${py.toFixed(1)}`);
+  assert.deepEqual(firstView('dim'), firstView('hub'));
+  for (const [bx, bz] of BAYS) { const [, by, depth] = toPlate(bx, 0, bz); assert.ok(depth > 0 && by > PLATE.h / 2 && by < PLATE.h * 1.1, `bay ${bx}, ${bz}`); }
+});
+
+test('wherever a finger takes the camera it stays in the hall, over the floor, under the crane and out of the unit', () => {
+  for (const [kind, size] of sizesOf) {
+    for (const name of Object.keys(FRAMES)) {
+      const home = firstView(name, { size });
+      for (let az = -180; az < 180; az += 12) for (const el of [-60, 0, 7, 25, 80]) for (const zoom of [0.1, 1, 3]) {
+        const v = keep({ ...home, az: home.az + az, el, dist: home.dist * zoom }, name, home, size);
+        const [x, y, z] = eyeOf(v), at = `${kind} ${name} ${az} ${el} ${zoom}: ${[x, y, z].map((n) => n.toFixed(2))}`;
+        assert.ok([v.az, v.el, v.dist].every(Number.isFinite), at);
+        assert.ok(x >= ROOM.x0 - 0.01 && x <= ROOM.x1 + 0.01 && z >= ROOM.z0 - 0.01 && z <= ROOM.z1 + 0.01, at);
+        assert.ok(y >= ROOM.y0 - 0.01 && y <= ROOM.y1 + 0.01, at);
+        const flat = Math.hypot(x - TABLE.x, z - TABLE.z);
+        assert.ok(flat > edgeOf(size, v.az) || y > size.h, `in the unit: ${at}`);
       }
-      assert.ok(turnRadius(straight, back) <= TURN_R + 1e-6, `${kind} lod${lod}: ${turnRadius(straight, back).toFixed(2)} m with back ${back}`);
     }
   }
 });
 
-test('the Bison stands 0.41-0.42 m back and turns in 4.40 m (J04e: whole on the platform, gun included)', () => {
-  const xz = points(glb('heavy', hasLod0('heavy') ? 0 : 1));
-  const back = backFor(xz);
-  assert.ok(back >= 0.38 && back <= 0.45, `back ${back}`);
-  assert.ok(turnRadius(xz, back) <= TURN_R + 1e-6);
-  assert.ok(turnRadius(xz, 0) > TURN_R, 'round its own middle it would not fit');
+test('the hub lets a finger look a little aside; the unit page all the way round and closer', () => {
+  const size = sizesOf.get('heavy');
+  const hub = firstView('hub', { size }), unit = firstView('unit', { size });
+  assert.equal(keep({ ...hub, az: hub.az + 90 }, 'hub', hub, size).az, hub.az + REACH.hub.round);
+  assert.equal(keep({ ...hub, dist: 3 }, 'hub', hub, size).dist, hub.dist, 'no zoom in the hub');
+  assert.equal(keep({ ...unit, az: unit.az + 170 }, 'unit', unit, size).az, unit.az + 170);
+  assert.ok(keep({ ...unit, dist: 1 }, 'unit', unit, size).dist < unit.dist * 0.8);
+  assert.ok(keep({ ...unit, el: 30 }, 'unit', unit, size).el > unit.el + 10, 'up');
 });
 
-test('the camera: the turntable stands where the picture has it, the bays are on the floor in view', () => {
-  const [x, y, depth] = toPlate(TABLE.x, 0, TABLE.z);
-  assert.ok(Math.abs(x - 804.1) < 1 && Math.abs(y - 463.8) < 1, `turntable at ${x.toFixed(1)}, ${y.toFixed(1)}`);
-  assert.ok(depth > 0);
-  for (const [bx, bz] of BAYS) {
-    const [px, py] = toPlate(bx, 0, bz);
-    assert.ok(px > 0 && px < PLATE.w * 1.1 && py > PLATE.h / 2 && py < PLATE.h, `bay ${bx}, ${bz} at ${px.toFixed(0)}, ${py.toFixed(0)}`);
-  }
+test('beside the panel the unit stands in the middle of what is left; the full screen has it in the middle', () => {
+  for (const width of [740, 844, 932, 1180]) assert.ok(Math.abs(firstView('unit', { width }).at[0] * width - Math.max(width * 0.25, (width - PANEL) / 2)) < 1);
+  assert.equal(firstView('full').at[0], 0.5);
 });
 
-test('the frames: each a cut of the plate with the screen\'s shape, the hub wider than the close ones', () => {
-  for (const aspect of [844 / 390, 852 / 393, 16 / 9, 4 / 3]) {
-    const hub = frameRect('hub', aspect), unit = frameRect('unit', aspect);
-    for (const r of [hub, unit, frameRect('look', aspect), frameRect('dim', aspect), frameRect('first', aspect)]) {
-      assert.ok(Math.abs(r[2] / r[3] - aspect) < 1e-6, `aspect ${aspect}: ${r}`);
-    }
-    assert.ok(hub[2] > unit[2]);
-  }
-  assert.deepEqual(frameRect('dim', 2), frameRect('hub', 2));
+test('a glide goes round the short way and ends on the view', () => {
+  const a = firstView('hub'), b = { ...firstView('unit'), az: a.az + 350 };
+  assert.ok(Math.abs(between(a, b, 0.5).az - (a.az - 5)) < 1e-9);
+  assert.ok(Math.abs(between(a, b, 1).dist - b.dist) < 1e-9);
 });
 
-test('standing angles: long units face the front in the hub, the others show their side', () => {
-  assert.deepEqual(standing('hub', 0.42), { spin: -10, turret: -14 });
-  assert.deepEqual(standing('hub', 0), { spin: 28, turret: -10 });
-  assert.deepEqual(standing('unit', 0.42), { spin: 0, turret: 0 });
-  assert.equal(standing('look', 0).spin, 28);
+test('in the hub a turret looks a little aside, elsewhere straight ahead', () => {
+  assert.deepEqual(standing('hub'), { turret: -14 });
+  assert.deepEqual(standing('unit'), { turret: 0 });
 });
 
-test('the drive-in: even speed to 1.6 s, brakes onto the turntable by 2.2 s, then still', () => {
+test('the roller door: up and down in its time, from wherever it is', () => {
+  assert.deepEqual([doorAt(0, 0, 1).open, doorAt(DOOR.up, 0, 1).open, doorAt(DOOR.down, 1, 0).open], [0, 1, 0]);
+  assert.ok(doorAt(DOOR.up, 0, 1).done && !doorAt(DOOR.up - 50, 0, 1).done);
+  assert.equal(doorAt(0, 0.4, 0).open, 0.4);
+  assert.ok(doorAt(DOOR.up * 0.5, 0.5, 1).done || doorAt(DOOR.up * 0.6, 0.5, 1).done, 'half the way takes less time');
+});
+
+test('the drive-in: even speed to 1.6 s, brakes onto the lift by 2.2 s, then still', () => {
   const a = driveAt(0), b = driveAt(800), c = driveAt(DRIVE.brake), d = driveAt(DRIVE.still), e = driveAt(DRIVE.still + 500);
   assert.ok(a.left > b.left && b.left > c.left && c.left >= d.left);
   assert.ok(Math.abs(a.speed - b.speed) < 1e-6, 'even speed before the brake');

@@ -35,7 +35,7 @@ export function createView({ root, store, stage = null }) {
       cover(entry.kind !== 'screen');
       root.classList.toggle('has-sheet', entry.kind === 'sheet');
       if (entry.kind === 'screen' && entry.module.stage) {
-        stage?.frame(entry.module.stage.frame ?? 'hub');
+        stage?.frame(entry.screen.frame?.() ?? entry.module.stage.frame ?? 'hub'); // a screen with more than one says which (the unit page's full screen)
         stage?.quiet(!!entry.module.stage.quiet);
       }
       const active = document.activeElement;

@@ -70,7 +70,12 @@ test('the turntable: the last unit when it is still in the loadout, else the Jac
   assert.equal(turntableUnit(null), 'light');
 });
 
-test('the stage gets the rest of the loadout in bay order, at most four, and the look', () => {
+test('a tap on the roller door is for the door, also before the player is there (#407)', () => {
+  assert.deepEqual(tapUnit({ player: null }, { where: 'door' }), { door: true });
+  assert.deepEqual(tapUnit({ player: COMMANDER }, { where: 'door' }), { door: true });
+});
+
+test('the stage gets the rest of the loadout in bay order, at most five, and the look', () => {
   const s = stageOf(COMMANDER, 'heavy');
   assert.equal(s.kind, 'heavy');
   assert.deepEqual(s.parked, ['buggy', 'light', 'artillery']);

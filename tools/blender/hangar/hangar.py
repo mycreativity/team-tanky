@@ -230,7 +230,7 @@ PAINT = {
     "wood_dark": worn("wood_dark", (0.21, 0.135, 0.07), 0.6, 0.85, scale=2.5), "ammo_green": worn("ammo_green", (0.115, 0.15, 0.075), 0.65),
     "drum": worn("drum", (0.075, 0.18, 0.26), 0.6), "rubber": worn("rubber", (0.028, 0.028, 0.03), 0.6, 0.9), "brass": worn("brass", (0.55, 0.36, 0.09), 0.7, 0.35),
     # what shines. The numbers are the hall's light: see LIGHTS below for what the lamps throw
-    "glow_sky": glow("glow_sky", (0.80, 0.90, 1.0), 6.0), "glow_window": glow("glow_window", (0.78, 0.89, 1.0), 5.0),
+    "glow_sky": glow("glow_sky", (0.80, 0.90, 1.0), 4.0), "glow_window": glow("glow_window", (0.78, 0.89, 1.0), 5.0),
     "glow_office": glow("glow_office", (1.0, 0.72, 0.4), 3.0), "glow_lamp": glow("glow_lamp", (1.0, 0.74, 0.42), 14.0),
     "glow_strip": glow("glow_strip", (0.86, 0.95, 1.0), 14.0), "glow_flood": glow("glow_flood", (1.0, 0.9, 0.74), 20.0),
     "glow_beacon": glow("glow_beacon", (1.0, 0.42, 0.04), 6.0), "glow_exit": glow("glow_exit", (0.1, 1.0, 0.35), 3.0),
@@ -305,8 +305,8 @@ if A.no_gear: gear.hide_render = True
 
 
 # ---------------------------------------------------------------- the light
-def area(name, at, to, w, h, watts, colour):
-    l = bpy.data.lights.new(name, "AREA"); l.shape = "RECTANGLE"; l.size, l.size_y = w, h; l.energy = watts; l.color = colour
+def area(name, at, to, w, h, watts, colour, spread=180):
+    l = bpy.data.lights.new(name, "AREA"); l.shape = "RECTANGLE"; l.size, l.size_y = w, h; l.energy = watts; l.color = colour; l.spread = math.radians(spread)
     o = bpy.data.objects.new(name, l); scene.collection.objects.link(o)
     o.location = at; o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
     o.visible_camera = False
@@ -316,10 +316,12 @@ def area(name, at, to, w, h, watts, colour):
 BASE, DOOR = [], []
 for sx in (0.6, 14.4):
     for y in (0, 8, 16, 24, 30):
-        BASE.append(area("lamp", (sx, y, 7.3), (sx, y, 0), 0.7, 0.7, 300, (1.0, 0.74, 0.44)))
+        BASE.append(area("lamp", (sx, y, 7.3), (sx, y, 0), 0.7, 0.7, 230, (1.0, 0.7, 0.4)))
 for x, tx in ((-6.0, 5.3), (20.9, 5.3)):
     for y in (3.6, 12.4):
-        BASE.append(area("flood", (x, y, 5.2), (tx, 9.6 + (y - 8) * 0.25, 0.6), 0.8, 0.6, 1100, (1.0, 0.9, 0.76)))
+        BASE.append(area("flood", (x, y, 5.2), (tx, 9.6 + (y - 8) * 0.25, 0.6), 0.8, 0.6, 520, (1.0, 0.86, 0.68), 48))
+for y in (6.8, 12.4):  # over the lift: the unit stands in the light
+    BASE.append(area("key", (5.3, y, 8.1), (5.3, y, 0), 2.4, 2.4, 210, (0.95, 0.97, 1.0), 70))
 for y in (10.2, 17, 23.65):
     BASE.append(area("strip", (24.6, y, 3.8), (24.6, y, 0), 2.6, 0.3, 70, (0.88, 0.95, 1.0)))
 DOOR.append(area("day", (7, 33.6, 3.6), (7, 20, 1.2), 10, 7, 2600, (0.86, 0.94, 1.0)))
